@@ -46,7 +46,21 @@ two loops that turn rows into columns, up to two vectors of rows. Larger blocks,
 machines without the unit, run the loops. `wyvec` asks the machine it runs on;
 `WYVE_SME=0` or `1` overrides it.
 
-Not yet: casts, `&&`/`||`, bit operations.
+Conditions have `&&`, `||` and `!`, which run no more than they must. `break` and
+`continue` leave the innermost loop. These four are rewritten into `if`, `while`
+and a variable before the core sees them. The rewriting is trusted; a test holds
+it against a C compiler.
+
+`&`, `|`, `^`, `~`, `<<` and `>>` work on `int` and `usize`. `<<` drops the bits it
+shifts out, `>>` keeps an `int`'s sign, and shifting by the width or more traps.
+Types only change by a cast, `(int)`, `(usize)` or `(float)`, which traps if the
+value, cut to a whole number, does not fit. As in C, `==` binds tighter than `&`.
+
+`const usize BLOCK = 32;` between interfaces names a literal. Literals may be
+hexadecimal.
+
+Not yet: structs, strings, `char`, `long`, `double`, `else` in expressions (`?:`),
+input and output, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,

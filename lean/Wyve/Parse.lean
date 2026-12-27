@@ -37,8 +37,8 @@ structure Tok where
 def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
-def symbols2 : List String := ["++", "+=", "<=", ">=", "==", "!=", "<<", ">>"]
-def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^".toList
+def symbols2 : List String := ["++", "+=", "<=", ">=", "==", "!=", "<<", ">>", "&&", "||"]
+def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~".toList
 
 def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
 
@@ -57,6 +57,18 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
     else if isIdentStart c then
       let (n, r') := cs.span isIdentChar
       push (.ident (String.ofList n)) r'
+    else if c == '0' && (r.head? == some 'x' || r.head? == some 'X') then
+      let (ds, r') := (r.drop 1).span isIdentChar
+      let digit (c : Char) : Option Nat :=
+        if c.isDigit then some (c.toNat - '0'.toNat)
+        else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+        else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10) else none
+      match ds.foldlM (fun n c => (digit c).map (n * 16 + ·)) 0 with
+      | some n =>
+        if ds.isEmpty then .error { msg := "malformed number", line }
+        else if n < 2 ^ 64 then push (.int n) r'
+        else .error { msg := "hexadecimal literal does not fit a 64-bit value", line }
+      | none => .error { msg := "malformed number", line }
     else if c.isDigit then
       let (whole, r1) := cs.span Char.isDigit
       let (frac, r2, dot) := match r1 with
@@ -118,6 +130,11 @@ inductive SExpr
   | rem (a b : SExpr)
   | fma (a b c : SExpr)
   | cmp (c : Cmp) (a b : SExpr)
+  | bit (op : IOp) (a b : SExpr)
+  /-- `&&` or `||`: `b` runs only if `a` does not settle it -/
+  | logic (and : Bool) (a b : SExpr)
+  | not (a : SExpr)
+  | cast (t : GTy) (a : SExpr)
   /-- `[iface label:arg …]` -/
   | call (iface selector : String) (args : List SExpr)
   deriving Repr, Inhabited
@@ -130,6 +147,8 @@ inductive SStmt
   | while (c : SExpr) (body : List SStmt) (line : Nat)
   | ret (e : Option SExpr) (line : Nat)
   | expr (e : SExpr) (line : Nat)
+  /-- `break`, or `continue` -/
+  | leave (stay : Bool) (line : Nat)
   /-- `int x[len];` -/
   | buffer (ty : GTy) (x : String) (len : SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
@@ -159,6 +178,8 @@ structure Sig where
 structure Module where
   ifaces : List (String × List Sig × Nat)
   impls : List (String × List (Sig × List SStmt) × Nat)
+  /-- named literals, usable from where they are declared -/
+  consts : List (String × SExpr) := []
   deriving Inhabited
 
 abbrev P := StateT (List Tok) (Except Diag)
@@ -180,7 +201,7 @@ def expect (s : String) : P Unit := do
 def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
 
 def keywords : List String :=
-  ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "while", "shuffle",
+  ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "while", "shuffle", "break", "continue",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
 /-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
@@ -365,15 +386,27 @@ partial def parseIface : P (List Sig) := do
   return s :: (← parseIface)
 
 mutual
-partial def parseExpr : P SExpr := do
-  let mut a ← parseTerm
+/-- As in C, loosest first: `||`, `&&`, `|`, `^`, `&`, `==`, `<`, `<<`, `+`, `*`. -/
+partial def parseExpr : P SExpr := parseLevel 0
+
+partial def parseLevel (level : Nat) : P SExpr := do
+  let ops : List (String × (SExpr → SExpr → SExpr)) := match level with
+    | 0 => [("||", .logic false)]
+    | 1 => [("&&", .logic true)]
+    | 2 => [("|", .bit .or)]
+    | 3 => [("^", .bit .xor)]
+    | 4 => [("&", .bit .and)]
+    | 5 => [("==", .cmp .eq), ("!=", .cmp .ne)]
+    | 6 => [("<", .cmp .lt), ("<=", .cmp .le), (">", .cmp .gt), (">=", .cmp .ge)]
+    | 7 => [("<<", .bit .shl), (">>", .bit .shr)]
+    | _ => [("+", .bin .add), ("-", .bin .sub)]
+  let operand := if level < 8 then parseLevel (level + 1) else parseTerm
+  let mut a ← operand
   repeat
-    if ← isSym "+" then discard next; a := .bin .add a (← parseTerm)
-    else if ← isSym "-" then discard next; a := .bin .sub a (← parseTerm)
-    else break
-  let t ← peek
-  if let .sym s := t.kind then
-    if ["<<", ">>", "&", "|", "^"].contains s then unsup t.line s!"the operator `{s}`"
+    let .sym s := (← peek).kind | break
+    let some make := ops.lookup s | break
+    discard next
+    a := make a (← operand)
   return a
 
 partial def parseTerm : P SExpr := do
@@ -387,6 +420,9 @@ partial def parseTerm : P SExpr := do
 
 partial def parseUnary : P SExpr := do
   if ← isSym "-" then discard next; return .neg (← parseUnary)
+  if ← isSym "!" then discard next; return .not (← parseUnary)
+  -- `~a` is `a ^ -1`; the elaborator gives the -1 its width
+  if ← isSym "~" then discard next; return .bit .xor (← parseUnary) (.neg (.int 1))
   let t ← peek
   match t.kind with
   | .int n => discard next; return .int n
@@ -401,7 +437,11 @@ partial def parseUnary : P SExpr := do
   | .sym "(" =>
     discard next
     if let .ident n := (← peek).kind then
-      if ["float", "double", "usize", "int"].contains n then unsup t.line "a cast"
+      if n == "double" then unsup t.line "a cast to `double`"
+      if let some ty := [("int", GTy.i32), ("usize", .u64), ("float", .f32)].lookup n then
+        discard next
+        expect ")"
+        return .cast ty (← parseUnary)
     let e ← parseExpr
     expect ")"
     return e
@@ -433,18 +473,11 @@ partial def parseArgs : P (List (String × SExpr)) := do
   | _ => return []
 end
 
-/-- `(a < b)` and the like. -/
 def parseCond : P SExpr := do
   expect "("
-  let a ← parseExpr
-  let t ← next
-  let c ← match t.kind with
-    | .sym "<" => pure Cmp.lt | .sym "<=" => pure .le | .sym ">" => pure .gt
-    | .sym ">=" => pure .ge | .sym "==" => pure .eq | .sym "!=" => pure .ne
-    | k => failAt t.line s!"expected a comparison, found {k.show}"
-  let b ← parseExpr
+  let c ← parseExpr
   expect ")"
-  return .cmp c a b
+  return c
 
 mutual
 partial def parseIf (line : Nat) : P SStmt := do
@@ -494,6 +527,8 @@ partial def parseStmts : P (List SStmt) := do
       let c ← parseCond
       expect "{"
       pure (.while c (← parseStmts) t.line)
+    | .ident "break" => discard next; expect ";"; pure (.leave false t.line)
+    | .ident "continue" => discard next; expect ";"; pure (.leave true t.line)
     | .ident "return" => do
       discard next
       if ← isSym ";" then expect ";"; pure (.ret none t.line)
@@ -556,7 +591,7 @@ partial def parseImpl : P (List (Sig × List SStmt)) := do
     let b ← parseStmts
     return (s, b) :: (← parseImpl)
 
-partial def parseModule (m : Module := ⟨[], []⟩) : P Module := do
+partial def parseModule (m : Module := ⟨[], [], []⟩) : P Module := do
   let t ← next
   match t.kind with
   | .eof => return m
@@ -569,7 +604,24 @@ partial def parseModule (m : Module := ⟨[], []⟩) : P Module := do
     let n ← ident "an implementation name"
     let defs ← parseImpl
     parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
-  | k => failAt t.line s!"expected @interface or @implementation, found {k.show}"
+  | .ident "const" =>
+    let ty ← next
+    let x ← ident "a name for the constant"
+    if (m.consts.lookup x).isSome then failAt t.line s!"`{x}` is already defined"
+    expect "="
+    let minus ← isSym "-"
+    if minus then discard next
+    let v ← next
+    expect ";"
+    let e ← match ty.kind, v.kind with
+      | .ident "float", .float b => pure (if minus then SExpr.float (b ^^^ 0x80000000) else .float b)
+      | .ident "usize", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
+      | .ident "int", .int n =>
+        if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
+        else failAt t.line s!"`{x}` does not fit `int`"
+      | _, _ => failAt t.line "a constant is an `int`, `usize` or `float` with a literal of that type"
+    parseModule { m with consts := m.consts ++ [(x, e)] }
+  | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
 def parse (src : String) : Except Diag Module := do
   -- A `.wyv` file may open with the Racket version's `#lang wyve` line.

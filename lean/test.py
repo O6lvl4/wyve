@@ -4,7 +4,7 @@
 Set RACKET=/path/to/racket to also hold it to the Racket implementation:
 the Lean core may refuse more, but must never accept what Racket rejects.
 """
-import concurrent.futures, hashlib, json, os, re, subprocess, sys, tempfile
+import concurrent.futures, hashlib, json, os, re, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -148,7 +148,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "call: value from void": (calls("int a = [T g:x y:y count:n];"), REFUSED, None),
   "call: wrong type":     (calls("[T g:n y:y count:n];"), REFUSED, None),
   "call: through const":  (calls("[T g:x y:c count:n];"), REFUSED, None),
-  "call: in while":       (calls("while ([T k:1] > 0) { return; }"), UNSUPPORTED, None),
+  "call: in while":       (calls("while ([T k:1] > 0) { return; }"), OK, None),
   "call: beside array":   (calls("float a = x[0] + [T q:1.0f];"), UNSUPPORTED, None),
   "call: nested":         (calls("int a = [T k:[T k:2] + 1];"), OK, None),
   "call: discard result": (calls("[T k:2];"), OK, None),
@@ -189,6 +189,23 @@ INLINE = {  # name: (source, exit code, WVN code)
   "transpose: may alias": (turn(b="float *"), REFUSED, "WVN081"),
   "transpose: and outer": (turn().replace("@transpose(require)", "@transpose(require) @outer(require)"), REFUSED, None),
   "outer: no require":    (outer().replace("(require)", "(maybe)"), REFUSED, None),
+  "and: of numbers":    (src("if (n && n) { return; }", contracts=""), REFUSED, None),
+  "and: as a number":   (src("int a = n > 1 && n < 3;", contracts=""), REFUSED, None),
+  "bits: of floats":    (src("float a = s & s;", contracts=""), REFUSED, None),
+  "bits: as in C":      (src("int a = 1; if (a & 1 == 0) { return; }", contracts=""), REFUSED, None),
+  "cast: wrong type":   (src("int a = (float)n;", contracts=""), REFUSED, None),
+  "cast: condition":    (src("int a = (int)(n > 1);", contracts=""), REFUSED, None),
+  "cast: implicit":     (src("int a = n;", contracts=""), REFUSED, None),
+  "cast: double":       (src("float a = (double)n;", contracts=""), UNSUPPORTED, None),
+  "break: no loop":     (src("break;", contracts=""), REFUSED, None),
+  "break: in an if":    (src("while (n > 1) { if (n > 2) { break; } }", contracts=""), OK, None),
+  "const: in a kernel": ("const float K = 2.0f;\n" + src(loop("x[i] = K;")), OK, None),
+  "const: assigned":    ("const int K = 2;\n" + src("K = 3;", contracts=""), REFUSED, None),
+  "const: hidden":      ("const int K = 2;\n" + src("int K = 3;", contracts=""), REFUSED, None),
+  "const: as parameter": ("const int n = 2;\n" + src("int a = 3;", contracts=""), REFUSED, None),
+  "const: too large":   ("const int K = 2147483648;\n" + src("int a = K;", contracts=""), REFUSED, None),
+  "const: wrong type":  ("const int K = 1.0f;\n" + src("int a = K;", contracts=""), REFUSED, None),
+  "hex: malformed":     (src("int a = 0xfg;", contracts=""), REFUSED, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -250,6 +267,15 @@ SLICE_SABOTAGE = [
    r"\1.m = fmul float \2, \3\n  \1 = fadd float \1.m, \4", "matrix"),
   ("rows out of order", "float %a1, float %.v6", "float %a2, float %.v6", "matrix"),
 ]
+EVERYDAY_SABOTAGE = [
+  ("shift: sign lost", "= ashr i32", "= lshr i32"),
+  ("shift: not checked", re.compile(r"icmp uge i32 (\S+), 32\n"), "icmp uge i32 0, 32\n"),
+  ("bits: or for xor", "= xor i64", "= or i64"),
+  ("cast: negative index", re.compile(r"icmp slt i32 (\S+), 0\n  br i1 (\S+), label %\.trap"), r"icmp slt i32 0, 0\n  br i1 \2, label %.trap"),
+  ("cast: too large for int", re.compile(r"icmp ugt i64 \S+, 2147483647"), "icmp ugt i64 0, 2147483647"),
+  ("cast: float too large", re.compile(r"(%\.o\S+) = xor i1 (%\.in\S+), true"), r"\1 = xor i1 true, true"),
+  ("cast: size taken as signed", "uitofp i64", "sitofp i64"),
+]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
   ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
@@ -289,19 +315,18 @@ def whole_products():
         rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def as_in_c():
+    """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
+    them, so the oracle cannot judge the rewriting. A C compiler can."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "build", HERE / "tests/everyday.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / "tests/everyday.c", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
 def without_sme():
     r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
     expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
-def sabotage(what, a, b, source=EX / "saxpy.wyv"):
-    _, ir = run(WYVEC, "build", source)
-    bad = ir
-    for x, y in zip(*[v if isinstance(v, tuple) else (v,) for v in (a, b)]):
-        new = x.sub(y, bad) if isinstance(x, re.Pattern) else bad.replace(x, y)
-        expect(new != bad, f"pattern {x!r} no longer in the IR")
-        bad = new
-    with tempfile.TemporaryDirectory() as d:
-        if "@dirty" in bad:
-            bad += """
+DIRTY = """
 define ptr @dirty(i64 %n) {
   %b = mul i64 %n, 4
   %p = call ptr @malloc(i64 %b)
@@ -311,9 +336,37 @@ define ptr @dirty(i64 %n) {
 declare ptr @malloc(i64)
 declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 """
-        f = Path(d) / "bad.ll"; f.write_text(bad)
-        rc, out = run(WYVEC, "oracle", source, "--ir", f)
-        expect(rc == 1 and "MISMATCH" in out, out)
+def broken(ir, a, b):
+    for x, y in zip(*[v if isinstance(v, tuple) else (v,) for v in (a, b)]):
+        new = x.sub(y, ir) if isinstance(x, re.Pattern) else ir.replace(x, y)
+        expect(new != ir, f"pattern {x!r} no longer in the IR")
+        ir = new
+    return ir + (DIRTY if "@dirty" in ir else "")
+
+# What a source means is worked out once, for all the ways its IR gets broken.
+SABOTAGES, VERDICTS, LOCKS = {}, {}, {}
+def judge(source):
+    with LOCKS[source]:
+        if source not in VERDICTS:
+            verdicts, files = {}, {}
+            _, ir = run(WYVEC, "build", source)
+            with tempfile.TemporaryDirectory() as d:
+                for i, (what, a, b) in enumerate(SABOTAGES[source]):
+                    try:
+                        f = Path(d) / f"{i}.ll"; f.write_text(broken(ir, a, b)); files[what] = f
+                    except AssertionError as e: verdicts[what] = str(e)
+                _, out = run(WYVEC, "oracle", source, "--ir", *files.values())
+                for what, f in files.items():
+                    verdicts[what] = None if f"oracle {f}: FAILED" in out else f"not caught:\n{out[-1500:]}"
+            VERDICTS[source] = verdicts
+        return VERDICTS[source]
+def sabotage(what, a, b, source=EX / "saxpy.wyv"):
+    SABOTAGES.setdefault(source, []).append((what, a, b))
+    LOCKS.setdefault(source, threading.Lock())
+    def test():
+        why = judge(source)[what]
+        expect(why is None, why)
+    return test
 
 def evidence(airborne):
     text = (HERE / "tests/airborne.wyv").read_text()
@@ -388,34 +441,37 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
-for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
+for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
     # An unchecked index is invisible unless the loop overruns; make it overrun.
     f = HERE / ("tests/overrun.wyv" if "index" in s[0] else "tests/find.wyv")
-    tests[f"oracle catches: {s[0]}"] = lambda s=s, f=f: sabotage(*s, f)
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, f)
 for s in ARITH_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/functions.wyv")
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/functions.wyv")
 for s in CALL_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/calls.wyv")
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/calls.wyv")
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
-    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/buffers.wyv")
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
+tests["everyday.wyv: as in C"] = as_in_c
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
     for s in SME_SABOTAGE:
-        tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/matrix.wyv")
+        tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/matrix.wyv")
 else: print("no matrix unit here: its code is not tested")
+for s in EVERYDAY_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/everyday.wyv")
 for s in SLICE_SABOTAGE:
-    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)
 
 failed = 0
-with concurrent.futures.ThreadPoolExecutor(min(6, os.cpu_count() or 2)) as pool:
+with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as pool:
     for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
         try: fut.result()
         except Exception as e:

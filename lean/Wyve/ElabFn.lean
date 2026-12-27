@@ -24,17 +24,49 @@ def SExpr.plain : SExpr → Bool
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
   | .fma a b c => a.plain && b.plain && c.plain
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ => false
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. => false
 
 /-- Does it use anything a kernel cannot? -/
 def needsFn (s : Sig) (body : List SStmt) : Bool :=
   s.ret.isSome || s.params.any (fun p => p.ty matches .int | .iptr _) || !body.all (·.plain false)
+
+/-! ## Constants
+
+Their literals replace them before anything else looks at the source. No local
+name may repeat one, so there is no scope to mind. -/
+
+partial def SExpr.subst (cs : List (String × SExpr)) : SExpr → SExpr
+  | .var x => (cs.lookup x).getD (.var x)
+  | .index a i => .index a (i.subst cs)
+  | .bin op a b => .bin op (a.subst cs) (b.subst cs)
+  | .bit op a b => .bit op (a.subst cs) (b.subst cs)
+  | .logic k a b => .logic k (a.subst cs) (b.subst cs)
+  | .cmp k a b => .cmp k (a.subst cs) (b.subst cs)
+  | .rem a b => .rem (a.subst cs) (b.subst cs)
+  | .neg a => .neg (a.subst cs)
+  | .not a => .not (a.subst cs)
+  | .cast t a => .cast t (a.subst cs)
+  | .fma a b c => .fma (a.subst cs) (b.subst cs) (c.subst cs)
+  | .call i s as => .call i s (as.map (·.subst cs))
+  | e => e
+
+partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
+  | .assign a i add e l => .assign a (i.subst cs) add (e.subst cs) l
+  | .setVar x add e l => .setVar x add (e.subst cs) l
+  | .decl t x e l => .decl t x (e.subst cs) l
+  | .ite c a b l => .ite (c.subst cs) (a.map (·.subst cs)) (b.map (·.subst cs)) l
+  | .while c b l => .while (c.subst cs) (b.map (·.subst cs)) l
+  | .ret e l => .ret (e.map (·.subst cs)) l
+  | .expr e l => .expr (e.subst cs) l
+  | .buffer t x n l => .buffer t x (n.subst cs) l
+  | .loop iv lo sub hi b l => .loop iv lo sub (hi.subst cs) (b.map (·.subst cs)) l
+  | s@(.leave ..) => s
 
 /-! ## Expressions -/
 
@@ -54,6 +86,13 @@ structure FCtx where
   /-- visible variables, their types, and whether they may be assigned -/
   vars : List (String × GTy × Bool)
   line : Nat
+  consts : List (String × SExpr) := []
+  /-- what the variables that hold pulled-out results are called -/
+  temp : String := ".c"
+  /-- how many loops this is in -/
+  depth : Nat := 0
+  /-- set to 1 by `break` and to 2 by `continue`, in a loop that has either -/
+  jump : Option String := none
 
 def GTy.show : GTy → String
   | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
@@ -75,7 +114,9 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .index a _ => (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
-  | .cmp _ _ _ => some .bool
+  | .cmp _ _ _ | .logic _ _ _ | .not _ => some .bool
+  | .bit _ a b => c.tyOf a <|> c.tyOf b
+  | .cast t _ => some t
   | .fma _ _ _ => some .f32
   | .call i s _ => (c.callee i s).toOption.bind (·.sig.ret)
 
@@ -121,6 +162,15 @@ def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .rem a b => return .ibin .rem (← c.expr .i32 a) (← c.expr .i32 b)
   | .u64, .rem a b => return .ubin .rem (← c.expr .u64 a) (← c.expr .u64 b)
   | .i32, .neg a => return .ibin .sub (.i32 0) (← c.expr .i32 a)
+  | .u64, .bit .xor a (.neg (.int 1)) => return .ubin .xor (← c.expr .u64 a) (.u64 (BitVec.allOnes 64))
+  | .i32, .bit op a b => return .ibin op (← c.expr .i32 a) (← c.expr .i32 b)
+  | .u64, .bit op a b => return .ubin op (← c.expr .u64 a) (← c.expr .u64 b)
+  | t, .cast t' a => do
+    unless t' = t do err c.line s!"this is {t'.show}, but {t.show} is needed here"
+    match c.tyOf a with
+    | some .bool => err c.line "a condition cannot be cast; use `if`"
+    | some from' => if from' = t then c.expr t a else return .conv from' t (← c.expr from' a)
+    | none => if h : t = .f32 then return h ▸ .conv .i32 .f32 (← c.expr .i32 a) else c.expr t a
   | .f32, .fma a b d => return .fma (← c.expr .f32 a) (← c.expr .f32 b) (← c.expr .f32 d)
   | .f32, .neg a => return .fneg (← c.expr .f32 a)
   | .bool, .cmp op a b =>
@@ -137,34 +187,47 @@ A call is a statement of its own. One inside a larger expression runs first and
 leaves its result in a variable no source name can clash with. -/
 
 mutual
-/-- Pull the calls out of `e`, innermost first and left to right. -/
-partial def SExpr.pull (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr × Nat :=
+/-- Pull the calls out of `e`, innermost first and left to right, and with them
+    `&&`, `||` and `!`, which decide what runs. The results are named `x0`, `x1`, … -/
+partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr × Nat :=
+  let two (make : SExpr → SExpr → SExpr) (a b : SExpr) :=
+    let (ca, a, n) := a.pull x n; let (cb, b, n) := b.pull x n; (ca ++ cb, make a b, n)
   match e with
   | .call i s args =>
-    let (cs, args, n) := pullAll args n
-    (cs ++ [(s!".c{n}", .call i s args)], .var s!".c{n}", n + 1)
-  | .index a i => let (cs, i, n) := i.pull n; (cs, .index a i, n)
-  | .neg a => let (cs, a, n) := a.pull n; (cs, .neg a, n)
-  | .bin op a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .bin op a b, n)
-  | .rem a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .rem a b, n)
+    let (cs, args, n) := pullAll x args n
+    (cs ++ [(s!"{x}{n}", .call i s args)], .var s!"{x}{n}", n + 1)
+  | .logic .. | .not _ => ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1)
+  | .index a i => let (cs, i, n) := i.pull x n; (cs, .index a i, n)
+  | .neg a => let (cs, a, n) := a.pull x n; (cs, .neg a, n)
+  | .cast t a => let (cs, a, n) := a.pull x n; (cs, .cast t a, n)
+  | .bin op a b => two (.bin op) a b
+  | .bit op a b => two (.bit op) a b
+  | .rem a b => two .rem a b
+  | .cmp c a b => two (.cmp c) a b
   | .fma a b c =>
-    let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; let (cc, c, n) := c.pull n
+    let (ca, a, n) := a.pull x n; let (cb, b, n) := b.pull x n; let (cc, c, n) := c.pull x n
     (ca ++ cb ++ cc, .fma a b c, n)
-  | .cmp c a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .cmp c a b, n)
   | e => ([], e, n)
-partial def pullAll (es : List SExpr) (n : Nat) : List (String × SExpr) × List SExpr × Nat :=
+partial def pullAll (x : String) (es : List SExpr) (n : Nat) : List (String × SExpr) × List SExpr × Nat :=
   match es with
   | [] => ([], [], n)
   | e :: es =>
-    let (cs, e, n) := e.pull n
-    let (cs', es, n) := pullAll es n
+    let (cs, e, n) := e.pull x n
+    let (cs', es, n) := pullAll x es n
     (cs ++ cs', e :: es, n)
 end
 
+partial def SExpr.hasCall : SExpr → Bool
+  | .call .. => true
+  | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
+  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
+  | .fma a b c => a.hasCall || b.hasCall || c.hasCall
+  | .int _ | .float _ | .var _ => false
+
 partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
-  | .neg a => a.readsArray
-  | .bin _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
+  | .neg a | .not a | .cast _ a => a.readsArray
+  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
   | .fma a b c => a.readsArray || b.readsArray || c.readsArray
   | .call _ _ as => as.any SExpr.readsArray
   | _ => false
@@ -215,31 +278,71 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     checks := checks ++ [(p.name, n, len)]
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks }
 
-/-- Run the calls in `e`, then hand the rest to `k`. -/
-def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
-  let (calls, e, _) := e.pull 0
-  if !calls.isEmpty && e.readsArray then
+def GE.yes : GE .bool := .ucmp .eq (.u64 0) (.u64 0)
+def GE.no : GE .bool := .ucmp .ne (.u64 0) (.u64 0)
+
+/-- Run the calls and the conditions in `e`, then hand the rest to `k`. -/
+partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
+  let (calls, e, _) := e.pull c.temp 0
+  if calls.any (·.2.hasCall) && e.readsArray then
     err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
   let mut inner := c
   let mut pre : List GS := []
   for (x, e) in calls do
-    let .call i s args := e | continue
-    let d ← inner.callee i s
-    let some t := d.sig.ret | err c.line s!"`{s}` returns no value"
-    pre := pre ++ [← inner.call (some (t, x)) i s args]
-    inner := { inner with vars := (x, t, false) :: inner.vars }
+    -- a condition's own parts are named after it
+    let part (c : FCtx) (a : SExpr) : E GS :=
+      { c with temp := x ++ "." }.withCalls a fun c a => return .set .bool x (← c.expr .bool a)
+    let test : GE .bool := .var .bool x
+    match e with
+    | .call i s args =>
+      let d ← inner.callee i s
+      let some t := d.sig.ret | err c.line s!"`{s}` returns no value"
+      pre := pre ++ [← inner.call (some (t, x)) i s args]
+      inner := { inner with vars := (x, t, false) :: inner.vars }
+    | .logic and a b =>
+      let (a, b) := (← part inner a, ← part inner b)
+      pre := pre ++ [a, if and then .ite test b .skip else .ite test .skip b]
+      inner := { inner with vars := (x, .bool, false) :: inner.vars }
+    | .not a =>
+      pre := pre ++ [← part inner a, .ite test (.set .bool x .no) (.set .bool x .yes)]
+      inner := { inner with vars := (x, .bool, false) :: inner.vars }
+    | _ => continue
   return pre.foldr .seq (← k inner e)
-
-def SExpr.hasCall (e : SExpr) : Bool := !(e.pull 0).1.isEmpty
 
 /-! ## Statements -/
 
 def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
-  if (c.vars.lookup x).isSome || c.arrays.any (·.name == x) || c.sig.params.any (·.name == x) then
+  if (c.vars.lookup x).isSome || (c.consts.lookup x).isSome || c.arrays.any (·.name == x) || c.sig.params.any (·.name == x) then
     err c.line s!"`{x}` is already defined"
   else .ok ()
 
+def GS.andThen (a : GS) : GS → GS
+  | .skip => a
+  | b => .seq a b
+
+/-- Can it jump out of the block it is in? -/
+partial def SStmt.leaves : SStmt → Bool
+  | .leave .. => true
+  | .ite _ a b _ => a.any (·.leaves) || b.any (·.leaves)
+  | _ => false
+
 mutual
+/-- A loop: while `test`, run `b` and then `step`. The condition is worked out
+    into a variable ahead of each round, unless it is a plain expression. -/
+partial def FCtx.rounds (c : FCtx) (test : SExpr) (b : List SStmt) (step : GS) : E GS := do
+  let jumps := b.any (·.leaves)
+  let (j, x) := (s!".j{c.depth}", s!".w{c.depth}")
+  let inner := { c with depth := c.depth + 1, jump := if jumps then some j else none }
+  let plain := (test.pull c.temp 0).1.isEmpty
+  if plain && !jumps then
+    return .while (← c.expr .bool test) ((← inner.stmts b).andThen step)
+  let setJump (v : BitVec 32) : GS := .set .i32 j (.i32 v)
+  let ask ← c.withCalls test fun c e => return .set .bool x (← c.expr .bool e)
+  let ask := if jumps then .ite (.icmp .eq (.var .i32 j) (.i32 1)) (.set .bool x .no) ask else ask
+  let round := .seq ((← inner.stmts b).andThen step) ask
+  let loop := .seq ask (.while (.var .bool x) (if jumps then .seq (setJump 0) round else round))
+  return if jumps then .seq (setJump 0) loop else loop
+
 partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .decl t x e line => do
     let c := { c with line }
@@ -262,11 +365,14 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
     return (← c.withCalls e fun c e =>
       return .store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+  | .leave stay line => do
+    let some j := c.jump | err line s!"`{if stay then "continue" else "break"}` outside a loop"
+    return (.set .i32 j (.i32 (if stay then 2 else 1)), c)
   | .buffer _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
   | .expr e line => do
     let c := { c with line }
     let .call i s args := e | err line "expected a call"
-    let (calls, args, _) := pullAll args 0
+    let (calls, args, _) := pullAll c.temp args 0
     if !calls.isEmpty then
       err line (unsupported := true) "a call inside another call's arguments: put its result in a variable first"
     return (← c.call none i s args, c)
@@ -275,19 +381,15 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     return (← c.withCalls q fun c' q => return .ite (← c'.expr .bool q) (← c.stmts a) (← c.stmts b), c)
   | .while q b line => do
     let c := { c with line }
-    if q.hasCall then
-      err line (unsupported := true) "a call in a `while` condition: put its result in a variable"
-    return (.while (← c.expr .bool q) (← c.stmts b), c)
+    return (← c.rounds q b .skip, c)
   | .loop iv lo sub hi b line => do
     let c := { c with line }
     c.fresh iv
     if hi.hasCall then err line (unsupported := true) "a call in a loop bound: put its result in a variable"
     let inner := { c with vars := (iv, .u64, false) :: c.vars }
-    let i : GE .u64 := .var .u64 iv
-    let left := if sub = 0 then i else .ubin .add i (.u64 (BitVec.ofNat 64 sub))
-    let step := GS.set .u64 iv (.ubin .add i (.u64 1))
-    return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo)))
-      (.while (.ucmp .lt left (← c.expr .u64 hi)) (.seq (← inner.stmts b) step)), c)
+    let left : SExpr := if sub = 0 then .var iv else .bin .add (.var iv) (.int sub)
+    let step := GS.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1))
+    return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo))) (← inner.rounds (.cmp .lt left hi) b step), c)
   | .ret none line => do
     if c.sig.ret.isSome then err line "this function returns a value"
     return (.ret, c)
@@ -300,7 +402,10 @@ partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | s :: ss => do
     let (a, c') ← c.stmt s
     if ss.isEmpty then return a
-    return .seq a (← c'.stmts ss)
+    let rest ← c'.stmts ss
+    match s.leaves, c.jump with
+    | true, some j => return .seq a (.ite (.icmp .eq (.var .i32 j) (.i32 0)) rest .skip)
+    | _, _ => return .seq a rest
 end
 
 /-- Does every path return? -/
@@ -310,13 +415,13 @@ def GS.returns : GS → Bool
   | .ite _ a b => a.returns && b.returns
   | _ => false
 
-def elabFn (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
+def elabFn (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
   let k := s.contracts
   if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
     err line (unsupported := true)
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let mut c : FCtx := { callees, sig := s, vars, line, lens := k.bounds,
+  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds,
                         arrays := s.params.filter (·.ty.elem.isSome) }
   -- buffers come first; their lengths may use the parameters
   let mut bufs : List Buf := []

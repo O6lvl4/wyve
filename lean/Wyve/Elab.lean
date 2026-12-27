@@ -42,7 +42,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -55,7 +55,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -213,6 +213,9 @@ def elabModule (m : Module) : E VerifiedProg := do
     let some (sigs, _) := m.ifaces.lookup iface
       | err line s!"@implementation {iface} has no @interface" "WVN001"
     for (d, body) in defs do
+      let body := body.map (·.subst m.consts)
+      for p in d.params do
+        if (m.consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
       let some s := sigs.find? (·.selector == d.selector)
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
       unless s.params == d.params && s.ret == d.ret do
@@ -221,7 +224,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn callees iface symbol s body d.line))]
+        out := out ++ [(symbol, .fn (← elabFn m.consts callees iface symbol s body d.line))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"

@@ -51,11 +51,15 @@ theorem IOp.i32_tame (op : IOp) (a b : BitVec 32) : Tame (op.i32 a b) := by
 theorem IOp.u64_tame (op : IOp) (a b : BitVec 64) : Tame (op.u64 a b) := by
   unfold Tame IOp.u64; cases op <;> simp only <;> repeat (first | split | simp)
 
+theorem convert_tame (o : FOps) (a b : GTy) (v : a.den) : Tame (convert o a b v) := by
+  unfold Tame; cases a <;> cases b <;> simp only [convert] <;> repeat (first | split | simp)
+
 theorem GE.tame (o : FOps) {env : GEnv} {f : Frame} {t : GTy} (e : GE t)
     (h : ∀ p ∈ e.loads, ∀ i, access env f.mem p.1 p.2 i ≠ .error .wild) : Tame (e.eval o env f) := by
   induction e with
   | var | i32 | u64 | f32 => exact tame_ok _
   | fneg a ih => exact (ih h).bind fun _ => tame_ok _
+  | conv a b e ih => exact (ih h).bind fun _ => convert_tame o a b _
   | fma a b c iha ihb ihc =>
     exact (iha fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>
       (ihb fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>

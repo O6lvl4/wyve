@@ -41,13 +41,17 @@ structure Store (K : Type) where
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
   ⟨fun t' k' => if h : t' = t then if k' = k then h ▸ v else s.get t' k' else s.get t' k'⟩
 
-inductive IOp | add | sub | mul | div | rem
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
 
 structure FOps extends Ops (BitVec 32) where
   cmp : Cmp → BitVec 32 → BitVec 32 → Bool
+  /-- the nearest float -/
+  ofInt : Int → BitVec 32
+  /-- towards zero; `none` for what is not a number, or has 2^64 or more in it -/
+  toInt : BitVec 32 → Option Int
 
 inductive GE : GTy → Type
   | var (t : GTy) (x : String) : GE t
@@ -62,6 +66,7 @@ inductive GE : GTy → Type
   | icmp (c : Cmp) (a b : GE .i32) : GE .bool
   | ucmp (c : Cmp) (a b : GE .u64) : GE .bool
   | fcmp (c : Cmp) (a b : GE .f32) : GE .bool
+  | conv (a b : GTy) (e : GE a) : GE b
   /-- `arr[idx]`, checked against the parameter `len` -/
   | load (t : GTy) (arr len : String) (idx : GE .u64) : GE t
 
@@ -108,7 +113,9 @@ structure Frame where
   vars : Store String
   mem : Mem (BitVec 32)
 
-/-- Signed 32-bit arithmetic, trapping when the exact result does not fit. -/
+/-- Signed 32-bit arithmetic, trapping when the exact result does not fit. The
+    bit operations work on two's complement: `<<` drops what it shifts out, `>>`
+    keeps the sign, and a shift by the width or more traps. -/
 def IOp.i32 (op : IOp) (a b : BitVec 32) : Except Stop (BitVec 32) :=
   let fit (r : Int) := if -(2 ^ 31) ≤ r ∧ r < 2 ^ 31 then .ok (BitVec.ofInt 32 r) else .error .trap
   match op with
@@ -118,6 +125,11 @@ def IOp.i32 (op : IOp) (a b : BitVec 32) : Except Stop (BitVec 32) :=
   | .div => if b = 0 then .error .trap else fit (a.toInt.tdiv b.toInt)
   | .rem => if b = 0 then .error .trap else
       if a.toInt = -(2 ^ 31) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt 32 (a.toInt.tmod b.toInt))
+  | .and => .ok (a &&& b)
+  | .or => .ok (a ||| b)
+  | .xor => .ok (a ^^^ b)
+  | .shl => if b.toNat < 32 then .ok (a <<< b.toNat) else .error .trap
+  | .shr => if b.toNat < 32 then .ok (a.sshiftRight b.toNat) else .error .trap
 
 def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   let fit (r : Nat) := if r < 2 ^ 64 then .ok (BitVec.ofNat 64 r) else .error .trap
@@ -127,6 +139,25 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .mul => fit (a.toNat * b.toNat)
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
+  | .and => .ok (a &&& b)
+  | .or => .ok (a ||| b)
+  | .xor => .ok (a ^^^ b)
+  | .shl => if b.toNat < 64 then .ok (a <<< b.toNat) else .error .trap
+  | .shr => if b.toNat < 64 then .ok (a >>> b.toNat) else .error .trap
+
+/-- A cast. It traps when the value, cut to a whole number, does not fit. -/
+def convert (o : FOps) : (a b : GTy) → a.den → Except Stop b.den
+  | .i32, .u64, v => if 0 ≤ v.toInt then .ok (BitVec.ofInt 64 v.toInt) else .error .trap
+  | .u64, .i32, v => if v.toNat < 2 ^ 31 then .ok (BitVec.ofNat 32 v.toNat) else .error .trap
+  | .i32, .f32, v => .ok (o.ofInt v.toInt)
+  | .u64, .f32, v => .ok (o.ofInt v.toNat)
+  | .f32, .i32, v => match o.toInt v with
+    | some r => if -(2 ^ 31) ≤ r ∧ r < 2 ^ 31 then .ok (BitVec.ofInt 32 r) else .error .trap
+    | none => .error .trap
+  | .f32, .u64, v => match o.toInt v with
+    | some r => if 0 ≤ r ∧ r < 2 ^ 64 then .ok (BitVec.ofInt 64 r) else .error .trap
+    | none => .error .trap
+  | _, _, _ => .error .trap
 
 def Cmp.int (c : Cmp) (a b : Int) : Bool :=
   match c with
@@ -150,6 +181,7 @@ def GE.eval (o : FOps) (env : GEnv) (f : Frame) : {t : GTy} → GE t → Except 
   | _, .fbin op a b => do return o.bin op (← a.eval o env f) (← b.eval o env f)
   | _, .fneg a => do return o.neg (← a.eval o env f)
   | _, .fma a b c => do return o.fma (← a.eval o env f) (← b.eval o env f) (← c.eval o env f)
+  | _, .conv a b e => do convert o a b (← e.eval o env f)
   | _, .icmp c a b => do return c.int (← a.eval o env f).toInt (← b.eval o env f).toInt
   | _, .ucmp c a b => do return c.int (← a.eval o env f).toNat (← b.eval o env f).toNat
   | _, .fcmp c a b => do return o.cmp c (← a.eval o env f) (← b.eval o env f)
@@ -390,6 +422,7 @@ def GE.loads : {t : GTy} → GE t → List (String × String)
   | _, .ibin _ a b | _, .ubin _ a b | _, .fbin _ a b
   | _, .icmp _ a b | _, .ucmp _ a b | _, .fcmp _ a b => a.loads ++ b.loads
   | _, .fneg a => a.loads
+  | _, .conv _ _ a => a.loads
   | _, .fma a b c => a.loads ++ (b.loads ++ c.loads)
   | _, .load _ arr len i => (arr, len) :: i.loads
 

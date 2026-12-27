@@ -51,7 +51,7 @@ theorem lowerE_next {t : GTy} (e : GE t) (n : Nat) :
     n ≤ (lowerE e n).2.2 ∧ (lowerE e n).2.1.Below (lowerE e n).2.2 := by
   induction e generalizing n with
   | var | i32 | u64 | f32 => simp [lowerE, Opnd.Below]
-  | fneg a ih | load t arr len a ih =>
+  | fneg a ih | load t arr len a ih | conv _ _ a ih =>
     have := ih n
     simp only [lowerE, Opnd.Below]; exact ⟨Nat.le_succ_of_le this.1, Nat.lt_succ_self _⟩
   | fma a b c iha ihb ihc =>
@@ -222,6 +222,10 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     exact Store.get_set_ne _ _ _ _ _ _ (by omega)
   | i32 v | u64 v | f32 v => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
   | fneg a ih => exact good_un (ta := .f32) (t := .f32) (ih n s) _ (fun x => .ok (o.neg x)) (fun _ => rfl)
+  | conv a b e ih =>
+    refine good_un (ta := a) (t := b) (ih n s) _ (fun x => convert o a b x) fun g => ?_
+    simp only [GI.exec, bind, pure, Except.bind, Except.pure, GState.put]
+    cases convert o a b ((lowerE e n).2.1.eval o g) <;> rfl
   | fma a b c iha ihb ihc =>
     exact good_fma (iha n s) (fun s' h => h ▸ ihb _ s') (fun s' h => h ▸ ihc _ s')
   | load t arr len a ih =>

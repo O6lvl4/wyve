@@ -56,10 +56,29 @@ def indexing (elem arr len i tag : String) : List String :=
 
 def IOp.name : IOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
+  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr"
 def Cmp.name : Cmp → String
   | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
 def Cmp.order (sign : String) (c : Cmp) : String :=
   match c with | .eq | .ne => c.name | _ => sign ++ c.name
+
+def shifting (op ty d a b tag : String) (width : Nat) : List String :=
+  [s!"%.o{tag} = icmp uge {ty} {b}, {width}"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = {op} {ty} {a}, {b}"]
+
+/-- `convert`: the test, then LLVM's instruction, which is only defined if the value fits. -/
+def converting (a b : GTy) (d v tag : String) : List String :=
+  let floating (op low : String) (high : String) :=
+    [s!"%.lo{tag} = fcmp {low} float {v}, {if b = .i32 then "-2147483648.0" else "-1.0"}",
+     s!"%.hi{tag} = fcmp olt float {v}, {high}", s!"%.in{tag} = and i1 %.lo{tag}, %.hi{tag}",
+     s!"%.o{tag} = xor i1 %.in{tag}, true"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = {op} float {v} to {b.text}"]
+  match a, b with
+  | .i32, .u64 => [s!"%.o{tag} = icmp slt i32 {v}, 0"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = zext i32 {v} to i64"]
+  | .u64, .i32 => [s!"%.o{tag} = icmp ugt i64 {v}, 2147483647"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = trunc i64 {v} to i32"]
+  | .i32, .f32 => [s!"{d} = sitofp i32 {v} to float"]
+  | .u64, .f32 => [s!"{d} = uitofp i64 {v} to float"]
+  | .f32, .i32 => floating "fptosi" "oge" "2147483648.0"
+  | .f32, .u64 => floating "fptoui" "ogt" "18446744073709551616.0"
+  | _, _ => ["; no such cast"]
 
 def GI.text (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
@@ -69,14 +88,21 @@ def GI.text (l j : Nat) (i : GI) : List String :=
   | .setvar t x v => [s!"store {t.text} {v.text l}, ptr {slot t x}"]
   | .ibin op d a b => match op with
     | .div | .rem => dividing s!"s{op.name}" "i32" (r d) (a.text l) (b.text l) tag true
+    | .and | .or | .xor => [s!"{r d} = {op.name} i32 {a.text l}, {b.text l}"]
+    | .shl => shifting "shl" "i32" (r d) (a.text l) (b.text l) tag 32
+    | .shr => shifting "ashr" "i32" (r d) (a.text l) (b.text l) tag 32
     | _ => overflowing "s" op.name "i32" (r d) (a.text l) (b.text l) tag
   | .ubin op d a b => match op with
     | .div | .rem => dividing s!"u{op.name}" "i64" (r d) (a.text l) (b.text l) tag false
+    | .and | .or | .xor => [s!"{r d} = {op.name} i64 {a.text l}, {b.text l}"]
+    | .shl => shifting "shl" "i64" (r d) (a.text l) (b.text l) tag 64
+    | .shr => shifting "lshr" "i64" (r d) (a.text l) (b.text l) tag 64
     | _ => overflowing "u" op.name "i64" (r d) (a.text l) (b.text l) tag
   | .fbin op d a b => [s!"{r d} = {op.text} float {a.text l}, {b.text l}"]
   | .fneg d a => [s!"{r d} = fneg float {a.text l}"]
   | .fma d a b c =>
     [s!"{r d} = call float @llvm.fma.f32(float {a.text l}, float {b.text l}, float {c.text l})"]
+  | .conv a b d v => converting a b (r d) (v.text l) tag
   | .icmp c d a b => [s!"{r d} = icmp {c.order "s"} i32 {a.text l}, {b.text l}"]
   | .ucmp c d a b => [s!"{r d} = icmp {c.order "u"} i64 {a.text l}, {b.text l}"]
   | .fcmp c d a b => [s!"{r d} = fcmp {if c = .ne then "u" else "o"}{c.name} float {a.text l}, {b.text l}"]

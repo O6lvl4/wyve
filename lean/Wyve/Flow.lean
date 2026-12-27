@@ -21,6 +21,7 @@ inductive GI
   | fbin (op : BinOp) (d : Nat) (a b : Opnd .f32)
   | fneg (d : Nat) (a : Opnd .f32)
   | fma (d : Nat) (a b c : Opnd .f32)
+  | conv (a b : GTy) (d : Nat) (v : Opnd a)
   | icmp (c : Cmp) (d : Nat) (a b : Opnd .i32)
   | ucmp (c : Cmp) (d : Nat) (a b : Opnd .u64)
   | fcmp (c : Cmp) (d : Nat) (a b : Opnd .f32)
@@ -68,6 +69,9 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
   | _, .fneg a, n =>
     let (ca, ra, n1) := lowerE a n
     (ca ++ [.fneg n1 ra], .reg _ n1, n1 + 1)
+  | _, .conv a b e, n =>
+    let (ca, ra, n1) := lowerE e n
+    (ca ++ [.conv a b n1 ra], .reg b n1, n1 + 1)
   | _, .fma a b c, n =>
     let (ca, ra, n1) := lowerE a n
     let (cb, rb, n2) := lowerE b n1
@@ -171,6 +175,7 @@ def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
   | .fneg d a => .ok (s.put .f32 d (o.neg (a.eval o s.regs)))
   | .fma d a b c =>
     .ok (s.put .f32 d (o.fma (a.eval o s.regs) (b.eval o s.regs) (c.eval o s.regs)))
+  | .conv a b d v => do return s.put b d (← convert o a b (v.eval o s.regs))
   | .icmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toInt (b.eval o s.regs).toInt))
   | .ucmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toNat (b.eval o s.regs).toNat))
   | .fcmp c d a b => .ok (s.put .bool d (o.cmp c (a.eval o s.regs) (b.eval o s.regs)))

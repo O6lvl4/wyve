@@ -164,6 +164,11 @@ def bits32 : FOps where
   cmp c a b := match c with
     | .lt => of a < of b | .le => of a ≤ of b | .gt => of b < of a | .ge => of b ≤ of a
     | .eq => of a == of b | .ne => of a != of b
+  ofInt n := to (if n < 0 then -(UInt64.ofNat n.natAbs).toFloat32 else (UInt64.ofNat n.natAbs).toFloat32)
+  toInt b :=
+    let x := of b
+    let r : Int := x.abs.toUInt64.toNat
+    if x.abs < 18446744073709551616.0 then some (if x < 0 then -r else r) else none
 where
   of (b : BitVec 32) : Float32 := Float32.ofBits (UInt32.ofNat b.toNat)
   to (x : Float32) : BitVec 32 := BitVec.ofNat 32 x.toBits.toNat
@@ -273,12 +278,16 @@ static int verdict(const char* what, pid_t pid, int want) {
 }
 "
 
-/-- Hold each compiled object to the semantics: what was run, and whether all
-    of it agreed. -/
-def oracle (dir : System.FilePath) (p : Prog) (objs : List (String × System.FilePath)) :
-    IO (Tally × Bool) := do
+/-- Work out what the semantics expects of every case, as a C object that checks
+    it. It gives up after `patience` mismatches. -/
+def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally × String) := do
   let mut cases : Array String := #[]
   let mut t : Tally := {}
+  -- the cases do not depend on each other
+  let fnRuns := p.flatMap fun d => match d.2 with
+    | .kernel _ => []
+    | .fn f => (List.range fnCases).flatMap fun c =>
+        (if mayOverlap f.params then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared
   for (_, i) in p do
     match i with
     | .kernel ⟨k, _⟩ =>
@@ -287,18 +296,24 @@ def oracle (dir : System.FilePath) (p : Prog) (objs : List (String × System.Fil
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e
-    | .fn f =>
-      for c in List.range fnCases do
-        for shared in if mayOverlap f.params then [false, true] else [false] do
-          match fnCase p f c shared with
-          | some (s, traps) =>
-            cases := cases.push s
-            t := { t with runs := t.runs + 1, traps := t.traps + if traps then 1 else 0 }
-          | none => t := { t with unfinished := t.unfinished + 1 }
+    | .fn _ => pure ()
+  for r in fnRuns do
+    match r.get with
+    | some (s, traps) =>
+      cases := cases.push s
+      t := { t with runs := t.runs + 1, traps := t.traps + if traps then 1 else 0 }
+    | none => t := { t with unfinished := t.unfinished + 1 }
   IO.FS.writeFile (dir / "o.c") (oracleSupport ++ String.join (p.map (prototype ·.2)) ++
-    "int main(void) {\n  int bad = 0;\n" ++ "  if (bad > 4) return 1;\n".intercalate cases.toList ++ "  return bad != 0;\n}\n")
+    "int main(void) {\n  int bad = 0;\n" ++ s!"  if (bad > {patience}) return 1;\n".intercalate cases.toList ++ "  return bad != 0;\n}\n")
   let driver := (dir / "o.o").toString
   clang #["-O0", "-fno-strict-aliasing", "-c", "-o", driver, (dir / "o.c").toString]
+  return (t, driver)
+
+/-- Hold each compiled object to the semantics: what was run, and whether all
+    of it agreed. -/
+def oracle (dir : System.FilePath) (p : Prog) (objs : List (String × System.FilePath)) :
+    IO (Tally × Bool) := do
+  let (t, driver) ← expectations dir p 4
   let mut ok := decide (t.runs > 0)
   for (label, obj) in objs do
     let exe := (dir / s!"o{label}").toString
@@ -316,6 +331,26 @@ def oracleLevels (dir : System.FilePath) (ks : Prog) (ir : String) : IO Bool := 
     clang #[opt, "-c", "-Wno-override-module", "-o", obj.toString, (dir / "o.ll").toString]
     return (opt, obj)
   return (← oracle dir ks objs).2
+
+/-- The same for IR from elsewhere, any number of files: each is held to the
+    semantics until it fails once. -/
+def oracleOthers (dir : System.FilePath) (p : Prog) (files : List String) : IO Bool := do
+  let (t, driver) ← expectations dir p 0
+  let runs ← files.zipIdx.mapM fun (file, i) => IO.asTask do
+    for opt in ["-O0", "-O2", "-O3"] do
+      let obj := (dir / s!"other{i}{opt}.o").toString
+      let exe := (dir / s!"other{i}{opt}").toString
+      clang #[opt, "-c", "-Wno-override-module", "-o", obj, "-x", "ir", file]
+      clang #["-o", exe, driver, obj]
+      let r ← IO.Process.output { cmd := exe }
+      if r.exitCode != 0 then return (false, s!"{r.stdout}oracle {file}: FAILED at {opt} ({t.text})")
+    return (t.runs > 0, s!"oracle {file}: bit-exact ({t.text})")
+  let mut ok := true
+  for r in runs do
+    let (fine, said) ← IO.ofExcept r.get
+    IO.println said
+    ok := ok && fine
+  return ok
 
 /-! ## Peak -/
 
@@ -577,9 +612,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     | "build", none => IO.print ir; return 0
     | "talk", _ => IO.FS.withTempDir fun dir => return code (← talk dir ks ir)
     | "peak", _ => IO.FS.withTempDir fun dir => return code (← peak dir ks ir)
-    | "oracle", some other =>
-      let ir ← IO.FS.readFile other
-      IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
+    | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
     | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
     | "evidence", some out => return code (← evidence file out items ir)
     | _, _ =>
@@ -597,7 +630,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll]\n       wyvec evidence <file.wyv> -o <dir>"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec evidence <file.wyv> -o <dir>"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
     if !["check", "build", "talk", "run", "oracle", "peak", "evidence"].contains cmd then usage
     else
@@ -607,6 +640,6 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | [c, f] => if c == "evidence" then usage else go c f none
   | ["build", f, "-o", o] => go "build" f (some o)
-  | ["oracle", f, "--ir", i] => go "oracle" f (some i)
+  | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
   | ["evidence", f, "-o", d] => go "evidence" f (some d)
   | _ => usage
