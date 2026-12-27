@@ -283,11 +283,11 @@ def factors (x : String) : Option (String × String) :=
 def argSize (names : List String) (vs : List ArgV) (x : String) : BitVec 64 :=
   match argOf names vs x with | some (.val .u64 v) => v | _ => 0
 
-/-- The callee's view of its arguments. A product too large for 64 bits counts
+/-- The callee's view of its arguments. The length `1` is one: `self` is an array of it. A product too large for 64 bits counts
     as the largest number, which no buffer is long enough for. -/
 def bindEnv (names : List String) (vs : List ArgV) : GEnv where
   size x := match factors x with
-    | none => argSize names vs x
+    | none => if x = "1" then 1 else argSize names vs x
     | some (a, b) => BitVec.ofNat 64 (min ((argSize names vs a).toNat * (argSize names vs b).toNat) (2 ^ 64 - 1))
   ptr x := match argOf names vs x with | some (.ptr l _) => l | _ => (0, 0)
 

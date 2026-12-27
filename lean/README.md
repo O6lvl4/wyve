@@ -72,7 +72,12 @@ copies, and a buffer may hold structs. In the model `balls` is one array per fie
 which is why the theorems cover structs as they are. How the fields lie in memory is
 the printer's business, trusted and tested, C's own layout included.
 
-Not yet: `-` methods, structs by value or as results, strings, `else` in expressions (`?:`),
+A struct's `@interface` may declare `-` methods, called as `[balls[i] moveBy:dt]`,
+`[b energy]` or `[self bounce]`. `self` is a pointer to one struct. Which function runs
+follows from the type, at compile time: there is no `isa`, no lookup, and no
+inheritance. A method that does not change `self` also works on `const` structs.
+
+Not yet: structs by value or as results, strings, `else` in expressions (`?:`),
 input and output, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,

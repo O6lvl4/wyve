@@ -43,7 +43,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -193,9 +193,19 @@ def Def.line : Def → Nat
 def elabModule (m : Module) : E VerifiedProg := do
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
+  let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method then b.map SStmt.selves else b), l)
+  -- the methods that write to `self`: those that do so themselves, then those that call these
+  let methods := impls.flatMap fun ((n, defs, _) : String × List (Sig × List SStmt) × Nat) =>
+    defs.filterMap fun ((d, b) : Sig × List SStmt) => if d.method then some (n, d.selector, b) else none
+  let mut changing : List (String × String) := []
+  for _ in methods do
+    changing := methods.filterMap fun (n, s, b) =>
+      if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
+  let flat (n : String) (s : Sig) := s.flatten m.structs n (changing.contains (n, s.selector))
   let m := { m with
-    ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (·.flatten m.structs), l)
-    impls := ← m.impls.mapM fun (n, defs, l) => return (n, ← defs.mapM fun (d, b) => return (← d.flatten m.structs, b), l) }
+    ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (flat n), l)
+    impls := ← impls.mapM fun (n, defs, l) => return (n, ← defs.mapM fun (d, b) => return (← flat n d, b), l) }
   let callees : List Callee := m.ifaces.flatMap fun (iface, sigs, _) =>
     sigs.map fun s => ⟨iface, s!"{iface}_{s.first}", s⟩
   let mut out : Prog := []
@@ -209,7 +219,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       for (p, n) in s.contracts.bounds do
         unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
-        unless (match factors n with | none => isUsize n | some (a, b) => isUsize a && isUsize b) do
+        unless (match factors n with | none => isUsize n || (n == "1" && p.startsWith "self.") | some (a, b) => isUsize a && isUsize b) do
           err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
       for (n, _) in s.contracts.limits do
         unless isUsize n do err s.line s!"@limit names `{n}`, which is not a usize parameter"
@@ -224,7 +234,7 @@ def elabModule (m : Module) : E VerifiedProg := do
         if (m.consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
       let some s := sigs.find? (·.selector == d.selector)
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params && s.ret == d.ret do
+      unless s.params == d.params && s.ret == d.ret && s.method == d.method do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at line {s.line}"]
       let symbol := s!"{iface}_{s.first}"

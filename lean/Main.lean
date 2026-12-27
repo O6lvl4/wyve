@@ -251,7 +251,7 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
   let square := lens.any fun n => (factors n).isSome
   let length (p : String) : Nat :=
     (if square then [3, 0, 1, 9, 2, 5, 4, 17] else [0, 1, 2, 3, 5, 8, 13, 40])[(case + dims.findIdx (· == p) * (1 + case / 8)) % 8]!
-  let total (n : String) := match factors n with | none => length n | some (a, b) => length a * length b
+  let total (n : String) := match factors n with | none => if n == "1" then 1 else length n | some (a, b) => length a * length b
   let len := (lens.map total).foldl max 0 + 32 + f.params.length
   -- which C array each pointer goes to, and where in it; its fields are blocks of their own
   let pointers := f.pointers

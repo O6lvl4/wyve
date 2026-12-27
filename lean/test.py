@@ -67,6 +67,12 @@ def struct(body, fields="float x; int hits;", base="WYVStruct", params="(P *)p",
             f"@interface T\n{bounds} {sig};\n@bounds(q: n) + (void)g:(Q *)q count:(usize)n;\n@bounds(x: n) + (void)h:(float *)x count:(usize)n;\n@end\n"
             f"@implementation T\n{sig} {{ {body} }}\n+ (void)g:(Q *)q count:(usize)n {{ q[0].x = 1.0f; }}\n"
             f"+ (void)h:(float *)x count:(usize)n {{ if (n > 1) {{ x[n - 1] = 1.0f; }} }}\n@end\n")
+def method(use, body="self.x += d;", sign="-", base=" : WYVStruct { float x; }", params="(P *)p"):
+    """A struct with a method, and a function that uses it."""
+    m = f"{sign} (void)moveBy:(float)d;\n- (float)twice;"
+    return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(usize)n;\n@end\n"
+            f"@implementation P\n{sign} (void)moveBy:(float)d {{ {body} }}\n- (float)twice {{ return self.x * 2.0f; }}\n@end\n"
+            f"@implementation T\n+ (void)f:{params} count:(usize)n {{ {use} }}\n@end\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(usize)n")
@@ -223,6 +229,20 @@ INLINE = {  # name: (source, exit code, WVN code)
   "struct: no fields":    (struct("return;", fields=""), REFUSED, None),
   "struct: pointer field": (struct("return;", fields="float *x;"), UNSUPPORTED, None),
   "struct: buffer":       (struct("P b[n]; b[0] = p[0]; [T f:b count:n];"), OK, None),
+  "method: ok":           (method("[p[0] moveBy:1.0f]; P a = p[0]; [a moveBy:[a twice]]; p[0] = a;"), OK, None),
+  "method: const array":  (method("float a = [p[0] twice];", params="(const P *)p"), OK, None),
+  "method: changes const": (method("[p[0] moveBy:1.0f];", params="(const P *)p"), REFUSED, None),
+  "method: changes const indirectly": (method("[p[0] moveBy:1.0f];", body="[self moveBy:d]; self.x = d;", params="(const P *)p"), REFUSED, None),
+  "method: only asks":    (method("[p[0] moveBy:1.0f];", body="float a = [self twice];", params="(const P *)p"), OK, None),
+  "method: unknown":      (method("[p[0] stop];"), REFUSED, None),
+  "method: on the array": (method("[p moveBy:1.0f];"), REFUSED, None),
+  "method: on the type":  (method("[P moveBy:1.0f];"), REFUSED, None),
+  "method: on a number":  (method("float a = 1.0f; [a moveBy:1.0f];"), REFUSED, None),
+  "method: no value":     (method("float a = [p[0] moveBy:1.0f];"), REFUSED, None),
+  "method: no such field": (method("return;", body="self.y = d;"), REFUSED, None),
+  "method: not a struct": (method("return;", base="", body="return;"), REFUSED, None),
+  "method: self in +":    (method("return;", sign="+"), REFUSED, None),
+  "method: self as name": (method("return;", params="(P *)self").replace("p: n", "self: n"), REFUSED, None),
   "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
   "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
   "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
@@ -332,6 +352,11 @@ STRUCT_SABOTAGE = [
   ("struct: packed", "{ i8, double, i8, i8, i32, i64, float }", "<{ i8, double, i8, i8, i32, i64, float }>"),
   ("struct: buffer too small", re.compile(r"(@calloc\(i64 \S+ i64) 12\)"), r"\1 1)"),
   ("struct: slice by floats", re.compile(r"(%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0"), r"\1 float\2"),
+]
+METHOD_SABOTAGE = [
+  ("method: not copied back", re.compile(r"(load float, ptr %\.p\S+, align 4\n  store float) (\S+), (ptr %\.s\.float\.b\.x\n)"), r"\1 0.0, \3"),
+  ("method: other struct", re.compile(r"(%\.a\d+\.0 = getelementptr inbounds \{ float, float, i32 \}, ptr %balls, i64) %\S+,"), r"\1 0,"),
+  ("method: stack not cleared", re.compile(r"store (\[1 x \{ i64, i32 \}\]) zeroinitializer, ptr (%\S+)"), r"store \1 [{ i64, i32 } { i64 7, i32 7 }], ptr \2") ,
 ]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
@@ -498,7 +523,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -512,7 +537,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -525,6 +550,8 @@ for s in TYPES_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/types.wyv")
 for s in STRUCT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/structs.wyv")
+for s in METHOD_SABOTAGE[:2]:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

@@ -53,7 +53,7 @@ def dividing (op ty d a b tag : String) (signed : Bool) : List String :=
 /-- A length: a parameter, a buffer's, or a product computed on entry. -/
 def lenText (n : String) : String :=
   match factors n with
-  | none => s!"%{n}"
+  | none => if n == "1" then "1" else s!"%{n}"
   | some (a, b) => s!"%.size.{a}.{b}"
 
 /-- `a * b`, or the largest number if that does not fit. -/
@@ -168,6 +168,16 @@ def GT.text (l : Nat) : GT → String
   | .retv t v => s!"ret {t.text} {v.text l}"
   | .trap | .call .. => "br label %.trap"
 
+/-- A buffer of a fixed, small size, which can live on the stack: how many elements,
+    and one's type. -/
+def Fn.onStack (f : Fn) (b : Buf) : Option (Nat × String) :=
+  let (type, bytes) := match f.home b.name with
+    | some (r, _) => (r.text, r.bytes)
+    | none => (b.elem.text, b.elem.bytes)
+  match b.elem, b.len with
+  | _, .u64 n => if n.toNat * bytes ≤ 4096 then some (max n.toNat 1, type) else none
+  | _, _ => none
+
 /-- A call: the length checks, the call, and its result into its slot. -/
 def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
   let size (x : String) := match argOf c.names args x with
@@ -180,7 +190,7 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
       | _ => "; no such pointer"
     -- off + n <= len, without overflow
     let (code, n) := match factors n with
-      | none => ([], size n)
+      | none => ([], if n == "1" then n else size n)
       | some (a, b) => (product s!"%.k{tag}" (size a) (size b), s!"%.k{tag}")
     code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {lenText len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
     [s!"%.e{tag} = sub i64 {lenText len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
@@ -203,7 +213,7 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
 def GBlock.text (f : Fn) (b : GBlock) : String :=
   let lines := (b.code.mapIdx fun j i => i.text f b.label j).flatten ++ match b.term with
     | .call c args next => callText f b.label c args next
-    | .ret | .retv .. => (f.bufs.filterMap fun x => match f.home x.name with
+    | .ret | .retv .. => ((f.bufs.filter (fun x => (f.onStack x).isNone)).filterMap fun x => match f.home x.name with
         | none => some s!"call void @free(ptr %{x.name})"
         | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none) ++ [b.term.text b.label]
     | t => [t.text b.label]
@@ -239,6 +249,9 @@ def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
     | some (r, k) => (r.base, r.bytes, if k = 0 then none else r.names.head?)
     | none => (b.name, b.elem.bytes, none)
   if let some x := first then [s!"%{b.size} = add i64 %.n.{x}, 0"] else
+  if let some (n, type) := f.onStack b then
+    let v := match b.elem, b.len with | _, .u64 v => v.toNat | _, _ => 0
+    [s!"%{b.size} = add i64 {v}, 0", s!"store [{n} x {type}] zeroinitializer, ptr %{name}"] else
   let (code, r, _) := lowerE b.len 0
   (code.mapIdx fun j i => i.text f l j).flatten ++
   [s!"%{b.size} = add i64 {r.text l}, 0", s!"%.b{l} = icmp uge i64 %{b.size}, 4611686018427387904"] ++
@@ -265,6 +278,11 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
     locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n")
+  let entry := (f.bufs.filterMap fun b => (f.onStack b).bind fun (n, type) =>
+    let line (x : String) := s!"  %{x} = alloca [{n} x {type}], align 16\n"
+    match f.home b.name with
+    | none => some (line b.name)
+    | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
   s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++

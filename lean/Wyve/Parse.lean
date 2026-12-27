@@ -150,6 +150,8 @@ inductive SExpr
   | cast (t : GTy) (a : SExpr)
   /-- `[iface label:arg …]` -/
   | call (iface selector : String) (args : List SExpr)
+  /-- the same with a struct in front: `[balls[i] moveBy:dt]` -/
+  | send (to : SExpr) (selector : String) (args : List SExpr)
   deriving Repr, Inhabited
 
 inductive SStmt
@@ -190,6 +192,8 @@ structure Sig where
   ret : Option GTy
   contracts : Contracts
   line : Nat
+  /-- declared with `-`: it has a `self` -/
+  method : Bool := false
   /-- the parameters as written, and which are structs; `params` has their fields -/
   shape : List (String × Option Record) := []
   deriving Repr, Inhabited
@@ -355,7 +359,8 @@ partial def parseParts : P (List (String × Param)) := do
 /-- `+ (void)label:(type)name …`, after its contracts. -/
 def parseSig (contracts : Contracts) : P Sig := do
   let line := (← peek).line
-  expect "+"
+  let method ← isSym "-"
+  if method then expect "-" else expect "+"
   expect "("
   let t ← next
   let ret ← match t.kind with
@@ -363,12 +368,17 @@ def parseSig (contracts : Contracts) : P Sig := do
     | .ident n => some <$> typeNamed t n "return type"
     | k => failAt t.line s!"expected a return type, found {k.show}"
   expect ")"
-  let parts ← parseParts
-  let some (first, _) := parts.head? | unsup line "a kernel without parameters"
+  let name ← label
+  let parts ← if ← isSym ":" then do
+      expect ":"
+      let p ← parseParam
+      pure ((name, p) :: (← parseParts))
+    else pure []
+  let first := name
   let params := parts.map (·.2)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { selector := String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do
@@ -479,11 +489,24 @@ partial def parseUnary : P SExpr := do
   | .double b => discard next; return .double b
   | .sym "[" =>
     discard next
-    let iface ← ident "an interface name"
-    let parts ← parseArgs
+    let head ← ident "an interface or a struct"
+    let to : Option SExpr ← if ← isSym "[" then do
+        expect "["
+        let i ← parseExpr
+        expect "]"
+        pure (some (.index head i))
+      else pure none
+    -- `[ball energy]`, or `[ball moveBy:dt]`
+    let first ← label
+    let (selector, args) ← if ← isSym "]" then pure (first, []) else do
+      expect ":"
+      let e ← parseExpr
+      let rest ← parseArgs
+      pure (String.join ((first :: rest.map (·.1)).map (· ++ ":")), e :: rest.map (·.2))
     expect "]"
-    if parts.isEmpty then failAt t.line s!"expected `label:` after `{iface}`"
-    return .call iface (String.join (parts.map (·.1 ++ ":"))) (parts.map (·.2))
+    return match to with
+      | some to => .send to selector args
+      | none => .call head selector args
   | .sym "(" =>
     discard next
     if let .ident n := (← peek).kind then

@@ -1,0 +1,140 @@
+// Methods: `self` is one struct, wherever it is, and which method runs is
+// settled when this is compiled.
+
+@interface Ball : WYVStruct {
+    float x;
+    float speed;
+    int hits;
+}
+- (void)moveBy:(float)dt;
+- (void)bounce;
+- (float)energy;
+@bounds(others: n)
+- (int)isFasterThan:(const Ball *)others at:(usize)i count:(usize)n;
+@end
+
+@interface Counter : WYVStruct {
+    WYVInt64 total;
+    int steps;
+}
+- (WYVInt64)add:(int)amount;
+- (WYVInt64)total;
+- (void)reset;
+- (int)countDownFrom:(int)n;
+@end
+
+@interface World
+@bounds(balls: n)
++ (void)step:(Ball *)balls count:(usize)n by:(float)dt;
+@bounds(balls: n)
++ (float)energyOf:(const Ball *)balls count:(usize)n;
+@bounds(balls: n)
++ (int)countFasterThan:(usize)i in:(const Ball *)balls count:(usize)n;
+@bounds(balls: n)
++ (float)firstAfter:(float)dt of:(const Ball *)balls count:(usize)n;
++ (WYVInt64)sumTo:(int)n;
++ (int)recursionUses:(int)n;
+@end
+
+@implementation Ball
+
+- (void)moveBy:(float)dt
+{
+    self.x += self.speed * dt;
+    if (self.x > 1.0f || self.x < -1.0f) { [self bounce]; }
+}
+
+- (void)bounce
+{
+    self.speed = -self.speed;
+    self.hits = (self.hits & 0xff) + 1;
+}
+
+- (float)energy { return 0.5f * self.speed * self.speed; }
+
+- (int)isFasterThan:(const Ball *)others at:(usize)i count:(usize)n
+{
+    if ([self energy] > [others[i] energy]) { return 1; }
+    return 0;
+}
+
+@end
+
+@implementation Counter
+
+- (WYVInt64)add:(int)amount
+{
+    self.total += (WYVInt64)amount;
+    self.steps += 1;
+    return self.total;
+}
+
+- (WYVInt64)total { return self.total; }
+- (void)reset { Counter fresh = {0, 0}; self = fresh; }
+
+// Each call has a copy of its own.
+- (int)countDownFrom:(int)n
+{
+    Counter mine = {0, 0};
+    if (n > 0) {
+        int below = [mine countDownFrom:n - 1];
+        self.steps = below + 1;
+    }
+    return self.steps + mine.steps;
+}
+
+@end
+
+@implementation World
+
++ (void)step:(Ball *)balls count:(usize)n by:(float)dt
+{
+    for (usize i = 0; i < n; i++) { [balls[i] moveBy:dt]; }
+}
+
++ (float)energyOf:(const Ball *)balls count:(usize)n
+{
+    float sum = 0.0f;
+    for (usize i = 0; i < n; i++) { sum += [balls[i] energy]; }
+    return sum;
+}
+
++ (int)countFasterThan:(usize)i in:(const Ball *)balls count:(usize)n
+{
+    int count = 0;
+    for (usize j = 0; j < n; j++) {
+        Ball b = balls[j];
+        if (j != i && [b energy] > [balls[i] energy]) { count += 1; }
+    }
+    return count;
+}
+
+// A copy moves; the array does not.
++ (float)firstAfter:(float)dt of:(const Ball *)balls count:(usize)n
+{
+    Ball b = balls[0];
+    [b moveBy:dt];
+    [b moveBy:dt];
+    return b.x + (float)b.hits;
+}
+
++ (WYVInt64)sumTo:(int)n
+{
+    Counter c = {0, 0};
+    int i = 0;
+    while (i < (n & 0xff)) {
+        i += 1;
+        [c add:i];
+    }
+    WYVInt64 sum = [c total] * 1000 + (WYVInt64)c.steps;
+    [c reset];
+    return sum + [c total];
+}
+
++ (int)recursionUses:(int)n
+{
+    Counter c = {5, 7};
+    return [c countDownFrom:n & 7] * 100 + c.steps;
+}
+
+@end
