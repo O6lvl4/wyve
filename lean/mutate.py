@@ -61,6 +61,16 @@ MUTANTS = [  # (what, file, from, to)
   ("slice: wrong pointer checked", N, "c.checks.contains (b.1, b.2, len)", "c.checks.any fun q => q.2 == (b.2, len)"),
   ("fma: factors dropped", "Wyve/Lower.lean", "[.fma n3 ra rb rc]", "[.fma n3 ra ra rc]"),
   ("fma: flow operands mixed", W, "[.fma n3 ra rb rc]", "[.fma n3 ra rc rb]"),
+  ("sme: tile rows and columns mixed", "Wyve/Outer.lean", "(.op (.mopa 1 (r 0) (c 1) 0 3))", "(.op (.mopa 2 (r 0) (c 1) 0 3))"),
+  ("sme: factors swapped", "Wyve/Outer.lean", "(.op (.mopa 0 (r 0) (c 0) 0 2))", "(.op (.mopa 0 (r 0) (c 0) 2 0))"),
+  ("sme: predicate dropped", "Wyve/Outer.lean", "(.op (.mopa 3 (r 1) (c 1) 1 3))", "(.op (.mopa 3 (r 1) (c 0) 1 3))"),
+  ("sme: second half not stored", "Wyve/Outer.lean", ".seq (u.eachRow .storeRow 0) (u.eachRow .storeRow 1)", "u.eachRow .storeRow 0"),
+  ("sme: block not loaded", "Wyve/Outer.lean", ".seq (.seq (u.eachRow .loadRow 0) (u.eachRow .loadRow 1)) <|", ".seq (u.eachRow .loadRow 0) <|"),
+  ("sme: blocks too tall", "Wyve/Outer.lean", "(size u.rows).toNat ≤ 2 * w &&", "(size u.rows).toNat ≤ 4 * w &&"),
+  ("sme: rows may overlap", "Wyve/Outer.lean", "(size u.cols).toNat ≤ (size u.stride).toNat && ", ""),
+  ("sme: column unchecked", "Wyve/Outer.lean", " && (size u.col).toNat ≤ (size u.stride).toNat - (size u.cols).toNat", ""),
+  ("sme: counter may be a size", "Wyve/Outer.lean", "all fun x => x != u.p && x != u.i && x != u.j", "all fun x => x != u.p && x != u.i"),
+  ("sme: any shape", "Wyve/Outer.lean", "if h : x = y then some ⟨by rw [h]⟩ else none\n  | _, .u64", "if h : x = x then some ⟨by rw [h]⟩ else none\n  | _, .u64"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
 

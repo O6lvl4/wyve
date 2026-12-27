@@ -220,7 +220,7 @@ def elabModule (m : Module) : E VerifiedProg := do
           [s!"declared at line {s.line}"]
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
-      if needsFn s body then
+      if needsFn s body || s.contracts.outer then
         out := out ++ [(symbol, .fn (← elabFn callees iface symbol s body d.line))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then

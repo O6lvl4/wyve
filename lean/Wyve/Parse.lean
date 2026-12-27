@@ -142,6 +142,7 @@ structure Contracts where
   bounds : Lengths := []
   limits : List (String × Nat) := []
   airborne : Bool := false
+  outer : Bool := false
   /-- Directives seen, to refuse a repeated one. -/
   seen : List String := []
   deriving Repr, Inhabited
@@ -343,6 +344,12 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     unless p == "airborne" do failAt t.line s!"unknown profile `{p}` (expected `airborne`)"
     expect ")"
     parseContracts { c with airborne := true }
+  | "outer" => do
+    expect "("
+    let k ← ident "`require`"
+    unless k == "require" do failAt t.line s!"unknown argument `{k}` of @outer (expected `require`)"
+    expect ")"
+    parseContracts { c with outer := true }
   | n => unsup t.line s!"contract `@{n}`"
 
 partial def parseIface : P (List Sig) := do

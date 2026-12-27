@@ -46,6 +46,13 @@ def bloop(cond, body, start=0): return f"for (usize i = {start}; {cond}; i++) {{
 B = "@bounds(x: n, y: n)"
 AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
 
+def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="@noalias float *"):
+    """The loops of `@outer(require)`, with one thing changed."""
+    sig = f"+ (void)f:(const float *)a b:(const float *)b c:({c})c r:(usize)r w:(usize)w k:(usize)k s:(usize)s o:(usize)o"
+    body = "for (usize p = 0; p < k; p++) { for (usize i = 0; i < r; i++) { for (usize j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } }"
+    assert old in body
+    return (f"@interface T\n{bounds} @outer(require) {sig};\n@end\n@implementation T\n{sig} "
+            f"{{ {body.replace(old, new, 1)} }}\n@end\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(usize)n")
@@ -161,6 +168,15 @@ INLINE = {  # name: (source, exit code, WVN code)
   "product: kernel":      (src(loop("x[i] = s;"), "@bounds(x: n * n) @vectorize(require)"), UNSUPPORTED, None),
   "product: function":    (src("x[n * n - 1] = s;", "@bounds(x: n * n)"), OK, None),
   "product: not a length": (src("x[0] = s;", "@bounds(x: n * s)"), REFUSED, None),
+  "outer: ok":            (outer(), OK, None),
+  "outer: no fma":        (outer("fma(a[p * r + i], b[p * w + j], c[i * s + o + j])", "a[p * r + i] * b[p * w + j] + c[i * s + o + j]"), REFUSED, "WVN081"),
+  "outer: starts at one": (outer("i = 0", "i = 1"), REFUSED, "WVN081"),
+  "outer: factors swapped": (outer("a[p * r + i], b[p * w + j]", "b[p * w + j], a[p * r + i]"), REFUSED, "WVN081"),
+  "outer: other element": (outer("+ o + j] = ", "+ o + i] = "), REFUSED, "WVN081"),
+  "outer: may alias":     (outer(c="float *"), REFUSED, "WVN081"),
+  "outer: other length":  (outer(bounds="@bounds(a: k * r, b: k * w, c: s * r)"), REFUSED, "WVN081"),
+  "outer: one loop":      (src(loop("x[i] = s;"), "@bounds(x: n) @outer(require)"), REFUSED, "WVN081"),
+  "outer: no require":    (outer().replace("(require)", "(maybe)"), REFUSED, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -222,6 +238,46 @@ SLICE_SABOTAGE = [
    r"\1.m = fmul float \2, \3\n  \1 = fadd float \1.m, \4", "matrix"),
   ("rows out of order", "float %a1, float %.v6", "float %a2, float %.v6", "matrix"),
 ]
+SME_SABOTAGE = [
+  ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
+  ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
+  ("sme: writes past the columns", "i64 %columns)\n", "i64 99)\n"),
+  ("sme: old block not loaded", re.compile(r"call void @llvm\.aarch64\.sme\.ld1w\.horiz\(.*, i32 0, .*\n"), "\n"),
+  ("sme: guard ignored", "br i1 %.fit,", "br i1 true,"),
+  ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
+]
+MM_DRIVER = """
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
+F Matrix_multiply, Matrix_multiplyByRows, Matrix_multiplyPlainly;
+int main(void) {
+  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{100,101,99}};
+  int bad = 0;
+  for (int q = 0; q < 8; q++) {
+    size_t m = s[q][0], k = s[q][1], n = s[q][2];
+    float *a = malloc(m*k*4), *b = malloc(k*n*4), *c[3];
+    for (size_t i = 0; i < m*k; i++) a[i] = rand() / (float)RAND_MAX - .5f;
+    for (size_t i = 0; i < k*n; i++) b[i] = rand() / (float)RAND_MAX - .5f;
+    F *f[3] = {Matrix_multiplyPlainly, Matrix_multiply, Matrix_multiplyByRows};
+    for (int v = 0; v < 3; v++) { c[v] = malloc(m*n*4); f[v](a, b, c[v], m, k, n); }
+    for (int v = 1; v < 3; v++) if (memcmp(c[0], c[v], m*n*4)) { printf("%zux%zux%zu version %d differs\\n", m, k, n, v); bad = 1; }
+  }
+  return bad;
+}
+"""
+def whole_products():
+    """Sizes past what the oracle tries: full blocks, and every kind of edge."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "d.c").write_text(MM_DRIVER)
+        rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
+def without_sme():
+    r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
+    expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
 def sabotage(what, a, b, source=EX / "saxpy.wyv"):
     _, ir = run(WYVEC, "build", source)
     bad = ir
@@ -332,6 +388,12 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/buffers.wyv")
+tests["products of all shapes"] = whole_products
+tests["oracle: matrix.wyv without a matrix unit"] = without_sme
+if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
+    for s in SME_SABOTAGE:
+        tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/matrix.wyv")
+else: print("no matrix unit here: its code is not tested")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

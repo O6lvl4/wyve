@@ -467,7 +467,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
 def kernels (p : Prog) : List Verified :=
   p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ => none
 
-def fnClaims (f : Fn) : List Claim :=
+def fnClaims (f : Fn) (sme : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
   let arith := (code.filter (· matches .ibin .. | .ubin ..)).length
   let index := (code.filter (· matches .load .. | .store ..)).length
@@ -475,6 +475,9 @@ def fnClaims (f : Fn) : List Claim :=
   let thm (n : Lean.Name) := n.toString
   [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.program_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
+  (if !f.outer then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
+    [⟨"on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm ``Wyve.outer_correct⟩,
+     ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitOuter"⟩]) ++
   (if f.bufs.isEmpty then [] else
     [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are freed on return, and never used after", "proven", thm ``Wyve.program_frees⟩,
      ⟨"there is memory for its buffers", "checked", "traps at run time"⟩]) ++
@@ -523,7 +526,7 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
       Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
     let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
       return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
-    let claims : Def → List Claim | .kernel k => sourceClaims k.1 | .fn f => fnClaims f
+    let claims : Def → List Claim | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1)
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Lean.Json.mkObj [
@@ -543,13 +546,24 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
 
+/-- Has this machine a matrix unit? `WYVE_SME=0` or `1` overrides the answer. -/
+def hasSme : IO Bool := do
+  if let some v ← IO.getEnv "WYVE_SME" then return v == "1"
+  if System.Platform.isOSX then
+    let r ← IO.Process.output { cmd := "sysctl", args := #["-n", "hw.optional.arm.FEAT_SME"] }
+    return r.stdout.trimAscii.toString == "1"
+  let info : System.FilePath := "/proc/cpuinfo"
+  if ← info.pathExists then
+    return (← IO.FS.lines info).any fun l => l.startsWith "Features" && (l.splitOn " ").contains "sme"
+  return false
+
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   match compile (← IO.FS.readFile file) with
   | .error ds =>
     for d in ds do IO.eprint (d.render file)
     return if ds.all (·.unsupported) then 3 else 1
   | .ok prog =>
-    let ir := emit file prog
+    let ir := emit file prog (← hasSme)
     let items := prog.1
     let ks := kernels items
     let code (b : Bool) : UInt32 := if b then 0 else 1

@@ -1,4 +1,5 @@
 import Wyve.Parse
+import Wyve.Outer
 /-
   From surface syntax to functions: types, scopes, calls, and the length each access
   is checked against. As with kernels, `verify` has the last word.
@@ -331,7 +332,14 @@ def elabFn (callees : List Callee) (iface symbol : String) (s : Sig) (body : Lis
     rest := tail
   let b ← c.stmts rest
   if s.ret.isSome && !b.returns then err line "not every path returns a value"
-  return { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
-                   effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b, line }
+  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
+                   effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
+                   outer := k.outer, line }
+  if k.outer && fn.toOuter?.isNone then
+    .error [{ code := "WVN081", line, msg := "outer product required, but these are not the loops of one", notes := [
+      "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
+      "for p < depth, for i < rows, for j < columns:",
+      "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);"] }]
+  return fn
 
 end Wyve

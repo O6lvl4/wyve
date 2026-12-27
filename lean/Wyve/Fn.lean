@@ -280,6 +280,8 @@ structure Fn where
   bounds : Lengths
   bufs : List Buf
   body : GS
+  /-- `@outer(require)` -/
+  outer : Bool := false
   line : Nat
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)

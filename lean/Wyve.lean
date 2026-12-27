@@ -12,10 +12,13 @@ import Wyve.Fn
 import Wyve.Flow
 import Wyve.Proofs.Fn
 import Wyve.Proofs.Flow
+import Wyve.Outer
+import Wyve.Proofs.Outer
 import Wyve.Parse
 import Wyve.ElabFn
 import Wyve.Elab
 import Wyve.Emit
+import Wyve.EmitOuter
 import Wyve.EmitFn
 import Wyve.Peak
 import Wyve.Proofs.Audit

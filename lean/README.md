@@ -38,6 +38,13 @@ both are checked against the array's real length. `tests/matrix.wyv` multiplies
 matrices with them: textbook loops, and a fast version that keeps the order of
 additions. That the two agree bit for bit is tested, not proven.
 
+`@outer(require)` on a function asks for the CPU's matrix unit (Arm SME). The
+function is three plain loops, `Block add:times:to:…` in `tests/matrix.wyv`, and
+they are its whole meaning; other loops are refused (WVN081). A block of up to
+two vectors by two then runs as outer products in four tiles. Larger blocks, and
+machines without the unit, run the loops. `wyvec` asks the machine it runs on;
+`WYVE_SME=0` or `1` overrides it.
+
 Not yet: casts, `&&`/`||`, bit operations.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
@@ -71,6 +78,7 @@ For functions:
 |---|---|
 | `program_correct` | A call of the compiled program returns a value and memory, or traps, exactly when the source does, through any calls and recursion. So it also runs forever exactly when the source does |
 | `program_safe` | No call, however deep, touches memory that is not live: neither beyond what it was passed, nor in a buffer after its call |
+| `outer_correct` | For a caller that keeps `@bounds` and `@noalias`, a block that fits the matrix unit is left there exactly as the loops leave it, bit for bit, for any vector length, touching only live memory |
 | `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 
@@ -84,6 +92,9 @@ rests on `sorry` or a nonstandard axiom.
 - The parser and elaborator (`Parse`, `Elab`).
 - The printer (`Emit`): that each construct of `Cfg` is spelled as the LLVM
   instruction whose meaning `Cfg` gives it, plus attributes and metadata.
+- For the matrix unit: that SME's instructions do what `Outer.lean` says, that
+  `EmitOuter` spells its program and guard correctly, and that the machine the
+  code runs on has the unit if the one that built it did.
 - LLVM. `verified_vectorize_exact` says vectorizing is *allowed*, not that LLVM did it correctly.
 - The caller: `@noalias` is true, `@bounds` lengths and `@limit`s are honored.
   Every `usize` argument is below 2^62. Without `@bounds`, also that

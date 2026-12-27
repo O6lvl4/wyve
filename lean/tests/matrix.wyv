@@ -33,8 +33,37 @@
 
 @effect(reads(a, b, c), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
++ (void)multiplyByRows:(const float *)a by:(const float *)b into:(@noalias float *)c
+            rows:(usize)m inner:(usize)k columns:(usize)n;
+
+// The same product through 32 by 32 blocks, for a matrix unit.
+@effect(reads(a, b, c), writes(c))
+@bounds(a: m * k, b: k * n, c: m * n)
 + (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
             rows:(usize)m inner:(usize)k columns:(usize)n;
+
+@end
+
+@interface Block
+
+// c[…][column…] += a * b, where a holds one column and b one row per step.
+@effect(reads(a, b, c), writes(c))
+@bounds(a: depth * rows, b: depth * columns, c: rows * stride)
+@outer(require)
++ (void)add:(const float *)a times:(const float *)b to:(@noalias float *)c
+       rows:(usize)rows columns:(usize)columns depth:(usize)depth
+     stride:(usize)stride column:(usize)column;
+
+// Columns `column…` of b, row after row.
+@effect(reads(b), writes(packed))
+@bounds(b: k * n, packed: k * width)
++ (void)packColumnsOf:(const float *)b into:(@noalias float *)packed
+                 rows:(usize)k columns:(usize)n from:(usize)column width:(usize)width;
+
+// Rows of a, column after column.
+@effect(reads(a), writes(packed))
+@bounds(a: height * k, packed: k * height)
++ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(usize)height columns:(usize)k;
 
 @end
 
@@ -83,7 +112,7 @@
 }
 
 // Eight rows of b at a time stay in the first-level cache while all of c goes by.
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiplyByRows:(const float *)a by:(const float *)b into:(@noalias float *)c
             rows:(usize)m inner:(usize)k columns:(usize)n
 {
     for (usize at = 0; at < m * n; at++) {
@@ -110,6 +139,74 @@
             [Row add:a[i * k + p] timesRow:b + p * n to:c + i * n count:n];
         }
         p += 1;
+    }
+}
+
++ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
+            rows:(usize)m inner:(usize)k columns:(usize)n
+{
+    float left[m * k];
+    float right[k * n];
+    for (usize at = 0; at < m * n; at++) {
+        c[at] = 0.0f;
+    }
+    usize j = 0;
+    while (j < n) {
+        usize width = 32;
+        if (n - j < 32) { width = n - j; }
+        [Block packColumnsOf:b into:right + k * j rows:k columns:n from:j width:width];
+        j += 32;
+    }
+    usize i = 0;
+    while (i < m) {
+        usize height = 32;
+        if (m - i < 32) { height = m - i; }
+        [Block packRowsOf:a + i * k into:left + i * k height:height columns:k];
+        j = 0;
+        while (j < n) {
+            usize width = 32;
+            if (n - j < 32) { width = n - j; }
+            [Block add:left + i * k times:right + k * j to:c + i * n
+                  rows:height columns:width depth:k stride:n column:j];
+            j += 32;
+        }
+        i += 32;
+    }
+}
+
+@end
+
+@implementation Block
+
++ (void)add:(const float *)a times:(const float *)b to:(@noalias float *)c
+       rows:(usize)rows columns:(usize)columns depth:(usize)depth
+     stride:(usize)stride column:(usize)column
+{
+    for (usize p = 0; p < depth; p++) {
+        for (usize i = 0; i < rows; i++) {
+            for (usize j = 0; j < columns; j++) {
+                c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);
+            }
+        }
+    }
+}
+
++ (void)packColumnsOf:(const float *)b into:(@noalias float *)packed
+                 rows:(usize)k columns:(usize)n from:(usize)column width:(usize)width
+{
+    for (usize p = 0; p < k; p++) {
+        for (usize j = 0; j < width; j++) {
+            packed[p * width + j] = b[p * n + column + j];
+        }
+    }
+}
+
++ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(usize)height columns:(usize)k
+{
+    for (usize p = 0; p < k; p++) {
+        for (usize i = 0; i < height; i++) {
+            packed[p * height + i] = a[i * k + p];
+        }
     }
 }
 
