@@ -1,6 +1,6 @@
 import Wyve.Flow
 import Wyve.Emit
-import Wyve.EmitOuter
+import Wyve.EmitSme
 /-
   LLVM IR text for functions: the blocks of `lowerFn`, spelled out. An
   instruction that may trap prints as its test, a branch to `.trap`, and a
@@ -170,11 +170,9 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     | some (a, b) => product (lenText n) s!"%{a}" s!"%{b}"
   let alloc := sizes ++ (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
   let params := ", ".intercalate (f.params.map (Param.textFn f.effect))
-  let unit := if sme && f.outer then f.toOuter? else none
+  let unit := if sme then f.toSme? else none
   let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.text).getD "ptr" ++ " %" ++ p.name)
-  let alloc : List String := (match unit with
-    | none => []
-    | some k => emitGuard k passed) ++ alloc
+  let way := (unit.map (emitGuard · passed)).getD ""
   let zero : GTy → String | .f32 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
@@ -182,9 +180,9 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map GTy.text).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++
-    String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
+    way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f.bufs)) ++
-    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitOuter · params)).getD ""
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnit · params)).getD ""
 
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::

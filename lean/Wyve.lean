@@ -12,13 +12,16 @@ import Wyve.Fn
 import Wyve.Flow
 import Wyve.Proofs.Fn
 import Wyve.Proofs.Flow
+import Wyve.Sme
+import Wyve.Transpose
 import Wyve.Outer
+import Wyve.Proofs.Transpose
 import Wyve.Proofs.Outer
 import Wyve.Parse
 import Wyve.ElabFn
 import Wyve.Elab
 import Wyve.Emit
-import Wyve.EmitOuter
+import Wyve.EmitSme
 import Wyve.EmitFn
 import Wyve.Peak
 import Wyve.Proofs.Audit

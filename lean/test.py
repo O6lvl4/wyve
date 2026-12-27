@@ -53,6 +53,13 @@ def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="@no
     assert old in body
     return (f"@interface T\n{bounds} @outer(require) {sig};\n@end\n@implementation T\n{sig} "
             f"{{ {body.replace(old, new, 1)} }}\n@end\n")
+def turn(old="", new="", b="@noalias float *"):
+    """The loops of `@transpose(require)`, with one thing changed."""
+    sig = f"+ (void)f:(const float *)a b:({b})b r:(usize)r w:(usize)w"
+    body = "for (usize p = 0; p < w; p++) { for (usize i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } }"
+    assert old in body
+    return (f"@interface T\n@bounds(a: r * w, b: w * r) @transpose(require) {sig};\n@end\n@implementation T\n{sig} "
+            f"{{ {body.replace(old, new, 1)} }}\n@end\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(usize)n")
@@ -176,6 +183,11 @@ INLINE = {  # name: (source, exit code, WVN code)
   "outer: may alias":     (outer(c="float *"), REFUSED, "WVN081"),
   "outer: other length":  (outer(bounds="@bounds(a: k * r, b: k * w, c: s * r)"), REFUSED, "WVN081"),
   "outer: one loop":      (src(loop("x[i] = s;"), "@bounds(x: n) @outer(require)"), REFUSED, "WVN081"),
+  "transpose: ok":        (turn(), OK, None),
+  "transpose: a copy":    (turn("a[i * w + p]", "a[p * r + i]"), REFUSED, "WVN081"),
+  "transpose: scaled":    (turn("a[i * w + p]", "a[i * w + p] * 2.0f"), REFUSED, "WVN081"),
+  "transpose: may alias": (turn(b="float *"), REFUSED, "WVN081"),
+  "transpose: and outer": (turn().replace("@transpose(require)", "@transpose(require) @outer(require)"), REFUSED, None),
   "outer: no require":    (outer().replace("(require)", "(maybe)"), REFUSED, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
@@ -243,7 +255,9 @@ SME_SABOTAGE = [
   ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
   ("sme: writes past the columns", "i64 %columns)\n", "i64 99)\n"),
   ("sme: old block not loaded", re.compile(r"call void @llvm\.aarch64\.sme\.ld1w\.horiz\(.*, i32 0, .*\n"), "\n"),
-  ("sme: guard ignored", "br i1 %.fit,", "br i1 true,"),
+  ("sme: guard ignored", re.compile(r"br i1 %\.t\d+, label %\.sme"), "br i1 true, label %.sme"),
+  ("sme: columns stored as rows", "call void @llvm.aarch64.sme.st1w.vert(", "call void @llvm.aarch64.sme.st1w.horiz("),
+  ("sme: last columns left out", re.compile(r"udiv i64 \S+,"), "udiv i64 %k,"),
   ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
 ]
 MM_DRIVER = """
@@ -254,7 +268,7 @@ MM_DRIVER = """
 typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
 F Matrix_multiply, Matrix_multiplyByRows, Matrix_multiplyPlainly;
 int main(void) {
-  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{100,101,99}};
+  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{550,35,37}};
   int bad = 0;
   for (int q = 0; q < 8; q++) {
     size_t m = s[q][0], k = s[q][1], n = s[q][2];

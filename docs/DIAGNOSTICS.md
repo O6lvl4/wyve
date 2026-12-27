@@ -88,4 +88,4 @@ about a contract.
 | WVN051 | A callee parameter requires `@align(A)` but the argument can't be proven `A`-aligned (the caller's pointer carries no `@align`, or a smaller one). Like `@noalias`, alignment is proven across the call boundary. |
 | WVN072 | Assignment to a loop induction variable. Loop variables are immutable — the schedule contracts and their Lean proofs assume monotonic iteration. |
 | WVN073 | A recursive call cycle (A→B→A, or A→A). Kernels are straight-line numeric code, not a call stack; recursion would be unbounded. |
-| WVN081 | **Not an outer product** (Lean core): `@outer(require)` on loops that are not exactly `c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[…])` over `p`, `i`, `j`. |
+| WVN081 | **Not the required loops** (Lean core): `@transpose(require)` on anything but `out[p * rows + i] = a[i * columns + p]` over `p`, `i`, or `@outer(require)` on loops that are not exactly `c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[…])` over `p`, `i`, `j`. |

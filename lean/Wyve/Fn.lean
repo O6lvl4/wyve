@@ -270,6 +270,10 @@ structure Buf where
 /-- What the buffer's length is called; no source name can start with a dot. -/
 def Buf.size (b : Buf) : String := ".n." ++ b.name
 
+/-- What a function asks of the CPU's matrix unit: `@outer` or `@transpose`. -/
+inductive Accel | outer | transpose
+  deriving DecidableEq, Repr, Inhabited
+
 structure Fn where
   iface : String
   selector : String
@@ -280,8 +284,7 @@ structure Fn where
   bounds : Lengths
   bufs : List Buf
   body : GS
-  /-- `@outer(require)` -/
-  outer : Bool := false
+  accel : Option Accel := none
   line : Nat
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)

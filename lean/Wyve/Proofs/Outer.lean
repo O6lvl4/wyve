@@ -349,12 +349,11 @@ theorem rows_ok (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) {m : Mem (Bi
   simp only [Mem.valid, hm]
   simpa only [Mem.valid, atC, Nat.add_assoc] using this
 
-theorem load_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat) (s : St) (hm : s.mem = B.m)
+theorem load_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q : Nat) (s : St) (hm : s.mem = B.m)
     (ht : B.Tiles o x.w (q * x.w) 0 s.za) (hq : q < 2) :
-    ∃ s', (u.eachRow .loadRow q).exec o x i s = some s' ∧ s'.mem = B.m ∧ B.Tiles o x.w ((q + 1) * x.w) 0 s'.za := by
+    ∃ s', times ((u.bothTiles .loadRow q).exec o x) (Nat.min (B.R - q * x.w) x.w) s = some s' ∧ s'.mem = B.m ∧ B.Tiles o x.w ((q + 1) * x.w) 0 s'.za := by
   obtain ⟨s', e, h1, h2⟩ := times_inv
-    (f := (Code.seq (.op (.loadRow (2 * q) .i (u.rowPred u.cols 0) u.c (u.rowAt q 0)))
-      (.op (.loadRow (2 * q + 1) .i (u.rowPred u.cols 1) u.c (u.rowAt q 1)))).exec o x)
+    (f := (u.bothTiles .loadRow q).exec o x)
     (n := Nat.min (B.R - q * x.w) x.w) (s := s)
     (fun k s => s.mem = B.m ∧ B.Tiles o x.w (q * x.w + k) 0 s.za) ⟨hm, ht⟩ (fun k s hk hs => by
       have hk' : k < B.R - q * x.w ∧ k < x.w := Nat.lt_min.mp hk
@@ -366,7 +365,7 @@ theorem load_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat
         if_pos ⟨hk'.2, ok 0⟩
       have e2 : (Op.loadRow (2 * q + 1) .i (u.rowPred u.cols 1) u.c (u.rowAt q 1)).exec o x k s1 = some s2 :=
         if_pos ⟨hk'.2, ok 1⟩
-      refine ⟨s2, by simp only [Code.exec, e1, Option.bind, e2], hs.1, ?_⟩
+      refine ⟨s2, by simp only [Outer.bothTiles, Code.exec, e1, Option.bind, e2], hs.1, ?_⟩
       intro q' k' r c hq' hk2 hr hc hn hR hC
       have val (j : Nat) (hj : j * x.w + c < B.C) : l j c = B.acc o (q * x.w + k) (j * x.w + c) 0 := by
         have on : (u.rowPred u.cols j).on x k c = true := by
@@ -386,16 +385,24 @@ theorem load_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat
         refine hs.2 q' k' r c hq' hk2 hr hc ?_ hR hC
         have : (q' = 0 ∨ q' = 1) ∧ (q = 0 ∨ q = 1) := by omega
         rcases this with ⟨rfl | rfl, rfl | rfl⟩ <;> omega)
-  refine ⟨s', ?_, h1, fun q' k' r c hq' hk' hr hc hn hR hC => h2 q' k' r c hq' hk' hr hc ?_ hR hC⟩
-  · simp only [Outer.eachRow, Code.exec, Ix.eval, half, h.rows]; exact e
+  refine ⟨s', e, h1, fun q' k' r c hq' hk' hr hc hn hR hC => h2 q' k' r c hq' hk' hr hc ?_ hR hC⟩
   · have : (q' = 0 ∨ q' = 1) ∧ (q = 0 ∨ q = 1) := by omega
     have : Nat.min (B.R - q * x.w) x.w = B.R - q * x.w ∨ Nat.min (B.R - q * x.w) x.w = x.w := by
       simp only [Nat.min_def]; split <;> simp
     rcases ‹(q' = 0 ∨ q' = 1) ∧ (q = 0 ∨ q = 1)› with ⟨rfl | rfl, rfl | rfl⟩ <;> omega
 
-theorem add_steps (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (i : Nat) (s : St) (hm : s.mem = B.m)
+theorem Args.at {u : Outer} {x : Ctx} (h : B.Args u x) (i : Nat) : B.Args u { x with up := i } :=
+  ⟨h.rows, h.cols, h.depth, h.stride, h.col, h.a, h.b, h.c, h.hR, h.hC⟩
+
+theorem load_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat) (s : St) (hm : s.mem = B.m)
+    (ht : B.Tiles o x.w (q * x.w) 0 s.za) (hq : q < 2) :
+    ∃ s', (u.eachRow .loadRow q).exec o x i s = some s' ∧ s'.mem = B.m ∧ B.Tiles o x.w ((q + 1) * x.w) 0 s'.za := by
+  simp only [Outer.eachRow, Code.exec, Ix.eval, half, h.rows]
+  exact load_rows_times g (h.at i) q s hm ht hq
+
+theorem add_steps_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (s : St) (hm : s.mem = B.m)
     (ht : B.Tiles o x.w (2 * x.w) 0 s.za) :
-    ∃ s', (Code.loop (.arg u.depth) u.addStep).exec o x i s = some s' ∧ s'.mem = B.m ∧
+    ∃ s', times (u.addStep.exec o x) B.D s = some s' ∧ s'.mem = B.m ∧
       B.Tiles o x.w (2 * x.w) B.D s'.za := by
   obtain ⟨s', e, h1, h2⟩ := times_inv (f := u.addStep.exec o x) (n := B.D) (s := s)
     (fun p s => s.mem = B.m ∧ B.Tiles o x.w (2 * x.w) p s.za) ⟨hm, ht⟩ (fun p s hp hs => by
@@ -434,16 +441,22 @@ theorem add_steps (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (i : Nat) 
       have : (q = 0 ∨ q = 1) ∧ (k = 0 ∨ k = 1) := by omega
       simp only [acc, ← va, ← vb, ← old]
       rcases this with ⟨rfl | rfl, rfl | rfl⟩ <;> simp [za, add, z, pr, pc])
-  exact ⟨s', by simp only [Code.exec, Ix.eval, h.depth]; exact e, h1, h2⟩
+  exact ⟨s', e, h1, h2⟩
 
-theorem store_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat) (hq : q < 2) (s : St)
+theorem add_steps (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (i : Nat) (s : St) (hm : s.mem = B.m)
+    (ht : B.Tiles o x.w (2 * x.w) 0 s.za) :
+    ∃ s', (Code.loop (.arg u.depth) u.addStep).exec o x i s = some s' ∧ s'.mem = B.m ∧
+      B.Tiles o x.w (2 * x.w) B.D s'.za := by
+  simp only [Code.exec, Ix.eval, h.depth]
+  exact add_steps_times g (h.at i) s hm ht
+
+theorem store_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q : Nat) (hq : q < 2) (s : St)
     (ht : B.Tiles o x.w (2 * x.w) B.D s.za)
     (hm : B.Stage o (fun i _ => if i < q * x.w then B.D else 0) s.mem) :
-    ∃ s', (u.eachRow .storeRow q).exec o x i s = some s' ∧ B.Tiles o x.w (2 * x.w) B.D s'.za ∧
+    ∃ s', times ((u.bothTiles .storeRow q).exec o x) (Nat.min (B.R - q * x.w) x.w) s = some s' ∧ B.Tiles o x.w (2 * x.w) B.D s'.za ∧
       B.Stage o (fun i _ => if i < (q + 1) * x.w then B.D else 0) s'.mem := by
   obtain ⟨s', e, h1, h2⟩ := times_inv
-    (f := (Code.seq (.op (.storeRow (2 * q) .i (u.rowPred u.cols 0) u.c (u.rowAt q 0)))
-      (.op (.storeRow (2 * q + 1) .i (u.rowPred u.cols 1) u.c (u.rowAt q 1)))).exec o x)
+    (f := (u.bothTiles .storeRow q).exec o x)
     (n := Nat.min (B.R - q * x.w) x.w) (s := s)
     (fun k s => B.Tiles o x.w (2 * x.w) B.D s.za ∧
       B.Stage o (fun i _ => if i < q * x.w + k then B.D else 0) s.mem) ⟨ht, hm⟩ (fun k s hk hs => by
@@ -457,7 +470,7 @@ theorem store_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Na
       let m1 := writeLanes s.mem x.w ((u.rowPred u.cols 0).on x k) ((x.ptr u.c).up ((u.rowAt q 0).eval x k)) (s.za (2 * q) k)
       let m2 := writeLanes m1 x.w ((u.rowPred u.cols 1).on x k) ((x.ptr u.c).up ((u.rowAt q 1).eval x k)) (s.za (2 * q + 1) k)
       refine ⟨{ s with mem := m2 }, by
-        simp only [Code.exec, Op.exec, Ix.eval, hk'.2, ok s.mem hs.2.size, and_self, if_true, Option.bind]
+        simp only [Outer.bothTiles, Code.exec, Op.exec, Ix.eval, hk'.2, ok s.mem hs.2.size, and_self, if_true, Option.bind]
         rw [if_pos ⟨trivial, ok m1 hs.2.size 1⟩], hs.1, hs.2.size, hs.2.next, ?_, ?_⟩
       · intro i' j' hi' hj'
         by_cases e : i' = q * x.w + k
@@ -501,13 +514,21 @@ theorem store_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Na
           write_miss (fun c' _ hc' e' => by
             rw [at'] at e'; exact hl _ _ hrow ((on' _ _).mp hc') e')]
         exact hs.2.rest l hl)
-  refine ⟨s', by simp only [Outer.eachRow, Code.exec, Ix.eval, half, h.rows]; exact e, h1, h2.congr fun i' j' hi' _ => ?_⟩
+  refine ⟨s', e, h1, h2.congr fun i' j' hi' _ => ?_⟩
   have : Nat.min (B.R - q * x.w) x.w = B.R - q * x.w ∧ B.R - q * x.w ≤ x.w ∨ (Nat.min (B.R - q * x.w) x.w = x.w ∧ x.w ≤ B.R - q * x.w) := by
     simp only [Nat.min_def]; split <;> omega
   have e1 : (q + 1) * x.w = q * x.w + x.w := Nat.succ_mul _ _
   by_cases c : i' < (q + 1) * x.w
   · rw [if_pos c, if_pos (by omega)]
   · rw [if_neg c, if_neg (by omega)]
+
+theorem store_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat) (hq : q < 2) (s : St)
+    (ht : B.Tiles o x.w (2 * x.w) B.D s.za)
+    (hm : B.Stage o (fun i _ => if i < q * x.w then B.D else 0) s.mem) :
+    ∃ s', (u.eachRow .storeRow q).exec o x i s = some s' ∧ B.Tiles o x.w (2 * x.w) B.D s'.za ∧
+      B.Stage o (fun i _ => if i < (q + 1) * x.w then B.D else 0) s'.mem := by
+  simp only [Outer.eachRow, Code.exec, Ix.eval, half, h.rows]
+  exact store_rows_times g (h.at i) q hq s ht hm
 
 /-- The matrix unit's run never leaves live memory, and finishes the block. -/
 theorem code_exec (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (s : St) (hm : s.mem = B.m) :
@@ -547,9 +568,6 @@ def OuterFn.block (k : OuterFn) (vs : List ArgV) (m : Mem (BitVec 32)) : Patch :
   { R := n k.u.rows, C := n k.u.cols, D := n k.u.depth, S := n k.u.stride, T := n k.u.col,
     a := env.ptr k.u.a, b := env.ptr k.u.b, c := env.ptr k.u.c, m }
 
-def OuterFn.ctx (k : OuterFn) (vs : List ArgV) (w : Nat) : Ctx :=
-  { w, arg := fun x => (argSize k.fn.names vs x).toNat, ptr := (bindEnv k.fn.names vs).ptr }
-
 /-- What `@noalias` on `c` promises: no element of `a` or `b` that is used is one
     of the block's own. -/
 structure Patch.Apart (B : Patch) : Prop where
@@ -569,6 +587,19 @@ theorem inside {m : Mem (BitVec 32)} {l : Loc} {s n k : Nat} (h : m.size l.1 = s
     (h1 : l.2 + (n : Int) ≤ s) (hk : k < n) : m.valid (l.up k) = true := by
   simp only [Mem.valid, Loc.up, h, Bool.and_eq_true, decide_eq_true_eq]; omega
 
+/-- A call of a function without buffers or result whose body runs to its end. -/
+theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f = some (.fn fn))
+    (hb : fn.bufs = []) (hr : fn.ret = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem (BitVec 32)}
+    {n : Nat} {f' : Frame}
+    (e : b.eval o (bindEnv fn.names vs) (Prog.call o p n) (n + 1) ⟨bindVars fn.names vs, m⟩ = some (.norm f'))
+    (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
+  have rel : m'.release m.next m.next = m' := by
+    refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl
+    simp only [Mem.release]
+    exact if_neg (by omega)
+  simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, hs, e, fallOff, hr,
+    Option.map, closeBufs, em, rel]
+
 /-- **The matrix unit does what the source says.** For a caller that keeps its
     `@bounds` and `@noalias` promises, and a block that passes the guard, the
     program for the matrix unit, on vectors of any length `w` and whatever its
@@ -577,15 +608,16 @@ theorem inside {m : Mem (BitVec 32)} {l : Loc} {s n k : Nat} (h : m.size l.1 = s
 theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
     (vs : List ArgV) (m : Mem (BitVec 32)) (w : Nat)
     (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m)
-    (hg : k.u.guard w (argSize k.fn.names vs) = true) (ha : (k.block vs m).Apart) :
-    ∃ m', (∀ s : St, s.mem = m → ∃ s', k.u.code.exec o (k.ctx vs w) 0 s = some s' ∧ s'.mem = m') ∧
+    (hg : k.u.guard.holds (k.fn.ctx vs w) = true) (ha : (k.block vs m).Apart) :
+    ∃ m', (∀ s : St, s.mem = m → ∃ s', k.u.code.exec o (k.fn.ctx vs w) 0 s = some s' ∧ s'.mem = m') ∧
       ∃ N, ∀ n, N ≤ n → p.call o n f vs m = some (.ok (none, m')) := by
   have side := k.side
   simp only [Outer.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mb⟩, mc⟩, fa⟩, fb⟩, fc⟩, _⟩, npi⟩, npj⟩, nij⟩, nx⟩ := side
-  simp only [Outer.guard, Bool.and_eq_true, decide_eq_true_eq] at hg
-  obtain ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩ := hg
+  simp only [Outer.guard, Guard.holds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+    decide_eq_true_eq, Ix.eval, Fn.ctx] at hg
+  obtain ⟨g1, g2, g3, g4⟩ := hg
   obtain ⟨sa, a1, a2, a3, a4⟩ := hf _ _ ma
   obtain ⟨sb, b1, b2, b3, b4⟩ := hf _ _ mb
   obtain ⟨sc, c1, c2, c3, c4⟩ := hf _ _ mc
@@ -605,7 +637,7 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
       na := ha.a, nb := ha.b }
   have vars (m' : Mem (BitVec 32)) : (k.block vs m).Vars k.u ⟨bindVars k.fn.names vs, m'⟩ := by
     constructor <;> exact congrArg BitVec.toNat (bindVars_u64 _ _ _)
-  have args : (k.block vs m).Args k.u (k.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2⟩
+  have args : (k.block vs m).Args k.u (k.fn.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2⟩
   have run (call : CallSem) (n : Nat) (h1 : (k.block vs m).D < n) (h2 : (k.block vs m).R < n)
       (h3 : (k.block vs m).C < n) := Patch.body_eval (o := o) good env (call := call) ⟨npi, npj, nij⟩
         (fun y hy => ⟨(nx y hy).1.1, (nx y hy).1.2, (nx y hy).2⟩) h1 h2 h3 (vars m) rfl
@@ -616,11 +648,6 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
   · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
     obtain ⟨f', e, st'⟩ := run (Prog.call o p n) (n + 1) (by omega) (by omega) (by omega)
     have em : f'.mem = s0.mem := st'.unique st
-    have rel : s0.mem.release m.next m.next = s0.mem := by
-      refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl
-      simp only [Mem.release]
-      exact if_neg (by omega)
-    simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, k.shape, e, fallOff, hr,
-      Option.map, closeBufs, em, rel]
+    exact call_plain hl hb hr k.shape e em
 
 end Wyve

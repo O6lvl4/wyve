@@ -3,6 +3,14 @@
 
 @interface Row
 
+@effect(writes(row))
+@bounds(row: n)
++ (void)clear:(float *)row count:(usize)n;
+
+@effect(reads(row), writes(copy))
+@bounds(row: n, copy: n)
++ (void)copy:(const float *)row to:(@noalias float *)copy count:(usize)n;
+
 @effect(reads(row, sum), writes(sum))
 @bounds(row: n, sum: n)
 @vectorize(require, width: 4)
@@ -63,11 +71,22 @@
 // Rows of a, column after column.
 @effect(reads(a), writes(packed))
 @bounds(a: height * k, packed: k * height)
+@transpose(require)
 + (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(usize)height columns:(usize)k;
 
 @end
 
 @implementation Row
+
++ (void)clear:(float *)row count:(usize)n
+{
+    for (usize j = 0; j < n; j++) { row[j] = 0.0f; }
+}
+
++ (void)copy:(const float *)row to:(@noalias float *)copy count:(usize)n
+{
+    for (usize j = 0; j < n; j++) { copy[j] = row[j]; }
+}
 
 + (void)add:(float)a timesRow:(const float *)row to:(@noalias float *)sum count:(usize)n
 {
@@ -147,9 +166,7 @@
 {
     float left[m * k];
     float right[k * n];
-    for (usize at = 0; at < m * n; at++) {
-        c[at] = 0.0f;
-    }
+    [Row clear:c count:m * n];
     usize j = 0;
     while (j < n) {
         usize width = 32;
@@ -157,20 +174,33 @@
         [Block packColumnsOf:b into:right + k * j rows:k columns:n from:j width:width];
         j += 32;
     }
-    usize i = 0;
-    while (i < m) {
-        usize height = 32;
-        if (m - i < 32) { height = m - i; }
-        [Block packRowsOf:a + i * k into:left + i * k height:height columns:k];
+    // 512 rows of a at a time: about what the second-level cache holds.
+    usize top = 0;
+    while (top < m) {
+        usize end = m;
+        if (m - top > 512) { end = top + 512; }
+        usize i = top;
+        while (i < end) {
+            usize height = 32;
+            if (end - i < 32) { height = end - i; }
+            [Block packRowsOf:a + i * k into:left + (i - top) * k height:height columns:k];
+            i += 32;
+        }
         j = 0;
         while (j < n) {
             usize width = 32;
             if (n - j < 32) { width = n - j; }
-            [Block add:left + i * k times:right + k * j to:c + i * n
-                  rows:height columns:width depth:k stride:n column:j];
+            i = top;
+            while (i < end) {
+                usize height = 32;
+                if (end - i < 32) { height = end - i; }
+                [Block add:left + (i - top) * k times:right + k * j to:c + i * n
+                      rows:height columns:width depth:k stride:n column:j];
+                i += 32;
+            }
             j += 32;
         }
-        i += 32;
+        top = end;
     }
 }
 
@@ -195,9 +225,7 @@
                  rows:(usize)k columns:(usize)n from:(usize)column width:(usize)width
 {
     for (usize p = 0; p < k; p++) {
-        for (usize j = 0; j < width; j++) {
-            packed[p * width + j] = b[p * n + column + j];
-        }
+        [Row copy:b + p * n + column to:packed + p * width count:width];
     }
 }
 
