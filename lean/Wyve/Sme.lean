@@ -38,7 +38,7 @@ inductive Code
 structure St where
   z : Nat → Nat → BitVec 32
   za : Nat → Nat → Nat → BitVec 32
-  mem : Mem (BitVec 32)
+  mem : Mem Cell
 
 /-- The vector length, the arguments, and the counter one loop further out. -/
 structure Ctx where
@@ -64,15 +64,15 @@ def Pred.on (x : Ctx) (i : Nat) (p : Pred) (k : Nat) : Bool := p.lo.eval x i + k
 def _root_.Wyve.Loc.up (l : Loc) (k : Nat) : Loc := (l.1, l.2 + k)
 
 /-- May every active lane be accessed? -/
-def lanesOk (m : Mem (BitVec 32)) (w : Nat) (on : Nat → Bool) (l : Loc) : Bool :=
+def lanesOk (m : Mem Cell) (w : Nat) (on : Nat → Bool) (l : Loc) : Bool :=
   (List.range w).all fun k => !on k || m.valid (l.up k)
 
-def lanes (m : Mem (BitVec 32)) (on : Nat → Bool) (l : Loc) (k : Nat) : BitVec 32 :=
-  if on k then m.get (l.up k) else 0
+def lanes (m : Mem Cell) (on : Nat → Bool) (l : Loc) (k : Nat) : BitVec 32 :=
+  if on k then GTy.f32.ofCell (m.get (l.up k)) else 0
 
-def writeLanes (m : Mem (BitVec 32)) (w : Nat) (on : Nat → Bool) (l : Loc) (v : Nat → BitVec 32) : Mem (BitVec 32) :=
+def writeLanes (m : Mem Cell) (w : Nat) (on : Nat → Bool) (l : Loc) (v : Nat → BitVec 32) : Mem Cell :=
   { m with get := fun q =>
-      if q.1 = l.1 ∧ l.2 ≤ q.2 ∧ q.2 < l.2 + w ∧ on (q.2 - l.2).toNat = true then v (q.2 - l.2).toNat
+      if q.1 = l.1 ∧ l.2 ≤ q.2 ∧ q.2 < l.2 + w ∧ on (q.2 - l.2).toNat = true then GTy.f32.toCell (v (q.2 - l.2).toNat)
       else m.get q }
 
 /-- `none`: an access outside live memory, or a row the tile does not have. -/
@@ -143,16 +143,16 @@ def GE.at (x y z : String) : GE .u64 := .ubin .add (.ubin .mul (.var .u64 x) (.v
 def GE.same : {t : GTy} → (x y : GE t) → Option (PLift (x = y))
   | _, .var _ x, .var _ y => if h : x = y then some ⟨by rw [h]⟩ else none
   | _, .u64 v, .u64 w => if h : v = w then some ⟨by rw [h]⟩ else none
-  | _, .ubin p a b, .ubin q c d =>
+  | _, .bin _ p a b, .bin _ q c d =>
     if h : p = q then match a.same c, b.same d with
       | some ⟨e⟩, some ⟨f⟩ => some ⟨by rw [h, e, f]⟩
       | _, _ => none
     else none
-  | _, .ucmp p a b, .ucmp q c d =>
-    if h : p = q then match a.same c, b.same d with
-      | some ⟨e⟩, some ⟨f⟩ => some ⟨by rw [h, e, f]⟩
+  | _, .cmp t p a b, .cmp t' q c d =>
+    if h : t = t' then if h' : p = q then match (h ▸ a).same c, (h ▸ b).same d with
+      | some ⟨e⟩, some ⟨f⟩ => some ⟨by subst h; simp only at e f; rw [h', e, f]⟩
       | _, _ => none
-    else none
+    else none else none
   | _, .fma a b c, .fma a' b' c' => match a.same a', b.same b', c.same c' with
       | some ⟨e⟩, some ⟨f⟩, some ⟨g⟩ => some ⟨by rw [e, f, g]⟩
       | _, _, _ => none

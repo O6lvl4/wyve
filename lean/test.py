@@ -159,7 +159,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "buffer: name taken":   (src("float x[n];", contracts=""), REFUSED, None),
   "buffer: twice":        (src("float b[n]; int b[n];", contracts=""), REFUSED, None),
   "buffer: length from memory": (src("int a[n]; float b[a[0]];", contracts=""), REFUSED, None),
-  "buffer: usize":        (src("usize b[n];", contracts=""), UNSUPPORTED, None),
+  "buffer: usize":        (src("usize b[n];", contracts=""), OK, None),
   "buffer: returned":     (src("float b[n]; return b;", contracts="").replace("(void)", "(float)"), REFUSED, None),
   "buffer: passed twice": (calls("float b[n]; [T g:b y:b count:n];"), REFUSED, "WVN050"),
   "buffer: passed on":    (calls("float b[n]; [T g:x y:b count:n];", effect="@effect(reads(x))"), OK, None),
@@ -196,7 +196,23 @@ INLINE = {  # name: (source, exit code, WVN code)
   "cast: wrong type":   (src("int a = (float)n;", contracts=""), REFUSED, None),
   "cast: condition":    (src("int a = (int)(n > 1);", contracts=""), REFUSED, None),
   "cast: implicit":     (src("int a = n;", contracts=""), REFUSED, None),
-  "cast: double":       (src("float a = (double)n;", contracts=""), UNSUPPORTED, None),
+  "cast: double":       (src("float a = (double)n;", contracts=""), REFUSED, None),
+  "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
+  "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
+  "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
+  "double: mixed":      (src("double a = 2.0; float b = s * a;", contracts=""), REFUSED, None),
+  "double: %":          (src("double a = 2.0 % 1.0;", contracts=""), REFUSED, None),
+  "byte: ok":           (src("WYVByte a = 'x'; if (a == '\\n') { return; }", contracts=""), OK, None),
+  "byte: too large":    (src("WYVByte a = 256;", contracts=""), REFUSED, None),
+  "byte: arithmetic":   (src("WYVByte a = 1; WYVByte b = a + a;", contracts=""), REFUSED, None),
+  "byte: as int":       (src("WYVByte a = 1; int b = a;", contracts=""), REFUSED, None),
+  "byte: bad escape":   (src("WYVByte a = '\\q';", contracts=""), REFUSED, None),
+  "integer: too large": (src("WYVInt64 a = 9223372036854775808;", contracts=""), REFUSED, None),
+  "integer: least":     (src("WYVInt64 a = -9223372036854775808;", contracts=""), OK, None),
+  "integer: from usize": (src("WYVInt64 a = n;", contracts=""), REFUSED, None),
+  "C's char":           (src("char a = 1;", contracts=""), REFUSED, None),
+  "C's long":           (src("int b = (int)(long)n;", contracts=""), REFUSED, None),
+  "pointer: other type": (calls("WYVByte b[n]; [T g:x y:b count:n];"), REFUSED, None),
   "break: no loop":     (src("break;", contracts=""), REFUSED, None),
   "break: in an if":    (src("while (n > 1) { if (n > 2) { break; } }", contracts=""), OK, None),
   "const: in a kernel": ("const float K = 2.0f;\n" + src(loop("x[i] = K;")), OK, None),
@@ -276,6 +292,15 @@ EVERYDAY_SABOTAGE = [
   ("cast: float too large", re.compile(r"(%\.o\S+) = xor i1 (%\.in\S+), true"), r"\1 = xor i1 true, true"),
   ("cast: size taken as signed", "uitofp i64", "sitofp i64"),
 ]
+TYPES_SABOTAGE = [
+  ("types: element too narrow", "getelementptr inbounds i64, ptr %xs", "getelementptr inbounds i32, ptr %xs"),
+  ("types: byte with a sign", "icmp uge i8", "icmp sge i8"),
+  ("types: byte sign-extended", "zext i8", "sext i8"),
+  ("types: 64 bits not checked", re.compile(r"(%\.o\S+) = icmp ne i64 (%\.x\S+), \S+"), r"\1 = icmp ne i64 \2, \2"),
+  ("types: double too large", re.compile(r"olt double (\S+), 9223372036854775808\.0"), r"olt double \1, 0x7E37E43C8800759C"),
+  ("types: rounds through float", re.compile(r"(%\.r\S+) = sitofp i64 (\S+) to double"), r"\1.f = sitofp i64 \2 to float\n  \1 = fpext float \1.f to double"),
+  ("types: buffer too small", "i64 8)", "i64 1)"),
+]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
   ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
@@ -315,13 +340,13 @@ def whole_products():
         rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
-def as_in_c():
+def as_in_c(name):
     """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
     them, so the oracle cannot judge the rewriting. A C compiler can."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, out = run(WYVEC, "build", HERE / "tests/everyday.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
-        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / "tests/everyday.c", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def without_sme():
     r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
@@ -441,7 +466,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -455,7 +480,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-tests["everyday.wyv: as in C"] = as_in_c
+for name in ["everyday", "types"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -464,6 +489,8 @@ if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
 else: print("no matrix unit here: its code is not tested")
 for s in EVERYDAY_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/everyday.wyv")
+for s in TYPES_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/types.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

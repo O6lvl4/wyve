@@ -25,6 +25,7 @@ inductive TokKind
   | ident (name : String)
   | int (n : Nat)
   | float (bits : UInt32)
+  | double (bits : UInt64)
   | sym (s : String)
   | eof
   deriving DecidableEq, Repr
@@ -48,6 +49,13 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
   | [] => .ok (acc.push ⟨.eof, line⟩)
   | '\n' :: r => lex r (line + 1) acc
   | '/' :: '/' :: r => lex (r.dropWhile (· != '\n')) line acc
+  | '\'' :: '\\' :: c :: '\'' :: r =>
+    match [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)].lookup c with
+    | some n => push (.int n) r
+    | none => .error { msg := s!"unknown escape `\\{c}`", line }
+  | '\'' :: c :: '\'' :: r =>
+    if c.toNat < 128 && c != '\'' && c != '\n' then push (.int c.toNat) r
+    else .error { msg := "a character literal is one ASCII character", line }
   | '@' :: r =>
     let (n, r') := r.span isIdentChar
     if n.isEmpty then .error { msg := "expected directive name after `@`", line }
@@ -103,7 +111,11 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
           if (r3.head?.map isIdentChar).getD false then
             .error { msg := "malformed number", line }
           else if dot || hasExp then
-            .error { msg := "`double` literals (write `1.0f` for float)", line, unsupported := true }
+            let mant := digitsVal (whole ++ frac)
+            let e10 := ex - frac.length
+            let v := Float.ofScientific mant (e10 < 0) e10.natAbs
+            if v.isFinite then push (.double v.toBits) r3
+            else .error { msg := "literal does not fit a `double`", line }
           else
             let n := digitsVal whole
             if n < 2 ^ 64 then push (.int n) r3
@@ -123,6 +135,7 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
 inductive SExpr
   | int (n : Nat)
   | float (bits : UInt32)
+  | double (bits : UInt64)
   | var (x : String)
   | index (a : String) (e : SExpr)
   | bin (op : BinOp) (a b : SExpr)
@@ -192,7 +205,7 @@ def unsup {α} (line : Nat) (what : String) : P α :=
 
 def TokKind.show : TokKind → String
   | .at n => s!"`@{n}`" | .ident n => s!"`{n}`" | .int n => s!"`{n}`"
-  | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
+  | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
 
 def expect (s : String) : P Unit := do
   let t ← next
@@ -201,7 +214,7 @@ def expect (s : String) : P Unit := do
 def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
 
 def keywords : List String :=
-  ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "while", "shuffle", "break", "continue",
+  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "usize", "int", "if", "else", "while", "shuffle", "break", "continue",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
 /-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
@@ -277,23 +290,30 @@ def parsePairs {α} (line : Nat) (what : String) (item : P α) : P (List (String
   if (ps.map (·.1)).eraseDups.length != ps.length then failAt line s!"duplicate name in @{what}"
   return ps
 
+/-- The names of the value types. -/
+def typeNames : List (String × GTy) :=
+  [("int", .i32), ("usize", .u64), ("float", .f32), ("double", .f64),
+   ("WYVByte", .u8), ("WYVInt64", .i64)]
+
+/-- C's names for types whose size or sign C leaves open, and what to write instead. -/
+def notHere : List (String × String) :=
+  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`usize`")]
+
+def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
+  match typeNames.lookup n, notHere.lookup n with
+  | some ty, _ => return ty
+  | _, some other => failAt t.line s!"`{n}` differs between machines in C; write {other}"
+  | _, _ => unsup t.line s!"{what} `{n}`"
+
 def parseType : P Ty := do
   let t ← next
   let (isConst, t) ← if t.kind == .ident "const" then pure (true, ← next) else pure (false, t)
   match t.kind with
-  | .ident "float" =>
-    if ← isSym "*" then expect "*"; return .ptr isConst
+  | .ident n =>
+    let ty ← typeNamed t n "type"
+    if ← isSym "*" then expect "*"; return .pointer ty isConst
     if isConst then failAt t.line "`const` applies to pointers only"
-    return .float
-  | .ident "int" =>
-    if ← isSym "*" then expect "*"; return .iptr isConst
-    if isConst then failAt t.line "`const` applies to pointers only"
-    return .int
-  | .ident "usize" =>
-    if isConst then failAt t.line "`const` applies to pointers only"
-    if ← isSym "*" then unsup t.line "a `usize *` parameter"
-    return .usize
-  | .ident n => unsup t.line s!"type `{n}`"
+    return .value ty
   | k => failAt t.line s!"expected a type, found {k.show}"
 
 def parseParam : P Param := do
@@ -308,7 +328,7 @@ def parseParam : P Param := do
   let t ← peek
   let ty ← parseType
   expect ")"
-  if noalias && !(ty matches .ptr _ | .iptr _) then failAt t.line "@noalias applies to pointers only"
+  if noalias && ty.elem.isNone then failAt t.line "@noalias applies to pointers only"
   return ⟨← ident "a parameter name", ty, noalias⟩
 
 partial def parseParts : P (List (String × Param)) := do
@@ -328,10 +348,7 @@ def parseSig (contracts : Contracts) : P Sig := do
   let t ← next
   let ret ← match t.kind with
     | .ident "void" => pure none
-    | .ident "int" => pure (some GTy.i32)
-    | .ident "usize" => pure (some .u64)
-    | .ident "float" => pure (some .f32)
-    | .ident n => unsup t.line s!"return type `{n}`"
+    | .ident n => some <$> typeNamed t n "return type"
     | k => failAt t.line s!"expected a return type, found {k.show}"
   expect ")"
   let parts ← parseParts
@@ -427,6 +444,7 @@ partial def parseUnary : P SExpr := do
   match t.kind with
   | .int n => discard next; return .int n
   | .float b => discard next; return .float b
+  | .double b => discard next; return .double b
   | .sym "[" =>
     discard next
     let iface ← ident "an interface name"
@@ -437,8 +455,8 @@ partial def parseUnary : P SExpr := do
   | .sym "(" =>
     discard next
     if let .ident n := (← peek).kind then
-      if n == "double" then unsup t.line "a cast to `double`"
-      if let some ty := [("int", GTy.i32), ("usize", .u64), ("float", .f32)].lookup n then
+      if (typeNames.lookup n).isSome || (notHere.lookup n).isSome then
+        let ty ← typeNamed t n "type"
         discard next
         expect ")"
         return .cast ty (← parseUnary)
@@ -537,13 +555,12 @@ partial def parseStmts : P (List SStmt) := do
         expect ";"
         pure (.ret (some e) t.line)
     | .ident n => do
-      if let some ty := [("int", GTy.i32), ("usize", .u64), ("float", .f32)].lookup n then
+      if let some ty := typeNames.lookup n then
         discard next
         if ← isSym "*" then unsup t.line "a pointer variable"
         let x ← ident "a variable name"
         if ← isSym "[" then
           discard next
-          if ty = .u64 then unsup t.line "a buffer of `usize`"
           let len ← parseExpr
           expect "]"
           expect ";"
@@ -553,6 +570,7 @@ partial def parseStmts : P (List SStmt) := do
         let e ← parseExpr
         expect ";"
         return .decl ty x e t.line :: (← parseStmts)
+      if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
       if ← isSym "[" then
@@ -615,11 +633,17 @@ partial def parseModule (m : Module := ⟨[], [], []⟩) : P Module := do
     expect ";"
     let e ← match ty.kind, v.kind with
       | .ident "float", .float b => pure (if minus then SExpr.float (b ^^^ 0x80000000) else .float b)
+      | .ident "double", .double b => pure (if minus then SExpr.double (b ^^^ 0x8000000000000000) else .double b)
+      | .ident "WYVByte", .int n =>
+        if n < 256 && !minus then pure (.int n) else failAt t.line s!"`{x}` does not fit `WYVByte`"
+      | .ident "WYVInt64", .int n =>
+        if n < 2 ^ 63 || (minus && n == 2 ^ 63) then pure (if minus then .neg (.int n) else .int n)
+        else failAt t.line s!"`{x}` does not fit `WYVInt64`"
       | .ident "usize", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
       | .ident "int", .int n =>
         if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
         else failAt t.line s!"`{x}` does not fit `int`"
-      | _, _ => failAt t.line "a constant is an `int`, `usize` or `float` with a literal of that type"
+      | _, _ => failAt t.line "a constant needs a type and a literal of that type"
     parseModule { m with consts := m.consts ++ [(x, e)] }
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 

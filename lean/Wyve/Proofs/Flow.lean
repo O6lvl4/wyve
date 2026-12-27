@@ -17,7 +17,7 @@ theorem Store.get_set_ne {K} [DecidableEq K] (s : Store K) (t t' : GTy) (k k' : 
 
 /-! ### Expressions -/
 
-theorem accessLL_eq (env : GEnv) (m : Mem (BitVec 32)) (arr len : String) (i : BitVec 64) :
+theorem accessLL_eq (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) :
     accessLL env m arr len i = access env m arr len i := by
   unfold accessLL access
   by_cases hi : i.toNat < (env.size len).toNat
@@ -50,15 +50,14 @@ theorem Opnd.eval_congr (o : FOps) {r r' : Store Nat} {n : Nat} {t : GTy} {v : O
 theorem lowerE_next {t : GTy} (e : GE t) (n : Nat) :
     n ≤ (lowerE e n).2.2 ∧ (lowerE e n).2.1.Below (lowerE e n).2.2 := by
   induction e generalizing n with
-  | var | i32 | u64 | f32 => simp [lowerE, Opnd.Below]
-  | fneg a ih | load t arr len a ih | conv _ _ a ih =>
+  | var | i32 | u64 | f32 | i64 | f64 | u8 => simp [lowerE, Opnd.Below]
+  | neg _ a ih | load t arr len a ih | conv _ _ a ih =>
     have := ih n
     simp only [lowerE, Opnd.Below]; exact ⟨Nat.le_succ_of_le this.1, Nat.lt_succ_self _⟩
   | fma a b c iha ihb ihc =>
     simp only [lowerE, Opnd.Below]
     exact ⟨Nat.le_succ_of_le (Nat.le_trans (iha n).1 (Nat.le_trans (ihb _).1 (ihc _).1)), Nat.lt_succ_self _⟩
-  | ibin op a b iha ihb | ubin op a b iha ihb | fbin op a b iha ihb | icmp op a b iha ihb
-  | ucmp op a b iha ihb | fcmp op a b iha ihb =>
+  | bin _ op a b iha ihb | cmp _ op a b iha ihb =>
     simp only [lowerE, Opnd.Below]
     exact ⟨Nat.le_succ_of_le (Nat.le_trans (iha n).1 (ihb _).1), Nat.lt_succ_self _⟩
 
@@ -220,8 +219,8 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     refine ⟨s.regs.set t n (s.frame.vars.get t x), rfl, ?_, Store.get_set _ _ _ _⟩
     intro t' k hk
     exact Store.get_set_ne _ _ _ _ _ _ (by omega)
-  | i32 v | u64 v | f32 v => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
-  | fneg a ih => exact good_un (ta := .f32) (t := .f32) (ih n s) _ (fun x => .ok (o.neg x)) (fun _ => rfl)
+  | i32 v | u64 v | f32 v | i64 v | f64 v | u8 v => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
+  | neg t a ih => exact good_un (ta := t) (t := t) (ih n s) _ (fun x => .ok (negate o t x)) (fun _ => rfl)
   | conv a b e ih =>
     refine good_un (ta := a) (t := b) (ih n s) _ (fun x => convert o a b x) fun g => ?_
     simp only [GI.exec, bind, pure, Except.bind, Except.pure, GState.put]
@@ -234,24 +233,12 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     intro g
     simp only [GI.exec, accessLL_eq]
     cases access env s.frame.mem arr len _ <;> rfl
-  | ibin op a b iha ihb =>
-    refine good_bin (ta := .i32) (tb := .i32) (t := .i32) (iha n s) (fun s' h => h ▸ ihb _ s') _ (fun x y => op.i32 x y) ?_
-    intro g; simp only [GI.exec]; cases op.i32 _ _ <;> rfl
-  | ubin op a b iha ihb =>
-    refine good_bin (ta := .u64) (tb := .u64) (t := .u64) (iha n s) (fun s' h => h ▸ ihb _ s') _ (fun x y => op.u64 x y) ?_
-    intro g; simp only [GI.exec]; cases op.u64 _ _ <;> rfl
-  | fbin op a b iha ihb =>
-    exact good_bin (ta := .f32) (tb := .f32) (t := .f32) (iha n s) (fun s' h => h ▸ ihb _ s') _
-      (fun x y => .ok (o.bin op x y)) fun _ => rfl
-  | icmp c a b iha ihb =>
-    exact good_bin (ta := .i32) (tb := .i32) (t := .bool) (iha n s) (fun s' h => h ▸ ihb _ s') _
-      (fun x y => .ok (c.int x.toInt y.toInt)) fun _ => rfl
-  | ucmp c a b iha ihb =>
-    exact good_bin (ta := .u64) (tb := .u64) (t := .bool) (iha n s) (fun s' h => h ▸ ihb _ s') _
-      (fun x y => .ok (c.int x.toNat y.toNat)) fun _ => rfl
-  | fcmp c a b iha ihb =>
-    exact good_bin (ta := .f32) (tb := .f32) (t := .bool) (iha n s) (fun s' h => h ▸ ihb _ s') _
-      (fun x y => .ok (o.cmp c x y)) fun _ => rfl
+  | bin t op a b iha ihb =>
+    refine good_bin (ta := t) (tb := t) (t := t) (iha n s) (fun s' h => h ▸ ihb _ s') _ (fun x y => arith o t op x y) ?_
+    intro g; simp only [GI.exec]; cases arith o t op _ _ <;> rfl
+  | cmp t c a b iha ihb =>
+    exact good_bin (ta := t) (tb := t) (t := .bool) (iha n s) (fun s' h => h ▸ ihb _ s') _
+      (fun x y => .ok (compare o t c x y)) fun _ => rfl
 
 /-! ### Arguments -/
 
@@ -351,7 +338,7 @@ theorem lowerArgs_correct (o : FOps) (env : GEnv) (as : List GArg) (n : Nat) (s 
 
 theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → GEnv → Frame → Option Outcome}
     (h : ∀ fn env f r, b fn env f = some r → b' fn env f = some r) {f : String} {vs : List ArgV}
-    {m : Mem (BitVec 32)} {r : Outcome} (hr : p.enter o b f vs m = some r) :
+    {m : Mem Cell} {r : Outcome} (hr : p.enter o b f vs m = some r) :
     p.enter o b' f vs m = some r := by
   unfold Prog.enter at hr ⊢
   cases hl : p.lookup f with
@@ -410,7 +397,7 @@ theorem exec_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {env : GEnv} {bs
   | step _ ih => exact exec_mono o p _ _ _ _ _ _ ih
 
 theorem flow_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {f : String} {vs : List ArgV}
-    {mem : Mem (BitVec 32)} {r : Outcome} (hr : p.flow o n f vs mem = some r) :
+    {mem : Mem Cell} {r : Outcome} (hr : p.flow o n f vs mem = some r) :
     p.flow o m f vs mem = some r :=
   enter_mono (fun _ _ _ _ => exec_le o p h) hr
 
@@ -906,7 +893,7 @@ theorem run_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) (fn : Fn) (env
     | succ m' => rw [fallOff_step] at hm; exact hm
 
 theorem flow_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) {f : String} {vs : List ArgV}
-    {mem : Mem (BitVec 32)} {r : Outcome} (h : p.flow o m f vs mem = some r) :
+    {mem : Mem Cell} {r : Outcome} (h : p.flow o m f vs mem = some r) :
     ∃ n, p.call o n f vs mem = some r := by
   unfold Prog.flow Prog.enter at h
   cases hl : p.lookup f with
@@ -1079,7 +1066,7 @@ theorem call_forward (o : FOps) (p : Prog) (n : Nat) : ∀ f vs m r, p.call o n 
 /-- A call of the compiled program ends in `r` exactly when the source's does:
     the same value and memory, or the same trap. So it also runs forever, by
     looping or by recursion, exactly when the source does. -/
-theorem program_correct (o : FOps) (p : Prog) (f : String) (vs : List ArgV) (m : Mem (BitVec 32))
+theorem program_correct (o : FOps) (p : Prog) (f : String) (vs : List ArgV) (m : Mem Cell)
     (r : Outcome) : (∃ k, p.flow o k f vs m = some r) ↔ ∃ n, p.call o n f vs m = some r :=
   ⟨fun ⟨k, h⟩ => flow_back (back o p k) h, fun ⟨n, h⟩ => call_forward o p n f vs m r h⟩
 

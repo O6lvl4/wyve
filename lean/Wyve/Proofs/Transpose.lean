@@ -10,7 +10,7 @@ open Sme
 structure Turn where
   (H K : Nat)
   (a b : Loc)
-  m : Mem (BitVec 32)
+  m : Mem Cell
 
 namespace Turn
 open Patch
@@ -20,11 +20,11 @@ def atA (i p : Nat) : Loc := B.a.up (i * B.K + p)
 def atB (p i : Nat) : Loc := B.b.up (p * B.H + i)
 
 /-- Memory when the elements in `d` have been moved, and nothing else changed. -/
-structure Stage (d : Nat → Nat → Bool) (m : Mem (BitVec 32)) : Prop where
+structure Stage (d : Nat → Nat → Bool) (m : Mem Cell) : Prop where
   size : m.size = B.m.size
   next : m.next = B.m.next
   done : ∀ p i, p < B.K → i < B.H →
-    m.get (B.atB p i) = if d p i then B.m.get (B.atA i p) else B.m.get (B.atB p i)
+    m.get (B.atB p i) = if d p i then GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p))) else B.m.get (B.atB p i)
   rest : ∀ l, (∀ p i, p < B.K → i < B.H → l ≠ B.atB p i) → m.get l = B.m.get l
 
 structure Good : Prop where
@@ -34,13 +34,13 @@ structure Good : Prop where
 
 variable {B}
 
-theorem Stage.congr {d d' : Nat → Nat → Bool} {m : Mem (BitVec 32)} (h : B.Stage d m)
+theorem Stage.congr {d d' : Nat → Nat → Bool} {m : Mem Cell} (h : B.Stage d m)
     (e : ∀ p i, p < B.K → i < B.H → d p i = d' p i) : B.Stage d' m :=
   ⟨h.size, h.next, fun p i hp hi => by rw [h.done p i hp hi, e p i hp hi], h.rest⟩
 
 theorem Stage.zero : B.Stage (fun _ _ => false) B.m := ⟨rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
 
-theorem Stage.unique {d : Nat → Nat → Bool} {m m' : Mem (BitVec 32)} (h : B.Stage d m)
+theorem Stage.unique {d : Nat → Nat → Bool} {m m' : Mem Cell} (h : B.Stage d m)
     (h' : B.Stage d m') : m = m' := by
   refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm)
   by_cases e : ∃ p i, p < B.K ∧ i < B.H ∧ l = B.atB p i
@@ -49,10 +49,10 @@ theorem Stage.unique {d : Nat → Nat → Bool} {m m' : Mem (BitVec 32)} (h : B.
   · have e : ∀ p i, p < B.K → i < B.H → l ≠ B.atB p i := fun p i hp hi he => e ⟨p, i, hp, hi, he⟩
     rw [h.rest l e, h'.rest l e]
 
-theorem Stage.valid {d : Nat → Nat → Bool} {m : Mem (BitVec 32)} (h : B.Stage d m) (l : Loc) :
+theorem Stage.valid {d : Nat → Nat → Bool} {m : Mem Cell} (h : B.Stage d m) (l : Loc) :
     m.valid l = B.m.valid l := by simp only [Mem.valid, h.size]
 
-theorem Stage.source (g : B.Good) {d : Nat → Nat → Bool} {m : Mem (BitVec 32)} (h : B.Stage d m) {i p : Nat}
+theorem Stage.source (g : B.Good) {d : Nat → Nat → Bool} {m : Mem Cell} (h : B.Stage d m) {i p : Nat}
     (hi : i < B.H) (hp : p < B.K) : m.get (B.atA i p) = B.m.get (B.atA i p) :=
   h.rest _ fun p' i' hp' hi' => g.ne i p p' i' hi hp hp' hi'
 
@@ -85,9 +85,9 @@ theorem step_eval {o : FOps} (g : B.Good) {u : Trans} {env : GEnv} (he : B.Env u
   have a1 := access_ok (m := f.mem) he.la sa ha he.a (by rw [hs.valid]; exact g.va i p hi hp)
   have a2 := access_ok (m := f.mem) he.lb sb hb he.b (by rw [hs.valid]; exact g.vb p i hp hi)
   have g1 : f.mem.get (B.a.up (i * B.K + p)) = B.m.get (B.atA i p) := hs.source g hi hp
-  refine ⟨f.mem.set (B.atB p i) (B.m.get (B.atA i p)), ?_, hs.size, hs.next, fun p' i' hp' hi' => ?_, fun l hl => ?_⟩
+  refine ⟨f.mem.set (B.atB p i) (GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p)))), ?_, hs.size, hs.next, fun p' i' hp' hi' => ?_, fun l hl => ?_⟩
   · simp only [Trans.step, GS.eval, GE.eval, e1, e2, a1, a2, bind, Except.bind, pure, Except.pure,
-      GTy.ofCell, GTy.toCell, Res.ofExcept, g1]
+      Res.ofExcept, g1]
     rfl
   · by_cases e : B.atB p' i' = B.atB p i
     · obtain ⟨rfl, rfl⟩ := atB_inj hi' hi e
@@ -144,7 +144,7 @@ theorem Args.at {u : Trans} {x : Ctx} (h : B.Args u x) (i : Nat) : B.Args u { x 
 /-- The tiles hold the first `n` rows of chunk `t`. -/
 def Tiles (B : Turn) (w t n : Nat) (za : Nat → Nat → Nat → BitVec 32) : Prop :=
   ∀ q r c, q < 2 → r < w → c < w → q * w + r < n → q * w + r < B.H → t * w + c < B.K →
-    za q r c = B.m.get (B.atA (q * w + r) (t * w + c))
+    za q r c = GTy.f32.ofCell (B.m.get (B.atA (q * w + r) (t * w + c)))
 
 theorem min_cases (a b : Nat) : (Nat.min a b = a ∧ a ≤ b) ∨ (Nat.min a b = b ∧ b ≤ a) := by
   simp only [Nat.min_def]; split <;> omega
@@ -200,7 +200,7 @@ theorem drain_exec {o : FOps} (g : B.Good) {u : Trans} {x : Ctx} (h : B.Args u x
       have on' (q c : Nat) : on q c = true ↔ q * x.w + c < B.H := by simp only [on, h.rows, decide_eq_true_eq]
       have cell (q c : Nat) : (l q).up c = B.atB (t * x.w + k) (q * x.w + c) := by
         simp only [l]; rw [up_up, h.b, h.rows, Nat.add_assoc]; rfl
-      have ok (m : Mem (BitVec 32)) (e : m.size = B.m.size) (q : Nat) : lanesOk m x.w (on q) (l q) = true :=
+      have ok (m : Mem Cell) (e : m.size = B.m.size) (q : Nat) : lanesOk m x.w (on q) (l q) = true :=
         lanesOk_iff fun c _ hc => by
           rw [cell]; simp only [Mem.valid, e]; exact g.vb _ _ hrow ((on' q c).mp hc)
       let m1 := writeLanes s'.mem x.w (on 0) (l 0) (fun r => s'.za 0 r k)
@@ -224,14 +224,14 @@ theorem drain_exec {o : FOps} (g : B.Good) {u : Trans} {x : Ctx} (h : B.Args u x
               write_hit c ((on' _ _).mpr (by omega))]
             have := ht 0 i k (by omega) c hk'.2 (by omega) (by omega) hrow
             rw [show 0 * x.w + i = i by omega] at this
-            rw [hs.1]; exact this
+            rw [hs.1]; exact congrArg GTy.f32.toCell this
           · have ej : 1 * x.w + (i - x.w) = i := by omega
             have a1 := cell 1 (i - x.w)
             rw [ej] at a1
             rw [← a1, write_hit (by omega) ((on' _ _).mpr (by omega))]
             have := ht 1 (i - x.w) k (by omega) (by omega) hk'.2 (by omega) (by omega) hrow
             rw [ej] at this
-            rw [hs.1]; exact this
+            rw [hs.1]; exact congrArg GTy.f32.toCell this
         · rw [write_miss (fun c' _ hc' e' => by rw [cell] at e'; exact e (atB_inj hi ((on' _ _).mp hc') e').1),
             write_miss (fun c' _ hc' e' => by rw [cell] at e'; exact e (atB_inj hi ((on' _ _).mp hc') e').1),
             hs.2.done p i hp hi]
@@ -271,7 +271,7 @@ end Turn
 
 /-! ### A call -/
 
-def TransFn.turn (k : TransFn) (vs : List ArgV) (m : Mem (BitVec 32)) : Turn :=
+def TransFn.turn (k : TransFn) (vs : List ArgV) (m : Mem Cell) : Turn :=
   let env := bindEnv k.fn.names vs
   { H := (argSize k.fn.names vs k.u.rows).toNat, K := (argSize k.fn.names vs k.u.cols).toNat,
     a := env.ptr k.u.a, b := env.ptr k.u.out, m }
@@ -283,7 +283,7 @@ def Turn.Apart (B : Turn) : Prop :=
 /-- **Turning a block in the tiles does what the source says**, on the same terms
     as `outer_correct`. -/
 theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
-    (vs : List ArgV) (m : Mem (BitVec 32)) (w : Nat)
+    (vs : List ArgV) (m : Mem Cell) (w : Nat)
     (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m)
     (hg : k.u.guard.holds (k.fn.ctx vs w) = true) (ha : (k.turn vs m).Apart) :
     ∃ m', (∀ s : St, s.mem = m → ∃ s', k.u.code.exec o (k.fn.ctx vs w) 0 s = some s' ∧ s'.mem = m') ∧

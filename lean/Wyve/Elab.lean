@@ -31,6 +31,7 @@ def checkPtr (c : Ctx) (line : Nat) (a : String) : E Bool :=
 
 def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .float b => .ok (.lit b)
+  | .double _ => err line "this literal is a `double`; write `1.0f` for a `float`"
   | .int n => err line s!"expected a float, found integer literal `{n}`"
   | .var x =>
     if c.iv == some x then err line s!"expected a float, but `{x}` is `usize`"
@@ -197,11 +198,11 @@ def elabModule (m : Module) : E VerifiedProg := do
     for s in sigs do
       if let some e := s.contracts.effect then
         for p in e.reads ++ e.writes do
-          unless s.params.any (fun q => q.name == p && q.ty matches .ptr _ | .iptr _) do
+          unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
             err s.line s!"@effect names `{p}`, which is not a pointer parameter"
       let isUsize (n : String) := s.params.any fun q => q.name == n && q.ty == .usize
       for (p, n) in s.contracts.bounds do
-        unless s.params.any (fun q => q.name == p && q.ty matches .ptr _ | .iptr _) do
+        unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
         unless (match factors n with | none => isUsize n | some (a, b) => isUsize a && isUsize b) do
           err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"

@@ -11,20 +11,19 @@ inductive Opnd : GTy → Type
   | i32 (v : BitVec 32) : Opnd .i32
   | u64 (v : BitVec 64) : Opnd .u64
   | f32 (bits : UInt32) : Opnd .f32
+  | i64 (v : BitVec 64) : Opnd .i64
+  | f64 (v : BitVec 64) : Opnd .f64
+  | u8 (v : BitVec 8) : Opnd .u8
 
-/-- `ibin`, `ubin`, `load` and `store` trap by themselves when their check fails. -/
+/-- `bin`, `conv`, `load` and `store` trap by themselves when their check fails. -/
 inductive GI
   | getvar (t : GTy) (d : Nat) (x : String)
   | setvar (t : GTy) (x : String) (v : Opnd t)
-  | ibin (op : IOp) (d : Nat) (a b : Opnd .i32)
-  | ubin (op : IOp) (d : Nat) (a b : Opnd .u64)
-  | fbin (op : BinOp) (d : Nat) (a b : Opnd .f32)
-  | fneg (d : Nat) (a : Opnd .f32)
+  | bin (t : GTy) (op : IOp) (d : Nat) (a b : Opnd t)
+  | neg (t : GTy) (d : Nat) (a : Opnd t)
   | fma (d : Nat) (a b c : Opnd .f32)
   | conv (a b : GTy) (d : Nat) (v : Opnd a)
-  | icmp (c : Cmp) (d : Nat) (a b : Opnd .i32)
-  | ucmp (c : Cmp) (d : Nat) (a b : Opnd .u64)
-  | fcmp (c : Cmp) (d : Nat) (a b : Opnd .f32)
+  | cmp (t : GTy) (c : Cmp) (d : Nat) (a b : Opnd t)
   | load (t : GTy) (d : Nat) (arr len : String) (i : Opnd .u64)
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
 
@@ -54,21 +53,16 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
   | _, .i32 v, n => ([], .i32 v, n)
   | _, .u64 v, n => ([], .u64 v, n)
   | _, .f32 b, n => ([], .f32 b, n)
-  | _, .ibin op a b, n =>
+  | _, .i64 v, n => ([], .i64 v, n)
+  | _, .f64 v, n => ([], .f64 v, n)
+  | _, .u8 v, n => ([], .u8 v, n)
+  | _, .bin t op a b, n =>
     let (ca, ra, n1) := lowerE a n
     let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.ibin op n2 ra rb]), .reg _ n2, n2 + 1)
-  | _, .ubin op a b, n =>
+    (ca ++ (cb ++ [.bin t op n2 ra rb]), .reg _ n2, n2 + 1)
+  | _, .neg t a, n =>
     let (ca, ra, n1) := lowerE a n
-    let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.ubin op n2 ra rb]), .reg _ n2, n2 + 1)
-  | _, .fbin op a b, n =>
-    let (ca, ra, n1) := lowerE a n
-    let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.fbin op n2 ra rb]), .reg _ n2, n2 + 1)
-  | _, .fneg a, n =>
-    let (ca, ra, n1) := lowerE a n
-    (ca ++ [.fneg n1 ra], .reg _ n1, n1 + 1)
+    (ca ++ [.neg t n1 ra], .reg _ n1, n1 + 1)
   | _, .conv a b e, n =>
     let (ca, ra, n1) := lowerE e n
     (ca ++ [.conv a b n1 ra], .reg b n1, n1 + 1)
@@ -77,18 +71,10 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
     let (cb, rb, n2) := lowerE b n1
     let (cc, rc, n3) := lowerE c n2
     (ca ++ (cb ++ (cc ++ [.fma n3 ra rb rc])), .reg _ n3, n3 + 1)
-  | _, .icmp c a b, n =>
+  | _, .cmp t c a b, n =>
     let (ca, ra, n1) := lowerE a n
     let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.icmp c n2 ra rb]), .reg _ n2, n2 + 1)
-  | _, .ucmp c a b, n =>
-    let (ca, ra, n1) := lowerE a n
-    let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.ucmp c n2 ra rb]), .reg _ n2, n2 + 1)
-  | _, .fcmp c a b, n =>
-    let (ca, ra, n1) := lowerE a n
-    let (cb, rb, n2) := lowerE b n1
-    (ca ++ (cb ++ [.fcmp c n2 ra rb]), .reg _ n2, n2 + 1)
+    (ca ++ (cb ++ [.cmp t c n2 ra rb]), .reg _ n2, n2 + 1)
   | _, .load t arr len i, n =>
     let (ci, ri, n1) := lowerE i n
     (ci ++ [.load t n1 arr len ri], .reg t n1, n1 + 1)
@@ -151,6 +137,9 @@ def Opnd.eval (o : FOps) (r : Store Nat) : {t : GTy} → Opnd t → t.den
   | _, .i32 v => v
   | _, .u64 v => v
   | _, .f32 b => o.lit b
+  | _, .i64 v => v
+  | _, .f64 v => v
+  | _, .u8 v => v
 
 def OArg.eval (o : FOps) (env : GEnv) (r : Store Nat) : OArg → ArgV
   | .val t v => .val t (v.eval o r)
@@ -160,7 +149,7 @@ def GState.put (s : GState) (t : GTy) (d : Nat) (v : t.den) : GState :=
   { s with regs := s.regs.set t d v }
 
 /-- As LLVM addresses memory: the index is read as signed. -/
-def accessLL (env : GEnv) (m : Mem (BitVec 32)) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
+def accessLL (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
   if i.ult (env.size len) then
     let l : Loc := ((env.ptr arr).1, (env.ptr arr).2 + i.toInt)
     if i.toNat < 2 ^ 63 ∧ m.valid l then .ok l else .error .wild
@@ -169,16 +158,12 @@ def accessLL (env : GEnv) (m : Mem (BitVec 32)) (arr len : String) (i : BitVec 6
 def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
   | .getvar t d x => .ok (s.put t d (s.frame.vars.get t x))
   | .setvar t x v => .ok { s with frame := { s.frame with vars := s.frame.vars.set t x (v.eval o s.regs) } }
-  | .ibin op d a b => do return s.put .i32 d (← op.i32 (a.eval o s.regs) (b.eval o s.regs))
-  | .ubin op d a b => do return s.put .u64 d (← op.u64 (a.eval o s.regs) (b.eval o s.regs))
-  | .fbin op d a b => .ok (s.put .f32 d (o.bin op (a.eval o s.regs) (b.eval o s.regs)))
-  | .fneg d a => .ok (s.put .f32 d (o.neg (a.eval o s.regs)))
+  | .bin t op d a b => do return s.put t d (← arith o t op (a.eval o s.regs) (b.eval o s.regs))
+  | .neg t d a => .ok (s.put t d (negate o t (a.eval o s.regs)))
   | .fma d a b c =>
     .ok (s.put .f32 d (o.fma (a.eval o s.regs) (b.eval o s.regs) (c.eval o s.regs)))
   | .conv a b d v => do return s.put b d (← convert o a b (v.eval o s.regs))
-  | .icmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toInt (b.eval o s.regs).toInt))
-  | .ucmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toNat (b.eval o s.regs).toNat))
-  | .fcmp c d a b => .ok (s.put .bool d (o.cmp c (a.eval o s.regs) (b.eval o s.regs)))
+  | .cmp t c d a b => .ok (s.put .bool d (compare o t c (a.eval o s.regs) (b.eval o s.regs)))
   | .load t d arr len i => do
     return s.put t d (t.ofCell (s.frame.mem.get (← accessLL env s.frame.mem arr len (i.eval o s.regs))))
   | .store t arr len i v => do

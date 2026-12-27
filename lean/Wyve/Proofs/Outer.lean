@@ -11,7 +11,7 @@ open Sme
 structure Patch where
   (R C D S T : Nat)
   (a b c : Loc)
-  m : Mem (BitVec 32)
+  m : Mem Cell
 
 namespace Patch
 variable (B : Patch) (o : FOps)
@@ -20,13 +20,14 @@ def atA (p i : Nat) : Loc := B.a.up (p * B.R + i)
 def atB (p j : Nat) : Loc := B.b.up (p * B.C + j)
 def atC (i j : Nat) : Loc := B.c.up (i * B.S + B.T + j)
 
-/-- `c[i][j]` after `n` steps of `p`. -/
-def acc (i j : Nat) : Nat → BitVec 32
+/-- The cell of `c[i][j]` after `n` steps of `p`. -/
+def acc (i j : Nat) : Nat → Cell
   | 0 => B.m.get (B.atC i j)
-  | n + 1 => o.fma (B.m.get (B.atA n i)) (B.m.get (B.atB n j)) (acc i j n)
+  | n + 1 => GTy.f32.toCell (o.fma (GTy.f32.ofCell (B.m.get (B.atA n i))) (GTy.f32.ofCell (B.m.get (B.atB n j)))
+      (GTy.f32.ofCell (acc i j n)))
 
 /-- Memory when element `(i, j)` has had `t i j` steps, and nothing else changed. -/
-structure Stage (t : Nat → Nat → Nat) (m : Mem (BitVec 32)) : Prop where
+structure Stage (t : Nat → Nat → Nat) (m : Mem Cell) : Prop where
   size : m.size = B.m.size
   next : m.next = B.m.next
   done : ∀ i j, i < B.R → j < B.C → m.get (B.atC i j) = B.acc o i j (t i j)
@@ -43,13 +44,22 @@ structure Good : Prop where
 
 variable {B o}
 
-theorem Stage.congr {t t' : Nat → Nat → Nat} {m : Mem (BitVec 32)} (h : B.Stage o t m)
+theorem Stage.congr {t t' : Nat → Nat → Nat} {m : Mem Cell} (h : B.Stage o t m)
     (e : ∀ i j, i < B.R → j < B.C → t i j = t' i j) : B.Stage o t' m :=
   ⟨h.size, h.next, fun i j hi hj => by rw [h.done i j hi hj, e i j hi hj], h.rest⟩
 
+theorem cell_float (v : BitVec 32) : GTy.f32.ofCell (GTy.f32.toCell v) = v := by
+  simp only [GTy.ofCell, GTy.toCell]; rw [BitVec.setWidth_setWidth_of_le _ (by omega)]; simp
+
+/-- After a step the cell holds a float and nothing else. -/
+theorem acc_float (i j : Nat) {n : Nat} (h : 0 < n) : GTy.f32.toCell (GTy.f32.ofCell (B.acc o i j n)) = B.acc o i j n := by
+  cases n with
+  | zero => omega
+  | succ n => simp only [acc, cell_float]
+
 theorem Stage.zero : B.Stage o (fun _ _ => 0) B.m := ⟨rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
 
-theorem Stage.unique {t : Nat → Nat → Nat} {m m' : Mem (BitVec 32)} (h : B.Stage o t m)
+theorem Stage.unique {t : Nat → Nat → Nat} {m m' : Mem Cell} (h : B.Stage o t m)
     (h' : B.Stage o t m') : m = m' := by
   refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm)
   by_cases e : ∃ i j, i < B.R ∧ j < B.C ∧ l = B.atC i j
@@ -58,7 +68,7 @@ theorem Stage.unique {t : Nat → Nat → Nat} {m m' : Mem (BitVec 32)} (h : B.S
   · have e : ∀ i j, i < B.R → j < B.C → l ≠ B.atC i j := fun i j hi hj he => e ⟨i, j, hi, hj, he⟩
     rw [h.rest l e, h'.rest l e]
 
-theorem Stage.valid {t : Nat → Nat → Nat} {m : Mem (BitVec 32)} (h : B.Stage o t m) (l : Loc) :
+theorem Stage.valid {t : Nat → Nat → Nat} {m : Mem Cell} (h : B.Stage o t m) (l : Loc) :
     m.valid l = B.m.valid l := by simp only [Mem.valid, h.size]
 
 theorem cell_inj {S T C i j i' j' : Nat} (hS : T + C ≤ S) (hj : j < C) (hj' : j' < C)
@@ -105,7 +115,7 @@ theorem count_eval {env : GEnv} {call : CallSem} {n : Nat} {iv hi : String} {b :
       obtain ⟨g, rfl⟩ : ∃ g', g = g' + 1 := ⟨g - 1, by omega⟩
       refine ⟨f, ?_, by simpa [show k = H by omega] using hf⟩
       have h1 := hP k f hf
-      simp only [loop, GE.eval, Cmp.int, bind, Except.bind, pure, Except.pure]
+      simp only [loop, GE.eval, compare, Cmp.int, bind, Except.bind, pure, Except.pure]
       rw [show decide (((f.vars.get .u64 iv).toNat : Int) < ((f.vars.get .u64 hi).toNat : Int)) = false from by
         rw [h1, hv]; simp; omega]
     | succ d ih =>
@@ -121,13 +131,13 @@ theorem count_eval {env : GEnv} {call : CallSem} {n : Nat} {iv hi : String} {b :
       refine ⟨r, ?_, hr⟩
       rw [loop]
       have hc : (GE.ucmp .lt (.var .u64 iv) (.var .u64 hi)).eval o env f = .ok true := by
-        simp only [GE.eval, Cmp.int, bind, Except.bind, pure, Except.pure]
+        simp only [GE.eval, compare, Cmp.int, bind, Except.bind, pure, Except.pure]
         rw [h1, hv]; simp; omega
       rw [hc]
       have hq : (GS.seq b (.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1)))).eval o env call n f =
           some (.norm { f' with vars := f'.vars.set .u64 iv (BitVec.ofNat 64 (k + 1)) }) := by
         have one : (1 : BitVec 64).toNat = 1 := rfl
-        simp only [GS.eval, e, GE.eval, IOp.u64, bind, Except.bind, pure, Except.pure, hv', one,
+        simp only [GS.eval, e, GE.eval, arith, IOp.u64, bind, Except.bind, pure, Except.pure, hv', one,
           show k + 1 < 2 ^ 64 by omega, if_true, Res.ofExcept]
       simp only [hq]
       exact er
@@ -142,10 +152,10 @@ theorem at_eval {env : GEnv} {f : Frame} {x y z : String} {X Y Z : Nat}
     (hz : (f.vars.get .u64 z).toNat = Z) (h : X * Y + Z < 2 ^ 64) :
     (GE.at x y z).eval o env f = .ok (BitVec.ofNat 64 (X * Y + Z)) := by
   have h' : X * Y < 2 ^ 64 := by omega
-  simp only [GE.at, GE.eval, IOp.u64, bind, Except.bind, hx, hy, h', if_true, BitVec.toNat_ofNat,
+  simp only [GE.at, GE.eval, arith, IOp.u64, bind, Except.bind, hx, hy, h', if_true, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt h', hz, h]
 
-theorem access_ok {env : GEnv} {m : Mem (BitVec 32)} {arr len : String} {k N : Nat} {l : Loc}
+theorem access_ok {env : GEnv} {m : Mem Cell} {arr len : String} {k N : Nat} {l : Loc}
     (hN : (env.size len).toNat = N) (hs : N < 2 ^ 62) (hk : k < N) (hl : env.ptr arr = l)
     (hv : m.valid (l.up k) = true) : access env m arr len (BitVec.ofNat 64 k) = .ok (l.up k) := by
   have e : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by omega)
@@ -205,7 +215,7 @@ theorem step_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call
   have e3 : u.cell.eval o env f = .ok (BitVec.ofNat 64 (i * B.S + B.T + j)) := by
     have h := at_eval (o := o) (env := env) ei hv.stride hv.col (by omega)
     have h' : i * B.S + B.T < 2 ^ 64 := by omega
-    simp only [Outer.cell, GE.eval, h, IOp.u64, bind, Except.bind, BitVec.toNat_ofNat,
+    simp only [Outer.cell, GE.eval, h, arith, IOp.u64, bind, Except.bind, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt h', ej]
     rw [if_pos (by omega)]
   have a1 := access_ok (m := f.mem) he.la he.sa ha he.a (by rw [hs.valid]; exact g.va p i hp hi)
@@ -220,7 +230,7 @@ theorem step_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call
     rwa [show upTo p i j i j = p by simp [upTo]] at this
   refine ⟨f.mem.set (B.atC i j) (B.acc o i j (p + 1)), ?_, ?_⟩
   · simp only [Outer.step, GS.eval, GE.eval, e1, e2, e3, a1, a2, a3, bind, Except.bind, pure, Except.pure,
-      GTy.ofCell, GTy.toCell, Res.ofExcept, g1, g2, g3]
+      Res.ofExcept, g1, g2, g3]
     rfl
   · refine ⟨hs.size, hs.next, fun i' j' hi' hj' => ?_, fun l hl => ?_⟩
     · by_cases e : B.atC i' j' = B.atC i j
@@ -290,7 +300,7 @@ theorem times_inv {S : Type} {f : Nat → S → Option S} (P : Nat → S → Pro
     obtain ⟨s2, e2, h2⟩ := hs n s1 (by omega) h1
     exact ⟨s2, by simp only [times, e1, Option.bind, e2], h2⟩
 
-theorem lanesOk_iff {m : Mem (BitVec 32)} {w : Nat} {on : Nat → Bool} {l : Loc}
+theorem lanesOk_iff {m : Mem Cell} {w : Nat} {on : Nat → Bool} {l : Loc}
     (h : ∀ k, k < w → on k = true → m.valid (l.up k) = true) : lanesOk m w on l = true := by
   simp only [lanesOk, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true']
   intro k hk
@@ -298,14 +308,14 @@ theorem lanesOk_iff {m : Mem (BitVec 32)} {w : Nat} {on : Nat → Bool} {l : Loc
   · exact .inl rfl
   · exact .inr (h k hk e)
 
-theorem write_hit {m : Mem (BitVec 32)} {w : Nat} {on : Nat → Bool} {l : Loc} {v : Nat → BitVec 32} {k : Nat}
-    (hk : k < w) (h : on k = true) : (writeLanes m w on l v).get (l.up k) = v k := by
+theorem write_hit {m : Mem Cell} {w : Nat} {on : Nat → Bool} {l : Loc} {v : Nat → BitVec 32} {k : Nat}
+    (hk : k < w) (h : on k = true) : (writeLanes m w on l v).get (l.up k) = GTy.f32.toCell (v k) := by
   have e : (l.2 + (k : Int) - l.2).toNat = k := by omega
   show (if l.1 = l.1 ∧ l.2 ≤ l.2 + (k : Int) ∧ l.2 + (k : Int) < l.2 + w ∧ on (l.2 + (k : Int) - l.2).toNat = true
-    then v (l.2 + (k : Int) - l.2).toNat else m.get (l.up k)) = v k
+    then GTy.f32.toCell (v (l.2 + (k : Int) - l.2).toNat) else m.get (l.up k)) = GTy.f32.toCell (v k)
   rw [e, if_pos ⟨rfl, by omega, by omega, h⟩]
 
-theorem write_miss {m : Mem (BitVec 32)} {w : Nat} {on : Nat → Bool} {l q : Loc} {v : Nat → BitVec 32}
+theorem write_miss {m : Mem Cell} {w : Nat} {on : Nat → Bool} {l q : Loc} {v : Nat → BitVec 32}
     (h : ∀ k, k < w → on k = true → q ≠ l.up k) : (writeLanes m w on l v).get q = m.get q := by
   simp only [writeLanes]
   refine if_neg fun ⟨h1, h2, h3, h4⟩ => h _ (by omega) h4 ?_
@@ -326,11 +336,12 @@ structure Args (B : Patch) (u : Outer) (x : Ctx) : Prop where
   c : x.ptr u.c = B.c
   hR : B.R ≤ 2 * x.w
   hC : B.C ≤ 2 * x.w
+  hD : 0 < B.D
 
 /-- The tiles hold the block after `t` steps, in the first `n` rows. -/
 def Tiles (B : Patch) (o : FOps) (w n t : Nat) (za : Nat → Nat → Nat → BitVec 32) : Prop :=
   ∀ q k r c, q < 2 → k < 2 → r < w → c < w → q * w + r < n → q * w + r < B.R → k * w + c < B.C →
-    za (2 * q + k) r c = B.acc o (q * w + r) (k * w + c) t
+    za (2 * q + k) r c = GTy.f32.ofCell (B.acc o (q * w + r) (k * w + c) t)
 
 theorem rowAt_eval {u : Outer} {x : Ctx} (h : B.Args u x) (q k i : Nat) :
     (u.rowAt q k).eval x i = (q * x.w + i) * B.S + B.T + k * x.w := by
@@ -339,7 +350,7 @@ theorem rowAt_eval {u : Outer} {x : Ctx} (h : B.Args u x) (q k i : Nat) :
 theorem up_up (l : Loc) (a b : Nat) : (l.up a).up b = l.up (a + b) := by
   simp only [Loc.up, Prod.mk.injEq, true_and]; omega
 
-theorem rows_ok (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) {m : Mem (BitVec 32)}
+theorem rows_ok (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) {m : Mem Cell}
     (hm : m.size = B.m.size) {q i : Nat} (hi : q * x.w + i < B.R) (k : Nat) :
     lanesOk m x.w ((u.rowPred u.cols k).on x i) ((x.ptr u.c).up ((u.rowAt q k).eval x i)) = true := by
   refine lanesOk_iff fun c _ hc => ?_
@@ -367,7 +378,7 @@ theorem load_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q :
         if_pos ⟨hk'.2, ok 1⟩
       refine ⟨s2, by simp only [Outer.bothTiles, Code.exec, e1, Option.bind, e2], hs.1, ?_⟩
       intro q' k' r c hq' hk2 hr hc hn hR hC
-      have val (j : Nat) (hj : j * x.w + c < B.C) : l j c = B.acc o (q * x.w + k) (j * x.w + c) 0 := by
+      have val (j : Nat) (hj : j * x.w + c < B.C) : l j c = GTy.f32.ofCell (B.acc o (q * x.w + k) (j * x.w + c) 0) := by
         have on : (u.rowPred u.cols j).on x k c = true := by
           simp only [Outer.rowPred, Pred.on, half, Ix.eval, h.cols, decide_eq_true_eq]; exact hj
         simp only [l, lanes, on, if_true]
@@ -392,7 +403,7 @@ theorem load_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q :
     rcases ‹(q' = 0 ∨ q' = 1) ∧ (q = 0 ∨ q = 1)› with ⟨rfl | rfl, rfl | rfl⟩ <;> omega
 
 theorem Args.at {u : Outer} {x : Ctx} (h : B.Args u x) (i : Nat) : B.Args u { x with up := i } :=
-  ⟨h.rows, h.cols, h.depth, h.stride, h.col, h.a, h.b, h.c, h.hR, h.hC⟩
+  ⟨h.rows, h.cols, h.depth, h.stride, h.col, h.a, h.b, h.c, h.hR, h.hC, h.hD⟩
 
 theorem load_rows (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q i : Nat) (s : St) (hm : s.mem = B.m)
     (ht : B.Tiles o x.w (q * x.w) 0 s.za) (hq : q < 2) :
@@ -432,14 +443,14 @@ theorem add_steps_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (s :
         simp only [Outer.rowPred, Pred.on, half, Ix.eval, h.rows, decide_eq_true_eq]; exact hR
       have pc : (u.rowPred u.cols k).on x p c = true := by
         simp only [Outer.rowPred, Pred.on, half, Ix.eval, h.cols, decide_eq_true_eq]; exact hC
-      have va : la q r = B.m.get (B.atA p (q * x.w + r)) := by
+      have va : la q r = GTy.f32.ofCell (B.m.get (B.atA p (q * x.w + r))) := by
         simp only [la, lanes, pr, if_true]
         rw [up_up, h.a, hs.1, h.rows, Nat.add_assoc]; rfl
-      have vb : lb k c = B.m.get (B.atB p (k * x.w + c)) := by
+      have vb : lb k c = GTy.f32.ofCell (B.m.get (B.atB p (k * x.w + c))) := by
         simp only [lb, lanes, pc, if_true]
         rw [up_up, h.b, hs.1, h.cols, Nat.add_assoc]; rfl
       have : (q = 0 ∨ q = 1) ∧ (k = 0 ∨ k = 1) := by omega
-      simp only [acc, ← va, ← vb, ← old]
+      simp only [acc, cell_float, ← va, ← vb, ← old]
       rcases this with ⟨rfl | rfl, rfl | rfl⟩ <;> simp [za, add, z, pr, pc])
   exact ⟨s', e, h1, h2⟩
 
@@ -462,7 +473,7 @@ theorem store_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q 
       B.Stage o (fun i _ => if i < q * x.w + k then B.D else 0) s.mem) ⟨ht, hm⟩ (fun k s hk hs => by
       have hk' : k < B.R - q * x.w ∧ k < x.w := Nat.lt_min.mp hk
       have hrow : q * x.w + k < B.R := by omega
-      have ok (m : Mem (BitVec 32)) (e : m.size = B.m.size) (j : Nat) := rows_ok g h (m := m) e hrow j
+      have ok (m : Mem Cell) (e : m.size = B.m.size) (j : Nat) := rows_ok g h (m := m) e hrow j
       have at' (j c : Nat) : ((x.ptr u.c).up ((u.rowAt q j).eval x k)).up c = B.atC (q * x.w + k) (j * x.w + c) := by
         rw [rowAt_eval h, up_up, h.c]; simp only [atC, Nat.add_assoc]
       have on' (j c : Nat) : (u.rowPred u.cols j).on x k c = true ↔ j * x.w + c < B.C := by
@@ -488,7 +499,8 @@ theorem store_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q 
               rw [at'] at e'
               have := (atC_inj g hj' ((on' _ _).mp hc') e').2; omega), ← a0,
               write_hit c ((on' _ _).mpr (by omega))]
-            simpa using t
+            show GTy.f32.toCell (s.za (2 * q) k j') = _
+            rw [show s.za (2 * q) k j' = _ from t, acc_float _ _ h.hD]
           · have t := hs.1 q 1 k (j' - x.w) hq (by omega) hk'.2 (by omega) (by
               have := h.hR; omega) hrow (by omega)
             have ej : 1 * x.w + (j' - x.w) = j' := by omega
@@ -497,7 +509,7 @@ theorem store_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q 
             rw [ej] at a1
             show m2.get _ = _
             rw [← a1, write_hit (by omega) ((on' _ _).mpr (by omega))]
-            exact t
+            rw [t, acc_float _ _ h.hD]
         · show m2.get _ = _
           rw [write_miss (fun c' _ hc' e' => by
               rw [at'] at e'; exact e (atC_inj g hj' ((on' _ _).mp hc') e').1),
@@ -562,7 +574,7 @@ theorem bindVars_u64 (names : List String) (vs : List ArgV) (x : String) :
     · rfl
 
 /-- What a call passes, as a block. -/
-def OuterFn.block (k : OuterFn) (vs : List ArgV) (m : Mem (BitVec 32)) : Patch :=
+def OuterFn.block (k : OuterFn) (vs : List ArgV) (m : Mem Cell) : Patch :=
   let n (x : String) := (argSize k.fn.names vs x).toNat
   let env := bindEnv k.fn.names vs
   { R := n k.u.rows, C := n k.u.cols, D := n k.u.depth, S := n k.u.stride, T := n k.u.col,
@@ -583,13 +595,13 @@ theorem product_size {names : List String} {vs : List ArgV} {x a b : String} (h 
   · rw [if_pos c]; omega
   · rw [if_neg c] at hs; omega
 
-theorem inside {m : Mem (BitVec 32)} {l : Loc} {s n k : Nat} (h : m.size l.1 = some s) (h0 : 0 ≤ l.2)
+theorem inside {m : Mem Cell} {l : Loc} {s n k : Nat} (h : m.size l.1 = some s) (h0 : 0 ≤ l.2)
     (h1 : l.2 + (n : Int) ≤ s) (hk : k < n) : m.valid (l.up k) = true := by
   simp only [Mem.valid, Loc.up, h, Bool.and_eq_true, decide_eq_true_eq]; omega
 
 /-- A call of a function without buffers or result whose body runs to its end. -/
 theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f = some (.fn fn))
-    (hb : fn.bufs = []) (hr : fn.ret = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem (BitVec 32)}
+    (hb : fn.bufs = []) (hr : fn.ret = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem Cell}
     {n : Nat} {f' : Frame}
     (e : b.eval o (bindEnv fn.names vs) (Prog.call o p n) (n + 1) ⟨bindVars fn.names vs, m⟩ = some (.norm f'))
     (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
@@ -606,7 +618,7 @@ theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f
     registers held before, touches only live memory and leaves exactly the memory
     that the call of the source leaves, which returns. -/
 theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
-    (vs : List ArgV) (m : Mem (BitVec 32)) (w : Nat)
+    (vs : List ArgV) (m : Mem Cell) (w : Nat)
     (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m)
     (hg : k.u.guard.holds (k.fn.ctx vs w) = true) (ha : (k.block vs m).Apart) :
     ∃ m', (∀ s : St, s.mem = m → ∃ s', k.u.code.exec o (k.fn.ctx vs w) 0 s = some s' ∧ s'.mem = m') ∧
@@ -617,7 +629,7 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mb⟩, mc⟩, fa⟩, fb⟩, fc⟩, _⟩, npi⟩, npj⟩, nij⟩, nx⟩ := side
   simp only [Outer.guard, Guard.holds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
     decide_eq_true_eq, Ix.eval, Fn.ctx] at hg
-  obtain ⟨g1, g2, g3, g4⟩ := hg
+  obtain ⟨g0, g1, g2, g3, g4⟩ := hg
   obtain ⟨sa, a1, a2, a3, a4⟩ := hf _ _ ma
   obtain ⟨sb, b1, b2, b3, b4⟩ := hf _ _ mb
   obtain ⟨sc, c1, c2, c3, c4⟩ := hf _ _ mc
@@ -635,9 +647,9 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
       vc := fun i j hi hj => inside c1 c2 c3 (by
         rw [ec, Nat.add_assoc]; exact Patch.row_lt hi (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj _) fit))
       na := ha.a, nb := ha.b }
-  have vars (m' : Mem (BitVec 32)) : (k.block vs m).Vars k.u ⟨bindVars k.fn.names vs, m'⟩ := by
+  have vars (m' : Mem Cell) : (k.block vs m).Vars k.u ⟨bindVars k.fn.names vs, m'⟩ := by
     constructor <;> exact congrArg BitVec.toNat (bindVars_u64 _ _ _)
-  have args : (k.block vs m).Args k.u (k.fn.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2⟩
+  have args : (k.block vs m).Args k.u (k.fn.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2, g0⟩
   have run (call : CallSem) (n : Nat) (h1 : (k.block vs m).D < n) (h2 : (k.block vs m).R < n)
       (h3 : (k.block vs m).C < n) := Patch.body_eval (o := o) good env (call := call) ⟨npi, npj, nij⟩
         (fun y hy => ⟨(nx y hy).1.1, (nx y hy).1.2, (nx y hy).2⟩) h1 h2 h3 (vars m) rfl

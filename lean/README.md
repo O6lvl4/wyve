@@ -21,7 +21,7 @@ integer overflow and division by zero trap. Anything a kernel cannot express
 makes the definition a function; asking for `@vectorize`, `@limit` or
 `@profile` there is refused. `tests/find.wyv` has one of each in a file.
 
-Functions add `int`, `int *`, results, local variables, `if`/`else`, `while`,
+Functions add the other value types, arrays of them, results, local variables, `if`/`else`, `while`,
 ``return`, `%`, comparisons, nested loops, any `usize` subscript, and calls
 (`[Iface label:arg …]`) to functions and kernels, recursion included. Every
 array needs `@bounds`; passing one on checks that it is as long as the callee
@@ -59,7 +59,13 @@ value, cut to a whole number, does not fit. As in C, `==` binds tighter than `&`
 `const usize BLOCK = 32;` between interfaces names a literal. Literals may be
 hexadecimal.
 
-Not yet: structs, strings, `char`, `long`, `double`, `else` in expressions (`?:`),
+The value types are `int` (32 bits), `usize` (64), `float`, `double`, `WYVInt64`,
+and `WYVByte`, 0 to 255. C's `char` and `long` differ between machines and are
+refused by name. `'a'` is a literal like any whole number, `1.0` is a `double` and
+`1.0f` a `float`. `WYVByte` can be compared, stored and cast, but not added. An array
+may hold any of these; a pointer never changes what it points at.
+
+Not yet: structs, strings, `else` in expressions (`?:`),
 input and output, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
@@ -82,6 +88,10 @@ law is assumed, so the results hold for floats exactly.
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
 | `loop_limited` | With `@limit(n: K)`, a loop has a fixed ceiling on its iterations |
 | `lowerKernel_correct` | The whole control-flow graph (blocks, phis, branches, wrapping 64-bit integers) halts, without undefined arithmetic, in the memory the source specifies |
+
+A cell of memory has room for 64 bits and holds one element, whatever its type:
+layout in bytes cannot be seen, as no pointer changes its type. That every array is
+used as what it holds is checked (`Fn.typed`), and the oracle tests the addresses.
 
 Memory is a set of allocated blocks, and a pointer is a block with a position in
 it (`Core.lean`). Pointers may overlap: a kernel without `@noalias` still has

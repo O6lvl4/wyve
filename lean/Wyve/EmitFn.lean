@@ -9,9 +9,18 @@ import Wyve.EmitSme
 namespace Wyve
 
 def GTy.text : GTy → String
-  | .i32 => "i32" | .u64 => "i64" | .f32 => "float" | .bool => "i1"
+  | .i32 => "i32" | .u64 | .i64 => "i64" | .f32 => "float" | .f64 => "double" | .bool => "i1" | .u8 => "i8"
 
-def slot (t : GTy) (x : String) : String := s!"%.s.{t.text}.{x}"
+/-- Bytes per element. -/
+def GTy.bytes : GTy → Nat
+  | .u8 | .bool => 1 | .i32 | .f32 => 4 | .u64 | .i64 | .f64 => 8
+
+/-- How a value crosses a call: C leaves widening a `WYVByte` to whoever passes it. -/
+def GTy.passed (t : GTy) : String := if t = .u8 then "i8 zeroext" else t.text
+
+/-- A variable's stack slot. Scopes may use one name for different types. -/
+def slot (t : GTy) (x : String) : String :=
+  s!"%.s.{if t = .i64 then "long" else t.text}.{x}"
 
 /-- `l` is the block: registers are numbered within it. -/
 def Opnd.text (l : Nat) : {t : GTy} → Opnd t → String
@@ -19,6 +28,9 @@ def Opnd.text (l : Nat) : {t : GTy} → Opnd t → String
   | _, .i32 v => toString v.toInt
   | _, .u64 v => toString v.toNat
   | _, .f32 b => hex64 (Float32.ofBits b).toFloat.toBits
+  | _, .i64 v => toString v.toInt
+  | _, .f64 v => hex64 (UInt64.ofNat v.toNat)
+  | _, .u8 v => toString v.toNat
 
 /-- Trap if `%bad`, else go on at a new label. -/
 def guard (bad tag : String) : List String :=
@@ -34,7 +46,7 @@ def overflowing (sign op ty d a b tag : String) : List String :=
 def dividing (op ty d a b tag : String) (signed : Bool) : List String :=
   [s!"%.z{tag} = icmp eq {ty} {b}, 0"] ++ guard s!"%.z{tag}" tag ++
   (if signed then
-    [s!"%.m{tag} = icmp eq {ty} {a}, -2147483648", s!"%.n{tag} = icmp eq {ty} {b}, -1",
+    [s!"%.m{tag} = icmp eq {ty} {a}, {if ty = "i32" then "-2147483648" else "-9223372036854775808"}", s!"%.n{tag} = icmp eq {ty} {b}, -1",
      s!"%.o{tag} = and i1 %.m{tag}, %.n{tag}"] ++ guard s!"%.o{tag}" s!"{tag}b" else []) ++
   [s!"{d} = {op} {ty} {a}, {b}"]
 
@@ -65,20 +77,51 @@ def Cmp.order (sign : String) (c : Cmp) : String :=
 def shifting (op ty d a b tag : String) (width : Nat) : List String :=
   [s!"%.o{tag} = icmp uge {ty} {b}, {width}"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = {op} {ty} {a}, {b}"]
 
+def GTy.isFloat (t : GTy) : Bool := t matches .f32 | .f64
+
 /-- `convert`: the test, then LLVM's instruction, which is only defined if the value fits. -/
 def converting (a b : GTy) (d v tag : String) : List String :=
-  let floating (op low : String) (high : String) :=
-    [s!"%.lo{tag} = fcmp {low} float {v}, {if b = .i32 then "-2147483648.0" else "-1.0"}",
-     s!"%.hi{tag} = fcmp olt float {v}, {high}", s!"%.in{tag} = and i1 %.lo{tag}, %.hi{tag}",
-     s!"%.o{tag} = xor i1 %.in{tag}, true"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = {op} float {v} to {b.text}"]
-  match a, b with
-  | .i32, .u64 => [s!"%.o{tag} = icmp slt i32 {v}, 0"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = zext i32 {v} to i64"]
-  | .u64, .i32 => [s!"%.o{tag} = icmp ugt i64 {v}, 2147483647"] ++ guard s!"%.o{tag}" tag ++ [s!"{d} = trunc i64 {v} to i32"]
-  | .i32, .f32 => [s!"{d} = sitofp i32 {v} to float"]
-  | .u64, .f32 => [s!"{d} = uitofp i64 {v} to float"]
-  | .f32, .i32 => floating "fptosi" "oge" "2147483648.0"
-  | .f32, .u64 => floating "fptoui" "ogt" "18446744073709551616.0"
-  | _, _ => ["; no such cast"]
+  let (from', to) := (a.text, b.text)
+  let signed (t : GTy) : Bool := t matches .i32 | .i64
+  -- `bad` tells that the value does not fit
+  let checked (bad : List String) (last : String) := bad ++ guard s!"%.o{tag}" tag ++ [last]
+  let copy := s!"{d} = add {to} {v}, 0"
+  if a.isFloat && b.isFloat then [s!"{d} = {if a = .f32 then "fpext" else "fptrunc"} {from'} {v} to {to}"]
+  else if b.isFloat then [s!"{d} = {if signed a then "sitofp" else "uitofp"} {from'} {v} to {to}"]
+  else if a.isFloat then
+    -- the nearest bounds that the type itself can hold; the high one is always excluded
+    let (low, high) := match b with
+      | .i32 => (if a == GTy.f32 then "oge float %, -2147483648.0" else "ogt double %, -2147483649.0", "2147483648.0")
+      | .i64 => (s!"oge {from'} %, -9223372036854775808.0", "9223372036854775808.0")
+      | .u64 => (s!"ogt {from'} %, -1.0", "18446744073709551616.0")
+      | _ => (s!"ogt {from'} %, -1.0", "256.0")
+    checked [s!"%.lo{tag} = fcmp {low.replace "%" v}", s!"%.hi{tag} = fcmp olt {from'} {v}, {high}",
+      s!"%.in{tag} = and i1 %.lo{tag}, %.hi{tag}", s!"%.o{tag} = xor i1 %.in{tag}, true"]
+      s!"{d} = {if signed b then "fptosi" else "fptoui"} {from'} {v} to {to}"
+  else match a, b with
+    | .u8, _ => [s!"{d} = zext i8 {v} to {to}"]
+    | .i32, .i64 => [s!"{d} = sext i32 {v} to i64"]
+    | .i32, .u64 => checked [s!"%.o{tag} = icmp slt i32 {v}, 0"] s!"{d} = zext i32 {v} to i64"
+    | .i64, .u64 | .u64, .i64 => checked [s!"%.o{tag} = icmp slt i64 {v}, 0"] copy
+    | .i64, .i32 =>
+      [s!"%.t{tag} = trunc i64 {v} to i32", s!"%.x{tag} = sext i32 %.t{tag} to i64"] ++
+        checked [s!"%.o{tag} = icmp ne i64 %.x{tag}, {v}"] s!"{d} = add i32 %.t{tag}, 0"
+    | .u64, .i32 => checked [s!"%.o{tag} = icmp ugt i64 {v}, 2147483647"] s!"{d} = trunc i64 {v} to i32"
+    | _, .u8 => checked [s!"%.o{tag} = icmp ugt {from'} {v}, 255"] s!"{d} = trunc {from'} {v} to i8"
+    | _, _ => ["; no such cast"]
+
+/-- `arith`, for each type. -/
+def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
+  let ty := t.text
+  let width := 8 * t.bytes
+  let sign := if t = .u64 then "u" else "s"
+  if t.isFloat then [s!"{d} = f{op.name} {ty} {a}, {b}"] else
+  match op with
+  | .add | .sub | .mul => overflowing sign op.name ty d a b tag
+  | .div | .rem => dividing s!"{sign}{op.name}" ty d a b tag (t ≠ .u64)
+  | .and | .or | .xor => [s!"{d} = {op.name} {ty} {a}, {b}"]
+  | .shl => shifting "shl" ty d a b tag width
+  | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
 def GI.text (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
@@ -86,30 +129,19 @@ def GI.text (l j : Nat) (i : GI) : List String :=
   match i with
   | .getvar t d x => [s!"{r d} = load {t.text}, ptr {slot t x}"]
   | .setvar t x v => [s!"store {t.text} {v.text l}, ptr {slot t x}"]
-  | .ibin op d a b => match op with
-    | .div | .rem => dividing s!"s{op.name}" "i32" (r d) (a.text l) (b.text l) tag true
-    | .and | .or | .xor => [s!"{r d} = {op.name} i32 {a.text l}, {b.text l}"]
-    | .shl => shifting "shl" "i32" (r d) (a.text l) (b.text l) tag 32
-    | .shr => shifting "ashr" "i32" (r d) (a.text l) (b.text l) tag 32
-    | _ => overflowing "s" op.name "i32" (r d) (a.text l) (b.text l) tag
-  | .ubin op d a b => match op with
-    | .div | .rem => dividing s!"u{op.name}" "i64" (r d) (a.text l) (b.text l) tag false
-    | .and | .or | .xor => [s!"{r d} = {op.name} i64 {a.text l}, {b.text l}"]
-    | .shl => shifting "shl" "i64" (r d) (a.text l) (b.text l) tag 64
-    | .shr => shifting "lshr" "i64" (r d) (a.text l) (b.text l) tag 64
-    | _ => overflowing "u" op.name "i64" (r d) (a.text l) (b.text l) tag
-  | .fbin op d a b => [s!"{r d} = {op.text} float {a.text l}, {b.text l}"]
-  | .fneg d a => [s!"{r d} = fneg float {a.text l}"]
+  | .bin t op d a b => calculating t op (r d) (a.text l) (b.text l) tag
+  | .neg t d a => [s!"{r d} = fneg {t.text} {a.text l}"]
   | .fma d a b c =>
     [s!"{r d} = call float @llvm.fma.f32(float {a.text l}, float {b.text l}, float {c.text l})"]
   | .conv a b d v => converting a b (r d) (v.text l) tag
-  | .icmp c d a b => [s!"{r d} = icmp {c.order "s"} i32 {a.text l}, {b.text l}"]
-  | .ucmp c d a b => [s!"{r d} = icmp {c.order "u"} i64 {a.text l}, {b.text l}"]
-  | .fcmp c d a b => [s!"{r d} = fcmp {if c = .ne then "u" else "o"}{c.name} float {a.text l}, {b.text l}"]
+  | .cmp t c d a b =>
+    let (ins, cond) := if t.isFloat then ("fcmp", (if c = .ne then "u" else "o") ++ c.name)
+      else ("icmp", c.order (if t = .i32 || t = .i64 then "s" else "u"))
+    [s!"{r d} = {ins} {cond} {t.text} {a.text l}, {b.text l}"]
   | .load t d arr len i => indexing t.text arr len (i.text l) tag ++
-      [s!"{r d} = load {t.text}, ptr %.p{tag}, align 4"]
+      [s!"{r d} = load {t.text}, ptr %.p{tag}, align {t.bytes}"]
   | .store t arr len i v => indexing t.text arr len (i.text l) tag ++
-      [s!"store {t.text} {v.text l}, ptr %.p{tag}, align 4"]
+      [s!"store {t.text} {v.text l}, ptr %.p{tag}, align {t.bytes}"]
 
 def GT.text (l : Nat) : GT → String
   | .jmp t => s!"br label %.L{t}"
@@ -119,7 +151,7 @@ def GT.text (l : Nat) : GT → String
   | .trap | .call .. => "br label %.trap"
 
 /-- A call: the length checks, the call, and its result into its slot. -/
-def callText (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
+def callText (elem : String → Option GTy) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
   let size (x : String) := match argOf c.names args x with
     | some (.val .u64 v) => v.text l
     | _ => "; no such length"
@@ -134,23 +166,23 @@ def callText (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List Str
       | some (a, b) => (product s!"%.k{tag}" (size a) (size b), s!"%.k{tag}")
     code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {lenText len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
     [s!"%.e{tag} = sub i64 {lenText len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
-  -- both element types are four bytes wide
+  let of (x : String) := ((elem x).map GTy.text).getD "; no such array"
   let moved := args.mapIdx fun j a => match a with
-    | .ptr x (.reg _ n) => [s!"%.a{l}.{j} = getelementptr inbounds float, ptr %{x}, i64 %.r{l}.{n}"]
-    | .ptr x (.u64 v) => [s!"%.a{l}.{j} = getelementptr inbounds float, ptr %{x}, i64 {v.toNat}"]
+    | .ptr x (.reg _ n) => [s!"%.a{l}.{j} = getelementptr inbounds {of x}, ptr %{x}, i64 %.r{l}.{n}"]
+    | .ptr x (.u64 v) => [s!"%.a{l}.{j} = getelementptr inbounds {of x}, ptr %{x}, i64 {v.toNat}"]
     | .val _ _ => []
   let arg (j : Nat) : OArg → String
-    | .val t v => s!"{t.text} {v.text l}"
+    | .val t v => s!"{t.passed} {v.text l}"
     | .ptr _ _ => s!"ptr %.a{l}.{j}"
-  let ty := (c.ret.map GTy.text).getD "void"
+  let ty := (c.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"
   let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg)})"
   checks.flatten ++ moved.flatten ++ (match c.dst with
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ [s!"br label %.L{next}"]
 
-def GBlock.text (bufs : List Buf) (b : GBlock) : String :=
+def GBlock.text (elem : String → Option GTy) (bufs : List Buf) (b : GBlock) : String :=
   let lines := (b.code.mapIdx fun j i => i.text b.label j).flatten ++ match b.term with
-    | .call c args next => callText b.label c args next
+    | .call c args next => callText elem b.label c args next
     | .ret | .retv .. => (bufs.map fun x => s!"call void @free(ptr %{x.name})") ++ [b.term.text b.label]
     | t => [t.text b.label]
   s!".L{b.label}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
@@ -169,7 +201,7 @@ def GS.loops : GS → Bool
 
 def Param.textFn (e : Option (List String × List String)) (p : Param) : String :=
   match p.ty.scalar with
-  | some t => s!"{t.text} %{p.name}"
+  | some t => s!"{t.passed} %{p.name}"
   | none =>
     let ro := match e with | some (_, ws) => !ws.contains p.name | none => false
     s!"ptr{if p.noalias then " noalias" else ""}{if ro then " readonly" else ""} %{p.name}"
@@ -182,7 +214,7 @@ def Buf.text (l : Nat) (b : Buf) : List String :=
   [s!"%{b.size} = add i64 {r.text l}, 0", s!"%.b{l} = icmp uge i64 %{b.size}, 4611686018427387904"] ++
   guard s!"%.b{l}" s!"b{l}" ++
   -- one element more, so that an empty buffer still has an address
-  [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{b.name} = call ptr @calloc(i64 %.m{l}, i64 4)",
+  [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{b.name} = call ptr @calloc(i64 %.m{l}, i64 {b.elem.bytes})",
    s!"%.e{l} = icmp eq ptr %{b.name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
 
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
@@ -197,17 +229,17 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let alloc := sizes ++ (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
   let params := ", ".intercalate (f.params.map (Param.textFn f.effect))
   let unit := if sme then f.toSme? else none
-  let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.text).getD "ptr" ++ " %" ++ p.name)
+  let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.passed).getD "ptr" ++ " %" ++ p.name)
   let way := (unit.map (emitGuard · passed)).getD ""
-  let zero : GTy → String | .f32 => "0.0" | .bool => "false" | _ => "0"
+  let zero : GTy → String | .f32 | .f64 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
     locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n")
-  s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map GTy.text).getD "void"} @{f.symbol}(" ++
+  s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
-    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f.bufs)) ++
+    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f.elem f.bufs)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnit · params)).getD ""
 
 def intrinsics : List (String × String) :=
@@ -215,7 +247,7 @@ def intrinsics : List (String × String) :=
   ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
-  (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64")].map fun (s, t) =>
+  (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64"), ("s", "i64")].map fun (s, t) =>
     let n := s!"@llvm.{s}{op}.with.overflow.{t}"
     (n, "declare {" ++ s!"{t}, i1" ++ "} " ++ s!"{n}({t}, {t})"))
 

@@ -6,9 +6,25 @@ import Wyve.Core
 -/
 namespace Wyve
 
-/-- `ptr` points at floats, `iptr` at 32-bit integers. -/
-inductive Ty | float | int | usize | ptr (const : Bool) | iptr (const : Bool)
+/-- What a value can be: `int`, `usize`, `float`, a condition, `WYVByte`, `WYVInt64`, `double`. -/
+inductive GTy | i32 | u64 | f32 | bool | u8 | i64 | f64
   deriving DecidableEq, Repr
+
+/-- What a parameter can be. Kernels know the first three: a `float`, a `usize`,
+    and a pointer to floats. `val` and `arr` are the rest, and pointers to it. -/
+inductive Ty | float | usize | ptr (const : Bool) | val (t : GTy) | arr (t : GTy) (const : Bool)
+  deriving DecidableEq, Repr
+
+/-- The value type of a scalar, and the element type of a pointer. -/
+def Ty.scalar : Ty → Option GTy
+  | .float => some .f32 | .usize => some .u64 | .val t => some t | _ => none
+def Ty.elem : Ty → Option GTy
+  | .ptr _ => some .f32 | .arr t _ => some t | _ => none
+def Ty.isConst : Ty → Bool
+  | .ptr c | .arr _ c => c
+  | _ => false
+def Ty.pointer (t : GTy) (const : Bool) : Ty := if t = .f32 then .ptr const else .arr t const
+def Ty.value (t : GTy) : Ty := if t = .f32 then .float else if t = .u64 then .usize else .val t
 
 structure Param where
   name : String

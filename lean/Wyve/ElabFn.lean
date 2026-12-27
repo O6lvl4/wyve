@@ -17,6 +17,7 @@ def err {α} (line : Nat) (msg : String) (code : Option String := none) (notes :
 
 def SExpr.plain : SExpr → Bool
   | .int _ | .float _ | .var _ => true
+  | .double _ => false
   | .index _ i => match i with
     | .int _ | .var _ | .bin .add (.var _) (.int _) | .bin .add (.int _) (.var _)
     | .bin .sub (.var _) (.int _) => true
@@ -34,7 +35,7 @@ def SStmt.plain (inLoop : Bool) : SStmt → Bool
 
 /-- Does it use anything a kernel cannot? -/
 def needsFn (s : Sig) (body : List SStmt) : Bool :=
-  s.ret.isSome || s.params.any (fun p => p.ty matches .int | .iptr _) || !body.all (·.plain false)
+  s.ret.isSome || s.params.any (fun p => p.ty matches .val _ | .arr _ _) || !body.all (·.plain false)
 
 /-! ## Constants
 
@@ -96,6 +97,7 @@ structure FCtx where
 
 def GTy.show : GTy → String
   | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
+  | .u8 => "WYVByte" | .i64 => "WYVInt64" | .f64 => "double"
 
 def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
   match c.callees.find? fun d => d.iface == iface && d.sig.selector == selector with
@@ -110,6 +112,7 @@ def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .int _ => none
   | .float _ => some .f32
+  | .double _ => some .f64
   | .var x => (c.vars.lookup x).map (·.1)
   | .index a _ => (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
@@ -125,7 +128,7 @@ def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := 
   let some p := c.arrays.find? (·.name == arr) | err c.line s!"`{arr}` is not defined"
   let some e := p.ty.elem | err c.line s!"`{arr}` is not a pointer"
   unless e = t do err c.line s!"`{arr}` holds {e.show}, not {t.show}"
-  if write && (p.ty = .ptr true || p.ty = .iptr true) then
+  if write && p.ty.isConst then
     err c.line s!"cannot write through `const` pointer `{arr}`"
   let own := !c.sig.params.any (·.name == arr)
   if let (some e, false) := (c.sig.contracts.effect, own) then
@@ -141,13 +144,26 @@ def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := 
 def BinOp.toI : BinOp → IOp
   | .add => .add | .sub => .sub | .mul => .mul | .div => .div
 
+/-- The types with `+ - * /`, and those that have `%` and bits as well. -/
+def GTy.hasArith (t : GTy) : Bool := t matches .i32 | .i64 | .u64 | .f32 | .f64
+def GTy.hasBits (t : GTy) : Bool := t matches .i32 | .i64 | .u64
+
 def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .int n =>
     if n < 2 ^ 31 then .ok (.i32 (BitVec.ofNat 32 n)) else err c.line s!"`{n}` does not fit `int`"
   | .i32, .neg (.int n) =>
     if n ≤ 2 ^ 31 then .ok (.i32 (BitVec.ofInt 32 (-n))) else err c.line s!"`-{n}` does not fit `int`"
+  | .i64, .int n =>
+    if n < 2 ^ 63 then .ok (.i64 (BitVec.ofNat 64 n)) else err c.line s!"`{n}` does not fit `WYVInt64`"
+  | .i64, .neg (.int n) =>
+    if n ≤ 2 ^ 63 then .ok (.i64 (BitVec.ofInt 64 (-n))) else err c.line s!"`-{n}` does not fit `WYVInt64`"
+  | .u8, .int n =>
+    if n < 2 ^ 8 then .ok (.u8 (BitVec.ofNat 8 n)) else err c.line s!"`{n}` does not fit `WYVByte`"
   | .u64, .int n => .ok (.u64 (BitVec.ofNat 64 n))
   | .f32, .float b => .ok (.f32 b)
+  | .f64, .double b => .ok (.f64 (BitVec.ofNat 64 b.toNat))
+  | .f32, .double _ => err c.line "this literal is a `double`; write `1.0f` for a `float`"
+  | .f64, .float _ => err c.line "this literal is a `float`; write `1.0` for a `double`"
   | t, .var x =>
     match c.vars.lookup x with
     | some (t', _) => if t' = t then .ok (.var t x)
@@ -156,29 +172,31 @@ def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | t, .index a i => do
     let len ← c.array a t false
     return .load t a len (← c.expr .u64 i)
-  | .i32, .bin op a b => return .ibin op.toI (← c.expr .i32 a) (← c.expr .i32 b)
-  | .u64, .bin op a b => return .ubin op.toI (← c.expr .u64 a) (← c.expr .u64 b)
-  | .f32, .bin op a b => return .fbin op (← c.expr .f32 a) (← c.expr .f32 b)
-  | .i32, .rem a b => return .ibin .rem (← c.expr .i32 a) (← c.expr .i32 b)
-  | .u64, .rem a b => return .ubin .rem (← c.expr .u64 a) (← c.expr .u64 b)
-  | .i32, .neg a => return .ibin .sub (.i32 0) (← c.expr .i32 a)
+  | .i32, .neg a => return .bin .i32 .sub (.i32 0) (← c.expr .i32 a)
+  | .i64, .neg a => return .bin .i64 .sub (.i64 0) (← c.expr .i64 a)
+  | .f32, .neg a => return .neg .f32 (← c.expr .f32 a)
+  | .f64, .neg a => return .neg .f64 (← c.expr .f64 a)
   | .u64, .bit .xor a (.neg (.int 1)) => return .ubin .xor (← c.expr .u64 a) (.u64 (BitVec.allOnes 64))
-  | .i32, .bit op a b => return .ibin op (← c.expr .i32 a) (← c.expr .i32 b)
-  | .u64, .bit op a b => return .ubin op (← c.expr .u64 a) (← c.expr .u64 b)
+  | t, .bin op a b => do
+    unless t.hasArith do err c.line s!"{t.show} has no arithmetic{if t = .u8 then "; cast it, `(int)c`" else ""}"
+    return .bin t op.toI (← c.expr t a) (← c.expr t b)
+  | t, .rem a b => do
+    unless t.hasBits do err c.line s!"{t.show} has no `%`"
+    return .bin t .rem (← c.expr t a) (← c.expr t b)
+  | t, .bit op a b => do
+    unless t.hasBits do err c.line s!"{t.show} has no bit operations{if t = .u8 then "; cast it, `(int)c`" else ""}"
+    return .bin t op (← c.expr t a) (← c.expr t b)
   | t, .cast t' a => do
     unless t' = t do err c.line s!"this is {t'.show}, but {t.show} is needed here"
     match c.tyOf a with
     | some .bool => err c.line "a condition cannot be cast; use `if`"
     | some from' => if from' = t then c.expr t a else return .conv from' t (← c.expr from' a)
-    | none => if h : t = .f32 then return h ▸ .conv .i32 .f32 (← c.expr .i32 a) else c.expr t a
+    | none => if t = .f32 || t = .f64 then return .conv .i64 t (← c.expr .i64 a) else c.expr t a
   | .f32, .fma a b d => return .fma (← c.expr .f32 a) (← c.expr .f32 b) (← c.expr .f32 d)
-  | .f32, .neg a => return .fneg (← c.expr .f32 a)
-  | .bool, .cmp op a b =>
-    match (c.tyOf a <|> c.tyOf b).getD .i32 with
-    | .i32 => return .icmp op (← c.expr .i32 a) (← c.expr .i32 b)
-    | .u64 => return .ucmp op (← c.expr .u64 a) (← c.expr .u64 b)
-    | .f32 => return .fcmp op (← c.expr .f32 a) (← c.expr .f32 b)
-    | .bool => err c.line "cannot compare conditions"
+  | .bool, .cmp op a b => do
+    let t := (c.tyOf a <|> c.tyOf b).getD .i32
+    if t = .bool then err c.line "cannot compare conditions"
+    return .cmp t op (← c.expr t a) (← c.expr t b)
   | t, _ => err c.line s!"this expression is not {t.show}"
 
 /-! ## Calls
@@ -222,7 +240,7 @@ partial def SExpr.hasCall : SExpr → Bool
   | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
   | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
   | .fma a b c => a.hasCall || b.hasCall || c.hasCall
-  | .int _ | .float _ | .var _ => false
+  | .int _ | .float _ | .double _ | .var _ => false
 
 partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
@@ -252,7 +270,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       let some (x, off) := a.pointer | err c.line s!"the argument for `{p.name}` must be a pointer, or a pointer plus an offset"
       let some q := c.arrays.find? (·.name == x) | err c.line s!"`{x}` is not defined"
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
-      if (q.ty = .ptr true || q.ty = .iptr true) && !(p.ty = .ptr true || p.ty = .iptr true) then
+      if q.ty.isConst && !p.ty.isConst then
         err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
       if p.noalias && !q.noalias then
         err c.line s!"`{p.name}` of `{selector}` is @noalias, but `{x}` is not" "WVN050"
@@ -433,7 +451,7 @@ def elabFn (consts : List (String × SExpr)) (callees : List Callee) (iface symb
     if len.hasCall || len.readsArray then err bline "a buffer's length may use only the function's parameters"
     let b : Buf := { name := x, elem := ty, len := ← c.expr .u64 len }
     bufs := bufs ++ [b]
-    let pty : Ty := if ty = .i32 then .iptr false else .ptr false
+    let pty : Ty := .pointer ty false
     c := { c with arrays := c.arrays ++ [⟨x, pty, true⟩], lens := c.lens ++ [(x, b.size)] }
     rest := tail
   let b ← c.stmts rest

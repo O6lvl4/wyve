@@ -105,9 +105,9 @@ def Outer.code (u : Outer) : Code :=
   .seq (.loop (.arg u.depth) u.addStep) <|
   .seq (u.eachRow .storeRow 0) (u.eachRow .storeRow 1)
 
-/-- When the block fits the tiles and its columns fit the row. -/
+/-- When there is something to add, the block fits the tiles, and its columns fit the row. -/
 def Outer.guard (u : Outer) : Guard :=
-  [(.arg u.rows, .mul (.lit 2) .vl), (.arg u.cols, .mul (.lit 2) .vl), (.arg u.cols, .arg u.stride),
+  [(.lit 1, .arg u.depth), (.arg u.rows, .mul (.lit 2) .vl), (.arg u.cols, .mul (.lit 2) .vl), (.arg u.cols, .arg u.stride),
    (.arg u.col, .sub (.arg u.stride) (.arg u.cols))]
 
 /-- A function the matrix unit has a program for. -/

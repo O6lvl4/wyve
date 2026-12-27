@@ -10,29 +10,35 @@ import Wyve.Verify
 -/
 namespace Wyve
 
-inductive GTy | i32 | u64 | f32 | bool
-  deriving DecidableEq, Repr
-
-/-- A float is its bit pattern; `Ops` says what arithmetic does to it. -/
+/-- A float is its bit pattern; `FOps` says what arithmetic does to it. -/
 abbrev GTy.den : GTy → Type
   | .i32 | .f32 => BitVec 32
-  | .u64 => BitVec 64
+  | .u64 | .i64 | .f64 => BitVec 64
+  | .u8 => BitVec 8
   | .bool => Bool
 
 def GTy.zero : (t : GTy) → t.den
   | .i32 | .f32 => (0 : BitVec 32)
-  | .u64 => (0 : BitVec 64)
+  | .u64 | .i64 | .f64 => (0 : BitVec 64)
+  | .u8 => (0 : BitVec 8)
   | .bool => false
 
-/-- Memory cells are 32 bits wide, and arrays hold `i32` or `f32`. -/
-def GTy.ofCell : (t : GTy) → BitVec 32 → t.den
-  | .i32, b | .f32, b => b
-  | .u64, _ => (0 : BitVec 64)
+/-- Every cell of memory has room for 64 bits, and smaller elements leave the rest
+    zero. An array has one element per cell, whatever its type: a pointer never
+    changes its type, so how elements are laid out in bytes cannot be seen. -/
+abbrev Cell := BitVec 64
+
+def GTy.ofCell : (t : GTy) → Cell → t.den
+  | .i32, b | .f32, b => b.setWidth 32
+  | .u64, b | .i64, b | .f64, b => b
+  | .u8, b => b.setWidth 8
   | .bool, _ => false
 
-def GTy.toCell : (t : GTy) → t.den → BitVec 32
-  | .i32, b | .f32, b => b
-  | .u64, _ | .bool, _ => 0
+def GTy.toCell : (t : GTy) → t.den → Cell
+  | .i32, b | .f32, b => b.setWidth 64
+  | .u64, b | .i64, b | .f64, b => b
+  | .u8, b => b.setWidth 64
+  | .bool, _ => 0
 
 /-- Typed storage: one value per type and key. -/
 structure Store (K : Type) where
@@ -46,29 +52,49 @@ inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
 
+/-- What the machine does with floats. Nothing is assumed of any of it. -/
 structure FOps extends Ops (BitVec 32) where
   cmp : Cmp → BitVec 32 → BitVec 32 → Bool
   /-- the nearest float -/
   ofInt : Int → BitVec 32
   /-- towards zero; `none` for what is not a number, or has 2^64 or more in it -/
   toInt : BitVec 32 → Option Int
+  /-- the same for `double` -/
+  dbin : BinOp → BitVec 64 → BitVec 64 → BitVec 64
+  dneg : BitVec 64 → BitVec 64
+  dcmp : Cmp → BitVec 64 → BitVec 64 → Bool
+  dofInt : Int → BitVec 64
+  dtoInt : BitVec 64 → Option Int
+  widen : BitVec 32 → BitVec 64
+  narrow : BitVec 64 → BitVec 32
+
+/-- `float` arithmetic on cells, for the kernels: their theorems hold for any
+    arithmetic, so for this. -/
+def FOps.cells (o : FOps) : Ops Cell where
+  lit b := GTy.f32.toCell (o.lit b)
+  bin op a b := GTy.f32.toCell (o.bin op (GTy.f32.ofCell a) (GTy.f32.ofCell b))
+  neg a := GTy.f32.toCell (o.neg (GTy.f32.ofCell a))
+  fma a b c := GTy.f32.toCell (o.fma (GTy.f32.ofCell a) (GTy.f32.ofCell b) (GTy.f32.ofCell c))
 
 inductive GE : GTy → Type
   | var (t : GTy) (x : String) : GE t
   | i32 (v : BitVec 32) : GE .i32
   | u64 (v : BitVec 64) : GE .u64
   | f32 (bits : UInt32) : GE .f32
-  | ibin (op : IOp) (a b : GE .i32) : GE .i32
-  | ubin (op : IOp) (a b : GE .u64) : GE .u64
-  | fbin (op : BinOp) (a b : GE .f32) : GE .f32
-  | fneg (a : GE .f32) : GE .f32
+  | i64 (v : BitVec 64) : GE .i64
+  | f64 (v : BitVec 64) : GE .f64
+  | u8 (v : BitVec 8) : GE .u8
+  | bin (t : GTy) (op : IOp) (a b : GE t) : GE t
+  | neg (t : GTy) (a : GE t) : GE t
   | fma (a b c : GE .f32) : GE .f32
-  | icmp (c : Cmp) (a b : GE .i32) : GE .bool
-  | ucmp (c : Cmp) (a b : GE .u64) : GE .bool
-  | fcmp (c : Cmp) (a b : GE .f32) : GE .bool
+  | cmp (t : GTy) (c : Cmp) (a b : GE t) : GE .bool
   | conv (a b : GTy) (e : GE a) : GE b
   /-- `arr[idx]`, checked against the parameter `len` -/
   | load (t : GTy) (arr len : String) (idx : GE .u64) : GE t
+
+@[match_pattern] abbrev GE.ubin (op : IOp) (a b : GE .u64) : GE .u64 := .bin .u64 op a b
+@[match_pattern] abbrev GE.ucmp (c : Cmp) (a b : GE .u64) : GE .bool := .cmp .u64 c a b
+@[match_pattern] abbrev GE.icmp (c : Cmp) (a b : GE .i32) : GE .bool := .cmp .i32 c a b
 
 /-- An argument: a value, or one of the caller's own pointers, moved on by `off`. -/
 inductive GArg
@@ -111,25 +137,25 @@ structure GEnv where
 
 structure Frame where
   vars : Store String
-  mem : Mem (BitVec 32)
+  mem : Mem Cell
 
-/-- Signed 32-bit arithmetic, trapping when the exact result does not fit. The
-    bit operations work on two's complement: `<<` drops what it shifts out, `>>`
-    keeps the sign, and a shift by the width or more traps. -/
-def IOp.i32 (op : IOp) (a b : BitVec 32) : Except Stop (BitVec 32) :=
-  let fit (r : Int) := if -(2 ^ 31) ≤ r ∧ r < 2 ^ 31 then .ok (BitVec.ofInt 32 r) else .error .trap
+/-- Signed arithmetic, trapping when the exact result does not fit. The bit
+    operations work on two's complement: `<<` drops what it shifts out, `>>` keeps
+    the sign, and a shift by the width or more traps. -/
+def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
+  let fit (r : Int) := if -(2 ^ (w - 1)) ≤ r ∧ r < 2 ^ (w - 1) then .ok (BitVec.ofInt w r) else .error .trap
   match op with
   | .add => fit (a.toInt + b.toInt)
   | .sub => fit (a.toInt - b.toInt)
   | .mul => fit (a.toInt * b.toInt)
-  | .div => if b = 0 then .error .trap else fit (a.toInt.tdiv b.toInt)
-  | .rem => if b = 0 then .error .trap else
-      if a.toInt = -(2 ^ 31) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt 32 (a.toInt.tmod b.toInt))
+  | .div => if b.toInt = 0 then .error .trap else fit (a.toInt.tdiv b.toInt)
+  | .rem => if b.toInt = 0 then .error .trap else
+      if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
-  | .shl => if b.toNat < 32 then .ok (a <<< b.toNat) else .error .trap
-  | .shr => if b.toNat < 32 then .ok (a.sshiftRight b.toNat) else .error .trap
+  | .shl => if b.toNat < w then .ok (a <<< b.toNat) else .error .trap
+  | .shr => if b.toNat < w then .ok (a.sshiftRight b.toNat) else .error .trap
 
 def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   let fit (r : Nat) := if r < 2 ^ 64 then .ok (BitVec.ofNat 64 r) else .error .trap
@@ -145,27 +171,66 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .shl => if b.toNat < 64 then .ok (a <<< b.toNat) else .error .trap
   | .shr => if b.toNat < 64 then .ok (a >>> b.toNat) else .error .trap
 
-/-- A cast. It traps when the value, cut to a whole number, does not fit. -/
-def convert (o : FOps) : (a b : GTy) → a.den → Except Stop b.den
-  | .i32, .u64, v => if 0 ≤ v.toInt then .ok (BitVec.ofInt 64 v.toInt) else .error .trap
-  | .u64, .i32, v => if v.toNat < 2 ^ 31 then .ok (BitVec.ofNat 32 v.toNat) else .error .trap
-  | .i32, .f32, v => .ok (o.ofInt v.toInt)
-  | .u64, .f32, v => .ok (o.ofInt v.toNat)
-  | .f32, .i32, v => match o.toInt v with
-    | some r => if -(2 ^ 31) ≤ r ∧ r < 2 ^ 31 then .ok (BitVec.ofInt 32 r) else .error .trap
-    | none => .error .trap
-  | .f32, .u64, v => match o.toInt v with
-    | some r => if 0 ≤ r ∧ r < 2 ^ 64 then .ok (BitVec.ofInt 64 r) else .error .trap
-    | none => .error .trap
-  | _, _, _ => .error .trap
-
 def Cmp.int (c : Cmp) (a b : Int) : Bool :=
   match c with
   | .lt => a < b | .le => a ≤ b | .gt => b < a | .ge => b ≤ a | .eq => a = b | .ne => a ≠ b
 
+def IOp.float : IOp → Option BinOp
+  | .add => some .add | .sub => some .sub | .mul => some .mul | .div => some .div | _ => none
+
+/-- `a op b`. There is no arithmetic on `WYVByte` or conditions. -/
+def arith (o : FOps) : (t : GTy) → IOp → t.den → t.den → Except Stop t.den
+  | .i32, op, a, b => op.signed a b
+  | .i64, op, a, b => op.signed a b
+  | .u64, op, a, b => op.u64 a b
+  | .f32, op, a, b => match op.float with | some op => .ok (o.bin op a b) | none => .error .trap
+  | .f64, op, a, b => match op.float with | some op => .ok (o.dbin op a b) | none => .error .trap
+  | .u8, _, _, _ | .bool, _, _, _ => .error .trap
+
+/-- The sign of a float changes, and nothing else has one to change. -/
+def negate (o : FOps) : (t : GTy) → t.den → t.den
+  | .f32, a => o.neg a
+  | .f64, a => o.dneg a
+  | _, a => a
+
+def compare (o : FOps) : (t : GTy) → Cmp → t.den → t.den → Bool
+  | .i32, c, a, b => c.int a.toInt b.toInt
+  | .i64, c, a, b => c.int a.toInt b.toInt
+  | .u64, c, a, b => c.int a.toNat b.toNat
+  | .u8, c, a, b => c.int a.toNat b.toNat
+  | .f32, c, a, b => o.cmp c a b
+  | .f64, c, a, b => o.dcmp c a b
+  | .bool, _, _, _ => false
+
+/-- The whole number in a value. -/
+def whole (o : FOps) : (t : GTy) → t.den → Option Int
+  | .i32, v => some v.toInt
+  | .i64, v => some v.toInt
+  | .u64, v => some v.toNat
+  | .u8, v => some v.toNat
+  | .f32, v => o.toInt v
+  | .f64, v => o.dtoInt v
+  | .bool, _ => none
+
+/-- A whole number as a value, if it fits. -/
+def fits : (t : GTy) → Int → Except Stop t.den
+  | .i32, r => if -(2 ^ 31) ≤ r ∧ r < 2 ^ 31 then .ok (BitVec.ofInt 32 r) else .error .trap
+  | .i64, r => if -(2 ^ 63) ≤ r ∧ r < 2 ^ 63 then .ok (BitVec.ofInt 64 r) else .error .trap
+  | .u64, r => if 0 ≤ r ∧ r < 2 ^ 64 then .ok (BitVec.ofInt 64 r) else .error .trap
+  | .u8, r => if 0 ≤ r ∧ r < 2 ^ 8 then .ok (BitVec.ofInt 8 r) else .error .trap
+  | _, _ => .error .trap
+
+/-- A cast. To a whole number, it traps when the value, cut to one, does not fit. -/
+def convert (o : FOps) : (a b : GTy) → a.den → Except Stop b.den
+  | .f32, .f64, v => .ok (o.widen v)
+  | .f64, .f32, v => .ok (o.narrow v)
+  | a, .f32, v => match whole o a v with | some r => .ok (o.ofInt r) | none => .error .trap
+  | a, .f64, v => match whole o a v with | some r => .ok (o.dofInt r) | none => .error .trap
+  | a, b, v => match whole o a v with | some r => fits b r | none => .error .trap
+
 /-- The address of `arr[i]`, or why there is none. LLVM takes an index of 2^63 or
     more for a negative one, so that is `wild` too. -/
-def access (env : GEnv) (m : Mem (BitVec 32)) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
+def access (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
   if i.toNat < (env.size len).toNat then
     let l : Loc := ((env.ptr arr).1, (env.ptr arr).2 + i.toNat)
     if i.toNat < 2 ^ 63 ∧ m.valid l then .ok l else .error .wild
@@ -176,19 +241,18 @@ def GE.eval (o : FOps) (env : GEnv) (f : Frame) : {t : GTy} → GE t → Except 
   | _, .i32 v => .ok v
   | _, .u64 v => .ok v
   | _, .f32 b => .ok (o.lit b)
-  | _, .ibin op a b => do op.i32 (← a.eval o env f) (← b.eval o env f)
-  | _, .ubin op a b => do op.u64 (← a.eval o env f) (← b.eval o env f)
-  | _, .fbin op a b => do return o.bin op (← a.eval o env f) (← b.eval o env f)
-  | _, .fneg a => do return o.neg (← a.eval o env f)
+  | _, .i64 v => .ok v
+  | _, .f64 v => .ok v
+  | _, .u8 v => .ok v
+  | _, .bin t op a b => do arith o t op (← a.eval o env f) (← b.eval o env f)
+  | _, .neg t a => do return negate o t (← a.eval o env f)
   | _, .fma a b c => do return o.fma (← a.eval o env f) (← b.eval o env f) (← c.eval o env f)
   | _, .conv a b e => do convert o a b (← e.eval o env f)
-  | _, .icmp c a b => do return c.int (← a.eval o env f).toInt (← b.eval o env f).toInt
-  | _, .ucmp c a b => do return c.int (← a.eval o env f).toNat (← b.eval o env f).toNat
-  | _, .fcmp c a b => do return o.cmp c (← a.eval o env f) (← b.eval o env f)
+  | _, .cmp t c a b => do return compare o t c (← a.eval o env f) (← b.eval o env f)
   | _, .load t arr len i => do return t.ofCell (f.mem.get (← access env f.mem arr len (← i.eval o env f)))
 
 /-- How a whole call ends: a returned value, if any, and the memory. -/
-abbrev Outcome := Except Stop (Option (Sigma GTy.den) × Mem (BitVec 32))
+abbrev Outcome := Except Stop (Option (Sigma GTy.den) × Mem Cell)
 
 /-- A passed argument. -/
 inductive ArgV
@@ -197,7 +261,7 @@ inductive ArgV
   | ptr (l : Loc) (off : BitVec 64)
 
 /-- What calling a function by name does. `none`: not settled yet. -/
-abbrev CallSem := String → List ArgV → Mem (BitVec 32) → Option Outcome
+abbrev CallSem := String → List ArgV → Mem Cell → Option Outcome
 
 def argOf {α} (names : List String) (vs : List α) (x : String) : Option α := (names.zip vs).lookup x
 
@@ -361,8 +425,8 @@ def bindVars (names : List String) (vs : List ArgV) : Store String where
     | some (.val t' v) => if h : t' = t then h ▸ v else t.zero
     | _ => t.zero
 
-def kernelEnv (env : GEnv) (vars : Store String) : Env (BitVec 32) where
-  scalar := vars.get .f32
+def kernelEnv (env : GEnv) (vars : Store String) : Env Cell where
+  scalar x := GTy.f32.toCell (vars.get .f32 x)
   size x := (env.size x).toNat
   ptr := env.ptr
 
@@ -372,7 +436,7 @@ def GEnv.add (env : GEnv) (b : Buf) (l : Loc) (n : BitVec 64) : GEnv where
 
 /-- Allocate a call's buffers. One of 2^62 elements or more traps. -/
 def allocBufs (o : FOps) (vars : Store String) :
-    List Buf → GEnv → Mem (BitVec 32) → Except Stop (GEnv × Mem (BitVec 32))
+    List Buf → GEnv → Mem Cell → Except Stop (GEnv × Mem Cell)
   | [], env, m => .ok (env, m)
   | b :: bs, env, m =>
     match b.len.eval o env ⟨vars, m⟩ with
@@ -388,7 +452,7 @@ def closeBufs (a b : Nat) : Outcome → Outcome
 
 /-- One call: bind the arguments, allocate, run, and free what was allocated. -/
 def Fn.scoped (o : FOps) (fn : Fn) (run : GEnv → Frame → Option Outcome) (vs : List ArgV)
-    (m : Mem (BitVec 32)) : Option Outcome :=
+    (m : Mem Cell) : Option Outcome :=
   match allocBufs o (bindVars fn.names vs) fn.bufs (bindEnv fn.names vs) m with
   | .error e => some (.error e)
   | .ok (env, m') => (run env ⟨bindVars fn.names vs, m'⟩).map (closeBufs m.next m'.next)
@@ -400,7 +464,7 @@ def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Ou
     | some (.fn fn) => fn.scoped o (body fn) vs m
     | some (.kernel k) =>
       let names := (Def.kernel k).names
-      match runSafe o.toOps (kernelEnv (bindEnv names vs) (bindVars names vs)) k.1.bounds true k.1.body m with
+      match runSafe o.cells (kernelEnv (bindEnv names vs) (bindVars names vs)) k.1.bounds true k.1.body m with
       | none => some (.error .wild)
       | some m => some (.ok (none, m))
 
@@ -411,17 +475,10 @@ def Prog.call (o : FOps) (p : Prog) : Nat → CallSem
 
 /-! ## The check -/
 
-/-- The value types of scalar parameters, and the element types of pointers. -/
-def Ty.scalar : Ty → Option GTy
-  | .float => some .f32 | .int => some .i32 | .usize => some .u64 | _ => none
-def Ty.elem : Ty → Option GTy
-  | .ptr _ => some .f32 | .iptr _ => some .i32 | _ => none
-
 def GE.loads : {t : GTy} → GE t → List (String × String)
-  | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ => []
-  | _, .ibin _ a b | _, .ubin _ a b | _, .fbin _ a b
-  | _, .icmp _ a b | _, .ucmp _ a b | _, .fcmp _ a b => a.loads ++ b.loads
-  | _, .fneg a => a.loads
+  | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
+  | _, .bin _ _ a b | _, .cmp _ _ a b => a.loads ++ b.loads
+  | _, .neg _ a => a.loads
   | _, .conv _ _ a => a.loads
   | _, .fma a b c => a.loads ++ (b.loads ++ c.loads)
   | _, .load _ arr len i => (arr, len) :: i.loads
@@ -471,6 +528,37 @@ def Fn.isBuf (fn : Fn) (x : String) : Bool := fn.bufs.any (·.name == x)
 /-- Every array the body may touch: what was passed, and its own buffers. -/
 def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ fn.bufs.map fun b => (b.name, b.size)
 
+/-- The arrays an expression reads, each with the element type it reads. -/
+def GE.touches : {t : GTy} → GE t → List (String × GTy)
+  | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
+  | _, .bin _ _ a b | _, .cmp _ _ a b => a.touches ++ b.touches
+  | _, .neg _ a | _, .conv _ _ a => a.touches
+  | _, .fma a b c => a.touches ++ b.touches ++ c.touches
+  | _, .load t arr _ i => (arr, t) :: i.touches
+
+def GS.touches : GS → List (String × GTy)
+  | .skip | .ret => []
+  | .seq a b => a.touches ++ b.touches
+  | .set _ _ e | .retv _ e => e.touches
+  | .store t arr _ i e => (arr, t) :: (i.touches ++ e.touches)
+  | .ite c a b => c.touches ++ a.touches ++ b.touches
+  | .while c b => c.touches ++ b.touches
+  | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
+
+/-- What an array of this function holds. -/
+def Fn.elem (fn : Fn) (x : String) : Option GTy :=
+  match fn.bufs.find? (·.name == x) with
+  | some b => some b.elem
+  | none => (fn.params.find? (·.name == x)).bind (·.ty.elem)
+
+/-- Every array is used, and passed on, as what it holds. The model has one element
+    per cell and could not tell; the machine's addresses depend on it. -/
+def Fn.typed (p : Prog) (fn : Fn) : Bool :=
+  (fn.body.touches.all fun (x, t) => fn.elem x == some t) &&
+  fn.body.calls.all fun c => match p.lookup c.fn with
+    | none => false
+    | some d => d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem
+
 /-- Buffers are new names, and their lengths read no memory. -/
 def freshBufs : Lengths → List Buf → Bool
   | _, [] => true
@@ -510,7 +598,7 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
   fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
-  | .fn f => f.verify p
+  | .fn f => f.typed p && f.verify p
   | .kernel _ => true
 
 def VerifiedProg := { p : Prog // p.verify = true }

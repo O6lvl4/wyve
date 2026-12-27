@@ -50,15 +50,19 @@ def talk (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool :=
     all := all && ok
   return all
 
-def cType : Ty → String
-  | .float => "float" | .int => "int" | .iptr true => "const int*" | .iptr false => "int*" | .usize => "size_t" | .ptr true => "const float*" | .ptr false => "float*"
+def cName : GTy → String
+  | .f32 => "float" | .i32 => "int" | .u64 => "size_t" | .u8 => "unsigned char" | .i64 => "int64_t" | .f64 => "double"
+  | .bool => "_Bool"
+
+def cType (t : Ty) : String :=
+  match t.scalar, t.elem with
+  | some s, _ => cName s
+  | none, some e => (if t.isConst then "const " else "") ++ cName e ++ "*"
+  | none, none => "void"
 
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f =>
-    let ret := match f.ret with
-      | none => "void" | some .i32 => "int" | some .u64 => "size_t" | some .f32 => "float" | some .bool => "_Bool"
-    s!"extern {ret} {f.symbol}({", ".intercalate (f.params.map (cType ·.ty))});\n"
+  | .fn f => s!"extern {(f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.map (cType ·.ty))});\n"
 
 /-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
 def runDriver (ks : List Verified) : String :=
@@ -124,8 +128,10 @@ def layout (params : List Param) (shared : Bool) (pad : Nat) : List (String × L
     if shared && !p.noalias then (p.name, (0, Int.ofNat (pad + free.findIdx (· == p.name))))
     else (p.name, (i + 1, Int.ofNat pad))
 
+/-- Arrays of different types never share memory. -/
 def mayOverlap (params : List Param) : Bool :=
-  (params.filter fun p => p.ty.elem.isSome && !p.noalias).length ≥ 2
+  let free := params.filter fun p => p.ty.elem.isSome && !p.noalias
+  free.length ≥ 2 && (free.map (·.ty.elem)).eraseDups.length == 1
 
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
@@ -152,7 +158,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2}")});\n" ++
     String.join (blocks.map fun b =>
-      s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len});\n") ++ "  }\n"
+      s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len}, 4, 1);\n") ++ "  }\n"
 
 /-! ### Functions: any arguments, and traps -/
 
@@ -169,7 +175,23 @@ def bits32 : FOps where
     let x := of b
     let r : Int := x.abs.toUInt64.toNat
     if x.abs < 18446744073709551616.0 then some (if x < 0 then -r else r) else none
+  dbin op a b := match op with
+    | .add => dto (dof a + dof b) | .sub => dto (dof a - dof b)
+    | .mul => dto (dof a * dof b) | .div => dto (dof a / dof b)
+  dneg a := dto (-(dof a))
+  dcmp c a b := match c with
+    | .lt => dof a < dof b | .le => dof a ≤ dof b | .gt => dof b < dof a | .ge => dof b ≤ dof a
+    | .eq => dof a == dof b | .ne => dof a != dof b
+  dofInt n := dto (if n < 0 then -(UInt64.ofNat n.natAbs).toFloat else (UInt64.ofNat n.natAbs).toFloat)
+  dtoInt b :=
+    let x := dof b
+    let r : Int := x.abs.toUInt64.toNat
+    if x.abs < 18446744073709551616.0 then some (if x < 0 then -r else r) else none
+  widen a := dto (of a).toFloat
+  narrow a := to (dof a).toFloat32
 where
+  dof (b : BitVec 64) : Float := Float.ofBits (UInt64.ofNat b.toNat)
+  dto (x : Float) : BitVec 64 := BitVec.ofNat 64 x.toBits.toNat
   of (b : BitVec 32) : Float32 := Float32.ofBits (UInt32.ofNat b.toNat)
   to (x : Float32) : BitVec 32 := BitVec.ofNat 32 x.toBits.toNat
 
@@ -179,6 +201,28 @@ def sampleInt (seed : Nat) : BitVec 32 :=
   let edges : List Int := [-(2 ^ 31), 2 ^ 31 - 1, -1, 0, 1, 65536, -46341]
   if h % 11 == 0 then BitVec.ofInt 32 (edges[h / 11 % edges.length]!)
   else BitVec.ofInt 32 (Int.ofNat (h / 11 % 25) - 12)
+
+/-- A cell for an element of type `t`. -/
+def sampleCell (t : GTy) (seed : Nat) : Cell :=
+  let h := (seed * 2654435761 + 12345) % 4294967296 / 256
+  match t with
+  | .f32 => BitVec.ofNat 64 (sample seed).toBits.toNat
+  | .i32 => GTy.i32.toCell (sampleInt seed)
+  | .i64 | .u64 =>
+    let edges : List Int := [-(2 ^ 63), 2 ^ 63 - 1, -(2 ^ 31) - 1, 2 ^ 32, 3037000500]
+    if h % 13 == 0 then BitVec.ofInt 64 edges[h / 13 % edges.length]! else BitVec.ofInt 64 (sampleInt seed).toInt
+  | .f64 =>
+    let edges : List Float := [2147483647.5, 2147483648.0, -2147483648.5, -2147483649.0, 9.3e18, -9.3e18, 1.9e19, 1e300, -0.75, 255.5, 256.0]
+    let x := if h % 7 == 0 then edges[h / 7 % edges.length]! else (sample seed).toFloat * 1.1
+    BitVec.ofNat 64 x.toBits.toNat
+  | .u8 => BitVec.ofNat 64 (if h % 5 == 0 then h / 5 % 256 else 32 + h / 5 % 96)
+  | .bool => 0
+
+def _root_.Wyve.GTy.cell : GTy → String
+  | .u8 | .bool => "uint8_t" | .i32 | .f32 => "uint32_t" | _ => "uint64_t"
+
+/-- The last arguments of `diff`: bytes per element, and whether NaNs count as equal. -/
+def _root_.Wyve.GTy.kind (t : GTy) : String := s!"{t.bytes}, {if t.isFloat then 1 else 0}"
 
 def fnCases : Nat := 96
 
@@ -198,43 +242,37 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
     if dims.contains p then BitVec.ofNat 64 (length p)
     else if case % 13 == 0 then BitVec.ofInt 64 (sampleInt (ints p)).toInt
     else BitVec.ofNat 64 (ints p * 7919 % 97)
-  let value (p : String) : (t : GTy) → t.den
-    | .i32 => sampleInt (ints p)
-    | .f32 => BitVec.ofNat 32 (sample (ints p)).toBits.toNat
+  let value (p : String) (t : GTy) : t.den := match t with
     | .u64 => size p
-    | .bool => false
-  let isInt (b : Nat) := f.params.any fun p => p.ty.elem == some .i32 && (ptrs.lookup p.name).any (·.1 == b)
+    | t => t.ofCell (sampleCell t (ints p))
+  let elem (b : Nat) : GTy :=
+    ((f.params.find? fun p => (ptrs.lookup p.name).any (·.1 == b)).bind (·.ty.elem)).getD .f32
   let blocks := (ptrs.map (·.2.1)).eraseDups
-  let m₀ : Mem (BitVec 32) :=
-    { get := fun (b, i) =>
-        let seed := (b + 1) * 100003 + case * 7919 + i.toNat
-        if isInt b then sampleInt seed else BitVec.ofNat 32 (sample seed).toBits.toNat
+  let m₀ : Mem Cell :=
+    { get := fun (b, i) => sampleCell (elem b) ((b + 1) * 100003 + case * 7919 + i.toNat)
       size := fun b => if blocks.contains b then some len else none, next := f.params.length + 1 }
   let ptr (x : String) : Loc := (ptrs.lookup x).getD (0, 0)
   let vs : List ArgV := f.params.map fun p => match p.ty.scalar with
     | some t => .val t (value p.name t)
     | none => .ptr (ptr p.name) 0
   let some r := p.call bits32 300 f.symbol vs m₀ | return none
-  let cells (m : Mem (BitVec 32)) (b : Nat) :=
-    ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "u")
-  let args := ", ".intercalate (f.params.map fun p => match p.ty with
-    | .float => s!"bits({(value p.name .f32).toNat}u)"
-    | .int => s!"(int){(value p.name .i32).toNat}u"
-    | .usize => s!"(size_t){(size p.name).toNat}ull"
-    | t => s!"({cType t})b{(ptr p.name).1} + {(ptr p.name).2}")
+  let cells (m : Mem Cell) (b : Nat) :=
+    ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "ull")
+  let args := ", ".intercalate (f.params.map fun p => match p.ty.scalar with
+    | some t =>
+      let v := (t.toCell (value p.name t)).toNat
+      if t = .f32 then s!"bits({v}u)" else if t = .f64 then s!"dbits({v}ull)" else s!"({cName t}){v}ull"
+    | none => s!"({cType p.ty})b{(ptr p.name).1} + {(ptr p.name).2}")
   let name := s!"{f.symbol} case {case}{if shared then " overlapping" else ""}"
-  let arrays := String.join (blocks.map fun b => s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n")
+  let arrays := String.join (blocks.map fun b => s!"    static {(elem b).cell} b{b}[] = \{{cells m₀ b}};\n")
   let call := s!"{f.symbol}({args})"
   let (traps, body) := match r with
     | .error _ => (true, s!"{call};")
     | .ok (v, m) => (false, (match v with
         | none => s!"{call};"
-        | some ⟨.u64, v⟩ => s!"size_t r = {call}; bad += r != {v.toNat}ull;"
-        | some ⟨.i32, v⟩ => s!"int r = {call}; bad += (uint32_t)r != {v.toNat}u;"
-        | some ⟨.f32, v⟩ => s!"float r = {call}; uint32_t q; memcpy(&q, &r, 4); const uint32_t w = {v.toNat}u; bad += diff(\"{name} result\", &q, &w, 1);"
-        | some ⟨.bool, _⟩ => "bad++;") ++
+        | some ⟨t, v⟩ => s!"{cName t} r = {call}; const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, {t.kind});") ++
         String.join (blocks.map fun b =>
-          s!" static const uint32_t w{b}[] = \{{cells m b}}; bad += diff(\"{name} block {b}\", b{b}, w{b}, {len});"))
+          s!" static const {(elem b).cell} w{b}[] = \{{cells m b}}; bad += diff(\"{name} block {b}\", b{b}, w{b}, {len}, {(elem b).kind});"))
   return some ("  {\n" ++ arrays ++
     "    fflush(stdout); pid_t pid = fork();\n    if (!pid) { int bad = 0; catch(); " ++ body ++
     s!" fflush(stdout); _exit(bad != 0); }\n    bad += verdict(\"{name}\", pid, {if traps then 42 else 0});\n  }\n", traps)
@@ -256,10 +294,16 @@ def oracleSupport : String := "#include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
 static float bits(uint32_t b) { float f; memcpy(&f, &b, 4); return f; }
-static int nan32(uint32_t b) { return (b & 0x7fffffffu) > 0x7f800000u; }
-static int diff(const char* what, const uint32_t* got, const uint32_t* want, int n) {
-  for (int i = 0; i < n; i++) if (got[i] != want[i] && !(nan32(got[i]) && nan32(want[i]))) {
-    printf(\"MISMATCH %s[%d]: LLVM %08x, semantics %08x\\n\", what, i, got[i], want[i]); return 1; }
+static double dbits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
+/* size: bytes per element; fp: any NaN is as good as another */
+static int diff(const char* what, const void* got, const void* want, int n, int size, int fp) {
+  for (int i = 0; i < n; i++) {
+    uint64_t g = 0, w = 0;
+    memcpy(&g, (const char*)got + i * size, size); memcpy(&w, (const char*)want + i * size, size);
+    const uint64_t inf = size == 4 ? 0x7f800000u : 0x7ff0000000000000ull, mag = size == 4 ? 0x7fffffffu : ~0ull >> 1;
+    if (g != w && !(fp && (g & mag) > inf && (w & mag) > inf)) {
+      printf(\"MISMATCH %s[%d]: LLVM %llx, semantics %llx\\n\", what, i, (unsigned long long)g, (unsigned long long)w); return 1; }
+  }
   return 0;
 }
 static void trapped(int s) { _exit(s == SIGTRAP || s == SIGILL ? 42 : s == SIGALRM ? 44 : 43); }
@@ -504,7 +548,7 @@ def kernels (p : Prog) : List Verified :=
 
 def fnClaims (f : Fn) (sme : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
-  let arith := (code.filter (· matches .ibin .. | .ubin ..)).length
+  let arith := (code.filter (· matches .bin .i32 .. | .bin .i64 .. | .bin .u64 ..)).length
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
