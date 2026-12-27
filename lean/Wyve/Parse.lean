@@ -39,7 +39,7 @@ def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
 def symbols2 : List String := ["++", "+=", "<=", ">=", "==", "!=", "<<", ">>", "&&", "||"]
-def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~".toList
+def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~.".toList
 
 def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
 
@@ -162,6 +162,10 @@ inductive SStmt
   | expr (e : SExpr) (line : Nat)
   /-- `break`, or `continue` -/
   | leave (stay : Bool) (line : Nat)
+  /-- `Ball b = balls[i];`, or with a value for each field, `Ball b = {1.0f, 2.0f};` -/
+  | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
+  /-- `Ball balls[len];` -/
+  | records (type x : String) (len : SExpr) (line : Nat)
   /-- `int x[len];` -/
   | buffer (ty : GTy) (x : String) (len : SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
@@ -186,6 +190,8 @@ structure Sig where
   ret : Option GTy
   contracts : Contracts
   line : Nat
+  /-- the parameters as written, and which are structs; `params` has their fields -/
+  shape : List (String × Option Record) := []
   deriving Repr, Inhabited
 
 structure Module where
@@ -193,6 +199,7 @@ structure Module where
   impls : List (String × List (Sig × List SStmt) × Nat)
   /-- named literals, usable from where they are declared -/
   consts : List (String × SExpr) := []
+  structs : List (String × Fields) := []
   deriving Inhabited
 
 abbrev P := StateT (List Tok) (Except Diag)
@@ -310,6 +317,11 @@ def parseType : P Ty := do
   let (isConst, t) ← if t.kind == .ident "const" then pure (true, ← next) else pure (false, t)
   match t.kind with
   | .ident n =>
+    if (typeNames.lookup n).isNone && (notHere.lookup n).isNone then
+      -- a struct, if it is anything; that is settled once the whole file is read
+      let pointer ← isSym "*"
+      if pointer then expect "*"
+      return .record n pointer isConst
     let ty ← typeNamed t n "type"
     if ← isSym "*" then expect "*"; return .pointer ty isConst
     if isConst then failAt t.line "`const` applies to pointers only"
@@ -328,7 +340,7 @@ def parseParam : P Param := do
   let t ← peek
   let ty ← parseType
   expect ")"
-  if noalias && ty.elem.isNone then failAt t.line "@noalias applies to pointers only"
+  if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "@noalias applies to pointers only"
   return ⟨← ident "a parameter name", ty, noalias⟩
 
 partial def parseParts : P (List (String × Param)) := do
@@ -390,6 +402,26 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     if c.accel.isSome then failAt t.line "@outer and @transpose exclude each other"
     parseContracts { c with accel := some (if name == "outer" then .outer else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
+
+/-- `{ float x; int hits; }` -/
+partial def parseFields : P Fields := do
+  let t ← peek
+  if ← isSym "}" then expect "}"; return []
+  if ← isSym "*" then unsup t.line "a pointer in a struct"
+  let ty ← match (← next).kind with
+    | .ident n => typeNamed t n "a field of type"
+    | k => failAt t.line s!"expected the type of a field, found {k.show}"
+  if ← isSym "*" then unsup t.line "a pointer in a struct"
+  let names ← commaList (ident "a field name")
+  expect ";"
+  return names.map (·, ty) ++ (← parseFields)
+
+/-- `.x`, if there is one. -/
+def parseField (a : String) : P String := do
+  if ← isSym "." then
+    expect "."
+    return s!"{a}.{← ident "a field name"}"
+  return a
 
 partial def parseIface : P (List Sig) := do
   let c ← parseContracts {}
@@ -477,8 +509,8 @@ partial def parseUnary : P SExpr := do
       let e ← parseExpr
       if ← isSym ":" then unsup t.line "a slice"
       expect "]"
-      return .index x e
-    return .var x
+      return .index (← parseField x) e
+    return .var (← parseField x)
   | k => failAt t.line s!"expected an expression, found {k.show}"
 
 partial def parseArgs : P (List (String × SExpr)) := do
@@ -573,17 +605,40 @@ partial def parseStmts : P (List SStmt) := do
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
+      if ← isSym "*" then unsup t.line "a pointer variable"
+      if let .ident x := (← peek).kind then
+        discard next
+        if keywords.contains x then failAt t.line s!"`{x}` is reserved; expected a variable name"
+        if ← isSym "[" then
+          expect "["
+          let len ← parseExpr
+          expect "]"; expect ";"
+          return .records n x len t.line :: (← parseStmts)
+        unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
+        expect "="
+        let list ← isSym "{"
+        let e ← if list then do
+            expect "{"
+            let es ← commaList parseExpr
+            expect "}"
+            pure es
+          else pure [← parseExpr]
+        expect ";"
+        return .record n x e list t.line :: (← parseStmts)
       if ← isSym "[" then
         discard next
         let ix ← parseExpr
         if ← isSym ":" then unsup t.line "a slice"
         expect "]"
+        let n ← parseField n
         let add ← isSym "+="
         if add then expect "+=" else expect "="
         let rhs ← parseExpr
         expect ";"
         pure (.assign n ix add rhs t.line)
-      else if (← isSym "=") || (← isSym "+=") then
+      else
+      let n ← parseField n
+      if (← isSym "=") || (← isSym "+=") then
         let add ← isSym "+="
         discard next
         let e ← parseExpr
@@ -609,13 +664,25 @@ partial def parseImpl : P (List (Sig × List SStmt)) := do
     let b ← parseStmts
     return (s, b) :: (← parseImpl)
 
-partial def parseModule (m : Module := ⟨[], [], []⟩) : P Module := do
+partial def parseModule (m : Module := ⟨[], [], [], []⟩) : P Module := do
   let t ← next
   match t.kind with
   | .eof => return m
   | .at "interface" =>
     let n ← ident "an interface name"
     if (m.ifaces.lookup n).isSome then failAt t.line s!"duplicate @interface {n}"
+    let m ← if ← isSym ":" then do
+        expect ":"
+        let base ← ident "`WYVStruct`"
+        unless base == "WYVStruct" do
+          failAt t.line s!"`{base}` cannot be built on: there is no inheritance, only `WYVStruct` for a struct"
+        expect "{"
+        let fs ← parseFields
+        if fs.isEmpty then failAt t.line s!"the struct `{n}` has no fields"
+        if (fs.map (·.1)).eraseDups.length != fs.length then failAt t.line s!"duplicate field in `{n}`"
+        if (typeNames.lookup n).isSome then failAt t.line s!"`{n}` is already a type"
+        pure { m with structs := m.structs ++ [(n, fs)] }
+      else pure m
     let sigs ← parseIface
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>

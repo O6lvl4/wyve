@@ -56,7 +56,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -191,6 +191,11 @@ def Def.line : Def → Nat
   | .fn f => f.line
 
 def elabModule (m : Module) : E VerifiedProg := do
+  for (n, _) in m.structs do
+    if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
+  let m := { m with
+    ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (·.flatten m.structs), l)
+    impls := ← m.impls.mapM fun (n, defs, l) => return (n, ← defs.mapM fun (d, b) => return (← d.flatten m.structs, b), l) }
   let callees : List Callee := m.ifaces.flatMap fun (iface, sigs, _) =>
     sigs.map fun s => ⟨iface, s!"{iface}_{s.first}", s⟩
   let mut out : Prog := []
@@ -225,7 +230,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.consts callees iface symbol s body d.line))]
+        out := out ++ [(symbol, .fn (← elabFn m.structs m.consts callees iface symbol s body d.line))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"

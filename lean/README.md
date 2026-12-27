@@ -65,7 +65,14 @@ refused by name. `'a'` is a literal like any whole number, `1.0` is a `double` a
 `1.0f` a `float`. `WYVByte` can be compared, stored and cast, but not added. An array
 may hold any of these; a pointer never changes what it points at.
 
-Not yet: structs, strings, `else` in expressions (`?:`),
+`@interface Ball : WYVStruct { float x; float speed; int hits; }` is a struct: a
+value, not an object, laid out as in C. `Ball *balls` is an array of them,
+`balls[i].x` a field, `Ball b = balls[i];` and `Ball b = {0.0f, 1.0f, 0};` make
+copies, and a buffer may hold structs. In the model `balls` is one array per field,
+which is why the theorems cover structs as they are. How the fields lie in memory is
+the printer's business, trusted and tested, C's own layout included.
+
+Not yet: `-` methods, structs by value or as results, strings, `else` in expressions (`?:`),
 input and output, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,

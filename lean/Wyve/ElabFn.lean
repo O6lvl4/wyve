@@ -31,11 +31,11 @@ def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. | .record .. | .records .. => false
 
 /-- Does it use anything a kernel cannot? -/
 def needsFn (s : Sig) (body : List SStmt) : Bool :=
-  s.ret.isSome || s.params.any (fun p => p.ty matches .val _ | .arr _ _) || !body.all (·.plain false)
+  s.ret.isSome || s.shape.any (·.2.isSome) || s.params.any (fun p => p.ty matches .val _ | .arr _ _) || !body.all (·.plain false)
 
 /-! ## Constants
 
@@ -66,8 +66,37 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .ret e l => .ret (e.map (·.subst cs)) l
   | .expr e l => .expr (e.subst cs) l
   | .buffer t x n l => .buffer t x (n.subst cs) l
+  | .records t x n l => .records t x (n.subst cs) l
+  | .record t x es k l => .record t x (es.map (·.subst cs)) k l
   | .loop iv lo sub hi b l => .loop iv lo sub (hi.subst cs) (b.map (·.subst cs)) l
   | s@(.leave ..) => s
+
+/-! ## Structs
+
+A parameter `balls` of `Ball *` becomes one array per field, `balls.x` and so on,
+and its contracts speak of each. -/
+
+/-- The struct a type names. `none`: it is not a struct. -/
+def recordOf (structs : List (String × Fields)) (line : Nat) (base : String) (ty : Ty) : E (Option Record) :=
+  match ty with
+  | .record n pointer _ => match structs.lookup n with
+    | none => err line (unsupported := true) s!"type `{n}` is not implemented in the Lean core yet"
+    | some fs => if pointer then .ok (some ⟨base, n, fs⟩)
+        else err line (unsupported := true) s!"passing a `{n}` by value: pass a pointer to it, `{n} *`"
+  | _ => .ok none
+
+def Sig.flatten (structs : List (String × Fields)) (s : Sig) : E Sig := do
+  let shape ← s.params.mapM fun p => return (p.name, ← recordOf structs s.line p.name p.ty)
+  let wide (x : String) : List String := match (shape.lookup x).join with
+    | some r => r.names
+    | none => [x]
+  let params := s.params.flatMap fun p => match (shape.lookup p.name).join with
+    | some r => r.fields.map fun (f, t) => ⟨r.field f, .pointer t p.ty.isConst, p.noalias⟩
+    | none => [p]
+  let k := s.contracts
+  return { s with params, shape, contracts := { k with
+    effect := k.effect.map fun e => ⟨e.reads.flatMap wide, e.writes.flatMap wide⟩
+    bounds := k.bounds.flatMap fun (x, n) => (wide x).map (·, n) } }
 
 /-! ## Expressions -/
 
@@ -94,6 +123,10 @@ structure FCtx where
   depth : Nat := 0
   /-- set to 1 by `break` and to 2 by `continue`, in a loop that has either -/
   jump : Option String := none
+  structs : List (String × Fields) := []
+  /-- arrays of structs, and variables that are one -/
+  records : List Record := []
+  values : List Record := []
 
 def GTy.show : GTy → String
   | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
@@ -259,6 +292,15 @@ def SExpr.pointer : SExpr → Option (String × Option SExpr)
 def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
     E GS := do
   let d ← c.callee iface selector
+  let args ← (d.sig.shape.zip args).flatMapM fun ((p, r), a) => match r with
+    | none => pure [a]
+    | some r => do
+      let some (x, off) := a.pointer | err c.line s!"the argument for `{p}` must be a pointer, or a pointer plus an offset"
+      let some own := c.records.find? (·.base == x) | err c.line s!"`{x}` is not an array of `{r.type}`"
+      unless own.type == r.type do err c.line s!"`{x}` holds `{own.type}`, but `{p}` expects `{r.type}`"
+      pure <| r.fields.map fun (f, _) => match off with
+        | none => .var (own.field f)
+        | some e => .bin .add (.var (own.field f)) e
   let pairs := d.sig.params.zip args
   -- a pointer argument names one of our own pointers
   let mut passed : List (Param × String) := []
@@ -269,6 +311,8 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     | none, elem =>
       let some (x, off) := a.pointer | err c.line s!"the argument for `{p.name}` must be a pointer, or a pointer plus an offset"
       let some q := c.arrays.find? (·.name == x) | err c.line s!"`{x}` is not defined"
+      if !(d.sig.shape.any fun (_, r) => r.any (·.names.contains p.name)) && c.records.any (·.names.contains x) then
+        err c.line s!"`{x}` is not an array of its own: its values lie between the other fields"
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
       if q.ty.isConst && !p.ty.isConst then
         err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
@@ -330,7 +374,7 @@ partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) 
 /-! ## Statements -/
 
 def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
-  if (c.vars.lookup x).isSome || (c.consts.lookup x).isSome || c.arrays.any (·.name == x) || c.sig.params.any (·.name == x) then
+  if c.records.any (·.base == x) || c.values.any (·.base == x) || (c.vars.lookup x).isSome || (c.consts.lookup x).isSome || c.arrays.any (·.name == x) || c.sig.params.any (·.name == x) then
     err c.line s!"`{x}` is already defined"
   else .ok ()
 
@@ -343,6 +387,24 @@ partial def SStmt.leaves : SStmt → Bool
   | .leave .. => true
   | .ite _ a b _ => a.any (·.leaves) || b.any (·.leaves)
   | _ => false
+
+/-- The fields of a struct: `balls[i]`, or a variable that holds one. An index is
+    worked out once, ahead of the copy, which may change what it depends on. -/
+def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List SExpr) := do
+  let wrong {α} : E α := err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
+  match e with
+  | .var x =>
+    let some r := c.values.find? (·.base == x) | wrong
+    if r.type != type then wrong
+    return (.skip, c, r.fields.map fun (f, _) => .var (r.field f))
+  | .index a i =>
+    let some r := c.records.find? (·.base == a) | wrong
+    if r.type != type then wrong
+    if i.hasCall then err c.line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
+    let first := GS.set .u64 ".from" (← c.expr .u64 i)
+    return (first, { c with vars := (".from", .u64, false) :: c.vars },
+      r.fields.map fun (f, _) => .index (r.field f) (.var ".from"))
+  | _ => wrong
 
 mutual
 /-- A loop: while `test`, run `b` and then `step`. The condition is worked out
@@ -366,8 +428,28 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let c := { c with line }
     c.fresh x
     return (← c.withCalls e fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
+  | .record type x es list line => do
+    let c := { c with line }
+    c.fresh x
+    let some fs := c.structs.lookup type | err line s!"`{type}` is not a struct"
+    let r : Record := ⟨x, type, fs⟩
+    let (first, inner, es) ← if list then do
+        unless es.length == fs.length do err line s!"`{type}` has {fs.length} fields, and this gives {es.length}"
+        pure (.skip, c, es)
+      else match es with
+        | [e] => c.fieldsOf type e
+        | _ => err line "expected one value"
+    let sets ← (fs.zip es).mapM fun ((f, t), e) => inner.withCalls e fun c e => return .set t (r.field f) (← c.expr t e)
+    let vars := (fs.map fun (f, t) => (r.field f, t, true)) ++ c.vars
+    return (.seq first (sets.foldr .seq .skip), { c with values := r :: c.values, vars })
+  | .records _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
   | .setVar x add e line => do
     let c := { c with line }
+    if let some r := c.values.find? (·.base == x) then
+      if add then err line s!"a `{r.type}` has no `+`"
+      let (first, inner, es) ← c.fieldsOf r.type e
+      let sets ← (r.fields.zip es).mapM fun ((f, t), e) => return .set t (r.field f) (← inner.expr t e)
+      return (.seq first (sets.foldr .seq .skip), c)
     match c.vars.lookup x with
     | none => err line s!"`{x}` is not defined"
     | some (_, false) =>
@@ -377,6 +459,14 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       return (← c.withCalls e fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
   | .assign a i add e line => do
     let c := { c with line }
+    if let some r := c.records.find? (·.base == a) then
+      if add then err line s!"a `{r.type}` has no `+`"
+      if i.hasCall then err line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
+      let (first, inner, es) ← c.fieldsOf r.type e
+      let sets ← (r.fields.zip es).mapM fun ((f, t), e) => do
+        let len ← c.array (r.field f) t true
+        return .store t (r.field f) len (.var .u64 ".to") (← inner.expr t e)
+      return (.seq first (.seq (.set .u64 ".to" (← c.expr .u64 i)) (sets.foldr .seq .skip)), c)
     let some t := (c.arrays.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
     let len ← c.array a t true
     if i.hasCall || (add && e.hasCall) then
@@ -433,18 +523,32 @@ def GS.returns : GS → Bool
   | .ite _ a b => a.returns && b.returns
   | _ => false
 
-def elabFn (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
+def elabFn (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
   let k := s.contracts
   if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
     err line (unsupported := true)
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds,
+  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs,
+                        records := s.shape.filterMap (·.2),
                         arrays := s.params.filter (·.ty.elem.isSome) }
   -- buffers come first; their lengths may use the parameters
   let mut bufs : List Buf := []
   let mut rest := body
-  while (match rest with | .buffer .. :: _ => true | _ => false) do
+  while (match rest with | .buffer .. :: _ | .records .. :: _ => true | _ => false) do
+    if let .records type x len bline :: tail := rest then
+      c := { c with line := bline }
+      c.fresh x
+      let some fs := structs.lookup type | err bline s!"`{type}` is not a struct"
+      if len.hasCall || len.readsArray then err bline "a buffer's length may use only the function's parameters"
+      let r : Record := ⟨x, type, fs⟩
+      for (f, t) in fs do
+        let b : Buf := { name := r.field f, elem := t, len := ← c.expr .u64 len }
+        bufs := bufs ++ [b]
+        c := { c with arrays := c.arrays ++ [⟨b.name, .pointer t false, true⟩], lens := c.lens ++ [(b.name, b.size)] }
+      c := { c with records := c.records ++ [r] }
+      rest := tail
+      continue
     let .buffer ty x len bline :: tail := rest | break
     c := { c with line := bline }
     c.fresh x
@@ -458,7 +562,7 @@ def elabFn (consts : List (String × SExpr)) (callees : List Callee) (iface symb
   if s.ret.isSome && !b.returns then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
-                   accel := k.accel, line }
+                   accel := k.accel, records := c.records, line }
   if fn.accel.isSome && fn.toSme?.isNone then
     let (what, notes) := if fn.accel = some .outer then ("outer product", [
         "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",

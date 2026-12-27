@@ -62,9 +62,27 @@ def product (d a b : String) : List String :=
    d ++ ".l = extractvalue {i64, i1} " ++ d ++ ".w, 0", d ++ ".o = extractvalue {i64, i1} " ++ d ++ ".w, 1",
    s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
 
-def indexing (elem arr len i tag : String) : List String :=
+/-- A struct as LLVM lays it out, which is as C does. -/
+def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.text)) ++ " }"
+
+def Record.bytes (r : Record) : Nat :=
+  let up (n k : Nat) := (n + k - 1) / k * k
+  let ts := r.fields.map (·.2.bytes)
+  up (ts.foldl (fun n k => up n k + k) 0) (ts.foldl max 1)
+
+/-- Where a field's array really is: in which array of structs, and which field. -/
+def Fn.home (f : Fn) (x : String) : Option (Record × Nat) :=
+  f.records.findSome? fun r => (r.names.findIdx? (· == x)).map (r, ·)
+
+/-- The address of `arr[i]`. -/
+def Fn.address (f : Fn) (elem arr i : String) : String :=
+  match f.home arr with
+  | none => s!"getelementptr inbounds {elem}, ptr %{arr}, i64 {i}"
+  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr %{r.base}, i64 {i}, i32 {k}"
+
+def indexing (f : Fn) (elem arr len i tag : String) : List String :=
   [s!"%.o{tag} = icmp uge i64 {i}, {lenText len}"] ++ guard s!"%.o{tag}" tag ++
-  [s!"%.p{tag} = getelementptr inbounds {elem}, ptr %{arr}, i64 {i}"]
+  [s!"%.p{tag} = {f.address elem arr i}"]
 
 def IOp.name : IOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
@@ -123,7 +141,7 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
-def GI.text (l j : Nat) (i : GI) : List String :=
+def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
   let tag := s!"{l}.{j}"
   match i with
@@ -138,9 +156,9 @@ def GI.text (l j : Nat) (i : GI) : List String :=
     let (ins, cond) := if t.isFloat then ("fcmp", (if c = .ne then "u" else "o") ++ c.name)
       else ("icmp", c.order (if t = .i32 || t = .i64 then "s" else "u"))
     [s!"{r d} = {ins} {cond} {t.text} {a.text l}, {b.text l}"]
-  | .load t d arr len i => indexing t.text arr len (i.text l) tag ++
+  | .load t d arr len i => indexing f t.text arr len (i.text l) tag ++
       [s!"{r d} = load {t.text}, ptr %.p{tag}, align {t.bytes}"]
-  | .store t arr len i v => indexing t.text arr len (i.text l) tag ++
+  | .store t arr len i v => indexing f t.text arr len (i.text l) tag ++
       [s!"store {t.text} {v.text l}, ptr %.p{tag}, align {t.bytes}"]
 
 def GT.text (l : Nat) : GT → String
@@ -151,7 +169,7 @@ def GT.text (l : Nat) : GT → String
   | .trap | .call .. => "br label %.trap"
 
 /-- A call: the length checks, the call, and its result into its slot. -/
-def callText (elem : String → Option GTy) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
+def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
   let size (x : String) := match argOf c.names args x with
     | some (.val .u64 v) => v.text l
     | _ => "; no such length"
@@ -166,24 +184,28 @@ def callText (elem : String → Option GTy) (l : Nat) (c : CallNode) (args : Lis
       | some (a, b) => (product s!"%.k{tag}" (size a) (size b), s!"%.k{tag}")
     code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {lenText len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
     [s!"%.e{tag} = sub i64 {lenText len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
-  let of (x : String) := ((elem x).map GTy.text).getD "; no such array"
+  -- fields of one array of structs go together, as the pointer to its first
+  let first (x : String) : Bool := match f.home x with | some (_, k) => k == 0 | none => true
   let moved := args.mapIdx fun j a => match a with
-    | .ptr x (.reg _ n) => [s!"%.a{l}.{j} = getelementptr inbounds {of x}, ptr %{x}, i64 %.r{l}.{n}"]
-    | .ptr x (.u64 v) => [s!"%.a{l}.{j} = getelementptr inbounds {of x}, ptr %{x}, i64 {v.toNat}"]
+    | .ptr x v =>
+      let v := match v with | .reg _ n => s!"%.r{l}.{n}" | .u64 v => toString v.toNat
+      if first x then [s!"%.a{l}.{j} = {f.address (((f.elem x).map GTy.text).getD "; no such array") x v}"] else []
     | .val _ _ => []
-  let arg (j : Nat) : OArg → String
-    | .val t v => s!"{t.passed} {v.text l}"
-    | .ptr _ _ => s!"ptr %.a{l}.{j}"
+  let arg (j : Nat) : OArg → List String
+    | .val t v => [s!"{t.passed} {v.text l}"]
+    | .ptr x _ => if first x then [s!"ptr %.a{l}.{j}"] else []
   let ty := (c.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"
-  let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg)})"
+  let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg).flatten})"
   checks.flatten ++ moved.flatten ++ (match c.dst with
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ [s!"br label %.L{next}"]
 
-def GBlock.text (elem : String → Option GTy) (bufs : List Buf) (b : GBlock) : String :=
-  let lines := (b.code.mapIdx fun j i => i.text b.label j).flatten ++ match b.term with
-    | .call c args next => callText elem b.label c args next
-    | .ret | .retv .. => (bufs.map fun x => s!"call void @free(ptr %{x.name})") ++ [b.term.text b.label]
+def GBlock.text (f : Fn) (b : GBlock) : String :=
+  let lines := (b.code.mapIdx fun j i => i.text f b.label j).flatten ++ match b.term with
+    | .call c args next => callText f b.label c args next
+    | .ret | .retv .. => (f.bufs.filterMap fun x => match f.home x.name with
+        | none => some s!"call void @free(ptr %{x.name})"
+        | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none) ++ [b.term.text b.label]
     | t => [t.text b.label]
   s!".L{b.label}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
@@ -199,23 +221,31 @@ def GS.loops : GS → Bool
   | .seq a b | .ite _ a b => a.loops || b.loops
   | _ => false
 
-def Param.textFn (e : Option (List String × List String)) (p : Param) : String :=
+/-- A parameter; the fields of a struct after its first come with that. -/
+def Param.textFn (f : Fn) (p : Param) : Option String :=
   match p.ty.scalar with
-  | some t => s!"{t.passed} %{p.name}"
+  | some t => some s!"{t.passed} %{p.name}"
   | none =>
-    let ro := match e with | some (_, ws) => !ws.contains p.name | none => false
-    s!"ptr{if p.noalias then " noalias" else ""}{if ro then " readonly" else ""} %{p.name}"
+    let (name, fields, first) : String × List String × Bool := match f.home p.name with
+      | some (r, k) => (r.base, r.names, k == 0)
+      | none => (p.name, [p.name], true)
+    let ro := match f.effect with | some (_, ws) => fields.all (!ws.contains ·) | none => false
+    if first then some s!"ptr{if p.noalias then " noalias" else ""}{if ro then " readonly" else ""} %{name}" else none
 
 /-- Allocate a buffer on entry: its length, computed as any expression is, then
     zeroed memory. Running out of memory traps, which the model leaves out. -/
-def Buf.text (l : Nat) (b : Buf) : List String :=
+def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
+  let (name, bytes, first) := match f.home b.name with
+    | some (r, k) => (r.base, r.bytes, if k = 0 then none else r.names.head?)
+    | none => (b.name, b.elem.bytes, none)
+  if let some x := first then [s!"%{b.size} = add i64 %.n.{x}, 0"] else
   let (code, r, _) := lowerE b.len 0
-  (code.mapIdx fun j i => i.text l j).flatten ++
+  (code.mapIdx fun j i => i.text f l j).flatten ++
   [s!"%{b.size} = add i64 {r.text l}, 0", s!"%.b{l} = icmp uge i64 %{b.size}, 4611686018427387904"] ++
   guard s!"%.b{l}" s!"b{l}" ++
   -- one element more, so that an empty buffer still has an address
-  [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{b.name} = call ptr @calloc(i64 %.m{l}, i64 {b.elem.bytes})",
-   s!"%.e{l} = icmp eq ptr %{b.name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
+  [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{name} = call ptr @calloc(i64 %.m{l}, i64 {bytes})",
+   s!"%.e{l} = icmp eq ptr %{name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
 
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
@@ -226,8 +256,8 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
     | none => []
     | some (a, b) => product (lenText n) s!"%{a}" s!"%{b}"
-  let alloc := sizes ++ (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
-  let params := ", ".intercalate (f.params.map (Param.textFn f.effect))
+  let alloc := sizes ++ (f.bufs.mapIdx fun i b => b.text f (top + i)).flatten
+  let params := ", ".intercalate (f.params.filterMap (Param.textFn f))
   let unit := if sme then f.toSme? else none
   let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.passed).getD "ptr" ++ " %" ++ p.name)
   let way := (unit.map (emitGuard · passed)).getD ""
@@ -239,7 +269,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
-    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f.elem f.bufs)) ++
+    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnit · params)).getD ""
 
 def intrinsics : List (String × String) :=

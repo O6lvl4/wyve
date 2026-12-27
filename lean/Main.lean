@@ -60,9 +60,24 @@ def cType (t : Ty) : String :=
   | none, some e => (if t.isConst then "const " else "") ++ cName e ++ "*"
   | none, none => "void"
 
+/-- A pointer parameter as C sees it: an array, or an array of structs with the
+    model's arrays for its fields. -/
+structure Pointer where
+  name : String
+  noalias : Bool
+  record : Option Wyve.Record
+  fields : List (String × GTy)
+
+def _root_.Wyve.Fn.pointers (f : Fn) : List Pointer :=
+  f.params.filterMap fun p => p.ty.elem.bind fun t => match f.home p.name with
+    | none => some ⟨p.name, p.noalias, none, [(p.name, t)]⟩
+    | some (r, 0) => some ⟨r.base, p.noalias, some r, r.names.zip (r.fields.map (·.2))⟩
+    | some _ => none
+
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f => s!"extern {(f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.map (cType ·.ty))});\n"
+  | .fn f => s!"extern {(f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
+      | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
 
 /-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
 def runDriver (ks : List Verified) : String :=
@@ -129,9 +144,11 @@ def layout (params : List Param) (shared : Bool) (pad : Nat) : List (String × L
     else (p.name, (i + 1, Int.ofNat pad))
 
 /-- Arrays of different types never share memory. -/
-def mayOverlap (params : List Param) : Bool :=
-  let free := params.filter fun p => p.ty.elem.isSome && !p.noalias
-  free.length ≥ 2 && (free.map (·.ty.elem)).eraseDups.length == 1
+def mayOverlap (free : List (Option Wyve.Record × Option GTy)) : Bool :=
+  free.length ≥ 2 && (free.map fun ((r, t) : Option Wyve.Record × Option GTy) => (r.map Wyve.Record.type, t)).eraseDups.length == 1
+
+def _root_.Wyve.Fn.overlaps (f : Fn) : Bool :=
+  mayOverlap ((f.pointers.filter (!·.noalias)).map fun q => (q.record, q.fields.head?.map (·.2)))
 
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
@@ -158,7 +175,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2}")});\n" ++
     String.join (blocks.map fun b =>
-      s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len}, 4, 1);\n") ++ "  }\n"
+      s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len}, 4, 4, 1);\n") ++ "  }\n"
 
 /-! ### Functions: any arguments, and traps -/
 
@@ -236,7 +253,14 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
     (if square then [3, 0, 1, 9, 2, 5, 4, 17] else [0, 1, 2, 3, 5, 8, 13, 40])[(case + dims.findIdx (· == p) * (1 + case / 8)) % 8]!
   let total (n : String) := match factors n with | none => length n | some (a, b) => length a * length b
   let len := (lens.map total).foldl max 0 + 32 + f.params.length
-  let ptrs := layout f.params shared 16
+  -- which C array each pointer goes to, and where in it; its fields are blocks of their own
+  let pointers := f.pointers
+  let free := pointers.filter (!·.noalias)
+  let place : List (Pointer × Nat × Nat) := pointers.zipIdx.map fun (q, i) =>
+    if shared && !q.noalias then (q, 0, 16 + free.findIdx (fun (z : Pointer) => z.name == q.name)) else (q, i + 1, 16)
+  let block (array field : Nat) : Nat := array * 32 + field + 1
+  let ptrs : List (String × Loc) := place.flatMap fun (q, a, at') =>
+    q.fields.mapIdx fun k (x, _) => (x, (block a k, Int.ofNat at'))
   let ints (p : String) := f.params.findIdx (·.name == p) + 1 + case * 31
   let size (p : String) : BitVec 64 :=
     if dims.contains p then BitVec.ofNat 64 (length p)
@@ -250,7 +274,7 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
   let blocks := (ptrs.map (·.2.1)).eraseDups
   let m₀ : Mem Cell :=
     { get := fun (b, i) => sampleCell (elem b) ((b + 1) * 100003 + case * 7919 + i.toNat)
-      size := fun b => if blocks.contains b then some len else none, next := f.params.length + 1 }
+      size := fun b => if blocks.contains b then some len else none, next := (pointers.length + 1) * 32 + 1 }
   let ptr (x : String) : Loc := (ptrs.lookup x).getD (0, 0)
   let vs : List ArgV := f.params.map fun p => match p.ty.scalar with
     | some t => .val t (value p.name t)
@@ -258,21 +282,29 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
   let some r := p.call bits32 300 f.symbol vs m₀ | return none
   let cells (m : Mem Cell) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "ull")
-  let args := ", ".intercalate (f.params.map fun p => match p.ty.scalar with
+  let args := ", ".intercalate (f.params.filterMap fun p => match p.ty.scalar with
     | some t =>
       let v := (t.toCell (value p.name t)).toNat
-      if t = .f32 then s!"bits({v}u)" else if t = .f64 then s!"dbits({v}ull)" else s!"({cName t}){v}ull"
-    | none => s!"({cType p.ty})b{(ptr p.name).1} + {(ptr p.name).2}")
+      some (if t = .f32 then s!"bits({v}u)" else if t = .f64 then s!"dbits({v}ull)" else s!"({cName t}){v}ull")
+    | none => (place.find? fun (q, _) => q.fields.head?.any (·.1 == p.name)).map fun (_, a, at') => s!"(void*)(b{a} + {at'})")
   let name := s!"{f.symbol} case {case}{if shared then " overlapping" else ""}"
-  let arrays := String.join (blocks.map fun b => s!"    static {(elem b).cell} b{b}[] = \{{cells m₀ b}};\n")
+  -- one C array per place, of structs where the pointer is to structs
+  let homes : List (Pointer × Nat × Nat) :=
+    (place.map fun (_, a, _) => a).eraseDups.filterMap fun a => place.find? fun (_, a', _) => a' == a
+  let arrays := String.join (homes.map fun (q, a, _) =>
+    let ts : List GTy := q.fields.map (·.2)
+    let whole := "struct { " ++ String.join (ts.mapIdx fun k t => s!"{t.cell} f{k}; ") ++ "}"
+    let rows := (List.range len).map fun i => "{" ++ ",".intercalate (ts.mapIdx fun k _ =>
+      s!"{(m₀.get (block a k, Int.ofNat i)).toNat}ull") ++ "}"
+    s!"    static {whole} b{a}[] = \{{",".intercalate rows}};\n")
   let call := s!"{f.symbol}({args})"
   let (traps, body) := match r with
     | .error _ => (true, s!"{call};")
     | .ok (v, m) => (false, (match v with
         | none => s!"{call};"
-        | some ⟨t, v⟩ => s!"{cName t} r = {call}; const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, {t.kind});") ++
-        String.join (blocks.map fun b =>
-          s!" static const {(elem b).cell} w{b}[] = \{{cells m b}}; bad += diff(\"{name} block {b}\", b{b}, w{b}, {len}, {(elem b).kind});"))
+        | some ⟨t, v⟩ => s!"{cName t} r = {call}; const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
+        String.join (homes.flatMap fun ((q, a, _) : Pointer × Nat × Nat) => q.fields.mapIdx fun k ((x, t) : String × GTy) =>
+          s!" static const {t.cell} w{a}_{k}[] = \{{cells m (block a k)}}; bad += diff(\"{name}, array of {x}\", &b{a}[0].f{k}, w{a}_{k}, {len}, sizeof *b{a}, {t.kind});"))
   return some ("  {\n" ++ arrays ++
     "    fflush(stdout); pid_t pid = fork();\n    if (!pid) { int bad = 0; catch(); " ++ body ++
     s!" fflush(stdout); _exit(bad != 0); }\n    bad += verdict(\"{name}\", pid, {if traps then 42 else 0});\n  }\n", traps)
@@ -295,11 +327,11 @@ def oracleSupport : String := "#include <stdio.h>
 #include <sys/wait.h>
 static float bits(uint32_t b) { float f; memcpy(&f, &b, 4); return f; }
 static double dbits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
-/* size: bytes per element; fp: any NaN is as good as another */
-static int diff(const char* what, const void* got, const void* want, int n, int size, int fp) {
+/* step: bytes from one `got` to the next; size: bytes per element; fp: any NaN is as good as another */
+static int diff(const char* what, const void* got, const void* want, int n, int step, int size, int fp) {
   for (int i = 0; i < n; i++) {
     uint64_t g = 0, w = 0;
-    memcpy(&g, (const char*)got + i * size, size); memcpy(&w, (const char*)want + i * size, size);
+    memcpy(&g, (const char*)got + i * step, size); memcpy(&w, (const char*)want + i * size, size);
     const uint64_t inf = size == 4 ? 0x7f800000u : 0x7ff0000000000000ull, mag = size == 4 ? 0x7fffffffu : ~0ull >> 1;
     if (g != w && !(fp && (g & mag) > inf && (w & mag) > inf)) {
       printf(\"MISMATCH %s[%d]: LLVM %llx, semantics %llx\\n\", what, i, (unsigned long long)g, (unsigned long long)w); return 1; }
@@ -331,12 +363,12 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ => []
     | .fn f => (List.range fnCases).flatMap fun c =>
-        (if mayOverlap f.params then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared
+        (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared
   for (_, i) in p do
     match i with
     | .kernel ⟨k, _⟩ =>
       for (n, c) in (oracleSizes k).zipIdx do
-        for shared in if mayOverlap k.params then [false, true] else [false] do
+        for shared in if mayOverlap ((k.params.filter fun p => p.ty.elem.isSome && !p.noalias).map fun p => (none, p.ty.elem)) then [false, true] else [false] do
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e

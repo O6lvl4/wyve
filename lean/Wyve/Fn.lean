@@ -370,6 +370,21 @@ def Buf.size (b : Buf) : String := ".n." ++ b.name
 inductive Accel | outer | transpose
   deriving DecidableEq, Repr, Inhabited
 
+/-- A struct's fields, in order. -/
+abbrev Fields := List (String × GTy)
+
+/-- An array of structs is one array per field: `balls[i].x` is `balls.x[i]`. As no
+    pointer changes its type, nothing can tell that they lie interleaved. -/
+structure Record where
+  /-- the array of structs, `balls` -/
+  base : String
+  type : String
+  fields : Fields
+  deriving DecidableEq, Repr
+
+def Record.field (r : Record) (f : String) : String := r.base ++ "." ++ f
+def Record.names (r : Record) : List String := r.fields.map (r.field ·.1)
+
 structure Fn where
   iface : String
   selector : String
@@ -381,6 +396,8 @@ structure Fn where
   bufs : List Buf
   body : GS
   accel : Option Accel := none
+  /-- which of the arrays, parameters and buffers, are fields of the same structs -/
+  records : List Record := []
   line : Nat
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
@@ -551,6 +568,21 @@ def Fn.elem (fn : Fn) (x : String) : Option GTy :=
   | some b => some b.elem
   | none => (fn.params.find? (·.name == x)).bind (·.ty.elem)
 
+/-- One pointer stands for all fields of an array of structs, so a call has to pass
+    them together, for fields of the same struct. -/
+def Fn.together (p : Prog) (fn : Fn) : Bool :=
+  fn.body.calls.all fun c => match p.lookup c.fn with
+    | some (.fn d) =>
+      (d.records.all fun q => d.params.all (fun a => !q.names.contains a.name) || fn.records.any fun r =>
+        r.type == q.type && r.fields == q.fields && q.fields.all fun (f, _) => c.passed (q.field f) == some (r.field f)) &&
+      -- and no field goes anywhere by itself
+      d.params.all fun a => d.records.any (·.names.contains a.name) || match c.passed a.name with
+        | some x => !fn.records.any (·.names.contains x)
+        | none => true
+    | _ => c.names.all fun a => match c.passed a with
+        | some x => !fn.records.any (·.names.contains x)
+        | none => true
+
 /-- Every array is used, and passed on, as what it holds. The model has one element
     per cell and could not tell; the machine's addresses depend on it. -/
 def Fn.typed (p : Prog) (fn : Fn) : Bool :=
@@ -598,7 +630,7 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
   fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
-  | .fn f => f.typed p && f.verify p
+  | .fn f => (f.typed p && f.together p) && f.verify p
   | .kernel _ => true
 
 def VerifiedProg := { p : Prog // p.verify = true }

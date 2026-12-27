@@ -65,7 +65,7 @@ def Block.text (md : Option Nat) (b : Block) : String :=
 def Param.text (e : Option Effect) (p : Param) : String :=
   match p.ty with
   | .float => s!"float %{p.name}"
-  | .val _ | .arr _ _ => s!"; `{p.name}` has no place in a kernel"
+  | .val _ | .arr _ _ | .record _ _ _ => s!"; `{p.name}` has no place in a kernel"
   | .usize => s!"i64 %{p.name}"
   | .ptr _ =>
     let access := match e with
