@@ -268,6 +268,17 @@ def frees_everywhere():
             seen += len(owned)
     expect(seen > 5)
 
+def peak():
+    """The counts are exact; the speeds only have to make sense, on any machine."""
+    rc, out = run(WYVEC, "peak", EX / "saxpy.wyv")
+    expect(rc == 0, out)
+    expect("2 loads, 1 stores, 2 float operations per vector" in out, out)
+    ceiling, now = (float(re.search(rf"{k}\D*?(?:\d+ elements)?\s+([\d.]+) elements per cycle", out)[1])
+                    for k in ("ceiling for the mix", "now,"))
+    expect(0 < now < ceiling * 1.15, out)
+    _, out = run(WYVEC, "peak", HERE / "tests/mixed.wyv")
+    expect("skipped" in out, out)
+
 def against_racket(path):
     lean, lout = run(WYVEC, "check", path)
     racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
@@ -278,7 +289,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

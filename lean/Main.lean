@@ -2,7 +2,7 @@ import Wyve
 import Lean.Data.Json
 open Wyve
 
-/-! `wyvec check|build|talk|run|oracle <file.wyv>`, plus `build … -o out.ll` and
+/-! `wyvec check|build|talk|run|oracle|peak <file.wyv>`, plus `build … -o out.ll` and
 `oracle … --ir other.ll`, which holds someone else's IR to the kernel's meaning.
 `wyvec evidence <file.wyv> -o dir` writes the IR, the object and what is known of them.
 
@@ -296,6 +296,106 @@ def oracleLevels (dir : System.FilePath) (ks : Prog) (ir : String) : IO Bool := 
     return (opt, obj)
   return (← oracle dir ks objs).2
 
+/-! ## Peak -/
+
+/-- Decimals, for people. -/
+def shown (x : Float) (digits : Nat := 2) : String :=
+  let k := (10 : Nat) ^ digits
+  let n := (x * k.toFloat).round.toUInt64.toNat
+  if digits = 0 then toString n
+  else
+    let frac := toString (n % k)
+    s!"{n / k}.{String.ofList (List.replicate (digits - frac.length) '0')}{frac}"
+
+/-- What LLVM's own table for this CPU says the mix costs, in cycles per `unroll`
+    vectors, if `llvm-mca` is at hand (on the path, or named by WYVE_MCA). -/
+def mcaCycles (dir : System.FilePath) (m : Mix) (arm : Bool) : IO (Option Float) := do
+  let file := dir / "mix.s"
+  -- in the measuring program these are C's operands; here, plain registers
+  let plain := (m.asm m.unroll arm).map fun l =>
+    ((l.replace "%[a]" (if arm then "x0" else "%rdi")).replace "%[b]" (if arm then "x1" else "%rsi")).replace "%%" "%"
+  IO.FS.writeFile file ("\n".intercalate plain ++ "\n")
+  try
+    let r ← IO.Process.output
+      { cmd := (← IO.getEnv "WYVE_MCA").getD "llvm-mca", args := #["-mcpu=native", file.toString] }
+    if r.exitCode != 0 then return none
+    return (r.stdout.splitOn "\n").findSome? fun l =>
+      match l.splitOn "Block RThroughput:" with
+      | [_, v] => match v.trimAscii.toString.splitOn "." with
+        | [a, b] => do return Float.ofScientific ((← a.toNat?) * 10 ^ b.length + (← b.toNat?)) true b.length
+        | _ => none
+      | _ => none
+  catch _ => return none
+
+structure PeakRow where
+  kernel : Verified
+  body : List Assign
+  /-- elements per array in the timed run -/
+  n : Nat
+
+/-- For each kernel with one loop: the ceiling for its mix of instructions, and
+    what it reaches. All data sits in the first-level cache. -/
+def peak (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool := do
+  let arch := (← tool (← clangPath) #["-dumpmachine"]).trimAscii.toString
+  let arm := arch.startsWith "arm64" || arch.startsWith "aarch64"
+  unless arm || arch.startsWith "x86_64" do throw <| .userError s!"peak knows arm64 and x86_64, not {arch}"
+  let lanes := if arm then 4 else 8
+  let mut rows : List PeakRow := []
+  for vk in ks do
+    let k := vk.1
+    match k.body with
+    | [.loop _ _ (.param _ _) body _] =>
+      let arrays := (k.params.filter (·.ty.elem.isSome)).length
+      let cap := (k.limits.map (·.2)).foldl min (16384 / max 1 arrays)
+      rows := rows ++ [⟨vk, body, cap / 64 * 64⟩]
+    | _ => IO.println s!"{k.symbol}: skipped, `peak` measures kernels that are one loop over a parameter"
+  rows := rows.filter (·.n > 0)
+  if rows.isEmpty then return false
+  let probes : List (String × Mix) := [("loads", { loads := 1 }), ("stores", { stores := 1 }), ("fp", { adds := 1 })]
+  let all := probes ++ rows.map fun r => (r.kernel.1.symbol, mixOf r.body)
+  let loops := all.mapIdx fun i (_, m) => asmLoop s!"mix{i}" (m.asm m.unroll arm) arm
+  let calls := rows.map fun r =>
+    let args := r.kernel.1.params.mapIdx fun i p => match p.ty with
+      | .float => "1.0000001f" | .usize => s!"{r.n}" | _ => s!"(void*)(arena + {(i + 1) * (r.n + 80)} + 64)"
+    s!"{r.kernel.1.symbol}({", ".intercalate args})"
+  let src := peakSupport ++ String.join (rows.map fun r => prototype (.kernel r.kernel)) ++
+    String.join loops ++
+    "int main(void) {\n  settle(); calibrate();\n  pa = aligned_alloc(16384, 16384); pb = aligned_alloc(16384, 16384);\n" ++
+    "  float* arena = aligned_alloc(16384, 1 << 20);\n  for (int i = 0; i < 4096; i++) pa[i] = pb[i] = 1.0f;\n" ++
+    "  for (int i = 0; i < (1 << 18); i++) arena[i] = 1.0f + (float)(i % 7) * 0.01f;\n" ++
+    String.join (all.mapIdx fun i _ => s!"  BEST(m{i}, mix{i}(r), r); printf(\"%.6f\\n\", m{i});\n") ++
+    String.join (calls.mapIdx fun i c =>
+      s!"  BEST(k{i}, for (uint64_t j = 0; j < r; j++) {c}, r); printf(\"%.6f\\n\", k{i});\n") ++ "  return 0;\n}\n"
+  IO.FS.writeFile (dir / "p.c") src
+  IO.FS.writeFile (dir / "k.ll") ir
+  clang #["-O2", "-c", "-Wno-override-module", "-o", (dir / "k.o").toString, (dir / "k.ll").toString]
+  clang (#["-O1", "-o", (dir / "p").toString, (dir / "p.c").toString, (dir / "k.o").toString] ++ if arm then #[] else #["-mavx2"])
+  let out ← tool (dir / "p").toString #[]
+  let nums := (out.splitOn "\n").filterMap fun l =>
+    match l.splitOn "." with
+    | [a, b] => do return Float.ofScientific ((← a.toNat?) * 10 ^ b.length + (← b.toNat?)) true b.length
+    | _ => none
+  if nums.length != all.length + rows.length then throw <| .userError s!"unexpected output from the measuring program:\n{out}"
+  -- vector instructions of the mix per cycle
+  let rate (i : Nat) := let m := (all[i]!).2; m.unroll.toFloat * (m.loads + m.stores + m.fp).toFloat / nums[i]!
+  IO.println s!"{arch}, vectors of {lanes} floats, measured per cycle: {shown (rate 0)} loads, {shown (rate 1)} stores, {shown (rate 2)} float operations"
+  for (r, i) in rows.zipIdx do
+    let m := mixOf r.body
+    let lone (count : Nat) (k : Nat) := if count = 0 then 1e9 else rate k / count.toFloat * lanes.toFloat
+    let limits := [("loads", lone m.loads 0), ("stores", lone m.stores 1), ("arithmetic", lone (m.adds + m.muls) 2)]
+    let (what, least) := limits.foldl (fun a b => if b.2 < a.2 then b else a) limits.head!
+    let ceiling := m.unroll.toFloat * lanes.toFloat / nums[probes.length + i]!
+    let now := r.n.toFloat / nums[all.length + i]!
+    IO.println s!"{r.kernel.1.symbol}: {m.loads} loads, {m.stores} stores, {m.fp} float operations per vector"
+    IO.println s!"  tightest single limit   {shown least} elements per cycle ({what})"
+    IO.println s!"  ceiling for the mix     {shown ceiling} elements per cycle"
+    match ← mcaCycles dir m arm with
+    | some c => if c > 0 then
+        IO.println s!"  LLVM's table expects    {shown (m.unroll.toFloat * lanes.toFloat / c)} elements per cycle"
+    | none => pure ()
+    IO.println s!"  now, {r.n} elements     {shown now} elements per cycle, {shown (now / ceiling * 100) 0}% of the ceiling"
+  return true
+
 /-! ## Evidence -/
 
 def sha256 (f : System.FilePath) : IO String := do
@@ -441,6 +541,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
     | "talk", _ => IO.FS.withTempDir fun dir => return code (← talk dir ks ir)
+    | "peak", _ => IO.FS.withTempDir fun dir => return code (← peak dir ks ir)
     | "oracle", some other =>
       let ir ← IO.FS.readFile other
       IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
@@ -461,9 +562,9 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle <file.wyv> [-o out.ll | --ir other.ll]\n       wyvec evidence <file.wyv> -o <dir>"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll]\n       wyvec evidence <file.wyv> -o <dir>"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
-    if !["check", "build", "talk", "run", "oracle", "evidence"].contains cmd then usage
+    if !["check", "build", "talk", "run", "oracle", "peak", "evidence"].contains cmd then usage
     else
       tryCatch (dispatch cmd file out) fun e => do
         IO.eprintln s!"wyvec: {e}"

@@ -17,4 +17,5 @@ import Wyve.ElabFn
 import Wyve.Elab
 import Wyve.Emit
 import Wyve.EmitFn
+import Wyve.Peak
 import Wyve.Proofs.Audit

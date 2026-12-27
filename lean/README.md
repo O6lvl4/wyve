@@ -9,6 +9,7 @@ $ cd lean && lake build              # compiles wyvec and checks every proof
 $ .lake/build/bin/wyvec run    ../examples/saxpy.wyv
 $ .lake/build/bin/wyvec oracle ../examples/saxpy.wyv   # LLVM vs the semantics, bit for bit
 $ .lake/build/bin/wyvec evidence tests/airborne.wyv -o out   # deliverables + what is known of them
+$ .lake/build/bin/wyvec peak ../examples/saxpy.wyv     # how close to the machine's limit
 $ python3 test.py                    # RACKET=$(which racket) adds the cross-check
 $ python3 mutate.py                 # weakening any check must break the proofs
 ```
@@ -103,6 +104,26 @@ source, IR, object and compiler, and every claim marked `proven` (in Lean, for
 all inputs), `tested` (on that very object), `assumed` (the caller's duty) or
 `open` (nobody has shown it). LLVM's correctness is `open`, and stays so until
 its output is validated. The name states an aim; it is not a certification.
+
+## `peak`
+
+For a kernel that is one loop, `peak` reports elements per cycle with all data
+in the first-level cache, against a ceiling it measures on the spot: a loop
+with the same number of vector loads, stores and float operations, and no
+dependences. With `llvm-mca` on the path (or named by `WYVE_MCA`) it also shows
+what LLVM's table for the CPU expects. On an M4 Pro, 2026-12-28, LLVM 23.1.7's
+table still describes a much older core, and expects half of what `saxpy` reaches:
+
+| | elements per cycle |
+|---|---|
+| tightest single limit (3 loads per cycle) | 5.98 |
+| ceiling for the mix | 5.32 |
+| LLVM's table | 2.67 |
+| `saxpy`, 8192 elements | 5.26 (99%) |
+
+The ceiling is for this instruction mix and 128-bit (x86: 256-bit) vectors. A
+rewrite needing fewer instructions, or a matrix unit such as SME, could pass it.
+Data beyond the first-level cache is not covered.
 
 ## Differences from the Racket version
 
