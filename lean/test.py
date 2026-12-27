@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""End-to-end tests for the Lean wyvec. Run from anywhere after `lake build`.
+
+Set RACKET=/path/to/racket to also hold it to the Racket implementation:
+the Lean core may refuse more, but must never accept what Racket rejects.
+"""
+import concurrent.futures, hashlib, json, os, re, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+EX = HERE.parent / "examples"
+WYVEC = HERE / ".lake/build/bin/wyvec"
+RACKET = os.environ.get("RACKET")
+OK, REFUSED, UNSUPPORTED = 0, 1, 3
+
+def run(*args):
+    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100)
+    return p.returncode, p.stdout + p.stderr
+
+def codes(out): return set(re.findall(r"WVN\d+", out))
+
+def expect(cond, detail=""):
+    if not cond: raise AssertionError(detail)
+
+def refusal(path, code):
+    rc, out = run(WYVEC, "check", path)
+    expect(rc == REFUSED, out)
+    expect(code is None or codes(out) == {code}, out)
+
+HEAD = """@interface T
+{contracts}
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n;
+@end
+@implementation T
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n
+{{
+{body}
+}}
+@end
+"""
+def src(body, contracts="@vectorize(require)", xq="@noalias", yq="@noalias"):
+    return HEAD.format(body=body, contracts=contracts, xq=xq, yq=yq)
+def loop(body): return "for (usize i = 0; i < n; i++) { " + body + " }"
+
+def bloop(cond, body, start=0): return f"for (usize i = {start}; {cond}; i++) {{ {body} }}"
+B = "@bounds(x: n, y: n)"
+AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
+
+INLINE = {  # name: (source, exit code, WVN code)
+  "read ahead":        (src(loop("x[i] = x[i + 1];")), REFUSED, "WVN014"),
+  "read behind":       (src(loop("x[i] = x[i - 1];")), REFUSED, "WVN014"),
+  "cross statement":   (src(loop("x[i] = s; y[i] = x[i + 1];")), REFUSED, "WVN014"),
+  "output dependence": (src(loop("x[i] = s; x[i + 1] = s;")), REFUSED, "WVN014"),
+  "invariant write":   (src(loop("x[0] = s;")), REFUSED, "WVN014"),
+  "invariant read":    (src(loop("x[i] = x[0];")), REFUSED, "WVN014"),
+  "no loop":           (src("x[0] = s;"), REFUSED, "WVN010"),
+  "may alias":         (src(loop("x[i] = y[i];"), xq="", yq=""), REFUSED, "WVN012"),
+  "may alias, no vectorize": (src(loop("x[i] = y[i];"), contracts="", xq="", yq=""), OK, None),
+  "one noalias":       (src(loop("x[i] = y[i];"), xq=""), OK, None),
+  "scalar recurrence": (src(loop("x[i] = x[i - 1];"), contracts=""), OK, None),
+  "undeclared read":   (src(loop("x[i] = y[i];"), "@effect(writes(x))"), REFUSED, "WVN003"),
+  "negative zero":     (src(loop("x[i] = s / 0.0f;")), REFUSED, "WVN071"),
+  "bad effect name":   (src(loop("x[i] = s;"), "@effect(writes(q))"), REFUSED, None),
+  "effect on scalar":  (src(loop("x[i] = s;"), "@effect(writes(x, s))"), REFUSED, None),
+  "huge float":        (src(loop("x[i] = 1e39f;")), REFUSED, None),
+  "int as float":      (src(loop("x[i] = 2;")), REFUSED, None),
+  "usize as float":    (src(loop("x[i] = i;")), REFUSED, None),
+  "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
+  "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
+  "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
+  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
+  "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
+  "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
+  "bounds: narrowed by one, reads two": (src(bloop("i + 1 < n", "x[i] = y[i + 2];"), B), REFUSED, "WVN070"),
+  "bounds: behind":          (src(loop("x[i] = y[i - 1];"), B), REFUSED, "WVN070"),
+  "bounds: behind, later start": (src(bloop("i < n", "x[i] = y[i - 1];", 1), B), OK, None),
+  "bounds: constant":        (src("x[0] = s;", B), REFUSED, "WVN070"),
+  "bounds: literal loop":    (src(bloop("i < 4", "x[i] = s;"), B), REFUSED, "WVN070"),
+  "bounds: write":           (src(loop("x[i + 1] = s;"), B), REFUSED, "WVN070"),
+  "bounds: not a length":    (src(loop("x[i] = s;"), "@bounds(x: s)"), REFUSED, "WVN070"),
+  "bounds: duplicate":       (src(loop("x[i] = s;"), "@bounds(x: n, x: n)"), REFUSED, None),
+  "condition overflow":      (src(bloop("i + 18446744073709551615 < n", "x[i] = s;", 1), ""), REFUSED, None),
+  "subscript near 2^64":     (src(loop("x[i] = y[i + 9223372036854775808];"), ""), REFUSED, None),
+  "bound near 2^64":         (src(bloop("i < 18446744073709551615", "x[i] = s;"), ""), REFUSED, None),
+  "airborne: complete":      (src(loop("x[i] = y[i];"), AIR), OK, None),
+  "airborne: no effect":     (src(loop("x[i] = y[i];"), AIR.replace("@effect(reads(y), writes(x))", "")), REFUSED, "WVN080"),
+  "airborne: no length":     (src(loop("x[i] = y[i];"), AIR.replace(", y: n", "")), REFUSED, "WVN080"),
+  "airborne: no limit":      (src(loop("x[i] = y[i];"), AIR.replace("@limit(n: 64)", "")), REFUSED, "WVN080"),
+  "airborne: bare access":   (src("x[0] = s;", AIR.replace("x: n, ", "")), REFUSED, "WVN080"),
+  "unknown profile":         (src(loop("x[i] = s;"), "@profile(space)"), REFUSED, None),
+  "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
+  "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
+  "empty":             ("", REFUSED, None),
+}
+
+def inline(name):
+    text, want, code = INLINE[name]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"; f.write_text(text)
+        rc, out = run(WYVEC, "check", f)
+        expect(rc == want, f"exit {rc}, wanted {want}\n{out}")
+        expect(code is None or codes(out) == {code}, out)
+
+def saxpy_run():
+    rc, out = run(WYVEC, "run", EX / "saxpy.wyv")
+    expect(rc == 0, out)
+    expect("Saxpy_saxpy: y[0..3] = 4 5.5 7 8.5  checksum = 789760" in out, out)
+    expect("honored by LLVM: width 8" in out and "NOT" not in out, out)
+
+def oracle(path):
+    rc, out = run(WYVEC, "oracle", path)
+    expect(rc == 0 and out.count("bit-exact") == 3, out)
+
+# Wrong IR the oracle has to catch: (what, from, to)
+SABOTAGE = [
+  ("operation", "fmul", "fadd"),
+  ("operand", "fadd float %.v1, %.v2", "fadd float %.v1, %.v1"),
+  ("first iteration", "[ 0, %.entry ]", "[ 1, %.entry ]"),
+  ("one iteration too many", "icmp ult", "icmp ule"),
+  ("wrong element", "float, ptr %y, i64 %.i0\n  store", "float, ptr %y, i64 0\n  store"),
+  ("fused rounding", ("fmul float", "fadd float"), ("fmul contract float", "fadd contract float")),
+]
+def sabotage(what, a, b):
+    _, ir = run(WYVEC, "build", EX / "saxpy.wyv")
+    bad = ir
+    for x, y in zip(*[(v,) if isinstance(v, str) else v for v in (a, b)]):
+        expect(x in bad, f"pattern {x!r} no longer in the IR")
+        bad = bad.replace(x, y)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "bad.ll"; f.write_text(bad)
+        rc, out = run(WYVEC, "oracle", EX / "saxpy.wyv", "--ir", f)
+        expect(rc == 1 and "MISMATCH" in out, out)
+
+def evidence(airborne):
+    text = (HERE / "tests/airborne.wyv").read_text()
+    if not airborne: text = text.replace("@profile(airborne)", "")
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "k.wyv"; f.write_text(text); (d / "out").mkdir()
+        (d / "out/evidence.json").write_text("stale")
+        rc, out = run(WYVEC, "evidence", f, "-o", d / "out")
+        expect(rc == 0, out)
+        e = json.loads((d / "out/evidence.json").read_text())
+        for key, path in [("source", f), ("ir", d / "out/kernels.ll"), ("object", d / "out/kernels.o"), ("wyvec", WYVEC)]:
+            expect(e[key]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), key)
+        claims = e["module"] + [c for k in e["kernels"] for c in k["claims"]]
+        for st, n in e["totals"].items(): expect(n == sum(c["status"] == st for c in claims), st)
+        # What is not shown has to be said.
+        expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
+        if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
+
+def evidence_failure():
+    """A compiler that fails leaves no evidence behind, not even old evidence."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "evidence.json").write_text("stale")
+        p = subprocess.run([str(WYVEC), "evidence", str(EX / "saxpy.wyv"), "-o", d], capture_output=True,
+                           text=True, env={**os.environ, "WYVE_CLANG": "false"}, timeout=60)
+        expect(p.returncode == 1 and not (Path(d) / "evidence.json").exists(), p.stdout + p.stderr)
+
+def false_noalias():
+    """Overlapping runs have to be real: a `noalias` nobody promised must show."""
+    f = HERE / "tests/overlap.wyv"
+    _, ir = run(WYVEC, "build", f)
+    expect(ir.count("ptr nocapture") == 3, ir)
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.ll"; bad.write_text(ir.replace("ptr nocapture", "ptr noalias nocapture"))
+        rc, out = run(WYVEC, "oracle", f, "--ir", bad)
+        expect(rc == 1 and "overlapping" in out, out)
+
+def against_racket(path):
+    lean, lout = run(WYVEC, "check", path)
+    racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
+    expect(not (lean == OK and racket != 0), f"accepted here, refused by Racket:\n{rout}")
+    if lean == REFUSED:
+        expect(racket != 0 and codes(lout) == codes(rout), f"{lout}\n--- racket\n{rout}")
+
+tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
+         "oracle catches: false noalias": false_noalias}
+for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
+for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
+             ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
+    tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/mixed.wyv"]:
+    tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
+for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
+if RACKET:
+    for p in sorted(EX.glob("**/*.wyv")):
+        tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)
+
+failed = 0
+with concurrent.futures.ThreadPoolExecutor(min(6, os.cpu_count() or 2)) as pool:
+    for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
+        try: fut.result()
+        except Exception as e:
+            failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
+print(f"{len(tests) - failed}/{len(tests)} passed" + ("" if RACKET else " (RACKET not set: no cross-check)"))
+sys.exit(failed != 0)

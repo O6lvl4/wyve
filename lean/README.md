@@ -1,0 +1,79 @@
+# wyvec, the Lean core
+
+A second implementation of Wyve, in which the checker that runs is the
+checker that is proven. It is small: today it covers `saxpy`-shaped kernels.
+Anything else is refused by name (exit code 3), never skipped.
+
+```console
+$ cd lean && lake build              # compiles wyvec and checks every proof
+$ .lake/build/bin/wyvec run    ../examples/saxpy.wyv
+$ .lake/build/bin/wyvec oracle ../examples/saxpy.wyv   # LLVM vs the semantics, bit for bit
+$ .lake/build/bin/wyvec evidence tests/airborne.wyv -o out   # deliverables + what is known of them
+$ python3 test.py                    # RACKET=$(which racket) adds the cross-check
+$ python3 mutate.py                 # weakening any check must break the proofs
+```
+
+Supported: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
+`@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
+`@profile(airborne)`; one level of `for` with `i < n` or `i + c < n`; `=` and `+=`;
+`+ - * /`; subscripts `i`, `i ± c` and constants.
+
+## Proven
+
+Arithmetic is abstract in every theorem. No associativity or other algebraic
+law is assumed, so the results hold for floats exactly.
+
+| Theorem | Says |
+|---|---|
+| `verified_vectorize_exact` | For a caller that keeps its `@noalias` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
+| `effect_writes` | Memory that no pointer in `writes(…)` leads to is never modified |
+| `effect_reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
+| `bounds_safe` | With `@bounds(x: n)`, a run that would stop at the first access outside live memory never stops |
+| `airborne_apart` | With all lengths declared, `@noalias` asks only for slices that do not meet: different allocations, or different parts of one |
+| `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
+| `loop_limited` | With `@limit(n: K)`, a loop has a fixed ceiling on its iterations |
+| `lowerKernel_correct` | The whole control-flow graph (blocks, phis, branches, wrapping 64-bit integers) halts, without undefined arithmetic, in the memory the source specifies |
+
+Memory is a set of allocated blocks, and a pointer is a block with a position in
+it (`Core.lean`). Pointers may overlap: a kernel without `@noalias` still has
+one defined result, and `oracle` checks it with buffers laid over each other.
+`alloc` and `free` exist in the model only; the language cannot call them yet.
+
+`emitKernel` takes a `Verified` kernel, which cannot be built unless `verify`
+returned true. `Proofs/Audit.lean` fails the build if any of these theorems
+rests on `sorry` or a nonstandard axiom.
+
+## Trusted
+
+- Lean's kernel, compiler and runtime.
+- The parser and elaborator (`Parse`, `Elab`).
+- The printer (`Emit`): that each construct of `Cfg` is spelled as the LLVM
+  instruction whose meaning `Cfg` gives it, plus attributes and metadata.
+- LLVM. `verified_vectorize_exact` says vectorizing is *allowed*, not that LLVM did it correctly.
+- The caller: `@noalias` is true, `@bounds` lengths and `@limit`s are honored.
+  Every `usize` argument is below 2^62. Without `@bounds`, also that
+  subscripts stay in range.
+- NaN payloads and the floating-point environment are not modelled.
+
+`oracle` tests, and does not prove, the printer and LLVM: it runs the machine
+code at `-O0`, `-O2` and `-O3` on 26 sizes and compares every bit, including
+the padding around each buffer, with the semantics evaluated in Lean.
+
+## `@profile(airborne)` and `evidence`
+
+The profile refuses (WVN080) a kernel with an array lacking `@bounds`, a loop
+lacking a ceiling, or no `@effect`. It also stops LLVM from replacing loops
+with library calls such as `memcpy`.
+
+`evidence` writes `kernels.ll`, `kernels.o` and `evidence.json`: hashes of the
+source, IR, object and compiler, and every claim marked `proven` (in Lean, for
+all inputs), `tested` (on that very object), `assumed` (the caller's duty) or
+`open` (nobody has shown it). LLVM's correctness is `open`, and stays so until
+its output is validated. The name states an aim; it is not a certification.
+
+## Differences from the Racket version
+
+- `@bounds` also proves `x[i + c]` when the loop is narrowed to match
+  (`i + 1 < n`); Racket refuses every offset.
+- `@limit` and `@profile` exist only here.
+- `*.wyv` features not listed above are not implemented yet.
