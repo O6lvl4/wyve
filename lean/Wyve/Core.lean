@@ -25,6 +25,8 @@ inductive Expr
   | load (arr : String) (idx : Idx)
   | bin (op : BinOp) (a b : Expr)
   | neg (a : Expr)
+  /-- `a * b + c`, rounded once -/
+  | fma (a b c : Expr)
   deriving Repr
 
 /-- Every array element an expression reads. -/
@@ -33,6 +35,7 @@ def Expr.loads : Expr → List (String × Idx)
   | .load a x => [(a, x)]
   | .bin _ a b => a.loads ++ b.loads
   | .neg a => a.loads
+  | .fma a b c => a.loads ++ (b.loads ++ c.loads)
 
 /-- `arr[idx] = rhs` -/
 structure Assign where
@@ -104,6 +107,7 @@ structure Ops (F : Type) where
   lit : UInt32 → F
   bin : BinOp → F → F → F
   neg : F → F
+  fma : F → F → F → F
 
 /-- The arguments of a call. A pointer is the address of its element 0. -/
 structure Env (F : Type) where
@@ -120,6 +124,7 @@ def Expr.eval (o : Ops F) (env : Env F) (m : Mem F) (i : Int) : Expr → F
   | .load a x => m.get (env.loc a (x.at i))
   | .bin op a b => o.bin op (a.eval o env m i) (b.eval o env m i)
   | .neg a => o.neg (a.eval o env m i)
+  | .fma a b c => o.fma (a.eval o env m i) (b.eval o env m i) (c.eval o env m i)
 
 def Assign.run (o : Ops F) (env : Env F) (i : Int) (m : Mem F) (a : Assign) : Mem F :=
   m.set (env.loc a.arr (a.idx.at i)) (a.rhs.eval o env m i)

@@ -76,6 +76,7 @@ def Expr.divOk : Expr → Bool
   | .bin .div a (.lit b) => a.divOk && b &&& 0x7fffffff != 0
   | .bin _ a b => a.divOk && b.divOk
   | .neg a => a.divOk
+  | .fma a b c => a.divOk && b.divOk && c.divOk
   | _ => true
 
 /-- `x[i + off]` for `lo ≤ i < n - s` stays inside a buffer of `n`. -/

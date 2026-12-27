@@ -8,6 +8,11 @@ def Operand.Below (n : Nat) : Operand → Prop
   | .reg k => k < n
   | _ => True
 
+theorem Operand.Below.mono {n m : Nat} {v : Operand} (hv : v.Below n) (h : n ≤ m) : v.Below m := by
+  cases v with
+  | reg k => exact Nat.lt_of_lt_of_le hv h
+  | _ => trivial
+
 theorem Operand.eval_congr (o : Ops F) (env : Env F) {r r' : Nat → F} {n : Nat} {v : Operand}
     (hv : v.Below n) (h : ∀ k < n, r' k = r k) : v.eval o env r' = v.eval o env r := by
   cases v with
@@ -38,6 +43,23 @@ theorem lowerExpr_correct (o : Ops F) (env : Env F) (i : Int) (e : Expr) (n : Na
       simp only [setReg]
       rw [if_neg (Nat.ne_of_lt (Nat.lt_of_lt_of_le hk h1)), h4 k hk]
     · rw [Operand.eval_setReg, h5]; rfl
+  | fma a b c iha ihb ihc =>
+    obtain ⟨a1, a2, a3, a4, a5⟩ := iha n s
+    obtain ⟨b1, b2, b3, b4, b5⟩ := ihb (lowerExpr a n).2.2 (execCode o env i s (lowerExpr a n).1)
+    obtain ⟨c1, c2, c3, c4, c5⟩ := ihc (lowerExpr b (lowerExpr a n).2.2).2.2
+      (execCode o env i (execCode o env i s (lowerExpr a n).1) (lowerExpr b (lowerExpr a n).2.2).1)
+    have ha := (Operand.eval_congr o env (a2.mono b1) c4).trans ((Operand.eval_congr o env a2 b4).trans a5)
+    have hb := (Operand.eval_congr o env b2 c4).trans b5
+    simp only [lowerExpr, execCode, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Instr.exec] at *
+    refine ⟨Nat.le_succ_of_le (Nat.le_trans a1 (Nat.le_trans b1 c1)), Nat.lt_succ_self _,
+      c3.trans (b3.trans a3), ?_, ?_⟩
+    · intro k hk
+      simp only [setReg]
+      have hk' := Nat.lt_of_lt_of_le hk a1
+      have hk'' := Nat.lt_of_lt_of_le hk' b1
+      rw [if_neg (Nat.ne_of_lt (Nat.lt_of_lt_of_le hk'' c1)), c4 k hk'', b4 k hk', a4 k hk]
+    · rw [Operand.eval_setReg, ha, hb, c5, b3, a3]; rfl
   | bin op a b iha ihb =>
     obtain ⟨a1, a2, a3, a4, a5⟩ := iha n s
     obtain ⟨b1, b2, b3, b4, b5⟩ := ihb (lowerExpr a n).2.2 (execCode o env i s (lowerExpr a n).1)

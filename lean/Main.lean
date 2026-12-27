@@ -78,12 +78,29 @@ def runDriver (ks : List Verified) : String :=
       s!"    \{ double s = 0; for (size_t i = 0; i < n; i++) s += {b}[i];\n      printf(\"{k.symbol}: {p.name}[0..3] = %g %g %g %g  checksum = %g\\n\", {b}[0], {b}[1], {b}[2], {b}[3], s); }\n") ++
     "  }\n") ++ "  return 0;\n}\n"
 
+/-! ## Exact `fma`
+
+Lean has none for 32-bit floats. The product of two of them is exact as a
+`Float`; the sum is rounded to odd there, which makes the second rounding, to 32
+bits, come out as if it were the only one. -/
+
+def fma32 (a b c : Float32) : Float32 :=
+  let p := a.toFloat * b.toFloat
+  let c := c.toFloat
+  let s := p + c
+  if !s.isFinite then s.toFloat32 else
+    let t := s - p
+    let rest := (p - (s - t)) + (c - t)
+    if rest == 0 || s.toBits % 2 == 1 then s.toFloat32
+    else (Float.ofBits (if (rest > 0) == (s > 0) then s.toBits + 1 else s.toBits - 1)).toFloat32
+
 /-! ## The oracle: LLVM's machine code against `Wyve.run`, bit for bit -/
 
 def f32 : Ops Float32 where
   lit := Float32.ofBits
   bin | .add => (· + ·) | .sub => (· - ·) | .mul => (· * ·) | .div => (· / ·)
   neg := (- ·)
+  fma := fma32
 
 /-- Values that make rounding, and so any reordering or fusing, visible. -/
 def sample (seed : Nat) : Float32 :=
@@ -143,6 +160,7 @@ def bits32 : FOps where
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
+  fma a b c := to (fma32 (of a) (of b) (of c))
   cmp c a b := match c with
     | .lt => of a < of b | .le => of a ≤ of b | .gt => of b < of a | .ge => of b ≤ of a
     | .eq => of a == of b | .ne => of a != of b
@@ -163,13 +181,16 @@ def fnCases : Nat := 96
     iterations. Also says whether it traps. -/
 def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × Bool) := Id.run do
   let lens := (f.bounds.map (·.2)).eraseDups
+  let dims := (lens.flatMap fun n => match factors n with | none => [n] | some (a, b) => [a, b]).eraseDups
+  let square := lens.any fun n => (factors n).isSome
   let length (p : String) : Nat :=
-    [0, 1, 2, 3, 5, 8, 13, 40][(case + lens.findIdx (· == p) * (1 + case / 8)) % 8]!
-  let len := (lens.map length).foldl max 0 + 32 + f.params.length
+    (if square then [3, 0, 1, 9, 2, 5, 4, 17] else [0, 1, 2, 3, 5, 8, 13, 40])[(case + dims.findIdx (· == p) * (1 + case / 8)) % 8]!
+  let total (n : String) := match factors n with | none => length n | some (a, b) => length a * length b
+  let len := (lens.map total).foldl max 0 + 32 + f.params.length
   let ptrs := layout f.params shared 16
   let ints (p : String) := f.params.findIdx (·.name == p) + 1 + case * 31
   let size (p : String) : BitVec 64 :=
-    if lens.contains p then BitVec.ofNat 64 (length p)
+    if dims.contains p then BitVec.ofNat 64 (length p)
     else if case % 13 == 0 then BitVec.ofInt 64 (sampleInt (ints p)).toInt
     else BitVec.ofNat 64 (ints p * 7919 % 97)
   let value (p : String) : (t : GTy) → t.den
@@ -187,7 +208,7 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
   let ptr (x : String) : Loc := (ptrs.lookup x).getD (0, 0)
   let vs : List ArgV := f.params.map fun p => match p.ty.scalar with
     | some t => .val t (value p.name t)
-    | none => .ptr (ptr p.name)
+    | none => .ptr (ptr p.name) 0
   let some r := p.call bits32 300 f.symbol vs m₀ | return none
   let cells (m : Mem (BitVec 32)) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "u")
@@ -369,7 +390,7 @@ def peak (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool :=
   IO.FS.writeFile (dir / "p.c") src
   IO.FS.writeFile (dir / "k.ll") ir
   clang #["-O2", "-c", "-Wno-override-module", "-o", (dir / "k.o").toString, (dir / "k.ll").toString]
-  clang (#["-O1", "-o", (dir / "p").toString, (dir / "p.c").toString, (dir / "k.o").toString] ++ if arm then #[] else #["-mavx2"])
+  clang (#["-O1", "-o", (dir / "p").toString, (dir / "p.c").toString, (dir / "k.o").toString] ++ if arm then #[] else #["-mavx2", "-mfma"])
   let out ← tool (dir / "p").toString #[]
   let nums := (out.splitOn "\n").filterMap fun l =>
     match l.splitOn "." with
@@ -382,7 +403,7 @@ def peak (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool :=
   for (r, i) in rows.zipIdx do
     let m := mixOf r.body
     let lone (count : Nat) (k : Nat) := if count = 0 then 1e9 else rate k / count.toFloat * lanes.toFloat
-    let limits := [("loads", lone m.loads 0), ("stores", lone m.stores 1), ("arithmetic", lone (m.adds + m.muls) 2)]
+    let limits := [("loads", lone m.loads 0), ("stores", lone m.stores 1), ("arithmetic", lone (m.adds + m.muls + m.fmas) 2)]
     let (what, least) := limits.foldl (fun a b => if b.2 < a.2 then b else a) limits.head!
     let ceiling := m.unroll.toFloat * lanes.toFloat / nums[probes.length + i]!
     let now := r.n.toFloat / nums[all.length + i]!

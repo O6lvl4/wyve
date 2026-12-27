@@ -149,6 +149,18 @@ INLINE = {  # name: (source, exit code, WVN code)
   "buffer: returned":     (src("float b[n]; return b;", contracts="").replace("(void)", "(float)"), REFUSED, None),
   "buffer: passed twice": (calls("float b[n]; [T g:b y:b count:n];"), REFUSED, "WVN050"),
   "buffer: passed on":    (calls("float b[n]; [T g:x y:b count:n];", effect="@effect(reads(x))"), OK, None),
+  "fma: kernel":          (src(loop("x[i] = fma(s, y[i], x[i]);")), OK, None),
+  "fma: carried":         (src(loop("x[i] = fma(s, x[i - 1], y[i]);")), REFUSED, "WVN014"),
+  "fma: zero division":   (src(loop("x[i] = fma(s, y[i], x[i] / 0.0f);")), REFUSED, "WVN071"),
+  "fma: two arguments":   (src(loop("x[i] = fma(s, y[i]);")), REFUSED, None),
+  "fma: of an int":       (src("int a = 1; x[0] = fma(a, s, s);", "@bounds(x: n)"), REFUSED, None),
+  "slice: ok":            (calls("[T g:x + 1 y:y count:n - 1];"), OK, None),
+  "slice: still aliased": (calls("[T g:x y:x + n count:1];"), REFUSED, "WVN050"),
+  "slice: by a pointer":  (calls("[T g:x + y y:y count:n];"), REFUSED, None),
+  "slice: minus":         (calls("[T g:x - 1 y:y count:n];"), REFUSED, None),
+  "product: kernel":      (src(loop("x[i] = s;"), "@bounds(x: n * n) @vectorize(require)"), UNSUPPORTED, None),
+  "product: function":    (src("x[n * n - 1] = s;", "@bounds(x: n * n)"), OK, None),
+  "product: not a length": (src("x[0] = s;", "@bounds(x: n * s)"), REFUSED, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -195,11 +207,20 @@ ARITH_SABOTAGE = [
   ("signed gcd", "urem i64", "srem i64"),
 ]
 CALL_SABOTAGE = [
-  ("no length check on a call", re.compile(r"icmp ugt i64 (%\S+), %n\n"), "icmp ugt i64 0, 1\n"),
+  ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
   ("wrong callee", "call i32 @R_isEven", "call i32 @R_isOdd"),
   ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
-  ("arguments swapped", re.compile(r"(call void @R_quicksort\(ptr %xs, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
+  ("arguments swapped", re.compile(r"(call void @R_quicksort\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
    r"\1, i64 \3, i64 \2)"),
+]
+SLICE_SABOTAGE = [
+  ("slice start not checked", re.compile(r"icmp ugt i64 (%\.r\S+), %n\n"), "icmp ugt i64 0, 1\n", "slices"),
+  ("slice end not checked", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1", "slices"),
+  ("slice start ignored", re.compile(r"(%\.a\S+ = getelementptr inbounds float, ptr %x, i64) %\S+"), r"\1 0", "slices"),
+  ("product too large wraps", re.compile(r"(%\.k\S+ = select i1) \S+, i64 -1"), r"\1 false, i64 -1", "slices"),
+  ("fma rounds twice", re.compile(r"(%\S+) = call float @llvm\.fma\.f32\(float (\S+), float (\S+), float (\S+)\)"),
+   r"\1.m = fmul float \2, \3\n  \1 = fadd float \1.m, \4", "matrix"),
+  ("rows out of order", "float %a1, float %.v6", "float %a2, float %.v6", "matrix"),
 ]
 def sabotage(what, a, b, source=EX / "saxpy.wyv"):
     _, ir = run(WYVEC, "build", source)
@@ -297,7 +318,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
 for s in FN_SABOTAGE:
@@ -311,6 +332,8 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/buffers.wyv")
+for s in SLICE_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)

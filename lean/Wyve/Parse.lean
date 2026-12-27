@@ -116,6 +116,7 @@ inductive SExpr
   | bin (op : BinOp) (a b : SExpr)
   | neg (a : SExpr)
   | rem (a b : SExpr)
+  | fma (a b c : SExpr)
   | cmp (c : Cmp) (a b : SExpr)
   /-- `[iface label:arg …]` -/
   | call (iface selector : String) (args : List SExpr)
@@ -318,6 +319,12 @@ def parseSig (contracts : Contracts) : P Sig := do
     failAt line "duplicate parameter name"
   return { selector := String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
 
+/-- `n`, or `m * n` for a matrix. -/
+def parseLength : P String := do
+  let a ← ident "a length parameter"
+  if ← isSym "*" then expect "*"; return s!"{a}*{← ident "a length parameter"}"
+  return a
+
 partial def parseContracts (c : Contracts) : P Contracts := do
   let t ← peek
   let .at name := t.kind | return c
@@ -328,7 +335,7 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   match name with
   | "effect" => parseContracts { c with effect := some (← parseEffect t.line) }
   | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
-  | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name (ident "a length parameter") }
+  | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
   | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
   | "profile" => do
     expect "("
@@ -392,7 +399,13 @@ partial def parseUnary : P SExpr := do
     return e
   | .ident _ =>
     let x ← ident "an expression"
-    if ← isSym "(" then unsup t.line s!"calling `{x}`"
+    if ← isSym "(" then
+      unless x == "fma" do unsup t.line s!"calling `{x}`"
+      discard next
+      let a ← parseExpr; expect ","
+      let b ← parseExpr; expect ","
+      let c ← parseExpr; expect ")"
+      return .fma a b c
     if ← isSym "[" then
       discard next
       let e ← parseExpr

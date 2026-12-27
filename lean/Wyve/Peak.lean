@@ -18,9 +18,10 @@ structure Mix where
   adds : Nat := 0
   muls : Nat := 0
   divs : Nat := 0
+  fmas : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
-def Mix.fp (m : Mix) : Nat := m.adds + m.muls + m.divs
+def Mix.fp (m : Mix) : Nat := m.adds + m.muls + m.divs + m.fmas
 
 /-- Does the value change from one iteration to the next? -/
 def Expr.varies : Expr → Bool
@@ -28,6 +29,7 @@ def Expr.varies : Expr → Bool
   | .load _ x => x.iv
   | .bin _ a b => a.varies || b.varies
   | .neg a => a.varies
+  | .fma a b c => a.varies || b.varies || c.varies
 
 /-- Arithmetic that cannot be moved out of the loop. -/
 def Expr.work : Expr → Mix → Mix
@@ -40,6 +42,9 @@ def Expr.work : Expr → Mix → Mix
   | e@(.neg a), m =>
     let m := a.work m
     if e.varies then { m with adds := m.adds + 1 } else m
+  | e@(.fma a b c), m =>
+    let m := c.work (b.work (a.work m))
+    if e.varies then { m with fmas := m.fmas + 1 } else m
   | _, m => m
 
 /-- The mix of a loop body: each element is loaded once, not at all if the body
@@ -74,10 +79,10 @@ def Mix.asm (m : Mix) (n : Nat) (arm : Bool) : List String := Id.run do
     for _ in List.range m.loads do
       out := (if arm then s!"ldr q{dst}, [%[a], #{16 * la}]" else s!"vmovups {32 * la}(%[a]), %%ymm{dst}") :: out
       dst := next dst; la := (la + 1) % 128
-    for (op, k) in [("mul", m.muls), ("add", m.adds), ("div", m.divs)] do
+    for (op, k) in [("mul", m.muls), ("add", m.adds), ("div", m.divs), ("mla", m.fmas)] do
       for _ in List.range k do
         out := (if arm then s!"f{op} v{dst}.4s, v{16 + dst % 8}.4s, v{24 + dst % 8}.4s"
-          else s!"v{op}ps %%ymm{8 + dst % 4}, %%ymm{12 + dst % 4}, %%ymm{dst}") :: out
+          else s!"v{if op = "mla" then "fmadd231" else op}ps %%ymm{8 + dst % 4}, %%ymm{12 + dst % 4}, %%ymm{dst}") :: out
         dst := next dst
     for _ in List.range m.stores do
       out := (if arm then s!"str q{16 + sa % 16}, [%[b], #{16 * sa}]"

@@ -54,6 +54,9 @@ theorem lowerE_next {t : GTy} (e : GE t) (n : Nat) :
   | fneg a ih | load t arr len a ih =>
     have := ih n
     simp only [lowerE, Opnd.Below]; exact ⟨Nat.le_succ_of_le this.1, Nat.lt_succ_self _⟩
+  | fma a b c iha ihb ihc =>
+    simp only [lowerE, Opnd.Below]
+    exact ⟨Nat.le_succ_of_le (Nat.le_trans (iha n).1 (Nat.le_trans (ihb _).1 (ihc _).1)), Nat.lt_succ_self _⟩
   | ibin op a b iha ihb | ubin op a b iha ihb | fbin op a b iha ihb | icmp op a b iha ihb
   | ucmp op a b iha ihb | fcmp op a b iha ihb =>
     simp only [lowerE, Opnd.Below]
@@ -146,6 +149,70 @@ theorem good_bin {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta tb t : GTy} 
         intro t' k hk
         rw [Store.get_set_ne _ _ _ _ _ _ (by omega), k2 t' k (by omega), h2 t' k hk]
 
+/-- `fma`, the one operation on three values. -/
+theorem good_fma {o : FOps} {env : GEnv} {s : GState} {n : Nat} {a b c : GE .f32}
+    (ha : Good o env s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o env s.frame))
+    (hb : ∀ s', s'.frame = s.frame → Good o env s' (lowerE a n).2.2 (lowerE b (lowerE a n).2.2).1
+      (lowerE b (lowerE a n).2.2).2.1 (b.eval o env s.frame))
+    (hc : ∀ s', s'.frame = s.frame → Good o env s' (lowerE b (lowerE a n).2.2).2.2
+      (lowerE c (lowerE b (lowerE a n).2.2).2.2).1 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.1
+      (c.eval o env s.frame)) :
+    Good o env s n (lowerE (.fma a b c) n).1 (lowerE (.fma a b c) n).2.1
+      ((GE.fma a b c).eval o env s.frame) := by
+  have hna := lowerE_next a n
+  have hnb := lowerE_next b (lowerE a n).2.2
+  have hnc := (lowerE_next c (lowerE b (lowerE a n).2.2).2.2).1
+  show Good o env s n ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++
+    ((lowerE c (lowerE b (lowerE a n).2.2).2.2).1 ++ [_]))) (.reg .f32 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.2) _
+  simp only [GE.eval]
+  cases hv : a.eval o env s.frame with
+  | error x =>
+    rw [hv] at ha
+    show runGI o env _ s = _
+    rw [runGI_append, ha]; rfl
+  | ok v =>
+    rw [hv] at ha
+    obtain ⟨g, h1, h2, h3⟩ := ha
+    have hb := hb ⟨g, s.frame⟩ rfl
+    cases hw : b.eval o env s.frame with
+    | error x =>
+      rw [hw] at hb
+      show runGI o env _ s = _
+      rw [runGI_append, h1]
+      show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+      rw [runGI_append, hb]; rfl
+    | ok w =>
+      rw [hw] at hb
+      obtain ⟨g', k1, k2, k3⟩ := hb
+      have hc := hc ⟨g', s.frame⟩ rfl
+      cases hu : c.eval o env s.frame with
+      | error x =>
+        rw [hu] at hc
+        show runGI o env _ s = _
+        rw [runGI_append, h1]
+        show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+        rw [runGI_append, k1]
+        show runGI o env (_ ++ _) ⟨g', s.frame⟩ = _
+        rw [runGI_append, hc]; rfl
+      | ok u =>
+        rw [hu] at hc
+        obtain ⟨g'', j1, j2, j3⟩ := hc
+        have e1 : (lowerE a n).2.1.eval o g'' = v :=
+          (Opnd.eval_congr o (hna.2.mono hnb.1) j2).trans ((Opnd.eval_congr o hna.2 k2).trans h3)
+        have e2 : (lowerE b (lowerE a n).2.2).2.1.eval o g'' = w := (Opnd.eval_congr o hnb.2 j2).trans k3
+        refine ⟨g''.set .f32 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.2 (o.fma v w u), ?_, ?_,
+          Store.get_set _ _ _ _⟩
+        · rw [runGI_append, h1]
+          show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+          rw [runGI_append, k1]
+          show runGI o env (_ ++ _) ⟨g', s.frame⟩ = _
+          rw [runGI_append, j1]
+          show Except.ok (GState.put ⟨g'', s.frame⟩ .f32 _ (o.fma _ _ _)) = _
+          rw [e1, e2, j3]; rfl
+        · intro t' k hk
+          have h1' := hna.1; have h2' := hnb.1
+          rw [Store.get_set_ne _ _ _ _ _ _ (by omega), j2 t' k (by omega), k2 t' k (by omega), h2 t' k hk]
+
 theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     (s : GState) : Good o env s n (lowerE e n).1 (lowerE e n).2.1 (e.eval o env s.frame) := by
   induction e generalizing n s with
@@ -155,6 +222,8 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     exact Store.get_set_ne _ _ _ _ _ _ (by omega)
   | i32 v | u64 v | f32 v => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
   | fneg a ih => exact good_un (ta := .f32) (t := .f32) (ih n s) _ (fun x => .ok (o.neg x)) (fun _ => rfl)
+  | fma a b c iha ihb ihc =>
+    exact good_fma (iha n s) (fun s' h => h ▸ ihb _ s') (fun s' h => h ▸ ihc _ s')
   | load t arr len a ih =>
     refine good_un (ta := .u64) (t := t) (ih n s) _
       (fun x => (access env s.frame.mem arr len x).bind fun l => .ok (t.ofCell (s.frame.mem.get l))) ?_
@@ -184,7 +253,7 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
 
 def OArg.Below (n : Nat) : OArg → Prop
   | .val _ v => v.Below n
-  | .ptr _ => True
+  | .ptr _ v => v.Below n
 
 theorem lowerArgs_next (as : List GArg) (n : Nat) :
     n ≤ (lowerArgs as n).2.2 ∧ ∀ r ∈ (lowerArgs as n).2.1, r.Below (lowerArgs as n).2.2 := by
@@ -192,12 +261,13 @@ theorem lowerArgs_next (as : List GArg) (n : Nat) :
   | nil => simp [lowerArgs]
   | cons a as ih =>
     cases a with
-    | ptr x =>
-      have := ih n
+    | ptr x e =>
+      have he := lowerE_next e n
+      have := ih (lowerE e n).2.2
       simp only [lowerArgs, List.mem_cons]
-      refine ⟨this.1, ?_⟩
+      refine ⟨Nat.le_trans he.1 this.1, ?_⟩
       rintro r (rfl | hr)
-      · trivial
+      · exact he.2.mono this.1
       · exact this.2 r hr
     | val t e =>
       have he := lowerE_next e n
@@ -218,15 +288,33 @@ theorem lowerArgs_correct (o : FOps) (env : GEnv) (as : List GArg) (n : Nat) (s 
   | nil => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
   | cons a as ih =>
     cases a with
-    | ptr x =>
-      have := ih n s
+    | ptr x e =>
+      have he := lowerE_correct o env e n s
+      have hn := lowerE_next e n
       simp only [evalArgs]
-      cases hv : evalArgs o env s.frame as with
-      | error x => rw [hv] at this; exact this
-      | ok vs =>
-        rw [hv] at this
-        obtain ⟨g, h1, h2, h3⟩ := this
-        exact ⟨g, h1, h2, by simp only [lowerArgs, List.map_cons, h3]; rfl⟩
+      cases hv : e.eval o env s.frame with
+      | error x =>
+        rw [hv] at he
+        show runGI o env ((lowerE e n).1 ++ _) s = _
+        rw [runGI_append, he]; rfl
+      | ok v =>
+        rw [hv] at he
+        obtain ⟨g, h1, h2, h3⟩ := he
+        have := ih (lowerE e n).2.2 ⟨g, s.frame⟩
+        simp only at this
+        cases hw : evalArgs o env s.frame as with
+        | error x =>
+          rw [hw] at this
+          show runGI o env ((lowerE e n).1 ++ _) s = _
+          rw [runGI_append, h1]; exact this
+        | ok vs =>
+          rw [hw] at this
+          obtain ⟨g', k1, k2, k3⟩ := this
+          refine ⟨g', ?_, ?_, ?_⟩
+          · show runGI o env ((lowerE e n).1 ++ _) s = _
+            rw [runGI_append, h1]; exact k1
+          · exact fun t k hk => (k2 t k (Nat.lt_of_lt_of_le hk hn.1)).trans (h2 t k hk)
+          · simp only [lowerArgs, List.map_cons, k3, OArg.eval, Opnd.eval_congr o hn.2 k2, h3]
     | val t e =>
       have he := lowerE_correct o env e n s
       have hn := lowerE_next e n

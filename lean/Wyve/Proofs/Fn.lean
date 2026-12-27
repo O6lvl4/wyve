@@ -56,6 +56,10 @@ theorem GE.tame (o : FOps) {env : GEnv} {f : Frame} {t : GTy} (e : GE t)
   induction e with
   | var | i32 | u64 | f32 => exact tame_ok _
   | fneg a ih => exact (ih h).bind fun _ => tame_ok _
+  | fma a b c iha ihb ihc =>
+    exact (iha fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>
+      (ihb fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>
+        (ihc fun p hp => h p (by simp [GE.loads, hp])).bind fun _ => tame_ok _
   | load t arr len i ih =>
     refine (ih fun p hp => h p (by simp [GE.loads, hp])).bind fun i => ?_
     exact Tame.bind (h (arr, len) (by simp [GE.loads]) i) fun _ => tame_ok _
@@ -77,7 +81,9 @@ theorem evalArgs_tame (o : FOps) {env : GEnv} {f : Frame} (as : List GArg)
   | cons a as ih =>
     have ih := ih fun p hp => h p (by simp only [List.flatMap_cons, List.mem_append]; exact .inr hp)
     cases a with
-    | ptr x => exact Tame.bind ih fun _ => tame_ok _
+    | ptr x e =>
+      exact (e.tame o fun p hp => h p (by
+        simp only [List.flatMap_cons, List.mem_append]; exact .inl hp)).bind fun _ => ih.bind fun _ => tame_ok _
     | val t e =>
       exact (e.tame o fun p hp => h p (by
         simp only [List.flatMap_cons, List.mem_append]; exact .inl hp)).bind fun _ => ih.bind fun _ => tame_ok _
@@ -234,8 +240,9 @@ def Behaves (d : Def) (vs : List ArgV) (m : Mem (BitVec 32)) (r : Outcome) : Pro
       (∀ a ∈ ws, l.1 ≠ ((bindEnv d.names vs).ptr a).1) → m'.get l = m.get l
 
 theorem argOf_ptr {o : FOps} {env : GEnv} {f : Frame} {as : List GArg} {vs : List ArgV}
-    (h : evalArgs o env f as = .ok vs) {names : List String} {x a : String}
-    (hx : argOf names as x = some (.ptr a)) : argOf names vs x = some (.ptr (env.ptr a)) := by
+    (h : evalArgs o env f as = .ok vs) {names : List String} {x a : String} {e : GE .u64}
+    (hx : argOf names as x = some (.ptr a e)) :
+    ∃ k, argOf names vs x = some (.ptr ((env.ptr a).1, (env.ptr a).2 + k.toNat) k) := by
   induction as generalizing names vs with
   | nil => simp [argOf] at hx
   | cons b as ih =>
@@ -243,21 +250,24 @@ theorem argOf_ptr {o : FOps} {env : GEnv} {f : Frame} {as : List GArg} {vs : Lis
     | nil => simp [argOf] at hx
     | cons n names =>
       cases b with
-      | ptr y =>
+      | ptr y e' =>
         simp only [evalArgs] at h
-        cases hv : evalArgs o env f as with
-        | error e => rw [hv] at h; exact absurd h (by simp [bind, Except.bind])
-        | ok ws =>
-          rw [hv] at h
-          simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h; subst h
-          have := ih hv (names := names)
-          simp only [argOf, List.zip_cons_cons, List.lookup_cons] at hx this ⊢
-          split at hx
-          · simp only [Option.some.injEq, GArg.ptr.injEq] at hx; rw [hx]
-          · exact this hx
-      | val t e =>
+        cases hw : e'.eval o env f with
+        | error e => rw [hw] at h; exact absurd h (by simp [bind, Except.bind])
+        | ok w =>
+          cases hv : evalArgs o env f as with
+          | error e => rw [hw, hv] at h; exact absurd h (by simp [bind, Except.bind])
+          | ok ws =>
+            rw [hw, hv] at h
+            simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h; subst h
+            have := ih hv (names := names)
+            simp only [argOf, List.zip_cons_cons, List.lookup_cons] at hx this ⊢
+            split at hx
+            · simp only [Option.some.injEq, GArg.ptr.injEq] at hx; exact ⟨w, by rw [hx.1]⟩
+            · exact this hx
+      | val t e' =>
         simp only [evalArgs] at h
-        cases hw : e.eval o env f with
+        cases hw : e'.eval o env f with
         | error e => rw [hw] at h; exact absurd h (by simp [bind, Except.bind])
         | ok w =>
           cases hv : evalArgs o env f as with
@@ -271,14 +281,17 @@ theorem argOf_ptr {o : FOps} {env : GEnv} {f : Frame} {as : List GArg} {vs : Lis
             · exact absurd hx (by simp)
             · exact this hx
 
+/-- What the callee gets for `x` is the caller's `a`, moved on by some `k`. -/
 theorem passed_ptr {o : FOps} {env : GEnv} {f : Frame} {c : CallNode} {vs : List ArgV}
     (h : evalArgs o env f c.args = .ok vs) {x a : String} (hx : c.passed x = some a) :
-    (bindEnv c.names vs).ptr x = env.ptr a := by
+    ∃ k, argOf c.names vs x = some (.ptr ((env.ptr a).1, (env.ptr a).2 + k.toNat) k) ∧
+      (bindEnv c.names vs).ptr x = ((env.ptr a).1, (env.ptr a).2 + k.toNat) := by
   unfold CallNode.passed at hx
   split at hx
-  · next b hb =>
+  · next b e hb =>
     simp only [Option.some.injEq] at hx; subst hx
-    simp only [bindEnv, argOf_ptr h hb]
+    obtain ⟨k, hk⟩ := argOf_ptr h hb
+    exact ⟨k, hk, by simp only [bindEnv, hk]⟩
   · exact absurd hx (by simp)
 
 /-- An allowed call hands its callee buffers as long as the callee expects. -/
@@ -302,16 +315,11 @@ theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = tr
     · next len hlen =>
       obtain ⟨s, h1, h2, h3, h4⟩ := hf a len (mem_of_lookup hlen)
       simp only [lengthsOk, List.all_eq_true] at hl
-      have hchk := hl (n, len) (List.contains_iff_mem.mp this)
-      simp only at hchk
-      split at hchk
-      · next v hv' =>
-        simp only [decide_eq_true_eq] at hchk
-        have hs : (bindEnv d.names vs).size n = v := by rw [← hnames]; simp only [bindEnv, hv']
-        have hp : (bindEnv d.names vs).ptr x = env.ptr a := by rw [← hnames]; exact passed_ptr hv ha
-        rw [hs, hp]
-        exact ⟨s, h1, h2, by omega, by omega⟩
-      · exact absurd hchk (by simp)
+      have hchk := hl (x, n, len) (List.contains_iff_mem.mp this)
+      obtain ⟨k, hk, hp⟩ := passed_ptr hv ha
+      simp only [hk, decide_eq_true_eq] at hchk
+      rw [← hnames, hp]
+      exact ⟨s, h1, by simp only; omega, by simp only; omega, by omega⟩
 
 theorem kernel_size (o : Ops (BitVec 32)) (env : Env (BitVec 32)) (body : List Stmt)
     (m : Mem (BitVec 32)) : (run o env body m).size = m.size := by
@@ -534,7 +542,8 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                 have hx := heffs.2 x hx
                 simp only [Option.any_eq_true] at hx
                 obtain ⟨a, ha, haw⟩ := hx
-                rw [← hok'.1.1.1.1.1.1, passed_ptr hargs ha]
+                obtain ⟨k, _, hp⟩ := passed_ptr hargs ha
+                rw [← hok'.1.1.1.1.1.1, hp]
                 exact clear ws a haw l hlive hl)
         ⟨bindVars fn.names vs, m₁⟩
         ⟨rfl, Nat.le_refl _, fun _ _ _ l hlive _ => hget l (live _ hlive)⟩

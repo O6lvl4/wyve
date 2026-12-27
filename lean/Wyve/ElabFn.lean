@@ -21,6 +21,7 @@ def SExpr.plain : SExpr → Bool
     | _ => false
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
+  | .fma a b c => a.plain && b.plain && c.plain
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool
@@ -73,6 +74,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
   | .cmp _ _ _ => some .bool
+  | .fma _ _ _ => some .f32
   | .call i s _ => (c.callee i s).toOption.bind (·.sig.ret)
 
 /-- The length `arr` is checked against, once its use is allowed. -/
@@ -117,6 +119,7 @@ def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .rem a b => return .ibin .rem (← c.expr .i32 a) (← c.expr .i32 b)
   | .u64, .rem a b => return .ubin .rem (← c.expr .u64 a) (← c.expr .u64 b)
   | .i32, .neg a => return .ibin .sub (.i32 0) (← c.expr .i32 a)
+  | .f32, .fma a b d => return .fma (← c.expr .f32 a) (← c.expr .f32 b) (← c.expr .f32 d)
   | .f32, .neg a => return .fneg (← c.expr .f32 a)
   | .bool, .cmp op a b =>
     match (c.tyOf a <|> c.tyOf b).getD .i32 with
@@ -142,6 +145,9 @@ partial def SExpr.pull (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr �
   | .neg a => let (cs, a, n) := a.pull n; (cs, .neg a, n)
   | .bin op a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .bin op a b, n)
   | .rem a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .rem a b, n)
+  | .fma a b c =>
+    let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; let (cc, c, n) := c.pull n
+    (ca ++ cb ++ cc, .fma a b c, n)
   | .cmp c a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .cmp c a b, n)
   | e => ([], e, n)
 partial def pullAll (es : List SExpr) (n : Nat) : List (String × SExpr) × List SExpr × Nat :=
@@ -157,8 +163,15 @@ partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
   | .neg a => a.readsArray
   | .bin _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
+  | .fma a b c => a.readsArray || b.readsArray || c.readsArray
   | .call _ _ as => as.any SExpr.readsArray
   | _ => false
+
+/-- `x`, or `x + e`: a pointer moved on by `e` elements. -/
+def SExpr.pointer : SExpr → Option (String × Option SExpr)
+  | .var x => some (x, none)
+  | .bin .add a e => a.pointer.map fun (x, off) => (x, some (match off with | none => e | some o => .bin .add o e))
+  | _ => none
 
 def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
     E GS := do
@@ -171,7 +184,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     match p.ty.scalar, p.ty.elem with
     | some t, _ => out := out ++ [.val t (← c.expr t a)]
     | none, elem =>
-      let .var x := a | err c.line s!"the argument for `{p.name}` must be the name of a pointer"
+      let some (x, off) := a.pointer | err c.line s!"the argument for `{p.name}` must be a pointer, or a pointer plus an offset"
       let some q := c.arrays.find? (·.name == x) | err c.line s!"`{x}` is not defined"
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
       if (q.ty = .ptr true || q.ty = .iptr true) && !(p.ty = .ptr true || p.ty = .iptr true) then
@@ -181,7 +194,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       if let some (p', _) := passed.find? fun (p', y) => y == x && (p.noalias || p'.noalias) then
         err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is @noalias" "WVN050"
       passed := passed ++ [(p, x)]
-      out := out ++ [.ptr x]
+      out := out ++ [.ptr x (← match off with | none => pure (.u64 0) | some e => c.expr .u64 e)]
   let source (x : String) := (passed.find? (·.1.name == x)).map (·.2)
   if let some e := c.sig.contracts.effect then
     let some e' := d.sig.contracts.effect
@@ -191,13 +204,13 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
         let some a := source x | continue
         unless own.contains a || !c.sig.params.any (·.name == a) do
           err c.line s!"effect violation: `{a}` is {verb} by `{selector}`, but the contract does not declare {kind}({a})" "WVN003"
-  let mut checks : List (String × String) := []
+  let mut checks : List (String × String × String) := []
   for (p, x) in passed do
     let some n := d.sig.contracts.bounds.lookup p.name
       | err c.line (unsupported := true) s!"calling `{selector}` needs @bounds on its parameter `{p.name}`"
     let some len := c.lens.lookup x
       | err c.line (unsupported := true) s!"passing `{x}` on needs its length: add @bounds({x}: <length parameter>)"
-    checks := checks ++ [(n, len)]
+    checks := checks ++ [(p.name, n, len)]
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks }
 
 /-- Run the calls in `e`, then hand the rest to `k`. -/

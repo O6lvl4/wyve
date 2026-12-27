@@ -41,6 +41,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .index a e => do discard <| checkPtr c line a; return .load a (← elabIdx c line e)
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
+  | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
@@ -202,7 +203,8 @@ def elabModule (m : Module) : E VerifiedProg := do
       for (p, n) in s.contracts.bounds do
         unless s.params.any (fun q => q.name == p && q.ty matches .ptr _ | .iptr _) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
-        unless isUsize n do err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
+        unless (match factors n with | none => isUsize n | some (a, b) => isUsize a && isUsize b) do
+          err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
       for (n, _) in s.contracts.limits do
         unless isUsize n do err s.line s!"@limit names `{n}`, which is not a usize parameter"
       unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
@@ -221,6 +223,8 @@ def elabModule (m : Module) : E VerifiedProg := do
       if needsFn s body then
         out := out ++ [(symbol, .fn (← elabFn callees iface symbol s body d.line))]
         continue
+      if s.contracts.bounds.any fun b => (factors b.2).isSome then
+        err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
       let k ← gate
         { iface, selector := s.selector, symbol, params := s.params,
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,

@@ -32,13 +32,18 @@ depends on the parameters, freed when the call ends. Pointers cannot be
 returned or stored, so there is no way to write a use after free, and nothing
 to check at run time.
 
-Not yet: casts, nested loops and any `usize` subscript. Every array
-needs `@bounds`. Not yet: calls, casts, `&&`/`||`, bit operations.
+`fma(a, b, c)` is `a * b + c` rounded once. A length may be a product,
+`@bounds(a: rows * columns)`, and a call may pass part of an array, `b + p * n`;
+both are checked against the array's real length. `tests/matrix.wyv` multiplies
+matrices with them: textbook loops, and a fast version that keeps the order of
+additions. That the two agree bit for bit is tested, not proven.
+
+Not yet: casts, `&&`/`||`, bit operations.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
 `@profile(airborne)`; one level of `for` with `i < n` or `i + c < n`; `=` and `+=`;
-`+ - * /`; subscripts `i`, `i ± c` and constants.
+`+ - * /` and `fma`; subscripts `i`, `i ± c` and constants.
 
 ## Proven
 

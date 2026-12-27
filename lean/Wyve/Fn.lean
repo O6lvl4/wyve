@@ -58,16 +58,17 @@ inductive GE : GTy → Type
   | ubin (op : IOp) (a b : GE .u64) : GE .u64
   | fbin (op : BinOp) (a b : GE .f32) : GE .f32
   | fneg (a : GE .f32) : GE .f32
+  | fma (a b c : GE .f32) : GE .f32
   | icmp (c : Cmp) (a b : GE .i32) : GE .bool
   | ucmp (c : Cmp) (a b : GE .u64) : GE .bool
   | fcmp (c : Cmp) (a b : GE .f32) : GE .bool
   /-- `arr[idx]`, checked against the parameter `len` -/
   | load (t : GTy) (arr len : String) (idx : GE .u64) : GE t
 
-/-- An argument: a value, or one of the caller's own pointers passed on. -/
+/-- An argument: a value, or one of the caller's own pointers, moved on by `off`. -/
 inductive GArg
   | val (t : GTy) (e : GE t)
-  | ptr (name : String)
+  | ptr (name : String) (off : GE .u64)
 
 structure CallNode where
   /-- the variable that receives the result -/
@@ -77,8 +78,9 @@ structure CallNode where
   ret : Option GTy
   names : List String
   args : List GArg
-  /-- `(n, m)`: the callee's length parameter `n` may be at most the caller's `m` -/
-  checks : List (String × String)
+  /-- `(x, n, m)`: the callee's pointer `x` of length `n` must lie within the
+      `m` elements the caller knows of -/
+  checks : List (String × String × String)
 
 inductive GS
   | skip
@@ -147,6 +149,7 @@ def GE.eval (o : FOps) (env : GEnv) (f : Frame) : {t : GTy} → GE t → Except 
   | _, .ubin op a b => do op.u64 (← a.eval o env f) (← b.eval o env f)
   | _, .fbin op a b => do return o.bin op (← a.eval o env f) (← b.eval o env f)
   | _, .fneg a => do return o.neg (← a.eval o env f)
+  | _, .fma a b c => do return o.fma (← a.eval o env f) (← b.eval o env f) (← c.eval o env f)
   | _, .icmp c a b => do return c.int (← a.eval o env f).toInt (← b.eval o env f).toInt
   | _, .ucmp c a b => do return c.int (← a.eval o env f).toNat (← b.eval o env f).toNat
   | _, .fcmp c a b => do return o.cmp c (← a.eval o env f) (← b.eval o env f)
@@ -158,7 +161,8 @@ abbrev Outcome := Except Stop (Option (Sigma GTy.den) × Mem (BitVec 32))
 /-- A passed argument. -/
 inductive ArgV
   | val (t : GTy) (v : t.den)
-  | ptr (l : Loc)
+  /-- the address, and how far past the caller's own pointer it is -/
+  | ptr (l : Loc) (off : BitVec 64)
 
 /-- What calling a function by name does. `none`: not settled yet. -/
 abbrev CallSem := String → List ArgV → Mem (BitVec 32) → Option Outcome
@@ -170,13 +174,32 @@ def evalArgs (o : FOps) (env : GEnv) (f : Frame) : List GArg → Except Stop (Li
   | .val t e :: as => do
     let v ← e.eval o env f
     return .val t v :: (← evalArgs o env f as)
-  | .ptr x :: as => do return .ptr (env.ptr x) :: (← evalArgs o env f as)
+  | .ptr x e :: as => do
+    let k ← e.eval o env f
+    return .ptr ((env.ptr x).1, (env.ptr x).2 + k.toNat) k :: (← evalArgs o env f as)
 
-/-- Does the caller know its buffers to be as long as the callee will think? -/
-def lengthsOk (env : GEnv) (names : List String) (checks : List (String × String))
+/-- `m*k` names the product of two lengths. -/
+def factors (x : String) : Option (String × String) :=
+  match x.splitOn "*" with
+  | [a, b] => some (a, b)
+  | _ => none
+
+def argSize (names : List String) (vs : List ArgV) (x : String) : BitVec 64 :=
+  match argOf names vs x with | some (.val .u64 v) => v | _ => 0
+
+/-- The callee's view of its arguments. A product too large for 64 bits counts
+    as the largest number, which no buffer is long enough for. -/
+def bindEnv (names : List String) (vs : List ArgV) : GEnv where
+  size x := match factors x with
+    | none => argSize names vs x
+    | some (a, b) => BitVec.ofNat 64 (min ((argSize names vs a).toNat * (argSize names vs b).toNat) (2 ^ 64 - 1))
+  ptr x := match argOf names vs x with | some (.ptr l _) => l | _ => (0, 0)
+
+/-- Is every buffer passed on as long as the callee will take it to be? -/
+def lengthsOk (env : GEnv) (names : List String) (checks : List (String × String × String))
     (vs : List ArgV) : Bool :=
-  checks.all fun c => match argOf names vs c.1 with
-    | some (.val .u64 v) => v.toNat ≤ (env.size c.2).toNat
+  checks.all fun (x, n, m) => match argOf names vs x with
+    | some (.ptr _ off) => off.toNat + ((bindEnv names vs).size n).toNat ≤ (env.size m).toNat
     | _ => false
 
 def keep (vars : Store String) (dst : Option (GTy × String)) (v : Option (Sigma GTy.den)) : Store String :=
@@ -296,11 +319,6 @@ def Def.ret : Def → Option GTy
   | .kernel _ => none
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
-/-- The callee's view of its arguments. -/
-def bindEnv (names : List String) (vs : List ArgV) : GEnv where
-  size x := match argOf names vs x with | some (.val .u64 v) => v | _ => 0
-  ptr x := match argOf names vs x with | some (.ptr l) => l | _ => (0, 0)
-
 def bindVars (names : List String) (vs : List ArgV) : Store String where
   get t x := match argOf names vs x with
     | some (.val t' v) => if h : t' = t then h ▸ v else t.zero
@@ -367,11 +385,12 @@ def GE.loads : {t : GTy} → GE t → List (String × String)
   | _, .ibin _ a b | _, .ubin _ a b | _, .fbin _ a b
   | _, .icmp _ a b | _, .ucmp _ a b | _, .fcmp _ a b => a.loads ++ b.loads
   | _, .fneg a => a.loads
+  | _, .fma a b c => a.loads ++ (b.loads ++ c.loads)
   | _, .load _ arr len i => (arr, len) :: i.loads
 
 def GArg.loads : GArg → List (String × String)
   | .val _ e => e.loads
-  | .ptr _ => []
+  | .ptr _ e => e.loads
 
 /-- Arrays read and arrays written, each with the length it is checked against. What a
     callee does with an array is the callee's; see `callOk`. -/
@@ -399,7 +418,7 @@ def GS.calls : GS → List CallNode
 /-- The pointer the caller passes for the callee's parameter `x`. -/
 def CallNode.passed (c : CallNode) (x : String) : Option String :=
   match argOf c.names c.args x with
-  | some (.ptr a) => some a
+  | some (.ptr a _) => some a
   | _ => none
 
 /-- A kernel can be called when all its accesses are to declared lengths, and its
@@ -432,7 +451,7 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
       | none => false
       | some a => match fn.arrays.lookup a with
         | none => false
-        | some len => c.checks.contains (b.2, len)) &&
+        | some len => c.checks.contains (b.1, b.2, len)) &&
     (match fn.effect with
       | none => true
       | some (rs, ws) => match d.effect with

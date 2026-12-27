@@ -37,8 +37,20 @@ def dividing (op ty d a b tag : String) (signed : Bool) : List String :=
      s!"%.o{tag} = and i1 %.m{tag}, %.n{tag}"] ++ guard s!"%.o{tag}" s!"{tag}b" else []) ++
   [s!"{d} = {op} {ty} {a}, {b}"]
 
+/-- A length: a parameter, a buffer's, or a product computed on entry. -/
+def lenText (n : String) : String :=
+  match factors n with
+  | none => s!"%{n}"
+  | some (a, b) => s!"%.size.{a}.{b}"
+
+/-- `a * b`, or the largest number if that does not fit. -/
+def product (d a b : String) : List String :=
+  [d ++ ".w = call {i64, i1} @llvm.umul.with.overflow.i64(i64 " ++ s!"{a}, i64 {b})",
+   d ++ ".l = extractvalue {i64, i1} " ++ d ++ ".w, 0", d ++ ".o = extractvalue {i64, i1} " ++ d ++ ".w, 1",
+   s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
+
 def indexing (elem arr len i tag : String) : List String :=
-  [s!"%.o{tag} = icmp uge i64 {i}, %{len}"] ++ guard s!"%.o{tag}" tag ++
+  [s!"%.o{tag} = icmp uge i64 {i}, {lenText len}"] ++ guard s!"%.o{tag}" tag ++
   [s!"%.p{tag} = getelementptr inbounds {elem}, ptr %{arr}, i64 {i}"]
 
 def IOp.name : IOp → String
@@ -62,6 +74,8 @@ def GI.text (l j : Nat) (i : GI) : List String :=
     | _ => overflowing "u" op.name "i64" (r d) (a.text l) (b.text l) tag
   | .fbin op d a b => [s!"{r d} = {op.text} float {a.text l}, {b.text l}"]
   | .fneg d a => [s!"{r d} = fneg float {a.text l}"]
+  | .fma d a b c =>
+    [s!"{r d} = call float @llvm.fma.f32(float {a.text l}, float {b.text l}, float {c.text l})"]
   | .icmp c d a b => [s!"{r d} = icmp {c.order "s"} i32 {a.text l}, {b.text l}"]
   | .ucmp c d a b => [s!"{r d} = icmp {c.order "u"} i64 {a.text l}, {b.text l}"]
   | .fcmp c d a b => [s!"{r d} = fcmp {if c = .ne then "u" else "o"}{c.name} float {a.text l}, {b.text l}"]
@@ -79,17 +93,31 @@ def GT.text (l : Nat) : GT → String
 
 /-- A call: the length checks, the call, and its result into its slot. -/
 def callText (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List String :=
-  let arg : OArg → String
+  let size (x : String) := match argOf c.names args x with
+    | some (.val .u64 v) => v.text l
+    | _ => "; no such length"
+  let checks := c.checks.mapIdx fun j (x, n, len) =>
+    let tag := s!"{l}.q{j}"
+    let off := match argOf c.names args x with
+      | some (.ptr _ v) => v.text l
+      | _ => "; no such pointer"
+    -- off + n <= len, without overflow
+    let (code, n) := match factors n with
+      | none => ([], size n)
+      | some (a, b) => (product s!"%.k{tag}" (size a) (size b), s!"%.k{tag}")
+    code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {lenText len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
+    [s!"%.e{tag} = sub i64 {lenText len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
+  -- both element types are four bytes wide
+  let moved := args.mapIdx fun j a => match a with
+    | .ptr x (.reg _ n) => [s!"%.a{l}.{j} = getelementptr inbounds float, ptr %{x}, i64 %.r{l}.{n}"]
+    | .ptr x (.u64 v) => [s!"%.a{l}.{j} = getelementptr inbounds float, ptr %{x}, i64 {v.toNat}"]
+    | .val _ _ => []
+  let arg (j : Nat) : OArg → String
     | .val t v => s!"{t.text} {v.text l}"
-    | .ptr x => s!"ptr %{x}"
-  let checks := c.checks.mapIdx fun j (n, len) =>
-    let v := match argOf c.names args n with
-      | some (.val .u64 v) => v.text l
-      | _ => "; no such length"
-    [s!"%.q{l}.{j} = icmp ugt i64 {v}, %{len}"] ++ guard s!"%.q{l}.{j}" s!"{l}.q{j}"
+    | .ptr _ _ => s!"ptr %.a{l}.{j}"
   let ty := (c.ret.map GTy.text).getD "void"
-  let call := s!"call {ty} @{c.fn}({", ".intercalate (args.map arg)})"
-  checks.flatten ++ (match c.dst with
+  let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg)})"
+  checks.flatten ++ moved.flatten ++ (match c.dst with
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ [s!"br label %.L{next}"]
 
@@ -136,7 +164,10 @@ def emitFn (f : Fn) : String :=
   let locals := f.body.locals.eraseDups
   let blocks := lowerFn f
   let top := (blocks.map (·.label)).foldl max 0 + 1
-  let alloc := (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
+  let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
+    | none => []
+    | some (a, b) => product (lenText n) s!"%{a}" s!"%{b}"
+  let alloc := sizes ++ (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
   let zero : GTy → String | .f32 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
@@ -150,6 +181,7 @@ def emitFn (f : Fn) : String :=
 
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
+  ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
   (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64")].map fun (s, t) =>

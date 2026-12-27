@@ -20,6 +20,7 @@ inductive GI
   | ubin (op : IOp) (d : Nat) (a b : Opnd .u64)
   | fbin (op : BinOp) (d : Nat) (a b : Opnd .f32)
   | fneg (d : Nat) (a : Opnd .f32)
+  | fma (d : Nat) (a b c : Opnd .f32)
   | icmp (c : Cmp) (d : Nat) (a b : Opnd .i32)
   | ucmp (c : Cmp) (d : Nat) (a b : Opnd .u64)
   | fcmp (c : Cmp) (d : Nat) (a b : Opnd .f32)
@@ -28,7 +29,7 @@ inductive GI
 
 inductive OArg
   | val (t : GTy) (v : Opnd t)
-  | ptr (name : String)
+  | ptr (name : String) (off : Opnd .u64)
 
 inductive GT
   | jmp (l : Nat)
@@ -67,6 +68,11 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
   | _, .fneg a, n =>
     let (ca, ra, n1) := lowerE a n
     (ca ++ [.fneg n1 ra], .reg _ n1, n1 + 1)
+  | _, .fma a b c, n =>
+    let (ca, ra, n1) := lowerE a n
+    let (cb, rb, n2) := lowerE b n1
+    let (cc, rc, n3) := lowerE c n2
+    (ca ++ (cb ++ (cc ++ [.fma n3 ra rb rc])), .reg _ n3, n3 + 1)
   | _, .icmp c a b, n =>
     let (ca, ra, n1) := lowerE a n
     let (cb, rb, n2) := lowerE b n1
@@ -89,9 +95,10 @@ def lowerArgs : List GArg → Nat → List GI × List OArg × Nat
     let (c, r, n1) := lowerE e n
     let (cs, rs, n2) := lowerArgs as n1
     (c ++ cs, .val t r :: rs, n2)
-  | .ptr x :: as, n =>
-    let (cs, rs, n1) := lowerArgs as n
-    (cs, .ptr x :: rs, n1)
+  | .ptr x e :: as, n =>
+    let (c, r, n1) := lowerE e n
+    let (cs, rs, n2) := lowerArgs as n1
+    (c ++ cs, .ptr x r :: rs, n2)
 
 /-- Blocks that start at label `s`, go on at label `e`, and use fresh labels
     from `k`; and the next fresh label. -/
@@ -143,7 +150,7 @@ def Opnd.eval (o : FOps) (r : Store Nat) : {t : GTy} → Opnd t → t.den
 
 def OArg.eval (o : FOps) (env : GEnv) (r : Store Nat) : OArg → ArgV
   | .val t v => .val t (v.eval o r)
-  | .ptr x => .ptr (env.ptr x)
+  | .ptr x v => .ptr ((env.ptr x).1, (env.ptr x).2 + (v.eval o r).toNat) (v.eval o r)
 
 def GState.put (s : GState) (t : GTy) (d : Nat) (v : t.den) : GState :=
   { s with regs := s.regs.set t d v }
@@ -162,6 +169,8 @@ def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
   | .ubin op d a b => do return s.put .u64 d (← op.u64 (a.eval o s.regs) (b.eval o s.regs))
   | .fbin op d a b => .ok (s.put .f32 d (o.bin op (a.eval o s.regs) (b.eval o s.regs)))
   | .fneg d a => .ok (s.put .f32 d (o.neg (a.eval o s.regs)))
+  | .fma d a b c =>
+    .ok (s.put .f32 d (o.fma (a.eval o s.regs) (b.eval o s.regs) (c.eval o s.regs)))
   | .icmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toInt (b.eval o s.regs).toInt))
   | .ucmp c d a b => .ok (s.put .bool d (c.int (a.eval o s.regs).toNat (b.eval o s.regs).toNat))
   | .fcmp c d a b => .ok (s.put .bool d (o.cmp c (a.eval o s.regs) (b.eval o s.regs)))

@@ -93,6 +93,7 @@ theorem Instr.toC_correct (o : Ops F) (env : Env F) (iv : IVal) (tag : Nat) (c :
     · simp only [Instr.exec, h2, h3]
   | bin d op a b => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
   | neg d a => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+  | fma d a b c => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
 
 theorem toC_correct (o : Ops F) (env : Env F) (iv : IVal) (hs : iv.Steady) (c : List Instr)
     (i : Nat) (hi : i < 2 ^ 62) (hc : ∀ x ∈ c, x.small) (tag : Nat) (s : CState F)
@@ -121,6 +122,15 @@ theorem lowerExpr_small (e : Expr) (n : Nat) (h : ∀ t ∈ e.loads, t.2.off.nat
     simp only [lowerExpr, List.mem_append, List.mem_singleton] at hc
     rcases hc with hc | rfl
     · exact ih n h c hc
+    · trivial
+  | fma a b c iha ihb ihc =>
+    intro x hx
+    simp only [Expr.loads, List.mem_append] at h
+    simp only [lowerExpr, List.mem_append, List.mem_singleton] at hx
+    rcases hx with ((hx | hx) | hx) | rfl
+    · exact iha n (fun t ht => h t (.inl ht)) x hx
+    · exact ihb _ (fun t ht => h t (.inr (.inl ht))) x hx
+    · exact ihc _ (fun t ht => h t (.inr (.inr ht))) x hx
     · trivial
   | bin op a b iha ihb =>
     intro c hc

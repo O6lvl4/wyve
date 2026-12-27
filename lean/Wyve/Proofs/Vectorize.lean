@@ -35,6 +35,10 @@ theorem Expr.eval_congr (o : Ops F) (env : Env F) (m m' : Mem F) (i : Int) (e : 
     simp only [Expr.loads, List.mem_append] at h
     simp only [Expr.eval, iha fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr hl)]
   | neg a ih => simp only [Expr.eval, ih h]
+  | fma a b c iha ihb ihc =>
+    simp only [Expr.loads, List.mem_append] at h
+    simp only [Expr.eval, iha fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr (.inl hl)),
+      ihc fun l hl => h l (.inr (.inr hl))]
 
 /-- What `a` writes in one of the iterations `is`, `b` does not touch in another. -/
 def Clear (env : Env F) (is : List Int) (a b : Assign) : Prop :=
