@@ -57,14 +57,11 @@ theorem accessOk_valid (env : Env F) (ls : Lengths) (strict : Bool) (m : Mem F)
     simp only [mayAccess, hl, Mem.valid, Env.loc, h1, Bool.and_eq_true, decide_eq_true_eq]
     omega
 
-/-- The run that would stop at the first access outside live memory never stops. -/
-theorem bounds_safe (k : Verified) (o : Ops F) (env : Env F) (m : Mem F)
-    (hf : Fits env k.1.bounds m) :
-    runSafe o env k.1.bounds k.1.airborne k.1.body m = some (run o env k.1.body m) := by
-  have hk := k.2
-  simp only [verify, Bool.and_eq_true, List.all_eq_true] at hk
-  have hb := hk.1.1.1.1.2
-  refine (foldlM_some (Fits env k.1.bounds) _ _ _ ?_ m hf).1
+theorem runSafe_eq (ls : Lengths) (strict : Bool) (body : List Stmt)
+    (hb : ∀ s ∈ body, s.boundsOk ls strict = true) (o : Ops F) (env : Env F) (m : Mem F)
+    (hf : Fits env ls m) :
+    runSafe o env ls strict body m = some (run o env body m) := by
+  refine (foldlM_some (Fits env ls) _ _ _ ?_ m hf).1
   intro s hs m hm
   have hs := hb s hs
   cases s with
@@ -79,15 +76,23 @@ theorem bounds_safe (k : Verified) (o : Ops F) (env : Env F) (m : Mem F)
     simp only [mayAccess, Option.isNone_iff_eq_none.mp this.1, this.2]
   | loop iv lo hi b ln =>
     simp only [Stmt.boundsOk, List.all_eq_true] at hs
-    refine foldlM_some (Fits env k.1.bounds) _ _ _ ?_ m hm
+    refine foldlM_some (Fits env ls) _ _ _ ?_ m hm
     intro i hi' m hm
-    refine foldlM_some (Fits env k.1.bounds) _ _ _ ?_ m hm
+    refine foldlM_some (Fits env ls) _ _ _ ?_ m hm
     intro a ha m hm
     refine ⟨?_, hm⟩
     simp only [Assign.runSafe]
     rw [if_pos]
     rw [List.all_eq_true]
     exact fun t ht => accessOk_valid env _ _ m hm lo hi t (hs a ha t ht) i hi'
+
+/-- The run that would stop at the first access outside live memory never stops. -/
+theorem bounds_safe (k : Verified) (o : Ops F) (env : Env F) (m : Mem F)
+    (hf : Fits env k.1.bounds m) :
+    runSafe o env k.1.bounds k.1.airborne k.1.body m = some (run o env k.1.body m) := by
+  have hk := k.2
+  simp only [verify, Bool.and_eq_true, List.all_eq_true] at hk
+  exact runSafe_eq _ _ _ hk.1.1.1.1.2 o env m hf
 
 /-- `@profile(airborne)` leaves no array without a length. -/
 theorem airborne_lengths (k : Verified) (h : k.1.airborne = true) :

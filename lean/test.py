@@ -46,6 +46,24 @@ def bloop(cond, body, start=0): return f"for (usize i = {start}; {cond}; i++) {{
 B = "@bounds(x: n, y: n)"
 AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
 
+def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
+    sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
+           "c:(@noalias const float *)c count:(usize)n")
+    g = "+ (void)g:(@noalias const float *)x y:(@noalias float *)y count:(usize)n"
+    return f"""@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) {g};
++ (int)k:(int)a;
++ (float)q:(float)a;
+{effect} {bounds} {sig};
+@end
+@implementation T
+{g} {{ {loop("y[i] = x[i];")} }}
++ (int)k:(int)a {{ return a - 1; }}
++ (float)q:(float)a {{ return a; }}
+{sig} {{ {body} }}
+@end
+"""
+
 INLINE = {  # name: (source, exit code, WVN code)
   "read ahead":        (src(loop("x[i] = x[i + 1];")), REFUSED, "WVN014"),
   "read behind":       (src(loop("x[i] = x[i - 1];")), REFUSED, "WVN014"),
@@ -103,6 +121,20 @@ INLINE = {  # name: (source, exit code, WVN code)
   "fn: vectorize":      (src("int a = 1;", "@vectorize(require)"), UNSUPPORTED, None),
   "fn: no comparison":  (src("while (n) { return; }", contracts=""), REFUSED, None),
   "fn: missing return": (src("if (n > 5) { return 1; }", contracts="").replace("(void)", "(int)"), REFUSED, None),
+  "call: sound":          (calls("[T g:x y:y count:n];"), OK, None),
+  "call: aliased":        (calls("[T g:x y:x count:n];"), REFUSED, "WVN050"),
+  "call: not noalias":    (calls("[T g:x y:z count:n];"), REFUSED, "WVN050"),
+  "call: effect leak":    (calls("[T g:x y:y count:n];", effect="@effect(reads(x))"), REFUSED, "WVN003"),
+  "call: no length":      (calls("[T g:x y:y count:n];", bounds="@bounds(x: n)"), UNSUPPORTED, None),
+  "call: unknown":        (calls("[T h:x];"), REFUSED, None),
+  "call: too few":        (calls("[T g:x y:y];"), REFUSED, None),
+  "call: value from void": (calls("int a = [T g:x y:y count:n];"), REFUSED, None),
+  "call: wrong type":     (calls("[T g:n y:y count:n];"), REFUSED, None),
+  "call: through const":  (calls("[T g:x y:c count:n];"), REFUSED, None),
+  "call: in while":       (calls("while ([T k:1] > 0) { return; }"), UNSUPPORTED, None),
+  "call: beside array":   (calls("float a = x[0] + [T q:1.0f];"), UNSUPPORTED, None),
+  "call: nested":         (calls("int a = [T k:[T k:2] + 1];"), OK, None),
+  "call: discard result": (calls("[T k:2];"), OK, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -148,12 +180,20 @@ ARITH_SABOTAGE = [
   ("no zero check", "icmp eq i32 %.r0.1, 0", "icmp eq i32 1, 0"),
   ("signed gcd", "urem i64", "srem i64"),
 ]
+CALL_SABOTAGE = [
+  ("no length check on a call", re.compile(r"icmp ugt i64 (%\S+), %n\n"), "icmp ugt i64 0, 1\n"),
+  ("wrong callee", "call i32 @R_even", "call i32 @R_odd"),
+  ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
+  ("arguments swapped", re.compile(r"(call void @R_quick\(ptr %xs, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
+   r"\1, i64 \3, i64 \2)"),
+]
 def sabotage(what, a, b, source=EX / "saxpy.wyv"):
     _, ir = run(WYVEC, "build", source)
     bad = ir
-    for x, y in zip(*[(v,) if isinstance(v, str) else v for v in (a, b)]):
-        expect(x in bad, f"pattern {x!r} no longer in the IR")
-        bad = bad.replace(x, y)
+    for x, y in zip(*[v if isinstance(v, tuple) else (v,) for v in (a, b)]):
+        new = x.sub(y, bad) if isinstance(x, re.Pattern) else bad.replace(x, y)
+        expect(new != bad, f"pattern {x!r} no longer in the IR")
+        bad = new
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "bad.ll"; f.write_text(bad)
         rc, out = run(WYVEC, "oracle", source, "--ir", f)
@@ -208,7 +248,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
 for s in FN_SABOTAGE:
@@ -217,6 +257,8 @@ for s in FN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = lambda s=s, f=f: sabotage(*s, f)
 for s in ARITH_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/functions.wyv")
+for s in CALL_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/calls.wyv")
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)

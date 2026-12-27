@@ -26,12 +26,18 @@ inductive GI
   | load (t : GTy) (d : Nat) (arr len : String) (i : Opnd .u64)
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
 
+inductive OArg
+  | val (t : GTy) (v : Opnd t)
+  | ptr (name : String)
+
 inductive GT
   | jmp (l : Nat)
   | cbr (c : Opnd .bool) (t e : Nat)
   | ret
   | retv (t : GTy) (v : Opnd t)
   | trap
+  /-- check the lengths, call, keep the result, and go on at `next` -/
+  | call (c : CallNode) (args : List OArg) (next : Nat)
 
 structure GBlock where
   label : Nat
@@ -77,6 +83,16 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
     let (ci, ri, n1) := lowerE i n
     (ci ++ [.load t n1 arr len ri], .reg t n1, n1 + 1)
 
+def lowerArgs : List GArg → Nat → List GI × List OArg × Nat
+  | [], n => ([], [], n)
+  | .val t e :: as, n =>
+    let (c, r, n1) := lowerE e n
+    let (cs, rs, n2) := lowerArgs as n1
+    (c ++ cs, .val t r :: rs, n2)
+  | .ptr x :: as, n =>
+    let (cs, rs, n1) := lowerArgs as n
+    (cs, .ptr x :: rs, n1)
+
 /-- Blocks that start at label `s`, go on at label `e`, and use fresh labels
     from `k`; and the next fresh label. -/
 def lowerS : GS → (s e k : Nat) → List GBlock × Nat
@@ -105,6 +121,9 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
   | .retv t v, s, _, k =>
     let (c, r, _) := lowerE v 0
     ([⟨s, c, .retv t r⟩], k)
+  | .call c, s, e, k =>
+    let (code, rs, _) := lowerArgs c.args 0
+    ([⟨s, code, .call c rs e⟩], k)
 
 /-- Control starts at label 0; label 1 is where it falls off the end. -/
 def lowerFn (fn : Fn) : List GBlock :=
@@ -122,6 +141,10 @@ def Opnd.eval (o : FOps) (r : Store Nat) : {t : GTy} → Opnd t → t.den
   | _, .u64 v => v
   | _, .f32 b => o.lit b
 
+def OArg.eval (o : FOps) (env : GEnv) (r : Store Nat) : OArg → ArgV
+  | .val t v => .val t (v.eval o r)
+  | .ptr x => .ptr (env.ptr x)
+
 def GState.put (s : GState) (t : GTy) (d : Nat) (v : t.den) : GState :=
   { s with regs := s.regs.set t d v }
 
@@ -129,7 +152,7 @@ def GState.put (s : GState) (t : GTy) (d : Nat) (v : t.den) : GState :=
 def accessLL (env : GEnv) (m : Mem (BitVec 32)) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
   if i.ult (env.size len) then
     let l : Loc := ((env.ptr arr).1, (env.ptr arr).2 + i.toInt)
-    if m.valid l then .ok l else .error .wild
+    if i.toNat < 2 ^ 63 ∧ m.valid l then .ok l else .error .wild
   else .error .trap
 
 def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
@@ -151,22 +174,37 @@ def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
 def runGI (o : FOps) (env : GEnv) (c : List GI) (s : GState) : Except Stop GState :=
   c.foldlM (GI.exec o env) s
 
-/-- Run from the start of block `l`, for at most `fuel` blocks. A jump to a
-    missing block never ends; `lowerFn_correct` shows there is none. -/
-def execFlow (o : FOps) (env : GEnv) (p : List GBlock) : Nat → Nat → GState → Option Outcome
-  | 0, _, _ => none
-  | fuel + 1, l, s =>
-    match p.find? (·.label = l) with
+/-- Run from the start of block `l`, for at most `fuel` blocks, those of
+    callees included. A jump to a missing block never ends; `lowerFn_correct`
+    shows there is none. -/
+def execFlow (o : FOps) (p : Prog) : Nat → GEnv → List GBlock → Nat → GState → Option Outcome
+  | 0, _, _, _, _ => none
+  | fuel + 1, env, bs, l, s =>
+    match bs.find? (·.label = l) with
     | none => none
     | some b =>
       match runGI o env b.code s with
       | .error e => some (.error e)
       | .ok s =>
         match b.term with
-        | .jmp l => execFlow o env p fuel l s
-        | .cbr c t e => execFlow o env p fuel (if c.eval o s.regs then t else e) s
+        | .jmp l => execFlow o p fuel env bs l s
+        | .cbr c t e => execFlow o p fuel env bs (if c.eval o s.regs then t else e) s
         | .ret => some (.ok (none, s.frame.mem))
         | .retv t v => some (.ok (some ⟨t, v.eval o s.regs⟩, s.frame.mem))
         | .trap => some (.error .trap)
+        | .call c args next =>
+          let vs := args.map (OArg.eval o env s.regs)
+          if lengthsOk env c.names c.checks vs then
+            match p.enter o (fun fn env f =>
+                execFlow o p fuel env (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩) c.fn vs s.frame.mem with
+            | none => none
+            | some (.error e) => some (.error e)
+            | some (.ok (v, m)) =>
+              execFlow o p fuel env bs next { s with frame := ⟨keep s.frame.vars c.dst v, m⟩ }
+          else some (.error .trap)
+
+/-- A call of a compiled definition. -/
+def Prog.flow (o : FOps) (p : Prog) (fuel : Nat) : CallSem :=
+  p.enter o fun fn env f => execFlow o p fuel env (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩
 
 end Wyve

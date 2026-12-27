@@ -53,16 +53,16 @@ def talk (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool :=
 def cType : Ty → String
   | .float => "float" | .int => "int" | .iptr true => "const int*" | .iptr false => "int*" | .usize => "size_t" | .ptr true => "const float*" | .ptr false => "float*"
 
-def prototype : Item → String
-  | .inl ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .inr ⟨f, _⟩ =>
+def prototype : Def → String
+  | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
+  | .fn f =>
     let ret := match f.ret with
       | none => "void" | some .i32 => "int" | some .u64 => "size_t" | some .f32 => "float" | some .bool => "_Bool"
     s!"extern {ret} {f.symbol}({", ".intercalate (f.params.map (cType ·.ty))});\n"
 
 /-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
 def runDriver (ks : List Verified) : String :=
-  "#include <stdio.h>\n#include <stdlib.h>\n" ++ String.join (ks.map (prototype <| .inl ·)) ++
+  "#include <stdio.h>\n#include <stdlib.h>\n" ++ String.join (ks.map (prototype <| .kernel ·)) ++
   "int main(void) {\n  size_t n = 1024;\n" ++ String.join (ks.map fun ⟨k, _⟩ =>
     let ptrs := (k.params.mapIdx fun i p => (i, p)).filter fun p => p.2.ty matches .ptr _
     let written := k.params.filter fun p => match p.ty, k.effect with
@@ -113,11 +113,14 @@ def mayOverlap (params : List Param) : Bool :=
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
   let lits := k.body.map fun | .loop _ _ (.lit h) _ _ => h | _ => 0
-  let len := lits.foldl max n + 2 * pad + k.params.length
+  -- lengths differ from one parameter to the next, within what @limit allows
+  let sizes := (k.params.filter (·.ty == .usize)).mapIdx fun i p =>
+    (p.name, min (n + 3 * i) ((k.limits.lookup p.name).getD (n + 3 * i)))
+  let len := (lits ++ sizes.map (·.2)).foldl max n + 2 * pad + k.params.length
   if len > 4096 then return .error "subscripts or literal bounds too large for the oracle"
   let ptrs := layout k.params shared pad
   let env : Env Float32 :=
-    { scalar := fun x => sample (k.params.findIdx (·.name == x) + 77 + case), size := fun _ => n
+    { scalar := fun x => sample (k.params.findIdx (·.name == x) + 77 + case), size := fun x => (sizes.lookup x).getD n
       ptr := fun x => (ptrs.lookup x).getD (0, 0) }
   let blocks := (ptrs.map (·.2.1)).eraseDups
   let m₀ : Mem Float32 :=
@@ -129,7 +132,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
   return .ok <| "  {\n" ++ String.join (blocks.map fun b =>
       s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
-      | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{n}"
+      | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2}")});\n" ++
     String.join (blocks.map fun b =>
       s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len});\n") ++ "  }\n"
@@ -158,14 +161,15 @@ def fnCases : Nat := 96
 
 /-- One call in a child process, or nothing if it is still running after many
     iterations. Also says whether it traps. -/
-def fnCase (f : Fn) (case : Nat) (shared : Bool) : Option (String × Bool) := Id.run do
-  let n := [0, 1, 2, 3, 5, 8, 13, 40][case % 8]!
-  let len := n + 32 + f.params.length
+def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × Bool) := Id.run do
+  let lens := (f.bounds.map (·.2)).eraseDups
+  let length (p : String) : Nat :=
+    [0, 1, 2, 3, 5, 8, 13, 40][(case + lens.findIdx (· == p) * (1 + case / 8)) % 8]!
+  let len := (lens.map length).foldl max 0 + 32 + f.params.length
   let ptrs := layout f.params shared 16
-  let lens := f.bounds.map (·.2)
   let ints (p : String) := f.params.findIdx (·.name == p) + 1 + case * 31
   let size (p : String) : BitVec 64 :=
-    if lens.contains p then BitVec.ofNat 64 n
+    if lens.contains p then BitVec.ofNat 64 (length p)
     else if case % 13 == 0 then BitVec.ofInt 64 (sampleInt (ints p)).toInt
     else BitVec.ofNat 64 (ints p * 7919 % 97)
   let value (p : String) : (t : GTy) → t.den
@@ -185,7 +189,7 @@ def fnCase (f : Fn) (case : Nat) (shared : Bool) : Option (String × Bool) := Id
     match p.ty.scalar with
     | some t => s.set t p.name (value p.name t)
     | none => s
-  let some r := f.run bits32 env 300 ⟨vars, m₀⟩ | return none
+  let some r := f.run bits32 env (p.call bits32 200) 300 ⟨vars, m₀⟩ | return none
   let cells (m : Mem (BitVec 32)) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "u")
   let args := ", ".intercalate (f.params.map fun p => match p.ty with
@@ -251,27 +255,27 @@ static int verdict(const char* what, pid_t pid, int want) {
 
 /-- Hold each compiled object to the semantics: what was run, and whether all
     of it agreed. -/
-def oracle (dir : System.FilePath) (items : List Item) (objs : List (String × System.FilePath)) :
+def oracle (dir : System.FilePath) (p : Prog) (objs : List (String × System.FilePath)) :
     IO (Tally × Bool) := do
   let mut cases : Array String := #[]
   let mut t : Tally := {}
-  for i in items do
+  for (_, i) in p do
     match i with
-    | .inl ⟨k, _⟩ =>
+    | .kernel ⟨k, _⟩ =>
       for (n, c) in (oracleSizes k).zipIdx do
         for shared in if mayOverlap k.params then [false, true] else [false] do
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e
-    | .inr ⟨f, _⟩ =>
+    | .fn f =>
       for c in List.range fnCases do
         for shared in if mayOverlap f.params then [false, true] else [false] do
-          match fnCase f c shared with
+          match fnCase p f c shared with
           | some (s, traps) =>
             cases := cases.push s
             t := { t with runs := t.runs + 1, traps := t.traps + if traps then 1 else 0 }
           | none => t := { t with unfinished := t.unfinished + 1 }
-  IO.FS.writeFile (dir / "o.c") (oracleSupport ++ String.join (items.map prototype) ++
+  IO.FS.writeFile (dir / "o.c") (oracleSupport ++ String.join (p.map (prototype ·.2)) ++
     "int main(void) {\n  int bad = 0;\n" ++ "  if (bad > 4) return 1;\n".intercalate cases.toList ++ "  return bad != 0;\n}\n")
   let driver := (dir / "o.o").toString
   clang #["-O0", "-fno-strict-aliasing", "-c", "-o", driver, (dir / "o.c").toString]
@@ -285,7 +289,7 @@ def oracle (dir : System.FilePath) (items : List Item) (objs : List (String × S
     ok := ok && r.exitCode == 0
   return (t, ok)
 
-def oracleLevels (dir : System.FilePath) (ks : List Item) (ir : String) : IO Bool := do
+def oracleLevels (dir : System.FilePath) (ks : Prog) (ir : String) : IO Bool := do
   IO.FS.writeFile (dir / "o.ll") ir
   let objs ← ["-O0", "-O2", "-O3"].mapM fun opt => do
     let obj := dir / s!"k{opt}.o"
@@ -340,34 +344,41 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
       "proven", thm ``Wyve.lowerKernel_correct⟩] ++
   (k.params.filter fun p => p.ty == .usize && !(k.limits.lookup p.name).any (· < 2 ^ 62)).map (fun p => ⟨s!"`{p.name}` is below 2^62", "assumed", "caller"⟩)
 
+def kernels (p : Prog) : List Verified :=
+  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ => none
+
 def fnClaims (f : Fn) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
   let arith := (code.filter (· matches .ibin .. | .ubin ..)).length
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
-  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.lowerFn_correct⟩,
-   ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.fn_safe⟩] ++
+  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.program_correct⟩,
+   ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
   (if index > 0 then [⟨s!"{index} array accesses are within the declared length", "checked", "traps at run time"⟩] else []) ++
   (if arith > 0 then [⟨s!"{arith} integer operations neither overflow nor divide by zero", "checked", "traps at run time"⟩] else []) ++
   (match f.effect with
-    | some (_, ws) => [⟨s!"writes nothing but {list ws}", "proven", thm ``Wyve.fn_writes⟩,
+    | some (_, ws) => [⟨s!"writes nothing but {list ws}", "proven", thm ``Wyve.program_writes⟩,
         ⟨"reads only what @effect names", "open", "checked by the compiler, not proven"⟩]
     | none => [⟨"which arrays are read and written", "open", "no @effect contract"⟩]) ++
-  f.bounds.map (fun (p, n) => ⟨s!"`{p}` points at `{n}` or more elements of live memory, fewer than 2^63", "assumed", "caller"⟩) ++
+  f.bounds.map (fun (p, n) => ⟨s!"`{p}` points at `{n}` or more elements of live memory, fewer than 2^62", "assumed", "caller"⟩) ++
   (f.params.filter (·.noalias)).map (fun p => ⟨s!"nothing written is reached both through `{p.name}` and another pointer", "assumed", "caller"⟩) ++
-  if f.body.loops then [⟨"every loop ends", "open", "not shown"⟩] else []
+  (if f.body.calls.isEmpty then [] else
+    [⟨"every buffer passed on is as long as the callee expects", "checked", "traps at run time"⟩,
+     ⟨"no two pointers passed on break a callee's @noalias", "open", "checked by the compiler, not proven"⟩,
+     ⟨"the stack is deep enough for every call", "open", "not shown"⟩]) ++
+  if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
 
 /-- Build the deliverables into `out` and record what is known about them. -/
-def evidence (file : String) (out : System.FilePath) (items : List Item) (ir : String) : IO Bool := do
-  let ks := items.filterMap Sum.getLeft?
+def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
+  let ks := kernels p
   IO.FS.createDirAll out
   -- Stale evidence must not survive a failed run.
   if ← (out / "evidence.json").pathExists then IO.FS.removeFile (out / "evidence.json")
   IO.FS.withTempDir fun dir => do
     let honored ← talk dir ks ir
     let obj := dir / "k.o"
-    let (tally, exact) ← oracle dir items [("-O2", obj)]
+    let (tally, exact) ← oracle dir p [("-O2", obj)]
     let externals := ((← tool "nm" #["-u", obj.toString]).splitOn "\n").map (·.trimAscii.toString)
       |>.filter (· != "")
     IO.FS.writeFile (out / "kernels.ll") ir
@@ -389,8 +400,8 @@ def evidence (file : String) (out : System.FilePath) (items : List Item) (ir : S
       Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
     let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
       return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
-    let claims : Item → List Claim | .inl k => sourceClaims k.1 | .inr f => fnClaims f.1
-    let all := shared ++ items.flatMap claims
+    let claims : Def → List Claim | .kernel k => sourceClaims k.1 | .fn f => fnClaims f
+    let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Lean.Json.mkObj [
       ("source", ← hashed file file), ("ir", ← hashed (out / "kernels.ll") "kernels.ll"),
@@ -398,11 +409,11 @@ def evidence (file : String) (out : System.FilePath) (items : List Item) (ir : S
       ("wyvec", ← hashed (← IO.appPath) "wyvec"), ("lean", Lean.versionString),
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
       ("module", json shared),
-      ("kernels", Lean.Json.arr (items.map fun i =>
+      ("kernels", Lean.Json.arr (p.map fun (symbol, i) =>
         let (kind, line, air) := match i with
-          | .inl k => ("kernel", k.1.line, k.1.airborne)
-          | .inr f => ("function", f.1.line, false)
-        Lean.Json.mkObj [("symbol", i.symbol), ("kind", kind), ("line", line), ("airborne", air),
+          | .kernel k => ("kernel", k.1.line, k.1.airborne)
+          | .fn f => ("function", f.line, false)
+        Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("line", line), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "assumed", "open", "failed"].map fun st => (st, count st)))]
     IO.FS.writeFile (out / "evidence.json") (doc.pretty ++ "\n")
@@ -414,9 +425,10 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   | .error ds =>
     for d in ds do IO.eprint (d.render file)
     return if ds.all (·.unsupported) then 3 else 1
-  | .ok items =>
-    let ir := emit file items
-    let ks := items.filterMap Sum.getLeft?
+  | .ok prog =>
+    let ir := emit file prog
+    let items := prog.1
+    let ks := kernels items
     let code (b : Bool) : UInt32 := if b then 0 else 1
     match cmd, opt with
     | "check", _ =>

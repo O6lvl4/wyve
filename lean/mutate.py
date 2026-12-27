@@ -44,6 +44,13 @@ MUTANTS = [  # (what, file, from, to)
   ("flow: operands swapped", W, "[.ibin op n2 ra rb]", "[.ibin op n2 rb ra]"),
   ("flow: register reused", W, "let (cv, rv, _) := lowerE v n1", "let (cv, rv, _) := lowerE v 0"),
   ("flow: falls off quietly", W, "if fn.ret.isNone then .ret else .trap", ".ret"),
+  ("call: lengths not checked", N, "| some (.val .u64 v) => v.toNat ≤ (env.size c.2).toNat", "| some (.val .u64 _) => true"),
+  ("call: length check not asked for", N, "| some len => c.checks.contains (b.2, len)) &&", "| some _ => true) &&"),
+  ("call: callee's writes ignored", N, "ws'.all fun x => (c.passed x).any ws.contains) &&", "true) &&"),
+  ("call: any kernel", N, "| .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&", "| .kernel k =>"),
+  ("call: result lost", W, "⟨keep s.frame.vars c.dst v, m⟩", "⟨s.frame.vars, m⟩"),
+  ("call: skips its return point", W, ".call c rs e⟩", ".call c rs s⟩"),
+  ("call: argument registers reused", W, "let (cs, rs, n2) := lowerArgs as n1", "let (cs, rs, n2) := lowerArgs as n"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
 

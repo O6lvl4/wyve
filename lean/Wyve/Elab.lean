@@ -41,7 +41,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .index a e => do discard <| checkPtr c line a; return .load a (← elabIdx c line e)
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
-  | .rem _ _ | .cmp _ _ _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -54,7 +54,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -180,15 +180,18 @@ def gate (k : Kernel) : E Verified :=
     | [] => err k.line "refused by `verify`, with no explanation found (a wyvec bug)"
     | ds => .error ds
 
-/-- A definition: proven through and through, or checked as it runs. -/
-abbrev Item := Verified ⊕ VerifiedFn
+def Def.symbol : Def → String
+  | .kernel k => k.1.symbol
+  | .fn f => f.symbol
 
-def Item.symbol : Item → String
-  | .inl k => k.1.symbol
-  | .inr f => f.1.symbol
+def Def.line : Def → Nat
+  | .kernel k => k.1.line
+  | .fn f => f.line
 
-def elabModule (m : Module) : E (List Item) := do
-  let mut out : List Item := []
+def elabModule (m : Module) : E VerifiedProg := do
+  let callees : List Callee := m.ifaces.flatMap fun (iface, sigs, _) =>
+    sigs.map fun s => ⟨iface, s!"{iface}_{s.first}", s⟩
+  let mut out : Prog := []
   for (iface, sigs, _) in m.ifaces do
     for s in sigs do
       if let some e := s.contracts.effect then
@@ -214,18 +217,23 @@ def elabModule (m : Module) : E (List Item) := do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at line {s.line}"]
       let symbol := s!"{iface}_{s.first}"
-      if out.any (Item.symbol · == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
+      if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn s body then
-        out := out ++ [.inr (← elabFn iface symbol s body d.line)]
+        out := out ++ [(symbol, .fn (← elabFn callees iface symbol s body d.line))]
         continue
-      out := out ++ [.inl <| ← gate
+      let k ← gate
         { iface, selector := s.selector, symbol, params := s.params,
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
-          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }]
+          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }
+      out := out ++ [(symbol, .kernel k)]
   if out.isEmpty then err 1 "no kernels"
-  return out
+  if h : out.verify = true then return ⟨out, h⟩
+  let bad := out.filter fun d => match d.2 with | .fn f => !f.verify out | .kernel _ => false
+  .error <| bad.map fun (_, d) =>
+    { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
+      notes := ["a callable kernel has @bounds on every array, and takes no other `usize`"] }
 
-def compile (src : String) : E (List Item) :=
+def compile (src : String) : E VerifiedProg :=
   match parse src with
   | .error d => .error [d]
   | .ok m => elabModule m

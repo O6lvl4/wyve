@@ -117,6 +117,8 @@ inductive SExpr
   | neg (a : SExpr)
   | rem (a b : SExpr)
   | cmp (c : Cmp) (a b : SExpr)
+  /-- `[iface label:arg …]` -/
+  | call (iface selector : String) (args : List SExpr)
   deriving Repr, Inhabited
 
 inductive SStmt
@@ -126,6 +128,7 @@ inductive SStmt
   | ite (c : SExpr) (a b : List SStmt) (line : Nat)
   | while (c : SExpr) (body : List SStmt) (line : Nat)
   | ret (e : Option SExpr) (line : Nat)
+  | expr (e : SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
   | loop (iv : String) (lo sub : Nat) (hi : SExpr) (body : List SStmt) (line : Nat)
   deriving Repr, Inhabited
@@ -364,6 +367,13 @@ partial def parseUnary : P SExpr := do
   match t.kind with
   | .int n => discard next; return .int n
   | .float b => discard next; return .float b
+  | .sym "[" =>
+    discard next
+    let iface ← ident "an interface name"
+    let parts ← parseArgs
+    expect "]"
+    if parts.isEmpty then failAt t.line s!"expected `label:` after `{iface}`"
+    return .call iface (String.join (parts.map (·.1 ++ ":"))) (parts.map (·.2))
   | .sym "(" =>
     discard next
     if let .ident n := (← peek).kind then
@@ -382,6 +392,15 @@ partial def parseUnary : P SExpr := do
       return .index x e
     return .var x
   | k => failAt t.line s!"expected an expression, found {k.show}"
+
+partial def parseArgs : P (List (String × SExpr)) := do
+  match (← peek).kind with
+  | .ident _ =>
+    let l ← ident "a selector label"
+    expect ":"
+    let e ← parseExpr
+    return (l, e) :: (← parseArgs)
+  | _ => return []
 end
 
 /-- `(a < b)` and the like. -/
@@ -481,7 +500,10 @@ partial def parseStmts : P (List SStmt) := do
         expect ";"
         pure (.setVar n add e t.line)
       else failAt t.line s!"expected `[` or `=` after `{n}`"
-    | .sym "[" => unsup t.line "a kernel call"
+    | .sym "[" => do
+      let e ← parseExpr
+      expect ";"
+      pure (.expr e t.line)
     | k => failAt t.line s!"expected a statement, found {k.show}"
   return s :: (← parseStmts)
 end

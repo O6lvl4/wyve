@@ -1,6 +1,6 @@
 import Wyve.Parse
 /-
-  From surface syntax to functions: types, scopes, and the length each access
+  From surface syntax to functions: types, scopes, calls, and the length each access
   is checked against. As with kernels, `verify` has the last word.
 -/
 namespace Wyve
@@ -21,13 +21,13 @@ def SExpr.plain : SExpr → Bool
     | _ => false
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
-  | .rem _ _ | .cmp _ _ _ => false
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. => false
 
 /-- Does it use anything a kernel cannot? -/
 def needsFn (s : Sig) (body : List SStmt) : Bool :=
@@ -35,7 +35,14 @@ def needsFn (s : Sig) (body : List SStmt) : Bool :=
 
 /-! ## Expressions -/
 
+structure Callee where
+  iface : String
+  symbol : String
+  sig : Sig
+
 structure FCtx where
+  /-- everything the module declares, itself included -/
+  callees : List Callee
   sig : Sig
   /-- visible variables, their types, and whether they may be assigned -/
   vars : List (String × GTy × Bool)
@@ -43,6 +50,11 @@ structure FCtx where
 
 def GTy.show : GTy → String
   | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
+
+def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
+  match c.callees.find? fun d => d.iface == iface && d.sig.selector == selector with
+  | some d => .ok d
+  | none => err c.line s!"no kernel or function `{selector}` in @interface {iface}"
 
 /-- The type an expression has by itself; an integer literal has none. -/
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
@@ -53,6 +65,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
   | .cmp _ _ _ => some .bool
+  | .call i s _ => (c.callee i s).toOption.bind (·.sig.ret)
 
 /-- The length `arr` is checked against, once its use is allowed. -/
 def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := do
@@ -104,6 +117,97 @@ def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
     | .bool => err c.line "cannot compare conditions"
   | t, _ => err c.line s!"this expression is not {t.show}"
 
+/-! ## Calls
+
+A call is a statement of its own. One inside a larger expression runs first and
+leaves its result in a variable no source name can clash with. -/
+
+mutual
+/-- Pull the calls out of `e`, innermost first and left to right. -/
+partial def SExpr.pull (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr × Nat :=
+  match e with
+  | .call i s args =>
+    let (cs, args, n) := pullAll args n
+    (cs ++ [(s!".c{n}", .call i s args)], .var s!".c{n}", n + 1)
+  | .index a i => let (cs, i, n) := i.pull n; (cs, .index a i, n)
+  | .neg a => let (cs, a, n) := a.pull n; (cs, .neg a, n)
+  | .bin op a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .bin op a b, n)
+  | .rem a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .rem a b, n)
+  | .cmp c a b => let (ca, a, n) := a.pull n; let (cb, b, n) := b.pull n; (ca ++ cb, .cmp c a b, n)
+  | e => ([], e, n)
+partial def pullAll (es : List SExpr) (n : Nat) : List (String × SExpr) × List SExpr × Nat :=
+  match es with
+  | [] => ([], [], n)
+  | e :: es =>
+    let (cs, e, n) := e.pull n
+    let (cs', es, n) := pullAll es n
+    (cs ++ cs', e :: es, n)
+end
+
+partial def SExpr.readsArray : SExpr → Bool
+  | .index _ _ => true
+  | .neg a => a.readsArray
+  | .bin _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
+  | .call _ _ as => as.any SExpr.readsArray
+  | _ => false
+
+def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
+    E GS := do
+  let d ← c.callee iface selector
+  let pairs := d.sig.params.zip args
+  -- a pointer argument names one of our own pointers
+  let mut passed : List (Param × String) := []
+  let mut out : List GArg := []
+  for (p, a) in pairs do
+    match p.ty.scalar, p.ty.elem with
+    | some t, _ => out := out ++ [.val t (← c.expr t a)]
+    | none, elem =>
+      let .var x := a | err c.line s!"the argument for `{p.name}` must be the name of a pointer"
+      let some q := c.sig.params.find? (·.name == x) | err c.line s!"`{x}` is not defined"
+      unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
+      if (q.ty = .ptr true || q.ty = .iptr true) && !(p.ty = .ptr true || p.ty = .iptr true) then
+        err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
+      if p.noalias && !q.noalias then
+        err c.line s!"`{p.name}` of `{selector}` is @noalias, but `{x}` is not" "WVN050"
+      if let some (p', _) := passed.find? fun (p', y) => y == x && (p.noalias || p'.noalias) then
+        err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is @noalias" "WVN050"
+      passed := passed ++ [(p, x)]
+      out := out ++ [.ptr x]
+  let source (x : String) := (passed.find? (·.1.name == x)).map (·.2)
+  if let some e := c.sig.contracts.effect then
+    let some e' := d.sig.contracts.effect
+      | err c.line s!"`{selector}` has no @effect, so this one cannot be shown" "WVN003"
+    for (names, own, verb, kind) in [(e'.reads, e.reads, "read", "reads"), (e'.writes, e.writes, "written", "writes")] do
+      for x in names do
+        let some a := source x | continue
+        unless own.contains a do
+          err c.line s!"effect violation: `{a}` is {verb} by `{selector}`, but the contract does not declare {kind}({a})" "WVN003"
+  let mut checks : List (String × String) := []
+  for (p, x) in passed do
+    let some n := d.sig.contracts.bounds.lookup p.name
+      | err c.line (unsupported := true) s!"calling `{selector}` needs @bounds on its parameter `{p.name}`"
+    let some len := c.sig.contracts.bounds.lookup x
+      | err c.line (unsupported := true) s!"passing `{x}` on needs its length: add @bounds({x}: <length parameter>)"
+    checks := checks ++ [(n, len)]
+  return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks }
+
+/-- Run the calls in `e`, then hand the rest to `k`. -/
+def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
+  let (calls, e, _) := e.pull 0
+  if !calls.isEmpty && e.readsArray then
+    err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
+  let mut inner := c
+  let mut pre : List GS := []
+  for (x, e) in calls do
+    let .call i s args := e | continue
+    let d ← inner.callee i s
+    let some t := d.sig.ret | err c.line s!"`{s}` returns no value"
+    pre := pre ++ [← inner.call (some (t, x)) i s args]
+    inner := { inner with vars := (x, t, false) :: inner.vars }
+  return pre.foldr .seq (← k inner e)
+
+def SExpr.hasCall (e : SExpr) : Bool := !(e.pull 0).1.isEmpty
+
 /-! ## Statements -/
 
 def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
@@ -116,7 +220,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .decl t x e line => do
     let c := { c with line }
     c.fresh x
-    return (.set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
+    return (← c.withCalls e fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
   | .setVar x add e line => do
     let c := { c with line }
     match c.vars.lookup x with
@@ -124,21 +228,35 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     | some (_, false) =>
       if c.sig.params.any (·.name == x) then err line s!"cannot assign to parameter `{x}`"
       else err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
-    | some (t, true) => return (.set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
+    | some (t, true) =>
+      return (← c.withCalls e fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
   | .assign a i add e line => do
     let c := { c with line }
     let some t := (c.sig.params.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
     let len ← c.array a t true
-    return (.store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+    if i.hasCall || (add && e.hasCall) then
+      err line (unsupported := true) "a call beside an array access: put its result in a variable first"
+    return (← c.withCalls e fun c e =>
+      return .store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+  | .expr e line => do
+    let c := { c with line }
+    let .call i s args := e | err line "expected a call"
+    let (calls, args, _) := pullAll args 0
+    if !calls.isEmpty then
+      err line (unsupported := true) "a call inside another call's arguments: put its result in a variable first"
+    return (← c.call none i s args, c)
   | .ite q a b line => do
     let c := { c with line }
-    return (.ite (← c.expr .bool q) (← c.stmts a) (← c.stmts b), c)
+    return (← c.withCalls q fun c' q => return .ite (← c'.expr .bool q) (← c.stmts a) (← c.stmts b), c)
   | .while q b line => do
     let c := { c with line }
+    if q.hasCall then
+      err line (unsupported := true) "a call in a `while` condition: put its result in a variable"
     return (.while (← c.expr .bool q) (← c.stmts b), c)
   | .loop iv lo sub hi b line => do
     let c := { c with line }
     c.fresh iv
+    if hi.hasCall then err line (unsupported := true) "a call in a loop bound: put its result in a variable"
     let inner := { c with vars := (iv, .u64, false) :: c.vars }
     let i : GE .u64 := .var .u64 iv
     let left := if sub = 0 then i else .ubin .add i (.u64 (BitVec.ofNat 64 sub))
@@ -150,7 +268,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     return (.ret, c)
   | .ret (some e) line => do
     let some t := c.sig.ret | err line "a `void` function returns no value"
-    return (.retv t (← { c with line }.expr t e), c)
+    return (← { c with line }.withCalls e fun c e => return .retv t (← c.expr t e), c)
 
 partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip
@@ -167,17 +285,15 @@ def GS.returns : GS → Bool
   | .ite _ a b => a.returns && b.returns
   | _ => false
 
-def elabFn (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E VerifiedFn := do
+def elabFn (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
   let k := s.contracts
   if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
     err line (unsupported := true)
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let b ← ({ sig := s, vars, line } : FCtx).stmts body
+  let b ← ({ callees, sig := s, vars, line } : FCtx).stmts body
   if s.ret.isSome && !b.returns then err line "not every path returns a value"
-  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
+  return { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, body := b, line }
-  if h : fn.verify = true then return ⟨fn, h⟩
-  else err line "refused by `verify`, with no explanation found (a wyvec bug)"
 
 end Wyve
