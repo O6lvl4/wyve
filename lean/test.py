@@ -126,6 +126,9 @@ INLINE = {  # name: (source, exit code, WVN code)
   "call: not noalias":    (calls("[T g:x y:z count:n];"), REFUSED, "WVN050"),
   "call: effect leak":    (calls("[T g:x y:y count:n];", effect="@effect(reads(x))"), REFUSED, "WVN003"),
   "call: no length":      (calls("[T g:x y:y count:n];", bounds="@bounds(x: n)"), UNSUPPORTED, None),
+  "call: labels swapped": (calls("[T g:x count:n y:y];"), REFUSED, None),
+  "label: a keyword":     (src(loop("x[i] = s;"), contracts="").replace(" s:(float)s", " in:(float)s").replace(" count:", " for:"), OK, None),
+  "parameter: a keyword": (src(loop("x[i] = s;"), contracts="").replace("(float)s", "(float)in"), REFUSED, None),
   "call: unknown":        (calls("[T h:x];"), REFUSED, None),
   "call: too few":        (calls("[T g:x y:y];"), REFUSED, None),
   "call: value from void": (calls("int a = [T g:x y:y count:n];"), REFUSED, None),
@@ -193,9 +196,9 @@ ARITH_SABOTAGE = [
 ]
 CALL_SABOTAGE = [
   ("no length check on a call", re.compile(r"icmp ugt i64 (%\S+), %n\n"), "icmp ugt i64 0, 1\n"),
-  ("wrong callee", "call i32 @R_even", "call i32 @R_odd"),
+  ("wrong callee", "call i32 @R_isEven", "call i32 @R_isOdd"),
   ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
-  ("arguments swapped", re.compile(r"(call void @R_quick\(ptr %xs, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
+  ("arguments swapped", re.compile(r"(call void @R_quicksort\(ptr %xs, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
    r"\1, i64 \3, i64 \2)"),
 ]
 def sabotage(what, a, b, source=EX / "saxpy.wyv"):

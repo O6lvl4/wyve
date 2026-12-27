@@ -58,7 +58,11 @@ def GTy.show : GTy → String
 def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
   match c.callees.find? fun d => d.iface == iface && d.sig.selector == selector with
   | some d => .ok d
-  | none => err c.line s!"no kernel or function `{selector}` in @interface {iface}"
+  | none =>
+    let first := (selector.splitOn ":").headD ""
+    let near := c.callees.filter fun d => d.iface == iface && d.sig.first == first
+    err c.line s!"no kernel or function `{selector}` in @interface {iface}"
+      (notes := near.map fun d => s!"the labels of `{first}` are `{d.sig.selector}`")
 
 /-- The type an expression has by itself; an integer literal has none. -/
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy

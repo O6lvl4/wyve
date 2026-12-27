@@ -181,7 +181,14 @@ def keywords : List String :=
   ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "while", "shuffle",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
-/-- An identifier; `label` positions may reuse keywords, names may not. -/
+/-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
+def label : P String := do
+  let t ← next
+  match t.kind with
+  | .ident n => return n
+  | k => failAt t.line s!"expected a selector label, found {k.show}"
+
+/-- The name of a parameter, variable or interface, which may not be a keyword. -/
 def ident (what : String) : P String := do
   let t ← next
   match t.kind with
@@ -284,7 +291,7 @@ def parseParam : P Param := do
 partial def parseParts : P (List (String × Param)) := do
   match (← peek).kind with
   | .ident _ =>
-    let l ← ident "a selector label"
+    let l ← label
     expect ":"
     let p ← parseParam
     return (l, p) :: (← parseParts)
@@ -398,7 +405,7 @@ partial def parseUnary : P SExpr := do
 partial def parseArgs : P (List (String × SExpr)) := do
   match (← peek).kind with
   | .ident _ =>
-    let l ← ident "a selector label"
+    let l ← label
     expect ":"
     let e ← parseExpr
     return (l, e) :: (← parseArgs)

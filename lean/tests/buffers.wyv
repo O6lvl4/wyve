@@ -11,18 +11,18 @@
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
-+ (void)merge:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)mergeSort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
 
 @effect(reads(xs))
 @bounds(xs: n)
-+ (int)distinct:(const int *)xs count:(usize)n;
++ (int)countDistinct:(const int *)xs count:(usize)n;
 
 @effect(reads(x), writes(x))
 @bounds(x: n)
-+ (void)smooth:(float)a x:(@noalias float *)x count:(usize)n;
++ (void)smooth:(@noalias float *)x by:(float)a count:(usize)n;
 
-+ (int)zeroed:(usize)n at:(usize)i;
-+ (usize)depth:(usize)n;
++ (int)elementAt:(usize)i ofZeroed:(usize)n;
++ (usize)depthOf:(usize)n;
 
 @end
 
@@ -38,15 +38,15 @@
 @implementation B
 
 // merge sort on [lo, hi), with a scratch buffer per call
-+ (void)merge:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)mergeSort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
 {
     int tmp[hi - lo];
     if (hi - lo < 2) {
         return;
     }
     usize mid = lo + (hi - lo) / 2;
-    [B merge:xs count:n from:lo to:mid];
-    [B merge:xs count:n from:mid to:hi];
+    [B mergeSort:xs count:n from:lo to:mid];
+    [B mergeSort:xs count:n from:mid to:hi];
     usize a = lo;
     usize b = mid;
     for (usize k = 0; k < hi - lo; k++) {
@@ -71,14 +71,14 @@
     }
 }
 
-+ (int)distinct:(const int *)xs count:(usize)n
++ (int)countDistinct:(const int *)xs count:(usize)n
 {
     int copy[n];
     int seen[n + 1];
     for (usize i = 0; i < n; i++) {
         copy[i] = xs[i];
     }
-    [B merge:copy count:n from:0 to:n];
+    [B mergeSort:copy count:n from:0 to:n];
     int found = 0;
     for (usize i = 0; i < n; i++) {
         if (i == 0) {
@@ -91,14 +91,14 @@
     return seen[n];
 }
 
-+ (void)smooth:(float)a x:(@noalias float *)x count:(usize)n
++ (void)smooth:(@noalias float *)x by:(float)a count:(usize)n
 {
     float acc[n];
     [K saxpy:0.5f x:x y:acc count:n];
     [K saxpy:a x:acc y:x count:n];
 }
 
-+ (int)zeroed:(usize)n at:(usize)i
++ (int)elementAt:(usize)i ofZeroed:(usize)n
 {
     int z[n % 50];
     float w[n % 3 + 1];
@@ -109,7 +109,7 @@
     return -1;
 }
 
-+ (usize)depth:(usize)n
++ (usize)depthOf:(usize)n
 {
     int here[4];
     usize k = n % 20;
@@ -117,7 +117,7 @@
     if (k == 0) {
         return 0;
     }
-    usize d = [B depth: k - 1];
+    usize d = [B depthOf: k - 1];
     if (here[k % 4] != 7) {
         return 999;
     }

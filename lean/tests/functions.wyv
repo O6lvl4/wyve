@@ -2,10 +2,10 @@
 
 @interface F
 
-+ (int)arith:(int)a b:(int)b;
-+ (usize)gcd:(usize)a b:(usize)b;
-+ (usize)collatz:(usize)n;
-+ (float)clampf:(float)x lo:(float)lo hi:(float)hi;
++ (int)divide:(int)a by:(int)b;
++ (usize)greatestCommonDivisorOf:(usize)a and:(usize)b;
++ (usize)collatzStepsFrom:(usize)n;
++ (float)clamp:(float)x from:(float)lo to:(float)hi;
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
@@ -13,20 +13,20 @@
 
 @effect(reads(xs))
 @bounds(xs: n)
-+ (int)sum:(const int *)xs count:(usize)n;
++ (int)sumOfAllButLast:(const int *)xs count:(usize)n;
 
 @effect(reads(xs, ys), writes(ys))
 @bounds(xs: n, ys: m)
-+ (usize)scatter:(const int *)xs count:(usize)n to:(int *)ys size:(usize)m;
++ (usize)scatter:(const int *)xs count:(usize)n into:(int *)ys capacity:(usize)m;
 
 @bounds(x: n, y: n)
-+ (float)dot:(const float *)x y:(const float *)y count:(usize)n;
++ (float)dot:(const float *)x with:(const float *)y count:(usize)n;
 
 @end
 
 @implementation F
 
-+ (int)arith:(int)a b:(int)b
++ (int)divide:(int)a by:(int)b
 {
     int q = a / b;
     int r = a % b;
@@ -38,7 +38,7 @@
     return q + r;
 }
 
-+ (usize)gcd:(usize)a b:(usize)b
++ (usize)greatestCommonDivisorOf:(usize)a and:(usize)b
 {
     usize x = a;
     usize y = b;
@@ -50,7 +50,7 @@
     return x;
 }
 
-+ (usize)collatz:(usize)n
++ (usize)collatzStepsFrom:(usize)n
 {
     usize x = n;
     usize steps = 0;
@@ -65,7 +65,7 @@
     return steps;
 }
 
-+ (float)clampf:(float)x lo:(float)lo hi:(float)hi
++ (float)clamp:(float)x from:(float)lo to:(float)hi
 {
     if (x < lo) {
         return lo;
@@ -93,7 +93,7 @@
     }
 }
 
-+ (int)sum:(const int *)xs count:(usize)n
++ (int)sumOfAllButLast:(const int *)xs count:(usize)n
 {
     int total = 0;
     for (usize i = 0; i + 1 < n; i++) {
@@ -102,7 +102,7 @@
     return total;
 }
 
-+ (usize)scatter:(const int *)xs count:(usize)n to:(int *)ys size:(usize)m
++ (usize)scatter:(const int *)xs count:(usize)n into:(int *)ys capacity:(usize)m
 {
     usize i = 0;
     while (i < n) {
@@ -112,7 +112,7 @@
     return i;
 }
 
-+ (float)dot:(const float *)x y:(const float *)y count:(usize)n
++ (float)dot:(const float *)x with:(const float *)y count:(usize)n
 {
     float acc = 0.0f;
     for (usize i = 0; i < n; i++) {
