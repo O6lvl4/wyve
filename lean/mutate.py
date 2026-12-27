@@ -33,8 +33,8 @@ MUTANTS = [  # (what, file, from, to)
   ("cfg: phi keeps old value", C, "(.body l, .reg (.next l))", "(.body l, .reg (.iv l))"),
   ("cfg: test forgets offset", C, ".ult l (.reg (.test l)) (.size n)", ".ult l (.reg (.iv l)) (.size n)"),
   ("cfg: loop number reused", C, "(tag + c.length) (l + 1)", "(tag + c.length) l"),
-  ("fn: length not vouched for", N, "fn.body.reads.all fun p => fn.bounds.lookup p.1 == some p.2", "true"),
-  ("fn: writes not declared", N, "fn.body.writes.all fun p => ws.contains p.1", "true"),
+  ("fn: length not vouched for", N, "fn.body.reads.all fun p => fn.arrays.lookup p.1 == some p.2", "true"),
+  ("fn: writes not declared", N, "fn.body.writes.all fun p => ws.contains p.1 || fn.isBuf p.1", "true"),
   ("fn: index one past the end", N, "if i.toNat < (env.size len).toNat then", "if i.toNat ≤ (env.size len).toNat then"),
   ("flow: no index check", W, "if i.ult (env.size len) then", "if true then"),
   ("flow: while inverted", W, ".cbr rc k e⟩", ".cbr rc e k⟩"),
@@ -46,13 +46,23 @@ MUTANTS = [  # (what, file, from, to)
   ("flow: falls off quietly", W, "if fn.ret.isNone then .ret else .trap", ".ret"),
   ("call: lengths not checked", N, "| some (.val .u64 v) => v.toNat ≤ (env.size c.2).toNat", "| some (.val .u64 _) => true"),
   ("call: length check not asked for", N, "| some len => c.checks.contains (b.2, len)) &&", "| some _ => true) &&"),
-  ("call: callee's writes ignored", N, "ws'.all fun x => (c.passed x).any ws.contains) &&", "true) &&"),
+  ("call: callee's writes ignored", N, "ws'.all fun x => (c.passed x).any fun a => ws.contains a || fn.isBuf a) &&", "true) &&"),
   ("call: any kernel", N, "| .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&", "| .kernel k =>"),
   ("call: result lost", W, "⟨keep s.frame.vars c.dst v, m⟩", "⟨s.frame.vars, m⟩"),
   ("call: skips its return point", W, ".call c rs e⟩", ".call c rs s⟩"),
   ("call: argument registers reused", W, "let (cs, rs, n2) := lowerArgs as n1", "let (cs, rs, n2) := lowerArgs as n"),
+  ("buffer: never freed", N, ".ok (v, m.release a b)", ".ok (v, m)"),
+  ("buffer: frees too much", "Wyve/Core.lean", "if a ≤ c ∧ c < b then none", "if a ≤ c + 1 ∧ c < b then none"),
+  ("buffer: names may clash", N, "(ls.all fun p => p.1 != b.name && p.2 != b.size) &&", "true &&"),
+  ("buffer: length may read memory", N, "b.len.loads.isEmpty &&", "true &&"),
+  ("buffer: any length", N, "if n.toNat < 2 ^ 62 then\n        allocBufs", "if true then\n        allocBufs"),
+  ("buffer: same block twice", N, "(env.add b (m.next, 0) n) (m.alloc", "(env.add b (0, 0) n) (m.alloc"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
+
+for what, file, a, _ in MUTANTS:
+    n = (HERE / file).read_text().count(a)
+    if n != 1: sys.exit(f"{what}: pattern found {n} times")
 
 def builds(change):
     with tempfile.TemporaryDirectory() as d:
@@ -61,12 +71,11 @@ def builds(change):
         if change:
             what, file, a, b = change
             text = (copy / file).read_text()
-            if text.count(a) != 1: raise SystemExit(f"{what}: pattern found {text.count(a)} times")
             (copy / file).write_text(text.replace(a, b))
         return subprocess.run(["lake", "build", "Wyve.Proofs.Audit"], cwd=copy, capture_output=True).returncode == 0
 
 if not builds(None): sys.exit("the unmodified proofs do not build")
-with concurrent.futures.ThreadPoolExecutor(3) as pool:
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
     alive = [m[0] for m, ok in zip(MUTANTS, pool.map(builds, MUTANTS)) if ok]
 for m in alive: print(f"SURVIVED {m}")
 print(f"{len(MUTANTS) - len(alive)}/{len(MUTANTS)} mutants rejected")

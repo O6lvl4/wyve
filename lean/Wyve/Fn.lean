@@ -238,6 +238,15 @@ def GS.eval (o : FOps) (env : GEnv) (call : CallSem) (n : Nat) : GS → Frame �
         | some (.ok (v, m)) => some (.norm ⟨keep f.vars c.dst v, m⟩)
       else some (.stop (.error .trap))
 
+/-- `int name[len];` at the top of a function: zeroed memory for one call. -/
+structure Buf where
+  name : String
+  elem : GTy
+  len : GE .u64
+
+/-- What the buffer's length is called; no source name can start with a dot. -/
+def Buf.size (b : Buf) : String := ".n." ++ b.name
+
 structure Fn where
   iface : String
   selector : String
@@ -246,6 +255,7 @@ structure Fn where
   ret : Option GTy
   effect : Option (List String × List String)
   bounds : Lengths
+  bufs : List Buf
   body : GS
   line : Nat
 
@@ -301,11 +311,38 @@ def kernelEnv (env : GEnv) (vars : Store String) : Env (BitVec 32) where
   size x := (env.size x).toNat
   ptr := env.ptr
 
+def GEnv.add (env : GEnv) (b : Buf) (l : Loc) (n : BitVec 64) : GEnv where
+  size y := if y = b.size then n else env.size y
+  ptr y := if y = b.name then l else env.ptr y
+
+/-- Allocate a call's buffers. One of 2^62 elements or more traps. -/
+def allocBufs (o : FOps) (vars : Store String) :
+    List Buf → GEnv → Mem (BitVec 32) → Except Stop (GEnv × Mem (BitVec 32))
+  | [], env, m => .ok (env, m)
+  | b :: bs, env, m =>
+    match b.len.eval o env ⟨vars, m⟩ with
+    | .error e => .error e
+    | .ok n =>
+      if n.toNat < 2 ^ 62 then
+        allocBufs o vars bs (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1
+      else .error .trap
+
+def closeBufs (a b : Nat) : Outcome → Outcome
+  | .ok (v, m) => .ok (v, m.release a b)
+  | .error e => .error e
+
+/-- One call: bind the arguments, allocate, run, and free what was allocated. -/
+def Fn.scoped (o : FOps) (fn : Fn) (run : GEnv → Frame → Option Outcome) (vs : List ArgV)
+    (m : Mem (BitVec 32)) : Option Outcome :=
+  match allocBufs o (bindVars fn.names vs) fn.bufs (bindEnv fn.names vs) m with
+  | .error e => some (.error e)
+  | .ok (env, m') => (run env ⟨bindVars fn.names vs, m'⟩).map (closeBufs m.next m'.next)
+
 /-- Enter a definition by name, given what a function's body does. -/
 def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Outcome) : CallSem :=
   fun f vs m => match p.lookup f with
     | none => some (.error .wild)
-    | some (.fn fn) => body fn (bindEnv fn.names vs) ⟨bindVars fn.names vs, m⟩
+    | some (.fn fn) => fn.scoped o (body fn) vs m
     | some (.kernel k) =>
       let names := (Def.kernel k).names
       match runSafe o.toOps (kernelEnv (bindEnv names vs) (bindVars names vs)) k.1.bounds true k.1.body m with
@@ -372,6 +409,17 @@ def Def.callable : Def → Bool
   | .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&
       k.1.params.all fun q => q.ty != .usize || k.1.bounds.any (·.2 == q.name)
 
+def Fn.isBuf (fn : Fn) (x : String) : Bool := fn.bufs.any (·.name == x)
+
+/-- Every array the body may touch: what was passed, and its own buffers. -/
+def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ fn.bufs.map fun b => (b.name, b.size)
+
+/-- Buffers are new names, and their lengths read no memory. -/
+def freshBufs : Lengths → List Buf → Bool
+  | _, [] => true
+  | ls, b :: bs => b.len.loads.isEmpty && (ls.all fun p => p.1 != b.name && p.2 != b.size) &&
+      freshBufs (ls ++ [(b.name, b.size)]) bs
+
 /-- May `fn` make this call? Every length the callee relies on is checked against
     one the caller relies on, and the callee's effects fall under the caller's. -/
 def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
@@ -382,7 +430,7 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
     (match c.dst with | none => true | some (t, _) => d.ret == some t) &&
     (d.bounds.all fun b => match c.passed b.1 with
       | none => false
-      | some a => match fn.bounds.lookup a with
+      | some a => match fn.arrays.lookup a with
         | none => false
         | some len => c.checks.contains (b.2, len)) &&
     (match fn.effect with
@@ -390,19 +438,19 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
       | some (rs, ws) => match d.effect with
         | none => false
         | some (rs', ws') =>
-          (rs'.all fun x => (c.passed x).any rs.contains) && ws'.all fun x => (c.passed x).any ws.contains) &&
+          (rs'.all fun x => (c.passed x).any fun a => rs.contains a || fn.isBuf a) && ws'.all fun x => (c.passed x).any fun a => ws.contains a || fn.isBuf a) &&
     d.callable
 
 /-- Every access is checked against the length the caller vouches for, `@effect`
     names every array touched, and every call is allowed. -/
 def Fn.verify (p : Prog) (fn : Fn) : Bool :=
-  (fn.body.reads.all fun p => fn.bounds.lookup p.1 == some p.2) &&
-  (fn.body.writes.all fun p => fn.bounds.lookup p.1 == some p.2) &&
+  (fn.body.reads.all fun p => fn.arrays.lookup p.1 == some p.2) &&
+  (fn.body.writes.all fun p => fn.arrays.lookup p.1 == some p.2) &&
   (match fn.effect with
   | none => true
-  | some (rs, ws) => (fn.body.reads.all fun p => rs.contains p.1) &&
-      fn.body.writes.all fun p => ws.contains p.1) &&
-  fn.body.calls.all (callOk p fn)
+  | some (rs, ws) => (fn.body.reads.all fun p => rs.contains p.1 || fn.isBuf p.1) &&
+      fn.body.writes.all fun p => ws.contains p.1 || fn.isBuf p.1) &&
+  fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => f.verify p

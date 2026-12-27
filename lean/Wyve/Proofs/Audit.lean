@@ -20,5 +20,5 @@ elab "#audit " ids:ident+ : command => do
 
 #audit Wyve.vectorize_exact Wyve.verified_vectorize_exact Wyve.effect_writes
   Wyve.effect_reads Wyve.lowerExpr_correct Wyve.lowerKernel_correct Wyve.lowerBody_correct
-  Wyve.bounds_safe Wyve.airborne_apart Wyve.program_correct Wyve.program_safe Wyve.program_writes Wyve.valid_iff Wyve.alloc_apart Wyve.alloc_valid Wyve.alloc_keeps
+  Wyve.bounds_safe Wyve.airborne_apart Wyve.program_correct Wyve.program_safe Wyve.program_writes Wyve.program_frees Wyve.valid_iff Wyve.alloc_apart Wyve.alloc_valid Wyve.alloc_keeps
   Wyve.free_invalid Wyve.free_stays_invalid Wyve.airborne_lengths Wyve.loop_limited Wyve.airborne_limited

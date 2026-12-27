@@ -93,9 +93,10 @@ def callText (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) : List Str
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ [s!"br label %.L{next}"]
 
-def GBlock.text (b : GBlock) : String :=
+def GBlock.text (bufs : List Buf) (b : GBlock) : String :=
   let lines := (b.code.mapIdx fun j i => i.text b.label j).flatten ++ match b.term with
     | .call c args next => callText b.label c args next
+    | .ret | .retv .. => (bufs.map fun x => s!"call void @free(ptr %{x.name})") ++ [b.term.text b.label]
     | t => [t.text b.label]
   s!".L{b.label}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
@@ -118,21 +119,39 @@ def Param.textFn (e : Option (List String × List String)) (p : Param) : String 
     let ro := match e with | some (_, ws) => !ws.contains p.name | none => false
     s!"ptr{if p.noalias then " noalias" else ""}{if ro then " readonly" else ""} %{p.name}"
 
+/-- Allocate a buffer on entry: its length, computed as any expression is, then
+    zeroed memory. Running out of memory traps, which the model leaves out. -/
+def Buf.text (l : Nat) (b : Buf) : List String :=
+  let (code, r, _) := lowerE b.len 0
+  (code.mapIdx fun j i => i.text l j).flatten ++
+  [s!"%{b.size} = add i64 {r.text l}, 0", s!"%.b{l} = icmp uge i64 %{b.size}, 4611686018427387904"] ++
+  guard s!"%.b{l}" s!"b{l}" ++
+  -- one element more, so that an empty buffer still has an address
+  [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{b.name} = call ptr @calloc(i64 %.m{l}, i64 4)",
+   s!"%.e{l} = icmp eq ptr %{b.name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
+
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) : String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
   let locals := f.body.locals.eraseDups
+  let blocks := lowerFn f
+  let top := (blocks.map (·.label)).foldl max 0 + 1
+  let alloc := (f.bufs.mapIdx fun i b => b.text (top + i)).flatten
   let zero : GTy → String | .f32 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
     locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n")
   s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map GTy.text).getD "void"} @{f.symbol}(" ++
     ", ".intercalate (f.params.map (Param.textFn f.effect)) ++ ") nounwind {\n.entry:\n" ++
-    String.join entry ++ "  br label %.L0\n" ++ String.join ((lowerFn f).map GBlock.text) ++
+    String.join entry ++
+    String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
+    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f.bufs)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"
 
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
+  ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
+  ("@free", "declare void @free(ptr)") ::
   (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64")].map fun (s, t) =>
     let n := s!"@llvm.{s}{op}.with.overflow.{t}"
     (n, "declare {" ++ s!"{t}, i1" ++ "} " ++ s!"{n}({t}, {t})"))

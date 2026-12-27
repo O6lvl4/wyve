@@ -129,6 +129,8 @@ inductive SStmt
   | while (c : SExpr) (body : List SStmt) (line : Nat)
   | ret (e : Option SExpr) (line : Nat)
   | expr (e : SExpr) (line : Nat)
+  /-- `int x[len];` -/
+  | buffer (ty : GTy) (x : String) (len : SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
   | loop (iv : String) (lo sub : Nat) (hi : SExpr) (body : List SStmt) (line : Nat)
   deriving Repr, Inhabited
@@ -476,6 +478,13 @@ partial def parseStmts : P (List SStmt) := do
         discard next
         if ← isSym "*" then unsup t.line "a pointer variable"
         let x ← ident "a variable name"
+        if ← isSym "[" then
+          discard next
+          if ty = .u64 then unsup t.line "a buffer of `usize`"
+          let len ← parseExpr
+          expect "]"
+          expect ";"
+          return .buffer ty x len t.line :: (← parseStmts)
         unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
         expect "="
         let e ← parseExpr

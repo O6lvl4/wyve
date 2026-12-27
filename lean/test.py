@@ -135,6 +135,17 @@ INLINE = {  # name: (source, exit code, WVN code)
   "call: beside array":   (calls("float a = x[0] + [T q:1.0f];"), UNSUPPORTED, None),
   "call: nested":         (calls("int a = [T k:[T k:2] + 1];"), OK, None),
   "call: discard result": (calls("[T k:2];"), OK, None),
+  "buffer: ok":           (src("float b[n]; b[0] = s;", contracts=""), OK, None),
+  "buffer: not declared in effect": (src("float b[n]; b[0] = s;", "@effect(reads(x))"), OK, None),
+  "buffer: too late":     (src("int a = 1; float b[n];", contracts=""), REFUSED, None),
+  "buffer: in a block":   (src("if (n > 1) { float b[n]; }", contracts=""), REFUSED, None),
+  "buffer: name taken":   (src("float x[n];", contracts=""), REFUSED, None),
+  "buffer: twice":        (src("float b[n]; int b[n];", contracts=""), REFUSED, None),
+  "buffer: length from memory": (src("int a[n]; float b[a[0]];", contracts=""), REFUSED, None),
+  "buffer: usize":        (src("usize b[n];", contracts=""), UNSUPPORTED, None),
+  "buffer: returned":     (src("float b[n]; return b;", contracts="").replace("(void)", "(float)"), REFUSED, None),
+  "buffer: passed twice": (calls("float b[n]; [T g:b y:b count:n];"), REFUSED, "WVN050"),
+  "buffer: passed on":    (calls("float b[n]; [T g:x y:b count:n];", effect="@effect(reads(x))"), OK, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -195,6 +206,17 @@ def sabotage(what, a, b, source=EX / "saxpy.wyv"):
         expect(new != bad, f"pattern {x!r} no longer in the IR")
         bad = new
     with tempfile.TemporaryDirectory() as d:
+        if "@dirty" in bad:
+            bad += """
+define ptr @dirty(i64 %n) {
+  %b = mul i64 %n, 4
+  %p = call ptr @malloc(i64 %b)
+  call void @llvm.memset.p0.i64(ptr %p, i8 -91, i64 %b, i1 false)
+  ret ptr %p
+}
+declare ptr @malloc(i64)
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
+"""
         f = Path(d) / "bad.ll"; f.write_text(bad)
         rc, out = run(WYVEC, "oracle", source, "--ir", f)
         expect(rc == 1 and "MISMATCH" in out, out)
@@ -234,6 +256,18 @@ def false_noalias():
         rc, out = run(WYVEC, "oracle", f, "--ir", bad)
         expect(rc == 1 and "overlapping" in out, out)
 
+def frees_everywhere():
+    """Every way out of a function frees each of its buffers."""
+    _, ir = run(WYVEC, "build", HERE / "tests/buffers.wyv")
+    seen = 0
+    for body in re.findall(r"^define .*?^}", ir, re.S | re.M):
+        owned = re.findall(r"%(\S+) = call ptr @calloc", body)
+        for before in re.split(r"\n  ret ", body)[:-1]:
+            tail = before.splitlines()[-len(owned):] if owned else []
+            expect(sorted(tail) == sorted(f"  call void @free(ptr %{b})" for b in owned), body)
+            seen += len(owned)
+    expect(seen > 5)
+
 def against_racket(path):
     lean, lout = run(WYVEC, "check", path)
     racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
@@ -243,12 +277,13 @@ def against_racket(path):
 
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
-         "oracle catches: false noalias": false_noalias}
+         "oracle catches: false noalias": false_noalias,
+         "buffers are freed": frees_everywhere}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
 for s in FN_SABOTAGE:
@@ -259,6 +294,9 @@ for s in ARITH_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/functions.wyv")
 for s in CALL_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/calls.wyv")
+for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
+          ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
+    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/buffers.wyv")
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)

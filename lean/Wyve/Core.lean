@@ -88,6 +88,10 @@ def Mem.alloc (m : Mem F) (n : Nat) (fill : F) : Mem F × Nat :=
 def Mem.free (m : Mem F) (b : Nat) : Mem F :=
   { m with size := fun c => if c = b then none else m.size c }
 
+/-- Free every block from `a` up to `b`. -/
+def Mem.release (m : Mem F) (a b : Nat) : Mem F :=
+  { m with size := fun c => if a ≤ c ∧ c < b then none else m.size c }
+
 /-- May `l` be read or written? -/
 def Mem.valid (m : Mem F) (l : Loc) : Bool :=
   match m.size l.1 with

@@ -24,7 +24,14 @@ Functions add `int`, `int *`, results, local variables, `if`/`else`, `while`,
 ``return`, `%`, comparisons, nested loops, any `usize` subscript, and calls
 (`[Iface label:arg …]`) to functions and kernels, recursion included. Every
 array needs `@bounds`; passing one on checks that it is as long as the callee
-expects. Not yet: casts, nested loops and any `usize` subscript. Every array
+expects.
+
+A function may open with buffers, `int tmp[n];`: zeroed memory whose length
+depends on the parameters, freed when the call ends. Pointers cannot be
+returned or stored, so there is no way to write a use after free, and nothing
+to check at run time.
+
+Not yet: casts, nested loops and any `usize` subscript. Every array
 needs `@bounds`. Not yet: calls, casts, `&&`/`||`, bit operations.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
@@ -51,14 +58,14 @@ law is assumed, so the results hold for floats exactly.
 Memory is a set of allocated blocks, and a pointer is a block with a position in
 it (`Core.lean`). Pointers may overlap: a kernel without `@noalias` still has
 one defined result, and `oracle` checks it with buffers laid over each other.
-`alloc` and `free` exist in the model only; the language cannot call them yet.
 
 For functions:
 
 | Theorem | Says |
 |---|---|
 | `program_correct` | A call of the compiled program returns a value and memory, or traps, exactly when the source does, through any calls and recursion. So it also runs forever exactly when the source does |
-| `program_safe` | No call, however deep, touches memory outside what it was passed |
+| `program_safe` | No call, however deep, touches memory that is not live: neither beyond what it was passed, nor in a buffer after its call |
+| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 
 `emitKernel` takes a `Verified` kernel, which cannot be built unless `verify`
@@ -76,6 +83,8 @@ rests on `sorry` or a nonstandard axiom.
   Every `usize` argument is below 2^62. Without `@bounds`, also that
   subscripts stay in range.
 - The stack: the model has no limit on call depth, the machine does.
+- Memory for buffers: the model never runs out; the compiled code traps if it does.
+- That each call allocates on entry and frees before every `ret` as printed.
 - That passing pointers on keeps a callee's `@noalias` (WVN050) is checked, not proven.
 - NaN payloads and the floating-point environment are not modelled.
 

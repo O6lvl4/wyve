@@ -27,7 +27,7 @@ def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. => false
 
 /-- Does it use anything a kernel cannot? -/
 def needsFn (s : Sig) (body : List SStmt) : Bool :=
@@ -44,6 +44,10 @@ structure FCtx where
   /-- everything the module declares, itself included -/
   callees : List Callee
   sig : Sig
+  /-- the arrays in reach, each `@noalias` if nothing else can lead to it -/
+  arrays : List Param
+  /-- the length each is checked against -/
+  lens : Lengths
   /-- visible variables, their types, and whether they may be assigned -/
   vars : List (String × GTy × Bool)
   line : Nat
@@ -61,7 +65,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .int _ => none
   | .float _ => some .f32
   | .var x => (c.vars.lookup x).map (·.1)
-  | .index a _ => (c.sig.params.find? (·.name == a)).bind (·.ty.elem)
+  | .index a _ => (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
   | .cmp _ _ _ => some .bool
@@ -69,16 +73,17 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
 
 /-- The length `arr` is checked against, once its use is allowed. -/
 def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := do
-  let some p := c.sig.params.find? (·.name == arr) | err c.line s!"`{arr}` is not defined"
+  let some p := c.arrays.find? (·.name == arr) | err c.line s!"`{arr}` is not defined"
   let some e := p.ty.elem | err c.line s!"`{arr}` is not a pointer"
   unless e = t do err c.line s!"`{arr}` holds {e.show}, not {t.show}"
   if write && (p.ty = .ptr true || p.ty = .iptr true) then
     err c.line s!"cannot write through `const` pointer `{arr}`"
-  if let some e := c.sig.contracts.effect then
+  let own := !c.sig.params.any (·.name == arr)
+  if let (some e, false) := (c.sig.contracts.effect, own) then
     let (names, verb, kind) := if write then (e.writes, "written", "writes") else (e.reads, "read", "reads")
     unless names.contains arr do
       err c.line s!"effect violation: `{arr}` is {verb}, but the contract does not declare {kind}({arr})" "WVN003"
-  match c.sig.contracts.bounds.lookup arr with
+  match c.lens.lookup arr with
   | some n => return n
   | none =>
     err c.line (notes := [s!"add @bounds({arr}: <length parameter>)"]) (unsupported := true)
@@ -163,7 +168,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     | some t, _ => out := out ++ [.val t (← c.expr t a)]
     | none, elem =>
       let .var x := a | err c.line s!"the argument for `{p.name}` must be the name of a pointer"
-      let some q := c.sig.params.find? (·.name == x) | err c.line s!"`{x}` is not defined"
+      let some q := c.arrays.find? (·.name == x) | err c.line s!"`{x}` is not defined"
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
       if (q.ty = .ptr true || q.ty = .iptr true) && !(p.ty = .ptr true || p.ty = .iptr true) then
         err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
@@ -180,13 +185,13 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     for (names, own, verb, kind) in [(e'.reads, e.reads, "read", "reads"), (e'.writes, e.writes, "written", "writes")] do
       for x in names do
         let some a := source x | continue
-        unless own.contains a do
+        unless own.contains a || !c.sig.params.any (·.name == a) do
           err c.line s!"effect violation: `{a}` is {verb} by `{selector}`, but the contract does not declare {kind}({a})" "WVN003"
   let mut checks : List (String × String) := []
   for (p, x) in passed do
     let some n := d.sig.contracts.bounds.lookup p.name
       | err c.line (unsupported := true) s!"calling `{selector}` needs @bounds on its parameter `{p.name}`"
-    let some len := c.sig.contracts.bounds.lookup x
+    let some len := c.lens.lookup x
       | err c.line (unsupported := true) s!"passing `{x}` on needs its length: add @bounds({x}: <length parameter>)"
     checks := checks ++ [(n, len)]
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks }
@@ -211,7 +216,7 @@ def SExpr.hasCall (e : SExpr) : Bool := !(e.pull 0).1.isEmpty
 /-! ## Statements -/
 
 def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
-  if (c.vars.lookup x).isSome || c.sig.params.any (·.name == x) then
+  if (c.vars.lookup x).isSome || c.arrays.any (·.name == x) || c.sig.params.any (·.name == x) then
     err c.line s!"`{x}` is already defined"
   else .ok ()
 
@@ -232,12 +237,13 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       return (← c.withCalls e fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
   | .assign a i add e line => do
     let c := { c with line }
-    let some t := (c.sig.params.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
+    let some t := (c.arrays.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
     let len ← c.array a t true
     if i.hasCall || (add && e.hasCall) then
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
     return (← c.withCalls e fun c e =>
       return .store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+  | .buffer _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
   | .expr e line => do
     let c := { c with line }
     let .call i s args := e | err line "expected a call"
@@ -291,9 +297,24 @@ def elabFn (callees : List Callee) (iface symbol : String) (s : Sig) (body : Lis
     err line (unsupported := true)
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let b ← ({ callees, sig := s, vars, line } : FCtx).stmts body
+  let mut c : FCtx := { callees, sig := s, vars, line, lens := k.bounds,
+                        arrays := s.params.filter (·.ty.elem.isSome) }
+  -- buffers come first; their lengths may use the parameters
+  let mut bufs : List Buf := []
+  let mut rest := body
+  while (match rest with | .buffer .. :: _ => true | _ => false) do
+    let .buffer ty x len bline :: tail := rest | break
+    c := { c with line := bline }
+    c.fresh x
+    if len.hasCall || len.readsArray then err bline "a buffer's length may use only the function's parameters"
+    let b : Buf := { name := x, elem := ty, len := ← c.expr .u64 len }
+    bufs := bufs ++ [b]
+    let pty : Ty := if ty = .i32 then .iptr false else .ptr false
+    c := { c with arrays := c.arrays ++ [⟨x, pty, true⟩], lens := c.lens ++ [(x, b.size)] }
+    rest := tail
+  let b ← c.stmts rest
   if s.ret.isSome && !b.returns then err line "not every path returns a value"
   return { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
-                   effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, body := b, line }
+                   effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b, line }
 
 end Wyve

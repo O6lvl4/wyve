@@ -9,13 +9,24 @@ namespace Wyve
 
 /-- What the caller promises by `@bounds(x: n)`. (No buffer has 2^62 elements.) -/
 def GEnv.Fits (env : GEnv) (ls : Lengths) (m : Mem (BitVec 32)) : Prop :=
-  ∀ x n, ls.lookup x = some n → ∃ s, m.size (env.ptr x).1 = some s ∧
+  ∀ x n, (x, n) ∈ ls → ∃ s, m.size (env.ptr x).1 = some s ∧
     0 ≤ (env.ptr x).2 ∧ (env.ptr x).2 + (env.size n).toNat ≤ s ∧ (env.size n).toNat < 2 ^ 62
+
+theorem mem_of_lookup {β} {l : List (String × β)} {a : String} {b : β} (h : l.lookup a = some b) :
+    (a, b) ∈ l := by
+  induction l with
+  | nil => simp at h
+  | cons x xs ih =>
+    obtain ⟨k, v⟩ := x
+    rw [List.lookup_cons] at h
+    split at h
+    · next he => simp only [Option.some.injEq] at h; simp only [beq_iff_eq] at he; simp [he, h]
+    · exact List.mem_cons_of_mem _ (ih h)
 
 theorem access_not_wild {env : GEnv} {ls : Lengths} {m : Mem (BitVec 32)} (h : env.Fits ls m)
     {arr len : String} (hl : ls.lookup arr = some len) (i : BitVec 64) :
     access env m arr len i ≠ .error .wild := by
-  obtain ⟨s, h1, h2, h3, h4⟩ := h arr len hl
+  obtain ⟨s, h1, h2, h3, h4⟩ := h arr len (mem_of_lookup hl)
   unfold access
   split
   · next hi =>
@@ -214,23 +225,13 @@ theorem GS.keeps (o : FOps) (env : GEnv) (I : Mem (BitVec 32) → Prop) (S : Cal
 def Def.Fits (d : Def) (vs : List ArgV) (m : Mem (BitVec 32)) : Prop :=
   (bindEnv d.names vs).Fits d.bounds m
 
-/-- What a call may do: anything but go wild, and to memory only what its
-    `@effect` admits. Blocks its `writes(…)` do not point into stay as they were. -/
+/-- What a call may do: anything but go wild. Every block that was live stays so,
+    with its length; everything it allocated is gone; and live blocks its
+    `writes(…)` do not point into are as they were. -/
 def Behaves (d : Def) (vs : List ArgV) (m : Mem (BitVec 32)) (r : Outcome) : Prop :=
-  r ≠ .error .wild ∧ ∀ v m', r = .ok (v, m') → m'.size = m.size ∧
-    ∀ rs ws, d.effect = some (rs, ws) → ∀ l : Loc,
+  r ≠ .error .wild ∧ ∀ v m', r = .ok (v, m') → m'.size = m.size ∧ m.next ≤ m'.next ∧
+    ∀ rs ws, d.effect = some (rs, ws) → ∀ l : Loc, m.size l.1 ≠ none →
       (∀ a ∈ ws, l.1 ≠ ((bindEnv d.names vs).ptr a).1) → m'.get l = m.get l
-
-theorem mem_of_lookup {β} {l : List (String × β)} {a : String} {b : β} (h : l.lookup a = some b) :
-    (a, b) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons x xs ih =>
-    obtain ⟨k, v⟩ := x
-    rw [List.lookup_cons] at h
-    split at h
-    · next he => simp only [Option.some.injEq] at h; simp only [beq_iff_eq] at he; simp [he, h]
-    · exact List.mem_cons_of_mem _ (ih h)
 
 theorem argOf_ptr {o : FOps} {env : GEnv} {f : Frame} {as : List GArg} {vs : List ArgV}
     (h : evalArgs o env f as = .ok vs) {names : List String} {x a : String}
@@ -283,7 +284,7 @@ theorem passed_ptr {o : FOps} {env : GEnv} {f : Frame} {c : CallNode} {vs : List
 /-- An allowed call hands its callee buffers as long as the callee expects. -/
 theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = true) {d : Def}
     (hd : p.lookup c.fn = some d) {o : FOps} {env : GEnv} {f : Frame} {vs : List ArgV}
-    {m : Mem (BitVec 32)} (hf : env.Fits fn.bounds m) (hv : evalArgs o env f c.args = .ok vs)
+    {m : Mem (BitVec 32)} (hf : env.Fits fn.arrays m) (hv : evalArgs o env f c.args = .ok vs)
     (hl : lengthsOk env c.names c.checks vs = true) : d.Fits vs m := by
   unfold callOk at hc
   rw [hd] at hc
@@ -291,7 +292,7 @@ theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = tr
   have hnames := hc.1.1.1.1.1.1
   have hb := hc.1.1.2
   intro x n hx
-  have := hb _ (mem_of_lookup hx)
+  have := hb _ hx
   simp only at this
   split at this
   · exact absurd this (by simp)
@@ -299,7 +300,7 @@ theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = tr
     split at this
     · exact absurd this (by simp)
     · next len hlen =>
-      obtain ⟨s, h1, h2, h3, h4⟩ := hf a len hlen
+      obtain ⟨s, h1, h2, h3, h4⟩ := hf a len (mem_of_lookup hlen)
       simp only [lengthsOk, List.all_eq_true] at hl
       have hchk := hl (n, len) (List.contains_iff_mem.mp this)
       simp only at hchk
@@ -320,6 +321,14 @@ theorem kernel_size (o : Ops (BitVec 32)) (env : Env (BitVec 32)) (body : List S
   | nil => rfl
   | cons q ps ih => rw [List.foldl_cons, ih]; rfl
 
+theorem kernel_next (o : Ops (BitVec 32)) (env : Env (BitVec 32)) (body : List Stmt)
+    (m : Mem (BitVec 32)) : (run o env body m).next = m.next := by
+  rw [run_steps]
+  generalize body.flatMap (Stmt.steps env) = ps
+  induction ps generalizing m with
+  | nil => rfl
+  | cons q ps ih => rw [List.foldl_cons, ih]; rfl
+
 theorem kernel_behaves (o : FOps) (k : Verified) (hk : (Def.kernel k).callable = true) (vs : List ArgV)
     (m : Mem (BitVec 32)) (hf : (Def.kernel k).Fits vs m) (n : Nat) (p : Prog) (f : String)
     (hd : p.lookup f = some (.kernel k)) (r : Outcome) (h : p.call o (n + 1) f vs m = some r) :
@@ -328,13 +337,13 @@ theorem kernel_behaves (o : FOps) (k : Verified) (hk : (Def.kernel k).callable =
   simp only [Prog.call, Prog.enter, hd] at h
   rw [runSafe_eq k.1.bounds true k.1.body hk.1 o.toOps _ m (by
     intro x n hx
-    obtain ⟨s, h1, h2, h3, _⟩ := hf x n hx
+    obtain ⟨s, h1, h2, h3, _⟩ := hf x n (mem_of_lookup hx)
     exact ⟨s, h1, h2, h3⟩)] at h
   simp only [Option.some.injEq] at h; subst h
   refine ⟨by simp, fun v m' he => ?_⟩
   simp only [Except.ok.injEq, Prod.mk.injEq] at he
   obtain ⟨_, rfl⟩ := he
-  refine ⟨kernel_size _ _ _ _, fun rs ws hw l hl => ?_⟩
+  refine ⟨kernel_size _ _ _ _, Nat.le_of_eq (kernel_next _ _ _ _).symm, fun rs ws hw l _ hl => ?_⟩
   simp only [Def.effect, Option.map_eq_some_iff] at hw
   obtain ⟨e, he, hw⟩ := hw
   simp only [Prod.mk.injEq] at hw
@@ -343,13 +352,93 @@ theorem kernel_behaves (o : FOps) (k : Verified) (hk : (Def.kernel k).callable =
   have hb : l.1 = ((bindEnv (Def.kernel k).names vs).ptr a).1 := by rw [hj]; rfl
   exact hl a (hw.2 ▸ ha) hb
 
+/-! ### Buffers -/
+
+theorem GEnv.Fits.add {env : GEnv} {ls : Lengths} {m : Mem (BitVec 32)} (hf : env.Fits ls m)
+    (hok : m.Ok) (b : Buf) (n : BitVec 64) (hn : n.toNat < 2 ^ 62)
+    (hfresh : ∀ q ∈ ls, q.1 ≠ b.name ∧ q.2 ≠ b.size) :
+    (env.add b (m.next, 0) n).Fits (ls ++ [(b.name, b.size)]) (m.alloc n.toNat 0).1 := by
+  intro x k hx
+  rcases List.mem_append.mp hx with hx | hx
+  · obtain ⟨s, h1, h2, h3, h4⟩ := hf x k hx
+    have hq := hfresh _ hx
+    have hlt := hok _ _ h1
+    refine ⟨s, ?_, ?_⟩
+    · simp only [GEnv.add, if_neg hq.1, Mem.alloc]
+      rw [if_neg (by omega)]; exact h1
+    · simp only [GEnv.add, if_neg hq.1, if_neg hq.2]; exact ⟨h2, h3, h4⟩
+  · simp only [List.mem_singleton, Prod.mk.injEq] at hx
+    obtain ⟨rfl, rfl⟩ := hx
+    refine ⟨n.toNat, by simp [GEnv.add, Mem.alloc], ?_⟩
+    simp only [GEnv.add, if_true]
+    omega
+
+/-- What allocating a call's buffers gives: new blocks, and nothing else changed. -/
+theorem allocBufs_spec (o : FOps) (vars : Store String) (bs : List Buf) :
+    ∀ (ls : Lengths) (env : GEnv) (m : Mem (BitVec 32)), freshBufs ls bs = true → env.Fits ls m → m.Ok →
+      match allocBufs o vars bs env m with
+      | .error e => e ≠ .wild
+      | .ok (env', m') => env'.Fits (ls ++ bs.map fun b => (b.name, b.size)) m' ∧ m'.Ok ∧
+          m.next ≤ m'.next ∧ (∀ c, c < m.next → m'.size c = m.size c) ∧
+          (∀ l : Loc, l.1 < m.next → m'.get l = m.get l) ∧
+          (∀ x, (bs.any (·.name == x)) = false → env'.ptr x = env.ptr x) ∧
+          (∀ x, (bs.any (·.name == x)) = true → m.next ≤ (env'.ptr x).1) := by
+  induction bs with
+  | nil =>
+    intro ls env m _ hf hok
+    simp only [allocBufs, List.map_nil, List.append_nil]
+    exact ⟨hf, hok, Nat.le_refl _, fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, fun x h => absurd h (by simp)⟩
+  | cons b bs ih =>
+    intro ls env m hfr hf hok
+    simp only [freshBufs, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true, bne_iff_ne] at hfr
+    obtain ⟨⟨hl, hq⟩, hfr⟩ := hfr
+    have ht := b.len.tame o (env := env) (f := ⟨vars, m⟩) (by rw [hl]; simp)
+    simp only [allocBufs]
+    cases hv : b.len.eval o env ⟨vars, m⟩ with
+    | error e => rw [hv] at ht; exact fun he => ht (by rw [he])
+    | ok n =>
+      simp only
+      by_cases hn : n.toNat < 2 ^ 62
+      · rw [if_pos hn]
+        have := ih (ls ++ [(b.name, b.size)]) (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1 hfr
+          (hf.add hok b n hn hq) (hok.alloc _ _)
+        cases hr : allocBufs o vars bs (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1 with
+        | error e => rw [hr] at this; exact this
+        | ok q =>
+          obtain ⟨env', m'⟩ := q
+          rw [hr] at this
+          obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := this
+          have hnext : (m.alloc n.toNat (0 : BitVec 32)).1.next = m.next + 1 := rfl
+          rw [hnext] at h3 h4 h5 h7
+          refine ⟨by simpa using h1, h2, by omega, ?_, ?_, ?_, ?_⟩
+          · intro c hc
+            rw [h4 c (by omega)]
+            simp only [Mem.alloc, if_neg (Nat.ne_of_lt hc)]
+          · intro l hl
+            rw [h5 l (by omega)]
+            simp only [Mem.alloc, if_neg (Nat.ne_of_lt hl)]
+          · intro x hx
+            simp only [List.any_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hx
+            rw [h6 x hx.2]
+            simp only [GEnv.add, if_neg (Ne.symm hx.1)]
+          · intro x hx
+            by_cases hb : (bs.any (·.name == x)) = true
+            · have := h7 x hb; omega
+            · have hx' : b.name = x := by
+                simp only [List.any_cons, Bool.or_eq_true, beq_iff_eq] at hx
+                exact hx.resolve_right hb
+              rw [h6 x (by simpa using hb)]
+              simp only [GEnv.add, hx', if_true]
+              exact Nat.le_refl _
+      · rw [if_neg hn]; simp
+
 theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) (d : Def) (vs : List ArgV)
-    (m : Mem (BitVec 32)) (r : Outcome), p.1.lookup f = some d → d.callable = true → d.Fits vs m →
+    (m : Mem (BitVec 32)) (r : Outcome), p.1.lookup f = some d → d.callable = true → d.Fits vs m → m.Ok →
     p.1.call o n f vs m = some r → Behaves d vs m r := by
   induction n with
-  | zero => intro f d vs m r _ _ _ h; exact absurd h (by simp [Prog.call])
+  | zero => intro f d vs m r _ _ _ _ h; exact absurd h (by simp [Prog.call])
   | succ n ih =>
-    intro f d vs m r hd hcl hf h
+    intro f d vs m r hd hcl hf hok h
     cases d with
     | kernel k => exact kernel_behaves o k hcl vs m hf n p.1 f hd r h
     | fn fn =>
@@ -358,29 +447,54 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
         simp only [Prog.verify, List.all_eq_true] at this
         exact this _ (mem_of_lookup hd)
       simp only [Fn.verify, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hv
-      obtain ⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩ := hv
-      simp only [Prog.call, Prog.enter, hd] at h
+      obtain ⟨⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩, hfresh⟩ := hv
+      simp only [Prog.call, Prog.enter, hd, Fn.scoped] at h
       have hnames : (Def.fn fn).names = fn.names := rfl
       have hfit : (bindEnv fn.names vs).Fits fn.bounds m := hf
       unfold Behaves
       rw [hnames]
-      generalize bindEnv fn.names vs = env at h hfit ⊢
-      let I : Mem (BitVec 32) → Prop := fun m' => m'.size = m.size ∧
-        ∀ rs ws, fn.effect = some (rs, ws) → ∀ l : Loc,
-          (∀ a ∈ ws, l.1 ≠ (env.ptr a).1) → m'.get l = m.get l
-      have fits : ∀ m', I m' → env.Fits fn.bounds m' := by
+      generalize bindEnv fn.names vs = env₀ at h hfit ⊢
+      have hspec := allocBufs_spec o (bindVars fn.names vs) fn.bufs fn.bounds env₀ m hfresh hfit hok
+      cases halloc : allocBufs o (bindVars fn.names vs) fn.bufs env₀ m with
+      | error e =>
+        rw [halloc] at h hspec
+        simp only [Option.some.injEq] at h; subst h
+        exact ⟨fun he => hspec (by simpa using he), fun v m' he => absurd he (by simp)⟩
+      | ok q =>
+      obtain ⟨env, m₁⟩ := q
+      rw [halloc] at h hspec
+      obtain ⟨hfit₁, hok₁, hnext, hsize, hget, hptr, hbuf⟩ := hspec
+      obtain ⟨r₀, h, hclose⟩ := Option.map_eq_some_iff.mp h
+      have live : ∀ c, m.size c ≠ none → c < m.next := by
+        intro c hc
+        cases hs : m.size c with
+        | none => exact absurd hs hc
+        | some k => exact hok c k hs
+      -- a pointer of `writes(…)`, or a buffer, never leads to an undeclared live block
+      have clear : ∀ ws : List String, ∀ a, (ws.contains a || fn.isBuf a) = true → ∀ l : Loc,
+          m.size l.1 ≠ none → (∀ a ∈ ws, l.1 ≠ (env₀.ptr a).1) → l.1 ≠ (env.ptr a).1 := by
+        intro ws a ha l hlive hl
+        cases hb : fn.isBuf a with
+        | true => have := hbuf a hb; have := live _ hlive; omega
+        | false =>
+          rw [hb, Bool.or_false, List.contains_iff_mem] at ha
+          rw [hptr a hb]; exact hl a ha
+      let I : Mem (BitVec 32) → Prop := fun m' => m'.size = m₁.size ∧ m₁.next ≤ m'.next ∧
+        ∀ rs ws, fn.effect = some (rs, ws) → ∀ l : Loc, m.size l.1 ≠ none →
+          (∀ a ∈ ws, l.1 ≠ (env₀.ptr a).1) → m'.get l = m.get l
+      have fits : ∀ m', I m' → env.Fits fn.arrays m' := by
         intro m' hm x n hx
-        obtain ⟨s, h1, h2⟩ := hfit x n hx
+        obtain ⟨s, h1, h2⟩ := hfit₁ x n hx
         exact ⟨s, by rw [hm.1]; exact h1, h2⟩
       have hk := GS.keeps o env I (p.1.call o n) (n + 1) fn.body
         (fun q hq m' hm i => access_not_wild (fits m' hm) (hrd q hq) i)
         (fun q hq m' hm i => ⟨access_not_wild (fits m' hm) (hwr q hq) i, fun l v hl => by
-          refine ⟨hm.1, fun rs ws he l' hl' => ?_⟩
+          refine ⟨hm.1, hm.2.1, fun rs ws he l' hlive hl' => ?_⟩
           rw [he] at heff
-          simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at heff
+          simp only [Bool.and_eq_true, List.all_eq_true] at heff
           have hne : l' ≠ l := by
             intro e
-            apply hl' q.1 (heff.2 q hq)
+            apply clear ws q.1 (heff.2 q hq) l' hlive hl'
             unfold access at hl
             dsimp only at hl
             split at hl
@@ -389,74 +503,116 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
               · exact absurd hl (by simp)
             · exact absurd hl (by simp)
           simp only [Mem.set, if_neg hne]
-          exact hm.2 rs ws he l' hl'⟩)
+          exact hm.2.2 rs ws he l' hlive hl'⟩)
         (fun c hc f' vs' m' r' hm hargs hlen hcall => by
-          have hok := hcalls c hc
+          have hok' := hcalls c hc
+          have hokm : m'.Ok := by
+            intro b k hb
+            rw [hm.1] at hb
+            exact Nat.lt_of_lt_of_le (hok₁ b k hb) hm.2.1
           cases hd' : p.1.lookup c.fn with
-          | none => unfold callOk at hok; rw [hd'] at hok; exact absurd hok (by simp)
+          | none => unfold callOk at hok'; rw [hd'] at hok'; exact absurd hok' (by simp)
           | some d' =>
-            have hfit' := callOk_fits hok hd' (fits m' hm) hargs hlen
-            unfold callOk at hok
-            rw [hd'] at hok
-            simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hok
-            have hb := ih c.fn d' vs' m' r' hd' hok.2 hfit' hcall
+            have hfit' := callOk_fits hok' hd' (fits m' hm) hargs hlen
+            unfold callOk at hok'
+            rw [hd'] at hok'
+            simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hok'
+            have hb := ih c.fn d' vs' m' r' hd' hok'.2 hfit' hokm hcall
             refine ⟨hb.1, fun v m'' he => ?_⟩
-            obtain ⟨b1, b2⟩ := hb.2 v m'' he
-            refine ⟨b1.trans hm.1, fun rs ws hef l hl => ?_⟩
-            have heffs := hok.1.2
+            obtain ⟨b1, b2, b3⟩ := hb.2 v m'' he
+            refine ⟨b1.trans hm.1, Nat.le_trans hm.2.1 b2, fun rs ws hef l hlive hl => ?_⟩
+            have heffs := hok'.1.2
             rw [hef] at heffs
             simp only at heffs
             split at heffs
             · exact absurd heffs (by simp)
             · next rs' ws' hef' =>
               simp only [Bool.and_eq_true, List.all_eq_true] at heffs
-              refine (b2 rs' ws' hef' l ?_).trans (hm.2 rs ws hef l hl)
-              intro x hx
-              have hx := heffs.2 x hx
-              simp only [Option.any_eq_true, List.contains_iff_mem] at hx
-              obtain ⟨a, ha, haw⟩ := hx
-              rw [← hok.1.1.1.1.1.1, passed_ptr hargs ha]
-              exact hl a haw)
-        ⟨bindVars fn.names vs, m⟩ ⟨rfl, fun _ _ _ _ _ => rfl⟩
-      unfold Fn.run at h
-      cases hb : fn.body.eval o env (p.1.call o n) (n + 1) ⟨bindVars fn.names vs, m⟩ with
-      | none => rw [hb] at h; exact absurd h (by simp)
-      | some r' =>
-        rw [hb] at h
-        have := hk r' hb
-        cases r' with
-        | norm f' =>
-          simp only [Option.some.injEq] at h; subst h
-          unfold fallOff
-          cases fn.ret with
-          | none =>
-            refine ⟨by simp, fun v m' he => ?_⟩
-            simp only [Except.ok.injEq, Prod.mk.injEq] at he
-            exact he.2 ▸ this
-          | some _ => exact ⟨by simp, fun v m' he => absurd he (by simp)⟩
-        | stop r' =>
-          simp only [Option.some.injEq] at h; subst h
-          match r', this with
-          | .error x, this => exact ⟨fun he => this (by simpa using he), fun v m' he => absurd he (by simp)⟩
-          | .ok (v, m1), this =>
-            refine ⟨by simp, fun v' m' he => ?_⟩
-            simp only [Except.ok.injEq, Prod.mk.injEq] at he
-            exact he.2 ▸ this
+              refine (b3 rs' ws' hef' l ?_ ?_).trans (hm.2.2 rs ws hef l hlive hl)
+              · rw [hm.1, hsize _ (live _ hlive)]; exact hlive
+              · intro x hx
+                have hx := heffs.2 x hx
+                simp only [Option.any_eq_true] at hx
+                obtain ⟨a, ha, haw⟩ := hx
+                rw [← hok'.1.1.1.1.1.1, passed_ptr hargs ha]
+                exact clear ws a haw l hlive hl)
+        ⟨bindVars fn.names vs, m₁⟩
+        ⟨rfl, Nat.le_refl _, fun _ _ _ l hlive _ => hget l (live _ hlive)⟩
+      -- the body keeps `I`; freeing the buffers restores the lengths
+      have hr₀ : r₀ ≠ .error .wild ∧ ∀ v m', r₀ = .ok (v, m') → I m' := by
+        unfold Fn.run at h
+        cases hb : fn.body.eval o env (p.1.call o n) (n + 1) ⟨bindVars fn.names vs, m₁⟩ with
+        | none => rw [hb] at h; exact absurd h (by simp)
+        | some r' =>
+          rw [hb] at h
+          have := hk r' hb
+          cases r' with
+          | norm f' =>
+            simp only [Option.some.injEq] at h; subst h
+            unfold fallOff
+            cases fn.ret with
+            | none =>
+              refine ⟨by simp, fun v m' he => ?_⟩
+              simp only [Except.ok.injEq, Prod.mk.injEq] at he
+              exact he.2 ▸ this
+            | some _ => exact ⟨by simp, fun v m' he => absurd he (by simp)⟩
+          | stop r' =>
+            simp only [Option.some.injEq] at h; subst h
+            match r', this with
+            | .error x, this =>
+              exact ⟨fun he => this (by simpa using he), fun v m' he => absurd he (by simp)⟩
+            | .ok (v, m1), this =>
+              refine ⟨by simp, fun v' m' he => ?_⟩
+              simp only [Except.ok.injEq, Prod.mk.injEq] at he
+              exact he.2 ▸ this
+      match r₀, hr₀, hclose with
+      | .error e, hr₀, hclose =>
+        subst hclose
+        exact ⟨fun he => hr₀.1 (by simpa [closeBufs] using he), fun v m' he => absurd he (by simp [closeBufs])⟩
+      | .ok (v₀, m₂), hr₀, hclose =>
+        subst hclose
+        refine ⟨by simp [closeBufs], fun v m' he => ?_⟩
+        simp only [closeBufs, Except.ok.injEq, Prod.mk.injEq] at he
+        obtain ⟨_, rfl⟩ := he
+        obtain ⟨i1, i2, i3⟩ := hr₀.2 v₀ m₂ rfl
+        refine ⟨?_, Nat.le_trans hnext i2, i3⟩
+        funext c
+        simp only [Mem.release, i1]
+        have dead : ∀ m : Mem (BitVec 32), m.Ok → m.next ≤ c → m.size c = none := by
+          intro m hm hc
+          cases hs : m.size c with
+          | none => rfl
+          | some k => have := hm c k hs; omega
+        by_cases hc : c < m.next
+        · rw [if_neg (by omega), hsize c hc]
+        · by_cases hc' : c < m₁.next
+          · rw [if_pos ⟨by omega, hc'⟩, dead m hok (by omega)]
+          · rw [if_neg (by omega), dead m₁ hok₁ (by omega), dead m hok (by omega)]
 
-/-- No call, however deep, touches memory outside what it was passed: it
-    returns, traps or goes on, but never has undefined behaviour. -/
+/-- No call, however deep, touches memory that is not live: neither beyond what
+    it was passed, nor in a buffer after its call is over. It returns, traps or
+    goes on, but never has undefined behaviour. -/
 theorem program_safe (p : VerifiedProg) (o : FOps) (n : Nat) (f : String) (d : Def)
     (hd : p.1.lookup f = some d) (hc : d.callable = true) (vs : List ArgV) (m : Mem (BitVec 32))
-    (hf : d.Fits vs m) : p.1.call o n f vs m ≠ some (.error .wild) :=
-  fun h => (call_behaves p o n f d vs m _ hd hc hf h).1 rfl
+    (hf : d.Fits vs m) (hok : m.Ok) : p.1.call o n f vs m ≠ some (.error .wild) :=
+  fun h => (call_behaves p o n f d vs m _ hd hc hf hok h).1 rfl
 
-/-- A block no pointer in `writes(…)` points into is as it was when the call
-    returns, whatever was called on the way. -/
+/-- A call that returns leaves live exactly the blocks that were: every buffer
+    it or its callees allocated has been freed. -/
+theorem program_frees (p : VerifiedProg) (o : FOps) (n : Nat) (f : String) (d : Def)
+    (hd : p.1.lookup f = some d) (hc : d.callable = true) (vs : List ArgV) (m m' : Mem (BitVec 32))
+    (hf : d.Fits vs m) (hok : m.Ok) (v : Option (Sigma GTy.den))
+    (h : p.1.call o n f vs m = some (.ok (v, m'))) : m'.size = m.size :=
+  ((call_behaves p o n f d vs m _ hd hc hf hok h).2 v m' rfl).1
+
+/-- A live block no pointer in `writes(…)` points into is as it was when the
+    call returns, whatever was called on the way. -/
 theorem program_writes (p : VerifiedProg) (o : FOps) (n : Nat) (f : String) (d : Def)
     (hd : p.1.lookup f = some d) (hc : d.callable = true) (vs : List ArgV) (m m' : Mem (BitVec 32))
-    (hf : d.Fits vs m) (v : Option (Sigma GTy.den)) (h : p.1.call o n f vs m = some (.ok (v, m')))
-    (rs ws : List String) (he : d.effect = some (rs, ws)) (l : Loc)
+    (hf : d.Fits vs m) (hok : m.Ok) (v : Option (Sigma GTy.den))
+    (h : p.1.call o n f vs m = some (.ok (v, m')))
+    (rs ws : List String) (he : d.effect = some (rs, ws)) (l : Loc) (hlive : m.size l.1 ≠ none)
     (hl : ∀ a ∈ ws, l.1 ≠ ((bindEnv d.names vs).ptr a).1) : m'.get l = m.get l :=
-  ((call_behaves p o n f d vs m _ hd hc hf h).2 v m' rfl).2 rs ws he l hl
+  ((call_behaves p o n f d vs m _ hd hc hf hok h).2 v m' rfl).2.2 rs ws he l hlive hl
 
 end Wyve

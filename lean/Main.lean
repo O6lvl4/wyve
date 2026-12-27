@@ -184,19 +184,18 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
         let seed := (b + 1) * 100003 + case * 7919 + i.toNat
         if isInt b then sampleInt seed else BitVec.ofNat 32 (sample seed).toBits.toNat
       size := fun b => if blocks.contains b then some len else none, next := f.params.length + 1 }
-  let env : GEnv := { size, ptr := fun x => (ptrs.lookup x).getD (0, 0) }
-  let vars : Store String := f.params.foldl (init := ⟨fun t _ => t.zero⟩) fun s p =>
-    match p.ty.scalar with
-    | some t => s.set t p.name (value p.name t)
-    | none => s
-  let some r := f.run bits32 env (p.call bits32 200) 300 ⟨vars, m₀⟩ | return none
+  let ptr (x : String) : Loc := (ptrs.lookup x).getD (0, 0)
+  let vs : List ArgV := f.params.map fun p => match p.ty.scalar with
+    | some t => .val t (value p.name t)
+    | none => .ptr (ptr p.name)
+  let some r := p.call bits32 300 f.symbol vs m₀ | return none
   let cells (m : Mem (BitVec 32)) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toNat ++ "u")
   let args := ", ".intercalate (f.params.map fun p => match p.ty with
     | .float => s!"bits({(value p.name .f32).toNat}u)"
     | .int => s!"(int){(value p.name .i32).toNat}u"
     | .usize => s!"(size_t){(size p.name).toNat}ull"
-    | t => s!"({cType t})b{(env.ptr p.name).1} + {(env.ptr p.name).2}")
+    | t => s!"({cType t})b{(ptr p.name).1} + {(ptr p.name).2}")
   let name := s!"{f.symbol} case {case}{if shared then " overlapping" else ""}"
   let arrays := String.join (blocks.map fun b => s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n")
   let call := s!"{f.symbol}({args})"
@@ -355,6 +354,9 @@ def fnClaims (f : Fn) : List Claim :=
   let thm (n : Lean.Name) := n.toString
   [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.program_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
+  (if f.bufs.isEmpty then [] else
+    [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are freed on return, and never used after", "proven", thm ``Wyve.program_frees⟩,
+     ⟨"there is memory for its buffers", "checked", "traps at run time"⟩]) ++
   (if index > 0 then [⟨s!"{index} array accesses are within the declared length", "checked", "traps at run time"⟩] else []) ++
   (if arith > 0 then [⟨s!"{arith} integer operations neither overflow nor divide by zero", "checked", "traps at run time"⟩] else []) ++
   (match f.effect with

@@ -267,8 +267,14 @@ theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → GEnv → Frame → Optio
   | some d =>
     rw [hl] at hr
     cases d with
-    | fn fn => exact h _ _ _ _ hr
     | kernel k => exact hr
+    | fn fn =>
+      simp only [Fn.scoped] at hr ⊢
+      split at hr
+      · exact hr
+      · next env m' _ =>
+        obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp hr
+        exact Option.map_eq_some_iff.mpr ⟨r', h _ _ _ _ h1, h2⟩
 
 theorem exec_mono (o : FOps) (p : Prog) (n : Nat) :
     ∀ (env : GEnv) (bs : List GBlock) (l : Nat) (s : GState) (r : Outcome),
@@ -818,10 +824,16 @@ theorem flow_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) {f : String} 
     cases d with
     | kernel k => exact ⟨1, by simp only [Prog.call, Prog.enter, hl]; exact h⟩
     | fn fn =>
-      obtain ⟨n, hn⟩ := run_back H fn _ _ r h
-      refine ⟨n + 1, ?_⟩
-      simp only [Prog.call, Prog.enter, hl]
-      exact run_mono o _ (fun _ _ _ _ h => h) (Nat.le_succ n) fn hn
+      simp only [Fn.scoped] at h
+      split at h
+      · next he => exact ⟨1, by simp only [Prog.call, Prog.enter, hl, Fn.scoped, he]; exact h⟩
+      · next env m' he =>
+        obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
+        obtain ⟨n, hn⟩ := run_back H fn _ _ r' h1
+        refine ⟨n + 1, ?_⟩
+        simp only [Prog.call, Prog.enter, hl, Fn.scoped, he]
+        exact Option.map_eq_some_iff.mpr
+          ⟨r', run_mono o _ (fun _ _ _ _ h => h) (Nat.le_succ n) fn hn, h2⟩
 
 theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
   induction m using Nat.strongRecOn with
@@ -947,23 +959,30 @@ theorem call_forward (o : FOps) (p : Prog) (n : Nat) : ∀ f vs m r, p.call o n 
       cases d with
       | kernel k => exact ⟨0, h⟩
       | fn fn =>
-        simp only at h ⊢
-        unfold Fn.run at h
-        generalize bindEnv fn.names vs = env at h ⊢
-        generalize hs : (⟨⟨fun t _ => t.zero⟩, ⟨bindVars fn.names vs, m⟩⟩ : GState) = s
-        have hf : (⟨bindVars fn.names vs, m⟩ : Frame) = s.frame := by rw [← hs]
-        rw [hf] at h
-        cases hb : fn.body.eval o env (p.call o n) (n + 1) s.frame with
-        | none => rw [hb] at h; exact absurd h (by simp)
-        | some res =>
-          rw [hb] at h
-          have := forward ih (n + 1) fn.body 0 1 2 (lowerFn_has fn).tail s res hb
-          cases res with
-          | stop r' => simp only [Option.some.injEq] at h; subst h; exact this
-          | norm f =>
-            obtain ⟨g, hg⟩ := this
-            simp only at h
-            exact hg 1 r (by rw [fallOff_step]; exact h)
+        simp only [Fn.scoped] at h ⊢
+        split at h
+        · exact ⟨0, h⟩
+        · next env m' he =>
+          obtain ⟨r', h, h2⟩ := Option.map_eq_some_iff.mp h
+          suffices H : ∃ k, execFlow o p k env (lowerFn fn) 0
+              ⟨⟨fun t _ => t.zero⟩, ⟨bindVars fn.names vs, m'⟩⟩ = some r' by
+            obtain ⟨k, hk⟩ := H
+            exact ⟨k, Option.map_eq_some_iff.mpr ⟨r', hk, h2⟩⟩
+          unfold Fn.run at h
+          generalize hs : (⟨⟨fun t _ => t.zero⟩, ⟨bindVars fn.names vs, m'⟩⟩ : GState) = s
+          have hf : (⟨bindVars fn.names vs, m'⟩ : Frame) = s.frame := by rw [← hs]
+          rw [hf] at h
+          cases hb : fn.body.eval o env (p.call o n) (n + 1) s.frame with
+          | none => rw [hb] at h; exact absurd h (by simp)
+          | some res =>
+            rw [hb] at h
+            have := forward ih (n + 1) fn.body 0 1 2 (lowerFn_has fn).tail s res hb
+            cases res with
+            | stop r'' => simp only [Option.some.injEq] at h; subst h; exact this
+            | norm f =>
+              obtain ⟨g, hg⟩ := this
+              simp only at h
+              exact hg 1 r' (by rw [fallOff_step]; exact h)
 
 /-- A call of the compiled program ends in `r` exactly when the source's does:
     the same value and memory, or the same trap. So it also runs forever, by
