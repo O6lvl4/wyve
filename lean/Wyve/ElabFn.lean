@@ -1,0 +1,183 @@
+import Wyve.Parse
+/-
+  From surface syntax to functions: types, scopes, and the length each access
+  is checked against. As with kernels, `verify` has the last word.
+-/
+namespace Wyve
+
+abbrev E := Except (List Diag)
+
+def err {α} (line : Nat) (msg : String) (code : Option String := none) (notes : List String := [])
+    (unsupported := false) : E α :=
+  .error [{ code, msg, line, notes, unsupported }]
+
+/-! ## Which definitions are functions -/
+
+def SExpr.plain : SExpr → Bool
+  | .int _ | .float _ | .var _ => true
+  | .index _ i => match i with
+    | .int _ | .var _ | .bin .add (.var _) (.int _) | .bin .add (.int _) (.var _)
+    | .bin .sub (.var _) (.int _) => true
+    | _ => false
+  | .bin _ a b => a.plain && b.plain
+  | .neg a => a.plain
+  | .rem _ _ | .cmp _ _ _ => false
+
+def SStmt.plain (inLoop : Bool) : SStmt → Bool
+  | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
+  | .setVar _ _ e _ => e.plain
+  | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
+  | .decl .. | .ite .. | .while .. | .ret .. => false
+
+/-- Does it use anything a kernel cannot? -/
+def needsFn (s : Sig) (body : List SStmt) : Bool :=
+  s.ret.isSome || s.params.any (fun p => p.ty matches .int | .iptr _) || !body.all (·.plain false)
+
+/-! ## Expressions -/
+
+structure FCtx where
+  sig : Sig
+  /-- visible variables, their types, and whether they may be assigned -/
+  vars : List (String × GTy × Bool)
+  line : Nat
+
+def GTy.show : GTy → String
+  | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
+
+/-- The type an expression has by itself; an integer literal has none. -/
+def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
+  | .int _ => none
+  | .float _ => some .f32
+  | .var x => (c.vars.lookup x).map (·.1)
+  | .index a _ => (c.sig.params.find? (·.name == a)).bind (·.ty.elem)
+  | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
+  | .neg a => c.tyOf a
+  | .cmp _ _ _ => some .bool
+
+/-- The length `arr` is checked against, once its use is allowed. -/
+def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := do
+  let some p := c.sig.params.find? (·.name == arr) | err c.line s!"`{arr}` is not defined"
+  let some e := p.ty.elem | err c.line s!"`{arr}` is not a pointer"
+  unless e = t do err c.line s!"`{arr}` holds {e.show}, not {t.show}"
+  if write && (p.ty = .ptr true || p.ty = .iptr true) then
+    err c.line s!"cannot write through `const` pointer `{arr}`"
+  if let some e := c.sig.contracts.effect then
+    let (names, verb, kind) := if write then (e.writes, "written", "writes") else (e.reads, "read", "reads")
+    unless names.contains arr do
+      err c.line s!"effect violation: `{arr}` is {verb}, but the contract does not declare {kind}({arr})" "WVN003"
+  match c.sig.contracts.bounds.lookup arr with
+  | some n => return n
+  | none =>
+    err c.line (notes := [s!"add @bounds({arr}: <length parameter>)"]) (unsupported := true)
+      s!"a function needs the length of `{arr}` to check its accesses"
+
+def BinOp.toI : BinOp → IOp
+  | .add => .add | .sub => .sub | .mul => .mul | .div => .div
+
+def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
+  | .i32, .int n =>
+    if n < 2 ^ 31 then .ok (.i32 (BitVec.ofNat 32 n)) else err c.line s!"`{n}` does not fit `int`"
+  | .i32, .neg (.int n) =>
+    if n ≤ 2 ^ 31 then .ok (.i32 (BitVec.ofInt 32 (-n))) else err c.line s!"`-{n}` does not fit `int`"
+  | .u64, .int n => .ok (.u64 (BitVec.ofNat 64 n))
+  | .f32, .float b => .ok (.f32 b)
+  | t, .var x =>
+    match c.vars.lookup x with
+    | some (t', _) => if t' = t then .ok (.var t x)
+        else err c.line s!"`{x}` is {t'.show}, but {t.show} is needed here"
+    | none => err c.line s!"`{x}` is not defined"
+  | t, .index a i => do
+    let len ← c.array a t false
+    return .load t a len (← c.expr .u64 i)
+  | .i32, .bin op a b => return .ibin op.toI (← c.expr .i32 a) (← c.expr .i32 b)
+  | .u64, .bin op a b => return .ubin op.toI (← c.expr .u64 a) (← c.expr .u64 b)
+  | .f32, .bin op a b => return .fbin op (← c.expr .f32 a) (← c.expr .f32 b)
+  | .i32, .rem a b => return .ibin .rem (← c.expr .i32 a) (← c.expr .i32 b)
+  | .u64, .rem a b => return .ubin .rem (← c.expr .u64 a) (← c.expr .u64 b)
+  | .i32, .neg a => return .ibin .sub (.i32 0) (← c.expr .i32 a)
+  | .f32, .neg a => return .fneg (← c.expr .f32 a)
+  | .bool, .cmp op a b =>
+    match (c.tyOf a <|> c.tyOf b).getD .i32 with
+    | .i32 => return .icmp op (← c.expr .i32 a) (← c.expr .i32 b)
+    | .u64 => return .ucmp op (← c.expr .u64 a) (← c.expr .u64 b)
+    | .f32 => return .fcmp op (← c.expr .f32 a) (← c.expr .f32 b)
+    | .bool => err c.line "cannot compare conditions"
+  | t, _ => err c.line s!"this expression is not {t.show}"
+
+/-! ## Statements -/
+
+def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
+  if (c.vars.lookup x).isSome || c.sig.params.any (·.name == x) then
+    err c.line s!"`{x}` is already defined"
+  else .ok ()
+
+mutual
+partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
+  | .decl t x e line => do
+    let c := { c with line }
+    c.fresh x
+    return (.set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
+  | .setVar x add e line => do
+    let c := { c with line }
+    match c.vars.lookup x with
+    | none => err line s!"`{x}` is not defined"
+    | some (_, false) =>
+      if c.sig.params.any (·.name == x) then err line s!"cannot assign to parameter `{x}`"
+      else err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
+    | some (t, true) => return (.set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
+  | .assign a i add e line => do
+    let c := { c with line }
+    let some t := (c.sig.params.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
+    let len ← c.array a t true
+    return (.store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+  | .ite q a b line => do
+    let c := { c with line }
+    return (.ite (← c.expr .bool q) (← c.stmts a) (← c.stmts b), c)
+  | .while q b line => do
+    let c := { c with line }
+    return (.while (← c.expr .bool q) (← c.stmts b), c)
+  | .loop iv lo sub hi b line => do
+    let c := { c with line }
+    c.fresh iv
+    let inner := { c with vars := (iv, .u64, false) :: c.vars }
+    let i : GE .u64 := .var .u64 iv
+    let left := if sub = 0 then i else .ubin .add i (.u64 (BitVec.ofNat 64 sub))
+    let step := GS.set .u64 iv (.ubin .add i (.u64 1))
+    return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo)))
+      (.while (.ucmp .lt left (← c.expr .u64 hi)) (.seq (← inner.stmts b) step)), c)
+  | .ret none line => do
+    if c.sig.ret.isSome then err line "this function returns a value"
+    return (.ret, c)
+  | .ret (some e) line => do
+    let some t := c.sig.ret | err line "a `void` function returns no value"
+    return (.retv t (← { c with line }.expr t e), c)
+
+partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
+  | [] => .ok .skip
+  | s :: ss => do
+    let (a, c') ← c.stmt s
+    if ss.isEmpty then return a
+    return .seq a (← c'.stmts ss)
+end
+
+/-- Does every path return? -/
+def GS.returns : GS → Bool
+  | .ret | .retv .. => true
+  | .seq a b => a.returns || b.returns
+  | .ite _ a b => a.returns && b.returns
+  | _ => false
+
+def elabFn (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E VerifiedFn := do
+  let k := s.contracts
+  if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
+    err line (unsupported := true)
+      "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
+  let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
+  let b ← ({ sig := s, vars, line } : FCtx).stmts body
+  if s.ret.isSome && !b.returns then err line "not every path returns a value"
+  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
+                   effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, body := b, line }
+  if h : fn.verify = true then return ⟨fn, h⟩
+  else err line "refused by `verify`, with no explanation found (a wyvec bug)"
+
+end Wyve

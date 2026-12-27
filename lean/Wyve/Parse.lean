@@ -1,4 +1,4 @@
-import Wyve.Verify
+import Wyve.Fn
 /-
   Lexer and parser for the `.wyv` surface syntax. Trusted, like every
   front end; anything outside the implemented subset is refused by name
@@ -115,11 +115,17 @@ inductive SExpr
   | index (a : String) (e : SExpr)
   | bin (op : BinOp) (a b : SExpr)
   | neg (a : SExpr)
+  | rem (a b : SExpr)
+  | cmp (c : Cmp) (a b : SExpr)
   deriving Repr, Inhabited
 
 inductive SStmt
   | assign (arr : String) (idx : SExpr) (add : Bool) (rhs : SExpr) (line : Nat)
-  | setVar (x : String) (line : Nat)
+  | setVar (x : String) (add : Bool) (e : SExpr) (line : Nat)
+  | decl (ty : GTy) (x : String) (e : SExpr) (line : Nat)
+  | ite (c : SExpr) (a b : List SStmt) (line : Nat)
+  | while (c : SExpr) (body : List SStmt) (line : Nat)
+  | ret (e : Option SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
   | loop (iv : String) (lo sub : Nat) (hi : SExpr) (body : List SStmt) (line : Nat)
   deriving Repr, Inhabited
@@ -138,6 +144,7 @@ structure Sig where
   selector : String
   first : String
   params : List Param
+  ret : Option GTy
   contracts : Contracts
   line : Nat
   deriving Repr, Inhabited
@@ -166,7 +173,7 @@ def expect (s : String) : P Unit := do
 def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
 
 def keywords : List String :=
-  ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "shuffle",
+  ["for", "return", "const", "void", "float", "double", "usize", "int", "if", "else", "while", "shuffle",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
 /-- An identifier; `label` positions may reuse keywords, names may not. -/
@@ -243,6 +250,10 @@ def parseType : P Ty := do
     if ← isSym "*" then expect "*"; return .ptr isConst
     if isConst then failAt t.line "`const` applies to pointers only"
     return .float
+  | .ident "int" =>
+    if ← isSym "*" then expect "*"; return .iptr isConst
+    if isConst then failAt t.line "`const` applies to pointers only"
+    return .int
   | .ident "usize" =>
     if isConst then failAt t.line "`const` applies to pointers only"
     if ← isSym "*" then unsup t.line "a `usize *` parameter"
@@ -262,7 +273,7 @@ def parseParam : P Param := do
   let t ← peek
   let ty ← parseType
   expect ")"
-  if noalias && !(ty matches .ptr _) then failAt t.line "@noalias applies to pointers only"
+  if noalias && !(ty matches .ptr _ | .iptr _) then failAt t.line "@noalias applies to pointers only"
   return ⟨← ident "a parameter name", ty, noalias⟩
 
 partial def parseParts : P (List (String × Param)) := do
@@ -280,8 +291,11 @@ def parseSig (contracts : Contracts) : P Sig := do
   expect "+"
   expect "("
   let t ← next
-  unless t.kind == .ident "void" do
-    match t.kind with
+  let ret ← match t.kind with
+    | .ident "void" => pure none
+    | .ident "int" => pure (some GTy.i32)
+    | .ident "usize" => pure (some .u64)
+    | .ident "float" => pure (some .f32)
     | .ident n => unsup t.line s!"return type `{n}`"
     | k => failAt t.line s!"expected a return type, found {k.show}"
   expect ")"
@@ -290,7 +304,7 @@ def parseSig (contracts : Contracts) : P Sig := do
   let params := parts.map (·.2)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { selector := String.join (parts.map (·.1 ++ ":")), first, params, contracts, line }
+  return { selector := String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
 
 partial def parseContracts (c : Contracts) : P Contracts := do
   let t ← peek
@@ -330,6 +344,9 @@ partial def parseExpr : P SExpr := do
     if ← isSym "+" then discard next; a := .bin .add a (← parseTerm)
     else if ← isSym "-" then discard next; a := .bin .sub a (← parseTerm)
     else break
+  let t ← peek
+  if let .sym s := t.kind then
+    if ["<<", ">>", "&", "|", "^"].contains s then unsup t.line s!"the operator `{s}`"
   return a
 
 partial def parseTerm : P SExpr := do
@@ -337,6 +354,7 @@ partial def parseTerm : P SExpr := do
   repeat
     if ← isSym "*" then discard next; a := .bin .mul a (← parseUnary)
     else if ← isSym "/" then discard next; a := .bin .div a (← parseUnary)
+    else if ← isSym "%" then discard next; a := .rem a (← parseUnary)
     else break
   return a
 
@@ -365,6 +383,31 @@ partial def parseUnary : P SExpr := do
     return .var x
   | k => failAt t.line s!"expected an expression, found {k.show}"
 end
+
+/-- `(a < b)` and the like. -/
+def parseCond : P SExpr := do
+  expect "("
+  let a ← parseExpr
+  let t ← next
+  let c ← match t.kind with
+    | .sym "<" => pure Cmp.lt | .sym "<=" => pure .le | .sym ">" => pure .gt
+    | .sym ">=" => pure .ge | .sym "==" => pure .eq | .sym "!=" => pure .ne
+    | k => failAt t.line s!"expected a comparison, found {k.show}"
+  let b ← parseExpr
+  expect ")"
+  return .cmp c a b
+
+mutual
+partial def parseIf (line : Nat) : P SStmt := do
+  let c ← parseCond
+  expect "{"
+  let a ← parseStmts
+  if (← peek).kind != .ident "else" then return .ite c a [] line
+  discard next
+  let t ← peek
+  if t.kind == .ident "if" then discard next; return .ite c a [← parseIf t.line] line
+  expect "{"
+  return .ite c a (← parseStmts) line
 
 partial def parseStmts : P (List SStmt) := do
   let t ← peek
@@ -396,7 +439,29 @@ partial def parseStmts : P (List SStmt) := do
       expect ")"
       expect "{"
       pure (.loop iv lo sub hi (← parseStmts) t.line)
+    | .ident "if" => discard next; parseIf t.line
+    | .ident "while" => do
+      discard next
+      let c ← parseCond
+      expect "{"
+      pure (.while c (← parseStmts) t.line)
+    | .ident "return" => do
+      discard next
+      if ← isSym ";" then expect ";"; pure (.ret none t.line)
+      else
+        let e ← parseExpr
+        expect ";"
+        pure (.ret (some e) t.line)
     | .ident n => do
+      if let some ty := [("int", GTy.i32), ("usize", .u64), ("float", .f32)].lookup n then
+        discard next
+        if ← isSym "*" then unsup t.line "a pointer variable"
+        let x ← ident "a variable name"
+        unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
+        expect "="
+        let e ← parseExpr
+        expect ";"
+        return .decl ty x e t.line :: (← parseStmts)
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
       if ← isSym "[" then
@@ -410,14 +475,16 @@ partial def parseStmts : P (List SStmt) := do
         expect ";"
         pure (.assign n ix add rhs t.line)
       else if (← isSym "=") || (← isSym "+=") then
+        let add ← isSym "+="
         discard next
-        discard parseExpr
+        let e ← parseExpr
         expect ";"
-        pure (.setVar n t.line)
+        pure (.setVar n add e t.line)
       else failAt t.line s!"expected `[` or `=` after `{n}`"
     | .sym "[" => unsup t.line "a kernel call"
     | k => failAt t.line s!"expected a statement, found {k.show}"
   return s :: (← parseStmts)
+end
 
 partial def parseImpl : P (List (Sig × List SStmt)) := do
   let t ← peek

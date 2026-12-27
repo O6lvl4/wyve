@@ -1,0 +1,124 @@
+// Ordinary code: nested loops, early returns, traps, and a loop that may not end.
+
+@interface F
+
++ (int)arith:(int)a b:(int)b;
++ (usize)gcd:(usize)a b:(usize)b;
++ (usize)collatz:(usize)n;
++ (float)clampf:(float)x lo:(float)lo hi:(float)hi;
+
+@effect(reads(xs), writes(xs))
+@bounds(xs: n)
++ (void)sort:(int *)xs count:(usize)n;
+
+@effect(reads(xs))
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(usize)n;
+
+@effect(reads(xs, ys), writes(ys))
+@bounds(xs: n, ys: m)
++ (usize)scatter:(const int *)xs count:(usize)n to:(int *)ys size:(usize)m;
+
+@bounds(x: n, y: n)
++ (float)dot:(const float *)x y:(const float *)y count:(usize)n;
+
+@end
+
+@implementation F
+
++ (int)arith:(int)a b:(int)b
+{
+    int q = a / b;
+    int r = a % b;
+    if (q * b + r != a) {
+        return -1;
+    } else if (a < -b) {
+        return -(a - b) * 3;
+    }
+    return q + r;
+}
+
++ (usize)gcd:(usize)a b:(usize)b
+{
+    usize x = a;
+    usize y = b;
+    while (y != 0) {
+        usize t = x % y;
+        x = y;
+        y = t;
+    }
+    return x;
+}
+
++ (usize)collatz:(usize)n
+{
+    usize x = n;
+    usize steps = 0;
+    while (x != 1) {
+        if (x % 2 == 0) {
+            x = x / 2;
+        } else {
+            x = 3 * x + 1;
+        }
+        steps += 1;
+    }
+    return steps;
+}
+
++ (float)clampf:(float)x lo:(float)lo hi:(float)hi
+{
+    if (x < lo) {
+        return lo;
+    }
+    if (x >= hi) {
+        return -hi / 0.0f;
+    }
+    return x;
+}
+
++ (void)sort:(int *)xs count:(usize)n
+{
+    for (usize i = 1; i < n; i++) {
+        usize j = i;
+        while (j > 0) {
+            if (xs[j - 1] <= xs[j]) {
+                j = 0;
+            } else {
+                int t = xs[j - 1];
+                xs[j - 1] = xs[j];
+                xs[j] = t;
+                j = j - 1;
+            }
+        }
+    }
+}
+
++ (int)sum:(const int *)xs count:(usize)n
+{
+    int total = 0;
+    for (usize i = 0; i + 1 < n; i++) {
+        total += xs[i];
+    }
+    return total;
+}
+
++ (usize)scatter:(const int *)xs count:(usize)n to:(int *)ys size:(usize)m
+{
+    usize i = 0;
+    while (i < n) {
+        ys[(i * 7 + 3) % (n + 1)] += xs[i];
+        i += 1;
+    }
+    return i;
+}
+
++ (float)dot:(const float *)x y:(const float *)y count:(usize)n
+{
+    float acc = 0.0f;
+    for (usize i = 0; i < n; i++) {
+        acc += x[i] * y[i];
+    }
+    return acc;
+}
+
+@end

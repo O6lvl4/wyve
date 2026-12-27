@@ -89,6 +89,20 @@ INLINE = {  # name: (source, exit code, WVN code)
   "airborne: no limit":      (src(loop("x[i] = y[i];"), AIR.replace("@limit(n: 64)", "")), REFUSED, "WVN080"),
   "airborne: bare access":   (src("x[0] = s;", AIR.replace("x: n, ", "")), REFUSED, "WVN080"),
   "unknown profile":         (src(loop("x[i] = s;"), "@profile(space)"), REFUSED, None),
+  "fn: no length":      (src("while (n > 5) { x[n] = s; }", contracts=""), UNSUPPORTED, None),
+  "fn: undeclared write": (src("while (n > 5) { x[n] = s; }", "@bounds(x: n) @effect(reads(x))"), REFUSED, "WVN003"),
+  "fn: assign parameter": (src("if (n > 5) { n = 3; }", contracts=""), REFUSED, None),
+  "fn: assign loop variable": (src(loop("int a = 1; i = 0;"), contracts=""), REFUSED, "WVN072"),
+  "fn: undefined after scope": (src("if (n > 5) { int a = 1; } if (a > 1) { return; }", contracts=""), REFUSED, None),
+  "fn: shadowing":      (src("int s = 1;", contracts=""), REFUSED, None),
+  "fn: mixed types":    (src("int a = 1; if (a < n) { return; }", contracts=""), REFUSED, None),
+  "fn: float index":    (src("while (n > 5) { x[s] = s; }", B), REFUSED, None),
+  "fn: huge int":       (src("int a = 2147483648;", contracts=""), REFUSED, None),
+  "fn: smallest int":   (src("int a = -2147483648;", contracts=""), OK, None),
+  "fn: value from void": (src("return 1;", contracts=""), REFUSED, None),
+  "fn: vectorize":      (src("int a = 1;", "@vectorize(require)"), UNSUPPORTED, None),
+  "fn: no comparison":  (src("while (n) { return; }", contracts=""), REFUSED, None),
+  "fn: missing return": (src("if (n > 5) { return 1; }", contracts="").replace("(void)", "(int)"), REFUSED, None),
   "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
   "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
   "empty":             ("", REFUSED, None),
@@ -121,15 +135,28 @@ SABOTAGE = [
   ("wrong element", "float, ptr %y, i64 %.i0\n  store", "float, ptr %y, i64 0\n  store"),
   ("fused rounding", ("fmul float", "fadd float"), ("fmul contract float", "fadd contract float")),
 ]
-def sabotage(what, a, b):
-    _, ir = run(WYVEC, "build", EX / "saxpy.wyv")
+FN_SABOTAGE = [
+  ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
+  ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
+  ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
+  ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
+  ("endless loop", "i64 %.r5.0, i64 1)", "i64 %.r5.0, i64 0)"),
+]
+ARITH_SABOTAGE = [
+  ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
+  ("unsigned division", "sdiv i32", "udiv i32"),
+  ("no zero check", "icmp eq i32 %.r0.1, 0", "icmp eq i32 1, 0"),
+  ("signed gcd", "urem i64", "srem i64"),
+]
+def sabotage(what, a, b, source=EX / "saxpy.wyv"):
+    _, ir = run(WYVEC, "build", source)
     bad = ir
     for x, y in zip(*[(v,) if isinstance(v, str) else v for v in (a, b)]):
         expect(x in bad, f"pattern {x!r} no longer in the IR")
         bad = bad.replace(x, y)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "bad.ll"; f.write_text(bad)
-        rc, out = run(WYVEC, "oracle", EX / "saxpy.wyv", "--ir", f)
+        rc, out = run(WYVEC, "oracle", source, "--ir", f)
         expect(rc == 1 and "MISMATCH" in out, out)
 
 def evidence(airborne):
@@ -181,9 +208,15 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s)
+for s in FN_SABOTAGE:
+    # An unchecked index is invisible unless the loop overruns; make it overrun.
+    f = HERE / ("tests/overrun.wyv" if "index" in s[0] else "tests/find.wyv")
+    tests[f"oracle catches: {s[0]}"] = lambda s=s, f=f: sabotage(*s, f)
+for s in ARITH_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = lambda s=s: sabotage(*s, HERE / "tests/functions.wyv")
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)

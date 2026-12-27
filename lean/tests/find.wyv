@@ -1,0 +1,47 @@
+// A checked function and a proven kernel in one file.
+
+@interface Mix
+
+@effect(reads(xs))
+@bounds(xs: n)
++ (usize)find:(int)key
+           in_:(const int *)xs
+        count:(usize)n;
+
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: n)
+@vectorize(require, width: 8)
++ (void)saxpy:(float)a
+            x:(@noalias const float *)x
+            y:(@noalias float *)y
+        count:(usize)n;
+
+@end
+
+@implementation Mix
+
++ (usize)find:(int)key
+           in_:(const int *)xs
+        count:(usize)n
+{
+    usize i = 0;
+    while (i < n) {
+        if (xs[i] == key) {
+            return i;
+        }
+        i += 1;
+    }
+    return n;
+}
+
++ (void)saxpy:(float)a
+            x:(@noalias const float *)x
+            y:(@noalias float *)y
+        count:(usize)n
+{
+    for (usize i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
+
+@end

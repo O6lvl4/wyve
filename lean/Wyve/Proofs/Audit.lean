@@ -3,6 +3,8 @@ import Wyve.Proofs.Effect
 import Wyve.Proofs.Lower
 import Wyve.Proofs.Bounds
 import Wyve.Proofs.Cfg
+import Wyve.Proofs.Fn
+import Wyve.Proofs.Flow
 /-
   The build fails if a headline theorem comes to rest on anything beyond
   Lean's standard axioms (`sorry` shows up here as `sorryAx`).
@@ -18,5 +20,5 @@ elab "#audit " ids:ident+ : command => do
 
 #audit Wyve.vectorize_exact Wyve.verified_vectorize_exact Wyve.effect_writes
   Wyve.effect_reads Wyve.lowerExpr_correct Wyve.lowerKernel_correct Wyve.lowerBody_correct
-  Wyve.bounds_safe Wyve.airborne_apart Wyve.valid_iff Wyve.alloc_apart Wyve.alloc_valid Wyve.alloc_keeps
+  Wyve.bounds_safe Wyve.airborne_apart Wyve.lowerFn_correct Wyve.fn_safe Wyve.fn_writes Wyve.valid_iff Wyve.alloc_apart Wyve.alloc_valid Wyve.alloc_keeps
   Wyve.free_invalid Wyve.free_stays_invalid Wyve.airborne_lengths Wyve.loop_limited Wyve.airborne_limited

@@ -1,0 +1,138 @@
+import Wyve.Flow
+import Wyve.Emit
+/-
+  LLVM IR text for functions: the blocks of `lowerFn`, spelled out. An
+  instruction that may trap prints as its test, a branch to `.trap`, and a
+  label to go on from. Trusted, like `Emit`, and tested by `wyvec oracle`.
+-/
+namespace Wyve
+
+def GTy.text : GTy → String
+  | .i32 => "i32" | .u64 => "i64" | .f32 => "float" | .bool => "i1"
+
+def slot (t : GTy) (x : String) : String := s!"%.s.{t.text}.{x}"
+
+/-- `l` is the block: registers are numbered within it. -/
+def Opnd.text (l : Nat) : {t : GTy} → Opnd t → String
+  | _, .reg _ n => s!"%.r{l}.{n}"
+  | _, .i32 v => toString v.toInt
+  | _, .u64 v => toString v.toNat
+  | _, .f32 b => hex64 (Float32.ofBits b).toFloat.toBits
+
+/-- Trap if `%bad`, else go on at a new label. -/
+def guard (bad tag : String) : List String :=
+  [s!"br i1 {bad}, label %.trap, label %.go{tag}", s!".go{tag}:"]
+
+/-- `op` with an overflow test, through LLVM's intrinsic. -/
+def overflowing (sign op ty d a b tag : String) : List String :=
+  let pair := "{" ++ s!"{ty}, i1" ++ "}"
+  [s!"%.w{tag} = call {pair} @llvm.{sign}{op}.with.overflow.{ty}({ty} {a}, {ty} {b})",
+   s!"%.o{tag} = extractvalue {pair} %.w{tag}, 1"] ++ guard s!"%.o{tag}" tag ++
+  [s!"{d} = extractvalue {pair} %.w{tag}, 0"]
+
+def dividing (op ty d a b tag : String) (signed : Bool) : List String :=
+  [s!"%.z{tag} = icmp eq {ty} {b}, 0"] ++ guard s!"%.z{tag}" tag ++
+  (if signed then
+    [s!"%.m{tag} = icmp eq {ty} {a}, -2147483648", s!"%.n{tag} = icmp eq {ty} {b}, -1",
+     s!"%.o{tag} = and i1 %.m{tag}, %.n{tag}"] ++ guard s!"%.o{tag}" s!"{tag}b" else []) ++
+  [s!"{d} = {op} {ty} {a}, {b}"]
+
+def indexing (elem arr len i tag : String) : List String :=
+  [s!"%.o{tag} = icmp uge i64 {i}, %{len}"] ++ guard s!"%.o{tag}" tag ++
+  [s!"%.p{tag} = getelementptr inbounds {elem}, ptr %{arr}, i64 {i}"]
+
+def IOp.name : IOp → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
+def Cmp.name : Cmp → String
+  | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
+def Cmp.order (sign : String) (c : Cmp) : String :=
+  match c with | .eq | .ne => c.name | _ => sign ++ c.name
+
+def GI.text (l j : Nat) (i : GI) : List String :=
+  let r (n : Nat) := s!"%.r{l}.{n}"
+  let tag := s!"{l}.{j}"
+  match i with
+  | .getvar t d x => [s!"{r d} = load {t.text}, ptr {slot t x}"]
+  | .setvar t x v => [s!"store {t.text} {v.text l}, ptr {slot t x}"]
+  | .ibin op d a b => match op with
+    | .div | .rem => dividing s!"s{op.name}" "i32" (r d) (a.text l) (b.text l) tag true
+    | _ => overflowing "s" op.name "i32" (r d) (a.text l) (b.text l) tag
+  | .ubin op d a b => match op with
+    | .div | .rem => dividing s!"u{op.name}" "i64" (r d) (a.text l) (b.text l) tag false
+    | _ => overflowing "u" op.name "i64" (r d) (a.text l) (b.text l) tag
+  | .fbin op d a b => [s!"{r d} = {op.text} float {a.text l}, {b.text l}"]
+  | .fneg d a => [s!"{r d} = fneg float {a.text l}"]
+  | .icmp c d a b => [s!"{r d} = icmp {c.order "s"} i32 {a.text l}, {b.text l}"]
+  | .ucmp c d a b => [s!"{r d} = icmp {c.order "u"} i64 {a.text l}, {b.text l}"]
+  | .fcmp c d a b => [s!"{r d} = fcmp {if c = .ne then "u" else "o"}{c.name} float {a.text l}, {b.text l}"]
+  | .load t d arr len i => indexing t.text arr len (i.text l) tag ++
+      [s!"{r d} = load {t.text}, ptr %.p{tag}, align 4"]
+  | .store t arr len i v => indexing t.text arr len (i.text l) tag ++
+      [s!"store {t.text} {v.text l}, ptr %.p{tag}, align 4"]
+
+def GT.text (l : Nat) : GT → String
+  | .jmp t => s!"br label %.L{t}"
+  | .cbr c t e => s!"br i1 {c.text l}, label %.L{t}, label %.L{e}"
+  | .ret => "ret void"
+  | .retv t v => s!"ret {t.text} {v.text l}"
+  | .trap => "br label %.trap"
+
+def GBlock.text (b : GBlock) : String :=
+  let lines := (b.code.mapIdx fun j i => i.text b.label j).flatten ++ [b.term.text b.label]
+  s!".L{b.label}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
+
+def GS.locals : GS → List (GTy × String)
+  | .set t x _ => [(t, x)]
+  | .seq a b | .ite _ a b => a.locals ++ b.locals
+  | .while _ b => b.locals
+  | _ => []
+
+def GS.loops : GS → Bool
+  | .while .. => true
+  | .seq a b | .ite _ a b => a.loops || b.loops
+  | _ => false
+
+def Param.textFn (e : Option (List String × List String)) (p : Param) : String :=
+  match p.ty.scalar with
+  | some t => s!"{t.text} %{p.name}"
+  | none =>
+    let ro := match e with | some (_, ws) => !ws.contains p.name | none => false
+    s!"ptr{if p.noalias then " noalias" else ""}{if ro then " readonly" else ""} %{p.name}"
+
+/-- Locals start at zero, as in the model; every use follows an assignment. -/
+def emitFn (vf : VerifiedFn) : String :=
+  let f := vf.1
+  let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
+  let locals := f.body.locals.eraseDups
+  let zero : GTy → String | .f32 => "0.0" | .bool => "false" | _ => "0"
+  let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
+    args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
+    locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n")
+  s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map GTy.text).getD "void"} @{f.symbol}(" ++
+    ", ".intercalate (f.params.map (Param.textFn f.effect)) ++ ") nounwind {\n.entry:\n" ++
+    String.join entry ++ "  br label %.L0\n" ++ String.join ((lowerFn f).map GBlock.text) ++
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"
+
+def intrinsics : List (String × String) :=
+  ("@llvm.trap", "declare void @llvm.trap()") ::
+  (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64")].map fun (s, t) =>
+    let n := s!"@llvm.{s}{op}.with.overflow.{t}"
+    (n, "declare {" ++ s!"{t}, i1" ++ "} " ++ s!"{n}({t}, {t})"))
+
+def emit (file : String) (items : List (Verified ⊕ VerifiedFn)) : String := Id.run do
+  let mut out := s!"; generated by wyvec (Lean core)\n; source: {file.map fun c => if c == '\n' || c == '\r' then ' ' else c}\n"
+  let mut mds : List String := []
+  for i in items do
+    match i with
+    | .inl k =>
+      let (t, m) := emitKernel k mds.length
+      out := out ++ t
+      mds := mds ++ m
+    | .inr f => out := out ++ emitFn f
+  let used := intrinsics.filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
+  if !used.isEmpty then out := out ++ "\n" ++ String.join (used.map (·.2 ++ "\n"))
+  if !mds.isEmpty then
+    out := out ++ "\n" ++ String.join (mds.mapIdx fun i m => s!"!{i} = {m}\n")
+  return out
+
+end Wyve

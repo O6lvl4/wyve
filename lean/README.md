@@ -13,7 +13,18 @@ $ python3 test.py                    # RACKET=$(which racket) adds the cross-che
 $ python3 mutate.py                 # weakening any check must break the proofs
 ```
 
-Supported: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
+A definition is either a **kernel** or a **function**. A kernel is refused unless
+everything about it is proven. A function may use more of the language, and
+what could go wrong is checked as it runs: an index past the declared length,
+integer overflow and division by zero trap. Anything a kernel cannot express
+makes the definition a function; asking for `@vectorize`, `@limit` or
+`@profile` there is refused. `tests/find.wyv` has one of each in a file.
+
+Functions add `int`, `int *`, results, local variables, `if`/`else`, `while`,
+`return`, `%`, comparisons, nested loops and any `usize` subscript. Every array
+needs `@bounds`. Not yet: calls, casts, `&&`/`||`, bit operations.
+
+Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
 `@profile(airborne)`; one level of `for` with `i < n` or `i + c < n`; `=` and `+=`;
 `+ - * /`; subscripts `i`, `i ± c` and constants.
@@ -38,6 +49,14 @@ Memory is a set of allocated blocks, and a pointer is a block with a position in
 it (`Core.lean`). Pointers may overlap: a kernel without `@noalias` still has
 one defined result, and `oracle` checks it with buffers laid over each other.
 `alloc` and `free` exist in the model only; the language cannot call them yet.
+
+For functions:
+
+| Theorem | Says |
+|---|---|
+| `lowerFn_correct` | The blocks return a value and memory, or trap, exactly when the source does. So they also run forever exactly when it does |
+| `fn_safe` | No access leaves live memory, for any arguments |
+| `fn_writes` | Memory that no pointer in `writes(…)` leads to is unchanged on return |
 
 `emitKernel` takes a `Verified` kernel, which cannot be built unless `verify`
 returned true. `Proofs/Audit.lean` fails the build if any of these theorems
@@ -75,5 +94,6 @@ its output is validated. The name states an aim; it is not a certification.
 
 - `@bounds` also proves `x[i + c]` when the loop is narrowed to match
   (`i + 1 < n`); Racket refuses every offset.
-- `@limit` and `@profile` exist only here.
+- `@limit`, `@profile` and `while` exist only here.
+- `int` arithmetic traps on overflow; in Racket it wraps unless `@checked`.
 - `*.wyv` features not listed above are not implemented yet.

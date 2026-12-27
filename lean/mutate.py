@@ -7,6 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 V, L, C = "Wyve/Verify.lean", "Wyve/Lower.lean", "Wyve/Cfg.lean"
+N, W = "Wyve/Fn.lean", "Wyve/Flow.lean"
 MUTANTS = [  # (what, file, from, to)
   ("legal: ignore writes", V, "(b.arr != a.arr || b.idx == a.idx) &&", "true &&"),
   ("legal: ignore reads", V, "l.1 != a.arr || l.2 == a.idx", "true"),
@@ -32,6 +33,17 @@ MUTANTS = [  # (what, file, from, to)
   ("cfg: phi keeps old value", C, "(.body l, .reg (.next l))", "(.body l, .reg (.iv l))"),
   ("cfg: test forgets offset", C, ".ult l (.reg (.test l)) (.size n)", ".ult l (.reg (.iv l)) (.size n)"),
   ("cfg: loop number reused", C, "(tag + c.length) (l + 1)", "(tag + c.length) l"),
+  ("fn: length not vouched for", N, "fn.body.reads.all fun p => fn.bounds.lookup p.1 == some p.2", "true"),
+  ("fn: writes not declared", N, "fn.body.writes.all fun p => ws.contains p.1", "true"),
+  ("fn: index one past the end", N, "if i.toNat < (env.size len).toNat then", "if i.toNat ≤ (env.size len).toNat then"),
+  ("flow: no index check", W, "if i.ult (env.size len) then", "if true then"),
+  ("flow: while inverted", W, ".cbr rc k e⟩", ".cbr rc e k⟩"),
+  ("flow: if inverted", W, ".cbr rc k (k + 1)⟩", ".cbr rc (k + 1) k⟩"),
+  ("flow: loop runs once", W, "lowerS b k s (k + 1)", "lowerS b k e (k + 1)"),
+  ("flow: label reused", W, "lowerS b (k + 1) e k1", "lowerS b (k + 1) e (k + 2)"),
+  ("flow: operands swapped", W, "[.ibin op n2 ra rb]", "[.ibin op n2 rb ra]"),
+  ("flow: register reused", W, "let (cv, rv, _) := lowerE v n1", "let (cv, rv, _) := lowerE v 0"),
+  ("flow: falls off quietly", W, "if fn.ret.isNone then .ret else .trap", ".ret"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
 

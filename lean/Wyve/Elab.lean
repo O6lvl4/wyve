@@ -1,16 +1,10 @@
-import Wyve.Parse
+import Wyve.ElabFn
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
   is refused even if no diagnostic was found to say why.
 -/
 namespace Wyve
-
-abbrev E := Except (List Diag)
-
-def err {α} (line : Nat) (msg : String) (code : Option String := none) (notes : List String := [])
-    (unsupported := false) : E α :=
-  .error [{ code, msg, line, notes, unsupported }]
 
 structure Ctx where
   params : List Param
@@ -47,6 +41,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .index a e => do discard <| checkPtr c line a; return .load a (← elabIdx c line e)
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
+  | .rem _ _ | .cmp _ _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -54,12 +49,12 @@ def elabAssign (c : Ctx) : SStmt → E Assign
     let idx ← elabIdx c line ix
     let e ← elabExpr c line rhs
     return ⟨a, idx, if add then .bin .add (.load a idx) e else e, line⟩
-  | .setVar x line =>
+  | .setVar x _ _ line =>
     if c.iv == some x then
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .loop _ _ _ _ _ line => err line (unsupported := true) "a nested loop is not implemented in the Lean core yet"
+  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -185,17 +180,24 @@ def gate (k : Kernel) : E Verified :=
     | [] => err k.line "refused by `verify`, with no explanation found (a wyvec bug)"
     | ds => .error ds
 
-def elabModule (m : Module) : E (List Verified) := do
-  let mut out : List Verified := []
+/-- A definition: proven through and through, or checked as it runs. -/
+abbrev Item := Verified ⊕ VerifiedFn
+
+def Item.symbol : Item → String
+  | .inl k => k.1.symbol
+  | .inr f => f.1.symbol
+
+def elabModule (m : Module) : E (List Item) := do
+  let mut out : List Item := []
   for (iface, sigs, _) in m.ifaces do
     for s in sigs do
       if let some e := s.contracts.effect then
         for p in e.reads ++ e.writes do
-          unless s.params.any (fun q => q.name == p && q.ty matches .ptr _) do
+          unless s.params.any (fun q => q.name == p && q.ty matches .ptr _ | .iptr _) do
             err s.line s!"@effect names `{p}`, which is not a pointer parameter"
       let isUsize (n : String) := s.params.any fun q => q.name == n && q.ty == .usize
       for (p, n) in s.contracts.bounds do
-        unless s.params.any (fun q => q.name == p && q.ty matches .ptr _) do
+        unless s.params.any (fun q => q.name == p && q.ty matches .ptr _ | .iptr _) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
         unless isUsize n do err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
       for (n, _) in s.contracts.limits do
@@ -208,19 +210,22 @@ def elabModule (m : Module) : E (List Verified) := do
     for (d, body) in defs do
       let some s := sigs.find? (·.selector == d.selector)
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params do
+      unless s.params == d.params && s.ret == d.ret do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at line {s.line}"]
       let symbol := s!"{iface}_{s.first}"
-      if out.any (·.1.symbol == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
-      out := out ++ [← gate
+      if out.any (Item.symbol · == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
+      if needsFn s body then
+        out := out ++ [.inr (← elabFn iface symbol s body d.line)]
+        continue
+      out := out ++ [.inl <| ← gate
         { iface, selector := s.selector, symbol, params := s.params,
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
           limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }]
   if out.isEmpty then err 1 "no kernels"
   return out
 
-def compile (src : String) : E (List Verified) :=
+def compile (src : String) : E (List Item) :=
   match parse src with
   | .error d => .error [d]
   | .ok m => elabModule m

@@ -6,7 +6,8 @@ import Wyve.Core
 -/
 namespace Wyve
 
-inductive Ty | float | usize | ptr (const : Bool)
+/-- `ptr` points at floats, `iptr` at 32-bit integers. -/
+inductive Ty | float | int | usize | ptr (const : Bool) | iptr (const : Bool)
   deriving DecidableEq, Repr
 
 structure Param where
