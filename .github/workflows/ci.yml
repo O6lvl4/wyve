@@ -32,6 +32,7 @@ jobs:
   # code to the proven semantics and the verdicts to the Racket version.
   lean-core:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}

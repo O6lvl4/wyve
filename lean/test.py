@@ -298,7 +298,9 @@ SABOTAGE = [
   ("first iteration", "[ 0, %.entry ]", "[ 1, %.entry ]"),
   ("one iteration too many", "icmp ult", "icmp ule"),
   ("wrong element", "float, ptr %y, i64 %.i0\n  store", "float, ptr %y, i64 0\n  store"),
-  ("fused rounding", ("fmul float", "fadd float"), ("fmul contract float", "fadd contract float")),
+  # spelled out, as not every CPU has an instruction to fuse them into
+  ("fused rounding", re.compile(r"  (%\.v\d+) = fmul float (\S+), (\S+)\n((?:.*\n)*?)  (%\.v\d+) = fadd float \1, (\S+)"),
+   r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
 ]
 FN_SABOTAGE = [
   ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
@@ -395,7 +397,7 @@ def whole_products():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); (d / "d.c").write_text(MM_DRIVER)
         rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
-        rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def as_in_c(name):
     """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
@@ -403,7 +405,7 @@ def as_in_c(name):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
-        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def without_sme():
     r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
@@ -423,7 +425,8 @@ def broken(ir, a, b):
         new = x.sub(y, ir) if isinstance(x, re.Pattern) else ir.replace(x, y)
         expect(new != ir, f"pattern {x!r} no longer in the IR")
         ir = new
-    return ir + (DIRTY if "@dirty" in ir else "")
+    fma = "declare float @llvm.fma.f32(float, float, float)"
+    return ir + (DIRTY if "@dirty" in ir else "") + (f"\n{fma}\n" if "@llvm.fma.f32" in ir and fma not in ir else "")
 
 # What a source means is worked out once, for all the ways its IR gets broken.
 SABOTAGES, VERDICTS, LOCKS = {}, {}, {}

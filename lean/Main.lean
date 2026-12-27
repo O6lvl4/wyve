@@ -393,7 +393,7 @@ def oracle (dir : System.FilePath) (p : Prog) (objs : List (String × System.Fil
   let mut ok := decide (t.runs > 0)
   for (label, obj) in objs do
     let exe := (dir / s!"o{label}").toString
-    clang #["-o", exe, driver, obj.toString]
+    clang #["-o", exe, driver, obj.toString, "-lm"]
     let r ← IO.Process.output { cmd := exe }
     IO.print r.stdout
     IO.println s!"oracle {label}: {if r.exitCode == 0 then "bit-exact" else "FAILED"} ({t.text})"
@@ -417,7 +417,7 @@ def oracleOthers (dir : System.FilePath) (p : Prog) (files : List String) : IO B
       let obj := (dir / s!"other{i}{opt}.o").toString
       let exe := (dir / s!"other{i}{opt}").toString
       clang #[opt, "-c", "-Wno-override-module", "-o", obj, "-x", "ir", file]
-      clang #["-o", exe, driver, obj]
+      clang #["-o", exe, driver, obj, "-lm"]
       let r ← IO.Process.output { cmd := exe }
       if r.exitCode != 0 then return (false, s!"{r.stdout}oracle {file}: FAILED at {opt} ({t.text})")
     return (t.runs > 0, s!"oracle {file}: bit-exact ({t.text})")
@@ -699,7 +699,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
         let honored ← talk dir ks ir
         IO.FS.writeFile (dir / "d.c") (runDriver ks)
         let exe := (dir / "d").toString
-        clang #["-O2", "-Wno-override-module", "-o", exe, (dir / "d.c").toString, (dir / "k.ll").toString]
+        clang #["-O2", "-Wno-override-module", "-o", exe, (dir / "d.c").toString, (dir / "k.ll").toString, "-lm"]
         let r ← IO.Process.output { cmd := exe }
         IO.print r.stdout
         return code (honored && r.exitCode == 0)
