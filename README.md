@@ -73,7 +73,7 @@ and one file can hold both.
 
 ## Try it
 
-You need `clang` and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+You need `clang` 18 or later (Apple's 17), and Lean 4, installed through [elan](https://github.com/leanprover/elan).
 
 ```console
 $ git clone https://github.com/O6lvl4/wyve && cd wyve/lean

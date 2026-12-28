@@ -1,0 +1,90 @@
+name: release
+# A tag `v1.2.3` builds wyvec for each system and drafts a release with the binaries; a person
+# looks at it, writes what is new and publishes it. Without a tag, by hand or when this file
+# changes, it builds and tries the same binaries and leaves them with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, name: macos-arm64 }
+          - { os: ubuntu-22.04, name: linux-x86_64 }       # an older glibc, for more systems
+          - { os: ubuntu-22.04-arm, name: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"   # what Lean's own libraries are built for
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1   # checks every proof on the way
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - name: the tag is the version
+        if: github.ref_type == 'tag'
+        run: |
+          said="v$(lean/.lake/build/bin/wyvec --version | cut -d' ' -f2)"
+          [ "$said" = "$GITHUB_REF_NAME" ] || { echo "wyvec says $said, the tag $GITHUB_REF_NAME"; exit 1; }
+      - name: pack
+        run: |
+          dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
+          cp lean/.lake/build/bin/wyvec README.md "$dir"
+          if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
+          # Lean's runtime, GMP, libuv and more are inside the binary: their licences go along
+          lean=$(cd lean && lean --print-prefix); mkdir "$dir/licenses"; cp "$lean/LICENSE" "$lean/LICENSES" "$dir/licenses"
+          strip "$dir/wyvec"
+          if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - "$dir/wyvec"; fi   # strip breaks the signature
+          tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
+      - name: try what was packed, away from Lean and the sources
+        run: |
+          try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
+          cp lean/tests/{hello,strings}.wyv examples/saxpy.wyv "$try"; cd "$try"
+          cat > try.sh <<'END'
+          set -e
+          w="./$1/wyvec"; clang --version | head -1; "$w" --version
+          "$w" run hello.wyv > out.txt || [ $? -eq 3 ]   # the program itself returns 3
+          cat out.txt; grep -q "168 primes below 1000" out.txt
+          "$w" run saxpy.wyv; "$w" oracle saxpy.wyv; "$w" lib strings.wyv -o strings.o
+          END
+          if [ "$RUNNER_OS" = macOS ]; then
+            rm -rf ~/.elan; otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
+          else   # a system with nothing but the clang of its own
+            ldd wyvec-*/wyvec
+            docker run --rm -v "$try:/try" -w /try ubuntu:24.04 bash -c \
+              "apt-get update -qq && apt-get install -y -qq clang >/dev/null 2>&1 && bash try.sh wyvec-${{ matrix.name }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wyvec-${{ matrix.name }}
+          path: wyvec-${{ matrix.name }}.tar.xz
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: sha256sum wyvec-*.tar.xz | tee SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Wyve $GITHUB_REF_NAME" --notes "" wyvec-*.tar.xz SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
