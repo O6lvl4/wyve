@@ -83,6 +83,12 @@ def Def.seenFromC : Def → Option CFn
 def Prog.ours (p : Prog) : Prog := p.filter fun (symbol, _) =>
   !(symbol.contains '$' || (programName :: preludeNames).any fun n => symbol.startsWith (n ++ "_"))
 
+/-- Without the methods that are not in an `@interface`: those are for their own file. -/
+def Prog.declared (p : Prog) (m : Module) : Prog :=
+  let ifaces : List (String × List Sig × Nat) := match m.conform with | .ok m => m.ifaces | .error _ => []
+  let hidden := ifaces.flatMap fun (n, sigs, _) => (sigs.filter (·.isPrivate)).map fun s => symbolOf n s.method s.selector
+  p.filter fun d => !hidden.contains d.1
+
 def Prog.seenFromC (p : Prog) : List CFn := p.ours.filterMap fun (_, d) => if d.notFromC.isSome then none else d.seenFromC
 
 def sliceName (t : GTy) : String := "WYVArray_" ++ match t with

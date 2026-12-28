@@ -210,8 +210,6 @@ void WYVLog(id format, ...);
 void WYVPrint(id format, ...);
 float fma(float a, float b, float c);
 
-// A struct's method has the struct itself, so that `self.x` is its field.
-#define self (*self)
 
 // This fails on purpose: after it, clang keeps quiet about what is Wyve and not Objective-C.
 #include \"missing-on-purpose\"
