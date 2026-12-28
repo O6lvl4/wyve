@@ -23,9 +23,12 @@ def Scan.vector (u : Scan) (l at_ : String) (w : Nat) : List String :=
      if i = 0 then s!"%{l}.h0 = and {b} %{l}.t0, %{l}.t0" else s!"%{l}.h{i} = and {b} %{l}.h{i - 1}, %{l}.t{i}"]).flatten ++
   [s!"%{l}.hit = and {b} %{l}.h{u.tests.length - 1}, %{l}.h{u.tests.length - 1}"]
 
+/-- What is fast differs, here and there, with the kind of CPU. What is computed never does. -/
+def x86 : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
+
 /-- x86 has an instruction that makes a number of what passes, one bit for each. Arm has none, and gets
     there soonest by four bits for each. -/
-def oneBit : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
+def oneBit : Bool := x86
 
 /-- `%{l}.any`: whether any of `w` (32 or 64) passes. The 16 at a time are put together first; then
     half of the bits of each are enough. The instructions that go across a vector take longer. -/
