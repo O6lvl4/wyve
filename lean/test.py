@@ -670,6 +670,17 @@ def asked_once():
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
 
 
+def signed_once():
+    """One question instead of three checks, and the checks where the answer is no."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, ir = run(WYVEC, "build", HERE / "tests/signed.wyv"); expect(rc == 0, ir)
+        body = lambda f: ir.split(f"@Signed_{f}(", 1)[1].split("\n}\n")[0]
+        expect(body("digit_after_").count("mul i64") == 1 and body("digit_after_").count("smul.with.overflow") == 1, body("digit_after_"))
+        expect(" mul i64" not in body("square_"), body("square_"))
+        (d / "s.ll").write_text(ir); rc, out = run("clang", "-O2", "-w", HERE / "tests/signed.c", d / "s.ll", "-o", d / "s"); expect(rc == 0, out)
+        rc, out = run(d / "s"); expect(rc == 0 and ", 0 wrong" in out, out)
+
+
 def early_clang():
     """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
     good = (EX.parent / "bench/blood/work.wyv").read_text()
@@ -1488,7 +1499,7 @@ def evidence_failure():
 
 def false_noalias():
     """Overlapping runs have to be real: a `noalias` nobody promised must show."""
-    f = HERE / "tests/overlap.wyv"
+    f = HERE / "tests/signed.wyv", HERE / "tests/overlap.wyv"
     _, ir = run(WYVEC, "build", f)
     expect(ir.count("ptr nocapture") == 3, ir)
     with tempfile.TemporaryDirectory() as d:
@@ -2169,6 +2180,7 @@ tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
 tests["a clang that waits"] = early_clang
+tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once

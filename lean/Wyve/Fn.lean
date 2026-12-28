@@ -59,8 +59,8 @@ def Store.get {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) : t.den := loo
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
   { s with log := put t k v s.log }
 
-/-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
-inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
+/-- `wadd`, `wsub` and `wmul` drop what does not fit. No source asks for them: see `Opt`. -/
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd | wsub | wmul
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
@@ -229,6 +229,8 @@ def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
   | .rem => if b.toInt = 0 then .error .trap else
       if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -244,6 +246,8 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
