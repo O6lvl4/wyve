@@ -32,13 +32,13 @@ def GTy.ofCell : (t : GTy) → Cell → t.den
   | .i32, b | .f32, b => b.setWidth 32
   | .u64, b | .i64, b | .f64, b => b
   | .u8, b => b.setWidth 8
-  | .bool, _ => false
+  | .bool, b => b != 0
 
 def GTy.toCell : (t : GTy) → t.den → Cell
   | .i32, b | .f32, b => b.setWidth 64
   | .u64, b | .i64, b | .f64, b => b
   | .u8, b => b.setWidth 64
-  | .bool, _ => 0
+  | .bool, b => if b then 1 else 0
 
 /-- Typed storage: one value per type and key. -/
 structure Store (K : Type) where
@@ -178,7 +178,7 @@ def Cmp.int (c : Cmp) (a b : Int) : Bool :=
 def IOp.float : IOp → Option BinOp
   | .add => some .add | .sub => some .sub | .mul => some .mul | .div => some .div | _ => none
 
-/-- `a op b`. There is no arithmetic on `WYVByte` or conditions. -/
+/-- `a op b`. There is no arithmetic on `WYVByte` or `BOOL`. -/
 def arith (o : FOps) : (t : GTy) → IOp → t.den → t.den → Except Stop t.den
   | .i32, op, a, b => op.signed a b
   | .i64, op, a, b => op.signed a b
@@ -200,7 +200,8 @@ def compare (o : FOps) : (t : GTy) → Cmp → t.den → t.den → Bool
   | .u8, c, a, b => c.int a.toNat b.toNat
   | .f32, c, a, b => o.cmp c a b
   | .f64, c, a, b => o.dcmp c a b
-  | .bool, _, _, _ => false
+  -- there is no order between `YES` and `NO`
+  | .bool, c, a, b => match c with | .eq => a == b | .ne => a != b | _ => false
 
 /-- The whole number in a value. -/
 def whole (o : FOps) : (t : GTy) → t.den → Option Int
@@ -421,24 +422,39 @@ def Fn.run (o : FOps) (env : GEnv) (fn : Fn) (call : CallSem) (n : Nat) (f : Fra
 
 /-! ## Programs -/
 
+/-- The part of the prelude that writes to standard output. -/
+def outputName : String := "WYVOutput"
+
+/-- The interfaces that are the language's own. -/
+def preludeNames : List String := ["WYVString", outputName]
+
+/-- The interface that `int main(void)` belongs to. -/
+def programName : String := "WYVProgram"
+
 inductive Def
   | fn (f : Fn)
   | kernel (k : Verified)
+  /-- write bytes to standard output: the one way out of the program -/
+  | print
 
 abbrev Prog := List (String × Def)
 
 def Def.params : Def → List Param
   | .fn f => f.params
   | .kernel k => k.1.params
+  | .print => [⟨"text.bytes", .arr .u8 true, false⟩, ⟨"text.length", .usize, false⟩]
 def Def.bounds : Def → Lengths
   | .fn f => f.bounds
   | .kernel k => k.1.bounds
+  | .print => [("text.bytes", "text.length")]
 def Def.effect : Def → Option (List String × List String)
   | .fn f => f.effect
   | .kernel k => k.1.effect.map fun e => (e.reads, e.writes)
+  -- none, so that nothing with an `@effect` can print
+  | .print => none
 def Def.ret : Def → Option GTy
   | .fn f => f.ret
-  | .kernel _ => none
+  | .kernel _ | .print => none
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
 def bindVars (names : List String) (vs : List ArgV) : Store String where
@@ -478,6 +494,12 @@ def Fn.scoped (o : FOps) (fn : Fn) (run : GEnv → Frame → Option Outcome) (vs
   | .error e => some (.error e)
   | .ok (env, m') => (run env ⟨bindVars fn.names vs, m'⟩).map (closeBufs m.next m'.next)
 
+/-- Add the array's bytes to the output, if all of them may be read. -/
+def printed (env : GEnv) (m : Mem Cell) : Option (Mem Cell) :=
+  let cells := (List.range (env.size "text.length").toNat).map fun k : Nat =>
+    (((env.ptr "text.bytes").1, (env.ptr "text.bytes").2 + (k : Int)) : Loc)
+  if cells.all m.valid then some { m with out := m.out ++ cells.map fun l => GTy.u8.ofCell (m.get l) } else none
+
 /-- Enter a definition by name, given what a function's body does. -/
 def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Outcome) : CallSem :=
   fun f vs m => match p.lookup f with
@@ -486,6 +508,10 @@ def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Ou
     | some (.kernel k) =>
       let names := (Def.kernel k).names
       match runSafe o.cells (kernelEnv (bindEnv names vs) (bindVars names vs)) k.1.bounds true k.1.body m with
+      | none => some (.error .wild)
+      | some m => some (.ok (none, m))
+    | some .print =>
+      match printed (bindEnv Def.print.names vs) m with
       | none => some (.error .wild)
       | some m => some (.ok (none, m))
 
@@ -540,7 +566,7 @@ def CallNode.passed (c : CallNode) (x : String) : Option String :=
 /-- A kernel can be called when all its accesses are to declared lengths, and its
     loops run over nothing else. -/
 def Def.callable : Def → Bool
-  | .fn _ => true
+  | .fn _ | .print => true
   | .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&
       k.1.params.all fun q => q.ty != .usize || k.1.bounds.any (·.2 == q.name)
 
@@ -636,11 +662,12 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => (f.typed p && f.together p) && f.verify p
-  | .kernel _ => true
+  | .kernel _ | .print => true
 
 def Def.relayout (lay : Fn → List Record) : Def → Def
   | .fn f => .fn { f with records := lay f }
   | .kernel k => .kernel k
+  | .print => .print
 
 /-- The same program with its structs laid out otherwise. -/
 def Prog.relayout (p : Prog) (lay : Fn → List Record) : Prog := p.map fun d => (d.1, d.2.relayout lay)

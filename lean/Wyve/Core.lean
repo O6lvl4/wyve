@@ -77,6 +77,8 @@ structure Mem (F : Type) where
   size : Nat → Option Nat
   /-- Every block from here on is unused. -/
   next : Nat
+  /-- What has been written to standard output so far. -/
+  out : List (BitVec 8) := []
 
 variable {F : Type}
 
@@ -84,7 +86,8 @@ def Mem.set (m : Mem F) (l : Loc) (v : F) : Mem F :=
   { m with get := fun k => if k = l then v else m.get k }
 
 def Mem.alloc (m : Mem F) (n : Nat) (fill : F) : Mem F × Nat :=
-  ({ get := fun k => if k.1 = m.next then fill else m.get k
+  ({ m with
+     get := fun k => if k.1 = m.next then fill else m.get k
      size := fun b => if b = m.next then some n else m.size b
      next := m.next + 1 }, m.next)
 

@@ -269,7 +269,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "columns: kernel on rows": (drift(layout="@layout(rows)"), UNSUPPORTED, None),
   "layout: unknown":      (drift(layout="@layout(tiles)"), REFUSED, None),
   "layout: no struct":    ("@layout(columns) " + src("return;", contracts=""), REFUSED, None),
-  "string: ok":           (text("WYVString a = @\"x\"; if ([a isEqualToString:s] == 1 && s[0] == a[0]) { [T g:s]; [T g:@\"y\"]; }"), OK, None),
+  "string: ok":           (text("WYVString a = @\"x\"; if ([a isEqualToString:s] && s[0] == a[0]) { [T g:s]; [T g:@\"y\"]; }"), OK, None),
   "string: written":      (text("s[0] = 'x';"), REFUSED, None),
   "string: renamed":      (text("s = @\"x\";"), REFUSED, None),
   "string: by ==":        (text("if (s == s) { return; }"), REFUSED, None),
@@ -286,6 +286,36 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: name taken":   (text("WYVString n = @\"x\";"), REFUSED, None),
   "string: pointer":      (text("return;", more="+ (void)h:(WYVString *)t;\n"), REFUSED, None),
   "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
+  "log: ok":            (text("WYVLog(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
+  "log: too few":       (text("WYVLog(@\"%d %d\", 1);"), REFUSED, None),
+  "log: too many":      (text("WYVLog(@\"%d\", 1, 2);"), REFUSED, None),
+  "log: usize as %d":   (text("WYVLog(@\"%d\", n);"), REFUSED, None),
+  "log: int as %f":     (text("int a = 1; WYVLog(@\"%f\", a);"), REFUSED, None),
+  "log: number as %@":  (text("WYVLog(@\"%@\", n);"), REFUSED, None),
+  "log: string as %d":  (text("WYVLog(@\"%d\", s);"), REFUSED, None),
+  "log: byte as %d":    (text("WYVLog(@\"%d\", b[0]);"), REFUSED, None),
+  "log: unknown":       (text("WYVLog(@\"%s\", s);"), REFUSED, None),
+  "log: lone percent":  (text("WYVLog(@\"100%\");"), REFUSED, None),
+  "log: too fine":      (text("WYVLog(@\"%.21f\", 1.0);"), REFUSED, None),
+  "log: no literal":    (text("WYVLog(s);"), REFUSED, None),
+  "log: effect":        (text("WYVLog(@\"x\");", contracts="@effect(reads(b))"), REFUSED, None),
+  "log: NSLog":         (text("NSLog(@\"x\");"), REFUSED, None),
+  "log: the language's own": ("@interface WYVOutput\n@end\n" + text("return;"), REFUSED, None),
+  "log: a constant named like the prelude's own": ("const usize at = 3;\nconst usize value = 5;\n" + text("WYVLog(@\"%zu\", at + value);"), OK, None),
+  "main: alone":        ("int main(void) { WYVLog(@\"x\"); }", OK, None),
+  "main: two":          ("int main(void) { return 0; }\nint main(void) { return 0; }", REFUSED, None),
+  "main: arguments":    ("int main(int argc) { return 0; }", UNSUPPORTED, None),
+  "main: other name":   ("int start(void) { return 0; }", REFUSED, None),
+  "main: name taken":   ("@interface WYVProgram\n@end\n" + text("return;"), REFUSED, None),
+  "bool: ok":           ("const BOOL Q = YES;\n" + text("BOOL a = n > 1 && Q; a = !a; if (a == NO || a != Q) { b[0] = 1; }"), OK, None),
+  "bool: number":       (text("BOOL a = 1;"), REFUSED, None),
+  "bool: compared with a number": (text("BOOL a = YES; if (a == 1) { return; }"), REFUSED, None),
+  "bool: order":        (text("BOOL a = YES; if (a < NO) { return; }"), REFUSED, None),
+  "bool: sum":          (text("BOOL a = YES; a += YES;"), REFUSED, None),
+  "bool: as int":       (text("BOOL a = YES; int c = a;"), REFUSED, None),
+  "bool: int as condition": (text("int a = 1; if (a) { return; }"), REFUSED, None),
+  "bool: C's name":     (text("bool a = YES;"), REFUSED, None),
+  "bool: C's true":     (text("BOOL a = true;"), REFUSED, None),
   "string: the language's own": ("@interface WYVString\n@end\n" + text("return;"), REFUSED, None),
   "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
   "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
@@ -413,6 +443,15 @@ STRING_SABOTAGE = [
   ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString_intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
   ("string: end of a part not checked", re.compile(r"@llvm\.usub\.with\.overflow\.i64"), "@llvm.ssub.with.overflow.i64"),
 ]
+OUTPUT_SABOTAGE = [
+  ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
+  ("print: elsewhere", "@write(i32 1,", "@write(i32 2,"),
+  ("print: digits backwards", re.compile(r"sdiv i64 (\S+), 10"), r"sdiv i64 \1, 100"),
+]
+FLAG_SABOTAGE = [
+  ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),
+  ("bool: read inverted", re.compile(r"icmp ne i8 (%\.y\S+), 0"), r"icmp eq i8 \1, 0"),
+]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
   ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
@@ -460,6 +499,22 @@ def as_in_c(name):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def program():
+    """A whole program: its output, its exit code, and what it says when a check stops it."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "exe", HERE / "tests/output.wyv", "-o", d / "p"); expect(rc == 0, out)
+        want = ("-5 -9223372036854775807 18446744073709551615 -1 %\n-0.125000|-0|-0.1|-0.125|-0.12500000000000000|0.100000\n"
+                "[x]10\nこんにちは (15) starts with ").encode() + "こんにちは".encode()[:7] + b"\n<1><3><6>a 2 b 12\n\n*\n**\n0.12 0.38 inf done\n"
+        for cmd in ([d / "p"], [WYVEC, "run", HERE / "tests/output.wyv"]):
+            p = subprocess.run([str(c) for c in cmd], capture_output=True, timeout=100)
+            expect(p.returncode == 7 and p.stdout == want, f"exit {p.returncode}\n{p.stdout}\n{p.stderr}")
+        f = d / "t.wyv"
+        f.write_text('int main(void) { WYVLog(@"before"); usize n = 0; WYVLog(@"%zu", 1 / n); }')
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=100)
+        expect(p.returncode not in (0, 1) and p.stdout == "before\n" and "run-time checks" in p.stderr, f"exit {p.returncode}\n{p.stdout}{p.stderr}")
+        f.write_text(text("return;"))
+        rc, out = run(WYVEC, "exe", f, "-o", d / "q"); expect(rc == 1 and "int main(void)" in out, out)
 def without_sme():
     r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
     expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
@@ -574,12 +629,12 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -593,7 +648,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -613,6 +668,10 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
+for s in OUTPUT_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
+for s in FLAG_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/flags.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

@@ -4,6 +4,7 @@ open Wyve
 
 /-! `wyvec check|build|talk|run|oracle|peak <file.wyv>`, plus `build … -o out.ll` and
 `oracle … --ir other.ll`, which holds someone else's IR to the kernel's meaning.
+`wyvec exe <file.wyv> -o program` makes a program of a file with `int main(void)`; `run` runs it.
 `wyvec evidence <file.wyv> -o dir` writes the IR, the object and what is known of them.
 
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
@@ -78,6 +79,7 @@ def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
   | .fn f => s!"extern {(f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
+  | .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
 
 /-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
 def runDriver (ks : List Verified) : String :=
@@ -234,7 +236,7 @@ def sampleCell (t : GTy) (seed : Nat) : Cell :=
     BitVec.ofNat 64 x.toBits.toNat
   -- any byte, or often one of `,-./0123456789`, so that text has something to find in it
   | .u8 => BitVec.ofNat 64 (match h % 5 with | 0 => h / 5 % 256 | 1 | 2 => 44 + h / 5 % 14 | _ => 32 + h / 5 % 96)
-  | .bool => 0
+  | .bool => BitVec.ofNat 64 (h % 2)
 
 def _root_.Wyve.GTy.cell : GTy → String
   | .u8 | .bool => "uint8_t" | .i32 | .f32 => "uint32_t" | _ => "uint64_t"
@@ -246,7 +248,7 @@ def fnCases : Nat := 96
 
 /-- One call in a child process, or nothing if it is still running after many
     iterations. Also says whether it traps. -/
-def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × Bool) := Id.run do
+def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (String × Bool) := Id.run do
   let lens := (f.bounds.map (·.2)).eraseDups
   let dims := (lens.flatMap fun n => match factors n with | none => [n] | some (a, b) => [a, b]).eraseDups
   let square := lens.any fun n => (factors n).isSome
@@ -300,10 +302,14 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared : Bool) : Option (String × 
     s!"    static {whole} b{a}[] = \{{",".intercalate rows}};\n")
   let call := s!"{f.symbol}({args})"
   let (traps, body) := match r with
-    | .error _ => (true, s!"{call};")
-    | .ok (v, m) => (false, (match v with
-        | none => s!"{call};"
-        | some ⟨t, v⟩ => s!"{cName t} r = {call}; const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
+    -- the model does not say what was printed before a trap
+    | .error _ => (true, (if prints then "hush(); " else "") ++ s!"{call};")
+    | .ok (v, m) =>
+      let heard := if !prints then "" else
+        s!" static const uint8_t said[] = \{{String.join (m.out.map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {m.out.length});"
+      (false, (if prints then "int keep = listen(); " else "") ++ (match v with
+        | none => s!"{call};" ++ heard
+        | some ⟨t, v⟩ => s!"{cName t} r = {call};{heard} const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
         String.join (homes.flatMap fun ((q, a, _) : Pointer × Nat × Nat) => q.fields.mapIdx fun k ((x, t) : String × GTy) =>
           s!" static const {t.cell} w{a}_{k}[] = \{{cells m (block a k)}}; bad += diff(\"{name}, array of {x}\", &b{a}[0].f{k}, w{a}_{k}, {len}, sizeof *b{a}, {t.kind});"))
   return some ("  {\n" ++ arrays ++
@@ -325,6 +331,8 @@ def oracleSupport : String := "#include <stdio.h>
 #include <stddef.h>
 #include <signal.h>
 #include <unistd.h>
+#include <stdlib.h>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <sys/mman.h>
 /* The compiled code's buffers: each ends where a page nobody may touch begins, and
@@ -360,6 +368,23 @@ static int diff(const char* what, const void* got, const void* want, int n, int 
   }
   return 0;
 }
+/* Standard output goes to a file while the compiled code runs. */
+static int listen(void) {
+  fflush(stdout);
+  int keep = dup(1); FILE* f = tmpfile();
+  if (keep < 0 || !f || dup2(fileno(f), 1) < 0) _exit(45);
+  return keep;
+}
+static void hush(void) { fflush(stdout); if (dup2(open(\"/dev/null\", O_WRONLY), 1) < 0) _exit(45); }
+static int heard(const char* what, int keep, const uint8_t* want, size_t n) {
+  size_t size = (size_t)lseek(1, 0, SEEK_END), k = 0;
+  uint8_t* got = malloc(size + 1);
+  if (!got || pread(1, got, size, 0) != (ssize_t)size || dup2(keep, 1) < 0) _exit(45);
+  while (k < n && k < size && got[k] == want[k]) k++;
+  if (k == n && k == size) return 0;
+  printf(\"MISMATCH %s: printed %zu bytes, semantics %zu; they differ from byte %zu on\\n\", what, size, n, k);
+  return 1;
+}
 static void trapped(int s) { _exit(s == SIGTRAP || s == SIGILL ? 42 : s == SIGALRM ? 44 : 43); }
 static void catch(void) {
   signal(SIGTRAP, trapped); signal(SIGILL, trapped); signal(SIGSEGV, trapped);
@@ -382,10 +407,12 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let mut cases : Array String := #[]
   let mut t : Tally := {}
   -- the cases do not depend on each other
+  let prints := p.any (·.2 matches .print)
   let fnRuns := p.flatMap fun d => match d.2 with
-    | .kernel _ => []
-    | .fn f => (List.range fnCases).flatMap fun c =>
-        (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared
+    | .kernel _ | .print => []
+    -- without parameters there is but one way to call it
+    | .fn f => (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+        (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
     | .kernel ⟨k, _⟩ =>
@@ -394,7 +421,7 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e
-    | .fn _ => pure ()
+    | .fn _ | .print => pure ()
   for r in fnRuns do
     match r.get with
     | some (s, traps) =>
@@ -598,7 +625,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   (k.params.filter fun p => p.ty == .usize && !(k.limits.lookup p.name).any (· < 2 ^ 62)).map (fun p => ⟨s!"`{p.name}` is below 2^62", "assumed", "caller"⟩)
 
 def kernels (p : Prog) : List Verified :=
-  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ => none
+  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .print => none
 
 def fnClaims (f : Fn) (sme : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
@@ -626,6 +653,7 @@ def fnClaims (f : Fn) (sme : Bool) : List Claim :=
     [⟨"every buffer passed on is as long as the callee expects", "checked", "traps at run time"⟩,
      ⟨"no two pointers passed on break a callee's @noalias", "open", "checked by the compiler, not proven"⟩,
      ⟨"the stack is deep enough for every call", "open", "not shown"⟩]) ++
+  (if f.symbol == s!"{programName}_main" then [⟨"what it printed before a trap, or in a run without end", "open", "the theorems speak of runs that return"⟩] else []) ++
   if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
 
 /-- Build the deliverables into `out` and record what is known about them. -/
@@ -659,7 +687,9 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
       Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
     let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
       return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
-    let claims : Def → List Claim | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1)
+    let claims : Def → List Claim
+      | .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
+      | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1)
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Lean.Json.mkObj [
@@ -672,6 +702,7 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
+          | .print => ("output", 1, false)
         Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("line", line), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "assumed", "open", "failed"].map fun st => (st, count st)))]
@@ -690,6 +721,12 @@ def hasSme : IO Bool := do
     return (← IO.FS.lines info).any fun l => l.startsWith "Features" && (l.splitOn " ").contains "sme"
   return false
 
+/-- Make a program of the module at `exe`. -/
+def link (dir exe : System.FilePath) (ir : String) : IO Unit := do
+  let ll := dir / "p.ll"
+  IO.FS.writeFile ll (ir ++ emitMain)
+  clang #["-O2", "-Wno-override-module", "-o", exe.toString, ll.toString, "-lm"]
+
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   match compile (← IO.FS.readFile file) with
   | .error ds =>
@@ -702,7 +739,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     let code (b : Bool) : UInt32 := if b then 0 else 1
     match cmd, opt with
     | "check", _ =>
-      let fns := items.length - ks.length
+      let fns := (items.filter (·.2 matches .fn _)).length
       IO.println (s!"ok: {ks.length} kernel(s), contracts verified" ++
         if fns > 0 then s!"; {fns} function(s), checked as they run" else "")
       return 0
@@ -712,10 +749,25 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     | "peak", _ => IO.FS.withTempDir fun dir => return code (← peak dir ks ir)
     | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
     | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
+    | "exe", some out =>
+      if (items.lookup s!"{programName}_main").isNone then
+        IO.eprintln "wyvec: a program needs `int main(void) { … }`"
+        return 1
+      IO.FS.withTempDir fun dir => link dir out ir
+      return 0
     | "evidence", some out => return code (← evidence file out items ir)
     | _, _ =>
+      if (items.lookup s!"{programName}_main").isSome then
+        return ← IO.FS.withTempDir fun dir => do
+          let exe := dir / "p"
+          link dir exe ir
+          let code ← (← IO.Process.spawn { cmd := exe.toString }).wait
+          -- 128 and the signal: an illegal instruction, or a trap
+          if code == 132 || code == 133 then
+            IO.eprintln "wyvec: the program was stopped by one of its run-time checks"
+          return code
       if ks.length < items.length then
-        IO.eprintln "wyvec: `run` has no arguments to give a function; use `oracle`, or link the object"
+        IO.eprintln "wyvec: there is no `int main(void)` to run; use `oracle`, or link the object"
         return 1
       IO.FS.withTempDir fun dir => do
         let honored ← talk dir ks ir
@@ -728,16 +780,17 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec evidence <file.wyv> -o <dir>"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec evidence <file.wyv> -o <dir>"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
-    if !["check", "build", "talk", "run", "oracle", "peak", "evidence"].contains cmd then usage
+    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe"].contains cmd then usage
     else
       tryCatch (dispatch cmd file out) fun e => do
         IO.eprintln s!"wyvec: {e}"
         return 1
   match args with
-  | [c, f] => if c == "evidence" then usage else go c f none
+  | [c, f] => if c == "evidence" || c == "exe" then usage else go c f none
   | ["build", f, "-o", o] => go "build" f (some o)
   | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
+  | ["exe", f, "-o", d] => go "exe" f (some d)
   | ["evidence", f, "-o", d] => go "evidence" f (some d)
   | _ => usage

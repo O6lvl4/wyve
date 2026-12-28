@@ -1,0 +1,94 @@
+// `BOOL`: in variables, arrays, structs, arguments and results.
+
+const BOOL LOUD = NO;
+
+@interface Light : WYVStruct {
+    BOOL on;
+    int level;
+    BOOL broken;
+}
+- (BOOL)isLit;
+- (void)press;
+@end
+
+@implementation Light
+- (BOOL)isLit { return self.on && !self.broken && self.level > 0; }
+- (void)press { self.on = !self.on; }
+@end
+
+@interface Flags
++ (BOOL)isLeap:(int)year;
++ (BOOL)either:(BOOL)a or:(BOOL)b butNotBoth:(BOOL)strict;
++ (BOOL)same:(BOOL)a as:(BOOL)b;
++ (int)choose:(BOOL)first from:(int)a or:(int)b;
+@bounds(seen: n)
++ (usize)markMultiplesOf:(usize)step in:(BOOL *)seen count:(usize)n;
+@bounds(seen: n)
++ (BOOL)all:(const BOOL *)seen count:(usize)n;
+@bounds(lights: n)
++ (usize)pressAll:(Light *)lights count:(usize)n;
++ (usize)distinctBelow:(usize)n step:(usize)step;
+@end
+
+@implementation Flags
+
++ (BOOL)isLeap:(int)year
+{
+    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+}
+
++ (BOOL)either:(BOOL)a or:(BOOL)b butNotBoth:(BOOL)strict
+{
+    if (strict) { return a != b; }
+    return a || b;
+}
+
++ (BOOL)same:(BOOL)a as:(BOOL)b { return a == b || LOUD; }
+
++ (int)choose:(BOOL)first from:(int)a or:(int)b
+{
+    if ([Flags same:first as:YES]) { return a; }
+    return b;
+}
+
++ (usize)markMultiplesOf:(usize)step in:(BOOL *)seen count:(usize)n
+{
+    usize marked = 0;
+    usize i = 0;
+    while (i < n && step > 0) {
+        BOOL before = seen[i];
+        seen[i] = YES;
+        if (!before) { marked += 1; }
+        i += step;
+    }
+    return marked;
+}
+
++ (BOOL)all:(const BOOL *)seen count:(usize)n
+{
+    for (usize i = 0; i < n; i++) {
+        if (!seen[i]) { return NO; }
+    }
+    return YES;
+}
+
++ (usize)pressAll:(Light *)lights count:(usize)n
+{
+    usize lit = 0;
+    for (usize i = 0; i < n; i++) {
+        [lights[i] press];
+        if ([lights[i] isLit]) { lit += 1; }
+        lights[i].broken = lights[i].level < 0;
+    }
+    return lit;
+}
+
++ (usize)distinctBelow:(usize)n step:(usize)step
+{
+    BOOL seen[n];
+    usize marked = [Flags markMultiplesOf:step in:seen count:n];
+    if ([Flags all:seen count:n]) { return n; }
+    return marked;
+}
+
+@end

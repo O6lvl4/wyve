@@ -23,6 +23,7 @@ def atB (p i : Nat) : Loc := B.b.up (p * B.H + i)
 structure Stage (d : Nat → Nat → Bool) (m : Mem Cell) : Prop where
   size : m.size = B.m.size
   next : m.next = B.m.next
+  out : m.out = B.m.out
   done : ∀ p i, p < B.K → i < B.H →
     m.get (B.atB p i) = if d p i then GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p))) else B.m.get (B.atB p i)
   rest : ∀ l, (∀ p i, p < B.K → i < B.H → l ≠ B.atB p i) → m.get l = B.m.get l
@@ -36,13 +37,13 @@ variable {B}
 
 theorem Stage.congr {d d' : Nat → Nat → Bool} {m : Mem Cell} (h : B.Stage d m)
     (e : ∀ p i, p < B.K → i < B.H → d p i = d' p i) : B.Stage d' m :=
-  ⟨h.size, h.next, fun p i hp hi => by rw [h.done p i hp hi, e p i hp hi], h.rest⟩
+  ⟨h.size, h.next, h.out, fun p i hp hi => by rw [h.done p i hp hi, e p i hp hi], h.rest⟩
 
-theorem Stage.zero : B.Stage (fun _ _ => false) B.m := ⟨rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
+theorem Stage.zero : B.Stage (fun _ _ => false) B.m := ⟨rfl, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
 
 theorem Stage.unique {d : Nat → Nat → Bool} {m m' : Mem Cell} (h : B.Stage d m)
     (h' : B.Stage d m') : m = m' := by
-  refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm)
+  refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm) (h.out.trans h'.out.symm)
   by_cases e : ∃ p i, p < B.K ∧ i < B.H ∧ l = B.atB p i
   · obtain ⟨p, i, hp, hi, rfl⟩ := e
     rw [h.done p i hp hi, h'.done p i hp hi]
@@ -85,7 +86,7 @@ theorem step_eval {o : FOps} (g : B.Good) {u : Trans} {env : GEnv} (he : B.Env u
   have a1 := access_ok (m := f.mem) he.la sa ha he.a (by rw [hs.valid]; exact g.va i p hi hp)
   have a2 := access_ok (m := f.mem) he.lb sb hb he.b (by rw [hs.valid]; exact g.vb p i hp hi)
   have g1 : f.mem.get (B.a.up (i * B.K + p)) = B.m.get (B.atA i p) := hs.source g hi hp
-  refine ⟨f.mem.set (B.atB p i) (GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p)))), ?_, hs.size, hs.next, fun p' i' hp' hi' => ?_, fun l hl => ?_⟩
+  refine ⟨f.mem.set (B.atB p i) (GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p)))), ?_, hs.size, hs.next, hs.out, fun p' i' hp' hi' => ?_, fun l hl => ?_⟩
   · simp only [Trans.step, GS.eval, GE.eval, e1, e2, a1, a2, bind, Except.bind, pure, Except.pure,
       Res.ofExcept, g1]
     rfl
@@ -208,7 +209,7 @@ theorem drain_exec {o : FOps} (g : B.Good) {u : Trans} {x : Ctx} (h : B.Args u x
       have e1 : (u.drainOp 0).exec o y k s' = some { s' with mem := m1 } := if_pos ⟨hk'.2, ok _ hs.2.size 0⟩
       have e2 : (u.drainOp 1).exec o y k { s' with mem := m1 } = some { s' with mem := m2 } :=
         if_pos ⟨hk'.2, ok m1 hs.2.size 1⟩
-      refine ⟨{ s' with mem := m2 }, by simp only [Code.exec, e1, Option.bind, e2], hs.1, hs.2.size, hs.2.next, ?_, ?_⟩
+      refine ⟨{ s' with mem := m2 }, by simp only [Code.exec, e1, Option.bind, e2], hs.1, hs.2.size, hs.2.next, hs.2.out, ?_, ?_⟩
       · intro p i hp hi
         show m2.get _ = _
         by_cases e : p = t * x.w + k
