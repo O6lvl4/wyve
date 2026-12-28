@@ -1,0 +1,13 @@
+namespace printer
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 1000000
+    let out = std.bytes.Bytes.with_capacity(65536)
+    for i in 0..n {
+        out.push_u64(i)
+        out.push_byte(32)
+        out.push_u64(i * 7919)
+        out.push_str(" words\n")
+        if out.len() > 65000 { std.sys.Stdio.write_out(out)?; out.clear() }
+    }
+    std.sys.Stdio.write_out(out)?
+}

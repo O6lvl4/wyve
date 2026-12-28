@@ -48,6 +48,15 @@ or `provide { Arena }`, and C `calloc` and `malloc`:
 The `flat` sort, written without a branch that depends on the data, takes about 190 us in
 both. Blood's own `sort()` takes 480 to 510, with a copy of the 80 kB it sorts.
 
+A million lines of two numbers and a word, written to a file (`lines/`, milliseconds):
+
+| | |
+|---|---|
+| C, `printf` | 96 |
+| Wyve, `WYVLog` | **12.6** |
+| Blood, `Stdio.write_out` for each line, which asks the system every time | 1096 |
+| Blood, collecting them in a `Bytes` by hand | 13.9 |
+
 Builds after changing one number (`build_time.py`), in milliseconds:
 
 | | Wyve and clang | Blood |
@@ -55,6 +64,5 @@ Builds after changing one number (`build_time.py`), in milliseconds:
 | 156 and 143 lines | about 100 | 480 to 570 |
 | 3,949 and 3,575 lines | 830 to 850 | **550 to 640** |
 
-What this does not show: the Blood code was written by newcomers to Blood. Heavy
-output is not measured, and Wyve does not buffer it. Nor is the worst case of searching for a
-word, or any library made for searching alone. Wyve builds one file, all of it, on one core.
+What this does not show: the Blood code was written by newcomers to Blood. The worst case of searching for a word
+is not measured, nor is any library made for searching alone. Wyve builds one file, all of it, on one core.

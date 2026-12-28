@@ -1,0 +1,5 @@
+namespace printer
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 1000000
+    for i in 0..n { std.sys.Stdio.write_out("$i ${i * 7919} words\n")? }
+}

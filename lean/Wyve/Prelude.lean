@@ -143,6 +143,7 @@ def prelude : String := "
 + (void)print:(WYVString)text;
 + (void)integer:(WYVInt64)value;
 + (void)size:(usize)value;
++ (void)digits:(usize)value minus:(BOOL)minus;
 + (void)byte:(WYVByte)value;
 + (void)number:(double)value places:(usize)places;
 @bounds(limbs: size)
@@ -153,36 +154,36 @@ def prelude : String := "
 
 @implementation WYVOutput
 
-+ (void)integer:(WYVInt64)value
+// Two digits at a time, as dividing is what takes long.
++ (void)digits:(usize)value minus:(BOOL)minus
 {
     WYVByte text[24];
+    WYVString pairs = @\"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899\";
     usize at = 24;
-    WYVInt64 rest = value;
-    // the digits of a negative number one by one, as its opposite may not fit
-    while (at == 24 || rest != 0) {
-        WYVInt64 digit = rest % 10;
-        if (digit < 0) { digit = -digit; }
-        at = at - 1;
-        text[at] = (WYVByte)(digit + 48);
-        rest = rest / 10;
+    usize rest = value;
+    while (rest >= 100) {
+        usize two = rest % 100 * 2;
+        at = at - 2;
+        text[at] = pairs[two];
+        text[at + 1] = pairs[two + 1];
+        rest = rest / 100;
     }
-    if (value < 0) { at = at - 1; text[at] = '-'; }
+    if (rest >= 10) {
+        at = at - 2;
+        text[at] = pairs[rest * 2];
+        text[at + 1] = pairs[rest * 2 + 1];
+    } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
+    if (minus) { at = at - 1; text[at] = '-'; }
     WYVString whole = [WYVString withBytes:text + at length:24 - at];
     [WYVOutput print:whole];
 }
 
-+ (void)size:(usize)value
++ (void)size:(usize)value { [WYVOutput digits:value minus:NO]; }
+
++ (void)integer:(WYVInt64)value
 {
-    WYVByte text[24];
-    usize at = 24;
-    usize rest = value;
-    while (at == 24 || rest != 0) {
-        at = at - 1;
-        text[at] = (WYVByte)(rest % 10 + 48);
-        rest = rest / 10;
-    }
-    WYVString whole = [WYVString withBytes:text + at length:24 - at];
-    [WYVOutput print:whole];
+    // the opposite of the lowest number does not fit, that of the next one does
+    if (value < 0) { [WYVOutput digits:(usize)(-(value + 1)) + 1 minus:YES]; } else { [WYVOutput digits:(usize)value minus:NO]; }
 }
 
 + (void)byte:(WYVByte)value
