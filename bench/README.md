@@ -1,12 +1,12 @@
 # Benchmarks
 
-These are for the Racket compiler, measured on 7 June 2026: Intel i7-7700, macOS 13, Apple
-clang 14.0.3, Zig 0.16.0 with `ReleaseFast -fllvm`. Both sides use the same C driver, the
-same buffers and the native CPU. `./bench/run.sh` runs the comparison with Zig, and needs
-`racket`, `clang` and `zig`.
+These were measured on 7 June 2026 with the earlier Racket compiler, which is gone: Intel i7-7700,
+macOS 13, Apple clang 14.0.3, Zig 0.16.0 with `ReleaseFast -fllvm`. Both sides used the same C
+driver, the same buffers and the native CPU. `run.sh` needs that compiler, and works at `c3ee6be`.
 
-For the Lean compiler, `wyvec peak` compares a kernel with the machine's own limit. See
-[docs/proofs.md](../docs/proofs.md#peak-how-close-to-the-limit).
+For `wyvec` as it is now, see [`accelerate`](accelerate/README.md), [`blood`](blood/README.md), and
+`wyvec peak`, which compares a kernel with the machine's own limit
+([docs/proofs.md](../docs/proofs.md#peak-how-close-to-the-limit)).
 
 ## Against Zig
 
@@ -40,9 +40,6 @@ The same three loops, with different contracts. GFLOPS; higher is better.
 
 All but `@fp(contract)` give the same bits as the plain loops. `@tile(i: 64, j: 64)` alone
 gained little: 1.17 and 1.29.
-
-This is the older, Racket version of Wyve, on Intel. For the Lean version on the matrix unit of
-an Apple M4 see [`accelerate`](accelerate/README.md).
 
 A tuned BLAS is faster still. Apple's Accelerate was 1.8 to 3.8 times faster at sizes from 64
 to 512; see [`examples/almide-poc`](../examples/almide-poc/).

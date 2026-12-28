@@ -1,7 +1,6 @@
 # The language
 
-This describes what the Lean compiler (`lean/`) accepts. For the older one, see
-[racket.md](racket.md). Whatever is not supported is refused by name, with exit code 3.
+This describes what `wyvec` accepts. Whatever is not supported is refused by name, with exit code 3.
 
 ## A file
 

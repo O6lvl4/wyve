@@ -1007,11 +1007,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
 def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
-  -- A `.wyv` file may open with the Racket version's `#lang wyve` line.
-  let cs := src.toList
-  let lang := "#lang wyve".toList
-  let cs := if lang.isPrefixOf cs then cs.drop lang.length else cs
-  lex cs line #[]
+  lex src.toList line #[]
 
 def parse (src : String) : Except Diag Module := do
   return (← parseModule.run (← tokensOf src 1).toList).1

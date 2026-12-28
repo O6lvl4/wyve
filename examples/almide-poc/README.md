@@ -1,6 +1,7 @@
 # Wyve kernels in Almide
 
-Trials of the Racket compiler's kernels behind Almide's matrix type, on native code and WASM.
+Trials of Wyve kernels behind Almide's matrix type, on native code and WASM. They were made with
+the earlier Racket compiler, which is gone: the builds here work at `c3ee6be`.
 
 | | What | Result |
 |---|---|---|
