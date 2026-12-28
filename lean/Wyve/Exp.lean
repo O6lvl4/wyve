@@ -47,6 +47,14 @@ partial def SStmt.mapped (f : SExpr → SExpr) (s : SStmt) : SStmt :=
   | .buffer t x n l => .buffer t x (e n) l
   | .loop i lo k hi x l => .loop i lo k (e hi) (b x) l
 
+/-- The same for the expressions of the statement itself, and not those of the statements in it. -/
+def SStmt.mappedHere (f : SExpr → SExpr) : SStmt → SStmt
+  | .ite c a b l => .ite (c.mapped f) a b l
+  | .while c b u l => .while (c.mapped f) b u l
+  | .pool b l => .pool b l
+  | .loop i lo k hi b l => .loop i lo k (hi.mapped f) b l
+  | s => s.mapped f
+
 /-- In a function `exp(x)` is a call. -/
 def SStmt.mathCalled (s : SStmt) : SStmt :=
   s.mapped fun | .send a "^exp" [] => .call "WYVMath" "exp:" [a] | e => e
