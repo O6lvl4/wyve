@@ -293,7 +293,7 @@ def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : 
   let grows := s.params.filterMap fun p => (held p).map (p.name, ·)
   let s ← if grows.isEmpty then pure s else do
     if s.contracts.effect.isSome then err s.line (unsupported := true) "a function with an @effect cannot grow arrays yet"
-    if s.gives.isSome then err s.line (unsupported := true) "a function that can grow an array cannot return one yet"
+    if s.gives.isSome then err s.line (unsupported := true) "a method that can grow an array cannot return one yet: let it take another to put it in"
     if s.params.any fun p => p.noalias && (held p).isSome then err s.line "nothing else leads to an array that can grow: leave out the @noalias"
     pure { s with
       grows
@@ -1756,7 +1756,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let step := if c.marks then marked line step else step
     return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo))) (← inner.rounds (.cmp .lt left hi) b step), c)
   | .ret none line => do
-    if c.sig.ret.isSome then err line s!"this function returns {match c.sig.givesStruct with | some n => s!"a `{n}`" | none => "a value"}"
+    if c.sig.ret.isSome then err line s!"this function returns {match c.sig.givesStruct with | some n => if n == boxName then "a string" else s!"a `{n}`" | none => "a value"}"
     if c.sig.gives.isSome then err line s!"this function returns {if c.sig.givesString then "a string" else "an array"}"
     return ((closing c.pools).foldr .seq .ret, c)
   | .ret (some e) line => do

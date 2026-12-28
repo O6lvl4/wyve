@@ -1846,6 +1846,17 @@ def worded():
             f.write_text(before + in_main("WYVMutableDictionary<WYVString *> *d = [WYVMutableDictionary dictionary]; WYVMutableDictionary<int> *n = [WYVMutableDictionary dictionary]; " + code))
             rc, out = run(WYVEC, "check", f); expect(rc == 0 if want is None else rc in (REFUSED, UNSUPPORTED) and want in out and "$" not in out, code + out)
 
+HANDING = "one b? none 3\nnew onenew? 7 1\n5 n\nonenew?\n20 added [] 20\nfirst,z,ond/\nx 1 of 1x 2 of 2 2 x\nx y! y! w!\nfirst x first 1\nq 1 of 3\n... 8\n"
+GROWING = "@interface T\n+ (%s)f:(WYVMutableArray<int> *)xs;\n@end\n@implementation T\n+ (%s)f:(WYVMutableArray<int> *)xs { %s }\n@end\n"
+def handing():
+    """A method that can make an array longer returns a string, in all the places where one can stand."""
+    rc, out = run(WYVEC, "run", HERE / "tests/handing.wyv"); expect(rc == 0 and out == HANDING, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for ret, body, code, want in [("WYVString *", "return 1;", "", "a string is needed"), ("WYVString *", "return;", "", "returns a string"), ("WYVString *", "[xs addObject:1];", "", "not every path"),
+                                      ("WYVString *", 'return @"a";', "int k = [T f:xs];", "is a string"), ("WYVString *", 'return @"a";', "if ([T f:xs]) return 1;", "is a string"), ("WYVArray<int> *", "return xs;", "", "cannot return one yet")]:
+            f.write_text(GROWING % (ret, ret, body) + in_main(XS + " [T f:xs]; " + code)); rc, out = run(WYVEC, "check", f); expect(rc in (REFUSED, UNSUPPORTED) and want in out and "$" not in out, body + code + out)
+
 ASKED = "0 0.0 0 [t] 0 0 [] 0\n01110\n2 yes\n<0><3>three\neven\n3 2 1 3\n110001 001101|110001 001101|010110 010110|110001 001101|\n110001 001101|110001 001101|001101 110001|\n110001 001101|110001 001101|110001 001101|\n<-1>6 1\n"
 def asked():
     """A number as a condition, variables without a value, and an `int` beside a `WYVUInteger`, compared as the numbers they are."""
@@ -2271,6 +2282,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests |= {"grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
@@ -2300,7 +2312,8 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv"), "init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

@@ -43,4 +43,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 ## Not there yet
 
-Arrays of arrays, a dictionary that a method only reads, a row of `int xs[2][3]` by itself, or all of it in a block.
+Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
+a row of `int xs[2][3]` by itself, or all of it in a block.
