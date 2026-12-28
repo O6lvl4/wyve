@@ -119,8 +119,8 @@ Wyve is experimental, and the language still changes. There are two compilers:
 | Covers | Whole programs, and kernels of one loop over `float` | Kernels only, with more contracts: `@tile`, `@interchange`, `@parallel`, `@batch`, `@simd` |
 | Get it | Build from source | Source, or the [release binaries](https://github.com/O6lvl4/wyve/releases) |
 
-Each refuses by name what it does not support. Not in the Lean compiler yet: structs and
-strings as results, input, arguments to `main`, and memory that outlives a call.
+Each refuses by name what it does not support. Not in the Lean compiler yet: structs
+as results, input, arguments to `main`, and arrays that grow.
 
 ## Documentation
 
