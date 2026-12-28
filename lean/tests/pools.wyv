@@ -25,6 +25,9 @@
 @bounds(xs: n)
 + (void)double:(@noalias int *)xs count:(usize)n;
 + (int)useAfter:(usize)n;
+@bounds(balls: n)
++ (void)hit:(Ball *)balls count:(usize)n by:(WYVInt64)k;
++ (WYVInt64)hitAll:(usize)n;
 @end
 
 @implementation Pools
@@ -173,6 +176,27 @@
     if (rest.length > 0) { rest[0] = 5; }
     if (n > 0) { return xs[n / 2]; }
     return 0;
+}
+
+// Allocated structs are passed on like any others, all fields together, or from the middle.
++ (void)hit:(Ball *)balls count:(usize)n by:(WYVInt64)k
+{
+    for (usize i = 0; i < n; i++) { balls[i].hits += k; balls[i].x += 0.5f; balls[i].on = !balls[i].on; }
+}
+
++ (WYVInt64)hitAll:(usize)n
+{
+    WYVInt64 sum = 0;
+    @autoreleasepool {
+        Ball *balls = [Ball alloc:n + 1];
+        [Pools hit:balls count:balls.length by:3];
+        [Pools hit:balls + 1 count:n by:4];
+        for (usize i = 0; i < balls.length; i++) {
+            if (balls[i].on && balls[i].x == 0.5f) { sum += 1000; }
+            sum += balls[i].hits;
+        }
+    }
+    return sum;
 }
 
 @end
