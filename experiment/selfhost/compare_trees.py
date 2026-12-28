@@ -52,7 +52,7 @@ def statement(r, depth):
     start = lambda: r.choice(["", "int i = 0", "WYVUInt64 i = 0", "WYVUInt64 i = 3", "WYVUInt64 i = 0, j = 1", change(), change() + ", " + change()])
     test = lambda: r.choice(["", e(), "i < n", "i < n", "i + 4 < n", "i + 18446744073709551615 < n", "i + 18446744073709551613 < xs.count"]); step = lambda: r.choice(["", "i++", "i++", "++i", "i = i + 1", "i += 1", "i += i + 1", "i--", change(), change() + ", " + change()])
     return r.choice(simple[:3] + [lambda: f"if ({e()}) {body()}" + r.choice(["", " else " + body(), " else " + body()])] * 2 + [lambda: f"for ({start()}; {test()}; {step()}) {body()}"] * 4 + [switch] * 4 + [lambda: f"while ({e()}) {body()}", lambda: f"do {body()} while ({e()});", lambda: f"@autoreleasepool {{ {many()} }}", lambda: f"{{ {many()} }}",
-        lambda: f"for ({kind} {name()} in {r.choice([name(), name() + '.' + name(), '@[' + listed() + ']', '@[' + listed() + '].' + name()])}) {body()}"])()
+        lambda: f"for ({kind} {name()} in {r.choice([name(), name() + '.' + name(), '@[' + listed() + ']', '[T f]', '[' + name() + ' a:' + e() + ']', '[a b].' + name(), '@[' + listed() + '].' + name()])}) {body()}"])()
 
 def main():
     n, seed = int(sys.argv[1]) if len(sys.argv) > 1 else 3000, int(sys.argv[2]) if len(sys.argv) > 2 else 1

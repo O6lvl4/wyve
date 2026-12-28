@@ -4,13 +4,14 @@ import Wyve.Parse
     a result has to fit its type, and types change only by a cast. -/
 namespace Wyve
 
-instance : Inhabited Constant := ⟨⟨"", .i32, .int 0, 0⟩⟩
+instance : Inhabited Constant := ⟨⟨"", none, .int 0, 0⟩⟩
 
 inductive Settled
   | int (n : Int)
   | bool (yes : Bool)
   | float (x : Float32)
   | double (x : Float)
+  | text (bytes : List (BitVec 8))
   deriving Inhabited
 
 def Settled.literal : Settled → SExpr
@@ -18,6 +19,7 @@ def Settled.literal : Settled → SExpr
   | .bool yes => .bool yes
   | .float x => .float x.toBits
   | .double x => .double x.toBits
+  | .text b => .string b
 
 /-- The least and the first too large, of a type of whole numbers. -/
 def GTy.range : GTy → Option (Int × Int)
@@ -32,7 +34,9 @@ inductive Worked | no | now | yes (k : Settled)
 
 abbrev W := StateT (Array Worked) (Except Diag)
 
-def typeWritten (t : GTy) : String := ((typeNames.find? (·.2 == t)).map (·.1)).getD "?"
+def typeWritten : Option GTy → String
+  | some t => ((typeNames.find? (·.2 == t)).map (·.1)).getD "?"
+  | none => "WYVString"
 
 structure Constants where
   all : Array Constant
@@ -49,7 +53,7 @@ partial def typeOf (c : Constant) : SExpr → Option GTy
   | .double _ => some .f64
   | .bool _ | .cmp .. | .logic .. | .not _ => some .bool
   | .cast t _ => some t
-  | .var x => ((cs.find (c.line / fileLines) x).bind (cs.all[·]?)).map (·.type)
+  | .var x => ((cs.find (c.line / fileLines) x).bind (cs.all[·]?)).bind (·.type)
   | .neg a => typeOf c a
   | .bin _ a b | .rem a b | .bit _ a b | .cond _ a b => (typeOf c a).orElse fun _ => typeOf c b
   | _ => none
@@ -62,9 +66,27 @@ partial def value (k : Nat) : W Settled := do
   | .now => throw { msg := s!"`{cs.all[k]!.name}` needs its own value", line := cs.all[k]!.line }
   | .no =>
     modify (·.set! k .now)
-    let v ← work k cs.all[k]!.type cs.all[k]!.value
+    let c := cs.all[k]!
+    let v ← match c.type with
+      | some t => work k t c.value
+      | none => match c.value with
+        | .string b => pure (.text b)
+        | .var x => named k none x
+        | _ => throw { msg := s!"`{c.name}` is a `WYVString`: it needs a text, `@\"…\"`, or another constant", line := c.line }
     modify (·.set! k (.yes v))
     return v
+
+/-- The value of the constant `x`, for constant `k`. A number has its type once it is put to use. -/
+partial def named (k : Nat) (t : Option GTy) (x : String) : W Settled := do
+  let c := cs.all[k]!
+  let wrong {α} (msg : String) : W α := throw { msg, line := c.line }
+  let some j := cs.find (c.line / fileLines) x | wrong s!"`{c.name}` needs a value that is known when compiling, and `{x}` is no constant"
+  let d := cs.all[j]!
+  if j == k then wrong s!"`{c.name}` needs its own value"
+  if d.line / fileLines == c.line / fileLines && j ≥ k then wrong s!"`{c.name}` needs `{x}`, which is declared further down"
+  let v ← value j
+  if d.type == t || (v matches .int _ && (t.bind (·.range)).isSome) then return v
+  wrong s!"`{c.name}` is a `{typeWritten c.type}`, and this is not one"
 
 /-- The value of an expression in constant `k`, as a `t`. -/
 partial def work (k : Nat) (t : GTy) (e : SExpr) : W Settled := do
@@ -74,7 +96,7 @@ partial def work (k : Nat) (t : GTy) (e : SExpr) : W Settled := do
   let fit (n : Int) : W Settled := do
     let some (lo, hi) := t.range | other
     if n < 0 && lo == 0 then wrong s!"`{c.name}` cannot be negative"
-    unless lo ≤ n && n < hi do wrong s!"`{c.name}` does not fit `{typeWritten t}`"
+    unless lo ≤ n && n < hi do wrong s!"`{c.name}` does not fit `{typeWritten (some t)}`"
     return .int n
   let whole (e : SExpr) : W Int := do
     let .int n ← work k t e | other
@@ -87,20 +109,15 @@ partial def work (k : Nat) (t : GTy) (e : SExpr) : W Settled := do
   | .float b => if t == .f32 then return .float (Float32.ofBits b) else other
   | .double b => if t == .f64 then return .double (Float.ofBits b) else other
   | .bool b => if t == .bool then return .bool b else other
-  | .var x =>
-    let some j := cs.find (c.line / fileLines) x | wrong s!"`{c.name}` needs a value that is known when compiling, and `{x}` is no constant"
-    let d := cs.all[j]!
-    if j == k then wrong s!"`{c.name}` needs its own value"
-    if d.line / fileLines == c.line / fileLines && j ≥ k then wrong s!"`{c.name}` needs `{x}`, which is declared further down"
-    match ← value j with
+  | .var x => match ← named k t x with
     | .int n => fit n
-    | v => if d.type == t then return v else other
+    | v => return v
   | .neg (.int n) => fit (-(n : Int))
   | .neg a => match ← work k t a with
     | .int n => fit (-n)
     | .float x => return .float (-x)
     | .double x => return .double (-x)
-    | .bool _ => other
+    | _ => other
   | .bin op a b => match ← work k t a, ← work k t b with
     | .int m, .int n => match op with
       | .add => fit (m + n)

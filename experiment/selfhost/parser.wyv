@@ -916,8 +916,9 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 - (WYVUInt64)forAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInt64 open = self.at;
+    int bracket = [self signAt:open + 4 in:text of:tokens];
     if (open + 4 < tokens.count && tokens[open + 1].kind == KindWord && tokens[open + 3].kind == KindWord
-        && [[Parser word:open + 3 in:text of:tokens] isEqualToString:@"in"] && [self signAt:open + 4 in:text of:tokens] == '@' + '[' * 256) {
+        && [[Parser word:open + 3 in:text of:tokens] isEqualToString:@"in"] && (bracket == '[' || bracket == '@' + '[' * 256)) {
         if (tokens[open + 2].kind != KindWord) {
             [self fail:FaultLoopVariable what:0 found:open + 2 line:tokens[open + 2].line of:tokens];
             return 0;
@@ -925,7 +926,13 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
         self.at = open + 4;
         [self lookIn:text of:tokens];
         WYVUInt64 these = [Parser hidden:HiddenThese token:open + 2 first:0 number:0 to:nodes];
-        WYVUInt64 made = [self made:open + 1 as:these changes:NO line:line in:text of:tokens to:nodes];
+        WYVUInt64 made = 0;
+        if (bracket == '[') {
+            WYVUInt64 value = [self expressionIn:text of:tokens to:nodes];
+            BOOL isString = [[Parser word:open + 1 in:text of:tokens] isEqualToString:@"WYVString"];
+            made = [Parser statement:isString ? NodeStrings : NodePointer token:open + 1 first:these second:value line:line to:nodes];
+        }
+        else made = [self made:open + 1 as:these changes:NO line:line in:text of:tokens to:nodes];
         if (self.fault != FaultNone) { return 0; }
         WYVUInt64 after = self.at;
         self.at = open;

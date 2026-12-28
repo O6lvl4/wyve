@@ -1220,7 +1220,7 @@ def outside():
             ("const int a = b; const int b = 1;", "`a` needs `b`, which is declared further down"), ("const int a = a;", "`a` needs its own value"), ("const int a = x;", "`x` is no constant"), ("const int a = [P f];", "known when compiling"),
             ("const int a = 2147483647 + 1;", "`a` does not fit `int`"), ("const int a = 1 << 31;", "`a` does not fit `int`"), ("const int a = 1 << 32;", "a shift by 32"), ("const int a = 1 / 0;", "division by zero"), ("const int a = -2147483648 % -1;", "does not fit"),
             ("const WYVUInt64 a = 1 - 2;", "cannot be negative"), ("const WYVByte a = 255 + 1;", "does not fit `WYVByte`"), ("const float a = 1;", "`a` is a `float`, and this is not one"), ("const int a = 1.0;", "`a` is a `int`"), ("const int a = 1, a = 2;", "already defined"),
-            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const int a[2] = {1, 2};", "an array cannot be a constant"), ("const WYVString s = @\"a\";", "`WYVString` is neither"),
+            ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const int a[2] = {1, 2};", "an array cannot be a constant"), ("const Ball s = 1;", "`Ball` is none of these"),
             ("const long a = 1;", "write `WYVInt64`"), ("typedef enum { A };", "no name after"), ("typedef enum { } E;", "no values"), ("enum : long { A };", "an enumeration is of `int`"), ("enum { A = 2147483647, B };", "`B` does not fit `int`"), ("enum { A, A };", "already defined"),
             ("@layout(columns)\n@interface Q\n@end\ntypedef struct { int x; } R;", "@layout goes before"), ("#pragma once", "unknown directive"),
         ]:
@@ -1229,6 +1229,26 @@ def outside():
         (d / "a.wyv").write_text("const int SIZE = 1 << 5;\nconst int HIDDEN = 1;\n"); (d / "b.wyv").write_text('#import "a.wyv"\nconst int TWICE = SIZE * 2;\n')
         f.write_text('#import "b.wyv"\n#import "a.wyv"\nconst int ALL = TWICE + SIZE;\nint main(void) { WYVLog(@"%d", ALL); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "96\n", out)
         f.write_text('#import "b.wyv"\nconst int ALL = TWICE + SIZE;\nint main(void) { return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 1 and "`SIZE` is no constant" in out, out)
+
+def private():
+    """Methods that are not in the @interface, other names for types, constant strings. The output is that of clang."""
+    rc, out = run(WYVEC, "run", HERE / "tests/private.wyv"); expect(rc == 0 and out == '42 12 13\n3\nwyve wyve []\n', out)
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "f.wyv"
+        q = lambda head, body, rest="": "@interface Q\n" + head + "\n@end\n" + rest + "@implementation Q\n" + body + "\n@end\nint main(void) { return 0; }\n"
+        for text, said in [
+            (q("+ (int)f:(const int)x;", "+ (int)f:(const int)x { x += 1; return x; }"), "`x` is `const`"), (q("+ (int)f;", "+ (int)g { return 1; }"), "never implemented"), (q("", "+ (int)g { return 1; }\n+ (int)g { return 2; }"), "implemented twice"),
+            (q("+ (int)f:(int)a;", "+ (int)f:(float)b { return 1; }"), "does not match its declaration"), (q("@bounds(a: n)\n+ (int)f:(const int *)a n:(WYVUInt64)n;", "+ (int)f:(const int *)b n:(WYVUInt64)m { return b[m]; }"), None),
+            (q("", "", "@interface Q ()\n@property int x;\n@end\n"), "belong in the first @interface"), (q("", "", "@interface Q (More)\n@end\n"), "a category"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
+            ("typedef int A;\ntypedef float A;\n", "`A` is already defined"), ("typedef long A;\n", "`long` differs"), ("typedef int *A;\n", "another name for a pointer"), ('const WYVString N = 3;\n', "`N` is a `WYVString`"), ('const WYVString N = @"a"; const int M = N;\n', "`M` is a `int`"),
+        ]:
+            f.write_text(text); rc, out = run(WYVEC, "check", f); expect((rc in (1, 3) and said in out) if said else rc == 0, f"{text}: {rc} {out}")
+        (d / "a.wyv").write_text("typedef int Meters;\n@interface Q\n+ (Meters)f;\n@end\n@implementation Q\n+ (int)f { return [self g]; }\n+ (int)g { return 7; }\n@end\n")
+        for call, code, said in [("f", 0, "7"), ("g", 1, "only its own file can call it")]:
+            f.write_text('#import "a.wyv"\nint main(void) { Meters m = [Q %s]; WYVLog(@"%%d", m); return 0; }\n' % call); rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, out)
+        rc, out = run(WYVEC, "run", HERE / "tests/each.wyv"); expect(rc == 0 and out == "1 a,b\n2 a,b\na\nb\n(0) 0 (1) 0 1 4 9 (4) 0 1 4 9 16 25 36 49 64 (9) a,b\n", out)
+        f.write_text('const WYVString N = @"héy";\nint main(void) { WYVUInt64 s = N.length; for (WYVByte c in N) s += 1; if (N[0] == 104) s += 100; if ([N isEqualToString:@"héy"]) s += 1000; WYVLog(@"%zu", s); return 0; }\n')
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1108\n", out)
 
 def formats():
     """Widths, flags and hexadecimal numbers in formats, against C's `printf`."""
@@ -1731,7 +1751,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "outside": outside, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)

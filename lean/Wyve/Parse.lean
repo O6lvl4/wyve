@@ -334,6 +334,10 @@ structure Sig where
   /-- the parameters that are a `WYVArray`: arrays that bring how much is in them along, and that
       the function only reads -/
   reads : List String := []
+  /-- the parameters written with `const`, which are values -/
+  fixed : List String := []
+  /-- it is not in the `@interface`, so only its own file can call it -/
+  isPrivate : Bool := false
   deriving Repr, Inhabited
 
 /-- `- moveBy:`. The types are not part of it. -/
@@ -350,7 +354,8 @@ def Sig.stem (s : Sig) : String :=
 /-- `const int x = value;`, or a name of an enumeration. `Wyve.Constants` works its value out. -/
 structure Constant where
   name : String
-  type : GTy
+  /-- `none` for a string -/
+  type : Option GTy
   value : SExpr
   line : Nat
   deriving Repr
@@ -358,6 +363,8 @@ structure Constant where
 structure Module where
   ifaces : List (String × List Sig × Nat)
   impls : List (String × List (Sig × List SStmt) × Nat)
+  /-- `@interface Ball ()`: the methods that are for its own file, as `Module.conform` finds them -/
+  extensions : List (String × List Sig × Nat) := []
   /-- the constants as written -/
   defs : List Constant := []
   /-- and as literals, once they are worked out -/
@@ -564,10 +571,11 @@ def typeWord : P String := do
 
 /-- ` (^)(Ball a, Ball b)`, after what the block returns. The names say something to a reader only.
     It is a struct called `^int|Ball|Ball`, until `Wyve.Blocks`. -/
-def parseBlockType (ret : String) : P Ty := do
+def parseBlockType (ret : String) (named : Bool := false) : P Ty := do
   let line := (← peek).line
   expect "("; expect "^"
-  if let .ident x := (← peek).kind then failAt line s!"the name comes after the type: `({ret} (^)(…)){x}`"
+  if named then discard <| ident "a name for the type"
+  else if let .ident x := (← peek).kind then failAt line s!"the name comes after the type: `({ret} (^)(…)){x}`"
   expect ")"; expect "("
   if (← peek).kind == .ident "void" then discard next
   let mut types : List String := []
@@ -604,11 +612,10 @@ def parseType : P Ty := do
     let ty ← typeNamed t n "type"
     if ← isSym "(" then return ← parseBlockType n
     if ← isSym "*" then expect "*"; return .pointer ty isConst
-    if isConst then failAt t.line "`const` applies to pointers only"
     return .value ty
   | k => failAt t.line s!"expected a type, found {k.show}"
 
-def parseParam : P Param := do
+def parseParam : P (Param × Bool) := do
   expect "("
   let mut noalias := false
   while (match (← peek).kind with | .at _ => true | _ => false) do
@@ -619,11 +626,12 @@ def parseParam : P Param := do
     | _ => pure ()
   let t ← peek
   let ty ← parseType
+  let isFixed := t.kind == .ident "const" && ty.elem.isNone && !(ty matches .record ..)
   expect ")"
   if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "@noalias applies to pointers only"
-  return ⟨← ident "a parameter name", ty, noalias⟩
+  return (⟨← ident "a parameter name", ty, noalias⟩, isFixed)
 
-partial def parseParts : P (List (String × Param)) := do
+partial def parseParts : P (List (String × Param × Bool)) := do
   match (← peek).kind with
   | .ident _ | .sym ":" =>
     -- as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
@@ -673,10 +681,11 @@ def parseSig (contracts : Contracts) : P Sig := do
       pure ((name, p) :: (← parseParts))
     else pure []
   let first := name
-  let params := parts.map (·.2)
+  let params := parts.map (·.2.1)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, contracts, line }
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, contracts, line
+           fixed := parts.filterMap fun (_, p, isFixed) => if isFixed then some p.name else none }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do
@@ -1081,14 +1090,15 @@ mutual
 /-- What follows `for`. Counting up from a literal to something is a loop that a kernel can have;
     any other is a `while` with a step. -/
 partial def parseFor (line : Nat) : P SStmt := do
-  -- `for (int x in @[1, 2])` gives the array a name
-  if let open_ :: ⟨.ident type, l⟩ :: x :: ⟨.ident "in", l'⟩ :: ⟨.sym "@[", l''⟩ :: ts := (← get : List Tok) then
+  -- `for (int x in @[1, 2])` gives the array a name, and so does `for (int x in [T f])`
+  if let open_ :: ⟨.ident type, l⟩ :: x :: ⟨.ident "in", l'⟩ :: ⟨.sym bracket, l''⟩ :: ts := (← get : List Tok) then if bracket == "@[" || bracket == "[" then
     let head : List Tok := [⟨.ident type, l⟩, x, ⟨.ident "in", l'⟩]
-    set ((⟨.sym "@[", l''⟩ : Tok) :: ts)
+    set ((⟨.sym bracket, l''⟩ : Tok) :: ts)
     let .ident name := x.kind | failAt x.line "expected a loop variable"
     -- no loop inside it has a variable of the same name
     let xs := s!".these-{name}"
-    let made ← parseMade type xs false line
+    let made ← if bracket == "@[" then parseMade type xs false line
+      else pure [SStmt.pointer (if type == "WYVString" then "mutable WYVString" else type) xs (← parseExpr) line]
     modify fun ts => open_ :: head ++ ⟨.ident xs, line⟩ :: ts
     return .ite (.bool true) (made ++ [← parseFor line]) [] line
   expect "("
@@ -1468,7 +1478,7 @@ def Module.withConstant (m : Module) (c : Constant) : P Module := do
 partial def parseConstants (m : Module) : P Module := do
   let line := (← peek).line
   let mut isConst := false
-  let mut found : Option GTy := none
+  let mut found : Option (Option GTy) := none
   repeat
     let t ← peek
     let .ident n := t.kind | break
@@ -1476,8 +1486,10 @@ partial def parseConstants (m : Module) : P Module := do
     else if n == "static" then pure ()
     else if found.isSome then break
     else
-      if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && n != "bool" && n != "_Bool" then failAt t.line s!"a constant is a number or a `BOOL`, and `{n}` is neither"
-      found := some (← typeNamed t n "constant of type")
+      if n == "WYVString" then found := some none
+      else
+        if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && n != "bool" && n != "_Bool" then failAt t.line s!"a constant is a number, a `BOOL` or a `WYVString`, and `{n}` is none of these"
+        found := some (some (← typeNamed t n "constant of type"))
     discard next
   let some type := found | failAt line s!"expected the type of a constant, found {(← peek).kind.show}"
   let rec names (m : Module) : P Module := do
@@ -1503,7 +1515,7 @@ def parseEnum (m : Module) (line : Nat) : P Module := do
     let x ← ident "a name"
     let v ← if ← isSym "=" then discard next; parseExpr
       else pure (match before with | some b => .bin .add (.var b) (.int 1) | none => .int 0)
-    m ← m.withConstant ⟨x, .i32, v, at_⟩
+    m ← m.withConstant ⟨x, some .i32, v, at_⟩
     before := some x
     if ← isSym "," then discard next else break
   expect "}"
@@ -1550,7 +1562,17 @@ def parseTypedef (m : Module) (line : Nat) : P Module := do
     let m ← parseEnum m line
     expect ";"
     return m
-  | _ => failAt line s!"only `struct` or an enumeration can follow `typedef`: {how}"
+  | .ident "NS_ENUM" => failAt line s!"write `WYV_ENUM` for `NS_ENUM`: {how}"
+  | .ident n =>
+    -- another name for a type, which is gone by now where it is used: see `aliasesOf`
+    if (notHere.lookup n).isSome || n == "bool" || n == "_Bool" then discard <| typeNamed t n "type"
+    if ← isSym "(" then discard <| parseBlockType n (named := true)
+    else
+      if (← isSym "*") || (← isSym "<") then unsup line "another name for a pointer"
+      discard <| ident "a name for the type"
+    expect ";"
+    return m
+  | k => failAt line s!"expected a type, found {k.show}"
 
 /-- What can be at the top of a file and between methods; `none` if it is something else. -/
 def parseDeclaration (m : Module) : P (Option Module) := do
@@ -1573,7 +1595,7 @@ def parseDeclaration (m : Module) : P (Option Module) := do
   | .ident n =>
     if n == "const" || n == "static" then return some (← parseConstants m)
     let after := ((← get).drop 1).headD t
-    if (typeNames.lookup n).isSome && !(after.kind == .ident "main" || after.kind == .sym "(") then return some (← parseConstants m)
+    if ((typeNames.lookup n).isSome || n == "WYVString") && !(after.kind == .ident "main" || after.kind == .sym "(") then return some (← parseConstants m)
     return none
   | _ => return none
 
@@ -1633,6 +1655,13 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
       parseModule { m with columnar := m.columnar ++ (m.structs.drop known).map (·.1) }
   | .at "interface" =>
     let n ← ident "an interface name"
+    if ← isSym "(" then
+      discard next
+      unless ← isSym ")" do unsup t.line "a category"
+      expect ")"
+      let (m, sigs, fs) ← parseIface m
+      unless fs.isEmpty do failAt t.line s!"the properties of `{n}` belong in the first @interface, as they say how large it is"
+      return ← parseModule { m with extensions := m.extensions ++ [(n, sigs.map ({ · with isPrivate := true }), t.line)] }
     if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate @interface {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
     let struct ← if ← isSym ":" then do
         expect ":"
@@ -1680,6 +1709,17 @@ def enumsOf : List Tok → List (String × Nat)
     | _ :: ⟨.ident n, line⟩ :: _ => (n, line) :: enumsOf ts
     | _ => enumsOf ts
   | _ :: ts => enumsOf ts
+  | [] => []
+
+/-- The types that `typedef` gives another name, and what each stands for: `typedef int Meters;` and
+    `typedef BOOL (^Before)(Ball a, Ball b);`. -/
+def aliasesOf : List Tok → List (String × List Tok × Nat)
+  | ⟨.ident "typedef", _⟩ :: ⟨.ident t, l⟩ :: ts =>
+    if ["struct", "enum", "WYV_ENUM"].contains t then aliasesOf ts else match ts with
+    | ⟨.ident n, line⟩ :: _ => (n, [⟨.ident t, l⟩], line) :: aliasesOf ts
+    | a@⟨.sym "(", _⟩ :: b@⟨.sym "^", _⟩ :: ⟨.ident n, line⟩ :: rest => (n, ⟨.ident t, l⟩ :: a :: b :: rest.takeWhile (·.kind != .sym ";"), line) :: aliasesOf ts
+    | _ => aliasesOf ts
+  | _ :: ts => aliasesOf ts
   | [] => []
 
 end Wyve

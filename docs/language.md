@@ -44,10 +44,14 @@ type, and a `_` inside a name becomes `_1`, so that no two methods meet:
 | `+[Screen height]` | `Screen_height()` |
 | `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
-`const WYVUInt64 BLOCK = 32;` outside of methods names a number. Its value can be worked out from
+`const WYVUInt64 BLOCK = 32;` outside of methods names a number, and `const WYVString NAME = @"wyve";` a text. The value of a number can be worked out from
 other constants, `const int BYTES = 4 * WORDS;`, and has to fit its type. `static` changes nothing.
 There are no variables outside of methods, and no functions but `int main(void) { … }`, which makes a
 file a program.
+
+A method that is only in the `@implementation` can be called in its own file and nowhere else. One that
+needs a contract, such as `@bounds`, is declared in an `@interface Ball ()` for that. A parameter may have
+one name in the `@interface` and another in the `@implementation`.
 
 ## Several files
 
@@ -156,7 +160,7 @@ in hexadecimal or as `'a'`.
 - `if`, `while` and `? :` take a `BOOL` and nothing else.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
-- `const int x = 1;` cannot be changed after that. Neither can a `const` struct or array.
+- `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
@@ -164,7 +168,7 @@ in hexadecimal or as `'a'`.
 changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
-`for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
+`for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
 the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
 grow, shrink or be sorted inside it; that is an error when compiling.
 
@@ -181,6 +185,8 @@ switch (color) {
 
 `typedef enum { … } Color;` and `enum { … };` are the same with other words, and a value can be worked out as for a
 constant: `ColorBoth = ColorRed | ColorGreen`.
+
+`typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
 `switch` does not say which of its names are missing.

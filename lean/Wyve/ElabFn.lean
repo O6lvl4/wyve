@@ -443,7 +443,10 @@ def Sig.number (s : Sig) : Option GTy := if s.givesStruct.isSome then none else 
 /-- The method `selector` of an interface: the `-` one, or the `+` one. -/
 def FCtx.callee (c : FCtx) (iface : String) (method : Bool) (selector : String) : E Callee :=
   match c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector with
-  | some d => .ok d
+  | some d =>
+    if d.sig.isPrivate && d.sig.line / fileLines != c.line / fileLines then
+      err c.line s!"`{selector}` is not in the @interface of {iface}, so only its own file can call it"
+    else .ok d
   | none =>
     if iface == "WYVBits" then err c.line s!"what `{selector}` of WYVBits gives goes unused here" else
     if c.sig.reads.contains iface then err c.line s!"`{iface}` is only read here: to change it, take a `{growingName}`" else
