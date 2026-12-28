@@ -137,6 +137,7 @@ def tidy (p : System.FilePath) : System.FilePath :=
 
 /-- The interfaces and the structs that are declared in it. -/
 def interfacesOf : List Tok → List (String × Nat)
+  | ⟨.at "interface", _⟩ :: ⟨.ident _, _⟩ :: ⟨.sym "(", _⟩ :: ts => interfacesOf ts
   | ⟨.at "interface", _⟩ :: ⟨.ident n, l⟩ :: ts => (n, l) :: interfacesOf ts
   | ⟨.ident "typedef", _⟩ :: ⟨.ident "struct", _⟩ :: ts => match ts.dropWhile (·.kind != .sym "}") with
     | _ :: ⟨.ident n, l⟩ :: _ => (n, l) :: interfacesOf ts
@@ -145,7 +146,9 @@ def interfacesOf : List Tok → List (String × Nat)
   | [] => []
 
 def constantsOf : List Tok → List String
-  | ⟨.ident "const", _⟩ :: _ :: ⟨.ident n, _⟩ :: ⟨.sym "=", _⟩ :: ts => n :: constantsOf ts
+  | ⟨.ident "const", _⟩ :: ts =>
+    let here := ts.takeWhile (·.kind != .sym ";")
+    (here.zip here.tail).filterMap (fun | (⟨.ident n, _⟩, ⟨.sym "=", _⟩) => some n | _ => none) ++ constantsOf ts
   | _ :: ts => constantsOf ts
   | [] => []
 
@@ -314,11 +317,27 @@ def namesType (before after : Option TokKind) : Bool :=
   (match before with | some (.sym s) => ["[", "(", ";", "{", "}"].contains s | _ => false) &&
   match after with | some (.ident _) => true | some (.sym s) => s == "*" | _ => false
 
+/-- Which of all the constants each name is in file `k`. -/
+def Files.places (fs : Files) (defs : List Constant) (k : Nat) : Std.HashMap String Nat :=
+  let inFile (j : Nat) : List (String × Nat) := defs.zipIdx.filterMap fun (d, i) => if d.line / fileLines == j then some (d.name, i) else none
+  (fs.view k inFile).foldl (fun h (n, _, i) => h.insertIfNew n i) {}
+
 /-- One module of all the files, with every name of an interface made that of the program. -/
 def Files.join (fs : Files) : Except Diag Module := do
   let mut m : Module := { ifaces := [], impls := [] }
   let files := fs.files.toList.zipIdx
   let defined := fs.files.map fun f => (interfacesOf f.tokens).map fun (n, l) => (n, fs.called f n, l)
+  -- the other words for types; what they stand for is what their own file sees by it
+  let others := (List.range fs.files.size).toArray.map fun j =>
+    let f := fs.files[j]!
+    let known := fs.view j fun i => defined[i]!.map fun (n, c, _) => (n, c)
+    let words := fs.view j fun i => (aliasesOf fs.files[i]!.tokens).map (fun (n, ts, _) => (n, ts)) ++ (enumsOf fs.files[i]!.tokens).map fun (n, l) => (n, [⟨.ident "int", l⟩])
+    let rec all (deep : Nat) (t : Tok) : List Tok := match deep, t.kind with
+      | d + 1, .ident n => match words.lookup n with
+        | some (_, ts) => ts.flatMap (all d)
+        | none => [{ t with kind := .ident (((known.lookup n).map (·.2)).getD n) }]
+      | _, _ => [t]
+    (aliasesOf f.tokens).map (fun (n, ts, l) => (n, ts.flatMap (all 16), l)) ++ (enumsOf f.tokens).map fun (n, l) => (n, [⟨.ident "int", l⟩], l)
   let everywhere := Std.HashMap.ofList (files.flatMap fun (f, k) => defined[k]!.map fun (n, _, _) => (n, f))
   for (f, k) in files do
     if k > 0 && f.package != fs.files[0]!.package then
@@ -331,18 +350,23 @@ def Files.join (fs : Files) : Except Diag Module := do
           throw { msg := s!"`{i.package}` has no `{n}`", line := i.line }
     let find := view.foldl (fun (h : Std.HashMap String (List (String × String))) (n, w, c) =>
       h.insert n (((h[n]?).getD []) ++ [(w, c)])) {}
-    -- an enumeration is another word for `int`
-    let all := fs.view k fun j => enumsOf fs.files[j]!.tokens
-    let enums := all.map (·.1)
-    for (n, line) in enumsOf f.tokens do
-      if (enums.filter (· == n)).length > 1 || (find[n]?).isSome || (typeNames.lookup n).isSome then
+    let words := Std.HashMap.ofList ((fs.view k fun j => others[j]!.map fun (n, ts, _) => (n, ts)).reverse.map fun (n, _, ts) => (n, ts))
+    let all := (fs.view k fun j => others[j]!.map fun (n, _, l) => (n, l)).map (·.1)
+    for (n, _, line) in others[k]! do
+      if (all.filter (· == n)).length > 1 || (find[n]?).isSome || (typeNames.lookup n).isSome then
         throw { msg := s!"`{n}` is already defined", line }
     let toks := f.tokens.toArray
     let mut out : Array Tok := #[]
     let mut before : Option TokKind := none
+    -- in a `typedef` of a name, which is over with its `;`
+    let mut naming := false
     for (t, i) in f.tokens.zipIdx do
       let after := (toks[i + 1]?).map (·.kind)
       let mut t' := t
+      let next := (toks[i + 1]?).bind fun u => match u.kind with | .ident n => some n | _ => none
+      if t.kind == .ident "typedef" && next.any (!["struct", "enum", "WYV_ENUM"].contains ·) then naming := true
+      if t.kind == .sym ";" then naming := false
+      if naming then out := out.push t; before := some t.kind; continue
       if let .ident n := t.kind then
         -- a label and a field are no interface, whatever they are called
         unless before == some (.sym ".") || (after == some (.sym ":") && before != some (.at "interface")) do
@@ -357,13 +381,18 @@ def Files.join (fs : Files) : Except Diag Module := do
                 let whose := if g.package == f.package then s!"declared in {g.shown}" else match g.package with
                   | some p => s!"in the package `{fs.packages[p]!.name}`" | none => s!"declared in {g.shown}"
                 throw { msg := s!"`{n}` is {whose}, which this file does not import", line := t.line }
-      if let .ident n := t'.kind then
-        if enums.contains n && before != some (.sym ".") then t' := { t' with kind := .ident "int" }
-      out := out.push t'
+      let isLabel := after == some (.sym ":") && before != some (.sym "[") && before != some (.sym "(")
+      match t'.kind with
+      | .ident n => match words[n]? with
+        | some ts => if before == some (.sym ".") || isLabel then out := out.push t' else out := out ++ (ts.map ({ · with line := t.line })).toArray
+        | none => out := out.push t'
+      | _ => out := out.push t'
       before := some t.kind
     m := (← (parseModule m).run out.toList).1
   -- constants have no place in the program but where they are used
-  let consts := m.consts.zip m.constsIn
+  let seen := (files.map fun (_, k) => fs.places m.defs k).toArray
+  let values ← (Constants.mk m.defs.toArray fun f x => seen[f]?.bind (·[x]?)).literals
+  let consts := values.zip (m.defs.map (·.line / fileLines))
   let mut views : List (List (String × SExpr)) := []
   for (f, k) in files do
     let view := fs.view k fun j => consts.filterMap fun ((n, e), i) => if i == j then some (n, e, j) else none
@@ -372,7 +401,7 @@ def Files.join (fs : Files) : Except Diag Module := do
         if let some t := f.tokens.find? (·.kind == .ident n) then
           throw { msg := s!"`{n}` is both in {w} and in {w'}", line := t.line, notes := ["`@import Package (NAME as OTHER);` gives one of them another name in this file"] }
     views := views ++ [view.map fun (n, _, e, _) => (n, e)]
-  return { m with constsOf := views }
+  return { m with consts := values, constsIn := consts.map (·.2), constsOf := views }
 
 /-- Put the names of the files into a text with places, and names as the files have them. -/
 def Files.fill (fs : Files) (text : String) : String :=
@@ -387,8 +416,9 @@ def Files.fill (fs : Files) (text : String) : String :=
         | _ => p) ++ "⟧".intercalate more
     | [] => "")
 
-def Diag.renderIn (d : Diag) (fs : Files) (file : String) : String :=
+def Diag.renderIn (d : Diag) (fs : Files) (file : String) (clang : Bool := false) : String :=
   let shown := match fs.files[d.line / fileLines]? with | some f => f.shown.toString | none => file
-  fs.fill ({ d with line := d.line % fileLines }.render (if d.line < fileLines then file else shown))
+  let render := if clang then Diag.renderClang else Diag.render
+  fs.fill (render { d with line := d.line % fileLines } (if d.line < fileLines then file else shown))
 
 end Wyve

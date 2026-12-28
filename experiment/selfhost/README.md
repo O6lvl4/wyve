@@ -48,7 +48,7 @@ From the parser:
 
 - **A group of arrays cannot be passed as one.** The text, the tokens, the strings and the nodes go along with
   nearly every call, as a struct cannot hold an array.
-- **An array with a length, `int x[4];`, has to come first in its function.**
 
 Where the language had rules that Objective-C does not have, it was changed, not worked around: `break`
-anywhere in a `switch`, bodies without braces, any `for`, arrays read beside calls, calls in the index of a struct.
+anywhere in a `switch`, bodies without braces, any `for`, arrays read beside calls, calls in the index of a struct,
+arrays declared anywhere, `const` variables, octal numbers.

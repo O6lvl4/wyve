@@ -5,3 +5,4 @@ target/
 .DS_Store
 .lake/
 proofs/.lake/
+__pycache__/
