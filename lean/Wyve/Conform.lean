@@ -20,7 +20,14 @@ def Sig.renamed (s : Sig) (to : List String) : Sig :=
     that of the `@implementation` counts. A constant string is declared where it is used. -/
 def Module.conform (m : Module) : E Module := do
   let mut ifaces := m.ifaces
+  -- strings are the language's own, so what is added to them stays apart: see `FCtx.callee`
+  let added := m.extensions.filter (·.1 == "WYVString")
+  let home (n : String) := if n == "WYVString" && !added.isEmpty then addedToStrings else n
+  if let (_, _, line) :: _ := added then ifaces := ifaces ++ [(addedToStrings, [], line)]
+  let m := { m with extensions := m.extensions.map (fun (n, x) => (home n, x)), impls := m.impls.map fun (n, x) => (home n, x) }
   for (n, sigs, line) in m.extensions do
+    if preludeNames.contains n || [arrayName, growingName, dictionaryName, constantName].contains n then
+      throw [{ msg := s!"methods for `{n}`: of the language's own types, only `WYVString` can be given more", line, unsupported := true }]
     if (ifaces.lookup n).isNone then throw [{ msg := s!"there is no @interface {n} that this could extend", line }]
     ifaces := ifaces.map fun (n', ss, l) => (n', if n' == n then ss ++ sigs else ss, l)
   for (n, defs, _) in m.impls do

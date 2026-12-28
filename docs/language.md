@@ -367,6 +367,21 @@ copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There i
 inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
 same interface.
 
+A category gives a type more methods, in this file or another one:
+
+```objc
+@interface WYVString (Words)
+- (WYVUInteger)words;
+@end
+
+@implementation WYVString (Words)
+- (WYVUInteger)words { … for (WYVByte c in self) { … } … }
+@end
+```
+
+Any struct can have them, also one from a `typedef`, and of the language's own types `WYVString`. A
+category adds no properties, and no method that is there already.
+
 `@layout(columns)` before the `@interface` or `typedef` turns an array of structs into one array per field,
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.

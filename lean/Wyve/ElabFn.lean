@@ -277,11 +277,11 @@ def filledOf (x : String) : String := ".had." ++ x
 
 def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : Bool) (s : Sig) : E Sig := do
   if s.params.any (·.name == "self") then err s.line "`self` is the struct a method is called on, and no other parameter"
-  let onString := iface == "WYVString"
+  let onString := onStrings iface
   if s.method && (structs.lookup iface).isNone && !onString then
     err s.line s!"a `-` method belongs to a struct: `@interface {iface} : WYVStruct`, or use `+`"
   let s := if !s.method then s else
-    if onString then { s with params := ⟨"self", .record iface false false, false⟩ :: s.params } else
+    if onString then { s with params := ⟨"self", .record "WYVString" false false, false⟩ :: s.params } else
     { s with params := ⟨"self", .record iface true (!changes), false⟩ :: s.params
              contracts := { s.contracts with bounds := ("self", "1") :: s.contracts.bounds } }
   -- an array the function can grow: where it is, how much there is room for, how much is in it
@@ -453,7 +453,8 @@ def Sig.number (s : Sig) : Option GTy := if s.givesStruct.isSome then none else 
 
 /-- The method `selector` of an interface: the `-` one, or the `+` one. -/
 def FCtx.callee (c : FCtx) (iface : String) (method : Bool) (selector : String) : E Callee :=
-  match c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector with
+  let find (iface : String) := c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector
+  match find iface <|> if iface == "WYVString" then find addedToStrings else none with
   | some d =>
     if d.sig.isPrivate && d.sig.line / fileLines != c.line / fileLines then
       err c.line s!"`{selector}` is not in the @interface of {iface}, so only its own file can call it"
