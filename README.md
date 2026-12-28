@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/wyve-logo-dark.png">
+    <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  </picture>
 </p>
 
 <p align="center"><strong>Fast code that can prove why it is allowed to be fast.</strong></p>
