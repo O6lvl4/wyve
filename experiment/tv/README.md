@@ -12,7 +12,8 @@ $ wyvec evidence lean/tests/airborne.wyv -o out && python3 experiment/tv/tv.py o
 ```
 
 The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
-puts the result beside it, in `validation.json`.
+puts the result beside it, in `validation.json`. Run `wyvec evidence` again with the same folder, and it
+takes the result in as `validated` claims, if the files are still the same.
 
 `wyvec` must be built, and `clang` must compile for Arm. The checkers run in the container:
 [Alive2](https://github.com/AliveToolkit/alive2), and
@@ -52,7 +53,7 @@ started late. Each has to be refused at one length at least.
   what arm-tv produces (`sroa`, `dce`), and `tv.py`, which edits the text of all three programs.
   The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
-So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, which does not know of it.
+So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.
 
 ## Covered so far
 

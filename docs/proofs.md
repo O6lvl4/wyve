@@ -90,6 +90,8 @@ has hashes of the source, IR, object and compiler, and a list of claims, among t
 
 - `proven`: in Lean, for all inputs
 - `tested`: on that very object file
+- `validated`: outside checkers compared that very object file with the IR, for the lengths named
+  and without rounding. Only there after [`experiment/tv`](../experiment/tv/) has run
 - `assumed`: the caller's duty
 - `open`: nobody has shown it. LLVM's correctness is one of these
 

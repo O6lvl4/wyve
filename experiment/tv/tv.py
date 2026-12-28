@@ -282,14 +282,16 @@ def main():
     if given.is_dir():
         verdicts = {}
         for name, n, v, _, _ in done:
-            if name.endswith("clang's own"): verdicts.setdefault(name.split(":")[0], {}).setdefault(v, []).append(n)
+            if not name.endswith("clang's own"): continue
+            kernel, side = name.split(":")[0].rsplit(" ", 1)
+            verdicts.setdefault(kernel, {}).setdefault(side, {}).setdefault(v, []).append(n)
         (given / "validation.json").write_text(json.dumps({
             "object": {"file": "kernels.o", "sha256": sha(d / "kernels.o")}, "ir": {"file": "kernels.ll", "sha256": sha(d / "kernels.ll")},
             "claim": "for these lengths and any contents of the arrays, the code loads, combines and stores the values the IR says",
             "not shown": ["other lengths", "floating-point rounding: operations are replaced by bit operations"],
             "assumed": ["@noalias", "arrays of exactly n elements"],
             "trusted": ["Alive2", "Z3", "arm-tv's reading of instructions", "LLVM's sroa and dce", "tv.py"],
-            "lengths": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")
+            "kernels": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")
     sys.exit(not ok)
 
 if __name__ == "__main__": main()
