@@ -1,5 +1,5 @@
 import Wyve.Parse
-/-! What the parser in Lean makes of each file, in the words of trees.wyv. For compare_trees.py. A second argument asks for statements. -/
+/-! What the parser in Lean makes of each file, in the words of trees.wyv. For compare_trees.py. A second argument asks for `statements` or a `module`. -/
 namespace Wyve
 
 def typeName (t : GTy) : String := ((typeNames.find? (·.2 == t)).map (·.1)).getD "?"
@@ -56,12 +56,50 @@ partial def SStmt.dump : SStmt → String
 partial def dumpAll (b : List SStmt) : String := "{" ++ " ".intercalate (b.map (·.dump)) ++ "}"
 end
 
+def Ty.dump (t : Ty) : String :=
+  let bit (b : Bool) := if b then "1" else "0"
+  match t with
+  | .record n p c => s!"(record {n} {bit p} {bit c})"
+  | t => match t.elem, t.scalar with
+    | some e, _ => s!"(pointer {typeName e} {bit t.isConst})"
+    | _, some v => typeName v
+    | _, _ => "?"
+
+def Contracts.dump (k : Contracts) : String :=
+  let names (l : List String) := s!" ({" ".intercalate l})"
+  let number (n : Option Nat) := match n with | some n => s!" {n}" | none => " -"
+  (match k.effect with | some e => s!" (effect{names e.reads}{names e.writes})" | none => "") ++
+  (match k.vectorize with | some v => s!" (vectorize{number v.width}{number v.interleave})" | none => "") ++
+  (if k.bounds.isEmpty then "" else s!" (bounds{String.join (k.bounds.map fun (x, n) => s!" {x}:{n}")})") ++
+  (if k.limits.isEmpty then "" else s!" (limit{String.join (k.limits.map fun (x, n) => s!" {x}:{n}")})") ++
+  (if k.airborne then " (airborne)" else "") ++
+  (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | none => "") ++
+  (match k.peak with | some g => s!" (peak {g.percent}{number g.size} {g.line})" | none => "")
+
+def Sig.dump (s : Sig) : String :=
+  let ret := match s.ret, s.gives, s.givesStruct with
+    | some t, _, _ => typeName t
+    | _, some t, _ => if s.givesString then "WYVString" else typeName t ++ "*"
+    | _, _, some n => n
+    | _, _, _ => "void"
+  let bit (b : Bool) := if b then "1" else "0"
+  s!" ({s.line} {s.shown} {ret}{String.join (s.params.map fun p => s!" ({p.name} {p.ty.dump} {bit p.noalias} {bit (s.fixed.contains p.name)})")}{s.contracts.dump})"
+
+def Module.dump (m : Module) : String :=
+  let all {α} (l : List α) (f : α → String) := String.join (l.map f)
+  all m.ifaces (fun (n, sigs, l) => s!"(interface {l} {n}{all sigs Sig.dump})") ++
+  all m.extensions (fun (n, sigs, l) => s!"(extension {l} {n}{all sigs Sig.dump})") ++
+  all m.impls (fun (n, defs, l) => s!"(implementation {l} {n}{all defs fun (s, b) => s!"{s.dump} {dumpAll b}"})") ++
+  all m.structs (fun (n, fs) => s!"(struct {n}{all fs fun (f, t) => s!" {f}:{((m.parts.find? fun p => p.1 == n && p.2.1 == f).map (·.2.2)).getD (typeName t)}"})") ++
+  all m.columnar (fun n => s!"(columns {n})") ++
+  all m.defs fun d => s!"(constant {d.line} {d.name} {(d.type.map typeName).getD "WYVString"} {d.value.dump})"
+
 end Wyve
 
 open Wyve in
 /-- `list` names a file a line; what becomes of each goes to the same name with `.lean` added. -/
 def main (args : List String) : IO Unit := do
-  let bodies := args.length > 1
+  let what := args[1]?.getD ""
   for file in (← IO.FS.lines args.head!) do
     let text ← IO.FS.readFile file
     let mut out := #[]
@@ -71,9 +109,9 @@ def main (args : List String) : IO Unit := do
       let mut rest := all.toList
       let count := rest.length
       for start in [0:count] do
-        let read : P String := if bodies then dumpAll <$> parseStmts else (·.dump) <$> parseExpr
+        let read : P String := if what == "module" then Module.dump <$> parseModule else if what == "statements" then dumpAll <$> parseStmts else (·.dump) <$> parseExpr
         out := out.push <| match read.run rest with
           | .ok (e, left) => s!"{start} {e} {count - left.length}"
-          | .error d => s!"{start} error {d.line} {d.msg}"
+          | .error d => s!"{start} error {d.line} {d.msg}{String.join (d.notes.map (" | " ++ ·))}"
         rest := rest.tail
     IO.FS.writeFile (file ++ ".lean") ("\n".intercalate out.toList ++ "\n")
