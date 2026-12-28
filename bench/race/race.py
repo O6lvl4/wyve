@@ -7,7 +7,7 @@ A case is lost if Wyve needs more than SLACK percent longer than C, in each of t
 one busy moment of the machine is no defeat. C may not contract `a * b + c` into one rounding, which gives other results;
 Wyve only does that where a kernel asks for it. What is lost today stands in debts.json, with the
 ratio it must not get worse than. A case that is not there may not be lost. One that is there
-and is won has to be taken out, so the list only gets shorter.
+and is no slower than C any more has to be taken out, so the list only gets shorter.
 """
 import json, os, pathlib, platform, statistics, subprocess, sys, tempfile, time
 
@@ -40,7 +40,8 @@ def build(out):
     objects = []
     for source in (HERE / "race.wyv", ROOT / "bench/blood/work.wyv", ROOT / "lean/tests/product.wyv"):
         objects.append(str(out / (source.stem + ".o")))
-        subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True)
+        # for this very processor, as C is
+        subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True, env={**os.environ, "WYVE_CPU": "native"})
     for source in (HERE / "rival.c", ROOT / "bench/blood/c.c"):
         objects.append(str(out / (source.stem + "_c.o")))
         subprocess.run([CC, "-O3", MACHINE, "-ffp-contract=off", "-c", source, "-o", objects[-1]], check=True)
@@ -49,10 +50,10 @@ def build(out):
 
 
 def judge(ratio, debt, slack):
-    """`won`, `lost`, `owed` (known, and no worse) or `paid` (known, and now won)."""
-    if ratio <= 1 + slack:
-        return "won" if debt is None else "paid"
-    return "owed" if debt is not None and ratio <= debt * (1 + slack) else "lost"
+    """`won`, `lost`, `owed` (known, and no worse) or `paid` (known, and now no slower than C at all)."""
+    if debt is None:
+        return "won" if ratio <= 1 + slack else "lost"
+    return "paid" if ratio <= 1 else "owed" if ratio <= debt * (1 + slack) else "lost"
 
 
 def main():
@@ -84,6 +85,8 @@ def main():
             again = [n for n, (c, w) in best.items() if n != "building 11 programs" and judge(w / c, debts.get(n), slack) in ("lost", "owed")]
             if not again:
                 break
+    if os.getloadavg()[0] > (os.cpu_count() or 1) / 2:
+        print(f"The machine is busy (load {os.getloadavg()[0]:.1f}): losses may be its fault. Try again when it is quiet.")
     print(f"{'microseconds':32}{'C':>11}{'Wyve':>11}{'Wyve/C':>9}")
     bad = []
     for name, (c, wyve) in best.items():

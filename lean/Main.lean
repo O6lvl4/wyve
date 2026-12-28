@@ -903,8 +903,9 @@ def sweep (dir : System.FilePath) : IO Unit := do
 
 /-- How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches
     and puts more calls in place, but it also writes out all rounds of a loop of up to twenty, such as
-    one that makes digits, which is slower: the limit for that is the one of `-O2`. -/
-def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150"]
+    one that makes digits, which is slower: the limit for that is the one of `-O2`. Only scans carry
+    LLVM's hint to be put in place, and they are to be: a call costs as much as comparing 32 bytes. -/
+def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150", "-mllvm", "-inlinehint-threshold=700"]
 
 /-- Compile `ir` to `obj`, or take what an earlier run made of the very same text with the
     same compiler and flags. The name of the kept file is only a hash, so the text is

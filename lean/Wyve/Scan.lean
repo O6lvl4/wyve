@@ -91,13 +91,16 @@ inductive Look
   | skim (w : Nat)
   /-- while `w` are left: pass over them, or return the first that succeeds -/
   | each (w : Nat)
+  /-- if `w` are left: pass over them, or return the first that succeeds, but only once -/
+  | once (w : Nat)
   /-- if any are left: the very last `w`, though some have been seen -/
   | last (w : Nat)
   deriving Repr, DecidableEq
 
-/-- The stages for `n` elements. -/
+/-- The stages for `n` elements. Most searches in long arrays end early, so the first ones are looked
+    at before the wide loop starts; short arrays do not come near it. -/
 def scanCode (n : Nat) : List Look :=
-  if 16 ≤ n then [.skim 64, .each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8]
+  if 64 ≤ n then [.once 16, .once 16, .skim 64, .each 16, .last 16] else if 16 ≤ n then [.each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8]
   else if 4 ≤ n then [.each 4, .last 4] else [.each 1]
 
 /-- The first of `w` elements from `k` on that passes. -/
@@ -124,6 +127,12 @@ def Look.run (ok p : Nat → Bool) (n : Nat) : Look → Nat → Nat → Option (
       | none => none
       | some (some r) => some (.error r)
       | some none => Look.run ok p n (.each w) g (k + w)
+    else some (.ok k)
+  | .once w, _ + 1, k =>
+    if w ≤ n - k then match vector ok p k w with
+      | none => none
+      | some (some r) => some (.error r)
+      | some none => some (.ok (k + w))
     else some (.ok k)
   | .last w, _ + 1, k =>
     if k = n then some (.ok n) else match vector ok p (n - w) w with

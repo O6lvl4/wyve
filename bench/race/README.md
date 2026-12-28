@@ -9,7 +9,7 @@ What is lost today stands in `debts.json`, with how far behind it is. That list 
 
 - a case that is not in it may not be lost;
 - one that is in it may not get worse;
-- one that is in it and is won has to be taken out, or the race fails too.
+- one that is in it and is no slower than C any more has to be taken out, or the race fails too.
 
 C is `clang -O3` for this very processor, with `-ffp-contract=off`: turning `a * b + c` into one
 rounding gives other results, and Wyve does it only where it is asked for. The cases named

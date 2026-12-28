@@ -534,12 +534,13 @@ STRING_SABOTAGE = [
 # Judged by `scan.c`, which tries every length and place.
 SCAN_SABOTAGE = [
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
-  ("scan: past the end", re.compile(r"(%\.a0\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
+  ("scan: past the end", re.compile(r"(%\.e2\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
   ("scan: past the end, short", re.compile(r"(%\.b0\.fits = icmp uge i64 \S+), 8"), r"\1, 7"),
   ("scan: past the end, four", re.compile(r"(%\.d0\.fits = icmp uge i64 \S+), 4"), r"\1, 3"),
   ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
-  ("scan: last ones not seen", re.compile(r"%\.a2\.done = icmp eq i64 \S+, %n"), "%.a2.done = icmp eq i64 0, 0"),
-  ("scan: some skipped", re.compile(r"(%\.a1\.k2 = add i64 \S+), 16"), r"\1, 17"),
+  ("scan: last ones not seen", re.compile(r"%\.a1\.done = icmp eq i64 \S+, %n"), "%.a1.done = icmp eq i64 0, 0"),
+  ("scan: some skipped", re.compile(r"(%\.a0\.k2 = add i64 \S+), 16"), r"\1, 17"),
+  ("scan: first look skips some", re.compile(r"(%\.e0\.k2 = add i64 \S+), 16"), r"\1, 17"),
   ("scan: signed", "icmp ult <16 x i8>", "icmp slt <16 x i8>"),
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
