@@ -627,8 +627,8 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   k.limits.map (fun (n, l) => ⟨s!"`{n}` is at most {l}", "assumed", "caller"⟩) ++
   k.body.filterMap (fun
     | .loop iv lo hi _ line => some <| match k.maxIters lo hi with
-      | some c => ⟨s!"the loop over `{iv}` at line {line} runs at most {c} times", "proven", thm ``Wyve.loop_limited⟩
-      | none => ⟨s!"a ceiling on the loop over `{iv}` at line {line}", "open", "no @limit contract"⟩
+      | some c => ⟨s!"the loop over `{iv}` at {lineText line} runs at most {c} times", "proven", thm ``Wyve.loop_limited⟩
+      | none => ⟨s!"a ceiling on the loop over `{iv}` at {lineText line}", "open", "no @limit contract"⟩
     | _ => none) ++
   (if k.vectorize.isSome then
     [⟨"vectorizing at any width leaves every result bit unchanged", "proven", thm ``Wyve.verified_vectorize_exact⟩] else []) ++
@@ -678,7 +678,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
 
 /-- Build the deliverables into `out` and record what is known about them. -/
-def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
+def evidence (file : String) (files : Array Source) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
   let ks := kernels p
   IO.FS.createDirAll out
   -- Stale evidence must not survive a failed run.
@@ -719,16 +719,17 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
       ("object", ← hashed (out / "kernels.o") "kernels.o"),
       ("wyvec", ← hashed (← IO.appPath) "wyvec"), ("lean", Lean.versionString),
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
+      ("imports", Lean.Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString)),
       ("module", json shared),
       ("kernels", Lean.Json.arr (p.map fun (symbol, i) =>
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
           | .print => ("output", 1, false)
-        Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("line", line), ("airborne", air),
+        Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "assumed", "open", "failed"].map fun st => (st, count st)))]
-    IO.FS.writeFile (out / "evidence.json") (doc.pretty ++ "\n")
+    IO.FS.writeFile (out / "evidence.json") (places files doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
 
@@ -841,9 +842,11 @@ def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : 
   clang (how ++ #["-o", out.toString] ++ objs ++ if out.extension == some "o" then #[] else #["-lm"])
 
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
-  match compile (← IO.FS.readFile file) with
+  let (files, wrong) ← load file
+  let read : Except Diag Module := match wrong with | some d => .error d | none => join files
+  match (read.mapError ([·])).bind elabModule with
   | .error ds =>
-    for d in ds do IO.eprint (d.render file)
+    for d in ds do IO.eprint (d.renderIn files file)
     return if ds.all (·.unsupported) then 3 else 1
   | .ok prog =>
     let ir := emit file prog (← hasSme)
@@ -871,7 +874,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     | "lib", some out =>
       IO.FS.withTempDir fun dir => library dir out file prog
       return 0
-    | "evidence", some out => return code (← evidence file out items ir)
+    | "evidence", some out => return code (← evidence file files out items ir)
     | _, _ =>
       if (items.lookup s!"{programName}_main").isSome then
         return ← IO.FS.withTempDir fun dir => do

@@ -33,6 +33,21 @@ compile time. For C this is `Search_indexOf(key, values, n)`.
 `const usize BLOCK = 32;` between interfaces names a literal. A file with
 `int main(void) { … }` is a program.
 
+## Several files
+
+```objc
+#import "Ball.wyv"
+#import "shapes/Circle.wyv"
+```
+
+`#import` goes before everything else. The path starts at the file it is in. A file is read
+once, however many ask for it, and two files may import each other. There are no header files:
+what is in an `@interface`, and every `const`, can be used by a file that imports it.
+
+It has to import it itself. What an imported file imports does not count. An interface has one
+name in the whole program. All files are checked, proven and compiled as one program, and
+messages name the file and line.
+
 ## Types
 
 | Type | Holds |

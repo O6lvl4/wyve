@@ -119,6 +119,13 @@ def recordOf (structs : List (String × Fields)) (line : Nat) (base : String) (t
 of one. Which one a message goes to follows from the type, so there is nothing to
 look up at run time. -/
 
+/-- The arrays of structs that get their memory along the way: type and name. -/
+partial def SStmt.allocated : SStmt → List (String × String)
+  | .pointer type x _ _ => [(type, x)]
+  | .ite _ a b _ => a.flatMap (·.allocated) ++ b.flatMap (·.allocated)
+  | .while _ b _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.allocated)
+  | _ => []
+
 /-- The string literals of an expression or a statement. -/
 partial def SExpr.literals : SExpr → List (List (BitVec 8))
   | .string b => [b]
@@ -1048,6 +1055,8 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     if used.any r.names.contains then
       bufs := bufs ++ fs.map fun (f, t) => { name := r.field f, elem := t, len := .u64 1 }
     else c := { c with records := c.records.filter (·.base != r.base) }
+  for (type, x) in (rest.flatMap (·.allocated)).eraseDups do
+    if let some fs := structs.lookup type then c := { c with records := c.records ++ [⟨x, type, fs, false⟩] }
   if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,

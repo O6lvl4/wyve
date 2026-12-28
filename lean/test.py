@@ -564,6 +564,54 @@ def scan_catches(what, a, b):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / "tests/scan.c", d / "w.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+GAME = "moved 3\n0: 0.50\n1: 1.00\n2: 1.50\n3 below 100\n"
+def several_files():
+    f = HERE / "tests/import/game.wyv"
+    p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60)
+    expect((p.returncode, p.stdout) == (3, GAME), p.stdout + p.stderr)
+    p = subprocess.run([str(WYVEC), "run", "game.wyv"], capture_output=True, text=True, timeout=60, cwd=f.parent)
+    expect((p.returncode, p.stdout) == (3, GAME), p.stdout + p.stderr)
+    oracle(f)
+    with tempfile.TemporaryDirectory() as d:
+        rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
+        e = json.loads((Path(d) / "evidence.json").read_text())
+        expect([Path(i["file"]).name for i in e["imports"]] == ["Ball.wyv", "Table.wyv"], e["imports"])
+        expect(e["imports"][0]["sha256"] == hashlib.sha256((f.parent / "Ball.wyv").read_bytes()).hexdigest())
+        k = next(k for k in e["kernels"] if k["symbol"] == "Table_note")
+        expect(k["file"].endswith("Table.wyv") and k["line"] == 18, k)
+def wrong_imports():
+    """What is wrong, and in which file and line that is."""
+    unit = "@interface {0}\n+ (int){1};\n@end\n@implementation {0}\n+ (int){1} {{ {2} }}\n@end\n"
+    ok = unit.format("B", "two", "return 2;")
+    use = '#import "b.wyv"\n' + unit.format("A", "one", "return [B two];")
+    cases = [  # files, the message, the place
+        ({"a": use, "b": ok}, None, None),
+        ({"a": use, "b": unit.format("B", "two", "return x;")}, "x", "b.wyv:5"),
+        ({"a": use, "b": ok + "\n  $"}, "$", "b.wyv:8"),
+        ({"a": use.replace("b.wyv", "c.wyv"), "b": ok}, "there is no file", "a.wyv:1"),
+        ({"a": use.replace("b.wyv", "B.wyv"), "b": ok}, "there is no file", "a.wyv:1"),
+        ({"a": use.replace("b.wyv", "/b.wyv"), "b": ok}, "not from the root", "a.wyv:1"),
+        ({"a": use.replace("b.wyv", "b"), "b": ok}, "not a `.wyv` file", "a.wyv:1"),
+        ({"a": use.replace("b.wyv", "a.wyv"), "b": ok}, "import itself", "a.wyv:1"),
+        ({"a": '#import "b.wyv"\n' + use, "b": ok}, "imported twice", "a.wyv:2"),
+        ({"a": '#import "b.wyv"\n#import "./b.wyv"\n' + ok, "b": ok}, "imported twice", "a.wyv:2"),
+        ({"a": ok + '#import "b.wyv"\n', "b": ok}, "before everything else", "a.wyv:7"),
+        ({"a": use.replace("#import", "#include"), "b": ok}, "unknown directive", "a.wyv:1"),
+        ({"a": use.replace('"', "'"), "b": ok}, "needs a file", "a.wyv:1"),
+        ({"a": '#import "b.wyv"\n' + ok, "b": ok}, "duplicate @interface B", "b.wyv:1"),
+        ({"a": "const usize N = 1;\n" + ok, "b": ok}, None, None),
+        # `c` is part of the program, but `a` did not ask for it
+        ({"a": use.replace("[B two]", "[C two]"), "b": '#import "c.wyv"\n' + ok, "c": ok.replace("B", "C")}, "`C` is declared in", "a.wyv:6"),
+        ({"a": use.replace("[B two]", "K"), "b": '#import "c.wyv"\n' + ok, "c": "const int K = 4;\n" + ok.replace("B", "C")}, "K", "a.wyv:6"),
+        ({"a": use.replace("return [B two]", "int K = 1; return K"), "b": '#import "c.wyv"\n' + ok, "c": "const int K = 4;\n" + ok.replace("B", "C")}, None, None),
+        ({"a": use, "b": "int main(void) { return 1; }\n" + ok + "int main(void) { return 1; }"}, "two `main`s", "b.wyv:8"),
+    ]
+    for files, message, place in cases:
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in files.items(): (Path(d) / f"{n}.wyv").write_text(text)
+            rc, out = run(WYVEC, "check", Path(d) / "a.wyv")
+            if message is None: expect(rc == 0, f"{files}\n{out}")
+            else: expect(rc == 1 and message in out and place in out and "⟦" not in out, f"{files}\nwanted {message!r} at {place}\n{out}")
 PIECES = {"WYVE_PIECE": "1", "WYVE_CACHE": ""}
 def in_pieces(name):
     """Every function compiled by itself, and the C test of the whole on top."""
@@ -844,7 +892,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
