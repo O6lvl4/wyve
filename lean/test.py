@@ -536,6 +536,7 @@ SCAN_SABOTAGE = [
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: past the end", re.compile(r"(%\.a0\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
   ("scan: past the end, short", re.compile(r"(%\.b0\.fits = icmp uge i64 \S+), 8"), r"\1, 7"),
+  ("scan: past the end, four", re.compile(r"(%\.d0\.fits = icmp uge i64 \S+), 4"), r"\1, 3"),
   ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
   ("scan: last ones not seen", re.compile(r"%\.a2\.done = icmp eq i64 \S+, %n"), "%.a2.done = icmp eq i64 0, 0"),
   ("scan: some skipped", re.compile(r"(%\.a1\.k2 = add i64 \S+), 16"), r"\1, 17"),

@@ -16,6 +16,8 @@ def prelude : String := "
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
 - (WYVUInt64)firstEight;
+- (WYVUInt64)firstEightFrom:(WYVUInt64)start;
+- (WYVUInt64)commonStart:(WYVString)other;
 - (WYVString)substringToIndex:(WYVUInt64)end;
 - (WYVString)substringFromIndex:(WYVUInt64)start;
 - (WYVString)stringByTrimmingWhitespace;
@@ -179,6 +181,16 @@ def prelude : String := "
     WYVUInt64 v = 0;
     for (WYVUInt64 i = 0; i < 8; i++) { v = v << 8; if (i < self.length) { v = v | (WYVUInt64)self[i]; } }
     return v;
+}
+
+- (WYVUInt64)firstEightFrom:(WYVUInt64)start { return [[self substringFromIndex:start] firstEight]; }
+
+// how many bytes the two have in common at the start
+- (WYVUInt64)commonStart:(WYVString)other
+{
+    WYVUInt64 both = self.length;
+    if (other.length < both) { both = other.length; }
+    return [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
 }
 
 - (int)compare:(WYVString)other
