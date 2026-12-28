@@ -44,6 +44,8 @@ jobs:
           dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
           cp lean/.lake/build/bin/wyvec README.md "$dir"
           if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
+          # Lean's runtime, GMP, libuv and more are inside the binary: their licences go along
+          lean=$(cd lean && lean --print-prefix); mkdir "$dir/licenses"; cp "$lean/LICENSE" "$lean/LICENSES" "$dir/licenses"
           strip "$dir/wyvec"
           if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - "$dir/wyvec"; fi   # strip breaks the signature
           tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
