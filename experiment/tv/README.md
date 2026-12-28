@@ -1,14 +1,18 @@
 # Checking what LLVM did
 
 Wyve trusts LLVM ([docs/proofs.md](../../docs/proofs.md)). This experiment checks its output
-instead: it holds what `clang -O2` made of a kernel, both the optimized IR and the Arm assembly,
+instead: it holds what `clang -O2` made of a kernel, both the optimized IR and the Arm object file,
 against the IR that `wyvec` gave it.
 
 ```console
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
 $ python3 experiment/tv/tv.py examples/saxpy.wyv
 $ python3 experiment/tv/tv.py lean/tests/airborne.wyv --n 1,17,67 --broken
+$ wyvec evidence lean/tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
 ```
+
+The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
+puts the result beside it, in `validation.json`.
 
 `wyvec` must be built, and `clang` must compile for Arm. The checkers run in the container:
 [Alive2](https://github.com/AliveToolkit/alive2), and
@@ -46,9 +50,9 @@ started late. Each has to be refused at one length at least.
   `noalias` on parameters.
 - Trusted are Alive2, Z3, arm-tv's reading of the instructions, two small LLVM passes that tidy up
   what arm-tv produces (`sroa`, `dce`), and `tv.py`, which edits the text of all three programs.
-  The object file is not looked at, only the assembly.
+  The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
-So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, and is not part of it.
+So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, which does not know of it.
 
 ## Covered so far
 
