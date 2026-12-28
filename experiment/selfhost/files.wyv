@@ -1,0 +1,70 @@
+// What becomes of a program of several files: one tree of all, or the first mistake.
+//
+//   $ wyvec exe files.wyv -o files
+//   $ ./files main.wyv
+//   $ ./files --count main.wyv        only how much there is
+#import "lexer.wyv"
+#import "parser.wyv"
+#import "show.wyv"
+#import "program.wyv"
+
+@interface Report
++ (void)trouble:(Program)program;
+@end
+
+@implementation Report
+
++ (void)trouble:(Program)program
+{
+    WYVString about = program.about;
+    WYVString other = program.other;
+    WYVPrint(@"error %zu ", program.line);
+    switch (program.trouble) {
+        case TroubleRoot: WYVLog(@"an import is a path from the file it is in, not from the root of the disk"); break;
+        case TroubleNoWyve: WYVLog(@"`%@` is not a `.wyv` file", about); break;
+        case TroubleManifest: WYVLog(@"`Package.wyv` is not a part of the program; `@import` names a package"); break;
+        case TroubleNoFile: WYVLog(@"there is no file `%@`", about); break;
+        case TroubleItself: WYVLog(@"a file cannot import itself"); break;
+        case TroubleTwice: WYVLog(@"`%@` is imported twice", about); break;
+        case TroublePackage: WYVLog(@"packages are not here yet"); break;
+        case TroubleDefined: WYVLog(@"`%@` is already defined", about); break;
+        case TroubleUnseen: WYVLog(@"`%@` is declared in %@, which this file does not import", about, other); break;
+        default: WYVLog(@"?");
+    }
+}
+
+@end
+
+int main(void)
+{
+    WYVUInt64 count = [WYVProcessInfo argumentCount];
+    if (count < 2) { WYVLog(@"usage: files [--count] <file.wyv>"); return 2; }
+    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
+
+    WYVMutableArray<File> *files = [WYVMutableArray<File> array];
+    WYVMutableArray<WYVUInt64> *seen = [WYVMutableArray<WYVUInt64> array];
+    WYVMutableArray<WYVByte> *bytes = [WYVMutableArray<WYVByte> array];
+    WYVMutableArray<Token> *raw = [WYVMutableArray<Token> array];
+    WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
+    Program program = {TroubleNone, 0, @"", @""};
+    [program load:path files:files seen:seen text:bytes tokens:raw strings:strings];
+    WYVString text = [WYVString stringWithBytes:bytes length:bytes.count];
+    if (program.trouble == TroubleLexer) {
+        Token last = raw[raw.count - 1];
+        WYVPrint(@"error %zu ", last.line);
+        [Show mistake:(int)last.value at:[text substringFrom:last.start length:last.length]];
+        return 1;
+    }
+    if (program.trouble != TroubleNone) { [Report trouble:program]; return 1; }
+
+    WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
+    WYVMutableArray<Node> *nodes = [WYVMutableArray<Node> array];
+    Parser p = [program parse:files seen:seen in:text raw:raw to:tokens strings:strings nodes:nodes];
+    if (program.trouble == TroubleParser) { [Tree fault:p of:text tokens:tokens strings:strings]; return 1; }
+    if (program.trouble != TroubleNone) { [Report trouble:program]; return 1; }
+    if (count > 2) { WYVLog(@"%zu files, %zu tokens, %zu nodes", files.count, tokens.count, nodes.count - 1); return 0; }
+    [Tree module:1 in:nodes of:text tokens:tokens strings:strings];
+    WYVLog(@"");
+    return 0;
+}
