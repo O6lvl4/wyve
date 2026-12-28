@@ -1,6 +1,6 @@
 import Wyve.Parse
 /-
-  What `WYVString` can do and how `WYVLog` spells numbers, in Wyve. It is compiled,
+  What `WYVString` can do and how `WYVLog` and `stringWithFormat:` spell numbers, in Wyve. It is compiled,
   checked and covered by the theorems like any program; a module gets the functions
   it uses. Only `print:` is not written here: it is `Def.print`.
 -/
@@ -402,7 +402,14 @@ def prelude : String := "
 + (void)print:(WYVString)text;
 + (void)integer:(WYVInt64)value;
 + (void)size:(WYVUInt64)value;
-+ (void)digits:(WYVUInt64)value minus:(BOOL)minus;
+@bounds(to: room)
++ (WYVUInt64)put:(WYVString)part to:(WYVByte *)to room:(WYVUInt64)room;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size digits:(WYVUInt64)value minus:(BOOL)minus;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size integer:(WYVInt64)value;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size number:(double)value places:(WYVUInt64)places;
 + (void)byte:(WYVByte)value;
 + (void)number:(double)value places:(WYVUInt64)places;
 @bounds(limbs: size)
@@ -417,12 +424,20 @@ def prelude : String := "
 
 @implementation WYVOutput
 
-// Two digits at a time, as dividing is what takes long.
-+ (void)digits:(WYVUInt64)value minus:(BOOL)minus
+// Copies `part` to the start of `to`. How many bytes that were.
++ (WYVUInt64)put:(WYVString)part to:(WYVByte *)to room:(WYVUInt64)room
 {
-    WYVByte text[24];
+    if (part.length > room) { return 0; }
+    for (WYVUInt64 i = 0; i < part.length; i++) { to[i] = part[i]; }
+    return part.length;
+}
+
+// These write a number to the end of `text`, and return where it starts.
+// Two digits at a time, as dividing is what takes long.
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size digits:(WYVUInt64)value minus:(BOOL)minus
+{
     WYVString pairs = @\"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899\";
-    WYVUInt64 at = 24;
+    WYVUInt64 at = size;
     WYVUInt64 rest = value;
     while (rest >= 100) {
         WYVUInt64 two = rest % 100 * 2;
@@ -437,16 +452,30 @@ def prelude : String := "
         text[at + 1] = pairs[rest * 2 + 1];
     } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
     if (minus) { at = at - 1; text[at] = '-'; }
+    return at;
+}
+
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size integer:(WYVInt64)value
+{
+    // the opposite of the lowest number does not fit, that of the next one does
+    if (value < 0) { return [WYVOutput spell:text size:size digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES]; }
+    return [WYVOutput spell:text size:size digits:(WYVUInt64)value minus:NO];
+}
+
++ (void)size:(WYVUInt64)value
+{
+    WYVByte text[24];
+    WYVUInt64 at = [WYVOutput spell:text size:24 digits:value minus:NO];
     WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
     [WYVOutput print:whole];
 }
 
-+ (void)size:(WYVUInt64)value { [WYVOutput digits:value minus:NO]; }
-
 + (void)integer:(WYVInt64)value
 {
-    // the opposite of the lowest number does not fit, that of the next one does
-    if (value < 0) { [WYVOutput digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES]; } else { [WYVOutput digits:(WYVUInt64)value minus:NO]; }
+    WYVByte text[24];
+    WYVUInt64 at = [WYVOutput spell:text size:24 integer:value];
+    WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
+    [WYVOutput print:whole];
 }
 
 + (void)byte:(WYVByte)value
@@ -565,17 +594,17 @@ def prelude : String := "
 
 // Exact: the value times 10 to the `places` as a whole number, rounded once, to
 // the nearest and from halfway to the even one, as C does.
-+ (void)number:(double)value places:(WYVUInt64)places
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size number:(double)value places:(WYVUInt64)places
 {
-    WYVByte text[360];
     WYVUInt64 limbs[48];
-    if (value != value) { [WYVOutput print:@\"nan\"]; return; }
+    if (value != value) { return size - [WYVOutput put:@\"nan\" to:text + (size - 3) room:3]; }
     BOOL minus = NO;
     double a = value;
     if (value < 0.0 || 1.0 / value < 0.0) { minus = YES; a = -value; }
     if (a > 1.7976931348623157e308) {
-        if (minus) { [WYVOutput print:@\"-inf\"]; } else { [WYVOutput print:@\"inf\"]; }
-        return;
+        WYVUInt64 three = [WYVOutput put:@\"inf\" to:text + (size - 3) room:3];
+        if (minus) { text[size - 4] = '-'; return size - 1 - three; }
+        return size - three;
     }
 
     // a whole number below 2 to the 53, times 2 to the `up`, over 2 to the `down`
@@ -619,7 +648,7 @@ def prelude : String := "
     }
     while (used > 0 && limbs[used - 1] == 0) { used = used - 1; }
 
-    WYVUInt64 at = 360;
+    WYVUInt64 at = size;
     WYVUInt64 digits = 0;
     WYVUInt64 next = 0;
     WYVUInt64 limb = 0;
@@ -638,6 +667,13 @@ def prelude : String := "
         digits += 1;
     }
     if (minus) { at = at - 1; text[at] = '-'; }
+    return at;
+}
+
++ (void)number:(double)value places:(WYVUInt64)places
+{
+    WYVByte text[360];
+    WYVUInt64 at = [WYVOutput spell:text size:360 number:value places:places];
     WYVString all = [WYVString stringWithBytes:text + at length:360 - at];
     [WYVOutput print:all];
 }
