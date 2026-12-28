@@ -9,7 +9,7 @@ int main(void)
 {
     @autoreleasepool {
         WYVArray<Body> *bodies = [WYVArray<Body> arrayWithLength:SIZE];
-        for (WYVUInt64 i = 0; i < SIZE; i++) { bodies[i].speed = (float)i; }
+        for (WYVUInteger i = 0; i < SIZE; i++) { bodies[i].speed = (float)i; }
         [World step:bodies count:SIZE by:0.5f];
         Body last = bodies[SIZE - 1];
         [last push:1.0f];

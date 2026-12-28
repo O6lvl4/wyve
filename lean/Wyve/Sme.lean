@@ -161,7 +161,7 @@ def Fn.ctx (fn : Fn) (vs : List ArgV) (w : Nat) : Sme.Ctx :=
 
 /-! ## Counting loops -/
 
-/-- `for (WYVUInt64 iv = 0; iv < hi; iv++) b` -/
+/-- `for (WYVUInteger iv = 0; iv < hi; iv++) b` -/
 def GS.count (iv hi : String) (b : GS) : GS :=
   .seq (.set .u64 iv (.u64 (BitVec.ofNat 64 0)))
     (.while (.ucmp .lt (.var .u64 iv) (.var .u64 hi))

@@ -444,7 +444,7 @@ def FCtx.inside (c : FCtx) (x : String) (i : SExpr) : SExpr :=
     .bin .sub last (.bin .sub last i)
 
 def GTy.show : GTy → String
-  | .i32 => "int" | .u64 => "WYVUInt64" | .f32 => "float" | .bool => "BOOL"
+  | .i32 => "int" | .u64 => "WYVUInteger" | .f32 => "float" | .bool => "BOOL"
   | .u8 => "WYVByte" | .i64 => "WYVInt64" | .f64 => "double"
 
 /-- The number that a call returns by itself. -/
@@ -760,7 +760,7 @@ def FCtx.wants (c : FCtx) (shown : Piece) (e : SExpr) : E Unit := do
   let (ts, needs) : List GTy × String := match p with
     | .string | .text => ([], "a string: a name, or `@\"…\"`")
     | .integer => ([.i32, .i64, .bool], "an `int` or a `WYVInt64`")
-    | .size => ([.u64], "a `WYVUInt64`")
+    | .size => ([.u64], "a `WYVUInteger`")
     | .byte => ([.u8], "a `WYVByte`")
     | .real _ => ([.f32, .f64], "a `float` or a `double`")
     | .hex _ => ([.i32, .i64, .u64, .u8], "a whole number")
@@ -1847,7 +1847,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
         "  c[i * columns + j] = sum;"])
       else if fn.accel = some .scan then ("scan", [
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
-        "  for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
+        "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])

@@ -11,13 +11,13 @@ typedef struct { int x; WYVByte kind; } Ball;
 + (int)weight:(Color)c;
 + (int)days:(int)month leap:(BOOL)leap;
 + (int)loops:(int)n;
-+ (WYVUInt64)digits:(WYVUInt64)n;
++ (WYVUInteger)digits:(WYVUInteger)n;
 + (int)collatz:(int)n;
 + (int)choose:(int)a or:(int)b;
 @bounds(xs: n)
-+ (int)sum:(const int *)xs count:(WYVUInt64)n;
++ (int)sum:(const int *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (WYVInt64)changes:(int *)xs count:(WYVUInt64)n;
++ (WYVInt64)changes:(int *)xs count:(WYVUInteger)n;
 + (int)vowels:(WYVString)text;
 + (void)collect:(WYVString)text into:(WYVMutableArray<WYVString> *)words;
 + (int)strings;
@@ -52,14 +52,14 @@ typedef struct { int x; WYVByte kind; } Ball;
     int sum = 0;
     for (int i = n; i > 0; i--) { if (i % 3 == 0) { continue; } sum += i; }
     for (int i = 0; i <= n; i += 2) { if (i > LIMIT) { break; } sum += 100; }
-    for (WYVUInt64 i = 3; i < 6; ++i) { sum += (int)i * 1000; }
+    for (WYVUInteger i = 3; i < 6; ++i) { sum += (int)i * 1000; }
     for (int i = 1; i < n; i *= 3) { for (int j = 0; j < 2; j++) { if (j == 1) { continue; } sum -= i; } }
     return sum;
 }
 
-+ (WYVUInt64)digits:(WYVUInt64)n
++ (WYVUInteger)digits:(WYVUInteger)n
 {
-    WYVUInt64 rest = n, count = 0;
+    WYVUInteger rest = n, count = 0;
     do { rest /= 10; count++; } while (rest > 0);
     return count;
 }
@@ -81,23 +81,23 @@ typedef struct { int x; WYVByte kind; } Ball;
 {
     int big = a > b ? a : b;
     int sign = a < 0 ? -1 : a == 0 ? 0 : 1;
-    WYVUInt64 k = b > 0 ? 3 : 4;
+    WYVUInteger k = b > 0 ? 3 : 4;
     // only one side runs: the other would divide by zero
     int part = b != 0 ? a / (b == -1 ? 1 : b) : 0;
     return (big & 0xffff) * 2 + sign + (int)k + (part & 15);
 }
 
-+ (int)sum:(const int *)xs count:(WYVUInt64)n
++ (int)sum:(const int *)xs count:(WYVUInteger)n
 {
     int sum = 0;
     for (int x in xs) { sum += x & 0xffff; }
     return sum;
 }
 
-+ (WYVInt64)changes:(int *)xs count:(WYVUInt64)n
++ (WYVInt64)changes:(int *)xs count:(WYVUInteger)n
 {
     WYVInt64 h = 1;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         xs[i] &= 0xff; xs[i] *= 3; xs[i] -= 5; xs[i] |= 1; xs[i] ^= 8; xs[i] <<= 2; xs[i] %= 1000; xs[i]++;
         h *= 31; h += (WYVInt64)xs[i]; h %= 1000003;
     }
@@ -142,7 +142,7 @@ typedef struct { int x; WYVByte kind; } Ball;
     WYVArray<WYVString> *whole = [@"abc" componentsSeparatedByString:@""];
     WYVLog(@" %zu %zu %zu", cut.count, none.count, whole.count);
     WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
-    for (WYVUInt64 i = 0; i < 5; i++) { [xs addObject:(int)i]; }
+    for (WYVUInteger i = 0; i < 5; i++) { [xs addObject:(int)i]; }
     for (int i = 0; i < 4; i++) { [xs addObjectsFromArray:xs]; }
     int sum = 0;
     for (int x in xs) { sum += x; }

@@ -15,14 +15,14 @@
 @end
 
 // Which column to group by, and which to add up.
-typedef struct { WYVUInt64 group, value; } Columns;
+typedef struct { WYVUInteger group, value; } Columns;
 
 @interface Csv
 + (WYVString)firstLine:(WYVString)text;
 + (WYVString)withoutReturn:(WYVString)line;
-+ (WYVUInt64)endOfField:(WYVString)line from:(WYVUInt64)at;
-+ (WYVString)field:(WYVUInt64)k of:(WYVString)line;
-+ (WYVUInt64)column:(WYVString)name of:(WYVString)line;
++ (WYVUInteger)endOfField:(WYVString)line from:(WYVUInteger)at;
++ (WYVString)field:(WYVUInteger)k of:(WYVString)line;
++ (WYVUInteger)column:(WYVString)name of:(WYVString)line;
 + (void)add:(WYVString)text columns:(Columns)columns to:(WYVMutableDictionary<Group> *)groups;
 @end
 
@@ -38,9 +38,9 @@ typedef struct { WYVUInt64 group, value; } Columns;
 }
 
 // Where the comma is, or the end of the line. One between quotes does not count.
-+ (WYVUInt64)endOfField:(WYVString)line from:(WYVUInt64)at
++ (WYVUInteger)endOfField:(WYVString)line from:(WYVUInteger)at
 {
-    WYVUInt64 i = at;
+    WYVUInteger i = at;
     BOOL quoted = NO;
     while (i < line.length && (quoted || line[i] != ',')) {
         if (line[i] == '"') { quoted = !quoted; }
@@ -50,23 +50,23 @@ typedef struct { WYVUInt64 group, value; } Columns;
 }
 
 // Field `k`, without the quotes around it; empty if the line has fewer.
-+ (WYVString)field:(WYVUInt64)k of:(WYVString)line
++ (WYVString)field:(WYVUInteger)k of:(WYVString)line
 {
-    WYVUInt64 at = 0;
-    for (WYVUInt64 i = 0; i < k; i++) {
-        WYVUInt64 end = [Csv endOfField:line from:at];
+    WYVUInteger at = 0;
+    for (WYVUInteger i = 0; i < k; i++) {
+        WYVUInteger end = [Csv endOfField:line from:at];
         if (end == line.length) { return @""; }
         at = end + 1;
     }
-    WYVUInt64 end = [Csv endOfField:line from:at];
+    WYVUInteger end = [Csv endOfField:line from:at];
     if (end - at >= 2 && line[at] == '"' && line[end - 1] == '"') { at++; end--; }
     return [line substringFrom:at length:end - at];
 }
 
 // Which field of the first line has this name.
-+ (WYVUInt64)column:(WYVString)name of:(WYVString)line
++ (WYVUInteger)column:(WYVString)name of:(WYVString)line
 {
-    for (WYVUInt64 k = 0; k < line.length + 1; k++) {
+    for (WYVUInteger k = 0; k < line.length + 1; k++) {
         if ([[Csv field:k of:line] isEqualToString:name]) { return k; }
     }
     return line.length + 1;
@@ -75,7 +75,7 @@ typedef struct { WYVUInt64 group, value; } Columns;
 // Every line but the first.
 + (void)add:(WYVString)text columns:(Columns)columns to:(WYVMutableDictionary<Group> *)groups
 {
-    WYVUInt64 at = [Csv firstLine:text].length + 1;
+    WYVUInteger at = [Csv firstLine:text].length + 1;
     while (at < text.length) {
         WYVString whole = [Csv firstLine:[text substringFromIndex:at]];
         at += whole.length + 1;
@@ -109,7 +109,7 @@ int main(void)
     [Csv add:text columns:columns to:groups];
 
     WYVMutableArray<Group> *order = [WYVMutableArray<Group> array];
-    for (WYVUInt64 i = 0; i < groups.count; i++) {
+    for (WYVUInteger i = 0; i < groups.count; i++) {
         Group g = [groups valueAtIndex:i];
         g.name = [groups keyAtIndex:i];
         [order addObject:g];

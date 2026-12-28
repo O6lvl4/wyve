@@ -1,29 +1,29 @@
 // `stringWithFormat:`, in every place a string can be. format.c holds the numbers to C's `printf`.
 
 @interface Make
-+ (WYVString)size:(WYVUInt64)n;
++ (WYVString)size:(WYVUInteger)n;
 + (WYVString)integer:(WYVInt64)n;
 + (WYVString)small:(int)n;
 + (WYVString)real:(double)x;
 + (WYVString)fine:(double)x;
 + (WYVString)whole:(double)x;
-+ (WYVString)all:(WYVString)name with:(int)a and:(WYVUInt64)n and:(float)x and:(WYVByte)c and:(BOOL)on;
++ (WYVString)all:(WYVString)name with:(int)a and:(WYVUInteger)n and:(float)x and:(WYVByte)c and:(BOOL)on;
 + (WYVString)twice:(WYVString)name;
 + (WYVString)plain;
-+ (WYVUInt64)widthOf:(WYVUInt64)n;
-+ (WYVString)countTo:(WYVUInt64)n;
++ (WYVUInteger)widthOf:(WYVUInteger)n;
++ (WYVString)countTo:(WYVUInteger)n;
 @end
 
 @implementation Make
 
-+ (WYVString)size:(WYVUInt64)n { return [WYVString stringWithFormat:@"%zu", n]; }
++ (WYVString)size:(WYVUInteger)n { return [WYVString stringWithFormat:@"%zu", n]; }
 + (WYVString)integer:(WYVInt64)n { return [WYVString stringWithFormat:@"%d", n]; }
 + (WYVString)small:(int)n { return [WYVString stringWithFormat:@"%d", n]; }
 + (WYVString)real:(double)x { return [WYVString stringWithFormat:@"%f", x]; }
 + (WYVString)fine:(double)x { return [WYVString stringWithFormat:@"%.20f", x]; }
 + (WYVString)whole:(double)x { return [WYVString stringWithFormat:@"<%.0f>", x]; }
 
-+ (WYVString)all:(WYVString)name with:(int)a and:(WYVUInt64)n and:(float)x and:(WYVByte)c and:(BOOL)on
++ (WYVString)all:(WYVString)name with:(int)a and:(WYVUInteger)n and:(float)x and:(WYVByte)c and:(BOOL)on
 {
     return [WYVString stringWithFormat:@"%@: %d, %zu, %.2f [%c] %d%% こ\n%@", name, a - 1, n * 2, x, c, on, @"!"];
 }
@@ -37,12 +37,12 @@
 
 + (WYVString)plain { return [WYVString stringWithFormat:@"100%% %@", @"text"]; }
 
-+ (WYVUInt64)widthOf:(WYVUInt64)n { WYVString s = [WYVString stringWithFormat:@"%zu", n]; return s.length; }
++ (WYVUInteger)widthOf:(WYVUInteger)n { WYVString s = [WYVString stringWithFormat:@"%zu", n]; return s.length; }
 
-+ (WYVString)countTo:(WYVUInt64)n
++ (WYVString)countTo:(WYVUInteger)n
 {
     WYVString none = @"";
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         WYVString next = [WYVString stringWithFormat:@"%zu;", i];
         if ([next isEqualToString:@"3;"]) { WYVPrint(@"%@", [WYVString stringWithFormat:@"three %d\n", i == 3]); }
     }

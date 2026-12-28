@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE, ROOT = Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]
 WYVEC = ROOT / "lean/.lake/build/bin/wyvec"
-WORDS = ["x", "y", "Ball", "int", "float", "WYVUInt64", "char", "size_t", "void", "for", "in", "YES", "NO", "true", "false", "fma", "alloc", "WYVArray", "arrayWithLength", "self", "bool", "double", "BOOL",
+WORDS = ["x", "y", "Ball", "int", "float", "WYVUInt64", "WYVUInteger", "WYVInteger", "WYVInt32", "char", "size_t", "void", "for", "in", "YES", "NO", "true", "false", "fma", "alloc", "WYVArray", "arrayWithLength", "self", "bool", "double", "BOOL",
          "WYVByte", "WYVInt64", "short", "long", "unsigned", "return", "const", "if", "else", "while", "shuffle", "break", "continue", "out", "inout", "oneway", "bycopy", "byref"]
 PIECES = [*WORDS, "0", "7", "0x10", "1.5", "2.0f", '@"é"', '@""', *"+-*/%<>=(){}[];,:&|^!~.?", *"()[]:,.", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "+=", "@[", "@{", "@end", '#import "a.wyv"', "\n"]
 BINARY = ["+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "^", "&&", "||", "<<", ">>"]
@@ -45,7 +45,7 @@ def statement(r, depth):
     def log():
         t, more = format_of(r, e)
         return f"{r.choice(['WYVLog', 'WYVPrint', 'NSLog'][: 2 if r.random() < .95 else 3])}({t}{more});"
-    simple = [lambda: change() + ";", lambda: f"{r.choice(['int', 'BOOL', 'WYVUInt64', 'long'])} {name()} = {e()}" + r.choice(["", f", {name()} = {e()}", f", *{name()} = {e()}"][: 2 if r.random() < .9 else 3]) + ";", lambda: f"return{r.choice(['', ' ' + e(2)])};", lambda: r.choice(["break;", "continue;", ";", "else x++;"]),
+    simple = [lambda: change() + ";", lambda: f"{r.choice(['int', 'BOOL', 'WYVUInteger', 'long'])} {name()} = {e()}" + r.choice(["", f", {name()} = {e()}", f", *{name()} = {e()}"][: 2 if r.random() < .9 else 3]) + ";", lambda: f"return{r.choice(['', ' ' + e(2)])};", lambda: r.choice(["break;", "continue;", ";", "else x++;"]),
         lambda: f"{r.choice(['', '', 'const ', 'static const ', 'static '])}{r.choice([kind, 'int', 'Ball'])} " + ", ".join(r.choice([lambda: f"{name()} = {e()}", lambda: f"{name()}[{r.choice(['', '2', '3', e()])}]" + r.choice(["", " = {" + ", ".join(r.choice([e(), "{" + e() + ", 1}"]) for _ in range(r.randint(0, 3))) + r.choice(["", ","]) + "}"]), lambda: f"*{name()} = {e()}"][: 2 if r.random() < .95 else 3])() for _ in range(r.randint(1, 3))) + ";",
         lambda: "const " + r.choice(["x = 1;", "{ }", f"WYVString s = {e()};", f"WYVArray<int> *xs = @[1, 2];", "const int x = 1;", "WYVArray<int> *xs = f;", "[a b];", "WYVMutableArray<int> *xs = [WYVMutableArray<int> array];"]), lambda: f"{kind} {name()}[{e()}];", lambda: f"{kind} *{name()} = {e()};", lambda: f"Ball {name()} = {r.choice([e(), '{' + e() + ', ' + e() + '}'])};", log, log,
         lambda: f"WYVArray<{kind}> *{name()} = {r.choice([e(), '@[' + listed() + ']'])};", lambda: f"WYVMutableArray<{kind}> *{name()} = " + r.choice([f"[WYVMutableArray<{r.choice([kind, kind, 'int'])}> {r.choice(['array', 'arrayWithCapacity:' + e(), name()])}]", f"[@[{listed()}] {r.choice(['mutableCopy', name()])}]", e(), "@[1]"]) + ";",
@@ -54,7 +54,7 @@ def statement(r, depth):
     def switch():
         cases = "".join(r.choice([f"case {r.choice([str(r.randrange(4)), chr(39) + 'a' + chr(39), '-1', '0x1', '~1', '1 ^ -1', e()])}: ", f"case {r.randrange(4)}: ", "default: " if r.random() < .4 else "case 7: "]) + r.choice(["", many(2) + " break; ", many(2) + " break; ", many(1) + " return 1; ", "{ " + many(1) + " break; } ", many(2)]) for _ in range(r.randint(0, 4)))
         return f"switch ({e()}) {{ {cases}}}"
-    start = lambda: r.choice(["", "int i = 0", "WYVUInt64 i = 0", "WYVUInt64 i = 3", "WYVUInt64 i = 0, j = 1", change(), change() + ", " + change()])
+    start = lambda: r.choice(["", "int i = 0", "WYVUInteger i = 0", "WYVUInteger i = 3", "WYVUInteger i = 0, j = 1", change(), change() + ", " + change()])
     test = lambda: r.choice(["", e(), "i < n", "i < n", "i + 4 < n", "i + 18446744073709551615 < n", "i + 18446744073709551613 < xs.count"]); step = lambda: r.choice(["", "i++", "i++", "++i", "i = i + 1", "i += 1", "i += i + 1", "i--", change(), change() + ", " + change()])
     return r.choice(simple[:3] + [lambda: f"if ({e()}) {body()}" + r.choice(["", " else " + body(), " else " + body()])] * 2 + [lambda: f"for ({start()}; {test()}; {step()}) {body()}"] * 4 + [switch] * 4 + [lambda: f"while ({e()}) {body()}", lambda: f"do {body()} while ({e()});", lambda: f"@autoreleasepool {{ {many()} }}", lambda: f"{{ {many()} }}",
         lambda: f"for ({kind} {name()} in {r.choice([name(), name() + '.' + name(), '@[' + listed() + ']', '[T f]', '[' + name() + ' a:' + e() + ']', '[a b].' + name(), '@[' + listed() + '].' + name()])}) {body()}"])()

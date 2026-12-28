@@ -1,6 +1,6 @@
 @import Physics (World as Forces);
 
-const WYVUInt64 SIZE = 8;
+const WYVUInteger SIZE = 8;
 
 typedef struct { int x, y; } Place;
 

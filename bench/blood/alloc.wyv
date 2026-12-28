@@ -1,45 +1,45 @@
 // Many small arrays and strings, each round in a pool of its own.
 
 @interface Alloc
-+ (WYVInt64)small:(WYVUInt64)rounds length:(WYVUInt64)n;
-+ (WYVUInt64)join:(WYVString)a with:(WYVString)b rounds:(WYVUInt64)rounds;
-+ (WYVUInt64)spell:(WYVUInt64)rounds;
++ (WYVInt64)small:(WYVUInteger)rounds length:(WYVUInteger)n;
++ (WYVUInteger)join:(WYVString)a with:(WYVString)b rounds:(WYVUInteger)rounds;
++ (WYVUInteger)spell:(WYVUInteger)rounds;
 @end
 
 @implementation Alloc
 
-+ (WYVInt64)small:(WYVUInt64)rounds length:(WYVUInt64)n
++ (WYVInt64)small:(WYVUInteger)rounds length:(WYVUInteger)n
 {
     WYVInt64 sum = 0;
-    for (WYVUInt64 r = 0; r < rounds; r++) {
+    for (WYVUInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
-            for (WYVUInt64 i = 0; i < 100; i++) {
+            for (WYVUInteger i = 0; i < 100; i++) {
                 WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
-                for (WYVUInt64 j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
-                for (WYVUInt64 j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
+                for (WYVUInteger j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
+                for (WYVUInteger j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
             }
         }
     }
     return sum;
 }
 
-+ (WYVUInt64)join:(WYVString)a with:(WYVString)b rounds:(WYVUInt64)rounds
++ (WYVUInteger)join:(WYVString)a with:(WYVString)b rounds:(WYVUInteger)rounds
 {
-    WYVUInt64 total = 0;
-    for (WYVUInt64 r = 0; r < rounds; r++) {
+    WYVUInteger total = 0;
+    for (WYVUInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
             WYVString s = [a stringByAppendingString:b];
             WYVString t = [s stringByAppendingString:b];
-            total += t.length + (WYVUInt64)t[t.length - 1];
+            total += t.length + (WYVUInteger)t[t.length - 1];
         }
     }
     return total;
 }
 
-+ (WYVUInt64)spell:(WYVUInt64)rounds
++ (WYVUInteger)spell:(WYVUInteger)rounds
 {
-    WYVUInt64 total = 0;
-    for (WYVUInt64 i = 0; i < rounds; i++) {
+    WYVUInteger total = 0;
+    for (WYVUInteger i = 0; i < rounds; i++) {
         @autoreleasepool {
             WYVString s = [WYVString stringWithFormat:@"%zu", i * 7919];
             total += s.length;

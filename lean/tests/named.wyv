@@ -27,10 +27,10 @@ typedef struct { WYVString key; float value; } Entry;
 + (Player)same:(Player)p;
 + (Player)either:(Player)a or:(Player)b first:(BOOL)first;
 + (void)add:(int)n to:(WYVMutableArray<Player> *)players;
-+ (WYVUInt64)letters:(WYVArray<Player> *)players;
++ (WYVUInteger)letters:(WYVArray<Player> *)players;
 @bounds(from: n, to: n)
-+ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInt64)n;
-+ (WYVUInt64)deep:(int)n;
++ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInteger)n;
++ (WYVUInteger)deep:(int)n;
 + (Player)grow:(int)n from:(Player)p;
 @end
 @implementation Team
@@ -49,20 +49,20 @@ typedef struct { WYVString key; float value; } Entry;
         [players addObject:p];
     }
 }
-+ (WYVUInt64)letters:(WYVArray<Player> *)players
++ (WYVUInteger)letters:(WYVArray<Player> *)players
 {
-    WYVUInt64 n = 0;
+    WYVUInteger n = 0;
     for (Player p in players) { n += p.name.first.length + p.name.last.length + [p.team length]; }
     return n;
 }
-+ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInt64)n
++ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { to[i] = from[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { to[i] = from[i]; }
 }
 // with memory of its own, for a while
-+ (WYVUInt64)deep:(int)n
++ (WYVUInteger)deep:(int)n
 {
-    WYVUInt64 total = 0;
+    WYVUInteger total = 0;
     for (int i = 0; i < n; i++) {
         @autoreleasepool {
             WYVMutableArray<Player> *own = [WYVMutableArray<Player> array];
@@ -138,7 +138,7 @@ int main(void)
             Entry e = {p.team, (float)p.score};
             [entries addObject:e];
         }
-        for (WYVUInt64 i = 0; i < seen.count; i++) { WYVLog(@"%@ %d", [seen keyAtIndex:i], seen[[seen keyAtIndex:i]]); }
+        for (WYVUInteger i = 0; i < seen.count; i++) { WYVLog(@"%@ %d", [seen keyAtIndex:i], seen[[seen keyAtIndex:i]]); }
         WYVLog(@"%@ %.1f", entries[2].key, entries[2].value);
 
         WYVMutableArray<WYVString> *names = [WYVMutableArray<WYVString> array];
@@ -150,9 +150,9 @@ int main(void)
         // in a pool inside: these leave nothing behind
         for (int i = 0; i < 3; i++) {
             @autoreleasepool {
-                Player t = players[(WYVUInt64)i];
+                Player t = players[(WYVUInteger)i];
                 t.team = [t.name.first stringByAppendingString:t.team];
-                WYVLog(@"%@ %@", t.team, players[(WYVUInt64)i].team);
+                WYVLog(@"%@ %@", t.team, players[(WYVUInteger)i].team);
             }
         }
         while (players.count > 2) { [players removeLastObject]; }
