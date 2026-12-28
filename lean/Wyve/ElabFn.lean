@@ -1112,6 +1112,35 @@ partial def FCtx.fitted (c : FCtx) (e : SExpr) : SExpr :=
   | .cast t a => .cast t (c.fitted a)
   | e => e
 
+/-- `x` as a name for another string, for a part of one, or for what is in an array. No characters are copied. -/
+def FCtx.part (c : FCtx) (x : String) (e : SExpr) : E (Option (GS × FCtx)) := do
+  let (start, length) := (x ++ ".start", x ++ ".length")
+  let named (bytes : String) (set : GS) (from' : Option SExpr) : E (Option (GS × FCtx)) :=
+    return some (set, { c with strings := (x, ⟨bytes, from', .var length⟩) :: c.strings
+                               vars := (start, .u64, false) :: (length, .u64, false) :: c.vars })
+  if let some v := c.view e then
+    let set ← c.expr .u64 v.length
+    let some s := v.start | return ← named v.bytes (.set .u64 length set) none
+    return ← named v.bytes (.seq (.set .u64 length set) (.set .u64 start (← c.expr .u64 s))) (some (.var start))
+  match e with
+  | .call "WYVString" "stringWithBytes:length:" [a, n] =>
+    let some (bytes, off) := a.pointer | err c.line "what `stringWithBytes:length:` needs is an array of `WYVByte`"
+    let some p := c.arrays.find? (·.name == bytes) | err c.line s!"`{bytes}` is not an array of `WYVByte`"
+    unless p.ty.elem = some .u8 do err c.line s!"`{bytes}` is not an array of `WYVByte`"
+    if n.hasCall || (off.map SExpr.hasCall).getD false then err c.line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
+    let fits ← if (c.grown bytes).isNone then pure GS.skip else
+      pure <| GS.set .u64 ".fits" (← c.expr .u64 (.bin .sub (.bin .sub (.var (countName bytes)) (off.getD (.int 0))) n))
+    named bytes (.seq fits <| .seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 (off.getD (.int 0))))) (some (.var start))
+  | .call _ "substringFrom:length:" [i, n] | .send _ "substringFrom:length:" [i, n] =>
+    let some v := c.view (match e with | .call y _ _ => .var y | .send to _ _ => to | e => e) | return none
+    if n.hasCall || i.hasCall then err c.line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
+    -- `length - i - n` traps when the part does not fit
+    let rest : SExpr := .bin .sub (.bin .sub v.length i) n
+    let start' := match v.start with | none => i | some s => .bin .add s i
+    named v.bytes (.seq (.set .u64 ".rest" (← c.expr .u64 rest))
+      (.seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 start')))) (some (.var start))
+  | _ => return none
+
 mutual
 /-- Run the calls and the conditions in `e`, then hand the rest to `k`. -/
 partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS :=
@@ -1145,6 +1174,11 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
       inner := inner.holding x type fs
     | .send (.var y) s [] =>
       if s.startsWith "." then
+        -- `[text substringToIndex:n].length`
+        if let (true, some v) := (s == ".length", inner.strings.lookup y) then
+          pre := pre ++ [.set .u64 x (← inner.expr .u64 v.length)]
+          inner := { inner with vars := (x, .u64, false) :: inner.vars }
+          continue
         let some r := inner.values.find? (·.base == y) | err c.line s!"only a struct has fields; put the result in a variable first"
         if let some n := c.inside? r.type ((s.drop 1).toString.splitOn ".") then
           let fs := (c.structs.lookup n).getD []
@@ -1159,7 +1193,9 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
       pre := pre ++ [g]
       inner := c'
     | .call .. | .send .. =>
-      let (g, c') ← inner.runCall x e
+      let (g, c') ← match ← inner.part x e with
+        | some out => pure out
+        | none => inner.runCall x e
       pre := pre ++ [g]
       inner := c'
     | .logic and a b =>
@@ -1308,33 +1344,9 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     c.fresh x
     let wrong {α} : E α := err line "a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`"
     let [e] := es | wrong
-    let (start, length) := (x ++ ".start", x ++ ".length")
-    let named (bytes : String) (set : GS) (from' : Option SExpr) : E (GS × FCtx) :=
-      return (set, { c with strings := (x, ⟨bytes, from', .var length⟩) :: c.strings
-                            vars := (start, .u64, false) :: (length, .u64, false) :: c.vars })
-    if let some v := c.view e then
-      let set ← c.expr .u64 v.length
-      match v.start with
-      | none => named v.bytes (.set .u64 length set) none
-      | some s => named v.bytes (.seq (.set .u64 length set) (.set .u64 start (← c.expr .u64 s))) (some (.var start))
-    else match e with
-      | .call y "stringWithBytes:length:" [a, n] =>
-        if y != "WYVString" then wrong
-        let some (bytes, off) := a.pointer | wrong
-        let some p := c.arrays.find? (·.name == bytes) | err line s!"`{bytes}` is not an array of `WYVByte`"
-        unless p.ty.elem = some .u8 do err line s!"`{bytes}` is not an array of `WYVByte`"
-        if n.hasCall || (off.map SExpr.hasCall).getD false then err line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
-        let fits ← if (c.grown bytes).isNone then pure GS.skip else
-          pure <| GS.set .u64 ".fits" (← c.expr .u64 (.bin .sub (.bin .sub (.var (countName bytes)) (off.getD (.int 0))) n))
-        named bytes (.seq fits <| .seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 (off.getD (.int 0))))) (some (.var start))
-      | .call y "substringFrom:length:" [i, n] =>
-        let some v := c.strings.lookup y | wrong
-        if n.hasCall || i.hasCall then err line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
-        -- `length - i - n` traps when the part does not fit
-        let rest : SExpr := .bin .sub (.bin .sub v.length i) n
-        let start' := match v.start with | none => i | some s => .bin .add s i
-        named v.bytes (.seq (.set .u64 ".rest" (← c.expr .u64 rest))
-          (.seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 start')))) (some (.var start))
+    let length := x ++ ".length"
+    if let some out ← c.part x e then return out
+    match e with
       -- a part of something without a name: that gets one
       | .send to "substringFrom:length:" [i, n] =>
         let whole := x ++ ".whole"
