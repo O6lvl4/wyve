@@ -3,9 +3,6 @@ import Wyve.Exp
 /-! What Objective-C lets one leave out where a value is written: a struct gets a value for every field. -/
 namespace Wyve
 
-/-- What C puts where nothing is said. -/
-def blankOf : GTy → SExpr | .f32 => .float 0 | .f64 => .double 0 | .bool => .bool false | _ => .int 0
-
 /-- One value for each field of a `type`: those that are given, in their order or by name, and zero for the others. -/
 partial def Module.filled (m : Module) (type : String) (es : List SExpr) : List SExpr :=
   match m.structs.lookup type with
