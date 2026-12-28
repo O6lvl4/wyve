@@ -951,17 +951,21 @@ def xcode_project():
         expect(text.count("explicitFileType = sourcecode.c.objc") == 3, text)
         expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
         # what the editor reads: definitions are found, and no error is shown in a .wyv file
-        if sys.platform == "darwin":
-            for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])]:
-                project = d / f"{name}.xcodeproj"
-                rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h",
-                              "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
-                expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
-                for f in wanted if name == "Sax" else []:   # the editor reads each by itself as well
-                    rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h", "-fsyntax-only", d / f)
-                    expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
-                records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
-                expect(records == set(wanted), records)
+        # only the editor's target has them: it would ask another how to read them, and get no answer
+        expect("isa = PBXBuildRule" not in text and "isa = PBXShellScriptBuildPhase" in text, text)
+        lib = Path("/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib")
+        for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])] if sys.platform == "darwin" else []:
+            project = d / f"{name}.xcodeproj"
+            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
+            expect("-ferror-limit=1 -Xclang -relocatable-pch -isysroot" in (project / "project.pbxproj").read_text(), "flags")
+            run("xcrun", "clang", *args, "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
+            records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
+            expect(records == set(wanted), records)
+            if not lib.exists(): continue
+            for f in [d / "saxpy.wyv"] if name == "Sax" else [d / "import/game.wyv", d / "import/Ball.wyv", d / "import/parts/Table.wyv"]:
+                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f, *args); expect(rc == 0 and ".wyv:" not in out, out)
+            if name == "Game":
+                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{d}/import/game.wyv@Ball>", *args); expect(rc == 0 and "Ball.wyv" in out, out)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")

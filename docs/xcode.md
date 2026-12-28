@@ -19,6 +19,7 @@ The project runs the `wyvec` that made it. If that moves, change `WYVEC` in the 
 
 Completion and jumping to definitions work through Objective-C, whose syntax Wyve has: the project
 has a second target, `WyveEditor`, that is never built and leads Xcode's index to the `.wyv` files.
+They must be in no other target, or the editor asks that one how to read them and learns nothing.
 What is not Objective-C it reads less well:
 
 - the type of a `@noalias` parameter
@@ -28,5 +29,5 @@ Xcode shows no errors while you type. They come with a build.
 
 Not there yet: breakpoints in `.wyv` files.
 
-To use Wyve in a project of your own, copy the build rule for `*.wyv` from one made like this,
-and set `WYVEC`, `ENABLE_USER_SCRIPT_SANDBOXING = NO` and, for Swift, `SWIFT_OBJC_BRIDGING_HEADER`.
+To use Wyve in a project of your own, copy the build phase "Compile Wyve" from one made like this,
+link the object it makes, and set `WYVEC`, `ENABLE_USER_SCRIPT_SANDBOXING = NO` and, for Swift, `SWIFT_OBJC_BRIDGING_HEADER`.
