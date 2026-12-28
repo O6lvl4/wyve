@@ -1,7 +1,6 @@
 // Functions that grow what they are passed: arrays, arrays of structs, dictionaries.
 
-@interface Row : WYVStruct { WYVUInt64 key; double sum; WYVByte mark; }
-@end
+typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
 
 @interface Pass
 + (void)add:(WYVUInt64)n to:(WYVMutableArray<int> *)xs;

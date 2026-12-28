@@ -5,8 +5,7 @@ typedef WYV_ENUM(int, Color) { ColorRed, ColorGreen = 5, ColorBlue, ColorNone = 
 
 const int LIMIT = 7;
 
-@interface Ball : WYVStruct { int x; WYVByte kind; }
-@end
+typedef struct { int x; WYVByte kind; } Ball;
 
 @interface Forms
 + (int)weight:(Color)c;

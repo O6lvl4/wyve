@@ -61,14 +61,17 @@ def turn(old="", new="", b="@noalias float *"):
     assert old in body
     return (f"@interface T\n@bounds(a: r * w, b: w * r) @transpose(require) {sig};\n@end\n@implementation T\n{sig} "
             f"{{ {body.replace(old, new, 1)} }}\n@end\n")
+def properties(fields):
+    return "".join(f"@property {f.strip()};\n" for f in fields.split(";") if f.strip())
+
 def struct(body, fields="float x; int hits;", base="WYVStruct", params="(P *)p", bounds="@bounds(p: n)"):
     """A function on an array of structs."""
     sig = f"+ (void)f:{params} count:(WYVUInt64)n"
-    return (f"@interface P : {base} {{ {fields} }}\n@end\n@interface Q : WYVStruct {{ float x; int hits; }}\n@end\n"
+    return (f"@interface P : {base}\n{properties(fields)}@end\ntypedef struct {{ float x; int hits; }} Q;\n"
             f"@interface T\n{bounds} {sig};\n@bounds(q: n) + (void)g:(Q *)q count:(WYVUInt64)n;\n@bounds(x: n) + (void)h:(float *)x count:(WYVUInt64)n;\n@end\n"
             f"@implementation T\n{sig} {{ {body} }}\n+ (void)g:(Q *)q count:(WYVUInt64)n {{ q[0].x = 1.0f; }}\n"
             f"+ (void)h:(float *)x count:(WYVUInt64)n {{ if (n > 1) {{ x[n - 1] = 1.0f; }} }}\n@end\n")
-def method(use, body="self.x += d;", sign="-", base=" : WYVStruct { float x; }", params="(P *)p"):
+def method(use, body="self.x += d;", sign="-", base=" : WYVStruct\n@property float x;", params="(P *)p"):
     """A struct with a method, and a function that uses it."""
     m = f"{sign} (void)moveBy:(float)d;\n- (float)twice;"
     return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(WYVUInt64)n;\n@end\n"
@@ -79,11 +82,11 @@ def drift(old="", new="", layout="@layout(columns)", ptr="@noalias P *"):
     sig = f"+ (void)f:({ptr})p count:(WYVUInt64)n by:(float)d"
     body = "for (WYVUInt64 i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
     assert old in body
-    return (f"{layout} @interface P : WYVStruct {{ float x, v; int hits; }}\n@end\n@interface T\n@bounds(p: n) @vectorize(require) {sig};\n@end\n"
+    return (f"{layout} typedef struct {{ float x, v; int hits; }} P;\n@interface T\n@bounds(p: n) @vectorize(require) {sig};\n@end\n"
             f"@implementation T\n{sig} {{ {body.replace(old, new)} }}\n@end\n")
 def in_columns(name):
     """The struct tests again, every struct in columns."""
-    text = re.sub(r"(?m)^@interface \w+ : WYVStruct", r"@layout(columns)\n\g<0>", (HERE / f"tests/{name}.wyv").read_text())
+    text = re.sub(r"(?m)^(@interface \w+ : WYVStruct|typedef struct)", r"@layout(columns)\n\g<0>", (HERE / f"tests/{name}.wyv").read_text())
     expect("@layout" in text)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
@@ -629,7 +632,7 @@ def packages():
     f = HERE / "tests/packages/game/main.wyv"
     for env in ({}, PIECES):
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, **env})
-        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n"), p.stdout + p.stderr)
+        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n1.5 5\n"), p.stdout + p.stderr)
     oracle(f)
     _, ir = run(WYVEC, "build", f)
     expect("World_step_count_by_" in ir and "World_scale_count_by_" not in ir, "what is not used is in the program")
@@ -1097,9 +1100,8 @@ def selectors():
 + (int)a:(int)x f:(int)y { return x * 100 + y; }
 + (int)f_b:(int)x { return -x; }
 @end
-@interface Ball : WYVStruct {
-    int hits;
-}
+@interface Ball : WYVStruct
+@property int hits;
 + (int)size;
 - (int)size;
 - (int)hits:(int)more;
@@ -1138,7 +1140,7 @@ int main(void) {
         ]:
             w.write_text(one % (more, body, call)); rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, f"{said}: {out}")
         for call, said in [("[Ball twice]", "is a `-` method"), ("[b five]", "is a `+` method")]:
-            w.write_text("@interface Ball : WYVStruct {\n    int hits;\n}\n- (int)twice;\n+ (int)five;\n@end\n@implementation Ball\n- (int)twice { return 2; }\n+ (int)five { return 5; }\n@end\n"
+            w.write_text("@interface Ball : WYVStruct\n@property int hits;\n- (int)twice;\n+ (int)five;\n@end\n@implementation Ball\n- (int)twice { return 2; }\n+ (int)five { return 5; }\n@end\n"
                          "int main(void) { Ball b = {1}; return %s; }\n" % call)
             rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, out)
 
@@ -1349,7 +1351,7 @@ def blocks():
                              ("int x = a.k & 7; int y = b.k & 7; return x < y ? -1 : x == y ? 0 : 1;", True), ("return a.k < b.j ? -1 : a.k > b.j ? 1 : 0;", False),
                              ("return a.k < b.k ? -1 : a.j > b.j ? 1 : 0;", False), ("return a.k < b.k ? -1 : 1;", False), ("return a.x < b.x ? -1 : a.x > b.x ? 1 : 0;", False),
                              ("return a.k + t < b.k + t ? -1 : a.k + t > b.k + t ? 1 : 0;", False), ("return a.k < a.k ? -1 : a.k > a.k ? 1 : 0;", False)]:
-            f.write_text("@interface P : WYVStruct { int k; int j; float x; }\n@end\n@interface T\n@bounds(ps: n)\n+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t;\n@end\n@implementation T\n"
+            f.write_text("typedef struct { int k; int j; float x; } P;\n@interface T\n@bounds(ps: n)\n+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t;\n@end\n@implementation T\n"
                          "+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t { [ps sortUsingComparator:^(P a, P b) { " + order + " }]; }\n@end\n")
             rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ("PKeyed" in ll) == keyed, f"{order}: {ll[:200] if rc else keyed}")
 
@@ -1384,9 +1386,10 @@ def nested():
         rc, got = run(WYVEC, "run", f); expect(rc == 0 and got == "1 2\n", got[:300])
         f.write_text(IN.replace("INNER", "").replace("MAIN", "[bs[3].a hit];")); rc, got = run(WYVEC, "run", f); expect(rc != 0 and "run-time check" in got, got[:300])
 
-IN = """@interface B : WYVStruct { A a; int n; }
-@end
-@interface A : WYVStruct { float x; int k; }
+IN = """typedef struct { A a; int n; } B;
+@interface A : WYVStruct
+@property float x;
+@property int k;
 - (void)hit;
 @end
 @interface T
@@ -1405,7 +1408,9 @@ IN = """@interface B : WYVStruct { A a; int n; }
 int main(void) { WYVArray<B> *bs = [WYVArray<B> arrayWithLength:3]; MAIN return 0; }
 """
 
-BOX = """@interface B : WYVStruct { float x; int k; }
+BOX = """@interface B : WYVStruct
+@property float x;
+@property int k;
 - (float)half;
 - (B)next;
 @end
@@ -1609,9 +1614,9 @@ for k, v in {"twice": "(int, A) { X, X };", "of double": "(double, A) { X };", "
 INLINE["syntax: in: passing it on"] = ("@interface T\n+ (void)add:(WYVMutableArray<int> *)a;\n@end\n@implementation T\n+ (void)add:(WYVMutableArray<int> *)a { [a addObject:1]; }\n@end\n"
                                        + in_main(XS + " for (int x in xs) { [T add:xs]; }"), REFUSED, None)
 for k, body, want in [("a method that is there", "[self g]", OK), ("a method that is not", "[self h]", REFUSED), ("a method of a struct", "[self x]", REFUSED)]:
-    INLINE["self: " + k] = ("@interface P : WYVStruct { int a; }\n- (int)x;\n@end\n@interface T\n+ (int)f;\n+ (int)g;\n@end\n@implementation P\n- (int)x { return self.a; }\n@end\n"
+    INLINE["self: " + k] = ("@interface P : WYVStruct\n@property int a;\n- (int)x;\n@end\n@interface T\n+ (int)f;\n+ (int)g;\n@end\n@implementation P\n- (int)x { return self.a; }\n@end\n"
                             "@implementation T\n+ (int)f { return " + body + "; }\n+ (int)g { return 1; }\n@end\n", want, None)
-BLOCK = "@interface B : WYVStruct { int k; float v; }\n- (int)get;\n- (void)zero;\n@end\n@interface T\n+ (int)on:(int)x do:(int (^)(int x))f;\n+ (void)run:(void (^)(void))f;\n+ (int)of:(B)b;\n@end\n@implementation B\n- (int)get { return self.k; }\n- (void)zero { self.k = 0; }\n@end\n@implementation T\n+ (int)on:(int)x do:(int (^)(int x))f { %s }\n+ (void)run:(void (^)(void))f { f(); }\n+ (int)of:(B)b { %s }\n@end\nint main(void) { %s return 0; }\n"
+BLOCK = "@interface B : WYVStruct\n@property int k;\n@property float v;\n- (int)get;\n- (void)zero;\n@end\n@interface T\n+ (int)on:(int)x do:(int (^)(int x))f;\n+ (void)run:(void (^)(void))f;\n+ (int)of:(B)b;\n@end\n@implementation B\n- (int)get { return self.k; }\n- (void)zero { self.k = 0; }\n@end\n@implementation T\n+ (int)on:(int)x do:(int (^)(int x))f { %s }\n+ (void)run:(void (^)(void))f { f(); }\n+ (int)of:(B)b { %s }\n@end\nint main(void) { %s return 0; }\n"
 def with_block(main,on="return f(x);",of="return b.k;"): return BLOCK % (on,of,main)
 THREE = "WYVMutableArray<int> *xs = [@[3, 1, 2] mutableCopy]; "
 BLOCKS = {
@@ -1651,14 +1656,21 @@ BLOCKS = {
     "unclosed": with_block("[T run:^{ ")[:-20],
 }
 for k, code in {"number": "int n = [T b:1]; return n;", "sum": "return [T b:1] + 1;", "no field": "return [T b:1].z;", "field of a number": "return [T g].z;",
-                "made short": "B b = (B){1.0f}; return b.k;", "no such struct": "return (D){1}.k;", "too much": "return [T b:1];"}.items():
+                "made short": "B b = (B){1.0f}; return b.k;", "no such struct": "B b = (D){1}; return b.k;", "too much": "return [T b:1];"}.items():
     INLINE["returned struct: " + k] = (BOX + "+ (int)g { " + code + " }\n@end\n", REFUSED, None)
 for k, code in {"another struct": "C c = {1.0f, 1}; return c;", "nothing": "return;", "a number": "return 1.0f;", "falls off": "if (k > 0) { return (B){1.0f, 1}; }"}.items():
-    INLINE["returning: " + k] = ("@interface C : WYVStruct { float x; int k; }\n@end\n" + BOX.replace("return (B){(float)k, k};", code) + "+ (int)g { return 1; }\n@end\n", REFUSED, None)
+    INLINE["returning: " + k] = ("typedef struct { float x; int k; } C;\n" + BOX.replace("return (B){(float)k, k};", code) + "+ (int)g { return 1; }\n@end\n", REFUSED, None)
 for k, (inner, code) in {"flat list": ("", "B b = {1.0f, 2, 3};"), "wrong type": ("", "B b = {(B){(A){1.0f, 2}, 3}, 3};"), "as a number": ("", "int k = bs[0].a;"), "no field": ("", "int k = bs[0].a.z;"),
                          "const": ("[bs[0].a hit];", ""), "as an array": ("", "[T all:bs.a count:3];")}.items():
     INLINE["nested: " + k] = (IN.replace("INNER", inner).replace("MAIN", code), UNSUPPORTED if k == "as an array" else REFUSED, None)
-INLINE["nested: in itself"] = ("@interface A : WYVStruct { B b; }\n@end\n@interface B : WYVStruct { int k; A a; }\n@end\nint main(void) { return 0; }\n", REFUSED, None)
+T_USES = "@interface T\n+ (float)f:(P)p;\n@end\n@implementation T\n+ (float)f:(P)p { return p.x; }\n@end\n"
+for k, (code, how) in {"property": ("@interface P : WYVStruct\n@property (nonatomic, assign) float x, y;\n@end\n", OK), "typedef": ("typedef struct { float x; } P;\n", OK), "typedef, tagged": ("typedef struct P { float x; } P;\n", OK),
+                     "in columns": ("@layout(columns)\ntypedef struct { float x; } P;\n", OK), "braces": ("@interface P : WYVStruct { float x; }\n@end\n", REFUSED), "no properties": ("@interface P : WYVStruct\n@end\n", REFUSED),
+                     "property of no struct": ("@interface P\n@property float x;\n@end\n", REFUSED), "strong": ("@interface P : WYVStruct\n@property (strong) float x;\n@end\n", REFUSED),
+                     "readonly": ("@interface P : WYVStruct\n@property (readonly) float x;\n@end\n", UNSUPPORTED), "twice": ("typedef struct { float x; } P;\ntypedef struct { float x; } P;\n", REFUSED),
+                     "field twice": ("typedef struct { float x; int x; } P;\n", REFUSED), "property with a contract": ("@interface P : WYVStruct\n@bounds(x: n)\n@property float x;\n@end\n", UNSUPPORTED)}.items():
+    INLINE["struct: " + k] = (code + T_USES, how, None)
+INLINE["nested: in itself"] = ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\nint main(void) { return 0; }\n", REFUSED, None)
 INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementation T\n+ (Bal)b { return 1; }\n@end\n", REFUSED, None)
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty', 'value: element', 'value: past', 'sort: reads itself'] else UNSUPPORTED if k == "sort: strings" else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)

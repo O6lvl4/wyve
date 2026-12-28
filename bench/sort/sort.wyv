@@ -1,8 +1,6 @@
 // Sorting, structs by a block and numbers, for main.cpp to race against the standard sorts of C++, Rust and Blood.
-@interface Ball : WYVStruct { float x; float speed; int hits; }
-@end
-@interface Row : WYVStruct { double a; WYVInt64 id; float c, d, e, f; int k, g; }
-@end
+typedef struct { float x; float speed; int hits; } Ball;
+typedef struct { double a; WYVInt64 id; float c, d, e, f; int k, g; } Row;
 @interface S
 @bounds(rows: n)
 + (void)rows:(Row *)rows count:(WYVUInt64)n;
