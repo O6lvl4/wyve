@@ -743,7 +743,7 @@ def hasSme : IO Bool := do
 /-- Make a program of the module at `exe`. -/
 def link (dir exe : System.FilePath) (ir : String) : IO Unit := do
   let ll := dir / "p.ll"
-  IO.FS.writeFile ll (ir ++ emitMain)
+  IO.FS.writeFile ll (ir ++ emitMain ir)
   clang #["-O2", "-Wno-override-module", "-o", exe.toString, ll.toString, "-lm"]
 
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do

@@ -587,6 +587,57 @@ def program():
         expect(p.returncode not in (0, 1) and p.stdout == "before\n" and "run-time checks" in p.stderr, f"exit {p.returncode}\n{p.stdout}{p.stderr}")
         f.write_text(text("return;"))
         rc, out = run(WYVEC, "exe", f, "-o", d / "q"); expect(rc == 1 and "int main(void)" in out, out)
+LONG = """
+int main(void)
+{
+    WYVByte big[200000];
+    for (usize i = 0; i < 30000; i++) { WYVLog(@"%zu", i); }
+    for (usize i = 0; i < 200000; i++) { big[i] = 'x'; }
+    WYVString all = [WYVString withBytes:big length:200000];
+    WYVLog(@"%@", all);
+    WYVString exact = [all substringFrom:0 length:65536];
+    WYVPrint(@"%@", exact);
+    WYVPrint(@"%@", exact);
+    WYVPrint(@"end");
+    LAST
+}
+"""
+def collected():
+    """Output that is collected comes out whole and in order, also before a trap."""
+    want = "".join(f"{i}\n" for i in range(30000)) + "x" * 200000 + "\n" + "x" * 131072 + "end"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"
+        for last, trap in [("return 3;", False), ("usize n = 0; return (int)(1 / n);", True)]:
+            f.write_text(LONG.replace("LAST", last))
+            rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
+            p = subprocess.run([str(d / "p")], capture_output=True, text=True, timeout=60)
+            expect(p.stdout == want, f"{len(p.stdout)} bytes, not {len(want)}, trap: {trap}")
+            expect(p.returncode < 0 if trap else p.returncode == 3, p.returncode)
+def on_a_terminal():
+    """There nothing waits: what was printed shows while the program still runs."""
+    import pty, select
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"
+        f.write_text('int main(void) { WYVPrint(@"now"); usize i = 1; while (i != 0) { i = (i * 7 + 1) & 0xffff | 1; } return 0; }')
+        rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
+        ours, theirs = pty.openpty()
+        p = subprocess.Popen([str(d / "p")], stdout=theirs)
+        try:
+            ready, _, _ = select.select([ours], [], [], 30)
+            expect(ready and os.read(ours, 10) == b"now", "nothing shown")
+            expect(p.poll() is None, "it ended")
+        finally:
+            p.kill(); p.wait(); os.close(ours); os.close(theirs)
+def among_others():
+    """Called from C, it prints at once, in turn with C."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "m.c").write_text('#include <stdio.h>\nint Say_twice(int);\nint main(void) { for (int i = 0; i < 3; i++) { printf("c%d", i); fflush(stdout); Say_twice(i); } }')
+        text = (HERE / "tests/output.wyv").read_text()
+        (d / "s.wyv").write_text(text[:text.index("int main(void)")])
+        rc, out = run(WYVEC, "build", d / "s.wyv", "-o", d / "s.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "p", d / "m.c", d / "s.ll"); expect(rc == 0, out)
+        rc, out = run(d / "p"); expect(out == "c0<0>c1<1>c2<2>", out)
 def without_sme():
     r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
     expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
@@ -701,7 +752,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
