@@ -28,6 +28,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | No `nil`, `id`, `instancetype` or `isKindOfClass:` | A name always leads to something, and its type is known |
 | No inheritance, `@protocol` or `respondsToSelector:` | Which method a call runs is known when compiling |
 | Overflow, a subscript out of range and division by zero stop the program | Objective-C goes on with a wrong number, or with other memory |
+| `int k = f;` with a `float f` is refused: write `(int)f` | In C the fraction is gone without a word. So is what does not fit; the cast stops the program then |
 | `int a;` is 0, and `WYVString *s;` is empty | In C a local variable without a value holds anything |
 | `-1 < u` is `YES` for a `WYVUInteger u` | C makes a very large number of the -1 first |
 | A category cannot replace a method that is there | Objective-C runs either of the two |
@@ -40,5 +41,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 ## Not there yet
 
-Arrays of arrays, dictionaries of strings, `int xs[2][3]`, a block in a variable, class properties, `for (;;)` with `i++` in its
-condition, `a = b += 1`.
+Arrays of arrays, a dictionary that a method only reads, `int xs[2][3]`, a block in a variable, class properties, `for (;;)`
+with `i++` in its condition, `a = b += 1`.

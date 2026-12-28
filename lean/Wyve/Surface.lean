@@ -98,12 +98,18 @@ partial def Module.plainly (m : Module) (gives : Bool) (env : Holds) : List SStm
       let f := f.decapitalize
       if (m.ifaces.any fun (n, sigs, _) => n == type && sigs.any (·.selector == sel)) then none
       if ((m.structs.lookup type).getD []).any (·.1 == f) then some f else none
+    -- does `xs[i]`, or `xs[i].name`, hold a string or a struct?
+    let elementHolds (a : String) : Bool := match a.splitOn "." with
+      | x :: fs => (env.lookup x).any fun t => (fs.foldl (fun t f => t.bind fun t => (m.parts.find? fun (n, g, _) => n == t && g == f).map (·.2.2)) (some t)).any fun t =>
+        t == "WYVString" || (m.structs.lookup t).isSome
+      | [] => false
     let set (x : String) (c a b : SExpr) (l : Nat) := go [.ite c [.setVar x false a l] [.setVar x false b l] l]
     let s' : List SStmt := match s.mappedHere (m.either env) with
       | .record t x [.cond c a b] false l =>
         (if t == "WYVString" then .record t x [.string []] false l else .record t x (m.filled t []) true l) ::
           m.plainly gives ((x, t) :: env) [.ite c [.setVar x false a l] [.setVar x false b l] l]
       | .setVar x false (.cond c a b) l => if holds x then set x c a b l else [.setVar x false (.cond c a b) l]
+      | .assign x i false (.cond c a b) l => if elementHolds x then go [.ite c [.assign x i false a l] [.assign x i false b l] l] else [.assign x i false (.cond c a b) l]
       | .ret (some (.cond c a b)) l => if gives then go [.ite c [.ret (some a) l] [.ret (some b) l] l] else [.ret (some (.cond c a b)) l]
       | .expr (.call x sel [e]) l => match (env.lookup x).bind (setter · sel) with
         | some f => [.setVar s!"{x}.{f}" false e l]
