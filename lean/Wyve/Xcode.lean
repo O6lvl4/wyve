@@ -9,15 +9,21 @@ namespace Wyve
 def pbx (s : String) : String :=
   "\"" ++ (((s.replace "\\" "\\\\").replace "\"" "\\\"").replace "\n" "\\n").replace "\t" "\\t" ++ "\""
 
-/-- What Xcode does with a `.wyv` file, for one architecture at a time: the header and the object. -/
-def buildRule : String :=
+/-- The step that makes the header and one object for all architectures. -/
+def buildScript : String :=
 "set -e
-export WYVE_SME=0
-if [ \"$CURRENT_ARCH\" = arm64 ] && [ \"$PLATFORM_NAME\" = macosx ]; then unset WYVE_SME; fi
-ir=\"${SCRIPT_OUTPUT_FILE_0%.o}.ll\"
-\"$WYVEC\" --diagnostics=clang header \"$INPUT_FILE_PATH\" -o \"$SCRIPT_OUTPUT_FILE_1\"
-\"$WYVEC\" --diagnostics=clang build \"$INPUT_FILE_PATH\" --program -o \"$ir\"
-xcrun clang -target \"$CURRENT_ARCH-apple-$LLVM_TARGET_TRIPLE_OS_VERSION$LLVM_TARGET_TRIPLE_SUFFIX\" -O2 -Wno-override-module -c \"$ir\" -o \"$SCRIPT_OUTPUT_FILE_0\"
+\"$WYVEC\" --diagnostics=clang header \"$SCRIPT_INPUT_FILE_0\" -o \"$SCRIPT_OUTPUT_FILE_1\"
+mkdir -p \"$DERIVED_FILE_DIR\"
+set --
+for arch in $ARCHS; do
+  export WYVE_SME=0
+  if [ \"$arch\" = arm64 ] && [ \"$PLATFORM_NAME\" = macosx ]; then unset WYVE_SME; fi
+  part=\"$DERIVED_FILE_DIR/wyve-$arch\"
+  \"$WYVEC\" --diagnostics=clang build \"$SCRIPT_INPUT_FILE_0\" --program -o \"$part.ll\"
+  xcrun clang -target \"$arch-apple-$LLVM_TARGET_TRIPLE_OS_VERSION$LLVM_TARGET_TRIPLE_SUFFIX\" -O3 -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -Wno-override-module -c \"$part.ll\" -o \"$part.o\"
+  set -- \"$@\" \"$part.o\"
+done
+xcrun lipo -create \"$@\" -output \"$SCRIPT_OUTPUT_FILE_0\"
 "
 
 /-- Swift keeps other words for itself than C does. -/
@@ -83,6 +89,7 @@ def XcodeProject.text (p : XcodeProject) : String :=
     s!"\t\t{id n} = \{isa = PBXFileReference; {kind} name = {pbx ((System.FilePath.mk path).fileName.getD path)}; path = {pbx path}; sourceTree = {if path.startsWith "/" then "\"<absolute>\"" else "SOURCE_ROOT"}; };\n"
   let files := p.sources.zipIdx.map fun (path, i) => (100 + i, path)
   let base := ((System.FilePath.mk (p.sources.headD "")).fileStem).getD ""
+  let object := p.name ++ ".wyv.o"
   let config (n : Nat) (name : String) (xs : List (String × String)) :=
     s!"\t\t{id n} = \{isa = XCBuildConfiguration; name = {name}; buildSettings = {settings xs}; };\n"
   let configs (n a b : Nat) :=
@@ -92,27 +99,33 @@ def XcodeProject.text (p : XcodeProject) : String :=
     -- wyvec reads what the file imports, and keeps packages in the user's cache
     ("ENABLE_USER_SCRIPT_SANDBOXING", "NO"), ("WYVEC", p.wyvec)]
   let target := [("PRODUCT_NAME", p.name), ("CODE_SIGN_STYLE", "Automatic"), ("CODE_SIGN_IDENTITY", "-")] ++
-    if p.swift.isSome then [("SWIFT_OBJC_BRIDGING_HEADER", s!"$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/{base}.h")] else []
+    if p.swift.isSome then [("SWIFT_OBJC_BRIDGING_HEADER", s!"$(DERIVED_FILE_DIR)/{base}.h")] else []
   let editor := [("PRODUCT_NAME", "WyveEditor"), ("GCC_PREFIX_HEADER", s!"{p.name}.xcodeproj/WyveLanguage.h"),
     ("GCC_PRECOMPILE_PREFIX_HEADER", "NO"), ("CLANG_ENABLE_MODULES", "NO"), ("CLANG_ENABLE_OBJC_ARC", "NO"),
     -- in this older dialect `balls[i]` is an element of a C array, even of objects
-    ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-fragile-10.5")]
+    -- The last three keep the editor from storing what the `#import`s of a file bring: from there it
+    -- would start to count errors anew, and show the first. A "relocatable" store needs a system
+    -- folder, and there is none.
+    ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-fragile-10.5 -ferror-limit=1 -Xclang -relocatable-pch -isysroot \"\"")]
   "// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n" ++
   s!"\t\t{id 1} = \{isa = PBXProject; attributes = \{BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = {id 10}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = {id 2}; productRefGroup = {id 3}; projectDirPath = \"\"; projectRoot = \"\"; targets = {list [id 4, id 0x40]}; };\n" ++
   s!"\t\t{id 2} = \{isa = PBXGroup; children = {list (files.map (id ·.1) ++ (if p.swift.isSome then [id 20] else []) ++ [id 3])}; sourceTree = \"<group>\"; };\n" ++
-  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21, id 0x45, id 0x47]}; name = Products; sourceTree = \"<group>\"; };\n" ++
-  s!"\t\t{id 4} = \{isa = PBXNativeTarget; buildConfigurationList = {id 11}; buildPhases = {list [id 5, id 6]}; buildRules = {list [id 7]}; dependencies = (); name = {pbx p.name}; productName = {pbx p.name}; productReference = {id 21}; productType = \"com.apple.product-type.tool\"; };\n" ++
-  s!"\t\t{id 5} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list ([id 30] ++ if p.swift.isSome then [id 31] else [])}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
-  s!"\t\t{id 6} = \{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };\n" ++
-  s!"\t\t{id 7} = \{isa = PBXBuildRule; compilerSpec = com.apple.compilers.proxy.script; filePatterns = \"*.wyv\"; fileType = pattern.proxy; inputFiles = {list ((p.sources.drop 1).map fun s => pbx (if s.startsWith "/" then s else "$(SRCROOT)/" ++ s))}; isEditable = 1; name = Wyve; outputFiles = {list [pbx "$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/$(INPUT_FILE_BASE).o", pbx "$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/$(INPUT_FILE_BASE).h"]}; script = {pbx buildRule}; };\n" ++
+  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21, id 22, id 0x45, id 0x47]}; name = Products; sourceTree = \"<group>\"; };\n" ++
+  s!"\t\t{id 4} = \{isa = PBXNativeTarget; buildConfigurationList = {id 11}; buildPhases = {list [id 7, id 5, id 6]}; buildRules = (); dependencies = (); name = {pbx p.name}; productName = {pbx p.name}; productReference = {id 21}; productType = \"com.apple.product-type.tool\"; };\n" ++
+  s!"\t\t{id 5} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list (if p.swift.isSome then [id 31] else [])}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
+  s!"\t\t{id 6} = \{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = {list [id 30]}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
+  -- the first file is compiled; a change to any other has it compiled again
+  s!"\t\t{id 7} = \{isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; inputPaths = {list (p.sources.map fun s => pbx (if s.startsWith "/" then s else "$(SRCROOT)/" ++ s))}; outputPaths = {list [pbx s!"$(BUILT_PRODUCTS_DIR)/{object}", pbx s!"$(DERIVED_FILE_DIR)/{base}.h"]}; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = {pbx buildScript}; };\n" ++
   -- Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and
-  -- shows plain text. The rule above comes before Xcode's own for this type.
+  -- shows plain text.
   String.join (files.map fun (n, path) => ref n path "explicitFileType = sourcecode.c.objc;") ++
   (p.swift.map (ref 20 · "lastKnownFileType = sourcecode.swift;")).getD "" ++
   s!"\t\t{id 21} = \{isa = PBXFileReference; explicitFileType = \"compiled.mach-o.executable\"; includeInIndex = 0; path = {pbx p.name}; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
-  s!"\t\t{id 30} = \{isa = PBXBuildFile; fileRef = {id 100}; };\n" ++
+  s!"\t\t{id 22} = \{isa = PBXFileReference; explicitFileType = \"compiled.mach-o.objfile\"; includeInIndex = 0; path = {pbx object}; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
+  s!"\t\t{id 30} = \{isa = PBXBuildFile; fileRef = {id 22}; };\n" ++
   (if p.swift.isSome then s!"\t\t{id 31} = \{isa = PBXBuildFile; fileRef = {id 20}; };\n" else "") ++
-  -- A target that is never built: with it, Xcode's editor takes the files for Objective-C. A
+  -- A target that is never built: with it, Xcode's editor takes the files for Objective-C. They are
+  -- in no other: the editor would ask that one how to read them, and get no answer. A
   -- file has to be in it for the editor to read it as such. But the index, which knows of the other
   -- files, leaves out what does not end in `.m` or the like, unless such a file includes it.
   s!"\t\t{id 0x40} = \{isa = PBXNativeTarget; buildConfigurationList = {id 0x42}; buildPhases = {list [id 0x41]}; buildRules = (); dependencies = (); name = WyveEditor; productName = WyveEditor; productReference = {id 0x45}; productType = \"com.apple.product-type.library.static\"; };\n" ++
@@ -131,9 +144,8 @@ def XcodeProject.text (p : XcodeProject) : String :=
 /-- What Objective-C has to be told to make sense of Wyve. Only Xcode's editor reads this, for
     completion and for jumping to definitions; no code comes of it.
 
-    Right Wyve is not always right Objective-C: `@noalias`, structs as values. After a fatal error
-    clang reads on, and reports nothing more, so a file that is missing keeps those from being
-    shown. What is wrong as Wyve, the build says. -/
+    Right Wyve is not always right Objective-C: `@noalias`, structs as values. Two errors at the
+    end, with a limit of one, keep those from being shown; the editor still reads all of the file. -/
 def languageHeader : String :=
 "// Made by `wyvec xcode`. Lets Xcode's editor read Wyve as Objective-C; nothing is compiled with it.
 #include <stdbool.h>
@@ -142,6 +154,9 @@ def languageHeader : String :=
 typedef unsigned char WYVByte;
 typedef int64_t WYVInt64;
 typedef uint64_t WYVUInt64;
+typedef int WYVInt32;
+typedef WYVInt64 WYVInteger;
+typedef WYVUInt64 WYVUInteger;
 typedef bool BOOL;
 #define YES ((BOOL)1)
 #define NO ((BOOL)0)
@@ -165,16 +180,16 @@ typedef bool BOOL;
 __attribute__((objc_root_class)) @interface WYVStruct
 @end
 @interface WYVString : WYVStruct
-@property(readonly) WYVUInt64 length;
+@property(readonly) WYVUInteger length;
 - (BOOL)isEqualToString:(WYVString *)other;
 - (BOOL)hasPrefix:(WYVString *)start;
 - (BOOL)hasSuffix:(WYVString *)end;
-- (WYVUInt64)indexOf:(WYVByte)byte;
-- (WYVUInt64)indexOfString:(WYVString *)part;
+- (WYVUInteger)indexOf:(WYVByte)byte;
+- (WYVUInteger)indexOfString:(WYVString *)part;
 - (int)compare:(WYVString *)other;
 - (int)intValue;
 - (double)doubleValue;
-- (WYVString *)substringFrom:(WYVUInt64)start length:(WYVUInt64)length;
+- (WYVString *)substringFrom:(WYVUInteger)start length:(WYVUInteger)length;
 - (WYVString *)stringByAppendingString:(WYVString *)other;
 + (WYVString *)stringWithFormat:(WYVString *)format, ...;
 + (WYVString *)stringWithContentsOfFile:(WYVString *)path;
@@ -184,13 +199,13 @@ __attribute__((objc_root_class)) @interface WYVStruct
 @interface NSConstantString : WYVString { char *bytes; unsigned int count; }
 @end
 @interface WYVArray<T> : WYVStruct
-@property(readonly) WYVUInt64 length;
-+ (WYVArray<T> *)arrayWithLength:(WYVUInt64)length;
+@property(readonly) WYVUInteger length;
++ (WYVArray<T> *)arrayWithLength:(WYVUInteger)length;
 @end
 @interface WYVMutableArray<T> : WYVArray<T>
-@property(readonly) WYVUInt64 count;
+@property(readonly) WYVUInteger count;
 + (WYVMutableArray<T> *)array;
-+ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInt64)capacity;
++ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInteger)capacity;
 - (void)addObject:(T)object;
 - (void)removeLastObject;
 - (void)removeAllObjects;
@@ -203,16 +218,18 @@ __attribute__((objc_root_class)) @interface WYVStruct
 + (WYVString *)readLine;
 @end
 @interface WYVProcessInfo : WYVStruct
-+ (WYVUInt64)argumentCount;
-+ (WYVString *)argumentAtIndex:(WYVUInt64)index;
++ (WYVUInteger)argumentCount;
++ (WYVString *)argumentAtIndex:(WYVUInteger)index;
 @end
 void WYVLog(id format, ...);
 void WYVPrint(id format, ...);
 float fma(float a, float b, float c);
 
 
-// This fails on purpose: after it, clang keeps quiet about what is Wyve and not Objective-C.
-#include \"missing-on-purpose\"
+// Two errors on purpose. With a limit of one, clang reads on after them but keeps quiet about what
+// is Wyve and not Objective-C. (A missing file would not do: the editor goes on after fatal errors.)
+#error Nothing is wrong here
+#error Nothing is wrong here
 "
 
 /-- Runs the program, and is the only scheme: the target for the editor is not to be built. -/

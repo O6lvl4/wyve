@@ -1,32 +1,32 @@
 // Strings: bytes with their length, never changed and never copied.
 
 @interface Say
-+ (int)isYes:(WYVString)answer;
-+ (int)kindOf:(WYVString)name;
-+ (WYVUInt64)lengthOfFirstWordIn:(WYVString)text;
-+ (int)sumOf:(WYVString)list;
-+ (int)depthOf:(WYVString)path;
-+ (int)isPalindrome:(WYVString)text;
-+ (WYVUInt64)countOf:(WYVString)part in:(WYVString)text;
-+ (int)order:(WYVString)a before:(WYVString)b;
-+ (WYVByte)byte:(WYVUInt64)i of:(WYVString)text from:(WYVUInt64)start length:(WYVUInt64)n;
++ (int)isYes:(WYVString *)answer;
++ (int)kindOf:(WYVString *)name;
++ (WYVUInteger)lengthOfFirstWordIn:(WYVString *)text;
++ (int)sumOf:(WYVString *)list;
++ (int)depthOf:(WYVString *)path;
++ (int)isPalindrome:(WYVString *)text;
++ (WYVUInteger)countOf:(WYVString *)part in:(WYVString *)text;
++ (int)order:(WYVString *)a before:(WYVString *)b;
++ (WYVByte)byte:(WYVUInteger)i of:(WYVString *)text from:(WYVUInteger)start length:(WYVUInteger)n;
 @effect(writes(copy))
 @bounds(copy: n)
-+ (WYVUInt64)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(WYVUInt64)n;
++ (WYVUInteger)shout:(WYVString *)text into:(@noalias WYVByte *)copy length:(WYVUInteger)n;
 + (int)unicode;
 @bounds(bytes: n)
-+ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInt64)n;
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInteger)n;
 @end
 
 @implementation Say
 
-+ (int)isYes:(WYVString)answer
++ (int)isYes:(WYVString *)answer
 {
     if ([answer isEqualToString:@"yes"] || [answer isEqualToString:@"y"]) { return 1; }
     return 0;
 }
 
-+ (int)kindOf:(WYVString)name
++ (int)kindOf:(WYVString *)name
 {
     if ([name hasPrefix:@"test_"]) { return 1; }
     if ([name hasSuffix:@".wyv"]) { return 2; }
@@ -34,52 +34,52 @@
     return 0;
 }
 
-+ (WYVUInt64)lengthOfFirstWordIn:(WYVString)text { return [text indexOf:' ']; }
++ (WYVUInteger)lengthOfFirstWordIn:(WYVString *)text { return [text indexOf:' ']; }
 
 // "12, -5, 7": parts of a string are strings
-+ (int)sumOf:(WYVString)list
++ (int)sumOf:(WYVString *)list
 {
     int sum = 0;
-    WYVUInt64 start = 0;
+    WYVUInteger start = 0;
     while (start < list.length) {
-        WYVString rest = [list substringFrom:start length:list.length - start];
-        WYVUInt64 end = [rest indexOf:','];
-        WYVString item = [rest substringFrom:0 length:end];
-        WYVUInt64 skip = 0;
+        WYVString *rest = [list substringFrom:start length:list.length - start];
+        WYVUInteger end = [rest indexOf:','];
+        WYVString *item = [rest substringFrom:0 length:end];
+        WYVUInteger skip = 0;
         while (skip < item.length && item[skip] == ' ') { skip += 1; }
-        WYVString number = [item substringFrom:skip length:item.length - skip];
+        WYVString *number = [item substringFrom:skip length:item.length - skip];
         sum += [number intValue];
         start += end + 1;
     }
     return sum;
 }
 
-+ (int)depthOf:(WYVString)path
++ (int)depthOf:(WYVString *)path
 {
-    WYVString slash = @"/";
+    WYVString *slash = @"/";
     int depth = 0;
-    for (WYVUInt64 i = 0; i < path.length; i++) {
+    for (WYVUInteger i = 0; i < path.length; i++) {
         if (path[i] == slash[0]) { depth += 1; }
     }
     return depth;
 }
 
-+ (int)isPalindrome:(WYVString)text
++ (int)isPalindrome:(WYVString *)text
 {
-    for (WYVUInt64 i = 0; i < text.length / 2; i++) {
+    for (WYVUInteger i = 0; i < text.length / 2; i++) {
         if (text[i] != text[text.length - 1 - i]) { return 0; }
     }
     return 1;
 }
 
-+ (WYVUInt64)countOf:(WYVString)part in:(WYVString)text
++ (WYVUInteger)countOf:(WYVString *)part in:(WYVString *)text
 {
-    WYVUInt64 count = 0;
-    WYVUInt64 at = 0;
+    WYVUInteger count = 0;
+    WYVUInteger at = 0;
     if (part.length == 0) { return 0; }
     while (at < text.length) {
-        WYVString rest = [text substringFrom:at length:text.length - at];
-        WYVUInt64 next = [rest indexOfString:part];
+        WYVString *rest = [text substringFrom:at length:text.length - at];
+        WYVUInteger next = [rest indexOfString:part];
         if (next == rest.length) { break; }
         count += 1;
         at += next + part.length;
@@ -87,18 +87,18 @@
     return count;
 }
 
-+ (int)order:(WYVString)a before:(WYVString)b { return [a compare:b]; }
++ (int)order:(WYVString *)a before:(WYVString *)b { return [a compare:b]; }
 
 // Past the end of the part is an error, even where the whole string goes on.
-+ (WYVByte)byte:(WYVUInt64)i of:(WYVString)text from:(WYVUInt64)start length:(WYVUInt64)n
++ (WYVByte)byte:(WYVUInteger)i of:(WYVString *)text from:(WYVUInteger)start length:(WYVUInteger)n
 {
-    WYVString part = [text substringFrom:start length:n];
+    WYVString *part = [text substringFrom:start length:n];
     return part[i];
 }
 
-+ (WYVUInt64)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(WYVUInt64)n
++ (WYVUInteger)shout:(WYVString *)text into:(@noalias WYVByte *)copy length:(WYVUInteger)n
 {
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     while (i < n && i < text.length) {
         WYVByte c = text[i];
         if (c >= 'a' && c <= 'z') { c = (WYVByte)((int)c - 32); }
@@ -110,15 +110,15 @@
 
 + (int)unicode
 {
-    WYVString text = @"波\t\"x\"\\";
+    WYVString *text = @"波\t\"x\"\\";
     int sum = (int)text.length * 1000;
-    for (WYVUInt64 i = 0; i < text.length; i++) { sum += (int)text[i]; }
+    for (WYVUInteger i = 0; i < text.length; i++) { sum += (int)text[i]; }
     return sum;
 }
 
-+ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInt64)n
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInteger)n
 {
-    WYVString text = [WYVString stringWithBytes:bytes length:n];
+    WYVString *text = [WYVString stringWithBytes:bytes length:n];
     return [text hasPrefix:@"\0asm"];
 }
 

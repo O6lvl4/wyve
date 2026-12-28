@@ -4,20 +4,38 @@ on:
     branches: [main, develop]
   pull_request:
 
+permissions:
+  contents: read
+  checks: read
+
+# A new push to a pull request ends the run for the one before.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # `lake build` checks the proofs; test.py holds the emitted code to the proven semantics;
-  # mutate.py weakens the checker, one change at a time, and wants the proofs to break.
-  # Each part has a machine of its own, as one after the other they take a quarter of an hour.
-  # Linux only: development happens on a Mac, where all of it runs anyway.
-  part:
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [test.py, mutate.py 1/4, mutate.py 2/4, mutate.py 3/4, mutate.py 4/4]
-    name: ${{ matrix.run }}
+  # `lake build` checks the proofs, once for all the parts below. It begins with what the last push to
+  # develop built: Lake goes by the hashes of the sources, and builds what differs. A release is built
+  # from nothing (release.yml).
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.passed.outputs.passed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: has this passed already
+        id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/passed.py >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: lean/.lake
+          key: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/**/*.lean', 'lean/lake*') }}
+          restore-keys: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: lean
@@ -25,12 +43,81 @@ jobs:
           test: false
           lint: false
           use-github-cache: false
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: lean/.lake
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: tar -C lean -cf - .lake | zstd -q -T0 -3 -o lake.tar.zst
+        if: steps.passed.outputs.passed != 'true'
+      - uses: actions/upload-artifact@v4
+        if: steps.passed.outputs.passed != 'true'
+        with:
+          name: lake
+          path: lake.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  # test.py holds the emitted code to the proven semantics; mutate.py weakens the checker, one change
+  # at a time, and wants the proofs to break. Each part has a machine of its own.
+  # Linux only: development happens on a Mac, where all of it runs anyway.
+  part:
+    needs: build
+    if: needs.build.outputs.passed != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [test.py 1/2, test.py 2/2, mutate.py 1/5, mutate.py 2/5, mutate.py 3/5, mutate.py 4/5, mutate.py 5/5]
+    name: ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
       - run: python3 lean/${{ matrix.run }}
+
+  # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
+  # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
+  # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
+  race:
+    needs: build
+    if: needs.build.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: python3 bench/race/race.py --report
 
   # One name for all of them.
   lean-core:
-    needs: part
+    needs: [build, part, race]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "${{ needs.part.result }}" = success ]'
+      - run: |
+          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }}" in
+            "success false success success") ;;
+            "success true skipped skipped") echo "The same files have passed before." ;;
+            *) exit 1 ;;
+          esac

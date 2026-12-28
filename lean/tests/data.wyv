@@ -1,37 +1,37 @@
 // Dictionaries, sorting and numbers in text. Tested by `data` in test.py, against Python.
 
 @interface Data
-+ (double)number:(WYVString)text;
++ (double)number:(WYVString *)text;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInt64)n;
-+ (int)words:(WYVString)text;
++ (void)sort:(int *)xs count:(WYVUInteger)n;
++ (int)words:(WYVString *)text;
 + (int)kinds;
-+ (WYVInt64)grown:(WYVUInt64)n;
++ (WYVInt64)grown:(WYVUInteger)n;
 @end
 
 @implementation Data
 
-+ (double)number:(WYVString)text { return [text doubleValue]; }
++ (double)number:(WYVString *)text { return [text doubleValue]; }
 
-+ (void)sort:(int *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)sort:(int *)xs count:(WYVUInteger)n { [xs sort]; }
 
 // How often each word is there: by word, then from the least often to the most.
-+ (int)words:(WYVString)text
++ (int)words:(WYVString *)text
 {
     WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
-    WYVUInt64 at = 0;
+    WYVUInteger at = 0;
     while (at < text.length) {
-        WYVString rest = [text substringFrom:at length:text.length - at];
-        WYVUInt64 end = [rest indexOf:' '];
-        WYVString word = [rest substringFrom:0 length:end];
+        WYVString *rest = [text substringFrom:at length:text.length - at];
+        WYVUInteger end = [rest indexOf:' '];
+        WYVString *word = [rest substringFrom:0 length:end];
         seen[word] += 1;
         at += end + 1;
     }
-    WYVArray<WYVUInt64> *names = [seen indexesSortedByKey];
-    for (WYVUInt64 i = 0; i < names.length; i++) { WYVPrint(@"%@=%d ", [seen keyAtIndex:names[i]], [seen valueAtIndex:names[i]]); }
+    WYVArray<WYVUInteger> *names = [seen indexesSortedByKey];
+    for (WYVUInteger i = 0; i < names.length; i++) { WYVPrint(@"%@=%d ", [seen keyAtIndex:names[i]], [seen valueAtIndex:names[i]]); }
     WYVLog(@"");
-    WYVArray<WYVUInt64> *often = [seen indexesSortedByValue];
-    for (WYVUInt64 i = 0; i < often.length; i++) { WYVPrint(@"%@ ", [seen keyAtIndex:often[i]]); }
+    WYVArray<WYVUInteger> *often = [seen indexesSortedByValue];
+    for (WYVUInteger i = 0; i < often.length; i++) { WYVPrint(@"%@ ", [seen keyAtIndex:often[i]]); }
     WYVLog(@"");
     return seen[@"the"];
 }
@@ -52,15 +52,15 @@
     return (int)n.count;
 }
 
-+ (WYVInt64)grown:(WYVUInt64)n
++ (WYVInt64)grown:(WYVUInteger)n
 {
     WYVMutableArray<WYVInt64> *xs = [WYVMutableArray<WYVInt64> array];
     WYVUInt64 x = 1;
-    for (WYVUInt64 i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; [xs addObject:(WYVInt64)(x % 1000) - 500]; }
+    for (WYVUInteger i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; [xs addObject:(WYVInt64)(x % 1000) - 500]; }
     [xs sort];
-    for (WYVUInt64 i = 0; i + 1 < xs.count; i++) { if (xs[i] > xs[i + 1]) { return -1; } }
+    for (WYVUInteger i = 0; i + 1 < xs.count; i++) { if (xs[i] > xs[i + 1]) { return -1; } }
     WYVInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < xs.count; i++) { sum += xs[i]; }
+    for (WYVUInteger i = 0; i < xs.count; i++) { sum += xs[i]; }
     return sum;
 }
 

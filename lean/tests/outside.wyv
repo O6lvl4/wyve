@@ -2,7 +2,7 @@
 #pragma mark - Constants
 
 const int WORDS = 6, BYTES = WORDS * 4;
-static const WYVUInt64 ALL = ~0, HIGH = (WYVUInt64)1 << 40;
+static const WYVUInteger ALL = ~0, HIGH = (WYVUInteger)1 << 40;
 int const LEAST = -(2147483647) - 1;
 static int const MIXED = -7 / 2 * 10 + -7 % 3 + (5 | 2 << 3) - (-1 >> 1 ^ 5);
 const float THIRD = 1.0f / 3.0f, LESS = -THIRD * .5f;

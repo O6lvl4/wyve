@@ -254,7 +254,7 @@ def Texts.longer (t : Texts) (h : String) : X SExpr := do
     useText h; return .var h
   -- a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
   if t.level == 0 && !t.grows.contains t.own then useText callerText; return .var callerText
-  refuseX t.line "a new string for a struct from outside this @autoreleasepool" (unsupported := true)
+  refuseX t.line "a new string for a struct or a dictionary from outside this @autoreleasepool" (unsupported := true)
     (notes := ["its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"])
 
 def Texts.home (t : Texts) (x : String) : String := (t.homes.lookup x).getD (levelText t.level)
@@ -523,7 +523,7 @@ def changingIn (impls : List (String × List (Sig × List SStmt) × Nat)) : List
 
 def Module.changing (m : Module) : List (String × String) :=
   changingIn (m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
-    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l))
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && !onStrings n then b.map SStmt.selves else b), l))
 
 /-- What a dictionary has to know of a struct. -/
 def Module.shape (m : Module) (changing : List (String × String)) (type : String) : Option Shape :=

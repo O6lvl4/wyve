@@ -2,7 +2,7 @@
 //
 // Like @noalias (stage 2), @align is proven across the call boundary. Inner
 // declares @align(64) on x and emits aligned loads; Outer passes its own x,
-// which carries no @align — an under-aligned buffer would fault. wyvec refuses:
+// which carries no @align — an under-aligned buffer would trap. wyvec refuses:
 //
 //   error[WVN051]: `x` is passed to a parameter requiring @align(64), but `x`
 //                  carries no @align
@@ -12,17 +12,17 @@
 
 @interface Inner
 @effect(reads(x), writes(y))
-+ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInt64)n;
++ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInteger)n;
 @end
 @implementation Inner
-+ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInt64)n
-{ for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i]; } }
++ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInteger)n
+{ for (WYVUInteger i = 0; i < n; i++) { y[i] = x[i]; } }
 @end
 @interface Outer
 @effect(reads(x), writes(y))
-+ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n;
++ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInteger)n;
 @end
 @implementation Outer
-+ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n
++ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInteger)n
 { [Inner w:x y:y count:n]; }
 @end

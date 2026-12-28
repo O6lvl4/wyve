@@ -2,39 +2,39 @@ typedef struct { float x; float speed; int hits; } Ball;
 
 @interface Work
 @effect(reads(x, y), writes(y)) @vectorize(require) @bounds(x: n, y: n)
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInt64)n;
++ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInteger)n;
 @bounds(balls: n)
-+ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt;
++ (void)move:(Ball *)balls count:(WYVUInteger)n by:(float)dt;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
++ (void)sort:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
 @bounds(xs: n)
-+ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
-+ (WYVUInt64)primesBelow:(WYVUInt64)n;
-+ (WYVInt64)sumOf:(WYVString)list;
-+ (WYVUInt64)find:(WYVString)part in:(WYVString)text;
++ (WYVUInteger)partition:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
++ (WYVUInteger)primesBelow:(WYVUInteger)n;
++ (WYVInt64)sumOf:(WYVString *)list;
++ (WYVUInteger)find:(WYVString *)part in:(WYVString *)text;
 + (WYVInt64)fibonacci:(int)n;
-+ (WYVUInt64)collatzBelow:(WYVUInt64)n;
++ (WYVUInteger)collatzBelow:(WYVUInteger)n;
 @bounds(xs: n)
-+ (WYVInt64)total:(const int *)xs count:(WYVUInt64)n;
++ (WYVInt64)total:(const int *)xs count:(WYVUInteger)n;
 @bounds(s: n)
-+ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInt64)n;
++ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInteger)n;
 @end
 
 @implementation Work
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInt64)n
++ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; }
 }
-+ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt
++ (void)move:(Ball *)balls count:(WYVUInteger)n by:(float)dt
 {
-    for (WYVUInt64 i = 0; i < n; i++) { balls[i].x += balls[i].speed * dt; }
+    for (WYVUInteger i = 0; i < n; i++) { balls[i].x += balls[i].speed * dt; }
 }
-+ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
++ (WYVUInteger)partition:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
 {
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    WYVUInt64 at = lo;
-    WYVUInt64 i = lo;
+    WYVUInteger at = lo;
+    WYVUInteger i = lo;
     while (i < hi) {
         int v = xs[i];
         if (v < pivot) { xs[i] = xs[at]; xs[at] = v; at += 1; }
@@ -44,47 +44,47 @@ typedef struct { float x; float speed; int hits; } Ball;
     xs[at] = pivot;
     return at;
 }
-+ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
++ (void)sort:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
 {
     if (lo >= hi) { return; }
-    WYVUInt64 at = [Work partition:xs count:n from:lo to:hi];
+    WYVUInteger at = [Work partition:xs count:n from:lo to:hi];
     if (at > lo) { [Work sort:xs count:n from:lo to:at - 1]; }
     [Work sort:xs count:n from:at + 1 to:hi];
 }
-+ (WYVUInt64)primesBelow:(WYVUInt64)n
++ (WYVUInteger)primesBelow:(WYVUInteger)n
 {
     BOOL composite[n];
-    WYVUInt64 count = 0;
-    for (WYVUInt64 i = 2; i < n; i++) {
+    WYVUInteger count = 0;
+    for (WYVUInteger i = 2; i < n; i++) {
         if (!composite[i]) {
             count += 1;
-            WYVUInt64 j = i * i;
+            WYVUInteger j = i * i;
             while (j < n) { composite[j] = YES; j += i; }
         }
     }
     return count;
 }
-+ (WYVInt64)sumOf:(WYVString)list
++ (WYVInt64)sumOf:(WYVString *)list
 {
     WYVInt64 sum = 0;
     WYVInt64 value = 0;
-    for (WYVUInt64 i = 0; i < list.length; i++) {
+    for (WYVUInteger i = 0; i < list.length; i++) {
         WYVByte c = list[i];
         if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (WYVInt64)c - 48; }
     }
     return sum + value;
 }
-+ (WYVUInt64)find:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
++ (WYVUInteger)find:(WYVString *)part in:(WYVString *)text { return [text indexOfString:part]; }
 + (WYVInt64)fibonacci:(int)n
 {
     if (n < 2) { return (WYVInt64)n; }
     return [Work fibonacci:n - 1] + [Work fibonacci:n - 2];
 }
-+ (WYVUInt64)collatzBelow:(WYVUInt64)n
++ (WYVUInteger)collatzBelow:(WYVUInteger)n
 {
-    WYVUInt64 best = 0;
-    for (WYVUInt64 i = 1; i < n; i++) {
-        WYVUInt64 steps = 0;
+    WYVUInteger best = 0;
+    for (WYVUInteger i = 1; i < n; i++) {
+        WYVUInteger steps = 0;
         WYVUInt64 x = i;
         while (x != 1) {
             if (x % 2 == 0) { x = x / 2; } else { x = 3 * x + 1; }
@@ -94,16 +94,16 @@ typedef struct { float x; float speed; int hits; } Ball;
     }
     return best;
 }
-+ (WYVInt64)total:(const int *)xs count:(WYVUInt64)n
++ (WYVInt64)total:(const int *)xs count:(WYVUInteger)n
 {
     WYVInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
     return sum;
 }
-+ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInt64)n
++ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInteger)n
 {
     WYVUInt64 h = 2166136261;
-    for (WYVUInt64 i = 0; i < n; i++) { h = ((h ^ (WYVUInt64)s[i]) * 16777619) & 0xffffffff; }
+    for (WYVUInteger i = 0; i < n; i++) { h = ((h ^ (WYVUInt64)s[i]) * 16777619) & 0xffffffff; }
     return h;
 }
 @end

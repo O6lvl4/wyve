@@ -1,15 +1,15 @@
 @import Physics (World as Forces);
 
-const WYVUInt64 SIZE = 8;
+const WYVUInteger SIZE = 8;
 
 typedef struct { int x, y; } Place;
 
 @interface World
-+ (WYVString)name;
++ (WYVString *)name;
 + (int)across:(Place)p;
 @end
 @implementation World
-+ (WYVString)name
++ (WYVString *)name
 {
     if ([Forces helped:1] == 3) { return @"maps on physics"; }
     return @"?";

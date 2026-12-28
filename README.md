@@ -22,16 +22,16 @@ The checker is written in Lean 4, and the checker that runs is the one that is p
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(WYVUInt64)n;
+      count:(WYVUInteger)n;
 @end
 
 @implementation Mix
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(WYVUInt64)n
+      count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         output[i] = gain * input[i] + output[i];
     }
 }
@@ -41,7 +41,7 @@ int main(void)
 {
     float voice[4];
     float master[4];
-    for (WYVUInt64 i = 0; i < 4; i++) { voice[i] = 1.0f; }
+    for (WYVUInteger i = 0; i < 4; i++) { voice[i] = 1.0f; }
 
     [Mix add:voice scaledBy:0.5f to:master count:4];
     WYVLog(@"master[3] = %.2f", master[3]);
@@ -77,20 +77,20 @@ and one file can hold both.
 ## Get it
 
 ```console
-$ brew install O6lvl4/tap/wyvec
+$ brew install wyve-lang/tap/wyvec
 ```
 
 This works on macOS and Linux. Or take the binary itself: `wyvec` is one file, and needs `clang` 18
 or later, or Apple's 17, and nothing else.
 
-| System | Archive on the [releases page](https://github.com/O6lvl4/wyve/releases/latest) | `clang` |
+| System | Archive on the [releases page](https://github.com/wyve-lang/wyve/releases/latest) | `clang` |
 |---|---|---|
 | macOS 15 or later, Apple silicon | `wyvec-macos-arm64.tar.xz` | `xcode-select --install` |
 | Linux, x86-64 | `wyvec-linux-x86_64.tar.xz` | `sudo apt install clang` on Ubuntu 24.04 |
 | Linux, Arm | `wyvec-linux-arm64.tar.xz` | the same |
 
 ```console
-$ curl -fLO https://github.com/O6lvl4/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
+$ curl -fLO https://github.com/wyve-lang/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
 $ tar -xJf wyvec-macos-arm64.tar.xz
 $ ./wyvec-macos-arm64/wyvec --version
 ```
@@ -101,7 +101,7 @@ at first.
 To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
 
 ```console
-$ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
+$ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
 $ lake build                                     # builds wyvec and checks every proof
 $ .lake/build/bin/wyvec run tests/hello.wyv      # a whole program
 $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample data
@@ -153,18 +153,21 @@ refuses by name. Not there yet: Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
-[release binaries](https://github.com/O6lvl4/wyve/releases) up to v0.0.7 are of that one.
+[release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
 ## Documentation
 
 - [The language](docs/language.md): types, functions, structs, strings and contracts
+- [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 
-[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has kernels: `saxpy`,
-`stencil`, `bounds` and `tuned` compile, and the others wait for contracts that are not there yet.
+[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has small
+programs to run, such as `matmul` and `csvsum`, and kernels such as `saxpy`. Three wait for what the
+language does not have yet: `align`, `reduce` and `sigmoid`. More of what is meant to come is in
+[`examples/planned/`](examples/planned/README.md).
 Every file in [`examples/invalid/`](examples/invalid/) must be refused.
 
 ## Licence

@@ -1,40 +1,40 @@
 // Strings in structs: in variables, arrays, other structs and columns; passed, returned, sorted and changed.
-typedef struct { WYVString first, last; } Name;
+typedef struct { WYVString *first, last; } Name;
 
 @interface Player : WYVStruct
 @property int score;
 @property Name name;
-@property WYVString team;
-- (void)join:(WYVString)team;
-- (WYVString)team_;
+@property WYVString *team;
+- (void)join:(WYVString *)team;
+- (WYVString *)team_;
 - (Player)twin;
-- (BOOL)plays:(WYVString)team;
+- (BOOL)plays:(WYVString *)team;
 - (void)hit;
 @end
 @implementation Player
-- (void)join:(WYVString)team { self.team = team; }
-- (WYVString)team_ { return self.team; }
+- (void)join:(WYVString *)team { self.team = team; }
+- (WYVString *)team_ { return self.team; }
 - (Player)twin { Player p = self; p.name.first = @"Twin"; return p; }
-- (BOOL)plays:(WYVString)team { return [self.team isEqualToString:team]; }
+- (BOOL)plays:(WYVString *)team { return [self.team isEqualToString:team]; }
 - (void)hit { self.score += 1; }
 @end
 
 @layout(columns)
-typedef struct { WYVString key; float value; } Entry;
+typedef struct { WYVString *key; float value; } Entry;
 
 @interface Team
-+ (Player)make:(WYVString)first last:(WYVString)last score:(int)score;
++ (Player)make:(WYVString *)first last:(WYVString *)last score:(int)score;
 + (Player)same:(Player)p;
 + (Player)either:(Player)a or:(Player)b first:(BOOL)first;
 + (void)add:(int)n to:(WYVMutableArray<Player> *)players;
-+ (WYVUInt64)letters:(WYVArray<Player> *)players;
++ (WYVUInteger)letters:(WYVArray<Player> *)players;
 @bounds(from: n, to: n)
-+ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInt64)n;
-+ (WYVUInt64)deep:(int)n;
++ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInteger)n;
++ (WYVUInteger)deep:(int)n;
 + (Player)grow:(int)n from:(Player)p;
 @end
 @implementation Team
-+ (Player)make:(WYVString)first last:(WYVString)last score:(int)score { return (Player){score, (Name){first, last}, @""}; }
++ (Player)make:(WYVString *)first last:(WYVString *)last score:(int)score { return (Player){score, (Name){first, last}, @""}; }
 + (Player)same:(Player)p { return p; }
 + (Player)either:(Player)a or:(Player)b first:(BOOL)first
 {
@@ -49,20 +49,20 @@ typedef struct { WYVString key; float value; } Entry;
         [players addObject:p];
     }
 }
-+ (WYVUInt64)letters:(WYVArray<Player> *)players
++ (WYVUInteger)letters:(WYVArray<Player> *)players
 {
-    WYVUInt64 n = 0;
+    WYVUInteger n = 0;
     for (Player p in players) { n += p.name.first.length + p.name.last.length + [p.team length]; }
     return n;
 }
-+ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInt64)n
++ (void)copy:(const Player *)from to:(Player *)to count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { to[i] = from[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { to[i] = from[i]; }
 }
 // with memory of its own, for a while
-+ (WYVUInt64)deep:(int)n
++ (WYVUInteger)deep:(int)n
 {
-    WYVUInt64 total = 0;
+    WYVUInteger total = 0;
     for (int i = 0; i < n; i++) {
         @autoreleasepool {
             WYVMutableArray<Player> *own = [WYVMutableArray<Player> array];
@@ -77,7 +77,7 @@ typedef struct { WYVString key; float value; } Entry;
     if (n == 0) { return p; }
     Player q = [Team grow:n - 1 from:p];
     @autoreleasepool {
-        WYVString longer = [q.name.last stringByAppendingString:@"!"];
+        WYVString *longer = [q.name.last stringByAppendingString:@"!"];
         WYVLog(@"%@", longer);
     }
     q.name.last = q.name.first;
@@ -138,10 +138,10 @@ int main(void)
             Entry e = {p.team, (float)p.score};
             [entries addObject:e];
         }
-        for (WYVUInt64 i = 0; i < seen.count; i++) { WYVLog(@"%@ %d", [seen keyAtIndex:i], seen[[seen keyAtIndex:i]]); }
+        for (WYVUInteger i = 0; i < seen.count; i++) { WYVLog(@"%@ %d", [seen keyAtIndex:i], seen[[seen keyAtIndex:i]]); }
         WYVLog(@"%@ %.1f", entries[2].key, entries[2].value);
 
-        WYVMutableArray<WYVString> *names = [WYVMutableArray<WYVString> array];
+        WYVMutableArray<WYVString *> *names = [WYVMutableArray<WYVString *> array];
         for (Player p in players) { [names addObject:p.name.first]; }
         [names sort];
         a.name.first = names[0];
@@ -150,9 +150,9 @@ int main(void)
         // in a pool inside: these leave nothing behind
         for (int i = 0; i < 3; i++) {
             @autoreleasepool {
-                Player t = players[(WYVUInt64)i];
+                Player t = players[(WYVUInteger)i];
                 t.team = [t.name.first stringByAppendingString:t.team];
-                WYVLog(@"%@ %@", t.team, players[(WYVUInt64)i].team);
+                WYVLog(@"%@ %@", t.team, players[(WYVUInteger)i].team);
             }
         }
         while (players.count > 2) { [players removeLastObject]; }

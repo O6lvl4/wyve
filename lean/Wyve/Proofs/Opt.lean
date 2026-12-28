@@ -953,6 +953,308 @@ theorem split_binds (c : GE .bool) (b : GS) : (GS.split c b).binds = b.binds := 
     · rfl
   · rfl
 
+/-! ### Small numbers -/
+
+theorem linear_ok {t : GTy} (e : GE t) : ∀ {x : String} {k d : Nat}, e.linear = some (x, k, d) → ∀ (ht : t = .u64) {o : FOps} {f : Frame},
+    1 ≤ k ∧ (k * (f.vars.get .u64 x).toNat + d < 2 ^ 64 →
+      (ht ▸ e : GE .u64).eval o f = .ok (BitVec.ofNat 64 (k * (f.vars.get .u64 x).toNat + d))) := by
+  induction e with
+  | var t y =>
+    intro x k d h ht o f
+    subst ht
+    simp only [GE.linear, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨Nat.le_refl _, fun _ => ?_⟩
+    simp [GE.eval]
+  | bin t op a b iha ihb =>
+    intro x k d h ht o f
+    subst ht
+    unfold GE.linear at h
+    split at h
+    · next he => cases he
+    · next a' c _ he =>
+      cases he
+      obtain ⟨⟨x', k', d'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at h2
+      obtain ⟨rfl, rfl, rfl⟩ := h2
+      obtain ⟨g1, g2⟩ := iha h1 rfl (o := o) (f := f)
+      refine ⟨g1, fun hb => ?_⟩
+      have g3 := g2 (by omega)
+      simp only at g3 ⊢
+      simp only [GE.eval, g3, bind, Except.bind, arith, IOp.u64, BitVec.toNat_ofNat]
+      rw [Nat.mod_eq_of_lt (by omega), if_pos (by omega), Nat.add_assoc]
+    · next a' c _ he =>
+      cases he
+      split at h
+      · exact absurd h (by simp)
+      next hc =>
+      obtain ⟨⟨x', k', d'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at h2
+      obtain ⟨rfl, rfl, rfl⟩ := h2
+      obtain ⟨g1, g2⟩ := iha h1 rfl (o := o) (f := f)
+      refine ⟨Nat.mul_pos g1 (by omega), fun hb => ?_⟩
+      have e1 : (k' * (f.vars.get .u64 x').toNat + d') * c.toNat = k' * c.toNat * (f.vars.get .u64 x').toNat + d' * c.toNat := by
+        rw [Nat.add_mul, Nat.mul_right_comm]
+      have e2 : k' * (f.vars.get .u64 x').toNat + d' ≤ (k' * (f.vars.get .u64 x').toNat + d') * c.toNat :=
+        Nat.le_mul_of_pos_right _ (by omega)
+      have g3 := g2 (by omega)
+      simp only at g3 ⊢
+      simp only [GE.eval, g3, bind, Except.bind, arith, IOp.u64, BitVec.toNat_ofNat]
+      rw [Nat.mod_eq_of_lt (by omega), e1, if_pos hb]
+    · next c _ y _ he =>
+      cases he
+      split at h
+      · exact absurd h (by simp)
+      next hc =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      refine ⟨by omega, fun hb => ?_⟩
+      simp only [GE.eval, bind, Except.bind, arith, IOp.u64, Nat.add_zero] at hb ⊢
+      rw [if_pos hb]
+    · exact absurd h (by simp)
+  | _ => intro x k d h; exact absurd h (by simp [GE.linear])
+
+theorem times_ok {x : String} {k : Nat} {m : GE .u64} (h : timesOf x k = some m) {o : FOps} {f : Frame} :
+    m.eval o f = .ok (BitVec.ofNat 64 (k * (f.vars.get .u64 x).toNat)) := by
+  unfold timesOf at h
+  split at h
+  · next hk => cases h; subst hk; simp [GE.eval]
+  · obtain ⟨s, h1, h2⟩ := Option.map_eq_some_iff.mp h
+    have hs : s < 8 := List.mem_range.mp (List.mem_of_find?_eq_some h1)
+    have hk := List.find?_some h1
+    simp only [decide_eq_true_eq] at hk
+    have hs' : (BitVec.ofNat 64 s).toNat = s := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+    have up : (GE.bin .u64 .shl (.var .u64 x) (.u64 (BitVec.ofNat 64 s))).eval o f = .ok (BitVec.ofNat 64 (2 ^ s * (f.vars.get .u64 x).toNat)) := by
+      simp only [GE.eval, bind, Except.bind, arith, IOp.u64, hs', if_pos (show s < 64 by omega)]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.mul_comm]
+    simp only at h2
+    split at h2
+    · next e => cases h2; rw [e]; exact up
+    · next e =>
+      cases h2
+      have e' : k = 2 ^ s + 1 := by
+        rcases hk with h | h
+        · exact absurd h e
+        · exact h
+      simp only [GE.eval, bind, Except.bind] at up ⊢
+      rw [up, e']
+      simp only [arith, IOp.u64]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mul, Nat.one_mul, Nat.mod_add_mod]
+
+theorem light_expr {L : List String} {e e' : GE .u64} (h : e.light L = some e') {o : FOps} {f : Frame}
+    (hL : ∀ x ∈ L, f.u x < 2 ^ 48) : e'.eval o f = e.eval o f := by
+  unfold GE.light at h
+  split at h
+  · next x k d hl =>
+    split at h
+    · next hc =>
+      obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hx := hL x hc.1
+      simp only [Frame.u] at hx
+      have hle : k * (f.vars.get .u64 x).toNat ≤ k * 2 ^ 48 := Nat.mul_le_mul_left _ (by omega)
+      have hv := (linear_ok e hl rfl (o := o) (f := f)).2 (by omega)
+      simp only at hv
+      rw [hv]
+      simp only [GE.eval, times_ok hm, bind, Except.bind, arith, IOp.u64]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat, ← Nat.add_mod]
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
+
+theorem light_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (L : List String) (f : Frame),
+    (∀ x ∈ L, f.u x < 2 ^ 48) → (st.light L).eval o S n f = st.eval o S n f := by
+  induction st with
+  | seq a b iha ihb =>
+    intro L f hL
+    simp only [GS.light, GS.eval, iha L f hL]
+    split
+    · next f1 h1 =>
+      refine ihb _ f1 fun x hx => ?_
+      obtain ⟨h2, h3⟩ := List.mem_filter.mp hx
+      rw [rests_ok h3 h1]; exact hL x h2
+    · rfl
+  | ite c a b iha ihb => intro L f hL; simp only [GS.light, GS.eval, iha L f hL, ihb L f hL]
+  | set t x e =>
+    intro L f hL
+    cases t with
+    | u64 =>
+      simp only [GS.light]
+      cases h : GE.light L e with
+      | none => rfl
+      | some e' => simp only [Option.getD, GS.eval, light_expr h hL]
+    | _ => rfl
+  | _ => intro L f _; rfl
+
+theorem or_ok (o : FOps) (f : Frame) : ∀ L, ∃ v : BitVec 64, (orOf L).eval o f = .ok v ∧ ∀ x ∈ L, f.u x ≤ v.toNat
+  | [] => ⟨0, rfl, fun _ h => absurd h (by simp)⟩
+  | [x] => ⟨_, rfl, fun y h => by rw [List.mem_singleton.mp h]; exact Int.le_refl _⟩
+  | x :: y :: L => by
+    obtain ⟨v, h1, h2⟩ := or_ok o f (y :: L)
+    refine ⟨f.vars.get .u64 x ||| v, ?_, fun z hz => ?_⟩
+    · simp only [orOf, GE.eval, bind, Except.bind, h1, arith, IOp.u64]
+    · rw [BitVec.toNat_or]
+      rcases List.mem_cons.mp hz with rfl | hz
+      · simp only [Frame.u]; exact Int.ofNat_le.mpr Nat.left_le_or
+      · exact Int.le_trans (h2 z hz) (Int.ofNat_le.mpr Nat.right_le_or)
+
+theorem easy_ok (o : FOps) (S : CallSem) (n : Nat) (b : GS) (f : Frame) : b.easy.eval o S n f = b.eval o S n f := by
+  simp only [GS.easy]
+  split
+  · obtain ⟨v, h1, h2⟩ := or_ok o f b.sums.eraseDups
+    have hg : (GE.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x1000000000000)).eval o f = .ok (decide ((v.toNat : Int) < 2 ^ 48)) := by
+      simp only [GE.eval, h1, bind, Except.bind, pure, Except.pure, compare, Cmp.int]
+      rfl
+    by_cases hv : (v.toNat : Int) < 2 ^ 48
+    · simp only [GS.eval, hg, hv, decide_true]
+      exact light_ok o S n b _ f fun x hx => Int.lt_of_le_of_lt (h2 x hx) hv
+    · simp only [GS.eval, hg, hv, decide_false]
+  · rfl
+
+theorem easy_binds (b : GS) : b.easy.binds = b.binds := by
+  simp only [GS.easy]
+  split
+  · next h =>
+    simp only [Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [GS.binds, h.1.1.2, h.1.2, List.append_nil]
+  · rfl
+
+/-! ### Small numbers with a sign -/
+
+theorem fits_byte (v : BitVec 8) : fits .i64 (v.toNat : Int) = .ok (BitVec.ofInt 64 v.toNat) := by
+  have hv := v.isLt
+  simp only [fits]
+  split
+  · rfl
+  · next h => exact absurd (by constructor <;> omega) h
+
+theorem convert_byte (o : FOps) (v : BitVec 8) : convert o .u8 .i64 v = .ok (BitVec.ofInt 64 (v.toNat : Int)) := by
+  rw [← fits_byte v]
+  simp only [convert, whole]
+
+/-- For any two types: with these two filled in, Lean's kernel gets lost in unfolding. -/
+theorem conv_eval (o : FOps) (f : Frame) (a b : GTy) (e : GE a) (v : a.den) (h : e.eval o f = .ok v) :
+    (GE.conv a b e).eval o f = convert o a b v := by
+  simp only [GE.eval, bind, Except.bind, h]
+
+theorem span_ok {y : String} {o : FOps} {f : Frame} (h0 : 0 ≤ (f.vars.get .i64 y).toInt) (h1 : (f.vars.get .i64 y).toInt < 2 ^ 48)
+    {t : GTy} (e : GE t) : ∀ {m : Nat}, e.span y = some m → ∀ (ht : t = .i64),
+      ∃ v : BitVec 64, (ht ▸ e : GE .i64).eval o f = .ok v ∧ (ht ▸ e : GE .i64).wrap.eval o f = .ok v ∧ v.toInt.natAbs ≤ m ∧ m < 2 ^ 63 := by
+  have fit (r : Int) (m : Nat) (h : r.natAbs ≤ m) (hm : m < 2 ^ 63) :
+      (if -(2 ^ (64 - 1)) ≤ r ∧ r < 2 ^ (64 - 1) then Except.ok (BitVec.ofInt 64 r) else .error Stop.trap) = .ok (BitVec.ofInt 64 r) ∧
+        (BitVec.ofInt 64 r).toInt = r := by
+    refine ⟨if_pos (by omega), ?_⟩
+    rw [BitVec.toInt_ofInt]; exact Int.bmod_eq_of_le (by omega) (by omega)
+  induction e with
+  | var t x =>
+    intro m h ht; subst ht
+    simp only [GE.span] at h
+    split at h
+    · next hx => subst hx; simp only [Option.some.injEq] at h; subst h; exact ⟨f.vars.get .i64 x, by simp only [GE.eval], by simp only [GE.wrap, GE.eval], by omega, by omega⟩
+    · exact absurd h (by simp)
+  | i64 c =>
+    intro m h _
+    simp only [GE.span] at h
+    split at h
+    · next hc => simp only [Option.some.injEq] at h; subst h; exact ⟨c, by simp only [GE.eval], by simp only [GE.wrap, GE.eval], Nat.le_refl _, hc⟩
+    · exact absurd h (by simp)
+  | bin t op a b iha ihb =>
+    intro m h ht; subst ht
+    cases op with
+    | add =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          obtain ⟨r1, r2⟩ := fit (v.toInt + w.toInt) (p + q) (by omega) hs
+          refine ⟨BitVec.ofInt 64 (v.toInt + w.toInt), ?_, ?_, by rw [r2]; omega, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            simp only [arith, IOp.signed, BitVec.ofInt_add, BitVec.ofInt_toInt]
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | sub =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          obtain ⟨r1, r2⟩ := fit (v.toInt - w.toInt) (p + q) (by omega) hs
+          refine ⟨BitVec.ofInt 64 (v.toInt - w.toInt), ?_, ?_, by rw [r2]; omega, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            exact congrArg Except.ok (BitVec.eq_of_toInt_eq (by rw [BitVec.toInt_sub, BitVec.toInt_ofInt]))
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | mul =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          have hm : (v.toInt * w.toInt).natAbs ≤ p * q := by rw [Int.natAbs_mul]; exact Nat.mul_le_mul a3 b3
+          obtain ⟨r1, r2⟩ := fit (v.toInt * w.toInt) (p * q) hm hs
+          refine ⟨BitVec.ofInt 64 (v.toInt * w.toInt), ?_, ?_, by rw [r2]; exact hm, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            simp only [arith, IOp.signed, BitVec.ofInt_mul, BitVec.ofInt_toInt]
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | _ => exact absurd h (by simp [GE.span])
+  | conv a b e _ =>
+    intro m h ht; subst ht
+    cases a with
+    | u8 =>
+      cases e with
+      | var _ x =>
+        simp only [GE.span, Option.some.injEq] at h; subst h
+        have hv := (f.vars.get .u8 x).isLt
+        obtain ⟨_, r2⟩ := fit ((f.vars.get .u8 x).toNat : Int) 255 (by omega) (by omega)
+        have r1 := (conv_eval o f .u8 .i64 (.var .u8 x) _ (by simp only [GE.eval])).trans (convert_byte o (f.vars.get .u8 x))
+        exact ⟨_, r1, r1, by rw [r2]; omega, by omega⟩
+      | _ => exact absurd (show (none : Option Nat) = some m from h) (by simp)
+    | _ => exact absurd (show (none : Option Nat) = some m from h) (by simp)
+  | _ => intro m h ht; first | exact absurd ht (by simp) | (subst ht; exact absurd (show (none : Option Nat) = some m from h) (by simp))
+
+theorem brief_ok (o : FOps) (S : CallSem) (n : Nat) (x : String) (e : GE .i64) (f : Frame) :
+    (GS.brief x e).eval o S n f = (GS.set .i64 x e).eval o S n f := by
+  simp only [GS.brief]
+  split
+  · next y _ =>
+    split
+    · next h =>
+      obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp h.2
+      have hg : (GE.cmp .i64 .eq (.bin .i64 .shr (.var .i64 y) (.i64 48)) (.i64 0)).eval o f =
+          .ok (decide (((f.vars.get .i64 y).sshiftRight 48).toInt = 0)) := rfl
+      by_cases hv : ((f.vars.get .i64 y).sshiftRight 48).toInt = 0
+      · simp only [GS.eval, hg, hv, decide_true]
+        rw [BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow] at hv
+        obtain ⟨v, h1, h2, _⟩ := span_ok (o := o) (f := f) (y := y) (by omega) (by omega) e hm rfl
+        simp only at h1 h2
+        rw [h1, h2]
+      · simp only [GS.eval, hg, hv, decide_false]
+    · rfl
+  · rfl
+
+theorem brief_binds (x : String) (e : GE .i64) : (GS.brief x e).binds = [] := by
+  simp only [GS.brief]; split
+  · split <;> rfl
+  · rfl
+
 /-! ### The whole pass -/
 
 theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) (f : Frame), F.Hold f →
@@ -982,6 +1284,7 @@ theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) 
             have := hf p h1
             simpa only [Frame.at0, h2.1.1.1.1, h2.1.1.1.2, if_false] using this)).trans ((loose_ok o S n _ _ f (below_ok hf hc)).trans (ih _ f hf))
       · rw [← kept_again]; exact kept_ok hf he
+  | set t x e => intro F f _; cases t <;> first | rfl | exact brief_ok o S n x e f
   | _ => intro F f _; rfl
 
 theorem assumed_binds {b : GS} : ∀ {U : Facts}, (U.assumed b).binds = b.binds
@@ -1013,6 +1316,7 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
         obtain ⟨rfl, rfl⟩ := h; rfl
       · exact absurd h (by simp)
     · rw [split_binds]; simp only [GS.binds, told_binds, loose_binds]; exact ih _
+  | set t x e => intro F; cases t <;> first | rfl | exact brief_binds x e
   | _ => intro F; rfl
 
 theorem lookup_opt (p : Prog) (f : String) : p.opt.lookup f = (p.lookup f).map Def.opt := by
@@ -1051,5 +1355,522 @@ theorem opt_same (o : FOps) (p : Prog) (n : Nat) : p.opt.call o n = p.call o n :
 theorem compiled_correct (o : FOps) (p : Prog) (f : String) (vs : List ArgV) (m : Mem Cell)
     (r : Outcome) : (∃ k, p.opt.flow o k f vs m = some r) ↔ ∃ n, p.call o n f vs m = some r := by
   rw [program_correct]; simp only [opt_same]
+
+/-! ### Several rounds at once -/
+
+theorem most_ok {t : GTy} (e : GE t) : ∀ {L : List String} {B m : Nat}, e.most L B = some m → ∀ (ht : t = .u64) {o : FOps} {f : Frame}
+    {v : BitVec 64}, (∀ x ∈ L, f.u x ≤ B) → (ht ▸ e : GE .u64).eval o f = .ok v → v.toNat ≤ m := by
+  induction e with
+  | var t y =>
+    intro L B m h ht o f v hL he
+    subst ht
+    simp only [GE.most] at h
+    split at h
+    · next hy =>
+      cases h
+      simp only [GE.eval, Except.ok.injEq] at he
+      subst he
+      have := hL y hy
+      simp only [Frame.u] at this
+      omega
+    · exact absurd h (by simp)
+  | u64 c =>
+    intro L B m h ht o f v hL he
+    simp only [GE.most, Option.some.injEq] at h
+    simp only [GE.eval, Except.ok.injEq] at he
+    subst he h; exact Nat.le_refl _
+  | bin t op a b iha ihb =>
+    intro L B m h ht o f v hL he
+    subst ht
+    have parts : ∃ x y, a.eval o f = .ok x ∧ b.eval o f = .ok y ∧ IOp.u64 op x y = .ok v := by
+      simp only [GE.eval, bind, Except.bind] at he
+      cases h1 : a.eval o f with
+      | error => rw [h1] at he; exact absurd he (by simp)
+      | ok x =>
+        cases h2 : b.eval o f with
+        | error => rw [h1, h2] at he; exact absurd he (by simp)
+        | ok y => rw [h1, h2] at he; exact ⟨x, y, rfl, rfl, he⟩
+    obtain ⟨x, y, h1, h2, h3⟩ := parts
+    have small {r : Nat} {w : BitVec 64} (hw : (if r < 2 ^ 64 then Except.ok (BitVec.ofNat 64 r) else .error Stop.trap) = .ok w) : w.toNat = r := by
+      split at hw
+      · next hr => cases hw; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hr
+      · exact absurd hw (by simp)
+    unfold GE.most at h
+    split at h
+    · next he => cases he
+    · next he => cases he
+    · next a' b' _ he =>
+      cases he
+      split at h
+      · next p q hp hq =>
+        cases h
+        have := iha hp rfl hL h1; have := ihb hq rfl hL h2
+        have := small h3; omega
+      · exact absurd h (by simp)
+    · next a' b' _ he =>
+      cases he
+      split at h
+      · next p q hp hq =>
+        cases h
+        rw [small h3]; exact Nat.mul_le_mul (iha hp rfl hL h1) (ihb hq rfl hL h2)
+      · exact absurd h (by simp)
+    · next a' b' _ he =>
+      cases he
+      have := iha h rfl hL h1
+      simp only [IOp.u64] at h3
+      split at h3
+      · exact absurd h3 (by simp)
+      · have := small h3; omega
+    · next a' b' _ he =>
+      cases he
+      have := iha h rfl hL h1
+      simp only [IOp.u64] at h3
+      split at h3
+      · exact absurd h3 (by simp)
+      · rw [small h3]; exact Nat.le_trans (Nat.div_le_self _ _) this
+    · next a' b' _ he =>
+      cases he
+      have := iha h rfl hL h1
+      simp only [IOp.u64] at h3
+      split at h3
+      · exact absurd h3 (by simp)
+      · rw [small h3]; exact Nat.le_trans (Nat.mod_le _ _) this
+    · next a' b' _ he =>
+      cases he
+      have := iha h rfl hL h1
+      simp only [IOp.u64] at h3
+      split at h3
+      · cases h3
+        rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+        exact Nat.le_trans (Nat.div_le_self _ _) this
+      · exact absurd h3 (by simp)
+    · exact absurd h (by simp)
+  | _ => intro L B m h; exact absurd h (by simp [GE.most])
+
+theorem reach_ok (o : FOps) (S : CallSem) (n : Nat) {L : List String} (st : GS) : ∀ {B B' : Nat} {f f' : Frame},
+    st.reach L B = some B' → (∀ x ∈ L, f.u x ≤ B) → st.eval o S n f = some (.norm f') → ∀ x ∈ L, f'.u x ≤ B' := by
+  induction st with
+  | skip =>
+    intro B B' f f' h hL he
+    simp only [GS.reach, Option.some.injEq] at h
+    simp only [GS.eval, Option.some.injEq, Res.norm.injEq] at he
+    subst h he; exact hL
+  | assume a b =>
+    intro B B' f f' h hL he
+    simp only [GS.reach, Option.some.injEq] at h
+    simp only [GS.eval, Option.some.injEq] at he
+    split at he
+    · simp only [Res.ofExcept, Res.norm.injEq] at he; subst h he; exact hL
+    · exact absurd he (by simp [Res.ofExcept])
+  | seq a b iha ihb =>
+    intro B B' f f' h hL he
+    simp only [GS.reach] at h
+    split at h
+    · next B1 h1 =>
+      simp only [GS.eval] at he
+      split at he
+      · next f1 e1 => exact ihb h (iha h1 hL e1) he
+      · next hn => exact absurd he (hn f')
+    · exact absurd h (by simp)
+  | ite c a b iha ihb =>
+    intro B B' f f' h hL he
+    simp only [GS.reach] at h
+    split at h
+    · next p q hp hq =>
+      cases h
+      simp only [GS.eval] at he
+      split at he
+      · exact absurd he (by simp)
+      · intro x hx; have := iha hp hL he x hx; omega
+      · intro x hx; have := ihb hq hL he x hx; omega
+    · exact absurd h (by simp)
+  | set t y e =>
+    intro B B' f f' h hL he
+    simp only [GS.eval, bind, Except.bind, Option.some.injEq] at he
+    cases hv : e.eval o f with
+    | error => rw [hv] at he; exact absurd he (by simp [Res.ofExcept])
+    | ok v =>
+      rw [hv] at he
+      simp only [pure, Except.pure, Res.ofExcept, Res.norm.injEq] at he
+      subst he
+      intro x hx
+      by_cases hty : t = .u64
+      · subst hty
+        simp only [GS.reach] at h
+        split at h
+        · obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
+          by_cases hxy : x = y
+          · subst hxy
+            have := most_ok e hm rfl hL hv
+            simp only [Frame.u, Store.get_set]; omega
+          · have := hL x hx
+            simp only [Frame.u, Store.get_set_ne _ _ _ _ _ _ hxy] at this ⊢; omega
+        · next hy =>
+          cases h
+          have hxy : x ≠ y := fun e => hy (e ▸ hx)
+          have := hL x hx
+          simp only [Frame.u, Store.get_set_ne _ _ _ _ _ _ hxy] at this ⊢; exact this
+      · have : B' = B := by
+          cases t with
+          | u64 => exact absurd rfl hty
+          | _ => simp only [GS.reach, Option.some.injEq] at h; exact h.symm
+        subst this
+        have h0 := hL x hx
+        simp only [Frame.u] at h0 ⊢
+        rw [get_other (fun h => hty h.1)]; exact h0
+  | _ => intro B B' f f' h; exact absurd h (by simp [GS.reach])
+
+theorem fits_now {L : List String} {b : GS} {j B : Nat} (h : b.fits L j B = true) : B < 2 ^ 48 := by
+  cases j with
+  | zero => exact of_decide_eq_true h
+  | succ j => simp only [GS.fits, Bool.and_eq_true] at h; exact of_decide_eq_true h.1
+
+/-- What the loop returns, the rounds come to as well: they stop with it, or the loop goes on after them. -/
+theorem turn_there (o : FOps) (S : CallSem) (n : Nat) {L : List String} {c : GE .bool} {b : GS} (j : Nat) :
+    ∀ {B : Nat} {f : Frame} {m : Nat} {r : Res}, b.fits L j B = true → (∀ x ∈ L, f.u x ≤ B) → c.eval o f = .ok true →
+      loop (fun f => c.eval o f) (b.eval o S n) (m + 1) f = some r →
+      (∃ q, (b.turn L c j).eval o S n f = some (.stop q) ∧ r = .stop q) ∨
+        ∃ f' m', m' ≤ m ∧ (b.turn L c j).eval o S n f = some (.norm f') ∧ loop (fun f => c.eval o f) (b.eval o S n) m' f' = some r := by
+  induction j with
+  | zero =>
+    intro B f m r hB hL hc h
+    have e := light_ok o S n b L f fun x hx => by have := hL x hx; have := fits_now hB; omega
+    simp only [loop, hc] at h
+    simp only [GS.turn, e]
+    cases hb : b.eval o S n f with
+    | none => rw [hb] at h; exact absurd h (by simp)
+    | some q =>
+      rw [hb] at h
+      cases q with
+      | stop q => simp only [Option.some.injEq] at h; exact .inl ⟨q, rfl, h.symm⟩
+      | norm f' => exact .inr ⟨f', m, Nat.le_refl _, rfl, h⟩
+  | succ j ih =>
+    intro B f m r hB hL hc h
+    have e := light_ok o S n b L f fun x hx => by have := hL x hx; have := fits_now hB; omega
+    simp only [loop, hc] at h
+    simp only [GS.turn, GS.eval, e]
+    cases hb : b.eval o S n f with
+    | none => rw [hb] at h; exact absurd h (by simp)
+    | some q =>
+      rw [hb] at h
+      cases q with
+      | stop q => simp only [Option.some.injEq] at h; exact .inl ⟨q, rfl, h.symm⟩
+      | norm f1 =>
+        simp only [GS.fits, Bool.and_eq_true] at hB
+        have hB2 := hB.2
+        split at hB2
+        · next B' hr =>
+          have hL1 := reach_ok o S n b hr hL hb
+          simp only at h ⊢
+          cases m with
+          | zero => exact absurd h (by simp [loop])
+          | succ m =>
+            cases hc1 : c.eval o f1 with
+            | error s => simp only [loop, hc1, Option.some.injEq] at h; exact .inl ⟨_, rfl, h.symm⟩
+            | ok v =>
+              cases v with
+              | false => exact .inr ⟨f1, m + 1, Nat.le_refl _, rfl, h⟩
+              | true =>
+                rcases ih hB2 hL1 hc1 h with ⟨q, h1, h2⟩ | ⟨f', m', h0, h1, h2⟩
+                · exact .inl ⟨q, h1, h2⟩
+                · exact .inr ⟨f', m', by omega, h1, h2⟩
+        · exact absurd hB2 (by simp)
+
+/-- And what the rounds come to, the loop does, with a step for each. -/
+theorem turn_back (o : FOps) (S : CallSem) (n : Nat) {L : List String} {c : GE .bool} {b : GS} (j : Nat) :
+    ∀ {B : Nat} {f : Frame}, b.fits L j B = true → (∀ x ∈ L, f.u x ≤ B) → c.eval o f = .ok true →
+      (∀ q, (b.turn L c j).eval o S n f = some (.stop q) → loop (fun f => c.eval o f) (b.eval o S n) (j + 1) f = some (.stop q)) ∧
+      ∀ f', (b.turn L c j).eval o S n f = some (.norm f') → ∀ k r, loop (fun f => c.eval o f) (b.eval o S n) k f' = some r →
+        loop (fun f => c.eval o f) (b.eval o S n) (k + j + 1) f = some r := by
+  induction j with
+  | zero =>
+    intro B f hB hL hc
+    have e := light_ok o S n b L f fun x hx => by have := hL x hx; have := fits_now hB; omega
+    simp only [GS.turn, e]
+    refine ⟨fun q h => by simp only [loop, hc, h], fun f' h k r hk => by simp only [loop, hc, h]; exact hk⟩
+  | succ j ih =>
+    intro B f hB hL hc
+    have e := light_ok o S n b L f fun x hx => by have := hL x hx; have := fits_now hB; omega
+    simp only [GS.turn, GS.eval, e]
+    cases hb : b.eval o S n f with
+    | none => exact ⟨fun _ h => absurd h (by simp), fun _ h => absurd h (by simp)⟩
+    | some q =>
+      cases q with
+      | stop q =>
+        refine ⟨fun q' h => ?_, fun _ h => absurd h (by simp)⟩
+        simp only [loop, hc, hb]; exact h
+      | norm f1 =>
+        simp only [GS.fits, Bool.and_eq_true] at hB
+        have hB2 := hB.2
+        split at hB2
+        · next B' hr =>
+          have hL1 := reach_ok o S n b hr hL hb
+          simp only
+          cases hc1 : c.eval o f1 with
+          | error s =>
+            refine ⟨fun q h => ?_, fun _ h => absurd h (by simp)⟩
+            simp only [loop, hc, hb, hc1]; exact h
+          | ok v =>
+            cases v with
+            | false =>
+              refine ⟨fun _ h => absurd h (by simp), fun f' h k r hk => ?_⟩
+              simp only [Option.some.injEq, Res.norm.injEq] at h
+              subst h
+              rw [loop, hc]; simp only [hb]
+              exact loop_mono (fun _ _ h => h) (by omega) hk
+            | true =>
+              obtain ⟨i1, i2⟩ := ih hB2 hL1 hc1
+              refine ⟨fun q h => ?_, fun f' h k r hk => ?_⟩
+              · rw [loop, hc]; simp only [hb]; exact i1 q h
+              · rw [show k + (j + 1) + 1 = (k + j + 1) + 1 by omega, loop, hc]; simp only [hb]; exact i2 f' h k r hk
+        · exact absurd hB2 (by simp)
+
+theorem ask_ok (o : FOps) (f : Frame) (L : List String) : ∃ v : Bool, (GE.cmp .u64 .lt (orOf L) (.u64 0x100000000)).eval o f = .ok v ∧
+    (v = true → ∀ x ∈ L, f.u x ≤ ((2 ^ 32 : Nat) : Int)) := by
+  obtain ⟨v, h1, h2⟩ := or_ok o f L
+  refine ⟨decide ((v.toNat : Int) < 2 ^ 32), ?_, fun h x hx => ?_⟩
+  · simp only [GE.eval, h1, bind, Except.bind, pure, Except.pure, compare, Cmp.int]
+    rfl
+  · have := h2 x hx; have := of_decide_eq_true h; omega
+
+theorem rounds_there (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Frame} {r : Res},
+    st.eval o S n f = some r → st.rounds.eval o S n f = some r := by
+  induction st with
+  | seq a b iha ihb =>
+    intro n f r h
+    simp only [GS.rounds, GS.eval] at h ⊢
+    cases ha : a.eval o S n f with
+    | none => rw [ha] at h; exact absurd h (by simp)
+    | some q =>
+      rw [ha] at h; rw [iha ha]
+      cases q with
+      | norm f' => exact ihb h
+      | stop _ => exact h
+  | ite c a b iha ihb =>
+    intro n f r h
+    simp only [GS.rounds, GS.eval] at h ⊢
+    split at h
+    · exact h
+    · exact iha h
+    · exact ihb h
+  | «while» c b ih =>
+    intro n f r h
+    simp only [GS.rounds]
+    split
+    · next hq =>
+      simp only [Bool.and_eq_true] at hq
+      simp only [GS.eval] at h ⊢
+      have go : ∀ N, ∀ k ≤ N, ∀ f r, loop (fun f => c.eval o f) (b.eval o S n) k f = some r →
+          loop (fun f => c.eval o f) (fun f => (GS.ite (.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x100000000)) (b.turn b.sums.eraseDups c 7) b.easy).eval o S n f) N f = some r := by
+        intro N
+        induction N with
+        | zero => intro k hk f r h; obtain rfl : k = 0 := by omega
+                  exact absurd h (by simp [loop])
+        | succ N ihN =>
+          intro k hk f r h
+          cases k with
+          | zero => exact absurd h (by simp [loop])
+          | succ k =>
+            obtain ⟨v, hv, hL⟩ := ask_ok o f b.sums.eraseDups
+            cases hc : c.eval o f with
+            | error s => simp only [loop, hc] at h ⊢; exact h
+            | ok w =>
+              cases w with
+              | false => simp only [loop, hc] at h ⊢; exact h
+              | true =>
+                cases v with
+                | true =>
+                  rcases turn_there o S n 7 hq.2 (hL rfl) hc h with ⟨q, h1, h2⟩ | ⟨f', m', h0, h1, h2⟩
+                  · simp only [loop, hc, GS.eval, hv, h1, h2]
+                  · simp only [loop, hc, GS.eval, hv, h1]; exact ihN m' (by omega) f' r h2
+                | false =>
+                  have e : (GS.ite (.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x100000000)) (b.turn b.sums.eraseDups c 7) b.easy).eval o S n f = b.eval o S n f := by
+                    rw [GS.eval, hv]; exact easy_ok o S n b f
+                  rw [loop, hc] at h ⊢
+                  simp only [e] at h ⊢
+                  cases hb : b.eval o S n f with
+                  | none => rw [hb] at h; exact absurd h (by simp)
+                  | some q =>
+                    rw [hb] at h
+                    cases q with
+                    | norm f' => exact ihN k (by omega) f' r h
+                    | stop _ => exact h
+      exact go n n (Nat.le_refl _) f r h
+    · simp only [GS.eval] at h ⊢
+      exact loop_mono (fun f r h => by rw [easy_ok]; exact ih h) (Nat.le_refl _) h
+  | _ => intro n f r h; exact h
+
+theorem rounds_back (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Frame} {r : Res},
+    st.rounds.eval o S n f = some r → st.eval o S (8 * n) f = some r := by
+  have same : S.le S := fun _ _ _ _ h => h
+  induction st with
+  | seq a b iha ihb =>
+    intro n f r h
+    simp only [GS.rounds, GS.eval] at h ⊢
+    cases ha : a.rounds.eval o S n f with
+    | none => rw [ha] at h; exact absurd h (by simp)
+    | some q =>
+      rw [ha] at h; rw [iha ha]
+      cases q with
+      | norm f' => exact ihb h
+      | stop _ => exact h
+  | ite c a b iha ihb =>
+    intro n f r h
+    simp only [GS.rounds, GS.eval] at h ⊢
+    split at h
+    · exact h
+    · exact iha h
+    · exact ihb h
+  | «while» c b ih =>
+    intro n f r h
+    simp only [GS.rounds] at h
+    split at h
+    · next hq =>
+      simp only [Bool.and_eq_true] at hq
+      simp only [GS.eval] at h ⊢
+      have go : ∀ N f r, loop (fun f => c.eval o f) (fun f => (GS.ite (.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x100000000)) (b.turn b.sums.eraseDups c 7) b.easy).eval o S n f) N f = some r →
+          loop (fun f => c.eval o f) (b.eval o S n) (8 * N) f = some r := by
+        intro N
+        induction N with
+        | zero => intro f r h; exact absurd h (by simp [loop])
+        | succ N ihN =>
+          intro f r h
+          obtain ⟨v, hv, hL⟩ := ask_ok o f b.sums.eraseDups
+          rw [show 8 * (N + 1) = 8 * N + 7 + 1 by omega]
+          cases hc : c.eval o f with
+          | error s => simp only [loop, hc] at h ⊢; exact h
+          | ok w =>
+            cases w with
+            | false => simp only [loop, hc] at h ⊢; exact h
+            | true =>
+              cases v with
+              | true =>
+                obtain ⟨i1, i2⟩ := turn_back o S n 7 hq.2 (hL rfl) hc
+                simp only [loop, hc, GS.eval, hv] at h
+                cases ht : (b.turn b.sums.eraseDups c 7).eval o S n f with
+                | none => rw [ht] at h; exact absurd h (by simp)
+                | some q =>
+                  rw [ht] at h
+                  cases q with
+                  | stop q => exact loop_mono (fun _ _ h => h) (by omega) ((i1 q ht).trans h)
+                  | norm f' => exact i2 f' ht (8 * N) r (ihN f' r h)
+              | false =>
+                have e : (GS.ite (.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x100000000)) (b.turn b.sums.eraseDups c 7) b.easy).eval o S n f = b.eval o S n f := by
+                  rw [GS.eval, hv]; exact easy_ok o S n b f
+                rw [loop, hc] at h ⊢
+                simp only [e] at h
+                cases hb : b.eval o S n f with
+                | none => rw [hb] at h; exact absurd h (by simp)
+                | some q =>
+                  rw [hb] at h
+                  cases q with
+                  | norm f' => exact loop_mono (fun _ _ h => h) (by omega) (ihN f' r h)
+                  | stop _ => exact h
+      exact loop_mono (fun _ _ h => eval_mono o same (by omega) b h) (Nat.le_refl _) (go n f r h)
+    · simp only [GS.eval] at h ⊢
+      exact loop_mono (fun f r h => by rw [easy_ok] at h; exact ih h) (by omega) h
+  | _ => intro n f r h; exact h
+
+theorem turn_binds {L : List String} {c : GE .bool} {b : GS} (h : (b.light L).binds = []) : ∀ j, (b.turn L c j).binds = []
+  | 0 => h
+  | j + 1 => by simp only [GS.turn, GS.binds, h, turn_binds h j, List.append_nil]
+
+theorem rounds_binds (st : GS) : st.rounds.binds = st.binds := by
+  induction st with
+  | seq a b iha ihb => simp only [GS.rounds, GS.binds, iha, ihb]
+  | ite c a b iha ihb => simp only [GS.rounds, GS.binds, iha, ihb]
+  | «while» c b ih =>
+    simp only [GS.rounds]
+    split
+    · next hq =>
+      simp only [Bool.and_eq_true, List.isEmpty_iff] at hq
+      simp only [GS.binds, easy_binds, turn_binds hq.1.1.2, List.nil_append]
+    · simp only [GS.binds, easy_binds, ih]
+  | _ => rfl
+
+theorem lookup_rounds (p : Prog) (f : String) : p.rounds.lookup f = (p.lookup f).map Def.rounds := by
+  induction p with
+  | nil => rfl
+  | cons d p ih =>
+    obtain ⟨g, d⟩ := d
+    have e : Prog.rounds ((g, d) :: p) = (g, d.rounds) :: Prog.rounds p := rfl
+    rw [e, List.lookup_cons, List.lookup_cons]
+    cases f == g
+    · exact ih
+    · rfl
+
+theorem run_rounds {o : FOps} {S : CallSem} {fn : Fn} {n : Nat} {f : Frame} {r : Outcome} (h : fn.run o S n f = some r) :
+    ({ fn with body := fn.body.rounds } : Fn).run o S n f = some r := by
+  unfold Fn.run at h ⊢
+  cases hb : fn.body.eval o S n f with
+  | none => rw [hb] at h; exact absurd h (by simp)
+  | some q => rw [hb] at h; simp only [rounds_there o S fn.body hb]; exact h
+
+theorem run_fewer {o : FOps} {S : CallSem} {fn : Fn} {n : Nat} {f : Frame} {r : Outcome}
+    (h : ({ fn with body := fn.body.rounds } : Fn).run o S n f = some r) : fn.run o S (8 * n) f = some r := by
+  unfold Fn.run at h ⊢
+  simp only at h
+  cases hb : fn.body.rounds.eval o S n f with
+  | none => rw [hb] at h; exact absurd h (by simp)
+  | some q => rw [hb] at h; rw [rounds_back o S fn.body hb]; exact h
+
+theorem rounds_call (o : FOps) (p : Prog) (n : Nat) :
+    (p.call o n).le (p.rounds.call o n) ∧ (p.rounds.call o n).le (p.call o (8 * n)) := by
+  induction n with
+  | zero => exact ⟨fun _ _ _ _ h => absurd h (by simp [Prog.call]), fun _ _ _ _ h => absurd h (by simp [Prog.call])⟩
+  | succ n ih =>
+    have more : (p.rounds.call o n).le (p.call o (8 * n + 7)) := fun f vs m r h => call_le o p (by omega) f vs m r (ih.2 f vs m r h)
+    refine ⟨fun f vs m r h => ?_, fun f vs m r h => ?_⟩
+    · simp only [Prog.call, Prog.enter, lookup_rounds] at h ⊢
+      cases hl : p.lookup f with
+      | none => rw [hl] at h; exact h
+      | some d =>
+        rw [hl] at h
+        cases d with
+        | kernel | sys => exact h
+        | fn fn =>
+          by_cases ha : fn.accel.isSome = true
+          · simp only [Option.map, Def.rounds, ha, if_true, Fn.scoped] at h ⊢
+            split at h
+            · exact h
+            · obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
+              exact Option.map_eq_some_iff.mpr ⟨r', run_mono o ih.1 (Nat.le_refl _) fn h1, h2⟩
+          · simp only [Option.map, Def.rounds, ha, Bool.false_eq_true, if_false, Fn.scoped, rounds_binds, Fn.names] at h ⊢
+            split at h
+            · exact h
+            · obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
+              exact Option.map_eq_some_iff.mpr ⟨r', run_rounds (run_mono o ih.1 (Nat.le_refl _) fn h1), h2⟩
+    · rw [show 8 * (n + 1) = 8 * n + 7 + 1 by omega]
+      simp only [Prog.call, Prog.enter, lookup_rounds] at h ⊢
+      cases hl : p.lookup f with
+      | none => rw [hl] at h; exact h
+      | some d =>
+        rw [hl] at h
+        cases d with
+        | kernel | sys => exact h
+        | fn fn =>
+          by_cases ha : fn.accel.isSome = true
+          · simp only [Option.map, Def.rounds, ha, if_true, Fn.scoped] at h ⊢
+            split at h
+            · exact h
+            · obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
+              exact Option.map_eq_some_iff.mpr ⟨r', run_mono o more (by omega) fn h1, h2⟩
+          · simp only [Option.map, Def.rounds, ha, Bool.false_eq_true, if_false, Fn.scoped, rounds_binds, Fn.names] at h ⊢
+            split at h
+            · exact h
+            · obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
+              exact Option.map_eq_some_iff.mpr ⟨r', run_mono o more (by omega) fn (run_fewer h1), h2⟩
+
+/-- **What is compiled does what the source says**: the blocks of the program after both passes
+    return, trap or run on exactly when the source does, with the same result. -/
+theorem best_correct (o : FOps) (p : Prog) (f : String) (vs : List ArgV) (m : Mem Cell)
+    (r : Outcome) : (∃ k, p.best.flow o k f vs m = some r) ↔ ∃ n, p.call o n f vs m = some r := by
+  rw [program_correct]
+  constructor
+  · rintro ⟨n, h⟩
+    refine ⟨8 * n, ?_⟩
+    rw [← opt_same]; exact (rounds_call o p.opt n).2 f vs m r h
+  · rintro ⟨n, h⟩
+    exact ⟨n, (rounds_call o p.opt n).1 f vs m r (by rw [opt_same]; exact h)⟩
 
 end Wyve

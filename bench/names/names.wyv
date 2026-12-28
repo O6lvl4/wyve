@@ -1,31 +1,31 @@
-typedef struct { WYVString name; int score; } Player;
+typedef struct { WYVString *name; int score; } Player;
 @interface N
-+ (void)read:(WYVString)text into:(WYVMutableArray<Player> *)ps;
++ (void)read:(WYVString *)text into:(WYVMutableArray<Player> *)ps;
 + (WYVInt64)check:(WYVArray<Player> *)ps;
-+ (WYVInt64)build:(WYVString)text;
-+ (WYVInt64)sort:(WYVString)text;
++ (WYVInt64)build:(WYVString *)text;
++ (WYVInt64)sort:(WYVString *)text;
 @end
 @implementation N
-+ (void)read:(WYVString)text into:(WYVMutableArray<Player> *)ps
++ (void)read:(WYVString *)text into:(WYVMutableArray<Player> *)ps
 {
-    WYVUInt64 start = 0;
-    for (WYVUInt64 i = 0; i < text.length; i++) {
+    WYVUInteger start = 0;
+    for (WYVUInteger i = 0; i < text.length; i++) {
         if (text[i] == ';') { [ps addObject:(Player){[text substringFrom:start length:i - start], (int)(i - start)}]; start = i + 1; }
     }
 }
 + (WYVInt64)check:(WYVArray<Player> *)ps
 {
     WYVInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < ps.count; i++) { sum = (sum * 31 + (WYVInt64)ps[i].score + (WYVInt64)ps[i].name[0]) % 1000003; }
+    for (WYVUInteger i = 0; i < ps.count; i++) { sum = (sum * 31 + (WYVInt64)ps[i].score + (WYVInt64)ps[i].name[0]) % 1000003; }
     return sum;
 }
-+ (WYVInt64)build:(WYVString)text
++ (WYVInt64)build:(WYVString *)text
 {
     WYVInt64 sum = 0;
     @autoreleasepool { WYVMutableArray<Player> *ps = [WYVMutableArray<Player> array]; [N read:text into:ps]; sum = [N check:ps]; }
     return sum;
 }
-+ (WYVInt64)sort:(WYVString)text
++ (WYVInt64)sort:(WYVString *)text
 {
     WYVInt64 sum = 0;
     @autoreleasepool {

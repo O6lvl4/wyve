@@ -136,6 +136,6 @@ def Fn.toSme? (fn : Fn) : Option SmeFn :=
   | some .outer => fn.toOuter?.map .outer
   | some .transpose => fn.toTrans?.map .transpose
   | some .product => fn.toProduct?.map .product
-  | some .scan => none
+  | some .scan | some .near => none
 
 end Wyve

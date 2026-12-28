@@ -5,27 +5,27 @@
 
 // A file, its tokens after its imports, up to the last one, and which of `seen` are the files it imports.
 typedef struct {
-    WYVString path;
-    WYVUInt64 first;
-    WYVUInt64 end;
-    WYVUInt64 firstSeen;
-    WYVUInt64 seen;
+    WYVString *path;
+    WYVUInteger first;
+    WYVUInteger end;
+    WYVUInteger firstSeen;
+    WYVUInteger seen;
 } File;
 
 // An interface or a struct: the token of its name, and its file.
 typedef struct {
-    WYVUInt64 name;
-    WYVUInt64 file;
+    WYVUInteger name;
+    WYVUInteger file;
 } Known;
 
 // Another word for a type. It stands for the token `type` and, if that is a block, for `(^` after it and what
 // is from `rest` up to `end`. An enumeration has no `type`: it is an `int`.
 typedef struct {
-    WYVUInt64 name;
-    WYVUInt64 file;
-    WYVUInt64 type;
-    WYVUInt64 rest;
-    WYVUInt64 end;
+    WYVUInteger name;
+    WYVUInteger file;
+    WYVUInteger type;
+    WYVUInteger rest;
+    WYVUInteger end;
 } Alias;
 
 typedef WYV_ENUM(int, Trouble) {
@@ -36,13 +36,13 @@ typedef WYV_ENUM(int, Trouble) {
 // What went wrong: `about` is the path or the name that the message has in it, and `other` a second one.
 @interface Program : WYVStruct
 @property Trouble trouble;
-@property WYVUInt64 line;
-@property WYVString about;
-@property WYVString other;
-+ (WYVString)tidy:(WYVString)path;
-- (void)load:(WYVString)path files:(WYVMutableArray<File> *)files seen:(WYVMutableArray<WYVUInt64> *)seen
+@property WYVUInteger line;
+@property WYVString *about;
+@property WYVString *other;
++ (WYVString *)tidy:(WYVString *)path;
+- (void)load:(WYVString *)path files:(WYVMutableArray<File> *)files seen:(WYVMutableArray<WYVUInteger> *)seen
         text:(WYVMutableArray<WYVByte> *)bytes tokens:(WYVMutableArray<Token> *)tokens strings:(WYVMutableArray<WYVByte> *)strings;
-- (Parser)parse:(WYVArray<File> *)files seen:(WYVArray<WYVUInt64> *)seen in:(WYVString)text raw:(WYVArray<Token> *)raw
+- (Parser)parse:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen in:(WYVString *)text raw:(WYVArray<Token> *)raw
              to:(WYVMutableArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings nodes:(WYVMutableArray<Node> *)nodes;
 @end
 
@@ -52,7 +52,7 @@ const int DEEPEST = 16;
 
 @implementation Program
 
-- (void)fail:(Trouble)trouble line:(WYVUInt64)line about:(WYVString)about other:(WYVString)other
+- (void)fail:(Trouble)trouble line:(WYVUInteger)line about:(WYVString *)about other:(WYVString *)other
 {
     if (self.trouble != TroubleNone) return;
     self.trouble = trouble;
@@ -64,12 +64,12 @@ const int DEEPEST = 16;
 // MARK: Reading
 
 // Without `./` and `a/..`, where that is only spelling.
-+ (WYVString)tidy:(WYVString)path
++ (WYVString *)tidy:(WYVString *)path
 {
-    WYVMutableArray<WYVString> *parts = [WYVMutableArray<WYVString> array];
-    for (WYVString part in [path componentsSeparatedByString:@"/"]) {
+    WYVMutableArray<WYVString *> *parts = [WYVMutableArray<WYVString *> array];
+    for (WYVString *part in [path componentsSeparatedByString:@"/"]) {
         if ([part isEqualToString:@"."]) continue;
-        WYVUInt64 many = parts.count;
+        WYVUInteger many = parts.count;
         BOOL up = [part isEqualToString:@".."] && many > 0 && parts[many - 1].length > 0 && ![parts[many - 1] isEqualToString:@".."];
         if (up) [parts removeLastObject]; else [parts addObject:part];
     }
@@ -77,24 +77,24 @@ const int DEEPEST = 16;
 }
 
 // How much of a path is before the name of the file, with the `/`.
-+ (WYVUInt64)folderOf:(WYVString)path
++ (WYVUInteger)folderOf:(WYVString *)path
 {
-    WYVUInt64 at = path.length;
+    WYVUInteger at = path.length;
     while (at > 0 && path[at - 1] != '/') at--;
     return at;
 }
 
 // The path of a file that `from` imports as `path`.
-+ (WYVString)path:(WYVString)path from:(WYVString)from
++ (WYVString *)path:(WYVString *)path from:(WYVString *)from
 {
-    WYVString folder = [from substringToIndex:[Program folderOf:from]];
+    WYVString *folder = [from substringToIndex:[Program folderOf:from]];
     return [Program tidy:[folder stringByAppendingString:path]];
 }
 
 // Can `path` be imported, which leads to `shown`?
-- (void)check:(WYVString)path shown:(WYVString)shown line:(WYVUInt64)line
+- (void)check:(WYVString *)path shown:(WYVString *)shown line:(WYVUInteger)line
 {
-    WYVString name = [path substringFromIndex:[Program folderOf:path]];
+    WYVString *name = [path substringFromIndex:[Program folderOf:path]];
     if (path[0] == '/') [self fail:TroubleRoot line:line about:path other:path];
     else if (name.length < 5 || ![name hasSuffix:@".wyv"]) [self fail:TroubleNoWyve line:line about:path other:path];
     else if ([name isEqualToString:@"Package.wyv"]) [self fail:TroubleManifest line:line about:path other:path];
@@ -102,21 +102,21 @@ const int DEEPEST = 16;
 }
 
 // `path` and all it imports, each once. All texts become one, and so do the tokens.
-- (void)load:(WYVString)path files:(WYVMutableArray<File> *)files seen:(WYVMutableArray<WYVUInt64> *)seen
+- (void)load:(WYVString *)path files:(WYVMutableArray<File> *)files seen:(WYVMutableArray<WYVUInteger> *)seen
         text:(WYVMutableArray<WYVByte> *)bytes tokens:(WYVMutableArray<Token> *)tokens strings:(WYVMutableArray<WYVByte> *)strings
 {
     // the word that an enumeration stands for
-    WYVString number = @"int ";
+    WYVString *number = @"int ";
     for (WYVByte c in number) [bytes addObject:c];
     [files addObject:(File){path, 0, 0, 0, 0}];
-    for (WYVUInt64 k = 0; k < files.count; k++) {
-        WYVString here = files[k].path;
-        WYVString text = [WYVString stringWithContentsOfFile:here];
-        WYVUInt64 base = bytes.count;
+    for (WYVUInteger k = 0; k < files.count; k++) {
+        WYVString *here = files[k].path;
+        WYVString *text = [WYVString stringWithContentsOfFile:here];
+        WYVUInteger base = bytes.count;
         for (WYVByte c in text) [bytes addObject:c];
-        WYVUInt64 at = tokens.count;
+        WYVUInteger at = tokens.count;
         BOOL fine = [Lexer read:text into:tokens strings:strings];
-        for (WYVUInt64 i = at; i < tokens.count; i++) {
+        for (WYVUInteger i = at; i < tokens.count; i++) {
             tokens[i].line += k << 32;
             if (tokens[i].kind != KindString) tokens[i].start += base;
         }
@@ -124,16 +124,16 @@ const int DEEPEST = 16;
         files[k].end = tokens.count - 1;
         files[k].firstSeen = seen.count;
         while (tokens[at].kind == KindImport) {
-            WYVUInt64 line = tokens[at].line;
-            WYVString asked = [text substringFrom:tokens[at].start - base length:tokens[at].length];
-            WYVString there = [Program path:asked from:here];
+            WYVUInteger line = tokens[at].line;
+            WYVString *asked = [text substringFrom:tokens[at].start - base length:tokens[at].length];
+            WYVString *there = [Program path:asked from:here];
             [self check:asked shown:there line:line];
             if (self.trouble != TroubleNone) return;
-            WYVUInt64 j = 0;
+            WYVUInteger j = 0;
             while (j < files.count && ![[Program tidy:files[j].path] isEqualToString:there]) j++;
             if (j == files.count) [files addObject:(File){there, 0, 0, 0, 0}];
             if (j == k) [self fail:TroubleItself line:line about:asked other:asked];
-            for (WYVUInt64 i = files[k].firstSeen; i < seen.count; i++) {
+            for (WYVUInteger i = files[k].firstSeen; i < seen.count; i++) {
                 if (seen[i] == j) [self fail:TroubleTwice line:line about:asked other:asked];
             }
             if (self.trouble != TroubleNone) return;
@@ -141,7 +141,7 @@ const int DEEPEST = 16;
             at++;
         }
         if (tokens[at].kind == KindDirective) {
-            WYVString word = [text substringFrom:tokens[at].start - base length:tokens[at].length];
+            WYVString *word = [text substringFrom:tokens[at].start - base length:tokens[at].length];
             if ([word isEqualToString:@"import"]) { [self fail:TroublePackage line:tokens[at].line about:here other:here]; return; }
         }
         files[k].first = at;
@@ -152,13 +152,13 @@ const int DEEPEST = 16;
 // MARK: Names
 
 // The file that is number `i` of those that file `k` sees: itself, and then what it imports.
-+ (WYVUInt64)file:(WYVUInt64)i seenBy:(File)here number:(WYVUInt64)k of:(WYVArray<WYVUInt64> *)seen
++ (WYVUInteger)file:(WYVUInteger)i seenBy:(File)here number:(WYVUInteger)k of:(WYVArray<WYVUInteger> *)seen
 {
     return i == 0 ? k : seen[here.firstSeen + i - 1];
 }
 
 // The name after the `}` that comes next; NO_TOKEN if there is none.
-+ (WYVUInt64)nameAfterBrace:(WYVUInt64)from end:(WYVUInt64)end in:(WYVString)text raw:(WYVArray<Token> *)raw
++ (WYVUInteger)nameAfterBrace:(WYVUInteger)from end:(WYVUInteger)end in:(WYVString *)text raw:(WYVArray<Token> *)raw
 {
     Parser p = [Parser startAt:from in:text of:raw];
     while (p.at < end && p.sign != '}') [p stepIn:text of:raw];
@@ -166,12 +166,12 @@ const int DEEPEST = 16;
 }
 
 // The interfaces, the structs and the other words for types that file `k` declares.
-+ (void)declared:(File)file number:(WYVUInt64)k in:(WYVString)text raw:(WYVArray<Token> *)raw known:(WYVMutableArray<Known> *)known aliases:(WYVMutableArray<Alias> *)aliases
++ (void)declared:(File)file number:(WYVUInteger)k in:(WYVString *)text raw:(WYVArray<Token> *)raw known:(WYVMutableArray<Known> *)known aliases:(WYVMutableArray<Alias> *)aliases
 {
     WYVMutableArray<Alias> *enums = [WYVMutableArray<Alias> array];
-    for (WYVUInt64 at = file.first; at < file.end; at++) {
+    for (WYVUInteger at = file.first; at < file.end; at++) {
         if (raw[at].kind != KindWord && raw[at].kind != KindDirective) continue;
-        WYVString word = [Parser word:at in:text of:raw];
+        WYVString *word = [Parser word:at in:text of:raw];
         Parser p = [Parser startAt:at + 1 in:text of:raw];
         if (raw[at].kind == KindDirective) {
             if (![word isEqualToString:@"interface"] || p.kind != KindWord) continue;
@@ -185,10 +185,10 @@ const int DEEPEST = 16;
             continue;
         }
         if (![word isEqualToString:@"typedef"] || p.kind != KindWord) continue;
-        WYVString type = [Parser word:at + 1 in:text of:raw];
+        WYVString *type = [Parser word:at + 1 in:text of:raw];
         BOOL isStruct = [type isEqualToString:@"struct"];
         if (isStruct || [type isEqualToString:@"enum"]) {
-            WYVUInt64 name = [Program nameAfterBrace:at + 2 end:file.end in:text raw:raw];
+            WYVUInteger name = [Program nameAfterBrace:at + 2 end:file.end in:text raw:raw];
             if (name == NO_TOKEN) continue;
             if (isStruct) [known addObject:(Known){name, k}]; else [enums addObject:(Alias){name, k, NO_TOKEN, 0, 0}];
             continue;
@@ -201,7 +201,7 @@ const int DEEPEST = 16;
         if (p.sign != '^') continue;
         [p stepIn:text of:raw];
         if (p.kind != KindWord) continue;
-        WYVUInt64 rest = p.at + 1;
+        WYVUInteger rest = p.at + 1;
         while (p.at < file.end && p.sign != ';') [p stepIn:text of:raw];
         [aliases addObject:(Alias){rest - 1, k, at + 1, rest, p.at == file.end ? p.at + 1 : p.at}];
     }
@@ -210,14 +210,14 @@ const int DEEPEST = 16;
 }
 
 // Token `at` of file `k`, or what it is another word for.
-+ (void)put:(WYVUInt64)at from:(WYVUInt64)k line:(WYVUInt64)line deep:(int)deep files:(WYVArray<File> *)files seen:(WYVArray<WYVUInt64> *)seen
-         in:(WYVString)text raw:(WYVArray<Token> *)raw aliases:(WYVArray<Alias> *)aliases to:(WYVMutableArray<Token> *)tokens
++ (void)put:(WYVUInteger)at from:(WYVUInteger)k line:(WYVUInteger)line deep:(int)deep files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen
+         in:(WYVString *)text raw:(WYVArray<Token> *)raw aliases:(WYVArray<Alias> *)aliases to:(WYVMutableArray<Token> *)tokens
 {
     if (raw[at].kind == KindWord && deep < DEEPEST) {
-        WYVString word = [Parser word:at in:text of:raw];
-        for (WYVUInt64 i = 0; i <= files[k].seen; i++) {
-            WYVUInt64 j = [Program file:i seenBy:files[k] number:k of:seen];
-            for (WYVUInt64 a = 0; a < aliases.count; a++) {
+        WYVString *word = [Parser word:at in:text of:raw];
+        for (WYVUInteger i = 0; i <= files[k].seen; i++) {
+            WYVUInteger j = [Program file:i seenBy:files[k] number:k of:seen];
+            for (WYVUInteger a = 0; a < aliases.count; a++) {
                 if (aliases[a].file != j || ![word isEqualToString:[Parser word:aliases[a].name in:text of:raw]]) continue;
                 // what an enumeration stands for is no other word again
                 [Program put:aliases[a] line:line deep:deep + 1 files:files seen:seen in:text raw:raw aliases:aliases to:tokens view:k];
@@ -230,14 +230,14 @@ const int DEEPEST = 16;
 }
 
 // All that `one` stands for, with the words that file `k` knows.
-+ (void)put:(Alias)one line:(WYVUInt64)line deep:(int)deep files:(WYVArray<File> *)files seen:(WYVArray<WYVUInt64> *)seen
-         in:(WYVString)text raw:(WYVArray<Token> *)raw aliases:(WYVArray<Alias> *)aliases to:(WYVMutableArray<Token> *)tokens view:(WYVUInt64)k
++ (void)put:(Alias)one line:(WYVUInteger)line deep:(int)deep files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen
+         in:(WYVString *)text raw:(WYVArray<Token> *)raw aliases:(WYVArray<Alias> *)aliases to:(WYVMutableArray<Token> *)tokens view:(WYVUInteger)k
 {
     if (one.type == NO_TOKEN) { [tokens addObject:(Token){KindWord, line, 0, 3, 0}]; return; }
     [Program put:one.type from:k line:line deep:deep files:files seen:seen in:text raw:raw aliases:aliases to:tokens];
     if (one.rest == 0) return;
-    for (WYVUInt64 at = one.type + 1; at < one.type + 3; at++) [Program put:at from:k line:line deep:deep files:files seen:seen in:text raw:raw aliases:aliases to:tokens];
-    for (WYVUInt64 at = one.rest; at < one.end; at++) [Program put:at from:k line:line deep:deep files:files seen:seen in:text raw:raw aliases:aliases to:tokens];
+    for (WYVUInteger at = one.type + 1; at < one.type + 3; at++) [Program put:at from:k line:line deep:deep files:files seen:seen in:text raw:raw aliases:aliases to:tokens];
+    for (WYVUInteger at = one.rest; at < one.end; at++) [Program put:at from:k line:line deep:deep files:files seen:seen in:text raw:raw aliases:aliases to:tokens];
 }
 
 // Does the token between these two name an interface or a struct, going by its place?
@@ -248,38 +248,38 @@ const int DEEPEST = 16;
 }
 
 // The tokens of file `k` with what its names stand for. `everywhere` has the file of each interface, plus 1.
-- (void)resolve:(WYVUInt64)k files:(WYVArray<File> *)files seen:(WYVArray<WYVUInt64> *)seen in:(WYVString)text raw:(WYVArray<Token> *)raw
-          known:(WYVArray<Known> *)known aliases:(WYVArray<Alias> *)aliases everywhere:(WYVMutableDictionary<WYVUInt64> *)everywhere to:(WYVMutableArray<Token> *)tokens
+- (void)resolve:(WYVUInteger)k files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen in:(WYVString *)text raw:(WYVArray<Token> *)raw
+          known:(WYVArray<Known> *)known aliases:(WYVArray<Alias> *)aliases everywhere:(WYVMutableDictionary<WYVUInteger> *)everywhere to:(WYVMutableArray<Token> *)tokens
 {
-    WYVMutableDictionary<WYVUInt64> *find = [WYVMutableDictionary<WYVUInt64> dictionary];
-    WYVMutableDictionary<WYVUInt64> *words = [WYVMutableDictionary<WYVUInt64> dictionary];
-    WYVMutableDictionary<WYVUInt64> *many = [WYVMutableDictionary<WYVUInt64> dictionary];
+    WYVMutableDictionary<WYVUInteger> *find = [WYVMutableDictionary<WYVUInteger> dictionary];
+    WYVMutableDictionary<WYVUInteger> *words = [WYVMutableDictionary<WYVUInteger> dictionary];
+    WYVMutableDictionary<WYVUInteger> *many = [WYVMutableDictionary<WYVUInteger> dictionary];
     File here = files[k];
-    for (WYVUInt64 i = 0; i <= here.seen; i++) {
-        WYVUInt64 j = [Program file:i seenBy:here number:k of:seen];
+    for (WYVUInteger i = 0; i <= here.seen; i++) {
+        WYVUInteger j = [Program file:i seenBy:here number:k of:seen];
         for (Known one in known) if (one.file == j) find[[Parser word:one.name in:text of:raw]] = 1;
-        for (WYVUInt64 a = 0; a < aliases.count; a++) {
+        for (WYVUInteger a = 0; a < aliases.count; a++) {
             if (aliases[a].file != j) continue;
-            WYVString name = [Parser word:aliases[a].name in:text of:raw];
+            WYVString *name = [Parser word:aliases[a].name in:text of:raw];
             if (![words containsKey:name]) words[name] = a;
             many[name] += 1;
         }
     }
     for (Alias one in aliases) {
         if (one.file != k) continue;
-        WYVString name = [Parser word:one.name in:text of:raw];
+        WYVString *name = [Parser word:one.name in:text of:raw];
         if (many[name] > 1 || [find containsKey:name] || [Word typeOf:name] > 0) { [self fail:TroubleDefined line:raw[one.name].line about:name other:name]; return; }
     }
     int before = 0;
     BOOL afterInterface = NO;
     // in a `typedef` of a name, which is over with its `;`
     BOOL naming = NO;
-    for (WYVUInt64 at = here.first; at <= here.end; at++) {
+    for (WYVUInteger at = here.first; at <= here.end; at++) {
         Parser p = [Parser startAt:at in:text of:raw];
         Parser after = [Parser startAt:at < here.end ? at + 1 : raw.count in:text of:raw];
-        WYVString word = [Parser word:p.kind == KindWord || p.kind == KindDirective ? at : NO_TOKEN in:text of:raw];
+        WYVString *word = [Parser word:p.kind == KindWord || p.kind == KindDirective ? at : NO_TOKEN in:text of:raw];
         if (p.kind == KindWord && after.kind == KindWord && [word isEqualToString:@"typedef"]) {
-            WYVString type = [Parser word:at + 1 in:text of:raw];
+            WYVString *type = [Parser word:at + 1 in:text of:raw];
             if (![type isEqualToString:@"struct"] && ![type isEqualToString:@"enum"] && ![type isEqualToString:@"WYV_ENUM"]) naming = YES;
         }
         if (p.sign == ';') naming = NO;
@@ -305,19 +305,19 @@ const int DEEPEST = 16;
 }
 
 // One tree of all files, at place 1 of the nodes. If there was a mistake, the parser that is returned has it.
-- (Parser)parse:(WYVArray<File> *)files seen:(WYVArray<WYVUInt64> *)seen in:(WYVString)text raw:(WYVArray<Token> *)raw
+- (Parser)parse:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen in:(WYVString *)text raw:(WYVArray<Token> *)raw
              to:(WYVMutableArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings nodes:(WYVMutableArray<Node> *)nodes
 {
     WYVMutableArray<Known> *known = [WYVMutableArray<Known> array];
     WYVMutableArray<Alias> *aliases = [WYVMutableArray<Alias> array];
-    for (WYVUInt64 k = 0; k < files.count; k++) [Program declared:files[k] number:k in:text raw:raw known:known aliases:aliases];
-    WYVMutableDictionary<WYVUInt64> *everywhere = [WYVMutableDictionary<WYVUInt64> dictionary];
+    for (WYVUInteger k = 0; k < files.count; k++) [Program declared:files[k] number:k in:text raw:raw known:known aliases:aliases];
+    WYVMutableDictionary<WYVUInteger> *everywhere = [WYVMutableDictionary<WYVUInteger> dictionary];
     for (Known one in known) everywhere[[Parser word:one.name in:text of:raw]] = one.file + 1;
     [Parser add:NodeNone token:NO_TOKEN first:0 second:0 to:nodes];
-    WYVUInt64 module = [Parser add:NodeModule token:NO_TOKEN first:0 second:0 to:nodes];
+    WYVUInteger module = [Parser add:NodeModule token:NO_TOKEN first:0 second:0 to:nodes];
     Parser p = [Parser startAt:0 in:text of:raw];
-    for (WYVUInt64 k = 0; k < files.count; k++) {
-        WYVUInt64 first = tokens.count;
+    for (WYVUInteger k = 0; k < files.count; k++) {
+        WYVUInteger first = tokens.count;
         [self resolve:k files:files seen:seen in:text raw:raw known:known aliases:aliases everywhere:everywhere to:tokens];
         if (self.trouble != TroubleNone) return p;
         p = [Parser startAt:first in:text of:tokens];

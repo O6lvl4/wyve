@@ -9,29 +9,29 @@
 
 @interface Table
 @bounds(xs: n)
-+ (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body;
++ (void)each:(const int *)xs count:(WYVUInteger)n do:(void (^)(int x))body;
 @bounds(xs: n)
-+ (int)fold:(const int *)xs count:(WYVUInt64)n from:(int)start with:(int (^)(int, int))step;
++ (int)fold:(const int *)xs count:(WYVUInteger)n from:(int)start with:(int (^)(int, int))step;
 @bounds(xs: n)
-+ (int)countOf:(const int *)xs count:(WYVUInt64)n where:(BOOL (^)(int x))test;
++ (int)countOf:(const int *)xs count:(WYVUInteger)n where:(BOOL (^)(int x))test;
 // the block goes on to another call, and to itself
 + (int)depth:(int)n of:(int (^)(int))f;
 + (int)twice:(int)x first:(int (^)(int))f then:(int (^)(int))g;
 @bounds(xs: n)
-+ (int)above:(const int *)xs count:(WYVUInt64)n low:(int)low scale:(int)scale;
++ (int)above:(const int *)xs count:(WYVUInteger)n low:(int)low scale:(int)scale;
 @bounds(xs: n)
-+ (int)calls:(const int *)xs count:(WYVUInt64)n low:(int)low;
++ (int)calls:(const int *)xs count:(WYVUInteger)n low:(int)low;
 @bounds(xs: n)
-+ (void)downwards:(int *)xs count:(WYVUInt64)n;
++ (void)downwards:(int *)xs count:(WYVUInteger)n;
 @bounds(balls: n)
-+ (void)order:(Ball *)balls count:(WYVUInt64)n;
++ (void)order:(Ball *)balls count:(WYVUInteger)n;
 // an order that makes no sense, and one that a NaN breaks
 @bounds(xs: n)
-+ (void)muddle:(int *)xs count:(WYVUInt64)n by:(int)seed;
++ (void)muddle:(int *)xs count:(WYVUInteger)n by:(int)seed;
 @bounds(xs: n)
-+ (void)floats:(float *)xs count:(WYVUInt64)n;
++ (void)floats:(float *)xs count:(WYVUInteger)n;
 @bounds(balls: n)
-+ (float)fastest:(const Ball *)balls count:(WYVUInt64)n;
++ (float)fastest:(const Ball *)balls count:(WYVUInteger)n;
 + (float)sumOf:(Ball)a and:(Ball)b;
 @end
 
@@ -42,19 +42,19 @@
 
 @implementation Table
 
-+ (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body
++ (void)each:(const int *)xs count:(WYVUInteger)n do:(void (^)(int x))body
 {
     for (int x in xs) { body(x); }
 }
 
-+ (int)fold:(const int *)xs count:(WYVUInt64)n from:(int)start with:(int (^)(int, int))step
++ (int)fold:(const int *)xs count:(WYVUInteger)n from:(int)start with:(int (^)(int, int))step
 {
     int sum = start;
-    for (WYVUInt64 i = 0; i < n; i++) { sum = step(sum, xs[i]); }
+    for (WYVUInteger i = 0; i < n; i++) { sum = step(sum, xs[i]); }
     return sum;
 }
 
-+ (int)countOf:(const int *)xs count:(WYVUInt64)n where:(BOOL (^)(int x))test
++ (int)countOf:(const int *)xs count:(WYVUInteger)n where:(BOOL (^)(int x))test
 {
     int found = 0;
     [self each:xs count:n do:^(int x) { }];
@@ -72,7 +72,7 @@
 
 + (int)twice:(int)x first:(int (^)(int))f then:(int (^)(int))g { return g(f(x)); }
 
-+ (int)above:(const int *)xs count:(WYVUInt64)n low:(int)low scale:(int)scale
++ (int)above:(const int *)xs count:(WYVUInteger)n low:(int)low scale:(int)scale
 {
     return [self fold:xs count:n from:0 with:^(int sum, int x) {
         if (x <= low) { return sum; }
@@ -80,7 +80,7 @@
     }];
 }
 
-+ (int)calls:(const int *)xs count:(WYVUInt64)n low:(int)low
++ (int)calls:(const int *)xs count:(WYVUInteger)n low:(int)low
 {
     int many = [self countOf:xs count:n where:^BOOL(int x) { return x > low; }];
     // an array from around, by its name
@@ -89,27 +89,27 @@
     return (many * 100 + same) ^ deep;
 }
 
-+ (void)downwards:(int *)xs count:(WYVUInt64)n
++ (void)downwards:(int *)xs count:(WYVUInteger)n
 {
     [xs sortUsingComparator:^(int a, int b) { return a > b ? -1 : a < b ? 1 : 0; }];
 }
 
-+ (void)order:(Ball *)balls count:(WYVUInt64)n
++ (void)order:(Ball *)balls count:(WYVUInteger)n
 {
     [balls sortUsingComparator:^(Ball a, Ball b) { return a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0; }];
 }
 
-+ (void)muddle:(int *)xs count:(WYVUInt64)n by:(int)seed
++ (void)muddle:(int *)xs count:(WYVUInteger)n by:(int)seed
 {
     [xs sortUsingComparator:^(int a, int b) { return (((a & 0xfff) * 31 + (b & 0xfff) * 17 + (seed & 0xff)) >> 3 & 3) - 1; }];
 }
 
-+ (void)floats:(float *)xs count:(WYVUInt64)n
++ (void)floats:(float *)xs count:(WYVUInteger)n
 {
     [xs sortUsingComparator:^(float a, float b) { return a < b ? -1 : a > b ? 1 : 0; }];
 }
 
-+ (float)fastest:(const Ball *)balls count:(WYVUInt64)n
++ (float)fastest:(const Ball *)balls count:(WYVUInteger)n
 {
     float best = 0.0f;
     for (Ball b in balls) { float e = [self sumOf:b and:b]; best = e > best ? e : best; }
@@ -138,7 +138,7 @@ int main(void)
     WYVLog(@"");
     WYVMutableArray<int> *big = [WYVMutableArray<int> array];
     WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
-    WYVString name = @"odd";
+    WYVString *name = @"odd";
     int low = 4;
     WYVArray<int> *xs = @[3, 8, 5, 9, 2, 7];
     [Table each:xs count:[xs count] do:^(int x) {

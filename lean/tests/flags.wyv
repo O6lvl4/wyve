@@ -21,12 +21,12 @@ const BOOL LOUD = NO;
 + (BOOL)same:(BOOL)a as:(BOOL)b;
 + (int)choose:(BOOL)first from:(int)a or:(int)b;
 @bounds(seen: n)
-+ (WYVUInt64)markMultiplesOf:(WYVUInt64)step in:(BOOL *)seen count:(WYVUInt64)n;
++ (WYVUInteger)markMultiplesOf:(WYVUInteger)step in:(BOOL *)seen count:(WYVUInteger)n;
 @bounds(seen: n)
-+ (BOOL)all:(const BOOL *)seen count:(WYVUInt64)n;
++ (BOOL)all:(const BOOL *)seen count:(WYVUInteger)n;
 @bounds(lights: n)
-+ (WYVUInt64)pressAll:(Light *)lights count:(WYVUInt64)n;
-+ (WYVUInt64)distinctBelow:(WYVUInt64)n step:(WYVUInt64)step;
++ (WYVUInteger)pressAll:(Light *)lights count:(WYVUInteger)n;
++ (WYVUInteger)distinctBelow:(WYVUInteger)n step:(WYVUInteger)step;
 @end
 
 @implementation Flags
@@ -50,10 +50,10 @@ const BOOL LOUD = NO;
     return b;
 }
 
-+ (WYVUInt64)markMultiplesOf:(WYVUInt64)step in:(BOOL *)seen count:(WYVUInt64)n
++ (WYVUInteger)markMultiplesOf:(WYVUInteger)step in:(BOOL *)seen count:(WYVUInteger)n
 {
-    WYVUInt64 marked = 0;
-    WYVUInt64 i = 0;
+    WYVUInteger marked = 0;
+    WYVUInteger i = 0;
     while (i < n && step > 0) {
         BOOL before = seen[i];
         seen[i] = YES;
@@ -63,18 +63,18 @@ const BOOL LOUD = NO;
     return marked;
 }
 
-+ (BOOL)all:(const BOOL *)seen count:(WYVUInt64)n
++ (BOOL)all:(const BOOL *)seen count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         if (!seen[i]) { return NO; }
     }
     return YES;
 }
 
-+ (WYVUInt64)pressAll:(Light *)lights count:(WYVUInt64)n
++ (WYVUInteger)pressAll:(Light *)lights count:(WYVUInteger)n
 {
-    WYVUInt64 lit = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger lit = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         [lights[i] press];
         if ([lights[i] isLit]) { lit += 1; }
         lights[i].broken = lights[i].level < 0;
@@ -82,10 +82,10 @@ const BOOL LOUD = NO;
     return lit;
 }
 
-+ (WYVUInt64)distinctBelow:(WYVUInt64)n step:(WYVUInt64)step
++ (WYVUInteger)distinctBelow:(WYVUInteger)n step:(WYVUInteger)step
 {
     BOOL seen[n];
-    WYVUInt64 marked = [Flags markMultiplesOf:step in:seen count:n];
+    WYVUInteger marked = [Flags markMultiplesOf:step in:seen count:n];
     if ([Flags all:seen count:n]) { return n; }
     return marked;
 }

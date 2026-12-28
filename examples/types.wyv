@@ -1,82 +1,44 @@
-// types.wyv — the element types beyond float: double and int.
+// The number types, and going from one to another, which is always written out.
 //
-// Wyve's numeric types are now `float`/`double` (single/double precision)
-// and `WYVUInt64`/`int` (unsigned 64-bit index, signed 32-bit value). Literals:
-// `1.0f` is float, `1.0` is double, and a bare integer is WYVUInt64 or int by
-// context — `dst[i] = src[i] + 1` puts the `1` in `int` because `src` is.
-//
-// Contracts don't care about the element type: @effect, @noalias, and
-// @vectorize all apply to a double kernel exactly as to a float one.
+//   $ wyvec run types.wyv
 
-@interface Daxpy
-
-@effect(reads(x, y), writes(y))
-@vectorize(require, width: 4)
-+ (void)daxpy:(double)a
-            x:(@noalias const double *)x
-            y:(@noalias double *)y
-        count:(WYVUInt64)n;
-
+@interface Numbers
+@bounds(x: n, y: n)
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n;
+@bounds(x: n, y: n)
++ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n;
 @end
 
-@implementation Daxpy
+@implementation Numbers
 
-+ (void)daxpy:(double)a
-            x:(@noalias const double *)x
-            y:(@noalias double *)y
-        count:(WYVUInt64)n
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
-        y[i] = a * x[i] + y[i];
-    }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] += a * x[i]; }
+}
+
+// for numbers that are not below 0; one that does not fit an `int` stops the program
++ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
 }
 
 @end
 
-// casts: convert between numeric types with `(type)expr`. Lowers to LLVM's
-// conversion opcodes (sitofp/fptosi/fpext/fptrunc/sext/trunc).
-@interface Quantize
-
-@effect(reads(x), writes(y))
-+ (void)q:(@noalias const float *)x
-        y:(@noalias int *)y
-    count:(WYVUInt64)n;
-
-@end
-
-@implementation Quantize
-
-+ (void)q:(@noalias const float *)x
-        y:(@noalias int *)y
-    count:(WYVUInt64)n
+int main(void)
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
-        y[i] = (int)(x[i] + 0.5f);     // round-to-nearest, float -> int
-    }
+    double x[2] = {1.0, 2.0};           // 64 bits; `1.0f` is a `float`, of 32
+    double y[2] = {0.5, 0.25};
+    [Numbers add:x times:3.0 to:y count:2];
+    WYVLog(@"%.2f %.2f", y[0], y[1]);
+
+    float f[3] = {0.4f, 1.5f, 2.6f};
+    int whole[3];
+    [Numbers round:f into:whole count:3];
+    WYVLog(@"%d %d %d", whole[0], whole[1], whole[2]);
+
+    WYVInt64 big = (WYVInt64)2147483647 + 1;        // an `int` ends there
+    WYVByte byte = 'A';
+    BOOL even = big % 2 == 0;
+    WYVLog(@"%d %c %d", big, byte, even);
+    return 0;
 }
-
-@end
-
-// integer kernel: add one to each element. The literal `1` takes `int`
-// from its context, lowering to `add i32`.
-@interface Bump
-
-@effect(reads(src), writes(dst))
-+ (void)bump:(@noalias const int *)src
-          dst:(@noalias int *)dst
-        count:(WYVUInt64)n;
-
-@end
-
-@implementation Bump
-
-+ (void)bump:(@noalias const int *)src
-          dst:(@noalias int *)dst
-        count:(WYVUInt64)n
-{
-    for (WYVUInt64 i = 0; i < n; i++) {
-        dst[i] = src[i] + 1;
-    }
-}
-
-@end

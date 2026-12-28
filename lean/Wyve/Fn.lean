@@ -59,8 +59,8 @@ def Store.get {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) : t.den := loo
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
   { s with log := put t k v s.log }
 
-/-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
-inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
+/-- `wadd`, `wsub` and `wmul` drop what does not fit. No source asks for them: see `Opt`. -/
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd | wsub | wmul
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
@@ -95,6 +95,7 @@ def FOps.cells (o : FOps) : Ops Cell where
   lit b := GTy.f32.toCell (o.lit b)
   bin op a b := GTy.f32.toCell (o.bin op (GTy.f32.ofCell a) (GTy.f32.ofCell b))
   neg a := GTy.f32.toCell (o.neg (GTy.f32.ofCell a))
+  exp a := GTy.f32.toCell (o.exp (GTy.f32.ofCell a))
   fma a b c := GTy.f32.toCell (o.fma (GTy.f32.ofCell a) (GTy.f32.ofCell b) (GTy.f32.ofCell c))
 
 inductive GE : GTy → Type
@@ -228,6 +229,8 @@ def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
   | .rem => if b.toInt = 0 then .error .trap else
       if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -243,6 +246,8 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -614,6 +619,8 @@ def Buf.size (b : Buf) : String := sizeName b.name
 /-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
     vectors with `@scan`. -/
 inductive Accel | outer | transpose | product | scan
+  /-- a scan that mostly ends early: without the loop over 64 bytes at a time -/
+  | near
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -681,7 +688,14 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat"]
+
+/-- The interface that has what a program adds to strings, `@interface WYVString (Words)`. It is one of the program's
+    own, so that nothing takes it for a part of the prelude. -/
+def addedToStrings : String := "WYVString_added"
+
+/-- Is `self` a string in the methods of it? -/
+def onStrings (iface : String) : Bool := iface == "WYVString" || iface == addedToStrings
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -920,6 +934,9 @@ def GS.calls : GS → List CallNode
   | .call c => [c]
   | _ => []
 
+def Def.calls : Def → List String
+  | .fn f => f.body.calls.map (·.fn) | _ => []
+
 /-- The arrays it returns, or parts of them. -/
 def GS.returns : GS → List (String × String)
   | .seq a b | .ite _ a b => a.returns ++ b.returns
@@ -1094,14 +1111,15 @@ def CallNode.places (c : CallNode) : List GArg := (c.names.zip c.args).filterMap
     a call returned that was passed one, or handed back when it came for one that can grow. -/
 def Fn.tied (fn : Fn) : List String :=
   let calls := fn.body.calls
-  let step (seen : List String) := (seen ++ calls.flatMap fun c =>
+  let names := fn.body.named
+  let step (seen : List String) := (seen ++ (names.filterMap fun q => if seen.contains q.2.1 then some q.1.1 else none) ++ calls.flatMap fun c =>
     (if c.args.any fun | .ptr a _ => seen.contains a | _ => false then c.bind.toList.map (·.1) else []) ++
       if c.places.any fun | .ptr a _ => seen.contains a | _ => false then c.takes.map (·.1.1) else []).eraseDups
-  -- as many rounds as there are calls are enough, and one that finds nothing new is the last
+  -- as many rounds as there are calls and second names are enough, and one that finds nothing new is the last
   let rec go : Nat → List String → List String
     | 0, seen => seen
     | n + 1, seen => let next := step seen; if next.length == seen.length then next else go n next
-  go calls.length (fn.bufs.map (·.name) ++ (fn.bounds.map (·.1)).filter (!fn.yields ·))
+  go (calls.length + names.length) (fn.bufs.map (·.name) ++ (fn.bounds.map (·.1)).filter (!fn.yields ·))
 
 /-- No returned array leads into a buffer, which is freed on return: `tied` has every buffer, and
     whatever comes of a call that is passed one. -/

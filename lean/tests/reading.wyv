@@ -1,7 +1,7 @@
 // Functions that only read the arrays they are passed: `WYVArray` is to `WYVMutableArray` what
 // `NSArray` is to `NSMutableArray`. How much is in one comes along.
 
-typedef struct { WYVUInt64 key; double sum; } Row;
+typedef struct { WYVUInteger key; double sum; } Row;
 
 @interface Read
 + (int)sum:(WYVArray<int> *)xs;
@@ -9,13 +9,13 @@ typedef struct { WYVUInt64 key; double sum; } Row;
 + (int)twice:(WYVArray<int> *)xs;
 + (int)last:(WYVArray<int> *)xs;
 + (double)total:(WYVArray<Row> *)rows;
-+ (WYVUInt64)longest:(WYVArray<WYVString> *)names;
-+ (WYVUInt64)longestOf:(WYVArray<WYVString> *)names;
++ (WYVUInteger)longest:(WYVArray<WYVString *> *)names;
++ (WYVUInteger)longestOf:(WYVArray<WYVString *> *)names;
 + (void)copy:(WYVArray<int> *)xs to:(WYVMutableArray<int> *)ys;
 @effect(reads(xs))
 + (int)first:(WYVArray<int> *)xs;
 @effect(reads(xs)) @bounds(xs: n)
-+ (int)raw:(const int *)xs count:(WYVUInt64)n;
++ (int)raw:(const int *)xs count:(WYVUInteger)n;
 + (int)above:(int)low in:(WYVArray<int> *)xs;
 + (int)count:(WYVArray<int> *)xs where:(BOOL (^)(int x))test;
 @end
@@ -33,20 +33,20 @@ typedef struct { WYVUInt64 key; double sum; } Row;
 + (double)total:(WYVArray<Row> *)rows
 {
     double sum = 0.0;
-    for (WYVUInt64 i = 0; i < rows.count; i++) { sum += rows[i].sum; }
+    for (WYVUInteger i = 0; i < rows.count; i++) { sum += rows[i].sum; }
     for (Row row in rows) { sum += (double)row.key; }
     return sum;
 }
-+ (WYVUInt64)longest:(WYVArray<WYVString> *)names
++ (WYVUInteger)longest:(WYVArray<WYVString *> *)names
 {
-    WYVUInt64 most = 0;
-    for (WYVString name in names) { if (name.length > most) { most = name.length; } }
+    WYVUInteger most = 0;
+    for (WYVString *name in names) { if (name.length > most) { most = name.length; } }
     return most * 100 + names.count;
 }
-+ (WYVUInt64)longestOf:(WYVArray<WYVString> *)names { return [Read longest:names]; }
++ (WYVUInteger)longestOf:(WYVArray<WYVString *> *)names { return [Read longest:names]; }
 + (void)copy:(WYVArray<int> *)xs to:(WYVMutableArray<int> *)ys { [ys addObjectsFromArray:xs]; }
 + (int)first:(WYVArray<int> *)xs { return [Read raw:xs count:xs.count]; }
-+ (int)raw:(const int *)xs count:(WYVUInt64)n { return n == 0 ? 0 : xs[0]; }
++ (int)raw:(const int *)xs count:(WYVUInteger)n { return n == 0 ? 0 : xs[0]; }
 + (int)above:(int)low in:(WYVArray<int> *)xs { return [Read count:xs where:^(int x) { return x > low && xs.count > 0; }]; }
 + (int)count:(WYVArray<int> *)xs where:(BOOL (^)(int x))test
 {
@@ -74,8 +74,8 @@ int main(void)
     Row a = {1, 0.5}; Row b = {2, 0.25};
     [rows addObject:a]; [rows addObject:b];
     WYVLog(@"%.2f", [Read total:rows]);
-    WYVMutableArray<WYVString> *names = [@"Osaka,Tokyo,Sapporo" componentsSeparatedByString:@","];
-    WYVArray<WYVString> *two = @[@"a", @"bcd"];
+    WYVMutableArray<WYVString *> *names = [@"Osaka,Tokyo,Sapporo" componentsSeparatedByString:@","];
+    WYVArray<WYVString *> *two = @[@"a", @"bcd"];
     WYVLog(@"%zu %zu %zu", [Read longest:names], [Read longestOf:two], [Read longestOf:names]);
     [Read copy:fixed to:grows];
     WYVLog(@"%zu %d %d %d", grows.count, [Read last:grows], [Read above:7 in:grows], [Read above:10 in:fixed]);

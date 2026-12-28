@@ -53,7 +53,7 @@ From the parser:
 Where the language had rules that Objective-C does not have, it was changed, not worked around: `break`
 anywhere in a `switch`, bodies without braces, any `for`, arrays read beside calls, calls in the index of a struct,
 arrays declared anywhere, `const` variables, octal numbers, constants that are worked out, methods without a
-declaration, and `f:big ? 1 : 0` for a `WYVUInt64`.
+declaration, and `f:big ? 1 : 0` for a `WYVUInteger`.
 
 What comes next in the compiler in Lean is packages, and to work out constants (`Constants.lean`). Neither is here.
 

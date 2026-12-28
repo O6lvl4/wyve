@@ -1,0 +1,21 @@
+namespace strings
+
+@export("b_equal") pub fn equal(a: [u8], b: [u8], starts: [u64], lengths: [u64]) -> u64 {
+    let same: u64 = 0
+    for i in 0..starts.len() {
+        let from = starts[i]
+        let to = from + lengths[i]
+        if std.bytes.eq(a[from..to], b[from..to]) { same += 1 }
+    }
+    same
+}
+@export("b_order") pub fn order(a: [u8], b: [u8], starts: [u64], lengths: [u64]) -> i64 {
+    let sum: i64 = 0
+    for i in 0..starts.len() {
+        let from = starts[i]
+        let to = from + lengths[i]
+        let o = std.bytes.cmp(a[from..to], b[from..to])
+        if o == Ordering.Less { sum -= 1 } else if o == Ordering.Greater { sum += 1 }
+    }
+    sum
+}

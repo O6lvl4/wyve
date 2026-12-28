@@ -1,39 +1,28 @@
-// checked.wyv — @checked turns value-dependent integer UB into a clean trap.
+// What cannot be proven is checked as it runs: a sum that does not fit, a division by 0, an index past the
+// end. Then the program stops, and nothing goes on with a wrong number. `wyvec why checked.wyv` lists the
+// checks that are left.
 //
-// Integer overflow and division by a runtime value are value-dependent: the
-// compiler can't prove them safe without running. Left alone they are UB (a
-// silent wrap, a SIGFPE) — a prayer. `@checked` makes wyvec insert the
-// guards: integer +, -, * use *.with.overflow and trap on overflow; integer
-// / and % trap when the divisor is zero. UB becomes a defined failure
-// (`llvm.trap`), not undefined behavior.
-//
-// This is *defined*, not *proven* — the check runs, it isn't discharged
-// statically. The trade is a branch per checked
-// op, so @checked is opt-in: ask for safety where you want it, pay for it
-// only there. (A literal zero divisor is caught statically instead — WVN071,
-// examples/invalid/div-by-zero.wyv.)
+//   $ wyvec run checked.wyv
 
 @interface Safe
-
-@effect(reads(x), writes(y))
-@checked
-+ (void)norm:(@noalias const int *)x
-              y:(@noalias int *)y
-              d:(int)d
-          count:(WYVUInt64)n;
-
+@bounds(x: n)
++ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n;
 @end
 
 @implementation Safe
-
-+ (void)norm:(@noalias const int *)x
-              y:(@noalias int *)y
-              d:(int)d
-          count:(WYVUInt64)n
++ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
-        y[i] = x[i] * x[i] / d;     // overflow traps; d == 0 traps
-    }
+    int sum = 0;
+    for (WYVUInteger i = 0; i < n; i++) { sum += x[i] * x[i]; }       // stops if this does not fit an `int`
+    return sum / (int)n;                                            // stops if `n` is 0
 }
-
 @end
+
+int main(void)
+{
+    int x[4] = {1, 2, 3, 4};
+    WYVLog(@"%d", [Safe meanOfSquares:x count:4]);
+    x[0] = 50000;
+    WYVLog(@"%d", [Safe meanOfSquares:x count:4]);                  // 50000 * 50000 does not fit
+    return 0;
+}

@@ -27,6 +27,8 @@ inductive Expr
   | neg (a : Expr)
   /-- `a * b + c`, rounded once -/
   | fma (a b c : Expr)
+  /-- e to the power of `a`, as `Exp.lean` works it out -/
+  | exp (a : Expr)
   deriving Repr
 
 /-- Every array element an expression reads. -/
@@ -35,6 +37,7 @@ def Expr.loads : Expr → List (String × Idx)
   | .load a x => [(a, x)]
   | .bin _ a b => a.loads ++ b.loads
   | .neg a => a.loads
+  | .exp a => a.loads
   | .fma a b c => a.loads ++ (b.loads ++ c.loads)
 
 /-- `arr[idx] = rhs` -/
@@ -53,7 +56,7 @@ inductive Bound
 
 inductive Stmt
   | assign (a : Assign)
-  /-- `for (WYVUInt64 iv = lo; iv < hi; iv++) body` -/
+  /-- `for (WYVUInteger iv = lo; iv < hi; iv++) body` -/
   | loop (iv : String) (lo : Nat) (hi : Bound) (body : List Assign) (line : Nat)
   deriving Repr
 
@@ -130,6 +133,7 @@ structure Ops (F : Type) where
   bin : BinOp → F → F → F
   neg : F → F
   fma : F → F → F → F
+  exp : F → F
 
 /-- The arguments of a call. A pointer is the address of its element 0. -/
 structure Env (F : Type) where
@@ -146,6 +150,7 @@ def Expr.eval (o : Ops F) (env : Env F) (m : Mem F) (i : Int) : Expr → F
   | .load a x => m.get (env.loc a (x.at i))
   | .bin op a b => o.bin op (a.eval o env m i) (b.eval o env m i)
   | .neg a => o.neg (a.eval o env m i)
+  | .exp a => o.exp (a.eval o env m i)
   | .fma a b c => o.fma (a.eval o env m i) (b.eval o env m i) (c.eval o env m i)
 
 def Assign.run (o : Ops F) (env : Env F) (i : Int) (m : Mem F) (a : Assign) : Mem F :=

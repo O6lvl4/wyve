@@ -2,70 +2,70 @@
 
 @interface Scan
 @bounds(a: n, b: n) @scan(require)
-+ (WYVUInt64)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInt64)n;
++ (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
-+ (WYVUInt64)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInt64)n;
++ (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
-+ (WYVUInt64)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInt64)n;
++ (WYVUInteger)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
-+ (WYVUInt64)controlIn:(const WYVByte *)a count:(WYVUInt64)n;
++ (WYVUInteger)controlIn:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
-+ (WYVUInt64)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(WYVUInt64)n;
++ (WYVUInteger)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
-+ (WYVUInt64)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(WYVUInt64)n;
-+ (WYVUInt64)place:(WYVString)part in:(WYVString)text;
-+ (int)order:(WYVString)a and:(WYVString)b;
-+ (int)ends:(WYVString)a of:(WYVString)text;
-+ (WYVString)join:(WYVString)a and:(WYVString)b;
++ (WYVUInteger)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(WYVUInteger)n;
++ (WYVUInteger)place:(WYVString *)part in:(WYVString *)text;
++ (int)order:(WYVString *)a and:(WYVString *)b;
++ (int)ends:(WYVString *)a of:(WYVString *)text;
++ (WYVString *)join:(WYVString *)a and:(WYVString *)b;
 @end
 
 @implementation Scan
 
-+ (WYVUInt64)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInt64)n
++ (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
     return n;
 }
 
-+ (WYVUInt64)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInt64)n
++ (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c) { return i; } }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c) { return i; } }
     return n;
 }
 
-+ (WYVUInt64)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInt64)n
++ (WYVUInteger)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInteger)n
 {
-    for (WYVUInt64 k = 0; k < n; k++) { if (a[k] == c && b[k] == d) { return k; } }
+    for (WYVUInteger k = 0; k < n; k++) { if (a[k] == c && b[k] == d) { return k; } }
     return n;
 }
 
-+ (WYVUInt64)controlIn:(const WYVByte *)a count:(WYVUInt64)n
++ (WYVUInteger)controlIn:(const WYVByte *)a count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] < ' ') { return i; } }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] < ' ') { return i; } }
     return n;
 }
 
-+ (WYVUInt64)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(WYVUInt64)n
++ (WYVUInteger)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] >= low && a[i] <= high) { return i; } }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] <= high) { return i; } }
     return n;
 }
 
-+ (WYVUInt64)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(WYVUInt64)n
++ (WYVUInteger)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] < b[i]) { return i; } }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] < b[i]) { return i; } }
     return n;
 }
 
-+ (WYVUInt64)place:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
++ (WYVUInteger)place:(WYVString *)part in:(WYVString *)text { return [text indexOfString:part]; }
 
-+ (int)order:(WYVString)a and:(WYVString)b
++ (int)order:(WYVString *)a and:(WYVString *)b
 {
     if ([a isEqualToString:b]) { return 0; }
     return [a compare:b];
 }
 
-+ (int)ends:(WYVString)a of:(WYVString)text
++ (int)ends:(WYVString *)a of:(WYVString *)text
 {
     int found = 0;
     if ([text hasPrefix:a]) { found += 1; }
@@ -73,6 +73,6 @@
     return found;
 }
 
-+ (WYVString)join:(WYVString)a and:(WYVString)b { return [a stringByAppendingString:b]; }
++ (WYVString *)join:(WYVString *)a and:(WYVString *)b { return [a stringByAppendingString:b]; }
 
 @end

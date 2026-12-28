@@ -7,61 +7,61 @@ namespace Wyve.Sorting
 /-- What every sort by a block has. -/
 def shared : String × String := ("
 @bounds(xs: n)
-+ (void)TYPE:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPE:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPEFew:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEFew:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPETen:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPETen:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, to: n)
-+ (void)TYPEJoin:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEJoin:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, to: n)
-+ (void)TYPEPlain:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEPlain:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(left: h, right: h, tail: h, low: h, high: h)
-+ (WYVUInt64)TYPEMeet:(const TYPE *)left right:(const TYPE *)right tail:(const TYPE *)tail low:(TYPE *)low high:(TYPE *)high count:(WYVUInt64)h by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEMeet:(const TYPE *)left right:(const TYPE *)right tail:(const TYPE *)tail low:(TYPE *)low high:(TYPE *)high count:(WYVUInteger)h by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (BOOL)TYPEFalls:(const TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (BOOL)TYPEFalls:(const TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPESmall:(TYPE *)xs count:(WYVUInt64)n done:(WYVUInt64)done by:(int (^)(TYPE, TYPE))order;
++ (void)TYPESmall:(TYPE *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, to: n)
-+ (void)TYPEMove:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n;
++ (void)TYPEMove:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (WYVUInt64)TYPEMiddle:(const TYPE *)xs count:(WYVUInt64)n a:(WYVUInt64)a b:(WYVUInt64)b c:(WYVUInt64)c by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEMiddle:(const TYPE *)xs count:(WYVUInteger)n a:(WYVUInteger)a b:(WYVUInteger)b c:(WYVUInteger)c by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, ys: n)
-+ (void)TYPEMirror:(TYPE *)xs with:(TYPE *)ys count:(WYVUInt64)n;
++ (void)TYPEMirror:(TYPE *)xs with:(TYPE *)ys count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (WYVUInt64)TYPERun:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPERun:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, ys: n)
-+ (WYVUInt64)TYPEOn:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEOn:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, ys: n)
-+ (int)TYPETurns:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (int)TYPETurns:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, other: room)
-+ (void)TYPEMerge:(TYPE *)xs other:(TYPE *)other room:(WYVUInt64)room count:(WYVUInt64)n mid:(WYVUInt64)mid by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEMerge:(TYPE *)xs other:(TYPE *)other room:(WYVUInteger)room count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (BOOL)TYPENearly:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (BOOL)TYPENearly:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (BOOL)TYPENudged:(TYPE *)xs count:(WYVUInt64)n done:(WYVUInt64)done by:(int (^)(TYPE, TYPE))order;
++ (BOOL)TYPENudged:(TYPE *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (BOOL)TYPELifted:(TYPE *)xs count:(WYVUInt64)n loose:(WYVUInt64)most by:(int (^)(TYPE, TYPE))order;
++ (BOOL)TYPELifted:(TYPE *)xs count:(WYVUInteger)n loose:(WYVUInteger)most by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, places: m, at: m)
-+ (void)TYPEPutBack:(TYPE *)xs count:(WYVUInt64)n places:(const WYVUInt64 *)places at:(WYVUInt64 *)at loose:(WYVUInt64)m by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEPutBack:(TYPE *)xs count:(WYVUInteger)n places:(const WYVUInteger *)places at:(WYVUInteger *)at loose:(WYVUInteger)m by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: m, at: m, other: m)
-+ (void)TYPELine:(WYVUInt64 *)at with:(WYVUInt64 *)other of:(const TYPE *)xs loose:(WYVUInt64)m by:(int (^)(TYPE, TYPE))order;
++ (void)TYPELine:(WYVUInteger *)at with:(WYVUInteger *)other of:(const TYPE *)xs loose:(WYVUInteger)m by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, other: mid)
-+ (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(WYVUInt64)n mid:(WYVUInt64)mid by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, other: room)
-+ (void)TYPEHalves:(TYPE *)xs other:(TYPE *)other room:(WYVUInt64)room count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEHalves:(TYPE *)xs other:(TYPE *)other room:(WYVUInteger)room count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", "
-+ (void)TYPE:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPE:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n < 2) { return; }
     INSERT
-    WYVUInt64 run = [WYVOrder TYPERun:xs count:n by:order];
+    WYVUInteger run = [WYVOrder TYPERun:xs count:n by:order];
     if (run == n) { return; }
     if (n > 24 && n <= 64 && run < n / 4) {
         // eight pairs of neighbours tell whether it is nearly in order
-        WYVUInt64 step = (n - 1) / 8;
-        WYVUInt64 turned = 0;
-        for (WYVUInt64 k = 0; k < 8; k++) {
+        WYVUInteger step = (n - 1) / 8;
+        WYVUInteger turned = 0;
+        for (WYVUInteger k = 0; k < 8; k++) {
             TYPE x = xs[k * step];
             TYPE y = xs[k * step + 1];
             int which = order(y, x);
@@ -81,34 +81,34 @@ def shared : String × String := ("
     BOOL near = [WYVOrder TYPENearly:xs count:n by:order];
     if (!near) { [WYVOrder TYPEMany:xs count:n by:order]; }
 }
-+ (void)TYPEFew:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEFew:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[24];
     [WYVOrder TYPEInto:xs to:xs via:other count:n by:order];
 }
-+ (void)TYPETen:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPETen:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[10];
     [WYVOrder TYPEInto:xs to:xs via:other count:n by:order];
 }
 // two halves in order, the right one with one more if n is odd
-+ (void)TYPEJoin:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEJoin:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 h = n / 2;
-    WYVUInt64 odd = n - h - h;
-    WYVUInt64 r = [WYVOrder TYPEMeet:xs right:xs + h tail:xs + (h + odd) low:to high:to + (h + odd) count:h by:order];
+    WYVUInteger h = n / 2;
+    WYVUInteger odd = n - h - h;
+    WYVUInteger r = [WYVOrder TYPEMeet:xs right:xs + h tail:xs + (h + odd) low:to high:to + (h + odd) count:h by:order];
     if (r <= h) { if (odd == 0) { return; } TYPE x = xs[h + r]; to[h] = x; return; }
-    WYVUInt64 t = r - h - 1;
+    WYVUInteger t = r - h - 1;
     if (odd == 1 && t <= h) { TYPE x = xs[h - t]; to[h] = x; return; }
     // the order contradicts itself, and the two ends met in the wrong place
     [WYVOrder TYPEPlain:xs to:to count:n by:order];
 }
-+ (void)TYPEPlain:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEPlain:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 h = n / 2;
-    WYVUInt64 a = 0;
-    WYVUInt64 b = h;
-    for (WYVUInt64 k = 0; k < n; k++) {
+    WYVUInteger h = n / 2;
+    WYVUInteger a = 0;
+    WYVUInteger b = h;
+    for (WYVUInteger k = 0; k < n; k++) {
         BOOL left = b >= n;
         if (a < h && b < n) {
             TYPE x = xs[a];
@@ -121,11 +121,11 @@ def shared : String × String := ("
 }
 // r of the least h are from the right, and s of the greatest h from the left. If they fit, that is
 // r, or h + 1 + r if the one between them is on the left
-+ (WYVUInt64)TYPEMeet:(const TYPE *)left right:(const TYPE *)right tail:(const TYPE *)tail low:(TYPE *)low high:(TYPE *)high count:(WYVUInt64)h by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPEMeet:(const TYPE *)left right:(const TYPE *)right tail:(const TYPE *)tail low:(TYPE *)low high:(TYPE *)high count:(WYVUInteger)h by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 r = 0;
-    WYVUInt64 s = 0;
-    for (WYVUInt64 k = 0; k < h; k++) {
+    WYVUInteger r = 0;
+    WYVUInteger s = 0;
+    for (WYVUInteger k = 0; k < h; k++) {
         TYPE x = left[k - r];
         TYPE y = right[r];
         int front = order(y, x);
@@ -146,12 +146,12 @@ def shared : String × String := ("
     return h + h + 2;
 }
 // Does each come before the one ahead of it?
-+ (BOOL)TYPEFalls:(const TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (BOOL)TYPEFalls:(const TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 i = 1;
+    WYVUInteger i = 1;
     while (n - i >= 16) {
         int stays = 0;
-        for (WYVUInt64 k = 0; k < 16; k += 1) {
+        for (WYVUInteger k = 0; k < 16; k += 1) {
             TYPE x = xs[i + k];
             TYPE y = xs[i + k - 1];
             int which = order(x, y);
@@ -169,15 +169,15 @@ def shared : String × String := ("
     }
     return YES;
 }
-+ (void)TYPESmall:(TYPE *)xs count:(WYVUInt64)n done:(WYVUInt64)done by:(int (^)(TYPE, TYPE))order
++ (void)TYPESmall:(TYPE *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(TYPE, TYPE))order
 {
-    for (WYVUInt64 i = done; i < n; i += 1) {
+    for (WYVUInteger i = done; i < n; i += 1) {
         TYPE x = xs[i];
         TYPE before = xs[i - 1];
         int turned = order(before, x);
         if (turned <= 0) { continue; }
         xs[i] = before;
-        WYVUInt64 j = i - 1;
+        WYVUInteger j = i - 1;
         while (j > 0) {
             TYPE y = xs[j - 1];
             int which = order(y, x);
@@ -188,8 +188,8 @@ def shared : String × String := ("
         xs[j] = x;
     }
 }
-+ (void)TYPEMove:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n { for (WYVUInt64 i = 0; i < n; i++) { TYPE x = from[i]; to[i] = x; } }
-+ (WYVUInt64)TYPEMiddle:(const TYPE *)xs count:(WYVUInt64)n a:(WYVUInt64)a b:(WYVUInt64)b c:(WYVUInt64)c by:(int (^)(TYPE, TYPE))order
++ (void)TYPEMove:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n { for (WYVUInteger i = 0; i < n; i++) { TYPE x = from[i]; to[i] = x; } }
++ (WYVUInteger)TYPEMiddle:(const TYPE *)xs count:(WYVUInteger)n a:(WYVUInteger)a b:(WYVUInteger)b c:(WYVUInteger)c by:(int (^)(TYPE, TYPE))order
 {
     TYPE x = xs[a];
     TYPE y = xs[b];
@@ -203,37 +203,37 @@ def shared : String × String := ("
     return b;
 }
 // how many are in order from the start; if all are the other way round, they are turned
-+ (void)TYPEMirror:(TYPE *)xs with:(TYPE *)ys count:(WYVUInt64)n
++ (void)TYPEMirror:(TYPE *)xs with:(TYPE *)ys count:(WYVUInteger)n
 {
-    for (WYVUInt64 k = 0; k < n; k += 1) { TYPE x = xs[k]; TYPE y = ys[n - 1 - k]; xs[k] = y; ys[n - 1 - k] = x; }
+    for (WYVUInteger k = 0; k < n; k += 1) { TYPE x = xs[k]; TYPE y = ys[n - 1 - k]; xs[k] = y; ys[n - 1 - k] = x; }
 }
-+ (WYVUInt64)TYPERun:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPERun:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE a = xs[0];
     TYPE b = xs[1];
     int first = order(b, a);
-    WYVUInt64 i = 2;
+    WYVUInteger i = 2;
     TYPE last = b;
     if (first < 0) {
         // it returns at once: with a `break`, LLVM would let each round wait for the comparison before
-        WYVUInt64 some = n < 8 ? n : 8;
+        WYVUInteger some = n < 8 ? n : 8;
         while (i < some) { TYPE x = xs[i]; int which = order(x, last); if (which >= 0) { return 1; } last = x; i += 1; }
         if (n > 8) {
             BOOL falls = [WYVOrder TYPEFalls:xs + 7 count:n - 7 by:order];
             if (!falls) { return 1; }
         }
-        for (WYVUInt64 k = 0; k < n / 2; k++) { TYPE x = xs[k]; TYPE y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
+        for (WYVUInteger k = 0; k < n / 2; k++) { TYPE x = xs[k]; TYPE y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
         return n;
     }
-    WYVUInt64 near = n < 16 ? n : 16;
+    WYVUInteger near = n < 16 ? n : 16;
     while (i < near) { TYPE x = xs[i]; int which = order(x, last); if (which < 0) { return i; } last = x; i += 1; }
     if (i == n) { return n; }
     return i + [WYVOrder TYPEOn:xs + (i - 1) next:xs + i count:n - i by:order];
 }
 // how many more follow in order: 32 at a time, with no branch for each
-+ (WYVUInt64)TYPEOn:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPEOn:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     while (n - i >= 32) {
         int turns = [WYVOrder TYPETurns:xs + i next:ys + i count:32 by:order];
         if (turns != 0) { return i; }
@@ -248,10 +248,10 @@ def shared : String × String := ("
     }
     return n;
 }
-+ (int)TYPETurns:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (int)TYPETurns:(const TYPE *)xs next:(const TYPE *)ys count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     int turns = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = xs[i];
         TYPE y = ys[i];
         int which = order(y, x);
@@ -259,14 +259,14 @@ def shared : String × String := ("
     }
     return turns;
 }
-+ (void)TYPEMerge:(TYPE *)xs other:(TYPE *)other room:(WYVUInt64)room count:(WYVUInt64)n mid:(WYVUInt64)mid by:(int (^)(TYPE, TYPE))order
++ (void)TYPEMerge:(TYPE *)xs other:(TYPE *)other room:(WYVUInteger)room count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(TYPE, TYPE))order
 {
     // what is in its place at both ends stays there
     TYPE first = xs[mid];
-    WYVUInt64 from = 0;
-    WYVUInt64 till = mid;
+    WYVUInteger from = 0;
+    WYVUInteger till = mid;
     while (from < till) {
-        WYVUInt64 k = from + (till - from) / 2;
+        WYVUInteger k = from + (till - from) / 2;
         TYPE x = xs[k];
         int which = order(x, first);
         from = which <= 0 ? k + 1 : from;
@@ -274,10 +274,10 @@ def shared : String × String := ("
     }
     if (from >= mid) { return; }
     TYPE last = xs[mid - 1];
-    WYVUInt64 end = mid;
+    WYVUInteger end = mid;
     till = n;
     while (end < till) {
-        WYVUInt64 k = end + (till - end) / 2;
+        WYVUInteger k = end + (till - end) / 2;
         TYPE x = xs[k];
         int which = order(last, x);
         end = which > 0 ? k + 1 : end;
@@ -285,12 +285,12 @@ def shared : String × String := ("
     }
     [WYVOrder TYPEZip:xs + from with:other count:end - from mid:mid - from by:order];
 }
-+ (BOOL)TYPENearly:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (BOOL)TYPENearly:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     // a look at pairs of neighbours: is it nearly in order?
-    WYVUInt64 step = (n - 1) / 32;
-    WYVUInt64 turned = 0;
-    for (WYVUInt64 k = 0; k < 32; k++) {
+    WYVUInteger step = (n - 1) / 32;
+    WYVUInteger turned = 0;
+    for (WYVUInteger k = 0; k < 32; k++) {
         TYPE x = xs[k * step];
         TYPE y = xs[k * step + 1];
         int which = order(y, x);
@@ -304,10 +304,10 @@ def shared : String × String := ("
     return done;
 }
 // Puts one after the other into its place, as long as that costs little.
-+ (BOOL)TYPENudged:(TYPE *)xs count:(WYVUInt64)n done:(WYVUInt64)done by:(int (^)(TYPE, TYPE))order
++ (BOOL)TYPENudged:(TYPE *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 work = 0;
-    for (WYVUInt64 i = done; i < n; i += 1) {
+    WYVUInteger work = 0;
+    for (WYVUInteger i = done; i < n; i += 1) {
         // only what is compared is read, unless it has to move
         TYPE x = xs[i];
         TYPE last = xs[i - 1];
@@ -315,7 +315,7 @@ def shared : String × String := ("
         if (turned <= 0) { continue; }
         if (work > n * 2) { return NO; }
         xs[i] = last;
-        WYVUInt64 j = i - 1;
+        WYVUInteger j = i - 1;
         while (j > 0) {
             TYPE y = xs[j - 1];
             int which = order(y, x);
@@ -330,22 +330,22 @@ def shared : String × String := ("
 }
 // Lifts out what is out of order, sorts only that, and puts it back between the
 // rest. Changes nothing, and says NO, if more than `most` are out of order.
-+ (BOOL)TYPELifted:(TYPE *)xs count:(WYVUInt64)n loose:(WYVUInt64)most by:(int (^)(TYPE, TYPE))order
++ (BOOL)TYPELifted:(TYPE *)xs count:(WYVUInteger)n loose:(WYVUInteger)most by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 places[most];
-    WYVUInt64 at[most];
-    WYVUInt64 m = 0;
-    WYVUInt64 work = 0;
-    WYVUInt64 last = 0;
+    WYVUInteger places[most];
+    WYVUInteger at[most];
+    WYVUInteger m = 0;
+    WYVUInteger work = 0;
+    WYVUInteger last = 0;
     BOOL any = YES;
     TYPE top = xs[0];
-    for (WYVUInt64 i = 1; i < n; i += 1) {
+    for (WYVUInteger i = 1; i < n; i += 1) {
         TYPE x = xs[i];
         int which = order(top, x);
         if (which <= 0 || !any) { top = x; last = i; any = YES; continue; }
         // both go: the one before, which may be the wrong one, and this one
         if (m + 2 > most) { return NO; }
-        WYVUInt64 p = m;
+        WYVUInteger p = m;
         while (p > 0) {
             if (places[p - 1] < last) { break; }
             places[p] = places[p - 1]; p -= 1; work += 1;
@@ -365,32 +365,32 @@ def shared : String × String := ("
         if (any) { top = xs[last]; }
     }
     if (m == 0) { return YES; }
-    for (WYVUInt64 j = 0; j < m; j += 1) { at[j] = j; }
+    for (WYVUInteger j = 0; j < m; j += 1) { at[j] = j; }
     [WYVOrder TYPEPutBack:xs count:n places:places at:at loose:m by:order];
     return YES;
 }
-+ (void)TYPEPutBack:(TYPE *)xs count:(WYVUInt64)n places:(const WYVUInt64 *)places at:(WYVUInt64 *)at loose:(WYVUInt64)m by:(int (^)(TYPE, TYPE))order
++ (void)TYPEPutBack:(TYPE *)xs count:(WYVUInteger)n places:(const WYVUInteger *)places at:(WYVUInteger *)at loose:(WYVUInteger)m by:(int (^)(TYPE, TYPE))order
 {
     TYPE loose[m];
-    WYVUInt64 other[m];
-    for (WYVUInt64 j = 0; j < m; j += 1) { TYPE x = xs[places[j]]; loose[j] = x; }
+    WYVUInteger other[m];
+    for (WYVUInteger j = 0; j < m; j += 1) { TYPE x = xs[places[j]]; loose[j] = x; }
     [WYVOrder TYPELine:at with:other of:loose loose:m by:order];
     // those that stay move together, to the front
-    WYVUInt64 k = places[0];
-    for (WYVUInt64 j = 0; j < m; j += 1) {
-        WYVUInt64 end = j + 1 < m ? places[j + 1] : n;
-        for (WYVUInt64 i = places[j] + 1; i < end; i += 1) {
+    WYVUInteger k = places[0];
+    for (WYVUInteger j = 0; j < m; j += 1) {
+        WYVUInteger end = j + 1 < m ? places[j + 1] : n;
+        for (WYVUInteger i = places[j] + 1; i < end; i += 1) {
             TYPE x = xs[i];
             xs[k] = x; k += 1;
         }
     }
     // and from the back, everything goes where it belongs
-    WYVUInt64 put = n;
-    for (WYVUInt64 j = m; j > 0; j -= 1) {
-        WYVUInt64 which = at[j - 1];
+    WYVUInteger put = n;
+    for (WYVUInteger j = m; j > 0; j -= 1) {
+        WYVUInteger which = at[j - 1];
         TYPE x = loose[which];
         // how many of those that stayed came before it: equals keep their order
-        WYVUInt64 earlier = places[which] - which;
+        WYVUInteger earlier = places[which] - which;
         while (k > 0) {
             TYPE y = xs[k - 1];
             int turned = order(y, x);
@@ -404,18 +404,18 @@ def shared : String × String := ("
     }
 }
 // Sorts places by what stands there: merging, from pieces of one upwards.
-+ (void)TYPELine:(WYVUInt64 *)at with:(WYVUInt64 *)other of:(const TYPE *)xs loose:(WYVUInt64)m by:(int (^)(TYPE, TYPE))order
++ (void)TYPELine:(WYVUInteger *)at with:(WYVUInteger *)other of:(const TYPE *)xs loose:(WYVUInteger)m by:(int (^)(TYPE, TYPE))order
 {
-    for (WYVUInt64 wide = 1; wide < m; wide = wide * 2) {
-        for (WYVUInt64 start = 0; start < m; start += wide * 2) {
-            WYVUInt64 mid = start + wide < m ? start + wide : m;
-            WYVUInt64 end = mid + wide < m ? mid + wide : m;
-            WYVUInt64 a = start;
-            WYVUInt64 b = mid;
-            WYVUInt64 k = start;
+    for (WYVUInteger wide = 1; wide < m; wide = wide * 2) {
+        for (WYVUInteger start = 0; start < m; start += wide * 2) {
+            WYVUInteger mid = start + wide < m ? start + wide : m;
+            WYVUInteger end = mid + wide < m ? mid + wide : m;
+            WYVUInteger a = start;
+            WYVUInteger b = mid;
+            WYVUInteger k = start;
             while (a < mid && b < end) {
-                WYVUInt64 p = at[a];
-                WYVUInt64 q = at[b];
+                WYVUInteger p = at[a];
+                WYVUInteger q = at[b];
                 TYPE x = xs[p];
                 TYPE y = xs[q];
                 int which = order(x, y);
@@ -428,16 +428,16 @@ def shared : String × String := ("
             while (a < mid) { other[k] = at[a]; a += 1; k += 1; }
             while (b < end) { other[k] = at[b]; b += 1; k += 1; }
         }
-        for (WYVUInt64 i = 0; i < m; i += 1) { at[i] = other[i]; }
+        for (WYVUInteger i = 0; i < m; i += 1) { at[i] = other[i]; }
     }
 }
-+ (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(WYVUInt64)n mid:(WYVUInt64)mid by:(int (^)(TYPE, TYPE))order
++ (void)TYPEZip:(TYPE *)xs with:(TYPE *)other count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(TYPE, TYPE))order
 {
     if (mid == 0 || mid >= n) { return; }
     [WYVOrder TYPEMove:xs to:other count:mid];
-    WYVUInt64 a = 0;
-    WYVUInt64 b = mid;
-    WYVUInt64 k = 0;
+    WYVUInteger a = 0;
+    WYVUInteger b = mid;
+    WYVUInteger k = 0;
     TYPE x = other[0];
     TYPE y = xs[mid];
     while (YES) {
@@ -454,7 +454,7 @@ def shared : String × String := ("
     }
     [WYVOrder TYPEMove:other + a to:xs + k count:mid - a];
 }
-+ (void)TYPEHalves:(TYPE *)xs other:(TYPE *)other room:(WYVUInt64)room count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEHalves:(TYPE *)xs other:(TYPE *)other room:(WYVUInteger)room count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n <= 128) { [WYVOrder TYPESmall:xs count:n done:1 by:order]; return; }
     [WYVOrder TYPEHalves:xs other:other room:room count:n / 2 by:order];
@@ -469,33 +469,33 @@ def shared : String × String := ("
 /-- Dividing by value, the lesser part in place and the rest to the other array. Neither is copied back. -/
 def dividing : String × String := ("
 @bounds(xs: n)
-+ (void)TYPESome:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPESome:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPEMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, xs: n, other: n)
-+ (void)TYPEPart:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n rounds:(int)rounds here:(BOOL)here least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEPart:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n rounds:(int)rounds here:(BOOL)here least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, xs: n, other: n)
-+ (WYVUInt64)TYPELess:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPELess:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, xs: n, other: n)
-+ (WYVUInt64)TYPEMost:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEMost:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 ", "
-+ (void)TYPESome:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPESome:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[64];
     TYPE x = xs[0];
     [WYVOrder TYPEPart:xs to:xs other:other count:n rounds:16 here:YES least:x known:NO by:order];
 }
-+ (void)TYPEMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[n];
     int rounds = 16;
-    WYVUInt64 rest = n;
+    WYVUInteger rest = n;
     while (rest > 1) { rest = rest / 2; rounds += 1; }
     TYPE x = xs[0];
     [WYVOrder TYPEPart:xs to:xs other:other count:n rounds:rounds here:YES least:x known:NO by:order];
 }
 // what is in `from`, which is xs or other, in order to xs
-+ (void)TYPEPart:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n rounds:(int)rounds here:(BOOL)here least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order
++ (void)TYPEPart:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n rounds:(int)rounds here:(BOOL)here least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order
 {
     if (n <= SMALL) { [WYVOrder TYPEInto:from to:xs via:other count:n by:order]; return; }
     // bad luck, or bad intent: from here on in halves, which is never slow
@@ -504,11 +504,11 @@ def dividing : String × String := ("
         [WYVOrder TYPEHalves:xs other:other room:n count:n by:order];
         return;
     }
-    WYVUInt64 e = n / 8;
-    WYVUInt64 m = [WYVOrder TYPEMiddle:from count:n a:e b:e * 4 c:e * 7 by:order];
+    WYVUInteger e = n / 8;
+    WYVUInteger m = [WYVOrder TYPEMiddle:from count:n a:e b:e * 4 c:e * 7 by:order];
     if (n > 128) {
-        WYVUInt64 p = [WYVOrder TYPEMiddle:from count:n a:e / 2 b:e * 2 c:e * 3 by:order];
-        WYVUInt64 q = [WYVOrder TYPEMiddle:from count:n a:e * 5 b:e * 6 c:n - 1 by:order];
+        WYVUInteger p = [WYVOrder TYPEMiddle:from count:n a:e / 2 b:e * 2 c:e * 3 by:order];
+        WYVUInteger q = [WYVOrder TYPEMiddle:from count:n a:e * 5 b:e * 6 c:n - 1 by:order];
         m = [WYVOrder TYPEMiddle:from count:n a:p b:m c:q by:order];
     }
     TYPE pivot = from[m];
@@ -516,16 +516,16 @@ def dividing : String × String := ("
     if (known) {
         int above = order(least, pivot);
         if (above >= 0) {
-            WYVUInt64 t = [WYVOrder TYPEMost:from to:xs other:other count:n than:pivot by:order];
+            WYVUInteger t = [WYVOrder TYPEMost:from to:xs other:other count:n than:pivot by:order];
             [WYVOrder TYPEPart:other to:xs + t other:other count:n - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
             return;
         }
     }
-    WYVUInt64 l = [WYVOrder TYPELess:from to:xs other:other count:n than:pivot by:order];
-    WYVUInt64 g = n - l;
+    WYVUInteger l = [WYVOrder TYPELess:from to:xs other:other count:n than:pivot by:order];
+    WYVUInteger g = n - l;
     if (l < n / 16) {
         // few are less than the pivot: perhaps many are equal to it, and those are done
-        WYVUInt64 t = [WYVOrder TYPEMost:other to:xs + l other:other count:g than:pivot by:order];
+        WYVUInteger t = [WYVOrder TYPEMost:other to:xs + l other:other count:g than:pivot by:order];
         [WYVOrder TYPEPart:other to:xs + (l + t) other:other count:g - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
         [WYVOrder TYPEPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
         return;
@@ -533,10 +533,10 @@ def dividing : String × String := ("
     [WYVOrder TYPEPart:other to:xs + l other:other count:g rounds:rounds - 1 here:NO least:pivot known:YES by:order];
     [WYVOrder TYPEPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
 }
-+ (WYVUInt64)TYPELess:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPELess:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
         int which = order(x, pivot);
         xs[l] = x;
@@ -545,10 +545,10 @@ def dividing : String × String := ("
     }
     return l;
 }
-+ (WYVUInt64)TYPEMost:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPEMost:(const TYPE *)from to:(TYPE *)xs other:(TYPE *)other count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
         int which = order(x, pivot);
         xs[l] = x;
@@ -562,35 +562,35 @@ def dividing : String × String := ("
 /-- The same for larger structs: each round writes every element only once. -/
 def dividingWide : String × String := ("
 @bounds(xs: n)
-+ (void)TYPESome:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPESome:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPEMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(a: n, b: n)
-+ (void)TYPEPart:(TYPE *)a and:(TYPE *)b count:(WYVUInt64)n rounds:(int)rounds home:(BOOL)home back:(BOOL)back least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEPart:(TYPE *)a and:(TYPE *)b count:(WYVUInteger)n rounds:(int)rounds home:(BOOL)home back:(BOOL)back least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order;
 @bounds(a: n, b: n)
-+ (void)TYPELast:(TYPE *)a and:(TYPE *)b count:(WYVUInt64)n home:(BOOL)home back:(BOOL)back by:(int (^)(TYPE, TYPE))order;
++ (void)TYPELast:(TYPE *)a and:(TYPE *)b count:(WYVUInteger)n home:(BOOL)home back:(BOOL)back by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPEFlip:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEFlip:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(from: n, to: n)
-+ (WYVUInt64)TYPELess:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPELess:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, to: n)
-+ (WYVUInt64)TYPELessBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPELessBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, to: n)
-+ (WYVUInt64)TYPEMost:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEMost:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 @bounds(from: n, to: n)
-+ (WYVUInt64)TYPEMostBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
++ (WYVUInteger)TYPEMostBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order;
 ", "
-+ (void)TYPESome:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPESome:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[64];
     TYPE x = xs[0];
     [WYVOrder TYPEPart:xs and:other count:n rounds:16 home:YES back:NO least:x known:NO by:order];
 }
-+ (void)TYPEMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE other[n];
     int rounds = 16;
-    WYVUInt64 rest = n;
+    WYVUInteger rest = n;
     while (rest > 1) { rest = rest / 2; rounds += 1; }
     TYPE x = xs[0];
     [WYVOrder TYPEPart:xs and:other count:n rounds:rounds home:YES back:NO least:x known:NO by:order];
@@ -598,20 +598,20 @@ def dividingWide : String × String := ("
 // what is in a, in order to a if that is home, else to b. With `back`, a is the wrong way round. Each
 // round writes every element once: the lesser ones from the start of the other array, the rest from
 // its end, backwards
-+ (void)TYPEPart:(TYPE *)a and:(TYPE *)b count:(WYVUInt64)n rounds:(int)rounds home:(BOOL)home back:(BOOL)back least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order
++ (void)TYPEPart:(TYPE *)a and:(TYPE *)b count:(WYVUInteger)n rounds:(int)rounds home:(BOOL)home back:(BOOL)back least:(TYPE)least known:(BOOL)known by:(int (^)(TYPE, TYPE))order
 {
     if (n <= SMALL || rounds == 0) { [WYVOrder TYPELast:a and:b count:n home:home back:back by:order]; return; }
-    WYVUInt64 e = n / 8;
-    WYVUInt64 m = [WYVOrder TYPEMiddle:a count:n a:e b:e * 4 c:e * 7 by:order];
+    WYVUInteger e = n / 8;
+    WYVUInteger m = [WYVOrder TYPEMiddle:a count:n a:e b:e * 4 c:e * 7 by:order];
     if (n > 128) {
-        WYVUInt64 p = [WYVOrder TYPEMiddle:a count:n a:e / 2 b:e * 2 c:e * 3 by:order];
-        WYVUInt64 q = [WYVOrder TYPEMiddle:a count:n a:e * 5 b:e * 6 c:n - 1 by:order];
+        WYVUInteger p = [WYVOrder TYPEMiddle:a count:n a:e / 2 b:e * 2 c:e * 3 by:order];
+        WYVUInteger q = [WYVOrder TYPEMiddle:a count:n a:e * 5 b:e * 6 c:n - 1 by:order];
         m = [WYVOrder TYPEMiddle:a count:n a:p b:m c:q by:order];
     }
     TYPE pivot = a[m];
     BOOL least_ = NO;
     if (known) { int above = order(least, pivot); least_ = above >= 0; }
-    WYVUInt64 l = 0;
+    WYVUInteger l = 0;
     if (!least_) {
         if (back) { l = [WYVOrder TYPELessBack:a to:b count:n than:pivot by:order]; } else { l = [WYVOrder TYPELess:a to:b count:n than:pivot by:order]; }
         if (l >= n / 16) {
@@ -621,8 +621,8 @@ def dividingWide : String × String := ("
         }
         // few are less than the pivot: perhaps many are equal to it
         [WYVOrder TYPELast:b and:a count:l home:!home back:NO by:order];
-        WYVUInt64 g = n - l;
-        WYVUInt64 t = [WYVOrder TYPEMostBack:b + l to:a + l count:g than:pivot by:order];
+        WYVUInteger g = n - l;
+        WYVUInteger t = [WYVOrder TYPEMostBack:b + l to:a + l count:g than:pivot by:order];
         if (!home) { [WYVOrder TYPEMove:a + l to:b + l count:t]; }
         [WYVOrder TYPEPart:a + (l + t) and:b + (l + t) count:g - t rounds:rounds - 1 home:home back:YES least:pivot known:YES by:order];
         return;
@@ -632,7 +632,7 @@ def dividingWide : String × String := ("
     if (home) { [WYVOrder TYPEMove:b to:a count:l]; }
     [WYVOrder TYPEPart:b + l and:a + l count:n - l rounds:rounds - 1 home:!home back:YES least:pivot known:YES by:order];
 }
-+ (void)TYPELast:(TYPE *)a and:(TYPE *)b count:(WYVUInt64)n home:(BOOL)home back:(BOOL)back by:(int (^)(TYPE, TYPE))order
++ (void)TYPELast:(TYPE *)a and:(TYPE *)b count:(WYVUInteger)n home:(BOOL)home back:(BOOL)back by:(int (^)(TYPE, TYPE))order
 {
     if (n <= SMALL) {
         if (home) { if (back) { [WYVOrder TYPEFlip:a count:n]; } [WYVOrder TYPEInto:a to:a via:b count:n by:order]; return; }
@@ -646,60 +646,60 @@ def dividingWide : String × String := ("
     [WYVOrder TYPEMove:a to:b count:n];
     [WYVOrder TYPEHalves:b other:a room:n count:n by:order];
 }
-+ (void)TYPEFlip:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEFlip:(TYPE *)xs count:(WYVUInteger)n
 {
-    for (WYVUInt64 k = 0; k < n / 2; k++) { TYPE x = xs[k]; TYPE y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
+    for (WYVUInteger k = 0; k < n / 2; k++) { TYPE x = xs[k]; TYPE y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
 }
-+ (WYVUInt64)TYPELess:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPELess:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
         int which = order(x, pivot);
-        WYVUInt64 low = l;
-        WYVUInt64 at = n - 1 - (i - l);
+        WYVUInteger low = l;
+        WYVUInteger at = n - 1 - (i - l);
         if (which < 0) { at = low; }
         to[at] = x;
         if (which < 0) { l += 1; }
     }
     return l;
 }
-+ (WYVUInt64)TYPELessBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPELessBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[n - 1 - i];
         int which = order(x, pivot);
-        WYVUInt64 low = l;
-        WYVUInt64 at = n - 1 - (i - l);
+        WYVUInteger low = l;
+        WYVUInteger at = n - 1 - (i - l);
         if (which < 0) { at = low; }
         to[at] = x;
         if (which < 0) { l += 1; }
     }
     return l;
 }
-+ (WYVUInt64)TYPEMost:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPEMost:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
         int which = order(x, pivot);
-        WYVUInt64 low = l;
-        WYVUInt64 at = n - 1 - (i - l);
+        WYVUInteger low = l;
+        WYVUInteger at = n - 1 - (i - l);
         if (which <= 0) { at = low; }
         to[at] = x;
         if (which <= 0) { l += 1; }
     }
     return l;
 }
-+ (WYVUInt64)TYPEMostBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
++ (WYVUInteger)TYPEMostBack:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n than:(TYPE)pivot by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 l = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger l = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[n - 1 - i];
         int which = order(x, pivot);
-        WYVUInt64 low = l;
-        WYVUInt64 at = n - 1 - (i - l);
+        WYVUInteger low = l;
+        WYVUInteger at = n - 1 - (i - l);
         if (which <= 0) { at = low; }
         to[at] = x;
         if (which <= 0) { l += 1; }
@@ -711,38 +711,38 @@ def dividingWide : String × String := ("
 /-- Halves of up to 32, joined from both ends. -/
 def halving : String × String := ("
 @bounds(from: n, xs: n, other: n)
-+ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, to: n, via: n)
-+ (void)TYPETwo:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPETwo:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, to: n, via: n)
-+ (void)TYPEQuad:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEQuad:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n, to: n, via: n)
-+ (void)TYPEOct:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEOct:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", "
-+ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n <= 4) { [WYVOrder TYPEBase:from to:xs count:n by:order]; return; }
     if (n <= 8) { [WYVOrder TYPETwo:from to:xs via:other count:n by:order]; return; }
     if (n <= 16) { [WYVOrder TYPEQuad:from to:xs via:other count:n by:order]; return; }
     [WYVOrder TYPEOct:from to:xs via:other count:n by:order];
 }
-+ (void)TYPETwo:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPETwo:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 h = n / 2;
+    WYVUInteger h = n / 2;
     [WYVOrder TYPEBase:xs to:via count:h by:order];
     [WYVOrder TYPEBase:xs + h to:via + h count:n - h by:order];
     [WYVOrder TYPEJoin:via to:to count:n by:order];
 }
-+ (void)TYPEQuad:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEQuad:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 h = n / 2;
+    WYVUInteger h = n / 2;
     [WYVOrder TYPETwo:xs to:via via:to count:h by:order];
     [WYVOrder TYPETwo:xs + h to:via + h via:to + h count:n - h by:order];
     [WYVOrder TYPEJoin:via to:to count:n by:order];
 }
-+ (void)TYPEOct:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEOct:(const TYPE *)xs to:(TYPE *)to via:(TYPE *)via count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
-    WYVUInt64 h = n / 2;
+    WYVUInteger h = n / 2;
     [WYVOrder TYPEQuad:xs to:via via:to count:h by:order];
     [WYVOrder TYPEQuad:xs + h to:via + h via:to + h count:n - h by:order];
     [WYVOrder TYPEJoin:via to:to count:n by:order];
@@ -752,17 +752,17 @@ def halving : String × String := ("
 /-- Two to four, with the values at hand. -/
 def smallest : String × String := ("
 @bounds(xs: n, to: n)
-+ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", "
 // two to four in order, from xs to `to`, which may be the same place
-+ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n < 2) { if (n == 1) { TYPE x = xs[0]; to[0] = x; } return; }
     TYPE p = xs[0];
     TYPE q = xs[1];
     int qp = order(q, p);
     if (n == 2) {
-        WYVUInt64 i = qp < 0 ? 1 : 0;
+        WYVUInteger i = qp < 0 ? 1 : 0;
         TYPE u = xs[i];
         TYPE v = xs[1 - i];
         to[0] = u; to[1] = v;
@@ -807,17 +807,17 @@ def smallest : String × String := ("
 /-- Two to four, by their places: a large struct is read again rather than carried along. -/
 def smallestWide : String × String := ("
 @bounds(xs: n, to: n)
-+ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", "
 // two to four in order, from xs to `to`, which may be the same place
-+ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEBase:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n < 2) { if (n == 1) { TYPE x = xs[0]; to[0] = x; } return; }
     TYPE p = xs[0];
     TYPE q = xs[1];
     int qp = order(q, p);
     if (n == 2) {
-        WYVUInt64 i = qp < 0 ? 1 : 0;
+        WYVUInteger i = qp < 0 ? 1 : 0;
         TYPE u = xs[i];
         TYPE v = xs[1 - i];
         to[0] = u; to[1] = v;
@@ -825,17 +825,17 @@ def smallestWide : String × String := ("
     }
     TYPE r = xs[2];
     if (n == 3) {
-        WYVUInt64 a = qp < 0 ? 1 : 0;
-        WYVUInt64 b = 1 - a;
+        WYVUInteger a = qp < 0 ? 1 : 0;
+        WYVUInteger b = 1 - a;
         TYPE va = xs[a];
         TYPE vb = xs[b];
         int ra = order(r, va);
         int rb = order(r, vb);
-        WYVUInt64 i = ra < 0 ? 2 : a;
-        WYVUInt64 k = rb < 0 ? b : 2;
+        WYVUInteger i = ra < 0 ? 2 : a;
+        WYVUInteger k = rb < 0 ? b : 2;
         if (ra < 0) { k = b; }
         // the three are 0, 1 and 2, whatever the order says
-        WYVUInt64 j = 3 - i - k;
+        WYVUInteger j = 3 - i - k;
         TYPE u = xs[i];
         TYPE v = xs[j];
         TYPE w = xs[k];
@@ -845,25 +845,25 @@ def smallestWide : String × String := ("
     if (n < 4) { return; }
     TYPE s = xs[3];
     int sr = order(s, r);
-    WYVUInt64 a = qp < 0 ? 1 : 0;
-    WYVUInt64 b = qp < 0 ? 0 : 1;
-    WYVUInt64 c = sr < 0 ? 3 : 2;
-    WYVUInt64 d = sr < 0 ? 2 : 3;
+    WYVUInteger a = qp < 0 ? 1 : 0;
+    WYVUInteger b = qp < 0 ? 0 : 1;
+    WYVUInteger c = sr < 0 ? 3 : 2;
+    WYVUInteger d = sr < 0 ? 2 : 3;
     TYPE va = xs[a];
     TYPE vb = xs[b];
     TYPE vc = xs[c];
     TYPE vd = xs[d];
     int ca = order(vc, va);
     int db = order(vd, vb);
-    WYVUInt64 least = ca < 0 ? c : a;
-    WYVUInt64 most = db < 0 ? b : d;
-    WYVUInt64 left = ca < 0 ? a : (db < 0 ? c : b);
-    WYVUInt64 right = db < 0 ? d : (ca < 0 ? b : c);
+    WYVUInteger least = ca < 0 ? c : a;
+    WYVUInteger most = db < 0 ? b : d;
+    WYVUInteger left = ca < 0 ? a : (db < 0 ? c : b);
+    WYVUInteger right = db < 0 ? d : (ca < 0 ? b : c);
     TYPE vl = xs[left];
     TYPE vr = xs[right];
     int rl = order(vr, vl);
-    WYVUInt64 lo = rl < 0 ? right : left;
-    WYVUInt64 hi = rl < 0 ? left : right;
+    WYVUInteger lo = rl < 0 ? right : left;
+    WYVUInteger hi = rl < 0 ? left : right;
     TYPE v0 = xs[least];
     TYPE v1 = xs[lo];
     TYPE v2 = xs[hi];
@@ -879,22 +879,22 @@ def assembled (name type : String) (small : Nat) (parts : List (String × String
 
 /-- Five, which are too few to count and too many to compare one by one. -/
 def five : String × String := ("@bounds(xs: n)
-+ (void)TYPEFive:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEFive:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", "// four, and the fifth goes where the number of those after it says
-+ (void)TYPEFive:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEFive:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n != 5) { return; }
     [WYVOrder TYPEBase:xs to:xs count:4 by:order];
     TYPE x = xs[4];
-    WYVUInt64 at = 4;
-    for (WYVUInt64 i = 0; i < 4; i += 1) {
+    WYVUInteger at = 4;
+    for (WYVUInteger i = 0; i < 4; i += 1) {
         TYPE y = xs[i];
         int which = order(y, x);
         at -= which > 0 ? 1 : 0;
     }
-    for (WYVUInt64 k = 0; k < 4; k += 1) {
-        WYVUInt64 i = 4 - k;
-        WYVUInt64 from = i > at ? i - 1 : i;
+    for (WYVUInteger k = 0; k < 4; k += 1) {
+        WYVUInteger i = 4 - k;
+        WYVUInteger from = i > at ? i - 1 : i;
         TYPE y = xs[from];
         xs[i] = y;
     }
@@ -906,31 +906,31 @@ def five : String × String := ("@bounds(xs: n)
 def counting (name : String) (most : Nat) : String × String :=
   let fill (t : String) := (t.replace "NAME" name).replace "MOST" (toString most)
   (fill "@bounds(xs: n)
-+ (void)TYPENAME:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPENAME:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 ", fill "// Counts how many come before each, which is its place. No branch depends on the data.
-+ (void)TYPENAME:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPENAME:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     TYPE to[MOST];
-    WYVUInt64 at[MOST];
+    WYVUInteger at[MOST];
     if (n > MOST) { return; }
-    for (WYVUInt64 j = 1; j < n; j += 1) {
+    for (WYVUInteger j = 1; j < n; j += 1) {
         TYPE x = xs[j];
-        WYVUInt64 after = 0;
-        for (WYVUInt64 i = 0; i < j; i += 1) {
+        WYVUInteger after = 0;
+        for (WYVUInteger i = 0; i < j; i += 1) {
             TYPE y = xs[i];
             int which = order(y, x);
-            WYVUInt64 more = which > 0 ? 1 : 0;
+            WYVUInteger more = which > 0 ? 1 : 0;
             at[i] += more;
             after += more;
         }
         at[j] = j - after;
     }
     // if the order contradicts itself, two may have one place
-    WYVUInt64 taken = 0;
-    for (WYVUInt64 i = 0; i < n; i += 1) { taken = taken | 1 << at[i]; }
+    WYVUInteger taken = 0;
+    for (WYVUInteger i = 0; i < n; i += 1) { taken = taken | 1 << at[i]; }
     if (taken != (1 << n) - 1) { [WYVOrder TYPESmall:xs count:n done:1 by:order]; return; }
-    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = xs[i]; to[at[i]] = x; }
-    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = to[i]; xs[i] = x; }
+    for (WYVUInteger i = 0; i < n; i += 1) { TYPE x = xs[i]; to[at[i]] = x; }
+    for (WYVUInteger i = 0; i < n; i += 1) { TYPE x = to[i]; xs[i] = x; }
 }
 ")
 
@@ -952,42 +952,42 @@ def orderFor (type : String) (size : Nat) : String :=
     eight bytes after what all have in common, and those are sorted as numbers, so that the characters are looked at only where these are the same. -/
 def byText (type : String) : String := "@interface WYVOrder
 @bounds(xs: n)
-+ (void)TYPEByText:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order start:(WYVUInt64 (^)(TYPE, WYVUInt64))start common:(WYVUInt64 (^)(TYPE, TYPE))common size:(WYVUInt64 (^)(TYPE))size;
++ (void)TYPEByText:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order start:(WYVUInteger (^)(TYPE, WYVUInteger))start common:(WYVUInteger (^)(TYPE, TYPE))common size:(WYVUInteger (^)(TYPE))size;
 @end
 @implementation WYVOrder
-+ (void)TYPEByText:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order start:(WYVUInt64 (^)(TYPE, WYVUInt64))start common:(WYVUInt64 (^)(TYPE, TYPE))common size:(WYVUInt64 (^)(TYPE))size
++ (void)TYPEByText:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order start:(WYVUInteger (^)(TYPE, WYVUInteger))start common:(WYVUInteger (^)(TYPE, TYPE))common size:(WYVUInteger (^)(TYPE))size
 {
     if (n <= 24) { [WYVOrder TYPE:xs count:n by:order]; return; }
     // If eight of them are in order, all may be, and then the other sort is done in a moment.
-    WYVUInt64 step = n / 8;
-    WYVUInt64 up = 1;
+    WYVUInteger step = n / 8;
+    WYVUInteger up = 1;
     while (up < 8 && order(xs[(up - 1) * step], xs[up * step]) <= 0) { up++; }
     if (up == 8) { [WYVOrder TYPE:xs count:n by:order]; return; }
     // What all have in common at the start tells nothing. Is there any? Eight of them mostly tell.
-    WYVUInt64 skip = size(xs[0]);
-    for (WYVUInt64 i = 1; i < 8; i++) { WYVUInt64 c = common(xs[0], xs[i * step]); if (c < skip) { skip = c; } }
-    for (WYVUInt64 i = 1; i < n && skip > 0; i++) { WYVUInt64 c = common(xs[0], xs[i]); if (c < skip) { skip = c; } }
+    WYVUInteger skip = size(xs[0]);
+    for (WYVUInteger i = 1; i < 8; i++) { WYVUInteger c = common(xs[0], xs[i * step]); if (c < skip) { skip = c; } }
+    for (WYVUInteger i = 1; i < n && skip > 0; i++) { WYVUInteger c = common(xs[0], xs[i]); if (c < skip) { skip = c; } }
     // Is it worth it? Not if the strings are long, as many characters are compared at once, nor if some go on
     // in the same way.
-    WYVUInt64 all = 0;
-    WYVUInt64 same = 0;
-    for (WYVUInt64 i = 0; i < 8; i++) {
+    WYVUInteger all = 0;
+    WYVUInteger same = 0;
+    for (WYVUInteger i = 0; i < 8; i++) {
         all += size(xs[i * step]) - skip;
-        WYVUInt64 k = start(xs[i * step], skip);
-        for (WYVUInt64 j = 0; j < i; j++) {
+        WYVUInteger k = start(xs[i * step], skip);
+        for (WYVUInteger j = 0; j < i; j++) {
             if (start(xs[j * step], skip) == k) { same += 1; }
         }
     }
     if (all >= 128 || same > 0) { [WYVOrder TYPE:xs count:n by:order]; return; }
     @autoreleasepool {
         WYVArray<WYVStart> *starts = [WYVArray<WYVStart> arrayWithLength:n];
-        for (WYVUInt64 i = 0; i < n; i++) { starts[i].key = start(xs[i], skip); starts[i].place = i; }
+        for (WYVUInteger i = 0; i < n; i++) { starts[i].key = start(xs[i], skip); starts[i].place = i; }
         [WYVOrder WYVStart:starts count:n by:^(WYVStart a, WYVStart b) {
             return a.key < b.key ? -1 : a.key > b.key ? 1 : order(xs[a.place], xs[b.place]);
         }];
         WYVArray<TYPE> *from = [WYVArray<TYPE> arrayWithLength:n];
-        for (WYVUInt64 i = 0; i < n; i++) { from[i] = xs[i]; }
-        for (WYVUInt64 i = 0; i < n; i++) { xs[i] = from[starts[i].place]; }
+        for (WYVUInteger i = 0; i < n; i++) { from[i] = xs[i]; }
+        for (WYVUInteger i = 0; i < n; i++) { xs[i] = from[starts[i].place]; }
     }
 }
 @end
@@ -998,39 +998,39 @@ def byText (type : String) : String := "@interface WYVOrder
     and then each element moves once. -/
 def keyed (type : String) (size : Nat) : String :=
   -- it starts as the other sort does: what is in order, or nearly, needs no more than a look
-  let start := "+ (void)TYPE:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order\n"
+  let start := "+ (void)TYPE:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order\n"
   let entry := (((shared.2.splitOn start).getD 1 "").splitOn "    COUNT\n").headD ""
   "@interface WYVOrder
 @bounds(xs: n)
-+ (void)TYPEKeyed:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order key:(int (^)(TYPE))key;
++ (void)TYPEKeyed:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order key:(int (^)(TYPE))key;
 @bounds(xs: n)
-+ (void)TYPEByNumber:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key;
++ (void)TYPEByNumber:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key;
 @bounds(xs: n)
-+ (void)TYPEKeyedMore:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key;
++ (void)TYPEKeyedMore:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key;
 @bounds(xs: n)
-+ (void)TYPEKeyedMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key;
++ (void)TYPEKeyedMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key;
 @bounds(xs: n, from: n, keys: n)
-+ (void)TYPESettle:(TYPE *)xs from:(const TYPE *)from by:(WYVUInt64 *)keys count:(WYVUInt64)n;
++ (void)TYPESettle:(TYPE *)xs from:(const TYPE *)from by:(WYVUInt64 *)keys count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPEFewKeys:(TYPE *)xs count:(WYVUInt64)n least:(WYVInt64)least many:(WYVUInt64)used by:(int (^)(TYPE))key;
++ (void)TYPEFewKeys:(TYPE *)xs count:(WYVUInteger)n least:(WYVInt64)least many:(WYVUInteger)used by:(int (^)(TYPE))key;
 @bounds(xs: n, keys: n, from: n)
-+ (void)TYPEKeys:(TYPE *)xs to:(WYVUInt64 *)keys copy:(TYPE *)from count:(WYVUInt64)n by:(int (^)(TYPE))key;
++ (void)TYPEKeys:(TYPE *)xs to:(WYVUInt64 *)keys copy:(TYPE *)from count:(WYVUInteger)n by:(int (^)(TYPE))key;
 @bounds(xs: n, keys: n, from: n)
-+ (void)TYPEPlace:(TYPE *)xs from:(const TYPE *)from by:(const WYVUInt64 *)keys count:(WYVUInt64)n;
++ (void)TYPEPlace:(TYPE *)xs from:(const TYPE *)from by:(const WYVUInt64 *)keys count:(WYVUInteger)n;
 @bounds(keys: n)
-+ (void)TYPEByKey:(WYVUInt64 *)keys count:(WYVUInt64)n;
++ (void)TYPEByKey:(WYVUInt64 *)keys count:(WYVUInteger)n;
 @bounds(from: n, to: n, counts: 256)
-+ (void)TYPEByDigit:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInt64)n shift:(WYVUInt64)shift counts:(WYVUInt64 *)counts size:(WYVUInt64)m;
++ (void)TYPEByDigit:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInteger)n shift:(WYVUInteger)shift counts:(WYVUInteger *)counts size:(WYVUInteger)m;
 @end
 @implementation WYVOrder
-+ (void)TYPEKeyed:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order key:(int (^)(TYPE))key
++ (void)TYPEKeyed:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order key:(int (^)(TYPE))key
 " ++ entry.replace "INSERT" ("if (n <= 4) { [WYVOrder TYPEBase:xs to:xs count:n by:order]; return; }" ++ if size > 12 then "\n    if (n == 5) { [WYVOrder TYPEFive:xs count:n by:order]; return; }" else "") ++ "    if (n > 64) {
         BOOL near = [WYVOrder TYPENearly:xs count:n by:order];
         if (near) { return; }
     }
     [WYVOrder TYPEByNumber:xs count:n by:key];
 }
-+ (void)TYPEByNumber:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key
++ (void)TYPEByNumber:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key
 {
     WYVUInt64 keys[32];
     TYPE from[32];
@@ -1038,8 +1038,8 @@ def keyed (type : String) (size : Nat) : String :=
         TYPE first = xs[0];
         int least = key(first);
         int greatest = least;
-        for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = xs[i]; int k = key(x); least = k < least ? k : least; greatest = k > greatest ? k : greatest; }
-        WYVUInt64 used = (WYVUInt64)((WYVInt64)greatest - (WYVInt64)least) + 1;
+        for (WYVUInteger i = 0; i < n; i += 1) { TYPE x = xs[i]; int k = key(x); least = k < least ? k : least; greatest = k > greatest ? k : greatest; }
+        WYVUInteger used = (WYVUInteger)((WYVInt64)greatest - (WYVInt64)least) + 1;
         if (used <= 256 && used <= n) { [WYVOrder TYPEFewKeys:xs count:n least:(WYVInt64)least many:used by:key]; return; }
         [WYVOrder TYPEKeyedMore:xs count:n by:key];
         return;
@@ -1048,7 +1048,7 @@ def keyed (type : String) (size : Nat) : String :=
     [WYVSort WYVUInt64:keys count:n];
     [WYVOrder TYPEPlace:xs from:from by:keys count:n];
 }
-+ (void)TYPEKeyedMore:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key
++ (void)TYPEKeyedMore:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key
 {
     WYVUInt64 keys[64];
     TYPE from[64];
@@ -1056,81 +1056,81 @@ def keyed (type : String) (size : Nat) : String :=
     [WYVOrder TYPEKeys:xs to:keys copy:from count:n by:key];
     [WYVOrder TYPESettle:xs from:from by:keys count:n];
 }
-+ (void)TYPEKeyedMany:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE))key
++ (void)TYPEKeyedMany:(TYPE *)xs count:(WYVUInteger)n by:(int (^)(TYPE))key
 {
     WYVUInt64 keys[n];
     TYPE from[n];
     [WYVOrder TYPEKeys:xs to:keys copy:from count:n by:key];
     [WYVOrder TYPESettle:xs from:from by:keys count:n];
 }
-+ (void)TYPESettle:(TYPE *)xs from:(const TYPE *)from by:(WYVUInt64 *)keys count:(WYVUInt64)n
++ (void)TYPESettle:(TYPE *)xs from:(const TYPE *)from by:(WYVUInt64 *)keys count:(WYVUInteger)n
 {
     WYVUInt64 least = keys[0];
-    for (WYVUInt64 i = 0; i < n; i += 1) { WYVUInt64 x = keys[i]; least = x < least ? x : least; }
+    for (WYVUInteger i = 0; i < n; i += 1) { WYVUInt64 x = keys[i]; least = x < least ? x : least; }
     least = least >> 32;
     if (n <= 256) { [WYVSort WYVUInt64:keys count:n]; } else {
         // from the least on, so that there are fewer digits
-        for (WYVUInt64 i = 0; i < n; i += 1) { keys[i] -= least << 32; }
+        for (WYVUInteger i = 0; i < n; i += 1) { keys[i] -= least << 32; }
         [WYVOrder TYPEByKey:keys count:n];
     }
     [WYVOrder TYPEPlace:xs from:from by:keys count:n];
 }
-+ (void)TYPEFewKeys:(TYPE *)xs count:(WYVUInt64)n least:(WYVInt64)least many:(WYVUInt64)used by:(int (^)(TYPE))key
++ (void)TYPEFewKeys:(TYPE *)xs count:(WYVUInteger)n least:(WYVInt64)least many:(WYVUInteger)used by:(int (^)(TYPE))key
 {
     TYPE from[n];
-    WYVUInt64 heads[256];
-    WYVUInt64 tails[256];
-    WYVUInt64 half = n / 2;
-    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = xs[i]; from[i] = x; }
-    for (WYVUInt64 i = 0; i < half; i += 1) {
+    WYVUInteger heads[256];
+    WYVUInteger tails[256];
+    WYVUInteger half = n / 2;
+    for (WYVUInteger i = 0; i < n; i += 1) { TYPE x = xs[i]; from[i] = x; }
+    for (WYVUInteger i = 0; i < half; i += 1) {
         TYPE x = xs[i];
         TYPE y = xs[i + half];
         int k = key(x);
         int l = key(y);
-        heads[(WYVUInt64)((WYVInt64)k - least)] += 1;
-        tails[(WYVUInt64)((WYVInt64)l - least)] += 1;
+        heads[(WYVUInteger)((WYVInt64)k - least)] += 1;
+        tails[(WYVUInteger)((WYVInt64)l - least)] += 1;
     }
-    if (n > half * 2) { TYPE x = xs[n - 1]; int k = key(x); tails[(WYVUInt64)((WYVInt64)k - least)] += 1; }
-    WYVUInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < used; i += 1) { WYVUInt64 c = heads[i] + tails[i]; heads[i] = sum; sum += c; tails[i] = sum; }
+    if (n > half * 2) { TYPE x = xs[n - 1]; int k = key(x); tails[(WYVUInteger)((WYVInt64)k - least)] += 1; }
+    WYVUInteger sum = 0;
+    for (WYVUInteger i = 0; i < used; i += 1) { WYVUInteger c = heads[i] + tails[i]; heads[i] = sum; sum += c; tails[i] = sum; }
     // from both ends at once, so that one need not wait for the other
-    for (WYVUInt64 i = 0; i < half; i += 1) {
+    for (WYVUInteger i = 0; i < half; i += 1) {
         TYPE x = from[i];
         TYPE y = from[n - 1 - i];
         int k = key(x);
         int l = key(y);
-        WYVUInt64 d = (WYVUInt64)((WYVInt64)k - least);
-        WYVUInt64 e = (WYVUInt64)((WYVInt64)l - least);
-        WYVUInt64 at = heads[d];
+        WYVUInteger d = (WYVUInteger)((WYVInt64)k - least);
+        WYVUInteger e = (WYVUInteger)((WYVInt64)l - least);
+        WYVUInteger at = heads[d];
         xs[at] = x;
         heads[d] = at + 1;
-        WYVUInt64 end = tails[e] - 1;
+        WYVUInteger end = tails[e] - 1;
         xs[end] = y;
         tails[e] = end;
     }
-    if (n > half * 2) { TYPE x = from[half]; int k = key(x); WYVUInt64 at = heads[(WYVUInt64)((WYVInt64)k - least)]; xs[at] = x; }
+    if (n > half * 2) { TYPE x = from[half]; int k = key(x); WYVUInteger at = heads[(WYVUInteger)((WYVInt64)k - least)]; xs[at] = x; }
 }
-+ (void)TYPEKeys:(TYPE *)xs to:(WYVUInt64 *)keys copy:(TYPE *)from count:(WYVUInt64)n by:(int (^)(TYPE))key
++ (void)TYPEKeys:(TYPE *)xs to:(WYVUInt64 *)keys copy:(TYPE *)from count:(WYVUInteger)n by:(int (^)(TYPE))key
 {
     // a place has 32 bits
     if (n >> 32 != 0) { keys[n] = 0; }
-    for (WYVUInt64 i = 0; i < n; i += 1) {
+    for (WYVUInteger i = 0; i < n; i += 1) {
         TYPE x = xs[i];
         from[i] = x;
         int k = key(x);
         keys[i] = (WYVUInt64)((WYVInt64)k + 2147483648) << 32 | i;
     }
 }
-+ (void)TYPEPlace:(TYPE *)xs from:(const TYPE *)from by:(const WYVUInt64 *)keys count:(WYVUInt64)n
++ (void)TYPEPlace:(TYPE *)xs from:(const TYPE *)from by:(const WYVUInt64 *)keys count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = from[keys[i] & 0xffffffff]; xs[i] = x; }
+    for (WYVUInteger i = 0; i < n; i += 1) { TYPE x = from[keys[i] & 0xffffffff]; xs[i] = x; }
 }
 // the places are in order already, so only the keys' digits count, and of those the ones that differ
-+ (void)TYPEByKey:(WYVUInt64 *)keys count:(WYVUInt64)n
++ (void)TYPEByKey:(WYVUInt64 *)keys count:(WYVUInteger)n
 {
     WYVUInt64 other[n];
-    WYVUInt64 counts[1024];
-    for (WYVUInt64 i = 0; i < n; i += 1) {
+    WYVUInteger counts[1024];
+    for (WYVUInteger i = 0; i < n; i += 1) {
         WYVUInt64 x = keys[i];
         counts[x >> 32 & 255] += 1;
         counts[256 + (x >> 40 & 255)] += 1;
@@ -1139,23 +1139,23 @@ def keyed (type : String) (size : Nat) : String :=
     }
     BOOL there = YES;
     WYVUInt64 first = keys[0];
-    for (WYVUInt64 d = 0; d < 4; d += 1) {
-        WYVUInt64 shift = 32 + 8 * d;
+    for (WYVUInteger d = 0; d < 4; d += 1) {
+        WYVUInteger shift = 32 + 8 * d;
         if (counts[256 * d + (first >> shift & 255)] == n) { continue; }
-        WYVUInt64 sum = 0;
-        for (WYVUInt64 i = 0; i < 256; i += 1) { WYVUInt64 c = counts[256 * d + i]; counts[256 * d + i] = sum; sum += c; }
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 0; i < 256; i += 1) { WYVUInteger c = counts[256 * d + i]; counts[256 * d + i] = sum; sum += c; }
         if (there) { [WYVOrder TYPEByDigit:keys to:other count:n shift:shift counts:counts + 256 * d size:256]; }
         else { [WYVOrder TYPEByDigit:other to:keys count:n shift:shift counts:counts + 256 * d size:256]; }
         there = !there;
     }
-    if (!there) { for (WYVUInt64 i = 0; i < n; i += 1) { keys[i] = other[i]; } }
+    if (!there) { for (WYVUInteger i = 0; i < n; i += 1) { keys[i] = other[i]; } }
 }
-+ (void)TYPEByDigit:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInt64)n shift:(WYVUInt64)shift counts:(WYVUInt64 *)counts size:(WYVUInt64)m
++ (void)TYPEByDigit:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInteger)n shift:(WYVUInteger)shift counts:(WYVUInteger *)counts size:(WYVUInteger)m
 {
-    for (WYVUInt64 i = 0; i < n; i += 1) {
+    for (WYVUInteger i = 0; i < n; i += 1) {
         WYVUInt64 x = from[i];
-        WYVUInt64 d = x >> shift & 255;
-        WYVUInt64 at = counts[d];
+        WYVUInteger d = x >> shift & 255;
+        WYVUInteger at = counts[d];
         to[at] = x;
         counts[d] = at + 1;
     }
@@ -1178,7 +1178,7 @@ def network : List (Nat × Nat) :=
 /-- `n` numbers in order, in registers: one line after the other, with no branch. -/
 def straight (n : Nat) : String :=
   let each (f : Nat → String) := String.join ((List.range n).map f)
-  s!"+ (void)TYPEFixed{n}:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n\n\{\n    if (n != {n}) \{ return; }\n" ++
+  s!"+ (void)TYPEFixed{n}:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n\n\{\n    if (n != {n}) \{ return; }\n" ++
   each (fun i => s!"    TYPE v{i} = xs[{i}];\n") ++
   String.join ((network.filter (·.2 < n)).map fun (i, j) => s!"    if (v{j} < v{i}) \{ TYPE t = v{i}; v{i} = v{j}; v{j} = t; }\n") ++
   each (fun i => s!"    to[{i}] = v{i};\n") ++ "}\n"
@@ -1192,34 +1192,34 @@ def lines (most : Nat) : String × String :=
   let sizes := (List.range 16).map (· + 1)
   ("
 @bounds(xs: n, to: n)
-+ (void)TYPEFixed:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n;
++ (void)TYPEFixed:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n;
 @bounds(from: n, xs: n, other: n)
-+ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
++ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order;
 @bounds(xs: n)
-+ (void)TYPEHalved:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEHalved:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPEHalvedMore:(TYPE *)xs count:(WYVUInt64)n;
-" ++ String.join (sizes.map fun n => s!"@bounds(xs: n, to: n)\n+ (void)TYPEFixed{n}:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n;\n"),
++ (void)TYPEHalvedMore:(TYPE *)xs count:(WYVUInteger)n;
+" ++ String.join (sizes.map fun n => s!"@bounds(xs: n, to: n)\n+ (void)TYPEFixed{n}:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n;\n"),
   "
-+ (void)TYPEFixed:(const TYPE *)xs to:(TYPE *)to count:(WYVUInt64)n
++ (void)TYPEFixed:(const TYPE *)xs to:(TYPE *)to count:(WYVUInteger)n
 {
 " ++ String.join (sizes.map fun n => s!"    if (n == {n}) \{ [WYVOrder TYPEFixed{n}:xs to:to count:{n}]; return; }\n") ++ "}
 " ++ String.join (sizes.map straight) ++ "
-+ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
++ (void)TYPEInto:(const TYPE *)from to:(TYPE *)xs via:(TYPE *)other count:(WYVUInteger)n by:(int (^)(TYPE, TYPE))order
 {
     if (n <= 16) { [WYVOrder TYPEFixed:from to:xs count:n]; return; }
-    WYVUInt64 h = n / 2;
+    WYVUInteger h = n / 2;
     [WYVOrder TYPEInto:from to:other via:xs count:h by:order];
     [WYVOrder TYPEInto:from + h to:other + h via:xs + h count:n - h by:order];
     [WYVOrder TYPEJoin:other to:xs count:n by:order];
 }
-+ (void)TYPEHalved:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEHalved:(TYPE *)xs count:(WYVUInteger)n
 {
     TYPE via[32];
     if (n > 32) { return; }
     [WYVOrder TYPEInto:xs to:xs via:via count:n by:" ++ upwards ++ "];
 }
-+ (void)TYPEHalvedMore:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEHalvedMore:(TYPE *)xs count:(WYVUInteger)n
 {
     TYPE via[" ++ toString most ++ "];
     if (n > " ++ toString most ++ ") { return; }
@@ -1231,13 +1231,13 @@ def lines (most : Nat) : String × String :=
     `intDown:count:`, the other way round. -/
 def entry (most : Nat) (rest : String) : String × String := ("
 @bounds(xs: n)
-+ (void)TYPE:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPE:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPEDown:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEDown:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPEDownFew:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEDownFew:(TYPE *)xs count:(WYVUInteger)n;
 ", "
-+ (void)TYPE:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPE:(TYPE *)xs count:(WYVUInteger)n
 {
     if (n <= 16) { [WYVOrder TYPEFixed:xs to:xs count:n]; return; }
     if (n <= 32) { [WYVOrder TYPEHalved:xs count:n]; return; }
@@ -1246,22 +1246,22 @@ def entry (most : Nat) (rest : String) : String × String := ("
     TYPE middle = xs[n / 2];
     TYPE last = xs[n - 1];
     if (first > middle && middle > last) {
-        WYVUInt64 falls = [WYVOrder TYPEOn:xs + 1 next:xs count:n - 1 by:" ++ upwards ++ "];
+        WYVUInteger falls = [WYVOrder TYPEOn:xs + 1 next:xs count:n - 1 by:" ++ upwards ++ "];
         if (falls == n - 1) { [WYVOrder TYPEMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
     }
-    WYVUInt64 run = [WYVOrder TYPERun:xs count:n by:" ++ upwards ++ "];
+    WYVUInteger run = [WYVOrder TYPERun:xs count:n by:" ++ upwards ++ "];
     if (run == n) { return; }
     if (n <= " ++ toString most ++ ") { [WYVOrder TYPEHalvedMore:xs count:n]; return; }
     " ++ rest ++ "
 }
-+ (void)TYPEDownFew:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEDownFew:(TYPE *)xs count:(WYVUInteger)n
 {
     TYPE to[32];
     if (n > 32) { return; }
     [WYVOrder TYPEInto:xs to:to via:xs count:n by:" ++ upwards ++ "];
-    for (WYVUInt64 k = 0; k < n; k++) { TYPE x = to[n - 1 - k]; xs[k] = x; }
+    for (WYVUInteger k = 0; k < n; k++) { TYPE x = to[n - 1 - k]; xs[k] = x; }
 }
-+ (void)TYPEDown:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEDown:(TYPE *)xs count:(WYVUInteger)n
 {
     if (n <= 32) { [WYVOrder TYPEDownFew:xs count:n]; return; }
     // turned round? equal numbers are the same, so they may be as well
@@ -1269,10 +1269,10 @@ def entry (most : Nat) (rest : String) : String × String := ("
     TYPE middle = xs[n / 2];
     TYPE last = xs[n - 1];
     if (first < middle && middle < last) {
-        WYVUInt64 falls = [WYVOrder TYPEOn:xs + 1 next:xs count:n - 1 by:" ++ downwards ++ "];
+        WYVUInteger falls = [WYVOrder TYPEOn:xs + 1 next:xs count:n - 1 by:" ++ downwards ++ "];
         if (falls == n - 1) { [WYVOrder TYPEMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
     }
-    WYVUInt64 run = [WYVOrder TYPERun:xs count:n by:" ++ downwards ++ "];
+    WYVUInteger run = [WYVOrder TYPERun:xs count:n by:" ++ downwards ++ "];
     if (run == n) { return; }
     [WYVOrder TYPE:xs count:n];
     [WYVOrder TYPEMirror:xs with:xs + (n - n / 2) count:n / 2];
@@ -1281,62 +1281,62 @@ def entry (most : Nat) (rest : String) : String × String := ("
 
 /-- Whole numbers of so many bytes, by their digits. From `many` on that is worth it for all digits. -/
 def digits (bytes many : Nat) (signed : Bool) : String × String :=
-  let size (e : String) := if signed then s!"(WYVUInt64)({e})" else s!"({e})"
+  let size (e : String) := if signed then s!"(WYVUInteger)({e})" else s!"({e})"
   let flip (k : Nat) := if signed && k + 1 == bytes then 128 else 0
   let digit (k : Nat) := size (s!"x >> {8 * k} & 255" ++ if flip k == 0 then "" else " ^ 128")
   ("
 @bounds(xs: n)
-+ (void)TYPEDigits:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEDigits:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(from: n, to: n, counts: m)
-+ (void)TYPEDigit:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n by:(TYPE)shift flip:(TYPE)flip counts:(WYVUInt64 *)counts size:(WYVUInt64)m;
++ (void)TYPEDigit:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n by:(TYPE)shift flip:(TYPE)flip counts:(WYVUInteger *)counts size:(WYVUInteger)m;
 @bounds(xs: n)
-+ (void)TYPEBoxes:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPEBoxes:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPEFill:(TYPE *)xs count:(WYVUInt64)n by:(TYPE)shift low:(TYPE)least high:(TYPE)greatest;
++ (void)TYPEFill:(TYPE *)xs count:(WYVUInteger)n by:(TYPE)shift low:(TYPE)least high:(TYPE)greatest;
 @bounds(xs: n)
-+ (void)TYPERest:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPERest:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(from: n, to: n, counts: m)
-+ (void)TYPESpread:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n by:(TYPE)shift low:(TYPE)low counts:(WYVUInt64 *)counts size:(WYVUInt64)m;
++ (void)TYPESpread:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n by:(TYPE)shift low:(TYPE)low counts:(WYVUInteger *)counts size:(WYVUInteger)m;
 @bounds(xs: n)
-+ (void)TYPENear:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPENear:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPESet:(TYPE *)xs count:(WYVUInt64)n to:(TYPE)value;
++ (void)TYPESet:(TYPE *)xs count:(WYVUInteger)n to:(TYPE)value;
 ", "
 // by one digit of 8 bits after the other, the least first; a digit that all share is left out
-+ (void)TYPEDigits:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEDigits:(TYPE *)xs count:(WYVUInteger)n
 {
     TYPE other[n];
-    WYVUInt64 counts[" ++ toString (256 * bytes) ++ "];
-    for (WYVUInt64 i = 0; i < n; i++) {
+    WYVUInteger counts[" ++ toString (256 * bytes) ++ "];
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = xs[i];
 " ++ String.join ((List.range bytes).map fun k => s!"        counts[{256 * k} + {digit k}] += 1;\n") ++ "    }
     BOOL there = YES;
     TYPE x = xs[0];
 " ++ String.join ((List.range bytes).map fun k => s!"    if (counts[{256 * k} + {digit k}] != n) \{
-        WYVUInt64 sum = 0;
-        for (WYVUInt64 i = {256 * k}; i < {256 * k + 256}; i += 1) \{ WYVUInt64 c = counts[i]; counts[i] = sum; sum += c; }
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = {256 * k}; i < {256 * k + 256}; i += 1) \{ WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
         if (there) \{ [WYVOrder TYPEDigit:xs to:other count:n by:{8 * k} flip:{flip k} counts:counts + {256 * k} size:256]; }
         else \{ [WYVOrder TYPEDigit:other to:xs count:n by:{8 * k} flip:{flip k} counts:counts + {256 * k} size:256]; }
         there = !there;
     }
 ") ++ "    if (!there) { [WYVOrder TYPEMove:other to:xs count:n]; }
 }
-+ (void)TYPEDigit:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n by:(TYPE)shift flip:(TYPE)flip counts:(WYVUInt64 *)counts size:(WYVUInt64)m
++ (void)TYPEDigit:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n by:(TYPE)shift flip:(TYPE)flip counts:(WYVUInteger *)counts size:(WYVUInteger)m
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
-        WYVUInt64 d = " ++ size "(x >> shift & 255) ^ flip" ++ ";
-        WYVUInt64 at = counts[d];
+        WYVUInteger d = " ++ size "(x >> shift & 255) ^ flip" ++ ";
+        WYVUInteger at = counts[d];
         to[at] = x;
         counts[d] = at + 1;
     }
 }
 // by where each lies between the least and the greatest, into 256 boxes in order
-+ (void)TYPEBoxes:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPEBoxes:(TYPE *)xs count:(WYVUInteger)n
 {
     TYPE low = xs[0];
     TYPE high = xs[0];
-    for (WYVUInt64 i = 0; i < n; i++) { TYPE x = xs[i]; low = x < low ? x : low; high = x > high ? x : high; }
+    for (WYVUInteger i = 0; i < n; i++) { TYPE x = xs[i]; low = x < low ? x : low; high = x > high ? x : high; }
     TYPE shift = " ++ toString (8 * bytes - 8) ++ ";
     while (shift > 0 && (high >> (shift - 1)) - (low >> (shift - 1)) < 256) {
         shift -= 1;
@@ -1345,51 +1345,51 @@ def digits (bytes many : Nat) (signed : Bool) : String × String :=
     if (shift != 0 && n >= " ++ toString many ++ ") { [WYVOrder TYPEDigits:xs count:n]; return; }
     [WYVOrder TYPEFill:xs count:n by:shift low:low >> shift high:high >> shift];
 }
-+ (void)TYPEFill:(TYPE *)xs count:(WYVUInt64)n by:(TYPE)shift low:(TYPE)least high:(TYPE)greatest
++ (void)TYPEFill:(TYPE *)xs count:(WYVUInteger)n by:(TYPE)shift low:(TYPE)least high:(TYPE)greatest
 {
     TYPE other[n];
-    WYVUInt64 counts[256];
-    for (WYVUInt64 i = 0; i < n; i++) { TYPE x = xs[i]; counts[" ++ size "(x >> shift) - least" ++ "] += 1; }
-    WYVUInt64 used = " ++ size "greatest - least" ++ " + 1;
+    WYVUInteger counts[256];
+    for (WYVUInteger i = 0; i < n; i++) { TYPE x = xs[i]; counts[" ++ size "(x >> shift) - least" ++ "] += 1; }
+    WYVUInteger used = " ++ size "greatest - least" ++ " + 1;
     if (shift == 0) {
         // a box is one number, and how many there are is enough
-        WYVUInt64 at = 0;
+        WYVUInteger at = 0;
         TYPE value = least;
-        for (WYVUInt64 i = 0; i < used; i += 1) {
-            WYVUInt64 c = counts[i];
+        for (WYVUInteger i = 0; i < used; i += 1) {
+            WYVUInteger c = counts[i];
             if (c > 0) { [WYVOrder TYPESet:xs + at count:c to:value]; at += c; }
             if (i + 1 < used) { value += 1; }
         }
         return;
     }
-    WYVUInt64 sum = 0;
-    WYVUInt64 most = 0;
-    for (WYVUInt64 i = 0; i < used; i += 1) { WYVUInt64 c = counts[i]; counts[i] = sum; sum += c; most = c > most ? c : most; }
+    WYVUInteger sum = 0;
+    WYVUInteger most = 0;
+    for (WYVUInteger i = 0; i < used; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; most = c > most ? c : most; }
     if (most > 24) { [WYVOrder TYPERest:xs count:n]; return; }
     [WYVOrder TYPESpread:xs to:other count:n by:shift low:least counts:counts size:256];
     [WYVOrder TYPEMove:other to:xs count:n];
     // each is in its box, so what is out of order is close by
     [WYVOrder TYPENear:xs count:n];
 }
-+ (void)TYPERest:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPERest:(TYPE *)xs count:(WYVUInteger)n
 {
     if (n >= " ++ toString (many / 2) ++ ") { [WYVOrder TYPEDigits:xs count:n]; } else { [WYVOrder TYPE:xs count:n by:" ++ upwards ++ "]; }
 }
-+ (void)TYPESpread:(const TYPE *)from to:(TYPE *)to count:(WYVUInt64)n by:(TYPE)shift low:(TYPE)low counts:(WYVUInt64 *)counts size:(WYVUInt64)m
++ (void)TYPESpread:(const TYPE *)from to:(TYPE *)to count:(WYVUInteger)n by:(TYPE)shift low:(TYPE)low counts:(WYVUInteger *)counts size:(WYVUInteger)m
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         TYPE x = from[i];
-        WYVUInt64 d = " ++ size "(x >> shift) - low" ++ ";
-        WYVUInt64 at = counts[d];
+        WYVUInteger d = " ++ size "(x >> shift) - low" ++ ";
+        WYVUInteger at = counts[d];
         to[at] = x;
         counts[d] = at + 1;
     }
 }
-+ (void)TYPENear:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPENear:(TYPE *)xs count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 1; i < n; i += 1) {
+    for (WYVUInteger i = 1; i < n; i += 1) {
         TYPE x = xs[i];
-        WYVUInt64 j = i;
+        WYVUInteger j = i;
         while (j > 0) {
             TYPE y = xs[j - 1];
             if (y <= x) { break; }
@@ -1399,27 +1399,27 @@ def digits (bytes many : Nat) (signed : Bool) : String × String :=
         xs[j] = x;
     }
 }
-+ (void)TYPESet:(TYPE *)xs count:(WYVUInt64)n to:(TYPE)value { for (WYVUInt64 i = 0; i < n; i++) { xs[i] = value; } }
++ (void)TYPESet:(TYPE *)xs count:(WYVUInteger)n to:(TYPE)value { for (WYVUInteger i = 0; i < n; i++) { xs[i] = value; } }
 ")
 
 /-- Bytes: how many there are of each. -/
 def bytes : String × String := ("
 @bounds(xs: n)
-+ (void)TYPECounted:(TYPE *)xs count:(WYVUInt64)n;
++ (void)TYPECounted:(TYPE *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)TYPESet:(TYPE *)xs count:(WYVUInt64)n to:(TYPE)value;
++ (void)TYPESet:(TYPE *)xs count:(WYVUInteger)n to:(TYPE)value;
 ", "
-+ (void)TYPECounted:(TYPE *)xs count:(WYVUInt64)n
++ (void)TYPECounted:(TYPE *)xs count:(WYVUInteger)n
 {
-    WYVUInt64 counts[256];
-    for (WYVUInt64 i = 0; i < n; i++) { counts[(WYVUInt64)xs[i]] += 1; }
-    WYVUInt64 at = 0;
-    for (WYVUInt64 i = 0; i < 256; i++) {
-        WYVUInt64 c = counts[i];
+    WYVUInteger counts[256];
+    for (WYVUInteger i = 0; i < n; i++) { counts[(WYVUInteger)xs[i]] += 1; }
+    WYVUInteger at = 0;
+    for (WYVUInteger i = 0; i < 256; i++) {
+        WYVUInteger c = counts[i];
         if (c > 0) { [WYVOrder TYPESet:xs + at count:c to:(TYPE)i]; at += c; }
     }
 }
-+ (void)TYPESet:(TYPE *)xs count:(WYVUInt64)n to:(TYPE)value { for (WYVUInt64 i = 0; i < n; i++) { xs[i] = value; } }
++ (void)TYPESet:(TYPE *)xs count:(WYVUInteger)n to:(TYPE)value { for (WYVUInteger i = 0; i < n; i++) { xs[i] = value; } }
 ")
 
 /-- What `[xs sort]` needs for an array of these. -/

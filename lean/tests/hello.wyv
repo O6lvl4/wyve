@@ -11,29 +11,29 @@
 @end
 
 @interface Game
-+ (void)greet:(WYVString)name times:(WYVUInt64)n;
-+ (WYVUInt64)countPrimesBelow:(WYVUInt64)n;
++ (void)greet:(WYVString *)name times:(WYVUInteger)n;
++ (WYVUInteger)countPrimesBelow:(WYVUInteger)n;
 + (int)announce:(int)value;
 @end
 
 @implementation Game
 
-+ (void)greet:(WYVString)name times:(WYVUInt64)n
++ (void)greet:(WYVString *)name times:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         WYVPrint(@"%zu:", i);
     }
     WYVLog(@" こんにちは、%@。100%% Wyve", name);
 }
 
-+ (WYVUInt64)countPrimesBelow:(WYVUInt64)n
++ (WYVUInteger)countPrimesBelow:(WYVUInteger)n
 {
     BOOL composite[n];
-    WYVUInt64 count = 0;
-    for (WYVUInt64 i = 2; i < n; i++) {
+    WYVUInteger count = 0;
+    for (WYVUInteger i = 2; i < n; i++) {
         if (!composite[i]) {
             count += 1;
-            WYVUInt64 j = i * i;
+            WYVUInteger j = i * i;
             while (j < n) { composite[j] = YES; j += i; }
         }
     }
@@ -57,7 +57,7 @@ int main(void)
     WYVLog(@"twice is %d", [Game announce:21]);
 
     Ball ball = {0.5f, 2.0f};
-    for (WYVUInt64 step = 0; step < 3; step++) {
+    for (WYVUInteger step = 0; step < 3; step++) {
         [ball moveBy:0.25f];
         WYVLog(@"step %zu: x = %.3f", step, ball.x);
     }

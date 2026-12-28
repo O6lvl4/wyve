@@ -13,14 +13,22 @@ def Sig.renamed (s : Sig) (to : List String) : Sig :=
     contracts := { s.contracts with
       effect := s.contracts.effect.map fun e => ⟨e.reads.map new, e.writes.map new⟩
       bounds := s.contracts.bounds.map fun (x, n) => (new x, length n)
-      limits := s.contracts.limits.map fun (x, n) => (new x, n) } }
+      limits := s.contracts.limits.map fun (x, n) => (new x, n)
+      aligns := s.contracts.aligns.map fun (x, n) => (new x, n) } }
 
 /-- A method that is only in an `@implementation`, or in an `@interface Ball ()`, joins the others of its
     type, as one that only its own file can call. Where the two call a parameter by different names,
     that of the `@implementation` counts. A constant string is declared where it is used. -/
 def Module.conform (m : Module) : E Module := do
   let mut ifaces := m.ifaces
+  -- strings are the language's own, so what is added to them stays apart: see `FCtx.callee`
+  let added := m.extensions.filter (·.1 == "WYVString")
+  let home (n : String) := if n == "WYVString" && !added.isEmpty then addedToStrings else n
+  if let (_, _, line) :: _ := added then ifaces := ifaces ++ [(addedToStrings, [], line)]
+  let m := { m with extensions := m.extensions.map (fun (n, x) => (home n, x)), impls := m.impls.map fun (n, x) => (home n, x) }
   for (n, sigs, line) in m.extensions do
+    if preludeNames.contains n || [arrayName, growingName, dictionaryName, constantName].contains n then
+      throw [{ msg := s!"methods for `{n}`: of the language's own types, only `WYVString` can be given more", line, unsupported := true }]
     if (ifaces.lookup n).isNone then throw [{ msg := s!"there is no @interface {n} that this could extend", line }]
     ifaces := ifaces.map fun (n', ss, l) => (n', if n' == n then ss ++ sigs else ss, l)
   for (n, defs, _) in m.impls do
@@ -38,7 +46,7 @@ def Module.conform (m : Module) : E Module := do
       let fixed := (d.fixed.filter sets.contains).map fun x => SStmt.growing "fixed" x (.int 0) d.line
       let uses := if texts.isEmpty then [] else b.flatMap (·.uses)
       let first := texts.filter fun (x, _) => uses.contains x && !d.params.any (·.name == x)
-      (d, first.map (fun (x, e) => SStmt.record "WYVString" x [e] false d.line) ++ fixed ++ b), l)
+      (d, first.flatMap (fun (x, e) => [SStmt.record "WYVString" x [e] false d.line, .growing "fixed" x (.int 0) d.line]) ++ fixed ++ b), l)
   let numbers := List.filter fun (c : String × SExpr) => !(c.2 matches .string _)
   return { m with ifaces, impls, extensions := [], consts := numbers m.consts, constsOf := m.constsOf.map numbers }
 

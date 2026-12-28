@@ -1,27 +1,27 @@
 // Functions that grow what they are passed: arrays, arrays of structs, dictionaries.
 
-typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
+typedef struct { WYVUInteger key; double sum; WYVByte mark; } Row;
 
 @interface Pass
-+ (void)add:(WYVUInt64)n to:(WYVMutableArray<int> *)xs;
++ (void)add:(WYVUInteger)n to:(WYVMutableArray<int> *)xs;
 + (int)push:(int)x on:(WYVMutableArray<int> *)stack;
 + (int)popFrom:(WYVMutableArray<int> *)stack;
-+ (void)split:(WYVUInt64)n odd:(WYVMutableArray<int> *)odd even:(WYVMutableArray<int> *)even;
-+ (WYVUInt64)moves:(WYVUInt64)n from:(int)a to:(int)b by:(int)c into:(WYVMutableArray<int> *)list;
-+ (BOOL)find:(WYVUInt64)key in:(WYVMutableArray<Row> *)rows orAdd:(double)sum;
-+ (void)count:(WYVString)text into:(WYVMutableDictionary<int> *)seen;
-+ (void)tally:(WYVString)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInt64> *)lengths;
-+ (int)total:(WYVUInt64)n;
-+ (WYVInt64)hanoi:(WYVUInt64)n;
-+ (WYVInt64)rows:(WYVUInt64)n;
-+ (int)early:(WYVUInt64)n;
++ (void)split:(WYVUInteger)n odd:(WYVMutableArray<int> *)odd even:(WYVMutableArray<int> *)even;
++ (WYVUInteger)moves:(WYVUInteger)n from:(int)a to:(int)b by:(int)c into:(WYVMutableArray<int> *)list;
++ (BOOL)find:(WYVUInteger)key in:(WYVMutableArray<Row> *)rows orAdd:(double)sum;
++ (void)count:(WYVString *)text into:(WYVMutableDictionary<int> *)seen;
++ (void)tally:(WYVString *)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths;
++ (int)total:(WYVUInteger)n;
++ (WYVInt64)hanoi:(WYVUInteger)n;
++ (WYVInt64)rows:(WYVUInteger)n;
++ (int)early:(WYVUInteger)n;
 @end
 
 @implementation Pass
 
-+ (void)add:(WYVUInt64)n to:(WYVMutableArray<int> *)xs
++ (void)add:(WYVUInteger)n to:(WYVMutableArray<int> *)xs
 {
-    for (WYVUInt64 i = 0; i < n; i++) { [xs addObject:(int)i]; }
+    for (WYVUInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
 }
 
 + (int)push:(int)x on:(WYVMutableArray<int> *)stack
@@ -38,27 +38,27 @@ typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
     return x;
 }
 
-+ (void)split:(WYVUInt64)n odd:(WYVMutableArray<int> *)odd even:(WYVMutableArray<int> *)even
++ (void)split:(WYVUInteger)n odd:(WYVMutableArray<int> *)odd even:(WYVMutableArray<int> *)even
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         if (i % 2 == 1) { [odd addObject:(int)i]; continue; }
         if (i > 50) { return; }
         [even addObject:(int)i];
     }
 }
 
-+ (WYVUInt64)moves:(WYVUInt64)n from:(int)a to:(int)b by:(int)c into:(WYVMutableArray<int> *)list
++ (WYVUInteger)moves:(WYVUInteger)n from:(int)a to:(int)b by:(int)c into:(WYVMutableArray<int> *)list
 {
     if (n == 0) { return 0; }
-    WYVUInt64 before = [Pass moves:n - 1 from:a to:c by:b into:list];
+    WYVUInteger before = [Pass moves:n - 1 from:a to:c by:b into:list];
     [list addObject:a * 10 + b];
-    WYVUInt64 after = [Pass moves:n - 1 from:c to:b by:a into:list];
+    WYVUInteger after = [Pass moves:n - 1 from:c to:b by:a into:list];
     return before + after + 1;
 }
 
-+ (BOOL)find:(WYVUInt64)key in:(WYVMutableArray<Row> *)rows orAdd:(double)sum
++ (BOOL)find:(WYVUInteger)key in:(WYVMutableArray<Row> *)rows orAdd:(double)sum
 {
-    for (WYVUInt64 i = 0; i < rows.count; i++) {
+    for (WYVUInteger i = 0; i < rows.count; i++) {
         if (rows[i].key == key) { rows[i].sum += sum; return YES; }
     }
     Row r = {key, sum, 'r'};
@@ -66,25 +66,25 @@ typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
     return NO;
 }
 
-+ (void)count:(WYVString)text into:(WYVMutableDictionary<int> *)seen
++ (void)count:(WYVString *)text into:(WYVMutableDictionary<int> *)seen
 {
-    WYVUInt64 at = 0;
+    WYVUInteger at = 0;
     while (at < text.length) {
-        WYVString rest = [text substringFrom:at length:text.length - at];
-        WYVUInt64 end = [rest indexOf:' '];
-        WYVString word = [rest substringFrom:0 length:end];
+        WYVString *rest = [text substringFrom:at length:text.length - at];
+        WYVUInteger end = [rest indexOf:' '];
+        WYVString *word = [rest substringFrom:0 length:end];
         seen[word] += 1;
         at += end + 1;
     }
 }
 
-+ (void)tally:(WYVString)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInt64> *)lengths
++ (void)tally:(WYVString *)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths
 {
     int left = n;
     while (left > 0) { [Pass count:text into:seen]; [lengths addObject:seen.count]; left--; }
 }
 
-+ (int)total:(WYVUInt64)n
++ (int)total:(WYVUInteger)n
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> arrayWithCapacity:1];
     [Pass add:n to:xs];
@@ -97,40 +97,40 @@ typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
     WYVMutableArray<int> *even = [WYVMutableArray<int> array];
     [Pass split:n odd:odd even:even];
     int sum = depth * 1000 + last + none;
-    for (WYVUInt64 i = 0; i < xs.count; i++) { sum += xs[i]; }
-    for (WYVUInt64 i = 0; i < odd.count; i++) { sum += odd[i]; }
-    for (WYVUInt64 i = 0; i < even.count; i++) { sum -= even[i]; }
+    for (WYVUInteger i = 0; i < xs.count; i++) { sum += xs[i]; }
+    for (WYVUInteger i = 0; i < odd.count; i++) { sum += odd[i]; }
+    for (WYVUInteger i = 0; i < even.count; i++) { sum -= even[i]; }
     return sum;
 }
 
-+ (WYVInt64)hanoi:(WYVUInt64)n
++ (WYVInt64)hanoi:(WYVUInteger)n
 {
     WYVMutableArray<int> *list = [WYVMutableArray<int> array];
-    WYVUInt64 k = [Pass moves:n % 9 from:1 to:3 by:2 into:list];
+    WYVUInteger k = [Pass moves:n % 9 from:1 to:3 by:2 into:list];
     if (k != list.count) { return -1; }
     WYVInt64 h = 0;
-    for (WYVUInt64 i = 0; i < list.count; i++) { h = (h * 31 + (WYVInt64)list[i]) % 1000003; }
+    for (WYVUInteger i = 0; i < list.count; i++) { h = (h * 31 + (WYVInt64)list[i]) % 1000003; }
     return h;
 }
 
-+ (WYVInt64)rows:(WYVUInt64)n
++ (WYVInt64)rows:(WYVUInteger)n
 {
     WYVMutableArray<Row> *rows = [WYVMutableArray<Row> array];
     int found = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         BOOL there = [Pass find:i * i % 23 in:rows orAdd:(double)i];
         if (there) { found++; }
     }
     double sum = 0.0;
-    for (WYVUInt64 i = 0; i < rows.count; i++) { if (rows[i].mark == 'r') { sum += rows[i].sum * (double)(rows[i].key + 1); } }
+    for (WYVUInteger i = 0; i < rows.count; i++) { if (rows[i].mark == 'r') { sum += rows[i].sum * (double)(rows[i].key + 1); } }
     return (WYVInt64)sum * 100 + (WYVInt64)found;
 }
 
 // A returned value, from inside a pool, after growing.
-+ (int)early:(WYVUInt64)n
++ (int)early:(WYVUInteger)n
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     while (YES) {
         [Pass add:n to:xs];
         @autoreleasepool {
@@ -148,11 +148,11 @@ typedef struct { WYVUInt64 key; double sum; WYVByte mark; } Row;
 int main(void)
 {
     WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
-    WYVMutableArray<WYVUInt64> *lengths = [WYVMutableArray<WYVUInt64> array];
+    WYVMutableArray<WYVUInteger> *lengths = [WYVMutableArray<WYVUInteger> array];
     [Pass count:@"a b a" into:seen];
     [Pass tally:@"the cat and the dog and the bird sat on a very long wall with other small birds while it rained" times:3 words:seen lengths:lengths];
-    WYVArray<WYVUInt64> *order = [seen indexesSortedByKey];
-    for (WYVUInt64 i = 0; i < order.length; i++) { WYVPrint(@"%@=%d ", [seen keyAtIndex:order[i]], [seen valueAtIndex:order[i]]); }
+    WYVArray<WYVUInteger> *order = [seen indexesSortedByKey];
+    for (WYVUInteger i = 0; i < order.length; i++) { WYVPrint(@"%@=%d ", [seen keyAtIndex:order[i]], [seen valueAtIndex:order[i]]); }
     WYVLog(@"| %zu %zu %zu", lengths.count, lengths[0], lengths[2]);
     WYVLog(@"%d %d %d %d", [Pass total:60], [Pass hanoi:8], [Pass rows:100], [Pass early:9]);
     return 0;

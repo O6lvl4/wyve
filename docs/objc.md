@@ -1,0 +1,45 @@
+# Wyve next to Objective-C
+
+Wyve is written as Objective-C is. This page says where the two differ, and why, so that a difference is a
+decision and not an accident. What is not here and does not work as in Objective-C is a mistake: please report it.
+
+## The same
+
+Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
+`assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
+`static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
+subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
+`@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b = 0`, `#import "…"`, `#pragma mark`.
+
+## Another name
+
+| Objective-C | Wyve |
+|---|---|
+| `NSString *`, `NSArray *`, `NSUInteger`, `NSLog` | `WYVString *`, `WYVArray<int> *`, `WYVUInteger`, `WYVLog` |
+| `NS_ENUM`, `NS_ASSUME_NONNULL_BEGIN` | `WYV_ENUM`, `WYV_ASSUME_NONNULL_BEGIN` |
+| `char`, `long`, `size_t` | `WYVByte`, `WYVInt64`, `WYVUInteger`: C's differ between machines |
+
+## Different on purpose
+
+| In Wyve | Because |
+|---|---|
+| Structs have methods, and an object is a struct: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]` | It is a value. Nothing is retained, released or shared |
+| Arrays and dictionaries say what is in them, `WYVArray<int> *`, and hold numbers and structs themselves | No boxes: `@1` in a literal is `1` |
+| No `nil`, `id`, `instancetype` or `isKindOfClass:` | A name always leads to something, and its type is known |
+| No inheritance, `@protocol` or `respondsToSelector:` | Which method a call runs is known when compiling |
+| Overflow, a subscript out of range and division by zero stop the program | Objective-C goes on with a wrong number, or with other memory |
+| `int k = f;` with a `float f` is refused: write `(int)f` | In C the fraction is gone without a word. So is what does not fit; the cast stops the program then |
+| `int a;` is 0, and `WYVString *s;` is empty | In C a local variable without a value holds anything |
+| `-1 < u` is `YES` for a `WYVUInteger u` | C makes a very large number of the -1 first |
+| A category cannot replace a method that is there | Objective-C runs either of the two |
+| `i++` is a statement, not a value | So that it is plain what comes first |
+| No `&x`, `*p`, `sizeof` or `goto` | A method returns what it makes, a struct if that is more than one value |
+| No `@try` | A method returns what went wrong. What must not happen stops the program |
+| No `#define`, `#if` | `const` names a number or a text, a method takes arguments, and all of a file is compiled on every machine |
+| No variables outside of methods but constants, and no functions outside of an `@implementation` but `main` | What a method does depends on what it is passed |
+| Messages say `WYVString`, and `length` counts bytes | Text is UTF-8 |
+
+## Not there yet
+
+Arrays of arrays, a dictionary that a method only reads, `int xs[2][3]`, a block in a variable, class properties, `for (;;)`
+with `i++` in its condition, `a = b += 1`.

@@ -17,24 +17,24 @@ HEAD = """typedef struct { WYVString tag; int n; } In;
 @end
 @interface T
 + (P)make:(WYVString)name tag:(WYVString)tag;
-+ (P)pick:(WYVArray<P> *)xs at:(WYVUInt64)i;
++ (P)pick:(WYVArray<P> *)xs at:(WYVUInteger)i;
 + (void)add:(P)p to:(WYVMutableArray<P> *)xs;
 + (void)both:(P)p to:(WYVMutableArray<P> *)xs and:(WYVString)s;
 @bounds(xs: n)
-+ (void)turn:(P *)xs count:(WYVUInt64)n;
++ (void)turn:(P *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)mark:(P *)xs count:(WYVUInt64)n with:(WYVString)s;
++ (void)mark:(P *)xs count:(WYVUInteger)n with:(WYVString)s;
 @end
 @implementation T
 + (P)make:(WYVString)name tag:(WYVString)tag { return (P){name, (In){tag, 5}, 0}; }
-+ (P)pick:(WYVArray<P> *)xs at:(WYVUInt64)i { return xs[i]; }
++ (P)pick:(WYVArray<P> *)xs at:(WYVUInteger)i { return xs[i]; }
 + (void)add:(P)p to:(WYVMutableArray<P> *)xs { [xs addObject:p]; }
 + (void)both:(P)p to:(WYVMutableArray<P> *)xs and:(WYVString)s { P q = p; q.name = s; [xs addObject:q]; [xs addObject:p]; }
-+ (void)turn:(P *)xs count:(WYVUInt64)n
++ (void)turn:(P *)xs count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n / 2; i++) { P p = xs[i]; xs[i] = xs[n - 1 - i]; xs[n - 1 - i] = p; }
+    for (WYVUInteger i = 0; i < n / 2; i++) { P p = xs[i]; xs[i] = xs[n - 1 - i]; xs[n - 1 - i] = p; }
 }
-+ (void)mark:(P *)xs count:(WYVUInt64)n with:(WYVString)s { for (WYVUInt64 i = 0; i < n; i++) { if (i % 2 == 0) { xs[i].part.tag = s; } } }
++ (void)mark:(P *)xs count:(WYVUInteger)n with:(WYVString)s { for (WYVUInteger i = 0; i < n; i++) { if (i % 2 == 0) { xs[i].part.tag = s; } } }
 @end
 """
 

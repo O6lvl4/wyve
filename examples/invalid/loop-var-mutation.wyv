@@ -17,7 +17,7 @@
 @effect(reads(x), writes(y))
 + (void)f:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(WYVUInt64)n;
+      count:(WYVUInteger)n;
 
 @end
 
@@ -25,9 +25,9 @@
 
 + (void)f:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(WYVUInt64)n
+      count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         i = 0;                     // breaks monotonicity the proofs assume
         y[i] = x[i];
     }

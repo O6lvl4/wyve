@@ -1,0 +1,102 @@
+// Prints, for every case, the median time of C, Wyve, C++, Rust and Blood, or `-` where one does not run.
+// They take turns, on the same memory. RUST and BLOOD are defined if those are there.
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+typedef uint64_t U; typedef int64_t I; typedef struct { float x, speed; int32_t hits; } Ball;
+void c_scale(float, const float*, float*, U), c_move(Ball*, U, float), c_sort(int32_t*, U), c_multiply(const float*, const float*, float*, U);
+U c_primes(U), c_find(const uint8_t*, U, const uint8_t*, U), c_collatz(U), c_hash(const uint8_t*, U), c_equal(const char*, const char*, const U*, const U*, U);
+I c_sum(const uint8_t*, U), c_fib(int32_t), c_total(const int32_t*, U), c_order(const char*, const char*, const U*, const U*, U);
+void Work_scale_of_onto_count_(float, const float*, float*, U), Work_move_count_by_(Ball*, U, float), Work_sort_count_from_to_(int32_t*, U, U, U);
+void Textbook_multiply_by_into_rows_inner_columns_(const float*, const float*, float*, U, U, U);
+U Work_primesBelow_(U), Work_find_in_(const uint8_t*, U, const uint8_t*, U), Work_collatzBelow_(U), Work_hash_count_(const uint8_t*, U);
+I Work_sumOf_(const uint8_t*, U), Work_fibonacci_(int32_t), Work_total_count_(const int32_t*, U);
+U Race_equal_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U); I Race_order_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U);
+U p_equal(const char*, const char*, const U*, const U*, U), p_find(const uint8_t*, U, const uint8_t*, U); I p_order(const char*, const char*, const U*, const U*, U);
+void r_scale(float, const float*, float*, U), r_move(Ball*, U, float), r_sort(int32_t*, U), r_multiply(const float*, const float*, float*, U);
+U r_primes(U), r_find(const uint8_t*, U, const uint8_t*, U), r_collatz(U), r_hash(const uint8_t*, U), r_equal(const char*, const char*, const U*, const U*, U);
+I r_sum(const uint8_t*, U), r_fib(int32_t), r_total(const int32_t*, U), r_order(const char*, const char*, const U*, const U*, U);
+// a slice of Blood's is a pointer and a length
+void b_scale(float, const float*, U, float*, U), b_move(Ball*, U, float), b_sort(int32_t*, U), b_multiply(const float*, U, const float*, U, float*, U, U);
+U b_primes(U), b_find(const uint8_t*, U, const uint8_t*, U), b_collatz(U), b_hash(const uint8_t*, U), b_equal(const char*, U, const char*, U, const U*, U, const U*, U);
+I b_sum(const uint8_t*, U), b_fib(int32_t), b_total(const int32_t*, U), b_order(const char*, U, const char*, U, const U*, U, const U*, U);
+#ifdef RUST
+#define R_(e) e; return 1
+#else
+#define R_(e) return 0
+#endif
+#ifdef BLOOD
+#define B_(e) e; return 1
+#else
+#define B_(e) return 0
+#endif
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e6 + t.tv_nsec * 1e-3; }
+static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
+enum { N = 4096, T = 1 << 20, M = 256, L = 1 << 17, R = 25 };
+static float x[N], y[N], y0[N], A[M * M], B[M * M], C[M * M];
+static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T];
+static char left[8192], right[8192]; static U starts[L], lengths[L], n;
+static volatile I sink;
+enum { CC, WYVE, CPP, RS, BL, ALL };
+// where C++ is C, it does not run again
+#define FOUR(c, w, r, b) switch (who) { case CC: c; return 1; case WYVE: w; return 1; case CPP: return 0; case RS: R_(r); default: B_(b); }
+#define FIVE(c, w, p, r, b) { if (who == CPP) { p; return 1; } FOUR(c, w, r, b) }
+static I floats(const float* f, U n) { I h = 0; for (U i = 0; i < n; i++) h += (I)(f[i] * 16); return h; }
+static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 20000 ints", "quicksort 20000 ints", "primes below 1000000",
+  "sum a 1 MB list", "find text in 1 MB", "hash 1 MB", "fibonacci 30", "collatz below 50000", "multiply 256x256",
+  // the same places again and again, which the processor learns; then without a pattern, as in sorting
+  "equal, 4-7 bytes", "equal, 8-16 bytes", "equal, 17-32 bytes", "equal, 33-64 bytes", "equal, 1000 bytes", "equal, 4-32 bytes",
+  "order, 4-7 bytes", "order, 8-16 bytes", "order, 17-32 bytes", "order, 33-64 bytes", "order, 1000 bytes", "order, 4-32 bytes",
+  "equal, 4-7 bytes, mixed", "equal, 8-16 bytes, mixed", "equal, 17-32 bytes, mixed", "equal, 33-64 bytes, mixed", "equal, 1000 bytes, mixed", "equal, 4-32 bytes, mixed",
+  "order, 4-7 bytes, mixed", "order, 8-16 bytes, mixed", "order, 17-32 bytes, mixed", "order, 33-64 bytes, mixed", "order, 1000 bytes, mixed", "order, 4-32 bytes, mixed"};
+static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
+static void prepare(int t) {
+  memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
+  if (t >= 11) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
+    for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
+}
+static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const uint8_t*)"12345678,9"; const char *a = left, *b = right; const U *s = starts, *l = lengths;
+#define V *out = r =
+  switch (t) {
+  case 0: FOUR(c_scale(1.5f, x, y, N), Work_scale_of_onto_count_(1.5f, x, y, N), r_scale(1.5f, x, y, N), b_scale(1.5f, x, N, y, N))
+  case 1: FOUR(c_move(balls, N, 0.01f), Work_move_count_by_(balls, N, 0.01f), r_move(balls, N, 0.01f), b_move(balls, N, 0.01f))
+  case 2: FOUR(V c_total(src, 20000), V Work_total_count_(src, 20000), V r_total(src, 20000), V b_total(src, 20000))
+  case 3: memcpy(xs, src, sizeof xs); FOUR(c_sort(xs, 20000), Work_sort_count_from_to_(xs, 20000, 0, 19999), r_sort(xs, 20000), b_sort(xs, 20000))
+  case 4: FOUR(V c_primes(1000000), V Work_primesBelow_(1000000), V r_primes(1000000), V b_primes(1000000))
+  case 5: FOUR(V c_sum(text, T), V Work_sumOf_(text, T), V r_sum(text, T), V b_sum(text, T))
+  case 6: FIVE(V c_find(part, 10, text, T), V Work_find_in_(part, 10, text, T), V p_find(part, 10, text, T), V r_find(part, 10, text, T), V b_find(part, 10, text, T))
+  case 7: FOUR(V c_hash(text, T), V Work_hash_count_(text, T), V r_hash(text, T), V b_hash(text, T))
+  case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30))
+  case 9: FOUR(V c_collatz(50000), V Work_collatzBelow_(50000), V r_collatz(50000), V b_collatz(50000))
+  case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
+  default:
+    if ((t - 11) / 6 % 2 == 0) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
+    else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
+static I result(int t, I r) { switch (t) { case 0: return floats(y, N); case 1: { I h = 0; for (int i = 0; i < N; i++) h += (I)(balls[i].x * 16); return h; }
+  case 3: { I h = 0; for (int i = 0; i < 20000; i++) h = h * 31 + xs[i]; return h; } case 10: { I h = 0; for (int i = 0; i < M * M; i++) h = h * 31 + (I)C[i]; return h; } default: return r; } }
+int main(int argc, char** argv) {
+  srand(1);
+  for (int i = 0; i < N; i++) { x[i] = rand() % 1000 / 7.0f; y0[i] = x[i] / 3; balls0[i] = (Ball){x[i], x[i] / 9, i}; }
+  for (int i = 0; i < 20000; i++) src[i] = rand() - (1 << 30);
+  for (int i = 0; i < M * M; i++) { A[i] = rand() % 100; B[i] = rand() % 100; }
+  for (int i = 0; i < T; i++) text[i] = i % 7 == 6 ? ',' : '0' + rand() % 10;
+  for (int i = 0; i < 8192; i++) left[i] = right[i] = 'a' + rand() % 26;
+  for (int i = 40; i < 8192; i += 97) right[i] ^= 1;
+  int count = sizeof names / sizeof *names;
+  for (int t = 0; t < count; t++) {
+    if (argc > 1) { int asked = 0; for (int i = 1; i < argc; i++) asked |= !strcmp(argv[i], names[t]); if (!asked) continue; }
+    I got[ALL]; int there[ALL], same = 1;
+    for (int w = 0; w < ALL; w++) { I r = 0; prepare(t); there[w] = run(t, w, &r); got[w] = result(t, r); same &= !there[w] || got[w] == got[0]; }
+    prepare(t);
+    I r = 0; long reps = 1; for (;; reps *= 2) { double s = now(); for (long i = 0; i < reps; i++) run(t, CC, &r); if (now() - s > 2000) break; }
+    double time[ALL][R];
+    for (int k = 0; k < R; k++) for (int j = 0; j < ALL; j++) { int w = (j + k) % ALL; if (!there[w]) continue;
+      double s = now(); for (long i = 0; i < reps; i++) run(t, w, &r); time[w][k] = (now() - s) / reps; }
+    sink = r;
+    printf("%s", names[t]);
+    for (int w = 0; w < ALL; w++) if (there[w]) { qsort(time[w], R, sizeof(double), cmp); printf("\t%.4f", time[w][R / 2]); } else printf("\t-");
+    printf("\t%s\n", same ? "same" : "DIFFERENT"); fflush(stdout);
+  } }
