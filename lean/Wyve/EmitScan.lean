@@ -23,9 +23,14 @@ def Scan.vector (u : Scan) (l at_ : String) (w : Nat) : List String :=
      if i = 0 then s!"%{l}.h0 = and {b} %{l}.t0, %{l}.t0" else s!"%{l}.h{i} = and {b} %{l}.h{i - 1}, %{l}.t{i}"]).flatten ++
   [s!"%{l}.hit = and {b} %{l}.h{u.tests.length - 1}, %{l}.h{u.tests.length - 1}"]
 
+/-- x86 has an instruction that makes a number of what passes, one bit for each. Arm has none, and gets
+    there soonest by four bits for each. -/
+def oneBit : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
+
 /-- `%{l}.any`: whether any of `w` (32 or 64) passes. The 16 at a time are put together first; then
     half of the bits of each are enough. The instructions that go across a vector take longer. -/
 def anyOf (l : String) (w : Nat) : List String :=
+  if oneBit then [s!"%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}", s!"%{l}.any = icmp ne i{w} %{l}.bits, 0"] else
   let part (i : Nat) := [s!"%{l}.o{i} = shufflevector <{w} x i1> %{l}.not, <{w} x i1> poison, <16 x i32> <{", ".intercalate ((List.range 16).map fun j => s!"i32 {16 * i + j}")}>",
     s!"%{l}.s{i} = sext <16 x i1> %{l}.o{i} to <16 x i8>"]
   let both (to a b : String) := s!"%{l}.{to} = and <16 x i8> %{l}.{a}, %{l}.{b}"
@@ -45,6 +50,10 @@ def maskOf (l m hit : String) : List String :=
     and goes to `.here`. -/
 def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
   let leave := ["br label %.here"]
+  if oneBit && w > 1 then
+    [s!"%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}", s!"%{l}.any = icmp ne i{w} %{l}.bits, 0",
+     s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.m = zext i{w} %{l}.bits to i64",
+     s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.r = add i64 {at_}, %{l}.zeros"] ++ leave else
   if w = 1 then [s!"br i1 %{l}.hit, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.r = add i64 {at_}, 0"] ++ leave else
   if w = 32 then
     -- if the first 16 all fail, what passes is among the others, and `.least` has just that

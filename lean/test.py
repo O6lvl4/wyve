@@ -533,14 +533,11 @@ STRING_SABOTAGE = [
 ]
 # Judged by `scan.c`, which tries every length and place.
 SCAN_SABOTAGE = [
-  ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: past the end", re.compile(r"(%\.e2\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
   ("scan: past the end, short", "%.some = icmp uge i64 %n, 8", "%.some = icmp uge i64 %n, 7"),
   ("scan: past the end, four", "%.four = icmp uge i64 %n, 4", "%.four = icmp uge i64 %n, 3"),
   ("scan: past the end, two at once", re.compile(r"(%\.f0\.fits = icmp ugt i64 \S+), 32"), r"\1, 24"),
   ("scan: too many without a loop", "%.one = icmp ule i64 %n, 32", "%.one = icmp ule i64 %n, 40"),
-  ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
-  ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
   ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
   ("scan: last ones not seen", "br label %.a1\n", "br label %.none\n"),
   ("scan: some skipped", re.compile(r"(%\.f0\.k2 = add i64 \S+), 32"), r"\1, 33"),
@@ -549,6 +546,15 @@ SCAN_SABOTAGE = [
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
   ("join: too little memory", re.compile(r"@wyve_pool_alloc_raw\(i64 %\.y\S+\)\n"), "@wyve_pool_alloc_raw(i64 1)\n"),
+]
+import platform
+X86 = platform.machine() in ("x86_64", "AMD64")
+SCAN_SABOTAGE += [
+  ("scan: found one late", re.compile(r"(%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))"), r"\1.z = \2\n  \1 = xor i64 \1.z, 1"),
+] if X86 else [  # one bit for each, or four
+  ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
+  ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
+  ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
 ]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
@@ -1880,6 +1886,21 @@ def counting():
         ir = run(WYVEC, "build", HERE / "tests/counting.wyv")[1].split("@C_sum_n_(", 1)[1].split("\n}\n")[0]
         expect("sadd.with.overflow.i32" not in ir, ir)
 
+STARTED = "7 7 3 5 d none e\n0 0 9 7 6\n<3><0><5>8 0.5 1 6\n200.0 200 200 2 10 8 8 stst 2 3 3\n"
+IN_INIT = [("", "Ball *b = [[Ball alloc] init];", "`b` is the `Ball` itself"), ("", "Ball b = [Ball alloc];", "goes with an `init`"), ("", "Ball b = [[Ball alloc] moved];", "comes an `init`"),
+    ("- (instancetype)initWithX:(int)x { return nil; }", "", "there is no `nil`"), ("- (instancetype)initWithX:(int)x { self = [super initWithX:x]; return self; }", "", "all that `super` has is `init`"),
+    ("@synthesize x = y;", "", "by no other name"), ("@synthesize y;", "", "no property `y`"), ("", "int a; if (a = 3) { }", "`==` compares"), ("", 'WYVString *s; s = s ?: @"";', "is a string"),
+    ("", "int a, xs[2]; a = xs[[Ball one]] = 3;", "worked out twice"), ("", "int a = 3 = 4;", "can be given a value"), ("", "Ball b = [[Ball alloc] initWithY:3];", "initWithY:"),
+    # an `init` that only its own file knows is run all the same
+    ("- (instancetype)init { _x = 4; return self; }", "Ball b = [Ball new], c = [[Ball alloc] init]; if (b.x + c.x == 8) return 5;", None)]
+def init():
+    rc, out = run(WYVEC, "run", HERE / "tests/init.wyv"); expect(rc == 0 and out == STARTED, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for method, body, says in IN_INIT:
+            f.write_text("@interface Ball : WYVStruct\n@property int x;\n+ (int)one;\n@end\n@implementation Ball\n+ (int)one { return 1; }\n" + method + "\n@end\n" + in_main(body)); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and says in out) if says else rc == 5, f"{method} {body}: {rc} {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2274,7 +2295,8 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
