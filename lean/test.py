@@ -1830,6 +1830,21 @@ def asked():
             f.write_text(in_main(head + body)); rc, out = run(WYVEC, "run", f)
             expect((rc == 1 and says in out) if says else rc not in (0, 1), f"{body}: {rc} {out}")
 
+COUNTED = "0 0 9\n0 0 7 3\n0 1 2 3 4 5 2 5 8 12\n2 66.0 11 -1 -1\n010-1\n"
+def counting():
+    """An `int` that counts is a WYVUInteger inside. What is printed, and what stops the program, is as if it were not."""
+    source = (HERE / "tests/counting.wyv").read_text()
+    # the same loops, in a form that is left alone
+    plain = re.sub(r"for \(int ([ij]) = ([^;]*); [ij] < ([^;]*); [ij]\+\+\)", r"for (int \1 = \2; !(\1 >= \3); \1++)", source); expect(plain != source, plain)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for text in (source, plain):
+            f.write_text(text); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == COUNTED, out)
+            for n in (2 ** 31, 2 ** 31 + 1, 2 ** 32):
+                f.write_text(text.replace("[C from:2147483647]", f"[C from:{n}]")); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and "9\n0 0 7" not in out, f"{n}: {rc} {out}")
+        ir = run(WYVEC, "build", HERE / "tests/counting.wyv")[1].split("@C_sum_n_(", 1)[1].split("\n}\n")[0]
+        expect("sadd.with.overflow.i32" not in ir, ir)
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2223,7 +2238,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

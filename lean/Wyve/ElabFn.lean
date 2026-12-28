@@ -1,3 +1,4 @@
+import Wyve.Walk
 import Wyve.Tell
 import Wyve.Parse
 import Wyve.Constants
@@ -592,8 +593,13 @@ def FCtx.exact32 (c : FCtx) (n : Int) : E (GE .f32) :=
 def FCtx.exact64 (c : FCtx) (n : Int) : E (GE .f64) :=
   match exactDouble n with | some x => .ok (.f64 (BitVec.ofNat 64 x.toBits.toNat)) | none => err c.line s!"no `double` is exactly {n}"
 
+/-- What the counter of a loop that `FCtx.counted` has rewritten is called, before its own name. -/
+def counterName := ".at."
+
 /-- A subscript: an `int` can be one, and stops the program if it is negative. -/
 def FCtx.place (c : FCtx) (i : SExpr) : SExpr :=
+  -- see `FCtx.counted`
+  if let .cast .i32 (.var x) := i then if x.startsWith counterName then .var x else .cast .u64 i else
   if (c.tyOf i).any (· matches .i32 | .i64 | .u8) then .cast .u64 i else i
 
 mutual
@@ -1382,6 +1388,41 @@ def FCtx.takenApart (c : FCtx) (s : SStmt) : Option (List SStmt) :=
     some [.ite (.bool true) [.decl .u64 iv (.int lo) l, .while (.cmp .lt left hi) b [.setVar iv false (.bin .add (.var iv) (.int 1)) l] l] [] l]
   | _ => none
 
+/-- Does something happen to `x` in these, other than that its elements are read or written? -/
+def isCalled (x : String) (b : List SStmt) : Bool :=
+  b.any (·.growsIt x) || (b.map (·.mapped fun | .call y _ _ => .var (if headOf y == x then "#called" else "#other") | e => e)).any (·.uses.contains "#called")
+
+/-- `for (int i = 0; i < n; i++)` with a `WYVUInteger` that counts in the place of `i`. An `int` that counts is asked in each round
+    if it still fits, which keeps the loop off vectors. Here that is known before the loop: it ends at 2^31 at the latest,
+    and where the `int` would have grown past what it can be, the program stops as it would have.
+    Not if `i` changes inside, or if what it runs to may. -/
+def FCtx.counted (c : FCtx) : SStmt → Option (List SStmt)
+  | .ite (.bool true) [.decl .i32 i (.int lo) l, .while (.cmp .lt (.var i') hi) b [.setVar i'' false (.bin .add (.var j) (.int 1)) _] _] [] _ => do
+    if i != i' || i != i'' || i != j || lo ≥ 2 ^ 31 then none
+    if b.any (·.hasBlock) || b.any (·.sets.contains i) || b.any (·.declares.contains i) then none
+    let (at_, to) := (counterName ++ i, ".to." ++ i)
+    let b := b.map (·.subst [(i, .cast .i32 (.var at_))])
+    let round (to : SExpr) : SStmt := .loop at_ lo 0 to b l
+    -- `(int)xs.count` as well: it stops the program at the first test, or never
+    match (match hi with | .cast .i32 (.var x) => SExpr.var x | e => e) with
+    | .int n => if n < 2 ^ 31 then some [round hi] else none
+    | .var x =>
+      let array := headOf x
+      let ofArray := x == countName array || x == manyOf array || x == lengthName array
+      if x.contains '.' && !ofArray then none
+      if b.any (·.sets.contains array) || (ofArray && isCalled array b) then none
+      match c.tyOf hi with
+      | some .i32 => some [.decl .u64 to (.int 0) l, .ite (.cmp .gt hi (.int 0)) [.setVar to false (.cast .u64 hi) l] [] l, round (.var to)]
+      | some .u64 =>
+        let most : SExpr := .int (2 ^ 31)
+        some [.decl .u64 to hi l, .ite (.cmp .gt (.var to) most) [.setVar to false most l] [] l, .decl .u64 at_ (.int lo) l,
+          .while (.cmp .lt (.var at_) (.var to)) b [.setVar at_ false (.bin .add (.var at_) (.int 1)) l] l,
+          -- there it was `i++` that did not fit
+          .ite (.cmp .ge (.var at_) most) [.decl .i32 (".over." ++ i) (.cast .i32 (.var at_)) l] [] l]
+      | _ => none
+    | _ => none
+  | _ => none
+
 /-- The arguments' own calls first, then the call itself. -/
 def pulledCall (temp : String) : SExpr → List (String × SExpr) × SExpr
   | .call i s args => let (cs, args, _) := pullAll temp args 0; (cs, .call i s args)
@@ -1671,7 +1712,13 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       | e => ([], e, 0)
     return (← c.withPulled calls e fun c e => c.invoke none e, c)
   -- a block, for the names in it
-  | .ite (.bool true) a [] line => return (← { c with line }.stmts a, c)
+  | .ite (.bool true) a [] line => do
+    let here := { c with line }
+    match here.counted (.ite (.bool true) a [] line) with
+    | some b =>
+      if let .decl _ i _ _ :: _ := a then here.fresh i
+      return (← here.stmts b, c)
+    | none => return (← { c with line }.stmts a, c)
   -- with nothing else to do, one test inside the other says the same without a variable
   | .ite (.logic true p q) a [] line => c.stmt (.ite p [.ite q a [] line] [] line)
   | .ite q a b line => do
