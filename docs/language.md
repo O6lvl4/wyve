@@ -341,6 +341,20 @@ balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
 
 A returned struct travels in registers as far as there are enough. C cannot call such a function.
 
+A struct can be inside another. In memory it lies there as in C:
+
+```objc
+@interface Player : WYVStruct { Ball ball; int score; }
+@end
+
+Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+[p.ball moveBy:0.1f];
+players[i].ball.x += 1.0f;
+players[i].ball = p.ball;
+```
+
+What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
+
 ## Blocks
 
 ```objc

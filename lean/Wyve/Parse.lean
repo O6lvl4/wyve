@@ -337,6 +337,11 @@ structure Module where
   /-- named literals, usable from where they are declared -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
+  /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
+      each; `Module.settle` puts their fields there instead. -/
+  parts : List (String × String × String) := []
+  /-- of the structs that have some inside: where each field starts, and the size -/
+  layouts : List (String × List Nat × Nat) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
   /-- the file each constant is in, in the same order; then, for each file, those it sees -/
@@ -692,24 +697,28 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `{ float x; int hits; }` -/
-partial def parseFields : P Fields := do
+partial def parseFields : P (List (String × GTy × Option String)) := do
   let t ← peek
   if ← isSym "}" then expect "}"; return []
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let ty ← match (← next).kind with
-    | .ident n => typeNamed t n "a field of type"
+    | .ident n =>
+      if n == "WYVString" then unsup t.line "a string in a struct"
+      -- not a type of the language: a struct, if there is one of that name
+      else if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && !keywords.contains n && n != "bool" && n != "_Bool" && !["WYVArray", growingName, dictionaryName].contains n then pure (GTy.u8, some n)
+      else pure (← typeNamed t n "a field of type", none)
     | k => failAt t.line s!"expected the type of a field, found {k.show}"
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let names ← commaList (ident "a field name")
   expect ";"
-  return names.map (·, ty) ++ (← parseFields)
+  return names.map (·, ty.1, ty.2) ++ (← parseFields)
 
-/-- `.x`, if there is one. -/
-def parseField (a : String) : P String := do
+/-- `.x`, or `.x.y`, if there is one. -/
+partial def parseField (a : String) : P String := do
   if ← isSym "." then
     expect "."
-    return s!"{a}.{← ident "a field name"}"
-  return a
+    parseField s!"{a}.{← ident "a field name"}"
+  else return a
 
 partial def parseIface : P (List Sig) := do
   let c ← parseContracts {}
@@ -794,13 +803,13 @@ partial def parseUnary : P SExpr := do
         let n ← parseExpr
         expect "]"
         return .call ty "alloc:" [n]
-      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
+      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else parseField (← ident "an interface or a struct")
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
         expect "["
         let i ← parseExpr
         expect "]"
-        pure (some (.index head i))
+        pure (some (.index (← parseField head) i))
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
@@ -818,8 +827,7 @@ partial def parseUnary : P SExpr := do
       | none => .call head selector args
     -- a field of what it returns
     if ← isSym "." then
-      expect "."
-      return .send made ("." ++ (← ident "a field")) []
+      return .send made (← parseField "") []
     return made
   | .sym "(" =>
     -- `(Ball){1, 2, 3}`
@@ -1417,7 +1425,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
         if fs.isEmpty then failAt t.line s!"the struct `{n}` has no fields"
         if (fs.map (·.1)).eraseDups.length != fs.length then failAt t.line s!"duplicate field in `{n}`"
         if (typeNames.lookup n).isSome then failAt t.line s!"`{n}` is already a type"
-        pure { m with structs := m.structs ++ [(n, fs)] }
+        pure { m with structs := m.structs ++ [(n, fs.map fun (f, t, _) => (f, t))], parts := m.parts ++ fs.filterMap fun (f, _, s) => s.map fun s => (n, f, s) }
       else pure m
     let sigs ← parseIface
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
