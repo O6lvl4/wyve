@@ -43,6 +43,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 ## Trusted
 
 - Lean's kernel, compiler and runtime.
+- That files are read and put together as they import each other.
 - The parser and elaborator, including the rewriting of `&&`, `||`, `break` and `continue`.
 - The printer: that it spells each construct as the LLVM instruction with the same meaning,
   lays structs out as said, and allocates and frees where the model does.
