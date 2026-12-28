@@ -831,7 +831,10 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   (if f.accel = some .scan ∨ f.accel = some .near then
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
-   else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
+   else if f.accel.isNone then [] else if !sme && f.accel == some .product then
+     [⟨"on vectors of four, matrices of any size give the memory the loops would", "proven", thm ``Wyve.product_correct⟩,
+      ⟨"the vectors' IR spells the program proven", "open", "trusted: Wyve.EmitVec"⟩]
+   else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨if f.accel = some .product then "on the matrix unit, matrices of any size give the memory the loops would" else "on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else if f.accel = some .product then ``Wyve.product_correct else ``Wyve.transpose_correct)⟩,
      ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩] ++
      (if f.threads < 2 then [] else
