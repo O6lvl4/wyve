@@ -1,9 +1,13 @@
 name = "wyvec"
 defaultTargets = ["Wyve", "wyvec"]
 
+# The audit needs all of Lean, which `wyvec` would start with every time if it were imported there.
+# So it is a root of its own, and `wyvec` needs the library: without the proofs there is no compiler.
 [[lean_lib]]
 name = "Wyve"
+roots = ["Wyve", "Wyve.Proofs.Audit"]
 
 [[lean_exe]]
 name = "wyvec"
 root = "Main"
+needs = ["Wyve"]
