@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-typedef void F(const float*, const float*, float*, size_t, size_t, size_t); F Textbook_multiply, Textbook_multiplySlowly, Textbook_multiplyTogether;
+typedef void F(const float*, const float*, float*, size_t, size_t, size_t); F Textbook_multiply_by_into_rows_inner_columns_, Textbook_multiplySlowly_by_into_rows_inner_columns_, Textbook_multiplyTogether_by_into_rows_inner_columns_;
 static _Atomic int bad;
 static unsigned next(unsigned* s) { *s = *s * 1103515245u + 12345u; return *s >> 8; }
 static void try(size_t m, size_t k, size_t n, unsigned* s) {
@@ -16,10 +16,10 @@ static void try(size_t m, size_t k, size_t n, unsigned* s) {
   if (m * k && next(s) % 4 == 0) { a[next(s) % (m * k)] = -0.0f; a[next(s) % (m * k)] = INFINITY; a[next(s) % (m * k)] = 1e-44f; }
   for (size_t i = 0; i < m * n + 16; i++) c[i] = d[i] = 7;
   for (size_t i = 0; i < m; i++) for (size_t p = 0; p < k; p++) for (size_t j = 0; j < n; j++) e[i * n + j] = fmaf(a[i * k + p], b[p * n + j], e[i * n + j]);
-  Textbook_multiply(a, b, c + 8, m, k, n); Textbook_multiplySlowly(a, b, d + 8, m, k, n);
+  Textbook_multiply_by_into_rows_inner_columns_(a, b, c + 8, m, k, n); Textbook_multiplySlowly_by_into_rows_inner_columns_(a, b, d + 8, m, k, n);
   if (memcmp(c, d, m * n * 4 + 64) && ++bad < 5) printf("%zu %zu %zu: not as the loops\n", m, k, n);
   for (size_t i = 0; i < m * n; i++) c[i + 8] = 5;
-  Textbook_multiplyTogether(a, b, c + 8, m, k, n);
+  Textbook_multiplyTogether_by_into_rows_inner_columns_(a, b, c + 8, m, k, n);
   if (memcmp(c, d, m * n * 4 + 64) && ++bad < 5) printf("%zu %zu %zu: two threads, not as the loops\n", m, k, n);
   for (size_t i = 0; i < m * n; i++) if (memcmp(&c[i + 8], &e[i], 4) && !(isnan(c[i + 8]) && isnan(e[i])) && ++bad < 5) { printf("%zu %zu %zu: not as in C\n", m, k, n); break; }
   free(a); free(b); free(c); free(d); free(e); }

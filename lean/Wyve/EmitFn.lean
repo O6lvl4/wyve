@@ -550,7 +550,7 @@ now:
   ret void
 }
 
-define weak_odr void @WYVOutput_print(ptr %text.bytes, i64 %text.length) nounwind {
+define weak_odr void @WYVOutput_print_(ptr %text.bytes, i64 %text.length) nounwind {
   %used = load i64, ptr @wyve_out_used
   %then = add i64 %used, %text.length
   %fits = icmp ule i64 %then, 65536
@@ -1085,7 +1085,7 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
     let traps := names.contains "llvm.trap"
     texts := texts.map stop
     more := more.map stop
-    if q.main || names.contains s!"{outputName}_print" || names.contains "wyve_out_flush" then
+    if q.main || names.contains Sys.print.symbol || names.contains "wyve_out_flush" then
       more := more ++ [emitPrint]
       names := globals names emitPrint
     else

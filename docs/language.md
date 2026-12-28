@@ -27,7 +27,22 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 ```
 
 A call names each argument: `[Search indexOf:7 in:values count:n]`. Every call is settled at
-compile time. For C this is `Search_indexOf(key, values, n)`.
+compile time.
+
+As in Objective-C, a method's name is its **selector**: every label with its colon, in order. So
+`find:`, `find:in:` and `in:find:` are three methods, and `+ size` and `- size` are two. Types and
+parameter names are not part of it: two methods with one selector and other types are an error.
+Labels after the first can be left out, `+ (int)from:(int)a :(int)b`, and then the call leaves them
+out too: `[Range from:1 :5]`.
+
+For C the name is made of the same parts. A colon becomes `_`, a `-` method has `__` after its
+type, and a `_` inside a name becomes `_1`, so that no two methods meet:
+
+| Method | In C |
+|---|---|
+| `+[Search indexOf:in:count:]` | `Search_indexOf_in_count_(key, values, n)` |
+| `+[Screen height]` | `Screen_height()` |
+| `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
 `const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
 `int main(void) { … }` is a program.

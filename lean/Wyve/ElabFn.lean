@@ -423,11 +423,15 @@ def GTy.show : GTy → String
 /-- The number that a call returns by itself. -/
 def Sig.number (s : Sig) : Option GTy := if s.givesStruct.isSome then none else s.ret
 
-def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
-  match c.callees.find? fun d => d.iface == iface && d.sig.selector == selector with
+/-- The method `selector` of an interface: the `-` one, or the `+` one. -/
+def FCtx.callee (c : FCtx) (iface : String) (method : Bool) (selector : String) : E Callee :=
+  match c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector with
   | some d => .ok d
   | none =>
     let first := (selector.splitOn ":").headD ""
+    if c.callees.any fun d => d.iface == iface && d.sig.selector == selector then
+      if method then err c.line s!"`{selector}` is a `+` method: it is called on the type, `[{iface} …]`"
+      else err c.line s!"`{selector}` is a `-` method: it needs a `{iface}` in front, not the type" else
     let near := c.callees.filter fun d => d.iface == iface && d.sig.first == first
     err c.line s!"no kernel or function `{selector}` in @interface {iface}"
       (notes := near.map fun d => s!"the labels of `{first}` are `{d.sig.selector}`")
@@ -437,19 +441,23 @@ def FCtx.typeOf (c : FCtx) (x : String) : String :=
   if (c.strings.lookup x).isSome then "WYVString" else
   (((c.values ++ c.records).find? (·.base == x)).map (·.type)).getD x
 
+/-- Does `x` name a struct or a string, rather than an interface? -/
+def FCtx.isValue (c : FCtx) (x : String) : Bool :=
+  (c.strings.lookup x).isSome || c.values.any (·.base == x) || c.records.any (·.base == x)
+
 /-- The struct that a call returns, or that is made in place. -/
 def FCtx.structOf (c : FCtx) : SExpr → Option String
   | .call n "#make" _ => some n
-  | .call i s _ => (c.callee (c.typeOf i) s).toOption.bind (·.sig.givesStruct)
-  | .send (.index a _) s _ => (c.callee (c.typeOf a) s).toOption.bind (·.sig.givesStruct)
-  | .send to s _ => do (← (c.callee (← c.structOf to) s).toOption).sig.givesStruct
+  | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.givesStruct)
+  | .send (.index a _) s _ => (c.callee (c.typeOf a) true s).toOption.bind (·.sig.givesStruct)
+  | .send to s _ => do (← (c.callee (← c.structOf to) true s).toOption).sig.givesStruct
   | _ => none
 
 /-- The number that a message to this returns. -/
 def FCtx.sentTo (c : FCtx) (to : SExpr) (s : String) : Option GTy := match to with
-  | .index a _ => (c.callee (c.typeOf a) s).toOption.bind (·.sig.number)
-  | .string _ => (c.callee "WYVString" s).toOption.bind (·.sig.number)
-  | _ => do (← (c.callee (← c.structOf to) s).toOption).sig.number
+  | .index a _ => (c.callee (c.typeOf a) true s).toOption.bind (·.sig.number)
+  | .string _ => (c.callee "WYVString" true s).toOption.bind (·.sig.number)
+  | _ => do (← (c.callee (← c.structOf to) true s).toOption).sig.number
 
 /-- The type an expression has by itself; an integer literal has none. -/
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
@@ -467,7 +475,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .cast t _ => some t
   | .fma _ _ _ => some .f32
   | .cond _ a b => c.tyOf a <|> c.tyOf b <|> some .i32
-  | .call i s _ => (c.callee (c.typeOf i) s).toOption.bind (·.sig.number)
+  | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.number)
   | .send to s [] => if s.startsWith "." then do
       let n ← c.structOf to
       (← c.structs.lookup n).lookup (s.drop 1).toString else c.sentTo to s
@@ -659,9 +667,9 @@ def SExpr.pointer : SExpr → Option (String × Option SExpr)
   | .bin .add a e => a.pointer.map fun (x, off) => (x, some (match off with | none => e | some o => .bin .add o e))
   | _ => none
 
-def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
+def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) (method : Bool := false) :
     E GS := do
-  let d ← c.callee iface selector
+  let d ← c.callee iface method selector
   if iface == "WYVOrder" || iface == "WYVSort" then if let some (.var x) := args.head? then c.still x
   -- an array that the callee can grow goes along with its size, and comes back
   let mut whole : List SExpr := []
@@ -793,26 +801,25 @@ partial def FCtx.invoke (c : FCtx) (dst : Option (GTy × String)) (e : SExpr) : 
   match e with
   | .send (.index a i) s args =>
     let some r := c.records.find? (·.base == a) | err c.line s!"`{a}` is not an array of structs"
-    c.call dst r.type s (.bin .add (.var a) i :: args)
-  | .send to@(.string _) s args => c.call dst "WYVString" s (to :: args)
+    c.call dst r.type s (.bin .add (.var a) i :: args) true
+  | .send to@(.string _) s args => c.call dst "WYVString" s (to :: args) true
   -- the result of a call, by now in a variable
   | .send (.var x) s args =>
     if c.values.any (·.base == x) then return ← c.invoke dst (.call x s args)
     unless (c.strings.lookup x).isSome do err c.line s!"`{s}` is sent to something that is neither a struct nor a string"
-    c.call dst "WYVString" s (.var x :: args)
+    c.call dst "WYVString" s (.var x :: args) true
   | .call x s args =>
-    if (c.strings.lookup x).isSome then return ← c.call dst "WYVString" s (.var x :: args)
+    if (c.strings.lookup x).isSome then return ← c.call dst "WYVString" s (.var x :: args) true
     match c.values.find? (·.base == x) with
     | none =>
       if c.records.any (·.base == x) then
         err c.line s!"`{x}` is an array of structs; say which one, `[{x}[i] …]`"
-      if (← c.callee x s).sig.method then err c.line s!"`{s}` is a `-` method: it needs a `{x}` in front, not the type"
       c.call dst x s args
     | some r =>
       let there := oneOf r.type
-      let d ← c.callee r.type s
+      let d ← c.callee r.type true s
       let self := d.sig.params.any fun p => p.ty.isConst && p.name.startsWith "self."
-      let call ← c.call dst r.type s (.var there :: args)
+      let call ← c.call dst r.type s (.var there :: args) true
       let out := r.fields.foldr (fun (f, t) rest =>
         GS.seq (.store t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0) (.var t (r.field f))) rest) call
       if self then return out
@@ -824,9 +831,9 @@ partial def FCtx.invoke (c : FCtx) (dst : Option (GTy × String)) (e : SExpr) : 
 
 /-- The function a call or a message goes to. -/
 def FCtx.target (c : FCtx) : SExpr → E Callee
-  | .call x s _ | .send (.index x _) s _ => c.callee (c.typeOf x) s
-  | .send (.string _) s _ => c.callee "WYVString" s
-  | .send (.var x) s _ => c.callee (c.typeOf x) s
+  | .call x s _ => c.callee (c.typeOf x) (c.isValue x) s
+  | .send (.index x _) s _ | .send (.var x) s _ => c.callee (c.typeOf x) true s
+  | .send (.string _) s _ => c.callee "WYVString" true s
   | _ => err c.line "expected a call"
 
 /-- `c` with the array `x` of `t` bound, in the pools that are open. -/
