@@ -28,7 +28,7 @@ jobs:
       - run: python3 lean/${{ matrix.run }}
 
   # Wyve against C: an error if Wyve is slower where it was not before (bench/race/README.md).
-  # A shared machine is not quiet, so it allows for more than a Mac on a desk does.
+  # A shared machine is not quiet, nor always the same, so it allows for more than a Mac on a desk does.
   race:
     runs-on: ubuntu-latest
     steps:
@@ -40,7 +40,7 @@ jobs:
           test: false
           lint: false
           use-github-cache: false
-      - run: python3 bench/race/race.py --slack 15
+      - run: python3 bench/race/race.py --slack 25
 
   # One name for all of them.
   lean-core:
