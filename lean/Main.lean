@@ -12,6 +12,9 @@ open Wyve
 
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
 
+/-- What `wyvec --version` says. A release is tagged `v` and this: release.yml compares them. -/
+def version : String := "0.1.0"
+
 def tool (cmd : String) (args : Array String) : IO String := do
   let r ← IO.Process.output { cmd, args }
   if r.exitCode != 0 then throw <| .userError s!"{cmd} failed:\n{r.stderr}"
@@ -21,7 +24,28 @@ def Kernel.loops (k : Wyve.Kernel) : Nat := (k.body.filter Stmt.isLoop).length
 
 
 def clangPath : IO String := return (← IO.getEnv "WYVE_CLANG").getD "clang"
-def clang (args : Array String) : IO Unit := do discard <| tool (← clangPath) args
+/-- Older ones do not read the IR printed here. Apple counts in its own way: its 17 is LLVM 19. -/
+def oldestClang (apple : Bool) : Nat := if apple then 17 else 18
+
+/-- Is the clang behind `cmd` too old? Then what to say of it. -/
+def tooOld (cmd : String) : IO (Option String) := do
+  let r ← IO.Process.output { cmd, args := #["--version"] }
+  let line := (r.stdout.splitOn "\n").headD ""
+  let some after := (line.splitOn "clang version ")[1]? | return none
+  let some major := ((after.splitOn ".").headD "").toNat? | return none
+  return if major < oldestClang (line.startsWith "Apple") then
+    some s!"wyvec needs clang {oldestClang false} or later, or Apple's {oldestClang true}. This is: {line}" else none
+
+def clang (args : Array String) : IO Unit := do
+  let cmd ← clangPath
+  let r ← IO.Process.output { cmd, args }
+  if r.exitCode == 0 then return
+  if (r.stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
+    s!"cannot run `{cmd}`. wyvec needs clang to compile. To get it:\n" ++
+    "  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\n" ++
+    s!"It has to be {oldestClang false} or later, or Apple's {oldestClang true}. If it has another name, set WYVE_CLANG to it."
+  if let some why ← tooOld cmd then throw <| .userError s!"{cmd} failed. {why}"
+  throw <| .userError s!"{cmd} failed:\n{r.stderr}"
 
 /-- Compile to `dir/k.o`. Does LLVM's own optimization record say each required
     loop was vectorized as asked? -/
@@ -1185,7 +1209,7 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
     if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "why"].contains cmd then usage
     else
@@ -1196,6 +1220,7 @@ def main (args : List String) : IO UInt32 := do
     try what; return 0
     catch e => IO.eprintln s!"wyvec: {e}"; return 1
   match args with
+  | ["--version"] => IO.println s!"wyvec {version} (Lean {Lean.versionString})"; return 0
   | ["fetch"] => about do fetch (← ownPackage (← IO.currentDir))
   | ["add", a] => about do add (← ownPackage (← IO.currentDir)) a none
   | ["add", a, v] => about do add (← ownPackage (← IO.currentDir)) a (some v)

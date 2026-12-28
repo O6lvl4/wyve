@@ -73,7 +73,7 @@ and one file can hold both.
 
 ## Try it
 
-You need `clang` and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+You need `clang` 18 or later (Apple's 17), and Lean 4, installed through [elan](https://github.com/leanprover/elan).
 
 ```console
 $ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
@@ -138,3 +138,8 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 [`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has kernels: `saxpy`,
 `stencil`, `bounds` and `tuned` compile, and the others wait for contracts that are not there yet.
 Every file in [`examples/invalid/`](examples/invalid/) must be refused.
+
+## Licence
+
+[Apache License 2.0 with LLVM exceptions](LICENSE). Programs made with `wyvec` contain a little of
+Wyve's own code; the exceptions let you ship them without passing on the licence for it.

@@ -1034,6 +1034,18 @@ def evidence(airborne):
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
+def says_version_and_what_it_needs():
+    rc, out = run(WYVEC, "--version"); expect(rc == 0 and re.match(r"wyvec \d+\.\d+\.\d+ \(Lean ", out), out)
+    rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": "no-such-clang"})
+    expect(rc == 1 and "cannot run `no-such-clang`" in out and "xcode-select --install" in out, out)
+    with tempfile.TemporaryDirectory() as d:
+        fake = Path(d) / "clang"
+        for says, old in [("Ubuntu clang version 14.0.0-1ubuntu1.1", True), ("Debian clang version 18.1.3", False),
+                          ("Apple clang version 16.0.0 (clang-1600.0.26.3)", True), ("Apple clang version 17.0.0", False)]:
+            fake.write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo "{says}" && exit 0\necho "no such luck" >&2; exit 1\n'); fake.chmod(0o755)
+            rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": str(fake)})
+            expect(rc == 1 and (says in out and "needs clang 18" in out) == old and ("no such luck" in out) != old, out)
+
 def loop_metadata():
     """LLVM 24 refuses `!{!"llvm.loop.vectorize.enable", i1 true}`; the name alone suits every version."""
     rc, ir = run(WYVEC, "build", EX / "saxpy.wyv"); expect(rc == 0, ir)
@@ -1265,7 +1277,7 @@ def example(path):
     if rc == REFUSED and named: expect(codes(out) == {named[0]}, out)
 
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
