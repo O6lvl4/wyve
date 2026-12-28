@@ -46,7 +46,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .bool _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .bool _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -59,7 +59,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -220,7 +220,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
   let m := { m with impls, ifaces }
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
+  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ (if has (·.hasSort) then preludeSort else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   for (n, _) in m.structs do

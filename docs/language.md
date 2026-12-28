@@ -129,9 +129,33 @@ in hexadecimal or as `'a'`.
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
-- `x += e;`, `x -= e;`, `x++;` and `x--;` are statements, not values.
-- `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
-- `if` and `while` take a `BOOL` and nothing else.
+- `test ? a : b` works out only the side it takes.
+- `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
+- `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
+- `if`, `while` and `? :` take a `BOOL` and nothing else. The body of each is in braces.
+- `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
+
+`for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
+changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`.
+
+`for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
+the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
+grow, shrink or be sorted inside it; that is an error when compiling.
+
+```objc
+typedef WYV_ENUM(int, Color) { ColorRed, ColorGreen = 5, ColorBlue };
+
+switch (color) {
+    case ColorRed: return 1;
+    case ColorGreen:
+    case ColorBlue: n = 2; break;
+    default: n = 0;
+}
+```
+
+A case ends with `break;`, or by leaving in another way: running on into the next is an error. That
+`break` is its last statement, and cannot be inside an `if`. An enumeration is another word for
+`int`, so a `switch` does not say which of its names are missing.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -193,7 +217,21 @@ A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is a
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
-`[xs sort];` puts an array of numbers in order, upwards and in place.
+`[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
+order, upwards and in place.
+
+Strings go in arrays as well:
+
+```objc
+WYVMutableArray<WYVString> *names = [line componentsSeparatedByString:@","];
+[names addObject:@"Tokyo"];
+[names sort];                                        // by bytes
+for (WYVString name in names) { WYVLog(@"%@", name); }
+WYVString all = [names componentsJoinedByString:@", "];
+```
+
+Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
+but not replaced, and functions cannot return such an array: they fill one they are passed.
 
 ## Dictionaries
 

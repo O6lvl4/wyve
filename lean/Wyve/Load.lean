@@ -327,6 +327,12 @@ def Files.join (fs : Files) : Except Diag Module := do
           throw { msg := s!"`{i.package}` has no `{n}`", line := i.line }
     let find := view.foldl (fun (h : Std.HashMap String (List (String × String))) (n, w, c) =>
       h.insert n (((h[n]?).getD []) ++ [(w, c)])) {}
+    -- an enumeration is another word for `int`
+    let all := fs.view k fun j => enumsOf fs.files[j]!.tokens
+    let enums := all.map (·.1)
+    for (n, line) in enumsOf f.tokens do
+      if (enums.filter (· == n)).length > 1 || (find[n]?).isSome || (typeNames.lookup n).isSome then
+        throw { msg := s!"`{n}` is already defined", line }
     let toks := f.tokens.toArray
     let mut out : Array Tok := #[]
     let mut before : Option TokKind := none
@@ -347,6 +353,8 @@ def Files.join (fs : Files) : Except Diag Module := do
                 let whose := if g.package == f.package then s!"declared in {g.shown}" else match g.package with
                   | some p => s!"in the package `{fs.packages[p]!.name}`" | none => s!"declared in {g.shown}"
                 throw { msg := s!"`{n}` is {whose}, which this file does not import", line := t.line }
+      if let .ident n := t'.kind then
+        if enums.contains n && before != some (.sym ".") then t' := { t' with kind := .ident "int" }
       out := out.push t'
       before := some t.kind
     m := (← (parseModule m).run out.toList).1
