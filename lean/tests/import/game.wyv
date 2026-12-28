@@ -1,0 +1,16 @@
+// A program in several files. Expected output: see `several_files` in test.py.
+#import "Ball.wyv"
+#import "parts/Table.wyv"
+
+const usize COUNT = 3;
+
+int main(void)
+{
+    @autoreleasepool {
+        Ball *balls = [Ball alloc:COUNT];
+        for (usize i = 0; i < COUNT; i++) { balls[i].speed = (float)(i + 1); }
+        [Balls move:balls count:balls.length by:0.5f];
+        [Table show:balls count:balls.length];
+    }
+    return (int)COUNT;
+}

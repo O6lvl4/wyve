@@ -59,10 +59,12 @@ A million lines of two numbers and a word, written to a file (`lines/`, millisec
 
 Builds after changing one number (`build_time.py`), in milliseconds:
 
-| | Wyve and clang | Blood |
+| | Wyve | Blood |
 |---|---|---|
-| 156 and 143 lines | about 100 | 480 to 570 |
-| 3,949 and 3,575 lines | 830 to 850 | **550 to 640** |
+| 156 and 200 lines | **124** | 544 |
+| 3,949 and 4,925 lines | **217** | 767 |
+| the same, keeping nothing from the last time | **406** | |
 
 What this does not show: the Blood code was written by newcomers to Blood. The worst case of searching for a word
-is not measured, nor is any library made for searching alone. Wyve builds one file, all of it, on one core.
+is not measured, nor is any library made for searching alone. The lines differ in number because
+the Blood side has more small functions for the comparisons above.

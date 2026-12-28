@@ -254,7 +254,10 @@ def elabModule (m : Module) : E VerifiedProg := do
     let some (sigs, _) := m.ifaces.lookup iface
       | err line s!"@implementation {iface} has no @interface" "WVN001"
     -- the prelude does not see the program's constants
-    let consts := if preludeNames.contains iface then [] else m.consts
+    -- and a file sees its own and those of what it imports
+    let here := line / fileLines
+    let seen := here :: (m.sees[here]?.getD [])
+    let consts := if preludeNames.contains iface then [] else m.consts.filter fun c => seen.contains ((m.constsIn.lookup c.1).getD 0)
     for (d, body) in defs do
       let body := body.map (·.subst consts)
       for p in d.params do
@@ -263,7 +266,7 @@ def elabModule (m : Module) : E VerifiedProg := do
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
       unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.method == d.method do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
-          [s!"declared at line {s.line}"]
+          [s!"declared at {lineText s.line}"]
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
@@ -283,7 +286,12 @@ def elabModule (m : Module) : E VerifiedProg := do
   let kept : Prog := out.filter fun d => used.contains d.1
   if h : kept.verify = true then return ⟨kept, h⟩
   let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .print => false
-  .error <| bad.map fun (_, d) =>
+  if bad.isEmpty then
+    .error <| kept.filterMap fun d => match d.2 with
+      | .fn f => if f.typed kept && f.together kept then none else
+          some { line := f.line, msg := s!"`{f.selector}` was refused, and wyvec cannot say why (a bug in wyvec)" }
+      | _ => none
+  else .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
       notes := ["a callable kernel has @bounds on every array, and takes no other `usize`"] }
 

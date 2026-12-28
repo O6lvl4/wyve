@@ -20,6 +20,13 @@ def Diag.render (d : Diag) (file : String) : String :=
     else match d.code with | some c => s!"error[{c}]" | none => "error"
   s!"{kind}: {d.msg}\n  --> {file}:{d.line}\n" ++ String.join (d.notes.map (s!"note: {·}\n"))
 
+/-- Lines of the first file are numbered from 1, those of the next from here on, and so on. -/
+def fileLines : Nat := 2 ^ 32
+
+/-- "line 7", with a mark for `places` if that is in another file than the first. -/
+def lineText (line : Nat) : String :=
+  if line < fileLines then s!"line {line}" else s!"line ⟦{line / fileLines}:{line % fileLines}⟧"
+
 inductive TokKind
   | at (name : String)
   | ident (name : String)
@@ -27,6 +34,8 @@ inductive TokKind
   | float (bits : UInt32)
   | double (bits : UInt64)
   | string (bytes : List (BitVec 8))
+  /-- `#import "path"` -/
+  | «import» (path : String)
   | sym (s : String)
   | eof
   deriving DecidableEq, Repr
@@ -54,6 +63,15 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
   | [] => .ok (acc.push ⟨.eof, line⟩)
   | '\n' :: r => lex r (line + 1) acc
   | '/' :: '/' :: r => lex (r.dropWhile (· != '\n')) line acc
+  | '#' :: r =>
+    let (word, r) := r.span isIdentChar
+    if word != "import".toList then .error { msg := s!"unknown directive `#{String.ofList word}`; there is only `#import \"file.wyv\"`", line } else
+    match r.dropWhile (· == ' ') with
+    | '"' :: r =>
+      let (path, r) := r.span fun c => c != '"' && c != '\n'
+      if r.head? != some '"' || path.isEmpty then .error { msg := "`#import` needs a file: `#import \"file.wyv\"`", line }
+      else push (.import (String.ofList path)) (r.drop 1)
+    | _ => .error { msg := "`#import` needs a file: `#import \"file.wyv\"`", line }
   | '@' :: '"' :: r =>
     -- the text, as UTF-8
     let rec text (cs : List Char) (acc : List Char) : Except Diag (List Char × List Char) :=
@@ -247,6 +265,9 @@ structure Module where
   structs : List (String × Fields) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
+  /-- the file each constant is in, and the files each file imports -/
+  constsIn : List (String × Nat) := []
+  sees : List (List Nat) := []
   deriving Inhabited
 
 abbrev P := StateT (List Tok) (Except Diag)
@@ -259,7 +280,7 @@ def unsup {α} (line : Nat) (what : String) : P α :=
 
 def TokKind.show : TokKind → String
   | .at n => s!"`@{n}`" | .ident n => s!"`{n}`" | .int n => s!"`{n}`"
-  | .string _ => "a string" | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
+  | .import _ => "`#import`" | .string _ => "a string" | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
 
 def expect (s : String) : P Unit := do
   let t ← next
@@ -824,7 +845,7 @@ partial def parseImpl : P (List (Sig × List SStmt)) := do
     let b ← parseStmts
     return (s, b) :: (← parseImpl)
 
-partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := do
+partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module := do
   let t ← next
   match t.kind with
   | .eof => return m
@@ -841,7 +862,7 @@ partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := d
     return { m' with columnar := m'.columnar.map fun x => if x == s!"#{known}" then name else x }
   | .at "interface" =>
     let n ← ident "an interface name"
-    if (m.ifaces.lookup n).isSome then failAt t.line s!"duplicate @interface {n}"
+    if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate @interface {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
     let m ← if ← isSym ":" then do
         expect ":"
         let base ← ident "`WYVStruct`"
@@ -872,7 +893,7 @@ partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := d
     let b ← parseStmts
     -- as in C, reaching the end of `main` is fine
     let b := if b.getLast? matches some (.ret ..) then b else b ++ [.ret (some (.int 0)) t.line]
-    if (m.ifaces.lookup programName).isSome then failAt t.line "there are two `main`s"
+    if let some (_, l) := m.ifaces.lookup programName then throw { msg := "there are two `main`s", line := t.line, notes := [s!"the other is at {lineText l}"] }
     let s : Sig := { selector := "main", first := "main", params := [], ret := some .i32, contracts := {}, line := t.line }
     parseModule { m with ifaces := m.ifaces ++ [(programName, [s], t.line)], impls := m.impls ++ [(programName, [(s, b)], t.line)] }
   | .ident "const" =>
@@ -899,15 +920,18 @@ partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := d
       | .ident "BOOL", .ident "YES" => pure (.bool true)
       | .ident "BOOL", .ident "NO" => pure (.bool false)
       | _, _ => failAt t.line "a constant needs a type and a literal of that type"
-    parseModule { m with consts := m.consts ++ [(x, e)] }
+    parseModule { m with consts := m.consts ++ [(x, e)], constsIn := m.constsIn ++ [(x, t.line / fileLines)] }
+  | .import _ => failAt t.line "an `#import` goes before everything else in a file"
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
-def parse (src : String) : Except Diag Module := do
+def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
   -- A `.wyv` file may open with the Racket version's `#lang wyve` line.
   let cs := src.toList
   let lang := "#lang wyve".toList
   let cs := if lang.isPrefixOf cs then cs.drop lang.length else cs
-  let toks ← lex cs 1 #[]
-  return (← parseModule.run toks.toList).1
+  lex cs line #[]
+
+def parse (src : String) : Except Diag Module := do
+  return (← parseModule.run (← tokensOf src 1).toList).1
 
 end Wyve
