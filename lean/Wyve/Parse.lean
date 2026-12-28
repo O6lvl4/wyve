@@ -337,6 +337,11 @@ structure Module where
   /-- named literals, usable from where they are declared -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
+  /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
+      each; `Module.settle` puts their fields there instead. -/
+  parts : List (String × String × String) := []
+  /-- of the structs that have some inside: where each field starts, and the size -/
+  layouts : List (String × List Nat × Nat) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
   /-- the file each constant is in, in the same order; then, for each file, those it sees -/
@@ -692,24 +697,28 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `{ float x; int hits; }` -/
-partial def parseFields : P Fields := do
+partial def parseFields : P (List (String × GTy × Option String)) := do
   let t ← peek
   if ← isSym "}" then expect "}"; return []
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let ty ← match (← next).kind with
-    | .ident n => typeNamed t n "a field of type"
+    | .ident n =>
+      if n == "WYVString" then unsup t.line "a string in a struct"
+      -- not a type of the language: a struct, if there is one of that name
+      else if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && !keywords.contains n && n != "bool" && n != "_Bool" && !["WYVArray", growingName, dictionaryName].contains n then pure (GTy.u8, some n)
+      else pure (← typeNamed t n "a field of type", none)
     | k => failAt t.line s!"expected the type of a field, found {k.show}"
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let names ← commaList (ident "a field name")
   expect ";"
-  return names.map (·, ty) ++ (← parseFields)
+  return names.map (·, ty.1, ty.2) ++ (← parseFields)
 
-/-- `.x`, if there is one. -/
-def parseField (a : String) : P String := do
+/-- `.x`, or `.x.y`, if there is one. -/
+partial def parseField (a : String) : P String := do
   if ← isSym "." then
     expect "."
-    return s!"{a}.{← ident "a field name"}"
-  return a
+    parseField s!"{a}.{← ident "a field name"}"
+  else return a
 
 partial def parseIface : P (List Sig) := do
   let c ← parseContracts {}
@@ -764,6 +773,7 @@ partial def parseTerm : P SExpr := do
 
 partial def parseUnary : P SExpr := do
   if ← isSym "-" then discard next; return .neg (← parseUnary)
+  if ← isSym "+" then discard next; return ← parseUnary
   if ← isSym "!" then discard next; return .not (← parseUnary)
   -- `~a` is `a ^ -1`; the elaborator gives the -1 its width
   if ← isSym "~" then discard next; return .bit .xor (← parseUnary) (.neg (.int 1))
@@ -793,13 +803,13 @@ partial def parseUnary : P SExpr := do
         let n ← parseExpr
         expect "]"
         return .call ty "alloc:" [n]
-      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
+      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else parseField (← ident "an interface or a struct")
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
         expect "["
         let i ← parseExpr
         expect "]"
-        pure (some (.index head i))
+        pure (some (.index (← parseField head) i))
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
@@ -817,8 +827,7 @@ partial def parseUnary : P SExpr := do
       | none => .call head selector args
     -- a field of what it returns
     if ← isSym "." then
-      expect "."
-      return .send made ("." ++ (← ident "a field")) []
+      return .send made (← parseField "") []
     return made
   | .sym "(" =>
     -- `(Ball){1, 2, 3}`
@@ -996,6 +1005,26 @@ partial def SStmt.breaks : SStmt → Bool
   | .pool b _ => b.any (·.breaks)
   | _ => false
 
+/-- Does it go round for ever, unless it returns? -/
+partial def SStmt.goesOn : SStmt → Bool
+  | .while (.bool true) b _ _ => !b.any (·.breaks)
+  | .ite (.bool true) a _ _ | .pool a _ => a.getLast?.any (·.goesOn)
+  | _ => false
+
+/-- Is there a `continue` in it for the loop around it? -/
+partial def SStmt.stays : SStmt → Bool
+  | .leave true _ => true
+  | .ite _ a b _ => a.any (·.stays) || b.any (·.stays)
+  | .pool b _ => b.any (·.stays)
+  | _ => false
+
+/-- With each such `continue` as a `break` that sets `on` first. -/
+partial def SStmt.staying (on : String) : SStmt → List SStmt
+  | .leave true l => [.setVar on false (.bool true) l, .leave false l]
+  | .ite c a b l => [.ite c (a.flatMap (·.staying on)) (b.flatMap (·.staying on)) l]
+  | .pool b l => [.pool (b.flatMap (·.staying on)) l]
+  | s => [s]
+
 /-- How many elements `x` has, whatever it is: see `FCtx.expr`. -/
 def manyOf (x : String) : String := x ++ ".#"
 
@@ -1014,40 +1043,50 @@ partial def parseFor (line : Nat) : P SStmt := do
     modify fun ts => open_ :: head ++ ⟨.ident xs, line⟩ :: ts
     return .ite (.bool true) (made ++ [← parseFor line]) [] line
   expect "("
-  let ty ← next
-  let .ident type := ty.kind | failAt ty.line "a loop starts with its variable, `for (int i = 0; …)`"
+  let ty ← peek
+  let type := match ty.kind with | .ident n => n | _ => ""
   let value := typeNames.lookup type
-  if value.isNone && type != "WYVString" && (notHere.lookup type).isSome then discard <| typeNamed ty type "type"
-  let x ← ident "a loop variable"
-  if (← peek).kind == .ident "in" then
+  if (notHere.lookup type).isSome then discard <| typeNamed ty type "type"
+  -- `for (Ball b in balls)`
+  if type != "" && ((← get)[2]?.any (·.kind == .ident "in") || value.isNone && (← get)[1]?.any fun t => t.kind matches .ident _) then
+    discard next
+    let x ← ident "a loop variable"
+    unless (← peek).kind == .ident "in" do
+      failAt ty.line s!"a loop variable of type `{type}`: for the elements of an array, write `for ({type} {x} in …)`"
     discard next
     let a ← parseField (← ident "an array")
-    expect ")"; expect "{"
+    expect ")"
     let i := s!".each.{a}.{x}"
     let first : SStmt := match value with
       | some t => .decl t x (.index a (.var i)) line
       | none => .record type x [if type == "WYVString" then .call a "#at:" [.var i] else .index a (.var i)] false line
-    return .loop i 0 0 (.var (manyOf a)) (first :: (← parseStmts)) line
-  let some t := value | failAt ty.line s!"a loop variable of type `{type}`: for the elements of an array, write `for ({type} {x} in …)`"
-  expect "="
-  let start ← parseExpr
+    return .loop i 0 0 (.var (manyOf a)) (first :: (← parseBody)) line
+  let start ← if ← isSym ";" then do discard next; pure []
+    else if value.isSome then parseStmt
+    else do let s ← commaList (parseStep line); expect ";"; pure s
+  let test ← if ← isSym ";" then pure (.bool true) else parseExpr
   expect ";"
-  let test ← parseExpr
-  expect ";"
-  let step ← parseChange line
-  expect ")"; expect "{"
-  let body ← parseStmts
-  let up : Bool := match step with | .setVar y false (.bin .add (.var y') (.int 1)) _ => x == y && x == y' | _ => false
-  match t, start, test, up with
-  | .u64, .int lo, .cmp .lt (.var y) hi, true => if x == y then return .loop x lo 0 hi body line
-  | .u64, .int lo, .cmp .lt (.bin .add (.var y) (.int sub)) hi, true =>
-    if x == y then
-      unless lo + sub < 2 ^ 64 do failAt line "the loop condition overflows 64 bits"
-      return .loop x lo sub hi body line
-  | _, _, _, _ => pure ()
-  return .ite (.bool true) [.decl t x start line, .while test body [step] line] [] line
+  let step ← if ← isSym ")" then pure [] else commaList (parseStep line)
+  expect ")"
+  let body ← parseBody
+  if let ([.decl .u64 x (.int lo) _], [.setVar y false (.bin .add (.var y') (.int 1)) _]) := (start, step) then
+    if x == y && x == y' then
+      match test with
+      | .cmp .lt (.var z) hi => if x == z then return .loop x lo 0 hi body line
+      | .cmp .lt (.bin .add (.var z) (.int sub)) hi =>
+        if x == z then
+          unless lo + sub < 2 ^ 64 do failAt line "the loop condition overflows 64 bits"
+          return .loop x lo sub hi body line
+      | _ => pure ()
+  return .ite (.bool true) (start ++ [.while test body step line]) [] line
 
-/-- What follows `switch`. Each case ends with a `break`, or something else that leaves it. -/
+/-- What a `for` does before it starts, or after each round. -/
+partial def parseStep (line : Nat) : P SStmt := do
+  if (← isSym "[") || (← get)[1]?.any (·.kind == .sym "(") then return .expr (← parseExpr) line
+  parseChange line
+
+/-- What follows `switch`. If each case ends with a `break`, or something else that leaves it, and has no
+    other `break`, it is a chain of `if`s. -/
 partial def parseSwitch (line : Nat) : P (List SStmt) := do
   let e ← parseCond
   expect "{"
@@ -1065,37 +1104,51 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
     let body ← parseStmts (inSwitch := true)
     return (at_, labels, other, body) :: (← cases)
   let all ← cases
-  let mut arms : List (List SExpr × Bool × List SStmt) := []
-  for ((at_, labels, other, body), i) in all.zipIdx do
-    let ends := body.getLast?.any (·.endsThere)
-    if !ends && i + 1 < all.length then failAt at_ "this case would run on into the next: end it with `break;`"
-    let body := if body.getLast? matches some (.leave false _) then body.dropLast else body
-    if body.any (·.breaks) then failAt at_ "a `break` inside a case can only be its last statement"
-    arms := arms ++ [(labels, other, body)]
-  if (arms.filter (·.2.1)).length > 1 then failAt line "there are two `default`s"
+  if (all.filter (·.2.2.1)).length > 1 then failAt line "there are two `default`s"
   let mut seen : List String := []
   for (at_, labels, _) in all do
     for l in labels do
       let l := reprStr l
       if seen.contains l then failAt at_ "this case is already above, so it would never run"
       seen := l :: seen
-  let rest := ((arms.find? (·.2.1)).map (·.2.2)).getD []
-  let x := hiddenIn ".switch" (arms.flatMap (·.2.2))
-  let chain := (arms.filter (!·.2.1)).foldr (fun (labels, _, body) rest =>
+  let bodies := all.map (·.2.2.2)
+  let x := hiddenIn ".switch" bodies.flatten
+  let test (labels : List SExpr) : SExpr :=
     let tests := labels.map fun l => SExpr.cmp .eq (.var x) l
-    [SStmt.ite (tests.tail.foldl (.logic false) (tests.headD (.bool false))) body rest line]) rest
-  return [.ite (.bool true) (.record "#same" x [e] false line :: chain) [] line]
+    tests.tail.foldl (.logic false) (tests.headD (.bool false))
+  let start : SStmt := .record "#same" x [e] false line
+  -- a `break` at the end of a case says no more than that the next one does not follow
+  let cut := bodies.map fun b => if b.getLast? matches some (.leave false _) then b.dropLast else b
+  if cut.all (!·.any (·.breaks)) && bodies.dropLast.all (·.getLast?.any (·.endsThere)) then
+    let arms := (all.zip cut).map fun ((_, labels, other, _), body) => (labels, other, body)
+    let rest := ((arms.find? (·.2.1)).map (·.2.2)).getD []
+    let chain := (arms.filter (!·.2.1)).foldr (fun (labels, _, body) rest => [SStmt.ite (test labels) body rest line]) rest
+    return [.ite (.bool true) (start :: chain) [] line]
+  -- else: at which case it starts, and if there is a `break` to leave it by, a loop that runs once
+  let (go, once) := (hiddenIn ".go" bodies.flatten, hiddenIn ".once" bodies.flatten)
+  let on := hiddenIn ".on" bodies.flatten
+  let goTo (k : Nat) : SStmt := .setVar go false (.int k) line
+  let numbered := all.zipIdx 1
+  let other := ((numbered.find? (·.1.2.2.1)).map (·.2)).getD (all.length + 1)
+  let find := (numbered.filter (!·.1.2.2.1)).foldr (fun ((_, labels, _, _), k) rest => [SStmt.ite (test labels) [goTo k] rest line]) [goTo other]
+  let head := [start, .decl .i32 go (.int 0) line] ++ find
+  if !bodies.any (·.any (·.breaks)) then
+    let arms := (bodies.zipIdx 1).map fun (b, k) =>
+      if k == all.length && all.any (·.2.2.1) then SStmt.ite (.bool true) b [] line else SStmt.ite (.cmp .le (.var go) (.int k)) b [] line
+    return [.ite (.bool true) (head ++ arms) [] line]
+  let stays := bodies.any (·.any (·.stays))
+  let run := (bodies.zipIdx 1).map fun (b, k) => SStmt.ite (.cmp .le (.var go) (.int k)) (b.flatMap (·.staying on)) [] line
+  return [.ite (.bool true) (head ++ [.decl .bool once (.bool true) line] ++
+    (if stays then [.decl .bool on (.bool false) line] else []) ++
+    [.while (.var once) (.setVar once false (.bool false) line :: run) [] line] ++
+    if stays then [.ite (.var on) [.leave true line] [] line] else []) [] line]
 
 partial def parseIf (line : Nat) : P SStmt := do
   let c ← parseCond
-  expect "{"
-  let a ← parseStmts
+  let a ← parseBody
   if (← peek).kind != .ident "else" then return .ite c a [] line
   discard next
-  let t ← peek
-  if t.kind == .ident "if" then discard next; return .ite c a [← parseIf t.line] line
-  expect "{"
-  return .ite c a (← parseStmts) line
+  return .ite c a (← parseBody) line
 
 /-- What follows `WYVLog` or `WYVPrint`. The first ends the line. -/
 partial def parseLog (name : String) (line : Nat) : P SStmt := do
@@ -1128,19 +1181,34 @@ partial def parsePointer (type : String) (line : Nat) : P SStmt := do
   expect ";"
   return .pointer type x e line
 
+/-- Statements up to a `}`, and that, too; in a `switch` up to the next case, or to the `}`. -/
 partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
   let t ← peek
-  let parseStmts' := parseStmts inSwitch
+  match t.kind with
+  | .sym "}" => if !inSwitch then discard next
+                return []
+  | .ident "case" | .ident "default" => if inSwitch then return [] else failAt t.line s!"{t.kind.show} outside a `switch`"
+  | _ => return (← parseStmt) ++ (← parseStmts inSwitch)
+
+/-- What an `if` or a loop is about: statements in braces, or a single one. -/
+partial def parseBody : P (List SStmt) := do
+  if ← isSym "{" then discard next; return ← parseStmts
+  let t ← peek
+  let s ← parseStmt
+  if s.head?.any fun | .decl .. | .record .. | .records .. | .buffer .. | .pointer .. | .growing .. => true | _ => false then
+    failAt t.line "a variable that is declared here is gone at once: put `{ … }` around what uses it"
+  return s
+
+/-- One statement. It may become several, or none. -/
+partial def parseStmt : P (List SStmt) := do
+  let t ← peek
   let s ← match t.kind with
-    | .sym "}" => if !inSwitch then discard next
-                  return []
-    | .ident "case" | .ident "default" => if inSwitch then return [] else failAt t.line s!"{t.kind.show} outside a `switch`"
+    | .sym ";" => discard next; return []
     | .sym "{" => discard next; pure (.ite (.bool true) (← parseStmts) [] t.line)
-    | .ident "switch" => discard next; return (← parseSwitch t.line) ++ (← parseStmts')
+    | .ident "switch" => discard next; return ← parseSwitch t.line
     | .ident "do" => do
       discard next
-      expect "{"
-      let body ← parseStmts
+      let body ← parseBody
       let again := hiddenIn ".again" body
       unless (← next).kind == .ident "while" do failAt t.line "after `do { … }` comes `while (…);`"
       let c ← parseCond
@@ -1151,8 +1219,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
     | .ident "while" => do
       discard next
       let c ← parseCond
-      expect "{"
-      pure (.while c (← parseStmts) [] t.line)
+      pure (.while c (← parseBody) [] t.line)
     | .at "autoreleasepool" => do
       discard next
       expect "{"
@@ -1170,7 +1237,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
       let saved ← get
       if let some ty := typeNames.lookup n then
         discard next
-        if ← isSym "*" then return (← parsePointer n t.line) :: (← parseStmts')
+        if ← isSym "*" then return [(← parsePointer n t.line)]
         if ← isSym "(" then failAt t.line "a block cannot be kept in a variable: write it where it is passed"
         let x ← ident "a variable name"
         if ← isSym "[" then
@@ -1178,7 +1245,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           let len ← parseExpr
           expect "]"
           expect ";"
-          return .buffer ty x len t.line :: (← parseStmts')
+          return [.buffer ty x len t.line]
         unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
         expect "="
         let mut all : List SStmt := [.decl ty x (← parseExpr) t.line]
@@ -1190,10 +1257,10 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           expect "="
           all := all ++ [.decl ty y (← parseExpr) t.line]
         expect ";"
-        return all ++ (← parseStmts')
+        return all
       if n == "WYVLog" || n == "WYVPrint" then
         discard next
-        return (← parseLog n t.line) :: (← parseStmts')
+        return [(← parseLog n t.line)]
       if n == arrayName then
         discard next
         let ty ← parseHolds
@@ -1201,8 +1268,8 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           set ((⟨.sym "@[", l⟩ : Tok) :: ts)
           let made ← parseMade ty x false t.line
           expect ";"
-          return made ++ (← parseStmts')
-        return (← parsePointer ty t.line) :: (← parseStmts')
+          return made
+        return [(← parsePointer ty t.line)]
       if n == constantName then
         discard next
         let ty ← parseHolds
@@ -1212,7 +1279,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
         unless ← isSym "@{" do failAt t.line s!"a `{constantName}` does not change once it is made, by `@\{@\"key\": value}`; there also is `{dictionaryName}`"
         let made ← parseMadeKeys ty x false t.line
         expect ";"
-        return made ++ (← parseStmts')
+        return made
       if n == growingName then
         discard next
         let ty ← parseHolds
@@ -1223,11 +1290,11 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
         if (← get)[1]?.any (·.kind == .sym "@[") then
           let made ← parseMade ty x true t.line
           expect ";"
-          return made ++ (← parseStmts')
+          return made
         if ty == "WYVString" && (← get)[1]?.any (·.kind != .ident growingName) then
           let e ← parseExpr
           expect ";"
-          return .pointer "mutable WYVString" x e t.line :: (← parseStmts')
+          return [.pointer "mutable WYVString" x e t.line]
         expect "["
         let how := s!"`[{growingName}<{ty}> array]` or `arrayWithCapacity:n`"
         let m ← next
@@ -1239,7 +1306,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           else if l == "arrayWithCapacity" then do expect ":"; parseExpr
           else failAt m.line s!"expected {how}"
         expect "]"; expect ";"
-        return .growing ty x room t.line :: (← parseStmts')
+        return [.growing ty x room t.line]
       if n == dictionaryName then
         discard next
         let ty ← parseHolds
@@ -1250,22 +1317,23 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
         if (← get)[1]?.any (·.kind == .sym "@{") then
           let made ← parseMadeKeys ty x true t.line
           expect ";"
-          return made ++ (← parseStmts')
+          return made
         expect "["
         let m ← next
         unless m.kind == .ident dictionaryName && (← parseHolds) == ty && (← ident "`dictionary`") == "dictionary" do
           failAt m.line s!"`{x}` needs `[{dictionaryName}<{ty}> dictionary]`"
         expect "]"; expect ";"
-        return .growing s!"dictionary {ty}" x (.int 0) t.line :: (← parseStmts')
+        return [.growing s!"dictionary {ty}" x (.int 0) t.line]
       if (← get)[1]?.any (·.kind == .sym "(") && !["NSLog", "printf"].contains n && !keywords.contains n && (notHere.lookup n).isNone then
         let e ← parseExpr
         expect ";"
-        return .expr e t.line :: (← parseStmts')
+        return [.expr e t.line]
       if n == "NSLog" || n == "printf" then failAt t.line s!"there is no `{n}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line"
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
+      if n == "else" then failAt t.line "an `else` without an `if`"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
-      if ← isSym "*" then return (← parsePointer n t.line) :: (← parseStmts')
+      if ← isSym "*" then return [(← parsePointer n t.line)]
       if let .ident x := (← peek).kind then
         discard next
         if keywords.contains x then failAt t.line s!"`{x}` is reserved; expected a variable name"
@@ -1273,7 +1341,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           expect "["
           let len ← parseExpr
           expect "]"; expect ";"
-          return .records n x len t.line :: (← parseStmts')
+          return [.records n x len t.line]
         unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
         expect "="
         let list ← isSym "{"
@@ -1284,7 +1352,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
             pure es
           else pure [← parseExpr]
         expect ";"
-        return .record n x e list t.line :: (← parseStmts')
+        return [.record n x e list t.line]
       set saved
       let e ← parseChange t.line
       expect ";"
@@ -1298,7 +1366,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
       expect ";"
       pure (.expr e t.line)
     | k => failAt t.line s!"expected a statement, found {k.show}"
-  return s :: (← parseStmts')
+  return [s]
 end
 
 /-- `[self f]` in a `+` method calls one of the same interface. This is for the body that comes next. -/
@@ -1357,7 +1425,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
         if fs.isEmpty then failAt t.line s!"the struct `{n}` has no fields"
         if (fs.map (·.1)).eraseDups.length != fs.length then failAt t.line s!"duplicate field in `{n}`"
         if (typeNames.lookup n).isSome then failAt t.line s!"`{n}` is already a type"
-        pure { m with structs := m.structs ++ [(n, fs)] }
+        pure { m with structs := m.structs ++ [(n, fs.map fun (f, t, _) => (f, t))], parts := m.parts ++ fs.filterMap fun (f, _, s) => s.map fun s => (n, f, s) }
       else pure m
     let sigs ← parseIface
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }

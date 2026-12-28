@@ -80,9 +80,10 @@ def product (d a b : String) : List String :=
    s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
 
 /-- A struct as LLVM lays it out, which is as C does. -/
-def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
+def Record.text (r : Record) : String := if let some (_, size) := r.layout then s!"[{size} x i8]" else "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
 
 def Record.bytes (r : Record) : Nat :=
+  if let some (_, size) := r.layout then size else
   let up (n k : Nat) := (n + k - 1) / k * k
   let ts := r.fields.map (·.2.bytes)
   up (ts.foldl (fun n k => up n k + k) 0) (ts.foldl max 1)
@@ -106,7 +107,9 @@ def Fn.fetch (f : Fn) (arr len tag : String) : List String × String × String :
 def Fn.address (f : Fn) (elem arr start i : String) : String :=
   match f.home arr with
   | none => s!"getelementptr inbounds {elem}, ptr {start}, i64 {i}"
-  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+  | some (r, k) => match r.layout with
+    | none => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+    | some (os, _) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i64 {os.getD k 0}"
 
 def indexing (f : Fn) (elem arr len i tag : String) : List String :=
   let (code, start, len) := f.fetch arr len tag
@@ -431,7 +434,8 @@ def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
-  let locals := f.body.locals.eraseDups
+  -- a parameter that is assigned to has its place already
+  let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
