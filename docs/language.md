@@ -407,7 +407,8 @@ A struct can be inside another. In memory it lies there as in C:
 ```objc
 typedef struct { Ball ball; int score; } Player;
 
-Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+Player p = {{1.0f, 2.0f, 0}, 10};
+Player q = {.score = 10};                       // and zero for all the rest
 [p.ball moveBy:0.1f];
 players[i].ball.x += 1.0f;
 players[i].ball = p.ball;

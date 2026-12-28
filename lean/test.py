@@ -280,7 +280,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "struct: field's type": (struct("p[0].hits = 1.0f;"), REFUSED, None),
   "struct: whole as number": (struct("p[0] = 1.0f;"), REFUSED, None),
   "struct: other struct": (struct("Q a = p[0];"), REFUSED, None),
-  "struct: too few values": (struct("P a = {1.0f};"), REFUSED, None),
+  "struct: fewer values, and the rest is zero": (struct("P a = {1.0f};"), OK, None), "struct: a value for what is not there": (struct("P a = {.zz = 1.0f};"), REFUSED, None),
   "struct: added":        (struct("P a = p[0]; a += p[0];"), REFUSED, None),
   "struct: name taken":   (struct("P a = p[0]; int a = 1;"), REFUSED, None),
   "struct: const":        (struct("p[0].x = 1.0f;", params="(const P *)p"), REFUSED, None),
@@ -1786,6 +1786,19 @@ def owned():
             f.write_text(LOCKED % (method, other, body)); rc, out = run(WYVEC, "check", f)
             expect(rc == (1 if want else 0) and (want or "") in out, f"{method} {other} {body}: {out}")
 
+REFUSALS = {"#define N 3": "there is no `#define`", "#ifdef X": "there is no `#ifdef`", "@protocol P\n@end": "there is no `@protocol`", "extern const int K;": "there is no `extern`", "struct S { int a; };": "typedef struct"}
+def written():
+    """What Objective-C lets one write in more than one way, and words for what is not here."""
+    rc, out = run(WYVEC, "run", HERE / "tests/written.wyv")
+    expect(rc == 0 and out == "1 2.5 in 3 1\n0 0.0 named 7 0||9 6.0\n4 8 9 d 6\nz none one yes 9 9\n5 5 97 3 40 3.25 0\n3 265 1099511627776 3\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for code, want in [*((k + "\n", v) for k, v in REFUSALS.items()), (in_main("int i = 0; int k = i++;"), "a line of its own"), (in_main("int i = 0; int k = ++i;"), "a line of its own"),
+                           (in_main("int i = 0; int k = sizeof(i);"), "there is no `sizeof`"), (in_main("int i = 0; f(&i);"), "has an address"), (in_main("goto end;"), "there is no `goto`"),
+                           (in_main("@try { }"), "there are no exceptions"), (in_main("int a = 3x;"), "malformed number"), (in_main("int a = 3uuu;"), "malformed number"),
+                           (in_main("WYVMutableArray<int> *a = [WYVMutableArray<float> new];"), "holds `int`"), (in_main("WYVMutableDictionary<int, int> *a = [WYVMutableDictionary new];"), "expected `>`")]:
+            f.write_text(code); rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + out)
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2043,7 +2056,7 @@ SYNTAX = {
     "do without while": "int x = 0; do { x++; }",
     "a comment without end": "/* no end",
     "changing a counter": "for (WYVUInteger i = 0; i < 9; i++) { i += 1; }",
-    "a boxed number": "WYVArray<int> *xs = @[@1];",
+    "a boxed string": "WYVArray<int> *xs = @[@\"a\"];",
     "a literal that can change": "WYVMutableArray<int> *xs = @[1];",
     "a literal of another type": "WYVArray<int> *xs = @[1.5];",
     "a string among numbers": 'WYVArray<int> *xs = @[@"a"];',
@@ -2105,7 +2118,7 @@ BLOCKS = {
     "unclosed": with_block("[T run:^{ ")[:-20],
 }
 for k, code in {"number": "int n = [T b:1]; return n;", "sum": "return [T b:1] + 1;", "no field": "return [T b:1].z;", "field of a number": "return [T g].z;",
-                "made short": "B b = (B){1.0f}; return b.k;", "no such struct": "B b = (D){1}; return b.k;", "too much": "return [T b:1];"}.items():
+                "made of what it has not": "B b = (B){.zz = 1}; return b.k;", "no such struct": "B b = (D){1}; return b.k;", "too much": "return [T b:1];"}.items():
     INLINE["returned struct: " + k] = (BOX + "+ (int)g { " + code + " }\n@end\n", REFUSED, None)
 for k, code in {"another struct": "C c = {1.0f, 1}; return c;", "nothing": "return;", "a number": "return 1.0f;", "falls off": "if (k > 0) { return (B){1.0f, 1}; }"}.items():
     INLINE["returning: " + k] = ("typedef struct { float x; int k; } C;\n" + BOX.replace("return (B){(float)k, k};", code) + "+ (int)g { return 1; }\n@end\n", REFUSED, None)
@@ -2127,12 +2140,12 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/lanes.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/lanes.wyv", HERE / "tests/written.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
