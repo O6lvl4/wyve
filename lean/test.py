@@ -585,6 +585,23 @@ SME_SABOTAGE = [
   ("sme: last columns left out", re.compile(r"udiv i64 \S+,"), "udiv i64 %k,"),
   ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
 ]
+# the same program for a CPU without a matrix unit
+VECTOR_SABOTAGE = [
+    ("product on vectors: a row twice", "<16 x i32> <" + ", ".join(["i32 1"] * 16) + ">", "<16 x i32> <" + ", ".join(["i32 0"] * 16) + ">"),
+    ("product on vectors: rows not zeroed", "store <16 x float> zeroinitializer, ptr %.za2, align 64", ""),
+    ("product on vectors: whole where it is not", ("= and i1 true, ", re.compile(r"= and i1 (%\S+), ")), ("= or i1 true, ", r"= or i1 \1, ")),
+    ("product on vectors: a lane too many", re.compile(r"icmp ult <16 x i64> (<[^>]*>), (%\S+)"), r"icmp ule <16 x i64> \1, \2"),
+    ("product on vectors: a lane too few", re.compile(r"icmp ult <4 x i64> <i64 0,"), "icmp ult <4 x i64> <i64 1,"),
+    ("product on vectors: turned the wrong way", re.compile(r"(= extractelement <4 x float> %\S+, i64) 3"), r"\1 2"),
+    ("product on vectors: two roundings", re.compile(r"(%\S+) = call <16 x float> @llvm.fma.v16f32\(<16 x float> (\S+), <16 x float> (\S+), <16 x float> (\S+)\)"), r"\1.m = fmul <16 x float> \2, \3\n  \1 = fadd <16 x float> \1.m, \4"),
+]
+def vector_catches(what, a, b):
+    source, env = HERE / "tests/product.wyv", {"WYVE_SME": "0"}
+    with tempfile.TemporaryDirectory() as d:
+        rc, ir = run(WYVEC, "build", source, env=env); f = Path(d) / "b.ll"; f.write_text(broken(ir, a, b))
+        _, out = run(WYVEC, "oracle", source, "--ir", f, env=env)
+        expect("FAILED" in out, f"not caught:\n{out[-1500:]}")
+
 PRODUCT_SABOTAGE = [
     ("product: wrong tile", "sme.mopa.nxv4f32(i32 1,", "sme.mopa.nxv4f32(i32 0,"),
     ("product: tiles not zeroed", "  call void @llvm.aarch64.sme.zero(i32 255)\n", ""),
@@ -2157,6 +2174,7 @@ tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
+for s in VECTOR_SABOTAGE: tests[f"oracle catches: {s[0]}"] = lambda s=s: vector_catches(*s)
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
     for s in SME_SABOTAGE:
         tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/matrix.wyv")

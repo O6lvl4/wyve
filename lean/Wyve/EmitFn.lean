@@ -5,6 +5,7 @@ import Wyve.Flow
 import Wyve.Opt
 import Wyve.Emit
 import Wyve.EmitSme
+import Wyve.EmitVec
 import Wyve.Team
 import Wyve.Tell
 /-
@@ -501,7 +502,8 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   let params := ", ".intercalate (f.params.filterMap (Param.textFn f) ++ (f.firsts f.hands).mapIdx fun j _ => s!"ptr noalias %.hand.{j}")
   let unit := if sme then f.toSme? else none
   let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.passed).getD "ptr" ++ " %" ++ p.name)
-  let way := (unit.map (emitGuard · passed)).getD ""
+  let plain := if unit.isSome then none else match f.accel with | some (.product ..) => f.toProduct? | _ => none
+  let way := (unit.map (emitGuard · passed)).getD ((plain.map (emitVecGuard · passed)).getD "")
   let zero : GTy → String | .f32 | .f64 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
@@ -524,7 +526,7 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map block) ++
-    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD "", marks)
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD ((plain.map (emitVec · params)).getD ""), marks)
 
 /-- `Sys.print`: hand the bytes to the system, which may take them in parts. An
     output that takes no more traps.
@@ -1247,7 +1249,7 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
       names := names.erase "llvm.trap"
       if traps then more := more ++ ["\ndeclare void @wyve_stop() nounwind cold noreturn\n"]
   if q.main then more := more ++ [emitMain q.prints q.args]
-  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations).filter fun (n, _) => names.contains (n.drop 1).toString
+  let used := (intrinsics ++ smeIntrinsics ++ vecIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations).filter fun (n, _) => names.contains (n.drop 1).toString
   if !used.isEmpty then more := more ++ ["\n"] ++ used.map (·.2 ++ "\n")
   if !mds.isEmpty then more := more ++ ["\n"] ++ mds.mapIdx fun i m => s!"!{i} = {m}\n"
   return String.join (texts.toList ++ more)

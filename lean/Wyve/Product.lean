@@ -139,9 +139,12 @@ def main (copied : Bool) : Code :=
   .each 1 (upTo (.arg u.rows) many) <|
     .seq u.turnLeft <| .each 4 (upTo (.arg u.cols) four) <| .each 5 u.blocks (u.block copied)
 
-/-- A small `b` is quick to read as it lies. -/
-def code : Code :=
-  .atMost (.mul (.arg u.inner) (.arg u.cols)) (.lit 65536) (u.main false) (.seq u.copyRight (u.main true))
+/-- A `b` of up to `small` elements is quick to read as it lies. -/
+def codeWith (small : Nat) : Code :=
+  .atMost (.mul (.arg u.inner) (.arg u.cols)) (.lit small) (u.main false) (.seq u.copyRight (u.main true))
+
+/-- For the matrix unit. -/
+def code : Code := u.codeWith 65536
 
 /-- How many elements the copies take. -/
 def leftSize : Ix := .mul many (.arg u.inner)

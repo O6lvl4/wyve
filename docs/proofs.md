@@ -34,7 +34,7 @@ For functions:
 | `grow_keeps` | An array that grew holds what it held and then zeros, is as long as asked, and changed nothing else in memory |
 | `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
-| `product_correct` | If the caller keeps `@bounds` and `@noalias`, a whole matrix product on the matrix unit, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
+| `product_correct` | If the caller keeps `@bounds` and `@noalias`, a whole matrix product on the matrix unit, or on vectors where there is none, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
 | `product_parts` | Shares of the rows that leave none out, done one after the other in any order, each with copies of its own, give what the whole does |
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
@@ -63,6 +63,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   machine that has the unit (and SME2, for `@product`) if the one that built it did. The copies
   that `@product` makes are two blocks in the model, and two parts of one piece of a pool in
   the compiled code. If there is no memory for them the program traps, which the loops would not.
+- For `@product` without the unit: that `EmitVec.lean` spells that same program on vectors of four.
 - For `threads:`: that threads which write apart from what the others touch do at once what they
   would do one after the other, and that `Team.lean`, written in LLVM IR, runs every share once
   and waits for it. Tested with thousands of calls that sleep, wake and collide.
