@@ -46,6 +46,12 @@ def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List 
        s!"%{l}.most = call i32 @llvm.vector.reduce.umax.v{w / 4}i32(<{w / 4} x i32> %{l}.words)", s!"%{l}.any = icmp ne i32 %{l}.most, 0",
        s!"br i1 %{l}.any, label %{l}.out, label %{l}.on"], s!"%{l}.k", s!"{l}.out")
   | .each w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on"), s!"%{l}.k", s!"{l}.out")
+  | .once w =>
+    -- what is left is known where this is used, so LLVM drops the question
+    ([s!"{l}:", s!"%{l}.left = sub i64 %{u.n}, {at_}", s!"%{l}.fits = icmp uge i64 %{l}.left, {w}",
+      s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" ++
+      [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
+       s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
   | .last w =>
     ([s!"{l}:", s!"%{l}.done = icmp eq i64 {at_}, %{u.n}", s!"br i1 %{l}.done, label %{next}, label %{l}.look", s!"{l}.look:",
       s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next, s!"%{u.n}", l)
@@ -68,10 +74,11 @@ def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look �
 def Scan.text (u : Scan) : String :=
   let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode n)
   let lines :=
-    [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.a0, label %.short", ".short:",
+    [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
+     ".more:", s!"%.wide = icmp uge i64 %{u.n}, 64", "br i1 %.wide, label %.e0, label %.a0", ".short:",
      s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few", ".few:",
      s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
-    way ".a" ".entry" 16 ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++ [".none:", s!"ret i64 %{u.n}"]
+    way ".e" ".more" 64 ++ way ".a" ".more" 16 ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++ [".none:", s!"ret i64 %{u.n}"]
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def scanIntrinsics : List (String × String) :=

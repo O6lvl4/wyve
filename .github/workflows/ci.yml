@@ -86,15 +86,38 @@ jobs:
           use-github-cache: false
       - run: python3 lean/${{ matrix.run }}
 
+  # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
+  # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
+  # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
+  race:
+    needs: build
+    if: needs.build.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: python3 bench/race/race.py --report
+
   # One name for all of them.
   lean-core:
-    needs: [build, part]
+    needs: [build, part, race]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }}" in
-            "success false success") ;;
-            "success true skipped") echo "The same files have passed before." ;;
+          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }}" in
+            "success false success success") ;;
+            "success true skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
