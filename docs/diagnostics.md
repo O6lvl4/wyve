@@ -7,7 +7,7 @@ syntax errors have no code.
 
 | Code | Means |
 |---|---|
-| WVN001 | The implementation has no matching `@interface` declaration |
+| WVN001 | The `@implementation` has no `@interface` |
 | WVN002 | Its signature differs from the declaration |
 | WVN003 | It reads or writes, directly or through a call, what `@effect` does not list |
 
