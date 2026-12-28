@@ -1,0 +1,12 @@
+name: lab
+on:
+  push:
+    branches: [lab]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: grep -m1 'model name' /proc/cpuinfo; clang --version | head -1; sh run.sh
