@@ -326,7 +326,18 @@ in memory and for C. Nothing else in the source changes. In columns, `balls.x` c
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
 
 A struct can be passed by value, `(Ball)b`: a copy, which the function cannot change. From C, that
-is one argument for each field. A function cannot return a struct yet.
+is one argument for each field.
+
+```objc
++ (Ball)fastest:(const Ball *)balls count:(WYVUInt64)n;      // returns a struct
+
+Ball best = [World fastest:balls count:n];
+float energy = [[World fastest:balls count:n] energy];       // a method of what it returns
+int hits = [World fastest:balls count:n].hits;               // or one field
+balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
+```
+
+A returned struct travels in registers as far as there are enough. C cannot call such a function.
 
 ## Blocks
 
@@ -337,7 +348,10 @@ is one argument for each field. A function cannot return a struct yet.
 ```
 
 A comparator returns an `int`: less than 0 if `a` comes first, more if `b` does. What is equal stays in
-its order. If the comparator contradicts itself the order is open, but every element is still there. A function of your own can take a block too:
+its order. If the comparator contradicts itself the order is open, but every element is still there.
+If it compares one whole number that it works out from each, `a.hits < b.hits` or `a % 10 < b % 10`, that
+is worked out once for each element instead of once for each comparison; such an array may have at most
+4,294,967,295 elements. A function of your own can take a block too:
 
 ```objc
 + (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body

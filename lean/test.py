@@ -1342,6 +1342,16 @@ def blocks():
     ll = run(WYVEC, "build", HERE / "tests/blocks.wyv")[1]
     part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallMost_" in f.split("(")[0])
     expect("call void @llvm.assume(" in part, "nothing is said about the count")
+    # what compares one whole number of each is sorted by that; anything else is not
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for order, keyed in [("return a.k < b.k ? -1 : a.k > b.k ? 1 : 0;", True), ("return a.k * 2 + a.j > b.k * 2 + b.j ? -1 : a.k * 2 + a.j < b.k * 2 + b.j ? 1 : 0;", True),
+                             ("int x = a.k & 7; int y = b.k & 7; return x < y ? -1 : x == y ? 0 : 1;", True), ("return a.k < b.j ? -1 : a.k > b.j ? 1 : 0;", False),
+                             ("return a.k < b.k ? -1 : a.j > b.j ? 1 : 0;", False), ("return a.k < b.k ? -1 : 1;", False), ("return a.x < b.x ? -1 : a.x > b.x ? 1 : 0;", False),
+                             ("return a.k + t < b.k + t ? -1 : a.k + t > b.k + t ? 1 : 0;", False), ("return a.k < a.k ? -1 : a.k > a.k ? 1 : 0;", False)]:
+            f.write_text("@interface P : WYVStruct { int k; int j; float x; }\n@end\n@interface T\n@bounds(ps: n)\n+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t;\n@end\n@implementation T\n"
+                         "+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t { [ps sortUsingComparator:^(P a, P b) { " + order + " }]; }\n@end\n")
+            rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ("PKeyed" in ll) == keyed, f"{order}: {ll[:200] if rc else keyed}")
 
 def passing():
     rc, out = run(WYVEC, "run", HERE / "tests/passing.wyv")
@@ -1352,6 +1362,38 @@ def passing():
         rc, out = run(Path(d) / "p"); expect(rc == 0 and out.endswith("66905 958677 4343188 49\n"), out)
         f = Path(d) / "f.wyv"; f.write_text(grown("[T add:xs]; [T both:xs and:ys]; WYVLog(@\"%zu %zu\", xs.count, ys.count);", "WYVMutableArray<double> *ys = [WYVMutableArray<double> array]; [T add:ys];"))
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2 1\n", out)
+
+def returning():
+    rc, out = run(WYVEC, "run", HERE / "tests/returning.wyv")
+    expect(rc == 0 and out == "20 14.0 14\n0 1 2 2 3 4 4 5 6 6 7 8 8 9 10 10 11 12 12 13 6.0\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for code, want in RETURNED:
+            f.write_text(BOX + "+ (int)g { " + code + " }\n@end\nint main(void) { WYVLog(@\"%d\", [T g]); return 0; }\n")
+            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{code}: {out[:300]}")
+
+BOX = """@interface B : WYVStruct { float x; int k; }
+- (float)half;
+- (B)next;
+@end
+@interface T
++ (B)b:(int)k;
++ (int)g;
+@end
+@implementation B
+- (float)half { return self.x * 0.5f; }
+- (B)next { return (B){self.x + 1.0f, self.k + 1}; }
+@end
+@implementation T
++ (B)b:(int)k { return (B){(float)k, k}; }
+"""
+RETURNED = [("return [T b:8].k;", "8\n"), ("return [[[T b:5] next] next].k;", "7\n"), ("float x = [[T b:5] next].x * 1.0f; return (int)x;", "6\n"),
+    ("return [T b:3].k > 2 ? [T b:3].k : 0;", "3\n"), ("if ([T b:3].k == 3 && [[T b:3] half] == 1.5f) { return 1; } return 0;", "1\n"),
+    ("B b = [T b:0]; while ([b next].k < 5) { b = [b next]; } return b.k;", "4\n"),
+    ("WYVArray<B> *bs = [WYVArray<B> arrayWithLength:3]; bs[1] = [T b:9]; return bs[1].k;", "9\n"),
+    ("WYVMutableArray<B> *bs = [WYVMutableArray<B> array]; [bs addObject:[T b:5]]; [bs addObject:(B){1.0f, 2}]; return bs[0].k;", "5\n"),
+    ("WYVArray<B> *bs = @[[T b:4], (B){1.0f, 2}]; return bs[0].k + bs[1].k;", "6\n"),
+    ('WYVLog(@"%.1f %d", [T b:2].x, [T b:3].k); return 0;', "2.0 3\n0\n")]
 
 def data():
     """Numbers and sorting against Python, dictionaries, and a tool that uses all of it."""
@@ -1575,18 +1617,24 @@ BLOCKS = {
     "syntax error": with_block("[T run:^{ int 3; }];"),
     "unclosed": with_block("[T run:^{ ")[:-20],
 }
+for k, code in {"number": "int n = [T b:1]; return n;", "sum": "return [T b:1] + 1;", "no field": "return [T b:1].z;", "field of a number": "return [T g].z;",
+                "made short": "B b = (B){1.0f}; return b.k;", "no such struct": "return (D){1}.k;", "too much": "return [T b:1];"}.items():
+    INLINE["returned struct: " + k] = (BOX + "+ (int)g { " + code + " }\n@end\n", REFUSED, None)
+for k, code in {"another struct": "C c = {1.0f, 1}; return c;", "nothing": "return;", "a number": "return 1.0f;", "falls off": "if (k > 0) { return (B){1.0f, 1}; }"}.items():
+    INLINE["returning: " + k] = ("@interface C : WYVStruct { float x; int k; }\n@end\n" + BOX.replace("return (B){(float)k, k};", code) + "+ (int)g { return 1; }\n@end\n", REFUSED, None)
+INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementation T\n+ (Bal)b { return 1; }\n@end\n", REFUSED, None)
 for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty', 'value: element', 'value: past', 'sort: reads itself'] else UNSUPPORTED if k == "sort: strings" else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -1600,7 +1648,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["syntax", "bits", "blocks", "sorting", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["syntax", "bits", "blocks", "sorting", "returning", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
@@ -1624,7 +1672,7 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
-for name in ["syntax", "bits", "blocks", "sorting", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+for name in ["syntax", "bits", "blocks", "sorting", "returning", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

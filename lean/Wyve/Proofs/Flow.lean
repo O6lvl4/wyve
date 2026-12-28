@@ -514,7 +514,7 @@ theorem step_ok {o : FOps} {p : Prog} {bs : List GBlock} {b : GBlock} (hb : Has 
       | .ret => some (.ok (none, s'.frame.mem))
       | .retv t v => some (.ok (some (.val t (v.eval o s'.regs)), s'.frame.mem))
       | .retp arr len off n => some (s'.frame.part arr len off n)
-      | .hand v xs => some (s'.frame.hand v xs)
+      | .hand v xs more => some (s'.frame.hand v xs more)
       | .trap => some (.error .trap)
       | .call c args next =>
         if s'.frame.mayPass c (args.map (OArg.eval o s'.frame.env s'.regs)) then

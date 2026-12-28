@@ -47,7 +47,7 @@ inductive GT
   | ret
   | retv (t : GTy) (v : Opnd t)
   | retp (arr len off n : String)
-  | hand (v : Option (GTy × String)) (xs : List (String × String))
+  | hand (v : Option (GTy × String)) (xs : List (String × String)) (more : List (GTy × String))
   | trap
   /-- check the lengths, call, keep the result, and go on at `next` -/
   | call (c : CallNode) (args : List OArg) (next : Nat)
@@ -141,7 +141,7 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
     let (c, r, _) := lowerE n 0
     ([⟨s, c ++ [.alloc l t x r], .jmp e⟩], k)
   | .retp arr len off n, s, _, k => ([⟨s, [], .retp arr len off n⟩], k)
-  | .hand v xs, s, _, k => ([⟨s, [], .hand v xs⟩], k)
+  | .hand v xs more, s, _, k => ([⟨s, [], .hand v xs more⟩], k)
   | .name l t x a an, s, e, k => ([⟨s, [.name l t x a an], .jmp e⟩], k)
   | .lit l x d, s, e, k => ([⟨s, [.lit l x d], .jmp e⟩], k)
   | .join l x a an b bn, s, e, k => ([⟨s, [.join l x a an b bn], .jmp e⟩], k)
@@ -234,7 +234,7 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
         | .ret => some (.ok (none, s.frame.mem))
         | .retv t v => some (.ok (some (.val t (v.eval o s.regs)), s.frame.mem))
         | .retp arr len off n => some (s.frame.part arr len off n)
-        | .hand v xs => some (s.frame.hand v xs)
+        | .hand v xs more => some (s.frame.hand v xs more)
         | .trap => some (.error .trap)
         | .call c args next =>
           let vs := args.map (OArg.eval o s.frame.env s.regs)

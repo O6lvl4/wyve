@@ -369,7 +369,7 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
   induction st generalizing f r with
   | skip => simp only [GS.eval, Option.some.injEq] at h; subst h; exact hf
   | ret => simp only [GS.eval, Option.some.injEq] at h; subst h; exact ⟨f, hf, rfl, fun _ _ e => absurd e no_holds⟩
-  | hand v xs =>
+  | hand v xs more =>
     simp only [GS.eval, Option.some.injEq] at h; subst h
     unfold Frame.hand
     split
