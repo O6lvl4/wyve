@@ -1,11 +1,10 @@
 // Memory that outlives the call that asked for it, and dies with a pool.
 
-@interface Ball : WYVStruct {
+typedef struct {
     float x;
     BOOL on;
     WYVInt64 hits;
-}
-@end
+} Ball;
 
 @interface Pools
 + (WYVArray<int> *)squaresBelow:(WYVUInt64)n;

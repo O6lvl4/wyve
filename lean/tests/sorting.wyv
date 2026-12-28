@@ -1,10 +1,7 @@
 // Sorting, of structs in three sizes and of every kind of number. Tested by `sorting.c`.
-@interface Small : WYVStruct { float key; int id; }
-@end
-@interface Middle : WYVStruct { double key; WYVInt64 id; float a; int b; }
-@end
-@interface Large : WYVStruct { WYVInt64 a; double key; WYVInt64 id; float b, c, d; int e; WYVByte few; }
-@end
+typedef struct { float key; int id; } Small;
+typedef struct { double key; WYVInt64 id; float a; int b; } Middle;
+typedef struct { WYVInt64 a; double key; WYVInt64 id; float b, c, d; int e; WYVByte few; } Large;
 @interface Sort
 @bounds(xs: n)
 + (void)upSmall:(Small *)xs count:(WYVUInt64)n;

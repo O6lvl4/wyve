@@ -1,6 +1,8 @@
 // Blocks, and structs by value. Tested by `blocks` in test.py.
 
-@interface Ball : WYVStruct { int kind; float speed; }
+@interface Ball : WYVStruct
+@property int kind;
+@property float speed;
 - (float)energy;
 - (void)stop;
 @end

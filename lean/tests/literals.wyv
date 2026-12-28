@@ -3,7 +3,9 @@
 
 const int SEVEN = 7;
 
-@interface Ball : WYVStruct { int x; float speed; }
+@interface Ball : WYVStruct
+@property int x;
+@property float speed;
 - (int)count;
 @end
 
