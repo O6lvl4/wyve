@@ -5,6 +5,7 @@ other, those of the repository and some put together at random. Without packages
     python3 experiment/selfhost/compare_files.py [how many random programs] [seed]"""
 import concurrent.futures as cf, random, subprocess, sys, tempfile
 from pathlib import Path
+import guarded
 from compare_trees import HERE, ROOT, WYVEC, module
 
 NAMES = ["Ball", "Cube", "World", "Table", "Meters", "Mode", "Before", "Length"]
@@ -52,9 +53,9 @@ def main():
             (d / f"list{k}").write_text("".join(f"{s}\n" for s in starts[k::6]))
             subprocess.run(["lake", "env", "lean", "--run", HERE / "DumpTrees.lean", d / f"list{k}", "program"], check=True, cwd=ROOT / "lean")
         def one(s):
-            p = subprocess.run([d / "files", s], capture_output=True, timeout=60)
-            return p.returncode, p.stdout.decode(errors="replace"), Path(f"{s}.lean").read_bytes().decode(errors="replace")
-        with cf.ThreadPoolExecutor(6) as pool: list(pool.map(lean, range(6))); got = list(pool.map(one, starts))
+            code, out = guarded.run([d / "files", s])
+            return code, out.decode(errors="replace"), Path(f"{s}.lean").read_bytes().decode(errors="replace")
+        with cf.ThreadPoolExecutor(2) as pool: list(pool.map(lean, range(6))); got = list(pool.map(one, starts))
         bad = wrong = 0; kinds = set()
         for s, (code, wyve, there) in zip(starts, got):
             failed = there.startswith("error "); wrong += failed

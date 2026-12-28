@@ -6,6 +6,7 @@ First steps towards a compiler that is written in its own language. `wyvec` does
 |---|---|---|
 | [`lexer.wyv`](lexer.wyv) | `lex` in [`Parse.lean`](../../lean/Wyve/Parse.lean) | `compare.py` |
 | [`parser.wyv`](parser.wyv) | `parseModule` and all it needs: a whole file, as a tree | `compare_trees.py` |
+| [`program.wyv`](program.wyv) | `loadAll` and `Files.parsed` in [`Load.lean`](../../lean/Wyve/Load.lean): the files that a program imports, and what a name in each stands for. Without packages | `compare_files.py` |
 
 Both follow the ones in Lean down to the words and lines of their error messages.
 
@@ -54,5 +55,7 @@ anywhere in a `switch`, bodies without braces, any `for`, arrays read beside cal
 arrays declared anywhere, `const` variables, octal numbers, constants that are worked out, methods without a
 declaration, and `f:big ? 1 : 0` for a `WYVUInt64`.
 
-What comes next in the compiler in Lean is to put the files of a program together (`Load.lean`), and to work out
-constants (`Constants.lean`). Neither is here.
+What comes next in the compiler in Lean is packages, and to work out constants (`Constants.lean`). Neither is here.
+
+`compare_files.py` stops a program that takes more than ten seconds or a gigabyte, see `guarded.py`. A broken loader
+can go on reading files for ever, so keep to that when trying one.
