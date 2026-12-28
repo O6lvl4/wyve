@@ -300,6 +300,9 @@ structure Sig where
   /-- what a returned array holds; with `givesString`, it is a string -/
   gives : Option GTy := none
   givesString : Bool := false
+  /-- the struct it returns: `ret` is its first field, and `also` are the others -/
+  givesStruct : Option String := none
+  also : List GTy := []
   contracts : Contracts
   line : Nat
   /-- declared with `-`: it has a `self` -/
@@ -580,17 +583,21 @@ def parseSig (contracts : Contracts) : P Sig := do
   if method then expect "-" else expect "+"
   expect "("
   let t ← next
-  let (ret, gives, givesString) ← match t.kind with
-    | .ident "void" => pure (none, none, false)
-    | .ident "WYVString" => pure (none, some GTy.u8, true)
+  let (ret, gives, givesString, givesStruct) ← match t.kind with
+    | .ident "void" => pure (none, none, false, none)
+    | .ident "WYVString" => pure (none, some GTy.u8, true, none)
     | .ident "WYVArray" => do
       let ty ← typeNamed t (← parseHolds) "element type"
       expect "*"
-      pure (none, some ty, false)
+      pure (none, some ty, false, none)
     | .ident n => do
-      let ty ← typeNamed t n "return type"
-      if ← isSym "*" then expect "*"; pure (none, some ty, false)
-      else pure (some ty, none, false)
+      -- not a type of the language: a struct, if there is one of that name
+      if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && !keywords.contains n && n != "bool" && n != "_Bool" && (← isSym ")") then
+        pure (none, none, false, some n)
+      else
+        let ty ← typeNamed t n "return type"
+        if ← isSym "*" then expect "*"; pure (none, some ty, false, none)
+        else pure (some ty, none, false, none)
     | k => failAt t.line s!"expected a return type, found {k.show}"
   expect ")"
   let name ← label
@@ -603,7 +610,7 @@ def parseSig (contracts : Contracts) : P Sig := do
   let params := parts.map (·.2)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, contracts, line }
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, contracts, line }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do
@@ -752,6 +759,7 @@ partial def parseUnary : P SExpr := do
       | .string b => discard next; pure (some (SExpr.string b))
       -- `[[a trimmed] intValue]`
       | .sym "[" => some <$> parseUnary
+      | .sym "(" => some <$> parseUnary
       | _ => pure none
     let head ← if literal.isSome then pure "" else match (← peek).kind with
       | .ident "WYVArray" => do
@@ -784,10 +792,21 @@ partial def parseUnary : P SExpr := do
       let rest ← parseArgs
       pure (String.join ((first :: rest.map (·.1)).map (· ++ ":")), e :: rest.map (·.2))
     expect "]"
-    return match to with
+    let made : SExpr := match to with
       | some to => .send to selector args
       | none => .call head selector args
+    -- a field of what it returns
+    if ← isSym "." then
+      expect "."
+      return .send made ("." ++ (← ident "a field")) []
+    return made
   | .sym "(" =>
+    -- `(Ball){1, 2, 3}`
+    if let _ :: ⟨.ident type, _⟩ :: ⟨.sym ")", _⟩ :: ⟨.sym "{", _⟩ :: _ := ← get then
+      discard next; discard next; expect ")"; expect "{"
+      let es ← commaList parseExpr
+      expect "}"
+      return .call type "#make" es
     discard next
     if let .ident n := (← peek).kind then
       if (typeNames.lookup n).isSome || (notHere.lookup n).isSome then

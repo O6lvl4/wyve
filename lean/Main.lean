@@ -104,7 +104,7 @@ def _root_.Wyve.Fn.pointers (f : Fn) : List Pointer :=
 
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f => if !f.hands.isEmpty then "" else s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
+  | .fn f => if !f.hands.isEmpty || !f.also.isEmpty then "" else s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
   | .sys .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
   | .sys _ => ""
@@ -456,7 +456,7 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if outside f || !f.hands.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
