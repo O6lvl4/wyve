@@ -167,6 +167,7 @@ in hexadecimal or as `'a'`.
 - `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
   machine: it is worked out here, not by the system. A loop with it goes on vectors.
 - `test ? a : b` works out only the side it takes.
+- `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
@@ -407,6 +408,22 @@ balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
 ```
 
 A returned struct travels in registers as far as there are enough. C cannot call such a function.
+
+A struct is made as an object is in Objective-C, too. `alloc` gives one whose fields are all 0 or empty, and `init…` fills it:
+
+```objc
+- (instancetype)initWithX:(float)x
+{
+    self = [super init];
+    if (self) { _x = x; }
+    return self;
+}
+
+Ball b = [[Ball alloc] initWithX:3.0f];
+```
+
+It is a value all the same, so there is no `*`, and `self` is always there: `if (self)` is always taken, and an `init` cannot
+return `nil`. `[Ball new]` is `[[Ball alloc] init]`. Nothing is allocated by it.
 
 A struct can be inside another. In memory it lies there as in C:
 

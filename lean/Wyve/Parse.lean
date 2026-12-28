@@ -911,7 +911,7 @@ def parseProperty : P (List (String × GTy × Option String) × Bool) := do
       | .ident "copy" => held := held <|> some (a.line, "copy")
       | .ident "strong" => held := held <|> some (a.line, "strong")
       -- what they say is so anyway: a struct is a value, and has no locks
-      | .ident "nonatomic" | .ident "assign" | .ident "readwrite" => pure ()
+      | .ident "nonatomic" | .ident "assign" | .ident "readwrite" | .ident "nonnull" | .ident "nullable" => pure ()
       | .ident "readonly" => locked := true
       | .ident n => failAt a.line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
       | k => failAt a.line s!"expected an attribute of the property, found {k.show}"
@@ -926,6 +926,9 @@ partial def parseField (a : String) : P String := do
     expect "."
     parseField s!"{a}.{← ident "a field name"}"
   else return a
+
+/-- In `a ? #same : b` what `a` was. -/
+def theSame := "#same"
 
 mutual
 /-- What a struct is made of, up to the `}`: values in their order, `.x = 1` for one by its name, and braces for a
@@ -945,7 +948,8 @@ partial def parseExpr : P SExpr := do
   let c ← parseLevel 0
   if ← isSym "?" then
     discard next
-    let a ← parseExpr
+    -- `a ?: b` is `a ? a : b`, but works `a` out once
+    let a ← if ← isSym ":" then pure (.var theSame) else parseExpr
     expect ":"
     return .cond c a (← parseExpr)
   return c
@@ -998,7 +1002,13 @@ partial def parseUnary : P SExpr := do
   | .string b => discard next; return .string b
   | .sym "[" =>
     discard next
-    let literal ← match (← peek).kind with
+    let literal ← if let ⟨.sym "[", _⟩ :: ⟨.ident type, _⟩ :: ⟨.ident "alloc", _⟩ :: ⟨.sym "]", _⟩ :: ts := ← get then
+        -- `[[Ball alloc] initWithX:3]`: a struct of zeros, which the method then fills
+        set ts
+        let t ← peek
+        unless (match t.kind with | .ident f => f.startsWith "init" | _ => false) do failAt t.line s!"after `[{type} alloc]` comes an `init`"
+        pure (some (SExpr.call type "#make" []))
+      else match (← peek).kind with
       | .string b => discard next; pure (some (SExpr.string b))
       -- `[[a trimmed] intValue]`
       | .sym "[" => some <$> parseUnary
@@ -1028,6 +1038,7 @@ partial def parseUnary : P SExpr := do
     let first ← label
     if first == "alloc" then
       let of := if head.isEmpty then "int" else head
+      if (typeNames.lookup of).isNone then failAt t.line s!"`[{of} alloc]` goes with an `init`: `[[{of} alloc] init]`"
       failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{arrayName}<{of}> arrayWithLength:n]` makes one"
     if first == "stringWithFormat" && head == "WYVString" then
       expect ":"
@@ -1045,6 +1056,7 @@ partial def parseUnary : P SExpr := do
       let rest ← parseArgs
       pure (String.join ((first :: rest.map (·.1)).map (· ++ ":")), e :: rest.map (·.2))
     expect "]"
+    if head == "super" && selector != "init" then failAt t.line "there is no inheritance, so all that `super` has is `init`"
     let made : SExpr := match to with
       | some to => .send to selector args
       | none => .call head selector args
@@ -1134,6 +1146,7 @@ end
 def parseCond : P SExpr := do
   expect "("
   let c ← parseExpr
+  if ← isSym "=" then failAt (← peek).line "`=` gives a variable a value; `==` compares"
   expect ")"
   return c
 
@@ -1190,6 +1203,19 @@ def parseMadeKeys (type x : String) (changes : Bool) (line : Nat) : P (List SStm
 def assigning : List (String × (SExpr → SExpr → SExpr)) :=
   [("-=", .bin .sub), ("*=", .bin .mul), ("/=", .bin .div), ("%=", .rem), ("&=", .bit .and), ("|=", .bit .or), ("^=", .bit .xor)]
 
+/-- What comes after a `=`: `b = c = 3` sets those that are named, the last one first, and is what `b` is then. -/
+partial def parseChained (line : Nat) : P (List SStmt × SExpr) := do
+  let to ← parseExpr
+  unless ← isSym "=" do return ([], to)
+  let rec simple : SExpr → Bool | .int _ | .var _ => true | .bin _ a b => simple a && simple b | _ => false
+  discard next
+  match to with
+  | .var x => let (first, e) ← parseChained line; return (first ++ [.setVar x false e line], to)
+  | .index a i =>
+    unless simple i do failAt line "this subscript would be worked out twice: put it in a variable first"
+    let (first, e) ← parseChained line; return (first ++ [.assign a i false e line], to)
+  | _ => failAt line "only a variable, a field or an element can be given a value"
+
 /-- A statement that changes a variable, or an element of an array, up to its `;`. -/
 partial def parseChange (line : Nat) : P SStmt := do
   let one (x : String) (up : Bool) : SStmt := .setVar x false (.bin (if up then .add else .sub) (.var x) (.int 1)) line
@@ -1210,7 +1236,9 @@ partial def parseChange (line : Nat) : P SStmt := do
   let now : SExpr := match ix with | some i => .index n i | none => .var n
   let t ← next
   match t.kind with
-  | .sym "=" => return set false (← parseExpr)
+  | .sym "=" =>
+    let (first, e) ← parseChained line
+    return if first.isEmpty then set false e else .ite (.bool true) (first ++ [set false e]) [] line
   | .sym "+=" => return set true (← parseExpr)
   | .sym "++" => return set false (.bin .add now (.int 1))
   | .sym "--" => return set false (.bin .sub now (.int 1))
@@ -1385,7 +1413,15 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
     if stays then [.ite (.var on) [.leave true line] [] line] else []) [] line]
 
 partial def parseIf (line : Nat) : P SStmt := do
-  let c := (← parseCond).asked
+  -- `if (self = [super init])`, also with one more pair of brackets
+  let (first, c) ← match (← get : List Tok) with
+    | ⟨.sym "(", _⟩ :: ⟨.sym "(", _⟩ :: ts@(⟨.ident "self", _⟩ :: ⟨.sym "=", _⟩ :: _) => set ts; let s ← parseChange line; expect ")"; expect ")"; pure ([s], SExpr.var "self")
+    | ⟨.sym "(", _⟩ :: ts@(⟨.ident "self", _⟩ :: ⟨.sym "=", _⟩ :: _) => set ts; let s ← parseChange line; expect ")"; pure ([s], SExpr.var "self")
+    | _ => pure ([], (← parseCond).asked)
+  if !first.isEmpty then
+    let a ← parseBody
+    let b ← if (← peek).kind == .ident "else" then discard next; parseBody else pure []
+    return .ite (.bool true) (first ++ [.ite c a b line]) [] line
   let a ← parseBody
   if (← peek).kind != .ident "else" then return .ite c a [] line
   discard next
@@ -1419,6 +1455,9 @@ partial def parsePointer (type : String) (line : Nat) : P SStmt := do
   unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{arrayName}<{type}> arrayWithLength:n]`, or a call that returns one"
   expect "="
   let e ← parseExpr
+  if (typeNames.lookup type).isNone then
+    if (match e with | .send (.call t "#make" _) _ _ | .call t "new" [] => t == type | _ => false) then
+      failAt line s!"`{x}` is the `{type}` itself, and not where one is: write `{type} {x} = …`"
   expect ";"
   return .pointer type x e line
 
@@ -1466,10 +1505,10 @@ partial def parseNames (type : String) (value : Option GTy) (line : Nat) : P (Li
       unless ← isSym "=" do failAt line s!"expected `=`, `,` or `;` after `{x}`"
       discard next
       match value with
-      | some t => pure [.decl t x (← parseExpr) line]
+      | some t => let (first, e) ← parseChained line; pure (first ++ [.decl t x e line])
       | none =>
         let list ← isSym "{"
-        if !list then pure [.record type x [← parseExpr] false line] else
+        if !list then let (first, e) ← parseChained line; return ← rest (first ++ [.record type x [e] false line])
         discard next
         pure [.record type x (← parseBraces) true line]
   rest one
@@ -1829,6 +1868,14 @@ partial def parseImpl (m : Module) (iface : String) : P (Module × List (Sig × 
   let t ← peek
   match t.kind with
   | .at "end" => discard next; return (m, [])
+  | .at "synthesize" =>
+    -- says what is so anyway
+    discard next
+    for (x, own) in ← commaList (do let x ← ident "a property"; pure (x, ← if ← isSym "=" then do discard next; some <$> ident "a name" else pure none)) do
+      if own.any (· != "_" ++ x) then failAt t.line s!"the methods of `{iface}` know `{x}` as `_{x}`, and by no other name"
+      if let some fs := m.structs.lookup iface then unless fs.any (·.1 == x) do failAt t.line s!"`{iface}` has no property `{x}`"
+    expect ";"
+    parseImpl m iface
   | .at n => failAt t.line s!"`@{n}` belongs on the @interface declaration"
   | _ =>
     let s ← parseSig {}
@@ -1927,11 +1974,29 @@ def withoutStar : Array Tok × Bool → Tok → Array Tok × Bool
       else (ts.push t, false)
     | none => (ts.push t, false)
 
+/-- `instancetype` is the type whose methods these are, and so is the `id` that an `init` returned in older code. Whether a name
+    may be `nil` goes without saying, as none can. -/
+def plainer (ts : Array Tok) : Array Tok := Id.run do
+  let mut out : Array Tok := #[]
+  let mut here := ""
+  for i in [0:ts.size] do
+    let t := ts[i]!
+    let ahead (k : Nat) : TokKind := (ts[i + k]?.map (·.kind)).getD .eof
+    let behind (k : Nat) : TokKind := if k ≤ out.size then (out[out.size - k]?.map (·.kind)).getD .eof else .eof
+    let .ident n := t.kind | out := out.push t; continue
+    if behind 1 == .at "interface" || behind 1 == .at "implementation" then here := n
+    if ["_Nonnull", "_Nullable", "__nonnull", "__nullable", "WYV_ASSUME_NONNULL_BEGIN", "WYV_ASSUME_NONNULL_END"].contains n then continue
+    if (n == "nonnull" || n == "nullable") && behind 1 == .sym "(" && (ahead 1 matches .ident _) then continue
+    let returned := (n == "instancetype" || n == "id") && !here.isEmpty && behind 1 == .sym "(" && ahead 1 == .sym ")" &&
+      (behind 2 == .sym "-" || behind 2 == .sym "+" && n == "instancetype") && (n == "instancetype" || (match ahead 2 with | .ident f => f.startsWith "init" | _ => false))
+    out := out.push (if returned then { t with kind := .ident here } else t)
+  return out
+
 def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) := do
   let named := (← lex src.toList line #[]).map fun t => match t.kind with
     | .ident n => match otherNames.lookup n with | some m => { t with kind := .ident m } | none => t
     | _ => t
-  return (Array.foldl withoutStar (#[], false) named).1
+  return (Array.foldl withoutStar (#[], false) (plainer named)).1
 
 /-- The enumerations that are declared in it, each of which is another word for `int`. -/
 def enumsOf : List Tok → List (String × Nat)
