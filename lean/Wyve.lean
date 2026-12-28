@@ -18,6 +18,9 @@ import Wyve.Proofs.Opt
 import Wyve.Sme
 import Wyve.Transpose
 import Wyve.Outer
+import Wyve.Scan
+import Wyve.EmitScan
+import Wyve.Proofs.Scan
 import Wyve.Proofs.Transpose
 import Wyve.Proofs.Outer
 import Wyve.Parse

@@ -1,0 +1,65 @@
+// Many small arrays and strings, each round in a pool of its own.
+
+@interface Alloc
++ (WYVInt64)small:(usize)rounds length:(usize)n;
++ (usize)join:(WYVString)a with:(WYVString)b rounds:(usize)rounds;
++ (WYVString)show:(usize)n;
++ (usize)spell:(usize)rounds;
+@end
+
+@implementation Alloc
+
++ (WYVInt64)small:(usize)rounds length:(usize)n
+{
+    WYVInt64 sum = 0;
+    for (usize r = 0; r < rounds; r++) {
+        @autoreleasepool {
+            for (usize i = 0; i < 100; i++) {
+                int *xs = [int alloc:n];
+                for (usize j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
+                for (usize j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
+            }
+        }
+    }
+    return sum;
+}
+
++ (usize)join:(WYVString)a with:(WYVString)b rounds:(usize)rounds
+{
+    usize total = 0;
+    for (usize r = 0; r < rounds; r++) {
+        @autoreleasepool {
+            WYVString s = [a stringByAppendingString:b];
+            WYVString t = [s stringByAppendingString:b];
+            total += t.length + (usize)t[t.length - 1];
+        }
+    }
+    return total;
+}
+
++ (WYVString)show:(usize)n
+{
+    WYVByte *text = [WYVByte alloc:20];
+    usize at = 20;
+    usize rest = n;
+    while (at == 20 || rest != 0) {
+        at = at - 1;
+        text[at] = (WYVByte)(rest % 10 + 48);
+        rest = rest / 10;
+    }
+    return [WYVString withBytes:text + at length:20 - at];
+}
+
++ (usize)spell:(usize)rounds
+{
+    usize total = 0;
+    for (usize i = 0; i < rounds; i++) {
+        @autoreleasepool {
+            WYVString s = [Alloc show:i * 7919];
+            total += s.length;
+        }
+    }
+    return total;
+}
+
+@end

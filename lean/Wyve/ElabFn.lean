@@ -1,6 +1,7 @@
 import Wyve.Parse
 import Wyve.Transpose
 import Wyve.Outer
+import Wyve.Scan
 /-
   From surface syntax to functions: types, scopes, calls, and the length each access
   is checked against. As with kernels, `verify` has the last word.
@@ -766,6 +767,15 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         return (.seq size ((fs.map fun (f, t) => GS.alloc c.pools t (r.field f) (.var .u64 length)).foldr .seq .skip),
           { c' with records := r :: c'.records, vars := (length, .u64, false) :: c'.vars })
       | _, _ => err line "no such type"
+    | .call t "join:and:" [.var p, .var q] =>
+      unless t == type && t == "WYVByte" do err line "only strings can be joined, to an array of `WYVByte`"
+      let part (p : String) : E (String × String) := do
+        let some v := c.strings.lookup p | err line s!"`{p}` is not a string"
+        match v.start, v.length with
+        | none, .var n => if c.sig.strings.contains p then return (v.bytes, n) else err line (unsupported := true) "joining strings that were not passed"
+        | _, _ => err line (unsupported := true) "joining a part of a string"
+      let ((a, an), (b, bn)) := (← part p, ← part q)
+      return (.seq (.set .u64 length (.ubin .add (.var .u64 an) (.var .u64 bn))) (.join c.pools x a an b bn), c.bound x .u8 false true)
     | _ =>
       unless e.isCall do err line s!"an array gets its name from `[{type} alloc:n]` or from a call that returns one"
       let some ty := elem | err line (unsupported := true) "a returned array of structs"
@@ -891,6 +901,8 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         (ct ++ cs, .send to s args, n)
       | e => ([], e, 0)
     return (← c.withPulled calls e fun c e => c.invoke none e, c)
+  -- with nothing else to do, one test inside the other says the same without a variable
+  | .ite (.logic true p q) a [] line => c.stmt (.ite p [.ite q a [] line] [] line)
   | .ite q a b line => do
     let c := { c with line }
     return (← c.withCalls q fun c' q => return .ite (← c'.expr .bool q) (← c.stmts a) (← c.stmts b), c)
@@ -1044,11 +1056,14 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     err line "two arrays here have one name, but another type or another pool; give one of them a name of its own"
   unless fn.returnsOk do
     err line "a returned array may lead into a buffer of this function, which is freed on return; use `alloc:` for it"
-  if fn.accel.isSome && fn.toSme?.isNone then
+  if fn.accel.isSome && fn.toSme?.isNone && fn.toScan?.isNone then
     let (what, notes) := if fn.accel = some .outer then ("outer product", [
         "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
         "for p < depth, for i < rows, for j < columns:",
         "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);"])
+      else if fn.accel = some .scan then ("scan", [
+        "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
+        "  for (usize i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])

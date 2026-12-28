@@ -1,3 +1,4 @@
+import Wyve.EmitScan
 import Wyve.Flow
 import Wyve.Opt
 import Wyve.Emit
@@ -191,6 +192,13 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
     [s!"%.d{tag} = call ptr @wyve_pool_alloc(i64 %.y{tag})", s!"store ptr %.d{tag}, ptr %.ptr.{f.base x}",
      s!"store i64 {n.text l}, ptr %.len.{f.base x}"]
   | .lit _ x d => [s!"store ptr @{f.symbol}{x}, ptr %.ptr.{x}", s!"store i64 {d.length}, ptr %.len.{x}"]
+  | .join _ x a an b bn =>
+    let (n, m) := (lenText an, lenText bn)
+    [s!"%.y{tag} = add i64 {n}, {m}", s!"%.o{tag} = icmp uge i64 %.y{tag}, 4611686018427387904"] ++ guard s!"%.o{tag}" tag ++
+    [s!"%.d{tag} = call ptr @wyve_pool_alloc_raw(i64 %.y{tag})", s!"%.e{tag} = getelementptr inbounds i8, ptr %.d{tag}, i64 {n}",
+     s!"call void @llvm.memcpy.p0.p0.i64(ptr %.d{tag}, ptr %{a}, i64 {n}, i1 false)",
+     s!"call void @llvm.memcpy.p0.p0.i64(ptr %.e{tag}, ptr %{b}, i64 {m}, i1 false)",
+     s!"store ptr %.d{tag}, ptr %.ptr.{x}", s!"store i64 %.y{tag}, ptr %.len.{x}"]
   | .open k => [s!"%.d{tag} = call \{ptr, ptr} @wyve_pool_open()", s!"store \{ptr, ptr} %.d{tag}, ptr %.mark.{k}"]
   | .close k => [s!"%.d{tag} = load \{ptr, ptr}, ptr %.mark.{k}", s!"call void @wyve_pool_close(\{ptr, ptr} %.d{tag})"] ++
     ((f.body.binds.filterMap fun (x, _, level) => if level > k then some s!"store i64 0, ptr %.len.{f.base x}" else none).eraseDups)
@@ -363,6 +371,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let shared := if preludeNames.contains f.iface then "weak_odr " else ""
   s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    if let some k := f.toScan? then k.u.text ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
@@ -514,11 +523,18 @@ done:
 }
 "
 
+/-- `wyve_pool_alloc` for memory that is written before anything reads it: not zeroed. -/
+def poolRaw : String :=
+  let name := "define weak_odr noalias ptr @wyve_pool_alloc("
+  let alloc := ((poolRuntime.splitOn name)[1]!.splitOn "\n}\n").head!
+  "\n" ++ (name.replace "alloc(" "alloc_raw(") ++ "\n".intercalate ((alloc.splitOn "\n").filter fun l => (l.splitOn "@llvm.memset").length == 1) ++ "\n}\n"
+
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
   ("@llvm.assume", "declare void @llvm.assume(i1)") ::
   ("@llvm.threadlocal.address.p0", "declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)") ::
   ("@llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)") ::
+  ("@llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)") ::
   ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
@@ -540,8 +556,8 @@ def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String := Id
       mds := mds ++ m
     | .fn f => out := out ++ emitFn f sme
     | .print => out := out ++ emitPrint
-  if (out.splitOn "@wyve_pool_").length > 1 then out := out ++ poolRuntime
-  let used := (intrinsics ++ smeIntrinsics).filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
+  if (out.splitOn "@wyve_pool_").length > 1 then out := out ++ poolRuntime ++ (if (out.splitOn "@wyve_pool_alloc_raw").length > 1 then poolRaw else "")
+  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics).filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
   if !used.isEmpty then out := out ++ "\n" ++ String.join (used.map (·.2 ++ "\n"))
   if !mds.isEmpty then
     out := out ++ "\n" ++ String.join (mds.mapIdx fun i m => s!"!{i} = {m}\n")

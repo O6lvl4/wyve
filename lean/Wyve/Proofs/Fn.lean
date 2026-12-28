@@ -134,6 +134,27 @@ theorem lit_trap {f : Frame} {k : Nat} {x : String} {d : List (BitVec 8)} {e : S
   cases ha : f.alloc k x (BitVec.ofNat 64 d.length) with
   | error e' => rw [ha] at h; simp only [Except.map, Except.error.injEq] at h; subst h; exact alloc_trap' ha
   | ok g => rw [ha] at h; exact absurd h (by simp [Except.map])
+theorem mapM_tame {α β} {g : α → Except Stop β} (h : ∀ a, Tame (g a)) : ∀ l : List α, Tame (l.mapM g)
+  | [] => by simpa using tame_ok _
+  | a :: l => by
+    rw [List.mapM_cons]
+    exact (h a).bind fun _ => (mapM_tame h l).bind fun _ => tame_ok _
+theorem bytes_tame {f : Frame} {a n : String} (h : ∀ i, f.at a n i ≠ .error .wild) : Tame (f.bytes a n) :=
+  mapM_tame (fun _ => (show Tame (f.at a n _) from h _).bind fun _ => tame_ok _) _
+/-- Joining is naming some constant. -/
+theorem join_lit {f f' : Frame} {k : Nat} {x a an b bn : String} (h : f.join k x a an b bn = .ok f') :
+    ∃ d, f.lit k x d = .ok f' := by
+  unfold Frame.join at h
+  cases ha : f.bytes a an with
+  | error e => rw [ha] at h; exact absurd h (by simp [bind, Except.bind])
+  | ok p => cases hb : f.bytes b bn with
+    | error e => rw [ha, hb] at h; exact absurd h (by simp [bind, Except.bind])
+    | ok q => rw [ha, hb] at h; exact ⟨p ++ q, h⟩
+theorem join_trap {f : Frame} {k : Nat} {x a an b bn : String} {e : Stop} (h1 : ∀ i, f.at a an i ≠ .error .wild)
+    (h2 : ∀ i, f.at b bn i ≠ .error .wild) (h : f.join k x a an b bn = .error e) : e ≠ .wild := by
+  have : Tame (f.join k x a an b bn) :=
+    (bytes_tame h1).bind fun _ => (bytes_tame h2).bind fun _ => fun h => lit_trap h rfl
+  rw [h] at this; exact fun he => this (by rw [he])
 theorem receive_trap {f : Frame} {c : CallNode} {v : Option Val} {m : Mem Cell} {e : Stop}
     (h : f.receive c v m = .error e) : e ≠ .wild := by
   unfold Frame.receive at h
@@ -208,6 +229,11 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
     cases hq : f.lit k x d with
     | error e => exact lit_trap hq
     | ok f' => exact hl k x d (by simp [GS.binds]) f f' hf hq
+  | join k x a an b bn =>
+    simp only [GS.eval, Option.some.injEq] at h; subst h
+    cases hq : f.join k x a an b bn with
+    | error e => exact join_trap (hr (a, an) (by simp [GS.reads]) f hf) (hr (b, bn) (by simp [GS.reads]) f hf) hq
+    | ok f' => obtain ⟨d, hd⟩ := join_lit hq; exact hl k x d (by simp [GS.binds]) f f' hf hd
   | retp a len off n =>
     simp only [GS.eval, Option.some.injEq] at h; subst h
     unfold Frame.part

@@ -147,6 +147,9 @@ inductive GS
   /-- `x` names the constant bytes `data`. To the model they are allocated here; the
       machine has them always. -/
   | lit (level : Nat) (x : String) (data : List (BitVec 8))
+  /-- `x` is new memory, as with `alloc`, that starts out as all the bytes of `a` and
+      then all of `b`. -/
+  | join (level : Nat) (x a an b bn : String)
   /-- What the optimizer found out: the variable `a` is at most `b`. False, it is
       undefined behaviour. -/
   | assume (a b : String)
@@ -424,6 +427,13 @@ def Frame.lit (f : Frame) (level : Nat) (x : String) (data : List (BitVec 8)) : 
   (f.alloc level x (BitVec.ofNat 64 data.length)).map fun g =>
     { g with mem := g.mem.fill f.mem.next (data.map GTy.u8.toCell) }
 
+/-- All the bytes of an array, read one by one. -/
+def Frame.bytes (f : Frame) (a n : String) : Except Stop (List (BitVec 8)) :=
+  (List.range (f.env.size n).toNat).mapM fun i => do return GTy.u8.ofCell (f.mem.get (← f.at a n (BitVec.ofNat 64 i)))
+
+def Frame.join (f : Frame) (level : Nat) (x a an b bn : String) : Except Stop Frame := do
+  f.lit level x ((← f.bytes a an) ++ (← f.bytes b bn))
+
 /-- The part of an array that a call returns, if it lies within. -/
 def Frame.part (f : Frame) (arr len off n : String) : Outcome :=
   let (off, n) := (f.vars.get .u64 off, f.vars.get .u64 n)
@@ -477,6 +487,7 @@ def GS.eval (o : FOps) (call : CallSem) (n : Nat) : GS → Frame → Option Res
       else some (.stop (.error .trap))
   | .alloc k _ x len, f => some <| .ofExcept do f.alloc k x (← len.eval o f)
   | .lit k x d, f => some (.ofExcept (f.lit k x d))
+  | .join k x a an b bn, f => some (.ofExcept (f.join k x a an b bn))
   | .assume a b, f => some <| .ofExcept <|
       if (f.vars.get .u64 a).toNat ≤ (f.vars.get .u64 b).toNat then .ok f else .error .wild
   | .open k, f => some (.ofExcept (f.open k))
@@ -492,8 +503,9 @@ structure Buf where
 
 def Buf.size (b : Buf) : String := sizeName b.name
 
-/-- What a function asks of the CPU's matrix unit: `@outer` or `@transpose`. -/
-inductive Accel | outer | transpose
+/-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
+    vectors with `@scan`. -/
+inductive Accel | outer | transpose | scan
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -549,7 +561,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", outputName]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -614,7 +626,7 @@ def closeBufs (a b : Nat) : Outcome → Outcome
 /-- The arrays the body binds. -/
 def GS.binds : GS → List (String × GTy × Nat)
   | .alloc k t x _ => [(x, t, k)]
-  | .lit k x _ => [(x, .u8, k)]
+  | .lit k x _ | .join k x .. => [(x, .u8, k)]
   | .call c => c.bind.toList
   | .seq a b | .ite _ a b => a.binds ++ b.binds
   | .while _ b => b.binds
@@ -684,10 +696,11 @@ def GS.reads : GS → List (String × String)
   | .call c => c.args.flatMap GArg.loads
   | .alloc _ _ _ n => n.loads
   | .retp arr len _ _ => [(arr, len)]
+  | .join _ _ a an b bn => [(a, an), (b, bn)]
   | .open _ | .close _ | .lit .. | .assume .. => []
 
 def GS.writes : GS → List (String × String)
-  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .open _ | .close _ | .assume .. => []
+  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .join .. | .open _ | .close _ | .assume .. => []
   | .seq a b | .ite _ a b => a.writes ++ b.writes
   | .store _ arr len _ _ => [(arr, len)]
   | .while _ b => b.writes
@@ -710,6 +723,13 @@ def GS.lits : GS → List String
   | .seq a b | .ite _ a b => a.lits ++ b.lits
   | .while _ b => b.lits
   | .lit _ x _ => [x]
+  | _ => []
+
+/-- What it joins, each with its length. -/
+def GS.joins : GS → List (String × String)
+  | .seq a b | .ite _ a b => a.joins ++ b.joins
+  | .while _ b => b.joins
+  | .join _ _ a an b bn => [(a, an), (b, bn)]
   | _ => []
 
 /-- Does it rely on nothing but itself? What the optimizer adds has its own proof. -/
@@ -753,6 +773,7 @@ def GS.touches : GS → List (String × GTy)
   | .ite c a b => c.touches ++ a.touches ++ b.touches
   | .while c b => c.touches ++ b.touches
   | .alloc _ _ _ n => n.touches
+  | .join _ _ a _ b _ => [(a, .u8), (b, .u8)]
   | .open _ | .close _ | .lit .. | .retp .. | .assume .. => []
   | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
 
@@ -785,6 +806,8 @@ def Fn.typed (p : Prog) (fn : Fn) : Bool :=
   (fn.body.touches.all fun (x, t) => fn.elem x == some t) &&
   (fn.body.writes.all fun (x, _) => !fn.body.lits.contains x && fn.bufs.all fun b => b.name != x || b.data.isEmpty) &&
   (fn.body.returns.all fun (x, _) => fn.elem x == fn.gives) &&
+  -- copied whole, from arrays that were passed, which cannot be gone
+  (fn.body.joins.all fun q => fn.bounds.contains q) &&
   fn.body.calls.all fun c => match p.lookup c.fn with
     | none => false
     | some d => d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem

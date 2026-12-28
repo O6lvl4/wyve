@@ -19,54 +19,79 @@ def prelude : String := "
 - (WYVString)stringByAppendingString:(WYVString)other;
 @end
 
+// Loops over bytes that run on whole vectors. All return `n` if there is no such place.
+@interface WYVBytes
+@bounds(a: n, b: n) @scan(require)
++ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n;
+@bounds(a: n) @scan(require)
++ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n;
+@bounds(a: n, b: n) @scan(require)
++ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n;
+@end
+
+@implementation WYVBytes
+
++ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
+
++ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] == c) { return i; } }
+    return n;
+}
+
++ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] == c && b[i] == d) { return i; } }
+    return n;
+}
+
+@end
+
 @implementation WYVString
 
 - (BOOL)isEqualToString:(WYVString)other
 {
     if (self.length != other.length) { return NO; }
-    for (usize i = 0; i < self.length; i++) {
-        if (self[i] != other[i]) { return NO; }
-    }
-    return YES;
+    return [WYVBytes differenceOf:self.bytes and:other.bytes count:self.length] == self.length;
 }
 
 - (BOOL)hasPrefix:(WYVString)start
 {
     if (start.length > self.length) { return NO; }
-    for (usize i = 0; i < start.length; i++) {
-        if (self[i] != start[i]) { return NO; }
-    }
-    return YES;
+    return [WYVBytes differenceOf:self.bytes and:start.bytes count:start.length] == start.length;
 }
 
 - (BOOL)hasSuffix:(WYVString)end
 {
     if (end.length > self.length) { return NO; }
     usize from = self.length - end.length;
-    for (usize i = 0; i < end.length; i++) {
-        if (self[from + i] != end[i]) { return NO; }
-    }
-    return YES;
+    return [WYVBytes differenceOf:self.bytes + from and:end.bytes count:end.length] == end.length;
 }
 
 // `length` if it is not there, like the next one.
 - (usize)indexOf:(WYVByte)byte
 {
-    for (usize i = 0; i < self.length; i++) {
-        if (self[i] == byte) { return i; }
-    }
-    return self.length;
+    return [WYVBytes find:byte in:self.bytes count:self.length];
 }
 
 - (usize)indexOfString:(WYVString)part
 {
+    if (part.length == 0) { return 0; }
     if (part.length > self.length) { return self.length; }
-    usize last = self.length - part.length;
+    // where the first and the last byte are right, look at the others
+    usize last = part.length - 1;
+    usize count = self.length - last;
+    WYVByte c = part[0];
+    WYVByte d = part[last];
     usize at = 0;
-    while (at <= last) {
-        usize i = 0;
-        while (i < part.length && self[at + i] == part[i]) { i += 1; }
-        if (i == part.length) { return at; }
+    while (at < count) {
+        at += [WYVBytes findBoth:c in:self.bytes + at and:d in:self.bytes + (at + last) count:count - at];
+        if (at == count) { return self.length; }
+        if ([WYVBytes differenceOf:self.bytes + at and:part.bytes count:part.length] == part.length) { return at; }
         at += 1;
     }
     return self.length;
@@ -75,11 +100,12 @@ def prelude : String := "
 // -1, 0 or 1, by bytes
 - (int)compare:(WYVString)other
 {
-    usize i = 0;
-    while (i < self.length && i < other.length) {
+    usize both = self.length;
+    if (other.length < both) { both = other.length; }
+    usize i = [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
+    if (i < both) {
         if (self[i] < other[i]) { return -1; }
-        if (self[i] > other[i]) { return 1; }
-        i += 1;
+        return 1;
     }
     if (self.length < other.length) { return -1; }
     if (self.length > other.length) { return 1; }
@@ -89,9 +115,7 @@ def prelude : String := "
 // A new string, in the pool that is open where this is called.
 - (WYVString)stringByAppendingString:(WYVString)other
 {
-    WYVByte *text = [WYVByte alloc:self.length + other.length];
-    for (usize i = 0; i < self.length; i++) { text[i] = self[i]; }
-    for (usize i = 0; i < other.length; i++) { text[self.length + i] = other[i]; }
+    WYVByte *text = [WYVByte join:self and:other];
     return [WYVString withBytes:text length:text.length];
 }
 

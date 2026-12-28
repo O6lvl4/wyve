@@ -28,6 +28,7 @@ inductive GI
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
   | alloc (level : Nat) (t : GTy) (x : String) (n : Opnd .u64)
   | lit (level : Nat) (x : String) (data : List (BitVec 8))
+  | join (level : Nat) (x a an b bn : String)
   | assume (a b : String)
   | open (level : Nat)
   | close (level : Nat)
@@ -132,6 +133,7 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
     ([⟨s, c ++ [.alloc l t x r], .jmp e⟩], k)
   | .retp arr len off n, s, _, k => ([⟨s, [], .retp arr len off n⟩], k)
   | .lit l x d, s, e, k => ([⟨s, [.lit l x d], .jmp e⟩], k)
+  | .join l x a an b bn, s, e, k => ([⟨s, [.join l x a an b bn], .jmp e⟩], k)
   | .assume a b, s, e, k => ([⟨s, [.assume a b], .jmp e⟩], k)
   | .open l, s, e, k => ([⟨s, [.open l], .jmp e⟩], k)
   | .close l, s, e, k => ([⟨s, [.close l], .jmp e⟩], k)
@@ -189,6 +191,7 @@ def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
 
   | .alloc k _ x n => do return { s with frame := ← s.frame.alloc k x (n.eval o s.regs) }
   | .lit k x d => do return { s with frame := ← s.frame.lit k x d }
+  | .join k x a an b bn => do return { s with frame := ← s.frame.join k x a an b bn }
   | .assume a b =>
     if (s.frame.vars.get .u64 a).toNat ≤ (s.frame.vars.get .u64 b).toNat then .ok s else .error .wild
   | .open k => do return { s with frame := ← s.frame.open k }

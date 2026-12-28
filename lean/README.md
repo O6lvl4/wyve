@@ -55,6 +55,20 @@ two loops that turn rows into columns, up to two vectors of rows. Larger blocks,
 machines without the unit, run the loops. `wyvec` asks the machine it runs on;
 `WYVE_SME=0` or `1` overrides it.
 
+`@scan(require)` is for a loop that looks through bytes, and returns where it stops:
+
+```objc
+for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+return n;
+```
+
+Any number of tests may be joined by `&&`; each compares a byte of an array, at `i`,
+with another, a variable or a constant. It runs on 64, 16 or 8 bytes at a time, on any
+CPU, and never reads past the arrays. `isEqualToString:`, `compare:`, `hasPrefix:`,
+`hasSuffix:`, `indexOf:` and `indexOfString:` are built on it. `indexOfString:` looks for
+the first and last byte of what it seeks together; on text made to defeat that, it takes
+time in proportion to both lengths multiplied.
+
 Conditions have `&&`, `||` and `!`, which run no more than they must. `break` and
 `continue` leave the innermost loop. These four are rewritten into `if`, `while`
 and a variable before the core sees them. The rewriting is trusted; a test holds
@@ -156,6 +170,7 @@ For functions:
 | `opt_same` | The optimizer changes no result, no trap and no run without end |
 | `program_safe` | No call, however deep, touches memory that is not live: neither beyond what it was passed, nor in a buffer after its call |
 | `outer_correct` | For a caller that keeps `@bounds` and `@noalias`, a block that fits the matrix unit is left there exactly as the loops leave it, bit for bit, for any vector length, touching only live memory |
+| `scan_correct` | For a caller that keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `transpose_correct` | The same for `@transpose`, any number of columns |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
 | `program_frees` | When a call returns, every buffer it or its callees allocated has been freed (in a program without pools and string constants) |
@@ -177,6 +192,8 @@ rests on `sorry` or a nonstandard axiom.
 - For the matrix unit: that SME's instructions do what `Sme.lean` says, that
   `EmitSme` spells its program and guard correctly, and that the machine the
   code runs on has the unit if the one that built it did.
+- For `@scan`: that `EmitScan` spells the stages of `Scan.lean`. `tests/scan.c` tries every
+  length up to 200 and every place in it, next to memory that may not be read.
 - LLVM. `verified_vectorize_exact` says vectorizing is *allowed*, not that LLVM did it correctly.
 - The caller: `@noalias` is true, `@bounds` lengths and `@limit`s are honored.
   Every `usize` argument is below 2^62. Without `@bounds`, also that

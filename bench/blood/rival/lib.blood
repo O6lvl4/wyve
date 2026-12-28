@@ -141,3 +141,57 @@ fn flat(mut xs: [i32], lo: u64, hi: u64) {
     v.sort()
     v[77].to_i64()
 }
+
+fn work(n: u64) -> i64 {
+    let xs = Vec.filled<i32>(n, 0)
+    for i in 0..n { xs[i] = 3 * i.to_i32() }
+    let sum: i64 = 0
+    for x in xs { sum += x.to_i64() }
+    sum
+}
+@export("b_small") pub fn small(rounds: u64, n: u64) -> i64 {
+    let sum: i64 = 0
+    for r in 0..rounds { for i in 0..100 { sum += work(n) } }
+    sum
+}
+fn joined(a: [u8], b: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(a.len() + b.len())
+    out.push_bytes(a)
+    out.push_bytes(b)
+    out
+}
+@export("b_join") pub fn join(a: [u8], b: [u8], rounds: u64) -> u64 {
+    let total: u64 = 0
+    for r in 0..rounds {
+        let s = joined(a, b)
+        let t = joined(s, b)
+        total += t.len() + t[t.len() - 1].to_u64()
+    }
+    total
+}
+fn show(n: u64) -> str { "$n" }
+@export("b_spell") pub fn spell(rounds: u64) -> u64 {
+    let total: u64 = 0
+    for i in 0..rounds { total += show(i * 7919).len() }
+    total
+}
+
+@export("b_arena") pub fn arena(rounds: u64, n: u64) -> i64 {
+    let sum: i64 = 0
+    for r in 0..rounds {
+        provide { Arena } {
+            for i in 0..100 {
+                let xs: [i32] = std.slice.new(n, 0)
+                for j in 0..n { xs[j] = 3 * j.to_i32() }
+                for j in 0..n { sum += xs[j].to_i64() }
+            }
+        }
+    }
+    sum
+}
+
+@export("b_s_eq") pub fn s_eq(a: [u8], b: [u8]) -> u64 { if std.bytes.eq(a, b) { 1 } else { 0 } }
+@export("b_s_cmp") pub fn s_cmp(a: [u8], b: [u8]) -> u64 { if std.bytes.cmp(a, b) == Ordering.Less { 1 } else { 0 } }
+@export("b_s_byte") pub fn s_byte(a: [u8], c: u8) -> u64 { std.bytes.find_byte(a, 0, a.len(), c) }
+@export("b_s_find") pub fn s_find(a: [u8], b: [u8]) -> u64 { std.bytes.find(a, 0, a.len(), b) }
+@export("b_s_int") pub fn s_int(a: [u8]) -> i64 { let at: u64 = 0; std.bytes.parse_i64(a, 10, mut at) ?? 0 }

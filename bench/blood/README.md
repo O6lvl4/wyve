@@ -16,7 +16,34 @@ The range is that of the medians of several runs.
 | sum of a list of numbers in text | 1.06 to 1.24 |
 | fibonacci, recursive | 1.05 to 1.11 |
 | moving 4,096 structs | 1.00 to 1.31, depending on where the array lies |
-| `a * x + y`, hash, sieve, search, sorting | 0.96 to 1.06: no difference to speak of |
+| `a * x + y`, hash, sieve, sorting | 0.96 to 1.06: no difference to speak of |
+
+`main.c` also searches a text, where Blood's version is a loop written out and Wyve's calls
+the standard `indexOfString:`. For that, look at the next table, which has Blood's standard
+`std.bytes` functions against Wyve's standard strings (`str.c`, nanoseconds, one run):
+
+| | C library | Wyve | Blood |
+|---|---|---|---|
+| equal, 8 bytes | 2.8 | 3.0 | 5.8 |
+| equal, 32 bytes | **2.3** | 3.0 | 6.0 |
+| equal, 1000 bytes | 18.6 | 13.5 | 16.3 |
+| compare, 1000 bytes | 18.6 | 13.5 | 15.6 |
+| find a byte, 1000 | 18.8 | 10.8 | 19.8 |
+| find a byte, 1 MB | 16,526 | 9,438 | 9,516 |
+| find a word, 100 bytes | 53.9 | 5.3 | 18.0 |
+| find a word, 1 MB | 638,459 | 17,875 | 98,583 |
+| number from text | 9.9 | 6.9 | 14.5 |
+
+Allocation (`alloc.c`, microseconds, one run). Wyve opens a pool per round, Blood uses `Vec`,
+or `provide { Arena }`, and C `calloc` and `malloc`:
+
+| | C | Wyve | Blood | Blood, arena |
+|---|---|---|---|---|
+| 100,000 arrays of 8 ints | 1305 | 654 | 1382 | 861 |
+| 10,000 arrays of 256 ints | 531 | 410 | 1051 | 932 |
+| 20,000 joins of short strings | 311 | 82 | 171 | |
+| 20,000 joins of 1000-byte strings | 857 | 495 | 627 | |
+| 20,000 numbers to strings | 253 | 74 | 77 | |
 
 The `flat` sort, written without a branch that depends on the data, takes about 190 us in
 both. Blood's own `sort()` takes 480 to 510, with a copy of the 80 kB it sorts.
@@ -28,6 +55,6 @@ Builds after changing one number (`build_time.py`), in milliseconds:
 | 156 and 143 lines | about 100 | 480 to 570 |
 | 3,949 and 3,575 lines | 830 to 850 | **550 to 640** |
 
-What this does not show: the Blood code was written by newcomers to Blood. Allocation,
-joining strings and heavy output are not measured; Wyve does not buffer output and has no
-memory that outlives a call yet. Wyve builds one file, all of it, on one core.
+What this does not show: the Blood code was written by newcomers to Blood. Heavy
+output is not measured, and Wyve does not buffer it. Nor is the worst case of searching for a
+word, or any library made for searching alone. Wyve builds one file, all of it, on one core.
