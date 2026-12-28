@@ -1,0 +1,24 @@
+namespace rival
+
+pub struct Player { name: str, score: i32 }
+
+fn read(bytes: [u8]) -> Vec<Player> {
+    let t = std.text.from_utf8_slice(bytes) catch { _ => "" }
+    let v = Vec.new<Player>()
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] == 59u8 { v.push(Player { name: t[start..i].clone(), score: (i - start).to_i32() }); start = i + 1 }
+    }
+    v
+}
+fn check(v: Vec<Player>) -> i64 {
+    let s: i64 = 0
+    for p in v { s = (s * 31 + p.score.to_i64() + p.name.byte(0).to_i64()) % 1000003 }
+    s
+}
+@export("b_build") pub fn build(t: [u8]) -> i64 { check(read(t)) }
+@export("b_sorted") pub fn sorted(t: [u8]) -> i64 {
+    let v = read(t)
+    v.sort_by { (a: Player, b: Player) -> Ordering => a.name.cmp(b.name) }
+    check(v)
+}

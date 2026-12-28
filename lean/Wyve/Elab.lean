@@ -2,6 +2,7 @@ import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
 import Wyve.Blocks
+import Wyve.Texts
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -236,6 +237,10 @@ partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fi
 
 /-- Puts the fields of the structs inside others in their place. -/
 def Module.settle (m : Module) : E Module := do
+  let (texts, parts) := m.parts.partition (·.2.2 == "WYVString")
+  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f),
+                    -- see `Sorting.byText`
+                    structs := if texts.isEmpty then m.structs else m.structs ++ [("WYVStart", [("key", .u64), ("place", .u64)])] }
   if m.parts.isEmpty then return m
   let all ← m.structs.mapM fun (n, _) => return (n, ← m.spread [] n)
   return { m with structs := all.map fun (n, fs, _) => (n, fs)
@@ -248,6 +253,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       err line s!"`{n}` is the language's own"
   let m ← m.settle
   let (m, sorts) ← m.unblock
+  let m ← m.texted
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
@@ -255,7 +261,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       (d, b.map (SStmt.lengths not)), l)
   let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
-  let tables := has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
+  let tables := !m.texts.isEmpty || has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
     return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
       let (d, ds) ← d.tables
@@ -277,13 +283,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l)
-  -- the methods that write to `self`: those that do so themselves, then those that call these
-  let methods := impls.flatMap fun ((n, defs, _) : String × List (Sig × List SStmt) × Nat) =>
-    defs.filterMap fun ((d, b) : Sig × List SStmt) => if d.method then some (n, d.selector, b) else none
-  let mut changing : List (String × String) := []
-  for _ in methods do
-    changing := methods.filterMap fun (n, s, b) =>
-      if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
+  let changing := changingIn impls
   let flat (n : String) (s : Sig) := s.flatten m.structs n (s.method && changing.contains (n, s.selector))
   let m := { m with
     ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (flat n), l)
