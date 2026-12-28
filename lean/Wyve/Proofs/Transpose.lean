@@ -315,7 +315,7 @@ theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl :
     exact ⟨s', e, st'.unique st⟩
   · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
     obtain ⟨f', e, st'⟩ := Turn.body_eval (o := o) good env (call := Prog.call o p n) (n := n + 1) npi xr xc
-      (by omega) (by omega) (f := { vars := bindVars k.fn.names vs, mem := m, env := bindEnv k.fn.names vs, gone := k.fn.isBound })
+      (by omega) (by omega) (f := { vars := bindVars k.fn.names vs, mem := m, env := bindEnv k.fn.names vs, gone := boundIn k.fn.body.binds })
       (still_start (by rw [k.shape]; rfl) _ _ _) (var _) (var _) rfl
     exact call_plain hl hb hr hgv k.shape e (st'.unique st)
 

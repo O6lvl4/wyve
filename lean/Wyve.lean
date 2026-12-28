@@ -11,6 +11,7 @@ import Wyve.Proofs.Cfg
 import Wyve.Fn
 import Wyve.Flow
 import Wyve.Opt
+import Wyve.Proofs.Store
 import Wyve.Proofs.Fn
 import Wyve.Proofs.Flow
 import Wyve.Proofs.Opt

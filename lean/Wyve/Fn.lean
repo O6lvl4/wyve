@@ -40,12 +40,24 @@ def GTy.toCell : (t : GTy) → t.den → Cell
   | .u8, b => b.setWidth 64
   | .bool, b => if b then 1 else 0
 
-/-- Typed storage: one value per type and key. -/
+/-- Typed storage: one value per type and key. `log` has those that were set, each once,
+    so that looking one up takes no longer the longer a run goes on. -/
 structure Store (K : Type) where
-  get : (t : GTy) → K → t.den
+  base : (t : GTy) → K → t.den
+  log : List (K × Sigma GTy.den) := []
+
+def Store.look {K} [DecidableEq K] (t : GTy) (k : K) (d : t.den) : List (K × Sigma GTy.den) → t.den
+  | [] => d
+  | (k', ⟨t', v⟩) :: r => if h : k' = k ∧ t' = t then h.2 ▸ v else look t k d r
+
+def Store.put {K} [DecidableEq K] (t : GTy) (k : K) (v : t.den) : List (K × Sigma GTy.den) → List (K × Sigma GTy.den)
+  | [] => [(k, ⟨t, v⟩)]
+  | e :: r => if e.1 = k ∧ e.2.1 = t then (k, ⟨t, v⟩) :: r else e :: put t k v r
+
+def Store.get {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) : t.den := look t k (s.base t k) s.log
 
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
-  ⟨fun t' k' => if h : t' = t then if k' = k then h ▸ v else s.get t' k' else s.get t' k'⟩
+  { s with log := put t k v s.log }
 
 /-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
 inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
@@ -144,6 +156,9 @@ inductive GS
 
 /-- What an array's length is called; no source name can start with a dot. -/
 def sizeName (x : String) : String := ".n." ++ x
+
+/-- The variable that has the length of an array bound along the way: `xs.length`. -/
+def lengthName (x : String) : String := x ++ ".length"
 
 /-! ## Meaning -/
 
@@ -397,6 +412,7 @@ def Frame.receive (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : E
   | some (x, _, level) => match v with
     | some (.arr l n) => if f.marks.length = level then
         .ok { f with
+          vars := f.vars.set .u64 (lengthName x) n
           mem := m
           env := f.env.bind x l n
           gone := fun y => if y = x then false else f.gone y
@@ -568,7 +584,7 @@ def Def.gives : Def → Option GTy
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
 def bindVars (names : List String) (vs : List ArgV) : Store String where
-  get t x := match argOf names vs x with
+  base t x := match argOf names vs x with
     | some (.val t' v) => if h : t' = t then h ▸ v else t.zero
     | _ => t.zero
 
@@ -604,14 +620,17 @@ def GS.binds : GS → List (String × GTy × Nat)
   | .while _ b => b.binds
   | _ => []
 
-def Fn.isBound (fn : Fn) (x : String) : Bool := fn.body.binds.any (·.1 == x)
+/-- Is `x` one of these? The body is searched once per call, and not per access. -/
+def boundIn (names : List (String × GTy × Nat)) (x : String) : Bool := names.any (·.1 == x)
+
+def Fn.isBound (fn : Fn) (x : String) : Bool := boundIn fn.body.binds x
 
 /-- One call: bind the arguments, allocate, run, and free what was allocated. -/
 def Fn.scoped (o : FOps) (fn : Fn) (run : Frame → Option Outcome) (vs : List ArgV)
     (m : Mem Cell) : Option Outcome :=
   match allocBufs o (bindVars fn.names vs) fn.bufs (bindEnv fn.names vs) m with
   | .error e => some (.error e)
-  | .ok (env, m') => (run { vars := bindVars fn.names vs, mem := m', env, gone := fn.isBound }).map (closeBufs m.next m'.next)
+  | .ok (env, m') => (run { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }).map (closeBufs m.next m'.next)
 
 /-- Add the array's bytes to the output, if all of them may be read. -/
 def printed (env : GEnv) (m : Mem Cell) : Option (Mem Cell) :=

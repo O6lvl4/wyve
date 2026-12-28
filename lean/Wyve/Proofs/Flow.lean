@@ -1,19 +1,11 @@
 import Wyve.Flow
+import Wyve.Proofs.Store
 /-
   The blocks of a function do exactly what its source does: return the same
   value and memory, trap when it traps, and run forever when it does. Calls and
   recursion included: a whole program is compared, not one body at a time.
 -/
 namespace Wyve
-
-/-! ### Storage -/
-
-theorem Store.get_set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) :
-    (s.set t k v).get t k = v := by simp [Store.set]
-
-theorem Store.get_set_ne {K} [DecidableEq K] (s : Store K) (t t' : GTy) (k k' : K) (v : t.den)
-    (h : k' ≠ k) : (s.set t k v).get t' k' = s.get t' k' := by
-  simp only [Store.set, if_neg h]; split <;> rfl
 
 /-! ### Expressions -/
 
@@ -1125,12 +1117,12 @@ theorem call_forward (o : FOps) (p : Prog) (n : Nat) : ∀ f vs m r, p.call o n 
         · next env m' he =>
           obtain ⟨r', h, h2⟩ := Option.map_eq_some_iff.mp h
           suffices H : ∃ k, execFlow o p k (lowerFn fn) 0
-              ⟨⟨fun t _ => t.zero⟩, { vars := bindVars fn.names vs, mem := m', env, gone := fn.isBound }⟩ = some r' by
+              ⟨⟨fun t _ => t.zero, []⟩, { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }⟩ = some r' by
             obtain ⟨k, hk⟩ := H
             exact ⟨k, Option.map_eq_some_iff.mpr ⟨r', hk, h2⟩⟩
           unfold Fn.run at h
-          generalize hs : (⟨⟨fun t _ => t.zero⟩, { vars := bindVars fn.names vs, mem := m', env, gone := fn.isBound }⟩ : GState) = s
-          have hf : ({ vars := bindVars fn.names vs, mem := m', env, gone := fn.isBound } : Frame) = s.frame := by rw [← hs]
+          generalize hs : (⟨⟨fun t _ => t.zero, []⟩, { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }⟩ : GState) = s
+          have hf : ({ vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds } : Frame) = s.frame := by rw [← hs]
           rw [hf] at h
           cases hb : fn.body.eval o (p.call o n) (n + 1) s.frame with
           | none => rw [hb] at h; exact absurd h (by simp)

@@ -65,11 +65,7 @@ theorem loop_invariant {c : Frame → Except Stop Bool} {b : Frame → Option Re
 
 theorem get_other {s : Store String} {t : GTy} {y x : String} {v : t.den} (h : ¬(t = .u64 ∧ y = x)) :
     (s.set t y v).get .u64 x = s.get .u64 x := by
-  by_cases hy : x = y
-  · subst hy
-    have ht : GTy.u64 ≠ t := fun e => h ⟨e.symm, rfl⟩
-    simp only [Store.set, dif_neg ht]
-  · exact Store.get_set_ne _ _ _ _ _ _ hy
+  exact Store.get_set_other _ _ _ _ _ _ fun e => h ⟨e.2.symm, e.1.symm⟩
 
 def GS.setless : GS → Prop
   | .set .. | .seq .. | .ite .. | .while .. | .call _ => False
@@ -205,12 +201,14 @@ theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, 
                 split
                 · next t y t' w hdst _ =>
                   split
-                  · exact get_other (fun e => hd (by rw [hdst, e.1, e.2]))
+                  · exact get_other (fun e => hd (.inl (by rw [hdst, e.1, e.2])))
                   · rfl
                 · rfl
-              · split at hr
+              · next y t k hbd =>
+                split at hr
                 · split at hr
-                  · simp only [Except.ok.injEq] at hr; subst hr; rfl
+                  · simp only [Except.ok.injEq] at hr; subst hr
+                    exact get_other (fun e => hd (.inr (by rw [hbd, Option.map_some, e.2])))
                   · exact absurd hr (by simp)
                 · exact absurd hr (by simp)
         · exact absurd he (by simp)
@@ -521,7 +519,7 @@ theorem widen_ok {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) 
           have d1 : (((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).set .u64 i''
               (BitVec.ofNat 64 ((f.vars.get .u64 i'').toNat + 1))).get .i64 s') = f.vars.get .i64 s' + w := by
             by_cases hsi : s' = i''
-            · subst hsi; simp only [Store.set]; simp
+            · subst hsi; rw [Store.get_set_other _ _ _ _ _ _ (by simp), Store.get_set]
             · rw [Store.get_set_ne _ _ _ _ _ _ hsi, Store.get_set]
           simp only [Frame.u, d1, a2, Store.get_set, Store.get_set_ne _ _ _ _ _ _ hne]
           have g2 : ((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).get .u64 h') = f.vars.get .u64 h' := get_other (by simp)
@@ -620,8 +618,8 @@ theorem opt_same (o : FOps) (p : Prog) (n : Nat) : p.opt.call o n = p.call o n :
         by_cases ha : fn.accel.isSome = true
         · simp only [Option.map, Def.opt, ha, if_true]
         · simp only [Option.map, Def.opt, ha, Bool.false_eq_true, if_false]
-          have hb : ({ fn with body := fn.body.opt [] } : Fn).isBound = fn.isBound := by
-            funext x; simp only [Fn.isBound, opt_binds]
+          have hb : boundIn (fn.body.opt []).binds = boundIn fn.body.binds := by
+            rw [opt_binds]
           simp only [Fn.scoped, Fn.run, hb, opt_eval o _ _ fn.body [] _ (fun _ h => absurd h (by simp)), fallOff, Fn.names]
 
 /-- What is compiled, the blocks of the optimized program, does what the source says. -/

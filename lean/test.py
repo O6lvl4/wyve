@@ -13,8 +13,8 @@ WYVEC = HERE / ".lake/build/bin/wyvec"
 RACKET = os.environ.get("RACKET")
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 
-def run(*args):
-    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100)
+def run(*args, env={}):
+    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
     return p.returncode, p.stdout + p.stderr
 
 def codes(out): return set(re.findall(r"WVN\d+", out))
@@ -286,6 +286,24 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: name taken":   (text("WYVString n = @\"x\";"), REFUSED, None),
   "string: pointer":      (text("return;", more="+ (void)h:(WYVString *)t;\n"), REFUSED, None),
   "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
+  "pool: ok":           (text("@autoreleasepool { int *x = [int alloc:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
+  "pool: gone outside": (text("@autoreleasepool { int *x = [int alloc:n]; } x[0] = 1;"), REFUSED, None),
+  "pool: returned from inside": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { @autoreleasepool { int *x = [int alloc:n]; return x; } }"), REFUSED, None),
+  "pool: string returned from inside": (text("return;", more="+ (WYVString)h:(WYVString)s;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVString)s { @autoreleasepool { return [s stringByAppendingString:s]; } }"), REFUSED, None),
+  "return: a buffer":   (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { int x[n]; return x; }"), REFUSED, None),
+  "return: a string in a buffer": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { WYVByte x[n]; return [WYVString withBytes:x length:n]; }"), REFUSED, None),
+  "return: a buffer by way of a call": (text("return;", more="+ (WYVString)i:(WYVString)s;\n+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)i:(WYVString)s { return s; }\n+ (WYVString)h:(usize)n { WYVByte x[n]; WYVString a = [WYVString withBytes:x length:n]; WYVString b = [T i:a]; return b; }"), REFUSED, None),
+  "return: const":      (text("return;", more="@bounds(x: n) + (int *)h:(const int *)x count:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(const int *)x count:(usize)n { return x; }"), REFUSED, None),
+  "return: other type": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { float *x = [float alloc:n]; return x; }"), REFUSED, None),
+  "return: not every path": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { if (n > 1) { return @\"x\"; } }"), REFUSED, None),
+  "alloc: other type":  (text("int *x = [float alloc:n];"), REFUSED, None),
+  "alloc: no array":    (text("int *x = n;"), REFUSED, None),
+  "alloc: effect":      (text("int *x = [int alloc:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
+  "alloc: write to a string": (text("WYVString a = [s stringByAppendingString:s]; a[0] = 1;"), REFUSED, None),
+  "alloc: noalias, once shared": (text("int *x = [int alloc:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
+      more="@bounds(x: n) + (int *)h:(int *)x count:(usize)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(usize)n;\n").replace("@implementation T",
+      "@implementation T\n+ (int *)h:(int *)x count:(usize)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(usize)n { return; }"), REFUSED, "WVN050"),
+  "alloc: one name, two types": (text("if (n > 1) { int *x = [int alloc:n]; } else { float *x = [float alloc:n]; }"), REFUSED, None),
   "log: ok":            (text("WYVLog(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
   "log: too few":       (text("WYVLog(@\"%d %d\", 1);"), REFUSED, None),
   "log: too many":      (text("WYVLog(@\"%d\", 1, 2);"), REFUSED, None),
@@ -362,7 +380,8 @@ def saxpy_run():
     expect("honored by LLVM: width 8" in out and "NOT" not in out, out)
 
 def oracle(path):
-    rc, out = run(WYVEC, "oracle", path)
+    # the prelude is judged where it is what is tested
+    rc, out = run(WYVEC, "oracle", path, env={} if path.name in ("output.wyv", "strings.wyv", "pools.wyv") else {"WYVE_OWN": "1"})
     expect(rc == 0 and out.count("bit-exact") == 3, out)
 
 # Wrong IR the oracle has to catch: (what, from, to)
@@ -451,6 +470,13 @@ OUTPUT_SABOTAGE = [
 FLAG_SABOTAGE = [
   ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),
   ("bool: read inverted", re.compile(r"icmp ne i8 (%\.y\S+), 0"), r"icmp eq i8 \1, 0"),
+]
+POOL_SABOTAGE = [
+  ("pool: too little allocated", re.compile(r"call ptr @wyve_pool_alloc\(i64 (%\S+)\)"), r"call ptr @wyve_pool_alloc(i64 16)"),
+  ("pool: length of a result lost", re.compile(r"store i64 %\.vn(\S+), ptr %\.len\."), r"store i64 99, ptr %.len."),
+  ("pool: part returned from its start", re.compile(r"(%\.at\S+ = getelementptr inbounds i8, ptr \S+ i64) \S+"), r"\1 0"),
+  ("pool: closed too early", re.compile(r"(  %\.d(\S+) = call \{ptr, ptr\} @wyve_pool_open\(\)\n  store \{ptr, ptr\} %\.d\S+, ptr %\.mark\.0\n)((?:.*\n)*?)(  store ptr %\.d(\S+), ptr %\.ptr\.xs\n)"),
+    r"\1\3\4  %.early\5 = load {ptr, ptr}, ptr %.mark.0\n  call void @wyve_pool_close({ptr, ptr} %.early\5)\n"),
 ]
 FAST_SABOTAGE = [
   ("opt: always the sum without a check", re.compile(r"(%\.r\S+) = icmp eq i64 (\S+), 0\n  br i1 \1"), r"\1 = icmp eq i64 \2, 0\n  br i1 true"),
@@ -560,7 +586,7 @@ def judge(source):
                     try:
                         f = Path(d) / f"{i}.ll"; f.write_text(broken(ir, a, b)); files[what] = f
                     except AssertionError as e: verdicts[what] = str(e)
-                _, out = run(WYVEC, "oracle", source, "--ir", *files.values())
+                _, out = run(WYVEC, "oracle", source, "--ir", *files.values(), env={"WYVE_OWN": "1"})
                 for what, f in files.items():
                     verdicts[what] = None if f"oracle {f}: FAILED" in out else f"not caught:\n{out[-1500:]}"
             VERDICTS[source] = verdicts
@@ -646,7 +672,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/pools.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -660,7 +686,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -684,6 +710,8 @@ for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
 for s in FLAG_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/flags.wyv")
+for s in POOL_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/pools.wyv")
 for s in FAST_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/fast.wyv")
 for s in SLICE_SABOTAGE:
@@ -691,6 +719,15 @@ for s in SLICE_SABOTAGE:
 if RACKET:
     for p in sorted(EX.glob("**/*.wyv")):
         tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)
+
+# `test.py 1/2` and `test.py 2/2` do half of them each. Those on one source stay together,
+# as they share its expectations.
+if len(sys.argv) > 1:
+    part, of = map(int, sys.argv[1].split("/"))
+    caught = [n for n in tests if n.startswith("oracle catches")]
+    others = [n for n in tests if n not in caught]
+    chosen = set(others[part - 1::of]) | (set(caught) if part == of else set())
+    tests = {n: t for n, t in tests.items() if n in chosen}
 
 failed = 0
 with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as pool:

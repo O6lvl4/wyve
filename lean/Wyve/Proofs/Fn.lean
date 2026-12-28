@@ -950,7 +950,9 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                   · next hlen =>
                     simp only [Except.ok.injEq] at hrec; subst hrec
                     obtain ⟨hl, hs⟩ := hb.1 l n' m'' he
-                    refine hm'.rebind hbinds hmem hlen hl fun ht => ?_
+                    have hm2 : I { f' with mem := m'', vars := f'.vars.set .u64 (lengthName x) n' } :=
+                      ⟨hm'.size, hm'.ok, hm'.next, hm'.same, hm'.kept, hm'.ptr, hm'.len, hm'.bound, hm'.marks, hm'.tie⟩
+                    refine hm2.rebind hbinds hmem hlen hl fun ht => ?_
                     rcases hs with hs | ⟨y, k', hy, hs⟩
                     · exact .inl (Nat.le_trans hm.next hs)
                     · have hb' := hok'.1.1.2 _ hy
@@ -995,20 +997,20 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
         (fun _ h => h) hfrank
         (fun f' k f'' hm e => hm.open e)
         (fun f' k f'' hm e => hm.close hok₁ e)
-        { vars := bindVars fn.names vs, mem := m₁, env, gone := fn.isBound }
+        { vars := bindVars fn.names vs, mem := m₁, env, gone := boundIn fn.body.binds }
         ⟨fun _ _ => rfl, hok₁, Nat.le_refl _, fun _ => rfl,
           fun l ⟨_, _, _, hlive, _⟩ => hget l (live _ hlive), fun _ _ => rfl, fun _ _ => rfl,
           fun b hb hg => by
-            have : fn.isBound b.1 = true := List.any_eq_true.mpr ⟨b, hb, by simp⟩
+            have : boundIn fn.body.binds b.1 = true := List.any_eq_true.mpr ⟨b, hb, by simp⟩
             simp only [this] at hg; exact absurd hg (by simp),
           fun a ha => absurd ha (by simp),
           fun b hb hg => by
-            have : fn.isBound b.1 = true := List.any_eq_true.mpr ⟨b, hb, by simp⟩
+            have : boundIn fn.body.binds b.1 = true := List.any_eq_true.mpr ⟨b, hb, by simp⟩
             simp only [this] at hg; exact absurd hg (by simp)⟩
       -- the body keeps `I`; freeing the buffers gives back what was there
       have hr₀ : r₀ ≠ .error .wild ∧ ∀ v m', r₀ = .ok (v, m') → ∃ f', I f' ∧ f'.mem = m' ∧ f'.Gives fn.body.returns v := by
         unfold Fn.run at h
-        cases hb : fn.body.eval o (p.1.call o n) (n + 1) { vars := bindVars fn.names vs, mem := m₁, env, gone := fn.isBound } with
+        cases hb : fn.body.eval o (p.1.call o n) (n + 1) { vars := bindVars fn.names vs, mem := m₁, env, gone := boundIn fn.body.binds } with
         | none => rw [hb] at h; exact absurd h (by simp)
         | some r' =>
           rw [hb] at h

@@ -1,4 +1,5 @@
 import Wyve.Outer
+import Wyve.Proofs.Store
 import Wyve.Proofs.Fn
 /-
   The matrix unit computes exactly what the three loops say: same operations,
@@ -91,10 +92,10 @@ theorem atC_inj (g : B.Good) {i j i' j' : Nat} (hj : j < B.C) (hj' : j' < B.C)
 
 theorem get_set_ne {s : Store String} {t t' : GTy} {x y : String} (v : t.den) (h : y ≠ x) :
     (s.set t x v).get t' y = s.get t' y := by
-  simp only [Store.set]; split <;> simp_all
+  exact Store.get_set_ne _ _ _ _ _ _ h
 
 theorem get_set_eq {s : Store String} {t : GTy} {x : String} (v : t.den) :
-    (s.set t x v).get t x = v := by simp [Store.set]
+    (s.set t x v).get t x = v := Store.get_set _ _ _ _
 
 /-- A counting loop, given what its body does to an invariant that does not
     mention the counter. -/
@@ -567,7 +568,7 @@ end Patch
 
 theorem bindVars_u64 (names : List String) (vs : List ArgV) (x : String) :
     (bindVars names vs).get .u64 x = argSize names vs x := by
-  simp only [bindVars, argSize]
+  simp only [bindVars, Store.get, Store.look, argSize]
   split
   · next t v h =>
     rw [h]
@@ -607,19 +608,20 @@ theorem inside {m : Mem Cell} {l : Loc} {s n k : Nat} (h : m.size l.1 = some s) 
 
 /-- How a function that binds nothing along the way starts out. -/
 theorem still_start {fn : Fn} (h : fn.body.binds = []) (env : GEnv) (vars : Store String) (m : Mem Cell) :
-    Patch.Still env { vars, mem := m, env, gone := fn.isBound } := ⟨rfl, fun x => by simp [Fn.isBound, h]⟩
+    Patch.Still env { vars, mem := m, env, gone := boundIn fn.body.binds } := ⟨rfl, fun x => by simp [boundIn, h]⟩
 
 /-- A call of a function without buffers or result whose body runs to its end. -/
 theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f = some (.fn fn))
     (hb : fn.bufs = []) (hr : fn.ret = none) (hv : fn.gives = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem Cell}
     {n : Nat} {f' : Frame}
-    (e : b.eval o (Prog.call o p n) (n + 1) { vars := bindVars fn.names vs, mem := m, env := bindEnv fn.names vs, gone := fn.isBound } = some (.norm f'))
+    (e : b.eval o (Prog.call o p n) (n + 1) { vars := bindVars fn.names vs, mem := m, env := bindEnv fn.names vs, gone := boundIn fn.body.binds } = some (.norm f'))
     (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
+  subst hs
   have rel : m'.release m.next m.next = m' := by
     refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl rfl
     simp only [Mem.release]
     exact if_neg (by omega)
-  simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, hs, e, fallOff, hr, hv, Option.isNone_none, Bool.and_self, if_true,
+  simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, e, fallOff, hr, hv, Option.isNone_none, Bool.and_self, if_true,
     Option.map, closeBufs, em, rel]
 
 /-- **The matrix unit does what the source says.** For a caller that keeps its
@@ -659,7 +661,7 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
         rw [ec, Nat.add_assoc]; exact Patch.row_lt hi (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj _) fit))
       na := ha.a, nb := ha.b }
   have vars (m' : Mem Cell) : (k.block vs m).Vars k.u (bindEnv k.fn.names vs)
-      { vars := bindVars k.fn.names vs, mem := m', env := bindEnv k.fn.names vs, gone := k.fn.isBound } := by
+      { vars := bindVars k.fn.names vs, mem := m', env := bindEnv k.fn.names vs, gone := boundIn k.fn.body.binds } := by
     refine ⟨still_start (by rw [k.shape]; rfl) _ _ _, ?_, ?_, ?_, ?_, ?_⟩ <;> exact congrArg BitVec.toNat (bindVars_u64 _ _ _)
   have args : (k.block vs m).Args k.u (k.fn.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2, g0⟩
   have run (call : CallSem) (n : Nat) (h1 : (k.block vs m).D < n) (h2 : (k.block vs m).R < n)

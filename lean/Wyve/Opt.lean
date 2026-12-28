@@ -28,7 +28,7 @@ def GS.moves (x : String) : GS → Option (Int × Int)
     | some (l, h), some (l', h') => some (min l l', max h h')
     | _, _ => none
   | .while _ b => if b.moves x = some (0, 0) then some (0, 0) else none
-  | .call c => if c.dst = some (.u64, x) then none else some (0, 0)
+  | .call c => if c.dst = some (.u64, x) ∨ c.bind.map (fun b => lengthName b.1) = some x then none else some (0, 0)
   | _ => some (0, 0)
 
 /-- What stands for the number 0 among the variables. -/

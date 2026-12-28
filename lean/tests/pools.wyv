@@ -1,0 +1,190 @@
+// Memory that outlives the call that asked for it, and dies with a pool.
+
+@interface Ball : WYVStruct {
+    float x;
+    BOOL on;
+    WYVInt64 hits;
+}
+@end
+
+@interface Pools
++ (int *)squaresBelow:(usize)n;
+@bounds(xs: n)
++ (int *)positiveOf:(const int *)xs count:(usize)n;
+@bounds(xs: n)
++ (int *)restOf:(int *)xs count:(usize)n after:(usize)k;
++ (WYVString)spell:(usize)n;
++ (WYVString)repeat:(WYVString)text times:(usize)n;
++ (WYVString)trim:(WYVString)text;
++ (WYVString)nameOf:(int)kind or:(WYVString)other;
++ (int)sumOfSquares:(usize)n rounds:(usize)rounds;
++ (usize)firstOver:(usize)limit step:(usize)step;
++ (WYVInt64)bounce:(usize)n;
++ (usize)depth:(usize)n;
++ (WYVString)path:(usize)n;
+@bounds(xs: n)
++ (void)double:(@noalias int *)xs count:(usize)n;
++ (int)useAfter:(usize)n;
+@end
+
+@implementation Pools
+
++ (int *)squaresBelow:(usize)n
+{
+    int *xs = [int alloc:n];
+    for (usize i = 0; i < xs.length; i++) { xs[i] = (int)(i * i); }
+    return xs;
+}
+
+// The caller gets no more of it than was filled.
++ (int *)positiveOf:(const int *)xs count:(usize)n
+{
+    int *found = [int alloc:n];
+    usize k = n;
+    for (usize i = 0; i < n; i++) {
+        if (xs[i] > 0) { k = k - 1; found[k] = xs[i]; }
+    }
+    return found + k;
+}
+
++ (int *)restOf:(int *)xs count:(usize)n after:(usize)k { return xs + k; }
+
++ (WYVString)spell:(usize)n
+{
+    WYVByte *text = [WYVByte alloc:20];
+    usize at = 20;
+    usize rest = n;
+    while (at == 20 || rest != 0) {
+        at = at - 1;
+        text[at] = (WYVByte)(rest % 10 + 48);
+        rest = rest / 10;
+    }
+    return [WYVString withBytes:text + at length:20 - at];
+}
+
++ (WYVString)repeat:(WYVString)text times:(usize)n
+{
+    WYVByte *all = [WYVByte alloc:text.length * n];
+    usize at = 0;
+    for (usize i = 0; i < n; i++) {
+        for (usize j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
+    }
+    WYVString whole = [WYVString withBytes:all length:at];
+    return whole;
+}
+
+// Part of what was passed, and no copy.
++ (WYVString)trim:(WYVString)text
+{
+    usize from = 0;
+    usize to = text.length;
+    while (from < to && text[from] <= ' ') { from += 1; }
+    while (to > from && text[to - 1] <= ' ') { to = to - 1; }
+    return [text substringFrom:from length:to - from];
+}
+
++ (WYVString)nameOf:(int)kind or:(WYVString)other
+{
+    if (kind == 0) { return @"zero"; }
+    if (kind > 0) {
+        @autoreleasepool {
+            WYVString shown = [Pools trim:other];
+            if (shown.length == 0) { return @"nothing"; }
+        }
+    }
+    return other;
+}
+
+// Every round takes the same memory again.
++ (int)sumOfSquares:(usize)n rounds:(usize)rounds
+{
+    int sum = 0;
+    for (usize r = 0; r < rounds; r++) {
+        @autoreleasepool {
+            int *xs = [Pools squaresBelow:n];
+            for (usize i = 0; i < xs.length; i++) { sum = (sum + xs[i]) % 10007; }
+        }
+    }
+    return sum;
+}
+
+// Leaves through two pools, and a loop through one.
++ (usize)firstOver:(usize)limit step:(usize)step
+{
+    @autoreleasepool {
+        usize *seen = [usize alloc:8];
+        usize i = 0;
+        while (i < 8) {
+            @autoreleasepool {
+                usize *here = [usize alloc:i + 1];
+                here[i] = i * step;
+                seen[i] = here[i];
+                if (here[i] > limit) { return here[i]; }
+                if (step == 0) { break; }
+                i += 1;
+                if (i % 2 == 0) { continue; }
+            }
+        }
+        return seen[7];
+    }
+}
+
++ (WYVInt64)bounce:(usize)n
+{
+    WYVInt64 hits = 0;
+    @autoreleasepool {
+        Ball *balls = [Ball alloc:n];
+        for (usize i = 0; i < n; i++) {
+            Ball b = {0.5f, i % 2 == 0, 3};
+            balls[i] = b;
+            if (balls[i].on) { balls[i].hits += (WYVInt64)i; }
+        }
+        for (usize i = 0; i < balls.length; i++) { hits += balls[i].hits; }
+    }
+    return hits;
+}
+
++ (usize)depth:(usize)n
+{
+    if (n == 0) { return 0; }
+    @autoreleasepool {
+        usize *xs = [usize alloc:n];
+        xs[n - 1] = [Pools depth:n - 1];
+        return xs[n - 1] + n;
+    }
+}
+
++ (WYVString)path:(usize)n
+{
+    if (n == 0) { return @"/"; }
+    return [[Pools path:n - 1] stringByAppendingString:[Pools spell:n * 7]];
+}
+
++ (void)double:(@noalias int *)xs count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { xs[i] = xs[i] * 2; }
+}
+
++ (int)useAfter:(usize)n
+{
+    int *xs = [int alloc:n];
+    [Pools double:xs count:n];
+    int *rest = [Pools restOf:xs count:n after:n / 2];
+    if (rest.length > 0) { rest[0] = 5; }
+    if (n > 0) { return xs[n / 2]; }
+    return 0;
+}
+
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        WYVString line = @"";
+        for (usize i = 1; i < 4; i++) { WYVLog(@"%@ %@", [Pools spell:i * 1000], [Pools repeat:@"ab" times:i]); }
+        WYVLog(@"%@|%@|%d", [Pools path:3], [Pools trim:@"  two words "], [Pools sumOfSquares:100 rounds:1000]);
+        WYVString hi = [@"こん" stringByAppendingString:@"にちは"];
+        WYVLog(@"%@%@ %zu", hi, line, hi.length);
+    }
+    return 0;
+}

@@ -16,6 +16,7 @@ def prelude : String := "
 - (usize)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
 - (int)intValue;
+- (WYVString)stringByAppendingString:(WYVString)other;
 @end
 
 @implementation WYVString
@@ -83,6 +84,15 @@ def prelude : String := "
     if (self.length < other.length) { return -1; }
     if (self.length > other.length) { return 1; }
     return 0;
+}
+
+// A new string, in the pool that is open where this is called.
+- (WYVString)stringByAppendingString:(WYVString)other
+{
+    WYVByte *text = [WYVByte alloc:self.length + other.length];
+    for (usize i = 0; i < self.length; i++) { text[i] = self[i]; }
+    for (usize i = 0; i < other.length; i++) { text[self.length + i] = other[i]; }
+    return [WYVString withBytes:text length:text.length];
 }
 
 // The number at the start; 0 if there is none. One too large for an `int` traps.

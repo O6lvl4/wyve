@@ -29,9 +29,17 @@ array needs `@bounds`; passing one on checks that it is as long as the callee
 expects.
 
 A function may open with buffers, `int tmp[n];`: zeroed memory whose length
-depends on the parameters, freed when the call ends. Pointers cannot be
-returned or stored, so there is no way to write a use after free, and nothing
-to check at run time.
+depends on the parameters, freed when the call ends.
+
+`int *xs = [int alloc:n];` asks for zeroed memory that lives until the innermost
+`@autoreleasepool { … }` around it closes, or, with none, until the caller's
+does. A function may return such an array, part of it, or a string; `xs.length`
+is its length. Using an array outside the pool it was made in is refused when
+compiling, so there is no way to write a use after free, and nothing to check at
+run time. A single array cannot be freed early. Arrays of structs cannot be
+returned yet. In C, such a function returns `struct { T *data; int64_t length; }`,
+valid until the C caller closes the pool it opened with `wyve_pool_open()`:
+`tests/pools.c` shows how. Each thread has its own pools.
 
 `fma(a, b, c)` is `a * b + c` rounded once. A length may be a product,
 `@bounds(a: rows * columns)`, and a call may pass part of an array, `b + p * n`;
@@ -99,8 +107,8 @@ compares some 60,000 of them with C's `printf`. Output is not buffered, so what 
 before a trap is not lost, and printing much in small pieces is slow. A function that
 prints cannot have an `@effect`.
 
-Not yet: structs by value or as results, strings as results, `else` in expressions (`?:`),
-input, arguments of `main`, and memory that outlives a call.
+Not yet: structs by value or as results, arrays of structs as results, `else` in expressions (`?:`),
+input, arguments of `main`, and arrays that grow.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
@@ -150,7 +158,9 @@ For functions:
 | `outer_correct` | For a caller that keeps `@bounds` and `@noalias`, a block that fits the matrix unit is left there exactly as the loops leave it, bit for bit, for any vector length, touching only live memory |
 | `transpose_correct` | The same for `@transpose`, any number of columns |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
-| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed (in a program without pools, which the language cannot ask for yet) |
+| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed (in a program without pools and string constants) |
+| `pool_frees` | When a pool closes, everything allocated since it was opened is dead, by whatever calls |
+| `program_spares` | Whatever was live before a call is still live after it, pools or not |
 | `printed_keeps` | Printing adds to the output, and changes no memory |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 
@@ -174,6 +184,8 @@ rests on `sorry` or a nonstandard axiom.
 - The stack: the model has no limit on call depth, the machine does.
 - Memory for buffers: the model never runs out; the compiled code traps if it does.
 - That each call allocates on entry and frees before every `ret` as printed.
+- The pools' memory: that `poolRuntime` in `EmitFn` hands out zeroed arrays that do not
+  overlap, and takes back what a closed pool held. It is written in LLVM IR, and tested.
 - That passing pointers on keeps a callee's `@noalias` (WVN050) is checked, not proven.
 - Output: that `WYVOutput_print` hands its bytes to the system once each, and the system
   passes them on. `program_correct` covers what a run that returns has printed; of a run

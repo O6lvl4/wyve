@@ -220,7 +220,7 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
           let vs := args.map (OArg.eval o s.frame.env s.regs)
           if s.frame.mayPass c vs then
             match p.enter o (fun fn f =>
-                execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩) c.fn vs s.frame.mem with
+                execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero, []⟩, f⟩) c.fn vs s.frame.mem with
             | none => none
             | some (.error e) => some (.error e)
             | some (.ok (v, m)) =>
@@ -231,6 +231,6 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
 
 /-- A call of a compiled definition. -/
 def Prog.flow (o : FOps) (p : Prog) (fuel : Nat) : CallSem :=
-  p.enter o fun fn f => execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩
+  p.enter o fun fn f => execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero, []⟩, f⟩
 
 end Wyve
