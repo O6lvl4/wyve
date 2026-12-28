@@ -12,3 +12,9 @@ fn before(a: Ball, b: Ball) -> Ordering {
     v.sort_by { (a: Ball, b: Ball) -> Ordering => before(a, b) }
     for i in 0..balls.len() { balls[i] = v[i] }
 }
+@export("b_ints") pub fn ints(mut xs: [i32]) {
+    let v = Vec.with_capacity<i32>(xs.len())
+    for x in xs { v.push(x) }
+    v.sort()
+    for i in 0..xs.len() { xs[i] = v[i] }
+}

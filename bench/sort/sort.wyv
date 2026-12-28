@@ -1,4 +1,4 @@
-// Sorting by a block, for main.cpp to race against the standard sorts of C++, Rust and Blood.
+// Sorting, structs by a block and numbers, for main.cpp to race against the standard sorts of C++, Rust and Blood.
 @interface Ball : WYVStruct { float x; float speed; int hits; }
 @end
 @interface S
@@ -6,6 +6,8 @@
 + (void)order:(Ball *)balls count:(WYVUInt64)n;
 @bounds(xs: n)
 + (void)ints:(int *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)doubles:(double *)xs count:(WYVUInt64)n;
 @end
 @implementation S
 + (void)order:(Ball *)balls count:(WYVUInt64)n
@@ -15,5 +17,6 @@
         return a.hits < b.hits ? -1 : a.hits > b.hits ? 1 : 0;
     }];
 }
-+ (void)ints:(int *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(int a, int b) { return a < b ? -1 : a > b ? 1 : 0; }]; }
++ (void)ints:(int *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)doubles:(double *)xs count:(WYVUInt64)n { [xs sort]; }
 @end

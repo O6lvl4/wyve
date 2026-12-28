@@ -213,7 +213,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← m.unblock
+  let (m, sorts) ← m.unblock
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
@@ -228,9 +228,17 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
   let m := { m with impls, ifaces }
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ (if has (·.hasSort) then preludeSort else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
+  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
+  let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
+    let .ok q := parse (Sorting.sortFor t) | err 1 s!"in the prelude: sorting `{t}`"
+    let (q, _) ← q.unblock
+    -- one interface, whatever the types
+    let ifaces := match m.ifaces.lookup "WYVSort" with
+      | none => m.ifaces ++ q.ifaces
+      | some _ => m.ifaces.map fun ((n, sigs, l) : String × List Sig × Nat) => (n, if n == "WYVSort" then sigs ++ q.ifaces.flatMap (·.2.1) else sigs, l)
+    return { m with ifaces, impls := m.impls ++ q.impls }
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>

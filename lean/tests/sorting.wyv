@@ -1,0 +1,65 @@
+// Sorting, of structs in three sizes and of every kind of number. Tested by `sorting.c`.
+@interface Small : WYVStruct { float key; int id; }
+@end
+@interface Middle : WYVStruct { double key; WYVInt64 id; float a; int b; }
+@end
+@interface Large : WYVStruct { WYVInt64 a; double key; WYVInt64 id; float b, c, d, e; }
+@end
+@interface Sort
+@bounds(xs: n)
++ (void)upSmall:(Small *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)downSmall:(Small *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)muddleSmall:(Small *)xs count:(WYVUInt64)n seed:(int)seed;
+@bounds(xs: n)
++ (void)upMiddle:(Middle *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)downMiddle:(Middle *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)muddleMiddle:(Middle *)xs count:(WYVUInt64)n seed:(int)seed;
+@bounds(xs: n)
++ (void)upLarge:(Large *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)downLarge:(Large *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)muddleLarge:(Large *)xs count:(WYVUInt64)n seed:(int)seed;
+@bounds(xs: n)
++ (void)int:(int *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)long:(WYVInt64 *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)whole:(WYVUInt64 *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)single:(float *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)twice:(double *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)byte:(WYVByte *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)integersDown:(int *)xs count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)integersByLastDigit:(int *)xs count:(WYVUInt64)n;
+@end
+@implementation Sort
++ (void)upSmall:(Small *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Small a, Small b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : 0; }]; }
++ (void)downSmall:(Small *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Small a, Small b) { return a.key > b.key ? -1 : a.key < b.key ? 1 : 0; }]; }
+// an order that contradicts itself
++ (void)muddleSmall:(Small *)xs count:(WYVUInt64)n seed:(int)seed { [xs sortUsingComparator:^(Small a, Small b) { return (((a.id & 0xfff) * 31 + (b.id & 0xfff) * 17 + (seed & 0xff)) >> 3 & 3) - 1; }]; }
++ (void)upMiddle:(Middle *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Middle a, Middle b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : 0; }]; }
++ (void)downMiddle:(Middle *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Middle a, Middle b) { return a.key > b.key ? -1 : a.key < b.key ? 1 : 0; }]; }
+// an order that contradicts itself
++ (void)muddleMiddle:(Middle *)xs count:(WYVUInt64)n seed:(int)seed { [xs sortUsingComparator:^(Middle a, Middle b) { return ((((int)a.id & 0xfff) * 31 + ((int)b.id & 0xfff) * 17 + (seed & 0xff)) >> 3 & 3) - 1; }]; }
++ (void)upLarge:(Large *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Large a, Large b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : 0; }]; }
++ (void)downLarge:(Large *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(Large a, Large b) { return a.key > b.key ? -1 : a.key < b.key ? 1 : 0; }]; }
+// an order that contradicts itself
++ (void)muddleLarge:(Large *)xs count:(WYVUInt64)n seed:(int)seed { [xs sortUsingComparator:^(Large a, Large b) { return ((((int)a.id & 0xfff) * 31 + ((int)b.id & 0xfff) * 17 + (seed & 0xff)) >> 3 & 3) - 1; }]; }
++ (void)int:(int *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)long:(WYVInt64 *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)whole:(WYVUInt64 *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)single:(float *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)twice:(double *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)byte:(WYVByte *)xs count:(WYVUInt64)n { [xs sort]; }
++ (void)integersDown:(int *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(int a, int b) { return a > b ? -1 : a < b ? 1 : 0; }]; }
++ (void)integersByLastDigit:(int *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(int a, int b) { return a % 10 < b % 10 ? -1 : a % 10 > b % 10 ? 1 : 0; }]; }
+@end
