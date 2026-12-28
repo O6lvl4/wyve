@@ -533,14 +533,11 @@ STRING_SABOTAGE = [
 ]
 # Judged by `scan.c`, which tries every length and place.
 SCAN_SABOTAGE = [
-  ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: past the end", re.compile(r"(%\.e2\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
   ("scan: past the end, short", "%.some = icmp uge i64 %n, 8", "%.some = icmp uge i64 %n, 7"),
   ("scan: past the end, four", "%.four = icmp uge i64 %n, 4", "%.four = icmp uge i64 %n, 3"),
   ("scan: past the end, two at once", re.compile(r"(%\.f0\.fits = icmp ugt i64 \S+), 32"), r"\1, 24"),
   ("scan: too many without a loop", "%.one = icmp ule i64 %n, 32", "%.one = icmp ule i64 %n, 40"),
-  ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
-  ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
   ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
   ("scan: last ones not seen", "br label %.a1\n", "br label %.none\n"),
   ("scan: some skipped", re.compile(r"(%\.f0\.k2 = add i64 \S+), 32"), r"\1, 33"),
@@ -549,6 +546,15 @@ SCAN_SABOTAGE = [
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
   ("join: too little memory", re.compile(r"@wyve_pool_alloc_raw\(i64 %\.y\S+\)\n"), "@wyve_pool_alloc_raw(i64 1)\n"),
+]
+import platform
+X86 = platform.machine() in ("x86_64", "AMD64")
+SCAN_SABOTAGE += [
+  ("scan: found one late", re.compile(r"(%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))"), r"\1.z = \2\n  \1 = xor i64 \1.z, 1"),
+] if X86 else [  # one bit for each, or four
+  ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
+  ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
+  ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
 ]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
