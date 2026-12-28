@@ -302,6 +302,13 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: pointer":      (text("return;", more="+ (void)h:(WYVString *)t;\n"), REFUSED, None),
   "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
   "pool: ok":           (text("@autoreleasepool { int *x = [int alloc:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
+    "growing: ok": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1]; if (x.count == 1) { x[0] = 2; }"), OK, None),
+    "growing: in another pool": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; @autoreleasepool { [x addObject:1]; }"), UNSUPPORTED, None),
+    "growing: length": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; usize k = x.length;"), REFUSED, None),
+    "growing: count written": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; x.count = 3;"), REFUSED, None),
+    "growing: no such message": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x insertObject:1];"), REFUSED, None),
+    "growing: wrong type": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1.5f];"), REFUSED, None),
+    "growing: gone outside": (text("@autoreleasepool { WYVMutableArray<int> *x = [WYVMutableArray<int> array]; } [x addObject:1];"), REFUSED, None),
   "pool: gone outside": (text("@autoreleasepool { int *x = [int alloc:n]; } x[0] = 1;"), REFUSED, None),
   "pool: returned from inside": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { @autoreleasepool { int *x = [int alloc:n]; return x; } }"), REFUSED, None),
   "pool: string returned from inside": (text("return;", more="+ (WYVString)h:(WYVString)s;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVString)s { @autoreleasepool { return [s stringByAppendingString:s]; } }"), REFUSED, None),
@@ -396,7 +403,7 @@ def saxpy_run():
 
 def oracle(path):
     # the prelude is judged where it is what is tested
-    rc, out = run(WYVEC, "oracle", path, env={} if path.name in ("output.wyv", "strings.wyv", "pools.wyv") else {"WYVE_OWN": "1"})
+    rc, out = run(WYVEC, "oracle", path, env={} if path.name in ("output.wyv", "strings.wyv", "pools.wyv", "growing.wyv") else {"WYVE_OWN": "1"})
     expect(rc == 0 and out.count("bit-exact") == 3, out)
 
 # Wrong IR the oracle has to catch: (what, from, to)
@@ -498,6 +505,11 @@ OUTPUT_SABOTAGE = [
 FLAG_SABOTAGE = [
   ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),
   ("bool: read inverted", re.compile(r"icmp ne i8 (%\.y\S+), 0"), r"icmp eq i8 \1, 0"),
+]
+GROW_SABOTAGE = [
+    ("growing: what was there lost", re.compile(r"(wyve_pool_stretch\(ptr %\.f\S+, i64) %\.g\S+,"), r"\1 0,"),
+    ("growing: less memory than said", re.compile(r"(wyve_pool_stretch\(ptr %\.f\S+, i64 %\.g\S+, i64) %\.y\S+,"), r"\1 16,"),
+    ("growing: a length made up", re.compile(r"store i64 %\.n(\S+), ptr %\.len\."), r"store i64 99999, ptr %.len."),
 ]
 POOL_SABOTAGE = [
   ("pool: too little allocated", re.compile(r"call ptr @wyve_pool_alloc\(i64 (%\S+)\)"), r"call ptr @wyve_pool_alloc(i64 16)"),
@@ -983,6 +995,29 @@ def evidence(airborne):
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
+def evidence_validated():
+    """validation.json counts only for the very files it is about, and a refusal is a failure."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); v = d / "validation.json"
+        def go(kernel=None, **change):
+            if kernel is not None:
+                sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy": {"obj": kernel}}, **change}))
+            rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
+            f = d / "evidence.json"
+            return rc, out, json.loads(f.read_text()) if f.exists() else None
+        rc, out, e = go(); expect(rc == 0 and e["totals"]["validated"] == 0, out)
+        rc, out, e = go({"correct": [0, 33], "undecided": [67]}); expect(rc == 0 and e["totals"]["validated"] == 1, out)
+        claims = e["kernels"][0]["claims"]
+        expect(any(c["status"] == "validated" and "lengths 0, 33," in c["claim"] and "rounding is not" in c["claim"] for c in claims), str(claims))
+        expect(any(c["status"] == "open" and "lengths 67," in c["claim"] for c in claims), str(claims))
+        expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in e["module"]))
+        rc, out, e = go({"correct": [0], "refused": [33]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
+        for part in ("ir", "object"):
+            rc, out, e = go({"correct": [0]}, **{part: {"sha256": "0" * 64}})
+            expect(rc == 0 and e["totals"]["validated"] == 0 and "other files" in out, out)
+        v.write_text("{"); rc, out, e = go(); expect(rc == 1 and e is None and "cannot read" in out, out)
+
 def evidence_failure():
     """A compiler that fails leaves no evidence behind, not even old evidence."""
     with tempfile.TemporaryDirectory() as d:
@@ -1032,14 +1067,14 @@ def against_racket(path):
         expect(racket != 0 and codes(lout) == codes(rout), f"{lout}\n--- racket\n{rout}")
 
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -1053,7 +1088,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "scan"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -1073,7 +1108,7 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
@@ -1082,6 +1117,8 @@ for s in FLAG_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/flags.wyv")
 for s in POOL_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/pools.wyv")
+for s in GROW_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/growing.wyv")
 for s in FAST_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/fast.wyv")
 for s in SLICE_SABOTAGE:

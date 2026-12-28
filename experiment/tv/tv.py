@@ -2,14 +2,16 @@
 """Hold clang's output for a kernel against the IR wyvec gave it, for chosen lengths.
 
     python3 experiment/tv/tv.py examples/saxpy.wyv [--n 0,1,33,67] [--broken]
+    python3 experiment/tv/tv.py DIR      # what `wyvec evidence f.wyv -o DIR` wrote
 
 Two checks for each length n, both on the whole function, loops and remainder included:
   ir    wyvec's IR  ->  clang -O2's IR
-  asm   wyvec's IR  ->  clang -O2's assembly, lifted by arm-tv
-fadd and fmul are replaced on every side by NAND and NOR on 32-bit words. Exact floats are
-too much for the solver. README.md says what that leaves unchecked.
+  obj   wyvec's IR  ->  the machine code in the object file, lifted by arm-tv
+Given a DIR, the object is the very kernels.o in it, and DIR/validation.json gets the results.
+Float operations are replaced on every side by bit operations on 32-bit words. Exact floats
+are too much for the solver. README.md says what that leaves unchecked.
 --broken damages clang's output on purpose; every damaged version must be refused."""
-import argparse, concurrent.futures as cf, os, re, struct, subprocess, sys, tempfile, time
+import argparse, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,8 @@ TARGET = 'target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i12
          'target triple = "aarch64-unknown-linux-gnu"\n'
 
 class Unsupported(Exception): pass
+
+def sha(f): return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 def run(*cmd):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
@@ -45,19 +49,38 @@ def fold(text):
         text = re.sub(re.escape(m[1]) + r"(?![\w.])", "0x" + q, text.replace(m[0], ""))
     return text
 
+SIGN = -(1 << 31)
+
 def standins(text):
-    """fadd -> NAND, fmul -> NOR, float -> i32. Both commute, as fadd and fmul do; neither is
-    associative, so sums done in another order show."""
+    """float -> i32, and each operation by one of bits:
+        fadd a b    ~(a & b)            fmul a b    ~(a | b)
+        fneg a      a ^ sign            fsub a b    fadd a (fneg b), which it also is for floats
+        fma a b c   ~((a | b) & c)      so it differs from fadd (fmul a b) c, which rounds twice
+    What commutes for floats commutes here. Nothing is associative, so another order shows."""
     out = []
     for i, l in enumerate(fold(text).split("\n")):
-        if m := re.match(r"\s*(%\S+) = f(add|mul) (float|<\d+ x float>) (.*)$", l):
-            ones = "-1" if m[3] == "float" else "splat (i32 -1)"
-            out += [f"  %op{i} = {'and' if m[2] == 'add' else 'or'} {m[3]} {m[4]}", f"  {m[1]} = xor {m[3]} %op{i}, {ones}"]
-        else: out.append(l)
+        k = lambda ty, v: str(v) if ty == "float" else f"splat (i32 {v})"
+        nand = lambda r, ty, a, b, op="and": [f"  %op{i} = {op} {ty} {a}, {b}", f"  {r} = xor {ty} %op{i}, {k(ty, -1)}"]
+        l = re.sub(r"^(\s*%\S+ = )(?:tail )?call (\S+|<\d+ x float>) @llvm\.fma\.\w+\((.*?)\)(?: #\d+)?$",
+                   lambda m: f"{m[1]}fma {m[2]} " + m[3].replace(m[2] + " ", "", 3), l)
+        m = re.match(r"\s*(%\S+) = f(add|sub|mul|neg|ma) (float|<\d+ x float>) (.*)$", l)
+        if not m: out.append(l); continue
+        res, op, ty = m[1], m[2], m[3]
+        args = re.split(r", (?![^<(]*[>)])", m[4])
+        if len(args) != {"neg": 1, "ma": 3}.get(op, 2): raise Unsupported(l.strip())
+        if op == "neg": out.append(f"  {res} = xor {ty} {args[0]}, {k(ty, SIGN)}")
+        elif op == "add": out += nand(res, ty, *args)
+        elif op == "mul": out += nand(res, ty, *args, op="or")
+        elif op == "sub": out += [f"  %neg{i} = xor {ty} {args[1]}, {k(ty, SIGN)}", *nand(res, ty, args[0], f"%neg{i}")]
+        else: out += [f"  %mul{i} = or {ty} {args[0]}, {args[1]}", *nand(res, ty, f"%mul{i}", args[2])]
     text = "\n".join(out)
-    if m := re.search(r"= (f[a-z]+|call|[su]itofp) .*", text): raise Unsupported(m[0][2:])
-    text = re.sub(rf"\b(?:{NUM})", lambda m: str(bits(m[0])), text)
+    if m := re.search(r"= (f[a-z]+|(?:tail )?call|[su]itofp) .*", text): raise Unsupported(m[0][2:])
+    text = re.sub(rf"(?<![\w.])(?:{NUM})", lambda m: str(bits(m[0])), text)
     return re.sub(r"\bfloat\b", "i32", text)
+
+def kernels(text):
+    """name -> the text of its definition alone"""
+    return {m[1]: m[0] for m in re.finditer(r"^define [^@\n]*@([\w.]+)\(.*?^\}\n", text, re.S | re.M)}
 
 class Fn:
     def __init__(self, text):
@@ -86,35 +109,67 @@ def closed(fn, n, floats_as_words=True):
 
 # --- assembly ----------------------------------------------------------------
 
-def elf(asm, name):
-    """Apple's directives and names, as the ELF assembler wants them."""
-    out = []
-    for l in asm.split("\n"):
-        l = l.split(";")[0].rstrip()
-        if not l or re.match(r"\s*\.(build_version|section|globl|p2align|subsections_via_symbols)", l): continue
-        out.append(re.sub(r"\bLBB", ".LBB", l).replace(f"_{name}:", f"{name}:"))
-    if any("@PAGE" in l for l in out): raise Unsupported("constants loaded from memory")
-    return f"\t.text\n\t.globl\t{name}\n\t.p2align\t2\n\t.type\t{name},@function\n" + "\n".join(out) + \
-           f"\n.Lend:\n\t.size\t{name}, .Lend-{name}\n"
+LLVM = "/usr/lib/llvm-24/bin/"
+
+def functions(symbols, listing):
+    """name -> [(address, word, instruction)], from llvm-nm and llvm-objdump -d -r"""
+    starts = {int(a, 16): n[1:] for a, n in re.findall(r"^([0-9a-f]+) [Tt] (_\S+)$", symbols, re.M)}
+    out, cur = {}, None
+    for l in listing.split("\n"):
+        if m := re.match(r"\s*([0-9a-f]+): ([0-9a-f]{8})\s+(\S.*)$", l):
+            at = int(m[1], 16)
+            if at in starts: cur = out.setdefault(starts[at], [])
+            if cur is not None: cur.append((at, m[2], m[3].split(";")[0].rstrip()))
+        elif cur is not None and re.search(r"_RELOC_", l): cur.append((None, None, l.strip()))
+    return out
+
+def assembly(name, code):
+    """The listing as assembler source: labels for addresses, immediates in decimal."""
+    for at, _, l in code:
+        if at is None: raise Unsupported("code that refers outside itself: " + l)
+    here, targets, lines = {at for at, _, _ in code}, set(), []
+    def label(m):
+        at = int(m[1], 16)
+        if at not in here: raise Unsupported("a jump out of the function")
+        targets.add(at); return f".LBB0_{at:x}"
+    for at, _, l in code:
+        l = re.sub(r"\b0x([0-9a-f]+) <[^>]*>", label, l)
+        lines.append((at, "\t" + re.sub(r"#(-?)0x([0-9a-f]+)", lambda m: f"#{m[1]}{int(m[2], 16)}", l)))
+    body = "\n".join((f".LBB0_{at:x}:\n" if at in targets else "") + l for at, l in lines)
+    return f"\t.text\n\t.globl\t{name}\n\t.p2align\t2\n\t.type\t{name},@function\n{name}:\n{body}\n" \
+           f".Lend:\n\t.size\t{name}, .Lend-{name}\n"
 
 def standins_asm(asm):
-    used = {int(r) for r in re.findall(r"\b[vqds](\d+)\b", asm)}
+    """The same bit operations, with one register that the function leaves alone to work in."""
+    used = {int(r) for r in re.findall(r"\b[vqdsb](\d+)\b", asm)}
     spare = next((r for r in [*range(16, 32), *range(8)] if r not in used), None)
+    if spare is None:  # borrow one that belongs to the caller, and give it back at every return
+        spare = next((r for r in range(8, 16) if r not in used), None)
+        hold = next((r for r in range(9, 18) if not re.search(rf"\b[xw]{r}\b", asm)), None)
+        if spare is None or hold is None: raise Unsupported("no spare register")
+        asm = re.sub(r"^(\w+:)$", rf"\1\n\tfmov\tx{hold}, d{spare}", asm, count=1, flags=re.M)
+        asm = re.sub(r"^\tret$", f"\tfmov\td{spare}, x{hold}\n\tret", asm, flags=re.M)
     out = []
     for l in asm.split("\n"):
-        op = lambda o: "and" if o == "add" else "orr"
-        if m := re.match(r"\tf(add|mul)\.4s\tv(\d+), v(\d+), v(\d+)$", l):
-            d, a, b = m[2], m[3], m[4]
-            out += [f"\t{op(m[1])}\tv{d}.16b, v{a}.16b, v{b}.16b", f"\tmvn\tv{d}.16b, v{d}.16b"]
-        elif m := re.match(r"\tfmul\.4s\tv(\d+), v(\d+), v(\d+)\[(\d)\]$", l):
-            if spare is None: raise Unsupported("no spare register for a multiplication by element")
-            d, a, b, i = m.groups()
-            out += [f"\tdup\tv{spare}.4s, v{b}.s[{i}]", f"\torr\tv{d}.16b, v{a}.16b, v{spare}.16b", f"\tmvn\tv{d}.16b, v{d}.16b"]
-        elif m := re.match(r"\tf(add|mul)\ts(\d+), s(\d+), s(\d+)$", l):  # clears the rest of the register, as fadd does
-            d, a, b = m[2], m[3], m[4]
-            out += [f"\t{op(m[1])}\tv{d}.8b, v{a}.8b, v{b}.8b", f"\tmvn\tv{d}.8b, v{d}.8b", f"\tfmov\ts{d}, s{d}"]
-        elif re.match(r"\tf(?!mov\b)", l): raise Unsupported(l.strip())
-        else: out.append(l)
+        m = re.match(r"\tf(add|sub|mul|mla|neg|madd)(\.4s)?\t([vs]\d+(?:, [vs]\d+)+)(?:\[(\d)\])?$", l)
+        if not m:
+            if re.match(r"\tf(?!mov\b)", l): raise Unsupported(l.strip())
+            out.append(l); continue
+        op, vec, regs, lane = m[1], m[2], [int(r[1:]) for r in m[3].split(", ")], m[4]
+        if (vec is None) != (m[3][0] == "s") or (lane and op not in ("mul", "mla")) or (op == "mla" and not vec): raise Unsupported(l.strip())
+        w, d = ("16b" if vec else "8b"), regs[0]
+        o = lambda f, *r: out.append(f"\t{f}\t" + ", ".join(f"v{x}.{w}" for x in r))
+        if lane: out.append(f"\tdup\tv{spare}.4s, v{regs[2]}.s[{lane}]"); regs[2] = spare
+        if op in ("sub", "neg"):
+            out.append(f"\tmovi\tv{spare}.4s, #128, lsl #24"); o("eor", spare, regs[-1], spare)
+        if op == "add": o("and", *regs)
+        elif op == "mul": o("orr", *regs)
+        elif op == "sub": o("and", d, regs[1], spare)
+        elif op == "mla": o("orr", spare, regs[1], regs[2]); o("and", d, d, spare)
+        elif op == "madd": o("orr", spare, regs[1], regs[2]); o("and", d, regs[3], spare)
+        if op == "neg": o("mov", d, spare)
+        else: o("mvn", d, d)
+        if not vec: out.append(f"\tfmov\ts{d}, s{d}")  # clears the rest of the register, as the original does
     return "\n".join(out)
 
 # --- damage ------------------------------------------------------------------
@@ -123,12 +178,15 @@ def damaged(text, asm):
     """clang's output with one thing wrong in it. (what, text)"""
     rules = [("a store left out", r"^\s*st[pr]\t(?!d).*\n", ""), ("a store 16 bytes off", r"(st[pr]\t[qs].*, #)(-?\d+)(\])", lambda m: f"{m[1]}{int(m[2]) + 16}{m[3]}"),
              ("fadd for fmul", r"\tfmul(\.4s\tv\d+, v\d+, v\d+$|\ts)", r"\tfadd\1"), ("vector loop steps too far", r"(add\tx\d+, x\d+, #)128", r"\g<1>144"),
-             ("remainder entered wrongly", r"b\.eq\t", "b.ne\t"), ("length test one too low", r"(cmp\tx\d+, #)(32)", r"\g<1>31")] if asm else \
-            [("a store left out", r"^\s*store <8 x float>.*\n", ""), ("a load 4 bytes off", r"(getelementptr[^\n]* i8, ptr %\d+, i64 )(\d+)", lambda m: f"{m[1]}{int(m[2]) + 4}"),
-             ("fadd for fmul", r"= fmul <", "= fadd <"), ("vector loop steps too far", r"(%index\.next = add nuw i64 %index, )32", r"\g<1>64"),
-             ("a sum in another order", r"(%(\d+) = fadd <8 x float> %\S+, )(%\S+)((?:\n.*)*?\n.*fadd <8 x float> %\2, )(%\S+)", r"\1\5\4\3"),
+             ("remainder entered wrongly", r"b\.eq\t", "b.ne\t"), ("length test one too low", r"(cmp\tx\d+, #)(16|32)$", lambda m: f"{m[1]}{int(m[2]) - 1}"),
+             ("subtraction the wrong way round", r"(\tfsub\S*\t\w+, )(\w+), (\w+)$", r"\1\3, \2"), ("fma rounded twice", r"\tfmla\.4s\t(v\d+), (v\d+), (v\d+)$", r"\tfmul.4s\t\2, \2, \3\n\tfadd.4s\t\1, \1, \2")] if asm else \
+            [("a store left out", r"^\s*store <\d+ x float>.*\n", ""), ("a load 4 bytes off", r"(getelementptr[^\n]* i8, ptr %\S+, i64 )(\d+)", lambda m: f"{m[1]}{int(m[2]) + 4}"),
+             ("fadd for fmul", r"= fmul <", "= fadd <"), ("vector loop steps too far", r"(%index\.next = add nuw i64 %index, )(\d+)", lambda m: f"{m[1]}{2 * int(m[2])}"),
+             ("a sum in another order", r"(%(\d+) = fadd <\d+ x float> %\S+, )(%\S+)((?:\n.*)*?\n.*fadd <\d+ x float> %\2, )(%\S+)", r"\1\5\4\3"),
              ("remainder left out", r"br i1 %cmp\.n, label", "br i1 true, label"),
-             ("remainder starts late", r"(%\.n0|%\.a0) = add nuw i64 (%\S+), 1", r"\1 = add nuw i64 \2, 2")]
+             ("remainder starts late", r"(%\.n0|%\.a0) = add nuw i64 (%\S+), 1", r"\1 = add nuw i64 \2, 2"),
+             ("subtraction the wrong way round", r"(= fsub \S+ x float> )(%\S+), (%\S+)", r"\1\3, \2"),
+             ("fma rounded twice", r"(%\S+) = (?:tail )?call (<\d+ x float>) @llvm\.fma\.\w+\(\2 (%\S+), \2 (%\S+), \2 (%\S+)\)", r"%twice = fmul \2 \3, \4\n  \1 = fadd \2 %twice, \5")]
     for what, old, new in rules:
         t = re.sub(old, new, text, count=1, flags=re.M)
         if t != text: yield what, t
@@ -137,24 +195,43 @@ def damaged(text, asm):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
+    ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,15,16,17,18,19,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
     ap.add_argument("--jobs", type=int, default=4); ap.add_argument("--timeout", type=int, default=50, help="seconds for each check"); ap.add_argument("--keep", help="keep the files here")
     a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]
     tmp = tempfile.TemporaryDirectory(); d = Path(a.keep or tmp.name).resolve(); d.mkdir(parents=True, exist_ok=True)
-    run(WYVEC, "build", a.file, "-o", d / "k.ll")
-    flags = ["-O2", "-Wno-override-module", "-S"]
-    run(CLANG, *flags, "-emit-llvm", "-o", d / "opt.ll", d / "k.ll"); run(CLANG, *flags, "-o", d / "k.s", d / "k.ll")
-    text, opt, asm = ((d / f).read_text() for f in ("k.ll", "opt.ll", "k.s"))
-    if len(re.findall(r"^define ", text, re.M)) != 1: sys.exit("one kernel to a file, for now")
+    flags, given = ["-O2", "-Wno-override-module"], Path(a.file)
+    if given.is_dir():
+        for f in ("kernels.ll", "kernels.o"): (d / f).write_bytes((given / f).read_bytes())
+        said = json.loads((given / "evidence.json").read_text())
+        for part, f in (("ir", "kernels.ll"), ("object", "kernels.o")):
+            if said[part]["sha256"] != sha(d / f): sys.exit(f"{f} is not the one evidence.json speaks of")
+    else:
+        run(WYVEC, "build", a.file, "-o", d / "kernels.ll"); run(CLANG, *flags, "-c", "-o", d / "kernels.o", d / "kernels.ll")
+    run(CLANG, *flags, "-S", "-emit-llvm", "-o", d / "opt.ll", d / "kernels.ll")
+    text, opt = (kernels((d / f).read_text()) for f in ("kernels.ll", "opt.ll"))
     box = run("docker", "run", "-d", "--rm", "--memory", "6g", "-v", f"{d}:/w", IMAGE, "sleep", "3600").strip()
     inside = lambda *c: subprocess.run(["docker", "exec", "-w", "/w", box, *c], capture_output=True, text=True)
 
-    def lift(tag, asm):
+    def machine_code():
+        """name -> assembler source, which must assemble back to the bytes in kernels.o"""
+        nm, dis = inside(LLVM + "llvm-nm", "kernels.o"), inside(LLVM + "llvm-objdump", "-d", "-r", "kernels.o")
+        if nm.returncode or dis.returncode: sys.exit("cannot read kernels.o:\n" + nm.stderr + dis.stderr)
+        for name, code in functions(nm.stdout, dis.stdout).items():
+            if name not in text: continue
+            try: src = assembly(name, code)
+            except Unsupported as e: yield name, e; continue
+            (d / f"{name}.s").write_text(src)
+            r = inside("bash", "-c", f"{LLVM}llvm-mc -triple=aarch64 -mattr=+all -filetype=obj {name}.s -o {name}.o && {LLVM}llvm-objdump -d {name}.o")
+            words = re.findall(r"^\s*[0-9a-f]+: ([0-9a-f]{8})\s", r.stdout, re.M)
+            same = not r.returncode and words == [w for _, w, _ in code]
+            yield name, src if same else Unsupported("reading it back does not give the same bytes " + r.stderr[:200])
+
+    def lift(tag, asm, kernel):
         """assembly -> IR, by arm-tv; for all lengths at once"""
-        w = Fn(text); (d / tag).mkdir(exist_ok=True)
+        w = Fn(text[kernel]); (d / tag).mkdir(exist_ok=True)
         sig = ", ".join(f"{t} %p{i}" for i, (t, _) in enumerate(w.params))
         (d / tag / "in.ll").write_text(TARGET + f"define void @{w.name}({sig}) {{\n  ret void\n}}\n")
-        (d / tag / "k.s").write_text(standins_asm(elf(asm, w.name)))
+        (d / tag / "k.s").write_text(standins_asm(asm))
         r = inside("bash", "-c", f"cd {tag} && timeout {a.timeout} backend-tv --skip-verification --save-lifted-ir --optimize-tgt=sroa,dce --asm-input=k.s in.ll")
         f = d / tag / "in.lifted.ll"
         if not f.exists(): raise Unsupported("arm-tv could not lift it: " + (r.stdout + r.stderr)[-300:])
@@ -175,17 +252,22 @@ def main():
 
     try:
         jobs, skipped = [], []
-        src = {n: closed(Fn(standins(text)), n) for n in lengths}
-        cases = [("ir", "clang's own", opt), ("asm", "clang's own", asm)]
-        if a.broken: cases += [("ir", w, t) for w, t in damaged(opt, False)] + [("asm", w, t) for w, t in damaged(asm, True)]
-        for i, (side, what, t) in enumerate(cases):
+        cases, objects = [], dict(machine_code())
+        for k in text:
+            try:
+                f = Fn(standins(text[k])); src = {n: closed(f, n) for n in lengths}
+                one = objects.get(k, Unsupported("not in kernels.o"))
+                if isinstance(one, Unsupported): raise one
+                cases += [(k, src, "ir", "clang's own", opt[k]), (k, src, "obj", "clang's own", one)]
+                if a.broken: cases += [(k, src, s, w, t) for s, whole in (("ir", opt[k]), ("obj", one)) for w, t in damaged(whole, s == "obj")]
+            except Unsupported as e: skipped.append((k, str(e)))
+        for i, (k, src, side, what, t) in enumerate(cases):
             try:
                 if side == "ir": f, extra = Fn(standins(t)), ""
-                else: f, extra = lift(f"lift{i}", t)
-                for n in lengths: jobs.append((f"{side}: {what}", n, src[n], closed(f, n, side == "ir") + extra, side == "asm"))
-            except Unsupported as e: skipped.append((f"{side}: {what}", str(e)))
+                else: f, extra = lift(f"lift{i}", t, k)
+                for n in lengths: jobs.append((f"{k} {side}: {what}", n, src[n], closed(f, n, side == "ir") + extra, side == "obj"))
+            except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
         with cf.ThreadPoolExecutor(a.jobs) as pool: done = list(pool.map(lambda j: check(*j), jobs))
-    except Unsupported as e: sys.exit(f"not covered: {e}")
     finally: subprocess.run(["docker", "rm", "-f", box], capture_output=True)
 
     ok = not skipped
@@ -193,10 +275,23 @@ def main():
         rs = [r for r in done if r[0] == name]; by = lambda v: [str(r[1]) for r in rs if r[2] == v]
         good = len(by("correct")) == len(rs) if name.endswith("clang's own") else bool(by("refused"))
         ok &= good
-        print(f"{'ok  ' if good else 'FAIL'} {name:36}" + "".join(f"  {v}: n = {', '.join(by(v))}" for v in ("correct", "refused", "undecided") if by(v)) + f"  ({max(r[4] for r in rs):.1f} s at most)")
+        print(f"{'ok  ' if good else 'FAIL'} {name:52}" + "".join(f"  {v}: n = {', '.join(by(v))}" for v in ("correct", "refused", "undecided") if by(v)) + f"  ({max(r[4] for r in rs):.1f} s at most)")
         if not good:
             for w in sorted({r[3] for r in rs if r[3]}): print("       " + w)
-    for name, why in skipped: print(f"FAIL {name:36}  not covered: {why}")
+    for name, why in skipped: print(f"FAIL {name:52}  not covered: {why}")
+    if given.is_dir():
+        verdicts = {}
+        for name, n, v, _, _ in done:
+            if not name.endswith("clang's own"): continue
+            kernel, side = name.split(":")[0].rsplit(" ", 1)
+            verdicts.setdefault(kernel, {}).setdefault(side, {}).setdefault(v, []).append(n)
+        (given / "validation.json").write_text(json.dumps({
+            "object": {"file": "kernels.o", "sha256": sha(d / "kernels.o")}, "ir": {"file": "kernels.ll", "sha256": sha(d / "kernels.ll")},
+            "claim": "for these lengths and any contents of the arrays, the code loads, combines and stores the values the IR says",
+            "not shown": ["other lengths", "floating-point rounding: operations are replaced by bit operations"],
+            "assumed": ["@noalias", "arrays of exactly n elements"],
+            "trusted": ["Alive2", "Z3", "arm-tv's reading of instructions", "LLVM's sroa and dce", "tv.py"],
+            "kernels": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")
     sys.exit(not ok)
 
 if __name__ == "__main__": main()

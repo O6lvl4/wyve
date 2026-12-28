@@ -202,6 +202,9 @@ inductive Piece
 def Piece.show : Piece → String
   | .text => "text" | .string => "%@" | .integer => "%d" | .size => "%zu" | .real n => s!"%.{n}f" | .byte => "%c"
 
+/-- The array that grows. -/
+def growingName : String := "WYVMutableArray"
+
 inductive SStmt
   /-- `WYVLog(@"…", …);`, its format taken apart -/
   | log (parts : List (Piece × SExpr)) (line : Nat)
@@ -220,6 +223,8 @@ inductive SStmt
   | records (type x : String) (len : SExpr) (line : Nat)
   /-- `int *x = [int alloc:n];`, or from a call that returns one -/
   | pointer (type x : String) (e : SExpr) (line : Nat)
+  /-- `WYVMutableArray<int> *x = [WYVMutableArray<int> arrayWithCapacity:n];` -/
+  | growing (type x : String) (room : SExpr) (line : Nat)
   /-- `@autoreleasepool { … }` -/
   | pool (body : List SStmt) (line : Nat)
   /-- `int x[len];` -/
@@ -782,6 +787,30 @@ partial def parseStmts : P (List SStmt) := do
       if n == "WYVLog" || n == "WYVPrint" then
         discard next
         return (← parseLog n t.line) :: (← parseStmts)
+      if n == growingName then
+        discard next
+        let kind : P String := do
+          expect "<"
+          let t ← next
+          let .ident ty := t.kind | failAt t.line "expected what the array holds"
+          if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
+          expect ">"
+          return ty
+        let ty ← kind
+        expect "*"
+        let x ← ident "a name for the array"
+        expect "="; expect "["
+        let how := s!"`[{growingName}<{ty}> array]` or `arrayWithCapacity:n`"
+        let m ← next
+        unless m.kind == .ident growingName do failAt m.line s!"`{x}` needs {how}"
+        let ty' ← kind
+        unless ty' == ty do failAt m.line s!"`{x}` holds `{ty}`, and this makes an array of `{ty'}`"
+        let l ← ident how
+        let room ← if l == "array" then pure (SExpr.int 8)
+          else if l == "arrayWithCapacity" then do expect ":"; parseExpr
+          else failAt m.line s!"expected {how}"
+        expect "]"; expect ";"
+        return .growing ty x room t.line :: (← parseStmts)
       if n == "NSLog" || n == "printf" then failAt t.line s!"there is no `{n}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line"
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"

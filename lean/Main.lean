@@ -600,6 +600,7 @@ def sha256 (f : System.FilePath) : IO String := do
 structure Claim where
   claim : String
   /-- `proven` in Lean for all inputs; `checked` as it runs, with a trap; `tested` on this very object file;
+      `validated`: this very object file was compared with the IR by outside checkers, within the limits the claim names;
       `assumed` of the caller; `open`: nobody has shown it. -/
   status : String
   by_ : String
@@ -677,6 +678,34 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   (if f.symbol == s!"{programName}_main" then [⟨"what it printed before a trap, or in a run without end", "open", "the theorems speak of runs that return"⟩] else []) ++
   if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
 
+/-- What `experiment/tv/tv.py` found out about this very object and IR, by kernel, if its
+    `validation.json` is there. One about other files says nothing about these. -/
+def validation (out : System.FilePath) (ir obj : String) : IO (String → List Claim) := do
+  let f := out / "validation.json"
+  if !(← f.pathExists) then return fun _ => []
+  let text ← IO.FS.readFile f
+  let read : Except String (String × String × Lean.Json) := do
+    let j ← Lean.Json.parse text
+    let hash (part : String) := do (← (← j.getObjVal? part).getObjVal? "sha256").getStr?
+    return (← hash "ir", ← hash "object", ← j.getObjVal? "kernels")
+  match read with
+  | .error e => throw <| .userError s!"cannot read {f}: {e}"
+  | .ok (ir', obj', ks) =>
+    if ir' != ir || obj' != obj then
+      IO.eprintln s!"{f} is about other files, and is left out"
+      return fun _ => []
+    return fun symbol =>
+      let lengths (v : String) : List String := (do
+        let o ← (← (ks.getObjVal? symbol).toOption).getObjVal? "obj" |>.toOption
+        let ns ← (← (o.getObjVal? v).toOption).getArr?.toOption
+        return ns.toList.map Lean.Json.compress).getD []
+      let claim (v status says : String) : List Claim := match lengths v with
+        | [] => []
+        | ns => [⟨s!"for lengths {", ".intercalate ns}, {says}", status, "Alive2 and arm-tv: validation.json"⟩]
+      claim "correct" "validated" "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and @noalias is assumed" ++
+      claim "refused" "failed" "kernels.o was found to differ from the IR" ++
+      claim "undecided" "open" "the checkers did not decide whether kernels.o does what the IR says"
+
 /-- Build the deliverables into `out` and record what is known about them. -/
 def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
   let ks := kernels p
@@ -701,7 +730,7 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
         if externals.isEmpty then "tested" else if airborne then "failed" else "open", "nm -u"⟩,
        ⟨"the parser reads the source as its author meant it", "open", "trusted: Wyve.Parse, Wyve.Elab"⟩,
        ⟨"the IR text spells the lowered control-flow graph", "open", "trusted: Wyve.Emit"⟩,
-       ⟨"LLVM preserves the IR's meaning on every input", "open", "no translation validation yet"⟩]
+       ⟨"LLVM preserves the IR's meaning on every input", "open", "not shown; `validated` claims, if any, are for some lengths only"⟩]
     let shared := if ks.any (·.1.vectorize.isSome) then
         ⟨"LLVM vectorized each required loop as asked", tested honored, "LLVM optimization record"⟩ :: shared
       else shared
@@ -710,9 +739,10 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
     let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
       return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
+    let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
     let claims : Def → List Claim
       | .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
-      | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
+      | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Lean.Json.mkObj [
@@ -729,9 +759,9 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
           | .print => ("output", 1, false)
         Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
           ("claims", json (claims i))]).toArray),
-      ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "assumed", "open", "failed"].map fun st => (st, count st)))]
+      ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, count st)))]
     IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
-    IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
+    IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "validated"} validated, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
 
 /-- Has this machine a matrix unit? `WYVE_SME=0` or `1` overrides the answer. -/

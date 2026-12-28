@@ -162,6 +162,19 @@ but not a buffer of its own, nor an array of structs yet. Pointers cannot be sto
 name cannot be used outside its pool, so there is no way to write a use after free. A single
 array cannot be freed early.
 
+An array that grows is from a pool too:
+
+```objc
+WYVMutableArray<int> *found = [WYVMutableArray<int> array];
+for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
+return found;                                   // to the caller as `int *`, found.count long
+```
+
+`T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
+`removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
+`found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
+from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
+
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
