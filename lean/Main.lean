@@ -5,6 +5,9 @@ open Wyve
 /-! `wyvec check|build|talk|run|oracle|peak <file.wyv>`, plus `build … -o out.ll` and
 `oracle … --ir other.ll`, which holds someone else's IR to the kernel's meaning.
 `wyvec exe <file.wyv> -o program` makes a program of a file with `int main(void)`; `run` runs it.
+`wyvec lib <file.wyv> -o out` makes a shared library, or an object if `out` ends in `.o`.
+`exe`, `run` and `lib` compile a large file in pieces and keep them for the next time:
+`WYVE_CACHE` says where, and `WYVE_CPU=native` compiles for this machine only.
 `wyvec evidence <file.wyv> -o dir` writes the IR, the object and what is known of them.
 
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
@@ -740,11 +743,102 @@ def hasSme : IO Bool := do
     return (← IO.FS.lines info).any fun l => l.startsWith "Features" && (l.splitOn " ").contains "sme"
   return false
 
+/-- Where compiled pieces are kept: `WYVE_CACHE`, which may be empty for nowhere, or the
+    user's cache directory. -/
+def cacheDir : IO (Option System.FilePath) := do
+  if let some d ← IO.getEnv "WYVE_CACHE" then return if d.isEmpty then none else some d
+  if let some d ← IO.getEnv "XDG_CACHE_HOME" then
+    if !d.isEmpty then return some (System.FilePath.mk d / "wyve")
+  return (← IO.getEnv "HOME").map fun h => System.FilePath.mk h / ".cache" / "wyve"
+
+/-- Forget pieces made more than a week ago, once there are many. -/
+def sweep (dir : System.FilePath) : IO Unit := do
+  let all ← dir.readDir
+  if all.size < 4000 then return
+  let now ← IO.FS.withTempFile fun _ f => return (← f.metadata).modified.sec
+  for e in all do
+    -- another `wyvec` may have been here first
+    try
+      if (← e.path.metadata).modified.sec + 7 * 86400 < now then IO.FS.removeFile e.path
+    catch _ => pure ()
+
+/-- Compile `ir` to `obj`, or take what an earlier run made of the very same text with the
+    same compiler and flags. The name of the kept file is only a hash, so the text is
+    kept with it and compared. True if it had to be compiled. -/
+def compilePiece (cache : Option System.FilePath) (how : String) (flags : Array String) (ir : String)
+    (obj : System.FilePath) : IO Bool := do
+  let ll := obj.withExtension "ll"
+  let make : IO Unit := do
+    IO.FS.writeFile ll ir
+    clang (#["-O2", "-Wno-override-module"] ++ flags ++ #["-c", "-o", obj.toString, ll.toString])
+  let some dir := cache | make; return true
+  let text := s!"; {how}\n{ir}"
+  let kept := dir / s!"{String.ofList (Nat.toDigits 16 text.hash.toNat)}-{text.length}"
+  let (keptText, keptObj) := (kept.addExtension "ll", kept.addExtension "o")
+  try
+    if (← IO.FS.readFile keptText) == text then
+      IO.FS.writeBinFile obj (← IO.FS.readBinFile keptObj)
+      return false
+  catch _ => pure ()
+  make
+  -- each file appears whole or not at all, the text last; a cache that cannot be written is no error
+  try
+    let mine := s!"{← IO.Process.getPID}-{obj.fileName.getD ""}"
+    for (file, bytes) in [(keptObj, ← IO.FS.readBinFile obj), (keptText, text.toUTF8)] do
+      let tmp := dir / s!"{mine}.tmp"
+      IO.FS.writeBinFile tmp bytes
+      IO.FS.rename tmp file
+  catch _ => pure ()
+  return true
+
+/-- How many compilers run at the same time. -/
+def workers : Nat := 8
+
+/-- Compile the module in pieces, some at a time, to files in `dir` for the linker, with
+    the flags it needs for them. A single piece is left to it as IR: there is nothing to
+    gain from others, and one run of clang is saved. -/
+def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) : IO (Array String) := do
+  let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[s!"-mcpu={c}"] | none => #[]
+  let sme ← hasSme
+  let total := (prog.1.map (·.2.weight)).sum
+  -- a smaller number is for tests: with 1, every function is a piece
+  let full := ((← IO.getEnv "WYVE_PIECE").bind String.toNat?).getD (max 1500 (total / 64))
+  let todo := (pieces prog full main).toArray
+  if let #[q] := todo then
+    let ll := dir / "0.ll"
+    IO.FS.writeFile ll (emitPart file q sme)
+    return #["-O2", "-Wno-override-module"] ++ flags ++ #[ll.toString]
+  let version ← IO.asTask (prio := .dedicated) (tool (← clangPath) #["--version"])
+  let cache ← cacheDir
+  if let some d := cache then
+    try IO.FS.createDirAll d catch _ => pure ()
+  let next ← IO.mkRef 0
+  let made ← IO.mkRef false
+  let work : IO Unit := do
+    let how := s!"{← IO.ofExcept version.get} {flags}"
+    repeat
+      let k ← next.modifyGet fun k => (k, k + 1)
+      let some q := todo[k]? | break
+      if ← compilePiece cache how flags (emitPart file q sme) (dir / s!"{k}.o") then made.set true
+  let running ← (List.range (min workers todo.size)).mapM fun _ => IO.asTask (prio := .dedicated) work
+  for t in running do IO.ofExcept t.get
+  if ← made.get then
+    if let some d := cache then sweep d
+  return (Array.range todo.size).map fun k => (dir / s!"{k}.o").toString
+
 /-- Make a program of the module at `exe`. -/
-def link (dir exe : System.FilePath) (ir : String) : IO Unit := do
-  let ll := dir / "p.ll"
-  IO.FS.writeFile ll (ir ++ emitMain ir)
-  clang #["-O2", "-Wno-override-module", "-o", exe.toString, ll.toString, "-lm"]
+def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
+  let objs ← objects dir file prog true
+  clang (#["-o", exe.toString] ++ objs ++ #["-lm"])
+
+/-- Make a library: an object file if the name ends in `.o`, else a shared one. -/
+def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
+  let objs ← objects dir file prog false
+  if out.extension == some "o" && objs.back?.any (·.endsWith ".ll") then
+    clang (objs ++ #["-c", "-o", out.toString])
+    return
+  let how := if out.extension == some "o" then #["-r", "-nostdlib"] else #["-shared"]
+  clang (how ++ #["-o", out.toString] ++ objs ++ if out.extension == some "o" then #[] else #["-lm"])
 
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   match compile (← IO.FS.readFile file) with
@@ -772,14 +866,17 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
       if (items.lookup s!"{programName}_main").isNone then
         IO.eprintln "wyvec: a program needs `int main(void) { … }`"
         return 1
-      IO.FS.withTempDir fun dir => link dir out ir
+      IO.FS.withTempDir fun dir => link dir out file prog
+      return 0
+    | "lib", some out =>
+      IO.FS.withTempDir fun dir => library dir out file prog
       return 0
     | "evidence", some out => return code (← evidence file out items ir)
     | _, _ =>
       if (items.lookup s!"{programName}_main").isSome then
         return ← IO.FS.withTempDir fun dir => do
           let exe := dir / "p"
-          link dir exe ir
+          link dir exe file prog
           let code ← (← IO.Process.spawn { cmd := exe.toString }).wait
           -- 128 and the signal: an illegal instruction, or a trap
           if code == 132 || code == 133 then
@@ -799,17 +896,18 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec evidence <file.wyv> -o <dir>"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
-    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe"].contains cmd then usage
+    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib"].contains cmd then usage
     else
       tryCatch (dispatch cmd file out) fun e => do
         IO.eprintln s!"wyvec: {e}"
         return 1
   match args with
-  | [c, f] => if c == "evidence" || c == "exe" then usage else go c f none
+  | [c, f] => if c == "evidence" || c == "exe" || c == "lib" then usage else go c f none
   | ["build", f, "-o", o] => go "build" f (some o)
   | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
   | ["exe", f, "-o", d] => go "exe" f (some d)
+  | ["lib", f, "-o", d] => go "lib" f (some d)
   | ["evidence", f, "-o", d] => go "evidence" f (some d)
   | _ => usage

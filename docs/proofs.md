@@ -46,6 +46,8 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - The parser and elaborator, including the rewriting of `&&`, `||`, `break` and `continue`.
 - The printer: that it spells each construct as the LLVM instruction with the same meaning,
   lays structs out as said, and allocates and frees where the model does.
+- That cutting a module in pieces leaves out no function. Tests compile every function by
+  itself.
 - LLVM. That vectorizing is allowed is proven; that LLVM did it correctly is not.
 - For the matrix unit: that SME does what `Sme.lean` says, and that the code runs on a
   machine that has the unit if the one that built it did.

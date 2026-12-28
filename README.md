@@ -88,10 +88,15 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
 | `wyvec exe f.wyv -o f` | Makes an executable |
+| `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel is to the machine's limit |
 | `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
+
+`run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
+kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
+names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
 
 From C, a method is a plain function: `Mix_add(input, gain, output, n)`.
 
