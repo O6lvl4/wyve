@@ -45,6 +45,15 @@ structure Vectorize where
   interleave : Option Nat
   deriving DecidableEq, Repr
 
+/-- `@peak(90%, at: 4096)`: how much of what the machine can do has to be reached. Only a
+    measurement can tell, so this promises nothing by itself. -/
+structure Goal where
+  percent : Nat
+  /-- the number of elements to measure with; for a product, of rows and of columns -/
+  size : Option Nat := none
+  line : Nat
+  deriving Repr, DecidableEq, Inhabited
+
 structure Kernel where
   iface : String
   selector : String
@@ -60,6 +69,7 @@ structure Kernel where
   airborne : Bool
   body : List Stmt
   line : Nat
+  peak : Option Goal := none
   deriving Repr
 
 def Kernel.assigns (k : Kernel) : List Assign := k.body.flatMap Stmt.assigns

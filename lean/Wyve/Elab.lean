@@ -275,7 +275,12 @@ def elabModule (m : Module) : E VerifiedProg := do
       let k ← gate
         { iface, selector := s.selector, symbol, params := s.params,
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
-          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }
+          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak }
+      if let some g := s.contracts.peak then
+        let [.loop _ _ (.param n _) _ _] := k.1.body
+          | err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"
+        if let (some size, some most) := (g.size, k.1.limits.lookup n) then
+          if size > most then err g.line s!"@peak is to be measured with {size} elements, and @limit allows {most}"
       out := out ++ [(symbol, .kernel k)]
   let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_")
   if own.isEmpty then err 1 "no kernels"

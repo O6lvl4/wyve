@@ -137,6 +137,11 @@ INLINE = {  # name: (source, exit code, WVN code)
   "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
+    "peak: nothing":      (src(loop("x[i] = s;"), "@peak(0%)"), REFUSED, None),
+    "peak: too much":     (src(loop("x[i] = s;"), "@peak(101%)"), REFUSED, None),
+    "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
+    "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
+    "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
   "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
@@ -292,8 +297,8 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: as number":    (text("int a = @\"1\";"), REFUSED, None),
   "string: as array":     (text("[T f:s into:s count:n];"), REFUSED, None),
   "string: array as string": (text("[T g:b];"), REFUSED, None),
-  "string: of bytes":     (text("WYVString a = [WYVString withBytes:b length:n]; [T g:a];"), OK, None),
-  "string: of ints":      (text("WYVString a = [WYVString withBytes:n length:n];"), REFUSED, None),
+  "string: of bytes":     (text("WYVString a = [WYVString stringWithBytes:b length:n]; [T g:a];"), OK, None),
+  "string: of ints":      (text("WYVString a = [WYVString stringWithBytes:n length:n];"), REFUSED, None),
   "string: no message":   (text("[s shout];"), REFUSED, None),
   "string: message to literal": (text("int a = [@\"12\" intValue];"), OK, None),
   "string: unfinished":   (text("WYVString a = @\"x;"), REFUSED, None),
@@ -301,7 +306,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: name taken":   (text("WYVString n = @\"x\";"), REFUSED, None),
   "string: pointer":      (text("return;", more="+ (void)h:(WYVString *)t;\n"), REFUSED, None),
   "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
-  "pool: ok":           (text("@autoreleasepool { int *x = [int alloc:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
+  "pool: ok":           (text("@autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
     "growing: ok": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1]; if (x.count == 1) { x[0] = 2; }"), OK, None),
     "growing: in another pool": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; @autoreleasepool { [x addObject:1]; }"), UNSUPPORTED, None),
     "growing: length": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; usize k = x.length;"), REFUSED, None),
@@ -309,23 +314,27 @@ INLINE = {  # name: (source, exit code, WVN code)
     "growing: no such message": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x insertObject:1];"), REFUSED, None),
     "growing: wrong type": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1.5f];"), REFUSED, None),
     "growing: gone outside": (text("@autoreleasepool { WYVMutableArray<int> *x = [WYVMutableArray<int> array]; } [x addObject:1];"), REFUSED, None),
-  "pool: gone outside": (text("@autoreleasepool { int *x = [int alloc:n]; } x[0] = 1;"), REFUSED, None),
-  "pool: returned from inside": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { @autoreleasepool { int *x = [int alloc:n]; return x; } }"), REFUSED, None),
+  "pool: gone outside": (text("@autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; } x[0] = 1;"), REFUSED, None),
+  "pool: returned from inside": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { @autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; return x; } }"), REFUSED, None),
   "pool: string returned from inside": (text("return;", more="+ (WYVString)h:(WYVString)s;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVString)s { @autoreleasepool { return [s stringByAppendingString:s]; } }"), REFUSED, None),
   "return: a buffer":   (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { int x[n]; return x; }"), REFUSED, None),
-  "return: a string in a buffer": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { WYVByte x[n]; return [WYVString withBytes:x length:n]; }"), REFUSED, None),
-  "return: a buffer by way of a call": (text("return;", more="+ (WYVString)i:(WYVString)s;\n+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)i:(WYVString)s { return s; }\n+ (WYVString)h:(usize)n { WYVByte x[n]; WYVString a = [WYVString withBytes:x length:n]; WYVString b = [T i:a]; return b; }"), REFUSED, None),
+  "return: a string in a buffer": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { WYVByte x[n]; return [WYVString stringWithBytes:x length:n]; }"), REFUSED, None),
+  "return: a buffer by way of a call": (text("return;", more="+ (WYVString)i:(WYVString)s;\n+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)i:(WYVString)s { return s; }\n+ (WYVString)h:(usize)n { WYVByte x[n]; WYVString a = [WYVString stringWithBytes:x length:n]; WYVString b = [T i:a]; return b; }"), REFUSED, None),
   "return: const":      (text("return;", more="@bounds(x: n) + (int *)h:(const int *)x count:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(const int *)x count:(usize)n { return x; }"), REFUSED, None),
-  "return: other type": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { float *x = [float alloc:n]; return x; }"), REFUSED, None),
+  "return: other type": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; return x; }"), REFUSED, None),
   "return: not every path": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { if (n > 1) { return @\"x\"; } }"), REFUSED, None),
-  "alloc: other type":  (text("int *x = [float alloc:n];"), REFUSED, None),
+  "alloc: other type":  (text("WYVArray<int> *x = [WYVArray<float> arrayWithLength:n];"), REFUSED, None),
+  "alloc: as before":   (text("WYVArray<int> *x = [int alloc:n];"), REFUSED, None),
+  "alloc: and init":    (text("WYVArray<int> *x = [[int alloc] initWithLength:n];"), REFUSED, None),
+  "array: wrong label": (text("WYVArray<int> *x = [WYVArray<int> arrayWithCapacity:n];"), REFUSED, None),
+  "array: named as int *": (text("int *x = [WYVArray<int> arrayWithLength:n];"), OK, None),
   "alloc: no array":    (text("int *x = n;"), REFUSED, None),
-  "alloc: effect":      (text("int *x = [int alloc:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
+  "alloc: effect":      (text("WYVArray<int> *x = [WYVArray<int> arrayWithLength:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
   "alloc: write to a string": (text("WYVString a = [s stringByAppendingString:s]; a[0] = 1;"), REFUSED, None),
-  "alloc: noalias, once shared": (text("int *x = [int alloc:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
+  "alloc: noalias, once shared": (text("WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
       more="@bounds(x: n) + (int *)h:(int *)x count:(usize)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(usize)n;\n").replace("@implementation T",
       "@implementation T\n+ (int *)h:(int *)x count:(usize)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(usize)n { return; }"), REFUSED, "WVN050"),
-  "alloc: one name, two types": (text("if (n > 1) { int *x = [int alloc:n]; } else { float *x = [float alloc:n]; }"), REFUSED, None),
+  "alloc: one name, two types": (text("if (n > 1) { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; } else { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; }"), REFUSED, None),
   "log: ok":            (text("WYVLog(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
   "log: too few":       (text("WYVLog(@\"%d %d\", 1);"), REFUSED, None),
   "log: too many":      (text("WYVLog(@\"%d\", 1, 2);"), REFUSED, None),
@@ -542,6 +551,8 @@ PRODUCT_SABOTAGE = [
 ]
 # in the parts that only a wide matrix reaches
 WIDE_SABOTAGE = [
+    ("product: a thread's rows are the wrong ones", re.compile(r"mul i64 (%\.t), (%\.t\d+)\n"), r"mul i64 0, \2\n"),
+    ("product: rows left out between threads", re.compile(r"(store i64 )(%\.t\d+)(, ptr %\.t\d+\n  call void @wyve_team_run)"), r"\g<1>64\3"),
     ("product: third tile wrong", "sme.mopa.nxv4f32(i32 2,", "sme.mopa.nxv4f32(i32 1,"),
     ("product: fourth tile not zeroed", "sme.zero(i32 255)", "sme.zero(i32 119)"),
 ]
@@ -900,7 +911,7 @@ int main(void)
     WYVByte big[200000];
     for (usize i = 0; i < 30000; i++) { WYVLog(@"%zu", i); }
     for (usize i = 0; i < 200000; i++) { big[i] = 'x'; }
-    WYVString all = [WYVString withBytes:big length:200000];
+    WYVString all = [WYVString stringWithBytes:big length:200000];
     WYVLog(@"%@", all);
     WYVString exact = [all substringFrom:0 length:65536];
     WYVPrint(@"%@", exact);
@@ -1072,6 +1083,20 @@ def peak():
     _, out = run(WYVEC, "peak", HERE / "tests/mixed.wyv")
     expect("skipped" in out, out)
 
+def goals():
+    """A goal that any machine meets, and one that memory makes impossible."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "k.wyv"; text = (EX / "saxpy.wyv").read_text()
+        def goal(g): f.write_text(text.replace("@vectorize(", f"{g}\n@vectorize("))
+        goal("@peak(5%)"); rc, out = run(WYVEC, "peak", f); expect(rc == 0 and "WVN" not in out, out)
+        rc, out = run(WYVEC, "check", f); expect(rc == 0 and "only `wyvec peak` measures it" in out, out)
+        goal("@peak(100%, at: 8000000)"); rc, out = run(WYVEC, "peak", f)
+        expect(rc == 1 and "error[WVN090]" in out and "asks for 100%" in out and "8000000 elements" in out and "first-level cache" in out, out)
+        f.write_text((HERE / "tests/product.wyv").read_text().replace("@product(require)", "@product(require)\n@peak(5%, at: 300)"))
+        rc, out = run(WYVEC, "peak", f, env={"WYVE_SME": "0"}); expect(rc == 1 and "no such unit" in out, out)
+        if "sme.mopa" in run(WYVEC, "build", f)[1]:
+            rc, out = run(WYVEC, "peak", f); expect(rc == 0 and "a product of 300 by 300" in out, out)
+
 def against_racket(path):
     lean, lout = run(WYVEC, "check", path)
     racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
@@ -1082,7 +1107,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

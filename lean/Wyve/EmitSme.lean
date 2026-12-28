@@ -168,6 +168,71 @@ def emitUnit (k : SmeFn) (params : String) : String :=
     s!"\"aarch64_pstate_sm_body\" \"aarch64_new_za\" \"target-features\"=\"{k.features}\" " ++ "{\n.entry:\n" ++
     "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text out ++ "  ret void\n}\n"
 
+/-- Call the matrix unit's version, with memory for its copies. -/
+def emitCall (k : SmeFn) (args : String) : SmeM Unit := do
+  if k.scratch.isEmpty then line s!"call void @{k.symbol}({args})" else
+  line "%.scratch = call {ptr, ptr} @wyve_pool_open()"
+  -- one piece of memory, which is there again for the next call, cut into the parts
+  let whole ← (Ix.mul (k.scratch.foldr (fun p n => Ix.add p.2 n) (.lit 0)) (.lit 4)).emit "0" "0"
+  let start ← value s!"call ptr @wyve_pool_alloc_raw(i64 {whole})"
+  let mut args := args
+  let mut off := Ix.lit 0
+  for (_, n) in k.scratch do
+    args := args ++ s!", ptr {← value s!"getelementptr float, ptr {start}, i64 {← off.emit "0" "0"}"}"
+    off := .add off n
+  line s!"call void @{k.symbol}({args})"
+  line "call void @wyve_pool_close({ptr, ptr} %.scratch)"
+
+/-! ### By several threads
+
+    Each does the product of some rows of `a` with all of `b`, as a call of its own with memory
+    of its own (`product_parts`). -/
+
+/-- Products of fewer multiplications are done sooner by one. -/
+def worthSharing : Nat := 6000000
+
+/-- The arguments, by type and name. -/
+def argList (args : String) : List (String × String) :=
+  (args.splitOn ", ").map fun s => match s.splitOn " %" with | [t, x] => (t, x) | _ => ("", s)
+
+/-- Divide the work, if there is enough. -/
+def emitShare (k : SmeFn) (u : Product) (args : String) : SmeM Unit := do
+  let all := argList args
+  let work ← (Ix.mul (.mul (.arg u.rows) (.arg u.inner)) (.arg u.cols)).emit "0" "0"
+  let much ← value s!"icmp uge i64 {work}, {worthSharing}"
+  line s!"br i1 {much}, label %.many, label %.one"
+  line ".many:"
+  let job ← value s!"alloca [{all.length + 1} x i64]"
+  for (t, x) in all, n in List.range all.length do
+    line s!"store {t} %{x}, ptr {← value s!"getelementptr i64, ptr {job}, i64 {n}"}"
+  -- whole blocks for each but the last
+  let step ← (Ix.mul (Product.upTo (Product.upTo (.arg u.rows) (.lit k.threads)) .vl) .vl).emit "0" "0"
+  line s!"store i64 {step}, ptr {← value s!"getelementptr i64, ptr {job}, i64 {all.length}"}"
+  line s!"call void @wyve_team_run(ptr @{k.fn.symbol}.part, ptr {job}, i64 {k.threads})"
+  line "ret void"
+  line ".one:"
+
+/-- What thread `t` does: its rows of `a` and `c`, and all of `b`. -/
+def emitShared (k : SmeFn) (u : Product) (args : String) : String :=
+  let all := argList args
+  let code : SmeM Unit := do
+    let there (n : Nat) := value s!"getelementptr i64, ptr %.job, i64 {n}"
+    let given (x : String) := if x = u.a ∨ x = u.c ∨ x = u.rows then x ++ ".all" else x
+    for (t, x) in all, n in List.range all.length do line s!"%{given x} = load {t}, ptr {← there n}"
+    let step ← value s!"load i64, ptr {← there all.length}"
+    let first ← value s!"mul i64 %.t, {step}"
+    let left ← value s!"call i64 @llvm.usub.sat.i64(i64 %{given u.rows}, i64 {first})"
+    line s!"%{u.rows} = call i64 @llvm.umin.i64(i64 {step}, i64 {left})"
+    line s!"%{u.a} = getelementptr float, ptr %{given u.a}, i64 {← value s!"mul i64 {first}, %{u.inner}"}"
+    line s!"%{u.c} = getelementptr float, ptr %{given u.c}, i64 {← value s!"mul i64 {first}, %{u.cols}"}"
+    line s!"br i1 {← value s!"icmp eq i64 %{u.rows}, 0"}, label %.none, label %.some"
+    line ".some:"
+    emitCall k args
+    line "br label %.none"
+    line ".none:"
+  s!"\ndefine internal void @{k.fn.symbol}.part(ptr %.job, i64 %.t) noinline nounwind \"target-features\"=\"+sme\" " ++ "{\n.entry:\n" ++
+    "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text (code.run {}).2 ++ "  ret void\n}\n"
+
 /-- Take the matrix unit if the guard holds, or go on to the loops. -/
 def emitGuard (k : SmeFn) (args : String) : String :=
   let conds : SmeM Unit := do
@@ -176,22 +241,20 @@ def emitGuard (k : SmeFn) (args : String) : String :=
       let one ← value s!"icmp ule i64 {← a.emit "0" "0"}, {← b.emit "0" "0"}"
       all ← value s!"and i1 {all}, {one}"
     line s!"br i1 {all}, label %.sme, label %.loops"
-  let ((), start) := conds.run {}
-  let call : SmeM Unit := do
-    if k.scratch.isEmpty then line s!"call void @{k.symbol}({args})" else
-    line "%.scratch = call {ptr, ptr} @wyve_pool_open()"
-    -- one piece of memory, which is there again for the next call, cut into the parts
-    let whole ← (Ix.mul (k.scratch.foldr (fun p n => Ix.add p.2 n) (.lit 0)) (.lit 4)).emit "0" "0"
-    let start ← value s!"call ptr @wyve_pool_alloc_raw(i64 {whole})"
-    let mut args := args
-    let mut off := Ix.lit 0
-    for (_, n) in k.scratch do
-      args := args ++ s!", ptr {← value s!"getelementptr float, ptr {start}, i64 {← off.emit "0" "0"}"}"
-      off := .add off n
-    line s!"call void @{k.symbol}({args})"
-    line "call void @wyve_pool_close({ptr, ptr} %.scratch)"
-  "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text start ++
-    ".sme:\n" ++ text (call.run { next := start.next }).2 ++ "  ret void\n.loops:\n"
+    line ".sme:"
+    match k with
+    | .product p => if p.fn.threads > 1 then emitShare k p.u args
+    | _ => pure ()
+    emitCall k args
+    line "ret void"
+    line ".loops:"
+  "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text (conds.run {}).2
+
+/-- Everything the matrix unit's way consists of, but for the choice. -/
+def emitUnits (k : SmeFn) (params args : String) : String :=
+  emitUnit k params ++ match k with
+    | .product p => if p.fn.threads > 1 then emitShared k p.u args else ""
+    | _ => ""
 
 def smeIntrinsics : List (String × String) :=
   [("@llvm.aarch64.sme.cntsw", "declare i64 @llvm.aarch64.sme.cntsw()"),

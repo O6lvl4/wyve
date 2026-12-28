@@ -35,6 +35,7 @@ For functions:
 | `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
 | `product_correct` | If the caller keeps `@bounds` and `@noalias`, a whole matrix product on the matrix unit, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
+| `product_parts` | Shares of the rows that leave none out, done one after the other in any order, each with copies of its own, give what the whole does |
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
@@ -57,6 +58,9 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   machine that has the unit (and SME2, for `@product`) if the one that built it did. The copies
   that `@product` makes are two blocks in the model, and two parts of one piece of a pool in
   the compiled code. If there is no memory for them the program traps, which the loops would not.
+- For `threads:`: that threads which write apart from what the others touch do at once what they
+  would do one after the other, and that `Team.lean`, written in LLVM IR, runs every share once
+  and waits for it. Tested with thousands of calls that sleep, wake and collide.
 - For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `lean/tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
 - The memory behind pools: `poolRuntime` in `EmitFn.lean`, written in LLVM IR and tested.
@@ -117,7 +121,23 @@ Saxpy_saxpy: 2 loads, 1 stores, 2 float operations per vector
   now, 8192 elements     5.28 elements per cycle, 99% of the ceiling
 ```
 
-The ceiling is for this mix of instructions. A rewrite that needs fewer, or a matrix unit,
+A kernel can ask for a share of the ceiling with `@peak(90%)`, or `@peak(90%, at: 1000000)` to be
+measured with so many elements. `wyvec peak` then fails with WVN090 if it stays below, and says
+what it could find to blame. No other command looks: `check` and the ones that build say so.
+A missed goal is measured up to four times, and the shortest times count, as other work on the
+machine can only make them longer.
+
+For a function with `@product` the ceiling is what the matrix unit does with nothing but its
+multiply-add instruction, times the number of threads, and `at:` is the number of rows and
+columns, or 1000:
+
+```console
+Textbook_multiply: a product of 1000 by 1000 on the matrix unit
+  ceiling                 1974 GFLOPS
+  now                     1791 GFLOPS, 91% of the ceiling
+```
+
+A kernel's ceiling is for its mix of instructions. A rewrite that needs fewer, or a matrix unit,
 could pass it. With `llvm-mca` on the path, or named by `WYVE_MCA`, `peak` also shows what
 LLVM's table for the CPU expects.
 

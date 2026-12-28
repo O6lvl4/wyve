@@ -520,74 +520,142 @@ def mcaCycles (dir : System.FilePath) (m : Mix) (arm : Bool) : IO (Option Float)
       | _ => none
   catch _ => return none
 
-structure PeakRow where
-  kernel : Verified
-  body : List Assign
-  /-- elements per array in the timed run -/
-  n : Nat
+/-- Something to measure: a loop, or a product on the matrix unit. -/
+inductive PeakRow
+  /-- `n` elements per array -/
+  | loop (kernel : Verified) (body : List Assign) (n : Nat)
+  /-- `n` rows and columns -/
+  | product (k : ProductFn) (n : Nat)
 
 /-- For each kernel with one loop: the ceiling for its mix of instructions, and
-    what it reaches. All data sits in the first-level cache. -/
-def peak (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool := do
+    what it reaches, by itself with all data in the first-level cache. For each product: what
+    the matrix unit can do. Gives back which `@peak` is missed. -/
+def peak (dir : System.FilePath) (items : Prog) (ir : String) (sme : Bool) : IO (Bool × List Diag) := do
   let arch := (← tool (← clangPath) #["-dumpmachine"]).trimAscii.toString
   let arm := arch.startsWith "arm64" || arch.startsWith "aarch64"
   unless arm || arch.startsWith "x86_64" do throw <| .userError s!"peak knows arm64 and x86_64, not {arch}"
   let lanes := if arm then 4 else 8
   let mut rows : List PeakRow := []
-  for vk in ks do
-    let k := vk.1
-    match k.body with
-    | [.loop _ _ (.param _ _) body _] =>
-      let arrays := (k.params.filter (·.ty.elem.isSome)).length
-      let cap := (k.limits.map (·.2)).foldl min (16384 / max 1 arrays)
-      rows := rows ++ [⟨vk, body, cap / 64 * 64⟩]
-    | _ => IO.println s!"{k.symbol}: skipped, `peak` measures kernels that are one loop over a parameter"
-  rows := rows.filter (·.n > 0)
-  if rows.isEmpty then return false
-  let probes : List (String × Mix) := [("loads", { loads := 1 }), ("stores", { stores := 1 }), ("fp", { adds := 1 })]
-  let all := probes ++ rows.map fun r => (r.kernel.1.symbol, mixOf r.body)
-  let loops := all.mapIdx fun i (_, m) => asmLoop s!"mix{i}" (m.asm m.unroll arm) arm
-  let calls := rows.map fun r =>
-    let args := r.kernel.1.params.mapIdx fun i p => match p.ty with
-      | .float => "1.0000001f" | .usize => s!"{r.n}" | _ => s!"(void*)(arena + {(i + 1) * (r.n + 80)} + 64)"
-    s!"{r.kernel.1.symbol}({", ".intercalate args})"
-  let src := peakSupport ++ String.join (rows.map fun r => prototype (.kernel r.kernel)) ++
-    String.join loops ++
+  let mut missed : List Diag := []
+  for (_, item) in items do
+    match item with
+    | .kernel vk =>
+      let k := vk.1
+      match k.body with
+      | [.loop _ _ (.param _ _) body _] =>
+        let arrays := (k.params.filter (·.ty.elem.isSome)).length
+        let cap := (k.limits.map (·.2)).foldl min (16384 / max 1 arrays)
+        let n := (k.peak.bind (·.size)).getD (cap / 64 * 64)
+        if n > 0 then rows := rows ++ [.loop vk body n]
+      | _ => IO.println s!"{k.symbol}: skipped, `peak` measures kernels that are one loop over a parameter"
+    | .fn f =>
+      if f.accel == some .product then
+        if sme then
+          if let some k := f.toProduct? then rows := rows ++ [.product k ((f.peak.bind (·.size)).getD 1000)]
+        else if let some g := f.peak then
+          missed := missed ++ [{ code := "WVN090", line := g.line, msg := s!"`{f.symbol}` is to reach {g.percent}% of the matrix unit's peak, and this machine has no such unit" }]
+        else IO.println s!"{f.symbol}: skipped, there is no matrix unit here"
+    | .print => pure ()
+  if rows.isEmpty then return (false, missed)
+  let loops := rows.filterMap fun | .loop k b n => some (k, b, n) | _ => none
+  let products := rows.filterMap fun | .product k n => some (k, n) | _ => none
+  let probes : List (String × Mix) := if loops.isEmpty then [] else [("loads", { loads := 1 }), ("stores", { stores := 1 }), ("fp", { adds := 1 })]
+  let all := probes ++ loops.map fun (k, b, _) => (k.1.symbol, mixOf b)
+  let mixes := all.mapIdx fun i (_, m) => asmLoop s!"mix{i}" (m.asm m.unroll arm) arm
+  -- floats that a call needs, each array apart from the next
+  let room := rows.foldl (fun most r => max most <| match r with
+    | .loop k _ n => (k.1.params.length + 1) * (n + 80) + 64
+    | .product k n => (k.fn.params.length + 1) * (n * n + 80) + 64) (2 ^ 18)
+  let given (params : List Param) (one : Nat) (count : Nat) := ", ".intercalate <| params.mapIdx fun i p => match p.ty with
+    | .float => "1.0000001f" | .usize => s!"{count}"
+    | .val .f32 => "1.0f" | .val _ => "1"
+    | _ => s!"(void*)(arena + {(i + 1) * (one + 80)} + 64)"
+  let calls := loops.map fun (k, _, n) => s!"{k.1.symbol}({given k.1.params n n})"
+  let wholes := products.map fun (k, n) => s!"{k.fn.symbol}({given k.fn.params (n * n) n})"
+  let src := peakSupport ++ (if products.isEmpty then "" else unitSupport) ++
+    String.join (loops.map fun (k, _, _) => prototype (.kernel k)) ++ String.join (products.map fun (k, _) => prototype (.fn k.fn)) ++
+    String.join mixes ++
     "int main(void) {\n  settle(); calibrate();\n  pa = aligned_alloc(16384, 16384); pb = aligned_alloc(16384, 16384);\n" ++
-    "  float* arena = aligned_alloc(16384, 1 << 20);\n  for (int i = 0; i < 4096; i++) pa[i] = pb[i] = 1.0f;\n" ++
-    "  for (int i = 0; i < (1 << 18); i++) arena[i] = 1.0f + (float)(i % 7) * 0.01f;\n" ++
+    s!"  float* arena = aligned_alloc(16384, {(room * 4 + 16383) / 16384 * 16384});\n  if (!pa || !pb || !arena) return 1;\n  for (int i = 0; i < 4096; i++) pa[i] = pb[i] = 1.0f;\n" ++
+    s!"  for (long i = 0; i < {room}; i++) arena[i] = 1.0f + (float)(i % 7) * 0.01f;\n" ++
     String.join (all.mapIdx fun i _ => s!"  BEST(m{i}, mix{i}(r), r); printf(\"%.6f\\n\", m{i});\n") ++
     String.join (calls.mapIdx fun i c =>
-      s!"  BEST(k{i}, for (uint64_t j = 0; j < r; j++) {c}, r); printf(\"%.6f\\n\", k{i});\n") ++ "  return 0;\n}\n"
+      s!"  BEST(k{i}, for (uint64_t j = 0; j < r; j++) {c}, r); printf(\"%.6f\\n\", k{i});\n") ++
+    (if products.isEmpty then "" else
+      "  uint64_t w = unit_lanes();\n  BESTNS(u, unit(r), r); printf(\"%.6f\\n\", u / (64.0 * w * w));\n") ++
+    String.join (wholes.mapIdx fun i c =>
+      s!"  BESTNS(q{i}, for (uint64_t j = 0; j < r; j++) {c}, r); printf(\"%.6f\\n\", q{i});\n") ++ "  return 0;\n}\n"
   IO.FS.writeFile (dir / "p.c") src
   IO.FS.writeFile (dir / "k.ll") ir
   clang #["-O2", "-c", "-Wno-override-module", "-o", (dir / "k.o").toString, (dir / "k.ll").toString]
-  clang (#["-O1", "-o", (dir / "p").toString, (dir / "p.c").toString, (dir / "k.o").toString] ++ if arm then #[] else #["-mavx2", "-mfma"])
-  let out ← tool (dir / "p").toString #[]
-  let nums := (out.splitOn "\n").filterMap fun l =>
-    match l.splitOn "." with
-    | [a, b] => do return Float.ofScientific ((← a.toNat?) * 10 ^ b.length + (← b.toNat?)) true b.length
-    | _ => none
-  if nums.length != all.length + rows.length then throw <| .userError s!"unexpected output from the measuring program:\n{out}"
+  clang (#["-O1", "-w", "-o", (dir / "p").toString, (dir / "p.c").toString, (dir / "k.o").toString, "-lm"] ++ if arm then #[] else #["-mavx2", "-mfma"])
+  let ask : IO (List Float) := do
+    let out ← tool (dir / "p").toString #[]
+    let nums := (out.splitOn "\n").filterMap fun l =>
+      match l.splitOn "." with
+      | [a, b] => do return Float.ofScientific ((← a.toNat?) * 10 ^ b.length + (← b.toNat?)) true b.length
+      | _ => none
+    if nums.length != all.length + rows.length + (if products.isEmpty then 0 else 1) then
+      throw <| .userError s!"unexpected output from the measuring program:\n{out}"
+    return nums
+  -- how much of its ceiling each row reaches: loops, then products
+  let units := all.length + loops.length
+  let reached (nums : List Float) : List Float :=
+    (loops.mapIdx fun i (_, b, n) =>
+      (n.toFloat / nums[all.length + i]!) / ((mixOf b).unroll.toFloat * lanes.toFloat / nums[probes.length + i]!)) ++
+    products.mapIdx fun i (k, n) => (n * n * n).toFloat * nums[units]! / nums[units + 1 + i]! / (max 1 k.fn.threads).toFloat
+  let goals : List (Option Goal × String) := loops.map (fun (k, _, _) => (k.1.peak, k.1.symbol)) ++ products.map fun (k, _) => (k.fn.peak, k.fn.symbol)
+  let met (nums : List Float) := (goals.zip (reached nums)).all fun ((g, _), r) => g.all fun g => r * 100 ≥ g.percent.toFloat
+  -- other work on the machine only ever makes a time longer: keep the shortest of a few
+  let mut nums ← ask
+  for _ in List.range 3 do
+    if !met nums then nums := (nums.zip (← ask)).map fun (a, b) => if b < a then b else a
   -- vector instructions of the mix per cycle
   let rate (i : Nat) := let m := (all[i]!).2; m.unroll.toFloat * (m.loads + m.stores + m.fp).toFloat / nums[i]!
-  IO.println s!"{arch}, vectors of {lanes} floats, measured per cycle: {shown (rate 0)} loads, {shown (rate 1)} stores, {shown (rate 2)} float operations"
-  for (r, i) in rows.zipIdx do
-    let m := mixOf r.body
+  if !loops.isEmpty then
+    IO.println s!"{arch}, vectors of {lanes} floats, measured per cycle: {shown (rate 0)} loads, {shown (rate 1)} stores, {shown (rate 2)} float operations"
+  let mut notes : List (List String) := []
+  for ((vk, body, n), i) in loops.zipIdx do
+    let m := mixOf body
     let lone (count : Nat) (k : Nat) := if count = 0 then 1e9 else rate k / count.toFloat * lanes.toFloat
     let limits := [("loads", lone m.loads 0), ("stores", lone m.stores 1), ("arithmetic", lone (m.adds + m.muls + m.fmas) 2)]
     let (what, least) := limits.foldl (fun a b => if b.2 < a.2 then b else a) limits.head!
     let ceiling := m.unroll.toFloat * lanes.toFloat / nums[probes.length + i]!
-    let now := r.n.toFloat / nums[all.length + i]!
-    IO.println s!"{r.kernel.1.symbol}: {m.loads} loads, {m.stores} stores, {m.fp} float operations per vector"
+    let now := n.toFloat / nums[all.length + i]!
+    IO.println s!"{vk.1.symbol}: {m.loads} loads, {m.stores} stores, {m.fp} float operations per vector"
     IO.println s!"  tightest single limit   {shown least} elements per cycle ({what})"
     IO.println s!"  ceiling for the mix     {shown ceiling} elements per cycle"
     match ← mcaCycles dir m arm with
     | some c => if c > 0 then
         IO.println s!"  LLVM's table expects    {shown (m.unroll.toFloat * lanes.toFloat / c)} elements per cycle"
     | none => pure ()
-    IO.println s!"  now, {r.n} elements     {shown now} elements per cycle, {shown (now / ceiling * 100) 0}% of the ceiling"
-  return true
+    IO.println s!"  now, {n} elements     {shown now} elements per cycle, {shown (now / ceiling * 100) 0}% of the ceiling"
+    let arrays := (vk.1.params.filter (·.ty.elem.isSome)).length
+    notes := notes ++ [[s!"{shown now} elements per cycle, where its {m.loads} loads, {m.stores} stores and {m.fp} float operations per vector allow {shown ceiling}"] ++
+      (if vk.1.vectorize.isNone then ["nothing makes sure that LLVM vectorizes it: see @vectorize(require)"] else []) ++
+      (if n * arrays > 32768 then [s!"{n} elements in each of {arrays} arrays do not fit the first-level cache, for which the ceiling is"] else [])]
+  for ((k, n), i) in products.zipIdx do
+    let most := 2 / nums[units]! * k.fn.threads.toFloat
+    let now := 2 * (n * n * n).toFloat / nums[units + 1 + i]!
+    let who := if k.fn.threads > 1 then s!", with {k.fn.threads} threads" else ""
+    IO.println s!"{k.fn.symbol}: a product of {n} by {n} on the matrix unit{who}"
+    IO.println s!"  ceiling                 {shown most 0} GFLOPS{if k.fn.threads > 1 then ", if there is a unit for each thread" else ""}"
+    IO.println s!"  now                     {shown now 0} GFLOPS, {shown (now / most * 100) 0}% of the ceiling"
+    notes := notes ++ [[s!"{shown now 0} GFLOPS, where the unit's multiply-add instruction alone allows {shown most 0}"] ++
+      (if n < 256 then ["a small product spends much of its time on copies"] else []) ++
+      (if k.fn.threads > 1 then ["the ceiling takes for granted that the machine has a matrix unit for each thread"] else [])]
+  for (((g, name), r), why) in (goals.zip (reached nums)).zip notes do
+    if let some g := g then
+      if r * 100 < g.percent.toFloat then
+        missed := missed ++ [{ code := "WVN090", line := g.line, notes := why
+                               msg := s!"`{name}` reaches {shown (r * 100) 1}% of the ceiling on this machine, and @peak asks for {g.percent}%" }]
+  return (true, missed)
+
+/-- `@peak` is only looked at by `wyvec peak`. Say so wherever it could be taken for granted. -/
+def unmeasured (items : Prog) : List String := items.filterMap fun (_, d) => match d with
+  | .kernel k => k.1.peak.map fun _ => k.1.symbol
+  | .fn f => f.peak.map fun _ => f.symbol
+  | .print => none
 
 /-! ## Evidence -/
 
@@ -607,6 +675,9 @@ structure Claim where
 
 /-- What is known about a kernel from its source alone. Theorem names are
     checked by the compiler, so this list cannot cite one that is gone. -/
+def goalClaim (g : Option Goal) : List Claim :=
+  g.toList.map fun g => ⟨s!"it reaches {g.percent}% of what the machine can do", "open", "@peak: `wyvec peak` measures it, on the machine it runs on"⟩
+
 def sourceClaims (k : Wyve.Kernel) : List Claim :=
   let touched := ((k.assigns.flatMap Assign.touches).map (·.1)).eraseDups
   let thm (n : Lean.Name) := n.toString
@@ -615,7 +686,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   -- Only what `@noalias` promises. Without it, overlap is allowed and has a defined result.
   let pairs := written.flatMap fun w => (touched.filter fun q => q != w &&
     (k.isNoalias w || k.isNoalias q) && !(written.contains q && q < w)).map fun q => s!"`{w}` and `{q}` do not overlap"
-  (match k.effect with
+  goalClaim k.peak ++ (match k.effect with
     | some e => [⟨s!"writes nothing but {list e.writes}", "proven", thm ``Wyve.effect_writes⟩,
         ⟨s!"results depend on no array but {list e.reads}", "proven", thm ``Wyve.effect_reads⟩]
     | none => [⟨"which arrays are read and written", "open", "no @effect contract"⟩]) ++
@@ -653,8 +724,11 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
    else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨if f.accel = some .product then "on the matrix unit, matrices of any size give the memory the loops would" else "on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else if f.accel = some .product then ``Wyve.product_correct else ``Wyve.transpose_correct)⟩,
-     ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩]) ++
-  (if f.bufs.isEmpty then [] else
+     ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩] ++
+     (if f.threads < 2 then [] else
+       [⟨s!"done in {f.threads} shares of the rows, one after the other in any order, it gives the same", "proven", thm ``Wyve.product_parts⟩,
+        ⟨"threads that write apart from what the others touch do at once what they would do one after the other", "open", "trusted: Wyve.Team, the memory model"⟩])) ++
+  goalClaim f.peak ++ (if f.bufs.isEmpty then [] else
     [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are never used after it returns", "proven", thm ``Wyve.program_safe⟩,
      if poolless then ⟨"its buffers are freed on return", "proven", thm ``Wyve.program_frees⟩
      else ⟨"its buffers are freed on return", "open", "proven only for programs without pools and string constants"⟩,
@@ -884,6 +958,9 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     let items := prog.1
     let ks := kernels items
     let code (b : Bool) : UInt32 := if b then 0 else 1
+    let goals := unmeasured items
+    if ["check", "build", "lib", "exe"].contains cmd && !goals.isEmpty then
+      IO.eprintln s!"note: @peak of {", ".intercalate goals} is not looked at here: only `wyvec peak` measures it"
     match cmd, opt with
     | "check", _ =>
       let fns := (items.filter (·.2 matches .fn _)).length
@@ -893,7 +970,10 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
     | "talk", _ => IO.FS.withTempDir fun dir => return code (← talk dir ks ir)
-    | "peak", _ => IO.FS.withTempDir fun dir => return code (← peak dir ks ir)
+    | "peak", _ => IO.FS.withTempDir fun dir => do
+      let (some', missed) ← peak dir items ir (← hasSme)
+      for d in missed do IO.eprint (d.renderIn files file)
+      return code (some' && missed.isEmpty)
     | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
     | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
     | "exe", some out =>

@@ -121,6 +121,9 @@ def SmeFn.fn : SmeFn → Fn | .outer k => k.fn | .transpose k => k.fn | .product
 def SmeFn.code : SmeFn → Code | .outer k => k.u.code | .transpose k => k.u.code | .product k => k.u.code
 def SmeFn.guard : SmeFn → Guard | .outer k => k.u.guard | .transpose k => k.u.guard | .product k => k.u.guard
 
+/-- How many threads share the work. -/
+def SmeFn.threads : SmeFn → Nat | .product k => k.fn.threads | _ => 1
+
 /-- Memory it needs besides, by name and number of elements. What is in it does not matter. -/
 def SmeFn.scratch : SmeFn → List (String × Ix)
   | .product k => [(Product.left, k.u.leftSize), (Product.right, k.u.rightSize)]

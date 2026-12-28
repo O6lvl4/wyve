@@ -116,7 +116,7 @@ def prelude : String := "
 - (WYVString)stringByAppendingString:(WYVString)other
 {
     WYVByte *text = [WYVByte join:self and:other];
-    return [WYVString withBytes:text length:text.length];
+    return [WYVString stringWithBytes:text length:text.length];
 }
 
 // The number at the start; 0 if there is none. One too large for an `int` traps.
@@ -174,7 +174,7 @@ def prelude : String := "
         text[at + 1] = pairs[rest * 2 + 1];
     } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
     if (minus) { at = at - 1; text[at] = '-'; }
-    WYVString whole = [WYVString withBytes:text + at length:24 - at];
+    WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
     [WYVOutput print:whole];
 }
 
@@ -190,7 +190,7 @@ def prelude : String := "
 {
     WYVByte text[1];
     text[0] = value;
-    WYVString whole = [WYVString withBytes:text length:1];
+    WYVString whole = [WYVString stringWithBytes:text length:1];
     [WYVOutput print:whole];
 }
 
@@ -297,7 +297,7 @@ def prelude : String := "
         digits += 1;
     }
     if (minus) { at = at - 1; text[at] = '-'; }
-    WYVString all = [WYVString withBytes:text + at length:360 - at];
+    WYVString all = [WYVString stringWithBytes:text + at length:360 - at];
     [WYVOutput print:all];
 }
 

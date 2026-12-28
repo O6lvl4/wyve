@@ -67,3 +67,11 @@ syntax errors have no code. *Lean* and *Racket* are the compilers that report it
 |---|---|---|---|
 | WVN080 | `@profile(airborne)` lacks an `@effect`, a length or a limit | ✓ | |
 | WVN081 | The loops are not the ones `@product`, `@outer`, `@transpose` or `@scan` takes | ✓ | |
+
+## Speed
+
+Only `wyvec peak` gives this one, as it takes a measurement.
+
+| Code | Means | Lean | Racket |
+|---|---|---|---|
+| WVN090 | It stays below the share of the machine's peak that `@peak` asks for, or the machine has no matrix unit to measure | ✓ | |

@@ -773,7 +773,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .record "WYVString" x es _ line => do
     let c := { c with line }
     c.fresh x
-    let wrong {α} : E α := err line "a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString withBytes:array length:n]`"
+    let wrong {α} : E α := err line "a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`"
     let [e] := es | wrong
     let (start, length) := (x ++ ".start", x ++ ".length")
     let named (bytes : String) (set : GS) (from' : Option SExpr) : E (GS × FCtx) :=
@@ -785,7 +785,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       | none => named v.bytes (.set .u64 length set) none
       | some s => named v.bytes (.seq (.set .u64 length set) (.set .u64 start (← c.expr .u64 s))) (some (.var start))
     else match e with
-      | .call y "withBytes:length:" [a, n] =>
+      | .call y "stringWithBytes:length:" [a, n] =>
         if y != "WYVString" then wrong
         let some (bytes, off) := a.pointer | wrong
         let some p := c.arrays.find? (·.name == bytes) | err line s!"`{bytes}` is not an array of `WYVByte`"
@@ -844,7 +844,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let ((a, an), (b, bn)) := (← part p, ← part q)
       return (.seq (.set .u64 length (.ubin .add (.var .u64 an) (.var .u64 bn))) (.join c.pools x a an b bn), c.bound x .u8 false true)
     | _ =>
-      unless e.isCall do err line s!"an array gets its name from `[{type} alloc:n]` or from a call that returns one"
+      unless e.isCall do err line s!"an array gets its name from `[{arrayName}<{type}> arrayWithLength:n]` or from a call that returns one"
       let some ty := elem | err line (unsupported := true) "a returned array of structs"
       let (calls, e) := pulledCall c.temp e
       let g ← c.withPulled calls e fun c e => do
@@ -1012,7 +1012,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let lives (c : FCtx) (x : String) : E Unit := match c.levels.lookup x, c.sig.params.any (·.name == x) with
       | _, true | some 0, _ => .ok ()
       | some _, _ => err line "what a pool holds is gone when it closes: allocate outside it what is to be returned"
-      | none, _ => err line s!"`{x}` is a buffer, which is freed on return; use `alloc:`"
+      | none, _ => err line s!"`{x}` is a buffer, which is freed on return; use `arrayWithLength:`"
     if c.sig.givesString then
       let (first, v, c) ← match c.view e with
         | some v => pure (GS.skip, v, c)
@@ -1038,7 +1038,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         let some (type, _) := typeNames.find? (·.2 == t) | err line "no such type"
         let (g, c') ← c.stmt (.pointer type ".out" e line)
         return (.seq g (.seq (.set .u64 off (.u64 0)) (.seq (.set .u64 n (.var .u64 (lengthName ".out"))) (.retp ".out" (sizeName ".out") off n))), c')
-      let some (x, start) := e.pointer | err line "an array is needed here: its name, that plus an offset, or `[… alloc:n]`"
+      let some (x, start) := e.pointer | err line s!"an array is needed here: its name, that plus an offset, or `[{arrayName}<…> arrayWithLength:n]`"
       let some p := c.arrays.find? (·.name == x) | err line s!"`{x}` is not an array"
       unless p.ty.elem = some t do err line s!"`{x}` does not hold {t.show}"
       if p.ty.isConst then err line s!"`{x}` is `const`, and what is returned may be written to"
@@ -1161,11 +1161,11 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
   if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
-                   accel := k.accel, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
+                   accel := k.accel, threads := k.threads, peak := k.peak, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
   unless fn.bindsOk do
     err line "two arrays here have one name, but another type or another pool; give one of them a name of its own"
   unless fn.returnsOk do
-    err line "a returned array may lead into a buffer of this function, which is freed on return; use `alloc:` for it"
+    err line "a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"
   if fn.accel.isSome && fn.toSme?.isNone && fn.toScan?.isNone then
     let (what, notes) := if fn.accel = some .outer then ("outer product", [
         "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
@@ -1184,6 +1184,14 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])
     .error [{ code := "WVN081", line, msg := s!"{what} required, but these are not the loops of one", notes }]
+  if let some g := fn.peak then
+    if fn.toProduct?.isNone then
+      err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"
+    if g.size.any (· > 4096) then err g.line "@peak measures products of at most 4096 rows and columns"
+  if fn.threads > 1 && !(fn.toProduct?.any (·.u.divides)) then
+    .error [{ code := "WVN081", line, msg := "the rows cannot be shared out among threads here", notes := [
+      "each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns",
+      "`a`, `b` and `c` have to be three parameters"] }]
   return fn
 
 end Wyve
