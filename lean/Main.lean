@@ -59,16 +59,51 @@ def tooOld (cmd : String) : IO (Option String) := do
   return if major < oldestClang (line.startsWith "Apple") then
     some s!"wyvec needs clang {oldestClang false} or later, or Apple's {oldestClang true}. This is: {line}" else none
 
-def clang (args : Array String) : IO Unit := do
-  let (cmd, env) ← clangCommand
-  let r ← IO.Process.output { cmd, args, env }
-  if r.exitCode == 0 then return
-  if (r.stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
+/-- What to say when clang did not do it. -/
+def clangFailed {α} (cmd stderr : String) : IO α := do
+  if (stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
     s!"cannot run `{cmd}`. wyvec needs clang to compile. To get it:\n" ++
     "  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\n" ++
     s!"It has to be {oldestClang false} or later, or Apple's {oldestClang true}. If it has another name, set WYVE_CLANG to it."
   if let some why ← tooOld cmd then throw <| .userError s!"{cmd} failed. {why}"
-  throw <| .userError s!"{cmd} failed:\n{r.stderr}"
+  throw <| .userError s!"{cmd} failed:\n{stderr}"
+
+def clang (args : Array String) : IO Unit := do
+  let (cmd, env) ← clangCommand
+  let r ← IO.Process.output { cmd, args, env }
+  if r.exitCode != 0 then clangFailed cmd r.stderr
+
+/-- A clang that is getting ready while the source is still being checked, and waits for the IR. -/
+structure Early where
+  cmd : String
+  child : IO.Process.Child { stdin := .null, stdout := .null, stderr := .piped }
+  /-- The way to it. It is closed when nobody has it any more, so it is here and nowhere else. -/
+  way : IO.Ref (Option IO.FS.Handle)
+
+/-- `before` and `after` are around the IR, which comes by the standard input. Half a sentence is sent at once:
+    should this program be ended from outside, clang finds it broken off there, and not a module without
+    anything in it, which it would compile. -/
+def Early.start (before after : Array String) : IO Early := do
+  let (cmd, env) ← clangCommand
+  let child ← IO.Process.spawn { cmd, args := before ++ #["-x", "ir", "-"] ++ after, env, stdin := .piped, stdout := .null, stderr := .piped }
+  let (stdin, child) ← child.takeStdin
+  try stdin.putStr "source_filename"; stdin.flush catch _ => pure ()
+  return { cmd, child, way := ← IO.mkRef (some stdin) }
+
+/-- Hand over `text`, and wait: how it ended, and what it said. -/
+def Early.give (e : Early) (text : String) : IO (UInt32 × String) := do
+  -- one that has ended already does not read; what it said tells why
+  if let some stdin ← e.way.modifyGet fun h => (h, none) then
+    try stdin.putStr text; stdin.flush catch _ => pure ()
+  let said ← e.child.stderr.readToEnd
+  return (← e.child.wait, said)
+
+def Early.finish (e : Early) (ir : String) : IO Unit := do
+  let (code, said) ← e.give (" = \"wyve\"\n" ++ ir)
+  if code != 0 then clangFailed e.cmd said
+
+/-- There is nothing to compile after all: it stops at the half sentence, before it writes anything. -/
+def Early.cancel (e : Early) : IO Unit := discard <| e.give "\n"
 
 /-- Compile to `dir/k.o`. Does LLVM's own optimization record say each required
     loop was vectorized as asked? -/
@@ -986,18 +1021,43 @@ def cpuFlag (cpu : String) : String :=
 /-- How many compilers run at the same time. -/
 def workers : Nat := 8
 
-/-- Compile the module in pieces, some at a time, to files in `dir` for the linker, with
-    the flags it needs for them. A single piece is left to it as IR: there is nothing to
-    gain from others, and one run of clang is saved. -/
-def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) : IO (Array String) := do
+def targetFlags (main : Bool) : IO (Array String) := do
   let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[cpuFlag c] | none => #[]
   -- on Linux a shared library has to be made of code that can lie anywhere
-  let flags := if main || System.Platform.isOSX then flags else flags.push "-fPIC"
-  let sme ← hasSme
+  return if main || System.Platform.isOSX then flags else flags.push "-fPIC"
+
+def parts (prog : VerifiedProg) (main : Bool) (many : Nat := 1) : IO (Array Part) := do
   let total := (prog.1.map (·.2.weight)).sum
   -- a smaller number is for tests: with 1, every function is a piece
   let full := ((← IO.getEnv "WYVE_PIECE").bind String.toNat?).getD (max 1500 (total / 64))
-  let todo := (pieces prog full main).toArray
+  return (pieces prog full main many).toArray
+
+/-- Start clang early for a program at `out`, or a library. An object file is not made in this way: when
+    clang fails there, it may take away the one that was there before. -/
+def early (dir out : System.FilePath) (main : Bool) (many : Nat) : IO (Array Early) := do
+  let before := level ++ #["-Wno-override-module"] ++ (← targetFlags main)
+  if many > 1 then return ← (Array.range many).mapM fun k => Early.start (before ++ #["-c", "-o", (dir / s!"{k}.o").toString]) #[]
+  if !main && out.extension == some "o" then return #[]
+  return #[← Early.start (before ++ (if main then #[] else #["-shared"]) ++ #["-o", out.toString]) #["-lm"]]
+
+/-- If there are enough clangs that wait, they get the pieces, and the others are told that there is nothing. -/
+def Early.takes (es : Array Early) (file : String) (todo : Array Part) : IO Bool := do
+  if es.isEmpty then return false
+  if es.size < todo.size then
+    for e in es do e.cancel
+    return false
+  let sme ← hasSme
+  let running ← es.mapIdxM fun k e => IO.asTask (prio := .dedicated) do
+    match todo[k]? with | some q => e.finish (emitPart file q sme) | none => e.cancel
+  for t in running do IO.ofExcept t.get
+  return true
+
+/-- Compile the module in pieces, some at a time, to files in `dir` for the linker, with
+    the flags it needs for them. A single piece is left to it as IR: there is nothing to
+    gain from others, and one run of clang is saved. -/
+def objects (dir : System.FilePath) (file : String) (todo : Array Part) (main : Bool) : IO (Array String) := do
+  let flags ← targetFlags main
+  let sme ← hasSme
   if let #[q] := todo then
     let ll := dir / "0.ll"
     IO.FS.writeFile ll (emitPart file q sme)
@@ -1020,14 +1080,21 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
     if let some d := cache then sweep d
   return (Array.range todo.size).map fun k => (dir / s!"{k}.o").toString
 
+/-- The files to link. `none`: the clang that waited has done that too. -/
+def compiled (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) (waiting : Array Early) : IO (Option (Array String)) := do
+  let todo ← parts prog main waiting.size
+  if ← Early.takes waiting file todo then
+    return if waiting.size == 1 then none else some ((Array.range todo.size).map fun k => (dir / s!"{k}.o").toString)
+  return some (← objects dir file todo main)
+
 /-- Make a program of the module at `exe`. -/
-def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
-  let objs ← objects dir file prog true
+def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
+  let some objs ← compiled dir file prog true waiting | return
   clang (#["-o", exe.toString] ++ objs ++ #["-lm"])
 
 /-- Make a library: an object file if the name ends in `.o`, else a shared one. -/
-def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
-  let objs ← objects dir file prog false
+def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
+  let some objs ← compiled dir file prog false waiting | return
   if out.extension == some "o" && objs.back?.any (·.endsWith ".ll") then
     clang (objs ++ #["-c", "-o", out.toString])
     return
@@ -1228,15 +1295,29 @@ def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (
   if worse.isEmpty then IO.println s!"nothing got worse since {firstName}"
   return if worse.isEmpty then 0 else 1
 
-def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false) : IO UInt32 := do
+/-- `dir` is for what `lib`, `exe` and `run` need on the way. -/
+def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String) (asClang : Bool) : IO UInt32 := do
   let (files, wrong) ← load file
+  -- if this is likely to be compiled in one piece, clang starts now, as that takes as long as all the rest here
+  let hasMain := files.files.any fun f => (f.text.splitOn "int main").length > 1
+  let size := (files.files.map (·.text.utf8ByteSize)).sum
+  let many := if size > 2000 then 3 else 1
+  let waiting ← if wrong.isSome || size > 20000 then pure #[] else match cmd, opt with
+    | "lib", some out => early dir out false many
+    | "exe", some out => if hasMain then early dir out true many else pure #[]
+    | "run", _ => if hasMain then early dir (dir / "p") true many else pure #[]
+    | _, _ => pure #[]
+  let nothing : IO Unit := for e in waiting do e.cancel
   let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
     for d in ds do IO.eprint (d.renderIn files file asClang)
+    nothing
     return if ds.all (·.unsupported) then 3 else 1
   | .ok prog =>
-    let ir := emit file prog (← hasSme)
+    let sme ← hasSme
+    -- only some of the commands need it
+    let ir := emit file prog sme
     let items := prog.1
     let declared := match read with | .ok m => items.declared m | .error _ => items
     let ks := kernels items
@@ -1272,23 +1353,26 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
     | "exe", some out =>
       if (items.lookup s!"{programName}_main").isNone then
         IO.eprintln "wyvec: a program needs `int main(void) { … }`"
+        nothing
         return 1
-      IO.FS.withTempDir fun dir => link dir out file prog
+      link dir out file prog waiting
       return 0
     | "lib", some out =>
-      IO.FS.withTempDir fun dir => library dir out file prog
+      library dir out file prog waiting
       return 0
     | "evidence", some out => return code (← evidence file files out items ir)
     | _, _ =>
       if (items.lookup s!"{programName}_main").isSome then
-        return ← IO.FS.withTempDir fun dir => do
+        let run : IO UInt32 := do
           let exe := dir / "p"
-          link dir exe file prog
+          link dir exe file prog waiting
           let code ← (← IO.Process.spawn { cmd := exe.toString }).wait
           -- 128 and the signal: an illegal instruction, or a trap
           if code == 132 || code == 133 then
             IO.eprintln "wyvec: the program was stopped by one of its run-time checks"
           return code
+        return ← run
+      nothing
       if ks.length < items.length then
         IO.eprintln "wyvec: there is no `int main(void)` to run; use `oracle`, or link the object"
         return 1
@@ -1300,6 +1384,9 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
         let r ← IO.Process.output { cmd := exe }
         IO.print r.stdout
         return code (honored && r.exitCode == 0)
+
+def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false) : IO UInt32 :=
+  if ["lib", "exe", "run"].contains cmd then IO.FS.withTempDir fun dir => dispatchIn dir cmd file opt asClang else dispatchIn "." cmd file opt asClang
 
 def main (args : List String) : IO UInt32 := do
   let (asClang, args) := match args with | "--diagnostics=clang" :: rest => (true, rest) | _ => (false, args)

@@ -41,10 +41,10 @@ def maskOf (l m hit : String) : List String :=
    s!"%{l}.{m}.half = lshr <8 x i16> %{l}.{m}.pairs, splat (i16 4)", s!"%{l}.{m}.cut = trunc <8 x i16> %{l}.{m}.half to <8 x i8>",
    s!"%{l}.{m} = bitcast <8 x i8> %{l}.{m}.cut to i64"]
 
-/-- Go on at `on` if none of the `w` passes. If one does, return where: the block `{l}.found`. That it is
-    before the end, as `scan_correct` has it, is told to LLVM, so nobody has to ask again. -/
-def foundIn (n l at_ : String) (w : Nat) (on : String) : List String :=
-  let leave := [s!"%{l}.inside = icmp ult i64 %{l}.r, %{n}", s!"call void @llvm.assume(i1 %{l}.inside)", s!"ret i64 %{l}.r"]
+/-- Go on at `on` if none of the `w` passes. If one does, the block `{l}.found` works out where, `%{l}.r`,
+    and goes to `.here`. -/
+def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
+  let leave := ["br label %.here"]
   if w = 1 then [s!"br i1 %{l}.hit, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.r = add i64 {at_}, 0"] ++ leave else
   if w = 32 then
     -- if the first 16 all fail, what passes is among the others, and `.least` has just that
@@ -67,16 +67,16 @@ def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List 
   | .skim w =>
     (looping w
       (anyOf l w ++ [s!"br i1 %{l}.any, label %{l}.out, label %{l}.on"]), s!"%{l}.k", s!"{l}.out")
-  | .each w => (looping w (foundIn u.n l s!"%{l}.k" w s!"{l}.on"), s!"%{l}.k", s!"{l}.out")
-  | .over w => (looping w (foundIn u.n l s!"%{l}.k" w s!"{l}.on") "ugt", s!"%{l}.k", s!"{l}.out")
+  | .each w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on"), s!"%{l}.k", s!"{l}.out")
+  | .over w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on") "ugt", s!"%{l}.k", s!"{l}.out")
   | .once w =>
     -- what is left is known where this is used, so LLVM drops the question
     ([s!"{l}:", s!"%{l}.left = sub i64 %{u.n}, {at_}", s!"%{l}.fits = icmp uge i64 %{l}.left, {w}",
-      s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn u.n l at_ w s!"{l}.on" ++
+      s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" ++
       [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
        s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
   | .last w =>
-    ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn u.n l s!"%{l}.k" w next, s!"%{u.n}", l)
+    ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next, s!"%{u.n}", l)
 where
   looping (w : Nat) (rest : List String) (fits : String := "uge") : List String :=
     [s!"{l}:", s!"%{l}.k = phi i64 [ {at_}, %{pred} ], [ %{l}.k2, %{l}.on ]", s!"%{l}.left = sub i64 %{u.n}, %{l}.k",
@@ -104,6 +104,11 @@ def Scan.text (u : Scan) (wide : Bool) : String :=
      ".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
     way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++
     [".none:", s!"ret i64 %{u.n}"]
+  -- That what was found is before the end, as `scan_correct` has it, is told to LLVM, so nobody has to ask
+  -- again: here, where all the ways have met, as it does not put together what it knows of each.
+  let from' := (lines.filter (·.endsWith ".found:")).map fun s => (s.dropEnd 7).toString
+  let lines := lines ++ [".here:", s!"%.r = phi i64 {", ".intercalate (from'.map fun l => s!"[ %{l}.r, %{l}.found ]")}",
+    s!"%.inside = icmp ult i64 %.r, %{u.n}", "call void @llvm.assume(i1 %.inside)", "ret i64 %.r"]
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def scanIntrinsics : List (String × String) :=

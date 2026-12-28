@@ -133,7 +133,7 @@ def prelude : String := "
         // most long ones that differ do so early
         if ((([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight])
             | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])) != 0) { return NO; }
-        return [WYVBytes differenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
+        return [WYVBytes nearDifferenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
     }
     if (n > 32) {
         return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;

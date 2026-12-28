@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end tests for wyvec. Run from anywhere after `lake build`."""
-import concurrent.futures, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading
+import concurrent.futures, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -653,6 +653,25 @@ def asked_once():
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
 
 
+def early_clang():
+    """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
+    good = (EX.parent / "bench/blood/work.wyv").read_text()
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); src, lib = d / "a.wyv", d / "a.dylib"
+        src.write_text(good); code, out = run(WYVEC, "lib", src, "-o", lib); expect(code == 0, out)
+        names = lambda: sorted(l.split()[-1] for l in subprocess.run(["nm", "-g", lib], capture_output=True, text=True).stdout.splitlines() if " T " in l and "Work" in l)
+        before, first = lib.read_bytes(), names(); expect(len(first) == 11 or len(first) == 10, first)
+        src.write_text(good + "\nx"); code, out = run(WYVEC, "lib", src, "-o", lib)
+        expect(code == 1 and "found `x`" in out and lib.read_bytes() == before, f"a wrong source: {out}")
+        # stopped from outside while clang waits: by a file that never ends
+        lib.unlink(); src.write_text(good); (d / "slow").write_text("#!/bin/sh\nsleep 1\nexec clang \"$@\"\n"); (d / "slow").chmod(0o755)
+        p = subprocess.Popen([WYVEC, "lib", src, "-o", lib], env={**os.environ, "WYVE_CLANG": str(d / "slow")}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.004); p.kill(); p.wait(); time.sleep(2.5); expect(not lib.exists(), "a library of nothing")
+        # without the early ones, all in one piece
+        code, out = run(WYVEC, "build", src, "-o", d / "a.ll"); expect(code == 0, out)
+        subprocess.run(["clang", "-w", "-shared", d / "a.ll", "-o", lib, "-lm"], check=True); expect(names() == first, f"{names()} {first}")
+
+
 def starts_at_once():
     """A program that imports anything of `Lean` starts all of Lean each time: 15 ms, and 120 MB on disk."""
     size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB: does it import `Lean`?")
@@ -665,7 +684,7 @@ def few_fields():
     with tempfile.TemporaryDirectory() as d:
         def _write(b): f = Path(d) / "t.wyv"; f.write_text(src(b)); return f
         for body, n in [("p[i].x += p[i].y;", 1), ("p[i].x = 1.0f; p[i].y = 2.0f; p[i].k = 3;", 0), ("if (p[i].k == 0) { p[i].x = 1.0f; }", 0)]:
-            got = run(WYVEC, "build", _write(body))[1].count(", !llvm.loop !"); expect(got == n, f"{body}: {got}")
+            got = run(WYVEC, "build", _write(body))[1]; got = len(re.findall(r"^!\d+ = distinct !\{!\d+, !\d+, ", got, re.M)); expect(got == n, f"{body}: {got}")
 
 
 def scan_catches(what, a, b, name="scan"):
@@ -2132,6 +2151,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests["a clang that waits"] = early_clang
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once
