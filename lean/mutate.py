@@ -75,6 +75,9 @@ MUTANTS = [  # (what, file, from, to)
   ("opt: a branch forgotten", "Wyve/Opt.lean", "some (min l l', max h h')", "some (l, h)"),
   ("opt: an inner loop forgotten", "Wyve/Opt.lean", "if b.moves x = some (0, 0) then some (0, 0) else none", "some (0, 0)"),
   ("opt: a call's result forgotten", "Wyve/Opt.lean", "if c.dst = some (.u64, x) ∨ c.bind.map (fun b => lengthName b.1) = some x then none else some (0, 0)", "some (0, 0)"),
+  ("growing: may get shorter", N, "if (f.env.size (sizeName x)).toNat ≤ (f.vars.get .u64 n).toNat then do", "if true then do"),
+  ("growing: moved without its elements", N, "{ g with mem := g.mem.fill f.mem.next cells }", "{ g with mem := g.mem.fill (f.mem.next + 1) cells }"),
+  ("size: of an array that is gone", W, "s.put .u64 d (s.frame.size arr len)", "s.put .u64 d (s.frame.env.size len)"),
   ("pool: closed arrays kept", N, "f.gone y || decide (level < f.level y)", "f.gone y"),
   ("pool: frees too little", N, "mem := f.mem.release b f.mem.next", "mem := f.mem.release (b + 1) f.mem.next"),
   ("pool: an array returned past its end", N, "decide (off.toNat + n.toNat ≤ (f.env.size len).toNat)", "decide (n.toNat ≤ (f.env.size len).toNat)"),
@@ -103,7 +106,8 @@ MUTANTS = [  # (what, file, from, to)
   ("scan: arrays of any length", "Wyve/Scan.lean", "u.arrays.all fun a => (a, u.n) ∈ fn.bounds", "true"),
   ("scan: loop variable may be the length", "Wyve/Scan.lean", "u.i != u.n &&", "true &&"),
   ("scan: any one test", "Wyve/Scan.lean", "u.tests.all (Test.passes", "u.tests.any (Test.passes"),
-  ("join: read unchecked", N, "  | .join _ _ a an b bn => [(a, an), (b, bn)]\n  | .open _", "  | .join _ _ a an _ _ => [(a, an)]\n  | .open _"),
+  ("join: read unchecked", N, "  | .join _ _ a an b bn => [(a, an), (b, bn)]\n  | .grow", "  | .join _ _ a an _ _ => [(a, an)]\n  | .grow"),
+  ("growing: read unchecked", N, "  | .grow _ _ x _ => [(x, sizeName x)]\n  | .open _", "  | .grow _ _ x _ => []\n  | .open _"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
 

@@ -39,11 +39,21 @@ or `provide { Arena }`, and C `calloc` and `malloc`:
 
 | | C | Wyve | Blood | Blood, arena |
 |---|---|---|---|---|
-| 100,000 arrays of 8 ints | 1305 | 654 | 1382 | 861 |
-| 10,000 arrays of 256 ints | 531 | 410 | 1051 | 932 |
-| 20,000 joins of short strings | 311 | 82 | 171 | |
-| 20,000 joins of 1000-byte strings | 857 | 495 | 627 | |
-| 20,000 numbers to strings | 253 | 74 | 77 | |
+| 100,000 arrays of 8 ints | 1195 | 524 | 1319 | 820 |
+| 10,000 arrays of 256 ints | 483 | 295 | 1031 | 906 |
+| 20,000 joins of short strings | 299 | 74 | 172 | |
+| 20,000 joins of 1000-byte strings | 811 | 482 | 626 | |
+| 20,000 numbers to strings | 255 | 76 | 77 | |
+
+Arrays that grow one element at a time (`grow.c`): `WYVMutableArray`, `Vec`, and `realloc` in
+C. Microseconds, the best of seven runs, and how the medians of each run compare:
+
+| | C | Wyve | Blood | Blood's time over Wyve's |
+|---|---|---|---|---|
+| 1,000,000 ints, then their sum | 325 | 304 | 541 | 1.26 to 1.78 |
+| 1,000 ints, then their sum | 0.57 | 0.37 | 0.68 | 1.48 to 1.86 |
+| 10,000 arrays of 10 | 317 | 72 | 178 | 2.46 to 2.68 |
+| 1,000 arrays of 1,000 | 520 | 342 | 410 | 0.97 to 1.21 |
 
 The `flat` sort, written without a branch that depends on the data, takes about 190 us in
 both. Blood's own `sort()` takes 480 to 510, with a copy of the 80 kB it sorts.
