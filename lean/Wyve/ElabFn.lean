@@ -1241,7 +1241,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
       let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
-      return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var n], c)
+      return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var (if n.startsWith ".n." then manyOf x else n)], c)
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
