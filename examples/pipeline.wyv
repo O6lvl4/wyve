@@ -1,59 +1,43 @@
-// pipeline.wyv — kernel-to-kernel calls, with the @noalias contract proven
-// across the call boundary (stage 2).
+// One kernel after another. `@noalias` is checked at each call: `y` may not be passed as both the source and
+// the target, which is why there is a buffer between the two. `invalid/alias-call.wyv` tries it without.
 //
-// One kernel calls another with `[Interface label:arg …];`. Beyond the type
-// check, wyvec proves the callee's @noalias holds at each call: every
-// argument bound to an @noalias parameter must itself be @noalias here (so
-// it can't alias the others), and no pointer may go to two @noalias
-// parameters. That is why this pipeline threads a separate `tmp` buffer
-// instead of scaling in place — passing `y` as both `x` and `y` of Scale
-// would alias, and wyvec refuses it (see examples/invalid/alias-call.wyv).
+//   $ wyvec run pipeline.wyv
 
 @interface Scale
-
 @effect(reads(x), writes(y))
-+ (void)by:(float)a
-          x:(@noalias const float *)x
-          y:(@noalias float *)y
-      count:(WYVUInt64)n;
-
+@bounds(x: n, y: n)
+@vectorize(require)
++ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(WYVUInt64)n;
 @end
 
 @implementation Scale
-
-+ (void)by:(float)a
-          x:(@noalias const float *)x
-          y:(@noalias float *)y
-      count:(WYVUInt64)n
++ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(WYVUInt64)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
-        y[i] = a * x[i];
-    }
+    for (WYVUInt64 i = 0; i < n; i++) { y[i] = a * x[i]; }
 }
-
 @end
 
-// a two-stage pipeline: y = (x*2)*3, through a separate tmp buffer so every
-// @noalias argument has a distinct, provably-non-aliasing source
 @interface Pipeline
-
-@effect(reads(x, tmp), writes(tmp, y))
-+ (void)run:(@noalias const float *)x
-          tmp:(@noalias float *)tmp
-            y:(@noalias float *)y
-        count:(WYVUInt64)n;
-
+@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
++ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInt64)n;
 @end
 
 @implementation Pipeline
-
-+ (void)run:(@noalias const float *)x
-          tmp:(@noalias float *)tmp
-            y:(@noalias float *)y
-        count:(WYVUInt64)n
++ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInt64)n
 {
-    [Scale by:2.0f x:x y:tmp count:n];
-    [Scale by:3.0f x:tmp y:y count:n];
+    float between[n];
+    [Scale scale:x by:2.0f into:between count:n];
+    [Scale scale:between by:3.0f into:y count:n];
 }
-
 @end
+
+int main(void)
+{
+    float x[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    float y[4];
+    [Pipeline run:x into:y count:4];
+    for (float v in y) { WYVPrint(@"%.0f ", v); }
+    WYVLog(@"");
+    return 0;
+}

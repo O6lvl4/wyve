@@ -1094,14 +1094,15 @@ def CallNode.places (c : CallNode) : List GArg := (c.names.zip c.args).filterMap
     a call returned that was passed one, or handed back when it came for one that can grow. -/
 def Fn.tied (fn : Fn) : List String :=
   let calls := fn.body.calls
-  let step (seen : List String) := (seen ++ calls.flatMap fun c =>
+  let names := fn.body.named
+  let step (seen : List String) := (seen ++ (names.filterMap fun q => if seen.contains q.2.1 then some q.1.1 else none) ++ calls.flatMap fun c =>
     (if c.args.any fun | .ptr a _ => seen.contains a | _ => false then c.bind.toList.map (·.1) else []) ++
       if c.places.any fun | .ptr a _ => seen.contains a | _ => false then c.takes.map (·.1.1) else []).eraseDups
-  -- as many rounds as there are calls are enough, and one that finds nothing new is the last
+  -- as many rounds as there are calls and second names are enough, and one that finds nothing new is the last
   let rec go : Nat → List String → List String
     | 0, seen => seen
     | n + 1, seen => let next := step seen; if next.length == seen.length then next else go n next
-  go calls.length (fn.bufs.map (·.name) ++ (fn.bounds.map (·.1)).filter (!fn.yields ·))
+  go (calls.length + names.length) (fn.bufs.map (·.name) ++ (fn.bounds.map (·.1)).filter (!fn.yields ·))
 
 /-- No returned array leads into a buffer, which is freed on return: `tied` has every buffer, and
     whatever comes of a call that is passed one. -/

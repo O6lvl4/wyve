@@ -347,6 +347,14 @@ structure View where
   start : Option SExpr
   length : SExpr
 
+/-- The variables it gives another value. -/
+partial def SStmt.resets : SStmt → List String
+  | .setVar x _ _ _ => [x]
+  | .ite _ a b _ => a.flatMap (·.resets) ++ b.flatMap (·.resets)
+  | .while _ b s _ => b.flatMap (·.resets) ++ s.flatMap (·.resets)
+  | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.resets)
+  | _ => []
+
 structure FCtx where
   /-- everything the module declares, itself included -/
   callees : List Callee
@@ -387,6 +395,8 @@ structure FCtx where
   into : Option (String × GTy × Nat) := none
   /-- the variable that is to receive the struct which the next call returns -/
   base : Option String := none
+  /-- the variables that get another value somewhere -/
+  resets : List String := []
   /-- what the `for (… in …)`s around this walk through -/
   walked : List String := []
   /-- the `const` variables -/
@@ -1039,6 +1049,21 @@ def FCtx.bytesOf (c : FCtx) (x : String) : String := s!"{x}.{c.pools}.bytes"
 def FCtx.naming (c : FCtx) (x b : String) : FCtx :=
   { (c.bound b .u8 true false) with strings := (x, ⟨b, none, .var (lengthName b)⟩) :: c.strings }
 
+/-- The array that a string variable leads to, if the program gives it other strings later. -/
+def FCtx.ownBytes (c : FCtx) (x : String) : String := s!"{x}.{c.pools}.own"
+
+/-- Point the string variable `x` at `v`. The characters stay where they are; but what a function that
+    returns a string calls so may be returned, and then a literal has to be in the caller's pool. -/
+def FCtx.point (c : FCtx) (x : String) (v : View) : E (GS × FCtx) := do
+  let own := c.ownBytes x
+  let set := GS.seq (.set .u64 (x ++ ".start") (← c.expr .u64 (v.start.getD (.int 0)))) (.set .u64 (x ++ ".length") (← c.expr .u64 v.length))
+  if v.bytes == own then return (set, c)
+  let c' := { c with arrays := c.arrays.map fun p => if p.name == v.bytes then { p with noalias := false } else p }
+  if let (true, some (text, _)) := (c.sig.givesString, c.literals.find? (·.2 == v.bytes)) then return (.seq set (.lit c.pools own text), c)
+  let some len := c.lens.lookup v.bytes | err c.line "this string has no known length"
+  if (factors len).isSome then err c.line (unsupported := true) "a string from an array whose length is a product"
+  return (.seq set (.name c.pools .u8 own v.bytes len), c')
+
 /-- One call, whose own calls have run. What it returns gets the name `x`. -/
 def FCtx.runCall (c : FCtx) (x : String) (e : SExpr) : E (GS × FCtx) := do
   let d ← c.target e
@@ -1342,6 +1367,19 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .record type@"WYVString" x es list line => do
     let c := { c with line }
     c.fresh x
+    -- a name for (a part of) a variable that may move on stays with what that has now
+    let ofOther ← if x.startsWith "." || x.endsWith ".new" then pure false else match es with
+      | [e] => pure (((← c.part x e).bind fun (_, c') => c'.strings.lookup x).any (·.bytes.endsWith ".own"))
+      | _ => pure false
+    if c.resets.contains x || ofOther then
+      let new := x ++ ".new"
+      let (g, c') ← c.stmt (.record type new es list line)
+      let some v := c'.strings.lookup new | err line "a string is needed here"
+      let (g', c') ← c'.point x v
+      let own := c.ownBytes x
+      let c := { c.bound own .u8 true false with arrays := ⟨own, .pointer .u8 true, false⟩ :: c'.arrays.filter fun p => c.arrays.any (·.name == p.name) }
+      return (.seq g g', { c with strings := (x, ⟨own, some (.var (x ++ ".start")), .var (x ++ ".length")⟩) :: c.strings
+                                  vars := (x ++ ".start", .u64, false) :: (x ++ ".length", .u64, false) :: c.vars })
     let wrong {α} : E α := err line "a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`"
     let [e] := es | wrong
     let length := x ++ ".length"
@@ -1439,8 +1477,17 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .records _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
   | .setVar x add e line => do
     let c := { c with line }
-    if (c.strings.lookup x).isSome then err line s!"`{x}` names a string, and keeps naming it; use another name"
     if c.fixed.contains ((x.splitOn ".").headD x) then err line s!"`{(x.splitOn ".").headD x}` is `const`"
+    if let some old := c.strings.lookup x then
+      if add then err line "a string has no `+`; join them with `stringByAppendingString:`"
+      if c.sig.strings.contains x then err line s!"cannot assign to parameter `{x}`"
+      unless old.bytes == c.ownBytes x do
+        err line (unsupported := true) s!"another string for `{x}` from inside this @autoreleasepool" (notes := ["what it is given here could be gone when the pool closes"])
+      let new := x ++ ".new"
+      let (g, c') ← c.stmt (.record "WYVString" new [e] false line)
+      let some v := c'.strings.lookup new | err line "a string is needed here"
+      let (g', c') ← c'.point x v
+      return (.seq g g', { c with arrays := c'.arrays.filter fun p => c.arrays.any (·.name == p.name) })
     if let some r := c.value? x then
       if add then err line s!"a `{r.type}` has no `+`"
       let (first, inner, es) ← c.fieldsOf r.type e
@@ -1767,6 +1814,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
     if let some fs := structs.lookup type then c := { c with records := { base := x, type, fields := fs } :: c.records }
     first := first ++ [.set .u64 (countName x) (.var .u64 (filledOf x))]
     c := { c with growing := (x, type, 0) :: c.growing, vars := (countName x, .u64, false) :: c.vars }
+  c := { c with resets := rest.flatMap (·.resets) }
   let b ← c.stmts rest
   let b := if hands.isEmpty then b else
     first.foldr .seq (if s.ret.isSome then b.handing hands else .seq (b.handing hands) (.hand none hands []))
