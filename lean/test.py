@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end tests for wyvec. Run from anywhere after `lake build`."""
-import concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading
+import concurrent.futures, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1387,6 +1387,33 @@ def named():
         for code, want in WITH_NAME:
             f.write_text("typedef struct { WYVString name; int n; } P;\nint main(void)\n{\n    @autoreleasepool { P p = {@\"abc\", 1}; " + code + " }\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+        # sorted by name: short ones, long ones, with one start, with zeros and other bytes, and in order already
+        r = random.Random(5)
+        exe = Path(d) / "sort"; f.write_text(SORT_NAMES); rc, out = run(WYVEC, "exe", f, "-o", exe); expect(rc == 0, out)
+        for n in (0, 1, 24, 25, 26, 64, 300, 3000):
+            for least, most, start, letters in ((0, 6, b"", b"ab\x00\xff"), (1, 12, b"", b"abcdefghijklmnop\xe6"), (20, 40, b"", b"abcdefgh"), (0, 9, b"customer-", b"xyz"), (3, 3, b"", bytes(range(97, 123)))):
+                names = [start + bytes(r.choice(letters) for _ in range(r.randint(least, most))) for _ in range(n)]
+                if r.random() < .2: names.sort()
+                (Path(d) / "in").write_bytes(b"".join(x + b"\n" for x in names))
+                p = subprocess.run([exe, Path(d) / "in"], capture_output=True, timeout=60)
+                want = b"".join(x + b" %d\n" % i for x, i in sorted(((x, i) for i, x in enumerate(names)), key=lambda e: e[0]))
+                expect(p.returncode == 0 and p.stdout == want, f"{n} names of {least} to {most} after {start}: {p.stderr[:200]}")
+SORT_NAMES = """typedef struct { int n; WYVString name; } P;
+int main(void)
+{
+    @autoreleasepool {
+        WYVString text = [WYVString stringWithContentsOfFile:[WYVProcessInfo argumentAtIndex:1]];
+        WYVMutableArray<P> *ps = [WYVMutableArray<P> array];
+        WYVUInt64 start = 0;
+        for (WYVUInt64 i = 0; i < text.length; i++) {
+            if (text[i] == '\\n') { [ps addObject:(P){(int)ps.count, [text substringFrom:start length:i - start]}]; start = i + 1; }
+        }
+        [ps sortUsingComparator:^(P a, P b) { return [a.name compare:b.name]; }];
+        for (P p in ps) { WYVLog(@"%@ %d", p.name, p.n); }
+    }
+    return 0;
+}
+"""
 # what is done with `p`, and what it prints, or `!` and what it says instead
 WITH_NAME = [('WYVLog(@"%c%c", p.name[0], p.name[2]);', "ac\n"), ('WYVUInt64 i = 3; WYVLog(@"%c", p.name[i]);', "!stopped by one of its run-time checks"),
     ('p.name = @""; WYVLog(@"[%@] %zu", p.name, p.name.length);', "[] 0\n"), ('p.name = [p.name substringFrom:1 length:1]; WYVLog(@"%@", p.name);', "b\n"), ('p.name = [p.name substringFrom:1 length:3];', "!stopped by"),

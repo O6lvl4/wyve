@@ -323,6 +323,10 @@ partial def Texts.expr (t : Texts) (e : SExpr) : X SExpr := do
 
 /-- A message to a string in a struct. -/
 partial def Texts.message (t : Texts) (to : SExpr) (s : String) (as : List SExpr) : X SExpr := do
+  if s == "#character:" then if let (.index a i, [k]) := (to, as) then if let some (h, _, _) := t.at? a then
+    let home := t.home h
+    useText home
+    return .call "WYVTable" "byte:in:of:count:" [← t.expr k, .index a (← t.expr i), .var home, .var (countName home)]
   if s == "length" && as.isEmpty then
     match to with
     | .index a i => return lengthOfText (.index a (← t.expr i))

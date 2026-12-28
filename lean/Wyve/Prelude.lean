@@ -15,6 +15,7 @@ def prelude : String := "
 - (WYVUInt64)indexOf:(WYVByte)byte;
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
+- (WYVUInt64)firstEight;
 - (int)intValue;
 - (double)doubleValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
@@ -142,6 +143,19 @@ def prelude : String := "
 }
 
 // -1, 0 or 1, by bytes
+// the first eight bytes, or what there is and then zeros, as a number: if those of two strings
+// differ, they are in the order of the strings
+- (WYVUInt64)firstEight
+{
+    if (self.length >= 8) {
+        return (WYVUInt64)self[0] << 56 | (WYVUInt64)self[1] << 48 | (WYVUInt64)self[2] << 40 | (WYVUInt64)self[3] << 32
+            | (WYVUInt64)self[4] << 24 | (WYVUInt64)self[5] << 16 | (WYVUInt64)self[6] << 8 | (WYVUInt64)self[7];
+    }
+    WYVUInt64 v = 0;
+    for (WYVUInt64 i = 0; i < 8; i++) { v = v << 8; if (i < self.length) { v = v | (WYVUInt64)self[i]; } }
+    return v;
+}
+
 - (int)compare:(WYVString)other
 {
     WYVUInt64 both = self.length;

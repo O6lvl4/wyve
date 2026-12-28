@@ -442,6 +442,7 @@ def FCtx.callee (c : FCtx) (iface : String) (method : Bool) (selector : String) 
   match c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector with
   | some d => .ok d
   | none =>
+    if selector == "#character:" then err c.line s!"`{iface}` is no string, so it has no `[…]` of its own" else
     if iface == "WYVBits" then err c.line s!"what `{selector}` of WYVBits gives goes unused here" else
     if c.sig.reads.contains iface then err c.line s!"`{iface}` is only read here: to change it, take a `{growingName}`" else
     let first := (selector.splitOn ":").headD ""

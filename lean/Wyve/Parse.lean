@@ -890,7 +890,13 @@ partial def parseUnary : P SExpr := do
       let e ← parseExpr
       if ← isSym ":" then unsup t.line "a slice"
       expect "]"
-      return .index (← parseField x) e
+      let y ← parseField x
+      if y != x then if ← isSym "[" then
+        discard next
+        let i ← parseExpr
+        expect "]"
+        return .send (.index y e) "#character:" [i]
+      return .index y e
     let y ← parseField x
     -- a character of a string in a struct
     if y != x then if ← isSym "[" then

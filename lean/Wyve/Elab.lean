@@ -238,7 +238,9 @@ partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fi
 /-- Puts the fields of the structs inside others in their place. -/
 def Module.settle (m : Module) : E Module := do
   let (texts, parts) := m.parts.partition (·.2.2 == "WYVString")
-  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f) }
+  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f),
+                    -- see `Sorting.byText`
+                    structs := if texts.isEmpty then m.structs else m.structs ++ [("WYVStart", [("key", .u64), ("place", .u64)])] }
   if m.parts.isEmpty then return m
   let all ← m.structs.mapM fun (n, _) => return (n, ← m.spread [] n)
   return { m with structs := all.map fun (n, fs, _) => (n, fs)
