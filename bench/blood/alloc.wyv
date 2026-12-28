@@ -3,7 +3,6 @@
 @interface Alloc
 + (WYVInt64)small:(WYVUInt64)rounds length:(WYVUInt64)n;
 + (WYVUInt64)join:(WYVString)a with:(WYVString)b rounds:(WYVUInt64)rounds;
-+ (WYVString)show:(WYVUInt64)n;
 + (WYVUInt64)spell:(WYVUInt64)rounds;
 @end
 
@@ -37,25 +36,12 @@
     return total;
 }
 
-+ (WYVString)show:(WYVUInt64)n
-{
-    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
-    WYVUInt64 at = 20;
-    WYVUInt64 rest = n;
-    while (at == 20 || rest != 0) {
-        at = at - 1;
-        text[at] = (WYVByte)(rest % 10 + 48);
-        rest = rest / 10;
-    }
-    return [WYVString stringWithBytes:text + at length:20 - at];
-}
-
 + (WYVUInt64)spell:(WYVUInt64)rounds
 {
     WYVUInt64 total = 0;
     for (WYVUInt64 i = 0; i < rounds; i++) {
         @autoreleasepool {
-            WYVString s = [Alloc show:i * 7919];
+            WYVString s = [WYVString stringWithFormat:@"%zu", i * 7919];
             total += s.length;
         }
     }

@@ -15,7 +15,8 @@ for i in range(n):
     # C leaves these open, and here they are as on macOS
     if sys.platform != "darwin" and (v == "0.0 / 0.0" or k == "c"): f = f"%{size}{k}"
     vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'WYVUInt64' else 'll' if t == 'WYVInt64' else ''}"
-    W.append(f"    {{ {t} v = {vw}; WYVLog(@\"[{f}]\", v); }}"); C.append(f"    {{ {c} v = {vc if v != '0.0 / 0.0' else '__builtin_nan(\"\")'}; printf(\"[{f.replace('zx', 'llx').replace('zu', 'llu').replace('lu', 'llu').replace('llllu', 'llu').replace('lllu', 'llu')}]\\n\", v); }}")
+    # every other one as a string first
+    W.append(f"    {{ {t} v = {vw}; WYVLog(@\"[{f}]\", v); }}" if i % 2 else f"    @autoreleasepool {{ {t} v = {vw}; WYVLog(@\"%@\", [WYVString stringWithFormat:@\"[{f}]\", v]); }}"); C.append(f"    {{ {c} v = {vc if v != '0.0 / 0.0' else '__builtin_nan(\"\")'}; printf(\"[{f.replace('zx', 'llx').replace('zu', 'llu').replace('lu', 'llu').replace('llllu', 'llu').replace('lllu', 'llu')}]\\n\", v); }}")
 parts = [W[i:i + 40] for i in range(0, n, 40)]
 with tempfile.TemporaryDirectory() as d:
     d = Path(d); names = [f"+ (void)p{i}" for i in range(len(parts))]
