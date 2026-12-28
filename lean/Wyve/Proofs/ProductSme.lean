@@ -631,8 +631,8 @@ theorem main_exec (g : B.Good) (f : B.Fresh d) {u : Product} {x : Ctx} (h : B.Ar
     exact (Nat.div_lt_iff_lt_mul h16).mp this
 
 /-- The program never leaves live memory, and finishes the product. -/
-theorem code_exec (g : B.Good) (f : B.Fresh d) {u : Product} {x : Ctx} (h : B.Args d u x) (s : St) (hs : s.mem = d.start) :
-    ∃ s', u.code.exec o x 0 s = some s' ∧ s'.mem.size = d.start.size ∧ s'.mem.next = d.start.next ∧ s'.mem.out = d.start.out ∧
+theorem code_exec (g : B.Good) (f : B.Fresh d) {u : Product} {x : Ctx} (h : B.Args d u x) (small : Nat) (s : St) (hs : s.mem = d.start) :
+    ∃ s', (u.codeWith small).exec o x 0 s = some s' ∧ s'.mem.size = d.start.size ∧ s'.mem.next = d.start.next ∧ s'.mem.out = d.start.out ∧
       (∀ i j, i < B.M → j < B.N → s'.mem.get (B.atC i j) = GTy.f32.toCell (B.acc o i j B.K)) ∧
       ∀ q, B.Rest d q → s'.mem.get q = B.m.get q := by
   have k0 : B.Ok o d 0 s.mem (B.Rest d) := by
@@ -644,7 +644,7 @@ theorem code_exec (g : B.Good) (f : B.Fresh d) {u : Product} {x : Ctx} (h : B.Ar
       ∀ q, B.Rest d q → s'.mem.get q = B.m.get q :=
     ⟨k.size, k.next, k.out, fun i j hi hj => (k.holds _ (.inr ⟨i, j, hi, hj, rfl⟩)).trans (want_c f hi hj),
       fun q hq => (k.holds q (.inl hq)).trans (want_rest hq)⟩
-  rw [Product.code, Code.exec]
+  rw [Product.codeWith, Code.exec]
   split
   · obtain ⟨s', n, e, k⟩ := main_exec (o := o) g f h 0 false s (k0.mono fun q hq => hq.elim id fun h => absurd h.1 (by simp))
     exact ⟨s', e, fin s' n k⟩
@@ -732,21 +732,21 @@ theorem product_done (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f
 
 /-- **The matrix unit multiplies as the textbook does.** For a caller that keeps its `@bounds`
     and `@noalias` promises, and matrices of any size, the call of the source returns, and the
-    program for the matrix unit, on vectors of any length `w`, whatever its registers and the
+    program for the matrix unit, on vectors of any length `w` and with any limit `small`, whatever its registers and the
     room for its copies held before, touches only live memory and leaves everywhere but in the
     copies exactly what the source leaves. All that is asked of `float` arithmetic is that the
     bits of `0.0f` are zeros. -/
 theorem product_correct (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
     (vs : List ArgV) (m : Mem Cell) (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m) (ha : (k.whole vs m).Apart) :
     ∃ m', (∃ N, ∀ n, N ≤ n → p.call o n f vs m = some (.ok (none, m'))) ∧
-      ∀ (w : Nat) (l r : Loc) (s : St), 0 < w → k.Room vs w l r m s.mem →
-        ∃ s', k.u.code.exec o (k.ctx vs w l r) 0 s = some s' ∧ s'.mem.size = s.mem.size ∧ s'.mem.next = s.mem.next ∧
+      ∀ (small w : Nat) (l r : Loc) (s : St), 0 < w → k.Room vs w l r m s.mem →
+        ∃ s', (k.u.codeWith small).exec o (k.ctx vs w l r) 0 s = some s' ∧ s'.mem.size = s.mem.size ∧ s'.mem.next = s.mem.next ∧
           s'.mem.out = s.mem.out ∧ ∀ q : Loc, q.1 ≠ l.1 → q.1 ≠ r.1 → s'.mem.get q = m'.get q := by
   obtain ⟨good, live, m', run, fin, rest⟩ := product_done p o hz k f hl vs m hf ha
   have side := k.side
   simp only [Product.sideOk, Bool.and_eq_true, List.all_eq_true, bne_iff_ne] at side
   have nl := side.2.2
-  refine ⟨m', run, fun w l r s hw room => ?_⟩
+  refine ⟨m', run, fun small w l r s hw room => ?_⟩
   let d : Desk := ⟨w, l, r, s.mem⟩
   have apart {b : Nat} (h : m.size b ≠ none) : b ≠ l.1 ∧ b ≠ r.1 := ⟨fun e => h (e ▸ room.newL), fun e => h (e ▸ room.newR)⟩
   have fresh : (k.whole vs m).Fresh d := ⟨hw, room.lr, room.same, apart live.1, apart live.2.1, apart live.2.2, room.left, room.right⟩
@@ -757,7 +757,7 @@ theorem product_correct (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn)
   have pr : (k.ctx vs w l r).ptr Product.right = r := by simp [ProductFn.ctx, Product.left, Product.right]
   have args : (k.whole vs m).Args d k.u (k.ctx vs w l r) :=
     ⟨rfl, rfl, rfl, rfl, named k.u.a (by simp), named k.u.b (by simp), named k.u.c (by simp), pl, pr⟩
-  obtain ⟨s', e, h1, h2, h3, h4, h5⟩ := Whole.code_exec (o := o) good fresh args s rfl
+  obtain ⟨s', e, h1, h2, h3, h4, h5⟩ := Whole.code_exec (o := o) good fresh args small s rfl
   refine ⟨s', e, h1, h2, h3, fun q hq1 hq2 => ?_⟩
   by_cases c : (k.whole vs m).InC q
   · obtain ⟨i, j, hi, hj, rfl⟩ := c
