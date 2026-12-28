@@ -84,7 +84,7 @@ def prototype : Def → String
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
   | .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
 
-/-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
+/-- A C program that calls each kernel once, on sample data. -/
 def runDriver (ks : List Verified) : String :=
   "#include <stdio.h>\n#include <stdlib.h>\n" ++ String.join (ks.map (prototype <| .kernel ·)) ++
   "int main(void) {\n  size_t n = 1024;\n" ++ String.join (ks.map fun ⟨k, _⟩ =>
