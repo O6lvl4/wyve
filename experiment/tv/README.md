@@ -23,8 +23,8 @@ takes the result in as `validated` claims, if the files are still the same.
 
 For each length `n` tried, and **all contents of the arrays**, the whole function does what
 `wyvec`'s IR says: the tests at the entry, the vector loop, the remainder, and no access outside
-arrays of `n` elements. The default lengths are 0 to 3, 15 to 19, 31 to 35 and 67. They go
-through every part of loops that take 16 or 32 elements a lap, twice around included.
+arrays of `n` elements. The default lengths are 0 to 3, 7 to 11, 15 to 19, 31 to 35 and 67. They
+go through every part of loops that take 8, 16 or 32 elements a lap, twice around included.
 
 `--broken` damages clang's output in several ways, such as a store left out or a remainder
 started late. Each has to be refused at one length at least.
@@ -54,6 +54,13 @@ started late. Each has to be refused at one length at least.
   The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
 So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.
+
+## In CI
+
+`.github/workflows/tv.yml` runs this on Arm Linux, when `experiment/tv` or the part of `wyvec` that
+prints IR changes, or when started by hand. LLVM's nightly packages have no fixed versions, so building the
+image can fail one day for reasons that are not Wyve's. Raise `llvm-24` and the two commits in the
+Dockerfile together then.
 
 ## Covered so far
 

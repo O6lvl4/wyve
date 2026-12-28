@@ -56,8 +56,12 @@ def standins(text):
         fadd a b    ~(a & b)            fmul a b    ~(a | b)
         fneg a      a ^ sign            fsub a b    fadd a (fneg b), which it also is for floats
         fma a b c   ~((a | b) & c)      so it differs from fadd (fmul a b) c, which rounds twice
-    What commutes for floats commutes here. Nothing is associative, so another order shows."""
-    out = []
+    What commutes for floats commutes here. Nothing is associative, so another order shows.
+    Of two operands that commute, one that is the same in every lap goes last: the meaning is
+    unchanged, and the solver need not find out that a * x is x * a."""
+    out, fixed = [], set(re.findall(r"\bfloat (%[\w.]+)(?=[,)])", text.split("{")[0]))
+    still = lambda v: v in fixed or "broadcast.splat" in v or not v.startswith("%")
+    order = lambda a, b: (b, a) if still(a) and not still(b) else (a, b)
     for i, l in enumerate(fold(text).split("\n")):
         k = lambda ty, v: str(v) if ty == "float" else f"splat (i32 {v})"
         nand = lambda r, ty, a, b, op="and": [f"  %op{i} = {op} {ty} {a}, {b}", f"  {r} = xor {ty} %op{i}, {k(ty, -1)}"]
@@ -69,10 +73,10 @@ def standins(text):
         args = re.split(r", (?![^<(]*[>)])", m[4])
         if len(args) != {"neg": 1, "ma": 3}.get(op, 2): raise Unsupported(l.strip())
         if op == "neg": out.append(f"  {res} = xor {ty} {args[0]}, {k(ty, SIGN)}")
-        elif op == "add": out += nand(res, ty, *args)
-        elif op == "mul": out += nand(res, ty, *args, op="or")
+        elif op == "add": out += nand(res, ty, *order(*args))
+        elif op == "mul": out += nand(res, ty, *order(*args), op="or")
         elif op == "sub": out += [f"  %neg{i} = xor {ty} {args[1]}, {k(ty, SIGN)}", *nand(res, ty, args[0], f"%neg{i}")]
-        else: out += [f"  %mul{i} = or {ty} {args[0]}, {args[1]}", *nand(res, ty, f"%mul{i}", args[2])]
+        else: out += [f"  %mul{i} = or {ty} {', '.join(order(*args[:2]))}", *nand(res, ty, f"%mul{i}", args[2])]
     text = "\n".join(out)
     if m := re.search(r"= (f[a-z]+|(?:tail )?call|[su]itofp) .*", text): raise Unsupported(m[0][2:])
     text = re.sub(rf"(?<![\w.])(?:{NUM})", lambda m: str(bits(m[0])), text)
@@ -113,18 +117,20 @@ LLVM = "/usr/lib/llvm-24/bin/"
 
 def functions(symbols, listing):
     """name -> [(address, word, instruction)], from llvm-nm and llvm-objdump -d -r"""
-    starts = {int(a, 16): n[1:] for a, n in re.findall(r"^([0-9a-f]+) [Tt] (_\S+)$", symbols, re.M)}
+    prefix = "_" if "file format mach-o" in listing else ""
+    starts = {int(a, 16): n for a, n in re.findall(rf"^([0-9a-f]+) [Tt] {prefix}([A-Za-z]\S*)$", symbols, re.M) if n != "ltmp0"}
     out, cur = {}, None
     for l in listing.split("\n"):
         if m := re.match(r"\s*([0-9a-f]+): ([0-9a-f]{8})\s+(\S.*)$", l):
             at = int(m[1], 16)
             if at in starts: cur = out.setdefault(starts[at], [])
-            if cur is not None: cur.append((at, m[2], m[3].split(";")[0].rstrip()))
-        elif cur is not None and re.search(r"_RELOC_", l): cur.append((None, None, l.strip()))
+            if cur is not None: cur.append((at, m[2], re.split(";|//", m[3])[0].rstrip()))
+        elif cur is not None and re.search(r"_RELOC_|R_AARCH64_", l): cur.append((None, None, l.strip()))
     return out
 
 def assembly(name, code):
-    """The listing as assembler source: labels for addresses, immediates in decimal."""
+    """The listing as assembler source: labels for addresses, immediates in decimal, and Apple's
+    spelling (`fadd.4s v0, v1, v2`) for operations on floats, whatever the listing uses."""
     for at, _, l in code:
         if at is None: raise Unsupported("code that refers outside itself: " + l)
     here, targets, lines = {at for at, _, _ in code}, set(), []
@@ -134,6 +140,8 @@ def assembly(name, code):
         targets.add(at); return f".LBB0_{at:x}"
     for at, _, l in code:
         l = re.sub(r"\b0x([0-9a-f]+) <[^>]*>", label, l)
+        if m := re.match(r"(f(?:add|sub|mul|mla|neg))\t(v\d+\.4s.*)$", l):
+            l = f"{m[1]}.4s\t" + re.sub(r"\.s\[", "[", m[2].replace(".4s", ""))
         lines.append((at, "\t" + re.sub(r"#(-?)0x([0-9a-f]+)", lambda m: f"#{m[1]}{int(m[2], 16)}", l)))
     body = "\n".join((f".LBB0_{at:x}:\n" if at in targets else "") + l for at, l in lines)
     return f"\t.text\n\t.globl\t{name}\n\t.p2align\t2\n\t.type\t{name},@function\n{name}:\n{body}\n" \
@@ -178,7 +186,7 @@ def damaged(text, asm):
     """clang's output with one thing wrong in it. (what, text)"""
     rules = [("a store left out", r"^\s*st[pr]\t(?!d).*\n", ""), ("a store 16 bytes off", r"(st[pr]\t[qs].*, #)(-?\d+)(\])", lambda m: f"{m[1]}{int(m[2]) + 16}{m[3]}"),
              ("fadd for fmul", r"\tfmul(\.4s\tv\d+, v\d+, v\d+$|\ts)", r"\tfadd\1"), ("vector loop steps too far", r"(add\tx\d+, x\d+, #)128", r"\g<1>144"),
-             ("remainder entered wrongly", r"b\.eq\t", "b.ne\t"), ("length test one too low", r"(cmp\tx\d+, #)(16|32)$", lambda m: f"{m[1]}{int(m[2]) - 1}"),
+             ("remainder entered wrongly", r"b\.eq\t", "b.ne\t"), ("length test one too low", r"(cmp\tx\d+, #)(8|16|32)$", lambda m: f"{m[1]}{int(m[2]) - 1}"),
              ("subtraction the wrong way round", r"(\tfsub\S*\t\w+, )(\w+), (\w+)$", r"\1\3, \2"), ("fma rounded twice", r"\tfmla\.4s\t(v\d+), (v\d+), (v\d+)$", r"\tfmul.4s\t\2, \2, \3\n\tfadd.4s\t\1, \1, \2")] if asm else \
             [("a store left out", r"^\s*store <\d+ x float>.*\n", ""), ("a load 4 bytes off", r"(getelementptr[^\n]* i8, ptr %\S+, i64 )(\d+)", lambda m: f"{m[1]}{int(m[2]) + 4}"),
              ("fadd for fmul", r"= fmul <", "= fadd <"), ("vector loop steps too far", r"(%index\.next = add nuw i64 %index, )(\d+)", lambda m: f"{m[1]}{2 * int(m[2])}"),
@@ -195,7 +203,7 @@ def damaged(text, asm):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,15,16,17,18,19,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
+    ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,7,8,9,10,11,15,16,17,18,19,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
     ap.add_argument("--jobs", type=int, default=4); ap.add_argument("--timeout", type=int, default=50, help="seconds for each check"); ap.add_argument("--keep", help="keep the files here")
     a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]
     tmp = tempfile.TemporaryDirectory(); d = Path(a.keep or tmp.name).resolve(); d.mkdir(parents=True, exist_ok=True)
