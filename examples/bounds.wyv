@@ -7,7 +7,7 @@
 // `inbounds` on the emitted getelementptr is now earned, not hoped.
 //
 // Without @bounds, an out-of-range subscript compiles and the read past the
-// buffer is the caller's prayer (see docs/TRUST-MODEL.md). With it, anything
+// buffer is the caller's prayer (see docs/proofs.md). With it, anything
 // wyvec cannot prove in range — a constant index, an offset `x[i+1]`, a loop
 // bounded by a different variable — is a compile error (WVN070), not UB.
 // examples/invalid/bounds-unprovable.wyv is the normative rejection.
