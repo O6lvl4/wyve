@@ -32,12 +32,13 @@ typedef WYV_ENUM(int, Fault) {
 };
 
 // What a name would be the name of.
-typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, NamedField, NamedParameter,
+typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, NamedParameter,
     NamedVariable, NamedArray, NamedCopy, NamedLoopVariable, NamedArrayName, NamedVariableName, NamedDictionaryName, NamedHow, NamedEmpty
 };
 
 // A tree is an array of these, and a node knows others by where they are in it. Place 0 is no node.
 // `token` is the token that says most about it, `other` a second one or a number, and NO_TOKEN is none.
+// For a name, `other` is the first of the fields after it: `x` and `y` of `ball.x.y`.
 @interface Node : WYVStruct {
     int kind;
     WYVUInt64 token;
@@ -46,7 +47,7 @@ typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, N
     WYVUInt64 second;
     WYVUInt64 third;
     WYVUInt64 next;         // the one after this in a list of arguments or statements
-    WYVUInt64 line;         // of a statement; for a block, the first token of its body
+    WYVUInt64 line;         // of a statement; for a block, the first token of its body; for `x[i].y`, that field
 }
 @end
 @implementation Node
@@ -176,6 +177,8 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 @interface Look
 + (BOOL)token:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings;
 + (BOOL)node:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes;
++ (WYVUInt64)fieldAfter:(WYVUInt64)field in:(WYVString)text of:(WYVArray<Token> *)tokens;
++ (BOOL)fields:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens;
 + (BOOL)is:(WYVUInt64)node named:(WYVUInt64)name in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
 + (BOOL)is:(WYVUInt64)node number:(WYVUInt64)value of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
 + (WYVUInt64)lastOf:(WYVUInt64)list nodes:(WYVArray<Node> *)nodes;
@@ -371,12 +374,14 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     return at;
 }
 
-// `.x`, if there is one.
+// `.x`, or `.x.y`, if there is one: the first field. The others follow it.
 - (WYVUInt64)fieldIn:(WYVString)text of:(WYVArray<Token> *)tokens
 {
-    if (self.sign != '.') { return NO_TOKEN; }
+    if (self.sign != '.') return NO_TOKEN;
     [self stepIn:text of:tokens];
-    return [self name:NamedFieldName in:text of:tokens];
+    WYVUInt64 first = [self name:NamedFieldName in:text of:tokens];
+    [self fieldIn:text of:tokens];
+    return first;
 }
 
 // As in C, 1 is loosest. 0 is no operator.
@@ -494,6 +499,7 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     WYVUInt64 line = tokens[self.at].line;
     WYVUInt64 to = 0;
     WYVUInt64 head = NO_TOKEN;
+    WYVUInt64 within = NO_TOKEN;
     [self stepIn:text of:tokens];
     if (self.kind == KindString || self.sign == '[' || self.sign == '(') {
         to = self.kind == KindString ? [self leaf:NodeText in:text of:tokens to:nodes] : [self unaryIn:text of:tokens to:nodes];
@@ -515,13 +521,19 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
         head = self.at;
         WYVString word = [Parser word:head in:text of:tokens];
         if (self.kind == KindWord && [Word typeOf:word] > 0) { [self stepIn:text of:tokens]; }
-        else { head = [self name:NamedReceiver in:text of:tokens]; }
+        else {
+            head = [self name:NamedReceiver in:text of:tokens];
+            within = [self fieldIn:text of:tokens];
+        }
     }
     if (self.sign == '[') {
         [self stepIn:text of:tokens];
         WYVUInt64 place = [self expressionIn:text of:tokens to:nodes];
         [self expect:']' in:text of:tokens];
+        WYVUInt64 field = [self fieldIn:text of:tokens];
         to = [Parser add:NodeIndex token:head first:place second:0 to:nodes];
+        nodes[to].other = within;
+        nodes[to].line = field == NO_TOKEN ? 0 : field;
     }
     if ([self isWord:@"alloc" in:text of:tokens]) { [self fail:FaultAlloc what:0 found:head line:line of:tokens]; return 0; }
     WYVUInt64 label = [self labelIn:text of:tokens];
@@ -537,9 +549,9 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     [self expect:']' in:text of:tokens];
     WYVUInt64 made = to != 0 ? [Parser add:NodeSend token:NO_TOKEN first:to second:parts to:nodes]
                              : [Parser add:NodeCall token:head first:0 second:parts to:nodes];
-    if (self.sign != '.') { return made; }
-    [self stepIn:text of:tokens];
-    WYVUInt64 field = [self name:NamedField in:text of:tokens];
+    if (to == 0) nodes[made].other = within;
+    WYVUInt64 field = [self fieldIn:text of:tokens];
+    if (field == NO_TOKEN) return made;
     return [Parser add:NodeField token:field first:made second:0 to:nodes];
 }
 
@@ -635,7 +647,8 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     }
     WYVUInt64 field = [self fieldIn:text of:tokens];
     WYVUInt64 node = [Parser add:indexed ? NodeIndex : NodeName token:name first:place second:0 to:nodes];
-    nodes[node].other = field;
+    if (!indexed) nodes[node].other = field;
+    else if (field != NO_TOKEN) nodes[node].line = field;
     return node;
 }
 
@@ -857,7 +870,7 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     WYVUInt64 now = target;
     if (place != 0) {
         now = [Parser add:NodeIndex token:name first:place second:0 to:nodes];
-        nodes[now].other = field;
+        if (field != NO_TOKEN) nodes[now].line = field;
     }
     int sign = before;
     if (sign == 0) {
@@ -1607,6 +1620,25 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     return YES;
 }
 
+// The field that follows this one, as `y` does `x` in `ball.x.y`.
++ (WYVUInt64)fieldAfter:(WYVUInt64)field in:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    if (field + 2 >= tokens.count || tokens[field + 1].kind != KindSymbol) return NO_TOKEN;
+    return [[Parser word:field + 1 in:text of:tokens] isEqualToString:@"."] ? field + 2 : NO_TOKEN;
+}
+
++ (BOOL)fields:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    WYVUInt64 x = a;
+    WYVUInt64 y = b;
+    while (x != NO_TOKEN && y != NO_TOKEN) {
+        if (![[Parser word:x in:text of:tokens] isEqualToString:[Parser word:y in:text of:tokens]]) return NO;
+        x = [Look fieldAfter:x in:text of:tokens];
+        y = [Look fieldAfter:y in:text of:tokens];
+    }
+    return x == y;
+}
+
 // Two expressions that say the same, or two lists of arguments.
 + (BOOL)node:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes
 {
@@ -1626,7 +1658,10 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     }
     if (![Look token:x.token is:y.token in:text of:tokens with:strings]) { return NO; }
     if (x.kind == NodeBinary || x.kind == NodeTruth) { if (x.other != y.other) { return NO; } }
-    else if (![Look token:x.other is:y.other in:text of:tokens with:strings]) { return NO; }
+    else if (x.kind == NodePart) { if (![Look token:x.other is:y.other in:text of:tokens with:strings]) return NO; }
+    else if (![Look fields:x.other is:y.other in:text of:tokens]) return NO;
+    if (x.kind == NodeField && ![Look fields:x.token is:y.token in:text of:tokens]) return NO;
+    if (x.kind == NodeIndex && ![Look fields:x.line == 0 ? NO_TOKEN : x.line is:y.line == 0 ? NO_TOKEN : y.line in:text of:tokens]) return NO;
     return [Look node:x.first is:y.first in:text of:tokens with:strings nodes:nodes] && [Look node:x.second is:y.second in:text of:tokens with:strings nodes:nodes]
         && [Look node:x.third is:y.third in:text of:tokens with:strings nodes:nodes] && [Look node:x.next is:y.next in:text of:tokens with:strings nodes:nodes];
 }
