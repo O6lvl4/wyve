@@ -682,7 +682,15 @@ def Sys.home : Sys → String × String
 def Sys.all : List Sys :=
   [.print, .complain, .openToRead, .create, .openToAppend, .left, .read, .write, .close, .input, .argumentCount, .argumentLength, .argument]
 
-def Sys.symbol (op : Sys) : String := s!"{op.home.1}_{(op.home.2.splitOn ":").head!}"
+/-- What the linker, and C, know a method by. As in Objective-C a method is its interface, `+` or
+    `-`, and its whole selector: every label, and whether there is a colon. No two methods come to
+    the same name here: a colon is `_`, a `-` method has `__` after its interface, and a `_` that is
+    part of a name is `_1`, which no label can begin with. -/
+def symbolOf (iface : String) (method : Bool) (selector : String) : String :=
+  let plain (s : String) := s.replace "_" "_1"
+  s!"{plain iface}{if method then "__" else "_"}{(plain selector).replace ":" "_"}"
+
+def Sys.symbol (op : Sys) : String := symbolOf op.home.1 false op.home.2
 
 /-- Does it take the bytes of `text`? -/
 def Sys.takes : Sys → Bool

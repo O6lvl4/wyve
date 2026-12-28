@@ -6,8 +6,8 @@
 #include <string.h>
 #include <stdbool.h>
 enum { ColorRed, ColorGreen = 5, ColorBlue, ColorNone = -1 };
-int Forms_weight(int), Forms_days(int, bool), Forms_loops(int), Forms_collatz(int), Forms_choose(int, int), Forms_sum(const int *, size_t), Forms_vowels(const unsigned char *, size_t);
-size_t Forms_digits(size_t); int64_t Forms_changes(int *, size_t);
+int Forms_weight_(int), Forms_days_leap_(int, bool), Forms_loops_(int), Forms_collatz_(int), Forms_choose_or_(int, int), Forms_sum_count_(const int *, size_t), Forms_vowels_(const unsigned char *, size_t);
+size_t Forms_digits_(size_t); int64_t Forms_changes_count_(int *, size_t);
 
 static int weight(int c) { switch (c) { case ColorRed: return 1; case ColorGreen: case ColorBlue: return 2; default: return 0; } }
 static int days(int month, bool leap) {
@@ -65,11 +65,11 @@ int main(void) {
     for (size_t i = 0; i < n; i++) { x[i] = y[i] = rand() * 2 + rand() % 2; s[i] = rand() % 4 ? 'a' + rand() % 26 : rand(); }
     int a = rand() * 2 + rand() % 2, b = rand() % 40 - 20, small = rand() % 300 - 20;
     size_t u = (size_t)rand() * rand() >> rand() % 60;
-    SAME(Forms_weight(b), weight(b)); SAME(Forms_days(b, a & 1), days(b, a & 1)); SAME(Forms_loops(small), loops(small));
-    SAME(Forms_digits(u), digits(u)); SAME(Forms_collatz(small), collatz(small)); SAME(Forms_collatz(a), collatz(a));
-    SAME(Forms_choose(a, b), choose(a, b)); SAME(Forms_choose(b, a), choose(b, a)); SAME(Forms_choose(b, b), choose(b, b));
-    SAME(Forms_sum(x, n), sum(x, n)); SAME(Forms_vowels(s, n), vowels(s, n));
-    SAME(Forms_changes(x, n), changes(y, n)); SAME(memcmp(x, y, n * sizeof *x), 0);
+    SAME(Forms_weight_(b), weight(b)); SAME(Forms_days_leap_(b, a & 1), days(b, a & 1)); SAME(Forms_loops_(small), loops(small));
+    SAME(Forms_digits_(u), digits(u)); SAME(Forms_collatz_(small), collatz(small)); SAME(Forms_collatz_(a), collatz(a));
+    SAME(Forms_choose_or_(a, b), choose(a, b)); SAME(Forms_choose_or_(b, a), choose(b, a)); SAME(Forms_choose_or_(b, b), choose(b, b));
+    SAME(Forms_sum_count_(x, n), sum(x, n)); SAME(Forms_vowels_(s, n), vowels(s, n));
+    SAME(Forms_changes_count_(x, n), changes(y, n)); SAME(memcmp(x, y, n * sizeof *x), 0);
   }
   return bad != 0;
 }

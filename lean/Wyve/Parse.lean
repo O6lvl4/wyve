@@ -314,6 +314,17 @@ structure Sig where
   grows : List (String × String) := []
   deriving Repr, Inhabited
 
+/-- `- moveBy:`. The types are not part of it. -/
+def Sig.shown (s : Sig) : String := s!"{if s.method then "-" else "+"} {s.selector}"
+
+/-- The same method, as far as Objective-C is concerned. -/
+def Sig.isSame (a b : Sig) : Bool := a.method == b.method && a.selector == b.selector
+
+/-- The start of a label for what is made from a method: its versions with a block, and the blocks in
+    it. A `$` follows, which is not in it, so no method's stem is the start of another's. -/
+def Sig.stem (s : Sig) : String :=
+  s!"{if s.method then "_" else ""}{(s.selector.replace "_" "_1").replace ":" "_"}"
+
 structure Module where
   ifaces : List (String × List Sig × Nat)
   impls : List (String × List (Sig × List SStmt) × Nat)
@@ -557,8 +568,9 @@ def parseParam : P Param := do
 
 partial def parseParts : P (List (String × Param)) := do
   match (← peek).kind with
-  | .ident _ =>
-    let l ← label
+  | .ident _ | .sym ":" =>
+    -- as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
+    let l ← if ← isSym ":" then pure "" else label
     expect ":"
     let p ← parseParam
     return (l, p) :: (← parseParts)
@@ -841,8 +853,8 @@ partial def parseUnary : P SExpr := do
 
 partial def parseArgs : P (List (String × SExpr)) := do
   match (← peek).kind with
-  | .ident _ =>
-    let l ← label
+  | .ident _ | .sym ":" =>
+    let l ← if ← isSym ":" then pure "" else label
     expect ":"
     let e ← parseExpr
     return (l, e) :: (← parseArgs)

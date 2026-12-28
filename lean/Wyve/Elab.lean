@@ -250,15 +250,18 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for _ in methods do
     changing := methods.filterMap fun (n, s, b) =>
       if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
-  let flat (n : String) (s : Sig) := s.flatten m.structs n (changing.contains (n, s.selector))
+  let flat (n : String) (s : Sig) := s.flatten m.structs n (s.method && changing.contains (n, s.selector))
   let m := { m with
     ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (flat n), l)
     impls := ← impls.mapM fun (n, defs, l) => return (n, ← defs.mapM fun (d, b) => return (← flat n d, b), l) }
   let callees : List Callee := m.ifaces.flatMap fun (iface, sigs, _) =>
-    sigs.map fun s => ⟨iface, s!"{iface}_{s.first}", s⟩
+    sigs.map fun s => ⟨iface, symbolOf iface s.method s.selector, s⟩
   let mut out : Prog := []
   for (iface, sigs, _) in m.ifaces do
-    for s in sigs do
+    for (s, i) in sigs.zipIdx do
+      if let some s' := (sigs.take i).find? (·.isSame s) then
+        err s.line s!"`{s.shown}` is declared twice in @interface {iface}"
+          none [s!"the first is at {lineText s'.line}", "types are not part of a method's name: another method needs other labels"]
       if let some e := s.contracts.effect then
         for p in e.reads ++ e.writes do
           unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
@@ -274,7 +277,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       if let some op := Sys.all.find? (·.home == (iface, s.selector)) then
         out := out ++ [(op.symbol, .sys op)]
         continue
-      unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
+      unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.isSame s)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
   for (iface, defs, line) in m.impls do
     let some (sigs, _) := m.ifaces.lookup iface
@@ -286,13 +289,13 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let body := body.map (·.subst consts)
       for p in d.params do
         if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
-      let some s := sigs.find? (·.selector == d.selector)
+      let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
       unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.method == d.method do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at {lineText s.line}"]
-      let symbol := s!"{iface}_{s.first}"
-      if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
+      let symbol := symbolOf iface s.method s.selector
+      if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
         out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line marks))]
         continue
@@ -308,7 +311,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         if let (some size, some most) := (g.size, k.1.limits.lookup n) then
           if size > most then err g.line s!"@peak is to be measured with {size} elements, and @limit allows {most}"
       out := out ++ [(symbol, .kernel k)]
-  let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_")
+  let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_") && !x.startsWith (n ++ "_1")
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude and of other packages, what is used
   let used := out.reach out.length own
