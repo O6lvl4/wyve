@@ -361,6 +361,30 @@ players[i].ball = p.ball;
 
 What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
 
+A field can be a string:
+
+```objc
+@interface Player : WYVStruct
+@property WYVString name;
+@property int score;
+@end
+
+[players addObject:(Player){[line substringFrom:0 length:comma], 3}];
+players[0].name = @"Ann";
+[players sortUsingComparator:^(Player a, Player b) { return [a.name compare:b.name]; }];
+```
+
+The characters are copied when a string is put into a struct, so it does not matter what becomes of
+where they came from. They stay in the `@autoreleasepool` that the struct or the array was made in,
+until it ends: also those of names that were replaced, or of elements that were removed. So a loop
+that keeps giving a struct new strings needs more and more memory; make the struct in a pool inside
+the loop instead. In a pool inside, a struct from outside can be read and copied, but not be given a
+new string.
+
+The field takes 8 bytes, whatever the length. To copy a struct within a pool copies that, and no characters.
+A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
+function that takes such structs also takes their characters, so it is best called from Wyve only.
+
 ## Blocks
 
 ```objc

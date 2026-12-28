@@ -544,9 +544,10 @@ def Prog.Poolless (p : Prog) : Prop := ∀ f fn, p.lookup f = some (.fn fn) → 
     the caller's pool: nothing, if nobody allocates from one. And live blocks its
     `writes(…)` do not point into are as they were. -/
 def Behaves (poolless : Prop) (d : Def) (vs : List ArgV) (m : Mem Cell) (r : Outcome) : Prop :=
-  -- a returned array is live, and new or part of one that was passed
+  -- a returned array is live, and new or part of one that was passed; one that is handed back, of one
+  -- that was passed to be grown
   (∀ v l n m', r = .ok (v, m') → Val.Holds v l n → (∃ s, m'.size l.1 = some s ∧ 0 ≤ l.2 ∧ l.2 + n.toNat ≤ s ∧ n.toNat < 2 ^ 62) ∧
-    (m.next ≤ l.1 ∨ ∃ x k, (x, k) ∈ d.bounds ∧ ((bindEnv d.names vs).ptr x).1 = l.1)) ∧
+    (m.next ≤ l.1 ∨ ∃ x k, (x, k) ∈ d.bounds ∧ d.yields x = true ∧ ((bindEnv d.names vs).ptr x).1 = l.1)) ∧
   r ≠ .error .wild ∧ ∀ v m', r = .ok (v, m') → (∀ c, c < m.next → m'.size c = m.size c) ∧ m'.Ok ∧
     (poolless → m'.size = m.size) ∧ m.next ≤ m'.next ∧
     ∀ rs ws, d.effect = some (rs, ws) → ∀ l : Loc, m.size l.1 ≠ none →
@@ -626,6 +627,15 @@ theorem passed_arg {c : CallNode} {x a : String} (hx : c.passed x = some a) : �
     exact ⟨e, (List.of_mem_zip (mem_of_lookup hb)).2⟩
   · exact absurd hx (by simp)
 
+/-- What is passed to be grown is among the places. -/
+theorem passed_place {c : CallNode} {x a : String} (hx : c.passed x = some a) (hp : isPlace x = true) : ∃ e, GArg.ptr a e ∈ c.places := by
+  unfold CallNode.passed at hx
+  split at hx
+  · next b e hb =>
+    simp only [Option.some.injEq] at hx; subst hx
+    exact ⟨e, List.mem_filterMap.mpr ⟨(x, .ptr b e), mem_of_lookup hb, by simp [hp]⟩⟩
+  · exact absurd hx (by simp)
+
 /-- An allowed call hands its callee buffers as long as the callee expects. -/
 theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = true) {d : Def}
     (hd : p.lookup c.fn = some d) {o : FOps} {f : Frame} {vs : List ArgV}
@@ -634,7 +644,7 @@ theorem callOk_fits {p : Prog} {fn : Fn} {c : CallNode} (hc : callOk p fn c = tr
   unfold callOk at hc
   rw [hd] at hc
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hc
-  have hnames := hc.1.1.1.1.1.1.1
+  have hnames := hc.1.1.1.1.1.1.1.1
   have hb := hc.1.1.2
   intro x n hx
   have := hb _ hx
@@ -1095,7 +1105,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
       simp only [Fn.verify, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hv
       obtain ⟨⟨⟨⟨⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩, hfresh⟩, hbinds⟩, hrets⟩, hfrank⟩ := hv
       simp only [Fn.returnsOk, Fn.returnsOkFor, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hrets
-      obtain ⟨⟨⟨hties, hflow⟩, hnamed⟩, hrets⟩ := hrets
+      obtain ⟨⟨⟨⟨⟨hties, hloose⟩, hflow⟩, hflow'⟩, hnamed⟩, hrets⟩ := hrets
       simp only [Prog.call, Prog.enter, hd, Fn.scoped] at h
       have hnames : (Def.fn fn).names = fn.names := rfl
       have hfit : (bindEnv fn.names vs).Fits fn.bounds m := hf
@@ -1137,7 +1147,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
       let K : Loc → Prop := fun l => ∃ rs ws, fn.effect = some (rs, ws) ∧ m.size l.1 ≠ none ∧
         ∀ a ∈ ws, l.1 ≠ (env₀.ptr a).1
       have hK : ∀ l, K l → l.1 < m₁.next := fun l ⟨_, _, _, hl, _⟩ => Nat.lt_of_lt_of_le (live _ hl) hnext
-      let Src : Nat → Prop := fun c => m₁.next ≤ c ∨ ∃ x k, (x, k) ∈ fn.bounds ∧ (env₀.ptr x).1 = c
+      let Src : Nat → Prop := fun c => m₁.next ≤ c ∨ ∃ x k, (x, k) ∈ fn.bounds ∧ fn.yields x = true ∧ (env₀.ptr x).1 = c
       let I : Frame → Prop := Stands p.1 fn Src env m₁ K m.get
       have fits : ∀ f', I f' → ∀ x n, (x, n) ∈ fn.arrays → f'.gone x = false → f'.Has x n := by
         intro f' hm x n hx hg
@@ -1167,7 +1177,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
             simp only [Fn.bindsOk, List.all_eq_true, Bool.and_eq_true, bne_iff_ne] at hbinds
             exact fun e => ((hbinds b hb).1.2 (x, n) hx').1 e.symm
           rcases List.mem_append.mp hx' with hx' | hx'
-          · refine .inr ⟨x, n, hx', ?_⟩
+          · refine .inr ⟨x, n, hx', (Bool.or_eq_true_iff.mp (hloose (x, n) hx')).resolve_right (by rw [ht]; simp), ?_⟩
             have : fn.isBuf x = false := by
               cases hb : fn.isBuf x with
               | false => rfl
@@ -1221,7 +1231,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
               -- an array that comes back is new, or part of one that was passed
               have origin : ∀ b ∈ c.bind.toList ++ c.takes.map (·.1), ∀ l n', Val.Holds v l n' → fn.tied.contains b.1 = false → Src l.1 := by
                 intro b hbm l n' hh ht
-                rcases (hb.1 v l n' m'' he hh).2 with hs | ⟨y, k', hy, hs⟩
+                rcases (hb.1 v l n' m'' he hh).2 with hs | ⟨y, k', hy, hyield, hs⟩
                 · exact .inl (Nat.le_trans hm.next hs)
                 · have hb' := hok'.1.1.2 _ hy
                   simp only at hb'
@@ -1232,13 +1242,29 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                     · exact absurd hb' (by simp)
                     · next len hlen' =>
                       obtain ⟨_, _, hp⟩ := passed_ptr hargs ha
-                      rw [← hok'.1.1.1.1.1.1.1, hp] at hs
+                      rw [← hok'.1.1.1.1.1.1.1.1, hp] at hs
                       rw [← hs]
                       refine src f' hm a len (mem_of_lookup hlen') (passed_here hpass ha) ?_
-                      have := hflow c hc b hbm
-                      simp only [Bool.or_eq_true, ht, Bool.false_eq_true, false_or, List.all_eq_true] at this
-                      obtain ⟨e, he⟩ := passed_arg ha
-                      simpa using this _ he
+                      rcases List.mem_append.mp hbm with hbm | hbm
+                      · have := hflow c hc b hbm
+                        simp only [Bool.or_eq_true, ht, Bool.false_eq_true, false_or, List.all_eq_true] at this
+                        obtain ⟨e, he⟩ := passed_arg ha
+                        simpa using this _ he
+                      · have := hflow' c hc b hbm
+                        simp only [Bool.or_eq_true, ht, Bool.false_eq_true, false_or, List.all_eq_true] at this
+                        -- something is handed back, so the callee only yields what came to be grown
+                        have hpl : isPlace y = true := by
+                          have hne : c.takes.isEmpty = false := by
+                            cases ht' : c.takes with
+                            | nil => rw [ht'] at hbm; exact absurd hbm (by simp)
+                            | cons => rfl
+                          have hh := hok'.1.1.1.2
+                          simp only [hne, Bool.false_eq_true, false_or, Bool.or_eq_true, Bool.not_eq_true'] at hh
+                          cases d' with
+                          | fn f' => simpa [Def.yields, Fn.yields, show f'.hands.isEmpty = false from hh] using hyield
+                          | _ => exact absurd hh (by simp [Def.hands])
+                        obtain ⟨e, he⟩ := passed_place ha hpl
+                        simpa using this _ he
               unfold Frame.receive at hrec
               split at hrec
               · exact absurd hrec (by simp)
@@ -1289,7 +1315,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                 simp only [Option.any_eq_true] at hx
                 obtain ⟨a, ha, haw⟩ := hx
                 obtain ⟨k, _, hp⟩ := passed_ptr hargs ha
-                rw [← hok'.1.1.1.1.1.1.1, hp, hm.ptr a fun b hb => absurd hb (still _ hef b)]
+                rw [← hok'.1.1.1.1.1.1.1.1, hp, hm.ptr a fun b hb => absurd hb (still _ hef b)]
                 exact clear ws a haw l hlive hl)
         (fun b hb f' n' f'' hm e => hm.alloc hK hpool (fun _ h => .inl h) hbinds hb e)
         (fun k x d hb f' f'' hm e => hm.lit hK hpool (fun _ h => .inl h) hbinds hb e)
@@ -1365,7 +1391,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
           have hsrc := src f' hI a len harr hg (hrets _ hR)
           have hout : ¬(m.next ≤ (f'.env.ptr a).1 ∧ (f'.env.ptr a).1 < m₁.next) := by
             rintro ⟨q1, q2⟩
-            rcases hsrc with q | ⟨x, k, hx, q⟩
+            rcases hsrc with q | ⟨x, k, hx, _, q⟩
             · omega
             · obtain ⟨s', k1, _⟩ := hfit x k hx
               have := hok _ _ k1; omega

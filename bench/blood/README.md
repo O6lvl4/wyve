@@ -14,13 +14,13 @@ The range is that of the medians of several runs.
 | 20,000 ints, each language's own sort | 9.2 to 9.8 |
 | sum of 20,000 ints | 6.7 to 6.8 |
 | fibonacci, recursive | 1.77 to 1.82 |
+| sieve | 1.42 to 1.43 (`wyvec` leaves out the inner loop where it would not run) |
 | moving 4,096 structs | 1.30 to 1.31, and less if the array lies elsewhere |
 | collatz | 1.26 to 1.29 |
 | sum of a list of numbers in text | 1.01 to 1.09 |
 | hash | 1.02 to 1.04 |
 | `a * x + y` | 1.00 to 1.05 |
-| 20,000 ints, the same quicksort by hand | 0.98 to 1.02: no difference to speak of |
-| sieve | 0.97 to 0.99: Blood is a little ahead, of C without checks too |
+| 20,000 ints, the same quicksort by hand | 0.95 to 1.02: no difference to speak of |
 
 `main.c` also searches a text, where Blood's version is a loop written out and Wyve's calls
 the standard `indexOfString:`. For that, look at the next table, which has Blood's standard
