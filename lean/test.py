@@ -632,6 +632,15 @@ def as_in_c(name):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def put_into_itself():
+    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
+    own, again = body("Work_fibonacci_"), body("Work_fibonacci_.again")
+    expect(own.count("call i64 @Work_fibonacci_.again(") == 2 and "@Work_fibonacci_(" not in own, own)
+    # the same text but for whom it calls: nothing else may change
+    expect(again.replace(" alwaysinline", "") == own.replace("@Work_fibonacci_.again(", "@Work_fibonacci_("), again)
+
+
 def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -1966,6 +1975,8 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
+tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests["a small recursion is put into itself"] = put_into_itself
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:

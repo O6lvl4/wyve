@@ -27,10 +27,25 @@ jobs:
           use-github-cache: false
       - run: python3 lean/${{ matrix.run }}
 
+  # Wyve against C: an error if Wyve is slower where it was not before (bench/race/README.md).
+  # A shared machine is not quiet, so it allows for more than a Mac on a desk does.
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: python3 bench/race/race.py --slack 15
+
   # One name for all of them.
   lean-core:
-    needs: part
+    needs: [part, race]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "${{ needs.part.result }}" = success ]'
+      - run: '[ "${{ needs.part.result }} ${{ needs.race.result }}" = "success success" ]'
