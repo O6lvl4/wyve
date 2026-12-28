@@ -1627,6 +1627,21 @@ def integers():
             f.write_text("int main(void) { " + code + " return 0; }\n")
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + ": " + out)
 
+LOCKED = "typedef struct { int a; int b; } Pair;\n@interface A : WYVStruct\n@property (readonly) int x;\n@property (readonly) Pair p;\n@property (readonly, copy) WYVString *s;\n@property int y;\n- (void)go;\n@end\n@implementation A\n- (void)go { %s }\n@end\n@interface T\n+ (void)each:(WYVArray<int> *)xs do:(void (^)(int x))f;\n+ (void)on:(A *)as count:(WYVUInteger)n;\n@end\n@implementation T\n+ (void)each:(WYVArray<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }\n+ (void)on:(A *)as count:(WYVUInteger)n { %s }\n@end\nint main(void) { Pair p0 = {2, 3}; A a = {1, p0, @\"s\", 4}; %s return 0; }\n"
+OWNED = [("","","a.x = 2;","is `readonly`"),("","","a.x += 2;","is `readonly`"),("","","a.x++;","is `readonly`"),("","","a.p.a = 2;","is `readonly`"),("","","a.p = p0;","is `readonly`"),("",'','a.s = @"t";',"is `readonly`"),
+    ("","as[0].x = 1;","","is `readonly`"),("","","if (a.y > 1) { while (a.y > 2) { a.x = 2; a.y = 0; } }","is `readonly`"),("self.x = 2;","","","is `readonly`"),("","","WYVMutableArray<A> *b = [WYVMutableArray<A> array]; [b addObject:a]; b[0].x = 1;","is `readonly`"),
+    ("","",'WYVMutableDictionary<A> *d = [WYVMutableDictionary<A> dictionary]; d[@"a"] = a; d[@"a"].x = 1;',"is `readonly`"),("","","A b[2]; b[1].x = 1;","is `readonly`"),("","","for (int i = 0; i < 2; i++) { A c = a; c.x = 1; }","is `readonly`"),
+    ("","","WYVArray<int> *k = @[1]; [T each:k do:^(int x) { Pair p1 = {2, 3}; A c = {1, p1, @\"s\", 4}; c.x = x; }];","is `readonly`"),
+    ("","","a.y = 2; A b = a; b = a; { Pair q = a.p; q.a = 1; }",None),("_x = 2; _p.a = 1; _s = @\"q\"; _y = _x + self.y; _x++;","","",None),("_z = 2;","","","is not defined"),("","","_x = 2;","is not defined"),
+    ("","","int y = a.x; WYVLog(@\"%d %d %@\", a.x, a.p.a, a.s);",None)]
+def owned():
+    rc, out = run(WYVEC, "run", HERE / "tests/owned.wyv"); expect(rc == 0 and out == "1 0 -20 b c 120 988 8\n-5 -15 120 1 302\n-20\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for method, other, body, want in OWNED:
+            f.write_text(LOCKED % (method, other, body)); rc, out = run(WYVEC, "check", f)
+            expect(rc == (1 if want else 0) and (want or "") in out, f"{method} {other} {body}: {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -1957,7 +1972,7 @@ T_USES = "@interface T\n+ (float)f:(P)p;\n@end\n@implementation T\n+ (float)f:(P
 for k, (code, how) in {"property": ("@interface P : WYVStruct\n@property (nonatomic, assign) float x, y;\n@end\n", OK), "typedef": ("typedef struct { float x; } P;\n", OK), "typedef, tagged": ("typedef struct P { float x; } P;\n", OK),
                      "in columns": ("@layout(columns)\ntypedef struct { float x; } P;\n", OK), "braces": ("@interface P : WYVStruct { float x; }\n@end\n", REFUSED), "no properties": ("@interface P : WYVStruct\n@end\n", REFUSED),
                      "property of no struct": ("@interface P\n@property float x;\n@end\n", REFUSED), "strong": ("@interface P : WYVStruct\n@property (strong) float x;\n@end\n", REFUSED),
-                     "readonly": ("@interface P : WYVStruct\n@property (readonly) float x;\n@end\n", UNSUPPORTED), "twice": ("typedef struct { float x; } P;\ntypedef struct { float x; } P;\n", REFUSED),
+                     "readonly columns": ("@layout(columns)\n@interface P : WYVStruct\n@property (readonly) float x;\n@end\n", UNSUPPORTED), "twice": ("typedef struct { float x; } P;\ntypedef struct { float x; } P;\n", REFUSED),
                      "field twice": ("typedef struct { float x; int x; } P;\n", REFUSED), "property with a contract": ("@interface P : WYVStruct\n@bounds(x: n)\n@property float x;\n@end\n", UNSUPPORTED)}.items():
     INLINE["struct: " + k] = (code + T_USES, how, None)
 INLINE["nested: in itself"] = ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\nint main(void) { return 0; }\n", REFUSED, None)
@@ -1968,7 +1983,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
