@@ -68,12 +68,16 @@ theorem arith_tame (o : FOps) (t : GTy) (op : IOp) (a b : t.den) : Tame (arith o
 theorem convert_tame (o : FOps) (a b : GTy) (v : a.den) : Tame (convert o a b v) := by
   unfold Tame; cases a <;> cases b <;> simp only [convert, whole, fits] <;> repeat (first | split | simp)
 
+theorem rebits_tame (o : FOps) (a b : GTy) (v : a.den) : Tame (rebits o a b v) := by
+  unfold Tame; cases a <;> cases b <;> simp only [rebits] <;> repeat (first | split | simp)
+
 theorem GE.tame (o : FOps) {f : Frame} {t : GTy} (e : GE t)
     (h : ∀ p ∈ e.loads, ∀ i, f.at p.1 p.2 i ≠ .error .wild) : Tame (e.eval o f) := by
   induction e with
   | var | i32 | u64 | f32 | i64 | f64 | u8 | size => exact tame_ok _
   | neg t a ih => exact (ih h).bind fun _ => tame_ok _
   | conv a b e ih => exact (ih h).bind fun _ => convert_tame o a b _
+  | bits a b e ih => exact (ih h).bind fun _ => rebits_tame o a b _
   | fma a b c iha ihb ihc =>
     exact (iha fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>
       (ihb fun p hp => h p (by simp [GE.loads, hp])).bind fun _ =>

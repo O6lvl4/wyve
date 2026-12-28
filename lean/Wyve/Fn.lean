@@ -110,6 +110,8 @@ inductive GE : GTy → Type
   | fma (a b c : GE .f32) : GE .f32
   | cmp (t : GTy) (c : Cmp) (a b : GE t) : GE .bool
   | conv (a b : GTy) (e : GE a) : GE b
+  /-- the bits of a float as a number, or the float with these bits -/
+  | bits (a b : GTy) (e : GE a) : GE b
   /-- `arr[idx]`, checked against the parameter `len` -/
   | load (t : GTy) (arr len : String) (idx : GE .u64) : GE t
   /-- how many elements an array has: none if it is gone -/
@@ -305,6 +307,15 @@ def convert (o : FOps) : (a b : GTy) → a.den → Except Stop b.den
   | a, .f64, v => match whole o a v with | some r => .ok (o.dofInt r) | none => .error .trap
   | a, b, v => match whole o a v with | some r => fits b r | none => .error .trap
 
+/-- Between a float and its bits. Which bits a `NaN` has differs from machine to machine, so one is
+    always given the same. -/
+def rebits (o : FOps) : (a b : GTy) → a.den → Except Stop b.den
+  | .f64, .u64, v => .ok (if o.dcmp .eq v v then v else 0x7FF8000000000000#64)
+  | .f32, .u64, v => .ok (BitVec.setWidth 64 (if o.cmp .eq v v then v else 0x7FC00000#32))
+  | .u64, .f64, v => .ok v
+  | .u64, .f32, v => if v.toNat < 2 ^ 32 then .ok (BitVec.setWidth 32 v) else .error .trap
+  | _, _, _ => .error .trap
+
 /-- The address of `arr[i]`, or why there is none. LLVM takes an index of 2^63 or
     more for a negative one, so that is `wild` too. -/
 def access (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
@@ -332,6 +343,7 @@ def GE.eval (o : FOps) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
   | _, .neg t a => do return negate o t (← a.eval o f)
   | _, .fma a b c => do return o.fma (← a.eval o f) (← b.eval o f) (← c.eval o f)
   | _, .conv a b e => do convert o a b (← e.eval o f)
+  | _, .bits a b e => do rebits o a b (← e.eval o f)
   | _, .cmp t c a b => do return compare o t c (← a.eval o f) (← b.eval o f)
   | _, .load t arr len i => do return t.ofCell (f.mem.get (← f.at arr len (← i.eval o f)))
   | _, .size arr len => .ok (f.size arr len)
@@ -667,7 +679,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits"]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -860,7 +872,7 @@ def GE.loads : {t : GTy} → GE t → List (String × String)
   | _, .size _ _ | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.loads ++ b.loads
   | _, .neg _ a => a.loads
-  | _, .conv _ _ a => a.loads
+  | _, .conv _ _ a | _, .bits _ _ a => a.loads
   | _, .fma a b c => a.loads ++ (b.loads ++ c.loads)
   | _, .load _ arr len i => (arr, len) :: i.loads
 
@@ -971,7 +983,7 @@ def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ (fn.bufs.map fun b => (b.name,
 def GE.touches : {t : GTy} → GE t → List (String × GTy)
   | _, .size _ _ | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.touches ++ b.touches
-  | _, .neg _ a | _, .conv _ _ a => a.touches
+  | _, .neg _ a | _, .conv _ _ a | _, .bits _ _ a => a.touches
   | _, .fma a b c => a.touches ++ b.touches ++ c.touches
   | _, .load t arr _ i => (arr, t) :: i.touches
 

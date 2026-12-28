@@ -101,6 +101,7 @@ def GI.tell (k : Known) : GI → Known × Option String
   | .conv a b d v =>
     let always : Bool := b matches .f32 | .f64 || a = .u8 || (a = .i32 && b = .i64)
     ((d, v.shown k) :: k, if always then none else some s!"`{shorter (v.shown k)}` fits `{b.shown}`")
+  | .bits _ b d v => ((d, v.shown k) :: k, if b = .f32 then some s!"`{shorter (v.shown k)}` fits 32 bits" else none)
   | .cmp _ _ d _ _ => ((d, "…") :: k, none)
   | .load _ d arr _ i => ((d, s!"{shownName arr}[{i.shown k}]") :: k, some s!"`{shorter s!"{shownName arr}[{i.shown k}]"}` is there")
   | .store _ arr _ i _ => (k, some s!"`{shorter s!"{shownName arr}[{i.shown k}]"}` is there")

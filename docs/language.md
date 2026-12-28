@@ -143,6 +143,9 @@ in hexadecimal or as `'a'`.
 - `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
+- `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
+  `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
+  `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.

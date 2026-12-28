@@ -24,12 +24,11 @@ A compiler in Wyve keeps to what the release before it can compile.
 
 ## What the language lacked
 
-Nothing stood in the way for good. Two things are mended since: `isSymbol:` and `isSymbol:with:`
-clashed, as only the first label counted, and a function could not say that it only reads an array,
-as `Show token:` does. What is still missed:
+Nothing stood in the way for good. Three things are mended since: `isSymbol:` and `isSymbol:with:`
+clashed, as only the first label counted; a function could not say that it only reads an array, as
+`Show token:` does; and the bits of a `double`, which a compiler needs for every literal, had to be
+worked out by halving and doubling. What is still missed:
 
-- **The bits of a `double` cannot be seen.** `Bits` works them out by halving and doubling. A compiler
-  needs them for every literal.
 - **An enumeration is an `int`.** A `switch` that forgets a kind of token is not noticed.
 - **A function cannot return a struct.** Each part adds its token to the array and returns where to go on, which turned
   out to be a good shape; a parser will miss it more.
