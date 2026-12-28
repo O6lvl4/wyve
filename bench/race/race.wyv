@@ -1,27 +1,27 @@
 // What bench/blood/work.wyv does not have: strings of the lengths that are given, compared.
 @interface Race
 @bounds(starts: n, lengths: n)
-+ (WYVUInt64)equal:(WYVString)a and:(WYVString)b starts:(const WYVUInt64 *)starts lengths:(const WYVUInt64 *)lengths count:(WYVUInt64)n;
++ (WYVUInteger)equal:(WYVString *)a and:(WYVString *)b starts:(const WYVUInteger *)starts lengths:(const WYVUInteger *)lengths count:(WYVUInteger)n;
 @bounds(starts: n, lengths: n)
-+ (WYVInt64)order:(WYVString)a and:(WYVString)b starts:(const WYVUInt64 *)starts lengths:(const WYVUInt64 *)lengths count:(WYVUInt64)n;
++ (WYVInt64)order:(WYVString *)a and:(WYVString *)b starts:(const WYVUInteger *)starts lengths:(const WYVUInteger *)lengths count:(WYVUInteger)n;
 @end
 
 @implementation Race
-+ (WYVUInt64)equal:(WYVString)a and:(WYVString)b starts:(const WYVUInt64 *)starts lengths:(const WYVUInt64 *)lengths count:(WYVUInt64)n
++ (WYVUInteger)equal:(WYVString *)a and:(WYVString *)b starts:(const WYVUInteger *)starts lengths:(const WYVUInteger *)lengths count:(WYVUInteger)n
 {
-    WYVUInt64 same = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
-        WYVUInt64 from = starts[i];
-        WYVString left = [[a substringFromIndex:from] substringToIndex:lengths[i]];
+    WYVUInteger same = 0;
+    for (WYVUInteger i = 0; i < n; i++) {
+        WYVUInteger from = starts[i];
+        WYVString *left = [[a substringFromIndex:from] substringToIndex:lengths[i]];
         if ([left isEqualToString:[[b substringFromIndex:from] substringToIndex:lengths[i]]]) { same += 1; }
     }
     return same;
 }
-+ (WYVInt64)order:(WYVString)a and:(WYVString)b starts:(const WYVUInt64 *)starts lengths:(const WYVUInt64 *)lengths count:(WYVUInt64)n
++ (WYVInt64)order:(WYVString *)a and:(WYVString *)b starts:(const WYVUInteger *)starts lengths:(const WYVUInteger *)lengths count:(WYVUInteger)n
 {
     WYVInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < n; i++) {
-        WYVUInt64 from = starts[i];
+    for (WYVUInteger i = 0; i < n; i++) {
+        WYVUInteger from = starts[i];
         sum += (WYVInt64)[[[a substringFromIndex:from] substringToIndex:lengths[i]] compare:[[b substringFromIndex:from] substringToIndex:lengths[i]]];
     }
     return sum;
