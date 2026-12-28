@@ -87,7 +87,8 @@ def emitKernel (vk : Verified) (md : Nat) : String × List String :=
   let mds := match k.vectorize with
     | none => []
     | some v =>
-      let knobs := ["!{!\"llvm.loop.vectorize.enable\", i1 true}"] ++
+      -- the name alone: LLVM 24 refuses the older `…enable", i1 true`
+      let knobs := ["!{!\"llvm.loop.vectorize.enable\"}"] ++
         (v.width.map fun w => s!"!\{!\"llvm.loop.vectorize.width\", i32 {w}}").toList ++
         (v.interleave.map fun w => s!"!\{!\"llvm.loop.interleave.count\", i32 {w}}").toList
       let base := md + loops

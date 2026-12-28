@@ -1,7 +1,7 @@
 # Proofs and trust
 
-This is about the Lean compiler. `lake build` in `lean/` checks every proof, and fails if a
-main theorem rests on `sorry` or an unusual axiom (`Wyve/Proofs/Audit.lean`).
+`lake build` in `lean/` checks every proof, and fails if a main theorem rests on `sorry` or an
+unusual axiom (`Wyve/Proofs/Audit.lean`).
 `lean/mutate.py` weakens the checker and the lowering, one change at a time, and requires
 that the proofs break.
 
@@ -141,8 +141,8 @@ A kernel's ceiling is for its mix of instructions. A rewrite that needs fewer, o
 could pass it. With `llvm-mca` on the path, or named by `WYVE_MCA`, `peak` also shows what
 LLVM's table for the CPU expects.
 
-## `proofs/`: the Racket compiler's rules
+## `proofs/`: rules for schedules
 
-`proofs/` is a separate Lean project, using Mathlib. It shows that the rules behind the Racket
-compiler's dependence check, `@parallel`, `@interchange` and `@tile` are sound. It models the
-rules, not the Racket code that applies them, and CI does not build it.
+`proofs/` is a separate Lean project, using Mathlib. It shows that rules for a dependence check,
+`@parallel`, `@interchange` and `@tile` are sound. They are those of the earlier Racket compiler;
+`wyvec` does not have these contracts yet. CI does not build it.

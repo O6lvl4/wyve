@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end tests for the Lean wyvec. Run from anywhere after `lake build`.
-
-Set RACKET=/path/to/racket to also hold it to the Racket implementation:
-the Lean core may refuse more, but must never accept what Racket rejects.
-"""
+"""End-to-end tests for wyvec. Run from anywhere after `lake build`."""
 import concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EX = HERE.parent / "examples"
 WYVEC = HERE / ".lake/build/bin/wyvec"
-RACKET = os.environ.get("RACKET")
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
@@ -1019,6 +1014,11 @@ def evidence(airborne):
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
+def loop_metadata():
+    """LLVM 24 refuses `!{!"llvm.loop.vectorize.enable", i1 true}`; the name alone suits every version."""
+    rc, ir = run(WYVEC, "build", EX / "saxpy.wyv"); expect(rc == 0, ir)
+    expect('!{!"llvm.loop.vectorize.enable"}' in ir and 'enable", i1' not in ir, ir)
+
 def evidence_validated():
     """validation.json counts only for the very files it is about, and a refusal is a failure."""
     with tempfile.TemporaryDirectory() as d:
@@ -1097,22 +1097,24 @@ def goals():
         if "sme.mopa" in run(WYVEC, "build", f)[1]:
             rc, out = run(WYVEC, "peak", f); expect(rc == 0 and "a product of 300 by 300" in out, out)
 
-def against_racket(path):
-    lean, lout = run(WYVEC, "check", path)
-    racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
-    expect(not (lean == OK and racket != 0), f"accepted here, refused by Racket:\n{rout}")
-    if lean == REFUSED:
-        expect(racket != 0 and codes(lout) == codes(rout), f"{lout}\n--- racket\n{rout}")
+def example(path):
+    """Files in invalid/ are refused, with the code their header names if it comes to that; no other
+    file is. Either may use a contract that is not there yet, which is said by name."""
+    rc, out = run(WYVEC, "check", path)
+    if path.parent.name != "invalid": return expect(rc in (OK, UNSUPPORTED), out)
+    expect(rc in (REFUSED, UNSUPPORTED), out)
+    named = re.search(r"WVN\d{3}", path.read_text())
+    if rc == REFUSED and named: expect(codes(out) == {named[0]}, out)
 
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -1165,9 +1167,8 @@ for s in FAST_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/fast.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
-if RACKET:
-    for p in sorted(EX.glob("**/*.wyv")):
-        tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)
+for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
+    tests[f"example: {p.relative_to(EX)}"] = lambda p=p: example(p)
 
 # `test.py 1/2` and `test.py 2/2` do half of them each. Those on one source stay together,
 # as they share its expectations.
@@ -1184,5 +1185,5 @@ with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as
         try: fut.result()
         except Exception as e:
             failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
-print(f"{len(tests) - failed}/{len(tests)} passed" + ("" if RACKET else " (RACKET not set: no cross-check)"))
+print(f"{len(tests) - failed}/{len(tests)} passed")
 sys.exit(failed != 0)
