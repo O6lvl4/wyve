@@ -97,7 +97,8 @@ inductive Look
 
 /-- The stages for `n` elements. -/
 def scanCode (n : Nat) : List Look :=
-  if 16 ≤ n then [.skim 64, .each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8] else [.each 1]
+  if 16 ≤ n then [.skim 64, .each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8]
+  else if 4 ≤ n then [.each 4, .last 4] else [.each 1]
 
 /-- The first of `w` elements from `k` on that passes. -/
 def firstIn (p : Nat → Bool) : Nat → Nat → Option Nat

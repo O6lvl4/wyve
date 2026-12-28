@@ -27,7 +27,7 @@ def Scan.vector (u : Scan) (l at_ : String) (w : Nat) : List String :=
 def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
   if w = 1 then [s!"br i1 %{l}.hit, label %{l}.found, label %{on}", s!"{l}.found:", s!"ret i64 {at_}"] else
   -- a mask with some bits for each element, in memory order: that of a little-endian machine
-  let (mask, bits) := if w = 8 then ([s!"%{l}.m = bitcast <8 x i8> %{l}.wide to i64"], 3) else
+  let (mask, bits) := if w = 4 then ([s!"%{l}.b = bitcast <4 x i8> %{l}.wide to i32", s!"%{l}.m = zext i32 %{l}.b to i64"], 3) else if w = 8 then ([s!"%{l}.m = bitcast <8 x i8> %{l}.wide to i64"], 3) else
     ([s!"%{l}.pairs = bitcast <16 x i8> %{l}.wide to <8 x i16>",
       s!"%{l}.half = lshr <8 x i16> %{l}.pairs, splat (i16 4)", s!"%{l}.cut = trunc <8 x i16> %{l}.half to <8 x i8>",
       s!"%{l}.m = bitcast <8 x i8> %{l}.cut to i64"], 2)
@@ -69,8 +69,9 @@ def Scan.text (u : Scan) : String :=
   let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode n)
   let lines :=
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.a0, label %.short", ".short:",
-     s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.c0"] ++
-    way ".a" ".entry" 16 ++ way ".b" ".short" 8 ++ way ".c" ".short" 0 ++ [".none:", s!"ret i64 %{u.n}"]
+     s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few", ".few:",
+     s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
+    way ".a" ".entry" 16 ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++ [".none:", s!"ret i64 %{u.n}"]
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def scanIntrinsics : List (String × String) :=

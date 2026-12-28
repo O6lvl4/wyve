@@ -152,6 +152,14 @@ theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (hok : ∀ j, j < n → o
     rcases last_sound (p := p) (g := n) hok (w := 8) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; exact ⟨n, rfl, done h3 h2⟩
+  split
+  · simp only [runLooks]
+    rcases each_sound (p := p) hok (w := 4) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases last_sound (p := p) (g := n) hok (w := 4) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; exact ⟨n, rfl, done h3 h2⟩
   · simp only [runLooks]
     rcases each_sound (p := p) hok (w := 1) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
     · rw [e]; exact ⟨a, rfl, h⟩
