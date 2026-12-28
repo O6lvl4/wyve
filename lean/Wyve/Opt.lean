@@ -56,6 +56,15 @@ def GS.copy : GS → Option (String × String)
   | .set t x e => if x = zero then none else if h : t = .u64 then ((h ▸ e : GE .u64).name).map fun y => (x, y) else none
   | _ => none
 
+/-- The variable that is set, whatever to: it is at least 0, and so at least what is at most 0. -/
+def GS.sets : GS → Option String
+  | .set .u64 x _ => if x = zero then none else some x
+  | _ => none
+
+def Facts.floor (F : Facts) (st : GS) : Facts := match st.sets with
+  | some x => (zero, x) :: (F.filter fun p => p.2 = zero ∧ p.1 ≠ x).map fun p => (p.1, x)
+  | none => []
+
 /-- What is known after `st`. -/
 def Facts.after (F : Facts) : GS → Facts
   | .seq a b => (F.after a).after b
@@ -63,7 +72,7 @@ def Facts.after (F : Facts) : GS → Facts
     | some (x, y) => if x = y then [] else
         (x, y) :: (y, x) :: ((F.filter fun p => p.1 = y ∧ p.2 ≠ x).map (fun p => (x, p.2)) ++
           (F.filter fun p => p.2 = y ∧ p.1 ≠ x).map fun p => (p.1, x))
-    | none => []).take 64
+    | none => F.floor st).take 64
 
 /-! ### Sums that cannot overflow -/
 
@@ -156,12 +165,66 @@ def GS.told (P : List String) (U : Facts) : GS → GS
     Facts.assumed (U.filter now) (.ite c (a.told P (U.filter fun p => !now p)) (b.told P (U.filter fun p => !now p)))
   | st => Facts.assumed (U.filter fun p => st.needs P p.1) st
 
+/-! ### Loops that start at a square
+
+`if (!composite[i]) { count++; for (j = i * i; j < n; j += i) … }`, once `i * i` has passed `n`,
+does no more than count. But the inner loop keeps LLVM from seeing that, so the `if` stays a branch
+that no processor can foresee. Here that is asked first, and then there is a body without the loop. -/
+
+def GS.rests (st : GS) (x : String) : Bool := decide (st.moves x = some (0, 0))
+
+/-- No loops, no calls, and nothing that gets a name. -/
+def GS.straight : GS → Bool
+  | .skip | .set .. | .store .. | .assume .. => true
+  | .seq a b | .ite _ a b => a.straight && b.straight
+  | _ => false
+
+/-- `i * i`, for an `i` below 2^32, in a way that shows LLVM that it fits. -/
+def squareOf (i : String) : GE .u64 :=
+  let low : GE .u64 := .bin .u64 .and (.var .u64 i) (.u64 0xffffffff)
+  .bin .u64 .mul low low
+
+/-- `j = i * i`: `j`, and the statement with `squareOf`. In front there may be a line for `wyvec why`. -/
+def GS.square (i h : String) : GS → Option (String × GS)
+  | .set .u64 j (.bin _ .mul (.var _ a) (.var _ b)) =>
+    if a = i ∧ b = i ∧ j ≠ i ∧ j ≠ h then some (j, .set .u64 j (squareOf i)) else none
+  | .seq (.assume p q) s => (s.square i h).map fun (j, s') => (j, .seq (.assume p q) s')
+  | _ => none
+
+/-- `st` for when `i * i` is no less than `h`, if it ends with a loop from there to `h`. `k` has been
+    set to `i * i`. The loop is still one, as every loop takes a step of the model. -/
+def GS.short (i h : String) : Option String → GS → Option GS
+  | k, .seq x r => match x.square i h with
+    | some (j, x') => (r.short i h (some j)).map (.seq x')
+    | none => if x.straight && x.rests i && x.rests h && k.all x.rests then (r.short i h k).map (.seq x) else none
+  | some j, .while (.cmp .u64 .lt (.var _ a) (.var _ b)) r =>
+    if a = j ∧ b = h ∧ r.straight then some (.while (.cmp .u64 .lt (.u64 0) (.u64 0)) .skip) else none
+  | _, _ => none
+
+/-- The body of a loop over `i` to `h`, with that asked first. -/
+def GS.hurry (i h : String) : GS → Option GS
+  | .seq x r => match x.hurry i h with
+    | some x' => if r.straight then some (.seq x' r) else none
+    | none => if x.straight && x.rests i && x.rests h then (r.hurry i h).map (.seq x) else none
+  | .ite c a r => if !r.straight then none else
+    (a.short i h none).map fun a' => .ite (.cmp .u64 .lt (squareOf i) (.var .u64 h)) (.ite c a r) (.ite c a' r)
+  | _ => none
+
+/-- `while (c) b`, twice if `b` can do with less: up to 2^32, `i * i` cannot overflow. -/
+def GS.split (c : GE .bool) (b : GS) : GS :=
+  match c with
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => match b.hurry i h with
+    | some b' => if b.rests h && b.binds.isEmpty && b'.binds.isEmpty then
+        .ite (.cmp .u64 .le (.var .u64 h) (.u64 0x100000000)) (.while c b') (.while c b) else .while c b
+    | none => .while c b
+  | _ => .while c b
+
 def GS.opt (F : Facts) : GS → GS
   | .seq a b => .seq (a.opt F) (b.opt (F.after a))
   | .ite c a b => .ite c (a.opt F) (b.opt F)
   | .while c b => match GS.widen c b with
     | some (g, b') => .ite g (.while c b') (.while c b)
-    | none => .while c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
+    | none => GS.split c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
   | st => st
 
 def Def.opt : Def → Def

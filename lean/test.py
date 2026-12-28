@@ -937,6 +937,8 @@ def optimized():
     for f in ["sum", "sumBytes", "sumScaled"]: expect(" = add i64 " in body(f), f)
     for f in ["partition", "squeeze", "quick"]: expect("@llvm.assume" in body(f), f)
     expect("@llvm.assume" not in body("drift"), "drift")
+    # a body without the inner loop, for when that would not run
+    for f in ["primesBelow", "sieve"]: expect(", 4294967295" in body(f) and "icmp ult i64 0, 0" in body(f), f)
     # said in the branch that needs it, and not ahead of the test that leads there
     before = body("squeeze").partition("call void @llvm.assume")[0]
     expect(re.search(r" = icmp \w+ i32 ", before), "squeeze: told before it is needed")
@@ -1482,7 +1484,7 @@ def data():
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
-    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 28: `sum + xs[i]` fits `WYVInt64`" in out, out)
+    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 31: `sum + xs[i]` fits `WYVInt64`" in out, out)
     expect("gone " not in out, out)
     rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
     expect(rc == 0 and one.count("  gone   ") == 4 and "stays" not in one and "[Fast sum:" not in one, one)
