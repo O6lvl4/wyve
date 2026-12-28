@@ -1,4 +1,4 @@
-// The parser of expressions and statements, in Wyve. It follows `parseExpr` and `parseStmts` in
+// The parser, in Wyve. It follows `parseExpr`, `parseStmts` and `parseModule` in
 // lean/Wyve/Parse.lean, message for message: compare_trees.py holds the two against each other.
 // As there, some statements are taken for others: a `switch` becomes a chain of `if`s.
 #import "lexer.wyv"
@@ -13,8 +13,30 @@ typedef WYV_ENUM(int, NodeKind) {
     // statements
     NodeLog, NodePiece, NodeAssign, NodeSet, NodeDeclare, NodeIf, NodeWhile, NodeReturn, NodeDo, NodeBreak, NodeContinue,
     NodeRecord, NodeSame, NodeRecords, NodePointer, NodeStrings, NodeGrowing, NodeDictionary, NodeFrozen, NodeFixed, NodePool,
-    NodeBuffer, NodeLoop, NodeCase
+    NodeBuffer, NodeLoop, NodeCase,
+    // outside of methods
+    NodeModule, NodeInterface, NodeExtension, NodeImplementation, NodeMain, NodeStruct, NodeColumns, NodeConstant,
+    NodeMember, NodeSignature, NodeMethod, NodeParameter, NodeType, NodeContract
 };
+
+// What a type is made of, beside a name.
+typedef WYV_ENUM(int, How) { HowValue, HowPointer, HowRecord, HowRecords, HowGrowing, HowDictionary, HowReading, HowBlock };
+
+// In the order in which they are shown. Of the four from `ContractOuter` on there can be one.
+typedef WYV_ENUM(int, Contract) {
+    ContractNone, ContractEffect, ContractVectorize, ContractBounds, ContractLimit, ContractProfile,
+    ContractOuter, ContractTranspose, ContractProduct, ContractScan, ContractPeak
+};
+
+// What the compiler in Lean has not got either.
+typedef WYV_ENUM(int, Missing) {
+    MissingType, MissingElement, MissingReturn, MissingFieldType, MissingConstContainer, MissingDictionary, MissingQualifier,
+    MissingBlockPointer, MissingAlias, MissingFieldPointer, MissingCategory, MissingReadonly, MissingContract,
+    MissingVectorize, MissingRequire, MissingArguments
+};
+
+// What a number would be.
+typedef WYV_ENUM(int, Number) { NumberWidth, NumberInterleave, NumberLimit, NumberPercent, NumberSize, NumberThreads };
 
 // The variables that the source does not see.
 typedef WYV_ENUM(int, Hidden) { HiddenThese, HiddenSwitch, HiddenAgain, HiddenEach, HiddenMany, HiddenGo, HiddenOnce, HiddenOn };
@@ -28,12 +50,21 @@ typedef WYV_ENUM(int, Fault) {
     FaultNotYet, FaultCopy, FaultCopyKeys, FaultKeyTwice, FaultChange, FaultLoopVariable, FaultLoopType, FaultOverflow,
     FaultCase, FaultDefaults, FaultCaseTwice, FaultFormat, FaultPlaces, FaultWidth, FaultPiece, FaultCount,
     FaultPointer, FaultOutside, FaultWhile, FaultBlock, FaultValue, FaultEachArray, FaultConstant, FaultLiteral,
-    FaultGrowing, FaultOtherType, FaultHow, FaultLiteralKeys, FaultKeys, FaultPrint, FaultElse, FaultKeyword, FaultStatement, FaultGone, FaultRoom, FaultNoLength, FaultConst, FaultStatic
+    FaultGrowing, FaultOtherType, FaultHow, FaultLiteralKeys, FaultKeys, FaultPrint, FaultElse, FaultKeyword, FaultStatement, FaultGone, FaultRoom, FaultNoLength, FaultConst, FaultStatic,
+    FaultMissing, FaultBool, FaultHeld, FaultReadOnly, FaultNoalias, FaultReturn, FaultParameters, FaultNumber,
+    FaultContractTwice, FaultClause, FaultClauseTwice, FaultPower, FaultVectorizeTwice, FaultNameTwice, FaultPercent, FaultAt, FaultSize,
+    FaultProfile, FaultRequire, FaultThreads, FaultTeam, FaultAccel, FaultFieldType, FaultAttribute, FaultMeaning,
+    FaultNoMethod, FaultBelongs, FaultNoFields, FaultFieldTwice, FaultStructTwice, FaultInterfaceTwice, FaultLayout, FaultLayoutPlace,
+    FaultBase, FaultBraces, FaultProperties, FaultExtension, FaultMain, FaultMains, FaultImport, FaultModule,
+    FaultConstantType, FaultNoConstantType, FaultFunction, FaultVariable, FaultConstantArray, FaultDefined, FaultNoValues, FaultEnumType,
+    FaultEnumName, FaultTypedef, FaultBlockName
 };
 
 // What a name would be the name of.
 typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, NamedParameter,
-    NamedVariable, NamedArray, NamedCopy, NamedLoopVariable, NamedArrayName, NamedVariableName, NamedDictionaryName, NamedHow, NamedEmpty
+    NamedVariable, NamedArray, NamedCopy, NamedLoopVariable, NamedArrayName, NamedVariableName, NamedDictionaryName, NamedHow, NamedEmpty,
+    NamedClause, NamedOption, NamedAt, NamedProfile, NamedRequire, NamedThreads, NamedLength, NamedParameterName, NamedLayout, NamedInterface,
+    NamedBase, NamedImplementation, NamedBrace, NamedStruct, NamedAny, NamedConstant, NamedType, NamedClass
 };
 
 // A tree is an array of these, and a node knows others by where they are in it. Place 0 is no node.
@@ -51,6 +82,9 @@ typedef struct {
 } Node;
 
 const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
+
+// How many threads `@product` can ask for.
+const WYVUInt64 TEAM_MOST = 8;
 
 @interface Word
 + (int)typeOf:(WYVString)word;
@@ -169,6 +203,7 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 - (WYVUInt64)wordAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)statementIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)statements:(BOOL)inSwitch in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInt64)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 @end
 
 // Questions about trees.
@@ -1682,9 +1717,825 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     return head;
 }
 
+// MARK: Types and signatures
+
+// It is not there yet, and `at` is the word that the message has in it.
+- (void)miss:(Missing)what at:(WYVUInt64)at line:(WYVUInt64)line of:(WYVArray<Token> *)tokens { [self fail:FaultMissing what:what found:at line:line of:tokens]; }
+
+// Is the word at `at` a type that is a value? If not, that is a mistake in `line`.
+- (void)typed:(WYVUInt64)at as:(Missing)what line:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    WYVString word = [Parser word:at in:text of:tokens];
+    if ([Word typeOf:word] > 0) return;
+    int foreign = [Word foreignOf:word];
+    if ([word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"]) [self fail:FaultBool what:0 found:at line:line of:tokens];
+    else if (foreign > 0) [self fail:FaultForeign what:foreign found:at line:line of:tokens];
+    else [self miss:what at:at line:line of:tokens];
+}
+
+- (WYVUInt64)number:(Number)what of:(WYVArray<Token> *)tokens in:(WYVString)text
+{
+    if (self.kind != KindInteger) { [self failHere:FaultNumber what:what of:tokens]; return 0; }
+    WYVUInt64 value = tokens[self.at].value;
+    [self stepIn:text of:tokens];
+    return value;
+}
+
+// `<T>` after the name of a container that is a parameter.
+- (WYVUInt64)heldIn:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    [self expect:'<' in:text of:tokens];
+    WYVUInt64 type = self.at;
+    if (self.kind != KindWord) { [self failHere:FaultHeld what:0 of:tokens]; return NO_TOKEN; }
+    [self stepIn:text of:tokens];
+    [self expect:'>' in:text of:tokens];
+    return type;
+}
+
+// ` (^)(Ball a, Ball b)`, after what the block returns; in a `typedef` its name is in there.
+- (WYVUInt64)blockType:(WYVUInt64)returns named:(BOOL)named in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 line = [Parser lineOf:self.at in:tokens];
+    [self expect:'(' in:text of:tokens];
+    [self expect:'^' in:text of:tokens];
+    if (named) [self name:NamedType in:text of:tokens];
+    else if (self.kind == KindWord) { [self about:returns and:0]; [self fail:FaultBlockName what:0 found:self.at line:line of:tokens]; }
+    [self expect:')' in:text of:tokens];
+    [self expect:'(' in:text of:tokens];
+    if ([self isWord:@"void" in:text of:tokens]) [self stepIn:text of:tokens];
+    WYVUInt64 head = 0;
+    WYVUInt64 last = 0;
+    while (self.fault == FaultNone && self.sign != ')') {
+        if (head != 0) [self expect:',' in:text of:tokens];
+        WYVUInt64 type = self.at;
+        if (self.kind != KindWord) { [self failHere:FaultType what:0 of:tokens]; break; }
+        int foreign = [Word foreignOf:[Parser word:type in:text of:tokens]];
+        if (foreign > 0) { [self failHere:FaultForeign what:foreign of:tokens]; break; }
+        [self stepIn:text of:tokens];
+        if (self.sign == '*') { [self miss:MissingBlockPointer at:type line:line of:tokens]; break; }
+        if (self.kind == KindWord) [self stepIn:text of:tokens];
+        WYVUInt64 part = [Parser add:NodePart token:type first:0 second:0 to:nodes];
+        if (head == 0) head = part; else nodes[last].next = part;
+        last = part;
+    }
+    [self expect:')' in:text of:tokens];
+    WYVUInt64 node = [Parser add:NodeType token:returns first:head second:0 to:nodes];
+    nodes[node].other = HowBlock;
+    return node;
+}
+
+// The type of a parameter. `second` is 1 with a `const`.
+- (WYVUInt64)typeIn:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    BOOL fixed = [self isWord:@"const" in:text of:tokens];
+    if (fixed) [self stepIn:text of:tokens];
+    WYVUInt64 at = self.at;
+    WYVUInt64 line = [Parser lineOf:at in:tokens];
+    if (self.kind != KindWord) { [self failHere:FaultType what:0 of:tokens]; return 0; }
+    WYVString word = [Parser word:at in:text of:tokens];
+    [self stepIn:text of:tokens];
+    if (self.sign == '(' && [word isEqualToString:@"void"]) return [self blockType:at named:NO in:text of:tokens to:nodes];
+    How how = HowValue;
+    WYVUInt64 type = at;
+    if ([word isEqualToString:@"WYVMutableArray"]) how = HowGrowing;
+    if ([word isEqualToString:@"WYVMutableDictionary"]) how = HowDictionary;
+    if ([word isEqualToString:@"WYVArray"]) how = HowReading;
+    if (how != HowValue) {
+        if (fixed && how == HowReading) [self fail:FaultReadOnly what:0 found:at line:line of:tokens];
+        else if (fixed) [self miss:MissingConstContainer at:at line:line of:tokens];
+        type = [self heldIn:text of:tokens];
+        [self expect:'*' in:text of:tokens];
+        fixed = how == HowReading;
+    }
+    else if ([word isEqualToString:@"WYVDictionary"]) { [self miss:MissingDictionary at:at line:line of:tokens]; return 0; }
+    else if ([Word typeOf:word] == 0 && [Word foreignOf:word] == 0) {
+        // a struct, if it is anything
+        how = HowRecord;
+        if (self.sign == '*') { [self stepIn:text of:tokens]; how = HowRecords; }
+    }
+    else {
+        [self typed:at as:MissingType line:line in:text of:tokens];
+        if (self.sign == '(') return [self blockType:at named:NO in:text of:tokens to:nodes];
+        if (self.sign == '*') { [self stepIn:text of:tokens]; how = HowPointer; }
+    }
+    WYVUInt64 node = [Parser add:NodeType token:type first:0 second:fixed ? 1 : 0 to:nodes];
+    nodes[node].other = (WYVUInt64)how;
+    return node;
+}
+
+// `(type)name`: its `first` is the type, `other` the name, `second` 1 for `@noalias`, and `third` 1 for a
+// `const` that is about the parameter itself.
+- (WYVUInt64)parameter:(WYVUInt64)label in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    [self expect:'(' in:text of:tokens];
+    BOOL alone = NO;
+    while (self.kind == KindDirective) {
+        WYVString word = [Parser word:self.at in:text of:tokens];
+        if (![word isEqualToString:@"noalias"]) { [self miss:MissingQualifier at:self.at line:tokens[self.at].line of:tokens]; return 0; }
+        alone = YES;
+        [self stepIn:text of:tokens];
+    }
+    WYVUInt64 at = self.at;
+    WYVUInt64 type = [self typeIn:text of:tokens to:nodes];
+    [self expect:')' in:text of:tokens];
+    if (self.fault != FaultNone) return 0;
+    WYVUInt64 how = nodes[type].other;
+    if (alone && (how == HowValue || how == HowRecord || how == HowBlock)) { [self fail:FaultNoalias what:0 found:at line:tokens[at].line of:tokens]; return 0; }
+    WYVUInt64 name = [self name:NamedParameterName in:text of:tokens];
+    WYVUInt64 node = [Parser add:NodeParameter token:label first:type second:alone ? 1 : 0 to:nodes];
+    nodes[node].other = name;
+    nodes[node].third = how == HowValue && nodes[type].second == 1 ? 1 : 0;
+    return node;
+}
+
+// `+ (void)label:(type)name …`. `token` is what it returns, `other` 1 more for a `-`, 2 for an array,
+// `third` the first label, `first` the parameters, and `second` the contracts.
+- (WYVUInt64)signature:(WYVUInt64)contracts in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 line = [Parser lineOf:self.at in:tokens];
+    WYVUInt64 how = 0;
+    if (self.sign == '-') { how = 1; [self stepIn:text of:tokens]; }
+    else [self expect:'+' in:text of:tokens];
+    [self expect:'(' in:text of:tokens];
+    WYVUInt64 at = self.at;
+    WYVUInt64 returns = at;
+    if (self.kind != KindWord) { [self failHere:FaultReturn what:0 of:tokens]; return 0; }
+    WYVUInt64 there = tokens[at].line;
+    WYVString word = [Parser word:at in:text of:tokens];
+    [self stepIn:text of:tokens];
+    if ([word isEqualToString:@"WYVArray"]) {
+        returns = [self holdsIn:text of:tokens];
+        if (self.fault == FaultNone) [self typed:returns as:MissingElement line:there in:text of:tokens];
+        [self expect:'*' in:text of:tokens];
+        how += 2;
+    }
+    else if (![word isEqualToString:@"void"] && ![word isEqualToString:@"WYVString"]) {
+        BOOL isBool = [word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"];
+        BOOL known = [Word typeOf:word] > 0 || [Word foreignOf:word] > 0 || [Word isReserved:word] || isBool;
+        // else a struct, if there is one of that name
+        if (known || self.sign != ')') {
+            [self typed:at as:MissingReturn line:there in:text of:tokens];
+            if (self.sign == '*') { [self stepIn:text of:tokens]; how += 2; }
+        }
+    }
+    [self expect:')' in:text of:tokens];
+    WYVUInt64 label = [self labelIn:text of:tokens];
+    WYVUInt64 head = 0;
+    WYVUInt64 last = 0;
+    WYVUInt64 next = label;
+    while (self.sign == ':' || (head != 0 && self.kind == KindWord)) {
+        if (head != 0) next = self.kind == KindWord ? [self labelIn:text of:tokens] : NO_TOKEN;
+        [self expect:':' in:text of:tokens];
+        WYVUInt64 one = [self parameter:next in:text of:tokens to:nodes];
+        if (self.fault != FaultNone) return 0;
+        if (head == 0) head = one; else nodes[last].next = one;
+        last = one;
+    }
+    if ([Look repeats:head in:text of:tokens nodes:nodes]) [self fail:FaultParameters what:0 found:label line:line of:tokens];
+    WYVUInt64 node = [Parser statement:NodeSignature token:returns first:head second:contracts line:line to:nodes];
+    nodes[node].other = how;
+    nodes[node].third = label;
+    return node;
+}
+
+// MARK: Contracts
+
++ (Contract)contractOf:(WYVString)word
+{
+    if ([word isEqualToString:@"effect"]) return ContractEffect;
+    if ([word isEqualToString:@"vectorize"]) return ContractVectorize;
+    if ([word isEqualToString:@"bounds"]) return ContractBounds;
+    if ([word isEqualToString:@"limit"]) return ContractLimit;
+    if ([word isEqualToString:@"profile"]) return ContractProfile;
+    if ([word isEqualToString:@"outer"]) return ContractOuter;
+    if ([word isEqualToString:@"transpose"]) return ContractTranspose;
+    if ([word isEqualToString:@"product"]) return ContractProduct;
+    if ([word isEqualToString:@"scan"]) return ContractScan;
+    if ([word isEqualToString:@"peak"]) return ContractPeak;
+    return ContractNone;
+}
+
+// What is before a method. `token` says which contract each is.
+- (WYVUInt64)contractsIn:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 head = 0;
+    WYVUInt64 last = 0;
+    BOOL faster = NO;
+    while (self.kind == KindDirective && ![[Parser word:self.at in:text of:tokens] isEqualToString:@"end"]) {
+        WYVUInt64 at = self.at;
+        WYVUInt64 line = tokens[at].line;
+        Contract which = [Parser contractOf:[Parser word:at in:text of:tokens]];
+        for (WYVUInt64 one = head; one != 0; one = nodes[one].next) {
+            if (nodes[one].token == (WYVUInt64)which) { [self fail:FaultContractTwice what:0 found:at line:line of:tokens]; return 0; }
+        }
+        if (which == ContractNone) { [self miss:MissingContract at:at line:line of:tokens]; return 0; }
+        [self stepIn:text of:tokens];
+        WYVUInt64 node = [Parser statement:NodeContract token:(WYVUInt64)which first:0 second:0 line:line to:nodes];
+        [self expect:'(' in:text of:tokens];
+        switch (which) {
+            case ContractEffect: [self effect:node in:text of:tokens to:nodes]; break;
+            case ContractVectorize: [self vectorize:node in:text of:tokens to:nodes]; break;
+            case ContractBounds: case ContractLimit: [self pairs:node at:at in:text of:tokens to:nodes]; break;
+            case ContractPeak: [self peak:node in:text of:tokens to:nodes]; break;
+            case ContractProfile: {
+                WYVUInt64 name = [self name:NamedProfile in:text of:tokens];
+                if (self.fault == FaultNone && ![[Parser word:name in:text of:tokens] isEqualToString:@"airborne"]) [self fail:FaultProfile what:0 found:name line:line of:tokens];
+                [self expect:')' in:text of:tokens];
+                break;
+            }
+            default: {
+                WYVUInt64 name = [self name:NamedRequire in:text of:tokens];
+                if (self.fault == FaultNone && ![[Parser word:name in:text of:tokens] isEqualToString:@"require"]) { [self about:at and:0]; [self fail:FaultRequire what:0 found:name line:line of:tokens]; }
+                nodes[node].other = 1;
+                if (which == ContractProduct && self.sign == ',') {
+                    [self stepIn:text of:tokens];
+                    WYVUInt64 threads = [self name:NamedThreads in:text of:tokens];
+                    if (self.fault == FaultNone && ![[Parser word:threads in:text of:tokens] isEqualToString:@"threads"]) [self fail:FaultThreads what:0 found:threads line:line of:tokens];
+                    [self expect:':' in:text of:tokens];
+                    WYVUInt64 n = [self number:NumberThreads of:tokens in:text];
+                    if (self.fault == FaultNone && (n < 1 || n > TEAM_MOST)) [self fail:FaultTeam what:0 found:at line:line of:tokens];
+                    nodes[node].other = n;
+                }
+                [self expect:')' in:text of:tokens];
+                if (faster) [self fail:FaultAccel what:0 found:at line:line of:tokens];
+                faster = YES;
+            }
+        }
+        if (self.fault != FaultNone) return 0;
+        if (head == 0) head = node; else nodes[last].next = node;
+        last = node;
+    }
+    return head;
+}
+
+// `reads(a, b), writes(c)`: `first` is what it reads, and `second` what it writes.
+- (void)effect:(WYVUInt64)node in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    int reads = 0;
+    int writes = 0;
+    BOOL more = YES;
+    while (more) {
+        WYVUInt64 line = [Parser lineOf:self.at in:tokens];
+        WYVUInt64 clause = [self name:NamedClause in:text of:tokens];
+        if (self.fault != FaultNone) return;
+        WYVString word = [Parser word:clause in:text of:tokens];
+        BOOL isRead = [word isEqualToString:@"reads"];
+        if (!isRead && ![word isEqualToString:@"writes"]) { [self fail:FaultClause what:0 found:clause line:line of:tokens]; return; }
+        [self expect:'(' in:text of:tokens];
+        WYVUInt64 head = 0;
+        WYVUInt64 last = 0;
+        BOOL another = self.sign != ')';
+        while (another) {
+            WYVUInt64 part = [Parser add:NodePart token:[self name:NamedParameterName in:text of:tokens] first:0 second:0 to:nodes];
+            if (head == 0) head = part; else nodes[last].next = part;
+            last = part;
+            another = self.sign == ',';
+            if (another) [self stepIn:text of:tokens];
+        }
+        [self expect:')' in:text of:tokens];
+        if (isRead) { reads++; if (reads == 1) nodes[node].first = head; }
+        else { writes++; if (writes == 1) nodes[node].second = head; }
+        more = self.sign == ',';
+        if (more) [self stepIn:text of:tokens];
+    }
+    [self expect:')' in:text of:tokens];
+    if (reads > 1 || writes > 1) [self fail:FaultClauseTwice what:0 found:NO_TOKEN line:nodes[node].line of:tokens];
+}
+
+// `require, width: 8, interleave: 4`: `other` is the width, and `third` the other one; 0 is none.
+- (void)vectorize:(WYVUInt64)node in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    int requires = 0;
+    int widths = 0;
+    int interleaves = 0;
+    BOOL more = YES;
+    while (more) {
+        WYVUInt64 line = [Parser lineOf:self.at in:tokens];
+        WYVUInt64 name = [self name:NamedOption in:text of:tokens];
+        if (self.fault != FaultNone) return;
+        WYVString word = [Parser word:name in:text of:tokens];
+        BOOL isWidth = [word isEqualToString:@"width"];
+        if ([word isEqualToString:@"require"]) requires++;
+        else if (isWidth || [word isEqualToString:@"interleave"]) {
+            [self expect:':' in:text of:tokens];
+            WYVUInt64 n = [self number:isWidth ? NumberWidth : NumberInterleave of:tokens in:text];
+            if (self.fault == FaultNone && (n == 0 || n > 1024 || (n & (n - 1)) != 0)) { [self fail:FaultPower what:0 found:name line:line of:tokens]; return; }
+            if (isWidth) { widths++; nodes[node].other = n; } else { interleaves++; nodes[node].third = n; }
+        }
+        else { [self miss:MissingVectorize at:name line:line of:tokens]; return; }
+        more = self.sign == ',';
+        if (more) [self stepIn:text of:tokens];
+    }
+    [self expect:')' in:text of:tokens];
+    if (requires > 1 || widths > 1 || interleaves > 1) [self fail:FaultVectorizeTwice what:0 found:NO_TOKEN line:nodes[node].line of:tokens];
+    if (requires == 0) [self miss:MissingRequire at:NO_TOKEN line:nodes[node].line of:tokens];
+}
+
+// `x: n, y: rows * columns` for `@bounds` and `x: 100` for `@limit`: `token` is `x`, and `other` what is after it.
+- (void)pairs:(WYVUInt64)node at:(WYVUInt64)at in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    BOOL limits = nodes[node].token == (WYVUInt64)ContractLimit;
+    WYVUInt64 last = 0;
+    BOOL more = YES;
+    while (more) {
+        WYVUInt64 name = [self name:NamedParameterName in:text of:tokens];
+        [self expect:':' in:text of:tokens];
+        WYVUInt64 part = [Parser add:NodePart token:name first:0 second:NO_TOKEN to:nodes];
+        if (limits) nodes[part].other = [self number:NumberLimit of:tokens in:text];
+        else {
+            nodes[part].other = [self name:NamedLength in:text of:tokens];
+            if (self.sign == '*') { [self stepIn:text of:tokens]; nodes[part].second = [self name:NamedLength in:text of:tokens]; }
+        }
+        if (last == 0) nodes[node].first = part; else nodes[last].next = part;
+        last = part;
+        more = self.sign == ',';
+        if (more) [self stepIn:text of:tokens];
+    }
+    [self expect:')' in:text of:tokens];
+    if (self.fault == FaultNone && [Look repeats:nodes[node].first in:text of:tokens nodes:nodes]) [self fail:FaultNameTwice what:0 found:at line:nodes[node].line of:tokens];
+}
+
+// `50%, at: 4096`: `other` is how much, and `third` with how many elements, or 0.
+- (void)peak:(WYVUInt64)node in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 line = nodes[node].line;
+    WYVUInt64 percent = [self number:NumberPercent of:tokens in:text];
+    [self expect:'%' in:text of:tokens];
+    if (self.fault == FaultNone && (percent < 1 || percent > 100)) [self fail:FaultPercent what:0 found:NO_TOKEN line:line of:tokens];
+    nodes[node].other = percent;
+    if (self.sign == ',') {
+        [self stepIn:text of:tokens];
+        WYVUInt64 name = [self name:NamedAt in:text of:tokens];
+        if (self.fault == FaultNone && ![[Parser word:name in:text of:tokens] isEqualToString:@"at"]) [self fail:FaultAt what:0 found:name line:line of:tokens];
+        [self expect:':' in:text of:tokens];
+        WYVUInt64 n = [self number:NumberSize of:tokens in:text];
+        if (self.fault == FaultNone && (n < 1 || n > 1 << 26)) [self fail:FaultSize what:0 found:NO_TOKEN line:line of:tokens];
+        nodes[node].third = n;
+    }
+    [self expect:')' in:text of:tokens];
+}
+
+// MARK: Fields and constants
+
+// `float x, y;`, one node for each: `token` is its name, and `other` its type.
+- (WYVUInt64)fieldLineIn:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 type = self.at;
+    WYVUInt64 line = [Parser lineOf:type in:tokens];
+    if (self.sign == '*') { [self miss:MissingFieldPointer at:type line:line of:tokens]; return 0; }
+    if (self.kind != KindWord) { [self failHere:FaultFieldType what:0 of:tokens]; return 0; }
+    WYVString word = [Parser word:type in:text of:tokens];
+    if (![word isEqualToString:@"WYVString"]) {
+        BOOL holds = [word isEqualToString:@"WYVArray"] || [word isEqualToString:@"WYVMutableArray"] || [word isEqualToString:@"WYVMutableDictionary"];
+        BOOL isBool = [word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"];
+        // else a struct, if there is one of that name
+        if (holds || isBool || [Word foreignOf:word] > 0 || [Word isReserved:word]) [self typed:type as:MissingFieldType line:line in:text of:tokens];
+        if (self.fault != FaultNone) return 0;
+    }
+    [self stepIn:text of:tokens];
+    if (self.sign == '*') { [self miss:MissingFieldPointer at:type line:line of:tokens]; return 0; }
+    WYVUInt64 head = 0;
+    WYVUInt64 last = 0;
+    BOOL more = YES;
+    while (more) {
+        WYVUInt64 one = [Parser add:NodeMember token:[self name:NamedFieldName in:text of:tokens] first:0 second:0 to:nodes];
+        nodes[one].other = type;
+        if (head == 0) head = one; else nodes[last].next = one;
+        last = one;
+        more = self.sign == ',';
+        if (more) [self stepIn:text of:tokens];
+    }
+    [self expect:';' in:text of:tokens];
+    return head;
+}
+
+// `@property (nonatomic) float x, y;`
+- (WYVUInt64)propertyIn:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    [self stepIn:text of:tokens];
+    if (self.sign == '(') {
+        BOOL more = YES;
+        while (more) {
+            [self stepIn:text of:tokens];
+            if (self.kind != KindWord) { [self failHere:FaultAttribute what:0 of:tokens]; return 0; }
+            WYVString word = [Parser word:self.at in:text of:tokens];
+            if ([word isEqualToString:@"readonly"]) { [self miss:MissingReadonly at:self.at line:tokens[self.at].line of:tokens]; return 0; }
+            if (![word isEqualToString:@"nonatomic"] && ![word isEqualToString:@"assign"] && ![word isEqualToString:@"readwrite"]) { [self failHere:FaultMeaning what:0 of:tokens]; return 0; }
+            [self stepIn:text of:tokens];
+            more = self.sign == ',';
+        }
+        [self expect:')' in:text of:tokens];
+    }
+    return [self fieldLineIn:text of:tokens to:nodes];
+}
+
+// A module knows its declarations, from `first` to `second`, and its constants, from `third` to `other`.
++ (void)module:(WYVUInt64)module takes:(WYVUInt64)one in:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 last = nodes[module].second;
+    if (last == 0) nodes[module].first = one; else nodes[last].next = one;
+    nodes[module].second = one;
+}
+
+// `other` is the type, or none for a name of an enumeration.
+- (void)constant:(WYVUInt64)name type:(WYVUInt64)type value:(WYVUInt64)value line:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    if (self.fault != FaultNone) return;
+    WYVString word = [Parser word:name in:text of:tokens];
+    for (WYVUInt64 at = nodes[module].third; at != 0; at = nodes[at].next) {
+        if ([word isEqualToString:[Parser word:nodes[at].token in:text of:tokens]]) { [self fail:FaultDefined what:0 found:name line:line of:tokens]; return; }
+    }
+    WYVUInt64 one = [Parser statement:NodeConstant token:name first:value second:0 line:line to:nodes];
+    nodes[one].other = type;
+    WYVUInt64 last = nodes[module].other;
+    if (nodes[module].third == 0) nodes[module].third = one; else nodes[last].next = one;
+    nodes[module].other = one;
+}
+
+// `static const int x = 1, y = 2;`
+- (void)constantsFor:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 line = [Parser lineOf:self.at in:tokens];
+    BOOL fixed = NO;
+    WYVUInt64 type = NO_TOKEN;
+    while (self.kind == KindWord) {
+        WYVString word = [Parser word:self.at in:text of:tokens];
+        if ([word isEqualToString:@"const"]) fixed = YES;
+        else if (![word isEqualToString:@"static"]) {
+            if (type != NO_TOKEN) break;
+            type = self.at;
+            if (![word isEqualToString:@"WYVString"] && [Word typeOf:word] == 0) {
+                BOOL isBool = [word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"];
+                if (isBool || [Word foreignOf:word] > 0) [self typed:type as:MissingType line:tokens[type].line in:text of:tokens];
+                else [self failHere:FaultConstantType what:0 of:tokens];
+                return;
+            }
+        }
+        [self stepIn:text of:tokens];
+    }
+    if (type == NO_TOKEN) { [self fail:FaultNoConstantType what:0 found:self.at line:line of:tokens]; return; }
+    BOOL more = YES;
+    while (more) {
+        WYVUInt64 there = [Parser lineOf:self.at in:tokens];
+        WYVUInt64 name = [self name:NamedConstant in:text of:tokens];
+        if (self.sign == '(') [self fail:FaultFunction what:0 found:name line:there of:tokens];
+        if (!fixed) [self fail:FaultVariable what:0 found:name line:there of:tokens];
+        if (self.sign == '[') [self fail:FaultConstantArray what:0 found:name line:there of:tokens];
+        [self expect:'=' in:text of:tokens];
+        WYVUInt64 value = [self expressionIn:text of:tokens to:nodes];
+        [self constant:name type:type value:value line:there for:module in:text of:tokens to:nodes];
+        more = self.sign == ',';
+        if (more) [self stepIn:text of:tokens];
+    }
+    [self expect:';' in:text of:tokens];
+}
+
+// `{ A, B = 5, C }`. A name without a value is one more than the name before it.
+- (void)enumeration:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    [self expect:'{' in:text of:tokens];
+    WYVUInt64 before = NO_TOKEN;
+    BOOL more = self.sign != '}';
+    while (more) {
+        WYVUInt64 there = [Parser lineOf:self.at in:tokens];
+        WYVUInt64 name = [self name:NamedAny in:text of:tokens];
+        WYVUInt64 value = 0;
+        if (self.sign == '=') { [self stepIn:text of:tokens]; value = [self expressionIn:text of:tokens to:nodes]; }
+        else if (before == NO_TOKEN) value = [Parser number:0 to:nodes];
+        else {
+            WYVUInt64 last = [Parser add:NodeName token:before first:0 second:0 to:nodes];
+            WYVUInt64 one = [Parser number:1 to:nodes];
+            value = [Parser join:'+' first:last second:one to:nodes];
+        }
+        [self constant:name type:NO_TOKEN value:value line:there for:module in:text of:tokens to:nodes];
+        before = name;
+        more = self.sign == ',';
+        if (more) { [self stepIn:text of:tokens]; if (self.sign == '}') more = NO; }
+    }
+    [self expect:'}' in:text of:tokens];
+    if (before == NO_TOKEN) [self fail:FaultNoValues what:0 found:NO_TOKEN line:line of:tokens];
+}
+
+// `Name : int`, after `enum`; both can be left out.
+- (void)enumHeadIn:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    if (self.kind == KindWord) [self stepIn:text of:tokens];
+    if (self.sign != ':') return;
+    [self stepIn:text of:tokens];
+    if (![self isWord:@"int" in:text of:tokens]) [self failHere:FaultEnumType what:0 of:tokens];
+    [self stepIn:text of:tokens];
+}
+
+// What comes after `typedef`, which is in `line`.
+- (void)typedef:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 at = self.at;
+    if (self.kind != KindWord) { [self fail:FaultType what:0 found:at line:line of:tokens]; return; }
+    WYVString word = [Parser word:at in:text of:tokens];
+    [self stepIn:text of:tokens];
+    if ([word isEqualToString:@"struct"]) {
+        if (self.sign != '{') [self name:NamedBrace in:text of:tokens];
+        [self expect:'{' in:text of:tokens];
+        WYVUInt64 head = 0;
+        while (self.fault == FaultNone && self.sign != '}') {
+            WYVUInt64 more = [self fieldLineIn:text of:tokens to:nodes];
+            head = [Parser after:head put:more to:nodes];
+        }
+        [self expect:'}' in:text of:tokens];
+        WYVUInt64 name = [self name:NamedStruct in:text of:tokens];
+        [self expect:';' in:text of:tokens];
+        if (self.fault != FaultNone) return;
+        WYVUInt64 other = [Look declared:name in:text of:tokens module:module nodes:nodes];
+        if (other != 0) { [self about:nodes[other].line and:0]; [self fail:FaultStructTwice what:0 found:name line:line of:tokens]; return; }
+        [self fields:head of:name line:line what:0 in:text of:tokens nodes:nodes];
+        [Parser module:module takes:[Parser statement:NodeStruct token:name first:0 second:head line:line to:nodes] in:nodes];
+        return;
+    }
+    if ([word isEqualToString:@"enum"]) {
+        [self enumHeadIn:text of:tokens];
+        [self enumeration:line for:module in:text of:tokens to:nodes];
+        if (self.sign == ';') [self fail:FaultEnumName what:0 found:NO_TOKEN line:line of:tokens];
+        [self stepIn:text of:tokens];
+    }
+    else if ([word isEqualToString:@"WYV_ENUM"]) {
+        [self expect:'(' in:text of:tokens];
+        if (![self isWord:@"int" in:text of:tokens]) [self fail:FaultEnumType what:1 found:self.at line:line of:tokens];
+        [self stepIn:text of:tokens];
+        [self expect:',' in:text of:tokens];
+        [self stepIn:text of:tokens];
+        [self expect:')' in:text of:tokens];
+        [self enumeration:line for:module in:text of:tokens to:nodes];
+    }
+    else if ([word isEqualToString:@"NS_ENUM"]) [self fail:FaultTypedef what:0 found:at line:line of:tokens];
+    else {
+        // another name for a type
+        if ([Word foreignOf:word] > 0 || [word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"]) [self typed:at as:MissingType line:tokens[at].line in:text of:tokens];
+        if (self.sign == '(') [self blockType:at named:YES in:text of:tokens to:nodes];
+        else {
+            if (self.sign == '*' || self.sign == '<') [self miss:MissingAlias at:at line:line of:tokens];
+            [self name:NamedType in:text of:tokens];
+        }
+    }
+    [self expect:';' in:text of:tokens];
+}
+
+// Are these right for a struct? `what` is 1 if they are properties.
+- (void)fields:(WYVUInt64)head of:(WYVUInt64)name line:(WYVUInt64)line what:(int)what in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    if (head == 0) [self fail:FaultNoFields what:what found:name line:line of:tokens];
+    if (self.fault == FaultNone && [Look repeats:head in:text of:tokens nodes:nodes]) [self fail:FaultFieldTwice what:0 found:name line:line of:tokens];
+}
+
+// MARK: Files
+
+- (BOOL)isDirective:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens
+{
+    return self.kind == KindDirective && [[Parser word:self.at in:text of:tokens] isEqualToString:word];
+}
+
+// What can be at the top of a file and between methods. Is there one?
+- (BOOL)declarationFor:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 at = self.at;
+    WYVUInt64 line = [Parser lineOf:at in:tokens];
+    if (self.sign == ';') { [self stepIn:text of:tokens]; return YES; }
+    if ([self isDirective:@"class" in:text of:tokens]) {
+        BOOL more = YES;
+        while (more) {
+            [self stepIn:text of:tokens];
+            [self name:NamedClass in:text of:tokens];
+            more = self.sign == ',';
+        }
+        [self expect:';' in:text of:tokens];
+        return YES;
+    }
+    if (self.kind != KindWord) return NO;
+    WYVString word = [Parser word:at in:text of:tokens];
+    if ([word isEqualToString:@"typedef"]) {
+        [self stepIn:text of:tokens];
+        [self typedef:line for:module in:text of:tokens to:nodes];
+        return YES;
+    }
+    if ([word isEqualToString:@"enum"]) {
+        [self stepIn:text of:tokens];
+        [self enumHeadIn:text of:tokens];
+        [self enumeration:line for:module in:text of:tokens to:nodes];
+        [self expect:';' in:text of:tokens];
+        return YES;
+    }
+    BOOL starts = [word isEqualToString:@"const"] || [word isEqualToString:@"static"];
+    if (!starts && ([Word typeOf:word] > 0 || [word isEqualToString:@"WYVString"])) {
+        WYVString after = [Parser word:at + 1 in:text of:tokens];
+        BOOL isMain = at + 1 < tokens.count && tokens[at + 1].kind == KindWord && [after isEqualToString:@"main"];
+        starts = !isMain && [self signAt:at + 1 in:text of:tokens] != '(';
+    }
+    if (starts) [self constantsFor:module in:text of:tokens to:nodes];
+    return starts;
+}
+
+// What is up to `@end`, for the declaration `node`: `first` is its methods, and `second` its properties.
+- (void)methodsOf:(WYVUInt64)node for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 last = 0;
+    while (self.fault == FaultNone) {
+        if ([self declarationFor:module in:text of:tokens to:nodes]) continue;
+        if ([self isDirective:@"property" in:text of:tokens]) {
+            WYVUInt64 more = [self propertyIn:text of:tokens to:nodes];
+            WYVUInt64 all = [Parser after:nodes[node].second put:more to:nodes];
+            nodes[node].second = all;
+            continue;
+        }
+        WYVUInt64 contracts = [self contractsIn:text of:tokens to:nodes];
+        if ([self isDirective:@"end" in:text of:tokens]) {
+            if (contracts != 0) [self failHere:FaultNoMethod what:0 of:tokens];
+            [self stepIn:text of:tokens];
+            return;
+        }
+        WYVUInt64 one = [self signature:contracts in:text of:tokens to:nodes];
+        [self expect:';' in:text of:tokens];
+        if (self.fault != FaultNone) return;
+        if (last == 0) nodes[node].first = one; else nodes[last].next = one;
+        last = one;
+    }
+}
+
+- (void)interface:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 name = [self name:NamedInterface in:text of:tokens];
+    if (self.fault != FaultNone) return;
+    if (self.sign == '(') {
+        [self stepIn:text of:tokens];
+        if (self.sign != ')') [self miss:MissingCategory at:name line:line of:tokens];
+        [self expect:')' in:text of:tokens];
+        WYVUInt64 node = [Parser statement:NodeExtension token:name first:0 second:0 line:line to:nodes];
+        [self methodsOf:node for:module in:text of:tokens to:nodes];
+        if (nodes[node].second != 0) [self fail:FaultExtension what:0 found:name line:line of:tokens];
+        [Parser module:module takes:node in:nodes];
+        return;
+    }
+    WYVUInt64 other = [Look declared:name in:text of:tokens module:module nodes:nodes];
+    if (other != 0) { [self about:nodes[other].line and:0]; [self fail:FaultInterfaceTwice what:0 found:name line:line of:tokens]; return; }
+    BOOL isStruct = self.sign == ':';
+    if (isStruct) {
+        [self stepIn:text of:tokens];
+        WYVUInt64 base = [self name:NamedBase in:text of:tokens];
+        if (self.fault == FaultNone && ![[Parser word:base in:text of:tokens] isEqualToString:@"WYVStruct"]) [self fail:FaultBase what:0 found:base line:line of:tokens];
+        if (self.sign == '{') [self fail:FaultBraces what:0 found:name line:line of:tokens];
+    }
+    WYVUInt64 node = [Parser statement:NodeInterface token:name first:0 second:0 line:line to:nodes];
+    nodes[node].other = isStruct ? 1 : 0;
+    [self methodsOf:node for:module in:text of:tokens to:nodes];
+    if (self.fault != FaultNone) return;
+    WYVUInt64 fields = nodes[node].second;
+    if (isStruct) [self fields:fields of:name line:line what:1 in:text of:tokens nodes:nodes];
+    else if (fields != 0) [self fail:FaultProperties what:0 found:name line:line of:tokens];
+    [Parser module:module takes:node in:nodes];
+}
+
+// In a `+` method, `[self f]` calls one of the same type: up to the `}` of the body that begins here, `self`
+// after a `[` becomes the name at `name`. Gives how many there were.
+- (WYVUInt64)nameSelf:(WYVUInt64)name in:(WYVString)text of:(WYVMutableArray<Token> *)tokens
+{
+    WYVUInt64 many = 0;
+    int depth = 1;
+    int before = 0;
+    Parser ahead = self;
+    while (depth > 0 && ahead.at < tokens.count) {
+        if (before == '[' && [ahead isWord:@"self" in:text of:tokens]) {
+            tokens[ahead.at].start = tokens[name].start;
+            tokens[ahead.at].length = tokens[name].length;
+            many++;
+        }
+        before = ahead.sign;
+        if (before == '{' || before == '@' + '{' * 256) depth++;
+        if (before == '}') depth--;
+        [ahead stepIn:text of:tokens];
+    }
+    return many;
+}
+
+- (void)implementation:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 name = [self name:NamedImplementation in:text of:tokens];
+    WYVUInt64 node = [Parser statement:NodeImplementation token:name first:0 second:0 line:line to:nodes];
+    WYVUInt64 last = 0;
+    while (self.fault == FaultNone) {
+        if ([self declarationFor:module in:text of:tokens to:nodes]) continue;
+        if ([self isDirective:@"end" in:text of:tokens]) { [self stepIn:text of:tokens]; break; }
+        if (self.kind == KindDirective) { [self failHere:FaultBelongs what:0 of:tokens]; return; }
+        WYVUInt64 signature = [self signature:0 in:text of:tokens to:nodes];
+        [self expect:'{' in:text of:tokens];
+        if (self.fault != FaultNone) return;
+        if ((nodes[signature].other & 1) == 0) {
+            WYVUInt64 many = [self nameSelf:name in:text of:tokens];
+            nodes[module].line += many;
+        }
+        WYVUInt64 body = [self statements:NO in:text of:tokens with:strings to:nodes];
+        WYVUInt64 one = [Parser add:NodeMethod token:NO_TOKEN first:signature second:body to:nodes];
+        if (last == 0) nodes[node].first = one; else nodes[last].next = one;
+        last = one;
+    }
+    [Parser module:module takes:node in:nodes];
+}
+
+// `int main(void) { … }`, after the `int`.
+- (void)main:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 there = [Parser lineOf:self.at in:tokens];
+    if (![self isWord:@"main" in:text of:tokens]) { [self failHere:FaultMain what:0 of:tokens]; return; }
+    [self stepIn:text of:tokens];
+    [self expect:'(' in:text of:tokens];
+    if ([self isWord:@"void" in:text of:tokens]) [self stepIn:text of:tokens];
+    if (self.sign != ')') [self miss:MissingArguments at:NO_TOKEN line:there of:tokens];
+    [self expect:')' in:text of:tokens];
+    [self expect:'{' in:text of:tokens];
+    WYVUInt64 body = [self statements:NO in:text of:tokens with:strings to:nodes];
+    if (self.fault != FaultNone) return;
+    // as in C, reaching the end of `main` is fine
+    if (body == 0 || nodes[[Look lastOf:body nodes:nodes]].kind != NodeReturn) {
+        WYVUInt64 zero = [Parser number:0 to:nodes];
+        WYVUInt64 end = [Parser statement:NodeReturn token:NO_TOKEN first:zero second:0 line:line to:nodes];
+        body = [Parser after:body put:end to:nodes];
+    }
+    for (WYVUInt64 at = nodes[module].first; at != 0; at = nodes[at].next) {
+        if (nodes[at].kind == NodeMain) { [self about:nodes[at].line and:0]; [self fail:FaultMains what:0 found:NO_TOKEN line:line of:tokens]; return; }
+    }
+    [Parser module:module takes:[Parser statement:NodeMain token:NO_TOKEN first:body second:0 line:line to:nodes] in:nodes];
+}
+
+// `@layout(columns)`, after its name.
+- (void)layout:(WYVUInt64)line for:(WYVUInt64)module in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    [self expect:'(' in:text of:tokens];
+    WYVUInt64 how = [self name:NamedLayout in:text of:tokens];
+    if (self.fault != FaultNone) return;
+    WYVString word = [Parser word:how in:text of:tokens];
+    BOOL columns = [word isEqualToString:@"columns"];
+    if (!columns && ![word isEqualToString:@"rows"]) { [self fail:FaultLayout what:0 found:how line:line of:tokens]; return; }
+    [self expect:')' in:text of:tokens];
+    if (self.fault != FaultNone) return;
+    WYVUInt64 at = self.at;
+    BOOL named = at + 1 < tokens.count && tokens[at + 1].kind == KindWord;
+    BOOL isInterface = [self isDirective:@"interface" in:text of:tokens] && named && [self signAt:at + 2 in:text of:tokens] == ':';
+    BOOL isStruct = [self isWord:@"typedef" in:text of:tokens] && named && [[Parser word:at + 1 in:text of:tokens] isEqualToString:@"struct"];
+    if (!isInterface && !isStruct) { [self fail:FaultLayoutPlace what:0 found:NO_TOKEN line:line of:tokens]; return; }
+    if (!columns) return;
+    WYVUInt64 name = at + 1;
+    if (isStruct) {
+        [self declarationFor:module in:text of:tokens to:nodes];
+        if (self.fault != FaultNone) return;
+        name = nodes[nodes[module].second].token;
+    }
+    [Parser module:module takes:[Parser statement:NodeColumns token:name first:0 second:0 line:line to:nodes] in:nodes];
+}
+
+// All up to the end of the file. The `line` of the module is how many tokens `nameSelf:` changed.
+- (WYVUInt64)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 module = [Parser add:NodeModule token:NO_TOKEN first:0 second:0 to:nodes];
+    while (self.fault == FaultNone && self.kind != KindEnd) {
+        if ([self declarationFor:module in:text of:tokens to:nodes]) continue;
+        WYVUInt64 at = self.at;
+        WYVUInt64 line = tokens[at].line;
+        WYVString word = [Parser word:at in:text of:tokens];
+        BOOL isDirective = self.kind == KindDirective;
+        if (isDirective && [word isEqualToString:@"layout"]) { [self stepIn:text of:tokens]; [self layout:line for:module in:text of:tokens to:nodes]; }
+        else if (isDirective && [word isEqualToString:@"interface"]) { [self stepIn:text of:tokens]; [self interface:line for:module in:text of:tokens to:nodes]; }
+        else if (isDirective && [word isEqualToString:@"implementation"]) { [self stepIn:text of:tokens]; [self implementation:line for:module in:text of:tokens with:strings to:nodes]; }
+        else if ([self isWord:@"int" in:text of:tokens]) { [self stepIn:text of:tokens]; [self main:line for:module in:text of:tokens with:strings to:nodes]; }
+        else if (self.kind == KindImport) [self failHere:FaultImport what:0 of:tokens];
+        else if (isDirective && [word isEqualToString:@"import"]) [self failHere:FaultImport what:1 of:tokens];
+        else [self failHere:FaultModule what:0 of:tokens];
+    }
+    if (self.fault == FaultNone) [self stepIn:text of:tokens];
+    return module;
+}
+
 @end
 
 @implementation Look
+
+// Do two of a list have the same name? That of a parameter is its `other`.
++ (BOOL)repeats:(WYVUInt64)list in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    for (WYVUInt64 a = list; a != 0; a = nodes[a].next) {
+        WYVString name = [Parser word:nodes[a].kind == NodeParameter ? nodes[a].other : nodes[a].token in:text of:tokens];
+        for (WYVUInt64 b = nodes[a].next; b != 0; b = nodes[b].next) {
+            if ([name isEqualToString:[Parser word:nodes[b].kind == NodeParameter ? nodes[b].other : nodes[b].token in:text of:tokens]]) return YES;
+        }
+    }
+    return NO;
+}
+
+// The interface or struct of the module that has the name at `name`; 0 if none.
++ (WYVUInt64)declared:(WYVUInt64)name in:(WYVString)text of:(WYVArray<Token> *)tokens module:(WYVUInt64)module nodes:(WYVArray<Node> *)nodes
+{
+    WYVString word = [Parser word:name in:text of:tokens];
+    for (WYVUInt64 at = nodes[module].first; at != 0; at = nodes[at].next) {
+        if ((nodes[at].kind == NodeInterface || nodes[at].kind == NodeStruct) && [word isEqualToString:[Parser word:nodes[at].token in:text of:tokens]]) return at;
+    }
+    return 0;
+}
 
 + (BOOL)token:(WYVUInt64)a is:(WYVUInt64)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings
 {

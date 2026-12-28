@@ -1246,6 +1246,7 @@ def private():
         (d / "a.wyv").write_text("typedef int Meters;\n@interface Q\n+ (Meters)f;\n@end\n@implementation Q\n+ (int)f { return [self g]; }\n+ (int)g { return 7; }\n@end\n")
         for call, code, said in [("f", 0, "7"), ("g", 1, "only its own file can call it")]:
             f.write_text('#import "a.wyv"\nint main(void) { Meters m = [Q %s]; WYVLog(@"%%d", m); return 0; }\n' % call); rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, out)
+        rc, out = run(WYVEC, "run", HERE / "tests/choice.wyv"); expect(rc == 0 and out == "72 31 10\n", out)
         rc, out = run(WYVEC, "run", HERE / "tests/each.wyv"); expect(rc == 0 and out == "1 a,b\n2 a,b\na\nb\n(0) 0 (1) 0 1 4 9 (4) 0 1 4 9 16 25 36 49 64 (9) a,b\n", out)
         f.write_text('const WYVString N = @"héy";\nint main(void) { WYVUInt64 s = N.length; for (WYVByte c in N) s += 1; if (N[0] == 104) s += 100; if ([N isEqualToString:@"héy"]) s += 1000; WYVLog(@"%zu", s); return 0; }\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1108\n", out)
