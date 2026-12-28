@@ -1,6 +1,8 @@
 # alive-tv and backend-tv (arm-tv) on LLVM's own nightly packages.
 # docker build -t wyve-tv experiment/tv
 FROM ubuntu:24.04
+# apt.llvm.org is not always there: try again, and stop at once if a list cannot be had
+RUN printf 'Acquire::Retries "8";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/80-patient
 RUN apt-get update -qq && apt-get install -y -qq ca-certificates curl
 RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /etc/apt/keyrings/llvm.asc && \
     echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] http://apt.llvm.org/noble/ llvm-toolchain-noble main" \
