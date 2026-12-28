@@ -326,10 +326,16 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
     (place.map fun (_, a, _) => a).eraseDups.filterMap fun a => place.find? fun (_, a', _) => a' == a
   let arrays := String.join (homes.map fun (q, a, _) =>
     let ts : List GTy := q.fields.map (·.2)
-    let whole := "struct { " ++ String.join (ts.mapIdx fun k t => s!"{t.cell} f{k}; ") ++ "}"
-    let rows := (List.range len).map fun i => "{" ++ ",".intercalate (ts.mapIdx fun k _ =>
+    let whole : String := match q.record.bind (·.layout) with
+      | none => "struct { " ++ String.join (ts.mapIdx fun k (t : GTy) => s!"{t.cell} f{k}; ") ++ "}"
+      -- with what lies between the fields
+      | some (os, size) =>
+        let ends := (os.zip ts).map fun ((o, t) : Nat × GTy) => o + t.bytes
+        "struct __attribute__((packed)) { " ++ String.join ((ts.zip (os.zip (0 :: ends))).mapIdx fun k ((t, o, e) : GTy × Nat × Nat) =>
+          (if o > e then s!"uint8_t p{k}[{o - e}]; " else "") ++ s!"{t.cell} f{k}; ") ++ (if size > ends.getLast?.getD 0 then s!"uint8_t end[{size - ends.getLast?.getD 0}]; " else "") ++ "}"
+    let rows := (List.range len).map fun i => "{" ++ ",".intercalate (ts.mapIdx fun k _ => s!".f{k}=" ++
       s!"{(m₀.get (block a k, Int.ofNat i)).toNat}ull") ++ "}"
-    s!"    static {whole} b{a}[] = \{{",".intercalate rows}};\n")
+    s!"    static __attribute__((aligned(16))) {whole} b{a}[] = \{{",".intercalate rows}};\n")
   let call := s!"{f.symbol}({args})"
   let (traps, body) := match r with
     -- the model does not say what was printed before a trap

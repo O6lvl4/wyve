@@ -2,7 +2,9 @@
 
 const WYVUInt64 SIZE = 3;
 
-@interface Body : WYVStruct { float x; float speed; }
+@interface Body : WYVStruct
+@property float x;
+@property float speed;
 - (void)push:(float)by;
 @end
 @implementation Body

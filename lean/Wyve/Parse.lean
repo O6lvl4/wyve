@@ -337,6 +337,11 @@ structure Module where
   /-- named literals, usable from where they are declared -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
+  /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
+      each; `Module.settle` puts their fields there instead. -/
+  parts : List (String × String × String) := []
+  /-- of the structs that have some inside: where each field starts, and the size -/
+  layouts : List (String × List Nat × Nat) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
   /-- the file each constant is in, in the same order; then, for each file, those it sees -/
@@ -691,36 +696,65 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else if name == "product" then .product else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
 
-/-- `{ float x; int hits; }` -/
-partial def parseFields : P Fields := do
+/-- `float x, y;` -/
+def parseFieldLine : P (List (String × GTy × Option String)) := do
   let t ← peek
-  if ← isSym "}" then expect "}"; return []
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let ty ← match (← next).kind with
-    | .ident n => typeNamed t n "a field of type"
+    | .ident n =>
+      if n == "WYVString" then unsup t.line "a string in a struct"
+      -- not a type of the language: a struct, if there is one of that name
+      else if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && !keywords.contains n && n != "bool" && n != "_Bool" && !["WYVArray", growingName, dictionaryName].contains n then pure (GTy.u8, some n)
+      else pure (← typeNamed t n "a field of type", none)
     | k => failAt t.line s!"expected the type of a field, found {k.show}"
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let names ← commaList (ident "a field name")
   expect ";"
-  return names.map (·, ty) ++ (← parseFields)
+  return names.map (·, ty.1, ty.2)
 
-/-- `.x`, if there is one. -/
-def parseField (a : String) : P String := do
+/-- The fields of a `typedef struct`, up to its `}`. -/
+partial def parseFields : P (List (String × GTy × Option String)) := do
+  if ← isSym "}" then expect "}"; return []
+  return (← parseFieldLine) ++ (← parseFields)
+
+/-- `@property (nonatomic) float x, y;` -/
+def parseProperty : P (List (String × GTy × Option String)) := do
+  discard next
+  if ← isSym "(" then
+    expect "("
+    for a in ← commaList next do
+      match a.kind with
+      -- what they say is so anyway: a struct is a value, and has no locks
+      | .ident "nonatomic" | .ident "assign" | .ident "readwrite" => pure ()
+      | .ident "readonly" => unsup a.line "`readonly`"
+      | .ident n => failAt a.line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
+      | k => failAt a.line s!"expected an attribute of the property, found {k.show}"
+    expect ")"
+  parseFieldLine
+
+/-- `.x`, or `.x.y`, if there is one. -/
+partial def parseField (a : String) : P String := do
   if ← isSym "." then
     expect "."
-    return s!"{a}.{← ident "a field name"}"
-  return a
+    parseField s!"{a}.{← ident "a field name"}"
+  else return a
 
-partial def parseIface : P (List Sig) := do
+/-- The methods up to `@end`, and the properties among them. -/
+partial def parseIface : P (List Sig × List (String × GTy × Option String)) := do
+  if (← peek).kind == .at "property" then
+    let ps ← parseProperty
+    let (ss, more) ← parseIface
+    return (ss, ps ++ more)
   let c ← parseContracts {}
   let t ← peek
   if t.kind == .at "end" then
     unless c.seen.isEmpty do failAt t.line "contract without a kernel declaration"
     discard next
-    return []
+    return ([], [])
   let s ← parseSig c
   expect ";"
-  return s :: (← parseIface)
+  let (ss, ps) ← parseIface
+  return (s :: ss, ps)
 
 mutual
 /-- As in C, loosest first: `||`, `&&`, `|`, `^`, `&`, `==`, `<`, `<<`, `+`, `*`. -/
@@ -793,13 +827,13 @@ partial def parseUnary : P SExpr := do
         let n ← parseExpr
         expect "]"
         return .call ty "alloc:" [n]
-      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
+      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else parseField (← ident "an interface or a struct")
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
         expect "["
         let i ← parseExpr
         expect "]"
-        pure (some (.index head i))
+        pure (some (.index (← parseField head) i))
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
@@ -817,8 +851,7 @@ partial def parseUnary : P SExpr := do
       | none => .call head selector args
     -- a field of what it returns
     if ← isSym "." then
-      expect "."
-      return .send made ("." ++ (← ident "a field")) []
+      return .send made (← parseField "") []
     return made
   | .sym "(" =>
     -- `(Ball){1, 2, 3}`
@@ -1329,6 +1362,13 @@ partial def parseImpl (iface : String) : P (List (Sig × List SStmt)) := do
     let b ← parseStmts
     return (s, b) :: (← parseImpl iface)
 
+/-- `m` with one more struct. -/
+def Module.withStruct (m : Module) (n : String) (fs : List (String × GTy × Option String)) (line : Nat) (what : String) : P Module := do
+  if fs.isEmpty then failAt line s!"the struct `{n}` has no {what}"
+  if (fs.map (·.1)).eraseDups.length != fs.length then failAt line s!"duplicate field in `{n}`"
+  if (typeNames.lookup n).isSome then failAt line s!"`{n}` is already a type"
+  return { m with structs := m.structs ++ [(n, fs.map fun (f, t, _) => (f, t))], parts := m.parts ++ fs.filterMap fun (f, _, s) => s.map fun s => (n, f, s) }
+
 partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module := do
   let t ← next
   match t.kind with
@@ -1339,27 +1379,26 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     unless how == "columns" || how == "rows" do failAt t.line s!"unknown layout `{how}` (expected `columns` or `rows`)"
     expect ")"
     let u ← peek
-    let .at "interface" := u.kind | failAt t.line "@layout goes before the @interface of a struct"
+    unless u.kind == .at "interface" || u.kind == .ident "typedef" do failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
     let known := m.structs.length
     let m' ← parseModule { m with columnar := if how == "columns" then m.columnar ++ [s!"#{known}"] else m.columnar }
-    let some (name, _) := m'.structs[known]? | failAt t.line "@layout goes before the @interface of a struct"
+    let some (name, _) := m'.structs[known]? | failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
     return { m' with columnar := m'.columnar.map fun x => if x == s!"#{known}" then name else x }
   | .at "interface" =>
     let n ← ident "an interface name"
     if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate @interface {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
-    let m ← if ← isSym ":" then do
+    let struct ← if ← isSym ":" then do
         expect ":"
         let base ← ident "`WYVStruct`"
         unless base == "WYVStruct" do
           failAt t.line s!"`{base}` cannot be built on: there is no inheritance, only `WYVStruct` for a struct"
-        expect "{"
-        let fs ← parseFields
-        if fs.isEmpty then failAt t.line s!"the struct `{n}` has no fields"
-        if (fs.map (·.1)).eraseDups.length != fs.length then failAt t.line s!"duplicate field in `{n}`"
-        if (typeNames.lookup n).isSome then failAt t.line s!"`{n}` is already a type"
-        pure { m with structs := m.structs ++ [(n, fs)] }
-      else pure m
-    let sigs ← parseIface
+        if ← isSym "{" then
+          failAt t.line s!"the fields of `{n}` are properties: `@property float x;` for each, or `typedef struct \{ float x; } {n};` if it has no methods"
+        pure true
+      else pure false
+    let (sigs, fs) ← parseIface
+    if !struct && !fs.isEmpty then failAt t.line s!"only a struct has properties: `@interface {n} : WYVStruct`"
+    let m ← if struct then m.withStruct n fs t.line "properties" else pure m
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>
     let n ← ident "an implementation name"
@@ -1381,8 +1420,19 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     let s : Sig := { selector := "main", first := "main", params := [], ret := some .i32, contracts := {}, line := t.line }
     parseModule { m with ifaces := m.ifaces ++ [(programName, [s], t.line)], impls := m.impls ++ [(programName, [(s, b)], t.line)] }
   | .ident "typedef" =>
+    if (← peek).kind == .ident "struct" then
+      discard next
+      -- the name that C lets one put here is not needed
+      unless ← isSym "{" do discard <| ident "`{`"
+      expect "{"
+      let fs ← parseFields
+      let n ← ident "the name of the struct"
+      expect ";"
+      if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate struct {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
+      let m ← m.withStruct n fs t.line "fields"
+      return ← parseModule { m with ifaces := m.ifaces ++ [(n, [], t.line)] }
     let how := "`typedef WYV_ENUM(int, Name) { NameFirst, NameSecond = 5 };`"
-    unless (← next).kind == .ident "WYV_ENUM" do failAt t.line s!"only an enumeration can follow `typedef`: {how}"
+    unless (← next).kind == .ident "WYV_ENUM" do failAt t.line s!"only `struct` or an enumeration can follow `typedef`: {how}"
     expect "("
     unless (← next).kind == .ident "int" do failAt t.line s!"an enumeration is of `int`: {how}"
     expect ","

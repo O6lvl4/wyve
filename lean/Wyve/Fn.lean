@@ -628,6 +628,8 @@ structure Record where
   fields : Fields
   /-- `@layout(columns)`: the fields really are arrays of their own -/
   columns : Bool := false
+  /-- if there are structs inside: where each field starts, and the size of the whole -/
+  layout : Option (List Nat × Nat) := none
   deriving DecidableEq, Repr
 
 def Record.field (r : Record) (f : String) : String := r.base ++ "." ++ f

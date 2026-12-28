@@ -1,14 +1,15 @@
 // Functions that return structs. Tested by `returning` in test.py, and against returning.c.
-@interface Ball : WYVStruct { float x; float speed; int hits; }
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
+@property int hits;
 - (float)energy;
 - (Ball)faster:(float)by;
 - (void)hit;
 @end
 // every type, and more fields than there are registers for
-@interface Mix : WYVStruct { WYVByte a; BOOL b; int c; WYVInt64 d; WYVUInt64 e; float f; double g; int h, i, j, k, l, m, n; }
-@end
-@interface One : WYVStruct { double only; }
-@end
+typedef struct { WYVByte a; BOOL b; int c; WYVInt64 d; WYVUInt64 e; float f; double g; int h, i, j, k, l, m, n; } Mix;
+typedef struct { double only; } One;
 @interface R
 + (Ball)ball:(float)x speed:(float)speed;
 @bounds(balls: n)

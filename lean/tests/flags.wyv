@@ -2,11 +2,10 @@
 
 const BOOL LOUD = NO;
 
-@interface Light : WYVStruct {
-    BOOL on;
-    int level;
-    BOOL broken;
-}
+@interface Light : WYVStruct
+@property BOOL on;
+@property int level;
+@property BOOL broken;
 - (BOOL)isLit;
 - (void)press;
 @end

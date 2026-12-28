@@ -1,9 +1,8 @@
 // A whole program: `wyvec run tests/hello.wyv`.
 
-@interface Ball : WYVStruct {
-    float x;
-    float speed;
-}
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
 - (void)moveBy:(float)dt;
 @end
 

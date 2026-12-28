@@ -26,7 +26,7 @@ def main():
     r = random.Random(seed)
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); texts = []
-        subprocess.run([WYVEC, "exe", HERE / "lexer.wyv", "-o", d / "lexer"], check=True)
+        subprocess.run([WYVEC, "exe", HERE / "tokens.wyv", "-o", d / "lexer"], check=True)
         for f in sorted(p for top in ("lean/tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")): texts.append((str(f.relative_to(ROOT)), f.read_bytes()))
         files = len(texts)
         for i in range(n):

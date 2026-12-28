@@ -1,20 +1,32 @@
 # Wyve in Wyve
 
-A first step towards a compiler that is written in its own language: the lexer.
-[`lexer.wyv`](lexer.wyv) does what `lex` in [`Parse.lean`](../../lean/Wyve/Parse.lean) does, down to
-the words of its error messages. `wyvec` does not use it.
+First steps towards a compiler that is written in its own language. `wyvec` does not use any of it.
+
+| | Does what this does | Held against it by |
+|---|---|---|
+| [`lexer.wyv`](lexer.wyv) | `lex` in [`Parse.lean`](../../lean/Wyve/Parse.lean) | `compare.py` |
+| [`parser.wyv`](parser.wyv) | `parseExpr`, so expressions only | `compare_trees.py` |
+
+Both follow the ones in Lean down to the words and lines of their error messages.
 
 ```console
-$ wyvec exe experiment/selfhost/lexer.wyv -o lexer && ./lexer examples/saxpy.wyv
+$ wyvec exe experiment/selfhost/tokens.wyv -o tokens && ./tokens examples/saxpy.wyv
+$ wyvec exe experiment/selfhost/trees.wyv -o trees && ./trees examples/saxpy.wyv
 $ python3 experiment/selfhost/compare.py 3000
+$ python3 experiment/selfhost/compare_trees.py 12000
 ```
 
-`compare.py` holds the two against each other, on every `.wyv` file here and on random texts made
-of pieces that are easy to get wrong. It needs a built `wyvec` and Lean.
+The scripts take every `.wyv` file here, and random texts made of pieces that are easy to get wrong.
+`compare_trees.py` has both parsers read an expression from every token on, wherever that is: most
+places are no beginning of one, which tries the messages. They need a built `wyvec` and Lean.
 
-Ten megabytes of Wyve, 2.5 million tokens, take it 45 ms on an M4 Pro, reading the file included. The
-one in Lean takes about 475 ms for the same tokens. It builds a list and a string for each, though; this
-one only notes where they are.
+Ten megabytes of Wyve, 2.5 million tokens, take the lexer 45 ms on an M4 Pro, reading the file included.
+The one in Lean takes about 475 ms for the same tokens. It builds a list and a string for each, though;
+this one only notes where they are.
+
+A tree is an array of nodes that know each other by their place in it, as pointers cannot be stored.
+A mistake is noted in the parser, which then finds itself at the end of the file, where nothing fits;
+so all that is under way comes to its end without a check after each call.
 
 ## The plan
 
@@ -27,9 +39,13 @@ A compiler in Wyve keeps to what the release before it can compile.
 Nothing stood in the way for good. Three things are mended since: `isSymbol:` and `isSymbol:with:`
 clashed, as only the first label counted; a function could not say that it only reads an array, as
 `Show token:` does; and the bits of a `double`, which a compiler needs for every literal, had to be
-worked out by halving and doubling. What is still missed:
+worked out by halving and doubling. A function can return a struct since, too. What is still missed:
 
 - **An enumeration is an `int`.** A `switch` that forgets a kind of token is not noticed.
-- **A function cannot return a struct.** Each part adds its token to the array and returns where to go on, which turned
-  out to be a good shape; a parser will miss it more.
 - **There is no `floatValue`.** `(float)[text doubleValue]` rounds twice, which can be off by one bit in rare cases.
+
+From the parser:
+
+- **A group of arrays cannot be passed as one.** The text, the tokens and the nodes go along with nearly
+  every call, as a struct cannot hold an array.
+- **`break` cannot stand inside the braces of a `case`.** It has to come after them.
