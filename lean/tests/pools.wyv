@@ -12,15 +12,15 @@ typedef struct {
 + (WYVArray<int> *)positiveOf:(const int *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
 + (WYVArray<int> *)restOf:(int *)xs count:(WYVUInteger)n after:(WYVUInteger)k;
-+ (WYVString)spell:(WYVUInteger)n;
-+ (WYVString)repeat:(WYVString)text times:(WYVUInteger)n;
-+ (WYVString)trim:(WYVString)text;
-+ (WYVString)nameOf:(int)kind or:(WYVString)other;
++ (WYVString *)spell:(WYVUInteger)n;
++ (WYVString *)repeat:(WYVString *)text times:(WYVUInteger)n;
++ (WYVString *)trim:(WYVString *)text;
++ (WYVString *)nameOf:(int)kind or:(WYVString *)other;
 + (int)sumOfSquares:(WYVUInteger)n rounds:(WYVUInteger)rounds;
 + (WYVUInteger)firstOver:(WYVUInteger)limit step:(WYVUInteger)step;
 + (WYVInt64)bounce:(WYVUInteger)n;
 + (WYVUInteger)depth:(WYVUInteger)n;
-+ (WYVString)path:(WYVUInteger)n;
++ (WYVString *)path:(WYVUInteger)n;
 @bounds(xs: n)
 + (void)double:(@noalias int *)xs count:(WYVUInteger)n;
 + (int)useAfter:(WYVUInteger)n;
@@ -51,7 +51,7 @@ typedef struct {
 
 + (WYVArray<int> *)restOf:(int *)xs count:(WYVUInteger)n after:(WYVUInteger)k { return xs + k; }
 
-+ (WYVString)spell:(WYVUInteger)n
++ (WYVString *)spell:(WYVUInteger)n
 {
     WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
     WYVUInteger at = 20;
@@ -64,19 +64,19 @@ typedef struct {
     return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
-+ (WYVString)repeat:(WYVString)text times:(WYVUInteger)n
++ (WYVString *)repeat:(WYVString *)text times:(WYVUInteger)n
 {
     WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:text.length * n];
     WYVUInteger at = 0;
     for (WYVUInteger i = 0; i < n; i++) {
         for (WYVUInteger j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
     }
-    WYVString whole = [WYVString stringWithBytes:all length:at];
+    WYVString *whole = [WYVString stringWithBytes:all length:at];
     return whole;
 }
 
 // Part of what was passed, and no copy.
-+ (WYVString)trim:(WYVString)text
++ (WYVString *)trim:(WYVString *)text
 {
     WYVUInteger from = 0;
     WYVUInteger to = text.length;
@@ -85,12 +85,12 @@ typedef struct {
     return [text substringFrom:from length:to - from];
 }
 
-+ (WYVString)nameOf:(int)kind or:(WYVString)other
++ (WYVString *)nameOf:(int)kind or:(WYVString *)other
 {
     if (kind == 0) { return @"zero"; }
     if (kind > 0) {
         @autoreleasepool {
-            WYVString shown = [Pools trim:other];
+            WYVString *shown = [Pools trim:other];
             if (shown.length == 0) { return @"nothing"; }
         }
     }
@@ -156,7 +156,7 @@ typedef struct {
     }
 }
 
-+ (WYVString)path:(WYVUInteger)n
++ (WYVString *)path:(WYVUInteger)n
 {
     if (n == 0) { return @"/"; }
     return [[Pools path:n - 1] stringByAppendingString:[Pools spell:n * 7]];
@@ -203,10 +203,10 @@ typedef struct {
 int main(void)
 {
     @autoreleasepool {
-        WYVString line = @"";
+        WYVString *line = @"";
         for (WYVUInteger i = 1; i < 4; i++) { WYVLog(@"%@ %@", [Pools spell:i * 1000], [Pools repeat:@"ab" times:i]); }
         WYVLog(@"%@|%@|%d", [Pools path:3], [Pools trim:@"  two words "], [Pools sumOfSquares:100 rounds:1000]);
-        WYVString hi = [@"こん" stringByAppendingString:@"にちは"];
+        WYVString *hi = [@"こん" stringByAppendingString:@"にちは"];
         WYVLog(@"%@%@ %zu", hi, line, hi.length);
     }
     return 0;

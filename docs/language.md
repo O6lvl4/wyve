@@ -44,7 +44,7 @@ type, and a `_` inside a name becomes `_1`, so that no two methods meet:
 | `+[Screen height]` | `Screen_height()` |
 | `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
-`const WYVUInteger BLOCK = 32;` outside of methods names a number, and `const WYVString NAME = @"wyve";` a text. The value of a number can be worked out from
+`const WYVUInteger BLOCK = 32;` outside of methods names a number, and `const WYVString *NAME = @"wyve";` a text. The value of a number can be worked out from
 other constants, `const int BYTES = 4 * WORDS;`, and has to fit its type. `static` changes nothing.
 There are no variables outside of methods, and no functions but `int main(void) { … }`, which makes a
 file a program.
@@ -139,7 +139,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | `WYVByte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
-| `WYVString` | Bytes and their number |
+| `WYVString *` | Bytes and their number |
 | `T *`, `const T *` | An array of `T`, as a parameter |
 
 `WYVUInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `WYVUInt64` where an
@@ -180,7 +180,7 @@ changed inside. Any other start, test and step make an ordinary loop: `for (int 
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
 `for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
-the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
+the keys of a dictionary (`WYVString *key in sums`). `x` is a copy. What a loop goes through cannot
 grow, shrink or be sorted inside it; that is an error when compiling.
 
 ```objc
@@ -254,7 +254,7 @@ from: `addObject:` inside another pool is an error, as what it moves to would be
 A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
 
 ```objc
-+ (void)count:(WYVString)line into:(WYVMutableDictionary<int> *)seen;
++ (void)count:(WYVString *)line into:(WYVMutableDictionary<int> *)seen;
 
 [Words count:line into:seen];
 ```
@@ -289,7 +289,7 @@ An array can be written out, with the type of its elements in front. `@[…]` do
 ```objc
 WYVArray<int> *days = @[31, 28, 31];
 WYVMutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
-for (WYVString s in @[@"one", @"two"]) { … }
+for (WYVString *s in @[@"one", @"two"]) { … }
 ```
 
 The elements are values, so there is no `@1`. Elsewhere in an expression a literal needs a name first.
@@ -297,11 +297,11 @@ The elements are values, so there is no `@1`. Elsewhere in an expression a liter
 Strings go in arrays as well:
 
 ```objc
-WYVMutableArray<WYVString> *names = [line componentsSeparatedByString:@","];
+WYVMutableArray<WYVString *> *names = [line componentsSeparatedByString:@","];
 [names addObject:@"Tokyo"];
 [names sort];                                        // by bytes
-for (WYVString name in names) { WYVLog(@"%@", name); }
-WYVString all = [names componentsJoinedByString:@", "];
+for (WYVString *name in names) { WYVLog(@"%@", name); }
+WYVString *all = [names componentsJoinedByString:@", "];
 ```
 
 Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
@@ -401,7 +401,7 @@ A field can be a string:
 
 ```objc
 @interface Player : WYVStruct
-@property WYVString name;
+@property WYVString *name;
 @property int score;
 @end
 
@@ -458,19 +458,19 @@ somewhere, and what a function does depends on what it is passed.
 
 ## Strings and output
 
-`@"…"` is a `WYVString`: UTF-8, never changed and never copied. `name.length` counts bytes and
+`@"…"` is a `WYVString *`, which may also be written without the `*`: UTF-8, never changed and never copied. `name.length` counts bytes and
 `name[i]` is a `WYVByte`.
 
 ```objc
-WYVString part = [name substringFrom:2 length:3];
+WYVString *part = [name substringFrom:2 length:3];
 WYVLog(@"%@ has %zu bytes", part, part.length);
 ```
 
 A variable can be given another string, which copies no characters either:
 
 ```objc
-WYVString longest = @"";
-for (WYVString name in names) { if (name.length > longest.length) { longest = name; } }
+WYVString *longest = @"";
+for (WYVString *name in names) { if (name.length > longest.length) { longest = name; } }
 ```
 
 What `longest` was before is not changed by that, whoever else has it. A variable from outside an
@@ -481,7 +481,7 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `WYVString` |
+| `%@` | `WYVString *` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
 | `%zu` | `WYVUInteger` |
 | `%x`, `%X` | A whole number, in hexadecimal |
@@ -494,7 +494,7 @@ A number takes a width and the flags `-`, `0`, `+` and space before its letter, 
 `stringWithFormat:` makes a string of the same, in the open pool:
 
 ```objc
-WYVString label = [WYVString stringWithFormat:@"%@: %zu", name, n];
+WYVString *label = [WYVString stringWithFormat:@"%@: %zu", name, n];
 ```
 
 The format has to be a literal here, too, and a value of another type than it says is an error, not
@@ -512,9 +512,9 @@ the nearest `double`, as in C. The other string methods are in [`Prelude.lean`](
 ```objc
 int main(void)
 {
-    WYVString path = [WYVProcessInfo argumentAtIndex:1];
+    WYVString *path = [WYVProcessInfo argumentAtIndex:1];
     if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 1; }
-    WYVString text = [WYVString stringWithContentsOfFile:path];
+    WYVString *text = [WYVString stringWithContentsOfFile:path];
     if (![text writeToFile:@"copy.txt"]) { return 1; }
     return 0;
 }

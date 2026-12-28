@@ -1,29 +1,29 @@
 // Dictionaries, sorting and numbers in text. Tested by `data` in test.py, against Python.
 
 @interface Data
-+ (double)number:(WYVString)text;
++ (double)number:(WYVString *)text;
 @bounds(xs: n)
 + (void)sort:(int *)xs count:(WYVUInteger)n;
-+ (int)words:(WYVString)text;
++ (int)words:(WYVString *)text;
 + (int)kinds;
 + (WYVInt64)grown:(WYVUInteger)n;
 @end
 
 @implementation Data
 
-+ (double)number:(WYVString)text { return [text doubleValue]; }
++ (double)number:(WYVString *)text { return [text doubleValue]; }
 
 + (void)sort:(int *)xs count:(WYVUInteger)n { [xs sort]; }
 
 // How often each word is there: by word, then from the least often to the most.
-+ (int)words:(WYVString)text
++ (int)words:(WYVString *)text
 {
     WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
     WYVUInteger at = 0;
     while (at < text.length) {
-        WYVString rest = [text substringFrom:at length:text.length - at];
+        WYVString *rest = [text substringFrom:at length:text.length - at];
         WYVUInteger end = [rest indexOf:' '];
-        WYVString word = [rest substringFrom:0 length:end];
+        WYVString *word = [rest substringFrom:0 length:end];
         seen[word] += 1;
         at += end + 1;
     }

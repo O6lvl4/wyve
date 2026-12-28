@@ -241,7 +241,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
     | ["frozen"] => return []
     | _ => return [.growing type x (← room.tables ds l) l]
   | .pointer "WYVString" x e l | .pointer "mutable WYVString" x e l => do
-    let some (text, by_) := splitting e | err l s!"an array of strings is made by `[{growingName}<WYVString> array]` or `[text componentsSeparatedByString:@\",\"]`"
+    let some (text, by_) := splitting e | err l s!"an array of strings is made by `[{growingName}<WYVString *> array]` or `[text componentsSeparatedByString:@\",\"]`"
     return noStrings x l ++ [.expr (.call "WYVTable" "split:by:to:ends:" [← text.tables ds l, ← by_.tables ds l, .var (part x "keys"), .var (part x "ends")]) l]
   | .assign a i add e l => do
     let (i, e) := (← i.tables ds l, ← e.tables ds l)
@@ -270,7 +270,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
     match ds.lookup d with
     | none => return [.expr (.call d "removeAllObjects" []) l]
     | some (.strings changes) => do
-      unless changes do err l s!"`{d}` does not change; make it a `{growingName}<WYVString>`"
+      unless changes do err l s!"`{d}` does not change; make it a `{growingName}<WYVString *>`"
       return ["keys", "ends"].map (fun p => SStmt.expr (.call (part d p) "removeAllObjects" []) l) ++ [.expr (.call (part d "ends") "addObject:" [.int 0]) l]
     | some (.values t changes) => do
       unless changes do err l s!"`{d}` does not change; make it a `{dictionaryName}`"
@@ -290,7 +290,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
   | .expr (.call d s as) l => do
     let some (.strings changes) := ds.lookup d | return [.expr (← (SExpr.call d s as).tables ds l) l]
     let (keys, ends) := (part d "keys", part d "ends")
-    if ["addObject:", "removeLastObject", "sort"].contains s && !changes then err l s!"`{d}` does not change; make it a `{growingName}<WYVString>`"
+    if ["addObject:", "removeLastObject", "sort"].contains s && !changes then err l s!"`{d}` does not change; make it a `{growingName}<WYVString *>`"
     match s, as with
     | "addObject:", [e] => return [addString d (← e.tables ds l) l]
     | "removeLastObject", [] =>

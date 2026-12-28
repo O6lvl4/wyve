@@ -155,7 +155,7 @@ and its contracts speak of each. -/
 def recordOf (structs : List (String × Fields)) (line : Nat) (base : String) (ty : Ty) : E (Option Record) :=
   match ty with
   | .record "WYVString" pointer _ =>
-    if pointer then err line "a `WYVString` is a value: write it without `*`" else .ok none
+    if pointer then err line "a pointer to a `WYVString *` is not there; an array of them is a `WYVArray<WYVString *> *`" else .ok none
   | .record n pointer _ => match structs.lookup n with
     | none => err line (unsupported := true) s!"type `{n}` is not implemented in the Lean core yet"
     | some fs => if pointer then .ok (some { base, type := n, fields := fs })

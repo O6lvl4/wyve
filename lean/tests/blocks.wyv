@@ -138,7 +138,7 @@ int main(void)
     WYVLog(@"");
     WYVMutableArray<int> *big = [WYVMutableArray<int> array];
     WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
-    WYVString name = @"odd";
+    WYVString *name = @"odd";
     int low = 4;
     WYVArray<int> *xs = @[3, 8, 5, 9, 2, 7];
     [Table each:xs count:[xs count] do:^(int x) {

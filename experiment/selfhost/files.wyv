@@ -16,8 +16,8 @@
 
 + (void)trouble:(Program)program
 {
-    WYVString about = program.about;
-    WYVString other = program.other;
+    WYVString *about = program.about;
+    WYVString *other = program.other;
     WYVPrint(@"error %zu ", program.line);
     switch (program.trouble) {
         case TroubleRoot: WYVLog(@"an import is a path from the file it is in, not from the root of the disk"); break;
@@ -39,7 +39,7 @@ int main(void)
 {
     WYVUInteger count = [WYVProcessInfo argumentCount];
     if (count < 2) { WYVLog(@"usage: files [--count] <file.wyv>"); return 2; }
-    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
+    WYVString *path = [WYVProcessInfo argumentAtIndex:count - 1];
     if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
 
     WYVMutableArray<File> *files = [WYVMutableArray<File> array];
@@ -49,7 +49,7 @@ int main(void)
     WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
     Program program = {TroubleNone, 0, @"", @""};
     [program load:path files:files seen:seen text:bytes tokens:raw strings:strings];
-    WYVString text = [WYVString stringWithBytes:bytes length:bytes.count];
+    WYVString *text = [WYVString stringWithBytes:bytes length:bytes.count];
     if (program.trouble == TroubleLexer) {
         Token last = raw[raw.count - 1];
         WYVPrint(@"error %zu ", last.line);

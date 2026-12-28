@@ -1,6 +1,6 @@
 # Structs with names
 
-`typedef struct { WYVString name; int score; } Player;`, against a struct with a `std::string`, a `String`, and a
+`typedef struct { WYVString *name; int score; } Player;`, against a struct with a `std::string`, a `String`, and a
 `str` in Blood. Each round reads names from one long text into a new array, and frees it all; but for "read only" it
 also sorts them by name, with a stable sort, in between. Run it with [`run.sh`](run.sh).
 

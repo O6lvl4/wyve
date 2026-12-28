@@ -9,9 +9,9 @@ int main(void)
 {
     WYVUInteger count = [WYVProcessInfo argumentCount];
     if (count < 2) { WYVLog(@"usage: tokens [--count] <file.wyv>"); return 2; }
-    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
+    WYVString *path = [WYVProcessInfo argumentAtIndex:count - 1];
     if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
-    WYVString text = [WYVString stringWithContentsOfFile:path];
+    WYVString *text = [WYVString stringWithContentsOfFile:path];
 
     WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
     WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
