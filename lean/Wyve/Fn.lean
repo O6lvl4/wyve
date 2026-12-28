@@ -558,6 +558,8 @@ structure Fn where
   bufs : List Buf
   body : GS
   accel : Option Accel := none
+  /-- by how many threads, if the matrix unit does it whole -/
+  threads : Nat := 1
   /-- which of the arrays, parameters and buffers, are fields of the same structs -/
   records : List Record := []
   line : Nat

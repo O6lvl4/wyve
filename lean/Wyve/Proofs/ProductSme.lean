@@ -682,18 +682,15 @@ structure ProductFn.Room (k : ProductFn) (vs : List ArgV) (w : Nat) (l r : Loc) 
   left : ∀ x, x < k.u.leftSize.eval (k.ctx vs w l r) 0 → m'.valid (l.up x) = true
   right : ∀ x, x < k.u.rightSize.eval (k.ctx vs w l r) 0 → m'.valid (r.up x) = true
 
-/-- **The matrix unit multiplies as the textbook does.** For a caller that keeps its `@bounds`
-    and `@noalias` promises, and matrices of any size, the call of the source returns, and the
-    program for the matrix unit, on vectors of any length `w`, whatever its registers and the
-    room for its copies held before, touches only live memory and leaves everywhere but in the
-    copies exactly what the source leaves. All that is asked of `float` arithmetic is that the
-    bits of `0.0f` are zeros. -/
-theorem product_correct (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
+/-- What the call of the source leaves: every element of `c` finished, the rest as it was. -/
+theorem product_done (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
     (vs : List ArgV) (m : Mem Cell) (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m) (ha : (k.whole vs m).Apart) :
-    ∃ m', (∃ N, ∀ n, N ≤ n → p.call o n f vs m = some (.ok (none, m'))) ∧
-      ∀ (w : Nat) (l r : Loc) (s : St), 0 < w → k.Room vs w l r m s.mem →
-        ∃ s', k.u.code.exec o (k.ctx vs w l r) 0 s = some s' ∧ s'.mem.size = s.mem.size ∧ s'.mem.next = s.mem.next ∧
-          s'.mem.out = s.mem.out ∧ ∀ q : Loc, q.1 ≠ l.1 → q.1 ≠ r.1 → s'.mem.get q = m'.get q := by
+    (k.whole vs m).Good ∧
+      (m.size (k.whole vs m).a.1 ≠ none ∧ m.size (k.whole vs m).b.1 ≠ none ∧ m.size (k.whole vs m).c.1 ≠ none) ∧
+      ∃ m', (∃ N, ∀ n, N ≤ n → p.call o n f vs m = some (.ok (none, m'))) ∧
+        (∀ i j, i < (k.whole vs m).M → j < (k.whole vs m).N →
+          m'.get ((k.whole vs m).atC i j) = GTy.f32.toCell ((k.whole vs m).acc o i j (k.whole vs m).K)) ∧
+        ∀ q, ¬ (k.whole vs m).InC q → m'.get q = m.get q := by
   have side := k.side
   simp only [Product.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
@@ -725,26 +722,46 @@ theorem product_correct (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn)
     · obtain ⟨i, j, hi, hj, rfl⟩ := e
       rw [h1.fin i j hi hj trivial, h2.fin i j hi hj trivial]
     · rw [h1.rest q e, h2.rest q e]
-  refine ⟨f0.mem, ⟨big, fun n hn => ?_⟩, fun w l r s hw room => ?_⟩
-  · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    obtain ⟨f', e, d'⟩ := run (Prog.call o p n) (n + 1) (by omega) (by omega) (by omega)
-    exact call_plain hl hb hr hgv k.shape e (one d' d0)
-  · let d : Desk := ⟨w, l, r, s.mem⟩
-    have apart {q : Loc} {t : Nat} (h : m.size q.1 = some t) : q.1 ≠ l.1 ∧ q.1 ≠ r.1 :=
-      ⟨fun e => by rw [e, room.newL] at h; exact absurd h (by simp), fun e => by rw [e, room.newR] at h; exact absurd h (by simp)⟩
-    have fresh : (k.whole vs m).Fresh d := ⟨hw, room.lr, room.same, apart a1, apart b1, apart c1, room.left, room.right⟩
-    have named (y : String) (hy : y ∈ [k.u.a, k.u.b, k.u.c]) : (k.ctx vs w l r).ptr y = (bindEnv k.fn.names vs).ptr y := by
-      have := nl y hy
-      simp only [ProductFn.ctx, this.1, this.2, if_false]; rfl
-    have pl : (k.ctx vs w l r).ptr Product.left = l := by simp [ProductFn.ctx]
-    have pr : (k.ctx vs w l r).ptr Product.right = r := by simp [ProductFn.ctx, Product.left, Product.right]
-    have args : (k.whole vs m).Args d k.u (k.ctx vs w l r) :=
-      ⟨rfl, rfl, rfl, rfl, named k.u.a (by simp), named k.u.b (by simp), named k.u.c (by simp), pl, pr⟩
-    obtain ⟨s', e, h1, h2, h3, h4, h5⟩ := Whole.code_exec (o := o) good fresh args s rfl
-    refine ⟨s', e, h1, h2, h3, fun q hq1 hq2 => ?_⟩
-    by_cases c : (k.whole vs m).InC q
-    · obtain ⟨i, j, hi, hj, rfl⟩ := c
-      rw [h4 i j hi hj, d0.fin i j hi hj trivial]
-    · rw [h5 q ⟨hq1, hq2, c⟩, d0.rest q c]
+  refine ⟨good, ⟨fun e => absurd ((Eq.symm a1).trans e) (by simp),
+    fun e => absurd ((Eq.symm b1).trans e) (by simp),
+    fun e => absurd ((Eq.symm c1).trans e) (by simp)⟩,
+    f0.mem, ⟨big, fun n hn => ?_⟩, fun i j hi hj => d0.fin i j hi hj trivial, d0.rest⟩
+  obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  obtain ⟨f', e, d'⟩ := run (Prog.call o p n) (n + 1) (by omega) (by omega) (by omega)
+  exact call_plain hl hb hr hgv k.shape e (one d' d0)
+
+/-- **The matrix unit multiplies as the textbook does.** For a caller that keeps its `@bounds`
+    and `@noalias` promises, and matrices of any size, the call of the source returns, and the
+    program for the matrix unit, on vectors of any length `w`, whatever its registers and the
+    room for its copies held before, touches only live memory and leaves everywhere but in the
+    copies exactly what the source leaves. All that is asked of `float` arithmetic is that the
+    bits of `0.0f` are zeros. -/
+theorem product_correct (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f : String) (hl : p.lookup f = some (.fn k.fn))
+    (vs : List ArgV) (m : Mem Cell) (hf : (bindEnv k.fn.names vs).Fits k.fn.bounds m) (ha : (k.whole vs m).Apart) :
+    ∃ m', (∃ N, ∀ n, N ≤ n → p.call o n f vs m = some (.ok (none, m'))) ∧
+      ∀ (w : Nat) (l r : Loc) (s : St), 0 < w → k.Room vs w l r m s.mem →
+        ∃ s', k.u.code.exec o (k.ctx vs w l r) 0 s = some s' ∧ s'.mem.size = s.mem.size ∧ s'.mem.next = s.mem.next ∧
+          s'.mem.out = s.mem.out ∧ ∀ q : Loc, q.1 ≠ l.1 → q.1 ≠ r.1 → s'.mem.get q = m'.get q := by
+  obtain ⟨good, live, m', run, fin, rest⟩ := product_done p o hz k f hl vs m hf ha
+  have side := k.side
+  simp only [Product.sideOk, Bool.and_eq_true, List.all_eq_true, bne_iff_ne] at side
+  have nl := side.2.2
+  refine ⟨m', run, fun w l r s hw room => ?_⟩
+  let d : Desk := ⟨w, l, r, s.mem⟩
+  have apart {b : Nat} (h : m.size b ≠ none) : b ≠ l.1 ∧ b ≠ r.1 := ⟨fun e => h (e ▸ room.newL), fun e => h (e ▸ room.newR)⟩
+  have fresh : (k.whole vs m).Fresh d := ⟨hw, room.lr, room.same, apart live.1, apart live.2.1, apart live.2.2, room.left, room.right⟩
+  have named (y : String) (hy : y ∈ [k.u.a, k.u.b, k.u.c]) : (k.ctx vs w l r).ptr y = (bindEnv k.fn.names vs).ptr y := by
+    have := nl y hy
+    simp only [ProductFn.ctx, this.1, this.2, if_false]; rfl
+  have pl : (k.ctx vs w l r).ptr Product.left = l := by simp [ProductFn.ctx]
+  have pr : (k.ctx vs w l r).ptr Product.right = r := by simp [ProductFn.ctx, Product.left, Product.right]
+  have args : (k.whole vs m).Args d k.u (k.ctx vs w l r) :=
+    ⟨rfl, rfl, rfl, rfl, named k.u.a (by simp), named k.u.b (by simp), named k.u.c (by simp), pl, pr⟩
+  obtain ⟨s', e, h1, h2, h3, h4, h5⟩ := Whole.code_exec (o := o) good fresh args s rfl
+  refine ⟨s', e, h1, h2, h3, fun q hq1 hq2 => ?_⟩
+  by_cases c : (k.whole vs m).InC q
+  · obtain ⟨i, j, hi, hj, rfl⟩ := c
+    rw [h4 i j hi hj, fin i j hi hj]
+  · exact (h5 q ⟨hq1, hq2, c⟩).trans (rest q c).symm
 
 end Wyve

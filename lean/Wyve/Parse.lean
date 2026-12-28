@@ -1,3 +1,4 @@
+import Wyve.Team
 import Wyve.Fn
 /-
   Lexer and parser for the `.wyv` surface syntax. Trusted, like every
@@ -240,6 +241,7 @@ structure Contracts where
   limits : List (String × Nat) := []
   airborne : Bool := false
   accel : Option Accel := none
+  threads : Nat := 1
   /-- Directives seen, to refuse a repeated one. -/
   seen : List String := []
   deriving Repr, Inhabited
@@ -520,6 +522,16 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     expect "("
     let k ← ident "`require`"
     unless k == "require" do failAt t.line s!"unknown argument `{k}` of @{name} (expected `require`)"
+    let mut c := c
+    if name == "product" then
+      if ← isSym "," then
+        expect ","
+        let a ← ident "`threads`"
+        unless a == "threads" do failAt t.line s!"unknown argument `{a}` of @product (expected `threads`)"
+        expect ":"
+        let n ← nat "a number"
+        unless 1 ≤ n && n ≤ teamMost do failAt t.line s!"@product takes 1 to {teamMost} threads"
+        c := { c with threads := n }
     expect ")"
     if c.accel.isSome then failAt t.line "@outer, @transpose, @product and @scan exclude each other"
     parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else if name == "product" then .product else .transpose) }

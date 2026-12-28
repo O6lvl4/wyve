@@ -60,6 +60,11 @@ def Product.sideOk (u : Product) (fn : Fn) : Bool :=
   ([u.rows, u.inner, u.cols, u.i, u.j, u.p].all fun x => x != u.sum) &&
   [u.a, u.b, u.c].all fun x => x != Product.left && x != Product.right)
 
+/-- May the rows be shared out? A share has other rows, `a` and `c`, so nothing else may go by
+    those names. -/
+def Product.divides (u : Product) : Bool :=
+  u.rows != u.inner && u.rows != u.cols && u.a != u.b && u.a != u.c && u.b != u.c
+
 /-- A function that may be given to the matrix unit whole. -/
 structure ProductFn where
   fn : Fn

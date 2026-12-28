@@ -1161,7 +1161,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
   if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
-                   accel := k.accel, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
+                   accel := k.accel, threads := k.threads, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
   unless fn.bindsOk do
     err line "two arrays here have one name, but another type or another pool; give one of them a name of its own"
   unless fn.returnsOk do
@@ -1184,6 +1184,10 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])
     .error [{ code := "WVN081", line, msg := s!"{what} required, but these are not the loops of one", notes }]
+  if fn.threads > 1 && !(fn.toProduct?.any (·.u.divides)) then
+    .error [{ code := "WVN081", line, msg := "the rows cannot be shared out among threads here", notes := [
+      "each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns",
+      "`a`, `b` and `c` have to be three parameters"] }]
   return fn
 
 end Wyve

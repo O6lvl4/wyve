@@ -248,7 +248,9 @@ parameter, and `@layout`, which goes before a struct.
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../lean/tests/product.wyv) and [`matrix.wyv`](../lean/tests/matrix.wyv). The
-loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs;
+loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
+`@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
+8, which then wait for the next call. More than the machine has matrix units is no use;
 [`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.

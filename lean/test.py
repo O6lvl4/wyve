@@ -542,6 +542,8 @@ PRODUCT_SABOTAGE = [
 ]
 # in the parts that only a wide matrix reaches
 WIDE_SABOTAGE = [
+    ("product: a thread's rows are the wrong ones", re.compile(r"mul i64 (%\.t), (%\.t\d+)\n"), r"mul i64 0, \2\n"),
+    ("product: rows left out between threads", re.compile(r"(store i64 )(%\.t\d+)(, ptr %\.t\d+\n  call void @wyve_team_run)"), r"\g<1>64\3"),
     ("product: third tile wrong", "sme.mopa.nxv4f32(i32 2,", "sme.mopa.nxv4f32(i32 1,"),
     ("product: fourth tile not zeroed", "sme.zero(i32 255)", "sme.zero(i32 119)"),
 ]

@@ -652,7 +652,10 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
    else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨if f.accel = some .product then "on the matrix unit, matrices of any size give the memory the loops would" else "on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else if f.accel = some .product then ``Wyve.product_correct else ``Wyve.transpose_correct)⟩,
-     ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩]) ++
+     ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩] ++
+     (if f.threads < 2 then [] else
+       [⟨s!"done in {f.threads} shares of the rows, one after the other in any order, it gives the same", "proven", thm ``Wyve.product_parts⟩,
+        ⟨"threads that write apart from what the others touch do at once what they would do one after the other", "open", "trusted: Wyve.Team, the memory model"⟩])) ++
   (if f.bufs.isEmpty then [] else
     [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are never used after it returns", "proven", thm ``Wyve.program_safe⟩,
      if poolless then ⟨"its buffers are freed on return", "proven", thm ``Wyve.program_frees⟩
