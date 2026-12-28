@@ -17,6 +17,7 @@ def prelude : String := "
 - (WYVUInteger)indexOfString:(WYVString *)part;
 - (int)compare:(WYVString *)other;
 - (int)orderBefore:(WYVString *)other;
+- (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
 - (WYVUInt64)eightInOrder;
@@ -134,10 +135,8 @@ def prelude : String := "
             | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])) != 0) { return NO; }
         return [WYVBytes differenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
     }
-    if (n > 16) {
-        WYVUInt64 d = ([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight]);
-        if (n <= 32) { return d == 0; }
-        return (d | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight])) == 0;
+    if (n > 32) {
+        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
     }
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
     return YES;
@@ -173,15 +172,19 @@ def prelude : String := "
 
 - (WYVUInteger)length { return self.length; }
 
-// Up to 16 bytes, as most names are, are compared where this is called; the others in `same:and:count:`.
+// Up to 32 bytes, as most names are, are compared where this is called; the others in `same:and:count:`.
 - (BOOL)isEqualToString:(WYVString *)other
 {
     WYVUInteger n = self.length;
     if (n != other.length) { return NO; }
     // as numbers that overlap: no loop, and no branch on where they differ
-    if (n < 4 || n > 16) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
+    if (n > 16) {
+        if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
+        return (([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0;
+    }
     if (n >= 8) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
-    return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0;
+    if (n >= 4) { return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0; }
+    return [WYVBytes same:self.bytes and:other.bytes count:n];
 }
 
 - (BOOL)hasPrefix:(WYVString *)start
@@ -321,6 +324,12 @@ def prelude : String := "
 - (int)compare:(WYVString *)other
 {
     if (self.length == other.length) { return [self orderBefore:other]; }
+    return [self orderUneven:other];
+}
+
+// Apart from the above, which so has nothing to save for later.
+- (int)orderUneven:(WYVString *)other
+{
     WYVUInteger both = self.length;
     if (other.length < both) { both = other.length; }
     int order = [[self substringToIndex:both] orderBefore:[other substringToIndex:both]];
