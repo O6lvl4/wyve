@@ -40,7 +40,7 @@ def formatFn (selector : String) : String × String :=
   let values := (pieces.filterMap fun | .inr p => some p | _ => none).zipIdx
   let type (p : Piece) : String := match p.plain with
     | .string => "WYVString" | .size | .hex _ => "WYVUInt64" | .integer => "WYVInt64" | .byte => "WYVByte" | _ => "double"
-  let head := s!"+ (WYVString){" ".intercalate ((((selector.splitOn ":").filter (· != "")).zip values).map fun (l, p, i) => s!"{l}:({type p})p{i}")}"
+  let head := s!"+ (WYVString *){" ".intercalate ((((selector.splitOn ":").filter (· != "")).zip values).map fun (l, p, i) => s!"{l}:({type p})p{i}")}"
   -- where the text of a number starts, in an array of `Piece.room`
   let spell (to : String) (p : Piece) (i : Nat) : String := match p.plain with
     | .size => s!"[WYVOutput spell:{to} size:24 digits:p{i} minus:NO]"
@@ -58,7 +58,7 @@ def formatFn (selector : String) : String × String :=
       let isNumber (p : Piece) := !(p matches .string | .byte)
       let numbers := values.filter fun (p, _) => isNumber p
       let buffers := numbers.map fun (p, i) => s!"WYVByte n{i}[{p.room}];"
-      let spelled := numbers.map fun (p, i) => (if p.plain == .byte then s!"n{i}[0] = p{i}; " else "") ++ s!"WYVUInteger a{i} = {spell s!"n{i}" p i}; WYVString s{i} = [WYVString stringWithBytes:n{i} + a{i} length:{p.room} - a{i}];"
+      let spelled := numbers.map fun (p, i) => (if p.plain == .byte then s!"n{i}[0] = p{i}; " else "") ++ s!"WYVUInteger a{i} = {spell s!"n{i}" p i}; WYVString *s{i} = [WYVString stringWithBytes:n{i} + a{i} length:{p.room} - a{i}];"
       let name (p : Piece) (i : Nat) := if isNumber p then s!"s{i}" else s!"p{i}"
       let fixed := (pieces.map fun | .inl b => b.length | .inr .byte => 1 | _ => 0).sum
       let sizes := (values.filter (·.1 != .byte)).map fun (p, i) => match p with
