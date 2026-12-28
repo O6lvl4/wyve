@@ -4,8 +4,8 @@ namespace Wyve
 variable {F : Type}
 
 @[ext] theorem Mem.ext' {m n : Mem F} (h1 : ∀ l, m.get l = n.get l) (h2 : m.size = n.size)
-    (h3 : m.next = n.next) : m = n := by
-  cases m; cases n; simp only [Mem.mk.injEq]; exact ⟨funext h1, h2, h3⟩
+    (h3 : m.next = n.next) (h4 : m.out = n.out) : m = n := by
+  cases m; cases n; simp only [Mem.mk.injEq]; exact ⟨funext h1, h2, h3, h4⟩
 
 /-- Every live block was handed out before `next`. Holds of an empty memory,
     and is kept by every operation. -/
@@ -65,7 +65,7 @@ theorem valid_iff (m : Mem F) (b n : Nat) (h : m.size b = some n) (k : Int) :
 
 theorem Mem.set_comm (m : Mem F) (p q : Loc) (v w : F) (h : p ≠ q) :
     (m.set p v).set q w = (m.set q w).set p v := by
-  refine Mem.ext' (fun l => ?_) rfl rfl
+  refine Mem.ext' (fun l => ?_) rfl rfl rfl
   simp only [Mem.set]
   by_cases h1 : l = p <;> by_cases h2 : l = q
   · exact absurd (h1.symm.trans h2) h

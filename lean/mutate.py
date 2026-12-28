@@ -68,6 +68,8 @@ MUTANTS = [  # (what, file, from, to)
   ("types: cell cut short", N, "  | .i32, b | .f32, b => b.setWidth 64\n", "  | .i32, b | .f32, b => (b.setWidth 16).setWidth 64\n"),
   ("sme: nothing to add", "Wyve/Outer.lean", "[(.lit 1, .arg u.depth), ", "["),
   ("buffer: data into another block", N, "((m.alloc n.toNat 0).1.fill m.next ", "((m.alloc n.toNat 0).1.fill 0 "),
+  ("print: output so far lost", N, "out := m.out ++ cells.map", "out := cells.map"),
+  ("print: a byte too many", N, '(List.range (env.size "text.length").toNat)', '(List.range ((env.size "text.length").toNat + 1))'),
   ("sme: tile rows and columns mixed", "Wyve/Outer.lean", "(.op (.mopa 1 (r 0) (c 1) 0 3))", "(.op (.mopa 2 (r 0) (c 1) 0 3))"),
   ("sme: factors swapped", "Wyve/Outer.lean", "(.op (.mopa 0 (r 0) (c 0) 0 2))", "(.op (.mopa 0 (r 0) (c 0) 2 0))"),
   ("sme: predicate dropped", "Wyve/Outer.lean", "(.op (.mopa 3 (r 1) (c 1) 1 3))", "(.op (.mopa 3 (r 1) (c 0) 1 3))"),
@@ -89,6 +91,11 @@ MUTANTS = [  # (what, file, from, to)
 for what, file, a, _ in MUTANTS:
     n = (HERE / file).read_text().count(a)
     if n != 1: sys.exit(f"{what}: pattern found {n} times")
+
+# `mutate.py 1/2` and `mutate.py 2/2` do half of them each.
+if len(sys.argv) > 1:
+    part, of = map(int, sys.argv[1].split("/"))
+    MUTANTS = MUTANTS[part - 1::of]
 
 def builds(change):
     with tempfile.TemporaryDirectory() as d:

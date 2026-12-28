@@ -3,7 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 typedef const char *S; typedef size_t Z; typedef unsigned char B;
-int Say_isYes(S, Z), Say_kindOf(S, Z), Say_sumOf(S, Z), Say_depthOf(S, Z), Say_isPalindrome(S, Z), Say_order(S, Z, S, Z), Say_unicode(void), Say_startsWithMagic(S, Z);
+int Say_isYes(S, Z), Say_kindOf(S, Z), Say_sumOf(S, Z), Say_depthOf(S, Z), Say_isPalindrome(S, Z), Say_order(S, Z, S, Z), Say_unicode(void);
+_Bool Say_startsWithMagic(S, Z);
 Z Say_lengthOfFirstWordIn(S, Z), Say_countOf(S, Z, S, Z), Say_shout(S, Z, B *, Z); B Say_byte(Z, S, Z, Z, Z);
 static int bad;
 #define SAME(got, want) do { long g = (long)(got), w = (long)(want); if (g != w && bad++ < 9) printf("%s: %ld, C has %ld\n", #got, g, w); } while (0)

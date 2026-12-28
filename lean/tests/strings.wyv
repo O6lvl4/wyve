@@ -15,22 +15,22 @@
 + (usize)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(usize)n;
 + (int)unicode;
 @bounds(bytes: n)
-+ (int)startsWithMagic:(const WYVByte *)bytes length:(usize)n;
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(usize)n;
 @end
 
 @implementation Say
 
 + (int)isYes:(WYVString)answer
 {
-    if ([answer isEqualToString:@"yes"] == 1 || [answer isEqualToString:@"y"] == 1) { return 1; }
+    if ([answer isEqualToString:@"yes"] || [answer isEqualToString:@"y"]) { return 1; }
     return 0;
 }
 
 + (int)kindOf:(WYVString)name
 {
-    if ([name hasPrefix:@"test_"] == 1) { return 1; }
-    if ([name hasSuffix:@".wyv"] == 1) { return 2; }
-    if ([name isEqualToString:@""] == 1) { return 3; }
+    if ([name hasPrefix:@"test_"]) { return 1; }
+    if ([name hasSuffix:@".wyv"]) { return 2; }
+    if ([name isEqualToString:@""]) { return 3; }
     return 0;
 }
 
@@ -116,7 +116,7 @@
     return sum;
 }
 
-+ (int)startsWithMagic:(const WYVByte *)bytes length:(usize)n
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(usize)n
 {
     WYVString text = [WYVString withBytes:bytes length:n];
     return [text hasPrefix:@"\0asm"];

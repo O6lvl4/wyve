@@ -45,7 +45,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .bool _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -58,7 +58,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -187,10 +187,12 @@ def gate (k : Kernel) : E Verified :=
 def Def.symbol : Def → String
   | .kernel k => k.1.symbol
   | .fn f => f.symbol
+  | .print => s!"{outputName}_print"
 
 def Def.line : Def → Nat
   | .kernel k => k.1.line
   | .fn f => f.line
+  | .print => 1
 
 def SExpr.isString : SExpr → Bool | .string _ => true | _ => false
 
@@ -205,8 +207,9 @@ def Prog.reach (p : Prog) : Nat → List String → List String
     if all.length == seen.length then seen else p.reach n all
 
 def elabModule (m : Module) : E VerifiedProg := do
-  if (m.ifaces.lookup "WYVString").isSome || (m.structs.lookup "WYVString").isSome then
-    err 1 "`WYVString` is the language's own"
+  for (n, _, line) in m.ifaces do
+    if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
+      err line s!"`{n}` is the language's own"
   let m ← match parse prelude with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
@@ -242,15 +245,20 @@ def elabModule (m : Module) : E VerifiedProg := do
           err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
       for (n, _) in s.contracts.limits do
         unless isUsize n do err s.line s!"@limit names `{n}`, which is not a usize parameter"
+      if iface == outputName && s.selector == "print:" then
+        out := out ++ [(s!"{outputName}_print", .print)]
+        continue
       unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
   for (iface, defs, line) in m.impls do
     let some (sigs, _) := m.ifaces.lookup iface
       | err line s!"@implementation {iface} has no @interface" "WVN001"
+    -- the prelude does not see the program's constants
+    let consts := if preludeNames.contains iface then [] else m.consts
     for (d, body) in defs do
-      let body := body.map (·.subst m.consts)
+      let body := body.map (·.subst consts)
       for p in d.params do
-        if (m.consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
+        if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
       let some s := sigs.find? (·.selector == d.selector)
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
       unless s.params == d.params && s.ret == d.ret && s.method == d.method do
@@ -259,7 +267,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.consts callees iface symbol s body d.line))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
@@ -268,13 +276,13 @@ def elabModule (m : Module) : E VerifiedProg := do
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
           limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }
       out := out ++ [(symbol, .kernel k)]
-  let own := (out.map (·.1)).filter (!·.startsWith "WYVString_")
+  let own := (out.map (·.1)).filter fun x => !preludeNames.any fun n => x.startsWith (n ++ "_")
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude, what is used
   let used := out.reach out.length own
   let kept : Prog := out.filter fun d => used.contains d.1
   if h : kept.verify = true then return ⟨kept, h⟩
-  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ => false
+  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .print => false
   .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
       notes := ["a callable kernel has @bounds on every array, and takes no other `usize`"] }

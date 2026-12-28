@@ -452,6 +452,27 @@ theorem allocBufs_spec (o : FOps) (vars : Store String) (bs : List Buf) :
               exact Nat.le_refl _
       · rw [if_neg hn]; simp
 
+/-- Printing changes the output and nothing else, and only adds to it. -/
+theorem printed_keeps {env : GEnv} {m m' : Mem Cell} (h : printed env m = some m') :
+    m'.size = m.size ∧ m'.next = m.next ∧ m'.get = m.get ∧ ∃ new, m'.out = m.out ++ new := by
+  simp only [printed] at h
+  split at h
+  · simp only [Option.some.injEq] at h; subst h
+    exact ⟨rfl, rfl, rfl, _, rfl⟩
+  · exact absurd h (by simp)
+
+/-- Given the bytes that its bound promises, printing reads no other memory. -/
+theorem printed_some {vs : List ArgV} {m : Mem Cell} (hf : Def.print.Fits vs m) :
+    printed (bindEnv Def.print.names vs) m ≠ none := by
+  obtain ⟨s, h1, h2⟩ := hf "text.bytes" "text.length" (by simp [Def.bounds])
+  simp only [printed]
+  rw [if_pos]
+  · simp
+  · simp only [List.all_eq_true, List.mem_map, List.mem_range]
+    rintro l ⟨k, hk, rfl⟩
+    simp only [Mem.valid, h1, Bool.and_eq_true, decide_eq_true_eq]
+    omega
+
 theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) (d : Def) (vs : List ArgV)
     (m : Mem Cell) (r : Outcome), p.1.lookup f = some d → d.callable = true → d.Fits vs m → m.Ok →
     p.1.call o n f vs m = some r → Behaves d vs m r := by
@@ -461,6 +482,18 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
     intro f d vs m r hd hcl hf hok h
     cases d with
     | kernel k => exact kernel_behaves o k hcl vs m hf n p.1 f hd r h
+    | print =>
+      simp only [Prog.call, Prog.enter, hd] at h
+      cases hp : printed (bindEnv Def.print.names vs) m with
+      | none => exact absurd hp (printed_some hf)
+      | some m' =>
+        rw [hp] at h
+        simp only [Option.some.injEq] at h; subst h
+        obtain ⟨h1, h2, _⟩ := printed_keeps hp
+        refine ⟨by simp, fun v m'' he => ?_⟩
+        simp only [Except.ok.injEq, Prod.mk.injEq] at he
+        obtain ⟨_, rfl⟩ := he
+        exact ⟨h1, by rw [h2]; exact Nat.le_refl _, fun rs ws he => absurd he (by simp [Def.effect])⟩
     | fn fn =>
       have hv : fn.verify p.1 = true := by
         have := p.2

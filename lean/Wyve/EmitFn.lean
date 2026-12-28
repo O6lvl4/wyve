@@ -15,8 +15,13 @@ def GTy.text : GTy → String
 def GTy.bytes : GTy → Nat
   | .u8 | .bool => 1 | .i32 | .f32 => 4 | .u64 | .i64 | .f64 => 8
 
-/-- How a value crosses a call: C leaves widening a `WYVByte` to whoever passes it. -/
-def GTy.passed (t : GTy) : String := if t = .u8 then "i8 zeroext" else t.text
+/-- An element in memory. A `BOOL` there is a byte, as C's `_Bool` is. -/
+def GTy.stored (t : GTy) : String := if t = .bool then "i8" else t.text
+
+/-- How a value crosses a call: C leaves widening a `WYVByte` or a `BOOL` to whoever
+    passes it, and to whoever returns it. -/
+def GTy.passed (t : GTy) : String := if t = .u8 || t = .bool then s!"{t.text} zeroext" else t.text
+def GTy.returned (t : GTy) : String := if t = .u8 || t = .bool then s!"zeroext {t.text}" else t.text
 
 /-- A variable's stack slot. Scopes may use one name for different types. -/
 def slot (t : GTy) (x : String) : String :=
@@ -63,7 +68,7 @@ def product (d a b : String) : List String :=
    s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
 
 /-- A struct as LLVM lays it out, which is as C does. -/
-def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.text)) ++ " }"
+def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
 
 def Record.bytes (r : Record) : Nat :=
   let up (n k : Nat) := (n + k - 1) / k * k
@@ -157,10 +162,12 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
     let (ins, cond) := if t.isFloat then ("fcmp", (if c = .ne then "u" else "o") ++ c.name)
       else ("icmp", c.order (if t = .i32 || t = .i64 then "s" else "u"))
     [s!"{r d} = {ins} {cond} {t.text} {a.text l}, {b.text l}"]
-  | .load t d arr len i => indexing f t.text arr len (i.text l) tag ++
-      [s!"{r d} = load {t.text}, ptr %.p{tag}, align {t.bytes}"]
-  | .store t arr len i v => indexing f t.text arr len (i.text l) tag ++
-      [s!"store {t.text} {v.text l}, ptr %.p{tag}, align {t.bytes}"]
+  | .load t d arr len i => indexing f t.stored arr len (i.text l) tag ++
+      if t = .bool then [s!"%.y{tag} = load i8, ptr %.p{tag}, align 1", s!"{r d} = icmp ne i8 %.y{tag}, 0"]
+      else [s!"{r d} = load {t.text}, ptr %.p{tag}, align {t.bytes}"]
+  | .store t arr len i v => indexing f t.stored arr len (i.text l) tag ++
+      if t = .bool then [s!"%.y{tag} = zext i1 {v.text l} to i8", s!"store i8 %.y{tag}, ptr %.p{tag}, align 1"]
+      else [s!"store {t.text} {v.text l}, ptr %.p{tag}, align {t.bytes}"]
 
 def GT.text (l : Nat) : GT → String
   | .jmp t => s!"br label %.L{t}"
@@ -175,7 +182,7 @@ def Fn.onStack (f : Fn) (b : Buf) : Option (Nat × String) :=
   if !b.data.isEmpty then none else
   let (type, bytes) := match f.home b.name with
     | some (r, _) => (r.text, r.bytes)
-    | none => (b.elem.text, b.elem.bytes)
+    | none => (b.elem.stored, b.elem.bytes)
   match b.elem, b.len with
   | _, .u64 n => if n.toNat * bytes ≤ 4096 then some (max n.toNat 1, type) else none
   | _, _ => none
@@ -201,12 +208,12 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
   let moved := args.mapIdx fun j a => match a with
     | .ptr x v =>
       let v := match v with | .reg _ n => s!"%.r{l}.{n}" | .u64 v => toString v.toNat
-      if first x then [s!"%.a{l}.{j} = {f.address (((f.elem x).map GTy.text).getD "; no such array") x v}"] else []
+      if first x then [s!"%.a{l}.{j} = {f.address (((f.elem x).map GTy.stored).getD "; no such array") x v}"] else []
     | .val _ _ => []
   let arg (j : Nat) : OArg → List String
     | .val t v => [s!"{t.passed} {v.text l}"]
     | .ptr x _ => if first x then [s!"ptr %.a{l}.{j}"] else []
-  let ty := (c.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"
+  let ty := (c.ret.map GTy.returned).getD "void"
   let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg).flatten})"
   checks.flatten ++ moved.flatten ++ (match c.dst with
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
@@ -293,19 +300,51 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     match f.home b.name with
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
-  let shared := if f.iface == "WYVString" then "weak_odr " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join ((f.bufs.filter (!·.data.isEmpty)).map (·.constant f)) ++ s!"define {shared}{(f.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"} @{f.symbol}(" ++
+  let shared := if preludeNames.contains f.iface then "weak_odr " else ""
+  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join ((f.bufs.filter (!·.data.isEmpty)).map (·.constant f)) ++ s!"define {shared}{(f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnit · params)).getD ""
 
+/-- `Def.print`: hand the bytes to the system, which may take them in parts. An
+    output that takes no more traps. -/
+def emitPrint : String :=
+  s!"\n; standard output\ndefine weak_odr void @{outputName}_print(ptr %text.bytes, i64 %text.length) nounwind " ++ "{
+.entry:
+  br label %.next
+.next:
+  %.p = phi ptr [ %text.bytes, %.entry ], [ %.p2, %.on ]
+  %.n = phi i64 [ %text.length, %.entry ], [ %.n2, %.on ]
+  %.done = icmp eq i64 %.n, 0
+  br i1 %.done, label %.end, label %.more
+.more:
+  %.w = call i64 @write(i32 1, ptr %.p, i64 %.n)
+  %.ok = icmp sgt i64 %.w, 0
+  br i1 %.ok, label %.on, label %.trap
+.on:
+  %.p2 = getelementptr i8, ptr %.p, i64 %.w
+  %.n2 = sub i64 %.n, %.w
+  br label %.next
+.end:
+  ret void
+.trap:
+  call void @llvm.trap()
+  unreachable
+}
+"
+
+/-- What makes a program of a module with `int main(void)`: the system calls this. -/
+def emitMain : String :=
+  s!"\ndefine i32 @main() \{\n  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
+
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
   ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
+  ("@write", "declare i64 @write(i32, ptr, i64)") ::
   (["add", "sub", "mul"].flatMap fun op => [("s", "i32"), ("u", "i64"), ("s", "i64")].map fun (s, t) =>
     let n := s!"@llvm.{s}{op}.with.overflow.{t}"
     (n, "declare {" ++ s!"{t}, i1" ++ "} " ++ s!"{n}({t}, {t})"))
@@ -321,6 +360,7 @@ def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String := Id
       out := out ++ t
       mds := mds ++ m
     | .fn f => out := out ++ emitFn f sme
+    | .print => out := out ++ emitPrint
   let used := (intrinsics ++ smeIntrinsics).filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
   if !used.isEmpty then out := out ++ "\n" ++ String.join (used.map (·.2 ++ "\n"))
   if !mds.isEmpty then

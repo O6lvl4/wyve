@@ -156,6 +156,8 @@ inductive SExpr
   | double (bits : UInt64)
   /-- `@"text"` -/
   | string (bytes : List (BitVec 8))
+  /-- `YES` or `NO` -/
+  | bool (yes : Bool)
   | var (x : String)
   | index (a : String) (e : SExpr)
   | bin (op : BinOp) (a b : SExpr)
@@ -174,7 +176,17 @@ inductive SExpr
   | send (to : SExpr) (selector : String) (args : List SExpr)
   deriving Repr, Inhabited
 
+/-- What a piece of a format takes: text, or `%@`, `%d`, `%zu`, `%.2f`, `%c`. -/
+inductive Piece
+  | text | string | integer | size | real (places : Nat) | byte
+  deriving Repr, Inhabited, DecidableEq
+
+def Piece.show : Piece → String
+  | .text => "text" | .string => "%@" | .integer => "%d" | .size => "%zu" | .real n => s!"%.{n}f" | .byte => "%c"
+
 inductive SStmt
+  /-- `WYVLog(@"…", …);`, its format taken apart -/
+  | log (parts : List (Piece × SExpr)) (line : Nat)
   | assign (arr : String) (idx : SExpr) (add : Bool) (rhs : SExpr) (line : Nat)
   | setVar (x : String) (add : Bool) (e : SExpr) (line : Nat)
   | decl (ty : GTy) (x : String) (e : SExpr) (line : Nat)
@@ -249,7 +261,7 @@ def expect (s : String) : P Unit := do
 def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
 
 def keywords : List String :=
-  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "usize", "int", "if", "else", "while", "shuffle", "break", "continue",
+  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "usize", "int", "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
 /-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
@@ -325,20 +337,59 @@ def parsePairs {α} (line : Nat) (what : String) (item : P α) : P (List (String
   if (ps.map (·.1)).eraseDups.length != ps.length then failAt line s!"duplicate name in @{what}"
   return ps
 
+/-- The most places `%.Nf` can ask for. -/
+def maxPlaces : Nat := 20
+
+/-- Take a format apart: its text, and between that what is to be filled in. -/
+def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec 8)) Piece)) := do
+  let ch (b : BitVec 8) := Char.ofNat b.toNat
+  let mut out : List (Sum (List (BitVec 8)) Piece) := []
+  let mut text : List (BitVec 8) := []
+  let mut rest := cs
+  repeat
+    let b :: r := rest | break
+    rest := r
+    if ch b != '%' then text := text ++ [b]; continue
+    let spec := String.ofList ((r.take 6).map ch)
+    let digits := ((r.drop 1).takeWhile fun b => (ch b).isDigit).map ch
+    let found : Option Piece × Nat ←
+      if spec.startsWith "%" then pure (none, 1)
+      else if spec.startsWith "@" then pure (some .string, 1)
+      else if spec.startsWith "d" then pure (some .integer, 1)
+      else if spec.startsWith "zu" then pure (some .size, 2)
+      else if spec.startsWith "c" then pure (some .byte, 1)
+      else if spec.startsWith "f" then pure (some (.real 6), 1)
+      else if spec.startsWith "." && !digits.isEmpty && ((r.drop (1 + digits.length)).head?.map ch) == some 'f' then do
+        let n := digitsVal digits
+        if n > maxPlaces then failAt line s!"`%.{n}f`: at most {maxPlaces} places"
+        pure (some (.real n), digits.length + 2)
+      else failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `usize`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
+    rest := r.drop found.2
+    match found.1 with
+    | none => text := text ++ [b]
+    | some p =>
+      if !text.isEmpty then out := out ++ [.inl text]
+      text := []
+      out := out ++ [.inr p]
+  if !text.isEmpty then out := out ++ [.inl text]
+  return out
+
 /-- The names of the value types. -/
 def typeNames : List (String × GTy) :=
   [("int", .i32), ("usize", .u64), ("float", .f32), ("double", .f64),
-   ("WYVByte", .u8), ("WYVInt64", .i64)]
+   ("WYVByte", .u8), ("WYVInt64", .i64), ("BOOL", .bool)]
 
 /-- C's names for types whose size or sign C leaves open, and what to write instead. -/
 def notHere : List (String × String) :=
   [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`usize`")]
 
 def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
-  match typeNames.lookup n, notHere.lookup n with
-  | some ty, _ => return ty
-  | _, some other => failAt t.line s!"`{n}` differs between machines in C; write {other}"
-  | _, _ => unsup t.line s!"{what} `{n}`"
+  match typeNames.lookup n with
+  | some ty => return ty
+  | none => if n == "bool" || n == "_Bool" then failAt t.line s!"write `BOOL` for `{n}`" else
+  match notHere.lookup n with
+  | some other => failAt t.line s!"`{n}` differs between machines in C; write {other}"
+  | none => unsup t.line s!"{what} `{n}`"
 
 def parseType : P Ty := do
   let t ← next
@@ -546,8 +597,11 @@ partial def parseUnary : P SExpr := do
     let e ← parseExpr
     expect ")"
     return e
+  | .ident "YES" => discard next; return .bool true
+  | .ident "NO" => discard next; return .bool false
   | .ident _ =>
     let x ← ident "an expression"
+    if x == "true" || x == "false" then failAt t.line s!"write `{if x == "true" then "YES" else "NO"}` for `{x}`"
     if ← isSym "(" then
       unless x == "fma" do unsup t.line s!"calling `{x}`"
       discard next
@@ -591,6 +645,27 @@ partial def parseIf (line : Nat) : P SStmt := do
   if t.kind == .ident "if" then discard next; return .ite c a [← parseIf t.line] line
   expect "{"
   return .ite c a (← parseStmts) line
+
+/-- What follows `WYVLog` or `WYVPrint`. The first ends the line. -/
+partial def parseLog (name : String) (line : Nat) : P SStmt := do
+  expect "("
+  let t ← next
+  let .string format := t.kind
+    | failAt t.line s!"the format of `{name}` must be a literal, as it is read by the compiler; for a string, `{name}(@\"%@\", name)`"
+  let args ← if ← isSym "," then do expect ","; commaList parseExpr else pure []
+  expect ")"; expect ";"
+  let pieces ← splitFormat t.line (if name == "WYVLog" then format ++ [10] else format)
+  let wanted := (pieces.filter (· matches .inr _)).length
+  unless wanted == args.length do
+    failAt line s!"this format takes {wanted} value{if wanted == 1 then "" else "s"}, and {args.length} {if args.length == 1 then "is" else "are"} given"
+  let mut left := args
+  let mut parts : List (Piece × SExpr) := []
+  for p in pieces do
+    match p, left with
+    | .inl text, _ => parts := parts ++ [(.text, .string text)]
+    | .inr p, a :: rest => parts := parts ++ [(p, a)]; left := rest
+    | .inr _, [] => pure ()
+  return .log parts line
 
 partial def parseStmts : P (List SStmt) := do
   let t ← peek
@@ -653,6 +728,10 @@ partial def parseStmts : P (List SStmt) := do
         let e ← parseExpr
         expect ";"
         return .decl ty x e t.line :: (← parseStmts)
+      if n == "WYVLog" || n == "WYVPrint" then
+        discard next
+        return (← parseLog n t.line) :: (← parseStmts)
+      if n == "NSLog" || n == "printf" then failAt t.line s!"there is no `{n}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line"
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
@@ -751,6 +830,21 @@ partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := d
     let n ← ident "an implementation name"
     let defs ← parseImpl
     parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
+  | .ident "int" =>
+    -- a method like any other to the rest of the compiler, on an interface of its own
+    let name ← next
+    unless name.kind == .ident "main" do
+      failAt name.line "the one function outside an @implementation is `int main(void)`"
+    expect "("
+    if (← peek).kind == .ident "void" then discard next
+    unless ← isSym ")" do unsup name.line "arguments of `main`"
+    expect ")"; expect "{"
+    let b ← parseStmts
+    -- as in C, reaching the end of `main` is fine
+    let b := if b.getLast? matches some (.ret ..) then b else b ++ [.ret (some (.int 0)) t.line]
+    if (m.ifaces.lookup programName).isSome then failAt t.line "there are two `main`s"
+    let s : Sig := { selector := "main", first := "main", params := [], ret := some .i32, contracts := {}, line := t.line }
+    parseModule { m with ifaces := m.ifaces ++ [(programName, [s], t.line)], impls := m.impls ++ [(programName, [(s, b)], t.line)] }
   | .ident "const" =>
     let ty ← next
     let x ← ident "a name for the constant"
@@ -772,6 +866,8 @@ partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := d
       | .ident "int", .int n =>
         if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
         else failAt t.line s!"`{x}` does not fit `int`"
+      | .ident "BOOL", .ident "YES" => pure (.bool true)
+      | .ident "BOOL", .ident "NO" => pure (.bool false)
       | _, _ => failAt t.line "a constant needs a type and a literal of that type"
     parseModule { m with consts := m.consts ++ [(x, e)] }
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
