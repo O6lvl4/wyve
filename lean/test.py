@@ -632,7 +632,7 @@ def packages():
     f = HERE / "tests/packages/game/main.wyv"
     for env in ({}, PIECES):
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, **env})
-        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n"), p.stdout + p.stderr)
+        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n1.5 5\n"), p.stdout + p.stderr)
     oracle(f)
     _, ir = run(WYVEC, "build", f)
     expect("World_step_count_by_" in ir and "World_scale_count_by_" not in ir, "what is not used is in the program")
