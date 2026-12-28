@@ -1,196 +1,42 @@
-// matmul.wyv — the schedule lives in the contract, not in the loops.
+// The matrix product as in a textbook. With `@product(require)` it is compiled for the CPU's matrix unit
+// if there is one, and is proven to give the same bits as these loops.
 //
-// Both kernels below have the IDENTICAL naive triple loop. The only
-// difference is one contract line: @tile(i: 64, j: 64). wyvec proves the
-// tiling legal (c is write-only with an injective row-major store; i and
-// j are parallel) and performs strip-mine + interchange itself, above
-// LLVM — LLVM's -O2 pipeline does not tile loops at all.
-//
-// Tiling parallel loops is float-exact: every c[i*n + j] is computed in
-// the same order as the naive version, only visited in a cache-friendly
-// order.
+//   $ wyvec run matmul.wyv
 
-@interface Gemm
-
+@interface Matrix
 @effect(reads(a, b), writes(c))
-@tile(i: 64, j: 64)
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k;
-
+@bounds(a: m * k, b: k * n, c: m * n)
+@product(require)
++ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
+            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
 @end
 
-@implementation Gemm
+@implementation Matrix
 
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k
++ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
+            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
 {
     for (WYVUInt64 i = 0; i < m; i++) {
         for (WYVUInt64 j = 0; j < n; j++) {
-            float acc = 0.0f;
+            float sum = 0.0f;
             for (WYVUInt64 p = 0; p < k; p++) {
-                acc += a[i * k + p] * b[p * n + j];
+                sum = fma(a[i * k + p], b[p * n + j], sum);
             }
-            c[i * n + j] = acc;
+            c[i * n + j] = sum;
         }
     }
 }
 
 @end
 
-// the ikj schedule: @interchange(p, j) hoists the reduction loop over j
-// (scalar expansion + interchange, proven float-exact). The inner loop
-// then walks b and c sequentially — LLVM vectorizes it on its own.
-@interface Ikj
-
-@effect(reads(a, b), writes(c))
-@interchange(p, j)
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k;
-
-@end
-
-@implementation Ikj
-
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k
+int main(void)
 {
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
-            float acc = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
-                acc += a[i * k + p] * b[p * n + j];
-            }
-            c[i * n + j] = acc;
-        }
-    }
+    // 2 × 3 by 3 × 2
+    float a[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+    float b[6] = {7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f};
+    float c[4];
+    [Matrix multiply:a by:b into:c rows:2 inner:3 columns:2];
+    WYVLog(@"%.0f %.0f", c[0], c[1]);
+    WYVLog(@"%.0f %.0f", c[2], c[3]);
+    return 0;
 }
-
-@end
-
-// ikj + threads: the proof that legalizes tiling legalizes threading.
-// Same naive source; the outer loop's iterations dispatch across cores.
-@interface Par
-
-@effect(reads(a, b), writes(c))
-@parallel(i)
-@interchange(p, j)
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k;
-
-@end
-
-@implementation Par
-
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k
-{
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
-            float acc = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
-                acc += a[i * k + p] * b[p * n + j];
-            }
-            c[i * n + j] = acc;
-        }
-    }
-}
-
-@end
-
-// everything: threads + ikj + FMA. @fp(contract) explicitly trades
-// bitwise exactness for fused multiply-add.
-@interface Full
-
-@effect(reads(a, b), writes(c))
-@parallel(i)
-@interchange(p, j)
-@fp(contract)
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k;
-
-@end
-
-@implementation Full
-
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k
-{
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
-            float acc = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
-                acc += a[i * k + p] * b[p * n + j];
-            }
-            c[i * n + j] = acc;
-        }
-    }
-}
-
-@end
-
-// the control group: same loops, no schedule
-@interface Naive
-
-@effect(reads(a, b), writes(c))
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k;
-
-@end
-
-@implementation Naive
-
-+ (void)matmul:(@noalias const float *)a
-             b:(@noalias const float *)b
-             c:(@noalias float *)c
-             m:(WYVUInt64)m
-             n:(WYVUInt64)n
-             k:(WYVUInt64)k
-{
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
-            float acc = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
-                acc += a[i * k + p] * b[p * n + j];
-            }
-            c[i * n + j] = acc;
-        }
-    }
-}
-
-@end
