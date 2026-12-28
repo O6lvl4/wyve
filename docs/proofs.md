@@ -31,6 +31,7 @@ For functions:
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return |
 | `program_frees` | When a call returns, every buffer it or its callees allocated has been freed. This is for programs without pools and string constants |
 | `pool_frees`, `program_spares` | A pool that closes ends everything allocated since it was opened, by whatever calls. What was live before a call stays live after it |
+| `grow_keeps` | An array that grew holds what it held and then zeros, is as long as asked, and changed nothing else in memory |
 | `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
@@ -56,6 +57,10 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `lean/tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
 - The memory behind pools: `poolRuntime` in `EmitFn.lean`, written in LLVM IR and tested.
+  In the model an array that grows always moves. The compiled one stays in place if there is
+  room and nothing else leads to it, which `Fn.alone` decides and nothing proves.
+- That `[x addObject:]` and `x[i]` on such an array become the right statements of the core
+  (`addTo` and `inside` in `ElabFn.lean`). Whatever they become cannot leave the memory.
 - Callers in other languages: `@noalias` is true, `@bounds` and `@limit` are kept, and every
   `usize` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
 - The machine's stack, which the model does not limit. If memory for a buffer runs out, the

@@ -104,6 +104,8 @@ inductive GE : GTy → Type
   | conv (a b : GTy) (e : GE a) : GE b
   /-- `arr[idx]`, checked against the parameter `len` -/
   | load (t : GTy) (arr len : String) (idx : GE .u64) : GE t
+  /-- how many elements an array has: none if it is gone -/
+  | size (arr len : String) : GE .u64
 
 @[match_pattern] abbrev GE.ubin (op : IOp) (a b : GE .u64) : GE .u64 := .bin .u64 op a b
 @[match_pattern] abbrev GE.ucmp (c : Cmp) (a b : GE .u64) : GE .bool := .cmp .u64 c a b
@@ -150,6 +152,9 @@ inductive GS
   /-- `x` is new memory, as with `alloc`, that starts out as all the bytes of `a` and
       then all of `b`. -/
   | join (level : Nat) (x a an b bn : String)
+  /-- `x` moves to new memory for as many elements as the variable `n` says, no fewer than it
+      has: first those it has, then zeros. Other names for the old memory still mean that. -/
+  | grow (level : Nat) (t : GTy) (x n : String)
   /-- What the optimizer found out: the variable `a` is at most `b`. False, it is
       undefined behaviour. -/
   | assume (a b : String)
@@ -291,6 +296,9 @@ def access (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Exce
 def Frame.at (f : Frame) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
   if f.gone arr then .error .trap else access f.env f.mem arr len i
 
+/-- How many elements an array has as the call stands. -/
+def Frame.size (f : Frame) (arr len : String) : BitVec 64 := if f.gone arr then 0 else f.env.size len
+
 def GE.eval (o : FOps) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
   | _, .var t x => .ok (f.vars.get t x)
   | _, .i32 v => .ok v
@@ -305,6 +313,7 @@ def GE.eval (o : FOps) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
   | _, .conv a b e => do convert o a b (← e.eval o f)
   | _, .cmp t c a b => do return compare o t c (← a.eval o f) (← b.eval o f)
   | _, .load t arr len i => do return t.ofCell (f.mem.get (← f.at arr len (← i.eval o f)))
+  | _, .size arr len => .ok (f.size arr len)
 
 /-- What a call returns: a value, or an array and how many elements it has. -/
 inductive Val
@@ -434,6 +443,16 @@ def Frame.bytes (f : Frame) (a n : String) : Except Stop (List (BitVec 8)) :=
 def Frame.join (f : Frame) (level : Nat) (x a an b bn : String) : Except Stop Frame := do
   f.lit level x ((← f.bytes a an) ++ (← f.bytes b bn))
 
+/-- Bind `x` to `n` new elements that start with these. -/
+def Frame.put (f : Frame) (level : Nat) (x : String) (n : BitVec 64) (cells : List Cell) : Except Stop Frame :=
+  (f.alloc level x n).map fun g => { g with mem := g.mem.fill f.mem.next cells }
+
+def Frame.grow (f : Frame) (level : Nat) (x n : String) : Except Stop Frame :=
+  if (f.env.size (sizeName x)).toNat ≤ (f.vars.get .u64 n).toNat then do
+    f.put level x (f.vars.get .u64 n) (← (List.range (f.env.size (sizeName x)).toNat).mapM fun i => do
+      return f.mem.get (← f.at x (sizeName x) (BitVec.ofNat 64 i)))
+  else .error .trap
+
 /-- The part of an array that a call returns, if it lies within. -/
 def Frame.part (f : Frame) (arr len off n : String) : Outcome :=
   let (off, n) := (f.vars.get .u64 off, f.vars.get .u64 n)
@@ -488,6 +507,7 @@ def GS.eval (o : FOps) (call : CallSem) (n : Nat) : GS → Frame → Option Res
   | .alloc k _ x len, f => some <| .ofExcept do f.alloc k x (← len.eval o f)
   | .lit k x d, f => some (.ofExcept (f.lit k x d))
   | .join k x a an b bn, f => some (.ofExcept (f.join k x a an b bn))
+  | .grow k _ x n, f => some (.ofExcept (f.grow k x n))
   | .assume a b, f => some <| .ofExcept <|
       if (f.vars.get .u64 a).toNat ≤ (f.vars.get .u64 b).toNat then .ok f else .error .wild
   | .open k, f => some (.ofExcept (f.open k))
@@ -625,7 +645,7 @@ def closeBufs (a b : Nat) : Outcome → Outcome
 
 /-- The arrays the body binds. -/
 def GS.binds : GS → List (String × GTy × Nat)
-  | .alloc k t x _ => [(x, t, k)]
+  | .alloc k t x _ | .grow k t x _ => [(x, t, k)]
   | .lit k x _ | .join k x .. => [(x, .u8, k)]
   | .call c => c.bind.toList
   | .seq a b | .ite _ a b => a.binds ++ b.binds
@@ -673,7 +693,7 @@ def Prog.call (o : FOps) (p : Prog) : Nat → CallSem
 /-! ## The check -/
 
 def GE.loads : {t : GTy} → GE t → List (String × String)
-  | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
+  | _, .size _ _ | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.loads ++ b.loads
   | _, .neg _ a => a.loads
   | _, .conv _ _ a => a.loads
@@ -697,10 +717,11 @@ def GS.reads : GS → List (String × String)
   | .alloc _ _ _ n => n.loads
   | .retp arr len _ _ => [(arr, len)]
   | .join _ _ a an b bn => [(a, an), (b, bn)]
+  | .grow _ _ x _ => [(x, sizeName x)]
   | .open _ | .close _ | .lit .. | .assume .. => []
 
 def GS.writes : GS → List (String × String)
-  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .join .. | .open _ | .close _ | .assume .. => []
+  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .join .. | .grow .. | .open _ | .close _ | .assume .. => []
   | .seq a b | .ite _ a b => a.writes ++ b.writes
   | .store _ arr len _ _ => [(arr, len)]
   | .while _ b => b.writes
@@ -759,7 +780,7 @@ def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ (fn.bufs.map fun b => (b.name,
 
 /-- The arrays an expression reads, each with the element type it reads. -/
 def GE.touches : {t : GTy} → GE t → List (String × GTy)
-  | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
+  | _, .size _ _ | _, .var _ _ | _, .i32 _ | _, .u64 _ | _, .f32 _ | _, .i64 _ | _, .f64 _ | _, .u8 _ => []
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.touches ++ b.touches
   | _, .neg _ a | _, .conv _ _ a => a.touches
   | _, .fma a b c => a.touches ++ b.touches ++ c.touches
@@ -774,6 +795,7 @@ def GS.touches : GS → List (String × GTy)
   | .while c b => c.touches ++ b.touches
   | .alloc _ _ _ n => n.touches
   | .join _ _ a _ b _ => [(a, .u8), (b, .u8)]
+  | .grow _ t x _ => [(x, t)]
   | .open _ | .close _ | .lit .. | .retp .. | .assume .. => []
   | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
 

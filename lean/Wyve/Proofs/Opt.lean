@@ -113,6 +113,18 @@ theorem same_vars {st : GS} (hs : st.setless) {o : FOps} {S : CallSem} {n : Nat}
       split at hd
       · simp only [Except.map, Except.ok.injEq] at hd; rw [← hd]
       · exact absurd hd (by simp [Except.map])
+  | grow k t x n =>
+    simp only [GS.eval, Option.some.injEq] at he
+    cases hq : f.grow k x n with
+    | error e => rw [hq] at he; exact absurd he (by simp [Res.ofExcept])
+    | ok g =>
+      rw [hq] at he
+      simp only [Res.ofExcept, Res.norm.injEq] at he; subst he
+      obtain ⟨v, d, hd⟩ := grow_put hq
+      simp only [Frame.put, Frame.alloc] at hd
+      split at hd
+      · simp only [Except.map, Except.ok.injEq] at hd; rw [← hd]
+      · exact absurd hd (by simp [Except.map])
   | assume a b =>
     simp only [GS.eval, Option.some.injEq] at he
     split at he
@@ -225,7 +237,7 @@ theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, 
                   · exact absurd hr (by simp)
                 · exact absurd hr (by simp)
         · exact absurd he (by simp)
-  | skip | store _ _ _ _ _ | alloc _ _ _ _ | lit _ _ _ | join _ _ _ _ _ _ | assume _ _ | «open» _ | close _ | ret | retv _ _ | retp _ _ _ _ =>
+  | skip | store _ _ _ _ _ | alloc _ _ _ _ | lit _ _ _ | join _ _ _ _ _ _ | grow _ _ _ _ | assume _ _ | «open» _ | close _ | ret | retv _ _ | retp _ _ _ _ =>
     simp only [GS.moves, Option.some.injEq, Prod.mk.injEq] at hm
     suffices f'.vars = f.vars by simp only [Frame.u, this]; omega
     exact same_vars (by simp [GS.setless]) he

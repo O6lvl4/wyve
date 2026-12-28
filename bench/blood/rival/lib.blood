@@ -195,3 +195,20 @@ fn show(n: u64) -> str { "$n" }
 @export("b_s_byte") pub fn s_byte(a: [u8], c: u8) -> u64 { std.bytes.find_byte(a, 0, a.len(), c) }
 @export("b_s_find") pub fn s_find(a: [u8], b: [u8]) -> u64 { std.bytes.find(a, 0, a.len(), b) }
 @export("b_s_int") pub fn s_int(a: [u8]) -> i64 { let at: u64 = 0; std.bytes.parse_i64(a, 10, mut at) ?? 0 }
+@export("b_push") pub fn g_push(n: u64) -> i64 {
+    let xs = Vec.new<i32>()
+    for i in 0..n { xs.push(i.to_i32()) }
+    let sum: i64 = 0
+    for i in 0..xs.len() { sum += xs[i].to_i64() }
+    sum
+}
+@export("b_few") pub fn g_few(rounds: u64, n: u64) -> i64 {
+    let sum: i64 = 0
+    for r in 0..rounds { sum += g_push_in(n) }
+    sum
+}
+fn g_push_in(n: u64) -> i64 {
+    let xs = Vec.new<i32>()
+    for i in 0..n { xs.push(i.to_i32()) }
+    xs[n - 1].to_i64() + xs.len().to_i64()
+}
