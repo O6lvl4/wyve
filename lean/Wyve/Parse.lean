@@ -516,13 +516,13 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     unless p == "airborne" do failAt t.line s!"unknown profile `{p}` (expected `airborne`)"
     expect ")"
     parseContracts { c with airborne := true }
-  | "outer" | "transpose" | "scan" => do
+  | "outer" | "transpose" | "product" | "scan" => do
     expect "("
     let k ← ident "`require`"
     unless k == "require" do failAt t.line s!"unknown argument `{k}` of @{name} (expected `require`)"
     expect ")"
-    if c.accel.isSome then failAt t.line "@outer, @transpose and @scan exclude each other"
-    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else .transpose) }
+    if c.accel.isSome then failAt t.line "@outer, @transpose, @product and @scan exclude each other"
+    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else if name == "product" then .product else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `{ float x; int hits; }` -/

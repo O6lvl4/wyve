@@ -240,13 +240,16 @@ parameter, and `@layout`, which goes before a struct.
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
+| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@layout(columns)` | struct | One array per field |
 
-`@outer` and `@transpose` take exact loop shapes, shown in
-[`matrix.wyv`](../lean/tests/matrix.wyv). The loops are the whole meaning. Larger blocks, and
+`@product`, `@outer` and `@transpose` take exact loop shapes, shown in
+[`product.wyv`](../lean/tests/product.wyv) and [`matrix.wyv`](../lean/tests/matrix.wyv). The
+loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs;
+[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
 

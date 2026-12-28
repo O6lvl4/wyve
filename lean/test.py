@@ -532,6 +532,19 @@ SME_SABOTAGE = [
   ("sme: last columns left out", re.compile(r"udiv i64 \S+,"), "udiv i64 %k,"),
   ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
 ]
+PRODUCT_SABOTAGE = [
+    ("product: wrong tile", "sme.mopa.nxv4f32(i32 1,", "sme.mopa.nxv4f32(i32 0,"),
+    ("product: tiles not zeroed", "  call void @llvm.aarch64.sme.zero(i32 255)\n", ""),
+    ("product: columns stored as rows", "call void @llvm.aarch64.sme.st1w.vert(", "call void @llvm.aarch64.sme.st1w.horiz("),
+    ("product: writes past the columns", re.compile(r"(call <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64\(i64 \S+, i64) %n\)"), r"\1 -1)"),
+    ("product: too little room", re.compile(r"wyve_pool_alloc_raw\(i64 %\.t\d+\)"), "wyve_pool_alloc_raw(i64 64)"),
+    ("product: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %k"), r"\1\2, 1"),
+]
+# in the parts that only a wide matrix reaches
+WIDE_SABOTAGE = [
+    ("product: third tile wrong", "sme.mopa.nxv4f32(i32 2,", "sme.mopa.nxv4f32(i32 1,"),
+    ("product: fourth tile not zeroed", "sme.zero(i32 255)", "sme.zero(i32 119)"),
+]
 MM_DRIVER = """
 #include <stddef.h>
 #include <stdio.h>
@@ -569,12 +582,12 @@ def as_in_c(name):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
-def scan_catches(what, a, b):
+def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, ir = run(WYVEC, "build", HERE / "tests/scan.wyv"); expect(rc == 0, ir)
+        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv"); expect(rc == 0, ir)
         (d / "w.ll").write_text(broken(ir, a, b))
-        rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / "tests/scan.c", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
 def packages():
     """Three packages that use the same names for different things."""
@@ -932,8 +945,8 @@ def among_others():
         rc, out = run(WYVEC, "build", d / "s.wyv", "-o", d / "s.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "p", d / "m.c", d / "s.ll"); expect(rc == 0, out)
         rc, out = run(d / "p"); expect(out == "c0<0>c1<1>c2<2>", out)
-def without_sme():
-    r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
+def without_sme(name="matrix"):
+    r = subprocess.run([str(WYVEC), "oracle", str(HERE / f"tests/{name}.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
     expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
 DIRTY = """
 define ptr @dirty(i64 %n) {
@@ -1051,7 +1064,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -1065,12 +1078,16 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
+tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
     for s in SME_SABOTAGE:
         tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/matrix.wyv")
+    for s in WIDE_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s, name="product")
+    for s in PRODUCT_SABOTAGE:
+        tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/product.wyv")
 else: print("no matrix unit here: its code is not tested")
 for s in EVERYDAY_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/everyday.wyv")
@@ -1085,7 +1102,7 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

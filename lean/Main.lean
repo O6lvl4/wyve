@@ -651,7 +651,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
    else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
-    [⟨"on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else ``Wyve.transpose_correct)⟩,
+    [⟨if f.accel = some .product then "on the matrix unit, matrices of any size give the memory the loops would" else "on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else if f.accel = some .product then ``Wyve.product_correct else ``Wyve.transpose_correct)⟩,
      ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩]) ++
   (if f.bufs.isEmpty then [] else
     [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are never used after it returns", "proven", thm ``Wyve.program_safe⟩,
@@ -738,11 +738,11 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
 def hasSme : IO Bool := do
   if let some v ← IO.getEnv "WYVE_SME" then return v == "1"
   if System.Platform.isOSX then
-    let r ← IO.Process.output { cmd := "sysctl", args := #["-n", "hw.optional.arm.FEAT_SME"] }
+    let r ← IO.Process.output { cmd := "sysctl", args := #["-n", "hw.optional.arm.FEAT_SME2"] }
     return r.stdout.trimAscii.toString == "1"
   let info : System.FilePath := "/proc/cpuinfo"
   if ← info.pathExists then
-    return (← IO.FS.lines info).any fun l => l.startsWith "Features" && (l.splitOn " ").contains "sme"
+    return (← IO.FS.lines info).any fun l => l.startsWith "Features" && (l.splitOn " ").contains "sme2"
   return false
 
 /-- Where compiled pieces are kept: `WYVE_CACHE`, which may be empty for nowhere, or the

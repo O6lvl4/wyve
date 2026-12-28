@@ -525,7 +525,7 @@ def Buf.size (b : Buf) : String := sizeName b.name
 
 /-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
     vectors with `@scan`. -/
-inductive Accel | outer | transpose | scan
+inductive Accel | outer | transpose | product | scan
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/

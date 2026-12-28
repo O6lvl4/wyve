@@ -7,7 +7,7 @@ typedef struct { float x, speed; int32_t hits; } Ball;
 #define S size_t
 void c_scale(float, const float*, float*, S), c_move(Ball*, S, float), c_sort(int32_t*, S), c_multiply(const float*, const float*, float*, S);
 S c_primes(S), c_find(const uint8_t*, S, const uint8_t*, S), c_collatz(S), c_hash(const uint8_t*, S); int64_t c_sum(const uint8_t*, S), c_fib(int32_t), c_total(const int32_t*, S);
-void Work_scale(float, const float*, float*, S), Work_move(Ball*, S, float), Work_sort(int32_t*, S, S, S), Matrix_multiply(const float*, const float*, float*, S, S, S);
+void Work_scale(float, const float*, float*, S), Work_move(Ball*, S, float), Work_sort(int32_t*, S, S, S), Textbook_multiply(const float*, const float*, float*, S, S, S);
 S Work_primesBelow(S), Work_find(const uint8_t*, S, const uint8_t*, S), Work_collatzBelow(S), Work_hash(const uint8_t*, S); int64_t Work_sumOf(const uint8_t*, S), Work_fibonacci(int32_t), Work_total(const int32_t*, S);
 static double now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9; }
 static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
@@ -26,7 +26,7 @@ static int64_t run(int t, int who) { int64_t r = 0; switch (t) {
   case 7: THREE(r = c_hash(text, T), r = Work_hash(text, T), r = b_hash(text, T)) break;
   case 8: THREE(r = c_fib(30), r = Work_fibonacci(30), r = b_fib(30)) break;
   case 9: THREE(r = c_collatz(50000), r = Work_collatzBelow(50000), r = b_collatz(50000)) break;
-  case 10: memset(C[who], 0, M * M * 4); THREE(c_multiply(A, B, C[0], M), Matrix_multiply(A, B, C[1], M, M, M), b_multiply(A, M * M, B, M * M, C[2], M * M, M)) break; }
+  case 10: memset(C[who], 0, M * M * 4); THREE(c_multiply(A, B, C[0], M), Textbook_multiply(A, B, C[1], M, M, M), b_multiply(A, M * M, B, M * M, C[2], M * M, M)) break; }
   return r; }
 int main(void) {
   const char* name[] = {"a*x+y, 4096 floats", "move 4096 structs", "sum 20000 ints", "quicksort 20000 ints", "primes below 1000000", "sum a 1 MB list", "find text in 1 MB", "hash 1 MB", "fibonacci 30", "collatz below 50000", "512x512 matrices"};

@@ -1171,6 +1171,12 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
         "for p < depth, for i < rows, for j < columns:",
         "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);"])
+      else if fn.accel = some .product then ("matrix product", [
+        "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` @noalias, and",
+        "for i < rows, for j < columns:",
+        "  float sum = 0.0f;",
+        "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
+        "  c[i * columns + j] = sum;"])
       else if fn.accel = some .scan then ("scan", [
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
         "  for (usize i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])

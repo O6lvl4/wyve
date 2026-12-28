@@ -66,4 +66,4 @@ syntax errors have no code. *Lean* and *Racket* are the compilers that report it
 | Code | Means | Lean | Racket |
 |---|---|---|---|
 | WVN080 | `@profile(airborne)` lacks an `@effect`, a length or a limit | ✓ | |
-| WVN081 | The loops are not the ones `@outer`, `@transpose` or `@scan` takes | ✓ | |
+| WVN081 | The loops are not the ones `@product`, `@outer`, `@transpose` or `@scan` takes | ✓ | |

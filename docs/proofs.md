@@ -34,6 +34,7 @@ For functions:
 | `grow_keeps` | An array that grew holds what it held and then zeros, is as long as asked, and changed nothing else in memory |
 | `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
+| `product_correct` | If the caller keeps `@bounds` and `@noalias`, a whole matrix product on the matrix unit, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
@@ -53,7 +54,9 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   itself.
 - LLVM. That vectorizing is allowed is proven; that LLVM did it correctly is not.
 - For the matrix unit: that SME does what `Sme.lean` says, and that the code runs on a
-  machine that has the unit if the one that built it did.
+  machine that has the unit (and SME2, for `@product`) if the one that built it did. The copies
+  that `@product` makes are two blocks in the model, and two parts of one piece of a pool in
+  the compiled code. If there is no memory for them the program traps, which the loops would not.
 - For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `lean/tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
 - The memory behind pools: `poolRuntime` in `EmitFn.lean`, written in LLVM IR and tested.
