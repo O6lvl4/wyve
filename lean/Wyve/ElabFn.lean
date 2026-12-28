@@ -170,7 +170,7 @@ look up at run time. -/
 /-- The arrays of structs that get their memory along the way: type and name. -/
 partial def SStmt.allocated : SStmt → List (String × String)
   | .pointer type x _ _ => [(type, x)]
-  | .growing type x _ _ => [(type, x)]
+  | .growing type x _ _ => if type == "fixed" then [] else [(type, x)]
   | .ite _ a b _ => a.flatMap (·.allocated) ++ b.flatMap (·.allocated)
   | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.allocated)
   | _ => []
@@ -389,6 +389,8 @@ structure FCtx where
   base : Option String := none
   /-- what the `for (… in …)`s around this walk through -/
   walked : List String := []
+  /-- the `const` variables -/
+  fixed : List String := []
 
 /-- What the loop with this counter walks through, if it is a `for (… in …)`. -/
 def walkedBy (counter : String) : Option String :=
@@ -923,7 +925,7 @@ partial def FCtx.invoke (c : FCtx) (dst : Option (GTy × String)) (e : SExpr) : 
         GS.seq (.store t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0) (.var t (r.field f))) rest) call
       if self then return out
       if r.names.any fun x => (c.vars.find? (·.1 == x)).any (!·.2.2) then
-        err c.line s!"`{s}` may change `{x}`, which is a parameter: make a copy first, `{r.type} copy = {x};`"
+        err c.line s!"`{s}` may change `{x}`, which is {if c.fixed.contains x then "`const`" else "a parameter"}: make a copy first, `{r.type} copy = {x};`"
       return .seq out (r.fields.foldr (fun (f, t) rest =>
         GS.seq (.set t (r.field f) (.load t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0))) rest) .skip)
   | _ => err c.line "expected a call"
@@ -1271,6 +1273,11 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         unless d.sig.gives = some ty && !d.sig.givesString do err line s!"`{d.sig.selector}` does not return a `{type} *`"
         { c with into := some (x, ty, c.pools) }.invoke none e
       return (g, (c.shared g).bound x ty false false)
+  -- a `const` variable, once it has its value
+  | .growing "fixed" x _ _ =>
+    let its (y : String) : Bool := y == x || y.startsWith (x ++ ".")
+    return (.skip, { c with vars := c.vars.map fun (y, t, set) => (y, t, set && !its y), fixed := x :: c.fixed
+                            arrays := c.arrays.map fun p => if its p.name then { p with ty := (p.ty.elem.map (Ty.pointer · true)).getD p.ty } else p })
   | .growing type x room line => do
     let c := { c with line }
     let (g, c') ← c.stmt (.pointer type x (.call type "alloc:" [room]) line)
@@ -1303,6 +1310,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .setVar x add e line => do
     let c := { c with line }
     if (c.strings.lookup x).isSome then err line s!"`{x}` names a string, and keeps naming it; use another name"
+    if c.fixed.contains ((x.splitOn ".").headD x) then err line s!"`{(x.splitOn ".").headD x}` is `const`"
     if let some r := c.value? x then
       if add then err line s!"a `{r.type}` has no `+`"
       let (first, inner, es) ← c.fieldsOf r.type e

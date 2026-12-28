@@ -12,7 +12,7 @@ typedef WYV_ENUM(int, NodeKind) {
     NodeNumber, NodeHidden, NodeOf, NodeStringOf, NodeAdd,
     // statements
     NodeLog, NodePiece, NodeAssign, NodeSet, NodeDeclare, NodeIf, NodeWhile, NodeReturn, NodeDo, NodeBreak, NodeContinue,
-    NodeRecord, NodeSame, NodeRecords, NodePointer, NodeStrings, NodeGrowing, NodeDictionary, NodeFrozen, NodePool,
+    NodeRecord, NodeSame, NodeRecords, NodePointer, NodeStrings, NodeGrowing, NodeDictionary, NodeFrozen, NodeFixed, NodePool,
     NodeBuffer, NodeLoop, NodeCase
 };
 
@@ -28,7 +28,7 @@ typedef WYV_ENUM(int, Fault) {
     FaultNotYet, FaultCopy, FaultCopyKeys, FaultKeyTwice, FaultChange, FaultLoopVariable, FaultLoopType, FaultOverflow,
     FaultCase, FaultDefaults, FaultCaseTwice, FaultFormat, FaultPlaces, FaultPiece, FaultCount,
     FaultPointer, FaultOutside, FaultWhile, FaultBlock, FaultValue, FaultEachArray, FaultConstant, FaultLiteral,
-    FaultGrowing, FaultOtherType, FaultHow, FaultLiteralKeys, FaultKeys, FaultPrint, FaultElse, FaultKeyword, FaultStatement, FaultGone
+    FaultGrowing, FaultOtherType, FaultHow, FaultLiteralKeys, FaultKeys, FaultPrint, FaultElse, FaultKeyword, FaultStatement, FaultGone, FaultRoom, FaultNoLength, FaultConst, FaultStatic
 };
 
 // What a name would be the name of.
@@ -162,6 +162,8 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 - (WYVUInt64)logAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)pointer:(WYVUInt64)type line:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)declareAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInt64)names:(WYVUInt64)type line:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInt64)elements:(WYVUInt64)type in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)growingAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)dictionaryAt:(WYVUInt64)line changes:(BOOL)changes in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)wordAt:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
@@ -1340,33 +1342,88 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 {
     WYVUInt64 type = self.at;
     [self stepIn:text of:tokens];
-    if (self.sign == '*') { return [self pointer:type line:line in:text of:tokens to:nodes]; }
+    if (self.sign == '*') return [self pointer:type line:line in:text of:tokens to:nodes];
     if (self.sign == '(') { [self fail:FaultBlock what:0 found:0 line:line of:tokens]; return 0; }
+    return [self names:type line:line in:text of:tokens to:nodes];
+}
+
+// What follows the type of a variable: names, each with what it is at first, or an array of so many.
+- (WYVUInt64)names:(WYVUInt64)type line:(WYVUInt64)line in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    BOOL isNumber = [Word typeOf:[Parser word:type in:text of:tokens]] > 0;
     WYVUInt64 all = 0;
-    BOOL more = YES;
-    while (more) {
+    for (;;) {
+        if (self.sign == '*') { [self fail:FaultEachArray what:0 found:0 line:line of:tokens]; return 0; }
         WYVUInt64 x = [self name:NamedVariableName in:text of:tokens];
         WYVUInt64 name = [Parser add:NodeName token:x first:0 second:0 to:nodes];
-        if (all == 0 && self.sign == '[') {
+        if (self.sign == '[') {
             [self stepIn:text of:tokens];
-            WYVUInt64 length = [self expressionIn:text of:tokens to:nodes];
+            WYVUInt64 there = [Parser lineOf:self.at in:tokens];
+            WYVUInt64 length = self.sign == ']' ? 0 : [self expressionIn:text of:tokens to:nodes];
             [self expect:']' in:text of:tokens];
-            [self expect:';' in:text of:tokens];
-            return [Parser statement:NodeBuffer token:type first:name second:length line:line to:nodes];
+            WYVUInt64 parts = 0;
+            if (self.sign == '=') {
+                [self stepIn:text of:tokens];
+                [self expect:'{' in:text of:tokens];
+                parts = isNumber ? [self listTo:'}' lastComma:YES in:text of:tokens to:nodes] : [self elements:type in:text of:tokens to:nodes];
+            }
+            if (self.fault != FaultNone) return 0;
+            WYVUInt64 many = 0;
+            WYVUInt64 values = 0;
+            for (WYVUInt64 part = parts; part != 0; part = nodes[part].next) {
+                WYVUInt64 one = [Parser statement:NodeAssign token:NO_TOKEN first:name second:[Parser number:many to:nodes] line:line to:nodes];
+                nodes[one].third = nodes[part].first;
+                values = [Parser after:values put:one to:nodes];
+                many++;
+            }
+            if (length == 0 && many == 0) { [self fail:FaultNoLength what:0 found:x line:line of:tokens]; return 0; }
+            if (length != 0 && nodes[length].kind == NodeInteger && many > tokens[nodes[length].token].value) {
+                [self about:tokens[nodes[length].token].value and:many];
+                [self fail:FaultRoom what:0 found:x line:there of:tokens];
+                return 0;
+            }
+            if (length == 0) length = [Parser number:many to:nodes];
+            WYVUInt64 array = [Parser statement:isNumber ? NodeBuffer : NodeRecords token:type first:name second:length line:line to:nodes];
+            all = [Parser after:all put:array to:nodes];
+            all = [Parser after:all put:values to:nodes];
         }
-        if (self.sign != '=') { [self fail:FaultValue what:0 found:x line:line of:tokens]; return 0; }
-        [self stepIn:text of:tokens];
-        WYVUInt64 value = [self expressionIn:text of:tokens to:nodes];
-        WYVUInt64 one = [Parser statement:NodeDeclare token:type first:name second:value line:line to:nodes];
-        all = [Parser after:all put:one to:nodes];
-        more = self.sign == ',';
-        if (more) {
+        else {
+            if (self.sign != '=') { [self fail:FaultValue what:0 found:x line:line of:tokens]; return 0; }
             [self stepIn:text of:tokens];
-            if (self.sign == '*') { [self fail:FaultEachArray what:0 found:0 line:line of:tokens]; return 0; }
+            BOOL list = !isNumber && self.sign == '{';
+            WYVUInt64 value = 0;
+            if (list) { [self stepIn:text of:tokens]; value = [self listTo:'}' lastComma:NO in:text of:tokens to:nodes]; }
+            else value = [self expressionIn:text of:tokens to:nodes];
+            if (!list && !isNumber) value = [Parser add:NodePart token:NO_TOKEN first:value second:0 to:nodes];
+            WYVUInt64 one = [Parser statement:isNumber ? NodeDeclare : NodeRecord token:type first:name second:value line:line to:nodes];
+            if (list) nodes[one].other = 1;
+            all = [Parser after:all put:one to:nodes];
         }
+        if (self.sign != ',') break;
+        [self stepIn:text of:tokens];
     }
     [self expect:';' in:text of:tokens];
     return all;
+}
+
+// The structs of an array, up to its `}`. Their type need not be written again: `{{1, 2}, {3, 4}}`.
+- (WYVUInt64)elements:(WYVUInt64)type in:(WYVString)text of:(WYVArray<Token> *)tokens to:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInt64 parts = 0;
+    while (self.sign != '}') {
+        WYVUInt64 value = 0;
+        if (self.sign == '{') {
+            [self stepIn:text of:tokens];
+            WYVUInt64 fields = [self listTo:'}' lastComma:NO in:text of:tokens to:nodes];
+            value = [Parser add:NodeMake token:type first:0 second:fields to:nodes];
+        }
+        else value = [self expressionIn:text of:tokens to:nodes];
+        parts = [Parser after:parts put:[Parser add:NodePart token:NO_TOKEN first:value second:0 to:nodes] to:nodes];
+        if (self.sign != ',') break;
+        [self stepIn:text of:tokens];
+    }
+    [self expect:'}' in:text of:tokens];
+    return parts;
 }
 
 // `WYVMutableArray<int> *x = …;`
@@ -1490,38 +1547,9 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
     Parser saved = self;
     [self stepIn:text of:tokens];
     if (self.sign == '*') { return [self pointer:at line:line in:text of:tokens to:nodes]; }
-    if (self.kind != KindWord) {
-        self = saved;
-        return [self changeEnd:line in:text of:tokens to:nodes];
-    }
-    // `Ball b = …;` and `Ball balls[n];`
-    WYVUInt64 x = self.at;
-    if ([Word isReserved:[Parser word:x in:text of:tokens]]) { [self fail:FaultReserved what:NamedVariableName found:x line:line of:tokens]; return 0; }
-    [self stepIn:text of:tokens];
-    WYVUInt64 name = [Parser add:NodeName token:x first:0 second:0 to:nodes];
-    if (self.sign == '[') {
-        [self stepIn:text of:tokens];
-        WYVUInt64 length = [self expressionIn:text of:tokens to:nodes];
-        [self expect:']' in:text of:tokens];
-        [self expect:';' in:text of:tokens];
-        return [Parser statement:NodeRecords token:at first:name second:length line:line to:nodes];
-    }
-    if (self.sign != '=') { [self fail:FaultValue what:0 found:x line:line of:tokens]; return 0; }
-    [self stepIn:text of:tokens];
-    WYVUInt64 parts = 0;
-    BOOL list = self.sign == '{';
-    if (list) {
-        [self stepIn:text of:tokens];
-        parts = [self listTo:'}' lastComma:NO in:text of:tokens to:nodes];
-    }
-    else {
-        WYVUInt64 value = [self expressionIn:text of:tokens to:nodes];
-        parts = [Parser add:NodePart token:NO_TOKEN first:value second:0 to:nodes];
-    }
-    [self expect:';' in:text of:tokens];
-    WYVUInt64 node = [Parser statement:NodeRecord token:at first:name second:parts line:line to:nodes];
-    if (list) { nodes[node].other = 1; }
-    return node;
+    if (self.kind == KindWord) return [self names:at line:line in:text of:tokens to:nodes];
+    self = saved;
+    return [self changeEnd:line in:text of:tokens to:nodes];
 }
 
 // One statement, which may become a list of them, or nothing.
@@ -1570,6 +1598,31 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
         if (self.sign != ';') { value = [self expressionIn:text of:tokens to:nodes]; }
         [self expect:';' in:text of:tokens];
         return [Parser statement:NodeReturn token:NO_TOKEN first:value second:0 line:line to:nodes];
+    }
+    if ([word isEqualToString:@"static"]) {
+        [self stepIn:text of:tokens];
+        if ([self isWord:@"const" in:text of:tokens]) return [self statementIn:text of:tokens with:strings to:nodes];
+        [self fail:FaultStatic what:0 found:0 line:line of:tokens];
+        return 0;
+    }
+    if ([word isEqualToString:@"const"]) {
+        // declared like any other, and then nothing changes it
+        [self stepIn:text of:tokens];
+        WYVUInt64 all = [self statementIn:text of:tokens with:strings to:nodes];
+        WYVUInt64 marks = 0;
+        BOOL fine = YES;
+        for (WYVUInt64 at = all; at != 0; at = nodes[at].next) {
+            switch (nodes[at].kind) {
+                case NodeDeclare: case NodeRecord: case NodeBuffer: case NodeRecords: case NodePointer: case NodeStrings: {
+                    WYVUInt64 mark = [Parser statement:NodeFixed token:NO_TOKEN first:nodes[at].first second:0 line:line to:nodes];
+                    marks = [Parser after:marks put:mark to:nodes];
+                    break;
+                }
+                case NodeGrowing: case NodeDictionary: case NodeFrozen: case NodeFixed: fine = NO;
+            }
+        }
+        if (marks == 0 || !fine) { [self fail:FaultConst what:0 found:0 line:line of:tokens]; return 0; }
+        return [Parser after:all put:marks to:nodes];
     }
     return [self wordAt:line in:text of:tokens with:strings to:nodes];
 }

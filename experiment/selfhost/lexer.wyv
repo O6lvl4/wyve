@@ -8,7 +8,7 @@ typedef WYV_ENUM(int, Kind) {
 typedef WYV_ENUM(int, Mistake) {
     MistakeOldName, MistakeOpenComment, MistakeDirective, MistakeImport, MistakeEscape, MistakeOpenString,
     MistakeCharacter, MistakeNoName, MistakeBoxed, MistakeNumber, MistakeLongHex, MistakeExponent,
-    MistakeLargeFloat, MistakeLargeDouble, MistakeLargeInteger, MistakeUnexpected
+    MistakeLargeFloat, MistakeLargeDouble, MistakeLargeInteger, MistakeUnexpected, MistakeOctal, MistakeLongOctal
 };
 
 // Where a token is, not what it says: `length` bytes of the text from `start`. For a string it is
@@ -183,7 +183,9 @@ typedef struct {
         i++;
     }
     if (i == text.length || text[i] == '\n') { return [self fail:MistakeOpenString in:text from:at length:0 line:line to:tokens]; }
-    [self add:KindString from:first length:strings.count - first value:0 line:line to:tokens];
+    // `@"a" @"b"` is `@"ab"`
+    if (tokens.count > 0 && tokens[tokens.count - 1].kind == KindString) tokens[tokens.count - 1].length += strings.count - first;
+    else [self add:KindString from:first length:strings.count - first value:0 line:line to:tokens];
     return i + 1;
 }
 
@@ -226,7 +228,7 @@ typedef struct {
     return [self add:KindInteger from:at length:end - at value:value line:line to:tokens];
 }
 
-// `12`, `1.5`, `2e-3` and `1.5f`
+// `12`, `017`, `1.5`, `.5`, `2e-3` and `1.5f`
 + (WYVUInt64)number:(WYVString)text at:(WYVUInt64)at line:(WYVUInt64)line to:(WYVMutableArray<Token> *)tokens
 {
     WYVUInt64 whole = [self endOfDigits:text from:at];
@@ -238,7 +240,7 @@ typedef struct {
         end = [self endOfDigits:text from:digits];
         if (end == digits) { return [self fail:MistakeExponent in:text from:at length:0 line:line to:tokens]; }
     }
-    BOOL single = end < text.length && text[end] == 'f';
+    BOOL single = end < text.length && (text[end] == 'f' || text[end] == 'F');
     WYVUInt64 next = single ? end + 1 : end;
     if (next < text.length && [Letter isInWord:text[next]]) { return [self fail:MistakeNumber in:text from:at length:0 line:line to:tokens]; }
 
@@ -254,6 +256,14 @@ typedef struct {
         return [self add:KindDouble from:at length:next - at value:[WYVBits ofDouble:value] line:line to:tokens];
     }
     WYVUInt64 value = 0;
+    if (text[at] == '0' && end > at + 1) {
+        for (WYVByte c in digits) if (c > '7') return [self fail:MistakeOctal in:text from:at length:end - at line:line to:tokens];
+        for (WYVByte c in digits) {
+            if (value >> 61 != 0) return [self fail:MistakeLongOctal in:text from:at length:0 line:line to:tokens];
+            value = value * 8 + ((WYVUInt64)c - '0');
+        }
+        return [self add:KindInteger from:at length:end - at value:value line:line to:tokens];
+    }
     for (WYVByte c in digits) {
         WYVUInt64 digit = (WYVUInt64)c - '0';
         if (value > (0xffffffffffffffff - digit) / 10) {
@@ -309,7 +319,7 @@ typedef struct {
             else { at = [self add:KindWord from:at length:end - at value:0 line:line to:tokens]; }
         }
         else if (c == '0' && (next == 'x' || next == 'X')) { at = [self hexadecimal:text at:at line:line to:tokens]; }
-        else if ([Letter isDigit:c]) { at = [self number:text at:at line:line to:tokens]; }
+        else if ([Letter isDigit:c] || (c == '.' && [Letter isDigit:next])) { at = [self number:text at:at line:line to:tokens]; }
         else if (c == '@' && next == '"') { at = [self string:text at:at line:line to:tokens strings:strings]; }
         else if (c == '@') { at = [self atSign:text at:at line:line to:tokens]; }
         else if (c == '#') { at = [self directive:text at:at line:line to:tokens]; }
@@ -349,6 +359,8 @@ typedef struct {
         case MistakeLargeDouble: WYVLog(@"literal does not fit a `double`"); break;
         case MistakeLargeInteger: WYVLog(@"integer literal `%@` does not fit a 64-bit value", part); break;
         case MistakeUnexpected: WYVLog(@"unexpected character `%@`", part); break;
+        case MistakeOctal: WYVLog(@"`%@` begins with 0, so it is an octal number, and those have no 8 and no 9", part); break;
+        case MistakeLongOctal: WYVLog(@"octal literal does not fit a 64-bit value"); break;
         default: WYVLog(@"?");
     }
 }

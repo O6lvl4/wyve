@@ -154,6 +154,8 @@ in hexadecimal or as `'a'`.
 - `if`, `while` and `? :` take a `BOOL` and nothing else.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
+- `const int x = 1;` cannot be changed after that. Neither can a `const` struct or array.
+- `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
@@ -187,13 +189,16 @@ In a function every array parameter needs a length: `@bounds(values: n)`. It may
 `@bounds(a: rows * columns)`. A call may pass part of an array, `a + row * columns`, and is
 checked to pass as much as the callee expects.
 
-A function may open with buffers:
+An array of a function's own is declared as in C:
 
 ```objc
 int counts[n];
+int days[] = {31, 28, 31};
+Point corners[2] = {{0, 0}, {4, 3}};
 ```
 
-A buffer is zeroed, and freed when the call ends.
+It is zeroed, but for what is given, each time the declaration is reached, and freed when the call ends. How
+long it is has to be known when the function starts: a number, a constant, or parameters that do not change.
 
 Memory that lives longer comes from a pool:
 

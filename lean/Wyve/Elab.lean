@@ -241,6 +241,51 @@ def Module.settle (m : Module) : E Module := do
   return { m with structs := all.map fun (n, fs, _) => (n, fs)
                   layouts := (all.filter fun (n, _) => m.parts.any (·.1 == n)).map fun (n, _, os, size, _) => (n, os, size) }
 
+/-- What an element is at first. -/
+def zeroOf : GTy → SExpr
+  | .f32 => .float 0 | .f64 => .double 0 | .bool => .bool false | _ => .int 0
+
+/-- `int xs[4];` may be declared anywhere, and its place is made when the function starts: all come
+    to stand first. Where one is declared again, or in a loop, it is filled with zeros there. -/
+partial def placed (structs : List (String × Fields)) (known here : List String) (loop : Bool) : List SStmt → StateT (List (SStmt × String × Nat)) E (List SStmt)
+  | [] => return []
+  | s :: ss => do
+    let rest (loop : Bool) (b : List SStmt) (more : List String := []) := placed structs known (more ++ here) loop b
+    let array (x : String) (len : SExpr) (line : Nat) (parts : List (String × GTy)) : StateT (List (SStmt × String × Nat)) E (List SStmt) := do
+      if len.hasCall || len.readsArray || !len.uses.all known.contains then
+        throw [{ msg := s!"the length of `{x}` has to be known when the function starts: a number, a constant, or parameters that do not change", line, unsupported := true }]
+      if here.contains x then throw [{ msg := s!"`{x}` is already defined", line }]
+      let same (a : SStmt) : Bool := match a, s with
+        | .buffer t _ n _, .buffer t' _ n' _ => t == t' && reprStr n == reprStr n'
+        | .records t _ n _, .records t' _ n' _ => t == t' && reprStr n == reprStr n'
+        | _, _ => false
+      let others := (← get).filter (·.2.1 == x)
+      if others.any (!same ·.1) then throw [{ msg := s!"there is another array `{x}` in this function, of another type or length: give one of them a name of its own", line, unsupported := true }]
+      modify ((s, x, (ss.flatMap (·.uses)).count x) :: ·)
+      let zeros := if others.isEmpty && !loop then [] else
+        [SStmt.loop ".zero" 0 0 len (parts.map fun (y, t) => .assign y (.var ".zero") false (zeroOf t) line) line]
+      return zeros ++ (← rest loop ss [x])
+    match s with
+    | .buffer t x len l => array x len l [(x, t)]
+    | .records t x len l => array x len l (((structs.lookup t).getD []).map fun (f, t) => (s!"{x}.{f}", t))
+    | .ite c a b l => return .ite c (← rest loop a) (← rest loop b) l :: (← rest loop ss)
+    | .while c b e l => return .while c (← rest true b) e l :: (← rest loop ss)
+    | .loop i lo sub hi b l => return .loop i lo sub hi (← rest true b) l :: (← rest loop ss)
+    | .pool b l => return .pool (← rest loop b) l :: (← rest loop ss)
+    | s => return s :: (← rest loop ss)
+
+def placedFirst (structs : List (String × Fields)) (consts : List String) (s : Sig) (body : List SStmt) : E (List SStmt) := do
+  let (first, rest) := body.span fun | .buffer .. | .records .. => true | _ => false
+  let set := rest.flatMap (·.sets)
+  let known := consts ++ (s.params.map fun p => headOf p.name).filter (!set.contains ·)
+  let (rest', arrays) ← (placed structs known (first.flatMap (·.declares)) false rest).run []
+  if arrays.isEmpty then return body
+  for (a, x, _) in arrays do
+    if (rest.flatMap (·.uses)).count x > ((arrays.filter (·.2.1 == x)).map (·.2.2)).sum then
+      err a.line s!"`{x}` is also used where it is not declared"
+  let all := arrays.reverse.map (·.1)
+  return first ++ (all.zipIdx.filter fun (a, i) => !(all.take i).any fun b => a.declares == b.declares).map (·.1) ++ rest'
+
 /-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
 def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
@@ -331,7 +376,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let symbol := symbolOf iface s.method s.selector
       if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s body d.line marks))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"

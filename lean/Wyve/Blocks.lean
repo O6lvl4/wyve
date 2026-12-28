@@ -476,7 +476,7 @@ partial def stmtsB (place : Nat) (iface first : String) (env : Scope) : List SSt
       | .records t x _ _ => [(x, .array t false)]
       | .buffer t x _ _ => [(x, .array (nameOf t) false)]
       | .pointer t x _ _ => if t == "mutable WYVString" || t == "WYVString" then [(x, .growing "WYVString")] else [(x, .array t false)]
-      | .growing t x _ _ => if t == "frozen" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
+      | .growing t x _ _ => if t == "frozen" || t == "fixed" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
       | _ => []
     return s' :: (← sub here rest)
 end

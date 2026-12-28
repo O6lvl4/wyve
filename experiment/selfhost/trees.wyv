@@ -220,7 +220,9 @@
             if (node.other == 1) WYVPrint(@" {"); else WYVPrint(@" =");
             for (WYVUInt64 part = node.second; part != 0; part = nodes[part].next) { WYVPrint(@" "); [Tree node:nodes[part].first in:nodes of:text tokens:tokens strings:strings]; }
             break;
-        case NodeFrozen: WYVPrint(@"(growing %zu frozen ", node.line); [Tree name:node.first in:nodes of:text tokens:tokens]; WYVPrint(@" 0"); break;
+        case NodeFrozen: case NodeFixed:
+            if (node.kind == NodeFrozen) WYVPrint(@"(growing %zu frozen ", node.line); else WYVPrint(@"(growing %zu fixed ", node.line);
+            [Tree name:node.first in:nodes of:text tokens:tokens]; WYVPrint(@" 0"); break;
         default:
             // what a variable is, its name and what it is at first, or how many there are
             switch (node.kind) {
@@ -368,6 +370,10 @@
         case FaultElse: WYVLog(@"an `else` without an `if`"); break;
         case FaultKeyword: WYVLog(@"a `%@` statement is not implemented in the Lean core yet", word); break;
         case FaultStatement: WYVPrint(@"expected a statement"); [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultRoom: WYVLog(@"`%@` has room for %zu, and this gives %zu", word, p.other, p.more); break;
+        case FaultNoLength: WYVLog(@"`%@` needs a length, `%@[4]`, or what is in it", word, word); break;
+        case FaultConst: WYVLog(@"after `const` comes a variable with its type"); break;
+        case FaultStatic: WYVLog(@"a `static` variable that changes is not there: pass what is to be kept"); break;
         case FaultGone: WYVLog(@"a variable that is declared here is gone at once: put `{ … }` around what uses it"); break;
         default: WYVLog(@"?");
     }
