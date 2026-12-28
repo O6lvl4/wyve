@@ -71,7 +71,7 @@ theorem convert_tame (o : FOps) (a b : GTy) (v : a.den) : Tame (convert o a b v)
 theorem GE.tame (o : FOps) {f : Frame} {t : GTy} (e : GE t)
     (h : ∀ p ∈ e.loads, ∀ i, f.at p.1 p.2 i ≠ .error .wild) : Tame (e.eval o f) := by
   induction e with
-  | var | i32 | u64 | f32 | i64 | f64 | u8 => exact tame_ok _
+  | var | i32 | u64 | f32 | i64 | f64 | u8 | size => exact tame_ok _
   | neg t a ih => exact (ih h).bind fun _ => tame_ok _
   | conv a b e ih => exact (ih h).bind fun _ => convert_tame o a b _
   | fma a b c iha ihb ihc =>
@@ -155,6 +155,102 @@ theorem join_trap {f : Frame} {k : Nat} {x a an b bn : String} {e : Stop} (h1 : 
   have : Tame (f.join k x a an b bn) :=
     (bytes_tame h1).bind fun _ => (bytes_tame h2).bind fun _ => fun h => lit_trap h rfl
   rw [h] at this; exact fun he => this (by rw [he])
+theorem put_trap {f : Frame} {k : Nat} {x : String} {n : BitVec 64} {d : List Cell} {e : Stop}
+    (h : f.put k x n d = .error e) : e ≠ .wild := by
+  unfold Frame.put at h
+  cases ha : f.alloc k x n with
+  | error e' => rw [ha] at h; simp only [Except.map, Except.error.injEq] at h; subst h; exact alloc_trap' ha
+  | ok g => rw [ha] at h; exact absurd h (by simp [Except.map])
+theorem grow_put {f f' : Frame} {k : Nat} {x n : String} (h : f.grow k x n = .ok f') : ∃ v d, f.put k x v d = .ok f' := by
+  unfold Frame.grow at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    split at h
+    · exact absurd h (by simp)
+    · next d _ => exact ⟨_, d, h⟩
+  · exact absurd h (by simp)
+theorem grow_trap {f : Frame} {k : Nat} {x n : String} {e : Stop} (h1 : ∀ i, f.at x (sizeName x) i ≠ .error .wild)
+    (h : f.grow k x n = .error e) : e ≠ .wild := by
+  have : Tame (f.grow k x n) := by
+    unfold Frame.grow
+    split
+    · have hm : Tame ((List.range (f.env.size (sizeName x)).toNat).mapM fun i => do
+          return f.mem.get (← f.at x (sizeName x) (BitVec.ofNat 64 i)) : Except Stop (List Cell)) :=
+        mapM_tame (fun i => (show Tame (f.at x _ _) from h1 _).bind fun _ => tame_ok _) _
+      exact hm.bind fun _ => fun h => put_trap h rfl
+    · simp [Tame]
+  rw [h] at this; exact fun he => this (by rw [he])
+theorem mapM_got {α β} {g : α → Except Stop β} : ∀ {l : List α} {d : List β}, l.mapM g = .ok d →
+    d.length = l.length ∧ ∀ i (h : i < l.length), ∃ v, g l[i] = .ok v ∧ d[i]? = some v
+  | [], d, h => by
+    have : d = [] := by simpa [pure, Except.pure] using h.symm
+    subst this; exact ⟨rfl, fun i h => absurd h (Nat.not_lt_zero i)⟩
+  | a :: l, d, h => by
+    rw [List.mapM_cons] at h
+    simp only [bind, Except.bind] at h
+    split at h
+    · exact absurd h (by simp)
+    · next v hv =>
+      split at h
+      · exact absurd h (by simp)
+      · next vs hvs =>
+        have : d = v :: vs := by simpa [pure, Except.pure] using h.symm
+        subst this
+        obtain ⟨h1, h2⟩ := mapM_got hvs
+        refine ⟨by simp [h1], fun i hi => ?_⟩
+        cases i with
+        | zero => exact ⟨v, hv, rfl⟩
+        | succ i => simpa using h2 i (by simpa using hi)
+
+/-- An array that grew is as long as asked, no shorter than it was, holds what it held and
+    then zeros, and nothing that was in memory before has changed. -/
+theorem grow_keeps {f f' : Frame} {k : Nat} {x n : String} (h : f.grow k x n = .ok f') :
+    f'.env.size (sizeName x) = f.vars.get .u64 n ∧
+    (f.env.size (sizeName x)).toNat ≤ (f.vars.get .u64 n).toNat ∧
+    (∀ i : BitVec 64, i.toNat < (f.vars.get .u64 n).toNat → ∃ l', f'.at x (sizeName x) i = .ok l' ∧
+      if i.toNat < (f.env.size (sizeName x)).toNat
+        then ∃ l, f.at x (sizeName x) i = .ok l ∧ f'.mem.get l' = f.mem.get l
+        else f'.mem.get l' = 0) ∧
+    ∀ l : Loc, l.1 ≠ f.mem.next → f'.mem.get l = f.mem.get l := by
+  unfold Frame.grow at h
+  split at h
+  · next hle =>
+    simp only [bind, Except.bind] at h
+    split at h
+    · exact absurd h (by simp)
+    · next d hd =>
+      obtain ⟨len, got⟩ := mapM_got hd
+      simp only [List.length_range] at len got
+      unfold Frame.put Frame.alloc at h
+      split at h
+      · next hk =>
+        simp only [Except.map, Except.ok.injEq] at h
+        subst h
+        refine ⟨by simp [GEnv.bind], hle, fun i hi => ?_, fun l hl => ?_⟩
+        · refine ⟨(f.mem.next, (i.toNat : Int)), ?_, ?_⟩
+          · simp only [Frame.at, access, GEnv.bind, if_true, Bool.false_eq_true, if_false, hi]
+            rw [if_pos]
+            · simp
+            · refine ⟨by omega, ?_⟩
+              simp [Mem.valid, Mem.fill, Mem.alloc]; omega
+          · split
+            · next hin =>
+              obtain ⟨v, hv, hdi⟩ := got i.toNat hin
+              simp only [List.getElem_range, BitVec.ofNat_toNat, BitVec.setWidth_eq, pure, Except.pure] at hv
+              cases ha : f.at x (sizeName x) i with
+              | error e => rw [ha] at hv; exact absurd hv (by simp)
+              | ok l =>
+                rw [ha] at hv
+                refine ⟨l, rfl, ?_⟩
+                have : f.mem.get l = v := by simpa using hv
+                simp [Mem.fill, List.getD, hdi, this]
+            · next hout =>
+              have : d[i.toNat]? = none := List.getElem?_eq_none (by omega)
+              simp [Mem.fill, Mem.alloc, List.getD, this]
+        · simp [Mem.fill, Mem.alloc, hl]
+      · exact absurd h (by simp [Except.map])
+  · exact absurd h (by simp)
+
 theorem receive_trap {f : Frame} {c : CallNode} {v : Option Val} {m : Mem Cell} {e : Stop}
     (h : f.receive c v m = .error e) : e ≠ .wild := by
   unfold Frame.receive at h
@@ -205,6 +301,7 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
       r ≠ .error .wild ∧ ∀ v m', r = .ok (v, m') → ∀ f', f.receive c v m' = .ok f' → I f')
     (ha : ∀ b ∈ st.binds, ∀ f n f', I f → f.alloc b.2.2 b.1 n = .ok f' → I f')
     (hl : ∀ k x d, (x, GTy.u8, k) ∈ st.binds → ∀ f f', I f → f.lit k x d = .ok f' → I f')
+    (hp : ∀ k t x n d, (x, t, k) ∈ st.binds → ∀ f f', I f → f.put k x n d = .ok f' → I f')
     (hR : ∀ q ∈ st.returns, q ∈ R)
     (hfr : st.frank = true)
     (ho : ∀ f k f', I f → f.open k = .ok f' → I f')
@@ -234,6 +331,11 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
     cases hq : f.join k x a an b bn with
     | error e => exact join_trap (hr (a, an) (by simp [GS.reads]) f hf) (hr (b, bn) (by simp [GS.reads]) f hf) hq
     | ok f' => obtain ⟨d, hd⟩ := join_lit hq; exact hl k x d (by simp [GS.binds]) f f' hf hd
+  | grow k t x n =>
+    simp only [GS.eval, Option.some.injEq] at h; subst h
+    cases hq : f.grow k x n with
+    | error e => exact grow_trap (hr (x, sizeName x) (by simp [GS.reads]) f hf) hq
+    | ok f' => obtain ⟨v, d, hd⟩ := grow_put hq; exact hp k t x v d (by simp [GS.binds]) f f' hf hd
   | retp a len off n =>
     simp only [GS.eval, Option.some.injEq] at h; subst h
     unfold Frame.part
@@ -293,11 +395,11 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
     | some r' =>
       rw [ha'] at h
       have := iha (fun p hp => hr p (by simp [GS.reads, hp])) (fun p hp => hw p (by simp [GS.writes, hp]))
-        (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r' ha'
+        (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun k t x n d h => hp k t x n d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r' ha'
       cases r' with
       | norm f' =>
         exact ihb (fun p hp => hr p (by simp [GS.reads, hp])) (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f' this r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun k t x n d h => hp k t x n d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f' this r h
       | stop r' => simp only [Option.some.injEq] at h; subst h; exact this
   | ite c a b iha ihb =>
     have hq := c.tame o (f := f) fun p hp => hr p (by simp [GS.reads, hp]) f hf
@@ -313,16 +415,16 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
       | true =>
         exact iha (fun p hp => hr p (by simp [GS.reads, hp]))
           (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun k t x n d h => hp k t x n d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
       | false =>
         exact ihb (fun p hp => hr p (by simp [GS.reads, hp]))
           (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun k t x n d h => hp k t x n d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
   | «while» c b ih =>
     exact loop_keeps (fun f hf => c.tame o fun p hp => hr p (by simp [GS.reads, hp]) f hf)
       (fun f hf r hb => ih (fun p hp => hr p (by simp [GS.reads, hp]))
         (fun p hp => hw p (by simpa [GS.writes] using hp))
-        (fun c h => hc c (by simpa [GS.calls] using h)) (fun b h => ha b (by simpa [GS.binds] using h)) (fun k x d h => hl k x d (by simpa [GS.binds] using h)) (fun q h => hR q (by simpa [GS.returns] using h)) hfr f hf r hb) n f hf r h
+        (fun c h => hc c (by simpa [GS.calls] using h)) (fun b h => ha b (by simpa [GS.binds] using h)) (fun k x d h => hl k x d (by simpa [GS.binds] using h)) (fun k t x n d h => hp k t x n d (by simpa [GS.binds] using h)) (fun q h => hR q (by simpa [GS.returns] using h)) hfr f hf r hb) n f hf r h
   | call c =>
     have hargs := evalArgs_tame o c.args (f := f) fun p hp => hr p hp f hf
     simp only [GS.eval] at h
@@ -732,6 +834,22 @@ theorem Stands.lit {p : Prog} {fn : Fn} {Src : Nat → Prop} {env : GEnv} {m₁ 
     simp only [Mem.fill]
     rw [if_neg (by rintro ⟨e, _⟩; omega)]
 
+theorem Stands.put {p : Prog} {fn : Fn} {Src : Nat → Prop} {env : GEnv} {m₁ : Mem Cell} {K : Loc → Prop} {g : Loc → Cell}
+    (hK : ∀ l, K l → l.1 < m₁.next) (hf : p.Poolless → fn.body.binds = []) (hS : ∀ c, m₁.next ≤ c → Src c)
+    {f f' : Frame} (h : Stands p fn Src env m₁ K g f) (hb : fn.bindsOk = true) {k : Nat} {t : GTy} {x : String}
+    (hm : (x, t, k) ∈ fn.body.binds) {n : BitVec 64} {d : List Cell} (e : f.put k x n d = .ok f') : Stands p fn Src env m₁ K g f' := by
+  unfold Frame.put at e
+  cases ha : f.alloc k x n with
+  | error x => rw [ha] at e; exact absurd e (by simp [Except.map])
+  | ok q =>
+    rw [ha] at e
+    simp only [Except.map, Except.ok.injEq] at e; subst e
+    have h' := h.alloc hK hf hS hb hm ha
+    refine h'.mem_same (fun _ _ => rfl) (ok_same h'.ok rfl rfl) (Nat.le_refl _) (fun _ => rfl) fun l hl => ?_
+    have := hK l hl; have := h.next
+    simp only [Mem.fill]
+    rw [if_neg (by rintro ⟨e, _⟩; omega)]
+
 theorem Stands.open {p : Prog} {fn : Fn} {Src : Nat → Prop} {env : GEnv} {m₁ : Mem Cell} {K : Loc → Prop} {g : Loc → Cell}
     {f f' : Frame} (h : Stands p fn Src env m₁ K g f) {k : Nat} (e : f.open k = .ok f') : Stands p fn Src env m₁ K g f' := by
   unfold Frame.open at e
@@ -1020,6 +1138,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                 exact clear ws a haw l hlive hl)
         (fun b hb f' n' f'' hm e => hm.alloc hK hpool (fun _ h => .inl h) hbinds hb e)
         (fun k x d hb f' f'' hm e => hm.lit hK hpool (fun _ h => .inl h) hbinds hb e)
+        (fun k t x n d hb f' f'' hm e => hm.put hK hpool (fun _ h => .inl h) hbinds hb e)
         (fun _ h => h) hfrank
         (fun f' k f'' hm e => hm.open e)
         (fun f' k f'' hm e => hm.close hok₁ e)

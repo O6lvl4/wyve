@@ -162,11 +162,24 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
+/-- Does nothing but the name `x` lead to its memory? An array gets a second name only from a
+    call that is passed it and returns one. -/
+def Fn.alone (f : Fn) (x : String) : Bool :=
+  !(f.params.any (·.name == x)) && f.body.calls.all fun c => c.bind.isNone || c.args.all fun | .ptr a _ => a != x | _ => true
+
+def Fn.aloneText (f : Fn) (x : String) : String :=
+  -- the fields of a struct lie together: a second name for one is a second name for all
+  let names := match f.home x with | some (r, _) => r.names | none => [x]
+  if names.all f.alone then "true" else "false"
+
 def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
   let tag := s!"{l}.{j}"
   match i with
   | .getvar t d x => [s!"{r d} = load {t.text}, ptr {slot t x}"]
+  | .size d arr len =>
+    let (code, _, n) := f.fetch arr len tag
+    code ++ [s!"{r d} = add i64 {n}, 0"]
   | .setvar t x v => [s!"store {t.text} {v.text l}, ptr {slot t x}"]
   | .bin t op d a b => calculating t op (r d) (a.text l) (b.text l) tag
   | .neg t d a => [s!"{r d} = fneg {t.text} {a.text l}"]
@@ -201,9 +214,21 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
      s!"call void @llvm.memcpy.p0.p0.i64(ptr %.d{tag}, ptr %{a}, i64 {n}, i1 false)",
      s!"call void @llvm.memcpy.p0.p0.i64(ptr %.e{tag}, ptr %{b}, i64 {m}, i1 false)",
      s!"store ptr %.d{tag}, ptr %.ptr.{x}", s!"store i64 %.y{tag}, ptr %.len.{x}"]
+  | .grow _ t x n =>
+    -- as with `alloc`, the fields of a struct move together, with the first
+    let (bytes, first) := match f.home x with | some (r, k) => (r.bytes, k == 0) | none => (t.bytes, true)
+    if !first then [] else
+    [s!"%.n{tag} = load i64, ptr {slot .u64 n}", s!"%.o{tag} = icmp uge i64 %.n{tag}, 4611686018427387904"] ++ guard s!"%.o{tag}" tag ++
+    [s!"%.h{tag} = load i64, ptr %.len.{f.base x}", s!"%.u{tag} = icmp ugt i64 %.h{tag}, %.n{tag}"] ++ guard s!"%.u{tag}" (tag ++ "u") ++
+    -- null after its pool has closed
+    [s!"%.f{tag} = load ptr, ptr %.ptr.{f.base x}", s!"%.w{tag} = icmp eq ptr %.f{tag}, null"] ++ guard s!"%.w{tag}" (tag ++ "w") ++
+    overflowing "u" "mul" "i64" s!"%.y{tag}" s!"%.n{tag}" (toString bytes) (tag ++ "y") ++
+    [s!"%.g{tag} = mul i64 %.h{tag}, {bytes}",
+     s!"%.d{tag} = call ptr @wyve_pool_stretch(ptr %.f{tag}, i64 %.g{tag}, i64 %.y{tag}, i1 {f.aloneText x})",
+     s!"store ptr %.d{tag}, ptr %.ptr.{f.base x}", s!"store i64 %.n{tag}, ptr %.len.{f.base x}"]
   | .open k => [s!"%.d{tag} = call \{ptr, ptr} @wyve_pool_open()", s!"store \{ptr, ptr} %.d{tag}, ptr %.mark.{k}"]
   | .close k => [s!"%.d{tag} = load \{ptr, ptr}, ptr %.mark.{k}", s!"call void @wyve_pool_close(\{ptr, ptr} %.d{tag})"] ++
-    ((f.body.binds.filterMap fun (x, _, level) => if level > k then some s!"store i64 0, ptr %.len.{f.base x}" else none).eraseDups)
+    ((f.body.binds.filterMap fun (x, _, level) => if level > k then some [s!"store i64 0, ptr %.len.{f.base x}", s!"store ptr null, ptr %.ptr.{f.base x}"] else none).eraseDups.flatten)
 
 def GT.text (l : Nat) : GT → String
   | .jmp t => s!"br label %.L{t}"
@@ -505,38 +530,123 @@ def emitMain (prints : Bool) : String :=
     A mark is how far the newest had come. Closing a pool frees the chunks since and takes
     up the rest where it was, so nothing is freed one by one. Each thread has its own.
 
-    A chunk is `{chunk before it, its own end}` and then what it holds. The size of one can
-    be set from outside, which the oracle does to give every array a chunk to itself. -/
+    A chunk is `{chunk before it, its own end}` and then what it holds. It is zero when it is
+    new, and `high` says how far it has been used since, so that only what is used again has
+    to be zeroed. One large chunk is kept for whoever needs one next, in the whole program
+    and not in each thread, which might end without giving it back. The size of a chunk can be set from outside, which the oracle does to give
+    every array a chunk to itself. -/
 def poolRuntime : String := "
 ; pools
-%wyve.pool = type { ptr, ptr, ptr } ; next free byte, end, newest chunk
+%wyve.pool = type { ptr, ptr, ptr, ptr } ; next free byte, end, newest chunk, zero from here on
 @wyve_pool = weak_odr thread_local global %wyve.pool zeroinitializer
 @wyve_pool_chunk = weak global i64 65536
+@wyve_pool_spare = weak global ptr null
 
-define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up) nounwind noinline {
+define weak_odr void @wyve_pool_keep(ptr %c) nounwind noinline cold {
   %least = load i64, ptr @wyve_pool_chunk
-  %few = icmp ult i64 %up, %least
-  %room = select i1 %few, i64 %least, i64 %up
+  %c.end = getelementptr i8, ptr %c, i64 8
+  %end = load ptr, ptr %c.end
+  %a = ptrtoint ptr %c to i64
+  %b = ptrtoint ptr %end to i64
+  %size = sub i64 %b, %a
+  %each = icmp eq i64 %least, 0
+  %much = icmp ugt i64 %size, 67108864
+  %no = or i1 %each, %much
+  br i1 %no, label %give, label %swap
+swap:
+  %old = atomicrmw xchg ptr @wyve_pool_spare, ptr %c acq_rel
+  %none = icmp eq ptr %old, null
+  br i1 %none, label %done, label %which
+which:
+  %o.end = getelementptr i8, ptr %old, i64 8
+  %oe = load ptr, ptr %o.end
+  %oa = ptrtoint ptr %old to i64
+  %ob = ptrtoint ptr %oe to i64
+  %osize = sub i64 %ob, %oa
+  %larger = icmp ugt i64 %osize, %size
+  br i1 %larger, label %again, label %drop
+again:
+  %other = atomicrmw xchg ptr @wyve_pool_spare, ptr %old acq_rel
+  br label %drop
+drop:
+  %out = phi ptr [ %old, %which ], [ %other, %again ]
+  call void @free(ptr %out)
+  ret void
+give:
+  call void @free(ptr %c)
+  ret void
+done:
+  ret void
+}
+
+; a chunk of at least so many bytes
+define weak_odr ptr @wyve_pool_get(i64 %size) nounwind noinline cold {
+  %spare = atomicrmw xchg ptr @wyve_pool_spare, ptr null acq_rel
+  %none = icmp eq ptr %spare, null
+  br i1 %none, label %new, label %look
+look:
+  %s.end = getelementptr i8, ptr %spare, i64 8
+  %end = load ptr, ptr %s.end
+  %a = ptrtoint ptr %spare to i64
+  %b = ptrtoint ptr %end to i64
+  %has = sub i64 %b, %a
+  %will = icmp uge i64 %has, %size
+  br i1 %will, label %use, label %back
+use:
+  ret ptr %spare
+back:
+  call void @wyve_pool_keep(ptr %spare)
+  br label %new
+new:
+  %c = call ptr @calloc(i64 1, i64 %size)
+  %empty = icmp eq ptr %c, null
+  br i1 %empty, label %trap, label %fill
+fill:
+  %c.end = getelementptr i8, ptr %c, i64 8
+  %e = getelementptr i8, ptr %c, i64 %size
+  store ptr %e, ptr %c.end
+  %c.high = getelementptr i8, ptr %c, i64 16
+  %at = getelementptr i8, ptr %c, i64 32
+  store ptr %at, ptr %c.high
+  ret ptr %c
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; `up` bytes in a new chunk, with room for `want` in all
+define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want) nounwind noinline cold {
+  %least = load i64, ptr @wyve_pool_chunk
+  %few = icmp ult i64 %want, %least
+  %most = select i1 %few, i64 %least, i64 %want
+  %alone = icmp eq i64 %least, 0
+  %room = select i1 %alone, i64 %up, i64 %most
   %size = add i64 %room, 32
   %bad = icmp ult i64 %size, %room
   br i1 %bad, label %trap, label %get
 get:
-  %c = call ptr @calloc(i64 1, i64 %size)
-  %none = icmp eq ptr %c, null
-  br i1 %none, label %trap, label %keep
-keep:
+  %c = call ptr @wyve_pool_get(i64 %size)
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
   %old = load ptr, ptr %newest
   store ptr %old, ptr %c
-  %end = getelementptr i8, ptr %c, i64 %size
   %c.end = getelementptr i8, ptr %c, i64 8
-  store ptr %end, ptr %c.end
+  %end = load ptr, ptr %c.end
   store ptr %c, ptr %newest
   %at = getelementptr i8, ptr %c, i64 32
   %cur = getelementptr i8, ptr %at, i64 %up
   store ptr %cur, ptr %s
   %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
   store ptr %end, ptr %s.end
+  %c.high = getelementptr i8, ptr %c, i64 16
+  %zero = load ptr, ptr %c.high
+  %high = getelementptr %wyve.pool, ptr %s, i64 0, i32 3
+  store ptr %zero, ptr %high
+  %used = icmp ult ptr %at, %zero
+  br i1 %used, label %clear, label %done
+clear:
+  call void @llvm.memset.p0.i64(ptr align 16 %at, i8 0, i64 %up, i1 false)
+  br label %done
+done:
   ret ptr %at
 trap:
   call void @llvm.trap()
@@ -556,15 +666,23 @@ fine:
   %a = ptrtoint ptr %cur to i64
   %b = ptrtoint ptr %end to i64
   %left = sub i64 %b, %a
-  %full = icmp ult i64 %left, %up
+  ; also for nothing at all when there is no chunk yet: null is for an array that is gone
+  %full = icmp ule i64 %left, %up
   br i1 %full, label %grow, label %take
 take:
   %next = getelementptr i8, ptr %cur, i64 %up
   store ptr %next, ptr %s
+  %high = getelementptr %wyve.pool, ptr %s, i64 0, i32 3
+  %zero = load ptr, ptr %high
+  %used = icmp ult ptr %cur, %zero
+  br i1 %used, label %clear, label %clean
+clear:
   call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %up, i1 false)
+  br label %clean
+clean:
   ret ptr %cur
 grow:
-  %new = call ptr @wyve_pool_grow(ptr %s, i64 %up)
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %up)
   ret ptr %new
 trap:
   call void @llvm.trap()
@@ -579,7 +697,7 @@ define weak_odr {ptr, ptr} @wyve_pool_open() nounwind {
   %none = icmp eq ptr %have, null
   br i1 %none, label %first, label %mark
 first:
-  %new = call ptr @wyve_pool_grow(ptr %s, i64 0)
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 0)
   br label %mark
 mark:
   %cur = load ptr, ptr %s
@@ -594,14 +712,32 @@ define weak_odr void @wyve_pool_close({ptr, ptr} %m) nounwind {
   %cur = extractvalue {ptr, ptr} %m, 0
   %chunk = extractvalue {ptr, ptr} %m, 1
   %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
+  %high = getelementptr %wyve.pool, ptr %s, i64 0, i32 3
+  %came = load ptr, ptr %s
   store ptr %cur, ptr %s
   %first = load ptr, ptr %newest
   %same = icmp eq ptr %first, %chunk
-  br i1 %same, label %done, label %drop
+  %was = load ptr, ptr %high
+  %past = icmp ugt ptr %came, %was
+  %now = select i1 %past, ptr %came, ptr %was
+  br i1 %same, label %here, label %newer
+here:
+  store ptr %now, ptr %high
+  ret void
+newer:
+  br label %drop
 drop:
-  %c = phi ptr [ %first, %0 ], [ %before, %drop ]
+  %c = phi ptr [ %first, %newer ], [ %before, %drop ]
+  ; of the newest it is known how far it was used
+  %c.used = phi ptr [ %now, %newer ], [ null, %drop ]
   %before = load ptr, ptr %c
-  call void @free(ptr %c)
+  %d.end = getelementptr i8, ptr %c, i64 8
+  %all = load ptr, ptr %d.end
+  %unknown = icmp eq ptr %c.used, null
+  %until = select i1 %unknown, ptr %all, ptr %c.used
+  %c.high = getelementptr i8, ptr %c, i64 16
+  store ptr %until, ptr %c.high
+  call void @wyve_pool_keep(ptr %c)
   %last = icmp eq ptr %before, %chunk
   br i1 %last, label %back, label %drop
 back:
@@ -610,8 +746,8 @@ back:
   %end = load ptr, ptr %c.end
   %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
   store ptr %end, ptr %s.end
-  br label %done
-done:
+  ; how far that one was used, nobody has kept
+  store ptr %end, ptr %high
   ret void
 }
 "
@@ -621,6 +757,70 @@ def poolRaw : String :=
   let name := "define weak_odr noalias ptr @wyve_pool_alloc("
   let alloc := ((poolRuntime.splitOn name)[1]!.splitOn "\n}\n").head!
   "\n" ++ (name.replace "alloc(" "alloc_raw(") ++ "\n".intercalate ((alloc.splitOn "\n").filter fun l => (l.splitOn "@llvm.memset").length == 1) ++ "\n}\n"
+
+/-- An array gets longer. If it is the last thing in its chunk and there is room after it, it
+    stays where it is: only for an array that nothing else leads to, for which it makes no
+    difference (`Fn.alone`). Else it moves, to a chunk with room to go on like this. -/
+def poolMove : String :=
+  "
+define weak_odr ptr @wyve_pool_stretch(ptr %from, i64 %had, i64 %bytes, i1 %alone) nounwind noinline cold {
+  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
+  %more = add i64 %bytes, 15
+  %bad = icmp ult i64 %more, %bytes
+  br i1 %bad, label %trap, label %fine
+fine:
+  %up = and i64 %more, -16
+  ; its memory was zeroed up to here, whatever its length
+  %had.more = add i64 %had, 15
+  %had.up = and i64 %had.more, -16
+  %after = getelementptr i8, ptr %from, i64 %had.up
+  %rest = sub i64 %up, %had.up
+  %cur = load ptr, ptr %s
+  %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
+  %end = load ptr, ptr %s.end
+  %a = ptrtoint ptr %cur to i64
+  %b = ptrtoint ptr %end to i64
+  %left = sub i64 %b, %a
+  %last = icmp eq ptr %after, %cur
+  %room = icmp ule i64 %rest, %left
+  %may = and i1 %last, %room
+  %stay = and i1 %may, %alone
+  br i1 %stay, label %longer, label %move
+longer:
+  %next = getelementptr i8, ptr %cur, i64 %rest
+  store ptr %next, ptr %s
+  %high = getelementptr %wyve.pool, ptr %s, i64 0, i32 3
+  %zero = load ptr, ptr %high
+  %used = icmp ult ptr %cur, %zero
+  br i1 %used, label %clear, label %done
+clear:
+  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %rest, i1 false)
+  br label %done
+done:
+  ret ptr %from
+move:
+  %fits = icmp ule i64 %up, %left
+  br i1 %fits, label %here, label %new
+here:
+  %h = call ptr @wyve_pool_alloc(i64 %bytes)
+  br label %copy
+new:
+  %huge = icmp ugt i64 %up, 1099511627776
+  %times = shl i64 %up, 2
+  ; twice the length, and a little, twice
+  %four = add i64 %times, 4096
+  %want = select i1 %huge, i64 %up, i64 %four
+  %n = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want)
+  br label %copy
+copy:
+  %to = phi ptr [ %h, %here ], [ %n, %new ]
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %had, i1 false)
+  ret ptr %to
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+"
 
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
@@ -681,7 +881,8 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   let mut names := texts.foldl globals {}
   let mut more : List String := []
   if names.any (·.startsWith "wyve_pool_") then
-    more := [poolRuntime] ++ if names.contains "wyve_pool_alloc_raw" then [poolRaw] else []
+    let moves := names.contains "wyve_pool_stretch"
+    more := [poolRuntime] ++ (if names.contains "wyve_pool_alloc_raw" then [poolRaw] else []) ++ if moves then [poolMove] else []
     names := more.foldl globals names
   if q.prints then
     -- what was printed before a trap has to come out

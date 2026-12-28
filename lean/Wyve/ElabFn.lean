@@ -32,7 +32,7 @@ def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. | .record .. | .records .. | .log .. | .pointer .. | .pool .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. | .record .. | .records .. | .log .. | .pointer .. | .growing .. | .pool .. => false
 
 /-- Every array an expression or a statement names. -/
 partial def SExpr.arrays : SExpr → List String
@@ -94,6 +94,7 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .loop iv lo sub hi b l => .loop iv lo sub (hi.subst cs) (b.map (·.subst cs)) l
   | .log ps l => .log (ps.map fun (p, e) => (p, e.subst cs)) l
   | .pointer t x e l => .pointer t x (e.subst cs) l
+  | .growing t x e l => .growing t x (e.subst cs) l
   | .pool b l => .pool (b.map (·.subst cs)) l
   | s@(.leave ..) => s
 
@@ -122,6 +123,7 @@ look up at run time. -/
 /-- The arrays of structs that get their memory along the way: type and name. -/
 partial def SStmt.allocated : SStmt → List (String × String)
   | .pointer type x _ _ => [(type, x)]
+  | .growing type x _ _ => [(type, x)]
   | .ite _ a b _ => a.flatMap (·.allocated) ++ b.flatMap (·.allocated)
   | .while _ b _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.allocated)
   | _ => []
@@ -144,6 +146,7 @@ partial def SStmt.literals : SStmt → List (List (BitVec 8))
   | .record _ _ es _ _ => es.flatMap (·.literals)
   | .log ps _ => ps.flatMap (·.2.literals)
   | .pointer _ _ e _ => e.literals
+  | .growing _ _ e _ => e.literals
   | .pool b _ => b.flatMap (·.literals)
   | .loop _ _ _ hi b _ => hi.literals ++ b.flatMap (·.literals)
   | _ => []
@@ -184,6 +187,7 @@ partial def SStmt.selves : SStmt → SStmt
   | .loop iv lo sub hi b l => .loop iv lo sub hi.selves (b.map (·.selves)) l
   | .log ps l => .log (ps.map fun (p, e) => (p, e.selves)) l
   | .pointer t x e l => .pointer t x e.selves l
+  | .growing t x e l => .growing t x e.selves l
   | .pool b l => .pool (b.map (·.selves)) l
   | s@(.leave ..) => s
 
@@ -213,6 +217,7 @@ partial def SStmt.changesSelf (changes : String → Bool) (st : SStmt) : Bool :=
   | .record _ _ es _ _ => es.any bad
   | .log ps _ => ps.any fun (_, e) => bad e
   | .pointer _ _ e _ => bad e
+  | .growing _ _ e _ => bad e
   | .pool b _ => body b
   | _ => false
 
@@ -285,8 +290,43 @@ structure FCtx where
   pools : Nat := 0
   /-- the arrays bound along the way, and how many were open then -/
   levels : List (String × Nat) := []
+  /-- the arrays that grow, what they hold, and how many pools were open -/
+  growing : List (String × String × Nat) := []
   /-- the array that is to receive what the next call returns -/
   into : Option (String × GTy × Nat) := none
+
+/-- How many elements a growing array has in it; there is room for more. -/
+def countName (x : String) : String := x ++ ".count"
+
+/-- How many elements the growing array `x` has room for. -/
+def FCtx.room (c : FCtx) (x : String) : GE .u64 :=
+  -- the fields of a struct have the same length
+  let first := ((c.records.find? (·.base == x)).bind fun r => r.names.head?).getD x
+  .size first (sizeName first)
+
+/-- The growing array that `x` is, or is a field of. -/
+def FCtx.grown (c : FCtx) (x : String) : Option String :=
+  (c.growing.find? fun (g, _) => g == x || c.records.any fun r => r.base == g && r.names.contains x).map (·.1)
+
+/-- Is the variable `x` in it? -/
+partial def SExpr.mentions (x : String) : SExpr → Bool
+  | .var y => x == y
+  | .index _ i => i.mentions x
+  | .bin _ a b | .bit _ a b | .logic _ a b | .cmp _ a b | .rem a b => a.mentions x || b.mentions x
+  | .neg a | .not a | .cast _ a => a.mentions x
+  | _ => false
+
+/-- The index `i` of `x`. An array that grows may have memory past its last element, but nothing in
+    it: `last - (last - i)` is `i`, and traps there. So does `i + 0 * (count - i - 1)`, which names
+    `i` twice, but which LLVM sees through after `i < count`. -/
+def FCtx.inside (c : FCtx) (x : String) (i : SExpr) : SExpr :=
+  match c.grown x with
+  | none => i
+  | some g =>
+    if i matches .var _ | .int _ then
+      .bin .add i (.bin .mul (.int 0) (.bin .sub (.bin .sub (.var (countName g)) i) (.int 1))) else
+    let last : SExpr := .bin .sub (.var (countName g)) (.int 1)
+    .bin .sub last (.bin .sub last i)
 
 def GTy.show : GTy → String
   | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "BOOL"
@@ -372,6 +412,7 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .f32, .double _ => err c.line "this literal is a `double`; write `1.0f` for a `float`"
   | .f64, .float _ => err c.line "this literal is a `float`; write `1.0` for a `double`"
   | t, .var x =>
+    if let some (g, _) := c.growing.find? (lengthName ·.1 == x) then err c.line s!"write `{countName g}`: how much `{g}` holds" else
     match c.vars.lookup x with
     | some (t', _) => if t' = t then .ok (.var t x)
         else err c.line s!"`{x}` is {t'.show}, but {t.show} is needed here"
@@ -384,7 +425,7 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
       let last : SExpr := .bin .sub v.length (.int 1)
       return ← c.expr t (.index v.bytes (.bin .add start (.bin .sub last (.bin .sub last i))))
     let len ← c.array a t false
-    return .load t a len (← c.expr .u64 i)
+    return .load t a len (← c.expr .u64 (c.inside a i))
   | .i32, .neg a => return .bin .i32 .sub (.i32 0) (← c.expr .i32 a)
   | .i64, .neg a => return .bin .i64 .sub (.i64 0) (← c.expr .i64 a)
   | .f32, .neg a => return .neg .f32 (← c.expr .f32 a)
@@ -519,6 +560,15 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
         err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is @noalias" "WVN050"
       passed := passed ++ [(p, x)]
       out := out ++ [.ptr x (← match off with | none => pure (.u64 0) | some e => c.expr .u64 e)]
+  -- of an array that grows, only what is in it
+  let mut fits : List GS := []
+  for (p, x) in passed do
+    if let some g := c.grown x then
+      let value (n : String) : SExpr := if n == "1" then .int 1 else ((pairs.find? (·.1.name == n)).map (·.2)).getD (.int 0)
+      if let some n := d.sig.contracts.bounds.lookup p.name then
+        let n : SExpr := match factors n with | some (a, b) => .bin .mul (value a) (value b) | none => value n
+        let off := ((pairs.find? (·.1.name == p.name)).bind fun (_, a) => a.pointer.bind (·.2)).getD (.int 0)
+        fits := fits ++ [.set .u64 ".fits" (← c.expr .u64 (.bin .sub (.bin .sub (.var (countName g)) off) n))]
   let source (x : String) := (passed.find? (·.1.name == x)).map (·.2)
   if let some e := c.sig.contracts.effect then
     let some e' := d.sig.contracts.effect
@@ -686,6 +736,7 @@ def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List
     if r.type != type then wrong
     if i.hasCall then err c.line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
     let first := GS.set .u64 ".from" (← c.expr .u64 i)
+    -- `.from` is checked by each field's own read
     return (first, { c with vars := (".from", .u64, false) :: c.vars },
       r.fields.map fun (f, _) => .index (r.field f) (.var ".from"))
   | _ => wrong
@@ -694,6 +745,13 @@ mutual
 /-- A loop: while `test`, run `b` and then `step`. The condition is worked out
     into a variable ahead of each round, unless it is a plain expression. -/
 partial def FCtx.rounds (c : FCtx) (test : SExpr) (b : List SStmt) (step : GS) : E GS := do
+  -- an array never holds more than there is room for: said once here, so that LLVM need not ask
+  -- again in each round
+  let room := (c.growing.filter fun (g, _) => test.mentions (countName g)).map fun (g, _) =>
+    GS.set .u64 ".fits" (.ubin .sub (c.room g) (.var .u64 (countName g)))
+  return room.foldr .seq (← c.turns test b step)
+
+partial def FCtx.turns (c : FCtx) (test : SExpr) (b : List SStmt) (step : GS) : E GS := do
   let jumps := b.any (·.leaves)
   let (j, x) := (s!".j{c.depth}", s!".w{c.depth}")
   let inner := { c with depth := c.depth + 1, jump := if jumps then some j else none }
@@ -733,7 +791,9 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         let some p := c.arrays.find? (·.name == bytes) | err line s!"`{bytes}` is not an array of `WYVByte`"
         unless p.ty.elem = some .u8 do err line s!"`{bytes}` is not an array of `WYVByte`"
         if n.hasCall || (off.map SExpr.hasCall).getD false then err line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
-        named bytes (.seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 (off.getD (.int 0))))) (some (.var start))
+        let fits ← if (c.grown bytes).isNone then pure GS.skip else
+          pure <| GS.set .u64 ".fits" (← c.expr .u64 (.bin .sub (.bin .sub (.var (countName bytes)) (off.getD (.int 0))) n))
+        named bytes (.seq fits <| .seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 (off.getD (.int 0))))) (some (.var start))
       | .call y "substringFrom:length:" [i, n] =>
         let some v := c.strings.lookup y | wrong
         if n.hasCall || i.hasCall then err line (unsupported := true) "a call in the bounds of a string: put its result in a variable first"
@@ -792,6 +852,11 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         unless d.sig.gives = some ty && !d.sig.givesString do err line s!"`{d.sig.selector}` does not return a `{type} *`"
         { c with into := some (x, ty, c.pools) }.invoke none e
       return (g, (c.shared g).bound x ty false false)
+  | .growing type x room line => do
+    let c := { c with line }
+    let (g, c') ← c.stmt (.pointer type x (.call type "alloc:" [room]) line)
+    return (.seq g (.set .u64 (countName x) (.u64 0)),
+      { c' with growing := (x, type, c.pools) :: c'.growing, vars := (countName x, .u64, false) :: c'.vars })
   | .pool b line => do
     let inner ← { c with line, pools := c.pools + 1 }.stmts b
     return (.seq (.open c.pools) (.seq inner (.close c.pools)), c)
@@ -835,13 +900,13 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let sets ← (r.fields.zip es).mapM fun ((f, t), e) => do
         let len ← c.array (r.field f) t true
         return .store t (r.field f) len (.var .u64 ".to") (← inner.expr t e)
-      return (.seq first (.seq (.set .u64 ".to" (← c.expr .u64 i)) (sets.foldr .seq .skip)), c)
+      return (.seq first (.seq (.set .u64 ".to" (← c.expr .u64 (c.inside a i))) (sets.foldr .seq .skip)), c)
     let some t := (c.arrays.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
     let len ← c.array a t true
     if i.hasCall || (add && e.hasCall) then
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
     return (← c.withCalls e fun c e =>
-      return .store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+      return .store t a len (← c.expr .u64 (c.inside a i)) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
   | .log parts line => do
     let c := { c with line }
     if c.sig.contracts.effect.isSome then
@@ -898,6 +963,18 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let some j := c.jump | err line s!"`{if stay then "continue" else "break"}` outside a loop"
     return (.set .i32 j (.i32 (if stay then 2 else 1)), c)
   | .buffer _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
+  | .expr (.call x s args) line => do
+    let c := { c with line }
+    if let some (_, type, level) := c.growing.find? (·.1 == x) then
+      let count := countName x
+      let set (e : GE .u64) : GS := .set .u64 count e
+      match s, args with
+      | "addObject:", [e] => return (← c.addTo x type level e, c)
+      | "removeAllObjects", [] => return (set (.u64 0), c)
+      | "removeLastObject", [] => return (set (.ubin .sub (.var .u64 count) (.u64 1)), c)
+      | _, _ => err line s!"an array has `addObject:`, `removeLastObject` and `removeAllObjects`, and `{count}`; there is no `{s}`"
+    let (cs, args, _) := pullAll c.temp args 0
+    return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
     let c := { c with line }
     let (calls, e, _) := match e with
@@ -969,7 +1046,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       lives c x
       let some len := c.lens.lookup x | err line s!"returning `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors len).isSome then err line (unsupported := true) "returning an array whose length is a product"
-      let whole : SExpr := .var (if (c.levels.lookup x).isSome then lengthName x else len)
+      let whole : SExpr := .var (if (c.grown x).isSome then countName x else if (c.levels.lookup x).isSome then lengthName x else len)
       let start := start.getD (.int 0)
       if start.hasCall then err line (unsupported := true) "a call in the offset: put its result in a variable first"
       return (.seq (.set .u64 off (← c.expr .u64 start)) (.seq (.set .u64 n (← c.expr .u64 (.bin .sub whole start)))
@@ -979,6 +1056,30 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     -- the value first, as it may come from what the pools hold
     let value ← c.withCalls e fun c e => return .set t ".value" (← c.expr t e)
     return (.seq value ((closing c.pools).foldr .seq (.retv t (.var t ".value"))), c)
+
+/-- `[x addObject:e]`. If there is no room, twice as much is taken from the pool, and what is
+    in the array moves there. The room it had is free again when the pool closes. -/
+partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : E GS := do
+  if c.pools != level then
+    err c.line s!"`{x}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+      (notes := ["collect what is to be added, and add it after the inner @autoreleasepool"])
+  let (count, room) := (GE.var .u64 (countName x), c.room x)
+  -- the elements' parts: the array, a variable for the new value
+  let (parts, value) ← match c.records.find? (·.base == x) with
+    | some q => do
+      let (first, inner, es) ← c.fieldsOf type e
+      let parts := q.fields.map fun (f, t) => (q.field f, ".new." ++ f, t)
+      let sets ← (parts.zip es).mapM fun ((_, v, t), e) => return GS.set t v (← inner.expr t e)
+      pure (parts, GS.seq first (sets.foldr .seq .skip))
+    | none => do
+      let some t := typeNames.lookup type | err c.line s!"`{type}` is not a type"
+      pure ([(x, ".new." ++ t.show, t)], ← c.withCalls e fun c e => return .set t (".new." ++ t.show) (← c.expr t e))
+  let grow := GS.set .u64 (lengthName x) (.ubin .add (.ubin .mul room (.u64 2)) (.u64 8)) ::
+    parts.map fun (a, _, t) => GS.grow c.pools t a (lengthName x)
+  let put := (parts.map fun (a, v, t) => GS.store t a (sizeName a) count (.var t v)).foldr .seq .skip
+  -- in each branch by itself: where there was room, it need not be checked again
+  return [value, .ite (.ucmp .ge count room) (grow.foldr .seq put) put,
+    .set .u64 (countName x) (.ubin .add count (.u64 1))].foldr .seq .skip
 
 partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip

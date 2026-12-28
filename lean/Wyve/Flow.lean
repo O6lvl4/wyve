@@ -18,6 +18,7 @@ inductive Opnd : GTy → Type
 /-- `bin`, `conv`, `load` and `store` trap by themselves when their check fails. -/
 inductive GI
   | getvar (t : GTy) (d : Nat) (x : String)
+  | size (d : Nat) (arr len : String)
   | setvar (t : GTy) (x : String) (v : Opnd t)
   | bin (t : GTy) (op : IOp) (d : Nat) (a b : Opnd t)
   | neg (t : GTy) (d : Nat) (a : Opnd t)
@@ -29,6 +30,7 @@ inductive GI
   | alloc (level : Nat) (t : GTy) (x : String) (n : Opnd .u64)
   | lit (level : Nat) (x : String) (data : List (BitVec 8))
   | join (level : Nat) (x a an b bn : String)
+  | grow (level : Nat) (t : GTy) (x n : String)
   | assume (a b : String)
   | open (level : Nat)
   | close (level : Nat)
@@ -57,6 +59,7 @@ structure GBlock where
 /-- Code for `e`, where its value ends up, and the next free register. -/
 def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
   | _, .var t x, n => ([.getvar t n x], .reg t n, n + 1)
+  | _, .size arr len, n => ([.size n arr len], .reg .u64 n, n + 1)
   | _, .i32 v, n => ([], .i32 v, n)
   | _, .u64 v, n => ([], .u64 v, n)
   | _, .f32 b, n => ([], .f32 b, n)
@@ -134,6 +137,7 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
   | .retp arr len off n, s, _, k => ([⟨s, [], .retp arr len off n⟩], k)
   | .lit l x d, s, e, k => ([⟨s, [.lit l x d], .jmp e⟩], k)
   | .join l x a an b bn, s, e, k => ([⟨s, [.join l x a an b bn], .jmp e⟩], k)
+  | .grow l t x n, s, e, k => ([⟨s, [.grow l t x n], .jmp e⟩], k)
   | .assume a b, s, e, k => ([⟨s, [.assume a b], .jmp e⟩], k)
   | .open l, s, e, k => ([⟨s, [.open l], .jmp e⟩], k)
   | .close l, s, e, k => ([⟨s, [.close l], .jmp e⟩], k)
@@ -176,6 +180,7 @@ def Frame.atLL (f : Frame) (arr len : String) (i : BitVec 64) : Except Stop Loc 
 
 def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
   | .getvar t d x => .ok (s.put t d (s.frame.vars.get t x))
+  | .size d arr len => .ok (s.put .u64 d (s.frame.size arr len))
   | .setvar t x v => .ok { s with frame := { s.frame with vars := s.frame.vars.set t x (v.eval o s.regs) } }
   | .bin t op d a b => do return s.put t d (← arith o t op (a.eval o s.regs) (b.eval o s.regs))
   | .neg t d a => .ok (s.put t d (negate o t (a.eval o s.regs)))
@@ -192,6 +197,7 @@ def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
   | .alloc k _ x n => do return { s with frame := ← s.frame.alloc k x (n.eval o s.regs) }
   | .lit k x d => do return { s with frame := ← s.frame.lit k x d }
   | .join k x a an b bn => do return { s with frame := ← s.frame.join k x a an b bn }
+  | .grow k _ x n => do return { s with frame := ← s.frame.grow k x n }
   | .assume a b =>
     if (s.frame.vars.get .u64 a).toNat ≤ (s.frame.vars.get .u64 b).toNat then .ok s else .error .wild
   | .open k => do return { s with frame := ← s.frame.open k }
