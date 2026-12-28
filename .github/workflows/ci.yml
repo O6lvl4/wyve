@@ -30,12 +30,9 @@ jobs:
 
   # The Lean core: `lake build` checks the proofs; test.py holds the emitted
   # code to the proven semantics and the verdicts to the Racket version.
+  # Linux only: development happens on a Mac, where all of it runs anyway.
   lean-core:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: Bogdanp/setup-racket@v1.11
