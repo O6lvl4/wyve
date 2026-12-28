@@ -1,0 +1,58 @@
+// Methods that are not in the @interface, other names for types, and names that differ between a
+// declaration and its implementation. Also an Objective-C program.
+typedef int Meters;
+typedef Meters Length;
+typedef struct { int x; int y; } Spot;
+typedef Spot Place;
+typedef BOOL (^Before)(int a, int b);
+
+static WYVString const NAME = @"wyve", AGAIN = NAME;
+const WYVString EMPTY = @"";
+
+@interface Road
++ (Length)twice:(const Length)n;
+@bounds(values: count)
+@effect(reads(values))
++ (int)sum:(const int *)values count:(WYVUInt64)count;
++ (int)pick:(int)a or:(int)b by:(Before)first;
++ (int)far:(Place)p;
+@end
+
+// for this file only
+@interface Road ()
+@bounds(xs: n)
+@effect(reads(xs))
++ (int)first:(const int *)xs of:(WYVUInt64)n;
+@end
+
+@implementation Road
+
++ (int)add:(int)a to:(int)b { return a + b; }
+
++ (Length)twice:(const int)meters { return [self add:meters to:[Road add:meters to:0]]; }
+
++ (int)sum:(const int *)xs count:(WYVUInt64)n
+{
+    int s = [self first:xs of:n];
+    for (WYVUInt64 i = 1; i < n; i++) s += xs[i];
+    return s;
+}
+
++ (int)first:(const int *)xs of:(WYVUInt64)n { return n == 0 ? 0 : xs[0]; }
+
++ (int)pick:(int)a or:(int)b by:(Before)isFirst { if (isFirst(a, b)) return a; return b; }
+
++ (int)far:(Spot)spot { return [Road add:spot.x to:spot.y]; }
+
+@end
+
+int main(void)
+{
+    int xs[] = {3, 4, 5};
+    Place p = {6, 7};
+    Meters m = [Road twice:21];
+    WYVLog(@"%d %d %d", m, [Road sum:xs count:3], [Road far:p]);
+    WYVLog(@"%d", [Road pick:5 or:3 by:^BOOL(int a, int b) { return a < b; }]);
+    WYVLog(@"%@ %@ [%@]", NAME, AGAIN, EMPTY);
+    return 0;
+}

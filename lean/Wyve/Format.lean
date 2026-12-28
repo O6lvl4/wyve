@@ -29,22 +29,24 @@ partial def SStmt.formats : SStmt → List String
 end
 
 /-- Room for a number: 20 digits and a sign, or what a `double` with 20 places needs. -/
-def Piece.room : Piece → Nat
+def Piece.room (p : Piece) : Nat := match p.plain with
   | .real _ => 360
+  | .byte => 1
   | _ => 24
 
 /-- The declaration and the body of one of them. -/
 def formatFn (selector : String) : String × String :=
   let pieces := formatOf ((selector.splitOn ":").headD "")
   let values := (pieces.filterMap fun | .inr p => some p | _ => none).zipIdx
-  let type : Piece → String
-    | .string => "WYVString" | .size => "WYVUInt64" | .integer => "WYVInt64" | .byte => "WYVByte" | _ => "double"
+  let type (p : Piece) : String := match p.plain with
+    | .string => "WYVString" | .size | .hex _ => "WYVUInt64" | .integer => "WYVInt64" | .byte => "WYVByte" | _ => "double"
   let head := s!"+ (WYVString){" ".intercalate ((((selector.splitOn ":").filter (· != "")).zip values).map fun (l, p, i) => s!"{l}:({type p})p{i}")}"
   -- where the text of a number starts, in an array of `Piece.room`
-  let spell (to : String) (p : Piece) (i : Nat) : String := match p with
+  let spell (to : String) (p : Piece) (i : Nat) : String := match p.plain with
     | .size => s!"[WYVOutput spell:{to} size:24 digits:p{i} minus:NO]"
     | .integer => s!"[WYVOutput spell:{to} size:24 integer:p{i}]"
     | .real n => s!"[WYVOutput spell:{to} size:360 number:p{i} places:{n}]"
+    | .hex up => s!"[WYVOutput spell:{to} size:24 hex:p{i} upper:{if up then "YES" else "NO"}]"
     | _ => "0"
   let body := match pieces with
     | [.inr .size] | [.inr .integer] =>
@@ -53,17 +55,20 @@ def formatFn (selector : String) : String × String :=
          WYVUInt64 at = {spell "text" (values.headD (.size, 0)).1 0};
          return [WYVString stringWithBytes:text + at length:24 - at];"
     | _ =>
-      let isNumber (p : Piece) := p matches .size | .integer | .real _
+      let isNumber (p : Piece) := !(p matches .string | .byte)
       let numbers := values.filter fun (p, _) => isNumber p
       let buffers := numbers.map fun (p, i) => s!"WYVByte n{i}[{p.room}];"
-      let spelled := numbers.map fun (p, i) => s!"WYVUInt64 a{i} = {spell s!"n{i}" p i}; WYVString s{i} = [WYVString stringWithBytes:n{i} + a{i} length:{p.room} - a{i}];"
+      let spelled := numbers.map fun (p, i) => (if p.plain == .byte then s!"n{i}[0] = p{i}; " else "") ++ s!"WYVUInt64 a{i} = {spell s!"n{i}" p i}; WYVString s{i} = [WYVString stringWithBytes:n{i} + a{i} length:{p.room} - a{i}];"
       let name (p : Piece) (i : Nat) := if isNumber p then s!"s{i}" else s!"p{i}"
       let fixed := (pieces.map fun | .inl b => b.length | .inr .byte => 1 | _ => 0).sum
-      let sizes := (values.filter (·.1 != .byte)).map fun (p, i) => s!"{name p i}.length"
+      let sizes := (values.filter (·.1 != .byte)).map fun (p, i) => match p with
+        | .wide _ w _ => s!"[WYVOutput widthOf:s{i} width:{w} flags:{p.flags}]"
+        | _ => s!"{name p i}.length"
       let one (b : BitVec 8) := s!"text[at] = {b.toNat}; at += 1;"
       let (puts, _) := pieces.foldl (init := (([] : List String), 0)) fun (out, i) p => match p with
         | .inl b => (out ++ (b.map one), i)
         | .inr .byte => (out ++ [s!"text[at] = p{i}; at += 1;"], i + 1)
+        | .inr q@(.wide _ w _) => (out ++ [s!"at += [WYVOutput pad:s{i} to:text + at room:text.length - at width:{w} flags:{q.flags}];"], i + 1)
         | .inr q => (out ++ [s!"at += [WYVOutput put:{name q i} to:text + at room:text.length - at];"], i + 1)
       "\n".intercalate (buffers ++ spelled ++
         [s!"WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:{" + ".intercalate (sizes ++ [toString fixed])}];", "WYVUInt64 at = 0;"] ++ puts ++

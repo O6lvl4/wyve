@@ -44,8 +44,14 @@ type, and a `_` inside a name becomes `_1`, so that no two methods meet:
 | `+[Screen height]` | `Screen_height()` |
 | `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
-`const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
-`int main(void) { … }` is a program.
+`const WYVUInt64 BLOCK = 32;` outside of methods names a number, and `const WYVString NAME = @"wyve";` a text. The value of a number can be worked out from
+other constants, `const int BYTES = 4 * WORDS;`, and has to fit its type. `static` changes nothing.
+There are no variables outside of methods, and no functions but `int main(void) { … }`, which makes a
+file a program.
+
+A method that is only in the `@implementation` can be called in its own file and nowhere else. One that
+needs a contract, such as `@bounds`, is declared in an `@interface Ball ()` for that. A parameter may have
+one name in the `@interface` and another in the `@implementation`.
 
 ## Several files
 
@@ -154,13 +160,15 @@ in hexadecimal or as `'a'`.
 - `if`, `while` and `? :` take a `BOOL` and nothing else.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
+- `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
+- `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
-`for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
+`for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
 the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
 grow, shrink or be sorted inside it; that is an error when compiling.
 
@@ -175,6 +183,11 @@ switch (color) {
 }
 ```
 
+`typedef enum { … } Color;` and `enum { … };` are the same with other words, and a value can be worked out as for a
+constant: `ColorBoth = ColorRed | ColorGreen`.
+
+`typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
+
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
 `switch` does not say which of its names are missing.
 
@@ -187,13 +200,16 @@ In a function every array parameter needs a length: `@bounds(values: n)`. It may
 `@bounds(a: rows * columns)`. A call may pass part of an array, `a + row * columns`, and is
 checked to pass as much as the callee expects.
 
-A function may open with buffers:
+An array of a function's own is declared as in C:
 
 ```objc
 int counts[n];
+int days[] = {31, 28, 31};
+Point corners[2] = {{0, 0}, {4, 3}};
 ```
 
-A buffer is zeroed, and freed when the call ends.
+It is zeroed, but for what is given, each time the declaration is reached, and freed when the call ends. How
+long it is has to be known when the function starts: a number, a constant, or parameters that do not change.
 
 Memory that lives longer comes from a pool:
 
@@ -446,8 +462,12 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%@` | `WYVString` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
 | `%zu` | `WYVUInt64` |
+| `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
+
+A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
+`%-8.2f`, `%08x`. The widest is 999.
 
 `stringWithFormat:` makes a string of the same, in the open pool:
 
@@ -456,7 +476,7 @@ WYVString label = [WYVString stringWithFormat:@"%@: %zu", name, n];
 ```
 
 The format has to be a literal here, too, and a value of another type than it says is an error, not
-a wrong number. `%d` takes 64 bits as well, for which Objective-C has `%ld`.
+a wrong number. `%d` takes 64 bits as well; `%ld` and `%lld` are the same.
 
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
