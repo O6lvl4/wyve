@@ -388,6 +388,9 @@ theorem GEnv.Fits.add {env : GEnv} {ls : Lengths} {m : Mem Cell} (hf : env.Fits 
     simp only [GEnv.add, if_true]
     omega
 
+theorem GEnv.Fits.fill {env : GEnv} {ls : Lengths} {m : Mem Cell} (h : env.Fits ls m) (b : Nat) (d : List Cell) :
+    env.Fits ls (m.fill b d) := h
+
 /-- What allocating a call's buffers gives: new blocks, and nothing else changed. -/
 theorem allocBufs_spec (o : FOps) (vars : Store String) (bs : List Buf) :
     ∀ (ls : Lengths) (env : GEnv) (m : Mem Cell), freshBufs ls bs = true → env.Fits ls m → m.Ok →
@@ -415,23 +418,25 @@ theorem allocBufs_spec (o : FOps) (vars : Store String) (bs : List Buf) :
       simp only
       by_cases hn : n.toNat < 2 ^ 62
       · rw [if_pos hn]
-        have := ih (ls ++ [(b.name, b.size)]) (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1 hfr
-          (hf.add hok b n hn hq) (hok.alloc _ _)
-        cases hr : allocBufs o vars bs (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1 with
+        have := ih (ls ++ [(b.name, b.size)]) (env.add b (m.next, 0) n)
+          ((m.alloc n.toNat 0).1.fill m.next (b.data.map GTy.u8.toCell)) hfr
+          ((hf.add hok b n hn hq).fill _ _) (hok.alloc n.toNat (0 : Cell))
+        cases hr : allocBufs o vars bs (env.add b (m.next, 0) n)
+            ((m.alloc n.toNat 0).1.fill m.next (b.data.map GTy.u8.toCell)) with
         | error e => rw [hr] at this; exact this
         | ok q =>
           obtain ⟨env', m'⟩ := q
           rw [hr] at this
           obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := this
-          have hnext : (m.alloc n.toNat (0 : Cell)).1.next = m.next + 1 := rfl
+          have hnext : ((m.alloc n.toNat (0 : Cell)).1.fill m.next (b.data.map GTy.u8.toCell)).next = m.next + 1 := rfl
           rw [hnext] at h3 h4 h5 h7
           refine ⟨by simpa using h1, h2, by omega, ?_, ?_, ?_, ?_⟩
           · intro c hc
             rw [h4 c (by omega)]
-            simp only [Mem.alloc, if_neg (Nat.ne_of_lt hc)]
+            simp only [Mem.fill, Mem.alloc, if_neg (Nat.ne_of_lt hc)]
           · intro l hl
             rw [h5 l (by omega)]
-            simp only [Mem.alloc, if_neg (Nat.ne_of_lt hl)]
+            simp only [Mem.fill, Mem.alloc, Nat.ne_of_lt hl, false_and, if_false]
           · intro x hx
             simp only [List.any_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hx
             rw [h6 x hx.2]

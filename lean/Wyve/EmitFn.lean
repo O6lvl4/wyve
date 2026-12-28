@@ -172,6 +172,7 @@ def GT.text (l : Nat) : GT → String
 /-- A buffer of a fixed, small size, which can live on the stack: how many elements,
     and one's type. -/
 def Fn.onStack (f : Fn) (b : Buf) : Option (Nat × String) :=
+  if !b.data.isEmpty then none else
   let (type, bytes) := match f.home b.name with
     | some (r, _) => (r.text, r.bytes)
     | none => (b.elem.text, b.elem.bytes)
@@ -214,7 +215,7 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
 def GBlock.text (f : Fn) (b : GBlock) : String :=
   let lines := (b.code.mapIdx fun j i => i.text f b.label j).flatten ++ match b.term with
     | .call c args next => callText f b.label c args next
-    | .ret | .retv .. => ((f.bufs.filter (fun x => (f.onStack x).isNone)).filterMap fun x => match f.home x.name with
+    | .ret | .retv .. => ((f.bufs.filter (fun x => x.data.isEmpty && (f.onStack x).isNone)).filterMap fun x => match f.home x.name with
         | none => some s!"call void @free(ptr %{x.name})"
         | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none) ++ [b.term.text b.label]
     | t => [t.text b.label]
@@ -246,6 +247,8 @@ def Param.textFn (f : Fn) (p : Param) : Option String :=
 /-- Allocate a buffer on entry: its length, computed as any expression is, then
     zeroed memory. Running out of memory traps, which the model leaves out. -/
 def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
+  if !b.data.isEmpty then
+    [s!"%{b.size} = add i64 {b.data.length}, 0", s!"%{b.name} = getelementptr i8, ptr @{f.symbol}{b.name}, i64 0"] else
   let (name, bytes, first) := match f.home b.name with
     | some (r, k) => (r.base, r.bytes, if k = 0 then none else r.names.head?)
     | none => (b.name, b.elem.bytes, none)
@@ -260,6 +263,12 @@ def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
   -- one element more, so that an empty buffer still has an address
   [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{name} = call ptr @calloc(i64 %.m{l}, i64 {bytes})",
    s!"%.e{l} = icmp eq ptr %{name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
+
+/-- A constant buffer, outside the function. -/
+def Buf.constant (f : Fn) (b : Buf) : String :=
+  let digit (n : Nat) := (hexDigitRepr n).toUpper
+  s!"@{f.symbol}{b.name} = private unnamed_addr constant [{b.data.length} x i8] c\"" ++
+    String.join (b.data.map fun x => s!"\\{digit (x.toNat / 16)}{digit (x.toNat % 16)}") ++ "\"\n"
 
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
@@ -284,7 +293,8 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     match f.home b.name with
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
-  s!"\n; function {f.iface} [{f.selector}]\ndefine {(f.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"} @{f.symbol}(" ++
+  let shared := if f.iface == "WYVString" then "weak_odr " else ""
+  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join ((f.bufs.filter (!·.data.isEmpty)).map (·.constant f)) ++ s!"define {shared}{(f.ret.map fun t => if t = .u8 then "zeroext i8" else t.text).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++

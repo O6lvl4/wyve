@@ -84,13 +84,21 @@ its meaning does. In columns `balls.x` can be passed as a `float *`, and a kerne
 take structs and work on their `float` fields. `@layout(rows)`, as C has it, is the
 default.
 
-Not yet: structs by value or as results, strings, `else` in expressions (`?:`),
+Not yet: structs by value or as results, strings as results, `else` in expressions (`?:`),
 input and output, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
 `@profile(airborne)`; one level of `for` with `i < n` or `i + c < n`; `=` and `+=`;
 `+ - * /` and `fma`; subscripts `i`, `i ± c` and constants.
+
+`WYVString` is a string: bytes and their number, never changed and never copied.
+`@"…"` is one, UTF-8, in constant memory. `name.length` counts bytes and `name[i]` is
+a checked `WYVByte`. `WYVString part = [name substringFrom:i length:n];` names a part
+of another string and `[WYVString withBytes:array length:n]` one in an array; both
+keep to their own ends. The methods, from `isEqualToString:` to `intValue`, are
+written in Wyve (`Wyve/Prelude.lean`), so the theorems cover them. For C a string is
+a pointer and a length.
 
 ## Proven
 

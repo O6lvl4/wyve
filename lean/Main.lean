@@ -232,7 +232,8 @@ def sampleCell (t : GTy) (seed : Nat) : Cell :=
     let edges : List Float := [2147483647.5, 2147483648.0, -2147483648.5, -2147483649.0, 9.3e18, -9.3e18, 1.9e19, 1e300, -0.75, 255.5, 256.0]
     let x := if h % 7 == 0 then edges[h / 7 % edges.length]! else (sample seed).toFloat * 1.1
     BitVec.ofNat 64 x.toBits.toNat
-  | .u8 => BitVec.ofNat 64 (if h % 5 == 0 then h / 5 % 256 else 32 + h / 5 % 96)
+  -- any byte, or often one of `,-./0123456789`, so that text has something to find in it
+  | .u8 => BitVec.ofNat 64 (match h % 5 with | 0 => h / 5 % 256 | 1 | 2 => 44 + h / 5 % 14 | _ => 32 + h / 5 % 96)
   | .bool => 0
 
 def _root_.Wyve.GTy.cell : GTy → String
@@ -325,6 +326,27 @@ def oracleSupport : String := "#include <stdio.h>
 #include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/mman.h>
+/* The compiled code's buffers: each ends where a page nobody may touch begins, and
+   becomes one when freed. So running past the end, or a use after free, always shows. */
+static struct { char *at, *from; size_t size; } blocks[4096];
+static int used;
+void* calloc(size_t n, size_t size) {
+  size_t page = (size_t)sysconf(_SC_PAGESIZE), bytes;
+  if (__builtin_mul_overflow(n, size, &bytes) || bytes > (1u << 28) || used == 4096) return 0;
+  size_t whole = (bytes + page - 1) / page * page + page;
+  char* from = mmap(0, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  if (from == MAP_FAILED || mprotect(from + whole - page, page, PROT_NONE)) return 0;
+  char* at = from + whole - page - (bytes + 7) / 8 * 8;
+  blocks[used].at = at; blocks[used].from = from; blocks[used++].size = whole;
+  return at;
+}
+void free(void* p) {
+  for (int i = used; i-- > 0;) if (p && blocks[i].at == p) {
+    mprotect(blocks[i].from, blocks[i].size, PROT_NONE); blocks[i].at = 0;
+    while (used && !blocks[used - 1].at) used--;
+    return; }
+}
 static float bits(uint32_t b) { float f; memcpy(&f, &b, 4); return f; }
 static double dbits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
 /* step: bytes from one `got` to the next; size: bytes per element; fp: any NaN is as good as another */

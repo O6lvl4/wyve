@@ -1,4 +1,5 @@
 import Wyve.ElabFn
+import Wyve.Prelude
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -31,6 +32,7 @@ def checkPtr (c : Ctx) (line : Nat) (a : String) : E Bool :=
 
 def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .float b => .ok (.lit b)
+  | .string _ => err line "expected a float, found a string"
   | .double _ => err line "this literal is a `double`; write `1.0f` for a `float`"
   | .int n => err line s!"expected a float, found integer literal `{n}`"
   | .var x =>
@@ -190,11 +192,28 @@ def Def.line : Def → Nat
   | .kernel k => k.1.line
   | .fn f => f.line
 
+def SExpr.isString : SExpr → Bool | .string _ => true | _ => false
+
+/-- What `f` calls, and what that calls. -/
+def Prog.reach (p : Prog) : Nat → List String → List String
+  | 0, seen => seen
+  | n + 1, seen =>
+    let more := seen.flatMap fun f => match p.lookup f with
+      | some (.fn fn) => fn.body.calls.map (·.fn)
+      | _ => []
+    let all := (seen ++ more).eraseDups
+    if all.length == seen.length then seen else p.reach n all
+
 def elabModule (m : Module) : E VerifiedProg := do
+  if (m.ifaces.lookup "WYVString").isSome || (m.structs.lookup "WYVString").isSome then
+    err 1 "`WYVString` is the language's own"
+  let m ← match parse prelude with
+    | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
+    | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
-    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method then b.map SStmt.selves else b), l)
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l)
   -- the methods that write to `self`: those that do so themselves, then those that call these
   let methods := impls.flatMap fun ((n, defs, _) : String × List (Sig × List SStmt) × Nat) =>
     defs.filterMap fun ((d, b) : Sig × List SStmt) => if d.method then some (n, d.selector, b) else none
@@ -249,9 +268,13 @@ def elabModule (m : Module) : E VerifiedProg := do
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
           limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }
       out := out ++ [(symbol, .kernel k)]
-  if out.isEmpty then err 1 "no kernels"
-  if h : out.verify = true then return ⟨out, h⟩
-  let bad := out.filter fun d => match d.2 with | .fn f => !f.verify out | .kernel _ => false
+  let own := (out.map (·.1)).filter (!·.startsWith "WYVString_")
+  if own.isEmpty then err 1 "no kernels"
+  -- of the prelude, what is used
+  let used := out.reach out.length own
+  let kept : Prog := out.filter fun d => used.contains d.1
+  if h : kept.verify = true then return ⟨kept, h⟩
+  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ => false
   .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
       notes := ["a callable kernel has @bounds on every array, and takes no other `usize`"] }
