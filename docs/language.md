@@ -330,7 +330,18 @@ for (WYVUInteger i = 0; i < order.length; i++) {
 One can be written out, too: `WYVDictionary<int> *ages = @{@"Ann": 31, @"Bo": 27};` does not change,
 and `[@{…} mutableCopy]` is a `WYVMutableDictionary`.
 
-A value can also be a struct:
+A value can be a string, too. That of a key that is not there is empty:
+
+```objc
+WYVMutableDictionary<WYVString *, WYVString *> *capitals = [WYVMutableDictionary dictionary];
+capitals[@"France"] = @"Paris";
+if (capitals[name].length) WYVLog(@"%@", capitals[name]);
+```
+
+The type of the keys can be left out: `WYVMutableDictionary<WYVString *> *`. Such a dictionary cannot be sorted by its values. What a
+string took stays in use until the pool closes, also when another took its place.
+
+Or a struct:
 
 ```objc
 WYVMutableDictionary<Group> *groups = [WYVMutableDictionary<Group> dictionary];

@@ -29,6 +29,10 @@ structure Shape where
   /-- does the method of the struct write to `self`? -/
   changing : String → String → Bool
 
+/-- That there is nothing at the end of this path. -/
+def Shape.lacks (s : Shape) (path : String) : String :=
+  if s.type == boxName then s!"a string has no field `{path.drop (boxField.length + 1)}`" else s!"`{s.type}` has no field `{path}`"
+
 inductive Table | values (t : GTy) (changes : Bool) | structs (s : Shape) (changes : Bool) | strings (changes : Bool)
 
 /-- The dictionaries and the arrays of strings in scope, and the structs of the module. -/
@@ -49,7 +53,7 @@ def stringsOps : String := "an array of strings has `names[i]`, `names.count`, `
 def Table.ops : Table → String
 
   | .values .. => "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`"
-  | .structs .. => "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`"
+  | .structs s _ => (if s.type == boxName then "a dictionary of strings" else "a dictionary of structs") ++ " has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`"
   | .strings _ => stringsOps
 
 /-- `sums.keys` and the others. -/
@@ -107,7 +111,9 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
     let i ← i.tables ds line
     match ds.lookup a with
     | none => match ds.inside a with
-      | some (d, _, _, f) => return .index s!"{structsOf d}.{f}" (findKey d i)
+      | some (d, s, _, f) =>
+        if s.field f matches .none && !f.endsWith ".length" && !f.endsWith ".#" && !f.endsWith ".count" then err line (s.lacks f)
+        return .index s!"{structsOf d}.{f}" (findKey d i)
       | none =>
         -- `names[i].length`
         if a.endsWith ".length" then
@@ -146,7 +152,7 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
       return .call "WYVTable" "join:used:ends:count:by:" [.var keys, .var (countName keys), .var ends, .var (countName ends), by_]
     | .strings _, _, _ => err line s!"{stringsOps}; there is no `{s}`"
     | .structs .., "valueAtIndex:", [i] => return .index (structsOf d) (.bin .add i (.int 1))
-    | .structs .., "indexesSortedByValue", [] => err line "structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`"
+    | .structs s _, "indexesSortedByValue", [] => if s.type == boxName then err line (unsupported := true) "sorting a dictionary by strings that are its values" else err line "structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`"
     | .structs .., "containsKey:", [k] => return .cmp .ne (findKey d k) (.int 0)
     | .structs .., "keyAtIndex:", [i] => return keyAt d i
     | .structs .., "indexesSortedByKey", [] => return .call "WYVTable" "sortKeys:used:ends:count:" [.var keys, .var (countName keys), .var ends, .var (countName ends)]
@@ -205,7 +211,7 @@ def putStruct (d : String) (s : Shape) (path : String) (field : Field) (key : SE
     | .number t => pure (SStmt.decl t "$v" (e.fit t) line)
     | .text => if add then err line "a string has no `+`; join them with `stringByAppendingString:`" else pure (.record "WYVString" "$v" [e] false line)
     | .struct t => if add then err line s!"a `{t}` has no `+`" else pure (.record t "$v" [e] false line)
-    | .none => err line s!"`{s.type}` has no field `{path.drop 1}`"
+    | .none => err line (s.lacks (path.drop 1).toString)
   return withKey d (structsOf d) s.zero key line [first] fun at_ => .assign (structsOf d ++ path) at_ add (.var "$v") line
 
 /-- `[names addObject:text]` -/

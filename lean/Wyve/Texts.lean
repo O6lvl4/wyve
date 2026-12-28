@@ -254,7 +254,7 @@ def Texts.longer (t : Texts) (h : String) : X SExpr := do
     useText h; return .var h
   -- a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
   if t.level == 0 && !t.grows.contains t.own then useText callerText; return .var callerText
-  refuseX t.line "a new string for a struct from outside this @autoreleasepool" (unsupported := true)
+  refuseX t.line "a new string for a struct or a dictionary from outside this @autoreleasepool" (unsupported := true)
     (notes := ["its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"])
 
 def Texts.home (t : Texts) (x : String) : String := (t.homes.lookup x).getD (levelText t.level)
