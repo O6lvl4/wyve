@@ -105,6 +105,8 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
     | .ok (r, line) => lex r line acc
   | '#' :: r =>
     let (word, r) := r.span isIdentChar
+    -- `#pragma mark - Drawing` is for an editor
+    if word == "pragma".toList && ((r.dropWhile (· == ' ')).span isIdentChar).1 == "mark".toList then lex (r.dropWhile (· != '\n')) line acc else
     if word != "import".toList then .error { msg := s!"unknown directive `#{String.ofList word}`; there is only `#import \"file.wyv\"`", line } else
     match r.dropWhile (· == ' ') with
     | '"' :: r =>
@@ -345,10 +347,20 @@ def Sig.isSame (a b : Sig) : Bool := a.method == b.method && a.selector == b.sel
 def Sig.stem (s : Sig) : String :=
   s!"{if s.method then "_" else ""}{(s.selector.replace "_" "_1").replace ":" "_"}"
 
+/-- `const int x = value;`, or a name of an enumeration. `Wyve.Constants` works its value out. -/
+structure Constant where
+  name : String
+  type : GTy
+  value : SExpr
+  line : Nat
+  deriving Repr
+
 structure Module where
   ifaces : List (String × List Sig × Nat)
   impls : List (String × List (Sig × List SStmt) × Nat)
-  /-- named literals, usable from where they are declared -/
+  /-- the constants as written -/
+  defs : List Constant := []
+  /-- and as literals, once they are worked out -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
   /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
@@ -767,23 +779,6 @@ partial def parseField (a : String) : P String := do
     expect "."
     parseField s!"{a}.{← ident "a field name"}"
   else return a
-
-/-- The methods up to `@end`, and the properties among them. -/
-partial def parseIface : P (List Sig × List (String × GTy × Option String)) := do
-  if (← peek).kind == .at "property" then
-    let ps ← parseProperty
-    let (ss, more) ← parseIface
-    return (ss, ps ++ more)
-  let c ← parseContracts {}
-  let t ← peek
-  if t.kind == .at "end" then
-    unless c.seen.isEmpty do failAt t.line "contract without a kernel declaration"
-    discard next
-    return ([], [])
-  let s ← parseSig c
-  expect ";"
-  let (ss, ps) ← parseIface
-  return (s :: ss, ps)
 
 mutual
 /-- As in C, loosest first: `||`, `&&`, `|`, `^`, `&`, `==`, `<`, `<<`, `+`, `*`. -/
@@ -1457,18 +1452,6 @@ def nameSelf (iface : String) : P Unit := do
       if depth == 0 then break
   set (out.toList ++ rest)
 
-partial def parseImpl (iface : String) : P (List (Sig × List SStmt)) := do
-  let t ← peek
-  match t.kind with
-  | .at "end" => discard next; return []
-  | .at n => failAt t.line s!"`@{n}` belongs on the @interface declaration"
-  | _ =>
-    let s ← parseSig {}
-    expect "{"
-    unless s.method do nameSelf iface
-    let b ← parseStmts
-    return (s, b) :: (← parseImpl iface)
-
 /-- `m` with one more struct. -/
 def Module.withStruct (m : Module) (n : String) (fs : List (String × GTy × Option String)) (line : Nat) (what : String) : P Module := do
   if fs.isEmpty then failAt line s!"the struct `{n}` has no {what}"
@@ -1476,7 +1459,158 @@ def Module.withStruct (m : Module) (n : String) (fs : List (String × GTy × Opt
   if (typeNames.lookup n).isSome then failAt line s!"`{n}` is already a type"
   return { m with structs := m.structs ++ [(n, fs.map fun (f, t, _) => (f, t))], parts := m.parts ++ fs.filterMap fun (f, _, s) => s.map fun s => (n, f, s) }
 
+/-- `m` with one more constant. -/
+def Module.withConstant (m : Module) (c : Constant) : P Module := do
+  if m.defs.any fun d => d.name == c.name && d.line / fileLines == c.line / fileLines then failAt c.line s!"`{c.name}` is already defined"
+  return { m with defs := m.defs ++ [c] }
+
+/-- `const int x = 1, y = 2;`. As in C, `static` may be there too, and the type come first. -/
+partial def parseConstants (m : Module) : P Module := do
+  let line := (← peek).line
+  let mut isConst := false
+  let mut found : Option GTy := none
+  repeat
+    let t ← peek
+    let .ident n := t.kind | break
+    if n == "const" then isConst := true
+    else if n == "static" then pure ()
+    else if found.isSome then break
+    else
+      if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && n != "bool" && n != "_Bool" then failAt t.line s!"a constant is a number or a `BOOL`, and `{n}` is neither"
+      found := some (← typeNamed t n "constant of type")
+    discard next
+  let some type := found | failAt line s!"expected the type of a constant, found {(← peek).kind.show}"
+  let rec names (m : Module) : P Module := do
+    let at_ := (← peek).line
+    let x ← ident "a name for the constant"
+    if ← isSym "(" then failAt at_ s!"a function belongs to an @implementation: `+ (int){x}:(int)n`"
+    unless isConst do failAt at_ s!"a variable outside of methods is not there, only a constant: `const int {x} = 1;`"
+    if ← isSym "[" then failAt at_ "an array cannot be a constant; one that is declared in a method can be `const`"
+    expect "="
+    let m ← m.withConstant ⟨x, type, ← parseExpr, at_⟩
+    if ← isSym "," then discard next; names m
+    else expect ";"; return m
+  names m
+
+/-- `{ A, B = 5, C }`, of an enumeration. -/
+def parseEnum (m : Module) (line : Nat) : P Module := do
+  expect "{"
+  let mut m := m
+  let mut before : Option String := none
+  repeat
+    if ← isSym "}" then break
+    let at_ := (← peek).line
+    let x ← ident "a name"
+    let v ← if ← isSym "=" then discard next; parseExpr
+      else pure (match before with | some b => .bin .add (.var b) (.int 1) | none => .int 0)
+    m ← m.withConstant ⟨x, .i32, v, at_⟩
+    before := some x
+    if ← isSym "," then discard next else break
+  expect "}"
+  if before.isNone then failAt line "this enumeration has no values"
+  return m
+
+/-- What follows `enum`: a name that C lets one put there, and what it is made of, if they are there. -/
+def parseEnumHead : P Unit := do
+  if let .ident _ := (← peek).kind then discard next
+  if ← isSym ":" then
+    discard next
+    let t ← next
+    unless t.kind == .ident "int" do failAt t.line "an enumeration is of `int`"
+
+/-- What comes after `typedef`. -/
+def parseTypedef (m : Module) (line : Nat) : P Module := do
+  let t ← next
+  let how := "`typedef WYV_ENUM(int, Name) { NameFirst, NameSecond = 5 };`"
+  match t.kind with
+  | .ident "struct" =>
+    -- the name that C lets one put here is not needed
+    unless ← isSym "{" do discard <| ident "`{`"
+    expect "{"
+    let fs ← parseFields
+    let n ← ident "the name of the struct"
+    expect ";"
+    if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate struct {n}", line, notes := [s!"the other is at {lineText l}"] }
+    let m ← m.withStruct n fs line "fields"
+    return { m with ifaces := m.ifaces ++ [(n, [], line)] }
+  | .ident "enum" =>
+    parseEnumHead
+    let m ← parseEnum m line
+    -- by now its name is another word for `int`: see `enumsOf`
+    if ← isSym ";" then failAt line "this enumeration has no name after its `}`"
+    discard next
+    expect ";"
+    return m
+  | .ident "WYV_ENUM" =>
+    expect "("
+    unless (← next).kind == .ident "int" do failAt line s!"an enumeration is of `int`: {how}"
+    expect ","
+    discard next
+    expect ")"
+    let m ← parseEnum m line
+    expect ";"
+    return m
+  | _ => failAt line s!"only `struct` or an enumeration can follow `typedef`: {how}"
+
+/-- What can be at the top of a file and between methods; `none` if it is something else. -/
+def parseDeclaration (m : Module) : P (Option Module) := do
+  let t ← peek
+  match t.kind with
+  | .sym ";" => discard next; return some m
+  | .at "class" =>
+    -- an interface can be used before it is declared, so this says nothing new
+    discard next
+    discard <| commaList (ident "the name of an interface")
+    expect ";"
+    return some m
+  | .ident "typedef" => discard next; return some (← parseTypedef m t.line)
+  | .ident "enum" =>
+    discard next
+    parseEnumHead
+    let m ← parseEnum m t.line
+    expect ";"
+    return some m
+  | .ident n =>
+    if n == "const" || n == "static" then return some (← parseConstants m)
+    let after := ((← get).drop 1).headD t
+    if (typeNames.lookup n).isSome && !(after.kind == .ident "main" || after.kind == .sym "(") then return some (← parseConstants m)
+    return none
+  | _ => return none
+
+/-- The methods up to `@end`, and the properties among them. -/
+partial def parseIface (m : Module) : P (Module × List Sig × List (String × GTy × Option String)) := do
+  if let some m ← parseDeclaration m then return ← parseIface m
+  if (← peek).kind == .at "property" then
+    let ps ← parseProperty
+    let (m, ss, more) ← parseIface m
+    return (m, ss, ps ++ more)
+  let c ← parseContracts {}
+  let t ← peek
+  if t.kind == .at "end" then
+    unless c.seen.isEmpty do failAt t.line "contract without a kernel declaration"
+    discard next
+    return (m, [], [])
+  let s ← parseSig c
+  expect ";"
+  let (m, ss, ps) ← parseIface m
+  return (m, s :: ss, ps)
+
+partial def parseImpl (m : Module) (iface : String) : P (Module × List (Sig × List SStmt)) := do
+  if let some m ← parseDeclaration m then return ← parseImpl m iface
+  let t ← peek
+  match t.kind with
+  | .at "end" => discard next; return (m, [])
+  | .at n => failAt t.line s!"`@{n}` belongs on the @interface declaration"
+  | _ =>
+    let s ← parseSig {}
+    expect "{"
+    unless s.method do nameSelf iface
+    let b ← parseStmts
+    let (m, more) ← parseImpl m iface
+    return (m, (s, b) :: more)
+
 partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module := do
+  if let some m ← parseDeclaration m then return ← parseModule m
   let t ← next
   match t.kind with
   | .eof => return m
@@ -1485,12 +1619,18 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     let how ← ident "`columns` or `rows`"
     unless how == "columns" || how == "rows" do failAt t.line s!"unknown layout `{how}` (expected `columns` or `rows`)"
     expect ")"
-    let u ← peek
-    unless u.kind == .at "interface" || u.kind == .ident "typedef" do failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
-    let known := m.structs.length
-    let m' ← parseModule { m with columnar := if how == "columns" then m.columnar ++ [s!"#{known}"] else m.columnar }
-    let some (name, _) := m'.structs[known]? | failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
-    return { m' with columnar := m'.columnar.map fun x => if x == s!"#{known}" then name else x }
+    -- the next one is the struct that this is about
+    let name : Option String ← match (← get : List Tok).map Tok.kind with
+      | .at "interface" :: .ident n :: .sym ":" :: _ => pure (some n)
+      | .ident "typedef" :: .ident "struct" :: _ => pure none
+      | _ => failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
+    if how == "rows" then return ← parseModule m
+    match name with
+    | some n => parseModule { m with columnar := m.columnar ++ [n] }
+    | none =>
+      let known := m.structs.length
+      let some m ← parseDeclaration m | failAt t.line "@layout goes before the @interface or the `typedef` of a struct"
+      parseModule { m with columnar := m.columnar ++ (m.structs.drop known).map (·.1) }
   | .at "interface" =>
     let n ← ident "an interface name"
     if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate @interface {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
@@ -1503,13 +1643,13 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
           failAt t.line s!"the fields of `{n}` are properties: `@property float x;` for each, or `typedef struct \{ float x; } {n};` if it has no methods"
         pure true
       else pure false
-    let (sigs, fs) ← parseIface
+    let (m, sigs, fs) ← parseIface m
     if !struct && !fs.isEmpty then failAt t.line s!"only a struct has properties: `@interface {n} : WYVStruct`"
     let m ← if struct then m.withStruct n fs t.line "properties" else pure m
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>
     let n ← ident "an implementation name"
-    let defs ← parseImpl n
+    let (m, defs) ← parseImpl m n
     parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
   | .ident "int" =>
     -- a method like any other to the rest of the compiler, on an interface of its own
@@ -1526,71 +1666,6 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     if let some (_, l) := m.ifaces.lookup programName then throw { msg := "there are two `main`s", line := t.line, notes := [s!"the other is at {lineText l}"] }
     let s : Sig := { selector := "main", first := "main", params := [], ret := some .i32, contracts := {}, line := t.line }
     parseModule { m with ifaces := m.ifaces ++ [(programName, [s], t.line)], impls := m.impls ++ [(programName, [(s, b)], t.line)] }
-  | .ident "typedef" =>
-    if (← peek).kind == .ident "struct" then
-      discard next
-      -- the name that C lets one put here is not needed
-      unless ← isSym "{" do discard <| ident "`{`"
-      expect "{"
-      let fs ← parseFields
-      let n ← ident "the name of the struct"
-      expect ";"
-      if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate struct {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
-      let m ← m.withStruct n fs t.line "fields"
-      return ← parseModule { m with ifaces := m.ifaces ++ [(n, [], t.line)] }
-    let how := "`typedef WYV_ENUM(int, Name) { NameFirst, NameSecond = 5 };`"
-    unless (← next).kind == .ident "WYV_ENUM" do failAt t.line s!"only `struct` or an enumeration can follow `typedef`: {how}"
-    expect "("
-    unless (← next).kind == .ident "int" do failAt t.line s!"an enumeration is of `int`: {how}"
-    expect ","
-    -- by now this is another word for `int`: see `enumsOf`
-    discard next
-    expect ")"; expect "{"
-    let mut n : Int := 0
-    let mut all : List (String × SExpr) := []
-    repeat
-      if ← isSym "}" then break
-      let at_ := (← peek).line
-      let x ← ident "a name"
-      if ← isSym "=" then
-        discard next
-        let minus ← isSym "-"
-        if minus then discard next
-        let .int v := (← next).kind | failAt at_ s!"`{x}` needs a whole number"
-        n := if minus then -v else v
-      unless -(2 ^ 31) ≤ n && n < 2 ^ 31 do failAt at_ s!"`{x}` does not fit `int`"
-      if all.any (·.1 == x) || (m.consts.zip m.constsIn).any fun (c, k) => c.1 == x && k == at_ / fileLines then failAt at_ s!"`{x}` is already defined"
-      all := all ++ [(x, if n < 0 then .neg (.int n.natAbs) else .int n.natAbs)]
-      n := n + 1
-      if ← isSym "," then discard next else break
-    expect "}"; expect ";"
-    if all.isEmpty then failAt t.line "this enumeration has no values"
-    parseModule { m with consts := m.consts ++ all, constsIn := m.constsIn ++ all.map fun _ => t.line / fileLines }
-  | .ident "const" =>
-    let ty ← next
-    let x ← ident "a name for the constant"
-    if (m.consts.zip m.constsIn).any fun (c, k) => c.1 == x && k == t.line / fileLines then failAt t.line s!"`{x}` is already defined"
-    expect "="
-    let minus ← isSym "-"
-    if minus then discard next
-    let v ← next
-    expect ";"
-    let e ← match ty.kind, v.kind with
-      | .ident "float", .float b => pure (if minus then SExpr.float (b ^^^ 0x80000000) else .float b)
-      | .ident "double", .double b => pure (if minus then SExpr.double (b ^^^ 0x8000000000000000) else .double b)
-      | .ident "WYVByte", .int n =>
-        if n < 256 && !minus then pure (.int n) else failAt t.line s!"`{x}` does not fit `WYVByte`"
-      | .ident "WYVInt64", .int n =>
-        if n < 2 ^ 63 || (minus && n == 2 ^ 63) then pure (if minus then .neg (.int n) else .int n)
-        else failAt t.line s!"`{x}` does not fit `WYVInt64`"
-      | .ident "WYVUInt64", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
-      | .ident "int", .int n =>
-        if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
-        else failAt t.line s!"`{x}` does not fit `int`"
-      | .ident "BOOL", .ident "YES" => pure (.bool true)
-      | .ident "BOOL", .ident "NO" => pure (.bool false)
-      | _, _ => failAt t.line "a constant needs a type and a literal of that type"
-    parseModule { m with consts := m.consts ++ [(x, e)], constsIn := m.constsIn ++ [t.line / fileLines] }
   | .import _ => failAt t.line "an `#import` goes before everything else in a file"
   | .at "import" => failAt t.line "an `@import` goes before everything else in a file"
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
@@ -1601,10 +1676,10 @@ def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
 /-- The enumerations that are declared in it, each of which is another word for `int`. -/
 def enumsOf : List Tok → List (String × Nat)
   | ⟨.ident "WYV_ENUM", _⟩ :: ⟨.sym "(", _⟩ :: ⟨.ident _, _⟩ :: ⟨.sym ",", _⟩ :: ⟨.ident n, line⟩ :: ts => (n, line) :: enumsOf ts
+  | ⟨.ident "typedef", _⟩ :: ⟨.ident "enum", _⟩ :: ts => match ts.dropWhile (·.kind != .sym "}") with
+    | _ :: ⟨.ident n, line⟩ :: _ => (n, line) :: enumsOf ts
+    | _ => enumsOf ts
   | _ :: ts => enumsOf ts
   | [] => []
-
-def parse (src : String) : Except Diag Module := do
-  return (← parseModule.run (← tokensOf src 1).toList).1
 
 end Wyve

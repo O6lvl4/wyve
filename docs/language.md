@@ -44,8 +44,10 @@ type, and a `_` inside a name becomes `_1`, so that no two methods meet:
 | `+[Screen height]` | `Screen_height()` |
 | `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
-`const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
-`int main(void) { … }` is a program.
+`const WYVUInt64 BLOCK = 32;` outside of methods names a number. Its value can be worked out from
+other constants, `const int BYTES = 4 * WORDS;`, and has to fit its type. `static` changes nothing.
+There are no variables outside of methods, and no functions but `int main(void) { … }`, which makes a
+file a program.
 
 ## Several files
 
@@ -176,6 +178,9 @@ switch (color) {
     default: n = 0;
 }
 ```
+
+`typedef enum { … } Color;` and `enum { … };` are the same with other words, and a value can be worked out as for a
+constant: `ColorBoth = ColorRed | ColorGreen`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
 `switch` does not say which of its names are missing.

@@ -1,5 +1,6 @@
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Constants
 import Wyve.Sorting
 /-
   Blocks. One can only be written where it is passed, and only be called or passed on by what it

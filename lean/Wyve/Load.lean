@@ -145,7 +145,9 @@ def interfacesOf : List Tok → List (String × Nat)
   | [] => []
 
 def constantsOf : List Tok → List String
-  | ⟨.ident "const", _⟩ :: _ :: ⟨.ident n, _⟩ :: ⟨.sym "=", _⟩ :: ts => n :: constantsOf ts
+  | ⟨.ident "const", _⟩ :: ts =>
+    let here := ts.takeWhile (·.kind != .sym ";")
+    (here.zip here.tail).filterMap (fun | (⟨.ident n, _⟩, ⟨.sym "=", _⟩) => some n | _ => none) ++ constantsOf ts
   | _ :: ts => constantsOf ts
   | [] => []
 
@@ -314,6 +316,11 @@ def namesType (before after : Option TokKind) : Bool :=
   (match before with | some (.sym s) => ["[", "(", ";", "{", "}"].contains s | _ => false) &&
   match after with | some (.ident _) => true | some (.sym s) => s == "*" | _ => false
 
+/-- Which of all the constants each name is in file `k`. -/
+def Files.places (fs : Files) (defs : List Constant) (k : Nat) : Std.HashMap String Nat :=
+  let inFile (j : Nat) : List (String × Nat) := defs.zipIdx.filterMap fun (d, i) => if d.line / fileLines == j then some (d.name, i) else none
+  (fs.view k inFile).foldl (fun h (n, _, i) => h.insertIfNew n i) {}
+
 /-- One module of all the files, with every name of an interface made that of the program. -/
 def Files.join (fs : Files) : Except Diag Module := do
   let mut m : Module := { ifaces := [], impls := [] }
@@ -363,7 +370,9 @@ def Files.join (fs : Files) : Except Diag Module := do
       before := some t.kind
     m := (← (parseModule m).run out.toList).1
   -- constants have no place in the program but where they are used
-  let consts := m.consts.zip m.constsIn
+  let seen := (files.map fun (_, k) => fs.places m.defs k).toArray
+  let values ← (Constants.mk m.defs.toArray fun f x => seen[f]?.bind (·[x]?)).literals
+  let consts := values.zip (m.defs.map (·.line / fileLines))
   let mut views : List (List (String × SExpr)) := []
   for (f, k) in files do
     let view := fs.view k fun j => consts.filterMap fun ((n, e), i) => if i == j then some (n, e, j) else none
@@ -372,7 +381,7 @@ def Files.join (fs : Files) : Except Diag Module := do
         if let some t := f.tokens.find? (·.kind == .ident n) then
           throw { msg := s!"`{n}` is both in {w} and in {w'}", line := t.line, notes := ["`@import Package (NAME as OTHER);` gives one of them another name in this file"] }
     views := views ++ [view.map fun (n, _, e, _) => (n, e)]
-  return { m with constsOf := views }
+  return { m with consts := values, constsIn := consts.map (·.2), constsOf := views }
 
 /-- Put the names of the files into a text with places, and names as the files have them. -/
 def Files.fill (fs : Files) (text : String) : String :=

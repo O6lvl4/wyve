@@ -1,6 +1,7 @@
 import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Constants
 import Wyve.Blocks
 /-
   From surface syntax to verified kernels. The diagnostics here explain a

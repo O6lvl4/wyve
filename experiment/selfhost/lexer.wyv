@@ -136,6 +136,17 @@ typedef struct {
 {
     WYVUInt64 end = [self endOfWord:text from:at + 1];
     WYVString word = [text substringFrom:at + 1 length:end - at - 1];
+    if ([word isEqualToString:@"pragma"]) {
+        // `#pragma mark - Drawing` is for an editor
+        WYVUInt64 from = end;
+        while (from < text.length && text[from] == ' ') from++;
+        WYVUInt64 to = [self endOfWord:text from:from];
+        WYVString mark = [text substringFrom:from length:to - from];
+        if ([mark isEqualToString:@"mark"]) {
+            while (to < text.length && text[to] != '\n') to++;
+            return to;
+        }
+    }
     if (![word isEqualToString:@"import"]) {
         return [self fail:MistakeDirective in:text from:at + 1 length:word.length line:line to:tokens];
     }
