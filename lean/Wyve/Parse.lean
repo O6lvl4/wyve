@@ -54,6 +54,29 @@ def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~.?".toList
 
 def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
 
+/-- The bits of the number nearest to `mant` times 10 to the `e10`, the even one of two as near:
+    `places` after the point, and 2 to the `lowest` for the smallest that has all of them.
+    Worked out in whole numbers. `Float.ofScientific` rounds twice when the result is tiny. -/
+def nearestBits (mant : Nat) (e10 : Int) (places : Nat) (lowest : Int) : Nat :=
+  if mant == 0 then 0 else
+  let p := mant * 10 ^ e10.toNat
+  let q := 10 ^ (-e10).toNat
+  let guess : Int := (p.log2 : Int) - q.log2
+  let reaches := q <<< guess.toNat ≤ p <<< (-guess).toNat
+  let power := max (if reaches then guess else guess - 1) lowest
+  let unit := power - places
+  let n := p <<< (-unit).toNat
+  let d := q <<< unit.toNat
+  let k := n / d
+  let twice := 2 * (n % d)
+  let k := if twice > d || (twice == d && k % 2 == 1) then k + 1 else k
+  k + ((power - lowest).toNat <<< places)
+
+/-- `nearestBits` of the digits `ds`, times 10 to the `e`. Past these ends all numbers are too
+    large or 0, and 10 to the power of what somebody typed may not fit in memory. -/
+def literalBits (ds : List Char) (e : Int) (places : Nat) (lowest : Int) : Nat :=
+  if e < -(ds.length + 400 : Int) then 0 else nearestBits (digitsVal ds) (min e 400) places lowest
+
 /-- What may follow a backslash. -/
 def escapes : List (Char × Nat) :=
   [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)]
@@ -155,19 +178,15 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
           if (r4.head?.map isIdentChar).getD false then
             .error { msg := "malformed number", line }
           else
-            let mant := digitsVal (whole ++ frac)
-            let e10 := ex - frac.length
-            let v := Float32.ofScientific mant (e10 < 0) e10.natAbs
-            if v.isFinite then push (.float v.toBits) r4
+            let v := literalBits (whole ++ frac) (ex - frac.length) 23 (-126)
+            if v < 255 <<< 23 then push (.float v.toUInt32) r4
             else .error { msg := "float literal does not fit a 32-bit float", line }
         | _ =>
           if (r3.head?.map isIdentChar).getD false then
             .error { msg := "malformed number", line }
           else if dot || hasExp then
-            let mant := digitsVal (whole ++ frac)
-            let e10 := ex - frac.length
-            let v := Float.ofScientific mant (e10 < 0) e10.natAbs
-            if v.isFinite then push (.double v.toBits) r3
+            let v := literalBits (whole ++ frac) (ex - frac.length) 52 (-1022)
+            if v < 2047 <<< 52 then push (.double v.toUInt64) r3
             else .error { msg := "literal does not fit a `double`", line }
           else
             let n := digitsVal whole

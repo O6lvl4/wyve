@@ -1065,6 +1065,17 @@ def says_version_and_what_it_needs():
             rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": str(fake)})
             expect(rc == 1 and (says in out and "needs clang 18" in out) == old and ("no such luck" in out) != old, out)
 
+def literals():
+    """Tiny numbers are rounded once, as those that are read while the program runs, and no exponent is too much."""
+    tiny = ["4.e-39", "9.1e-42", "1.4e-45", "7.1e-46", "2.2250738585072011e-308", "8.44e-323", "2.5e-324", "1e-99999999999999999999", "0e99999999999999999999"]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "l.wyv"
+        f.write_text("int main(void) {\n" + "".join(f'    WYVLog(@"%d%d", {x} == [@"{x}" doubleValue], {x}f == (float)[@"{x}" doubleValue]);\n' for x in tiny) + "    return 0;\n}\n")
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "11\n" * len(tiny), out)
+        for x, says in [("1e99999999999999999999", "a `double`"), ("1e99999999999999999999f", "a 32-bit float"), ("1.7976931348623159e308", "a `double`"), ("3.4028236e38f", "a 32-bit float")]:
+            f.write_text(f"int main(void) {{ WYVLog(@\"%f\", {x}); return 0; }}\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and f"does not fit {says}" in out, out)
+
 def loop_metadata():
     """LLVM 24 refuses `!{!"llvm.loop.vectorize.enable", i1 true}`; the name alone suits every version."""
     rc, ir = run(WYVEC, "build", EX / "saxpy.wyv"); expect(rc == 0, ir)
@@ -1452,7 +1463,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals": literals, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
