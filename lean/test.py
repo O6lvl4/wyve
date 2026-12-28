@@ -12,6 +12,7 @@ EX = HERE.parent / "examples"
 WYVEC = HERE / ".lake/build/bin/wyvec"
 RACKET = os.environ.get("RACKET")
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
+os.environ["WYVE_CACHE"] = ""
 
 def run(*args, env={}):
     p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100, env={**os.environ, **env})
@@ -563,6 +564,57 @@ def scan_catches(what, a, b):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / "tests/scan.c", d / "w.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+PIECES = {"WYVE_PIECE": "1", "WYVE_CACHE": ""}
+def in_pieces(name):
+    """Every function compiled by itself, and the C test of the whole on top."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "lib", HERE / f"tests/{name}.wyv", "-o", d / "w.o", env=PIECES); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.o", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
+def products_in_pieces():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "d.c").write_text(MM_DRIVER)
+        rc, out = run(WYVEC, "lib", HERE / "tests/matrix.wyv", "-o", d / "m.o", env=PIECES); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-o", d / "d", d / "d.c", d / "m.o", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
+def program_in_pieces():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); got = []
+        for env in ({}, PIECES):
+            rc, out = run(WYVEC, "exe", HERE / "tests/output.wyv", "-o", d / "p", env=env); expect(rc == 0, out)
+            p = subprocess.run([str(d / "p")], capture_output=True, timeout=60); got.append((p.returncode, p.stdout))
+        expect(got[0] == got[1] and got[0][0] == 7, got)
+        # stopped in one piece, printed in another
+        f = d / "t.wyv"
+        f.write_text("@interface T\n+ (usize)over:(usize)n;\n@end\n@implementation T\n+ (usize)over:(usize)n { usize k = n; while (k > 1) { k = k / 2; } return 1 / k; }\n@end\n"
+                     'int main(void) { WYVLog(@"before"); usize x = [T over:0]; WYVLog(@"%zu", x); return 0; }')
+        rc, out = run(WYVEC, "exe", f, "-o", d / "q", env=PIECES); expect(rc == 0, out)
+        p = subprocess.run([str(d / "q")], capture_output=True, text=True, timeout=60)
+        expect(p.returncode < 0 and p.stdout == "before\n", (p.returncode, p.stdout))
+def kept_pieces():
+    """Pieces are used again only for the same text, whatever is in the cache."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"; cache = d / "cache"; env = {"WYVE_PIECE": "1", "WYVE_CACHE": str(cache)}
+        names = [chr(97 + i) for i in range(6)]
+        def result(last):
+            f.write_text("@interface T\n" + "".join(f"+ (int){n}:(int)x;\n" for n in names) + "@end\n@implementation T\n" +
+                         "".join(f"+ (int){n}:(int)x {{ return x * 2 + {last if n == 'f' else i}; }}\n" for i, n in enumerate(names)) + "@end\n"
+                         "int main(void) { return " + " + ".join(f"[T {n}:1]" for n in names) + "; }")
+            rc, out = run(WYVEC, "exe", f, "-o", d / "p", env=env); expect(rc == 0, out)
+            return subprocess.run([str(d / "p")]).returncode
+        def kept(): return {p: p.stat().st_mtime_ns for p in cache.glob("*.o")}
+        expect(result(5) == 27); first = kept(); expect(len(first) > 5, first)
+        expect(result(5) == 27 and kept() == first, "compiled again")
+        expect(result(9) == 31, "an old piece used"); second = kept()
+        expect(0 < len(set(second) - set(first)) < len(first), "all or none compiled again")
+        # another text under the name, as if two had the same hash, and an object that is gone
+        for p in cache.glob("*.ll"): p.write_text("something else")
+        for p in list(cache.glob("*.o"))[:3]: p.unlink()
+        expect(result(9) == 31, "took what was not its own")
+        for p in cache.glob("*.o"): p.unlink()
+        expect(result(9) == 31, "objects gone")
+        expect(not list(cache.glob("*.tmp")), "left something behind")
 def optimized():
     """The optimizer finds what it is there for, and nothing where there is nothing."""
     rc, ir = run(WYVEC, "build", HERE / "tests/fast.wyv"); expect(rc == 0, ir)
@@ -791,6 +843,8 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
+for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
