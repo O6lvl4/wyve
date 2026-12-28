@@ -379,7 +379,8 @@ structure Constant where
 structure Module where
   ifaces : List (String × List Sig × Nat)
   impls : List (String × List (Sig × List SStmt) × Nat)
-  /-- `@interface Ball ()`: the methods that are for its own file, as `Module.conform` finds them -/
+  /-- `@interface Ball ()`, whose methods are for its own file, and `@interface Ball (Moves)`, whose are for all;
+      `Module.conform` puts them with the others -/
   extensions : List (String × List Sig × Nat) := []
   /-- the constants as written -/
   defs : List Constant := []
@@ -1773,11 +1774,12 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     let n ← ident "an interface name"
     if ← isSym "(" then
       discard next
-      unless ← isSym ")" do unsup t.line "a category"
+      let category := !(← isSym ")")
+      if category then discard <| ident "the name of the category"
       expect ")"
       let (m, sigs, fs) ← parseIface m
       unless fs.isEmpty do failAt t.line s!"the properties of `{n}` belong in the first @interface, as they say how large it is"
-      return ← parseModule { m with extensions := m.extensions ++ [(n, sigs.map ({ · with isPrivate := true }), t.line)] }
+      return ← parseModule { m with extensions := m.extensions ++ [(n, if category then sigs else sigs.map ({ · with isPrivate := true }), t.line)] }
     if let some (_, l) := m.ifaces.lookup n then throw { msg := s!"duplicate @interface {n}", line := t.line, notes := [s!"the other is at {lineText l}"] }
     let struct ← if ← isSym ":" then do
         expect ":"
@@ -1795,6 +1797,10 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>
     let n ← ident "an implementation name"
+    if ← isSym "(" then
+      discard next
+      discard <| ident "the name of the category"
+      expect ")"
     let (m, defs) ← parseImpl m n
     parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
   | .ident "int" =>

@@ -1357,7 +1357,7 @@ def private():
         for text, said in [
             (q("+ (int)f:(const int)x;", "+ (int)f:(const int)x { x += 1; return x; }"), "`x` is `const`"), (q("+ (int)f;", "+ (int)g { return 1; }"), "never implemented"), (q("", "+ (int)g { return 1; }\n+ (int)g { return 2; }"), "implemented twice"),
             (q("+ (int)f:(int)a;", "+ (int)f:(float)b { return 1; }"), "does not match its declaration"), (q("@bounds(a: n)\n+ (int)f:(const int *)a n:(WYVUInteger)n;", "+ (int)f:(const int *)b n:(WYVUInteger)m { return b[m]; }"), None),
-            (q("", "", "@interface Q ()\n@property int x;\n@end\n"), "belong in the first @interface"), (q("", "", "@interface Q (More)\n@end\n"), "a category"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
+            (q("", "", "@interface Q ()\n@property int x;\n@end\n"), "belong in the first @interface"), (q("", "", "@interface Q (More\n@end\n"), "expected `)`"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
             ("typedef int A;\ntypedef float A;\n", "`A` is already defined"), ("typedef long A;\n", "`long` differs"), ("typedef int *A;\n", "another name for a pointer"), ('const WYVString N = 3;\n', "`N` is a `WYVString`"), ('const WYVString N = @"a"; const int M = N;\n', "`M` is a `int`"),
         ]:
             f.write_text(text); rc, out = run(WYVEC, "check", f); expect((rc in (1, 3) and said in out) if said else rc == 0, f"{text}: {rc} {out}")
@@ -1659,6 +1659,23 @@ def integers():
                            ("WYVInt32 a = 2147483648;", "int"), ("int WYVUInteger = 1;", "WYVUInt64")]:
             f.write_text("int main(void) { " + code + " return 0; }\n")
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + ": " + out)
+
+CATEGORY = {"has it": ("WYVString", "- (WYVUInteger)indexOf:(WYVByte)b", "return 1;", "is a method that every `WYVString` has already"), "no type": ("Q", "- (int)a", "return 1;", "no @interface Q"),
+    "an array": ("WYVArray", "- (int)a", "return 1;", "only `WYVString` can be given more"), "files": ("WYVFile", "+ (int)a", "return 1;", "only `WYVString` can be given more"),
+    "a string changes": ("WYVString", "- (void)a", "self = @\"b\";", "cannot assign to parameter `self`"), "missing": ("WYVString", "- (int)a", None, "in @interface WYVString but never implemented"),
+    "readonly": ("B", "- (void)a", "self.x = 2;", "is `readonly`"), "fine": ("B", "- (int)a", "_x = 2; return self.x;", None), "fine, a string": ("WYVString", "- (WYVUInteger)a", "return self.length;", None)}
+def categories():
+    rc, out = run(WYVEC, "run", HERE / "tests/category.wyv"); expect(rc == 0 and out == "8 103 7\n4 0 1\nnever nevernever yes 1\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for k, (type, sig, body, want) in CATEGORY.items():
+            f.write_text("@interface B : WYVStruct\n@property (readonly) int x;\n@end\n" + f"@interface {type} (More)\n{sig};\n@end\n"
+                         + (f"@implementation {type} (More)\n{sig} {{ {body} }}\n@end\n" if body else "") + "int main(void) { return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect((rc == 0) if want is None else (rc != 0 and want in out), k + ": " + out)
+        # in a file of its own
+        (Path(d) / "Words.wyv").write_text("@interface WYVString (Words)\n- (WYVUInteger)half;\n@end\nconst WYVUInteger TWO = 2;\n@implementation WYVString (Words)\n- (WYVUInteger)half { return self.length / TWO; }\n@end\n")
+        f.write_text('#import "Words.wyv"\nint main(void) { WYVString *s = @"abcdef"; WYVLog(@"%zu", [s half]); return 0; }\n')
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "3\n", out)
 
 LOCKED = "typedef struct { int a; int b; } Pair;\n@interface A : WYVStruct\n@property (readonly) int x;\n@property (readonly) Pair p;\n@property (readonly, copy) WYVString *s;\n@property int y;\n- (void)go;\n@end\n@implementation A\n- (void)go { %s }\n@end\n@interface T\n+ (void)each:(WYVArray<int> *)xs do:(void (^)(int x))f;\n+ (void)on:(A *)as count:(WYVUInteger)n;\n@end\n@implementation T\n+ (void)each:(WYVArray<int> *)xs do:(void (^)(int x))f { for (int x in xs) { f(x); } }\n+ (void)on:(A *)as count:(WYVUInteger)n { %s }\n@end\nint main(void) { Pair p0 = {2, 3}; A a = {1, p0, @\"s\", 4}; %s return 0; }\n"
 OWNED = [("","","a.x = 2;","is `readonly`"),("","","a.x += 2;","is `readonly`"),("","","a.x++;","is `readonly`"),("","","a.p.a = 2;","is `readonly`"),("","","a.p = p0;","is `readonly`"),("",'','a.s = @"t";',"is `readonly`"),
@@ -2016,7 +2033,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

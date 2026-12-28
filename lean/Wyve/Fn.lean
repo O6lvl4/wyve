@@ -683,6 +683,13 @@ def outputName : String := "WYVOutput"
 /-- The interfaces that are the language's own. -/
 def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat"]
 
+/-- The interface that has what a program adds to strings, `@interface WYVString (Words)`. It is one of the program's
+    own, so that nothing takes it for a part of the prelude. -/
+def addedToStrings : String := "WYVString_added"
+
+/-- Is `self` a string in the methods of it? -/
+def onStrings (iface : String) : Bool := iface == "WYVString" || iface == addedToStrings
+
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
 

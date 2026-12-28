@@ -413,7 +413,7 @@ def Files.join (fs : Files) : Except Diag Module := do
 def Files.fill (fs : Files) (text : String) : String :=
   -- a fetched file goes by its address
   let text := match fs.store with | some d => text.replace s!"{d}/" "" | none => text
-  let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") text
+  let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") (text.replace addedToStrings "WYVString")
   match text.splitOn "⟦" with
   | [] => ""
   | a :: rest => a ++ String.join (rest.map fun s => match s.splitOn "⟧" with

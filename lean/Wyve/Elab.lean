@@ -320,7 +320,11 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
   let mine := m.impls.length
   let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
-    | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
+    | .ok q =>
+      let own := (q.ifaces.lookup "WYVString").map (·.1) |>.getD []
+      for s in (m.ifaces.lookup addedToStrings).map (·.1) |>.getD [] do
+        if own.any (·.isSame s) then err s.line s!"`{s.shown}` is a method that every `WYVString` has already"
+      pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
     let .ok q := parse (Sorting.sortFor t) | err 1 s!"in the prelude: sorting `{t}`"
@@ -333,7 +337,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
-    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l)
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && !onStrings n then b.map SStmt.selves else b), l)
   let changing := changingIn impls
   let flat (n : String) (s : Sig) := s.flatten m.structs n (s.method && changing.contains (n, s.selector))
   let m := { m with

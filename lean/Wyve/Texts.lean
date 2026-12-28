@@ -523,7 +523,7 @@ def changingIn (impls : List (String × List (Sig × List SStmt) × Nat)) : List
 
 def Module.changing (m : Module) : List (String × String) :=
   changingIn (m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
-    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l))
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && !onStrings n then b.map SStmt.selves else b), l))
 
 /-- What a dictionary has to know of a struct. -/
 def Module.shape (m : Module) (changing : List (String × String)) (type : String) : Option Shape :=
