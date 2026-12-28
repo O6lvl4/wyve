@@ -2,14 +2,16 @@
 """Hold clang's output for a kernel against the IR wyvec gave it, for chosen lengths.
 
     python3 experiment/tv/tv.py examples/saxpy.wyv [--n 0,1,33,67] [--broken]
+    python3 experiment/tv/tv.py DIR      # what `wyvec evidence f.wyv -o DIR` wrote
 
 Two checks for each length n, both on the whole function, loops and remainder included:
   ir    wyvec's IR  ->  clang -O2's IR
-  asm   wyvec's IR  ->  clang -O2's assembly, lifted by arm-tv
+  obj   wyvec's IR  ->  the machine code in the object file, lifted by arm-tv
+Given a DIR, the object is the very kernels.o in it, and DIR/validation.json gets the results.
 Float operations are replaced on every side by bit operations on 32-bit words. Exact floats
 are too much for the solver. README.md says what that leaves unchecked.
 --broken damages clang's output on purpose; every damaged version must be refused."""
-import argparse, concurrent.futures as cf, os, re, struct, subprocess, sys, tempfile, time
+import argparse, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,8 @@ TARGET = 'target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i12
          'target triple = "aarch64-unknown-linux-gnu"\n'
 
 class Unsupported(Exception): pass
+
+def sha(f): return hashlib.sha256(Path(f).read_bytes()).hexdigest()
 
 def run(*cmd):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
@@ -105,19 +109,35 @@ def closed(fn, n, floats_as_words=True):
 
 # --- assembly ----------------------------------------------------------------
 
-def elf(asm, name):
-    """One function, with Apple's directives and names as the ELF assembler wants them."""
-    out = []
-    m = re.search(rf"^_{re.escape(name)}:.*?(?=; -- End function)", asm, re.S | re.M)
-    if not m: raise Unsupported("clang printed no code for it")
-    asm = m[0]
-    for l in asm.split("\n"):
-        l = l.split(";")[0].rstrip()
-        if not l or re.match(r"\s*\.(build_version|section|globl|p2align|subsections_via_symbols)", l): continue
-        out.append(re.sub(r"\bLBB", ".LBB", l).replace(f"_{name}:", f"{name}:"))
-    if any("@PAGE" in l for l in out): raise Unsupported("constants loaded from memory")
-    return f"\t.text\n\t.globl\t{name}\n\t.p2align\t2\n\t.type\t{name},@function\n" + "\n".join(out) + \
-           f"\n.Lend:\n\t.size\t{name}, .Lend-{name}\n"
+LLVM = "/usr/lib/llvm-24/bin/"
+
+def functions(symbols, listing):
+    """name -> [(address, word, instruction)], from llvm-nm and llvm-objdump -d -r"""
+    starts = {int(a, 16): n[1:] for a, n in re.findall(r"^([0-9a-f]+) [Tt] (_\S+)$", symbols, re.M)}
+    out, cur = {}, None
+    for l in listing.split("\n"):
+        if m := re.match(r"\s*([0-9a-f]+): ([0-9a-f]{8})\s+(\S.*)$", l):
+            at = int(m[1], 16)
+            if at in starts: cur = out.setdefault(starts[at], [])
+            if cur is not None: cur.append((at, m[2], m[3].split(";")[0].rstrip()))
+        elif cur is not None and re.search(r"_RELOC_", l): cur.append((None, None, l.strip()))
+    return out
+
+def assembly(name, code):
+    """The listing as assembler source: labels for addresses, immediates in decimal."""
+    for at, _, l in code:
+        if at is None: raise Unsupported("code that refers outside itself: " + l)
+    here, targets, lines = {at for at, _, _ in code}, set(), []
+    def label(m):
+        at = int(m[1], 16)
+        if at not in here: raise Unsupported("a jump out of the function")
+        targets.add(at); return f".LBB0_{at:x}"
+    for at, _, l in code:
+        l = re.sub(r"\b0x([0-9a-f]+) <[^>]*>", label, l)
+        lines.append((at, "\t" + re.sub(r"#(-?)0x([0-9a-f]+)", lambda m: f"#{m[1]}{int(m[2], 16)}", l)))
+    body = "\n".join((f".LBB0_{at:x}:\n" if at in targets else "") + l for at, l in lines)
+    return f"\t.text\n\t.globl\t{name}\n\t.p2align\t2\n\t.type\t{name},@function\n{name}:\n{body}\n" \
+           f".Lend:\n\t.size\t{name}, .Lend-{name}\n"
 
 def standins_asm(asm):
     """The same bit operations, with one register that the function leaves alone to work in."""
@@ -179,13 +199,32 @@ def main():
     ap.add_argument("--jobs", type=int, default=4); ap.add_argument("--timeout", type=int, default=50, help="seconds for each check"); ap.add_argument("--keep", help="keep the files here")
     a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]
     tmp = tempfile.TemporaryDirectory(); d = Path(a.keep or tmp.name).resolve(); d.mkdir(parents=True, exist_ok=True)
-    run(WYVEC, "build", a.file, "-o", d / "k.ll")
-    flags = ["-O2", "-Wno-override-module", "-S"]
-    run(CLANG, *flags, "-emit-llvm", "-o", d / "opt.ll", d / "k.ll"); run(CLANG, *flags, "-o", d / "k.s", d / "k.ll")
-    text, opt, asm = ((d / f).read_text() for f in ("k.ll", "opt.ll", "k.s"))
-    text, opt = kernels(text), kernels(opt)
+    flags, given = ["-O2", "-Wno-override-module"], Path(a.file)
+    if given.is_dir():
+        for f in ("kernels.ll", "kernels.o"): (d / f).write_bytes((given / f).read_bytes())
+        said = json.loads((given / "evidence.json").read_text())
+        for part, f in (("ir", "kernels.ll"), ("object", "kernels.o")):
+            if said[part]["sha256"] != sha(d / f): sys.exit(f"{f} is not the one evidence.json speaks of")
+    else:
+        run(WYVEC, "build", a.file, "-o", d / "kernels.ll"); run(CLANG, *flags, "-c", "-o", d / "kernels.o", d / "kernels.ll")
+    run(CLANG, *flags, "-S", "-emit-llvm", "-o", d / "opt.ll", d / "kernels.ll")
+    text, opt = (kernels((d / f).read_text()) for f in ("kernels.ll", "opt.ll"))
     box = run("docker", "run", "-d", "--rm", "--memory", "6g", "-v", f"{d}:/w", IMAGE, "sleep", "3600").strip()
     inside = lambda *c: subprocess.run(["docker", "exec", "-w", "/w", box, *c], capture_output=True, text=True)
+
+    def machine_code():
+        """name -> assembler source, which must assemble back to the bytes in kernels.o"""
+        nm, dis = inside(LLVM + "llvm-nm", "kernels.o"), inside(LLVM + "llvm-objdump", "-d", "-r", "kernels.o")
+        if nm.returncode or dis.returncode: sys.exit("cannot read kernels.o:\n" + nm.stderr + dis.stderr)
+        for name, code in functions(nm.stdout, dis.stdout).items():
+            if name not in text: continue
+            try: src = assembly(name, code)
+            except Unsupported as e: yield name, e; continue
+            (d / f"{name}.s").write_text(src)
+            r = inside("bash", "-c", f"{LLVM}llvm-mc -triple=aarch64 -mattr=+all -filetype=obj {name}.s -o {name}.o && {LLVM}llvm-objdump -d {name}.o")
+            words = re.findall(r"^\s*[0-9a-f]+: ([0-9a-f]{8})\s", r.stdout, re.M)
+            same = not r.returncode and words == [w for _, w, _ in code]
+            yield name, src if same else Unsupported("reading it back does not give the same bytes " + r.stderr[:200])
 
     def lift(tag, asm, kernel):
         """assembly -> IR, by arm-tv; for all lengths at once"""
@@ -213,19 +252,20 @@ def main():
 
     try:
         jobs, skipped = [], []
-        cases = []
+        cases, objects = [], dict(machine_code())
         for k in text:
             try:
                 f = Fn(standins(text[k])); src = {n: closed(f, n) for n in lengths}
-                one = elf(asm, k)
-                cases += [(k, src, "ir", "clang's own", opt[k]), (k, src, "asm", "clang's own", one)]
-                if a.broken: cases += [(k, src, s, w, t) for s, whole in (("ir", opt[k]), ("asm", one)) for w, t in damaged(whole, s == "asm")]
+                one = objects.get(k, Unsupported("not in kernels.o"))
+                if isinstance(one, Unsupported): raise one
+                cases += [(k, src, "ir", "clang's own", opt[k]), (k, src, "obj", "clang's own", one)]
+                if a.broken: cases += [(k, src, s, w, t) for s, whole in (("ir", opt[k]), ("obj", one)) for w, t in damaged(whole, s == "obj")]
             except Unsupported as e: skipped.append((k, str(e)))
         for i, (k, src, side, what, t) in enumerate(cases):
             try:
                 if side == "ir": f, extra = Fn(standins(t)), ""
                 else: f, extra = lift(f"lift{i}", t, k)
-                for n in lengths: jobs.append((f"{k} {side}: {what}", n, src[n], closed(f, n, side == "ir") + extra, side == "asm"))
+                for n in lengths: jobs.append((f"{k} {side}: {what}", n, src[n], closed(f, n, side == "ir") + extra, side == "obj"))
             except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
         with cf.ThreadPoolExecutor(a.jobs) as pool: done = list(pool.map(lambda j: check(*j), jobs))
     finally: subprocess.run(["docker", "rm", "-f", box], capture_output=True)
@@ -239,6 +279,17 @@ def main():
         if not good:
             for w in sorted({r[3] for r in rs if r[3]}): print("       " + w)
     for name, why in skipped: print(f"FAIL {name:52}  not covered: {why}")
+    if given.is_dir():
+        verdicts = {}
+        for name, n, v, _, _ in done:
+            if name.endswith("clang's own"): verdicts.setdefault(name.split(":")[0], {}).setdefault(v, []).append(n)
+        (given / "validation.json").write_text(json.dumps({
+            "object": {"file": "kernels.o", "sha256": sha(d / "kernels.o")}, "ir": {"file": "kernels.ll", "sha256": sha(d / "kernels.ll")},
+            "claim": "for these lengths and any contents of the arrays, the code loads, combines and stores the values the IR says",
+            "not shown": ["other lengths", "floating-point rounding: operations are replaced by bit operations"],
+            "assumed": ["@noalias", "arrays of exactly n elements"],
+            "trusted": ["Alive2", "Z3", "arm-tv's reading of instructions", "LLVM's sroa and dce", "tv.py"],
+            "lengths": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")
     sys.exit(not ok)
 
 if __name__ == "__main__": main()
