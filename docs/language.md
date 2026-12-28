@@ -183,8 +183,8 @@ in hexadecimal or as `'a'`.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. With `int i` it means the same, but can take several times as long: each round asks if `i`
-still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
+changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
+round asks if `i` still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
 `for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
