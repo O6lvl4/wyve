@@ -649,6 +649,11 @@ def asked_once():
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
 
 
+def starts_at_once():
+    """A program that imports anything of `Lean` starts all of Lean each time: 15 ms, and 120 MB on disk."""
+    size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB: does it import `Lean`?")
+
+
 def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -2051,6 +2056,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests["starts at once"] = starts_at_once
 tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
