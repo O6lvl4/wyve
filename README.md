@@ -140,3 +140,8 @@ as results, input, arguments to `main`, and arrays that grow.
 [`examples/`](examples/) has kernels for the Racket compiler, some of which the Lean one takes
 too. [`lean/tests/`](lean/tests/) has the larger programs. Every file in
 [`examples/invalid/`](examples/invalid/) must be refused.
+
+## Licence
+
+[Apache License 2.0 with LLVM exceptions](LICENSE). Programs made with `wyvec` contain a little of
+Wyve's own code; the exceptions let you ship them without passing on the licence for it.
