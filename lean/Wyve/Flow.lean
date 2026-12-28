@@ -24,6 +24,7 @@ inductive GI
   | neg (t : GTy) (d : Nat) (a : Opnd t)
   | fma (d : Nat) (a b c : Opnd .f32)
   | conv (a b : GTy) (d : Nat) (v : Opnd a)
+  | bits (a b : GTy) (d : Nat) (v : Opnd a)
   | cmp (t : GTy) (c : Cmp) (d : Nat) (a b : Opnd t)
   | load (t : GTy) (d : Nat) (arr len : String) (i : Opnd .u64)
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
@@ -78,6 +79,9 @@ def lowerE : {t : GTy} → GE t → Nat → List GI × Opnd t × Nat
   | _, .conv a b e, n =>
     let (ca, ra, n1) := lowerE e n
     (ca ++ [.conv a b n1 ra], .reg b n1, n1 + 1)
+  | _, .bits a b e, n =>
+    let (ca, ra, n1) := lowerE e n
+    (ca ++ [.bits a b n1 ra], .reg b n1, n1 + 1)
   | _, .fma a b c, n =>
     let (ca, ra, n1) := lowerE a n
     let (cb, rb, n2) := lowerE b n1
@@ -191,6 +195,7 @@ def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
   | .fma d a b c =>
     .ok (s.put .f32 d (o.fma (a.eval o s.regs) (b.eval o s.regs) (c.eval o s.regs)))
   | .conv a b d v => do return s.put b d (← convert o a b (v.eval o s.regs))
+  | .bits a b d v => do return s.put b d (← rebits o a b (v.eval o s.regs))
   | .cmp t c d a b => .ok (s.put .bool d (compare o t c (a.eval o s.regs) (b.eval o s.regs)))
   | .load t d arr len i => do
     return s.put t d (t.ofCell (s.frame.mem.get (← s.frame.atLL arr len (i.eval o s.regs))))

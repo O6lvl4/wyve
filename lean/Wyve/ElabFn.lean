@@ -431,6 +431,7 @@ def FCtx.callee (c : FCtx) (iface : String) (method : Bool) (selector : String) 
   match c.callees.find? fun d => d.iface == iface && d.sig.method == method && d.sig.selector == selector with
   | some d => .ok d
   | none =>
+    if iface == "WYVBits" then err c.line s!"what `{selector}` of WYVBits gives goes unused here" else
     if c.sig.reads.contains iface then err c.line s!"`{iface}` is only read here: to change it, take a `{growingName}`" else
     let first := (selector.splitOn ":").headD ""
     if c.callees.any fun d => d.iface == iface && d.sig.selector == selector then
@@ -449,6 +450,10 @@ def FCtx.typeOf (c : FCtx) (x : String) : String :=
 def FCtx.isValue (c : FCtx) (x : String) : Bool :=
   (c.strings.lookup x).isSome || c.values.any (·.base == x) || c.records.any (·.base == x)
 
+/-- `[WYVBits ofDouble:x]` and the others: what they are given and what they give. They are no calls,
+    but part of the expression they are in. -/
+def bitsOps : List (String × GTy × GTy) := [("ofDouble:", .f64, .u64), ("ofFloat:", .f32, .u64), ("toDouble:", .u64, .f64), ("toFloat:", .u64, .f32)]
+
 /-- The type an expression has by itself; an integer literal has none. -/
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .int _ | .block .. => none
@@ -465,6 +470,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .cast t _ => some t
   | .fma _ _ _ => some .f32
   | .cond _ a b => c.tyOf a <|> c.tyOf b <|> some .i32
+  | .call "WYVBits" s _ => (bitsOps.lookup s).map (·.2)
   | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.ret)
   | .send x s _ => (match x with
     | .index a _ => (c.callee (c.typeOf a) true s).toOption.bind (·.sig.ret)
@@ -569,6 +575,10 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
     | some .bool => err c.line "a `BOOL` cannot be cast; use `if`"
     | some from' => if from' = t then c.expr t a else return .conv from' t (← c.expr from' a)
     | none => if t = .f32 || t = .f64 then return .conv .i64 t (← c.expr .i64 a) else c.expr t a
+  | t, .call "WYVBits" s args => do
+    let (some (from', to), [a]) := (bitsOps.lookup s, args) | err c.line s!"no `{s}` in WYVBits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`"
+    unless to = t do err c.line s!"`{s}` gives {to.show}, but {t.show} is needed here"
+    return .bits from' t (← c.expr from' a)
   | .f32, .fma a b d => return .fma (← c.expr .f32 a) (← c.expr .f32 b) (← c.expr .f32 d)
   | .bool, .bool yes => .ok (if yes then .yes else .no)
   | .bool, .int _ => err c.line "a `BOOL` is `YES` or `NO`, not a number"
@@ -601,6 +611,7 @@ partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExp
   let two (make : SExpr → SExpr → SExpr) (a b : SExpr) :=
     let (ca, a, n) := a.pull x n; let (cb, b, n) := b.pull x n; (ca ++ cb, make a b, n)
   match e with
+  | .call "WYVBits" s args => let (cs, args, n) := pullAll x args n; (cs, .call "WYVBits" s args, n)
   | .call i s args =>
     let (cs, args, n) := pullAll x args n
     (cs ++ [(s!"{x}{n}", .call i s args)], .var s!"{x}{n}", n + 1)
@@ -630,6 +641,7 @@ partial def pullAll (x : String) (es : List SExpr) (n : Nat) : List (String × S
 end
 
 partial def SExpr.hasCall : SExpr → Bool
+  | .call "WYVBits" _ as => as.any (·.hasCall)
   | .call .. | .send .. => true
   | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
   | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall

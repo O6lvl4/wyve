@@ -89,34 +89,6 @@ typedef WYV_ENUM(int, Mistake) {
 
 @end
 
-// The bits of a number that is not negative. No cast shows them, so they are worked out: by
-// halving and doubling, which is exact.
-@interface Bits
-+ (WYVUInt64)of:(double)value places:(WYVUInt64)places lowest:(WYVInt64)lowest;
-+ (WYVUInt64)ofDouble:(double)value;
-+ (WYVUInt64)ofFloat:(float)value;
-@end
-
-@implementation Bits
-
-+ (WYVUInt64)of:(double)value places:(WYVUInt64)places lowest:(WYVInt64)lowest
-{
-    if (value == 0.0) { return 0; }
-    double v = value;
-    WYVInt64 power = 0;
-    while (v >= 2.0) { v = v / 2.0; power++; }
-    while (v < 1.0) { v = v * 2.0; power--; }
-    for (WYVUInt64 i = 0; i < places; i++) { v = v * 2.0; }
-    WYVUInt64 digits = (WYVUInt64)v;
-    if (power < lowest) { return digits >> (WYVUInt64)(lowest - power); }
-    return digits + ((WYVUInt64)(power - lowest) << places);
-}
-
-+ (WYVUInt64)ofDouble:(double)value { return [Bits of:value places:52 lowest:-1022]; }
-+ (WYVUInt64)ofFloat:(float)value { return [Bits of:(double)value places:23 lowest:-126]; }
-
-@end
-
 // Each reads one token from `at`, adds it, and says where the next one may begin. After a mistake
 // that is past the end of the text.
 @interface Lexer
@@ -281,10 +253,10 @@ typedef WYV_ENUM(int, Mistake) {
         if (single) {
             float nearest = (float)value;
             if ((double)nearest > 3.5e38) { return [self fail:MistakeLargeFloat in:text from:at length:0 line:line to:tokens]; }
-            return [self add:KindFloat from:at length:next - at value:[Bits ofFloat:nearest] line:line to:tokens];
+            return [self add:KindFloat from:at length:next - at value:[WYVBits ofFloat:nearest] line:line to:tokens];
         }
         if (value > 1.7976931348623157e308) { return [self fail:MistakeLargeDouble in:text from:at length:0 line:line to:tokens]; }
-        return [self add:KindDouble from:at length:next - at value:[Bits ofDouble:value] line:line to:tokens];
+        return [self add:KindDouble from:at length:next - at value:[WYVBits ofDouble:value] line:line to:tokens];
     }
     WYVUInt64 value = 0;
     for (WYVByte c in digits) {

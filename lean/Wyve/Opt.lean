@@ -87,7 +87,7 @@ def GS.widen (c : GE .bool) (b : GS) : Option (GE .bool × GS) :=
 def GE.vars : {t : GTy} → GE t → List String
   | _, .var _ x => [x]
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.vars ++ b.vars
-  | _, .neg _ a | _, .conv _ _ a => a.vars
+  | _, .neg _ a | _, .conv _ _ a | _, .bits _ _ a => a.vars
   | _, .fma a b c => a.vars ++ b.vars ++ c.vars
   | _, .load _ _ _ i => i.vars
   | _, _ => []
@@ -95,7 +95,7 @@ def GE.vars : {t : GTy} → GE t → List String
 /-- The variables that say where to read. -/
 def GE.places : {t : GTy} → GE t → List String
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.places ++ b.places
-  | _, .neg _ a | _, .conv _ _ a => a.places
+  | _, .neg _ a | _, .conv _ _ a | _, .bits _ _ a => a.places
   | _, .fma a b c => a.places ++ b.places ++ c.places
   | _, .load _ _ _ i => i.vars
   | _, _ => []
