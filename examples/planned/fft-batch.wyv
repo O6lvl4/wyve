@@ -1,7 +1,7 @@
 // fft-batch.wyv — a 4-point FFT, batched over 8 signals. This is how SIMD
 // FFTs actually win.
 //
-// A single FFT (examples/fft.wyv) loses to scalar: it is mostly shuffles
+// A single FFT (fft.wyv) loses to scalar: it is mostly shuffles
 // (even/odd split, twiddle, output assembly) because one signal's elements
 // live in different lanes. Batch instead. Lay 8 independent signals out
 // signal-major — every float8 here holds one element across all 8 signals:
