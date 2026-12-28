@@ -923,6 +923,9 @@ def optimized():
     for f in ["sum", "sumBytes", "sumScaled"]: expect(" = add i64 " in body(f), f)
     for f in ["partition", "squeeze", "quick"]: expect("@llvm.assume" in body(f), f)
     expect("@llvm.assume" not in body("drift"), "drift")
+    # said in the branch that needs it, and not ahead of the test that leads there
+    before = body("squeeze").partition("call void @llvm.assume")[0]
+    expect(re.search(r" = icmp \w+ i32 ", before), "squeeze: told before it is needed")
 def program():
     """A whole program: its output, its exit code, and what it says when a check stops it."""
     with tempfile.TemporaryDirectory() as d:

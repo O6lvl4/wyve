@@ -406,6 +406,33 @@ theorem assumed_ok {o : FOps} {S : CallSem} {n : Nat} {b : GS} {f : Frame} : ∀
     simp only [GS.eval, hp, if_true, Res.ofExcept]
     exact assumed_ok fun q hq => h q (List.mem_cons_of_mem _ hq)
 
+/-- Wherever in the body it is told, it holds there. -/
+theorem told_ok (o : FOps) (S : CallSem) (n : Nat) (P : List String) (st : GS) : ∀ (U : Facts) (f : Frame),
+    (∀ p ∈ U, f.u p.1 ≤ f.u p.2) → (st.told P U).eval o S n f = st.eval o S n f := by
+  induction st with
+  | seq a b iha ihb =>
+    intro U f h
+    simp only [GS.told]
+    rw [assumed_ok fun p hp => h p (List.mem_filter.mp hp).1]
+    simp only [GS.eval]
+    rw [iha _ f fun p hp => h p (List.mem_filter.mp hp).1]
+    split
+    · next f1 h1 =>
+      refine ihb _ f1 fun p hp => ?_
+      obtain ⟨h2, h3⟩ := List.mem_filter.mp hp
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h3
+      have := moves_ok h3.2.1 h1
+      have := moves_ok h3.2.2 h1
+      have := h p h2
+      omega
+    · rfl
+  | ite c a b iha ihb =>
+    intro U f h
+    simp only [GS.told]
+    rw [assumed_ok fun p hp => h p (List.mem_filter.mp hp).1]
+    simp only [GS.eval, iha _ f fun p hp => h p (List.mem_filter.mp hp).1, ihb _ f fun p hp => h p (List.mem_filter.mp hp).1]
+  | _ => intro U f h; exact assumed_ok fun p hp => h p (List.mem_filter.mp hp).1
+
 /-- Two bodies that do the same wherever `P` holds, and keep it, make the same loop. -/
 theorem loop_same {c : Frame → Except Stop Bool} {b b' : Frame → Option Res} {P : Frame → Prop}
     (hs : ∀ f, P f → c f = .ok true → b' f = b f) (hk : ∀ f f', P f → c f = .ok true → b f = some (.norm f') → P f')
@@ -712,7 +739,7 @@ theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) 
     · next g b' h => exact widen_ok h o S n f
     · refine loop_same (P := (F.kept b).Hold) (fun f hf hc => ?_) (fun f f' hf _ he => ?_) n f
         (hF.sub fun p hp => (List.mem_filter.mp hp).1)
-      · exact (assumed_ok (U := (F.kept b).useful b)
+      · exact (told_ok o S n _ _ ((F.kept b).useful b) f
           (fun p hp => by
             obtain ⟨h1, h2⟩ := List.mem_filter.mp (List.mem_of_mem_take hp)
             simp only [Bool.and_eq_true, bne_iff_ne] at h2
@@ -726,6 +753,12 @@ theorem assumed_binds {b : GS} : ∀ {U : Facts}, (U.assumed b).binds = b.binds
   | _ :: U => by
     show [] ++ (Facts.assumed U b).binds = _
     rw [List.nil_append]; exact assumed_binds
+
+theorem told_binds (P : List String) (st : GS) : ∀ U, (st.told P U).binds = st.binds := by
+  induction st with
+  | seq a b iha ihb => intro U; simp only [GS.told, assumed_binds, GS.binds, iha, ihb]
+  | ite c a b iha ihb => intro U; simp only [GS.told, assumed_binds, GS.binds, iha, ihb]
+  | _ => intro U; exact assumed_binds
 
 theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
   induction st with
@@ -743,7 +776,7 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
       · simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h; rfl
       · exact absurd h (by simp)
-    · simp only [GS.binds, assumed_binds, loose_binds]; exact ih _
+    · simp only [GS.binds, told_binds, loose_binds]; exact ih _
   | _ => intro F; rfl
 
 theorem lookup_opt (p : Prog) (f : String) : p.opt.lookup f = (p.lookup f).map Def.opt := by

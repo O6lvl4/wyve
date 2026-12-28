@@ -14,7 +14,8 @@ cp -R rival "$out/rival"
 "$WYVEC" build ../../lean/tests/product.wyv -o "$out/matrix.ll"
 for f in alloc str grow; do "$WYVEC" build $f.wyv -o "$out/$f.ll"; done
 for f in c alloc_c; do $CC -O3 -mcpu=native -c $f.c -o "$out/$f.o"; done
-for f in work flat own matrix alloc str grow; do $CC -O2 -mcpu=native -Wno-override-module -c "$out/$f.ll" -o "$out/$f.o"; done
+# as wyvec does it
+for f in work flat own matrix alloc str grow; do $CC -O3 -mllvm -unroll-threshold=150 -mcpu=native -Wno-override-module -c "$out/$f.ll" -o "$out/$f.o"; done
 link="-I$out -L$out -lrival -Wl,-rpath,$out"
 $CC -O2 -w main.c "$out/c.o" "$out/work.o" "$out/matrix.o" $link -o "$out/main"; "$out/main"
 $CC -O2 -w sorts.c "$out/c.o" "$out/work.o" "$out/flat.o" "$out/own.o" $link -o "$out/sorts"; "$out/sorts"

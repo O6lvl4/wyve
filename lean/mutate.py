@@ -99,6 +99,8 @@ MUTANTS = [  # (what, file, from, to)
   ("system: a byte too many", N, "(List.range (env.size n).toNat)", "(List.range ((env.size n).toNat + 1))"),
   ("count: any variable", "Wyve/Opt.lean", "p.1 ≠ zero ∧ p.2 = i).map", "p.1 ≠ zero).map"),
   ("count: grown twice", "Wyve/Opt.lean", "(L.filter fun x => a.moves x = some (0, 0))", "L"),
+  ("told: later, though the smaller one moved", "Wyve/Opt.lean", "decide (a.moves p.1 = some (0, 0)) && decide (a.moves p.2 = some (0, 0))", "decide (a.moves p.2 = some (0, 0))"),
+  ("told: later, though the larger one moved", "Wyve/Opt.lean", "decide (a.moves p.1 = some (0, 0)) && decide (a.moves p.2 = some (0, 0))", "decide (a.moves p.1 = some (0, 0))"),
   ("count: any step", "Wyve/Opt.lean", "if y ∈ L ∧ k = 1 then", "if y ∈ L then"),
   ("sme: tile rows and columns mixed", "Wyve/Outer.lean", "(.op (.mopa 1 (r 0) (c 1) 0 3))", "(.op (.mopa 2 (r 0) (c 1) 0 3))"),
   ("sme: factors swapped", "Wyve/Outer.lean", "(.op (.mopa 0 (r 0) (c 0) 0 2))", "(.op (.mopa 0 (r 0) (c 0) 2 0))"),

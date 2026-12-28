@@ -138,12 +138,30 @@ def Facts.useful (F : Facts) (b : GS) : Facts :=
 
 def Facts.assumed (F : Facts) (b : GS) : GS := F.foldr (fun p b => .seq (.assume p.1 p.2) b) b
 
+/-- Does an index in `st` come from `x`? `P` are the places of the whole loop. -/
+def GS.needs (P : List String) (st : GS) (x : String) : Bool := st.places.contains x || (st.feeds P).contains x
+
+/-- `st`, told each of these just before it is needed, and in the branch that needs it: said
+    at the top of a loop, it would keep every value of the loop's variable alive in all copies
+    that LLVM makes of the body, also where nothing is asked of it. -/
+def GS.told (P : List String) (U : Facts) : GS → GS
+  | .seq a b =>
+    let still (p : String × String) := decide (a.moves p.1 = some (0, 0)) && decide (a.moves p.2 = some (0, 0))
+    let late (p : String × String) := !a.needs P p.1 && still p
+    let only (p : String × String) := a.needs P p.1 && !b.needs P p.1
+    Facts.assumed (U.filter fun p => !late p && !only p && (a.needs P p.1 || b.needs P p.1))
+      (.seq (a.told P (U.filter only)) (b.told P (U.filter late)))
+  | .ite c a b =>
+    let now (p : String × String) := c.places.contains p.1
+    Facts.assumed (U.filter now) (.ite c (a.told P (U.filter fun p => !now p)) (b.told P (U.filter fun p => !now p)))
+  | st => Facts.assumed (U.filter fun p => st.needs P p.1) st
+
 def GS.opt (F : Facts) : GS → GS
   | .seq a b => .seq (a.opt F) (b.opt (F.after a))
   | .ite c a b => .ite c (a.opt F) (b.opt F)
   | .while c b => match GS.widen c b with
     | some (g, b') => .ite g (.while c b') (.while c b)
-    | none => .while c (((F.kept b).useful b).assumed ((b.opt (F.kept b)).loose ((F.kept b).below c)))
+    | none => .while c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
   | st => st
 
 def Def.opt : Def → Def
