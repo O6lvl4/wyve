@@ -1,9 +1,5 @@
 // The lexer of Wyve, in Wyve. It follows `lex` in lean/Wyve/Parse.lean, message for message:
 // compare.py holds the two against each other.
-//
-//   $ wyvec exe lexer.wyv -o lexer
-//   $ ./lexer file.wyv               one token a line
-//   $ ./lexer --count file.wyv       only how many
 
 typedef WYV_ENUM(int, Kind) {
     KindDirective, KindWord, KindInteger, KindFloat, KindDouble, KindString, KindImport, KindSymbol, KindEnd, KindWrong
@@ -382,19 +378,3 @@ typedef struct {
 }
 
 @end
-
-int main(void)
-{
-    WYVUInt64 count = [WYVProcessInfo argumentCount];
-    if (count < 2) { WYVLog(@"usage: lexer [--count] <file.wyv>"); return 2; }
-    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
-    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
-    WYVString text = [WYVString stringWithContentsOfFile:path];
-
-    WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
-    WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
-    BOOL fine = [Lexer read:text into:tokens strings:strings];
-    if (count > 2) { WYVLog(@"%zu tokens", tokens.count); }
-    else { for (Token token in tokens) { [Show token:token of:text strings:strings]; } }
-    return fine ? 0 : 1;
-}
