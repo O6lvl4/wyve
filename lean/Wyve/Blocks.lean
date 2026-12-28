@@ -427,7 +427,10 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
   | .call x s as =>
     if x.startsWith "^" then
       let f := (x.drop 1).toString
-      if (env.lookup f).isNone && ["max", "min", "abs", "exp", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"].contains f then
+      if (env.lookup f).isNone && f == "exp" then
+        let [a] := as | refuse line s!"`exp` takes one number, not {as.length}"
+        return .send (← go a) "^exp" []
+      if (env.lookup f).isNone && ["max", "min", "abs", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"].contains f then
         refuse line s!"calling `{f}` is not implemented in the Lean core yet" (unsupported := true)
       let some (.block i sel n more) := env.lookup f | refuse line s!"`{f}` is not a block, and there are no functions but in an @interface: `[Name {f}:…]`"
       unless as.length == n do refuse line s!"the block `{f}` takes {n} arguments, not {as.length}"

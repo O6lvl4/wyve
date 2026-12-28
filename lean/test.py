@@ -1655,6 +1655,33 @@ def integers():
             f.write_text("int main(void) { " + code + " return 0; }\n")
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + ": " + out)
 
+def exponential():
+    rc, out = run(WYVEC, "run", HERE / "tests/exp.wyv"); expect(rc == 0 and out == "1.0000 2.7183 0.0821\n", out)
+    rc, out = run(WYVEC, "run", EX / "sigmoid.wyv"); expect(rc == 0 and "honored by LLVM: width 8" in out and "0.5 0.622459 0.731059 0.817574" in out, out)
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/exp.wyv", "-o", d / "a.o"); expect(rc == 0, out)
+        # a kernel and a function agree in every bit; neither is far from what C's exp of a double says
+        (d / "m.c").write_text("""#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+void Exp_all_into_count_(const float*, float*, size_t); float Exp_one_(float);
+int main(void) { static float x[4096], y[4096]; double worst = 0;
+  for (uint64_t u = 0; u <= 0xffffffffull;) { int k = 0; for (; k < 4096 && u <= 0xffffffffull; u += 997) { uint32_t v = u; memcpy(&x[k++], &v, 4); }
+    Exp_all_into_count_(x, y, k);
+    for (int i = 0; i < k; i++) { float o = Exp_one_(x[i]); if (x[i] != x[i]) { if (y[i] == y[i] || o == o) return 1; continue; }
+      if (memcmp(&o, &y[i], 4)) return 2; double e = exp(x[i]); float f = (float)e; if (isinf(f) || f == 0) { if (y[i] != f) return 3; continue; }
+      int ex; frexp(e, &ex); if (ex < -125) ex = -125; double off = fabs(y[i] - e) / ldexp(1, ex - 24); if (off > worst) worst = off; } }
+  printf("%.2f\\n", worst); return worst < 1.5 ? 0 : 4; }\n""")
+        rc, out = run("clang", "-O2", "-o", d / "m", d / "m.c", d / "a.o", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "m"); expect(rc == 0, f"{rc}: {out}")
+        kernel = lambda body: "@interface T\n@vectorize(require)\n+ (void)f:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInteger)n;\n@end\n@implementation T\n+ (void)f:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInteger)n { for (WYVUInteger i = 0; i < n; i++) { " + body + " } }\n@end\n"
+        for code, want in [(kernel("float e = x[i]; float d = e * e; y[i] = d + e;"), None), (kernel("float e = 2.0f; y[i] = x[i]; y[i] += e;"), None),
+                           (kernel("float e = x[i]; y[i] = 1.0f; y[i] = e;"), "apply to kernels"), (kernel("float e = x[i]; e = 1.0f; y[i] = e;"), "apply to kernels"),
+                           (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "calling `tanh`"),
+                           ("int main(void) { double d = exp(1.0); return 0; }\n", "error")]:
+            (d / "b.wyv").write_text(code); rc, out = run(WYVEC, "check", d / "b.wyv"); expect((rc == 0) if want is None else (rc != 0 and want in out), code + out)
+
 def in_lanes():
     """The order of the sums is the one that is written down, for any length, and there is a loop on vectors."""
     with tempfile.TemporaryDirectory() as d:
@@ -1749,8 +1776,8 @@ WITH_VARIABLE = [('s = @"x"; WYVLog(@"%@", s);', "x\n"), ('s += @"x";', "!a stri
 # what each program in examples/ prints; the kernels alone run on sample data
 EXAMPLES = {"matmul": "58 64\n139 154\n", "transpose": "1 4\n2 5\n3 6\n", "activation": "0.0 0.0 0.0 0.5 3.0 \n-1.0 -0.5 0.0 0.5 1.0 \n", "pipeline": "6 12 18 24 \n",
     "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n"}
-KERNELS = ["align", "bounds", "reduce", "saxpy", "stencil", "tuned"]
-WAITING = ["sigmoid"]        # for what the language does not have yet
+KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
+WAITING = []        # for what the language does not have yet
 def examples():
     """Every example does what it says: a new one has to be put into one of the lists."""
     there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum"}
@@ -2062,12 +2089,12 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "sums in lanes": in_lanes, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/lanes.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/lanes.wyv", HERE / "tests/exp.wyv", EX / "sigmoid.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/literals.wyv", HERE / "tests/blocks.wyv", HERE / "tests/passing.wyv", HERE / "tests/returning.wyv", HERE / "tests/nested.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:

@@ -164,6 +164,8 @@ in hexadecimal or as `'a'`.
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
+- `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
+  machine: it is worked out here, not by the system. A loop with it goes on vectors.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
@@ -602,7 +604,9 @@ together; on text made to defeat that, its time grows with both lengths multipli
 
 - One level of `for`, with `i < n` or `i + c < n`.
 - `float` scalars, `float *` and `WYVUInteger` parameters, and `float` fields of structs in columns.
-- `=` and `+=`, `+ - * /` and `fma`.
+- `=` and `+=`, `+ - * /`, `fma` and `exp`.
+- With a contract that only kernels have, also `float e = …;` in the loop, for what is used after it. If a store
+  comes between that and its use, it must not have been read from an array.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 
 Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is

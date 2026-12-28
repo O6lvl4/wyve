@@ -17,6 +17,7 @@ inductive Instr
   | load (dst : Nat) (arr : String) (idx : Idx)
   | bin (dst : Nat) (op : BinOp) (a b : Operand)
   | neg (dst : Nat) (a : Operand)
+  | exp (dst : Nat) (a : Operand)
   | fma (dst : Nat) (a b c : Operand)
   | store (arr : String) (idx : Idx) (v : Operand)
   deriving Repr
@@ -33,6 +34,9 @@ def lowerExpr : Expr → Nat → List Instr × Operand × Nat
   | .neg a, n =>
     let (ca, ra, n1) := lowerExpr a n
     (ca ++ [.neg n1 ra], .reg n1, n1 + 1)
+  | .exp a, n =>
+    let (ca, ra, n1) := lowerExpr a n
+    (ca ++ [.exp n1 ra], .reg n1, n1 + 1)
   | .fma a b c, n =>
     let (ca, ra, n1) := lowerExpr a n
     let (cb, rb, n2) := lowerExpr b n1
@@ -71,6 +75,7 @@ def Instr.exec (o : Ops F) (env : Env F) (i : Int) (s : State F) : Instr → Sta
   | .bin d op a b =>
     { s with regs := setReg s.regs d (o.bin op (a.eval o env s.regs) (b.eval o env s.regs)) }
   | .neg d a => { s with regs := setReg s.regs d (o.neg (a.eval o env s.regs)) }
+  | .exp d a => { s with regs := setReg s.regs d (o.exp (a.eval o env s.regs)) }
   | .fma d a b c =>
     { s with regs := setReg s.regs d (o.fma (a.eval o env s.regs) (b.eval o env s.regs) (c.eval o env s.regs)) }
   | .store a x v => { s with mem := s.mem.set (env.loc a (x.at i)) (v.eval o env s.regs) }

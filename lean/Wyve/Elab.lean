@@ -6,6 +6,7 @@ import Wyve.Blocks
 import Wyve.Conform
 import Wyve.Own
 import Wyve.Reassoc
+import Wyve.Exp
 import Wyve.Format
 import Wyve.Texts
 /-
@@ -52,6 +53,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .index a e => do discard <| checkPtr c line a; return .load a (← elabIdx c line e)
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
+  | .send a "^exp" _ => return .exp (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .bool _ | .block _ _ _ => err line "expected a float expression"
 
@@ -385,7 +387,9 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
           [s!"declared at {lineText s.line}"]
       let symbol := symbolOf iface s.method s.selector
       if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
+      let body := if s.contracts.vectorize.isSome || s.contracts.airborne || !s.contracts.limits.isEmpty then body.map (·.withoutLocals) else body
       if needsFn m.columnar s body || s.contracts.accel.isSome then
+        let body := body.map (·.mathCalled)
         out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then

@@ -28,6 +28,7 @@ def SExpr.plain : SExpr → Bool
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
   | .fma a b c => a.plain && b.plain && c.plain
+  | .send a "^exp" [] => a.plain
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .block _ _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool

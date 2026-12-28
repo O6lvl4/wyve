@@ -135,12 +135,28 @@ def fma32 (a b c : Float32) : Float32 :=
     if rest == 0 || s.toBits % 2 == 1 then s.toFloat32
     else (Float.ofBits (if (rest > 0) == (s > 0) then s.toBits + 1 else s.toBits - 1)).toFloat32
 
+/-- The steps of `expText`, for `Exp.lean`. -/
+def exp32 (x : Float32) : Float32 :=
+  let c := Float32.ofBits
+  let y := if x < c 0xC2D00000 then c 0xC2D00000 else x
+  let y := if y > c 0x42B20000 then c 0x42B20000 else y
+  let t := fma32 y (c 0x3FB8AA3B) (c 0x4B400000)
+  let k := t - c 0x4B400000
+  let r := fma32 k (c 0xB5BFBE8E) (fma32 k (c 0xBF317200) y)
+  let p := fma32 r (c 0x3AB5858D) (c 0x3C091DEA)
+  let p := [0x3D2AAE2F, 0x3E2AAA48, 0x3EFFFFFF, 0x3F800000, 0x3F800000].foldl (fun p b => fma32 p r (c b)) p
+  let n : Int := (BitVec.ofNat 32 (t.toBits.toNat + (2 ^ 32 - 0x4B400000))).toInt
+  let h := n >>> 1
+  let power (n : Int) : Float32 := c (UInt32.ofNat ((n + 127) * 2 ^ 23 % 2 ^ 32).toNat)
+  p * power h * power (n - h)
+
 /-! ## The oracle: LLVM's machine code against `Wyve.run`, bit for bit -/
 
 def f32 : Ops Float32 where
   lit := Float32.ofBits
   bin | .add => (· + ·) | .sub => (· - ·) | .mul => (· * ·) | .div => (· / ·)
   neg := (- ·)
+  exp := exp32
   fma := fma32
 
 /-- Values that make rounding, and so any reordering or fusing, visible. -/
@@ -210,6 +226,7 @@ def bits32 : FOps where
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
+  exp a := to (exp32 (of a))
   fma a b c := to (fma32 (of a) (of b) (of c))
   cmp c a b := match c with
     | .lt => of a < of b | .le => of a ≤ of b | .gt => of b < of a | .ge => of b ≤ of a

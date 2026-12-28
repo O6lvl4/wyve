@@ -28,7 +28,7 @@ def Expr.varies : Expr → Bool
   | .lit _ | .var _ => false
   | .load _ x => x.iv
   | .bin _ a b => a.varies || b.varies
-  | .neg a => a.varies
+  | .neg a | .exp a => a.varies
   | .fma a b c => a.varies || b.varies || c.varies
 
 /-- Arithmetic that cannot be moved out of the loop. -/
@@ -42,6 +42,10 @@ def Expr.work : Expr → Mix → Mix
   | e@(.neg a), m =>
     let m := a.work m
     if e.varies then { m with adds := m.adds + 1 } else m
+  | e@(.exp a), m =>
+    -- 8 that are fused, and about as many that are not
+    let m := a.work m
+    if e.varies then { m with fmas := m.fmas + 8, adds := m.adds + 8, muls := m.muls + 2 } else m
   | e@(.fma a b c), m =>
     let m := c.work (b.work (a.work m))
     if e.varies then { m with fmas := m.fmas + 1 } else m

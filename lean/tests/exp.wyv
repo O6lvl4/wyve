@@ -1,0 +1,34 @@
+// `exp`, in a kernel and in a function: the same bits.
+@interface Exp
+@bounds(x: n, y: n)
+@vectorize(require)
++ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n;
+@bounds(x: n, y: n)
+@vectorize(require)
++ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(WYVUInteger)n;
++ (float)one:(float)x;
++ (float)twice:(float)x plus:(int)n;
+@end
+
+@implementation Exp
++ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = exp(x[i]); }
+}
++ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) {
+        float d = x[i] * s;
+        float e = -d * d;
+        y[i] = exp(e) * 2.0f + e;
+    }
+}
++ (float)one:(float)x { return exp(x); }
++ (float)twice:(float)x plus:(int)n { float a = exp(exp(x) - 1.0f); if (n > 0) { a += exp(-(float)n); } return a; }
+@end
+
+int main(void)
+{
+    WYVLog(@"%.4f %.4f %.4f", exp(0.0f), exp(1.0f), exp(-2.5f));
+    return 0;
+}

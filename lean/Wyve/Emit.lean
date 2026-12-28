@@ -42,6 +42,7 @@ def CInstr.text : CInstr → List String
       s!"store float {v.text}, ptr %.ps{t}, align 4"]
   | .bin d op a b => [s!"%.v{d} = {op.text} float {a.text}, {b.text}"]
   | .neg d a => [s!"%.v{d} = fneg float {a.text}"]
+  | .exp d a => [s!"%.v{d} = call float @wyve_expf(float {a.text})"]
   | .fma d a b c =>
     [s!"%.v{d} = call float @llvm.fma.f32(float {a.text}, float {b.text}, float {c.text})"]
 
