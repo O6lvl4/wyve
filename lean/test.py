@@ -492,7 +492,7 @@ SCAN_SABOTAGE = [
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
   ("print: elsewhere", "@write(i32 1,", "@write(i32 2,"),
-  ("print: digits backwards", re.compile(r"sdiv i64 (\S+), 10"), r"sdiv i64 \1, 100"),
+  ("print: digits lost", re.compile(r"udiv i64 (\S+), 100\n"), r"udiv i64 \1, 1000\n"),
 ]
 FLAG_SABOTAGE = [
   ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),

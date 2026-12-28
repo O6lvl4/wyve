@@ -52,10 +52,10 @@ A million lines of two numbers and a word, written to a file (`lines/`, millisec
 
 | | |
 |---|---|
-| C, `printf` | 91 |
-| Wyve, `WYVLog` | 18 |
+| C, `printf` | 96 |
+| Wyve, `WYVLog` | **12.6** |
 | Blood, `Stdio.write_out` for each line, which asks the system every time | 1096 |
-| Blood, collecting them in a `Bytes` by hand | **14** |
+| Blood, collecting them in a `Bytes` by hand | 13.9 |
 
 Builds after changing one number (`build_time.py`), in milliseconds:
 

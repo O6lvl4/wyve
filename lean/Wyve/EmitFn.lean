@@ -382,12 +382,38 @@ def emitFn (f : Fn) (sme : Bool) : String :=
 
     A program of its own that does not write to a terminal collects them first, 64 kB at a
     time. They are written when `main` returns and before a trap, by `wyve_stop`. Called
-    from another language, nothing is collected, as that may print too. -/
+    from another language, nothing is collected, as that may print too: then the memory for
+    it counts as full, so that one comparison decides. Pieces of a line are short, so they
+    are copied by two moves that overlap, without a call. -/
 def emitPrint : String :=
+  let two (w : Nat) (next : String) :=
+    let l := s!"w{w}"
+    let t := s!"i{8 * w}"
+    s!"{l}:\n  %{l}.c = icmp uge i64 %n, {w}\n  br i1 %{l}.c, label %{l}.y, label %{next}\n{l}.y:\n" ++
+    s!"  %{l}.o = sub i64 %n, {w}\n  %{l}.from = getelementptr i8, ptr %from, i64 %{l}.o\n  %{l}.to = getelementptr i8, ptr %to, i64 %{l}.o\n" ++
+    s!"  %{l}.a = load {t}, ptr %from, align 1\n  %{l}.b = load {t}, ptr %{l}.from, align 1\n" ++
+    s!"  store {t} %{l}.a, ptr %to, align 1\n  store {t} %{l}.b, ptr %{l}.to, align 1\n  ret void\n"
   "
+define internal void @wyve_out_copy(ptr noalias %to, ptr %from, i64 %n) nounwind alwaysinline {
+  %long = icmp ugt i64 %n, 32
+  br i1 %long, label %call, label %w16
+call:
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %n, i1 false)
+  ret void
+" ++ two 16 "w8" ++ two 8 "w4" ++ two 4 "w2" ++ two 2 "w1" ++ "w1:
+  %one = icmp eq i64 %n, 1
+  br i1 %one, label %w1.y, label %none
+w1.y:
+  %byte = load i8, ptr %from
+  store i8 %byte, ptr %to
+  ret void
+none:
+  ret void
+}
+" ++ "
 ; standard output
 @wyve_out_on = weak global i8 0
-@wyve_out_used = weak global i64 0
+@wyve_out_used = weak global i64 65536
 @wyve_out = weak global [65536 x i8] zeroinitializer, align 16
 
 define weak_odr void @wyve_out_write(ptr %text.bytes, i64 %text.length) nounwind noinline {
@@ -415,9 +441,15 @@ define weak_odr void @wyve_out_write(ptr %text.bytes, i64 %text.length) nounwind
 
 ; empty before it is written: if that traps, it is not tried again
 define weak_odr void @wyve_out_flush() nounwind noinline {
+  %on = load i8, ptr @wyve_out_on
+  %direct = icmp eq i8 %on, 0
+  br i1 %direct, label %done, label %some
+some:
   %n = load i64, ptr @wyve_out_used
   store i64 0, ptr @wyve_out_used
   call void @wyve_out_write(ptr @wyve_out, i64 %n)
+  ret void
+done:
   ret void
 }
 
@@ -427,28 +459,34 @@ define weak_odr void @wyve_stop() nounwind noinline cold noreturn {
   unreachable
 }
 
-define weak_odr void @WYVOutput_print(ptr %text.bytes, i64 %text.length) nounwind {
-  %on = load i8, ptr @wyve_out_on
-  %direct = icmp eq i8 %on, 0
-  br i1 %direct, label %now, label %collect
-collect:
-  %used = load i64, ptr @wyve_out_used
-  %left = sub i64 65536, %used
-  %fits = icmp ule i64 %text.length, %left
-  br i1 %fits, label %add, label %full
-full:
+; there is no room, or nothing is collected
+define weak_odr void @wyve_out_full(ptr %text.bytes, i64 %text.length) nounwind noinline cold {
   call void @wyve_out_flush()
-  %small = icmp ule i64 %text.length, 65536
-  br i1 %small, label %add, label %now
+  %used = load i64, ptr @wyve_out_used
+  %then = add i64 %used, %text.length
+  %fits = icmp ule i64 %then, 65536
+  br i1 %fits, label %add, label %now
 add:
-  %at = phi i64 [ %used, %collect ], [ 0, %full ]
-  %to = getelementptr inbounds i8, ptr @wyve_out, i64 %at
-  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %text.bytes, i64 %text.length, i1 false)
-  %then = add i64 %at, %text.length
+  call void @llvm.memcpy.p0.p0.i64(ptr @wyve_out, ptr %text.bytes, i64 %text.length, i1 false)
   store i64 %then, ptr @wyve_out_used
   ret void
 now:
   call void @wyve_out_write(ptr %text.bytes, i64 %text.length)
+  ret void
+}
+
+define weak_odr void @WYVOutput_print(ptr %text.bytes, i64 %text.length) nounwind {
+  %used = load i64, ptr @wyve_out_used
+  %then = add i64 %used, %text.length
+  %fits = icmp ule i64 %then, 65536
+  br i1 %fits, label %add, label %full
+add:
+  %to = getelementptr inbounds i8, ptr @wyve_out, i64 %used
+  call void @wyve_out_copy(ptr %to, ptr %text.bytes, i64 %text.length)
+  store i64 %then, ptr @wyve_out_used
+  ret void
+full:
+  call void @wyve_out_full(ptr %text.bytes, i64 %text.length)
   ret void
 }
 "
@@ -459,7 +497,7 @@ def emitMain (ir : String) : String :=
     s!"\ndefine i32 @main() \{\n  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
   else
     s!"\ndefine i32 @main() \{\n  %tty = call i32 @isatty(i32 1)\n  %file = icmp eq i32 %tty, 0\n  %on = zext i1 %file to i8\n" ++
-    s!"  store i8 %on, ptr @wyve_out_on\n  %r = call i32 @{programName}_main()\n  call void @wyve_out_flush()\n  ret i32 %r\n}\ndeclare i32 @isatty(i32)\n"
+    s!"  store i8 %on, ptr @wyve_out_on\n  %used = select i1 %file, i64 0, i64 65536\n  store i64 %used, ptr @wyve_out_used\n  %r = call i32 @{programName}_main()\n  call void @wyve_out_flush()\n  ret i32 %r\n}\ndeclare i32 @isatty(i32)\n"
 
 /-- The pools' memory: chunks, each used from its start on, the newest first in a list.
     A mark is how far the newest had come. Closing a pool frees the chunks since and takes
