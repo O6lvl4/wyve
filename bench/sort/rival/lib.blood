@@ -1,0 +1,14 @@
+namespace rival
+
+@repr(C) @derive(Copy)
+pub struct Ball { pub x: f32, pub speed: f32, pub hits: i32 }
+
+fn before(a: Ball, b: Ball) -> Ordering {
+    if a.speed < b.speed { Ordering.Less } else if a.speed > b.speed { Ordering.Greater } else { a.hits.cmp(b.hits) }
+}
+@export("b_order") pub fn order(mut balls: [Ball]) {
+    let v = Vec.with_capacity<Ball>(balls.len())
+    for b in balls { v.push(b) }
+    v.sort_by { (a: Ball, b: Ball) -> Ordering => before(a, b) }
+    for i in 0..balls.len() { balls[i] = v[i] }
+}

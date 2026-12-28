@@ -50,7 +50,8 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
 - The parser and elaborator, including the rewriting of `&&`, `||`, `? :`, `switch`,
-  `for … in`, `break`, `continue`, dictionaries and arrays of strings into what the core has.
+  `for … in`, `break`, `continue`, dictionaries, arrays of strings and
+  blocks into what the core has.
 - The printer: that it spells each construct as the LLVM instruction with the same meaning,
   lays structs out as said, and allocates and frees where the model does.
 - That cutting a module in pieces leaves out no function. Tests compile every function by
