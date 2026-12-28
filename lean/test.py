@@ -839,6 +839,46 @@ def products_in_pieces():
         rc, out = run(WYVEC, "lib", HERE / "tests/matrix.wyv", "-o", d / "m.o", env=PIECES); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-o", d / "d", d / "d.c", d / "m.o", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def headers():
+    """The header agrees with the object: C and C++ read it, and calls through it work."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for name in ["structs", "columns", "strings", "pools", "types", "flags", "scan", "matrix"]:
+            rc, out = run(WYVEC, "header", HERE / f"tests/{name}.wyv", "-o", d / f"{name}.h"); expect(rc == 0, out)
+            for lang in ["c", "c++"]:
+                (d / "t").write_text(f'#include "{name}.h"\n#include "{name}.h"\n')
+                rc, out = run("clang", "-x", lang, "-Wall", "-Werror", "-fsyntax-only", d / "t"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "lib", HERE / "tests/pools.wyv", "-o", d / "p.o"); expect(rc == 0, out)
+        (d / "m.c").write_text('#include "pools.h"\nint main(void) { WYVPool p = wyve_pool_open(); WYVArray_int a = Pools_squaresBelow(9);\n'
+                               "int ok = a.length == 9 && a.data[8] == 64; wyve_pool_close(p); return !ok; }\n")
+        rc, out = run("clang", "-Wall", "-Werror", "-o", d / "m", d / "m.c", d / "p.o", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "m"); expect(rc == 0, out)
+    rc, out = run(WYVEC, "header", HERE / "tests/hello.wyv"); expect(rc == 0 and "main" not in out and "WYVString_" not in out, out)
+
+def clang_diagnostics():
+    f = EX / "invalid/alias-call.wyv"
+    rc, out = run(WYVEC, "--diagnostics=clang", "check", f)
+    expect(rc == 1 and re.search(rf"(?m)^{re.escape(str(f))}:\d+: error: .* \[WVN050\]$", out) and "-->" not in out, out)
+    rc, out = run(WYVEC, "--diagnostics=clang", "check", "no-such.wyv"); expect(rc == 1 and out.startswith("error: wyvec: "), out)
+
+def xcode_project():
+    """Made anywhere; built and run where there is an Xcode."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d).resolve() / "a b"; d.mkdir()
+        shutil.copy(EX / "saxpy.wyv", d); shutil.copytree(HERE / "tests/import", d / "import")
+        def make(name, source): return run(WYVEC, "xcode", d / source, "-o", d / f"{name}.xcodeproj")
+        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 0, out)
+        rc, out = make("Game", "import/game.wyv"); expect(rc == 0 and not (d / "Game").exists(), out)
+        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 1 and "there already" in out, out)
+        rc, out = make("Sax.txt/../x", "none.wyv"); expect(rc == 1, out)
+        text = (d / "Game.xcodeproj/project.pbxproj").read_text()
+        expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
+        if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
+        for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
+            rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
+            expect(rc == 0, out[-3000:])
+            rc, out = run(d / f"b/Release/{name}"); expect(wanted in out, out)
+
 def program_in_pieces():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); got = []
@@ -1165,7 +1205,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")

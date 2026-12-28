@@ -8,6 +8,8 @@ open Wyve
 `wyvec lib <file.wyv> -o out` makes a shared library, or an object if `out` ends in `.o`.
 `exe`, `run` and `lib` compile a large file in pieces and keep them for the next time:
 `WYVE_CACHE` says where, and `WYVE_CPU=native` compiles for this machine only.
+`wyvec header <file.wyv> -o out.h` writes what C and Swift see of it, and
+`wyvec xcode <file.wyv> -o Name.xcodeproj` a project to open in Xcode.
 `wyvec evidence <file.wyv> -o dir` writes the IR, the object and what is known of them.
 
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
@@ -77,16 +79,6 @@ def talk (dir : System.FilePath) (ks : List Verified) (ir : String) : IO Bool :=
     IO.println s!"{k.symbol}: @vectorize(require) {if ok then "honored" else "NOT honored"} by LLVM: {if got.isEmpty then "no loop vectorized" else "; ".intercalate got}"
     all := all && ok
   return all
-
-def cName : GTy → String
-  | .f32 => "float" | .i32 => "int" | .u64 => "size_t" | .u8 => "unsigned char" | .i64 => "int64_t" | .f64 => "double"
-  | .bool => "_Bool"
-
-def cType (t : Ty) : String :=
-  match t.scalar, t.elem with
-  | some s, _ => cName s
-  | none, some e => (if t.isConst then "const " else "") ++ cName e ++ "*"
-  | none, none => "void"
 
 /-- A pointer parameter as C sees it: an array, or an array of structs with the
     model's arrays for its fields. -/
@@ -970,12 +962,38 @@ def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : 
   let how := if out.extension == some "o" then #["-r", "-nostdlib"] else #["-shared"]
   clang (how ++ #["-o", out.toString] ++ objs ++ if out.extension == some "o" then #[] else #["-lm"])
 
-def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
+/-- `path` as seen from the folder `base`; both are absolute, without links. -/
+def pathFrom (base path : System.FilePath) : String :=
+  let rec go : List String → List String → List String
+    | a :: as, b :: bs => if a == b then go as bs else (a :: as).map (fun _ => "..") ++ b :: bs
+    | as, bs => as.map (fun _ => "..") ++ bs
+  "/".intercalate (go base.components path.components)
+
+/-- Make `out`, an Xcode project, and beside it a folder with a Swift file if the program needs one. -/
+def xcode (out : System.FilePath) (files : Files) (items : Prog) : IO Unit := do
+  let some name := out.fileStem | throw <| .userError s!"`{out}` is not a name for a project"
+  if out.extension != some "xcodeproj" then throw <| .userError s!"the name of an Xcode project ends in `.xcodeproj`, unlike `{out}`"
+  if ← out.pathExists then
+    throw <| .userError s!"`{out}` is there already, perhaps with changes of yours. Remove it first to have it made again"
+  IO.FS.createDirAll out
+  let folder ← IO.FS.realPath (match out.parent with | some p => if p.toString.isEmpty then "." else p | none => ".")
+  let fromHere := (files.files.toList.filter (·.shown.fileName != some manifest)).map (pathFrom folder ·.real)
+  let program := (items.lookup s!"{programName}_main").isSome
+  let swift := s!"{name}/main.swift"
+  unless program do
+    IO.FS.createDirAll (folder / name)
+    unless ← (folder / swift).pathExists do IO.FS.writeFile (folder / swift) (swiftSample items.seenFromC)
+  let wyvec ← IO.FS.realPath (← IO.appPath)
+  let project : XcodeProject := { name, wyvec := wyvec.toString, sources := fromHere, swift := if program then none else some swift }
+  IO.FS.writeFile (out / "project.pbxproj") project.text
+  IO.println s!"{out}: open it, and press ⌘R to run"
+
+def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false) : IO UInt32 := do
   let (files, wrong) ← load file
   let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
-    for d in ds do IO.eprint (d.renderIn files file)
+    for d in ds do IO.eprint (d.renderIn files file asClang)
     return if ds.all (·.unsupported) then 3 else 1
   | .ok prog =>
     let ir := emit file prog (← hasSme)
@@ -993,10 +1011,17 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
       return 0
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
+    -- the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
+    | "program", some o =>
+      let main := (items.lookup s!"{programName}_main").isSome
+      IO.FS.writeFile o (emitPart file { own := items.opt, prints := items.prints, main } (← hasSme)); return 0
+    | "header", some o => IO.FS.writeFile o (header file items); return 0
+    | "header", none => IO.print (header file items); return 0
+    | "xcode", some o => xcode o files items; return 0
     | "talk", _ => IO.FS.withTempDir fun dir => return code (← talk dir ks ir)
     | "peak", _ => IO.FS.withTempDir fun dir => do
       let (some', missed) ← peak dir items ir (← hasSme)
-      for d in missed do IO.eprint (d.renderIn files file)
+      for d in missed do IO.eprint (d.renderIn files file asClang)
       return code (some' && missed.isEmpty)
     | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
     | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
@@ -1033,13 +1058,14 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
         return code (honored && r.exitCode == 0)
 
 def main (args : List String) : IO UInt32 := do
+  let (asClang, args) := match args with | "--diagnostics=clang" :: rest => (true, rest) | _ => (false, args)
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
-    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib"].contains cmd then usage
+    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program"].contains cmd then usage
     else
-      tryCatch (dispatch cmd file out) fun e => do
-        IO.eprintln s!"wyvec: {e}"
+      tryCatch (dispatch cmd file out asClang) fun e => do
+        IO.eprintln s!"{if asClang then "error: " else ""}wyvec: {e}"
         return 1
   let about (what : IO Unit) : IO UInt32 := do
     try what; return 0
@@ -1049,8 +1075,11 @@ def main (args : List String) : IO UInt32 := do
   | ["fetch"] => about do fetch (← ownPackage (← IO.currentDir))
   | ["add", a] => about do add (← ownPackage (← IO.currentDir)) a none
   | ["add", a, v] => about do add (← ownPackage (← IO.currentDir)) a (some v)
-  | [c, f] => if c == "evidence" || c == "exe" || c == "lib" then usage else go c f none
+  | [c, f] => if c == "evidence" || c == "exe" || c == "lib" || c == "xcode" || c == "program" then usage else go c f none
   | ["build", f, "-o", o] => go "build" f (some o)
+  | ["build", f, "--program", "-o", o] => go "program" f (some o)
+  | ["header", f, "-o", o] => go "header" f (some o)
+  | ["xcode", f, "-o", o] => go "xcode" f (some o)
   | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
   | ["exe", f, "-o", d] => go "exe" f (some d)
   | ["lib", f, "-o", d] => go "lib" f (some d)

@@ -375,8 +375,9 @@ def Files.fill (fs : Files) (text : String) : String :=
         | _ => p) ++ "⟧".intercalate more
     | [] => "")
 
-def Diag.renderIn (d : Diag) (fs : Files) (file : String) : String :=
+def Diag.renderIn (d : Diag) (fs : Files) (file : String) (clang : Bool := false) : String :=
   let shown := match fs.files[d.line / fileLines]? with | some f => f.shown.toString | none => file
-  fs.fill ({ d with line := d.line % fileLines }.render (if d.line < fileLines then file else shown))
+  let render := if clang then Diag.renderClang else Diag.render
+  fs.fill (render { d with line := d.line % fileLines } (if d.line < fileLines then file else shown))
 
 end Wyve
