@@ -924,6 +924,9 @@ def headers():
                                "int ok = a.length == 9 && a.data[8] == 64; wyve_pool_close(p); return !ok; }\n")
         rc, out = run("clang", "-Wall", "-Werror", "-o", d / "m", d / "m.c", d / "p.o", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "m"); expect(rc == 0, out)
+    # a method that is not in the @interface is for its own file
+    rc, out = run(WYVEC, "header", HERE / "tests/private.wyv")
+    expect(rc == 0 and "Road_twice_(" in out and "Road_first_of_" not in out and "Road_add_to_" not in out, out)
     rc, out = run(WYVEC, "header", HERE / "tests/hello.wyv"); expect(rc == 0 and "main" not in out and "WYVString_" not in out, out)
 
 def clang_diagnostics():

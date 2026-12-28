@@ -992,7 +992,7 @@ def pathFrom (base path : System.FilePath) : String :=
   "/".intercalate (go base.components path.components)
 
 /-- Make `out`, an Xcode project, and beside it a folder with a Swift file if the program needs one. -/
-def xcode (out : System.FilePath) (files : Files) (items : Prog) : IO Unit := do
+def xcode (out : System.FilePath) (files : Files) (items declared : Prog) : IO Unit := do
   let some name := out.fileStem | throw <| .userError s!"`{out}` is not a name for a project"
   if out.extension != some "xcodeproj" then throw <| .userError s!"the name of an Xcode project ends in `.xcodeproj`, unlike `{out}`"
   if ← out.pathExists then
@@ -1004,7 +1004,7 @@ def xcode (out : System.FilePath) (files : Files) (items : Prog) : IO Unit := do
   let swift := s!"{name}/main.swift"
   unless program do
     IO.FS.createDirAll (folder / name)
-    unless ← (folder / swift).pathExists do IO.FS.writeFile (folder / swift) (swiftSample items.seenFromC)
+    unless ← (folder / swift).pathExists do IO.FS.writeFile (folder / swift) (swiftSample declared.seenFromC)
   let wyvec ← IO.FS.realPath (← IO.appPath)
   let swift := if program then none else some swift
   let project : XcodeProject := { name, wyvec := wyvec.toString, sources := fromHere, swift }
@@ -1188,6 +1188,7 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
   | .ok prog =>
     let ir := emit file prog (← hasSme)
     let items := prog.1
+    let declared := match read with | .ok m => items.declared m | .error _ => items
     let ks := kernels items
     let code (b : Bool) : UInt32 := if b then 0 else 1
     let goals := unmeasured items
@@ -1205,9 +1206,9 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
     | "program", some o =>
       let main := (items.lookup s!"{programName}_main").isSome
       IO.FS.writeFile o (emitPart file { own := items.opt, prints := items.prints, main } (← hasSme)); return 0
-    | "header", some o => IO.FS.writeFile o (header file items); return 0
-    | "header", none => IO.print (header file items); return 0
-    | "xcode", some o => xcode o files items; return 0
+    | "header", some o => IO.FS.writeFile o (header file declared); return 0
+    | "header", none => IO.print (header file declared); return 0
+    | "xcode", some o => xcode o files items declared; return 0
     | "why", only => match read with
       | .ok m => IO.FS.withTempDir fun dir => do why dir m files file (← hasSme) only
       | .error _ => return 1
