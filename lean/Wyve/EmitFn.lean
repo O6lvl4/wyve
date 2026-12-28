@@ -457,6 +457,17 @@ def Fn.scattered (f : Fn) (blocks : List GBlock) : List Nat :=
       if straight && simple && some' then some b.label else none
     | _ => none
 
+/-- The blocks that jump back: one for each loop that is not of the prelude. How fast the very same loop is
+    depends on where it comes to lie, by up to a half, and so on whatever stands before it. These start at a
+    multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their first round: the way
+    to it would be longer. -/
+def Fn.loops (f : Fn) (blocks : List GBlock) : List Nat :=
+  if preludeNames.contains f.iface then [] else
+  let place := Std.HashMap.ofList (blocks.mapIdx fun k b => (b.label, k))
+  blocks.zipIdx.filterMap fun (b, q) => match b.term with
+    | .jmp s => if (place[s]?).any (· ≤ q) then some b.label else none
+    | _ => none
+
 /-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
     eight times the work it turns out to be, and so would call them. -/
 def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_"]
@@ -470,7 +481,8 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   -- a parameter that is assigned to has its place already
   let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
-  let loops := if md.isSome then f.scattered blocks else []
+  let scattered := if md.isSome then f.scattered blocks else []
+  let loops := if md.isSome then f.loops blocks ++ scattered.filter (fun l => !(f.loops blocks).contains l) else []
   let block (b : GBlock) : String :=
     let t := b.text f
     match loops.findIdx? (· == b.label) with
@@ -478,8 +490,8 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
     | none => t
   let knobs := md.getD 0 + loops.length
   let marks := if loops.isEmpty then [] else
-    (List.range loops.length).map (fun k => s!"distinct !\{!{md.getD 0 + k}, !{knobs}, !{knobs + 1}}") ++
-      ["!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}"]
+    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}}") ++
+      ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
     | none => []
@@ -507,7 +519,7 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   -- What prints may be asked for by C as well.
   let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
   (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .scan || f.accel == some .near then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    params ++ ") nounwind " ++ (if f.accel == some .near then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text k.wide ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
@@ -1121,6 +1133,8 @@ def intrinsics : List (String × String) :=
 
 /-- What goes into one piece of a module. A piece is compiled by itself. -/
 structure Part where
+  /-- on its way to the linker, and not to somebody who may call what is in the prelude -/
+  linked : Bool := false
   /-- defined here, and seen from outside -/
   own : Prog
   /-- defined elsewhere, and repeated here only so that calls to them can be inlined -/
@@ -1196,7 +1210,8 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   let mut mds : List String := []
   for (_, d) in q.own do
     let (t, m) := d.text sme mds.length (whole := true)
-    texts := texts.push t
+    -- once it is in place wherever it is called, nobody needs the function itself
+    texts := texts.push (if q.linked then "\ndefine linkonce_odr hidden ".intercalate (t.splitOn "\ndefine weak_odr hidden ") else t)
     mds := mds ++ m
   for (_, d) in q.copied do
     let (t, m) := d.text false mds.length
@@ -1297,11 +1312,56 @@ def surround (find : String → Option Def) (prints : Bool) (own : Prog) : Part 
     else q := { q with declared := q.declared ++ [(f, d)] }
   return q
 
-/-- The module in pieces of about the weight `full`, for a program with its `main`. -/
-def pieces (p : VerifiedProg) (full : Nat) (main : Bool) : List Part :=
+/-- What LLVM has to do for a definition, going by its text: a scan has a short source, and many stages. -/
+def Def.work : Def → Nat
+  | .fn f => (Def.fn f).weight + (match f.accel with | some .scan => 400 | some .near => 250 | _ => 0)
+  | d => d.weight
+
+/-- A small module in up to `many` parts, for as many clangs at the same time. Functions stay together if one
+    calls the other and does not get a copy of it, so that LLVM knows as much about each as before. -/
+def share (find : String → Option Def) (many : Nat) (p : Prog) : List Prog := Id.run do
+  let names := Std.HashSet.ofList (p.map (·.1))
+  let big (f : String) := names.contains f && ((find f).map (·.weight)).getD 0 > 150
+  -- the groups: each with its functions
+  let mut groups : List (List String) := []
+  for (f, d) in p do
+    let near := f :: d.calls.filter big
+    let (with', others) := groups.partition fun g => g.any near.contains
+    groups := (near ++ with'.flatten).eraseDups :: others
+  -- what each needs of the prelude, which every part has for itself
+  let weigh (g : List String) : Nat × List (String × Nat) := Id.run do
+    let mut own := 0
+    let mut seen : List String := []
+    let mut lib : List (String × Nat) := []
+    let mut todo := g
+    while !todo.isEmpty do
+      let f := todo.head!
+      todo := todo.tail
+      if seen.contains f then continue
+      seen := f :: seen
+      let some d := find f | continue
+      if preludeNames.contains d.iface then lib := (f, d.work) :: lib else if g.contains f then own := own + d.work else continue
+      todo := d.calls ++ todo
+    return (own, lib)
+  let all := (groups.map fun g => (g, weigh g)).toArray.qsort fun a b => a.2.1 + (a.2.2.map (·.2)).sum > b.2.1 + (b.2.2.map (·.2)).sum
+  -- the largest first, each to where the least is then to be done
+  let mut bins : Array (List String × Nat × List String) := Array.replicate many ([], 0, [])
+  for (g, own, lib) in all do
+    let after (b : List String × Nat × List String) := b.2.1 + own + ((lib.filter fun l => !b.2.2.contains l.1).map (·.2)).sum
+    let mut best := 0
+    for k in [1:many] do if after bins[k]! < after bins[best]! then best := k
+    let b := bins[best]!
+    bins := bins.set! best (g ++ b.1, after b, lib.map (·.1) ++ b.2.2)
+  return (bins.toList.map fun b => p.filter fun d => b.1.contains d.1).filter (!·.isEmpty)
+
+/-- The module in pieces of about the weight `full`, for a program with its `main`. One that is a single
+    piece is shared by `many`. -/
+def pieces (p : VerifiedProg) (full : Nat) (main : Bool) (many : Nat := 1) : List Part :=
   let all := p.1.best
   let names := Std.HashMap.ofList all
-  (cut full (all.filter fun d => !preludeNames.contains d.2.iface)).map fun own =>
-    { surround (names[·]?) p.1.prints own with args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
+  let own := all.filter fun d => !preludeNames.contains d.2.iface
+  let cuts := match cut full own with | [one] => if many ≤ 1 then [one] else share (names[·]?) many one | cuts => cuts
+  cuts.map fun own =>
+    { surround (names[·]?) p.1.prints own with linked := true, args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
 
 end Wyve
