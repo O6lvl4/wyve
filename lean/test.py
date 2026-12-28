@@ -1183,6 +1183,7 @@ def grammar():
     """Statements as Objective-C has them: bodies without braces, any `for`, any `switch`, calls beside arrays."""
     rc, out = run(WYVEC, "run", HERE / "tests/grammar.wyv")
     expect(rc == 0 and out == "3 2 9 | 4 7 | 14 18 | 12 25 10 0.125\n307 314 328 | 1 0\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/places.wyv"); expect(rc == 0 and out == "1 1\n2 2\n2 0\n2 5 10\n2 5 20\n0 5 20\n1\n2 0\n1\n", out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "f.wyv"
         for body, said in [("if (a > 1) int b = 2; return 1;", "put `{ … }` around"), ("switch (a) { case 1: return 1; }", "not every path"), ("switch (a) { case 1: break; default: return 1; }", "not every path"),
