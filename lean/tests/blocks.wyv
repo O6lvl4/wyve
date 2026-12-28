@@ -23,6 +23,11 @@
 + (void)downwards:(int *)xs count:(WYVUInt64)n;
 @bounds(balls: n)
 + (void)order:(Ball *)balls count:(WYVUInt64)n;
+// an order that makes no sense, and one that a NaN breaks
+@bounds(xs: n)
++ (void)muddle:(int *)xs count:(WYVUInt64)n by:(int)seed;
+@bounds(xs: n)
++ (void)floats:(float *)xs count:(WYVUInt64)n;
 @bounds(balls: n)
 + (float)fastest:(const Ball *)balls count:(WYVUInt64)n;
 + (float)sumOf:(Ball)a and:(Ball)b;
@@ -90,6 +95,16 @@
 + (void)order:(Ball *)balls count:(WYVUInt64)n
 {
     [balls sortUsingComparator:^(Ball a, Ball b) { return a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0; }];
+}
+
++ (void)muddle:(int *)xs count:(WYVUInt64)n by:(int)seed
+{
+    [xs sortUsingComparator:^(int a, int b) { return (((a & 0xfff) * 31 + (b & 0xfff) * 17 + (seed & 0xff)) >> 3 & 3) - 1; }];
+}
+
++ (void)floats:(float *)xs count:(WYVUInt64)n
+{
+    [xs sortUsingComparator:^(float a, float b) { return a < b ? -1 : a > b ? 1 : 0; }];
 }
 
 + (float)fastest:(const Ball *)balls count:(WYVUInt64)n

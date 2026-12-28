@@ -561,6 +561,16 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
 A call is a statement of its own. One inside a larger expression runs first and
 leaves its result in a variable no source name can clash with. -/
 
+/-- In a `? :` of plain numbers these are of the type that is needed. -/
+partial def SExpr.fit (t : GTy) (e : SExpr) : SExpr :=
+  let arm (a : SExpr) : SExpr := match a with
+    | .int _ | .neg (.int _) => .cast t a
+    | a => a.fit t
+  if t.isFloatType || t = .bool then e else match e with
+  | .cond c a b => .cond c (arm a) (arm b)
+  | .bin op a b => .bin op (a.fit t) (b.fit t)
+  | e => e
+
 mutual
 /-- Pull the calls out of `e`, innermost first and left to right, and with them
     `&&`, `||` and `!`, which decide what runs. The results are named `x0`, `x1`, … -/
@@ -576,7 +586,7 @@ partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExp
     let (cs, args, n) := pullAll x args n
     (ct ++ cs ++ [(s!"{x}{n}", .send to s args)], .var s!"{x}{n}", n + 1)
   | .logic .. | .not _ | .cond .. => ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1)
-  | .index a i => let (cs, i, n) := i.pull x n; (cs, .index a i, n)
+  | .index a i => let (cs, i, n) := (i.fit .u64).pull x n; (cs, .index a i, n)
   | .neg a => let (cs, a, n) := a.pull x n; (cs, .neg a, n)
   | .cast t a => let (cs, a, n) := a.pull x n; (cs, .cast t a, n)
   | .bin op a b => two (.bin op) a b
@@ -855,16 +865,6 @@ def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
     err c.line s!"`{x}` is already defined"
   else .ok ()
 
-/-- In a `? :` of plain numbers these are of the type that is needed. -/
-partial def SExpr.fit (t : GTy) (e : SExpr) : SExpr :=
-  let arm (a : SExpr) : SExpr := match a with
-    | .int _ | .neg (.int _) => .cast t a
-    | a => a.fit t
-  if t.isFloatType || t = .bool then e else match e with
-  | .cond c a b => .cond c (arm a) (arm b)
-  | .bin op a b => .bin op (a.fit t) (b.fit t)
-  | e => e
-
 def closing (pools : Nat) : List GS := (List.range pools).reverse.map .close
 
 /-- The arguments' own calls first, then the call itself. -/
@@ -907,6 +907,7 @@ def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List
     let some r := c.records.find? (·.base == a) | wrong
     if r.type != type then wrong
     if i.hasCall then err c.line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
+    if i matches .cond .. | .bin _ (.cond ..) _ | .bin _ _ (.cond ..) then err c.line (unsupported := true) "a `? :` in the index of a struct: put it in a variable first"
     let first := GS.set .u64 ".from" (← c.expr .u64 i)
     -- `.from` is checked by each field's own read
     return (first, { c with vars := (".from", .u64, false) :: c.vars },

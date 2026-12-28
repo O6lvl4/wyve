@@ -49,6 +49,9 @@ def guard (bad tag : String) : List String :=
 
 /-- `op` with an overflow test, through LLVM's intrinsic. -/
 def overflowing (sign op ty d a b tag : String) : List String :=
+  -- of a subtraction without a sign, LLVM can only drop the test if it is a comparison
+  if sign == "u" && op == "sub" then
+    s!"%.o{tag} = icmp ult {ty} {a}, {b}" :: guard s!"%.o{tag}" tag ++ [s!"{d} = sub nuw {ty} {a}, {b}"] else
   let pair := "{" ++ s!"{ty}, i1" ++ "}"
   [s!"%.w{tag} = call {pair} @llvm.{sign}{op}.with.overflow.{ty}({ty} {a}, {ty} {b})",
    s!"%.o{tag} = extractvalue {pair} %.w{tag}, 1"] ++ guard s!"%.o{tag}" tag ++

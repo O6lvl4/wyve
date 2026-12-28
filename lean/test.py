@@ -515,7 +515,7 @@ COLUMN_SABOTAGE = [
 STRING_SABOTAGE = [
   ("string: other text", "\\E6\\B3\\A2", "\\E6\\B3\\A3"),
   ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString_intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
-  ("string: end of a part not checked", re.compile(r"@llvm\.usub\.with\.overflow\.i64"), "@llvm.ssub.with.overflow.i64"),
+  ("string: end of a part not checked", re.compile(r"(%\.o\S+ = icmp ult i64 \S+), \S+"), r"\1, 0"),
 ]
 # Judged by `scan.c`, which tries every length and place.
 SCAN_SABOTAGE = [
@@ -1212,6 +1212,11 @@ def blocks():
     rc, out = run(WYVEC, "run", HERE / "tests/blocks.wyv")
     balls = sorted(((i * 7 % 5, i * 13 % 11) for i in range(40)), key=lambda b: (-b[1], b[0]))
     expect(rc == 0 and out == "".join(f"{v}/{k} " for k, v in balls) + "\n80 50 90 70 4 2\n<80 of 4><50 of 4><90 of 4><70 of 4>\n", out)
+
+    # a count that runs behind the index of a loop over structs is told to LLVM, which drops its checks
+    ll = run(WYVEC, "build", HERE / "tests/blocks.wyv")[1]
+    part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallPart$" in f.split("(")[0])
+    expect("call void @llvm.assume(" in part, "nothing is said about the count")
 
 def passing():
     rc, out = run(WYVEC, "run", HERE / "tests/passing.wyv")
