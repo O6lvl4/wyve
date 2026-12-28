@@ -295,7 +295,16 @@ for (WYVUInt64 i = 0; i < order.length; i++) {
 One can be written out, too: `WYVDictionary<int> *ages = @{@"Ann": 31, @"Bo": 27};` does not change,
 and `[@{…} mutableCopy]` is a `WYVMutableDictionary`.
 
-From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
+A value can also be a struct:
+
+```objc
+WYVMutableDictionary<Group> *groups = [WYVMutableDictionary<Group> dictionary];
+groups[name].rows++;                                 // starts from a struct with zeros and empty strings
+[groups[name] add:amount];                           // `- (void)add:(double)x { self.sum += x; }`
+if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
+```
+
+The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
 single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
 the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
@@ -444,7 +453,7 @@ A program that writes to a file or a pipe collects its output, 64 kB at a time, 
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
 called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
-pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `[text intValue]` and `[text doubleValue]` read the number at the start, or give 0; the second is
+pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `substringFrom:length:`, `substringToIndex:`, `substringFromIndex:` and `stringByTrimmingWhitespace` give a part of a string, and copy nothing. `[text intValue]` and `[text doubleValue]` read the number at the start, after any spaces, or give 0; the second is
 the nearest `double`, as in C. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
 
 ## Files, input and arguments

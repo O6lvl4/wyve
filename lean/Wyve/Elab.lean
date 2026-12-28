@@ -253,7 +253,6 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       err line s!"`{n}` is the language's own"
   let m ← m.settle
   let (m, sorts) ← m.unblock
-  let m ← m.texted
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
@@ -262,12 +261,13 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
   let tables := !m.texts.isEmpty || has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
+  let shapes := m.shape (if tables then m.changing else [])
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
     return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
-      let (d, ds) ← d.tables
+      let (d, ds) ← d.tables shapes
       return (d, ← tablesIn ds b), l)
-  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
-  let m := { m with impls, ifaces }
+  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
+  let m ← { m with impls, ifaces }.texted
   let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
