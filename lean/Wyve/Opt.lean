@@ -288,7 +288,7 @@ def GS.opt (F : Facts) : GS → GS
   | .ite c a b => .ite c (a.opt F) (b.opt F)
   | .while c b => match GS.widen c b with
     | some (g, b') => .ite g (.while c b') (.while c b)
-    | none => GS.split c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b)).easy
+    | none => GS.split c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
   | st => st
 
 def Def.opt : Def → Def
@@ -297,5 +297,59 @@ def Def.opt : Def → Def
   | d => d
 
 def Prog.opt (p : Prog) : Prog := p.map fun d => (d.1, d.2.opt)
+
+/-! ### Several rounds at once
+
+Even one question a round is felt in a loop of five instructions. What is below 2^32 stays below
+2^48 for some rounds, so it is asked once for eight of them. This is a pass of its own: a loop
+now needs fewer steps of the model than the source says, so `opt_same` does not hold for it, but
+`best_correct` does: one of the two ends with a result if and only if the other does. -/
+
+/-- The most that a sum can be, if those in `L` are at most `B`. -/
+def GE.most (L : List String) (B : Nat) : {t : GTy} → GE t → Option Nat
+  | .u64, .var _ x => if x ∈ L then some B else none
+  | _, .u64 c => some c.toNat
+  | _, .bin .u64 .add a b => match a.most L B, b.most L B with | some x, some y => some (x + y) | _, _ => none
+  | _, .bin .u64 .mul a b => match a.most L B, b.most L B with | some x, some y => some (x * y) | _, _ => none
+  | _, .bin .u64 .sub a _ | _, .bin .u64 .div a _ | _, .bin .u64 .rem a _ | _, .bin .u64 .shr a _ => a.most L B
+  | _, _ => none
+
+/-- The most that any in `L` can be after `st`, if they were at most `B`. -/
+def GS.reach (L : List String) (B : Nat) : GS → Option Nat
+  | .skip | .assume .. => some B
+  | .seq a b => match a.reach L B with | some B' => b.reach L B' | none => none
+  | .ite _ a b => match a.reach L B, b.reach L B with | some x, some y => some (max x y) | _, _ => none
+  | .set .u64 x e => if x ∈ L then (e.most L B).map (max B) else some B
+  | .set .. => some B
+  | _ => none
+
+/-- Do they stay below 2^48 at the start of each of `j + 1` rounds? -/
+def GS.fits (L : List String) (b : GS) : Nat → Nat → Bool
+  | 0, B => decide (B < 2 ^ 48)
+  | j + 1, B => decide (B < 2 ^ 48) && match b.reach L B with | some B' => b.fits L j B' | none => false
+
+/-- `j + 1` rounds of `while (c) b`, or fewer if it ends before. -/
+def GS.turn (L : List String) (c : GE .bool) (b : GS) : Nat → GS
+  | 0 => b.light L
+  | j + 1 => .seq (b.light L) (.ite c (b.turn L c j) .skip)
+
+def GS.rounds : GS → GS
+  | .seq a b => .seq a.rounds b.rounds
+  | .ite c a b => .ite c a.rounds b.rounds
+  | .while c b =>
+    let L := b.sums.eraseDups
+    if b.plain && b.forks && b.binds.isEmpty && (b.light L).binds.isEmpty && L.length ≤ 3 && b.fits L 7 (2 ^ 32) then
+      .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) (b.turn L c 7) b.easy)
+    else .while c b.rounds.easy
+  | st => st
+
+def Def.rounds : Def → Def
+  | .fn f => if f.accel.isSome then .fn f else .fn { f with body := f.body.rounds }
+  | d => d
+
+def Prog.rounds (p : Prog) : Prog := p.map fun d => (d.1, d.2.rounds)
+
+/-- What is compiled. -/
+def Prog.best (p : Prog) : Prog := p.opt.rounds
 
 end Wyve

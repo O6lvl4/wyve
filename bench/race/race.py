@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Wyve against C without checks, and an exit code of 1 if Wyve loses.
 
-usage: bench/race/race.py [--slack PERCENT]
+usage: bench/race/race.py [--slack PERCENT | --report]
 
 A case is lost if Wyve needs more than SLACK percent longer than C, in each of three goes: so
 one busy moment of the machine is no defeat. C may not contract `a * b + c` into one rounding, which gives other results;
 Wyve only does that where a kernel asks for it. What is lost today stands in debts.json, with the
 ratio it must not get worse than. A case that is not there may not be lost. One that is there
 and is no slower than C any more has to be taken out, so the list only gets shorter.
+
+--report prints the same, but only a wrong result is an error: for machines that are shared.
 """
 import json, os, pathlib, platform, statistics, subprocess, sys, tempfile, time
 
@@ -57,10 +59,10 @@ def judge(ratio, debt, slack):
 
 
 def main():
-    slack = 0.05
+    slack, report = 0.05, sys.argv[1:] == ["--report"]
     if sys.argv[1:2] == ["--slack"] and len(sys.argv) == 3:
         slack = float(sys.argv[2]) / 100
-    elif sys.argv[1:]:
+    elif sys.argv[1:] and not report:
         sys.exit(__doc__)
     machine = f"{platform.system()}-{platform.machine()}"
     debts = json.loads((HERE / "debts.json").read_text()).get(machine, {})
@@ -100,7 +102,7 @@ def main():
         print({"lost": f"LOST: {name}", "paid": f"WON: {name}. Take it out of debts.json", "WRONG": f"WRONG RESULT: {name}"}.get(how, f"{name}: {how}"))
     if not bad:
         print(f"nothing lost{f', {len(debts)} known' if debts else ''}")
-    return 1 if bad else 0
+    return 1 if (wrong if report else bad) else 0
 
 
 if __name__ == "__main__":

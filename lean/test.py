@@ -642,6 +642,13 @@ def put_into_itself():
     expect(again.replace(" alwaysinline", "") == own.replace("@Work_fibonacci_.again(", "@Work_fibonacci_("), again)
 
 
+def asked_once():
+    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
+    # eight rounds without a check, then one with the wider question, then one as it is written
+    expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
+
+
 def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -2002,6 +2009,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["a small recursion is put into itself"] = put_into_itself
+tests["small numbers are asked about once for eight rounds"] = asked_once
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:

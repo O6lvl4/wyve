@@ -749,7 +749,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
-  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.compiled_correct⟩,
+  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.best_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
   (if f.accel = some .scan then
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
@@ -1213,7 +1213,7 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
     -- the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
     | "program", some o =>
       let main := (items.lookup s!"{programName}_main").isSome
-      IO.FS.writeFile o (emitPart file { own := items.opt, prints := items.prints, main } (← hasSme)); return 0
+      IO.FS.writeFile o (emitPart file { own := items.best, prints := items.prints, main } (← hasSme)); return 0
     | "header", some o => IO.FS.writeFile o (header file declared); return 0
     | "header", none => IO.print (header file declared); return 0
     | "xcode", some o => xcode o files items declared; return 0

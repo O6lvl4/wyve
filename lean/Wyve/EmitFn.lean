@@ -1164,9 +1164,9 @@ def Prog.prints (p : Prog) : Bool := p.any (·.2 matches .sys .print)
 def Prog.args (p : Prog) : Bool := p.any fun d => d.2 matches .sys .argumentCount | .sys .argumentLength | .sys .argument
 
 /-- The way to LLVM IR for a whole module, and it asks for a verified one. What is
-    printed is the optimized program: `compiled_correct`. -/
+    printed is the optimized program: `best_correct`. -/
 def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String :=
-  emitPart file { own := p.1.opt, prints := p.1.prints, args := p.1.args } sme
+  emitPart file { own := p.1.best, prints := p.1.prints, args := p.1.args } sme
 
 /-! ## In pieces
 
@@ -1225,7 +1225,7 @@ def surround (find : String → Option Def) (prints : Bool) (own : Prog) : Part 
 
 /-- The module in pieces of about the weight `full`, for a program with its `main`. -/
 def pieces (p : VerifiedProg) (full : Nat) (main : Bool) : List Part :=
-  let all := p.1.opt
+  let all := p.1.best
   let names := Std.HashMap.ofList all
   (cut full (all.filter fun d => !preludeNames.contains d.2.iface)).map fun own =>
     { surround (names[·]?) p.1.prints own with args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }

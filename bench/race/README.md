@@ -16,8 +16,8 @@ rounding gives other results, and Wyve does it only where it is asked for. The c
 `mixed` have no pattern that the processor could learn, as in sorting; the others repeat.
 
 Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
-it with `--slack 100`, as its machines are shared and differ from run to run: there it stops wrong
-results, and what got twice as slow.
+it with `--report`: its machines are shared and differ from run to run, so there only a wrong result
+is an error, and the times are there to read. The Linux list in `debts.json` is from one such run.
 
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
 recursive function into itself, and LLVM then sees that two of the calls ask the same.
