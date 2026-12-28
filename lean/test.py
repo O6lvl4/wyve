@@ -1402,6 +1402,8 @@ def named():
         for code, want in WITH_NAME:
             f.write_text("typedef struct { WYVString name; int n; } P;\nint main(void)\n{\n    @autoreleasepool { P p = {@\"abc\", 1}; " + code + " }\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+        f.write_text('typedef struct { WYVString name; int n; } P;\nint main(void)\n{\n    int first[2]; first[0] = 4; P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"d"; p.n += first[0]; }\n    p.name = [p.name stringByAppendingString:@"!"];\n    WYVLog(@"%@ %d", p.name, p.n);\n    return 0;\n}\n')
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc! 5\n", out)      # `main` needs no pool for it
         # sorted by name: short ones, long ones, with one start, with zeros and other bytes, and in order already
         r = random.Random(5)
         exe = Path(d) / "sort"; f.write_text(SORT_NAMES); rc, out = run(WYVEC, "exe", f, "-o", exe); expect(rc == 0, out)
