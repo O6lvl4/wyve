@@ -1,0 +1,63 @@
+# Checking what LLVM did
+
+Wyve trusts LLVM ([docs/proofs.md](../../docs/proofs.md)). This experiment checks its output
+instead: it holds what `clang -O2` made of a kernel, both the optimized IR and the Arm object file,
+against the IR that `wyvec` gave it.
+
+```console
+$ docker build -t wyve-tv experiment/tv               # once, some minutes
+$ python3 experiment/tv/tv.py examples/saxpy.wyv
+$ python3 experiment/tv/tv.py lean/tests/airborne.wyv --n 1,17,67 --broken
+$ wyvec evidence lean/tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
+```
+
+The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
+puts the result beside it, in `validation.json`. Run `wyvec evidence` again with the same folder, and it
+takes the result in as `validated` claims, if the files are still the same.
+
+`wyvec` must be built, and `clang` must compile for Arm. The checkers run in the container:
+[Alive2](https://github.com/AliveToolkit/alive2), and
+[arm-tv](https://github.com/regehr/alive2/tree/arm-tv), which turns assembly back into LLVM IR.
+
+## What a pass means
+
+For each length `n` tried, and **all contents of the arrays**, the whole function does what
+`wyvec`'s IR says: the tests at the entry, the vector loop, the remainder, and no access outside
+arrays of `n` elements. The default lengths are 0 to 3, 15 to 19, 31 to 35 and 67. They go
+through every part of loops that take 16 or 32 elements a lap, twice around included.
+
+`--broken` damages clang's output in several ways, such as a store left out or a remainder
+started late. Each has to be refused at one length at least.
+
+## What it does not mean
+
+- **Other lengths** are not covered. This is not a proof for all `n`.
+- **Floating-point arithmetic is replaced.** With exact floats the solver gives up at two
+  elements. So every operation becomes one of bits on 32-bit words, on every side:
+
+  | | |
+  |---|---|
+  | `a + b` | `~(a & b)` |
+  | `a * b` | `~(a \| b)` |
+  | `a - b` | `a + (-b)`, where `-b` flips the sign bit |
+  | `fma(a, b, c)` | `~((a \| b) & c)` |
+
+  Like the originals, sums and products commute and are not associative, and `fma(a, b, c)` is not
+  `a * b + c`. So a sum done in another order is noticed, and so is an `fma` split in two. What is
+  checked is which values are loaded, combined and stored, not how the machine rounds. It is an
+  argument, not a theorem: nothing in Lean backs the exchange yet. Where `clang` rewrites
+  arithmetic in a way these stand-ins do not follow, a correct program is refused.
+- **`@noalias` is assumed**, by giving each pointer an array of its own. Alive2 does not take
+  `noalias` on parameters.
+- Trusted are Alive2, Z3, arm-tv's reading of the instructions, two small LLVM passes that tidy up
+  what arm-tv produces (`sroa`, `dce`), and `tv.py`, which edits the text of all three programs.
+  The disassembler is not: what it reads is assembled again, and must give the same bytes.
+
+So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.
+
+## Covered so far
+
+Kernels with one `usize` parameter that use `+`, `-`, `*`, `fma` and division of literals:
+`saxpy`, `stencil`, `lean/tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
+refused by name, such as division of variables or a constant that `clang` loads from memory. One
+lap alone would not do for `stencil`: clang carries the last value of one lap over to the next.

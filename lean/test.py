@@ -1010,6 +1010,29 @@ def evidence(airborne):
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
+def evidence_validated():
+    """validation.json counts only for the very files it is about, and a refusal is a failure."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); v = d / "validation.json"
+        def go(kernel=None, **change):
+            if kernel is not None:
+                sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy": {"obj": kernel}}, **change}))
+            rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
+            f = d / "evidence.json"
+            return rc, out, json.loads(f.read_text()) if f.exists() else None
+        rc, out, e = go(); expect(rc == 0 and e["totals"]["validated"] == 0, out)
+        rc, out, e = go({"correct": [0, 33], "undecided": [67]}); expect(rc == 0 and e["totals"]["validated"] == 1, out)
+        claims = e["kernels"][0]["claims"]
+        expect(any(c["status"] == "validated" and "lengths 0, 33," in c["claim"] and "rounding is not" in c["claim"] for c in claims), str(claims))
+        expect(any(c["status"] == "open" and "lengths 67," in c["claim"] for c in claims), str(claims))
+        expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in e["module"]))
+        rc, out, e = go({"correct": [0], "refused": [33]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
+        for part in ("ir", "object"):
+            rc, out, e = go({"correct": [0]}, **{part: {"sha256": "0" * 64}})
+            expect(rc == 0 and e["totals"]["validated"] == 0 and "other files" in out, out)
+        v.write_text("{"); rc, out, e = go(); expect(rc == 1 and e is None and "cannot read" in out, out)
+
 def evidence_failure():
     """A compiler that fails leaves no evidence behind, not even old evidence."""
     with tempfile.TemporaryDirectory() as d:
@@ -1059,7 +1082,7 @@ def against_racket(path):
         expect(racket != 0 and codes(lout) == codes(rout), f"{lout}\n--- racket\n{rout}")
 
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
