@@ -322,8 +322,8 @@ def Files.places (fs : Files) (defs : List Constant) (k : Nat) : Std.HashMap Str
   let inFile (j : Nat) : List (String × Nat) := defs.zipIdx.filterMap fun (d, i) => if d.line / fileLines == j then some (d.name, i) else none
   (fs.view k inFile).foldl (fun h (n, _, i) => h.insertIfNew n i) {}
 
-/-- One module of all the files, with every name of an interface made that of the program. -/
-def Files.join (fs : Files) : Except Diag Module := do
+/-- One module of all the files, with every name of an interface made that of the program. Its constants are as written. -/
+def Files.parsed (fs : Files) : Except Diag Module := do
   let mut m : Module := { ifaces := [], impls := [] }
   let files := fs.files.toList.zipIdx
   let defined := fs.files.map fun f => (interfacesOf f.tokens).map fun (n, l) => (n, fs.called f n, l)
@@ -389,6 +389,12 @@ def Files.join (fs : Files) : Except Diag Module := do
       | _ => out := out.push t'
       before := some t.kind
     m := (← (parseModule m).run out.toList).1
+  return m
+
+/-- The same, with its constants worked out. -/
+def Files.join (fs : Files) : Except Diag Module := do
+  let m ← fs.parsed
+  let files := fs.files.toList.zipIdx
   -- constants have no place in the program but where they are used
   let seen := (files.map fun (_, k) => fs.places m.defs k).toArray
   let values ← (Constants.mk m.defs.toArray fun f x => seen[f]?.bind (·[x]?)).literals

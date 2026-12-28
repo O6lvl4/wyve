@@ -204,6 +204,7 @@ const WYVUInt64 TEAM_MOST = 8;
 - (WYVUInt64)statementIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)statements:(BOOL)inSwitch in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 - (WYVUInt64)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (void)fileFor:(WYVUInt64)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 @end
 
 // Questions about trees.
@@ -742,7 +743,9 @@ const WYVUInt64 TEAM_MOST = 8;
     [self expect:'{' in:text of:tokens];
     WYVUInt64 body = self.at;
     int depth = 1;
-    while (depth > 0 && self.at < tokens.count) {
+    BOOL ended = NO;
+    while (depth > 0 && self.at < tokens.count && !ended) {
+        ended = self.kind == KindEnd;
         if (self.sign == '{' || self.sign == '@' + '{' * 256) { depth++; }
         if (self.sign == '}') { depth--; }
         [self stepIn:text of:tokens];
@@ -788,7 +791,7 @@ const WYVUInt64 TEAM_MOST = 8;
 {
     Parser ahead = self;
     int depth = 0;
-    while (ahead.at < tokens.count) {
+    while (ahead.kind != KindEnd) {
         int sign = ahead.sign;
         if (sign == '[' || sign == '{' || sign == '@' + '[' * 256 || sign == '@' + '{' * 256) { depth++; }
         if ((sign == ']' || sign == '}') && depth > 0) { depth--; }
@@ -2173,6 +2176,8 @@ const WYVUInt64 TEAM_MOST = 8;
     if (self.fault != FaultNone) return;
     WYVString word = [Parser word:name in:text of:tokens];
     for (WYVUInt64 at = nodes[module].third; at != 0; at = nodes[at].next) {
+        // another file can have one of the same name
+        if (nodes[at].line >> 32 != line >> 32) continue;
         if ([word isEqualToString:[Parser word:nodes[at].token in:text of:tokens]]) { [self fail:FaultDefined what:0 found:name line:line of:tokens]; return; }
     }
     WYVUInt64 one = [Parser statement:NodeConstant token:name first:value second:0 line:line to:nodes];
@@ -2430,7 +2435,7 @@ const WYVUInt64 TEAM_MOST = 8;
     int depth = 1;
     int before = 0;
     Parser ahead = self;
-    while (depth > 0 && ahead.at < tokens.count) {
+    while (depth > 0 && ahead.kind != KindEnd) {
         if (before == '[' && [ahead isWord:@"self" in:text of:tokens]) {
             tokens[ahead.at].start = tokens[name].start;
             tokens[ahead.at].length = tokens[name].length;
@@ -2523,6 +2528,13 @@ const WYVUInt64 TEAM_MOST = 8;
 - (WYVUInt64)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInt64 module = [Parser add:NodeModule token:NO_TOKEN first:0 second:0 to:nodes];
+    [self fileFor:module in:text of:tokens with:strings to:nodes];
+    return module;
+}
+
+// What is in one file becomes part of `module`.
+- (void)fileFor:(WYVUInt64)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+{
     while (self.fault == FaultNone && self.kind != KindEnd) {
         if ([self declarationFor:module in:text of:tokens with:strings to:nodes]) continue;
         WYVUInt64 at = self.at;
@@ -2538,7 +2550,6 @@ const WYVUInt64 TEAM_MOST = 8;
         else [self failHere:FaultModule what:0 of:tokens];
     }
     if (self.fault == FaultNone) [self stepIn:text of:tokens];
-    return module;
 }
 
 @end
