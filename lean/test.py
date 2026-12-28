@@ -1305,6 +1305,16 @@ def blocks():
     ll = run(WYVEC, "build", HERE / "tests/blocks.wyv")[1]
     part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallMost_" in f.split("(")[0])
     expect("call void @llvm.assume(" in part, "nothing is said about the count")
+    # what compares one whole number of each is sorted by that; anything else is not
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for order, keyed in [("return a.k < b.k ? -1 : a.k > b.k ? 1 : 0;", True), ("return a.k * 2 + a.j > b.k * 2 + b.j ? -1 : a.k * 2 + a.j < b.k * 2 + b.j ? 1 : 0;", True),
+                             ("int x = a.k & 7; int y = b.k & 7; return x < y ? -1 : x == y ? 0 : 1;", True), ("return a.k < b.j ? -1 : a.k > b.j ? 1 : 0;", False),
+                             ("return a.k < b.k ? -1 : a.j > b.j ? 1 : 0;", False), ("return a.k < b.k ? -1 : 1;", False), ("return a.x < b.x ? -1 : a.x > b.x ? 1 : 0;", False),
+                             ("return a.k + t < b.k + t ? -1 : a.k + t > b.k + t ? 1 : 0;", False), ("return a.k < a.k ? -1 : a.k > a.k ? 1 : 0;", False)]:
+            f.write_text("@interface P : WYVStruct { int k; int j; float x; }\n@end\n@interface T\n@bounds(ps: n)\n+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t;\n@end\n@implementation T\n"
+                         "+ (void)go:(P *)ps count:(WYVUInt64)n with:(int)t { [ps sortUsingComparator:^(P a, P b) { " + order + " }]; }\n@end\n")
+            rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ("PKeyed" in ll) == keyed, f"{order}: {ll[:200] if rc else keyed}")
 
 def passing():
     rc, out = run(WYVEC, "run", HERE / "tests/passing.wyv")

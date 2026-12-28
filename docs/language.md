@@ -331,7 +331,10 @@ A returned struct travels in registers as far as there are enough. C cannot call
 ```
 
 A comparator returns an `int`: less than 0 if `a` comes first, more if `b` does. What is equal stays in
-its order. If the comparator contradicts itself the order is open, but every element is still there. A function of your own can take a block too:
+its order. If the comparator contradicts itself the order is open, but every element is still there.
+If it compares one whole number that it works out from each, `a.hits < b.hits` or `a % 10 < b % 10`, that
+is worked out once for each element instead of once for each comparison; such an array may have at most
+4,294,967,295 elements. A function of your own can take a block too:
 
 ```objc
 + (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body
