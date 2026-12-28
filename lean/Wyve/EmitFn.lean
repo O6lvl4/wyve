@@ -466,7 +466,9 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     match f.home b.name with
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
-  let shared := if preludeNames.contains f.iface then "weak_odr " else ""
+  -- one for all objects of a program or library, and not to be seen outside: then a call goes there directly.
+  -- What prints may be asked for by C as well.
+  let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
   s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if f.accel == some .scan then "inlinehint " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text ++ "}\n" else
@@ -1099,7 +1101,7 @@ def emitTwice (f : Fn) (text : String) : String :=
       let own := head.splitOn s!"@{f.symbol}("
       let again := s!"{f.symbol}.again"
       if own.length != 2 then text else
-      let linkage (t : String) := if t.startsWith "weak_odr " then (t.drop 9).toString else t
+      let linkage (t : String) := if t.startsWith "weak_odr hidden " then (t.drop 16).toString else t
       before ++ "\ndefine " ++ head ++ ") nounwind " ++ to again rest ++
         "\ndefine private " ++ linkage (to again head) ++ ") alwaysinline nounwind " ++ rest
     | [] => text
@@ -1181,9 +1183,6 @@ def Def.weight : Def → Nat
 
 def Def.iface : Def → String
   | .fn f => f.iface | .kernel k => k.1.iface | .sys op => op.home.1
-
-def Def.calls : Def → List String
-  | .fn f => f.body.calls.map (·.fn) | _ => []
 
 /-- Cut a list where a piece is full. Where that is depends on a name now and then, so that
     after a change the later cuts soon are where they were. -/

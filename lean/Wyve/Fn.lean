@@ -920,6 +920,9 @@ def GS.calls : GS → List CallNode
   | .call c => [c]
   | _ => []
 
+def Def.calls : Def → List String
+  | .fn f => f.body.calls.map (·.fn) | _ => []
+
 /-- The arrays it returns, or parts of them. -/
 def GS.returns : GS → List (String × String)
   | .seq a b | .ite _ a b => a.returns ++ b.returns

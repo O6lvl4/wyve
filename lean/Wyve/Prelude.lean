@@ -16,9 +16,11 @@ def prelude : String := "
 - (WYVUInteger)indexOf:(WYVByte)byte;
 - (WYVUInteger)indexOfString:(WYVString *)part;
 - (int)compare:(WYVString *)other;
+- (int)orderBefore:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
 - (WYVUInt64)eightInOrder;
+- (WYVUInt64)fourInOrder;
 - (WYVUInt64)firstEightFrom:(WYVUInteger)start;
 - (WYVUInteger)commonStart:(WYVString *)other;
 - (WYVString *)substringToIndex:(WYVUInteger)end;
@@ -123,7 +125,10 @@ def prelude : String := "
         return (d | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight])
             | ([[self substringFromIndex:n - 24] eight] ^ [[other substringFromIndex:n - 24] eight]) | ([[self substringFromIndex:n - 32] eight] ^ [[other substringFromIndex:n - 32] eight])) == 0;
     }
-    if (n < 8) { return [WYVBytes differenceOf:self.bytes and:other.bytes count:n] == n; }
+    if (n < 8) {
+        if (n < 4) { return [WYVBytes differenceOf:self.bytes and:other.bytes count:n] == n; }
+        return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0;
+    }
     // most long ones that differ do so early
     if ((([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight])
         | ([[self substringFromIndex:32] eight] ^ [[other substringFromIndex:32] eight]) | ([[self substringFromIndex:40] eight] ^ [[other substringFromIndex:40] eight]) | ([[self substringFromIndex:48] eight] ^ [[other substringFromIndex:48] eight]) | ([[self substringFromIndex:56] eight] ^ [[other substringFromIndex:56] eight])) != 0) { return NO; }
@@ -205,6 +210,8 @@ def prelude : String := "
         | (WYVUInt64)self[4] << 24 | (WYVUInt64)self[5] << 16 | (WYVUInt64)self[6] << 8 | (WYVUInt64)self[7];
 }
 
+- (WYVUInt64)fourInOrder { return (WYVUInt64)self[0] << 24 | (WYVUInt64)self[1] << 16 | (WYVUInt64)self[2] << 8 | (WYVUInt64)self[3]; }
+
 - (WYVUInt64)firstEight
 {
     if (self.length >= 8) {
@@ -225,23 +232,43 @@ def prelude : String := "
     return [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
 }
 
-- (int)compare:(WYVString *)other
+// -1, 0 or 1, for two of the same length: so what is asked of one is never asked again of the other.
+// Eight or four bytes at a time, and the first that differ are picked without a branch, as where
+// that is cannot be foretold. The last ones overlap those before, which are the same by then.
+- (int)orderBefore:(WYVString *)other
 {
-    WYVUInteger both = self.length;
-    if (other.length < both) { both = other.length; }
-    // Eight bytes at a time, and the first eight that differ are picked without a branch, as where
-    // that is cannot be foretold. The last ones overlap those before, which are the same by then.
-    if (both >= 8 && both <= 16) {
-        WYVUInt64 a = [[self substringFromIndex:both - 8] eightInOrder];
-        WYVUInt64 b = [[other substringFromIndex:both - 8] eightInOrder];
+    WYVUInteger n = self.length;
+    if (n != other.length) { return 0; }
+    if (n >= 8 && n <= 16) {
+        WYVUInt64 a = [[self substringFromIndex:n - 8] eightInOrder];
+        WYVUInt64 b = [[other substringFromIndex:n - 8] eightInOrder];
         WYVUInt64 a0 = [self eightInOrder];
         WYVUInt64 b0 = [other eightInOrder];
         if (a0 != b0) { a = a0; b = b0; }
         if (a != b) { return a < b ? -1 : 1; }
-    } else {
-        WYVUInteger i = [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
-        if (i < both) { return self[i] < other[i] ? -1 : 1; }
+        return 0;
     }
+    if (n >= 4 && n < 8) {
+        WYVUInt64 a = [[self substringFromIndex:n - 4] fourInOrder];
+        WYVUInt64 b = [[other substringFromIndex:n - 4] fourInOrder];
+        WYVUInt64 a0 = [self fourInOrder];
+        WYVUInt64 b0 = [other fourInOrder];
+        if (a0 != b0) { a = a0; b = b0; }
+        if (a != b) { return a < b ? -1 : 1; }
+        return 0;
+    }
+    WYVUInteger i = [WYVBytes differenceOf:self.bytes and:other.bytes count:n];
+    if (i < n) { return self[i] < other[i] ? -1 : 1; }
+    return 0;
+}
+
+- (int)compare:(WYVString *)other
+{
+    if (self.length == other.length) { return [self orderBefore:other]; }
+    WYVUInteger both = self.length;
+    if (other.length < both) { both = other.length; }
+    int order = [[self substringToIndex:both] orderBefore:[other substringToIndex:both]];
+    if (order != 0) { return order; }
     if (self.length < other.length) { return -1; }
     if (self.length > other.length) { return 1; }
     return 0;
