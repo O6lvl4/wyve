@@ -469,6 +469,23 @@ def Fn.loops (f : Fn) (blocks : List GBlock) : List Nat :=
     | .jmp s => if (place[s]?).any (· ≤ q) then some b.label else none
     | _ => none
 
+/-- Does it end with the question of `GS.brief`, whether a number is small? Nearly all are. -/
+def GBlock.asksSmall (b : GBlock) : Bool :=
+  match b.term, b.code.reverse with
+  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 48
+  | _, _ => false
+
+/-- The loops with that question in them, by the block that jumps back. LLVM does not make several rounds of
+    one that may trap by itself, and on x86 two rounds are felt where one is so short. -/
+def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
+  loops.filter fun l => match blocks.findIdx? (·.label == l) with
+    | none => false
+    | some q => (blocks.drop q).head?.any fun b => match b.term with
+      | .jmp s => match blocks.findIdx? (·.label == s) with
+        | some p => ((blocks.drop p).take (q + 1 - p)).any (·.asksSmall)
+        | none => false
+      | _ => false
+
 /-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
     eight times the work it turns out to be, and so would call them. -/
 def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_"]
@@ -488,11 +505,13 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
     let t := b.text f
     match loops.findIdx? (· == b.label) with
     | some k => (t.dropEnd 1).toString ++ s!", !llvm.loop !{md.getD 0 + k}\n"
-    | none => t
+    | none => if md.isSome && b.asksSmall then (t.dropEnd 1).toString ++ s!", !prof !{md.getD 0 + loops.length + 4}\n" else t
   let knobs := md.getD 0 + loops.length
-  let marks := if loops.isEmpty then [] else
-    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}}") ++
-      ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}"]
+  let twoRounds := asking blocks loops
+  let marks := if loops.isEmpty && !(md.isSome && blocks.any (·.asksSmall)) then [] else
+    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}{if twoRounds.contains l then s!", !{knobs + 3}" else ""}}") ++
+      ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
+       "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
     | none => []
@@ -1175,7 +1194,10 @@ def GS.weight : GS → Nat
 
 /-- A small function that calls itself gets a copy of itself to call, which LLVM puts in place:
     half of the calls or more are gone, and where two of them ask the same, it asks once. The copy
-    is the same text, so nothing changes in what is computed or in what traps. -/
+    is the same text, so nothing changes in what is computed or in what traps. On x86, where a call costs more,
+    the copy calls a copy, and that another, if there are not too many calls for that. -/
+def Fn.copies (f : Fn) : Nat := if x86 && (f.body.calls.filter (·.fn == f.symbol)).length ≤ 2 then 3 else 1
+
 def Fn.twice (f : Fn) : Bool :=
   f.body.calls.any (·.fn == f.symbol) && f.body.weight ≤ 80 && f.bufs.isEmpty && f.body.pools == 0 &&
     f.body.litData.isEmpty && f.accel.isNone && !f.marked
@@ -1187,11 +1209,11 @@ def emitTwice (f : Fn) (text : String) : String :=
     | head :: rest =>
       let rest := ") nounwind ".intercalate rest
       let own := head.splitOn s!"@{f.symbol}("
-      let again := s!"{f.symbol}.again"
+      let name (k : Nat) := if k = 0 || k > f.copies then f.symbol else s!"{f.symbol}.again{if k = 1 then "" else toString k}"
       if own.length != 2 then text else
       let linkage (t : String) := if t.startsWith "weak_odr hidden " then (t.drop 16).toString else t
-      before ++ "\ndefine " ++ head ++ ") nounwind " ++ to again rest ++
-        "\ndefine private " ++ linkage (to again head) ++ ") alwaysinline nounwind " ++ rest
+      before ++ "\ndefine " ++ head ++ ") nounwind " ++ to (name 1) rest ++ String.join ((List.range f.copies).map fun k =>
+        "\ndefine private " ++ linkage (to (name (k + 1)) head) ++ ") alwaysinline nounwind " ++ to (name (k + 2)) rest)
     | [] => text
   | _ => text
 

@@ -663,10 +663,11 @@ def as_in_c(name):
 def put_into_itself():
     ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
     body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
-    own, again = body("Work_fibonacci_"), body("Work_fibonacci_.again")
-    expect(own.count("call i64 @Work_fibonacci_.again(") == 2 and "@Work_fibonacci_(" not in own, own)
+    copies = ["Work_fibonacci_" + x for x in ["", ".again", *([".again2", ".again3"] if X86 else []), ""]]
+    own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
     # the same text but for whom it calls: nothing else may change
-    expect(again.replace(" alwaysinline", "") == own.replace("@Work_fibonacci_.again(", "@Work_fibonacci_("), again)
+    for name, calls in zip(copies[1:-1], copies[2:]):
+        again = body(name); expect(again.replace(" alwaysinline", "") == own.replace(f"@{copies[1]}(", f"@{calls}("), again)
 
 
 def asked_once():
