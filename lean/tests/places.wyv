@@ -1,9 +1,7 @@
 // Calls inside `[…]` and on both sides of an assignment. The expected output is from clang.
 
-@interface Ball : WYVStruct { int x; int hits; }
-@end
-@implementation Ball
-@end
+typedef struct { int x; int hits; } Ball;
+
 @interface T
 @bounds(xs: n)
 + (WYVUInt64)next:(int *)xs count:(WYVUInt64)n;
