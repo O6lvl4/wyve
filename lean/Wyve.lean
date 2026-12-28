@@ -27,7 +27,9 @@ import Wyve.Parse
 import Wyve.Prelude
 import Wyve.ElabFn
 import Wyve.Elab
+import Wyve.Packages
 import Wyve.Load
+import Wyve.Fetch
 import Wyve.Emit
 import Wyve.EmitSme
 import Wyve.EmitFn

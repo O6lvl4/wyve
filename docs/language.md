@@ -74,7 +74,37 @@ A folder with a `Package.wyv` is a package:
 - Functions of other packages that a program does not reach are checked, but not compiled into
   it.
 
-A package is named by its folder for now. Fetching one by its address, `from:`, is still to come.
+### From the network
+
+```console
+$ wyvec add github.com/someone/physics
+Physics 1.4.0 from github.com/someone/physics
+  it only computes: it cannot print, or touch files or the network
+  use it with `@import Physics;`
+```
+
+This puts a line into `Package.wyv`, and the hash of the package's files into `Package.lock`.
+Keep both with the source.
+
+```objc
+@requires Physics 1.4.0 from:@"github.com/someone/physics"
+```
+
+- An address is that of a git repository, reached by `https`. A version is a tag, `v1.4.0`.
+- `1.4.0` means at least that. Of all the versions that the packages of a program ask for, the
+  highest is taken, and never a higher one, so the answer only changes when somebody changes a
+  `Package.wyv`. Versions that begin with another number are different packages, and a program
+  can have both.
+- `wyvec fetch` gets what `Package.wyv` asks for and is not here yet. Only `add` and `fetch` use
+  the network. `run`, `exe` and all other commands work with what is here.
+- Nothing of a package is run when it is fetched. Only its `.wyv` files are taken.
+- Every build compares the files with the hash in `Package.lock`. A tag that was moved, or a
+  file that was changed, is an error. The first time, there is nothing to compare with: what
+  `add` finds at the address is believed.
+- `add` compiles a package before it writes anything, and says what the package can do. If a new
+  version can print and the old one could not, it says that too.
+
+Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 
 ## Types
 

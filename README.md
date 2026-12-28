@@ -89,6 +89,8 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
 | `wyvec exe f.wyv -o f` | Makes an executable |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
+| `wyvec add address` | Adds a package to `Package.wyv` |
+| `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel is to the machine's limit |
