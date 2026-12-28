@@ -37,16 +37,25 @@
     return total;
 }
 
+// Two digits at a time, as dividing is what takes long.
 + (WYVString)show:(WYVUInt64)n
 {
     WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
+    WYVString pairs = @"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
     WYVUInt64 at = 20;
     WYVUInt64 rest = n;
-    while (at == 20 || rest != 0) {
-        at = at - 1;
-        text[at] = (WYVByte)(rest % 10 + 48);
-        rest = rest / 10;
+    while (rest >= 100) {
+        WYVUInt64 two = rest % 100 * 2;
+        at = at - 2;
+        text[at] = pairs[two];
+        text[at + 1] = pairs[two + 1];
+        rest = rest / 100;
     }
+    if (rest >= 10) {
+        at = at - 2;
+        text[at] = pairs[rest * 2];
+        text[at + 1] = pairs[rest * 2 + 1];
+    } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
     return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
