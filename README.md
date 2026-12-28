@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/wyve-logo-dark.png">
+    <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  </picture>
 </p>
 
 <p align="center"><strong>Fast code that can prove why it is allowed to be fast.</strong></p>
@@ -111,6 +114,8 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
 | `wyvec exe f.wyv -o f` | Makes an executable |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
+| `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
+| `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
@@ -124,7 +129,8 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
 names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
 
-From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`.
+From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
+declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
 
 ## What is proven, and what is not
 
@@ -143,7 +149,7 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
-refuses by name. Not there yet: strings in structs, and Windows.
+refuses by name. Not there yet: Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
@@ -153,6 +159,7 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
+- [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 

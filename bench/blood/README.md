@@ -10,13 +10,17 @@ The range is that of the medians of several runs.
 
 | | Blood's time over Wyve's |
 |---|---|
-| 512x512 matrices | 51 (Wyve's `@product` uses the matrix unit, Blood's version is three loops, and `fma` rounds once) |
-| sum of 20,000 ints | 6.7 |
-| collatz | 1.25 to 1.27 |
-| sum of a list of numbers in text | 1.06 to 1.24 |
-| fibonacci, recursive | 1.05 to 1.11 |
-| moving 4,096 structs | 1.00 to 1.31, depending on where the array lies |
-| `a * x + y`, hash, sieve, sorting | 0.96 to 1.06: no difference to speak of |
+| 512x512 matrices | 49 to 51 (Wyve's `@product` uses the matrix unit, Blood's version is three loops, and `fma` rounds once) |
+| 20,000 ints, each language's own sort | 9.2 to 9.8 |
+| sum of 20,000 ints | 6.7 to 6.8 |
+| fibonacci, recursive | 1.77 to 1.82 |
+| sieve | 1.42 to 1.43 (`wyvec` leaves out the inner loop where it would not run) |
+| moving 4,096 structs | 1.30 to 1.31, and less if the array lies elsewhere |
+| collatz | 1.26 to 1.29 |
+| sum of a list of numbers in text | 1.01 to 1.09 |
+| hash | 1.02 to 1.04 |
+| `a * x + y` | 1.00 to 1.05 |
+| 20,000 ints, the same quicksort by hand | 0.95 to 1.02: no difference to speak of |
 
 `main.c` also searches a text, where Blood's version is a loop written out and Wyve's calls
 the standard `indexOfString:`. For that, look at the next table, which has Blood's standard
@@ -43,7 +47,7 @@ or `provide { Arena }`, and C `calloc` and `malloc`:
 | 10,000 arrays of 256 ints | 483 | 295 | 1031 | 906 |
 | 20,000 joins of short strings | 299 | 74 | 172 | |
 | 20,000 joins of 1000-byte strings | 811 | 482 | 626 | |
-| 20,000 numbers to strings | 255 | 76 | 77 | |
+| 20,000 numbers to strings, `stringWithFormat:` and `"$n"` | 278 | **69 to 74** | 77 to 81 | |
 
 Arrays that grow one element at a time (`grow.c`): `WYVMutableArray`, `Vec`, and `realloc` in
 C. Microseconds, the best of seven runs, and how the medians of each run compare:
@@ -55,8 +59,16 @@ C. Microseconds, the best of seven runs, and how the medians of each run compare
 | 10,000 arrays of 10 | 317 | 72 | 178 | 2.46 to 2.68 |
 | 1,000 arrays of 1,000 | 520 | 342 | 410 | 0.97 to 1.21 |
 
-The `flat` sort, written without a branch that depends on the data, takes about 190 us in
-both. Blood's own `sort()` takes 480 to 510, with a copy of the 80 kB it sorts.
+Sorting 20,000 random ints (`sorts.c`, microseconds, the medians of three runs):
+
+| | C | Wyve | Blood |
+|---|---|---|---|
+| quicksort by hand | 687 to 717 | 669 to 696 | 660 to 727 |
+| `flat`, by hand, without a branch that depends on the data | | 187 to 194 | 192 to 202 |
+| the language's own: `[xs sort]`, `sort()` | | **52 to 54** | 491 to 512 |
+
+The last row counts a copy of the 80 kB in both: `memcpy` for Wyve, and a `Vec` filled one
+element at a time for Blood.
 
 A million lines of two numbers and a word, written to a file (`lines/`, milliseconds):
 

@@ -1,5 +1,6 @@
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Constants
 import Wyve.Sorting
 /-
   Blocks. One can only be written where it is passed, and only be called or passed on by what it
@@ -285,6 +286,23 @@ partial def keyOrder (structs : List (String × Fields)) (ps : List (String × S
   let toks := if up then toks else [sym "("] ++ toks ++ [sym ")", sym "^", sym "-", ⟨.int 1, line⟩]
   some (.block [(t, a)] ([⟨.ident "return", line⟩] ++ toks ++ [sym ";", sym "}"]) line)
 
+/-- If a block compares one string of each of the two, `return [a.name compare:b.name];`, blocks for eight bytes
+    of it from a place on, for how much two have in common at the start, and for its length. -/
+def textOrder (structs : List (String × Fields)) (ps : List (String × String)) (body : List Tok) (line : Nat) : Option (List SExpr) := do
+  let [(t, a), (_, b)] := ps | none
+  let .ok ([.ret (some (.call x "compare:" [.var y])) _], _) := parseStmts.run body | none
+  guard (a != b && x.startsWith (a ++ "."))
+  let f := (x.drop (a.length + 1)).toString
+  guard (y == s!"{b}.{f}" && (((structs.lookup t).getD []).lookup f).isSome)
+  let sym (s : String) : Tok := ⟨.sym s, line⟩
+  let name (s : String) : Tok := ⟨.ident s, line⟩
+  let path := (x.splitOn ".").flatMap fun p => [sym ".", name p]
+  let ask (ps : List (String × String)) (what : List Tok) : SExpr :=
+    .block ps ([name "return", sym "["] ++ path.drop 1 ++ what ++ [sym "]", sym ";", sym "}"]) line
+  let other := ((s!"{b}.{f}".splitOn ".").flatMap fun p => [sym ".", name p]).drop 1
+  some [ask [(t, a), ("WYVUInt64", a ++ "$from")] [name "firstEightFrom", sym ":", name (a ++ "$from")],
+    ask [(t, a), (t, b)] ([name "commonStart", sym ":"] ++ other), ask [(t, a)] [name "length"]]
+
 abbrev B := StateT Rewriting (Except (List Diag))
 
 def refuse {α} (line : Nat) (msg : String) (unsupported := false) : B α := throw [{ msg, line, unsupported }]
@@ -439,6 +457,10 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
         add (type ++ " by number") (Sorting.keyed type (sizeOf_ (← get).structs type))
         modify fun st => { st with sorts := ("WYVUInt64" :: st.sorts).eraseDups }
         return ← versionFor place iface first env line "WYVOrder" s!"{type}Keyed:count:by:key:" [.var x, .var (manyOf x), b, key]
+      if let .block ps body bline := b then if ps.map (·.1) == [type, type] then if let some asked := textOrder (← get).structs ps body bline then
+        add "WYVStart" (Sorting.orderFor "WYVStart" 16)
+        add (type ++ " by text") (Sorting.byText type)
+        return ← versionFor place iface first env line "WYVOrder" s!"{type}ByText:count:by:start:common:size:" ([.var x, .var (manyOf x), b] ++ asked)
       return ← versionFor place iface first env line "WYVOrder" s!"{type}:count:by:" [.var x, .var (manyOf x), b]
     if s == "sort" && as.isEmpty then
       let of_ := match env.lookup x with | some (.array t _) | some (.growing t) => some t | _ => none
@@ -476,7 +498,7 @@ partial def stmtsB (place : Nat) (iface first : String) (env : Scope) : List SSt
       | .records t x _ _ => [(x, .array t false)]
       | .buffer t x _ _ => [(x, .array (nameOf t) false)]
       | .pointer t x _ _ => if t == "mutable WYVString" || t == "WYVString" then [(x, .growing "WYVString")] else [(x, .array t false)]
-      | .growing t x _ _ => if t == "frozen" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
+      | .growing t x _ _ => if t == "frozen" || t == "fixed" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
       | _ => []
     return s' :: (← sub here rest)
 end

@@ -1,7 +1,11 @@
 import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Constants
 import Wyve.Blocks
+import Wyve.Conform
+import Wyve.Format
+import Wyve.Texts
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -236,17 +240,66 @@ partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fi
 
 /-- Puts the fields of the structs inside others in their place. -/
 def Module.settle (m : Module) : E Module := do
+  let (texts, parts) := m.parts.partition (·.2.2 == "WYVString")
+  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f),
+                    -- see `Sorting.byText`
+                    structs := if texts.isEmpty then m.structs else m.structs ++ [("WYVStart", [("key", .u64), ("place", .u64)])] }
   if m.parts.isEmpty then return m
   let all ← m.structs.mapM fun (n, _) => return (n, ← m.spread [] n)
   return { m with structs := all.map fun (n, fs, _) => (n, fs)
                   layouts := (all.filter fun (n, _) => m.parts.any (·.1 == n)).map fun (n, _, os, size, _) => (n, os, size) }
+
+/-- What an element is at first. -/
+def zeroOf : GTy → SExpr
+  | .f32 => .float 0 | .f64 => .double 0 | .bool => .bool false | _ => .int 0
+
+/-- `int xs[4];` may be declared anywhere, and its place is made when the function starts: all come
+    to stand first. Where one is declared again, or in a loop, it is filled with zeros there. -/
+partial def placed (structs : List (String × Fields)) (known here : List String) (loop : Bool) : List SStmt → StateT (List (SStmt × String × Nat)) E (List SStmt)
+  | [] => return []
+  | s :: ss => do
+    let rest (loop : Bool) (b : List SStmt) (more : List String := []) := placed structs known (more ++ here) loop b
+    let array (x : String) (len : SExpr) (line : Nat) (parts : List (String × GTy)) : StateT (List (SStmt × String × Nat)) E (List SStmt) := do
+      if len.hasCall || len.readsArray || !len.uses.all known.contains then
+        throw [{ msg := s!"the length of `{x}` has to be known when the function starts: a number, a constant, or parameters that do not change", line, unsupported := true }]
+      if here.contains x then throw [{ msg := s!"`{x}` is already defined", line }]
+      let same (a : SStmt) : Bool := match a, s with
+        | .buffer t _ n _, .buffer t' _ n' _ => t == t' && reprStr n == reprStr n'
+        | .records t _ n _, .records t' _ n' _ => t == t' && reprStr n == reprStr n'
+        | _, _ => false
+      let others := (← get).filter (·.2.1 == x)
+      if others.any (!same ·.1) then throw [{ msg := s!"there is another array `{x}` in this function, of another type or length: give one of them a name of its own", line, unsupported := true }]
+      modify ((s, x, (ss.flatMap (·.uses)).count x) :: ·)
+      let zeros := if others.isEmpty && !loop then [] else
+        [SStmt.loop ".zero" 0 0 len (parts.map fun (y, t) => .assign y (.var ".zero") false (zeroOf t) line) line]
+      return zeros ++ (← rest loop ss [x])
+    match s with
+    | .buffer t x len l => array x len l [(x, t)]
+    | .records t x len l => array x len l (((structs.lookup t).getD []).map fun (f, t) => (s!"{x}.{f}", t))
+    | .ite c a b l => return .ite c (← rest loop a) (← rest loop b) l :: (← rest loop ss)
+    | .while c b e l => return .while c (← rest true b) e l :: (← rest loop ss)
+    | .loop i lo sub hi b l => return .loop i lo sub hi (← rest true b) l :: (← rest loop ss)
+    | .pool b l => return .pool (← rest loop b) l :: (← rest loop ss)
+    | s => return s :: (← rest loop ss)
+
+def placedFirst (structs : List (String × Fields)) (consts : List String) (s : Sig) (body : List SStmt) : E (List SStmt) := do
+  let (first, rest) := body.span fun | .buffer .. | .records .. => true | _ => false
+  let set := rest.flatMap (·.sets)
+  let known := consts ++ (s.params.map fun p => headOf p.name).filter (!set.contains ·)
+  let (rest', arrays) ← (placed structs known (first.flatMap (·.declares)) false rest).run []
+  if arrays.isEmpty then return body
+  for (a, x, _) in arrays do
+    if (rest.flatMap (·.uses)).count x > ((arrays.filter (·.2.1 == x)).map (·.2.2)).sum then
+      err a.line s!"`{x}` is also used where it is not declared"
+  let all := arrays.reverse.map (·.1)
+  return first ++ (all.zipIdx.filter fun (a, i) => !(all.take i).any fun b => a.declares == b.declares).map (·.1) ++ rest'
 
 /-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
 def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← m.settle
+  let m ← (← m.conform).settle
   let (m, sorts) ← m.unblock
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
@@ -255,14 +308,16 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       (d, b.map (SStmt.lengths not)), l)
   let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
-  let tables := has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
+  let tables := !m.texts.isEmpty || has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
+  let shapes := m.shape (if tables then m.changing else [])
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
     return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
-      let (d, ds) ← d.tables
+      let (d, ds) ← d.tables shapes
       return (d, ← tablesIn ds b), l)
-  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
-  let m := { m with impls, ifaces }
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
+  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
+  let m ← { m with impls, ifaces }.texted
+  let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
@@ -277,13 +332,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l)
-  -- the methods that write to `self`: those that do so themselves, then those that call these
-  let methods := impls.flatMap fun ((n, defs, _) : String × List (Sig × List SStmt) × Nat) =>
-    defs.filterMap fun ((d, b) : Sig × List SStmt) => if d.method then some (n, d.selector, b) else none
-  let mut changing : List (String × String) := []
-  for _ in methods do
-    changing := methods.filterMap fun (n, s, b) =>
-      if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
+  let changing := changingIn impls
   let flat (n : String) (s : Sig) := s.flatten m.structs n (s.method && changing.contains (n, s.selector))
   let m := { m with
     ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (flat n), l)
@@ -331,7 +380,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let symbol := symbolOf iface s.method s.selector
       if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s body d.line marks))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"

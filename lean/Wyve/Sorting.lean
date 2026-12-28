@@ -948,6 +948,51 @@ def orderFor (type : String) (size : Nat) : String :=
       ++ s!"if (n > {if size > 32 then 8 else 10} && n <= 24) \{ [WYVOrder TYPECount:xs count:n by:order]; return; }")
   else assembled "WYVOrder" type (if (typeNames.lookup type).isSome then 32 else 16) [shared, dividing, halving, smallest]
 
+/-- By a string that each element has, as `PlayerByText:count:by:start:common:size:`: most are told apart by the first
+    eight bytes after what all have in common, and those are sorted as numbers, so that the characters are looked at only where these are the same. -/
+def byText (type : String) : String := "@interface WYVOrder
+@bounds(xs: n)
++ (void)TYPEByText:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order start:(WYVUInt64 (^)(TYPE, WYVUInt64))start common:(WYVUInt64 (^)(TYPE, TYPE))common size:(WYVUInt64 (^)(TYPE))size;
+@end
+@implementation WYVOrder
++ (void)TYPEByText:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order start:(WYVUInt64 (^)(TYPE, WYVUInt64))start common:(WYVUInt64 (^)(TYPE, TYPE))common size:(WYVUInt64 (^)(TYPE))size
+{
+    if (n <= 24) { [WYVOrder TYPE:xs count:n by:order]; return; }
+    // If eight of them are in order, all may be, and then the other sort is done in a moment.
+    WYVUInt64 step = n / 8;
+    WYVUInt64 up = 1;
+    while (up < 8 && order(xs[(up - 1) * step], xs[up * step]) <= 0) { up++; }
+    if (up == 8) { [WYVOrder TYPE:xs count:n by:order]; return; }
+    // What all have in common at the start tells nothing. Is there any? Eight of them mostly tell.
+    WYVUInt64 skip = size(xs[0]);
+    for (WYVUInt64 i = 1; i < 8; i++) { WYVUInt64 c = common(xs[0], xs[i * step]); if (c < skip) { skip = c; } }
+    for (WYVUInt64 i = 1; i < n && skip > 0; i++) { WYVUInt64 c = common(xs[0], xs[i]); if (c < skip) { skip = c; } }
+    // Is it worth it? Not if the strings are long, as many characters are compared at once, nor if some go on
+    // in the same way.
+    WYVUInt64 all = 0;
+    WYVUInt64 same = 0;
+    for (WYVUInt64 i = 0; i < 8; i++) {
+        all += size(xs[i * step]) - skip;
+        WYVUInt64 k = start(xs[i * step], skip);
+        for (WYVUInt64 j = 0; j < i; j++) {
+            if (start(xs[j * step], skip) == k) { same += 1; }
+        }
+    }
+    if (all >= 128 || same > 0) { [WYVOrder TYPE:xs count:n by:order]; return; }
+    @autoreleasepool {
+        WYVArray<WYVStart> *starts = [WYVArray<WYVStart> arrayWithLength:n];
+        for (WYVUInt64 i = 0; i < n; i++) { starts[i].key = start(xs[i], skip); starts[i].place = i; }
+        [WYVOrder WYVStart:starts count:n by:^(WYVStart a, WYVStart b) {
+            return a.key < b.key ? -1 : a.key > b.key ? 1 : order(xs[a.place], xs[b.place]);
+        }];
+        WYVArray<TYPE> *from = [WYVArray<TYPE> arrayWithLength:n];
+        for (WYVUInt64 i = 0; i < n; i++) { from[i] = xs[i]; }
+        for (WYVUInt64 i = 0; i < n; i++) { xs[i] = from[starts[i].place]; }
+    }
+}
+@end
+".replace "TYPE" type
+
 /-- By a whole number that each element has, as `BallKeyed:count:by:`. That is worked out once for each, and packed
     with the element's place into one number, so what is equal stays in its order. Those are sorted,
     and then each element moves once. -/

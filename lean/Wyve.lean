@@ -36,4 +36,6 @@ import Wyve.Emit
 import Wyve.EmitSme
 import Wyve.EmitFn
 import Wyve.Peak
+import Wyve.Header
+import Wyve.Xcode
 import Wyve.Proofs.Audit

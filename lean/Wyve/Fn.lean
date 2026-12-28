@@ -681,7 +681,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat"]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -764,6 +764,14 @@ def Def.gives : Def → Option GTy
 def Def.hands : Def → List (String × String)
   | .fn f => f.hands
   | .kernel _ | .sys _ => []
+/-- Is this parameter one that an array comes in which the function can grow? -/
+def isPlace (x : String) : Bool := x.startsWith ".in."
+/-- May an array that the function returns, or hands back, lead into what came as `x`? One that is
+    handed back leads to new memory, or to what came for one that can grow. -/
+def Fn.yields (f : Fn) (x : String) : Bool := f.hands.isEmpty || isPlace x
+def Def.yields : Def → String → Bool
+  | .fn f, x => f.yields x
+  | .kernel _, _ | .sys _, _ => true
 def Def.also : Def → List GTy
   | .fn f => f.also
   | .kernel _ | .sys _ => []
@@ -1059,6 +1067,7 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
     c.names == d.names && c.args.length == c.names.length && c.ret == d.ret &&
     (match c.dst with | none => true | some (t, _) => d.ret == some t) &&
     (match c.bind with | none => true | some (_, t, _) => d.gives == some t) &&
+    (c.takes.isEmpty || !d.hands.isEmpty) &&
     (d.bounds.all fun b => match c.passed b.1 with
       | none => false
       | some a => match fn.arrays.lookup a with
@@ -1078,24 +1087,31 @@ def Fn.bindsOk (fn : Fn) : Bool :=
   fn.body.binds.all fun (x, t, k) => fn.effect.isNone && ((fn.bounds ++ fn.bufs.map fun b => (b.name, b.size)).all fun q => q.1 != x && q.2 != sizeName x) &&
     fn.body.binds.all fun (y, t', k') => (x != y || (t == t' && k == k')) && (x == y || sizeName x != sizeName y)
 
-/-- Arrays that may lead into this call's buffers: these, and what a call returned that
-    was passed one. -/
+/-- An argument for an array that the callee can grow. -/
+def CallNode.places (c : CallNode) : List GArg := (c.names.zip c.args).filterMap fun (x, a) => if isPlace x then some a else none
+
+/-- Arrays that may lead into this call's buffers, or into what it may not hand back: these, and what
+    a call returned that was passed one, or handed back when it came for one that can grow. -/
 def Fn.tied (fn : Fn) : List String :=
   let calls := fn.body.calls
   let step (seen : List String) := (seen ++ calls.flatMap fun c =>
-    if c.args.any fun | .ptr a _ => seen.contains a | _ => false then (c.bind.toList ++ c.takes.map (·.1)).map (·.1) else []).eraseDups
+    (if c.args.any fun | .ptr a _ => seen.contains a | _ => false then c.bind.toList.map (·.1) else []) ++
+      if c.places.any fun | .ptr a _ => seen.contains a | _ => false then c.takes.map (·.1.1) else []).eraseDups
   -- as many rounds as there are calls are enough, and one that finds nothing new is the last
   let rec go : Nat → List String → List String
     | 0, seen => seen
     | n + 1, seen => let next := step seen; if next.length == seen.length then next else go n next
-  go calls.length (fn.bufs.map (·.name))
+  go calls.length (fn.bufs.map (·.name) ++ (fn.bounds.map (·.1)).filter (!fn.yields ·))
 
 /-- No returned array leads into a buffer, which is freed on return: `tied` has every buffer, and
     whatever comes of a call that is passed one. -/
 def Fn.returnsOkFor (fn : Fn) (tied : List String) : Bool :=
   (fn.bufs.all fun b => tied.contains b.name) &&
-  (fn.body.calls.all fun c => (c.bind.toList ++ c.takes.map (·.1)).all fun (x, _) =>
+  (fn.bounds.all fun b => fn.yields b.1 || tied.contains b.1) &&
+  (fn.body.calls.all fun c => c.bind.toList.all fun (x, _) =>
     tied.contains x || c.args.all fun | .ptr a _ => !tied.contains a | _ => true) &&
+  (fn.body.calls.all fun c => (c.takes.map (·.1)).all fun (x, _) =>
+    tied.contains x || c.places.all fun | .ptr a _ => !tied.contains a | _ => true) &&
   (fn.body.named.all fun q => tied.contains q.1.1 || !tied.contains q.2.1) &&
   fn.body.returns.all fun (x, _) => !tied.contains x
 

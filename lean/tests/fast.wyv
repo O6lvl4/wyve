@@ -18,6 +18,9 @@
 + (void)sort:(int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
 + (void)quick:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
++ (WYVUInt64)primesBelow:(WYVUInt64)n;
+@bounds(marks: n)
++ (WYVUInt64)sieve:(int *)marks count:(WYVUInt64)n from:(WYVUInt64)first;
 @end
 
 @implementation Fast
@@ -105,6 +108,37 @@
     xs[at] = pivot;
     if (at > lo) { [Fast quick:xs count:n from:lo to:at - 1]; }
     [Fast quick:xs count:n from:at + 1 to:hi];
+}
+
+// Once `i * i` has passed `n`, only the count is left to do.
++ (WYVUInt64)primesBelow:(WYVUInt64)n
+{
+    BOOL composite[n];
+    WYVUInt64 count = 0;
+    for (WYVUInt64 i = 2; i < n; i++) {
+        if (!composite[i]) {
+            count += 1;
+            WYVUInt64 j = i * i;
+            while (j < n) { composite[j] = YES; j += i; }
+        }
+    }
+    return count;
+}
+
+// The same with something after the `if`, and with a use for `last` behind the loop.
++ (WYVUInt64)sieve:(int *)marks count:(WYVUInt64)n from:(WYVUInt64)first
+{
+    WYVUInt64 last = 0;
+    WYVUInt64 seen = 0;
+    for (WYVUInt64 i = first; i < n; i++) {
+        if (marks[i] == 0) {
+            seen += i;
+            last = i * i;
+            while (last < n) { marks[last] += 1; last += i + 1; }
+        }
+        marks[i] += 100;
+    }
+    return seen * 1000003 + last;
 }
 
 @end

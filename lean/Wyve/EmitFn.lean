@@ -434,7 +434,8 @@ def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
-  let locals := f.body.locals.eraseDups
+  -- a parameter that is assigned to has its place already
+  let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
@@ -461,7 +462,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
   let shared := if preludeNames.contains f.iface then "weak_odr " else ""
   s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    params ++ ") nounwind " ++ (if f.accel == some .scan then "inlinehint " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
