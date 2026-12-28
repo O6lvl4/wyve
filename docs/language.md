@@ -219,7 +219,8 @@ For C, such a function returns a pointer and a length. They are valid until the 
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
 `[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
-order, upwards and in place.
+order, upwards. It needs up to as much memory again while it runs, and stops the program if there is none.
+`NaN` has no place in an order, so with one in the array the rest may be out of order; nothing is lost.
 
 An array can be written out, with the type of its elements in front. `@[…]` does not change, and
 `mutableCopy` makes one that does:
@@ -304,7 +305,7 @@ is one argument for each field. A function cannot return a struct yet.
 ```
 
 A comparator returns an `int`: less than 0 if `a` comes first, more if `b` does. What is equal stays in
-its order. A function of your own can take a block too:
+its order. If the comparator contradicts itself the order is open, but every element is still there. A function of your own can take a block too:
 
 ```objc
 + (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body

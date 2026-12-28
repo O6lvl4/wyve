@@ -636,6 +636,7 @@ def SExpr.pointer : SExpr → Option (String × Option SExpr)
 def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
     E GS := do
   let d ← c.callee iface selector
+  if iface == "WYVOrder" || iface == "WYVSort" then if let some (.var x) := args.head? then c.still x
   -- an array that the callee can grow goes along with its size, and comes back
   let mut whole : List SExpr := []
   let mut takes : List ((String × GTy × Nat) × String) := []
@@ -1149,8 +1150,8 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       | "removeAllObjects", [] => return (set (.u64 0), c)
       | "addObjectsFromArray:", [y] => return (← c.addAll x type level y, c)
       | "sort", [] =>
-        let some t := typeNames.lookup type | err line (unsupported := true) s!"sorting an array of `{type}`"
-        return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var count], c)
+        if (typeNames.lookup type).isNone then err line (unsupported := true) s!"sorting an array of `{type}` by itself; `sortUsingComparator:` takes a block that says how"
+        return (← c.call none "WYVSort" s!"{type}:count:" [.var x, .var count], c)
       | "removeLastObject", [] => return (set (.ubin .sub (.var .u64 count) (.u64 1)), c)
       | _, _ => err line s!"an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{count}`, and `addObjectsFromArray:`; there is no `{s}`"
     if s == "sort" && args.isEmpty then if let some p := c.arrays.find? (·.name == x) then
@@ -1159,7 +1160,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
       let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
-      return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var n], c)
+      return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var n], c)
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
