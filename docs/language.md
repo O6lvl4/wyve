@@ -317,6 +317,10 @@ WYVString *all = [names componentsJoinedByString:@", "];
 Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
 but not replaced, and functions cannot return such an array: they fill one they are passed.
 
+A string that was taken out, `WYVString *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
+does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
+strings for long does so in an `@autoreleasepool` of its own. `[WYVString stringWithBytes:bytes length:n]` is a copy.
+
 ## Dictionaries
 
 ```objc
