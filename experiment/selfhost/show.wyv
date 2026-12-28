@@ -71,6 +71,7 @@
         break;
         case NodeTruth: if (node.other == 1) WYVPrint(@"YES"); else WYVPrint(@"NO"); return;
         case NodeNumber: WYVPrint(@"%zu", node.other); return;
+        case NodeBlank: if (node.other == 3) WYVPrint(@"f0"); else if (node.other == 4) WYVPrint(@"d0"); else WYVPrint(@"(text)"); return;
         case NodeHidden: [Tree name:at in:nodes of:text tokens:tokens]; return;
         case NodeOf: WYVPrint(@"(at "); [Tree name:node.first in:nodes of:text tokens:tokens]; WYVPrint(@" "); [Tree name:node.second in:nodes of:text tokens:tokens]; WYVPrint(@")"); return;
         case NodeStringOf: WYVPrint(@"(call "); [Tree name:node.first in:nodes of:text tokens:tokens]; WYVPrint(@" #at: "); [Tree name:node.second in:nodes of:text tokens:tokens]; WYVPrint(@")"); return;
@@ -91,6 +92,8 @@
         case NodeCall: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; [Tree fields:node.other of:text tokens:tokens]; [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
         case NodeRun: WYVPrint(@"(run "); [Tree token:node.token of:text tokens:tokens]; break;
         case NodeMake: WYVPrint(@"(make "); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeBraces: WYVPrint(@"(make #braces"); break;
+        case NodeGiven: WYVPrint(@"(make #field "); [Tree token:node.token of:text tokens:tokens]; break;
         case NodeArray: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; WYVPrint(@" alloc:"); break;
         case NodeSend: WYVPrint(@"(send"); [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
         case NodeFormat: [Tree format:node.first in:nodes of:text tokens:tokens strings:strings]; return;
@@ -110,7 +113,7 @@
         default: WYVPrint(@"(nothing"); break;
     }
     if (node.first != 0) { WYVPrint(@" "); [Tree node:node.first in:nodes of:text tokens:tokens strings:strings]; }
-    if (node.kind == NodeCall || node.kind == NodeRun || node.kind == NodeMake || node.kind == NodeSend) {
+    if (node.kind == NodeCall || node.kind == NodeRun || node.kind == NodeMake || node.kind == NodeBraces || node.kind == NodeSend) {
         [Tree parts:node.second in:nodes of:text tokens:tokens strings:strings];
     }
     else if (node.second != 0) { WYVPrint(@" "); [Tree node:node.second in:nodes of:text tokens:tokens strings:strings]; }
@@ -346,6 +349,8 @@
         case NamedVariableName: WYVPrint(@"expected a variable name"); break;
         case NamedDictionaryName: WYVPrint(@"expected a name for the dictionary"); break;
         case NamedEmpty: WYVPrint(@"expected `dictionary`"); break;
+        case NamedInit: WYVPrint(@"expected `init`"); break;
+        case NamedNear: WYVPrint(@"expected `near`"); break;
         case NamedClause: WYVPrint(@"expected `reads` or `writes`"); break;
         case NamedOption: WYVPrint(@"expected a @vectorize argument"); break;
         case NamedAt: WYVPrint(@"expected `at`"); break;
@@ -454,7 +459,7 @@
         case ContractOuter: WYVPrint(@" (outer 1)"); break;
         case ContractTranspose: WYVPrint(@" (transpose 1)"); break;
         case ContractProduct: WYVPrint(@" (product %zu)", node.other); break;
-        case ContractScan: WYVPrint(@" (scan 1)"); break;
+        case ContractScan: WYVPrint(@" (scan %zu)", node.other); break;
         default: WYVPrint(@" (peak %zu", node.other); [Tree number:node.third]; WYVPrint(@" %zu)", node.line);
     }
 }
@@ -479,7 +484,7 @@
         WYVPrint(@")");
     }
     for (int which = ContractEffect; which <= ContractPeak; which++) {
-        for (WYVUInteger one = node.second; one != 0; one = nodes[one].next) if (nodes[one].token == (WYVUInteger)which) [Tree contract:one in:nodes of:text tokens:tokens];
+        for (WYVUInteger one = node.second; one != 0; one = nodes[one].next) if (nodes[one].token == which) [Tree contract:one in:nodes of:text tokens:tokens];
     }
     WYVPrint(@")");
 }
@@ -620,7 +625,18 @@
         case FaultOutside: WYVLog(@"`%@` outside a `switch`", word); break;
         case FaultWhile: WYVLog(@"after `do { … }` comes `while (…);`"); break;
         case FaultBlock: WYVLog(@"a block cannot be kept in a variable: write it where it is passed"); break;
-        case FaultValue: WYVLog(@"`%@` needs an initial value", word); break;
+        case FaultValue: WYVLog(@"expected `=`, `,` or `;` after `%@`", word); break;
+        case FaultStep: WYVLog(@"`%@` inside of an expression: give it a line of its own, so that it is plain what comes first", word); break;
+        case FaultAddress: WYVLog(@"nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value"); break;
+        case FaultSizeof: WYVLog(@"there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`"); break;
+        case FaultGoto: WYVLog(@"there is no `goto`: `break`, `continue` and `return` leave what they are in"); break;
+        case FaultTry: WYVLog(@"there are no exceptions: a method returns what went wrong, and what must not happen stops the program"); break;
+        case FaultNoArray: WYVLog(@"`%@` needs an array: `= [WYVMutableArray array]`", word); break;
+        case FaultConstValue: WYVLog(@"`%@` is `const`, and needs a value: nothing can give it one later", word); break;
+        case FaultNear: WYVLog(@"unknown argument `%@` of @scan (expected `near`)", word); break;
+        case FaultProtocol: WYVLog(@"there is no `@protocol`: which method a call runs is known when compiling, so there is nothing for it to say"); break;
+        case FaultExtern: WYVLog(@"there is no `extern`: what another file has comes with `#import \"file.wyv\"`"); break;
+        case FaultStruct: WYVLog(@"a struct is written `typedef struct { … } Name;`, and then goes by its name alone"); break;
         case FaultEachArray: WYVLog(@"declare each array by itself"); break;
         case FaultConstant: WYVLog(@"a `WYVDictionary` does not change once it is made, by `@{@\"key\": value}`; there also is `WYVMutableDictionary`"); break;
         case FaultLiteral: WYVLog(@"`%@` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`", word); break;
