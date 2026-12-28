@@ -1,6 +1,9 @@
 import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Blocks
+import Wyve.Format
+import Wyve.Texts
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -46,7 +49,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .bool _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .bool _ | .block _ _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -59,7 +62,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -207,39 +210,94 @@ def Prog.reach (p : Prog) : Nat → List String → List String
     let all := (seen ++ more).eraseDups
     if all.length == seen.length then seen else p.reach n all
 
+/-- A struct with the fields of those inside it: their names and types, where each starts, the size and
+    the alignment, all as in C. -/
+partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fields × List Nat × Nat × Nat) := do
+  let line := ((m.ifaces.lookup n).map (·.2)).getD 1
+  let some fs := m.structs.lookup n | err line s!"`{n}` is not a struct"
+  let up (n k : Nat) := (n + k - 1) / k * k
+  let mut out : Fields := []
+  let mut offs : List Nat := []
+  let mut (at', align) := (0, 1)
+  for (f, t) in fs do
+    match m.parts.find? fun p => p.1 == n && p.2.1 == f with
+    | none =>
+      let k : Nat := match t with | .u8 | .bool => 1 | .i32 | .f32 => 4 | _ => 8
+      at' := up at' k
+      out := out ++ [(f, t)]; offs := offs ++ [at']
+      at' := at' + k; align := max align k
+    | some (_, _, s) =>
+      if (m.structs.lookup s).isNone then err line (unsupported := true) s!"a field of type `{s}`"
+      if s == n || seen.contains s then err line s!"a `{s}` cannot be inside itself: `{n}` has one as `{f}`"
+      let (gs, os, size, k) ← m.spread (n :: seen) s
+      at' := up at' k
+      out := out ++ gs.map fun (g, t) => (s!"{f}.{g}", t)
+      offs := offs ++ os.map (at' + ·)
+      at' := at' + size; align := max align k
+  return (out, offs, up at' align, align)
+
+/-- Puts the fields of the structs inside others in their place. -/
+def Module.settle (m : Module) : E Module := do
+  let (texts, parts) := m.parts.partition (·.2.2 == "WYVString")
+  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f),
+                    -- see `Sorting.byText`
+                    structs := if texts.isEmpty then m.structs else m.structs ++ [("WYVStart", [("key", .u64), ("place", .u64)])] }
+  if m.parts.isEmpty then return m
+  let all ← m.structs.mapM fun (n, _) => return (n, ← m.spread [] n)
+  return { m with structs := all.map fun (n, fs, _) => (n, fs)
+                  layouts := (all.filter fun (n, _) => m.parts.any (·.1 == n)).map fun (n, _, os, size, _) => (n, os, size) }
+
 /-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
 def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
+  let m ← m.settle
+  let (m, sorts) ← m.unblock
+  let m ← m.texted
+  let names := m.ifaces.map (·.1)
+  let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
+    (n, defs.map fun ((d, b) : Sig × List SStmt) =>
+      let not := names ++ b.flatMap SStmt.ofStruct
+      (d, b.map (SStmt.lengths not)), l)
+  let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
-  let tables := has (·.hasTable)
+  let tables := !m.texts.isEmpty || has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
-    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => return (d, ← tablesIn [] b), l)
-  let m := { m with impls }
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
+      let (d, ds) ← d.tables
+      return (d, ← tablesIn ds b), l)
+  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
+  let m := { m with impls, ifaces }
+  let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
+  let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
+    let .ok q := parse (Sorting.sortFor t) | err 1 s!"in the prelude: sorting `{t}`"
+    let (q, _) ← q.unblock
+    -- one interface, whatever the types
+    let ifaces := match m.ifaces.lookup "WYVSort" with
+      | none => m.ifaces ++ q.ifaces
+      | some _ => m.ifaces.map fun ((n, sigs, l) : String × List Sig × Nat) => (n, if n == "WYVSort" then sigs ++ q.ifaces.flatMap (·.2.1) else sigs, l)
+    return { m with ifaces, impls := m.impls ++ q.impls }
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l)
-  -- the methods that write to `self`: those that do so themselves, then those that call these
-  let methods := impls.flatMap fun ((n, defs, _) : String × List (Sig × List SStmt) × Nat) =>
-    defs.filterMap fun ((d, b) : Sig × List SStmt) => if d.method then some (n, d.selector, b) else none
-  let mut changing : List (String × String) := []
-  for _ in methods do
-    changing := methods.filterMap fun (n, s, b) =>
-      if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
-  let flat (n : String) (s : Sig) := s.flatten m.structs n (changing.contains (n, s.selector))
+  let changing := changingIn impls
+  let flat (n : String) (s : Sig) := s.flatten m.structs n (s.method && changing.contains (n, s.selector))
   let m := { m with
     ifaces := ← m.ifaces.mapM fun (n, sigs, l) => return (n, ← sigs.mapM (flat n), l)
     impls := ← impls.mapM fun (n, defs, l) => return (n, ← defs.mapM fun (d, b) => return (← flat n d, b), l) }
   let callees : List Callee := m.ifaces.flatMap fun (iface, sigs, _) =>
-    sigs.map fun s => ⟨iface, s!"{iface}_{s.first}", s⟩
+    sigs.map fun s => ⟨iface, symbolOf iface s.method s.selector, s⟩
   let mut out : Prog := []
   for (iface, sigs, _) in m.ifaces do
-    for s in sigs do
+    for (s, i) in sigs.zipIdx do
+      if let some s' := (sigs.take i).find? (·.isSame s) then
+        err s.line s!"`{s.shown}` is declared twice in @interface {iface}"
+          none [s!"the first is at {lineText s'.line}", "types are not part of a method's name: another method needs other labels"]
       if let some e := s.contracts.effect then
         for p in e.reads ++ e.writes do
           unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
@@ -255,7 +313,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       if let some op := Sys.all.find? (·.home == (iface, s.selector)) then
         out := out ++ [(op.symbol, .sys op)]
         continue
-      unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
+      unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.isSame s)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
   for (iface, defs, line) in m.impls do
     let some (sigs, _) := m.ifaces.lookup iface
@@ -267,15 +325,15 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let body := body.map (·.subst consts)
       for p in d.params do
         if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
-      let some s := sigs.find? (·.selector == d.selector)
+      let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.method == d.method do
+      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at {lineText s.line}"]
-      let symbol := s!"{iface}_{s.first}"
-      if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
+      let symbol := symbolOf iface s.method s.selector
+      if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line marks))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s body d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
@@ -289,7 +347,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         if let (some size, some most) := (g.size, k.1.limits.lookup n) then
           if size > most then err g.line s!"@peak is to be measured with {size} elements, and @limit allows {most}"
       out := out ++ [(symbol, .kernel k)]
-  let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_")
+  let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_") && !x.startsWith (n ++ "_1")
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude and of other packages, what is used
   let used := out.reach out.length own

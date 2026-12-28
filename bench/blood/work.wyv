@@ -1,5 +1,4 @@
-@interface Ball : WYVStruct { float x; float speed; int hits; }
-@end
+typedef struct { float x; float speed; int hits; } Ball;
 
 @interface Work
 @effect(reads(x, y), writes(y)) @vectorize(require) @bounds(x: n, y: n)

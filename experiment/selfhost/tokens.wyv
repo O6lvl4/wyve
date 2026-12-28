@@ -1,0 +1,22 @@
+// What the lexer makes of a file.
+//
+//   $ wyvec exe tokens.wyv -o tokens
+//   $ ./tokens file.wyv               one token a line
+//   $ ./tokens --count file.wyv       only how many
+#import "lexer.wyv"
+
+int main(void)
+{
+    WYVUInt64 count = [WYVProcessInfo argumentCount];
+    if (count < 2) { WYVLog(@"usage: tokens [--count] <file.wyv>"); return 2; }
+    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
+    WYVString text = [WYVString stringWithContentsOfFile:path];
+
+    WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
+    WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
+    BOOL fine = [Lexer read:text into:tokens strings:strings];
+    if (count > 2) { WYVLog(@"%zu tokens", tokens.count); }
+    else { for (Token token in tokens) { [Show token:token of:text strings:strings]; } }
+    return fine ? 0 : 1;
+}

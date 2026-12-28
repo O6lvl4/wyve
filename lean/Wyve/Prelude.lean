@@ -1,6 +1,6 @@
 import Wyve.Parse
 /-
-  What `WYVString` can do and how `WYVLog` spells numbers, in Wyve. It is compiled,
+  What `WYVString` can do and how `WYVLog` and `stringWithFormat:` spell numbers, in Wyve. It is compiled,
   checked and covered by the theorems like any program; a module gets the functions
   it uses. Only `print:` is not written here: it is `Def.print`.
 -/
@@ -15,6 +15,7 @@ def prelude : String := "
 - (WYVUInt64)indexOf:(WYVByte)byte;
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
+- (WYVUInt64)firstEight;
 - (int)intValue;
 - (double)doubleValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
@@ -142,6 +143,19 @@ def prelude : String := "
 }
 
 // -1, 0 or 1, by bytes
+// the first eight bytes, or what there is and then zeros, as a number: if those of two strings
+// differ, they are in the order of the strings
+- (WYVUInt64)firstEight
+{
+    if (self.length >= 8) {
+        return (WYVUInt64)self[0] << 56 | (WYVUInt64)self[1] << 48 | (WYVUInt64)self[2] << 40 | (WYVUInt64)self[3] << 32
+            | (WYVUInt64)self[4] << 24 | (WYVUInt64)self[5] << 16 | (WYVUInt64)self[6] << 8 | (WYVUInt64)self[7];
+    }
+    WYVUInt64 v = 0;
+    for (WYVUInt64 i = 0; i < 8; i++) { v = v << 8; if (i < self.length) { v = v | (WYVUInt64)self[i]; } }
+    return v;
+}
+
 - (int)compare:(WYVString)other
 {
     WYVUInt64 both = self.length;
@@ -388,7 +402,14 @@ def prelude : String := "
 + (void)print:(WYVString)text;
 + (void)integer:(WYVInt64)value;
 + (void)size:(WYVUInt64)value;
-+ (void)digits:(WYVUInt64)value minus:(BOOL)minus;
+@bounds(to: room)
++ (WYVUInt64)put:(WYVString)part to:(WYVByte *)to room:(WYVUInt64)room;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size digits:(WYVUInt64)value minus:(BOOL)minus;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size integer:(WYVInt64)value;
+@bounds(text: size)
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size number:(double)value places:(WYVUInt64)places;
 + (void)byte:(WYVByte)value;
 + (void)number:(double)value places:(WYVUInt64)places;
 @bounds(limbs: size)
@@ -403,12 +424,20 @@ def prelude : String := "
 
 @implementation WYVOutput
 
-// Two digits at a time, as dividing is what takes long.
-+ (void)digits:(WYVUInt64)value minus:(BOOL)minus
+// Copies `part` to the start of `to`. How many bytes that were.
++ (WYVUInt64)put:(WYVString)part to:(WYVByte *)to room:(WYVUInt64)room
 {
-    WYVByte text[24];
+    if (part.length > room) { return 0; }
+    for (WYVUInt64 i = 0; i < part.length; i++) { to[i] = part[i]; }
+    return part.length;
+}
+
+// These write a number to the end of `text`, and return where it starts.
+// Two digits at a time, as dividing is what takes long.
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size digits:(WYVUInt64)value minus:(BOOL)minus
+{
     WYVString pairs = @\"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899\";
-    WYVUInt64 at = 24;
+    WYVUInt64 at = size;
     WYVUInt64 rest = value;
     while (rest >= 100) {
         WYVUInt64 two = rest % 100 * 2;
@@ -423,16 +452,30 @@ def prelude : String := "
         text[at + 1] = pairs[rest * 2 + 1];
     } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
     if (minus) { at = at - 1; text[at] = '-'; }
+    return at;
+}
+
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size integer:(WYVInt64)value
+{
+    // the opposite of the lowest number does not fit, that of the next one does
+    if (value < 0) { return [WYVOutput spell:text size:size digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES]; }
+    return [WYVOutput spell:text size:size digits:(WYVUInt64)value minus:NO];
+}
+
++ (void)size:(WYVUInt64)value
+{
+    WYVByte text[24];
+    WYVUInt64 at = [WYVOutput spell:text size:24 digits:value minus:NO];
     WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
     [WYVOutput print:whole];
 }
 
-+ (void)size:(WYVUInt64)value { [WYVOutput digits:value minus:NO]; }
-
 + (void)integer:(WYVInt64)value
 {
-    // the opposite of the lowest number does not fit, that of the next one does
-    if (value < 0) { [WYVOutput digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES]; } else { [WYVOutput digits:(WYVUInt64)value minus:NO]; }
+    WYVByte text[24];
+    WYVUInt64 at = [WYVOutput spell:text size:24 integer:value];
+    WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
+    [WYVOutput print:whole];
 }
 
 + (void)byte:(WYVByte)value
@@ -551,17 +594,17 @@ def prelude : String := "
 
 // Exact: the value times 10 to the `places` as a whole number, rounded once, to
 // the nearest and from halfway to the even one, as C does.
-+ (void)number:(double)value places:(WYVUInt64)places
++ (WYVUInt64)spell:(WYVByte *)text size:(WYVUInt64)size number:(double)value places:(WYVUInt64)places
 {
-    WYVByte text[360];
     WYVUInt64 limbs[48];
-    if (value != value) { [WYVOutput print:@\"nan\"]; return; }
+    if (value != value) { return size - [WYVOutput put:@\"nan\" to:text + (size - 3) room:3]; }
     BOOL minus = NO;
     double a = value;
     if (value < 0.0 || 1.0 / value < 0.0) { minus = YES; a = -value; }
     if (a > 1.7976931348623157e308) {
-        if (minus) { [WYVOutput print:@\"-inf\"]; } else { [WYVOutput print:@\"inf\"]; }
-        return;
+        WYVUInt64 three = [WYVOutput put:@\"inf\" to:text + (size - 3) room:3];
+        if (minus) { text[size - 4] = '-'; return size - 1 - three; }
+        return size - three;
     }
 
     // a whole number below 2 to the 53, times 2 to the `up`, over 2 to the `down`
@@ -605,7 +648,7 @@ def prelude : String := "
     }
     while (used > 0 && limbs[used - 1] == 0) { used = used - 1; }
 
-    WYVUInt64 at = 360;
+    WYVUInt64 at = size;
     WYVUInt64 digits = 0;
     WYVUInt64 next = 0;
     WYVUInt64 limb = 0;
@@ -624,6 +667,13 @@ def prelude : String := "
         digits += 1;
     }
     if (minus) { at = at - 1; text[at] = '-'; }
+    return at;
+}
+
++ (void)number:(double)value places:(WYVUInt64)places
+{
+    WYVByte text[360];
+    WYVUInt64 at = [WYVOutput spell:text size:360 number:value places:places];
     WYVString all = [WYVString stringWithBytes:text + at length:360 - at];
     [WYVOutput print:all];
 }
@@ -676,6 +726,16 @@ def preludeTables : String :=
 + (void)note:(WYVUInt64)k from:(WYVUInt64)first " ++ table ++ " slots:(WYVUInt64 *)slots room:(WYVUInt64)room;
 @bounds(keys: used, ends: count)
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ ";
++ (WYVUInt64)put:(WYVString)s into:(WYVMutableArray<WYVByte> *)text;
+@bounds(text: n)
++ (WYVString)text:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n;
+@bounds(text: n)
++ (WYVByte)byte:(WYVUInt64)i in:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n;
+@bounds(keys: used, ends: count)
++ (void)sort:(WYVByte *)keys used:(WYVUInt64)used ends:(WYVUInt64 *)ends count:(WYVUInt64)count;
+@bounds(keys: used, ends: count)
++ (WYVString)join:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count by:(WYVString)by;
++ (void)split:(WYVString)text by:(WYVString)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInt64> *)ends;
 @bounds(keys: used, ends: count)
 + (WYVArray<WYVUInt64> *)sortKeys:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count;
 " ++ each (fun w t => s!"@bounds(values: count)
@@ -728,6 +788,81 @@ def preludeTables : String :=
     }
 }
 
+// The strings themselves change places, by way of a copy.
++ (void)sort:(WYVByte *)keys used:(WYVUInt64)used ends:(WYVUInt64 *)ends count:(WYVUInt64)count
+{
+    @autoreleasepool {
+        WYVArray<WYVUInt64> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
+        WYVArray<WYVByte> *bytes = [WYVArray<WYVByte> arrayWithLength:used];
+        WYVArray<WYVUInt64> *next = [WYVArray<WYVUInt64> arrayWithLength:count];
+        WYVUInt64 at = 0;
+        for (WYVUInt64 i = 0; i < order.length; i++) {
+            WYVUInt64 start = ends[order[i]];
+            WYVUInt64 length = ends[order[i] + 1] - start;
+            [WYVCopy byte:keys + start to:bytes + at count:length];
+            at += length;
+            next[i + 1] = at;
+        }
+        [WYVCopy byte:bytes to:keys count:used];
+        [WYVCopy uint64:next to:ends count:count];
+    }
+}
+
++ (WYVString)join:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count by:(WYVString)by
+{
+    if (count < 2) { return @\"\"; }
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:used + (count - 2) * by.length];
+    WYVUInt64 at = 0;
+    for (WYVUInt64 i = 0; i + 1 < count; i++) {
+        if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
+        WYVUInt64 length = ends[i + 1] - ends[i];
+        [WYVCopy byte:keys + ends[i] to:all + at count:length];
+        at += length;
+    }
+    return [WYVString stringWithBytes:all length:at];
+}
+
+// As in Objective-C, there is one more part than there are places to cut, and nothing cuts at \"\".
++ (void)split:(WYVString)text by:(WYVString)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInt64> *)ends
+{
+    WYVUInt64 at = 0;
+    while (by.length > 0) {
+        WYVString rest = [text substringFrom:at length:text.length - at];
+        WYVUInt64 end = 0;
+        if (by.length == 1) { end = [rest indexOf:by[0]]; } else { end = [rest indexOfString:by]; }
+        if (end == rest.length) { break; }
+        WYVString part = [rest substringFrom:0 length:end];
+        [keys addObjectsFromArray:part];
+        [ends addObject:keys.count];
+        at += end + by.length;
+    }
+    WYVString last = [text substringFrom:at length:text.length - at];
+    [keys addObjectsFromArray:last];
+    [ends addObject:keys.count];
+}
+
+// a string in a struct: see `Texts.lean`
++ (WYVUInt64)put:(WYVString)s into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInt64 n = s.length;
+    if (n == 0) { return 0; }
+    WYVUInt64 at = text.count;
+    // these stop a program with a string, or a text, that is too long
+    WYVUInt64 a = 268435455 - n;
+    WYVUInt64 b = 68719476735 - at;
+    [text addObjectsFromArray:s];
+    return (at << 28) | n;
+}
++ (WYVString)text:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n
+{
+    return [WYVString stringWithBytes:text + (v >> 28) length:v & 268435455];
+}
++ (WYVByte)byte:(WYVUInt64)i in:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n
+{
+    WYVUInt64 left = (v & 268435455) - 1 - i;
+    return text[(v >> 28) + i];
+}
+
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ "
 {
     WYVUInt64 start = ends[i];
@@ -741,110 +876,18 @@ def preludeTables : String :=
 @end
 "
 
-/-- `[xs sort]`, for the programs that have it: upwards, in place. A quicksort without a branch on
-    what is compared. What is not above the least is done after one round, and what would take
-    too many rounds goes to a heap, so that no input is slow. -/
-def preludeSort : String :=
-  let each (f : String → String → String) := String.join (([("int", "int"), ("int64", "WYVInt64"), ("uint64", "WYVUInt64"), ("float", "float"), ("double", "double"), ("byte", "WYVByte")] : List (String × String)).map fun (w, t) => f w t)
+/-- For `addObjectsFromArray:`, and arrays of strings. -/
+def preludeCopy : String :=
+  let each (f : String → String → String) := String.join (([("int", "int"), ("int64", "WYVInt64"), ("uint64", "WYVUInt64"), ("float", "float"), ("double", "double"), ("byte", "WYVByte"), ("bool", "BOOL")] : List (String × String)).map fun (w, t) => f w t)
   "
-@interface WYVSort
-" ++ each (fun w t => s!"@bounds(xs: n)
-+ (void){w}:({t} *)xs count:(WYVUInt64)n;
-@bounds(xs: n)
-+ (void){w}Part:({t} *)xs count:(WYVUInt64)n from:(WYVUInt64)from to:(WYVUInt64)to rounds:(WYVUInt64)rounds;
-@bounds(xs: n)
-+ (void){w}Heap:({t} *)xs count:(WYVUInt64)n;
+@interface WYVCopy
+" ++ each (fun w t => s!"@bounds(from: count, to: count)
++ (void){w}:(const {t} *)from to:({t} *)to count:(WYVUInt64)count;
 ") ++ "@end
 
-@implementation WYVSort
-" ++ each (fun w t => s!"
-+ (void){w}:({t} *)xs count:(WYVUInt64)n
-" ++ "{
-    WYVUInt64 rounds = 8;
-    WYVUInt64 rest = n;
-    while (rest > 1) { rest = rest / 2; rounds += 2; }
-" ++ s!"    [WYVSort {w}Part:xs count:n from:0 to:n rounds:rounds];
-" ++ "}
-" ++ s!"
-+ (void){w}Part:({t} *)xs count:(WYVUInt64)n from:(WYVUInt64)from to:(WYVUInt64)to rounds:(WYVUInt64)rounds
-" ++ "{
-    WYVUInt64 lo = from;
-    WYVUInt64 hi = to;
-    WYVUInt64 left = rounds;
-    while (hi - lo > 16) {
-" ++ s!"        if (left == 0) \{ [WYVSort {w}Heap:xs + lo count:hi - lo]; return; }
-        left = left - 1;
-        WYVUInt64 last = hi - 1;
-        {t} a = xs[lo];
-        {t} b = xs[lo + (hi - lo) / 2];
-        {t} c = xs[last];
-        // the middle one of three goes to the end
-        WYVUInt64 which = last;
-        if (a < b) \{ if (b < c) \{ which = lo + (hi - lo) / 2; } else if (a < c) \{ which = last; } else \{ which = lo; } }
-        else \{ if (a < c) \{ which = lo; } else if (b < c) \{ which = last; } else \{ which = lo + (hi - lo) / 2; } }
-        {t} pivot = xs[which];
-        xs[which] = xs[last];
-        WYVUInt64 at = lo;
-        WYVUInt64 i = lo;
-        while (i < last) \{
-            {t} v = xs[i];
-            xs[i] = xs[at];
-            xs[at] = v;
-            if (v < pivot) \{ at += 1; }
-            i += 1;
-        }
-        xs[last] = xs[at];
-        xs[at] = pivot;
-        if (at - lo < (hi - lo) / 8) \{
-            // many may be the same: those stay where they are from now on
-            WYVUInt64 end = at + 1;
-            i = at + 1;
-            while (i < hi) \{
-                {t} v = xs[i];
-                xs[i] = xs[end];
-                xs[end] = v;
-                if (v <= pivot) \{ end += 1; }
-                i += 1;
-            }
-            [WYVSort {w}Part:xs count:n from:lo to:at rounds:left];
-            lo = end;
-        } else if (at - lo < hi - at) \{
-            [WYVSort {w}Part:xs count:n from:lo to:at rounds:left];
-            lo = at + 1;
-        } else \{
-            [WYVSort {w}Part:xs count:n from:at + 1 to:hi rounds:left];
-            hi = at;
-        }
-    }
-    WYVUInt64 i = lo + 1;
-    while (i < hi) \{
-        {t} v = xs[i];
-        WYVUInt64 j = i;
-        while (j > lo && v < xs[j - 1]) \{ xs[j] = xs[j - 1]; j = j - 1; }
-        xs[j] = v;
-        i += 1;
-    }
-}
-
-+ (void){w}Heap:({t} *)xs count:(WYVUInt64)n
-\{
-    WYVUInt64 start = n / 2;
-    WYVUInt64 end = n;
-    while (end > 1) \{
-        if (start > 0) \{ start = start - 1; }
-        else \{ end = end - 1; {t} top = xs[end]; xs[end] = xs[0]; xs[0] = top; }
-        {t} v = xs[start];
-        WYVUInt64 at = start;
-        while (at * 2 + 1 < end) \{
-            WYVUInt64 below = at * 2 + 1;
-            if (below + 1 < end && xs[below] < xs[below + 1]) \{ below += 1; }
-            if (v < xs[below]) \{ xs[at] = xs[below]; at = below; } else \{ break; }
-        }
-        xs[at] = v;
-    }
-}
-") ++ "
-@end
+@implementation WYVCopy
+" ++ each (fun w t => s!"+ (void){w}:(const {t} *)from to:({t} *)to count:(WYVUInt64)count \{ for (WYVUInt64 i = 0; i < count; i++) \{ to[i] = from[i]; } }
+") ++ "@end
 "
 
 end Wyve

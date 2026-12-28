@@ -39,6 +39,7 @@ For functions:
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
+| `take_keeps`, in `call_behaves` | An array that a function could grow comes back as a live one: new, or part of one that was passed, and never a buffer of the call that ended |
 | `ask_keeps`, `ask_some` | Whatever the system answers when it is asked to print, read, write or open something, it changes no memory but the array it is given to fill. The theorems about programs hold for any answers, and say that the same is asked in the same order |
 
 Pointers may overlap. A kernel without `@noalias` still has one defined result.
@@ -48,7 +49,9 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - Lean's kernel, compiler and runtime.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
-- The parser and elaborator, including the rewriting of `&&`, `||`, `break` and `continue`.
+- The parser and elaborator, including the rewriting of `&&`, `||`, `? :`, `switch`,
+  `for … in`, `break`, `continue`, dictionaries, arrays of strings and
+  blocks into what the core has.
 - The printer: that it spells each construct as the LLVM instruction with the same meaning,
   lays structs out as said, and allocates and frees where the model does.
 - That cutting a module in pieces leaves out no function. Tests compile every function by
@@ -113,7 +116,7 @@ A function is checked as it runs, and LLVM takes out the checks that it can show
 
 ```
 $ wyvec why tests/fast.wyv
-[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors
++[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors
   stays  line 28: `sum + xs[i]` fits `WYVInt64`
   the caller sees to it that `xs` holds `n` elements
 ```
@@ -137,7 +140,7 @@ dependences. On an Apple M4 Pro:
 ```console
 $ wyvec peak examples/saxpy.wyv
 arm64-apple-darwin25.3.0, vectors of 4 floats, measured per cycle: 2.99 loads, 2.00 stores, 3.99 float operations
-Saxpy_saxpy: 2 loads, 1 stores, 2 float operations per vector
+Saxpy_saxpy_x_y_count_: 2 loads, 1 stores, 2 float operations per vector
   tightest single limit   5.98 elements per cycle (loads)
   ceiling for the mix     5.32 elements per cycle
   now, 8192 elements     5.28 elements per cycle, 99% of the ceiling
@@ -154,7 +157,7 @@ multiply-add instruction, times the number of threads, and `at:` is the number o
 columns, or 1000:
 
 ```console
-Textbook_multiply: a product of 1000 by 1000 on the matrix unit
+Textbook_multiply_by_into_rows_inner_columns_: a product of 1000 by 1000 on the matrix unit
   ceiling                 1974 GFLOPS
   now                     1791 GFLOPS, 91% of the ceiling
 ```

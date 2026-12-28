@@ -3,11 +3,17 @@
 //   $ wyvec exe csvsum.wyv -o csvsum
 //   $ ./csvsum sales.csv region amount
 
+typedef struct { WYVString name; double sum; int rows; } Group;
+
+// Which column to group by, and which to add up.
+typedef struct { WYVUInt64 group, value; } Columns;
+
 @interface Csv
 + (WYVUInt64)endOfLine:(WYVString)text from:(WYVUInt64)at;
 + (WYVUInt64)endOfField:(WYVString)text from:(WYVUInt64)at to:(WYVUInt64)end;
 + (WYVString)field:(WYVUInt64)k of:(WYVString)line;
 + (WYVUInt64)column:(WYVString)name of:(WYVString)line;
++ (void)add:(WYVString)text after:(WYVUInt64)head columns:(Columns)columns to:(WYVMutableArray<Group> *)groups;
 @end
 
 @implementation Csv
@@ -57,6 +63,27 @@
     return line.length + 1;
 }
 
+// Every line but the first, which ends at `head`.
++ (void)add:(WYVString)text after:(WYVUInt64)head columns:(Columns)columns to:(WYVMutableArray<Group> *)groups
+{
+    WYVMutableDictionary<WYVUInt64> *places = [WYVMutableDictionary<WYVUInt64> dictionary];
+    WYVUInt64 end = head;
+    while (end + 1 < text.length) {
+        WYVUInt64 at = end + 1;
+        end = [Csv endOfLine:text from:at];
+        WYVString line = [text substringFrom:at length:end - at];
+        if (line.length == 0) { continue; }
+        WYVString name = [Csv field:columns.group of:line];
+        if (![places containsKey:name]) {
+            places[name] = groups.count;
+            [groups addObject:(Group){name, 0.0, 0}];
+        }
+        WYVUInt64 place = places[name];
+        groups[place].sum += [[Csv field:columns.value of:line] doubleValue];
+        groups[place].rows++;
+    }
+}
+
 @end
 
 int main(void)
@@ -73,28 +100,13 @@ int main(void)
 
     WYVUInt64 end = [Csv endOfLine:text from:0];
     WYVString head = [text substringFrom:0 length:end];
-    WYVUInt64 byColumn = [Csv column:group of:head];
-    WYVUInt64 ofColumn = [Csv column:value of:head];
-    if (byColumn > head.length) { WYVLog(@"there is no column %@", group); return 1; }
-    if (ofColumn > head.length) { WYVLog(@"there is no column %@", value); return 1; }
+    Columns columns = {[Csv column:group of:head], [Csv column:value of:head]};
+    if (columns.group > head.length) { WYVLog(@"there is no column %@", group); return 1; }
+    if (columns.value > head.length) { WYVLog(@"there is no column %@", value); return 1; }
 
-    WYVMutableDictionary<double> *sums = [WYVMutableDictionary<double> dictionary];
-    WYVMutableDictionary<int> *rows = [WYVMutableDictionary<int> dictionary];
-    while (end + 1 < text.length) {
-        WYVUInt64 at = end + 1;
-        end = [Csv endOfLine:text from:at];
-        WYVString line = [text substringFrom:at length:end - at];
-        if (line.length == 0) { continue; }
-        WYVString name = [Csv field:byColumn of:line];
-        WYVString amount = [Csv field:ofColumn of:line];
-        sums[name] += [amount doubleValue];
-        rows[name] += 1;
-    }
-
-    WYVArray<WYVUInt64> *order = [sums indexesSortedByValue];
-    for (WYVUInt64 i = 0; i < order.length; i++) {
-        WYVUInt64 k = order[order.length - 1 - i];
-        WYVLog(@"%@: %.2f in %d rows", [sums keyAtIndex:k], [sums valueAtIndex:k], [rows valueAtIndex:k]);
-    }
+    WYVMutableArray<Group> *groups = [WYVMutableArray<Group> array];
+    [Csv add:text after:end columns:columns to:groups];
+    [groups sortUsingComparator:^(Group a, Group b) { return a.sum > b.sum ? -1 : a.sum < b.sum ? 1 : 0; }];
+    for (Group g in groups) { WYVLog(@"%@: %.2f in %d rows", g.name, g.sum, g.rows); }
     return 0;
 }

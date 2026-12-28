@@ -66,7 +66,7 @@ def Test.arrays (t : Test) : List String := t.arr :: match t.rhs with | .arr b =
 def Scan.arrays (u : Scan) : List String := u.tests.flatMap Test.arrays
 
 def Scan.sideOk (u : Scan) (fn : Fn) : Bool :=
-  fn.gives.isNone && fn.ret == some .u64 && fn.bufs.isEmpty && !u.tests.isEmpty && u.i != u.n && factors u.n = none && u.n != "1" &&
+  fn.hands.isEmpty && fn.gives.isNone && fn.ret == some .u64 && fn.bufs.isEmpty && !u.tests.isEmpty && u.i != u.n && factors u.n = none && u.n != "1" &&
   u.arrays.all fun a => (a, u.n) ∈ fn.bounds
 
 structure ScanFn where

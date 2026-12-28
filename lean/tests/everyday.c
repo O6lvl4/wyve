@@ -4,10 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 typedef const int *P;
-int Bits_countOnesIn(int), Bits_rotate(int, int); size_t Bits_hash(P, size_t), Bits_flip(size_t, size_t), Bits_smear(size_t, size_t);
-int Cast_round(float); float Cast_toFloat(int), Cast_sizeToFloat(size_t);
-int Flow_first(P, size_t, int), Flow_sumOfPositive(P, size_t), Flow_pairsIn(P, size_t, int), Flow_check(int, int, int);
-size_t Flow_skipSpacesIn(P, size_t); int Flow_collatzStepsOf(int), Flow_divides(int, int);
+int Bits_countOnesIn_(int), Bits_rotate_leftBy_(int, int); size_t Bits_hash_count_(P, size_t), Bits_flip_mask_(size_t, size_t), Bits_smear_upAndDownBy_(size_t, size_t);
+int Cast_round_(float); float Cast_toFloat_(int), Cast_sizeToFloat_(size_t);
+int Flow_first_count_is_(P, size_t, int), Flow_sumOfPositive_count_(P, size_t), Flow_pairsIn_count_adding_(P, size_t, int), Flow_check_and_or_(int, int, int);
+size_t Flow_skipSpacesIn_count_(P, size_t); int Flow_collatzStepsOf_(int), Flow_divides_into_(int, int);
 
 static size_t hash(P b, size_t n) { uint32_t h = 0x811c9dc5; for (size_t i = 0; i < n; i++) h = (h ^ (b[i] & 0xff)) * 16777619u; return h; }
 static int first(P x, size_t n, int k) { return n > 0 && x[0] == k; }
@@ -34,21 +34,21 @@ int main(void) {
     for (size_t i = 0; i < n; i++) x[i] = rand() % 3 ? odd[rand() % 16] : rand() % 200 - 40;
     int a = rand() * 2 + rand() % 2, b = rand() % 40 - 20, c = rand() % 3 - 1, k = rand() % 31 + 1;
     size_t u = (size_t)rand() * rand() * 3, v = (size_t)rand() << 20 ^ rand();
-    SAME(Bits_countOnesIn(a), __builtin_popcount(a));
-    SAME(Bits_rotate(a, k), (int)((uint32_t)a << k | (uint32_t)a >> (32 - k)));
-    SAME(Bits_hash(x, n), hash(x, n));
-    SAME(Bits_flip(u, v), ~u & v);
-    SAME(Bits_smear(u, k), u << k ^ u >> k);
-    SAME(Cast_round(a / 256.0f), (int)(a / 256.0f));
-    SAME(Cast_toFloat(a) == (float)a * 0.5f, 1);
-    SAME(Cast_sizeToFloat(u) == (float)u, 1);
-    SAME(Flow_first(x, n, 32), first(x, n, 32));
-    SAME(Flow_skipSpacesIn(x, n), skip(x, n));
-    SAME(Flow_sumOfPositive(x, n), sum(x, n));
-    SAME(Flow_pairsIn(x, n, b), pairs(x, n, b));
-    SAME(Flow_check(b, c, k % 2), check(b, c, k % 2));
-    SAME(Flow_collatzStepsOf(a), collatz(a));
-    SAME(Flow_divides(b, a / 2), divides(b, a / 2));
+    SAME(Bits_countOnesIn_(a), __builtin_popcount(a));
+    SAME(Bits_rotate_leftBy_(a, k), (int)((uint32_t)a << k | (uint32_t)a >> (32 - k)));
+    SAME(Bits_hash_count_(x, n), hash(x, n));
+    SAME(Bits_flip_mask_(u, v), ~u & v);
+    SAME(Bits_smear_upAndDownBy_(u, k), u << k ^ u >> k);
+    SAME(Cast_round_(a / 256.0f), (int)(a / 256.0f));
+    SAME(Cast_toFloat_(a) == (float)a * 0.5f, 1);
+    SAME(Cast_sizeToFloat_(u) == (float)u, 1);
+    SAME(Flow_first_count_is_(x, n, 32), first(x, n, 32));
+    SAME(Flow_skipSpacesIn_count_(x, n), skip(x, n));
+    SAME(Flow_sumOfPositive_count_(x, n), sum(x, n));
+    SAME(Flow_pairsIn_count_adding_(x, n, b), pairs(x, n, b));
+    SAME(Flow_check_and_or_(b, c, k % 2), check(b, c, k % 2));
+    SAME(Flow_collatzStepsOf_(a), collatz(a));
+    SAME(Flow_divides_into_(b, a / 2), divides(b, a / 2));
   }
   return bad != 0;
 }

@@ -176,6 +176,7 @@ __attribute__((objc_root_class)) @interface WYVStruct
 - (double)doubleValue;
 - (WYVString *)substringFrom:(WYVUInt64)start length:(WYVUInt64)length;
 - (WYVString *)stringByAppendingString:(WYVString *)other;
++ (WYVString *)stringWithFormat:(WYVString *)format, ...;
 + (WYVString *)stringWithContentsOfFile:(WYVString *)path;
 - (BOOL)writeToFile:(WYVString *)path;
 - (BOOL)appendToFile:(WYVString *)path;

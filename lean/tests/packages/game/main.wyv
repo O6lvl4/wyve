@@ -1,7 +1,9 @@
 // Three packages. Two of them have a `World`, and all have a `Helper` of their own.
 #import "Helper.wyv"
 @import Physics;
-@import Maps (World as MapWorld, SIZE as MAP_SIZE);
+@import Maps (World as MapWorld, SIZE as MAP_SIZE, Place as MapPlace);
+
+typedef struct { float x; } Place;
 
 int main(void)
 {
@@ -13,6 +15,8 @@ int main(void)
         [last push:1.0f];
         WYVLog(@"%.1f %.1f %zu %zu", bodies[1].x, last.speed, SIZE, MAP_SIZE);
         WYVLog(@"%@ %d %d", [MapWorld name], [Helper twice:4], [World helped:4]);
+        Place here = {1.5f};
+        WYVLog(@"%.1f %d", here.x, [MapWorld across:(MapPlace){2, 3}]);
     }
     return 0;
 }

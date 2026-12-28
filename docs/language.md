@@ -27,7 +27,22 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 ```
 
 A call names each argument: `[Search indexOf:7 in:values count:n]`. Every call is settled at
-compile time. For C this is `Search_indexOf(key, values, n)`.
+compile time.
+
+As in Objective-C, a method's name is its **selector**: every label with its colon, in order. So
+`find:`, `find:in:` and `in:find:` are three methods, and `+ size` and `- size` are two. Types and
+parameter names are not part of it: two methods with one selector and other types are an error.
+Labels after the first can be left out, `+ (int)from:(int)a :(int)b`, and then the call leaves them
+out too: `[Range from:1 :5]`.
+
+For C the name is made of the same parts. A colon becomes `_`, a `-` method has `__` after its
+type, and a `_` inside a name becomes `_1`, so that no two methods meet:
+
+| Method | In C |
+|---|---|
+| `+[Search indexOf:in:count:]` | `Search_indexOf_in_count_(key, values, n)` |
+| `+[Screen height]` | `Screen_height()` |
+| `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
 `const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
 `int main(void) { … }` is a program.
@@ -128,10 +143,40 @@ in hexadecimal or as `'a'`.
 - `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
+- `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
+  `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
+  `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
-- `x += e;`, `x -= e;`, `x++;` and `x--;` are statements, not values.
-- `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
-- `if` and `while` take a `BOOL` and nothing else.
+- `test ? a : b` works out only the side it takes.
+- `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
+- `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
+- `[text length]` and `[xs count]` are the length of a string or of any array.
+- `if`, `while` and `? :` take a `BOOL` and nothing else.
+- Operands and arguments are worked out from left to right.
+- A parameter can be assigned to, unless it is a length in `@bounds`.
+- `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
+
+`for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
+changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
+`for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
+
+`for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
+the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
+grow, shrink or be sorted inside it; that is an error when compiling.
+
+```objc
+typedef WYV_ENUM(int, Color) { ColorRed, ColorGreen = 5, ColorBlue };
+
+switch (color) {
+    case ColorRed: return 1;
+    case ColorGreen:
+    case ColorBlue: n = 2; break;
+    default: n = 0;
+}
+```
+
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
+`switch` does not say which of its names are missing.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -179,11 +224,61 @@ return found;                                   // to the caller as `WYVArray<in
 `found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
 from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
 
+A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
+
+```objc
++ (void)count:(WYVString)line into:(WYVMutableDictionary<int> *)seen;
+
+[Words count:line into:seen];
+```
+
+Such a function cannot return an array, have an `@effect`, or be called from C yet.
+
+One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
+either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
+
+```objc
++ (int)sum:(WYVArray<int> *)xs
+{
+    int sum = 0;
+    for (int x in xs) { sum += x; }             // xs[i] and xs.count too; writing to it is an error
+    return sum;
+}
+```
+
+For C this is `int T_sum_(const int *xs, size_t count)`.
+
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
-`[xs sort];` puts an array of numbers in order, upwards and in place.
+`[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
+order, upwards. It needs up to as much memory again while it runs, and stops the program if there is none.
+`NaN` has no place in an order, so with one in the array the rest may be out of order; nothing is lost.
+
+An array can be written out, with the type of its elements in front. `@[…]` does not change, and
+`mutableCopy` makes one that does:
+
+```objc
+WYVArray<int> *days = @[31, 28, 31];
+WYVMutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
+for (WYVString s in @[@"one", @"two"]) { … }
+```
+
+The elements are values, so there is no `@1`. Elsewhere in an expression a literal needs a name first.
+
+Strings go in arrays as well:
+
+```objc
+WYVMutableArray<WYVString> *names = [line componentsSeparatedByString:@","];
+[names addObject:@"Tokyo"];
+[names sort];                                        // by bytes
+for (WYVString name in names) { WYVLog(@"%@", name); }
+WYVString all = [names componentsJoinedByString:@", "];
+```
+
+Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
+but not replaced, and functions cannot return such an array: they fill one they are passed.
 
 ## Dictionaries
 
@@ -197,10 +292,13 @@ for (WYVUInt64 i = 0; i < order.length; i++) {
 }
 ```
 
+One can be written out, too: `WYVDictionary<int> *ages = @{@"Ann": 31, @"Bo": 27};` does not change,
+and `[@{…} mutableCopy]` is a `WYVMutableDictionary`.
+
 From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
 single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
-the `@autoreleasepool` it was made in, and cannot be passed to a function yet. The hash is the same
+the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
 [`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
@@ -208,10 +306,9 @@ in every run, so somebody who chooses the keys can make it slow.
 ## Structs and methods
 
 ```objc
-@interface Ball : WYVStruct {
-    float x;
-    float speed;
-}
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
 - (void)moveBy:(float)dt;
 @end
 
@@ -220,13 +317,108 @@ in every run, so somebody who chooses the keys can make it slow.
 @end
 ```
 
-A struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
-copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
-inheritance and no lookup at run time.
+A struct that has methods is an `@interface` with `WYVStruct` after the colon, and its fields are
+properties. `nonatomic`, `assign` and `readwrite` may be written and change nothing; `readonly` is not
+there yet. Data without methods can be written as in C:
 
-`@layout(columns)` before the `@interface` turns an array of structs into one array per field,
+```objc
+typedef struct { float x, y; } Point;
+```
+
+Either way a struct is a value, laid out as in C, and has no `*` where Objective-C's objects have one. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
+copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
+inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
+same interface.
+
+`@layout(columns)` before the `@interface` or `typedef` turns an array of structs into one array per field,
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
+
+A struct can be passed by value, `(Ball)b`: a copy, which the function cannot change. From C, that
+is one argument for each field.
+
+```objc
++ (Ball)fastest:(const Ball *)balls count:(WYVUInt64)n;      // returns a struct
+
+Ball best = [World fastest:balls count:n];
+float energy = [[World fastest:balls count:n] energy];       // a method of what it returns
+int hits = [World fastest:balls count:n].hits;               // or one field
+balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
+```
+
+A returned struct travels in registers as far as there are enough. C cannot call such a function.
+
+A struct can be inside another. In memory it lies there as in C:
+
+```objc
+typedef struct { Ball ball; int score; } Player;
+
+Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+[p.ball moveBy:0.1f];
+players[i].ball.x += 1.0f;
+players[i].ball = p.ball;
+```
+
+What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
+
+A field can be a string:
+
+```objc
+@interface Player : WYVStruct
+@property WYVString name;
+@property int score;
+@end
+
+[players addObject:(Player){[line substringFrom:0 length:comma], 3}];
+players[0].name = @"Ann";
+[players sortUsingComparator:^(Player a, Player b) { return [a.name compare:b.name]; }];
+```
+
+The characters are copied when a string is put into a struct, so it does not matter what becomes of
+where they came from. They stay in the `@autoreleasepool` that the struct or the array was made in,
+until it ends: also those of names that were replaced, or of elements that were removed. So a loop
+that keeps giving a struct new strings needs more and more memory; make the struct in a pool inside
+the loop instead. In a pool inside, a struct from outside can be read and copied, but not be given a
+new string.
+
+The field takes 8 bytes, whatever the length. To copy a struct within a pool copies that, and no characters.
+A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
+function that takes such structs also takes their characters, so it is best called from Wyve only.
+
+## Blocks
+
+```objc
+[balls sortUsingComparator:^(Ball a, Ball b) {
+    return a.speed < b.speed ? -1 : a.speed > b.speed ? 1 : 0;
+}];
+```
+
+A comparator returns an `int`: less than 0 if `a` comes first, more if `b` does. What is equal stays in
+its order. If the comparator contradicts itself the order is open, but every element is still there.
+If it compares one whole number that it works out from each, `a.hits < b.hits` or `a % 10 < b % 10`, that
+is worked out once for each element instead of once for each comparison; such an array may have at most
+4,294,967,295 elements. A function of your own can take a block too:
+
+```objc
++ (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body
+{
+    for (int x in xs) { body(x); }
+}
+
+[Table each:xs count:n do:^(int x) { if (x > low) { [found addObject:x]; } }];
+```
+
+A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
+and cannot change those; there is no `__block`. Arrays and dictionaries are the ones outside, and what
+it finds can go there. What a block returns follows from where it is passed.
+
+A block is written where it is passed. What takes one can call it or pass it on, but not keep or return
+it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
+gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
+function, `-` methods cannot take blocks, and arrays of strings cannot be sorted by one yet.
+
+There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
+somewhere, and what a function does depends on what it is passed.
 
 ## Strings and output
 
@@ -247,6 +439,15 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%zu` | `WYVUInt64` |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
+
+`stringWithFormat:` makes a string of the same, in the open pool:
+
+```objc
+WYVString label = [WYVString stringWithFormat:@"%@: %zu", name, n];
+```
+
+The format has to be a literal here, too, and a value of another type than it says is an error, not
+a wrong number. `%d` takes 64 bits as well, for which Objective-C has `%ld`.
 
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too

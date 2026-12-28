@@ -48,7 +48,7 @@ int main(void)
 
 ```console
 $ wyvec talk mix.wyv
-Mix_add: @vectorize(require) honored by LLVM: width 8, interleave 4
+Mix_add_scaledBy_to_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
 $ wyvec run mix.wyv
 master[3] = 0.50
 ```
@@ -71,9 +71,31 @@ error[WVN050]: `voice` is passed both as `input` and as `output`, and one is @no
 You do not choose. A definition that needs more than a kernel can express is a function,
 and one file can hold both.
 
-## Try it
+## Get it
 
-You need `clang` 18 or later (Apple's 17), and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+```console
+$ brew install O6lvl4/tap/wyvec
+```
+
+This works on macOS and Linux. Or take the binary itself: `wyvec` is one file, and needs `clang` 18
+or later, or Apple's 17, and nothing else.
+
+| System | Archive on the [releases page](https://github.com/O6lvl4/wyve/releases/latest) | `clang` |
+|---|---|---|
+| macOS 15 or later, Apple silicon | `wyvec-macos-arm64.tar.xz` | `xcode-select --install` |
+| Linux, x86-64 | `wyvec-linux-x86_64.tar.xz` | `sudo apt install clang` on Ubuntu 24.04 |
+| Linux, Arm | `wyvec-linux-arm64.tar.xz` | the same |
+
+```console
+$ curl -fLO https://github.com/O6lvl4/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
+$ tar -xJf wyvec-macos-arm64.tar.xz
+$ ./wyvec-macos-arm64/wyvec --version
+```
+
+The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
+at first.
+
+To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
 
 ```console
 $ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
@@ -104,7 +126,7 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
 names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
 
-From C, a method is a plain function: `Mix_add(input, gain, output, n)`. `wyvec header` writes its
+From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
 
 ## What is proven, and what is not
@@ -124,8 +146,7 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
-refuses by name. Not there yet: structs as results, input, arguments to `main`, and arrays that
-grow.
+refuses by name. Not there yet: Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The

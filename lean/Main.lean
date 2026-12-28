@@ -96,9 +96,9 @@ def _root_.Wyve.Fn.pointers (f : Fn) : List Pointer :=
 
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f => s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
+  | .fn f => if !f.hands.isEmpty || !f.also.isEmpty then "" else s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
-  | .sys .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys .print => s!"extern void {Sys.print.symbol}(const unsigned char*, size_t);\n"
   | .sys _ => ""
 
 /-- A C program that calls each kernel once, on sample data. -/
@@ -318,10 +318,16 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
     (place.map fun (_, a, _) => a).eraseDups.filterMap fun a => place.find? fun (_, a', _) => a' == a
   let arrays := String.join (homes.map fun (q, a, _) =>
     let ts : List GTy := q.fields.map (·.2)
-    let whole := "struct { " ++ String.join (ts.mapIdx fun k t => s!"{t.cell} f{k}; ") ++ "}"
-    let rows := (List.range len).map fun i => "{" ++ ",".intercalate (ts.mapIdx fun k _ =>
+    let whole : String := match q.record.bind (·.layout) with
+      | none => "struct { " ++ String.join (ts.mapIdx fun k (t : GTy) => s!"{t.cell} f{k}; ") ++ "}"
+      -- with what lies between the fields
+      | some (os, size) =>
+        let ends := (os.zip ts).map fun ((o, t) : Nat × GTy) => o + t.bytes
+        "struct __attribute__((packed)) { " ++ String.join ((ts.zip (os.zip (0 :: ends))).mapIdx fun k ((t, o, e) : GTy × Nat × Nat) =>
+          (if o > e then s!"uint8_t p{k}[{o - e}]; " else "") ++ s!"{t.cell} f{k}; ") ++ (if size > ends.getLast?.getD 0 then s!"uint8_t end[{size - ends.getLast?.getD 0}]; " else "") ++ "}"
+    let rows := (List.range len).map fun i => "{" ++ ",".intercalate (ts.mapIdx fun k _ => s!".f{k}=" ++
       s!"{(m₀.get (block a k, Int.ofNat i)).toNat}ull") ++ "}"
-    s!"    static {whole} b{a}[] = \{{",".intercalate rows}};\n")
+    s!"    static __attribute__((aligned(16))) {whole} b{a}[] = \{{",".intercalate rows}};\n")
   let call := s!"{f.symbol}({args})"
   let (traps, body) := match r with
     -- the model does not say what was printed before a trap
@@ -330,6 +336,8 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
       let heard := if !prints then "" else
         s!" static const uint8_t said[] = \{{String.join ((m.out.reverse.flatMap Event.bytes).map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {(m.out.reverse.flatMap Event.bytes).length});"
       (false, (if prints then "int keep = listen(); " else "") ++ (match v with
+        -- only functions that the oracle does not run by themselves hand anything back
+        | some (.many ..) => s!"{call};"
         | none => s!"{call};" ++ heard
         | some (.arr l n) =>
           let t := f.gives.getD .u8
@@ -446,7 +454,7 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if outside f || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -893,6 +901,11 @@ def sweep (dir : System.FilePath) : IO Unit := do
       if (← e.path.metadata).modified.sec + 7 * 86400 < now then IO.FS.removeFile e.path
     catch _ => pure ()
 
+/-- How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches
+    and puts more calls in place, but it also writes out all rounds of a loop of up to twenty, such as
+    one that makes digits, which is slower: the limit for that is the one of `-O2`. -/
+def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150"]
+
 /-- Compile `ir` to `obj`, or take what an earlier run made of the very same text with the
     same compiler and flags. The name of the kept file is only a hash, so the text is
     kept with it and compared. True if it had to be compiled. -/
@@ -901,7 +914,7 @@ def compilePiece (cache : Option System.FilePath) (how : String) (flags : Array 
   let ll := obj.withExtension "ll"
   let make : IO Unit := do
     IO.FS.writeFile ll ir
-    clang (#["-O2", "-Wno-override-module"] ++ flags ++ #["-c", "-o", obj.toString, ll.toString])
+    clang (level ++ #["-Wno-override-module"] ++ flags ++ #["-c", "-o", obj.toString, ll.toString])
   let some dir := cache | make; return true
   let text := s!"; {how}\n{ir}"
   let kept := dir / s!"{String.ofList (Nat.toDigits 16 text.hash.toNat)}-{text.length}"
@@ -938,7 +951,7 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
   if let #[q] := todo then
     let ll := dir / "0.ll"
     IO.FS.writeFile ll (emitPart file q sme)
-    return #["-O2", "-Wno-override-module"] ++ flags ++ #[ll.toString]
+    return level ++ #["-Wno-override-module"] ++ flags ++ #[ll.toString]
   let version ← IO.asTask (prio := .dedicated) (tool (← clangPath) #["--version"])
   let cache ← cacheDir
   if let some d := cache then
@@ -946,7 +959,7 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
   let next ← IO.mkRef 0
   let made ← IO.mkRef false
   let work : IO Unit := do
-    let how := s!"{← IO.ofExcept version.get} {flags}"
+    let how := s!"{← IO.ofExcept version.get} {level} {flags}"
     repeat
       let k ← next.modifyGet fun k => (k, k + 1)
       let some q := todo[k]? | break
@@ -1056,12 +1069,13 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
       let same := mine.filter fun c => c.line == line && c.what == what
       let ids := (same.map (·.id)).eraseDups
       { line := line.toNat?.getD 0, what, copies := ids.length, left := (ids.filter left.contains).length : Fate }
+    let shown (iface selector : String) := s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{iface} {selector}]"
     match d with
-    | .kernel k => some { name := s!"[{k.1.iface} {k.1.selector}]", kind := "kernel", proven := true, fates := [], vectors
+    | .kernel k => some { name := shown k.1.iface k.1.selector, kind := "kernel", proven := true, fates := [], vectors
                           demands := (if k.1.vectorize.isSome then ["@vectorize"] else []) ++ (if k.1.airborne then ["@profile(airborne)"] else []) ++
                             (if k.1.effect.isSome then ["@effect"] else []) ++ if k.1.peak.isSome then ["@peak"] else []
                           promises := promisesOf k.1.params k.1.bounds k.1.limits }
-    | .fn f => some { name := s!"[{f.iface} {f.selector}]", aside := f.accel.isSome, fates
+    | .fn f => some { name := shown f.iface f.selector, aside := f.accel.isSome, fates
                       demands := (if f.effect.isSome then ["@effect"] else []) ++ if f.peak.isSome then ["@peak"] else []
                       vectors, promises := promisesOf f.params f.bounds []
                       kind := match f.accel with

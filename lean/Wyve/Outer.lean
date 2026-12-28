@@ -48,7 +48,7 @@ def GS.outer? (s : GS) : Option Outer := do
   | _ => none
 
 def Outer.sideOk (u : Outer) (fn : Fn) : Bool :=
-  fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone &&
+  fn.hands.isEmpty && fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone &&
   (u.a, u.la) ∈ fn.bounds && (u.b, u.lb) ∈ fn.bounds && (u.c, u.lc) ∈ fn.bounds &&
   factors u.la = some (u.depth, u.rows) && factors u.lb = some (u.depth, u.cols) &&
   factors u.lc = some (u.rows, u.stride) &&

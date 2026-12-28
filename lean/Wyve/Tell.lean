@@ -40,7 +40,7 @@ def GS.optMarked (F : Facts) : GS → GS
     | some (g, b') =>
       let at_ (s : GS) := match b.lastMark with | some m => .seq (.assume m m) s | none => s
       .seq (mark nowhere) (.ite g (at_ (.while c b')) (at_ (.while c b.unmarked)))
-    | none => .while c (((F.kept b).useful b).assumed ((b.optMarked (F.kept b)).loose ((F.kept b).below c)))
+    | none => GS.split c (((b.optMarked (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
   | st => st
 
 def Def.optMarked : Def → Def
@@ -101,6 +101,7 @@ def GI.tell (k : Known) : GI → Known × Option String
   | .conv a b d v =>
     let always : Bool := b matches .f32 | .f64 || a = .u8 || (a = .i32 && b = .i64)
     ((d, v.shown k) :: k, if always then none else some s!"`{shorter (v.shown k)}` fits `{b.shown}`")
+  | .bits _ b d v => ((d, v.shown k) :: k, if b = .f32 then some s!"`{shorter (v.shown k)}` fits 32 bits" else none)
   | .cmp _ _ d _ _ => ((d, "…") :: k, none)
   | .load _ d arr _ i => ((d, s!"{shownName arr}[{i.shown k}]") :: k, some s!"`{shorter s!"{shownName arr}[{i.shown k}]"}` is there")
   | .store _ arr _ i _ => (k, some s!"`{shorter s!"{shownName arr}[{i.shown k}]"}` is there")
