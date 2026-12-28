@@ -96,16 +96,20 @@ inductive Look
   | each (w : Nat)
   /-- if `w` are left: pass over them, or return the first that succeeds, but only once -/
   | once (w : Nat)
-  /-- if any are left: the very last `w`, though some have been seen -/
+  /-- while more than `w` are left: pass over them, or return the first that succeeds. So some
+      are always left for `last`, and a length that `w` divides takes the same way as others. -/
+  | over (w : Nat)
+  /-- the very last `w`, though some have been seen -/
   | last (w : Nat)
   deriving Repr, DecidableEq
 
-/-- The stages for `n` elements. Most searches in long arrays end early, so the first ones are looked
-    at before the wide loop starts; short arrays do not come near it. Without `wide`, there is none: that
-    is less code, which is put in place more often and gets to the first bytes sooner. -/
+/-- The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long
+    arrays end early, so the first ones are looked at before the wide loop starts. Without `wide`, there is
+    none, and not the question whether there are enough for it either. -/
 def scanCode (wide : Bool) (n : Nat) : List Look :=
-  if wide = true ∧ 64 ≤ n then [.once 16, .once 16, .skim 64, .each 16, .last 16] else if 16 ≤ n then [.each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8]
-  else if 4 ≤ n then [.each 4, .last 4] else [.each 1]
+  if wide = true ∧ 128 ≤ n then [.once 16, .once 16, .skim 64, .over 32, .last 32] else if 32 < n then [.over 32, .last 32]
+  else if 16 ≤ n then [.once 16, .last 16] else if 8 ≤ n then [.once 8, .last 8]
+  else if 4 ≤ n then [.once 4, .last 4] else [.each 1]
 
 /-- The first of `w` elements from `k` on that passes. -/
 def firstIn (p : Nat → Bool) : Nat → Nat → Option Nat
@@ -138,8 +142,14 @@ def Look.run (ok p : Nat → Bool) (n : Nat) : Look → Nat → Nat → Option (
       | some (some r) => some (.error r)
       | some none => some (.ok (k + w))
     else some (.ok k)
-  | .last w, _ + 1, k =>
-    if k = n then some (.ok n) else match vector ok p (n - w) w with
+  | .over w, g + 1, k =>
+    if w < n - k then match vector ok p k w with
+      | none => none
+      | some (some r) => some (.error r)
+      | some none => Look.run ok p n (.over w) g (k + w)
+    else some (.ok k)
+  | .last w, _ + 1, _ =>
+    match vector ok p (n - w) w with
       | none => none
       | some (some r) => some (.error r)
       | some none => some (.ok n)
