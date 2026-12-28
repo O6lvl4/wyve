@@ -1875,6 +1875,21 @@ def counting():
         ir = run(WYVEC, "build", HERE / "tests/counting.wyv")[1].split("@C_sum_n_(", 1)[1].split("\n}\n")[0]
         expect("sadd.with.overflow.i32" not in ir, ir)
 
+STARTED = "7 7 3 5 d none e\n0 0 9 7 6\n<3><0><5>8 0.5 1 6\n200.0 200 200 2 10 8 8 stst 2 3 3\n"
+IN_INIT = [("", "Ball *b = [[Ball alloc] init];", "`b` is the `Ball` itself"), ("", "Ball b = [Ball alloc];", "goes with an `init`"), ("", "Ball b = [[Ball alloc] moved];", "comes an `init`"),
+    ("- (instancetype)initWithX:(int)x { return nil; }", "", "there is no `nil`"), ("- (instancetype)initWithX:(int)x { self = [super initWithX:x]; return self; }", "", "all that `super` has is `init`"),
+    ("@synthesize x = y;", "", "by no other name"), ("@synthesize y;", "", "no property `y`"), ("", "int a; if (a = 3) { }", "`==` compares"), ("", 'WYVString *s; s = s ?: @"";', "is a string"),
+    ("", "int a, xs[2]; a = xs[[Ball one]] = 3;", "worked out twice"), ("", "int a = 3 = 4;", "can be given a value"), ("", "Ball b = [[Ball alloc] initWithY:3];", "initWithY:"),
+    # an `init` that only its own file knows is run all the same
+    ("- (instancetype)init { _x = 4; return self; }", "Ball b = [Ball new], c = [[Ball alloc] init]; if (b.x + c.x == 8) return 5;", None)]
+def init():
+    rc, out = run(WYVEC, "run", HERE / "tests/init.wyv"); expect(rc == 0 and out == STARTED, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for method, body, says in IN_INIT:
+            f.write_text("@interface Ball : WYVStruct\n@property int x;\n+ (int)one;\n@end\n@implementation Ball\n+ (int)one { return 1; }\n" + method + "\n@end\n" + in_main(body)); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and says in out) if says else rc == 5, f"{method} {body}: {rc} {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2269,7 +2284,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
+tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
