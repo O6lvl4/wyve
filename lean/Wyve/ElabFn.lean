@@ -820,10 +820,10 @@ partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
 end
 
 /-- Does every path return? -/
-def GS.returns : GS → Bool
-  | .ret | .retv .. => true
-  | .seq a b => a.returns || b.returns
-  | .ite _ a b => a.returns && b.returns
+def GS.ends : GS → Bool
+  | .ret | .retv .. | .retp .. => true
+  | .seq a b => a.ends || b.ends
+  | .ite _ a b => a.ends && b.ends
   | _ => false
 
 def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
@@ -883,7 +883,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     if used.any r.names.contains then
       bufs := bufs ++ fs.map fun (f, t) => { name := r.field f, elem := t, len := .u64 1 }
     else c := { c with records := c.records.filter (·.base != r.base) }
-  if s.ret.isSome && !b.returns then err line "not every path returns a value"
+  if s.ret.isSome && !b.ends then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
                    accel := k.accel, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }

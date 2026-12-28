@@ -452,6 +452,10 @@ FLAG_SABOTAGE = [
   ("bool: stored as -1", re.compile(r"zext i1 (\S+) to i8"), r"sext i1 \1 to i8"),
   ("bool: read inverted", re.compile(r"icmp ne i8 (%\.y\S+), 0"), r"icmp eq i8 \1, 0"),
 ]
+FAST_SABOTAGE = [
+  ("opt: always the sum without a check", re.compile(r"(%\.r\S+) = icmp eq i64 (\S+), 0\n  br i1 \1"), r"\1 = icmp eq i64 \2, 0\n  br i1 true"),
+  ("opt: something false assumed", re.compile(r"icmp ule i64 (%\.a\S+), (%\.b\S+)"), r"icmp ult i64 \1, \1"),
+]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
   ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
@@ -499,6 +503,14 @@ def as_in_c(name):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def optimized():
+    """The optimizer finds what it is there for, and nothing where there is nothing."""
+    rc, ir = run(WYVEC, "build", HERE / "tests/fast.wyv"); expect(rc == 0, ir)
+    def body(name): return re.search(rf"^define [^\n]*@Fast_{name}\(.*?^}}", ir, re.M | re.S)[0]
+    # `i++` is an unsigned addition; the signed one left is that of the checked loop
+    for f in ["sum", "sumBytes", "sumScaled"]: expect(" = add i64 " in body(f), f)
+    for f in ["partition", "squeeze", "quick"]: expect("@llvm.assume" in body(f), f)
+    expect("@llvm.assume" not in body("drift"), "drift")
 def program():
     """A whole program: its output, its exit code, and what it says when a check stops it."""
     with tempfile.TemporaryDirectory() as d:
@@ -629,12 +641,12 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -672,6 +684,8 @@ for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
 for s in FLAG_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/flags.wyv")
+for s in FAST_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/fast.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

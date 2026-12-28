@@ -144,11 +144,13 @@ For functions:
 | Theorem | Says |
 |---|---|
 | `program_correct` | A call of the compiled program returns a value and memory, or traps, exactly when the source does, through any calls and recursion. So it also runs forever exactly when the source does |
+| `compiled_correct` | The same of what is really compiled, which is the program after `Opt` |
+| `opt_same` | The optimizer changes no result, no trap and no run without end |
 | `program_safe` | No call, however deep, touches memory that is not live: neither beyond what it was passed, nor in a buffer after its call |
 | `outer_correct` | For a caller that keeps `@bounds` and `@noalias`, a block that fits the matrix unit is left there exactly as the loops leave it, bit for bit, for any vector length, touching only live memory |
 | `transpose_correct` | The same for `@transpose`, any number of columns |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
-| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
+| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed (in a program without pools, which the language cannot ask for yet) |
 | `printed_keeps` | Printing adds to the output, and changes no memory |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 
@@ -181,6 +183,19 @@ rests on `sorry` or a nonstandard axiom.
 `oracle` tests, and does not prove, the printer and LLVM: it runs the machine
 code at `-O0`, `-O2` and `-O3` on 26 sizes and compares every bit, including
 the padding around each buffer, with the semantics evaluated in Lean.
+
+## `Opt`
+
+Before LLVM sees a function, `Wyve/Opt.lean` works out two things LLVM does not:
+
+- **Which counter stays behind which.** In a partition `at` never passes `i`, so a check of
+  `i` covers `at`. The fact goes to LLVM as `llvm.assume`, which then drops the check.
+- **Sums that cannot overflow.** Up to 2^31 `int`s or `WYVByte`s, added to something within
+  2^61 of zero, fit a `WYVInt64`. A test ahead of the loop decides; past it the additions are
+  unchecked, and LLVM vectorizes them. Otherwise the checked loop runs.
+
+An assumption that is false would be undefined behaviour, so this is only as good as its
+proof: `opt_same`. `bench/blood` has what it gains.
 
 ## `@profile(airborne)` and `evidence`
 

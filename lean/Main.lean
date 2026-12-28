@@ -309,7 +309,8 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
         s!" static const uint8_t said[] = \{{String.join (m.out.map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {m.out.length});"
       (false, (if prints then "int keep = listen(); " else "") ++ (match v with
         | none => s!"{call};" ++ heard
-        | some ⟨t, v⟩ => s!"{cName t} r = {call};{heard} const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
+        | some (.arr ..) => "" -- no function returns one yet
+        | some (.val t v) => s!"{cName t} r = {call};{heard} const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
         String.join (homes.flatMap fun ((q, a, _) : Pointer × Nat × Nat) => q.fields.mapIdx fun k ((x, t) : String × GTy) =>
           s!" static const {t.cell} w{a}_{k}[] = \{{cells m (block a k)}}; bad += diff(\"{name}, array of {x}\", &b{a}[0].f{k}, w{a}_{k}, {len}, sizeof *b{a}, {t.kind});"))
   return some ("  {\n" ++ arrays ++
@@ -633,7 +634,7 @@ def fnClaims (f : Fn) (sme : Bool) : List Claim :=
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
-  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.program_correct⟩,
+  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.compiled_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
   (if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨"on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else ``Wyve.transpose_correct)⟩,

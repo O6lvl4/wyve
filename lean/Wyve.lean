@@ -10,8 +10,10 @@ import Wyve.Proofs.Bounds
 import Wyve.Proofs.Cfg
 import Wyve.Fn
 import Wyve.Flow
+import Wyve.Opt
 import Wyve.Proofs.Fn
 import Wyve.Proofs.Flow
+import Wyve.Proofs.Opt
 import Wyve.Sme
 import Wyve.Transpose
 import Wyve.Outer

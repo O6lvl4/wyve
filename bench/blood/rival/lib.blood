@@ -1,0 +1,143 @@
+namespace rival
+
+@repr(C) @derive(Copy)
+pub struct Ball { pub x: f32, pub speed: f32, pub hits: i32 }
+
+@export("b_scale") pub fn scale(a: f32, x: [f32], mut y: [f32]) {
+    for i in 0..y.len() { y[i] = a * x[i] + y[i] }
+}
+@export("b_move") pub fn move_all(mut balls: [Ball], dt: f32) {
+    for b in mut balls { b.x = b.x + b.speed * dt }
+}
+fn partition(mut xs: [i32], lo: u64, hi: u64) -> u64 {
+    let mid = lo + (hi - lo) / 2
+    let pivot = xs[mid]
+    xs[mid] = xs[hi]
+    let at = lo
+    for i in lo..hi {
+        let v = xs[i]
+        if v < pivot { xs[i] = xs[at]; xs[at] = v; at += 1 }
+    }
+    xs[hi] = xs[at]
+    xs[at] = pivot
+    at
+}
+fn quick(mut xs: [i32], lo: u64, hi: u64) {
+    if lo >= hi { return }
+    let at = partition(mut xs, lo, hi)
+    if at > lo { quick(mut xs, lo, at - 1) }
+    quick(mut xs, at + 1, hi)
+}
+@export("b_sort") pub fn sort(mut xs: [i32]) {
+    if xs.len() > 1 { quick(mut xs, 0, xs.len() - 1) }
+}
+@export("b_primes") pub fn primes(n: u64) -> u64 {
+    let composite = Vec.filled<bool>(n, false)
+    let count: u64 = 0
+    for i in 2..n {
+        if !composite[i] {
+            count += 1
+            let j = i * i
+            while j < n { composite[j] = true; j += i }
+        }
+    }
+    count
+}
+@export("b_sum") pub fn sum_list(list: [u8]) -> i64 {
+    let sum: i64 = 0
+    let value: i64 = 0
+    for c in list {
+        if c == 44u8 { sum += value; value = 0 } else { value = value * 10 + c.to_i64() - 48 }
+    }
+    sum + value
+}
+@export("b_find") pub fn find(part: [u8], text: [u8]) -> u64 {
+    if part.len() > text.len() { return text.len() }
+    let last = text.len() - part.len()
+    let at: u64 = 0
+    while at <= last {
+        let i: u64 = 0
+        while i < part.len() && text[at + i] == part[i] { i += 1 }
+        if i == part.len() { return at }
+        at += 1
+    }
+    text.len()
+}
+fn fib_of(n: i32) -> i64 {
+    if n < 2 { return n.to_i64() }
+    fib_of(n - 1) + fib_of(n - 2)
+}
+@export("b_fib") pub fn fib(n: i32) -> i64 { fib_of(n) }
+@export("b_collatz") pub fn collatz(n: u64) -> u64 {
+    let best: u64 = 0
+    for i in 1..n {
+        let steps: u64 = 0
+        let x = i
+        while x != 1 {
+            if x % 2 == 0 { x = x / 2 } else { x = 3 * x + 1 }
+            steps += 1
+        }
+        if steps > best { best = steps }
+    }
+    best
+}
+@export("b_total") pub fn total(xs: [i32]) -> i64 {
+    let sum: i64 = 0
+    for x in xs { sum += x.to_i64() }
+    sum
+}
+@export("b_hash") pub fn hash(s: [u8]) -> u64 {
+    let h: u64 = 2166136261
+    for c in s { h = ((h ^ c.to_u64()) * 16777619) & 0xffffffff }
+    h
+}
+fn add_row(f: f32, row: [f32], mut out: [f32]) {
+    for j in 0..out.len() { out[j] = f * row[j] + out[j] }
+}
+@export("b_multiply") pub fn multiply(a: [f32], b: [f32], mut c: [f32], n: u64) {
+    for i in 0..n {
+        for p in 0..n { add_row(a[i * n + p], b[p * n..p * n + n], mut c[i * n..i * n + n]) }
+    }
+}
+
+fn split(mut xs: [i32], lo: u64, hi: u64) -> u64 {
+    let mid = lo + (hi - lo) / 2
+    let pivot = xs[mid]
+    xs[mid] = xs[hi]
+    let at = lo
+    for i in lo..hi {
+        let v = xs[i]
+        xs[i] = xs[at]
+        xs[at] = v
+        if v < pivot { at += 1 }
+    }
+    xs[hi] = xs[at]
+    xs[at] = pivot
+    at
+}
+fn insertion(mut xs: [i32], lo: u64, hi: u64) {
+    let i = lo + 1
+    while i <= hi {
+        let v = xs[i]
+        let j = i
+        while j > lo && xs[j - 1] > v { xs[j] = xs[j - 1]; j -= 1 }
+        xs[j] = v
+        i += 1
+    }
+}
+fn flat(mut xs: [i32], lo: u64, hi: u64) {
+    if lo >= hi { return }
+    if hi - lo < 12 { insertion(mut xs, lo, hi); return }
+    let at = split(mut xs, lo, hi)
+    if at > lo { flat(mut xs, lo, at - 1) }
+    flat(mut xs, at + 1, hi)
+}
+@export("b_flat") pub fn sort_flat(mut xs: [i32]) {
+    if xs.len() > 1 { flat(mut xs, 0, xs.len() - 1) }
+}
+@export("b_std") pub fn sort_std(xs: [i32]) -> i64 {
+    let v = Vec.with_capacity<i32>(xs.len())
+    for x in xs { v.push(x) }
+    v.sort()
+    v[77].to_i64()
+}

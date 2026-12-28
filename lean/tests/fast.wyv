@@ -1,0 +1,110 @@
+// What the optimizer rewrites. The sums start anywhere, so some of them do overflow
+// and have to trap where the source does.
+
+@interface Fast
+@bounds(xs: n)
++ (WYVInt64)sum:(const int *)xs count:(usize)n from:(WYVInt64)start;
+@bounds(xs: n)
++ (WYVInt64)sumBytes:(const WYVByte *)xs count:(usize)n from:(WYVInt64)start;
+@bounds(xs: n)
++ (WYVInt64)sumScaled:(const int *)xs count:(usize)n by:(int)k;
+@bounds(xs: n)
++ (usize)partition:(int *)xs count:(usize)n around:(int)pivot;
+@bounds(xs: n)
++ (usize)squeeze:(int *)xs count:(usize)n;
+@bounds(xs: n)
++ (int)drift:(const int *)xs count:(usize)n;
+@bounds(xs: n)
++ (void)sort:(int *)xs count:(usize)n;
+@bounds(xs: n)
++ (void)quick:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
+@end
+
+@implementation Fast
+
++ (WYVInt64)sum:(const int *)xs count:(usize)n from:(WYVInt64)start
+{
+    WYVInt64 sum = start;
+    for (usize i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    return sum;
+}
+
++ (WYVInt64)sumBytes:(const WYVByte *)xs count:(usize)n from:(WYVInt64)start
+{
+    WYVInt64 sum = start;
+    for (usize i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    return sum;
+}
+
+// The product may overflow an `int`, and still traps.
++ (WYVInt64)sumScaled:(const int *)xs count:(usize)n by:(int)k
+{
+    WYVInt64 sum = 0;
+    for (usize i = 0; i < n; i++) { sum += (WYVInt64)(xs[i] * k); }
+    return sum;
+}
+
+// `at` never passes `i`.
++ (usize)partition:(int *)xs count:(usize)n around:(int)pivot
+{
+    usize at = 0;
+    for (usize i = 0; i < n; i++) {
+        int v = xs[i];
+        xs[i] = xs[at];
+        xs[at] = v;
+        if (v < pivot) { at += 1; }
+    }
+    return at;
+}
+
++ (usize)squeeze:(int *)xs count:(usize)n
+{
+    usize from = 0;
+    usize to = from;
+    while (from < n) {
+        if (xs[from] != 0) { xs[to] = xs[from]; to += 1; }
+        from += 1;
+    }
+    return to;
+}
+
+// Here `ahead` does pass `i`, and in the end the array.
++ (int)drift:(const int *)xs count:(usize)n
+{
+    usize i = 0;
+    usize ahead = i;
+    int last = 0;
+    while (i < n) {
+        last = xs[ahead];
+        if (last > 0) { ahead += 2; } else { ahead += 1; }
+        i += 1;
+    }
+    return last;
+}
+
++ (void)sort:(int *)xs count:(usize)n
+{
+    if (n > 1) { [Fast quick:xs count:n from:0 to:n - 1]; }
+}
+
++ (void)quick:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
+{
+    if (lo >= hi) { return; }
+    int pivot = xs[lo + (hi - lo) / 2];
+    xs[lo + (hi - lo) / 2] = xs[hi];
+    usize at = lo;
+    usize i = lo;
+    while (i < hi) {
+        int v = xs[i];
+        xs[i] = xs[at];
+        xs[at] = v;
+        if (v < pivot) { at += 1; }
+        i += 1;
+    }
+    xs[hi] = xs[at];
+    xs[at] = pivot;
+    if (at > lo) { [Fast quick:xs count:n from:lo to:at - 1]; }
+    [Fast quick:xs count:n from:at + 1 to:hi];
+}
+
+@end

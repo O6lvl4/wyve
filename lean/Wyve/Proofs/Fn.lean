@@ -185,6 +185,7 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
     (ha : ∀ b ∈ st.binds, ∀ f n f', I f → f.alloc b.2.2 b.1 n = .ok f' → I f')
     (hl : ∀ k x d, (x, GTy.u8, k) ∈ st.binds → ∀ f f', I f → f.lit k x d = .ok f' → I f')
     (hR : ∀ q ∈ st.returns, q ∈ R)
+    (hfr : st.frank = true)
     (ho : ∀ f k f', I f → f.open k = .ok f' → I f')
     (hx : ∀ f k f', I f → f.close k = .ok f' → I f')
     (f : Frame) (hf : I f) (r : Res) (h : st.eval o S n f = some r) : r.Keeps I R := by
@@ -201,6 +202,7 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
       cases hq : f.alloc k x v with
       | error e => exact alloc_trap hq
       | ok f' => exact ha (x, t, k) (by simp [GS.binds]) f v f' hf hq
+  | assume a b => exact absurd hfr (by simp [GS.frank])
   | lit k x d =>
     simp only [GS.eval, Option.some.injEq] at h; subst h
     cases hq : f.lit k x d with
@@ -265,11 +267,11 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
     | some r' =>
       rw [ha'] at h
       have := iha (fun p hp => hr p (by simp [GS.reads, hp])) (fun p hp => hw p (by simp [GS.writes, hp]))
-        (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) f hf r' ha'
+        (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r' ha'
       cases r' with
       | norm f' =>
         exact ihb (fun p hp => hr p (by simp [GS.reads, hp])) (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) f' this r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f' this r h
       | stop r' => simp only [Option.some.injEq] at h; subst h; exact this
   | ite c a b iha ihb =>
     have hq := c.tame o (f := f) fun p hp => hr p (by simp [GS.reads, hp]) f hf
@@ -285,16 +287,16 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
       | true =>
         exact iha (fun p hp => hr p (by simp [GS.reads, hp]))
           (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) f hf r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
       | false =>
         exact ihb (fun p hp => hr p (by simp [GS.reads, hp]))
           (fun p hp => hw p (by simp [GS.writes, hp]))
-          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) f hf r h
+          (fun c h => hc c (by simp [GS.calls, h])) (fun b h => ha b (by simp [GS.binds, h])) (fun k x d h => hl k x d (by simp [GS.binds, h])) (fun q h => hR q (by simp [GS.returns, h])) (by simp only [GS.frank, Bool.and_eq_true] at hfr; first | exact hfr.1 | exact hfr.2) f hf r h
   | «while» c b ih =>
     exact loop_keeps (fun f hf => c.tame o fun p hp => hr p (by simp [GS.reads, hp]) f hf)
       (fun f hf r hb => ih (fun p hp => hr p (by simp [GS.reads, hp]))
         (fun p hp => hw p (by simpa [GS.writes] using hp))
-        (fun c h => hc c (by simpa [GS.calls] using h)) (fun b h => ha b (by simpa [GS.binds] using h)) (fun k x d h => hl k x d (by simpa [GS.binds] using h)) (fun q h => hR q (by simpa [GS.returns] using h)) f hf r hb) n f hf r h
+        (fun c h => hc c (by simpa [GS.calls] using h)) (fun b h => ha b (by simpa [GS.binds] using h)) (fun k x d h => hl k x d (by simpa [GS.binds] using h)) (fun q h => hR q (by simpa [GS.returns] using h)) hfr f hf r hb) n f hf r h
   | call c =>
     have hargs := evalArgs_tame o c.args (f := f) fun p hp => hr p hp f hf
     simp only [GS.eval] at h
@@ -811,7 +813,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
         simp only [Bool.and_eq_true] at this
         exact this.2
       simp only [Fn.verify, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hv
-      obtain ⟨⟨⟨⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩, hfresh⟩, hbinds⟩, hrets⟩ := hv
+      obtain ⟨⟨⟨⟨⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩, hfresh⟩, hbinds⟩, hrets⟩, hfrank⟩ := hv
       simp only [Fn.returnsOk, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hrets
       obtain ⟨⟨hties, hflow⟩, hrets⟩ := hrets
       simp only [Prog.call, Prog.enter, hd, Fn.scoped] at h
@@ -990,7 +992,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
                 exact clear ws a haw l hlive hl)
         (fun b hb f' n' f'' hm e => hm.alloc hK hpool (fun _ h => .inl h) hbinds hb e)
         (fun k x d hb f' f'' hm e => hm.lit hK hpool (fun _ h => .inl h) hbinds hb e)
-        (fun _ h => h)
+        (fun _ h => h) hfrank
         (fun f' k f'' hm e => hm.open e)
         (fun f' k f'' hm e => hm.close hok₁ e)
         { vars := bindVars fn.names vs, mem := m₁, env, gone := fn.isBound }

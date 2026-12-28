@@ -47,7 +47,8 @@ structure Store (K : Type) where
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
   ⟨fun t' k' => if h : t' = t then if k' = k then h ▸ v else s.get t' k' else s.get t' k'⟩
 
-inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr
+/-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
@@ -134,6 +135,9 @@ inductive GS
   /-- `x` names the constant bytes `data`. To the model they are allocated here; the
       machine has them always. -/
   | lit (level : Nat) (x : String) (data : List (BitVec 8))
+  /-- What the optimizer found out: the variable `a` is at most `b`. False, it is
+      undefined behaviour. -/
+  | assume (a b : String)
   /-- `@autoreleasepool {` and `}`, with `level` pools open around it -/
   | open (level : Nat)
   | close (level : Nat)
@@ -177,6 +181,7 @@ def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
   | .div => if b.toInt = 0 then .error .trap else fit (a.toInt.tdiv b.toInt)
   | .rem => if b.toInt = 0 then .error .trap else
       if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
+  | .wadd => .ok (a + b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -191,6 +196,7 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .mul => fit (a.toNat * b.toNat)
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
+  | .wadd => .ok (a + b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -455,6 +461,8 @@ def GS.eval (o : FOps) (call : CallSem) (n : Nat) : GS → Frame → Option Res
       else some (.stop (.error .trap))
   | .alloc k _ x len, f => some <| .ofExcept do f.alloc k x (← len.eval o f)
   | .lit k x d, f => some (.ofExcept (f.lit k x d))
+  | .assume a b, f => some <| .ofExcept <|
+      if (f.vars.get .u64 a).toNat ≤ (f.vars.get .u64 b).toNat then .ok f else .error .wild
   | .open k, f => some (.ofExcept (f.open k))
   | .close k, f => some (.ofExcept (f.close k))
 
@@ -657,10 +665,10 @@ def GS.reads : GS → List (String × String)
   | .call c => c.args.flatMap GArg.loads
   | .alloc _ _ _ n => n.loads
   | .retp arr len _ _ => [(arr, len)]
-  | .open _ | .close _ | .lit .. => []
+  | .open _ | .close _ | .lit .. | .assume .. => []
 
 def GS.writes : GS → List (String × String)
-  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .open _ | .close _ => []
+  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .open _ | .close _ | .assume .. => []
   | .seq a b | .ite _ a b => a.writes ++ b.writes
   | .store _ arr len _ _ => [(arr, len)]
   | .while _ b => b.writes
@@ -684,6 +692,13 @@ def GS.lits : GS → List String
   | .while _ b => b.lits
   | .lit _ x _ => [x]
   | _ => []
+
+/-- Does it rely on nothing but itself? What the optimizer adds has its own proof. -/
+def GS.frank : GS → Bool
+  | .seq a b | .ite _ a b => a.frank && b.frank
+  | .while _ b => b.frank
+  | .assume .. => false
+  | _ => true
 
 /-- The pointer the caller passes for the callee's parameter `x`. -/
 def CallNode.passed (c : CallNode) (x : String) : Option String :=
@@ -719,7 +734,7 @@ def GS.touches : GS → List (String × GTy)
   | .ite c a b => c.touches ++ a.touches ++ b.touches
   | .while c b => c.touches ++ b.touches
   | .alloc _ _ _ n => n.touches
-  | .open _ | .close _ | .lit .. | .retp .. => []
+  | .open _ | .close _ | .lit .. | .retp .. | .assume .. => []
   | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
 
 /-- What an array of this function holds. -/
@@ -814,7 +829,7 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
   | none => true
   | some (rs, ws) => (fn.body.reads.all fun p => rs.contains p.1 || fn.isBuf p.1) &&
       fn.body.writes.all fun p => ws.contains p.1 || fn.isBuf p.1) &&
-  fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs && fn.bindsOk && fn.returnsOk
+  fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs && fn.bindsOk && fn.returnsOk && fn.body.frank
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => (f.typed p && f.together p) && f.verify p
