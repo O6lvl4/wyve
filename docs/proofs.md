@@ -39,6 +39,7 @@ For functions:
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
+| `take_keeps`, in `call_behaves` | An array that a function could grow comes back as a live one: new, or part of one that was passed, and never a buffer of the call that ended |
 | `ask_keeps`, `ask_some` | Whatever the system answers when it is asked to print, read, write or open something, it changes no memory but the array it is given to fill. The theorems about programs hold for any answers, and say that the same is asked in the same order |
 
 Pointers may overlap. A kernel without `@noalias` still has one defined result.
@@ -48,7 +49,9 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - Lean's kernel, compiler and runtime.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
-- The parser and elaborator, including the rewriting of `&&`, `||`, `break` and `continue`.
+- The parser and elaborator, including the rewriting of `&&`, `||`, `? :`, `switch`,
+  `for … in`, `break`, `continue`, dictionaries, arrays of strings and
+  blocks into what the core has.
 - The printer: that it spells each construct as the LLVM instruction with the same meaning,
   lays structs out as said, and allocates and frees where the model does.
 - That cutting a module in pieces leaves out no function. Tests compile every function by

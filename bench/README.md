@@ -2,6 +2,7 @@
 
 - [`accelerate`](accelerate/README.md): matrix products, beside Apple's Accelerate
 - [`blood`](blood/README.md): the same programs in Wyve, Blood and C
+- [`sort`](sort/README.md): sorting structs by a block, against the standard sorts of C++, Rust and Blood
 
 `wyvec peak` compares a kernel with the machine's own limit
 ([docs/proofs.md](../docs/proofs.md#peak-how-close-to-the-limit)).

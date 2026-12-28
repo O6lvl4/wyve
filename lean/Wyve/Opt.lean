@@ -29,7 +29,7 @@ def GS.moves (x : String) : GS → Option (Int × Int)
     | some (l, h), some (l', h') => some (min l l', max h h')
     | _, _ => none
   | .while _ b => if b.moves x = some (0, 0) then some (0, 0) else none
-  | .call c => if c.dst = some (.u64, x) ∨ c.bind.map (fun b => lengthName b.1) = some x then none else some (0, 0)
+  | .call c => if c.dst = some (.u64, x) ∨ c.bind.map (fun b => lengthName b.1) = some x ∨ x ∈ c.takes.map (·.2) then none else some (0, 0)
   | _ => some (0, 0)
 
 /-- What stands for the number 0 among the variables. -/
@@ -108,6 +108,13 @@ def GS.places : GS → List String
   | .while c b => c.places ++ b.places
   | _ => []
 
+/-- What the variables in `P` get their values from: an index may go through another variable. -/
+def GS.feeds (P : List String) : GS → List String
+  | .set .u64 x e => if P.contains x then e.vars else []
+  | .seq a b | .ite _ a b => a.feeds P ++ b.feeds P
+  | .while _ b => b.feeds P
+  | _ => []
+
 /-! ### Counts that cannot overflow -/
 
 /-- In a round of `while (i < …)`, what is below the largest number there is: `i`, and what
@@ -126,7 +133,7 @@ def GS.loose (L : List String) : GS → GS
 
 /-- LLVM sees for itself what does not change, and needs only what bounds an access. -/
 def Facts.useful (F : Facts) (b : GS) : Facts :=
-  let places := b.places
+  let places := b.places ++ b.feeds b.places
   (F.filter fun p => p.1 != zero && p.2 != zero && places.contains p.1 && b.moves p.1 != some (0, 0) && b.moves p.2 != some (0, 0)).take 8
 
 def Facts.assumed (F : Facts) (b : GS) : GS := F.foldr (fun p b => .seq (.assume p.1 p.2) b) b

@@ -27,7 +27,7 @@ def SExpr.plain : SExpr → Bool
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
   | .fma a b c => a.plain && b.plain && c.plain
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ => false
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .block _ _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
@@ -40,7 +40,7 @@ partial def SExpr.arrays : SExpr → List String
   | .index a i => a :: i.arrays
   | .bin _ a b | .bit _ a b | .logic _ a b | .cmp _ a b | .rem a b => a.arrays ++ b.arrays
   | .neg a | .not a | .cast _ a => a.arrays
-  | .fma a b c => a.arrays ++ b.arrays ++ c.arrays
+  | .fma a b c | .cond a b c => a.arrays ++ b.arrays ++ c.arrays
   | _ => []
 
 partial def SStmt.arrays : SStmt → List String
@@ -54,7 +54,7 @@ partial def SStmt.arrays : SStmt → List String
 def needsFn (columnar : List String) (s : Sig) (body : List SStmt) : Bool :=
   let fields := s.shape.flatMap fun (_, r) => (r.map Record.names).getD []
   let used := body.flatMap (·.arrays)
-  s.ret.isSome || s.gives.isSome || !s.strings.isEmpty || s.shape.any (fun (x, r) => r.any fun r => !columnar.contains r.type || used.contains x) ||
+  s.ret.isSome || !s.values.isEmpty || s.gives.isSome || !s.strings.isEmpty || !s.grows.isEmpty || s.shape.any (fun (x, r) => r.any fun r => !columnar.contains r.type || used.contains x) ||
     s.params.any (fun p => match p.ty with
       | .val _ => true
       | .arr _ _ => !fields.contains p.name || used.contains p.name
@@ -77,6 +77,7 @@ partial def SExpr.subst (cs : List (String × SExpr)) : SExpr → SExpr
   | .not a => .not (a.subst cs)
   | .cast t a => .cast t (a.subst cs)
   | .fma a b c => .fma (a.subst cs) (b.subst cs) (c.subst cs)
+  | .cond a b c => .cond (a.subst cs) (b.subst cs) (c.subst cs)
   | .call i s as => .call i s (as.map (·.subst cs))
   | .send x s as => .send (x.subst cs) s (as.map (·.subst cs))
   | e => e
@@ -86,7 +87,7 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .setVar x add e l => .setVar x add (e.subst cs) l
   | .decl t x e l => .decl t x (e.subst cs) l
   | .ite c a b l => .ite (c.subst cs) (a.map (·.subst cs)) (b.map (·.subst cs)) l
-  | .while c b l => .while (c.subst cs) (b.map (·.subst cs)) l
+  | .while c b s l => .while (c.subst cs) (b.map (·.subst cs)) (s.map (·.subst cs)) l
   | .ret e l => .ret (e.map (·.subst cs)) l
   | .expr e l => .expr (e.subst cs) l
   | .buffer t x n l => .buffer t x (n.subst cs) l
@@ -98,6 +99,50 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .growing t x e l => .growing t x (e.subst cs) l
   | .pool b l => .pool (b.map (·.subst cs)) l
   | s@(.leave ..) => s
+
+/-- `[text length]` and `[xs count]`, as `text.length`, unless what they are sent to is a struct or
+    an interface, which may have methods of that name. -/
+partial def SExpr.lengths (not : List String) : SExpr → SExpr
+  | .call x s [] => if (s == "length" || s == "count") && x != "self" && !not.contains x then .var (manyOf x) else .call x s []
+  | .index a i => .index a (i.lengths not)
+  | .bin op a b => .bin op (a.lengths not) (b.lengths not)
+  | .bit op a b => .bit op (a.lengths not) (b.lengths not)
+  | .logic k a b => .logic k (a.lengths not) (b.lengths not)
+  | .cmp k a b => .cmp k (a.lengths not) (b.lengths not)
+  | .rem a b => .rem (a.lengths not) (b.lengths not)
+  | .neg a => .neg (a.lengths not)
+  | .not a => .not (a.lengths not)
+  | .cast t a => .cast t (a.lengths not)
+  | .fma a b c => .fma (a.lengths not) (b.lengths not) (c.lengths not)
+  | .cond a b c => .cond (a.lengths not) (b.lengths not) (c.lengths not)
+  | .call i s as => .call i s (as.map (·.lengths not))
+  | .send x s as => .send (x.lengths not) s (as.map (·.lengths not))
+  | e => e
+
+partial def SStmt.lengths (not : List String) : SStmt → SStmt
+  | .assign a i add e l => .assign a (i.lengths not) add (e.lengths not) l
+  | .setVar x add e l => .setVar x add (e.lengths not) l
+  | .decl t x e l => .decl t x (e.lengths not) l
+  | .ite c a b l => .ite (c.lengths not) (a.map (·.lengths not)) (b.map (·.lengths not)) l
+  | .while c b s l => .while (c.lengths not) (b.map (·.lengths not)) (s.map (·.lengths not)) l
+  | .ret e l => .ret (e.map (·.lengths not)) l
+  | .expr e l => .expr (e.lengths not) l
+  | .buffer t x n l => .buffer t x (n.lengths not) l
+  | .records t x n l => .records t x (n.lengths not) l
+  | .record t x es k l => .record t x (es.map (·.lengths not)) k l
+  | .loop iv lo sub hi b l => .loop iv lo sub (hi.lengths not) (b.map (·.lengths not)) l
+  | .log ps l => .log (ps.map fun (p, e) => (p, e.lengths not)) l
+  | .pointer t x e l => .pointer t x (e.lengths not) l
+  | .growing t x e l => .growing t x (e.lengths not) l
+  | .pool b l => .pool (b.map (·.lengths not)) l
+  | s@(.leave ..) => s
+
+/-- The variables that are a struct. -/
+partial def SStmt.ofStruct : SStmt → List String
+  | .record type x _ _ _ => if type == "WYVString" || type == "#same" then [] else [x]
+  | .ite _ a b _ => a.flatMap (·.ofStruct) ++ b.flatMap (·.ofStruct)
+  | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.ofStruct)
+  | _ => []
 
 /-! ## Structs
 
@@ -112,7 +157,7 @@ def recordOf (structs : List (String × Fields)) (line : Nat) (base : String) (t
   | .record n pointer _ => match structs.lookup n with
     | none => err line (unsupported := true) s!"type `{n}` is not implemented in the Lean core yet"
     | some fs => if pointer then .ok (some ⟨base, n, fs, false⟩)
-        else err line (unsupported := true) s!"passing a `{n}` by value: pass a pointer to it, `{n} *`"
+        else .ok (some ⟨base, n, fs, false⟩)
   | _ => .ok none
 
 /-! ### Methods
@@ -126,7 +171,7 @@ partial def SStmt.allocated : SStmt → List (String × String)
   | .pointer type x _ _ => [(type, x)]
   | .growing type x _ _ => [(type, x)]
   | .ite _ a b _ => a.flatMap (·.allocated) ++ b.flatMap (·.allocated)
-  | .while _ b _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.allocated)
+  | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.allocated)
   | _ => []
 
 /-- The string literals of an expression or a statement. -/
@@ -134,7 +179,7 @@ partial def SExpr.literals : SExpr → List (List (BitVec 8))
   | .string b => [b]
   | .index _ a | .neg a | .not a | .cast _ a => a.literals
   | .bin _ a b | .bit _ a b | .logic _ a b | .cmp _ a b | .rem a b => a.literals ++ b.literals
-  | .fma a b c => a.literals ++ b.literals ++ c.literals
+  | .fma a b c | .cond a b c => a.literals ++ b.literals ++ c.literals
   | .call _ _ as => as.flatMap (·.literals)
   | .send x _ as => x.literals ++ as.flatMap (·.literals)
   | _ => []
@@ -143,7 +188,7 @@ partial def SStmt.literals : SStmt → List (List (BitVec 8))
   | .assign _ i _ e _ => i.literals ++ e.literals
   | .setVar _ _ e _ | .decl _ _ e _ | .ret (some e) _ | .expr e _ => e.literals
   | .ite c a b _ => c.literals ++ a.flatMap (·.literals) ++ b.flatMap (·.literals)
-  | .while c b _ => c.literals ++ b.flatMap (·.literals)
+  | .while c b s _ => c.literals ++ b.flatMap (·.literals) ++ s.flatMap (·.literals)
   | .record _ _ es _ _ => es.flatMap (·.literals)
   | .log ps _ => ps.flatMap (·.2.literals)
   | .pointer _ _ e _ => e.literals
@@ -166,6 +211,7 @@ partial def SExpr.selves (e : SExpr) : SExpr :=
   | .not a => .not a.selves
   | .cast t a => .cast t a.selves
   | .fma a b c => .fma a.selves b.selves c.selves
+  | .cond a b c => .cond a.selves b.selves c.selves
   | .call i s as =>
     -- as an argument, `self` is the pointer
     let as := as.map fun a => match a with | .var "self" => a | a => a.selves
@@ -179,7 +225,7 @@ partial def SStmt.selves : SStmt → SStmt
     if x == "self" || x.startsWith "self." then .assign x (.int 0) add e.selves l else .setVar x add e.selves l
   | .decl t x e l => .decl t x e.selves l
   | .ite c a b l => .ite c.selves (a.map (·.selves)) (b.map (·.selves)) l
-  | .while c b l => .while c.selves (b.map (·.selves)) l
+  | .while c b s l => .while c.selves (b.map (·.selves)) (s.map (·.selves)) l
   | .ret e l => .ret (e.map (·.selves)) l
   | .expr e l => .expr e.selves l
   | .buffer t x n l => .buffer t x n.selves l
@@ -198,7 +244,7 @@ partial def SExpr.sends : SExpr → List (SExpr × String) × Bool
   | .call _ _ as => join (as.map arg)
   | .index _ a | .neg a | .not a | .cast _ a => a.sends
   | .bin _ a b | .bit _ a b | .logic _ a b | .cmp _ a b | .rem a b => join [a.sends, b.sends]
-  | .fma a b c => join [a.sends, b.sends, c.sends]
+  | .fma a b c | .cond a b c => join [a.sends, b.sends, c.sends]
   | _ => ([], false)
 where
   join (l : List (List (SExpr × String) × Bool)) := (l.flatMap (·.1), l.any (·.2))
@@ -213,7 +259,7 @@ partial def SStmt.changesSelf (changes : String → Bool) (st : SStmt) : Bool :=
   | .assign a i _ e _ => a == "self" || a.startsWith "self." || bad i || bad e
   | .setVar _ _ e _ | .decl _ _ e _ | .expr e _ | .ret (some e) _ => bad e
   | .ite c a b _ => bad c || body a || body b
-  | .while c b _ => bad c || body b
+  | .while c b s _ => bad c || body b || body s
   | .loop _ _ _ hi b _ => bad hi || body b
   | .record _ _ es _ _ => es.any bad
   | .log ps _ => ps.any fun (_, e) => bad e
@@ -221,6 +267,11 @@ partial def SStmt.changesSelf (changes : String → Bool) (st : SStmt) : Bool :=
   | .growing _ _ e _ => bad e
   | .pool b _ => body b
   | _ => false
+
+/-- The parameters that an array `x` arrives in that the function can grow. -/
+def placeOf (x : String) : String := ".in." ++ x
+def roomOf (x : String) : String := ".room." ++ x
+def filledOf (x : String) : String := ".had." ++ x
 
 def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : Bool) (s : Sig) : E Sig := do
   if s.params.any (·.name == "self") then err s.line "`self` is the struct a method is called on, and no other parameter"
@@ -231,19 +282,36 @@ def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : 
     if onString then { s with params := ⟨"self", .record iface false false, false⟩ :: s.params } else
     { s with params := ⟨"self", .record iface true (!changes), false⟩ :: s.params
              contracts := { s.contracts with bounds := ("self", "1") :: s.contracts.bounds } }
+  -- an array the function can grow: where it is, how much there is room for, how much is in it
+  let held (p : Param) : Option String := match p.ty with
+    | .record t _ _ => match t.splitOn " " with | ["growing", t] => some t | _ => none
+    | _ => none
+  let grows := s.params.filterMap fun p => (held p).map (p.name, ·)
+  let s ← if grows.isEmpty then pure s else do
+    if s.contracts.effect.isSome then err s.line (unsupported := true) "a function with an @effect cannot grow arrays yet"
+    if s.gives.isSome then err s.line (unsupported := true) "a function that can grow an array cannot return one yet"
+    if s.params.any fun p => p.noalias && (held p).isSome then err s.line "nothing else leads to an array that can grow: leave out the @noalias"
+    pure { s with
+      grows
+      params := s.params.flatMap fun p => match held p with
+        | some t => [⟨placeOf p.name, match typeNames.lookup t with | some t => .pointer t false | none => .record t true false, false⟩,
+            ⟨roomOf p.name, .usize, false⟩, ⟨filledOf p.name, .usize, false⟩]
+        | none => [p]
+      contracts := { s.contracts with bounds := s.contracts.bounds ++ grows.map fun (x, _) => (placeOf x, roomOf x) } }
   let shape ← s.params.mapM fun p => return (p.name, ← recordOf structs s.line p.name p.ty)
+  let byValue (p : Param) : Bool := p.ty matches .record _ false _
   let strings := (s.params.filter fun p => p.ty matches .record "WYVString" _ _).map (·.name)
   let wide (x : String) : List String := match (shape.lookup x).join with
     | some r => r.names
     | none => if strings.contains x then [x ++ ".bytes"] else [x]
   let params := s.params.flatMap fun p => match (shape.lookup p.name).join with
-    | some r => r.fields.map fun (f, t) => ⟨r.field f, .pointer t p.ty.isConst, p.noalias⟩
+    | some r => r.fields.map fun (f, t) => if byValue p then ⟨r.field f, .value t, false⟩ else ⟨r.field f, .pointer t p.ty.isConst, p.noalias⟩
     | none => if strings.contains p.name then
         [⟨p.name ++ ".bytes", .pointer .u8 true, false⟩, ⟨p.name ++ ".length", .usize, false⟩] else [p]
   let k := s.contracts
   -- a string brings its length along, and as nothing can write to one, reading it is no news
   let bytes := strings.map (· ++ ".bytes")
-  return { s with params, shape, strings, contracts := { k with
+  return { s with params, shape, strings, values := (s.params.filter fun p => byValue p && !strings.contains p.name).map (·.name), contracts := { k with
     effect := k.effect.map fun e => ⟨(e.reads.flatMap wide ++ bytes).eraseDups, e.writes.flatMap wide⟩
     bounds := (k.bounds.flatMap fun (x, n) => (wide x).map (·, n)) ++ strings.map fun x => (x ++ ".bytes", x ++ ".length") } }
 
@@ -297,9 +365,19 @@ structure FCtx where
   marks : Bool := false
   /-- the array that is to receive what the next call returns -/
   into : Option (String × GTy × Nat) := none
+  /-- what the `for (… in …)`s around this walk through -/
+  walked : List String := []
 
-/-- How many elements a growing array has in it; there is room for more. -/
-def countName (x : String) : String := x ++ ".count"
+/-- What the loop with this counter walks through, if it is a `for (… in …)`. -/
+def walkedBy (counter : String) : Option String :=
+  if counter.startsWith ".each." then some (".".intercalate ((counter.splitOn ".").drop 2).dropLast) else none
+
+/-- May `x` get another length, or another order, here? Not while a `for (… in …)` walks through it,
+    or through something it is a part of: the loop might not end. -/
+def FCtx.still (c : FCtx) (x : String) : E Unit :=
+  match c.walked.find? fun w => w == x || w.startsWith (x ++ ".") || x.startsWith (w ++ ".") with
+  | some w => err c.line s!"`{w}` cannot change while `for (… in {w})` goes through it" (notes := ["collect the changes, and make them after the loop"])
+  | none => .ok ()
 
 /-- How many elements the growing array `x` has room for. -/
 def FCtx.room (c : FCtx) (x : String) : GE .u64 :=
@@ -351,12 +429,12 @@ def FCtx.typeOf (c : FCtx) (x : String) : String :=
 
 /-- The type an expression has by itself; an integer literal has none. -/
 def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
-  | .int _ => none
+  | .int _ | .block .. => none
   | .float _ => some .f32
   | .double _ => some .f64
   | .string _ => none
   | .bool _ => some .bool
-  | .var x => (c.vars.lookup x).map (·.1)
+  | .var x => if x.endsWith ".#" then some .u64 else (c.vars.lookup x).map (·.1)
   | .index a _ => if (c.strings.lookup a).isSome then some .u8 else (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
@@ -364,6 +442,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .bit _ a b => c.tyOf a <|> c.tyOf b
   | .cast t _ => some t
   | .fma _ _ _ => some .f32
+  | .cond _ a b => c.tyOf a <|> c.tyOf b <|> some .i32
   | .call i s _ => (c.callee (c.typeOf i) s).toOption.bind (·.sig.ret)
   | .send x s _ => (match x with
     | .index a _ => (c.callee (c.typeOf a) s).toOption.bind (·.sig.ret)
@@ -398,6 +477,14 @@ def GTy.hasBits (t : GTy) : Bool := t matches .i32 | .i64 | .u64
 def GE.yes : GE .bool := .ucmp .eq (.u64 0) (.u64 0)
 def GE.no : GE .bool := .ucmp .ne (.u64 0) (.u64 0)
 
+/-- The variable `x`, as a value of the type `t`. -/
+def FCtx.named (c : FCtx) (t : GTy) (x : String) : E (GE t) :=
+  if let some (g, _) := c.growing.find? (lengthName ·.1 == x) then err c.line s!"write `{countName g}`: how much `{g}` holds" else
+  match c.vars.lookup x with
+  | some (t', _) => if t' = t then .ok (.var t x)
+      else err c.line s!"`{x}` is {t'.show}, but {t.show} is needed here"
+  | none => err c.line s!"`{x}` is not defined"
+
 partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .int n =>
     if n < 2 ^ 31 then .ok (.i32 (BitVec.ofNat 32 n)) else err c.line s!"`{n}` does not fit `int`"
@@ -414,12 +501,22 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .f64, .double b => .ok (.f64 (BitVec.ofNat 64 b.toNat))
   | .f32, .double _ => err c.line "this literal is a `double`; write `1.0f` for a `float`"
   | .f64, .float _ => err c.line "this literal is a `float`; write `1.0` for a `double`"
-  | t, .var x =>
-    if let some (g, _) := c.growing.find? (lengthName ·.1 == x) then err c.line s!"write `{countName g}`: how much `{g}` holds" else
-    match c.vars.lookup x with
-    | some (t', _) => if t' = t then .ok (.var t x)
-        else err c.line s!"`{x}` is {t'.show}, but {t.show} is needed here"
-    | none => err c.line s!"`{x}` is not defined"
+  | .u64, .var x =>
+    if x.endsWith ".#" then
+      let x := (x.dropEnd 2).toString
+      if let some v := c.strings.lookup x then c.expr .u64 v.length else
+      if (c.growing.find? (·.1 == x)).isSome then .ok (.var .u64 (countName x)) else
+      let first := ((c.records.find? (·.base == x)).bind (·.names.head?)).getD x
+      if (c.levels.lookup first).isSome then .ok (.var .u64 (lengthName (if first == x then x else x))) else
+      match c.lens.lookup first with
+      | none => err c.line s!"how long `{x}` is, is not known: it needs @bounds({x}: <length parameter>), or it is no array"
+      | some n => match factors n with
+        | some (a, b) => .ok (.ubin .mul (.var .u64 a) (.var .u64 b))
+        | none => if (c.vars.lookup n).isSome then .ok (.var .u64 n) else .ok (.size first n)
+    else c.named .u64 x
+  -- see `FCtx.call`
+  | .u64, .bit .wadd (.var x) (.int 0) => .ok (c.room x)
+  | t, .var x => c.named t x
   | t, .index a i => do
     if let some v := c.strings.lookup a then
       unless t = .u8 do err c.line s!"`{a}` holds {GTy.u8.show}, not {t.show}{if t = .i32 then "; cast it, `(int)" ++ a ++ "[…]`" else ""}"
@@ -464,6 +561,16 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
 A call is a statement of its own. One inside a larger expression runs first and
 leaves its result in a variable no source name can clash with. -/
 
+/-- In a `? :` of plain numbers these are of the type that is needed. -/
+partial def SExpr.fit (t : GTy) (e : SExpr) : SExpr :=
+  let arm (a : SExpr) : SExpr := match a with
+    | .int _ | .neg (.int _) => .cast t a
+    | a => a.fit t
+  if t.isFloatType || t = .bool then e else match e with
+  | .cond c a b => .cond c (arm a) (arm b)
+  | .bin op a b => .bin op (a.fit t) (b.fit t)
+  | e => e
+
 mutual
 /-- Pull the calls out of `e`, innermost first and left to right, and with them
     `&&`, `||` and `!`, which decide what runs. The results are named `x0`, `x1`, … -/
@@ -478,8 +585,8 @@ partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExp
     let (ct, to, n) := to.pull x n
     let (cs, args, n) := pullAll x args n
     (ct ++ cs ++ [(s!"{x}{n}", .send to s args)], .var s!"{x}{n}", n + 1)
-  | .logic .. | .not _ => ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1)
-  | .index a i => let (cs, i, n) := i.pull x n; (cs, .index a i, n)
+  | .logic .. | .not _ | .cond .. => ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1)
+  | .index a i => let (cs, i, n) := (i.fit .u64).pull x n; (cs, .index a i, n)
   | .neg a => let (cs, a, n) := a.pull x n; (cs, .neg a, n)
   | .cast t a => let (cs, a, n) := a.pull x n; (cs, .cast t a, n)
   | .bin op a b => two (.bin op) a b
@@ -503,14 +610,14 @@ partial def SExpr.hasCall : SExpr → Bool
   | .call .. | .send .. => true
   | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
   | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
-  | .fma a b c => a.hasCall || b.hasCall || c.hasCall
-  | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ => false
+  | .fma a b c | .cond a b c => a.hasCall || b.hasCall || c.hasCall
+  | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ | .block .. => false
 
 partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
   | .neg a | .not a | .cast _ a => a.readsArray
   | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
-  | .fma a b c => a.readsArray || b.readsArray || c.readsArray
+  | .fma a b c | .cond a b c => a.readsArray || b.readsArray || c.readsArray
   | .call _ _ as | .send _ _ as => as.any SExpr.readsArray
   | _ => false
 
@@ -529,12 +636,56 @@ def SExpr.pointer : SExpr → Option (String × Option SExpr)
 def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
     E GS := do
   let d ← c.callee iface selector
-  let args ← (d.sig.shape.zip args).flatMapM fun ((p, r), a) => match r with
+  if iface == "WYVOrder" || iface == "WYVSort" then if let some (.var x) := args.head? then c.still x
+  -- an array that the callee can grow goes along with its size, and comes back
+  let mut whole : List SExpr := []
+  let mut takes : List ((String × GTy × Nat) × String) := []
+  let mut left := args
+  let mut shape := d.sig.shape
+  while !shape.isEmpty do
+    let (p, _) := shape.head!
+    let a :: more := left | err c.line s!"the arguments of `{selector}` do not fit: there is none for `{p}`"
+    left := more
+    match d.sig.grows.find? fun (x, _) => placeOf x == p with
+    | none =>
+      whole := whole ++ [a]
+      shape := shape.tail
+    | some (x, type) =>
+      let shown := s!"`{(x.splitOn ".").head!}` of `{selector}`"
+      let .var y := a | err c.line s!"{shown} needs an array that can grow, by its name"
+      let some (_, own, level) := c.growing.find? (·.1 == y) | err c.line s!"{shown} needs a `{growingName}<{type}>`, and `{y}` is none"
+      c.still y
+      unless own == type do err c.line s!"`{y}` holds `{own}`, and {shown} is of `{type}`"
+      if c.pools != level then
+        err c.line s!"`{(y.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+          (notes := ["`{selector}` could make it grow"])
+      if takes.any fun t => t.2 == countName y then err c.line s!"`{(y.splitOn ".").head!}` is passed twice, and `{selector}` could grow either"
+      whole := whole ++ [a, .bit .wadd a (.int 0), .var (countName y)]
+      takes := takes ++ match c.records.find? (·.base == y) with
+        | some r => r.fields.map fun (f, t) => ((r.field f, t, level), countName y)
+        | none => match typeNames.lookup type with | some t => [((y, t, level), countName y)] | none => []
+      shape := shape.drop 3
+  unless left.isEmpty do err c.line s!"the arguments of `{selector}` do not fit: there are {left.length} too many"
+  if !takes.isEmpty && c.sig.contracts.effect.isSome then
+    err c.line s!"`{selector}` can grow an array, which no @effect can say yet" (unsupported := true)
+  let args ← (d.sig.shape.zip whole).flatMapM fun ((p, r), a) => match r with
     | none => do
       if !d.sig.strings.contains p then return [a]
       let some v := c.view a | err c.line s!"the argument for `{p}` must be a string: a name, or `@\"…\"`"
       return [match v.start with | none => .var v.bytes | some e => .bin .add (.var v.bytes) e, v.length]
-    | some r => do
+    | some r => if d.sig.values.contains p then
+        -- a struct by value is its fields
+        match a with
+        | .var x => do
+          let some own := c.values.find? (·.base == x) | err c.line s!"the argument for `{p}` must be a `{r.type}`, and `{x}` is none"
+          unless own.type == r.type do err c.line s!"`{x}` is a `{own.type}`, but `{p}` expects a `{r.type}`"
+          return r.fields.map fun (f, _) => .var (own.field f)
+        | .index x i => do
+          let some own := c.records.find? (·.base == x) | err c.line s!"`{x}` is not an array of `{r.type}`"
+          unless own.type == r.type do err c.line s!"`{x}` holds `{own.type}`, but `{p}` expects a `{r.type}`"
+          return r.fields.map fun (f, _) => .index (own.field f) i
+        | _ => err c.line s!"the argument for `{p}` must be a `{r.type}`: a variable, or an element of an array"
+      else do
       let some (x, off) := a.pointer | err c.line s!"the argument for `{p}` must be a pointer, or a pointer plus an offset"
       let some own := c.records.find? (·.base == x) | err c.line (if c.values.any (·.base == x) then
         s!"`{x}` is a copy in a variable, and `{p}` needs an array" else s!"`{x}` is not an array of `{r.type}`")
@@ -566,7 +717,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   -- of an array that grows, only what is in it
   let mut fits : List GS := []
   for (p, x) in passed do
-    if let some g := c.grown x then
+    if let some g := if d.sig.grows.any (fun (x, _) => p.name == placeOf x || p.name.startsWith (placeOf x ++ ".")) then none else c.grown x then
       let value (n : String) : SExpr := if n == "1" then .int 1 else ((pairs.find? (·.1.name == n)).map (·.2)).getD (.int 0)
       if let some n := d.sig.contracts.bounds.lookup p.name then
         let n : SExpr := match factors n with | some (a, b) => .bin .mul (value a) (value b) | none => value n
@@ -591,7 +742,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   if d.sig.gives.isSome && c.sig.contracts.effect.isSome then
     err c.line s!"`{selector}` returns an array, and what may then be written through it no @effect can say yet" (unsupported := true)
   let bind := d.sig.gives.map fun t => c.into.getD (s!".drop.{t.show}.{c.pools}", t, c.pools)
-  return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind }
+  return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind, takes }
 
 
 /-- The type in the names of the prelude's functions that there are one of for each type. -/
@@ -629,6 +780,8 @@ def FCtx.invoke (c : FCtx) (dst : Option (GTy × String)) (e : SExpr) : E GS := 
       let out := r.fields.foldr (fun (f, t) rest =>
         GS.seq (.store t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0) (.var t (r.field f))) rest) call
       if self then return out
+      if r.names.any fun x => (c.vars.find? (·.1 == x)).any (!·.2.2) then
+        err c.line s!"`{s}` may change `{x}`, which is a parameter: make a copy first, `{r.type} copy = {x};`"
       return .seq out (r.fields.foldr (fun (f, t) rest =>
         GS.seq (.set t (r.field f) (.load t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0))) rest) .skip)
   | _ => err c.line "expected a call"
@@ -656,7 +809,7 @@ def FCtx.shared (c : FCtx) (g : GS) : FCtx :=
 def FCtx.bytesOf (c : FCtx) (x : String) : String := s!"{x}.{c.pools}.bytes"
 
 /-- `c` with a name for the string in the array `b`. -/
-def FCtx.named (c : FCtx) (x b : String) : FCtx :=
+def FCtx.naming (c : FCtx) (x b : String) : FCtx :=
   { (c.bound b .u8 true false) with strings := (x, ⟨b, none, .var (lengthName b)⟩) :: c.strings }
 
 mutual
@@ -682,7 +835,7 @@ partial def FCtx.withPulled (c : FCtx) (calls : List (String × SExpr)) (e : SEx
         let b := inner.bytesOf x
         let g ← { inner with into := some (b, .u8, inner.pools) }.invoke none e
         pre := pre ++ [g]
-        inner := (inner.shared g).named x b
+        inner := (inner.shared g).naming x b
         continue
       let some t := d.sig.ret | err c.line s!"`{d.sig.selector}` returns no value"
       pre := pre ++ [← inner.invoke (some (t, x)) e]
@@ -691,6 +844,14 @@ partial def FCtx.withPulled (c : FCtx) (calls : List (String × SExpr)) (e : SEx
       let (a, b) := (← part inner a, ← part inner b)
       pre := pre ++ [a, if and then .ite test b .skip else .ite test .skip b]
       inner := { inner with vars := (x, .bool, false) :: inner.vars }
+    | .cond q a b =>
+      let some t := inner.tyOf e | err c.line "the type of this `? :` is not clear"
+      let arm (c : FCtx) (tag : String) (a : SExpr) : E GS :=
+        { c with temp := x ++ tag }.withCalls a fun c a => return .set t x (← c.expr t a)
+      let y := x ++ ".if"
+      let ask ← { inner with temp := x ++ "." }.withCalls q fun c q => return .set .bool y (← c.expr .bool q)
+      pre := pre ++ [ask, .ite (.var .bool y) (← arm inner "a" a) (← arm inner "b" b)]
+      inner := { inner with vars := (x, t, false) :: inner.vars }
     | .not a =>
       pre := pre ++ [← part inner a, .ite test (.set .bool x .no) (.set .bool x .yes)]
       inner := { inner with vars := (x, .bool, false) :: inner.vars }
@@ -723,7 +884,7 @@ def GS.andThen (a : GS) : GS → GS
   | b => .seq a b
 
 def SStmt.line : SStmt → Nat
-  | .log _ l | .assign _ _ _ _ l | .setVar _ _ _ l | .decl _ _ _ l | .ite _ _ _ l | .while _ _ l | .ret _ l | .expr _ l
+  | .log _ l | .assign _ _ _ _ l | .setVar _ _ _ l | .decl _ _ _ l | .ite _ _ _ l | .while _ _ _ l | .ret _ l | .expr _ l
   | .leave _ l | .record _ _ _ _ l | .records _ _ _ l | .pointer _ _ _ l | .growing _ _ _ l | .pool _ l | .buffer _ _ _ l
   | .loop _ _ _ _ _ l => l
 
@@ -747,6 +908,7 @@ def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List
     let some r := c.records.find? (·.base == a) | wrong
     if r.type != type then wrong
     if i.hasCall then err c.line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
+    if i matches .cond .. | .bin _ (.cond ..) _ | .bin _ _ (.cond ..) then err c.line (unsupported := true) "a `? :` in the index of a struct: put it in a variable first"
     let first := GS.set .u64 ".from" (← c.expr .u64 i)
     -- `.from` is checked by each field's own read
     return (first, { c with vars := (".from", .u64, false) :: c.vars },
@@ -781,7 +943,9 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .decl t x e line => do
     let c := { c with line }
     c.fresh x
-    return (← c.withCalls e fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
+    return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
+  -- of the type that the value has
+  | .record "#same" x es _ line => c.stmt (.decl (({ c with line }.tyOf (es.headD (.int 0))).getD .i32) x (es.headD (.int 0)) line)
   | .record "WYVString" x es _ line => do
     let c := { c with line }
     c.fresh x
@@ -822,7 +986,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
           let d ← c.target e
           unless d.sig.givesString do err line s!"`{d.sig.selector}` does not return a string"
           { c with into := some (b, .u8, c.pools) }.invoke none e
-        let c := (c.shared g).named x b
+        let c := (c.shared g).naming x b
         return (.seq g (.set .u64 length (.var .u64 (lengthName b))),
           { c with strings := (x, ⟨b, none, .var length⟩) :: c.strings, vars := (length, .u64, false) :: c.vars })
   | .pointer type x e line => do
@@ -901,7 +1065,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       if c.sig.params.any (·.name == x) then err line s!"cannot assign to parameter `{x}`"
       else err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     | some (t, true) =>
-      return (← c.withCalls e fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
+      return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
   | .assign a i add e line => do
     let c := { c with line }
     if (c.strings.lookup a).isSome then err line s!"a string does not change; write to an array of `WYVByte`"
@@ -917,7 +1081,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let len ← c.array a t true
     if i.hasCall || (add && e.hasCall) then
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
-    return (← c.withCalls e fun c e =>
+    return (← c.withCalls (e.fit t) fun c e =>
       return .store t a len (← c.expr .u64 (c.inside a i)) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
   | .log parts line => do
     let c := { c with line }
@@ -978,22 +1142,25 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .expr (.call x s args) line => do
     let c := { c with line }
     if let some (_, type, level) := c.growing.find? (·.1 == x) then
+      c.still x
       let count := countName x
       let set (e : GE .u64) : GS := .set .u64 count e
       match s, args with
       | "addObject:", [e] => return (← c.addTo x type level e, c)
       | "removeAllObjects", [] => return (set (.u64 0), c)
+      | "addObjectsFromArray:", [y] => return (← c.addAll x type level y, c)
       | "sort", [] =>
-        let some t := typeNames.lookup type | err line (unsupported := true) s!"sorting an array of `{type}`"
-        return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var count], c)
+        if (typeNames.lookup type).isNone then err line (unsupported := true) s!"sorting an array of `{type}` by itself; `sortUsingComparator:` takes a block that says how"
+        return (← c.call none "WYVSort" s!"{type}:count:" [.var x, .var count], c)
       | "removeLastObject", [] => return (set (.ubin .sub (.var .u64 count) (.u64 1)), c)
-      | _, _ => err line s!"an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{count}`; there is no `{s}`"
+      | _, _ => err line s!"an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{count}`, and `addObjectsFromArray:`; there is no `{s}`"
     if s == "sort" && args.isEmpty then if let some p := c.arrays.find? (·.name == x) then
+      c.still x
       let some t := p.ty.elem | err line s!"`{x}` is not an array"
       if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
       let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
-      return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var n], c)
+      return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var n], c)
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
@@ -1006,19 +1173,21 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         (ct ++ cs, .send to s args, n)
       | e => ([], e, 0)
     return (← c.withPulled calls e fun c e => c.invoke none e, c)
+  -- a block, for the names in it
+  | .ite (.bool true) a [] line => return (← { c with line }.stmts a, c)
   -- with nothing else to do, one test inside the other says the same without a variable
   | .ite (.logic true p q) a [] line => c.stmt (.ite p [.ite q a [] line] [] line)
   | .ite q a b line => do
     let c := { c with line }
     return (← c.withCalls q fun c' q => return .ite (← c'.expr .bool q) (← c.stmts a) (← c.stmts b), c)
-  | .while q b line => do
+  | .while q b step line => do
     let c := { c with line }
-    return (← c.rounds q b .skip, c)
+    return (← c.rounds q b (← c.stmts step), c)
   | .loop iv lo sub hi b line => do
     let c := { c with line }
     c.fresh iv
     if hi.hasCall then err line (unsupported := true) "a call in a loop bound: put its result in a variable"
-    let inner := { c with vars := (iv, .u64, false) :: c.vars }
+    let inner := { c with vars := (iv, .u64, false) :: c.vars, walked := (walkedBy iv).toList ++ c.walked }
     let left : SExpr := if sub = 0 then .var iv else .bin .add (.var iv) (.int sub)
     let step := GS.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1))
     let step := if c.marks then marked line step else step
@@ -1104,6 +1273,22 @@ partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : 
   return [value, .ite (.ucmp .ge count room) (grow.foldr .seq put) put,
     .set .u64 (countName x) (.ubin .add count (.u64 1))].foldr .seq .skip
 
+/-- `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string. -/
+partial def FCtx.addAll (c : FCtx) (x type : String) (level : Nat) (y : SExpr) : E GS := do
+  if c.pools != level then
+    err c.line s!"`{(x.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+  let some t := typeNames.lookup type | err c.line (unsupported := true) s!"adding many `{type}` at once"
+  let (from', many) ← match c.view y, y with
+    | some v, _ => pure (match v.start with | none => SExpr.var v.bytes | some s => .bin .add (.var v.bytes) s, v.length)
+    | none, .var a => pure (.var a, .var (manyOf a))
+    | none, _ => err c.line s!"the name of an array is needed here"
+  let (count, room, all) := (GE.var .u64 (countName x), c.room x, GE.var .u64 ".all")
+  let inner := { c with vars := (".was", .u64, false) :: (".many", .u64, false) :: c.vars }
+  return [.set .u64 ".many" (← c.expr .u64 many), .set .u64 ".was" count, .set .u64 ".all" (.ubin .add count (.var .u64 ".many")),
+    .ite (.ucmp .gt all room) (.seq (.set .u64 (lengthName x) (.ubin .add room all)) (.grow c.pools t x (lengthName x))) .skip,
+    .set .u64 (countName x) all,
+    ← inner.call none "WYVCopy" s!"{t.word}:to:count:" [from', .bin .add (.var x) (.var ".was"), .var ".many"]].foldr .seq .skip
+
 partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip
   | s :: ss => do
@@ -1118,10 +1303,19 @@ end
 
 /-- Does every path return? -/
 def GS.ends : GS → Bool
-  | .ret | .retv .. | .retp .. => true
+  | .ret | .retv .. | .retp .. | .hand .. => true
   | .seq a b => a.ends || b.ends
   | .ite _ a b => a.ends && b.ends
   | _ => false
+
+/-- The same, handing back these arrays wherever it returns. -/
+def GS.handing (xs : List (String × String)) : GS → GS
+  | .seq a b => .seq (a.handing xs) (b.handing xs)
+  | .ite c a b => .ite c (a.handing xs) (b.handing xs)
+  | .while c b => .while c (b.handing xs)
+  | .ret => .hand none xs
+  | .retv t e => .seq (.set t ".value" e) (.hand (some (t, ".value")) xs)
+  | s => s
 
 def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) (marks : Bool := false) : E Fn := do
   let k := s.contracts
@@ -1132,7 +1326,8 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         ["a kernel takes structs with @layout(columns), and works on their `float` fields"] else [])
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
   let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar, marks := marks && k.accel.isNone,
-                        records := s.shape.filterMap (·.2),
+                        records := s.shape.filterMap fun (x, r) => if s.values.contains x then none else r
+                        values := s.shape.filterMap fun (x, r) => if s.values.contains x then r else none
                         strings := s.strings.map fun x => (x, ⟨x ++ ".bytes", none, .var (x ++ ".length")⟩)
                         arrays := s.params.filter (·.ty.elem.isSome) }
   -- buffers come first; their lengths may use the parameters
@@ -1173,7 +1368,26 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     c := { c with records := c.records ++ [r]
                   arrays := c.arrays ++ fs.map fun (f, t) => ⟨r.field f, .pointer t false, true⟩
                   lens := c.lens ++ r.names.map fun x => (x, ".n." ++ x) }
+  -- the arrays it can grow get a name that can move, and all but the callers' own checks see
+  -- only that
+  let mut first : List GS := []
+  let mut hands : List (String × String) := []
+  for (x, type) in s.grows do
+    c.fresh x
+    let own : List (String × GTy × String) := match typeNames.lookup type, structs.lookup type with
+      | some t, _ => [(x, t, placeOf x)]
+      | none, some fs => fs.map fun (f, t) => (s!"{x}.{f}", t, s!"{placeOf x}.{f}")
+      | none, none => []
+    for (y, t, from') in own do
+      c := c.bound y t false false
+      first := first ++ [.name 0 t y from' (roomOf x)]
+      hands := hands ++ [(y, countName x)]
+    if let some fs := structs.lookup type then c := { c with records := ⟨x, type, fs, false⟩ :: c.records }
+    first := first ++ [.set .u64 (countName x) (.var .u64 (filledOf x))]
+    c := { c with growing := (x, type, 0) :: c.growing, vars := (countName x, .u64, false) :: c.vars }
   let b ← c.stmts rest
+  let b := if hands.isEmpty then b else
+    first.foldr .seq (if s.ret.isSome then b.handing hands else .seq (b.handing hands) (.hand none hands))
   let used := b.calls.flatMap fun k => k.args.filterMap fun | .ptr x _ => some x | _ => none
   for (type, fs) in structs do
     let r : Record := ⟨oneOf type, type, fs, false⟩
@@ -1183,7 +1397,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
   for (type, x) in (rest.flatMap (·.allocated)).eraseDups do
     if let some fs := structs.lookup type then c := { c with records := c.records ++ [⟨x, type, fs, false⟩] }
   if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
-  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives,
+  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives, hands,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
                    accel := k.accel, threads := k.threads, peak := k.peak, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
   unless fn.bindsOk do

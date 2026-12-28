@@ -1,6 +1,7 @@
 import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
+import Wyve.Blocks
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -46,7 +47,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
-  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .bool _ => err line "expected a float expression"
+  | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .bool _ | .block _ _ _ => err line "expected a float expression"
 
 def elabAssign (c : Ctx) : SStmt → E Assign
   | .assign a ix add rhs line => do
@@ -59,7 +60,7 @@ def elabAssign (c : Ctx) : SStmt → E Assign
       err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     else if (c.ty x).isSome then err line s!"cannot assign to parameter `{x}`"
     else err line s!"`{x}` is not defined"
-  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
+  | .pointer _ _ _ line | .growing _ _ _ line | .pool _ line | .log _ line | .decl _ _ _ line | .ite _ _ _ line | .while _ _ _ line | .ret _ line | .expr _ line | .leave _ line | .record _ _ _ _ line | .records _ _ _ line | .buffer _ _ _ line | .loop _ _ _ _ _ line => err line (unsupported := true) "this statement is not implemented in kernels yet"
 
 def elabStmt (params : List Param) : SStmt → E Stmt
   | .loop iv lo sub hi body line => do
@@ -212,14 +213,32 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
+  let (m, sorts) ← m.unblock
+  let names := m.ifaces.map (·.1)
+  let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
+    (n, defs.map fun ((d, b) : Sig × List SStmt) =>
+      let not := names ++ b.flatMap SStmt.ofStruct
+      (d, b.map (SStmt.lengths not)), l)
+  let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
-  let tables := has (·.hasTable)
+  let tables := has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
-    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => return (d, ← tablesIn [] b), l)
-  let m := { m with impls }
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
+      let (d, ds) ← d.tables
+      return (d, ← tablesIn ds b), l)
+  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
+  let m := { m with impls, ifaces }
+  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
+  let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
+    let .ok q := parse (Sorting.sortFor t) | err 1 s!"in the prelude: sorting `{t}`"
+    let (q, _) ← q.unblock
+    -- one interface, whatever the types
+    let ifaces := match m.ifaces.lookup "WYVSort" with
+      | none => m.ifaces ++ q.ifaces
+      | some _ => m.ifaces.map fun ((n, sigs, l) : String × List Sig × Nat) => (n, if n == "WYVSort" then sigs ++ q.ifaces.flatMap (·.2.1) else sigs, l)
+    return { m with ifaces, impls := m.impls ++ q.impls }
   for (n, _) in m.structs do
     if (m.structs.filter (·.1 == n)).length > 1 then err 1 s!"duplicate struct `{n}`"
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>

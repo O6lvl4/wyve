@@ -34,6 +34,7 @@ inductive GI
   | assume (a b : String)
   | open (level : Nat)
   | close (level : Nat)
+  | name (level : Nat) (t : GTy) (x a an : String)
 
 inductive OArg
   | val (t : GTy) (v : Opnd t)
@@ -45,6 +46,7 @@ inductive GT
   | ret
   | retv (t : GTy) (v : Opnd t)
   | retp (arr len off n : String)
+  | hand (v : Option (GTy × String)) (xs : List (String × String))
   | trap
   /-- check the lengths, call, keep the result, and go on at `next` -/
   | call (c : CallNode) (args : List OArg) (next : Nat)
@@ -135,6 +137,8 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
     let (c, r, _) := lowerE n 0
     ([⟨s, c ++ [.alloc l t x r], .jmp e⟩], k)
   | .retp arr len off n, s, _, k => ([⟨s, [], .retp arr len off n⟩], k)
+  | .hand v xs, s, _, k => ([⟨s, [], .hand v xs⟩], k)
+  | .name l t x a an, s, e, k => ([⟨s, [.name l t x a an], .jmp e⟩], k)
   | .lit l x d, s, e, k => ([⟨s, [.lit l x d], .jmp e⟩], k)
   | .join l x a an b bn, s, e, k => ([⟨s, [.join l x a an b bn], .jmp e⟩], k)
   | .grow l t x n, s, e, k => ([⟨s, [.grow l t x n], .jmp e⟩], k)
@@ -144,7 +148,7 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
 
 /-- Control starts at label 0; label 1 is where it falls off the end. -/
 def lowerFn (fn : Fn) : List GBlock :=
-  ⟨1, [], if fn.ret.isNone && fn.gives.isNone then .ret else .trap⟩ :: (lowerS fn.body 0 1 2).1
+  ⟨1, [], if fn.ret.isNone && fn.gives.isNone && fn.hands.isEmpty then .ret else .trap⟩ :: (lowerS fn.body 0 1 2).1
 
 /-! ## Meaning -/
 
@@ -195,6 +199,7 @@ def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
     return { s with frame := { s.frame with mem := s.frame.mem.set l (t.toCell (v.eval o s.regs)) } }
 
   | .alloc k _ x n => do return { s with frame := ← s.frame.alloc k x (n.eval o s.regs) }
+  | .name k _ x a an => do return { s with frame := ← s.frame.name k x a an }
   | .lit k x d => do return { s with frame := ← s.frame.lit k x d }
   | .join k x a an b bn => do return { s with frame := ← s.frame.join k x a an b bn }
   | .grow k _ x n => do return { s with frame := ← s.frame.grow k x n }
@@ -224,6 +229,7 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
         | .ret => some (.ok (none, s.frame.mem))
         | .retv t v => some (.ok (some (.val t (v.eval o s.regs)), s.frame.mem))
         | .retp arr len off n => some (s.frame.part arr len off n)
+        | .hand v xs => some (s.frame.hand v xs)
         | .trap => some (.error .trap)
         | .call c args next =>
           let vs := args.map (OArg.eval o s.frame.env s.regs)

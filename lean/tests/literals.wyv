@@ -1,0 +1,106 @@
+// Arrays and dictionaries written out, `self` in class methods, and lengths as messages.
+// Tested by `literals` in test.py.
+
+const int SEVEN = 7;
+
+@interface Ball : WYVStruct { int x; float speed; }
+- (int)count;
+@end
+
+@interface Make
++ (int)twice:(int)n;
++ (int)fourTimes:(int)n;
++ (int)down:(int)n;
++ (WYVArray<int> *)primesUpTo:(int)n;
++ (int)daysIn:(int)month;
++ (int)valueOf:(WYVString)digits;
+@bounds(xs: n)
++ (int)last:(const int *)xs count:(WYVUInt64)n;
++ (int)spaces:(WYVString)text;
+@end
+
+@implementation Ball
+- (int)count { return self.x * 10; }
+@end
+
+@implementation Make
+
++ (int)twice:(int)n { return n + n; }
+
++ (int)fourTimes:(int)n { return [self twice:[self twice:n]]; }
+
++ (int)down:(int)n
+{
+    if (n <= 0) { return 0; }
+    int rest = [self down:n - 1];
+    return rest + 1;
+}
+
++ (WYVArray<int> *)primesUpTo:(int)n
+{
+    WYVMutableArray<int> *found = [@[2, 3, 5, SEVEN,] mutableCopy];
+    for (int k = 9; k <= n; k += 2) {
+        BOOL prime = YES;
+        for (int p in found) { if (k % p == 0) { prime = NO; break; } }
+        if (prime) { [found addObject:k]; }
+    }
+    return found;
+}
+
++ (int)daysIn:(int)month
+{
+    WYVArray<int> *days = @[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return month < 1 || month > 12 ? 0 : days[(WYVUInt64)(month - 1)];
+}
+
++ (int)valueOf:(WYVString)digits
+{
+    WYVDictionary<int> *names = @{@"one": 1, @"two": [self twice:1], @"three": SEVEN - 4};
+    return names[digits];
+}
+
++ (int)last:(const int *)xs count:(WYVUInt64)n
+{
+    if ([xs count] == 0) { return -1; }
+    return xs[[xs count] - 1];
+}
+
++ (int)spaces:(WYVString)text
+{
+    int found = 0;
+    for (WYVUInt64 i = 0; i < [text length]; i++) { if (text[i] == ' ') { found++; } }
+    return found;
+}
+
+@end
+
+int main(void)
+{
+    WYVArray<WYVString> *cities = @[@"Tokyo", @"Osaka", @"京都"];
+    for (WYVString city in cities) { WYVPrint(@"%@ ", city); }
+    WYVLog(@"%zu", [cities count]);
+    WYVMutableArray<WYVString> *more = [@[@"b", @"a"] mutableCopy];
+    [more addObject:cities[0]];
+    [more sort];
+    WYVLog(@"%@ %zu", [more componentsJoinedByString:@","], more.count);
+    WYVMutableDictionary<double> *prices = [@{@"tea": 1.5, @"rice": 3.25} mutableCopy];
+    prices[@"tea"] += 1.0;
+    prices[@"milk"] = 2.0;
+    for (WYVString what in prices) { WYVPrint(@"%@=%.2f ", what, prices[what]); }
+    WYVLog(@"%zu", [prices count]);
+    Ball b = {3, 1.5f};
+    WYVArray<Ball> *balls = @[b, b];
+    WYVArray<int> *none = @[];
+    WYVMutableDictionary<int> *empty = [@{} mutableCopy];
+    int sum = 0;
+    for (int x in @[1, 2, 3]) { for (int y in @[10, 20]) { sum += x * y; } }
+    for (WYVString s in @[@"ab", @"c"]) { sum += (int)[s length] * 1000; }
+    int tens = [b count];
+    WYVLog(@"%d %d %d %zu %zu %zu", sum, tens, balls[1].x, [balls count], [none count], [empty count]);
+    WYVArray<int> *primes = [Make primesUpTo:50];
+    for (int p in primes) { WYVPrint(@"%d ", p); }
+    WYVLog(@"%d %d %d", [Make fourTimes:3], [Make down:5], [Make daysIn:2]);
+    WYVLog(@"%d %d %d", [Make valueOf:@"two"], [Make valueOf:@"three"], [Make valueOf:@"six"]);
+    WYVLog(@"%d %d", [Make last:primes count:[primes count]], [Make spaces:@"a b  c"]);
+    return 0;
+}
