@@ -12,6 +12,7 @@ def prelude : String := "
 - (BOOL)isEqualToString:(WYVString)other;
 - (BOOL)hasPrefix:(WYVString)start;
 - (BOOL)hasSuffix:(WYVString)end;
+- (WYVUInt64)length;
 - (WYVUInt64)indexOf:(WYVByte)byte;
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
@@ -102,6 +103,8 @@ def prelude : String := "
 @end
 
 @implementation WYVString
+
+- (WYVUInt64)length { return self.length; }
 
 - (BOOL)isEqualToString:(WYVString)other
 {
