@@ -39,7 +39,7 @@ typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, N
 // A tree is an array of these, and a node knows others by where they are in it. Place 0 is no node.
 // `token` is the token that says most about it, `other` a second one or a number, and NO_TOKEN is none.
 // For a name, `other` is the first of the fields after it: `x` and `y` of `ball.x.y`.
-@interface Node : WYVStruct {
+typedef struct {
     int kind;
     WYVUInt64 token;
     WYVUInt64 other;
@@ -48,10 +48,7 @@ typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, N
     WYVUInt64 third;
     WYVUInt64 next;         // the one after this in a list of arguments or statements
     WYVUInt64 line;         // of a statement; for a block, the first token of its body; for `x[i].y`, that field
-}
-@end
-@implementation Node
-@end
+} Node;
 
 const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 
@@ -102,17 +99,16 @@ const WYVUInt64 NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 // Where the parser is, and what is there: `kind` of token, and its characters if it is a symbol,
 // the second times 256. After a mistake it is at the end, where nothing fits, so that all that is
 // under way comes to its end; the first mistake is the one that counts.
-@interface Parser : WYVStruct {
-    WYVUInt64 at;
-    int kind;
-    int sign;
-    int fault;
-    int what;
-    WYVUInt64 found;
-    WYVUInt64 other;
-    WYVUInt64 more;
-    WYVUInt64 line;
-}
+@interface Parser : WYVStruct
+@property WYVUInt64 at;
+@property int kind;
+@property int sign;
+@property int fault;
+@property int what;
+@property WYVUInt64 found;
+@property WYVUInt64 other;
+@property WYVUInt64 more;
+@property WYVUInt64 line;
 + (Parser)startAt:(WYVUInt64)at in:(WYVString)text of:(WYVArray<Token> *)tokens;
 + (WYVString)word:(WYVUInt64)at in:(WYVString)text of:(WYVArray<Token> *)tokens;
 + (WYVUInt64)add:(NodeKind)kind token:(WYVUInt64)token first:(WYVUInt64)first second:(WYVUInt64)second to:(WYVMutableArray<Node> *)nodes;

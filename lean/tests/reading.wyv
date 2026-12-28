@@ -1,8 +1,7 @@
 // Functions that only read the arrays they are passed: `WYVArray` is to `WYVMutableArray` what
 // `NSArray` is to `NSMutableArray`. How much is in one comes along.
 
-@interface Row : WYVStruct { WYVUInt64 key; double sum; }
-@end
+typedef struct { WYVUInt64 key; double sum; } Row;
 
 @interface Read
 + (int)sum:(WYVArray<int> *)xs;

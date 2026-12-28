@@ -1,17 +1,26 @@
 // Structs inside structs. Tested by `nested` in test.py, and against nested.c.
-@interface Point : WYVStruct { float x, y; }
+@interface Point : WYVStruct
+@property float x, y;
 - (float)norm;
 - (void)by:(float)k;
 + (Point)x:(float)x y:(float)y;
 @end
 // 16 bytes, of which the last 3 are between this and what comes next
-@interface Tail : WYVStruct { double d; int k; WYVByte b; }
-@end
-@interface Ball : WYVStruct { WYVByte tag; Point at; Point speed; int hits; }
+typedef struct { double d; int k; WYVByte b; } Tail;
+@interface Ball : WYVStruct
+@property WYVByte tag;
+@property Point at;
+@property Point speed;
+@property int hits;
 - (void)step:(float)t;
 - (Point)ahead:(float)t;
 @end
-@interface Team : WYVStruct { WYVByte n; Tail first; Ball a, b; Tail last; WYVByte end; }
+@interface Team : WYVStruct
+@property WYVByte n;
+@property Tail first;
+@property Ball a, b;
+@property Tail last;
+@property WYVByte end;
 - (void)swap;
 @end
 @interface N

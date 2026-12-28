@@ -143,8 +143,7 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
-refuses by name. Not there yet: functions that return a struct, dictionaries as arguments, and
-Windows.
+refuses by name. Not there yet: strings in structs, and Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
