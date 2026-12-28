@@ -449,6 +449,15 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
 
+`stringWithFormat:` makes a string of the same, in the open pool:
+
+```objc
+WYVString label = [WYVString stringWithFormat:@"%@: %zu", name, n];
+```
+
+The format has to be a literal here, too, and a value of another type than it says is an error, not
+a wrong number. `%d` takes 64 bits as well, for which Objective-C has `%ld`.
+
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions

@@ -2,6 +2,7 @@ import Wyve.ElabFn
 import Wyve.Dictionary
 import Wyve.Prelude
 import Wyve.Blocks
+import Wyve.Format
 import Wyve.Texts
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
@@ -268,7 +269,8 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
   let m ← { m with impls, ifaces }.texted
-  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
+  let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   let m ← sorts.foldlM (init := m) fun (m : Module) (t : String) => do
