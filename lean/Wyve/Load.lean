@@ -135,8 +135,12 @@ def tidy (p : System.FilePath) : System.FilePath :=
     else out ++ [c]) []
   if parts.isEmpty then "." else System.mkFilePath parts
 
+/-- The interfaces and the structs that are declared in it. -/
 def interfacesOf : List Tok → List (String × Nat)
   | ⟨.at "interface", _⟩ :: ⟨.ident n, l⟩ :: ts => (n, l) :: interfacesOf ts
+  | ⟨.ident "typedef", _⟩ :: ⟨.ident "struct", _⟩ :: ts => match ts.dropWhile (·.kind != .sym "}") with
+    | _ :: ⟨.ident n, l⟩ :: _ => (n, l) :: interfacesOf ts
+    | _ => interfacesOf ts
   | _ :: ts => interfacesOf ts
   | [] => []
 

@@ -304,10 +304,9 @@ in every run, so somebody who chooses the keys can make it slow.
 ## Structs and methods
 
 ```objc
-@interface Ball : WYVStruct {
-    float x;
-    float speed;
-}
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
 - (void)moveBy:(float)dt;
 @end
 
@@ -316,12 +315,20 @@ in every run, so somebody who chooses the keys can make it slow.
 @end
 ```
 
-A struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
+A struct that has methods is an `@interface` with `WYVStruct` after the colon, and its fields are
+properties. `nonatomic`, `assign` and `readwrite` may be written and change nothing; `readonly` is not
+there yet. Data without methods can be written as in C:
+
+```objc
+typedef struct { float x, y; } Point;
+```
+
+Either way a struct is a value, laid out as in C, and has no `*` where Objective-C's objects have one. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
 copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
 inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
 same interface.
 
-`@layout(columns)` before the `@interface` turns an array of structs into one array per field,
+`@layout(columns)` before the `@interface` or `typedef` turns an array of structs into one array per field,
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
 
@@ -342,8 +349,7 @@ A returned struct travels in registers as far as there are enough. C cannot call
 A struct can be inside another. In memory it lies there as in C:
 
 ```objc
-@interface Player : WYVStruct { Ball ball; int score; }
-@end
+typedef struct { Ball ball; int score; } Player;
 
 Player p = {(Ball){1.0f, 2.0f, 0}, 10};
 [p.ball moveBy:0.1f];

@@ -2,11 +2,10 @@
 // same, and a loop over one field becomes a kernel.
 
 @layout(columns)
-@interface Ball : WYVStruct {
-    float x, y;
-    float vx, vy;
-    int hits;
-}
+@interface Ball : WYVStruct
+@property float x, y;
+@property float vx, vy;
+@property int hits;
 - (void)bounce;
 @end
 

@@ -18,14 +18,13 @@ typedef WYV_ENUM(int, Mistake) {
 // Where a token is, not what it says: `length` bytes of the text from `start`. For a string it is
 // where its bytes are among those of all strings, as escapes make them differ from the text.
 // `value` is that of a number, the bits of one with a point, or which mistake it is.
-@interface Token : WYVStruct {
+typedef struct {
     int kind;
     WYVUInt64 line;
     WYVUInt64 start;
     WYVUInt64 length;
     WYVUInt64 value;
-}
-@end
+} Token;
 @implementation Token
 @end
 
