@@ -1,7 +1,7 @@
 import Wyve.Fn
 /-
   The CPU's matrix unit (Arm SME), as far as it is used here: vectors of `w`
-  floats, tiles of `w` by `w`, and five instructions. And what its users share:
+  floats, tiles of `w` by `w`, and eight instructions. And what its users share:
   the shape of plain counting loops, and how to recognize it.
 -/
 namespace Wyve
@@ -11,9 +11,9 @@ namespace Wyve
 namespace Sme
 
 /-- An index: `i` counts the enclosing loop, `up` the one around that, `vl` is the
-    vector length, and `sub` stops at zero. -/
+    vector length, `ctr` a counter by its number, and `sub` stops at zero. -/
 inductive Ix
-  | lit (n : Nat) | arg (x : String) | i | up | vl
+  | lit (n : Nat) | arg (x : String) | i | up | vl | ctr (n : Nat)
   | add (a b : Ix) | mul (a b : Ix) | sub (a b : Ix) | min (a b : Ix) | div (a b : Ix)
 
 /-- Lane `k` is active when `lo + k < hi`. -/
@@ -23,6 +23,13 @@ structure Pred where
 inductive Op
   /-- vector `z` from `arr[off …]`; inactive lanes become zero -/
   | load (z : Nat) (pg : Pred) (arr : String) (off : Ix)
+  /-- four vectors, `z` and the next three, from `arr[off …]`; inactive lanes become zero.
+      Lane `k` of the vector after `q` others counts as lane `q * vl + k`. -/
+  | load4 (z : Nat) (pg : Pred) (arr : String) (off : Ix)
+  | store4 (z : Nat) (pg : Pred) (arr : String) (off : Ix)
+  | store (z : Nat) (pg : Pred) (arr : String) (off : Ix)
+  /-- every tile becomes zero -/
+  | zero
   /-- row `s` of tile `t` from `arr[off …]`; inactive lanes become zero -/
   | loadRow (t : Nat) (s : Ix) (pg : Pred) (arr : String) (off : Ix)
   | storeRow (t : Nat) (s : Ix) (pg : Pred) (arr : String) (off : Ix)
@@ -34,6 +41,10 @@ inductive Code
   | op (x : Op)
   | seq (a b : Code)
   | loop (n : Ix) (b : Code)
+  /-- a loop whose counter has a number, and leaves `i` and `up` as they are -/
+  | each (c : Nat) (n : Ix) (b : Code)
+  /-- the first if `m` is at most `n` -/
+  | atMost (m n : Ix) (a b : Code)
 
 structure St where
   z : Nat → Nat → BitVec 32
@@ -46,6 +57,9 @@ structure Ctx where
   arg : String → Nat
   ptr : String → Loc
   up : Nat := 0
+  ctr : Nat → Nat := fun _ => 0
+
+def Ctx.count (x : Ctx) (c k : Nat) : Ctx := { x with ctr := fun d => if d = c then k else x.ctr d }
 
 def Ix.eval (x : Ctx) (i : Nat) : Ix → Nat
   | .lit n => n
@@ -53,6 +67,7 @@ def Ix.eval (x : Ctx) (i : Nat) : Ix → Nat
   | .i => i
   | .up => x.up
   | .vl => x.w
+  | .ctr n => x.ctr n
   | .add a b => a.eval x i + b.eval x i
   | .mul a b => a.eval x i * b.eval x i
   | .sub a b => a.eval x i - b.eval x i
@@ -82,6 +97,21 @@ def Op.exec (o : FOps) (x : Ctx) (i : Nat) (s : St) : Op → Option St
     if lanesOk s.mem x.w (pg.on x i) l then
       some { s with z := fun y => if y = z then lanes s.mem (pg.on x i) l else s.z y }
     else none
+  | .load4 z pg arr off =>
+    let l := (x.ptr arr).up (off.eval x i)
+    if lanesOk s.mem (4 * x.w) (pg.on x i) l then
+      some { s with z := fun y => if z ≤ y ∧ y < z + 4 then (fun k => lanes s.mem (pg.on x i) l ((y - z) * x.w + k)) else s.z y }
+    else none
+  | .store4 z pg arr off =>
+    let l := (x.ptr arr).up (off.eval x i)
+    if lanesOk s.mem (4 * x.w) (pg.on x i) l then
+      some { s with mem := writeLanes s.mem (4 * x.w) (pg.on x i) l fun k => s.z (z + k / x.w) (k % x.w) }
+    else none
+  | .store z pg arr off =>
+    let l := (x.ptr arr).up (off.eval x i)
+    if lanesOk s.mem x.w (pg.on x i) l then some { s with mem := writeLanes s.mem x.w (pg.on x i) l (s.z z) }
+    else none
+  | .zero => some { s with za := fun _ _ _ => 0 }
   | .loadRow t r pg arr off =>
     let l := (x.ptr arr).up (off.eval x i)
     if r.eval x i < x.w ∧ lanesOk s.mem x.w (pg.on x i) l then
@@ -112,6 +142,8 @@ def Code.exec (o : FOps) : Code → Ctx → Nat → St → Option St
   | .op q, x, i, s => q.exec o x i s
   | .seq a b, x, i, s => (a.exec o x i s).bind (b.exec o x i)
   | .loop n b, x, i, s => times (b.exec o { x with up := i }) (n.eval x i) s
+  | .each c n b, x, i, s => times (fun k => b.exec o (x.count c k) i) (n.eval x i) s
+  | .atMost m n a b, x, i, s => if m.eval x i ≤ n.eval x i then a.exec o x i s else b.exec o x i s
 
 /-- `q` whole vectors -/
 def half (q : Nat) : Ix := .mul (.lit q) .vl
@@ -143,6 +175,7 @@ def GE.at (x y z : String) : GE .u64 := .ubin .add (.ubin .mul (.var .u64 x) (.v
 def GE.same : {t : GTy} → (x y : GE t) → Option (PLift (x = y))
   | _, .var _ x, .var _ y => if h : x = y then some ⟨by rw [h]⟩ else none
   | _, .u64 v, .u64 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .f32 v, .f32 w => if h : v = w then some ⟨by rw [h]⟩ else none
   | _, .u8 v, .u8 w => if h : v = w then some ⟨by rw [h]⟩ else none
   | _, .bin _ p a b, .bin _ q c d =>
     if h : p = q then match a.same c, b.same d with

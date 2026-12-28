@@ -10,7 +10,7 @@ cp -R rival "$out/rival"
 (cd "$out/rival" && "$BLOOD" build rival --emit cdylib --opt 3 --emit-header "$out/rival.h" -o "$out/librival.dylib" >/dev/null)
 "$WYVEC" build work.wyv -o "$out/work.ll"
 "$WYVEC" build flat.wyv -o "$out/flat.ll"
-"$WYVEC" build ../../lean/tests/matrix.wyv -o "$out/matrix.ll"
+"$WYVEC" build ../../lean/tests/product.wyv -o "$out/matrix.ll"
 for f in alloc str grow; do "$WYVEC" build $f.wyv -o "$out/$f.ll"; done
 for f in c alloc_c; do $CC -O3 -mcpu=native -c $f.c -o "$out/$f.o"; done
 for f in work flat matrix alloc str grow; do $CC -O2 -mcpu=native -Wno-override-module -c "$out/$f.ll" -o "$out/$f.o"; done

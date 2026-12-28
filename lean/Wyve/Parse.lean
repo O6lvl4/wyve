@@ -1,3 +1,4 @@
+import Wyve.Team
 import Wyve.Fn
 /-
   Lexer and parser for the `.wyv` surface syntax. Trusted, like every
@@ -204,6 +205,7 @@ def Piece.show : Piece → String
 
 /-- The array that grows. -/
 def growingName : String := "WYVMutableArray"
+def arrayName : String := "WYVArray"
 
 inductive SStmt
   /-- `WYVLog(@"…", …);`, its format taken apart -/
@@ -221,7 +223,7 @@ inductive SStmt
   | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
   /-- `Ball balls[len];` -/
   | records (type x : String) (len : SExpr) (line : Nat)
-  /-- `int *x = [int alloc:n];`, or from a call that returns one -/
+  /-- `WYVArray<int> *x = [WYVArray<int> arrayWithLength:n];`, or from a call that returns one -/
   | pointer (type x : String) (e : SExpr) (line : Nat)
   /-- `WYVMutableArray<int> *x = [WYVMutableArray<int> arrayWithCapacity:n];` -/
   | growing (type x : String) (room : SExpr) (line : Nat)
@@ -240,6 +242,8 @@ structure Contracts where
   limits : List (String × Nat) := []
   airborne : Bool := false
   accel : Option Accel := none
+  threads : Nat := 1
+  peak : Option Goal := none
   /-- Directives seen, to refuse a repeated one. -/
   seen : List String := []
   deriving Repr, Inhabited
@@ -464,6 +468,15 @@ partial def parseParts : P (List (String × Param)) := do
     return (l, p) :: (← parseParts)
   | _ => return []
 
+/-- `<int>`, after the name of a kind of array. -/
+def parseHolds : P String := do
+  expect "<"
+  let t ← next
+  let .ident ty := t.kind | failAt t.line "expected what the array holds"
+  if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
+  expect ">"
+  return ty
+
 /-- `+ (void)label:(type)name …`, after its contracts. -/
 def parseSig (contracts : Contracts) : P Sig := do
   let line := (← peek).line
@@ -474,6 +487,10 @@ def parseSig (contracts : Contracts) : P Sig := do
   let (ret, gives, givesString) ← match t.kind with
     | .ident "void" => pure (none, none, false)
     | .ident "WYVString" => pure (none, some GTy.u8, true)
+    | .ident "WYVArray" => do
+      let ty ← typeNamed t (← parseHolds) "element type"
+      expect "*"
+      pure (none, some ty, false)
     | .ident n => do
       let ty ← typeNamed t n "return type"
       if ← isSym "*" then expect "*"; pure (none, some ty, false)
@@ -510,19 +527,45 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
   | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
   | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
+  | "peak" => do
+    expect "("
+    let percent ← nat "a percentage"
+    expect "%"
+    unless 1 ≤ percent && percent ≤ 100 do failAt t.line "@peak takes 1% to 100%"
+    let size ← if ← isSym "," then do
+        expect ","
+        let a ← ident "`at`"
+        unless a == "at" do failAt t.line s!"unknown argument `{a}` of @peak (expected `at`)"
+        expect ":"
+        let n ← nat "a number of elements"
+        unless 1 ≤ n && n ≤ 2 ^ 26 do failAt t.line "@peak measures with 1 to 67108864 elements"
+        pure (some n)
+      else pure none
+    expect ")"
+    parseContracts { c with peak := some ⟨percent, size, t.line⟩ }
   | "profile" => do
     expect "("
     let p ← ident "a profile name"
     unless p == "airborne" do failAt t.line s!"unknown profile `{p}` (expected `airborne`)"
     expect ")"
     parseContracts { c with airborne := true }
-  | "outer" | "transpose" | "scan" => do
+  | "outer" | "transpose" | "product" | "scan" => do
     expect "("
     let k ← ident "`require`"
     unless k == "require" do failAt t.line s!"unknown argument `{k}` of @{name} (expected `require`)"
+    let mut c := c
+    if name == "product" then
+      if ← isSym "," then
+        expect ","
+        let a ← ident "`threads`"
+        unless a == "threads" do failAt t.line s!"unknown argument `{a}` of @product (expected `threads`)"
+        expect ":"
+        let n ← nat "a number"
+        unless 1 ≤ n && n ≤ teamMost do failAt t.line s!"@product takes 1 to {teamMost} threads"
+        c := { c with threads := n }
     expect ")"
-    if c.accel.isSome then failAt t.line "@outer, @transpose and @scan exclude each other"
-    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else .transpose) }
+    if c.accel.isSome then failAt t.line "@outer, @transpose, @product and @scan exclude each other"
+    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else if name == "product" then .product else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `{ float x; int hits; }` -/
@@ -608,7 +651,17 @@ partial def parseUnary : P SExpr := do
       | .sym "[" => some <$> parseUnary
       | _ => pure none
     let head ← if literal.isSome then pure "" else match (← peek).kind with
-      -- `[int alloc:n]`
+      | .ident "WYVArray" => do
+        discard next
+        let ty ← parseHolds
+        let how := s!"`[{arrayName}<{ty}> arrayWithLength:n]`"
+        let l ← peek
+        unless l.kind == .ident "arrayWithLength" do failAt l.line s!"expected {how}"
+        discard next
+        expect ":"
+        let n ← parseExpr
+        expect "]"
+        return .call ty "alloc:" [n]
       | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
@@ -619,6 +672,9 @@ partial def parseUnary : P SExpr := do
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
+    if first == "alloc" then
+      let of := if head.isEmpty then "int" else head
+      failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{arrayName}<{of}> arrayWithLength:n]` makes one"
     let (selector, args) ← if ← isSym "]" then pure (first, []) else do
       expect ":"
       let e ← parseExpr
@@ -713,7 +769,7 @@ partial def parseLog (name : String) (line : Nat) : P SStmt := do
 partial def parsePointer (type : String) (line : Nat) : P SStmt := do
   expect "*"
   let x ← ident "a name for the array"
-  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{type} alloc:n]`, or a call that returns one"
+  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{arrayName}<{type}> arrayWithLength:n]`, or a call that returns one"
   expect "="
   let e ← parseExpr
   expect ";"
@@ -787,23 +843,19 @@ partial def parseStmts : P (List SStmt) := do
       if n == "WYVLog" || n == "WYVPrint" then
         discard next
         return (← parseLog n t.line) :: (← parseStmts)
+      if n == arrayName then
+        discard next
+        return (← parsePointer (← parseHolds) t.line) :: (← parseStmts)
       if n == growingName then
         discard next
-        let kind : P String := do
-          expect "<"
-          let t ← next
-          let .ident ty := t.kind | failAt t.line "expected what the array holds"
-          if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
-          expect ">"
-          return ty
-        let ty ← kind
+        let ty ← parseHolds
         expect "*"
         let x ← ident "a name for the array"
         expect "="; expect "["
         let how := s!"`[{growingName}<{ty}> array]` or `arrayWithCapacity:n`"
         let m ← next
         unless m.kind == .ident growingName do failAt m.line s!"`{x}` needs {how}"
-        let ty' ← kind
+        let ty' ← parseHolds
         unless ty' == ty do failAt m.line s!"`{x}` holds `{ty}`, and this makes an array of `{ty'}`"
         let l ← ident how
         let room ← if l == "array" then pure (SExpr.int 8)
@@ -955,11 +1007,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
 def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
-  -- A `.wyv` file may open with the Racket version's `#lang wyve` line.
-  let cs := src.toList
-  let lang := "#lang wyve".toList
-  let cs := if lang.isPrefixOf cs then cs.drop lang.length else cs
-  lex cs line #[]
+  lex src.toList line #[]
 
 def parse (src : String) : Except Diag Module := do
   return (← parseModule.run (← tokensOf src 1).toList).1

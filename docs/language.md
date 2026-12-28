@@ -1,7 +1,6 @@
 # The language
 
-This describes what the Lean compiler (`lean/`) accepts. For the older one, see
-[racket.md](racket.md). Whatever is not supported is refused by name, with exit code 3.
+This describes what `wyvec` accepts. Whatever is not supported is refused by name, with exit code 3.
 
 ## A file
 
@@ -151,13 +150,14 @@ Memory that lives longer comes from a pool:
 
 ```objc
 @autoreleasepool {
-    int *squares = [Table squaresBelow:n];      // from a function that returns `int *`
-    Ball *balls = [Ball alloc:n];               // zeroed; balls.length is n
-}                                               // both are freed here
+    WYVArray<int> *squares = [Table squaresBelow:n];               // from a function that returns one
+    WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n];    // zeroed; balls.length is n
+}                                                                  // both are freed here
 ```
 
-`[T alloc:n]` belongs to the innermost pool that is open, or, in a function that opens none,
-to its caller's. A function may return an array of plain values, a part of one, or a string,
+As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
+that is open, or, in a function that opens none, to its caller's. There is no `alloc`, as nothing
+is owned by a variable. A function may return an array of plain values, a part of one, or a string,
 but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
 array cannot be freed early.
@@ -167,7 +167,7 @@ An array that grows is from a pool too:
 ```objc
 WYVMutableArray<int> *found = [WYVMutableArray<int> array];
 for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
-return found;                                   // to the caller as `int *`, found.count long
+return found;                                   // to the caller as `WYVArray<int> *`, found.count long
 ```
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
@@ -175,6 +175,7 @@ return found;                                   // to the caller as `int *`, fou
 `found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
 from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
 
+A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
@@ -240,13 +241,19 @@ parameter, and `@layout`, which goes before a struct.
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
+| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
 | `@scan(require)` | function | Looks through bytes a vector at a time |
+| `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
 
-`@outer` and `@transpose` take exact loop shapes, shown in
-[`matrix.wyv`](../lean/tests/matrix.wyv). The loops are the whole meaning. Larger blocks, and
+`@product`, `@outer` and `@transpose` take exact loop shapes, shown in
+[`product.wyv`](../lean/tests/product.wyv) and [`matrix.wyv`](../lean/tests/matrix.wyv). The
+loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
+`@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
+8, which then wait for the next call. More than the machine has matrix units is no use;
+[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
 

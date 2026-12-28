@@ -10,7 +10,7 @@ The range is that of the medians of several runs.
 
 | | Blood's time over Wyve's |
 |---|---|
-| 512x512 matrices | 41 to 42 (Wyve's `@outer` uses the matrix unit, Blood's version is three loops, and `fma` rounds once) |
+| 512x512 matrices | 51 (Wyve's `@product` uses the matrix unit, Blood's version is three loops, and `fma` rounds once) |
 | sum of 20,000 ints | 6.7 |
 | collatz | 1.25 to 1.27 |
 | sum of a list of numbers in text | 1.06 to 1.24 |

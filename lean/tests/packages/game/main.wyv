@@ -6,7 +6,7 @@
 int main(void)
 {
     @autoreleasepool {
-        Body *bodies = [Body alloc:SIZE];
+        WYVArray<Body> *bodies = [WYVArray<Body> arrayWithLength:SIZE];
         for (usize i = 0; i < SIZE; i++) { bodies[i].speed = (float)i; }
         [World step:bodies count:SIZE by:0.5f];
         Body last = bodies[SIZE - 1];

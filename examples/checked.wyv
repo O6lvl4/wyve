@@ -8,7 +8,7 @@
 // (`llvm.trap`), not undefined behavior.
 //
 // This is *defined*, not *proven* — the check runs, it isn't discharged
-// statically (see docs/racket.md). The trade is a branch per checked
+// statically. The trade is a branch per checked
 // op, so @checked is opt-in: ask for safety where you want it, pay for it
 // only there. (A literal zero divisor is caught statically instead — WVN071,
 // examples/invalid/div-by-zero.wyv.)

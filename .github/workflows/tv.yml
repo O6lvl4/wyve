@@ -1,0 +1,57 @@
+name: tv
+# Holds clang's output for a few kernels against wyvec's IR: experiment/tv/README.md.
+# Apart from ci.yml, and only when it matters: it builds a large image, from packages
+# whose versions cannot be fixed.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/tv.yml
+      - experiment/tv/**
+      - lean/Main.lean
+      - lean/Wyve/Emit.lean
+      - lean/Wyve/Lower.lean
+      - lean/Wyve/Cfg.lean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04-arm   # the machine code checked is Arm's
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: checkers (Alive2 and arm-tv)
+        uses: docker/build-push-action@v6
+        with:
+          context: experiment/tv
+          build-args: JOBS=4
+          tags: wyve-tv
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: clang --version
+      - name: clang's output is right, and damaged output is refused
+        run: |
+          for f in lean/tests/airborne.wyv examples/saxpy.wyv examples/stencil.wyv experiment/tv/arith.wyv; do
+            echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 || exit 1
+          done
+      - name: evidence takes the result in
+        run: |
+          wyvec=lean/.lake/build/bin/wyvec
+          $wyvec evidence lean/tests/airborne.wyv -o out
+          python3 experiment/tv/tv.py out
+          $wyvec evidence lean/tests/airborne.wyv -o out | tee /dev/stderr | grep -q " 2 validated"

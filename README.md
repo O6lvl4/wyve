@@ -73,7 +73,7 @@ and one file can hold both.
 
 ## Try it
 
-You need `clang` and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+You need `clang` 18 or later (Apple's 17), and Lean 4, installed through [elan](https://github.com/leanprover/elan).
 
 ```console
 $ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
@@ -93,7 +93,7 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
-| `wyvec peak f.wyv` | Measures how close a kernel is to the machine's limit |
+| `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
 | `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
@@ -118,25 +118,26 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 
 ## Status
 
-Wyve is experimental, and the language still changes. There are two compilers:
+Wyve is experimental, and the language still changes. What the compiler does not support, it
+refuses by name. Not there yet: structs as results, input, arguments to `main`, and arrays that
+grow.
 
-| | `lean/` | `racket/` |
-|---|---|---|
-| Role | The current compiler, with the proven checker | The first compiler |
-| Covers | Whole programs, and kernels of one loop over `float` | Kernels only, with more contracts: `@tile`, `@interchange`, `@parallel`, `@batch`, `@simd` |
-| Get it | Build from source | Source, or the [release binaries](https://github.com/O6lvl4/wyve/releases) |
-
-Each refuses by name what it does not support. Not in the Lean compiler yet: structs
-as results, input, arguments to `main`, and arrays that grow.
+The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
+contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
+[release binaries](https://github.com/O6lvl4/wyve/releases) up to v0.0.7 are of that one.
 
 ## Documentation
 
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
-- [The Racket compiler](docs/racket.md): its contracts, commands and REPL
 - [Benchmarks](bench/README.md)
 
-[`examples/`](examples/) has kernels for the Racket compiler, some of which the Lean one takes
-too. [`lean/tests/`](lean/tests/) has the larger programs. Every file in
-[`examples/invalid/`](examples/invalid/) must be refused.
+[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has kernels: `saxpy`,
+`stencil`, `bounds` and `tuned` compile, and the others wait for contracts that are not there yet.
+Every file in [`examples/invalid/`](examples/invalid/) must be refused.
+
+## Licence
+
+[Apache License 2.0 with LLVM exceptions](LICENSE). Programs made with `wyvec` contain a little of
+Wyve's own code; the exceptions let you ship them without passing on the licence for it.

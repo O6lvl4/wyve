@@ -143,7 +143,7 @@ inductive GS
       `n` elements -/
   | retp (arr len off n : String)
   | call (c : CallNode)
-  /-- `t *x = [t alloc:len];` with `level` pools open: zeroed memory that lives until
+  /-- `WYVArray<t> *x = [WYVArray<t> arrayWithLength:len];` with `level` pools open: zeroed memory that lives until
       the innermost of them closes, or if none is open here, the caller's -/
   | alloc (level : Nat) (t : GTy) (x : String) (len : GE .u64)
   /-- `x` names the constant bytes `data`. To the model they are allocated here; the
@@ -525,7 +525,7 @@ def Buf.size (b : Buf) : String := sizeName b.name
 
 /-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
     vectors with `@scan`. -/
-inductive Accel | outer | transpose | scan
+inductive Accel | outer | transpose | product | scan
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -558,9 +558,12 @@ structure Fn where
   bufs : List Buf
   body : GS
   accel : Option Accel := none
+  /-- by how many threads, if the matrix unit does it whole -/
+  threads : Nat := 1
   /-- which of the arrays, parameters and buffers, are fields of the same structs -/
   records : List Record := []
   line : Nat
+  peak : Option Goal := none
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 
