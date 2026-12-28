@@ -316,6 +316,8 @@ structure Contracts where
   vectorize : Option Vectorize := none
   bounds : Lengths := []
   limits : List (String × Nat) := []
+  /-- the pointers with `@align(64)`, which stands with the parameter -/
+  aligns : List (String × Nat) := []
   airborne : Bool := false
   accel : Option Accel := none
   threads : Nat := 1
@@ -699,13 +701,19 @@ def parseType : P Ty := do
     return .value ty
   | k => failAt t.line s!"expected a type, found {k.show}"
 
-def parseParam : P (Param × Bool) := do
+def parseParam : P (Param × Bool × Nat) := do
   expect "("
   let mut noalias := false
+  let mut align := 0
   while (match (← peek).kind with | .at _ => true | _ => false) do
     let t ← next
     match t.kind with
     | .at "noalias" => noalias := true
+    | .at "align" =>
+      expect "("
+      align ← nat "a number of bytes"
+      expect ")"
+      unless [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096].contains align do failAt t.line "@align takes a power of two, from 4 to 4096"
     | .at n => unsup t.line s!"parameter qualifier `@{n}`"
     | _ => pure ()
   let t ← peek
@@ -713,9 +721,10 @@ def parseParam : P (Param × Bool) := do
   let isFixed := t.kind == .ident "const" && ty.elem.isNone && !(ty matches .record ..)
   expect ")"
   if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "@noalias applies to pointers only"
-  return (⟨← ident "a parameter name", ty, noalias⟩, isFixed)
+  if align > 0 && ty.elem.isNone then failAt t.line "@align applies to arrays only"
+  return (⟨← ident "a parameter name", ty, noalias⟩, isFixed, align)
 
-partial def parseParts : P (List (String × Param × Bool)) := do
+partial def parseParts : P (List (String × Param × Bool × Nat)) := do
   match (← peek).kind with
   | .ident _ | .sym ":" =>
     -- as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
@@ -768,8 +777,9 @@ def parseSig (contracts : Contracts) : P Sig := do
   let params := parts.map (·.2.1)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, contracts, line
-           fixed := parts.filterMap fun (_, p, isFixed) => if isFixed then some p.name else none }
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, line
+           contracts := { contracts with aligns := parts.filterMap fun (_, p, _, align) => if align > 0 then some (p.name, align) else none }
+           fixed := parts.filterMap fun (_, p, isFixed, _) => if isFixed then some p.name else none }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do

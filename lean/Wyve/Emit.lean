@@ -76,13 +76,25 @@ def Param.text (e : Option Effect) (p : Param) : String :=
         else if !e.reads.contains p.name then " writeonly" else ""
     s!"ptr{if p.noalias then " noalias" else ""} nocapture{access} %{p.name}"
 
+/-- Before anything else, the pointers with an `@align` are looked at, and one that is not where it was
+    said to be stops the program. After that LLVM may count on them. -/
+def alignText (aligns : List (String × Nat)) : String :=
+  if aligns.isEmpty then "" else
+  let one := aligns.zipIdx.map fun ((x, n), i) =>
+    s!"  %.at{i} = ptrtoint ptr %{x} to i64\n  %.off{i} = and i64 %.at{i}, {n - 1}\n" ++
+      if i == 0 then "" else s!"  %.off.{i} = or i64 %.off{i}, %.off{if i == 1 then "0" else s!".{i - 1}"}\n"
+  let last := if aligns.length == 1 then "%.off0" else s!"%.off.{aligns.length - 1}"
+  ".look:\n" ++ String.join one ++ s!"  %.astray = icmp ne i64 {last}, 0\n  br i1 %.astray, label %.trap, label %.placed\n" ++
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n.placed:\n" ++
+    String.join (aligns.map fun (x, n) => s!"  call void @llvm.assume(i1 true) [ \"align\"(ptr %{x}, i64 {n}) ]\n") ++ "  br label %.entry\n"
+
 /-- The only way to LLVM IR, and it asks for a `Verified` kernel. -/
 def emitKernel (vk : Verified) (md : Nat) : String × List String :=
   let k := vk.1
   let loops := (k.body.filter Stmt.isLoop).length
   let text := s!"\n; kernel {k.iface} [{k.selector}]\ndefine void @{k.symbol}(" ++
     ", ".intercalate (k.params.map (Param.text k.effect)) ++
-    s!") nounwind{if k.airborne then " \"no-builtins\"" else ""} \{\n" ++
+    s!") nounwind{if k.airborne then " \"no-builtins\"" else ""} \{\n" ++ alignText k.aligns ++
     String.join ((lowerKernel k.body).map (Block.text (k.vectorize.map fun _ => md))) ++ "}\n"
   let mds := match k.vectorize with
     | none => []

@@ -111,7 +111,7 @@ def runDriver (ks : List Verified) : String :=
       | .ptr c, none => !c
       | _, _ => false
     "  {\n" ++ String.join (ptrs.map fun (i, p) =>
-      s!"    float* b_{p.name.replace "." "_"} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
+      s!"    float* b_{p.name.replace "." "_"} = aligned_alloc(4096, n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => "2.0f" | .usize => "n" | .ptr _ => s!"b_{p.name.replace "." "_"}" | _ => "0")});\n" ++
     String.join (written.map fun p =>
@@ -174,6 +174,9 @@ def _root_.Wyve.Fn.overlaps (f : Fn) : Bool :=
 
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
+  -- a pointer with an `@align` has to go where it says
+  let pad := match (k.aligns.map (·.2 / 4)).max? with | some n => (pad + n - 1) / n * n | none => pad
+  let shared := shared && k.aligns.isEmpty
   let lits := k.body.map fun | .loop _ _ (.lit h) _ _ => h | _ => 0
   -- lengths differ from one parameter to the next, within what @limit allows
   let sizes := (k.params.filter (·.ty == .usize)).mapIdx fun i p =>
@@ -192,7 +195,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
   let cells (m : Mem Float32) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toBits)
   return .ok <| "  {\n" ++ String.join (blocks.map fun b =>
-      s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
+      s!"    static {if k.aligns.isEmpty then "" else "__attribute__((aligned(4096))) "}uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(void*)((float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2})")});\n" ++
@@ -729,6 +732,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
     ⟨s!"every access to `{p}` is within its buffer", "open", "no @bounds contract"⟩) ++
   pairs.map (⟨·, "assumed", "caller"⟩) ++
   k.limits.map (fun (n, l) => ⟨s!"`{n}` is at most {l}", "assumed", "caller"⟩) ++
+  k.aligns.map (fun (x, n) => ⟨s!"`{x}` begins at a multiple of {n} bytes", "checked", "traps at run time"⟩) ++
   k.body.filterMap (fun
     | .loop iv lo hi _ line => some <| match k.maxIters lo hi with
       | some c => ⟨s!"the loop over `{iv}` at {lineText line} runs at most {c} times", "proven", thm ``Wyve.loop_limited⟩

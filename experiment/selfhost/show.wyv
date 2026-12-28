@@ -471,7 +471,9 @@
         [Tree token:nodes[one].other of:text tokens:tokens];
         WYVPrint(@" ");
         [Tree type:nodes[one].first in:nodes of:text tokens:tokens];
-        WYVPrint(@" %zu %zu)", nodes[one].second, nodes[one].third);
+        WYVPrint(@" %zu %zu", nodes[one].second & 1, nodes[one].third);
+        if (nodes[one].second > 1) WYVPrint(@" align %zu", nodes[one].second / 2);
+        WYVPrint(@")");
     }
     for (int which = ContractEffect; which <= ContractPeak; which++) {
         for (WYVUInteger one = node.second; one != 0; one = nodes[one].next) if (nodes[one].token == (WYVUInteger)which) [Tree contract:one in:nodes of:text tokens:tokens];
@@ -636,6 +638,7 @@
         case FaultHeld: WYVLog(@"expected what it holds"); break;
         case FaultReadOnly: WYVLog(@"a `WYVArray` is only read as it is: leave out the `const`"); break;
         case FaultNoalias: WYVLog(@"@noalias applies to pointers only"); break;
+        case FaultAlign: if (p.what == 0) WYVLog(@"@align takes a power of two, from 4 to 4096"); else WYVLog(@"@align applies to arrays only"); break;
         case FaultParameters: WYVLog(@"duplicate parameter name"); break;
         case FaultContractTwice: WYVLog(@"duplicate @%@", word); break;
         case FaultClause: WYVLog(@"unknown effect clause `%@` (expected `reads` or `writes`)", word); break;
@@ -688,6 +691,7 @@
                 case NumberWidth: WYVPrint(@"expected a number after `width:`"); break;
                 case NumberInterleave: WYVPrint(@"expected a number after `interleave:`"); break;
                 case NumberPercent: WYVPrint(@"expected a percentage"); break;
+                case NumberBytes: WYVPrint(@"expected a number of bytes"); break;
                 case NumberSize: WYVPrint(@"expected a number of elements"); break;
                 default: WYVPrint(@"expected a number");
             }

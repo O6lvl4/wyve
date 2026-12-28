@@ -70,6 +70,8 @@ structure Kernel where
   body : List Stmt
   line : Nat
   peak : Option Goal := none
+  /-- `@align(64)` on a pointer. It is looked at when the kernel is called, so nothing is assumed. -/
+  aligns : List (String × Nat) := []
   deriving Repr
 
 def Kernel.assigns (k : Kernel) : List Assign := k.body.flatMap Stmt.assigns

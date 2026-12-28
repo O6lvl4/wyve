@@ -1655,6 +1655,22 @@ def integers():
             f.write_text("int main(void) { " + code + " return 0; }\n")
             rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + ": " + out)
 
+def aligned():
+    text = (EX / "align.wyv").read_text()
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "a.wyv").write_text(text)
+        rc, out = run(WYVEC, "header", d / "a.wyv"); expect(rc == 0 and "`x` has to begin at a multiple of 64 bytes, or the call traps." in out, out)
+        rc, out = run(WYVEC, "lib", d / "a.wyv", "-o", d / "a.o"); expect(rc == 0, out)
+        # both where they should be; then each a little further on
+        (d / "m.c").write_text("#include <stddef.h>\n#include <stdlib.h>\nvoid Align_scale_x_dst_count_(float, const float*, float*, size_t);\n"
+            "int main(int argc, char** argv) { static _Alignas(64) float x[128], y[128]; for (int i = 0; i < 128; i++) x[i] = i;\n"
+            " int a = atoi(argv[1]), b = atoi(argv[2]); Align_scale_x_dst_count_(2.0f, x + a, y + b, 100); return y[b + 50] == 2.0f * (a + 50) && y[b + 100] == 0 ? 0 : 9; }\n")
+        rc, out = run("clang", "-O2", "-o", d / "m", d / "m.c", d / "a.o"); expect(rc == 0, out)
+        for a, b, fine in [(0, 0, True), (16, 0, True), (0, 16, True), (1, 0, False), (0, 1, False), (8, 8, False), (4, 12, False)]:
+            rc, out = run(d / "m", str(a), str(b)); expect((rc == 0) if fine else rc not in (0, 9), f"{a} {b}: {rc}")
+        for old, new, want in [("@align(64) const", "@align(48) const", "power of two"), ("(float)a", "(@align(64) float)a", "applies to arrays only"), ("@implementation Align\n\n+ (void)scale:(float)a\n            x:(@noalias @align(64)", "@implementation Align\n\n+ (void)scale:(float)a\n            x:(@noalias @align(32)", "does not match its declaration")]:
+            expect(old in text, old); (d / "b.wyv").write_text(text.replace(old, new)); rc, out = run(WYVEC, "check", d / "b.wyv"); expect(rc == 1 and want in out, out)
+
 CATEGORY = {"has it": ("WYVString", "- (WYVUInteger)indexOf:(WYVByte)b", "return 1;", "is a method that every `WYVString` has already"), "no type": ("Q", "- (int)a", "return 1;", "no @interface Q"),
     "an array": ("WYVArray", "- (int)a", "return 1;", "only `WYVString` can be given more"), "files": ("WYVFile", "+ (int)a", "return 1;", "only `WYVString` can be given more"),
     "a string changes": ("WYVString", "- (void)a", "self = @\"b\";", "cannot assign to parameter `self`"), "missing": ("WYVString", "- (int)a", None, "in @interface WYVString but never implemented"),
@@ -1715,8 +1731,8 @@ WITH_VARIABLE = [('s = @"x"; WYVLog(@"%@", s);', "x\n"), ('s += @"x";', "!a stri
 # what each program in examples/ prints; the kernels alone run on sample data
 EXAMPLES = {"matmul": "58 64\n139 154\n", "transpose": "1 4\n2 5\n3 6\n", "activation": "0.0 0.0 0.0 0.5 3.0 \n-1.0 -0.5 0.0 0.5 1.0 \n", "pipeline": "6 12 18 24 \n",
     "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n"}
-KERNELS = ["bounds", "saxpy", "stencil", "tuned"]
-WAITING = ["align", "reduce", "sigmoid"]        # for what the language does not have yet
+KERNELS = ["align", "bounds", "saxpy", "stencil", "tuned"]
+WAITING = ["reduce", "sigmoid"]        # for what the language does not have yet
 def examples():
     """Every example does what it says: a new one has to be put into one of the lists."""
     there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum"}
@@ -2028,7 +2044,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "categories": categories, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

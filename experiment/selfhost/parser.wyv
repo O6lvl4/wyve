@@ -36,7 +36,7 @@ typedef WYV_ENUM(int, Missing) {
 };
 
 // What a number would be.
-typedef WYV_ENUM(int, Number) { NumberWidth, NumberInterleave, NumberLimit, NumberPercent, NumberSize, NumberThreads };
+typedef WYV_ENUM(int, Number) { NumberWidth, NumberInterleave, NumberLimit, NumberPercent, NumberBytes, NumberSize, NumberThreads };
 
 // The variables that the source does not see.
 typedef WYV_ENUM(int, Hidden) { HiddenThese, HiddenSwitch, HiddenAgain, HiddenEach, HiddenMany, HiddenGo, HiddenOnce, HiddenOn };
@@ -51,7 +51,7 @@ typedef WYV_ENUM(int, Fault) {
     FaultCase, FaultDefaults, FaultCaseTwice, FaultFormat, FaultPlaces, FaultWidth, FaultPiece, FaultCount,
     FaultPointer, FaultOutside, FaultWhile, FaultBlock, FaultValue, FaultEachArray, FaultConstant, FaultLiteral,
     FaultGrowing, FaultOtherType, FaultHow, FaultLiteralKeys, FaultKeys, FaultPrint, FaultElse, FaultKeyword, FaultStatement, FaultGone, FaultRoom, FaultNoLength, FaultConst, FaultStatic,
-    FaultMissing, FaultBool, FaultHeld, FaultReadOnly, FaultNoalias, FaultReturn, FaultParameters, FaultNumber,
+    FaultMissing, FaultBool, FaultHeld, FaultReadOnly, FaultNoalias, FaultAlign, FaultReturn, FaultParameters, FaultNumber,
     FaultContractTwice, FaultClause, FaultClauseTwice, FaultPower, FaultVectorizeTwice, FaultNameTwice, FaultPercent, FaultAt, FaultSize,
     FaultProfile, FaultRequire, FaultThreads, FaultTeam, FaultAccel, FaultFieldType, FaultAttribute, FaultMeaning,
     FaultNoMethod, FaultBelongs, FaultNoFields, FaultFieldTwice, FaultStructTwice, FaultInterfaceTwice, FaultLayout, FaultLayoutPlace,
@@ -1857,14 +1857,25 @@ const WYVUInteger TEAM_MOST = 8;
     return node;
 }
 
-// `(type)name`: its `first` is the type, `other` the name, `second` 1 for `@noalias`, and `third` 1 for a
+// `(type)name`: its `first` is the type, `other` the name, `second` 1 for `@noalias` and twice what `@align` asks, and `third` 1 for a
 // `const` that is about the parameter itself.
 - (WYVUInteger)parameter:(WYVUInteger)label in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'(' in:text of:tokens];
     BOOL alone = NO;
+    WYVUInteger align = 0;
     while (self.kind == KindDirective) {
         WYVString *word = [Parser word:self.at in:text of:tokens];
+        WYVUInteger there = self.at;
+        if ([word isEqualToString:@"align"]) {
+            [self stepIn:text of:tokens];
+            [self expect:'(' in:text of:tokens];
+            align = [self number:NumberBytes of:tokens in:text];
+            [self expect:')' in:text of:tokens];
+            if (self.fault != FaultNone) return 0;
+            if (align < 4 || align > 4096 || (align & (align - 1)) != 0) { [self fail:FaultAlign what:0 found:there line:tokens[there].line of:tokens]; return 0; }
+            continue;
+        }
         if (![word isEqualToString:@"noalias"]) { [self miss:MissingQualifier at:self.at line:tokens[self.at].line of:tokens]; return 0; }
         alone = YES;
         [self stepIn:text of:tokens];
@@ -1875,8 +1886,9 @@ const WYVUInteger TEAM_MOST = 8;
     if (self.fault != FaultNone) return 0;
     WYVUInteger how = nodes[type].other;
     if (alone && (how == HowValue || how == HowRecord || how == HowBlock)) { [self fail:FaultNoalias what:0 found:at line:tokens[at].line of:tokens]; return 0; }
+    if (align > 0 && how != HowPointer) { [self fail:FaultAlign what:1 found:at line:tokens[at].line of:tokens]; return 0; }
     WYVUInteger name = [self name:NamedParameterName in:text of:tokens];
-    WYVUInteger node = [Parser add:NodeParameter token:label first:type second:alone ? 1 : 0 to:nodes];
+    WYVUInteger node = [Parser add:NodeParameter token:label first:type second:align * 2 + (alone ? 1 : 0) to:nodes];
     nodes[node].other = name;
     nodes[node].third = how == HowValue && nodes[type].second == 1 ? 1 : 0;
     return node;

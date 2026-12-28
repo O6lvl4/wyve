@@ -379,7 +379,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
       let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method do
+      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method && s.contracts.aligns == d.contracts.aligns do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at {lineText s.line}"]
       let symbol := symbolOf iface s.method s.selector
@@ -392,7 +392,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let k ← gate
         { iface, selector := s.selector, symbol, params := s.params,
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
-          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak }
+          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak, aligns := s.contracts.aligns }
       if let some g := s.contracts.peak then
         let [.loop _ _ (.param n _) _ _] := k.1.body
           | err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"

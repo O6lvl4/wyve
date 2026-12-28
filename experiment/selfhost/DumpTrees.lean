@@ -84,7 +84,7 @@ def Sig.dump (s : Sig) : String :=
     | _, _, some n => n
     | _, _, _ => "void"
   let bit (b : Bool) := if b then "1" else "0"
-  s!" ({s.line} {s.shown} {ret}{String.join (s.params.map fun p => s!" ({p.name} {p.ty.dump} {bit p.noalias} {bit (s.fixed.contains p.name)})")}{s.contracts.dump})"
+  s!" ({s.line} {s.shown} {ret}{String.join (s.params.map fun p => s!" ({p.name} {p.ty.dump} {bit p.noalias} {bit (s.fixed.contains p.name)}{((s.contracts.aligns.lookup p.name).map fun n => s!" align {n}").getD ""})")}{s.contracts.dump})"
 
 def Module.dump (m : Module) : String :=
   let all {α} (l : List α) (f : α → String) := String.join (l.map f)
