@@ -16,7 +16,9 @@ The range is that of the medians of several runs.
 | sum of a list of numbers in text | 1.06 to 1.24 |
 | fibonacci, recursive | 1.05 to 1.11 |
 | moving 4,096 structs | 1.00 to 1.31, depending on where the array lies |
-| `a * x + y`, hash, sieve, sorting | 0.96 to 1.06: no difference to speak of |
+| 20,000 ints, each language's own sort | 9.5 to 9.6 |
+| 20,000 ints, the same quicksort by hand | 0.92 to 1.02: Blood is mostly a little ahead |
+| `a * x + y`, hash, sieve | 0.96 to 1.06: no difference to speak of |
 
 `main.c` also searches a text, where Blood's version is a loop written out and Wyve's calls
 the standard `indexOfString:`. For that, look at the next table, which has Blood's standard
@@ -55,8 +57,17 @@ C. Microseconds, the best of seven runs, and how the medians of each run compare
 | 10,000 arrays of 10 | 317 | 72 | 178 | 2.46 to 2.68 |
 | 1,000 arrays of 1,000 | 520 | 342 | 410 | 0.97 to 1.21 |
 
-The `flat` sort, written without a branch that depends on the data, takes about 190 us in
-both. Blood's own `sort()` takes 480 to 510, with a copy of the 80 kB it sorts.
+Sorting 20,000 random ints (`sorts.c`, microseconds, the medians of three runs):
+
+| | C | Wyve | Blood |
+|---|---|---|---|
+| quicksort by hand | 702 to 708 | 671 to 676 | 680 to 686 |
+| `flat`, by hand, without a branch that depends on the data | | 186 to 188 | 197 to 198 |
+| the language's own: `[xs sort]`, `sort()` | | **53** | 503 to 505 |
+
+The last row counts a copy of the 80 kB in both: `memcpy` for Wyve, and a `Vec` filled one
+element at a time for Blood. The quicksort by hand is the one in `main.c` too, where Blood comes
+out 2 to 4% ahead in the same three runs: which of the two leads depends on the program around it.
 
 A million lines of two numbers and a word, written to a file (`lines/`, milliseconds):
 
