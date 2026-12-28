@@ -41,6 +41,9 @@ The same three loops, with different contracts. GFLOPS; higher is better.
 All but `@fp(contract)` give the same bits as the plain loops. `@tile(i: 64, j: 64)` alone
 gained little: 1.17 and 1.29.
 
+This is the older, Racket version of Wyve, on Intel. For the Lean version on the matrix unit of
+an Apple M4 see [`accelerate`](accelerate/README.md).
+
 A tuned BLAS is faster still. Apple's Accelerate was 1.8 to 3.8 times faster at sizes from 64
 to 512; see [`examples/almide-poc`](../examples/almide-poc/).
 

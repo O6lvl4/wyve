@@ -615,7 +615,7 @@ trap:
 }
 
 ; `up` bytes in a new chunk, with room for `want` in all
-define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want) nounwind noinline cold {
+define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want, i1 %zeroed) nounwind noinline cold {
   %least = load i64, ptr @wyve_pool_chunk
   %few = icmp ult i64 %want, %least
   %most = select i1 %few, i64 %least, i64 %want
@@ -642,7 +642,8 @@ get:
   %high = getelementptr %wyve.pool, ptr %s, i64 0, i32 3
   store ptr %zero, ptr %high
   %used = icmp ult ptr %at, %zero
-  br i1 %used, label %clear, label %done
+  %must = and i1 %used, %zeroed
+  br i1 %must, label %clear, label %done
 clear:
   call void @llvm.memset.p0.i64(ptr align 16 %at, i8 0, i64 %up, i1 false)
   br label %done
@@ -682,7 +683,7 @@ clear:
 clean:
   ret ptr %cur
 grow:
-  %new = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %up)
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %up, i1 true)
   ret ptr %new
 trap:
   call void @llvm.trap()
@@ -697,7 +698,7 @@ define weak_odr {ptr, ptr} @wyve_pool_open() nounwind {
   %none = icmp eq ptr %have, null
   br i1 %none, label %first, label %mark
 first:
-  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 0)
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 0, i64 0, i1 true)
   br label %mark
 mark:
   %cur = load ptr, ptr %s
@@ -756,7 +757,7 @@ back:
 def poolRaw : String :=
   let name := "define weak_odr noalias ptr @wyve_pool_alloc("
   let alloc := ((poolRuntime.splitOn name)[1]!.splitOn "\n}\n").head!
-  "\n" ++ (name.replace "alloc(" "alloc_raw(") ++ "\n".intercalate ((alloc.splitOn "\n").filter fun l => (l.splitOn "@llvm.memset").length == 1) ++ "\n}\n"
+  "\n" ++ (name.replace "alloc(" "alloc_raw(") ++ "\n".intercalate (((alloc.replace "i1 true)" "i1 false)").splitOn "\n").filter fun l => (l.splitOn "@llvm.memset").length == 1) ++ "\n}\n"
 
 /-- An array gets longer. If it is the last thing in its chunk and there is room after it, it
     stays where it is: only for an array that nothing else leads to, for which it makes no
@@ -810,7 +811,7 @@ new:
   ; twice the length, and a little, twice
   %four = add i64 %times, 4096
   %want = select i1 %huge, i64 %up, i64 %four
-  %n = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want)
+  %n = call ptr @wyve_pool_grow(ptr %s, i64 %up, i64 %want, i1 true)
   br label %copy
 copy:
   %to = phi ptr [ %h, %here ], [ %n, %new ]
@@ -975,7 +976,7 @@ def surround (find : String → Option Def) (prints : Bool) (own : Prog) : Part 
     if preludeNames.contains d.iface then
       q := { q with own := q.own ++ [(f, d)] }
       todo := d.calls ++ todo
-    else if d.weight ≤ 150 && !(d matches .fn { accel := some .outer, .. } | .fn { accel := some .transpose, .. }) then
+    else if d.weight ≤ 150 && !(d matches .fn { accel := some .outer, .. } | .fn { accel := some .product, .. } | .fn { accel := some .transpose, .. }) then
       q := { q with copied := q.copied ++ [(f, d)] }
       todo := d.calls ++ todo
     else q := { q with declared := q.declared ++ [(f, d)] }

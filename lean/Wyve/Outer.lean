@@ -1,4 +1,5 @@
 import Wyve.Transpose
+import Wyve.Product
 /-
   `@outer(require)`: a block of a matrix product on the CPU's matrix unit (SME).
 
@@ -114,10 +115,16 @@ def Outer.guard (u : Outer) : Guard :=
 inductive SmeFn
   | outer (k : OuterFn)
   | transpose (k : TransFn)
+  | product (k : ProductFn)
 
-def SmeFn.fn : SmeFn → Fn | .outer k => k.fn | .transpose k => k.fn
-def SmeFn.code : SmeFn → Code | .outer k => k.u.code | .transpose k => k.u.code
-def SmeFn.guard : SmeFn → Guard | .outer k => k.u.guard | .transpose k => k.u.guard
+def SmeFn.fn : SmeFn → Fn | .outer k => k.fn | .transpose k => k.fn | .product k => k.fn
+def SmeFn.code : SmeFn → Code | .outer k => k.u.code | .transpose k => k.u.code | .product k => k.u.code
+def SmeFn.guard : SmeFn → Guard | .outer k => k.u.guard | .transpose k => k.u.guard | .product k => k.u.guard
+
+/-- Memory it needs besides, by name and number of elements. What is in it does not matter. -/
+def SmeFn.scratch : SmeFn → List (String × Ix)
+  | .product k => [(Product.left, k.u.leftSize), (Product.right, k.u.rightSize)]
+  | _ => []
 
 /-- The matrix unit's program for `fn`, if it asks for one and has the right shape. -/
 def Fn.toSme? (fn : Fn) : Option SmeFn :=
@@ -125,6 +132,7 @@ def Fn.toSme? (fn : Fn) : Option SmeFn :=
   | none => none
   | some .outer => fn.toOuter?.map .outer
   | some .transpose => fn.toTrans?.map .transpose
+  | some .product => fn.toProduct?.map .product
   | some .scan => none
 
 end Wyve
