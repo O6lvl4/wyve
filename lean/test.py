@@ -1072,6 +1072,86 @@ def frees_everywhere():
             seen += len(owned)
     expect(seen > 5)
 
+def why():
+    """`why` names the checks that LLVM left in, and only those."""
+    rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
+    expect(rc == 0 and "[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 28: `sum + xs[i]` fits `WYVInt64`" in out, out)
+    expect("gone " not in out, out)
+    rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
+    expect(rc == 0 and one.count("  gone   ") == 6 and "stays" not in one and "[Fast sum:" not in one, one)
+    rc, out = run(WYVEC, "why", HERE / "tests/find.wyv")
+    expect(rc == 0 and "[Mix saxpy:x:y:count:]: a kernel." in out and "`x` overlaps no other array" in out, out)
+    rc, out = run(WYVEC, "why", HERE / "tests/packages/game/main.wyv")
+    expect(rc == 0 and "Helper.wyv: `x * 2` fits `int`" in out, out)
+    rc, out = run(WYVEC, "why", HERE / "tests/find.wyv", "nosuch"); expect(rc == 1 and "there is [Mix indexOf:in:count:]" in out, out)
+
+def why_agrees():
+    """The checks that `why` calls gone are not in the object file: a function with none left has no trap."""
+    with tempfile.TemporaryDirectory() as d:
+        for name in ("fast", "find", "growing"):
+            _, out = run(WYVEC, "why", HERE / f"tests/{name}.wyv")
+            left = {re.sub(r"[\[\]:]", " ", m[1]).split()[0] + "_" + m[1].split(" ", 1)[1].rstrip("]").split(":")[0]: int(m[2])
+                    for m in re.finditer(r"^(\[[^\]]*\]): a function\. .* (\d+) left", out, re.M)}
+            ll, opt = Path(d) / "a.ll", Path(d) / "o.ll"
+            expect(run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", ll)[0] == 0)
+            clang = os.environ.get("WYVE_CLANG", "clang")
+            expect(run(clang, "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll)[0] == 0)
+            bodies = dict(re.findall(r"^define [^@]*@(\w+)\(.*?\{\n(.*?)^\}", opt.read_text(), re.M | re.S))
+            seen = 0
+            for f, n in left.items():
+                if f in bodies:
+                    seen += 1
+                    expect((n > 0) == ("trap" in bodies[f]), f"{name}: {f} has {n} left\n{bodies[f]}")
+            expect(seen >= 1, f"{name}: {list(left)} {list(bodies)}")
+
+def differences():
+    """`diff` fails for what got worse, and only then."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f, g = d / "f.wyv", d / "g.wyv"
+        base = """@interface T
+@effect(reads(xs)) @bounds(xs: n)
++ (int)largest:(const int *)xs count:(usize)n;
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
++ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(usize)n;
+@end
+@implementation T
++ (int)largest:(const int *)xs count:(usize)n
+{
+    int best = 0;
+    for (usize i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
+    return best;
+}
++ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { y[i] = x[i]; }
+}
+@end
+"""
+        def against(old, new, worse, *said):
+            f.write_text(old); g.write_text(new)
+            rc, out = run(WYVEC, "diff", g, f)
+            expect(rc == (1 if worse else 0) and ("WORSE" in out) == worse, out)
+            for s in said: expect(s in out, out)
+        moved = base.replace("@implementation T\n", "@implementation T\n\n// a comment\n\n")
+        added = base.replace("best = xs[i]; }", "best = xs[i] + 1; }")
+        against(base, base, False, "nothing got worse"); against(base, moved, False, "nothing got worse")
+        against(base, added, True, "a check is new, and stays: line 11: `xs[i] + 1` fits `int`", "ran on vectors, and now 0")
+        against(added, base, False, "better  [T largest:count:]: 1 check less")
+        against(base, base.replace(" @vectorize(require)", ""), True, "no longer asks for @vectorize")
+        against(base, base.replace("+ (int)largest:(const int *)xs", "+ (int)largest:(@noalias const int *)xs"), True, "one thing more, that `xs` overlaps")
+        against(base, base.replace("y[i] = x[i]; }", "y[i] = x[i]; }\n    return;").replace(" @vectorize(require)", ""), True, "was a kernel")
+        # against a commit, run from elsewhere
+        git = lambda *a: expect(subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], capture_output=True).returncode == 0, a)
+        (d / "sub").mkdir(); h = d / "sub/h.wyv"; h.write_text('#import "../part.wyv"\n' + base)
+        (d / "part.wyv").write_text("@interface P\n+ (int)one;\n@end\n@implementation P\n+ (int)one { return 1; }\n@end\n")
+        git("init", "-q"); git("add", "."); git("commit", "-qm", "x")
+        rc, out = run(WYVEC, "diff", h); expect(rc == 0 and "nothing got worse since HEAD" in out, out)
+        h.write_text('#import "../part.wyv"\n' + added); rc, out = run(WYVEC, "diff", h, "HEAD"); expect(rc == 1 and "WORSE" in out, out)
+        # 2: there is nothing to compare
+        for bad in ("nosuch", "--output=x"):
+            rc, out = run(WYVEC, "diff", h, bad); expect(rc == 2 and "WORSE" not in out, out)
+        (d / "new.wyv").write_text(base); rc, out = run(WYVEC, "diff", d / "new.wyv"); expect(rc == 2 and "HEAD has no" in out, out)
+
 def peak():
     """The counts are exact; the speeds only have to make sense, on any machine."""
     rc, out = run(WYVEC, "peak", EX / "saxpy.wyv")
@@ -1107,7 +1187,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

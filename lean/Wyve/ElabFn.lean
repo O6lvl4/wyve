@@ -1,3 +1,4 @@
+import Wyve.Tell
 import Wyve.Parse
 import Wyve.Transpose
 import Wyve.Outer
@@ -292,6 +293,8 @@ structure FCtx where
   levels : List (String × Nat) := []
   /-- the arrays that grow, what they hold, and how many pools were open -/
   growing : List (String × String × Nat) := []
+  /-- should every statement carry its line, for `wyvec why`? -/
+  marks : Bool := false
   /-- the array that is to receive what the next call returns -/
   into : Option (String × GTy × Nat) := none
 
@@ -715,6 +718,11 @@ def GS.andThen (a : GS) : GS → GS
   | .skip => a
   | b => .seq a b
 
+def SStmt.line : SStmt → Nat
+  | .log _ l | .assign _ _ _ _ l | .setVar _ _ _ l | .decl _ _ _ l | .ite _ _ _ l | .while _ _ l | .ret _ l | .expr _ l
+  | .leave _ l | .record _ _ _ _ l | .records _ _ _ l | .pointer _ _ _ l | .growing _ _ _ l | .pool _ l | .buffer _ _ _ l
+  | .loop _ _ _ _ _ l => l
+
 /-- Can it jump out of the block it is in? -/
 partial def SStmt.leaves : SStmt → Bool
   | .leave .. => true
@@ -1000,6 +1008,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let inner := { c with vars := (iv, .u64, false) :: c.vars }
     let left : SExpr := if sub = 0 then .var iv else .bin .add (.var iv) (.int sub)
     let step := GS.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1))
+    let step := if c.marks then marked line step else step
     return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo))) (← inner.rounds (.cmp .lt left hi) b step), c)
   | .ret none line => do
     if c.sig.ret.isSome then err line "this function returns a value"
@@ -1085,6 +1094,7 @@ partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip
   | s :: ss => do
     let (a, c') ← c.stmt s
+    let a := if c.marks then marked s.line a else a
     if ss.isEmpty then return a
     let rest ← c'.stmts ss
     match s.leaves, c.jump with
@@ -1099,7 +1109,7 @@ def GS.ends : GS → Bool
   | .ite _ a b => a.ends && b.ends
   | _ => false
 
-def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
+def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) (marks : Bool := false) : E Fn := do
   let k := s.contracts
   if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
     err line (unsupported := true)
@@ -1107,7 +1117,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
       (notes := if s.shape.any (fun (_, r) => r.any fun r => !columnar.contains r.type) then
         ["a kernel takes structs with @layout(columns), and works on their `float` fields"] else [])
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar,
+  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar, marks := marks && k.accel.isNone,
                         records := s.shape.filterMap (·.2),
                         strings := s.strings.map fun x => (x, ⟨x ++ ".bytes", none, .var (x ++ ".length")⟩)
                         arrays := s.params.filter (·.ty.elem.isSome) }

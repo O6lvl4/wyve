@@ -6,6 +6,7 @@ import Wyve.Opt
 import Wyve.Emit
 import Wyve.EmitSme
 import Wyve.Team
+import Wyve.Tell
 /-
   LLVM IR text for functions: the blocks of `lowerFn`, spelled out. An
   instruction that may trap prints as its test, a branch to `.trap`, and a
@@ -293,13 +294,15 @@ def GBlock.text (f : Fn) (b : GBlock) : String :=
     | none => some s!"call void @free(ptr %{x.name})"
     | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none
   let l := b.label
-  let lines := (b.code.mapIdx fun j i => i.text f l j).flatten ++ match b.term with
-    | .call c args next => callText f l c args next
+  let told := if f.marked then tellAll b.code else []
+  let say (s : String) := if f.marked then ["; ?" ++ s] else []
+  let lines := (b.code.mapIdx fun j i => told[j]?.getD [] ++ (if f.marked then (match i with | .assume a _ => if a.startsWith "@" then [] else i.text f l j | _ => i.text f l j) else i.text f l j)).flatten ++ match b.term with
+    | .call c args next => say (if c.checks.isEmpty then "" else s!"`{c.fn.replace "$" "."}` gets as much of each array as it asks for") ++ callText f l c args next
     | .ret | .retv .. => frees ++ [b.term.text l]
     | .retp arr len off n =>
       let (code, start, len) := f.fetch arr len s!"{l}.r"
       let elem := ((f.elem arr).map GTy.stored).getD "; no such array"
-      code ++ [s!"%.off{l} = load i64, ptr {slot .u64 off}", s!"%.n{l} = load i64, ptr {slot .u64 n}",
+      say s!"what is returned lies within `{shownName arr}`" ++ code ++ [s!"%.off{l} = load i64, ptr {slot .u64 off}", s!"%.n{l} = load i64, ptr {slot .u64 n}",
         s!"%.f{l} = icmp ugt i64 %.off{l}, {len}"] ++ guard s!"%.f{l}" s!"{l}.ra" ++
       [s!"%.e{l} = sub i64 {len}, %.off{l}", s!"%.g{l} = icmp ugt i64 %.n{l}, %.e{l}"] ++ guard s!"%.g{l}" s!"{l}.rb" ++
       frees ++ [s!"%.at{l} = {f.address elem arr start s!"%.off{l}"}", s!"%.r1{l} = insertvalue \{ptr, i64} undef, ptr %.at{l}, 0",
@@ -357,7 +360,7 @@ def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
     let v := match b.elem, b.len with | _, .u64 v => v.toNat | _, _ => 0
     [s!"%{b.size} = add i64 {v}, 0", s!"store [{n} x {type}] zeroinitializer, ptr %{name}"] else
   let (code, r, _) := lowerE b.len 0
-  (code.mapIdx fun j i => i.text f l j).flatten ++
+  (if f.marked then [s!"; @{f.line}", s!"; ?there is memory for `{shownName b.name}`"] else []) ++ (code.mapIdx fun j i => i.text f l j).flatten ++
   [s!"%{b.size} = add i64 {r.text l}, 0", s!"%.b{l} = icmp uge i64 %{b.size}, 4611686018427387904"] ++
   guard s!"%.b{l}" s!"b{l}" ++
   -- one element more, so that an empty buffer still has an address

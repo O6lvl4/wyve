@@ -206,7 +206,8 @@ def Prog.reach (p : Prog) : Nat → List String → List String
     let all := (seen ++ more).eraseDups
     if all.length == seen.length then seen else p.reach n all
 
-def elabModule (m : Module) : E VerifiedProg := do
+/-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
+def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
@@ -268,7 +269,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
@@ -286,7 +287,10 @@ def elabModule (m : Module) : E VerifiedProg := do
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude and of other packages, what is used
   let used := out.reach out.length own
-  let kept : Prog := out.filter fun d => used.contains d.1
+  return out.filter fun d => used.contains d.1
+
+def elabModule (m : Module) : E VerifiedProg := do
+  let kept ← elabProg m
   if h : kept.verify = true then return ⟨kept, h⟩
   let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .print => false
   if bad.isEmpty then

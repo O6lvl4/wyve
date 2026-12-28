@@ -564,6 +564,8 @@ structure Fn where
   records : List Record := []
   line : Nat
   peak : Option Goal := none
+  /-- for `wyvec why`: has it marks, and is every check to be put into words? -/
+  marked : Bool := false
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 
