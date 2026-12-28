@@ -132,6 +132,7 @@ in hexadecimal or as `'a'`.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
+- `[text length]` and `[xs count]` are the length of a string or of any array.
 - `if`, `while` and `? :` take a `BOOL` and nothing else. The body of each is in braces.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
@@ -220,6 +221,17 @@ the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own 
 `[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
 order, upwards and in place.
 
+An array can be written out, with the type of its elements in front. `@[…]` does not change, and
+`mutableCopy` makes one that does:
+
+```objc
+WYVArray<int> *days = @[31, 28, 31];
+WYVMutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
+for (WYVString s in @[@"one", @"two"]) { … }
+```
+
+The elements are values, so there is no `@1`. Elsewhere in an expression a literal needs a name first.
+
 Strings go in arrays as well:
 
 ```objc
@@ -244,6 +256,9 @@ for (WYVUInt64 i = 0; i < order.length; i++) {
     WYVLog(@"%@: %f", [sums keyAtIndex:order[i]], [sums valueAtIndex:order[i]]);
 }
 ```
+
+One can be written out, too: `WYVDictionary<int> *ages = @{@"Ann": 31, @"Bo": 27};` does not change,
+and `[@{…} mutableCopy]` is a `WYVMutableDictionary`.
 
 From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
@@ -270,7 +285,8 @@ in every run, so somebody who chooses the keys can make it slow.
 
 A struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
 copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
-inheritance and no lookup at run time.
+inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
+same interface.
 
 `@layout(columns)` before the `@interface` turns an array of structs into one array per field,
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed

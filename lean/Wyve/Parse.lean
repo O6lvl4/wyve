@@ -105,9 +105,13 @@ partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (A
   | '\'' :: c :: '\'' :: r =>
     if c.toNat < 128 && c != '\'' && c != '\n' then push (.int c.toNat) r
     else .error { msg := "a character literal is one ASCII character", line }
+  | '@' :: '[' :: r => push (.sym "@[") r
+  | '@' :: '{' :: r => push (.sym "@{") r
   | '@' :: r =>
     let (n, r') := r.span isIdentChar
     if n.isEmpty then .error { msg := "expected directive name after `@`", line }
+    else if n.all Char.isDigit || n == "YES".toList || n == "NO".toList then
+      .error { msg := s!"numbers are not objects here: write `{String.ofList n}` without the `@`", line }
     else push (.at (String.ofList n)) r'
   | c :: r =>
     if c == ' ' || c == '\t' || c == '\r' then lex r line acc
@@ -222,6 +226,8 @@ def growingName : String := "WYVMutableArray"
 /-- From strings to numbers. It is a `growing` of the type `dictionary T`, until `Wyve.Dictionary`. -/
 def dictionaryName : String := "WYVMutableDictionary"
 def arrayName : String := "WYVArray"
+/-- One that does not change once it is made. -/
+def constantName : String := "WYVDictionary"
 
 inductive SStmt
   /-- `WYVLog(@"…", …);`, its format taken apart -/
@@ -465,6 +471,7 @@ def parseType : P Ty := do
       let ty ← parseHeld
       expect "*"
       return .record ((if n == growingName then "growing " else "dictionary ") ++ ty) true false
+    if n == constantName then unsup t.line s!"a `{n}` as a parameter; `{dictionaryName}` can be one. This"
     if (typeNames.lookup n).isNone && (notHere.lookup n).isNone then
       -- a struct, if it is anything; that is settled once the whole file is read
       let pointer ← isSym "*"
@@ -753,6 +760,8 @@ partial def parseUnary : P SExpr := do
       expect "]"
       return .index (← parseField x) e
     return .var (← parseField x)
+  | .sym "@[" => failAt t.line s!"give this array a name first: `{arrayName}<int> *xs = @[…];`"
+  | .sym "@{" => failAt t.line s!"give this dictionary a name first: `{constantName}<int> *d = @\{…};`"
   | k => failAt t.line s!"expected an expression, found {k.show}"
 
 partial def parseArgs : P (List (String × SExpr)) := do
@@ -770,6 +779,57 @@ def parseCond : P SExpr := do
   let c ← parseExpr
   expect ")"
   return c
+
+/-- What is between `@[` or `@{` and what ends it. A comma may come last. -/
+partial def parseListed {α} (stop : String) (item : P α) : P (List α) := do
+  if ← isSym stop then expect stop; return []
+  let a ← item
+  if ← isSym "," then expect ","; return a :: (← parseListed stop item)
+  expect stop
+  return [a]
+
+/-- Does what comes next, up to where the brackets close, name `x`? A label may. -/
+def namesNext (x : String) : P Bool := do
+  let rec go : Nat → List Tok → Bool
+    | depth, t :: ts =>
+      let depth := match t.kind with
+        | .sym s => if ["@[", "@{", "[", "{"].contains s then depth + 1 else if ["]", "}"].contains s then depth - 1 else depth
+        | _ => depth
+      (t.kind == .ident x && ts.head?.any (·.kind != .sym ":")) || (depth > 0 && go depth ts)
+    | _, [] => false
+  return go 0 (← get)
+
+/-- `@[1, 2]`, or `[@[1, 2] mutableCopy]`, as the array `x`. It is made, then filled. -/
+def parseMade (type x : String) (changes : Bool) (line : Nat) : P (List SStmt) := do
+  if ← namesNext x then failAt line s!"`{x}` is not there yet"
+  if changes then expect "["
+  expect "@["
+  let es ← parseListed "]" parseExpr
+  if changes then
+    unless (← ident "`mutableCopy`") == "mutableCopy" do failAt line "expected `[@[…] mutableCopy]`"
+    expect "]"
+  let add := es.map fun e => SStmt.expr (.call x "addObject:" [e]) line
+  if changes || type == "WYVString" then
+    return .growing type x (.int (max 8 es.length)) line :: add ++ if changes then [] else [.growing "frozen" x (.int 0) line]
+  return .pointer type x (.call type "alloc:" [.int es.length]) line ::
+    es.zipIdx.map fun (e, i) => .assign x (.int i) false e line
+
+/-- `@{@"a": 1}`, or `[@{@"a": 1} mutableCopy]`, as the dictionary `x`. -/
+def parseMadeKeys (type x : String) (changes : Bool) (line : Nat) : P (List SStmt) := do
+  if ← namesNext x then failAt line s!"`{x}` is not there yet"
+  if changes then expect "["
+  expect "@{"
+  let es ← parseListed "}" do
+    let k ← parseExpr
+    expect ":"
+    return (k, ← parseExpr)
+  if changes then
+    unless (← ident "`mutableCopy`") == "mutableCopy" do failAt line "expected `[@{…} mutableCopy]`"
+    expect "]"
+  let texts := es.filterMap fun (k, _) => match k with | .string b => some b | _ => none
+  if texts.eraseDups.length != texts.length then failAt line "a key is in here twice"
+  return .growing s!"dictionary {type}" x (.int 0) line :: es.map (fun (k, e) => SStmt.assign x k false e line) ++
+    if changes then [] else [.growing "frozen" x (.int 0) line]
 
 /-- What `+=` and the like work out, but for `+=` itself. -/
 def assigning : List (String × (SExpr → SExpr → SExpr)) :=
@@ -806,6 +866,23 @@ partial def parseChange (line : Nat) : P SStmt := do
     | none => failAt line s!"expected `=`, `+=`, `++`, `--` or `[` after `{n}`"
   | _ => failAt line s!"expected `=`, `+=`, `++`, `--` or `[` after `{n}`"
 
+/-- A name for a variable that the source does not see, in a block of its own around `body`. It has
+    no line number in it: that would change the code whenever a line is added above. -/
+partial def hiddenIn (name : String) (body : List SStmt) : String :=
+  let rec most (s : SStmt) : Nat := match s with
+    | .decl _ x _ _ | .record _ x _ _ _ => if x.startsWith name then ((x.drop name.length).toNat?).getD 0 else 0
+    | .ite _ a b _ => (a ++ b).foldl (fun n s => max n (most s)) 0
+    | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.foldl (fun n s => max n (most s)) 0
+    | _ => 0
+  s!"{name}{body.foldl (fun n s => max n (most s)) 0 + 1}"
+
+/-- Is what comes after it never reached? -/
+partial def SStmt.endsThere : SStmt → Bool
+  | .leave .. | .ret .. => true
+  | .ite c a b _ => a.getLast?.any (·.endsThere) && (c matches .bool true || b.getLast?.any (·.endsThere))
+  | .pool b _ => b.getLast?.any (·.endsThere)
+  | _ => false
+
 /-- Is there a `break` in it that would leave what is around it? -/
 partial def SStmt.breaks : SStmt → Bool
   | .leave false _ => true
@@ -820,6 +897,16 @@ mutual
 /-- What follows `for`. Counting up from a literal to something is a loop that a kernel can have;
     any other is a `while` with a step. -/
 partial def parseFor (line : Nat) : P SStmt := do
+  -- `for (int x in @[1, 2])` gives the array a name
+  if let open_ :: ⟨.ident type, l⟩ :: x :: ⟨.ident "in", l'⟩ :: ⟨.sym "@[", l''⟩ :: ts := (← get : List Tok) then
+    let head : List Tok := [⟨.ident type, l⟩, x, ⟨.ident "in", l'⟩]
+    set ((⟨.sym "@[", l''⟩ : Tok) :: ts)
+    let .ident name := x.kind | failAt x.line "expected a loop variable"
+    -- no loop inside it has a variable of the same name
+    let xs := s!".these-{name}"
+    let made ← parseMade type xs false line
+    modify fun ts => open_ :: head ++ ⟨.ident xs, line⟩ :: ts
+    return .ite (.bool true) (made ++ [← parseFor line]) [] line
   expect "("
   let ty ← next
   let .ident type := ty.kind | failAt ty.line "a loop starts with its variable, `for (int i = 0; …)`"
@@ -858,7 +945,6 @@ partial def parseFor (line : Nat) : P SStmt := do
 partial def parseSwitch (line : Nat) : P (List SStmt) := do
   let e ← parseCond
   expect "{"
-  let x := s!".switch{line}"
   let rec cases : P (List (Nat × List SExpr × Bool × List SStmt)) := do
     if ← isSym "}" then discard next; return []
     let at_ := (← peek).line
@@ -875,7 +961,7 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
   let all ← cases
   let mut arms : List (List SExpr × Bool × List SStmt) := []
   for ((at_, labels, other, body), i) in all.zipIdx do
-    let ends : Bool := match body.getLast? with | some (.leave ..) | some (.ret ..) => true | _ => false
+    let ends := body.getLast?.any (·.endsThere)
     if !ends && i + 1 < all.length then failAt at_ "this case would run on into the next: end it with `break;`"
     let body := if body.getLast? matches some (.leave false _) then body.dropLast else body
     if body.any (·.breaks) then failAt at_ "a `break` inside a case can only be its last statement"
@@ -888,10 +974,11 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
       if seen.contains l then failAt at_ "this case is already above, so it would never run"
       seen := l :: seen
   let rest := ((arms.find? (·.2.1)).map (·.2.2)).getD []
+  let x := hiddenIn ".switch" (arms.flatMap (·.2.2))
   let chain := (arms.filter (!·.2.1)).foldr (fun (labels, _, body) rest =>
     let tests := labels.map fun l => SExpr.cmp .eq (.var x) l
     [SStmt.ite (tests.tail.foldl (.logic false) (tests.headD (.bool false))) body rest line]) rest
-  return [.record "#same" x [e] false line, .ite (.bool true) chain [] line]
+  return [.ite (.bool true) (.record "#same" x [e] false line :: chain) [] line]
 
 partial def parseIf (line : Nat) : P SStmt := do
   let c ← parseCond
@@ -947,8 +1034,8 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
     | .ident "do" => do
       discard next
       expect "{"
-      let again := s!".again{t.line}"
       let body ← parseStmts
+      let again := hiddenIn ".again" body
       unless (← next).kind == .ident "while" do failAt t.line "after `do { … }` comes `while (…);`"
       let c ← parseCond
       expect ";"
@@ -1002,13 +1089,34 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
         return (← parseLog n t.line) :: (← parseStmts')
       if n == arrayName then
         discard next
-        return (← parsePointer (← parseHolds) t.line) :: (← parseStmts')
+        let ty ← parseHolds
+        if let ⟨.sym "*", _⟩ :: ⟨.ident x, _⟩ :: ⟨.sym "=", _⟩ :: ⟨.sym "@[", l⟩ :: ts := (← get : List Tok) then
+          set ((⟨.sym "@[", l⟩ : Tok) :: ts)
+          let made ← parseMade ty x false t.line
+          expect ";"
+          return made ++ (← parseStmts')
+        return (← parsePointer ty t.line) :: (← parseStmts')
+      if n == constantName then
+        discard next
+        let ty ← parseHolds
+        expect "*"
+        let x ← ident "a name for the dictionary"
+        expect "="
+        unless ← isSym "@{" do failAt t.line s!"a `{constantName}` does not change once it is made, by `@\{@\"key\": value}`; there also is `{dictionaryName}`"
+        let made ← parseMadeKeys ty x false t.line
+        expect ";"
+        return made ++ (← parseStmts')
       if n == growingName then
         discard next
         let ty ← parseHolds
         expect "*"
         let x ← ident "a name for the array"
         expect "="
+        if ← isSym "@[" then failAt t.line s!"`{x}` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`"
+        if (← get)[1]?.any (·.kind == .sym "@[") then
+          let made ← parseMade ty x true t.line
+          expect ";"
+          return made ++ (← parseStmts')
         if ty == "WYVString" && (← get)[1]?.any (·.kind != .ident growingName) then
           let e ← parseExpr
           expect ";"
@@ -1030,7 +1138,13 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
         let ty ← parseHolds
         expect "*"
         let x ← ident "a name for the dictionary"
-        expect "="; expect "["
+        expect "="
+        if ← isSym "@{" then failAt t.line s!"`{x}` can change, and `@\{…}` cannot: write `[@\{…} mutableCopy]`"
+        if (← get)[1]?.any (·.kind == .sym "@{") then
+          let made ← parseMadeKeys ty x true t.line
+          expect ";"
+          return made ++ (← parseStmts')
+        expect "["
         let m ← next
         unless m.kind == .ident dictionaryName && (← parseHolds) == ty && (← ident "`dictionary`") == "dictionary" do
           failAt m.line s!"`{x}` needs `[{dictionaryName}<{ty}> dictionary]`"
@@ -1076,7 +1190,23 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
   return s :: (← parseStmts')
 end
 
-partial def parseImpl : P (List (Sig × List SStmt)) := do
+/-- `[self f]` in a `+` method calls one of the same interface. This is for the body that comes next. -/
+def nameSelf (iface : String) : P Unit := do
+  let mut depth := 1
+  let mut out : Array Tok := #[]
+  let mut rest ← get
+  repeat
+    let t :: ts := rest | break
+    rest := ts
+    let sent := t.kind == .ident "self" && out.back?.any (·.kind == .sym "[")
+    out := out.push (if sent then { t with kind := .ident iface } else t)
+    if t.kind == .sym "{" || t.kind == .sym "@{" then depth := depth + 1
+    if t.kind == .sym "}" then
+      depth := depth - 1
+      if depth == 0 then break
+  set (out.toList ++ rest)
+
+partial def parseImpl (iface : String) : P (List (Sig × List SStmt)) := do
   let t ← peek
   match t.kind with
   | .at "end" => discard next; return []
@@ -1084,8 +1214,9 @@ partial def parseImpl : P (List (Sig × List SStmt)) := do
   | _ =>
     let s ← parseSig {}
     expect "{"
+    unless s.method do nameSelf iface
     let b ← parseStmts
-    return (s, b) :: (← parseImpl)
+    return (s, b) :: (← parseImpl iface)
 
 partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module := do
   let t ← next
@@ -1121,7 +1252,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>
     let n ← ident "an implementation name"
-    let defs ← parseImpl
+    let defs ← parseImpl n
     parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
   | .ident "int" =>
     -- a method like any other to the rest of the compiler, on an interface of its own

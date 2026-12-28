@@ -212,6 +212,12 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
+  let names := m.ifaces.map (·.1)
+  let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
+    (n, defs.map fun ((d, b) : Sig × List SStmt) =>
+      let not := names ++ b.flatMap SStmt.ofStruct
+      (d, b.map (SStmt.lengths not)), l)
+  let m : Module := { m with impls }
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
   let tables := has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do

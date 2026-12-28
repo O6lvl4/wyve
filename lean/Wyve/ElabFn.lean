@@ -100,6 +100,50 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .pool b l => .pool (b.map (·.subst cs)) l
   | s@(.leave ..) => s
 
+/-- `[text length]` and `[xs count]`, as `text.length`, unless what they are sent to is a struct or
+    an interface, which may have methods of that name. -/
+partial def SExpr.lengths (not : List String) : SExpr → SExpr
+  | .call x s [] => if (s == "length" || s == "count") && x != "self" && !not.contains x then .var (manyOf x) else .call x s []
+  | .index a i => .index a (i.lengths not)
+  | .bin op a b => .bin op (a.lengths not) (b.lengths not)
+  | .bit op a b => .bit op (a.lengths not) (b.lengths not)
+  | .logic k a b => .logic k (a.lengths not) (b.lengths not)
+  | .cmp k a b => .cmp k (a.lengths not) (b.lengths not)
+  | .rem a b => .rem (a.lengths not) (b.lengths not)
+  | .neg a => .neg (a.lengths not)
+  | .not a => .not (a.lengths not)
+  | .cast t a => .cast t (a.lengths not)
+  | .fma a b c => .fma (a.lengths not) (b.lengths not) (c.lengths not)
+  | .cond a b c => .cond (a.lengths not) (b.lengths not) (c.lengths not)
+  | .call i s as => .call i s (as.map (·.lengths not))
+  | .send x s as => .send (x.lengths not) s (as.map (·.lengths not))
+  | e => e
+
+partial def SStmt.lengths (not : List String) : SStmt → SStmt
+  | .assign a i add e l => .assign a (i.lengths not) add (e.lengths not) l
+  | .setVar x add e l => .setVar x add (e.lengths not) l
+  | .decl t x e l => .decl t x (e.lengths not) l
+  | .ite c a b l => .ite (c.lengths not) (a.map (·.lengths not)) (b.map (·.lengths not)) l
+  | .while c b s l => .while (c.lengths not) (b.map (·.lengths not)) (s.map (·.lengths not)) l
+  | .ret e l => .ret (e.map (·.lengths not)) l
+  | .expr e l => .expr (e.lengths not) l
+  | .buffer t x n l => .buffer t x (n.lengths not) l
+  | .records t x n l => .records t x (n.lengths not) l
+  | .record t x es k l => .record t x (es.map (·.lengths not)) k l
+  | .loop iv lo sub hi b l => .loop iv lo sub (hi.lengths not) (b.map (·.lengths not)) l
+  | .log ps l => .log (ps.map fun (p, e) => (p, e.lengths not)) l
+  | .pointer t x e l => .pointer t x (e.lengths not) l
+  | .growing t x e l => .growing t x (e.lengths not) l
+  | .pool b l => .pool (b.map (·.lengths not)) l
+  | s@(.leave ..) => s
+
+/-- The variables that are a struct. -/
+partial def SStmt.ofStruct : SStmt → List String
+  | .record type x _ _ _ => if type == "WYVString" || type == "#same" then [] else [x]
+  | .ite _ a b _ => a.flatMap (·.ofStruct) ++ b.flatMap (·.ofStruct)
+  | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.ofStruct)
+  | _ => []
+
 /-! ## Structs
 
 A parameter `balls` of `Ball *` becomes one array per field, `balls.x` and so on,
@@ -389,7 +433,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .double _ => some .f64
   | .string _ => none
   | .bool _ => some .bool
-  | .var x => (c.vars.lookup x).map (·.1)
+  | .var x => if x.endsWith ".#" then some .u64 else (c.vars.lookup x).map (·.1)
   | .index a _ => if (c.strings.lookup a).isSome then some .u8 else (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
   | .neg a => c.tyOf a
