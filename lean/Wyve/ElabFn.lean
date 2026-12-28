@@ -1,5 +1,6 @@
 import Wyve.Tell
 import Wyve.Parse
+import Wyve.Constants
 import Wyve.Transpose
 import Wyve.Outer
 import Wyve.Scan
@@ -522,13 +523,16 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .bool _ => some .bool
   | .var x => if x.endsWith ".#" then some .u64 else (c.vars.lookup x).map (·.1)
   | .index a _ => if (c.strings.lookup a).isSome then some .u8 else (c.arrays.find? (·.name == a)).bind (·.ty.elem)
-  | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
+  | .bin _ a b | .rem a b => GTy.worked (c.tyOf a) (c.tyOf b)
   | .neg a => c.tyOf a
   | .cmp _ _ _ | .logic _ _ _ | .not _ => some .bool
-  | .bit _ a b => c.tyOf a <|> c.tyOf b
+  | .bit .wadd a _ => c.tyOf a
+  -- as in C, how far it is shifted does not matter
+  | .bit .shl a b | .bit .shr a b => GTy.worked (c.tyOf a <|> c.tyOf b) none
+  | .bit _ a b => GTy.worked (c.tyOf a) (c.tyOf b)
   | .cast t _ => some t
   | .fma _ _ _ => some .f32
-  | .cond _ a b => c.tyOf a <|> c.tyOf b <|> some .i32
+  | .cond _ a b => GTy.common (c.tyOf a) (c.tyOf b) <|> some .i32
   | .call "WYVBits" s _ => (bitsOps.lookup s).map (·.2)
   | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.number)
   | .send to s [] => if s.startsWith "." then do
@@ -580,7 +584,29 @@ def FCtx.named (c : FCtx) (t : GTy) (x : String) : E (GE t) :=
       if x.startsWith ".c" then err c.line s!"this is a string or an array, and {t.show} is needed here; two strings are compared by `[a isEqualToString:b]`" else
       err c.line s!"`{x}` is not defined"
 
-partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
+/-- A whole number that is written where a `float` or a `double` is needed. -/
+def FCtx.exact32 (c : FCtx) (n : Int) : E (GE .f32) :=
+  match exactFloat n with | some x => .ok (.f32 x.toBits) | none => err c.line s!"no `float` is exactly {n}"
+def FCtx.exact64 (c : FCtx) (n : Int) : E (GE .f64) :=
+  match exactDouble n with | some x => .ok (.f64 (BitVec.ofNat 64 x.toBits.toNat)) | none => err c.line s!"no `double` is exactly {n}"
+
+/-- A subscript: an `int` can be one, and stops the program if it is negative. -/
+def FCtx.place (c : FCtx) (i : SExpr) : SExpr :=
+  if (c.tyOf i).any (· matches .i32 | .i64 | .u8) then .cast .u64 i else i
+
+mutual
+/-- `e` as a `t`. As in C it is worked out in its own type, and then made wider: `double d = a / b;` with two
+    `int`s has no fraction. -/
+partial def FCtx.expr (c : FCtx) (t : GTy) (e : SExpr) : E (GE t) := do
+  let own := match c.tyOf e with
+    | some s => if s.widens t then some s else none
+    | none => if t.isFloatType then e.written else none
+  match own with
+  | some s => return .conv s t (← c.typed s e)
+  | none => c.typed t e
+
+/-- `e`, which is worked out as a `t`. -/
+partial def FCtx.typed (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .int n =>
     if n < 2 ^ 31 then .ok (.i32 (BitVec.ofNat 32 n)) else err c.line s!"`{n}` does not fit `int`"
   | .i32, .neg (.int n) =>
@@ -592,6 +618,10 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .u8, .int n =>
     if n < 2 ^ 8 then .ok (.u8 (BitVec.ofNat 8 n)) else err c.line s!"`{n}` does not fit `WYVByte`"
   | .u64, .int n => .ok (.u64 (BitVec.ofNat 64 n))
+  | .f32, .int n => c.exact32 n
+  | .f32, .neg (.int n) => c.exact32 (-n)
+  | .f64, .int n => c.exact64 n
+  | .f64, .neg (.int n) => c.exact64 (-n)
   | .f32, .float b => .ok (.f32 b)
   | .f64, .double b => .ok (.f64 (BitVec.ofNat 64 b.toNat))
   | .f32, .double _ => err c.line "this literal is a `double`; write `1.0f` for a `float`"
@@ -613,6 +643,7 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .u64, .bit .wadd (.var x) (.int 0) => .ok (c.room x)
   | t, .var x => c.named t x
   | t, .index a i => do
+    let i := c.place i
     if let some v := c.strings.lookup a then
       unless t = .u8 do err c.line s!"`{a}` holds {GTy.u8.show}, not {t.show}{if t = .i32 then "; cast it, `(int)" ++ a ++ "[…]`" else ""}"
       let some start := v.start | return ← c.expr t (.index v.bytes i)
@@ -627,13 +658,13 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .f64, .neg a => return .neg .f64 (← c.expr .f64 a)
   | .u64, .bit .xor a (.neg (.int 1)) => return .ubin .xor (← c.expr .u64 a) (.u64 (BitVec.allOnes 64))
   | t, .bin op a b => do
-    unless t.hasArith do err c.line s!"{t.show} has no arithmetic{if t = .u8 then "; cast it, `(int)c`" else ""}"
+    unless t.hasArith do err c.line s!"{t.show} has no arithmetic{if t = .u8 then ": this is an `int`, and `(WYVByte)(…)` around it makes a byte of it" else ""}"
     return .bin t op.toI (← c.expr t a) (← c.expr t b)
   | t, .rem a b => do
     unless t.hasBits do err c.line s!"{t.show} has no `%`"
     return .bin t .rem (← c.expr t a) (← c.expr t b)
   | t, .bit op a b => do
-    unless t.hasBits do err c.line s!"{t.show} has no bit operations{if t = .u8 then "; cast it, `(int)c`" else ""}"
+    unless t.hasBits do err c.line s!"{t.show} has no bit operations{if t = .u8 then ": this is an `int`, and `(WYVByte)(…)` around it makes a byte of it" else ""}"
     return .bin t op (← c.expr t a) (← c.expr t b)
   | t, .cast t' a => do
     unless t' = t do err c.line s!"this is {t'.show}, but {t.show} is needed here"
@@ -649,11 +680,12 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .bool, .bool yes => .ok (if yes then .yes else .no)
   | .bool, .int _ => err c.line "a `BOOL` is `YES` or `NO`, not a number"
   | .bool, .cmp op a b => do
-    let t := (c.tyOf a <|> c.tyOf b).getD .i32
+    let t := (GTy.common (c.tyOf a) (c.tyOf b)).getD .i32
     if t = .bool && !(op matches .eq | .ne) then err c.line "`YES` and `NO` have no order; there is `==` and `!=`"
     return .cmp t op (← c.expr t a) (← c.expr t b)
   | _, .string _ => err c.line "a string cannot be used here"
   | t, _ => err c.line s!"this expression is not {t.show}"
+end
 
 /-! ## Calls
 
@@ -899,7 +931,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       if let some (p', _) := passed.find? fun (p', y) => y == x && (p.noalias || p'.noalias) then
         err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is @noalias" "WVN050"
       passed := passed ++ [(p, x)]
-      out := out ++ [.ptr x (← match off with | none => pure (.u64 0) | some e => c.expr .u64 e)]
+      out := out ++ [.ptr x (← match off with | none => pure (.u64 0) | some e => c.expr .u64 (c.place e))]
   -- of an array that grows, only what is in it
   let mut fits : List GS := []
   for (p, x) in passed do
@@ -963,7 +995,7 @@ def FCtx.invokeInside (c : FCtx) (dst : Option (GTy × String)) (r : Record) (i 
   let there := oneOf r.type
   let d ← c.callee r.type true s
   let self := d.sig.params.any fun p => p.ty.isConst && p.name.startsWith "self."
-  let at' := GS.set .u64 ".of" (← c.expr .u64 i)
+  let at' := GS.set .u64 ".of" (← c.expr .u64 (c.place i))
   let c' := { c with vars := (".of", .u64, false) :: c.vars }
   let i : SExpr := .var ".of"
   let bring ← r.fields.mapM fun (f, t) => return GS.store t s!"{there}.{f}" s!".n.{there}.{f}" (.u64 0) (← c'.expr t (.index (r.field f) i))
@@ -1091,7 +1123,7 @@ def FCtx.plainFields (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × L
     if r.type != type then wrong
     if i.hasCall then err c.line (unsupported := true) "a call in the index of a struct: put its result in a variable first"
     if i matches .cond .. | .bin _ (.cond ..) _ | .bin _ _ (.cond ..) then err c.line (unsupported := true) "a `? :` in the index of a struct: put it in a variable first"
-    let first := GS.set .u64 ".from" (← c.expr .u64 i)
+    let first := GS.set .u64 ".from" (← c.expr .u64 (c.place i))
     -- `.from` is checked by each field's own read
     return (first, { c with vars := (".from", .u64, false) :: c.vars },
       r.fields.map fun (f, _) => .index (r.field f) (.var ".from"))
@@ -1364,7 +1396,10 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     c.fresh x
     return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
   -- of the type that the value has
-  | .record "#same" x es _ line => c.stmt (.decl (({ c with line }.tyOf (es.headD (.int 0))).getD .i32) x (es.headD (.int 0)) line)
+  -- what a `switch` is about
+  | .record "#same" x es _ line => do
+    if (({ c with line }.tyOf (es.headD (.int 0))).any GTy.isFloatType) then err line "a `switch` takes a whole number"
+    c.stmt (.decl (({ c with line }.tyOf (es.headD (.int 0))).getD .i32) x (es.headD (.int 0)) line)
   | .record type@"WYVString" x es list line => do
     let c := { c with line }
     c.fresh x
@@ -1511,13 +1546,13 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let sets ← (r.fields.zip es).mapM fun ((f, t), e) => do
         let len ← c.array (r.field f) t true
         return .store t (r.field f) len (.var .u64 ".to") (← inner.expr t e)
-      return (.seq first (.seq (.set .u64 ".to" (← c.expr .u64 (c.inside a i))) (sets.foldr .seq .skip)), c)
+      return (.seq first (.seq (.set .u64 ".to" (← c.expr .u64 (c.inside a (c.place i)))) (sets.foldr .seq .skip)), c)
     let some t := (c.arrays.find? (·.name == a)).bind (·.ty.elem) | err line s!"`{a}` is not a pointer"
     let len ← c.array a t true
     if i.hasCall || (add && e.hasCall) then
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
     return (← c.withCalls (e.fit t) fun c e =>
-      return .store t a len (← c.expr .u64 (c.inside a i)) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+      return .store t a len (← c.expr .u64 (c.inside a (c.place i))) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
   | .log parts line => do
     let c := { c with line }
     if c.sig.contracts.effect.isSome then

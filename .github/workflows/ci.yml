@@ -27,10 +27,26 @@ jobs:
           use-github-cache: false
       - run: python3 lean/${{ matrix.run }}
 
+  # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
+  # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
+  # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: python3 bench/race/race.py --report
+
   # One name for all of them.
   lean-core:
-    needs: part
+    needs: [part, race]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "${{ needs.part.result }}" = success ]'
+      - run: '[ "${{ needs.part.result }} ${{ needs.race.result }}" = "success success" ]'

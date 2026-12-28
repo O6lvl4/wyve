@@ -4,6 +4,43 @@ import Wyve.Parse
     a result has to fit its type, and types change only by a cast. -/
 namespace Wyve
 
+/-- Every value of the first type is one of the second, too, so it can become one without a cast. An `int` has
+    more digits than a `float`, and a `WYVInt64` more than a `double`. -/
+def GTy.widens : GTy → GTy → Bool
+  | .u8, .i32 | .u8, .i64 | .u8, .u64 | .u8, .f32 | .u8, .f64 | .i32, .i64 | .i32, .f64 | .f32, .f64 => true
+  | _, _ => false
+
+/-- The type in which two values meet; a whole number that is written out is of any. -/
+def GTy.common : Option GTy → Option GTy → Option GTy
+  | none, b => b
+  | a, none => a
+  | some a, some b => some (if a.widens b then b else a)
+
+/-- The same for `+` and the like, which make an `int` of bytes, as in C. -/
+def GTy.worked (a b : Option GTy) : Option GTy := match GTy.common a b with
+  | some .u8 => some .i32
+  | t => t
+
+/-- Whole numbers that are written out, with something to work out between them, as in `1 / 2`: the type that C
+    works in. Alone, one is of the type that is needed. -/
+partial def SExpr.written (e : SExpr) : Option GTy :=
+  let rec most : SExpr → Option Nat
+    | .int n => some n
+    | .neg a => most a
+    | .bin _ a b | .rem a b | .bit _ a b => do return max (← most a) (← most b)
+    | _ => none
+  match e with
+  | .int _ | .neg (.int _) => none
+  | e => (most e).map fun n => if n < 2 ^ 31 then .i32 else .i64
+
+/-- A whole number as a `float` or a `double`, if it is one exactly. -/
+def exactFloat (n : Int) : Option Float32 :=
+  let x := Float32.ofInt n
+  if n.natAbs < 2 ^ 63 && x.abs.toUInt64.toNat == n.natAbs then some x else none
+def exactDouble (n : Int) : Option Float :=
+  let x := Float.ofInt n
+  if n.natAbs < 2 ^ 63 && x.abs.toUInt64.toNat == n.natAbs then some x else none
+
 instance : Inhabited Constant := ⟨⟨"", none, .int 0, 0⟩⟩
 
 inductive Settled
@@ -55,7 +92,9 @@ partial def typeOf (c : Constant) : SExpr → Option GTy
   | .cast t _ => some t
   | .var x => ((cs.find (c.line / fileLines) x).bind (cs.all[·]?)).bind (·.type)
   | .neg a => typeOf c a
-  | .bin _ a b | .rem a b | .bit _ a b | .cond _ a b => (typeOf c a).orElse fun _ => typeOf c b
+  | .bit .shl a b | .bit .shr a b => GTy.worked ((typeOf c a).orElse fun _ => typeOf c b) none
+  | .bin _ a b | .rem a b | .bit _ a b => GTy.worked (typeOf c a) (typeOf c b)
+  | .cond _ a b => GTy.common (typeOf c a) (typeOf c b)
   | _ => none
 
 mutual
@@ -104,15 +143,32 @@ partial def work (k : Nat) (t : GTy) (e : SExpr) : W Settled := do
   let truth (e : SExpr) : W Bool := do
     let .bool b ← work k .bool e | other
     return b
+  let isFloat := t == .f32 || t == .f64
+  -- a whole number where a `float` or a `double` is needed has to be one exactly
+  let plain (n : Int) : W Settled := do
+    if t == .f32 then
+      let some x := exactFloat n | wrong s!"`{c.name}` would be {n}, which no `float` is exactly"
+      return .float x
+    if t == .f64 then
+      let some x := exactDouble n | wrong s!"`{c.name}` would be {n}, which no `double` is exactly"
+      return .double x
+    fit n
+  -- worked out in its own type first, and then made wider
+  if let some s := if isFloat then (typeOf cs c e).orElse fun _ => e.written else none then if s != t then
+    if s.range.isNone && !s.widens t then other
+    match ← work k s e with
+    | .int n => return ← plain n
+    | .float x => return .double x.toFloat
+    | _ => other
   match e with
-  | .int n => fit n
+  | .int n => plain n
   | .float b => if t == .f32 then return .float (Float32.ofBits b) else other
   | .double b => if t == .f64 then return .double (Float.ofBits b) else other
   | .bool b => if t == .bool then return .bool b else other
   | .var x => match ← named k t x with
     | .int n => fit n
     | v => return v
-  | .neg (.int n) => fit (-(n : Int))
+  | .neg (.int n) => plain (-(n : Int))
   | .neg a => match ← work k t a with
     | .int n => fit (-n)
     | .float x => return .float (-x)
@@ -149,7 +205,7 @@ partial def work (k : Nat) (t : GTy) (e : SExpr) : W Settled := do
     fit (if (r : Int) < hi then r else r - size)
   | .cmp op a b =>
     if t != .bool then other
-    let of := ((typeOf cs c a).orElse fun _ => typeOf cs c b).getD .i32
+    let of := (GTy.common (typeOf cs c a) (typeOf cs c b)).getD .i32
     match ← work k of a, ← work k of b with
     | .int m, .int n => return .bool (match op with | .lt => m < n | .le => m ≤ n | .gt => m > n | .ge => m ≥ n | .eq => m == n | .ne => m != n)
     | .bool m, .bool n => match op with | .eq => return .bool (m == n) | .ne => return .bool (m != n) | _ => other

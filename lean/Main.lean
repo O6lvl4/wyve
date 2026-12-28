@@ -749,7 +749,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
-  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.compiled_correct⟩,
+  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.best_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
   (if f.accel = some .scan then
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
@@ -903,8 +903,9 @@ def sweep (dir : System.FilePath) : IO Unit := do
 
 /-- How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches
     and puts more calls in place, but it also writes out all rounds of a loop of up to twenty, such as
-    one that makes digits, which is slower: the limit for that is the one of `-O2`. -/
-def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150"]
+    one that makes digits, which is slower: the limit for that is the one of `-O2`. Only scans carry
+    LLVM's hint to be put in place, and they are to be: a call costs as much as comparing 32 bytes. -/
+def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150", "-mllvm", "-inlinehint-threshold=700"]
 
 /-- Compile `ir` to `obj`, or take what an earlier run made of the very same text with the
     same compiler and flags. The name of the kept file is only a hash, so the text is
@@ -935,6 +936,11 @@ def compilePiece (cache : Option System.FilePath) (how : String) (flags : Array 
   catch _ => pure ()
   return true
 
+/-- clang takes the name of the processor by `-mcpu`, but on x86 by `-march`. -/
+def cpuFlag (cpu : String) : String :=
+  let target := System.Platform.target
+  if target.startsWith "x86_64" || target.startsWith "i686" then s!"-march={cpu}" else s!"-mcpu={cpu}"
+
 /-- How many compilers run at the same time. -/
 def workers : Nat := 8
 
@@ -942,7 +948,9 @@ def workers : Nat := 8
     the flags it needs for them. A single piece is left to it as IR: there is nothing to
     gain from others, and one run of clang is saved. -/
 def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) : IO (Array String) := do
-  let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[s!"-mcpu={c}"] | none => #[]
+  let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[cpuFlag c] | none => #[]
+  -- on Linux a shared library has to be made of code that can lie anywhere
+  let flags := if main || System.Platform.isOSX then flags else flags.push "-fPIC"
   let sme ← hasSme
   let total := (prog.1.map (·.2.weight)).sum
   -- a smaller number is for tests: with 1, every function is a piece
@@ -1205,7 +1213,7 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
     -- the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
     | "program", some o =>
       let main := (items.lookup s!"{programName}_main").isSome
-      IO.FS.writeFile o (emitPart file { own := items.opt, prints := items.prints, main } (← hasSme)); return 0
+      IO.FS.writeFile o (emitPart file { own := items.best, prints := items.prints, main } (← hasSme)); return 0
     | "header", some o => IO.FS.writeFile o (header file declared); return 0
     | "header", none => IO.print (header file declared); return 0
     | "xcode", some o => xcode o files items declared; return 0
