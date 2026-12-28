@@ -208,11 +208,45 @@ def Prog.reach (p : Prog) : Nat → List String → List String
     let all := (seen ++ more).eraseDups
     if all.length == seen.length then seen else p.reach n all
 
+/-- A struct with the fields of those inside it: their names and types, where each starts, the size and
+    the alignment, all as in C. -/
+partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fields × List Nat × Nat × Nat) := do
+  let line := ((m.ifaces.lookup n).map (·.2)).getD 1
+  let some fs := m.structs.lookup n | err line s!"`{n}` is not a struct"
+  let up (n k : Nat) := (n + k - 1) / k * k
+  let mut out : Fields := []
+  let mut offs : List Nat := []
+  let mut (at', align) := (0, 1)
+  for (f, t) in fs do
+    match m.parts.find? fun p => p.1 == n && p.2.1 == f with
+    | none =>
+      let k : Nat := match t with | .u8 | .bool => 1 | .i32 | .f32 => 4 | _ => 8
+      at' := up at' k
+      out := out ++ [(f, t)]; offs := offs ++ [at']
+      at' := at' + k; align := max align k
+    | some (_, _, s) =>
+      if (m.structs.lookup s).isNone then err line (unsupported := true) s!"a field of type `{s}`"
+      if s == n || seen.contains s then err line s!"a `{s}` cannot be inside itself: `{n}` has one as `{f}`"
+      let (gs, os, size, k) ← m.spread (n :: seen) s
+      at' := up at' k
+      out := out ++ gs.map fun (g, t) => (s!"{f}.{g}", t)
+      offs := offs ++ os.map (at' + ·)
+      at' := at' + size; align := max align k
+  return (out, offs, up at' align, align)
+
+/-- Puts the fields of the structs inside others in their place. -/
+def Module.settle (m : Module) : E Module := do
+  if m.parts.isEmpty then return m
+  let all ← m.structs.mapM fun (n, _) => return (n, ← m.spread [] n)
+  return { m with structs := all.map fun (n, fs, _) => (n, fs)
+                  layouts := (all.filter fun (n, _) => m.parts.any (·.1 == n)).map fun (n, _, os, size, _) => (n, os, size) }
+
 /-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
 def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
+  let m ← m.settle
   let (m, sorts) ← m.unblock
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
@@ -297,7 +331,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let symbol := symbolOf iface s.method s.selector
       if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line marks))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s body d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
