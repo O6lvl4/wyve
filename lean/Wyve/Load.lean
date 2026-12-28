@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Wyve.Elab
+import Wyve.Packages
 /-
   Programs of several files and packages.
 
@@ -49,8 +50,9 @@ structure Package where
   unique : String
   shown : System.FilePath
   real : System.FilePath
-  /-- name, folder and line -/
-  needs : List (String × String × Nat) := []
+  /-- where it was fetched from; none for one in a folder of the user's own -/
+  fetched : Option String := none
+  needs : List Need := []
   /-- the files in its folder itself, which is what others see of it. Read when one asks. -/
   face : List Nat := []
   opened : Bool := false
@@ -59,6 +61,11 @@ structure Package where
 structure Files where
   files : Array Source := #[]
   packages : Array Package := #[]
+  /-- where fetched packages are kept, and what `Package.lock` says of them -/
+  store : Option System.FilePath := none
+  locked : List Locked := []
+  /-- is that lock another package's? -/
+  asked : Bool := false
   deriving Inhabited
 
 /-- What stays is known also when something went wrong, to say where. -/
@@ -77,50 +84,38 @@ def addFile (shown real : System.FilePath) (package : Option Nat) : Load Nat := 
   changeFiles fun fs => { fs with files := fs.files.push { shown, real, text, package } }
   return fs.files.size
 
-def manifest : String := "Package.wyv"
+/-- Where fetched packages are kept: `WYVE_PACKAGES`, or `packages` in the cache. -/
+def storeDir : IO (Option System.FilePath) := do
+  if let some d ← IO.getEnv "WYVE_PACKAGES" then
+    if !d.isEmpty then return some d
+  if let some d ← IO.getEnv "WYVE_CACHE" then
+    if !d.isEmpty then return some (System.FilePath.mk d / "packages")
+  if let some d ← IO.getEnv "XDG_CACHE_HOME" then
+    if !d.isEmpty then return some (System.FilePath.mk d / "wyve" / "packages")
+  return (← IO.getEnv "HOME").map fun h => System.FilePath.mk h / ".cache" / "wyve" / "packages"
 
-/-- `@package Game from:@"…"`, then `@requires Physics at:@"../physics"` and so on, `@end` -/
-partial def parsePackage : P (String × List (String × String × Nat)) := do
-  let t ← next
-  unless t.kind == .at "package" do failAt t.line s!"`{manifest}` starts with `@package` and a name"
-  let name ← ident "the package's name"
-  if (← peek).kind == .ident "from" then
-    discard next; expect ":"
-    let .string _ := (← next).kind | failAt t.line "`from:` needs an address, `@\"…\"`"
-  let mut needs := []
-  repeat
-    let t ← next
-    match t.kind with
-    | .at "requires" =>
-      let n ← ident "the name of a package"
-      let how ← next
-      match how.kind with
-      | .ident "at" =>
-        expect ":"
-        let .string path := (← next).kind | failAt t.line "`at:` needs a folder, `@\"…\"`"
-        let some path := String.fromUTF8? (ByteArray.mk (path.map fun b => b.toNat.toUInt8).toArray) | failAt t.line "this is not text"
-        if needs.any (·.1 == n) then failAt t.line s!"`{n}` is required twice"
-        needs := needs ++ [(n, path, t.line)]
-      | .ident "from" | .double _ | .int _ => unsup t.line "fetching a package; `at:@\"folder\"` names one that is here"
-      | _ => failAt t.line "expected `at:` and a folder"
-    | .at "end" => break
-    | k => failAt t.line s!"expected `@requires` or `@end`, found {k.show}"
-  let t ← next
-  unless t.kind == .eof do failAt t.line s!"expected the end of the file, found {t.kind.show}"
-  return (name, needs)
+def Locked.folder (l : Locked) : System.FilePath := System.mkFilePath ((l.address ++ "@" ++ toString l.version).splitOn "/")
+
+/-- Everything in a folder, as the hash sees it. -/
+partial def filesUnder (dir : System.FilePath) (path : String := "") : IO (List (String × String)) := do
+  let mut out := []
+  for e in ← dir.readDir do
+    let p := path ++ e.fileName
+    if ← e.path.isDir then out := out ++ (← filesUnder e.path (p ++ "/"))
+    else out := out ++ [(p, ← IO.FS.readFile e.path)]
+  return out
 
 /-- The package whose folder this is. -/
-def openPackage (shown real : System.FilePath) : Load Nat := do
+def openPackage (shown real : System.FilePath) (fetched : Option String := none) : Load Nat := do
   let fs ← getFiles
   if let some k := fs.packages.findIdx? (·.real == real) then return k
   let j ← addFile (shown / manifest) (real / manifest) none
   let text := (← getFiles).files[j]!.text
-  let toks ← lift (tokensOf text (j * fileLines + 1))
-  let (name, needs) := (← lift (parsePackage.run toks.toList)).1
+  let { name, needs, .. } ← lift (readManifest text (j * fileLines + 1))
   if preludeNames.contains name then wrong (j * fileLines + 1) s!"`{name}` is the language's own name"
   let same := (fs.packages.filter (·.name == name)).size
   let unique := if same == 0 then name else s!"{name}${same + 1}"
-  changeFiles fun fs => { fs with packages := fs.packages.push { name, unique, shown, real, needs } }
+  changeFiles fun fs => { fs with packages := fs.packages.push { name, unique, shown, real, needs, fetched } }
   return fs.packages.size
 
 /-- The package a folder belongs to: the nearest `Package.wyv`, upwards. -/
@@ -200,12 +195,29 @@ def importPackage (k : Nat) (name : String) (line : Nat) : Load Nat := do
     | wrong line s!"`@import` needs a `{manifest}` in this folder or one above it, to say where `{name}` is"
   let here := (← getFiles).packages[mine]!
   if name == here.name then wrong line s!"this file is a part of `{name}` itself" ["`#import` brings in a file of the same package"]
-  let some (_, path, at_) := here.needs.find? (·.1 == name)
+  let some { origin, line := at_, .. } := here.needs.find? (·.name == name)
     | wrong line s!"`{here.shown / manifest |> tidy}` does not require `{name}`"
-  let shown := tidy (if (System.FilePath.mk path).isAbsolute then path else here.shown / path)
-  unless ← (shown / manifest).pathExists do wrong at_ s!"there is no package in `{shown}`: it has no `{manifest}`"
+  let fs ← getFiles
+  let (shown, fetched) ← match origin with
+    | .folder path =>
+      if here.fetched.isSome then wrong at_ s!"`{here.name}` was fetched, and cannot name a folder"
+      let shown := tidy (if (System.FilePath.mk path).isAbsolute then path else here.shown / path)
+      unless ← (shown / manifest).pathExists do wrong at_ s!"there is no package in `{shown}`: it has no `{manifest}`"
+      pure (shown, none)
+    | .address a v =>
+      let ask := "`wyvec fetch` gets what is missing"
+      let some l := fs.locked.find? (·.is a v.major) | wrong at_ s!"`{lockName}` does not have `{a}`" [ask]
+      unless v.le l.version do wrong at_ s!"`{lockName}` has `{a}` {l.version}, and {v} is required" [ask]
+      let some store := fs.store | wrong at_ "there is no place for fetched packages" ["WYVE_PACKAGES can name one"]
+      let shown := store / l.folder
+      unless ← (shown / manifest).pathExists do wrong at_ s!"`{a}` {l.version} is not on this machine" [ask]
+      -- once for each build: nobody has touched it since it was fetched
+      unless fs.packages.any (·.shown == shown) do
+        unless packageHash (← filesUnder shown) == l.hash do
+          wrong at_ s!"`{a}` {l.version} is not what `{lockName}` says it is" [s!"its files are in {shown}"]
+      pure (shown, some a)
   let real ← IO.FS.realPath shown
-  let q ← openPackage shown real
+  let q ← openPackage shown real fetched
   let p := (← getFiles).packages[q]!
   unless p.name == name do wrong at_ s!"the package in `{shown}` calls itself `{p.name}`, not `{name}`"
   unless p.opened do
@@ -239,7 +251,16 @@ partial def importsOf (k : Nat) (toks : List Tok) (sees : List Nat) (packages : 
 partial def loadAll (file : System.FilePath) : Load Unit := do
   let real ← IO.FS.realPath file
   discard <| addFile file real none
+  let store ← storeDir
+  changeFiles fun fs => { fs with store }
   let package ← packageOf (tidy (file.parent.getD ".")) (real.parent.getD "/")
+  -- only the lock of the package that is compiled counts, not those of others
+  if let some p := package then
+    let lock := (← getFiles).packages[p]!.shown / lockName
+    if !(← getFiles).asked && (← lock.pathExists) then
+      match readLock (← IO.FS.readFile lock) with
+      | .ok locked => changeFiles fun fs => { fs with locked }
+      | .error e => wrong 1 e
   changeFiles fun fs => { fs with files := fs.files.modify 0 ({ · with package }) }
   let mut k := 0
   while k < (← getFiles).files.size do
@@ -256,6 +277,12 @@ partial def loadAll (file : System.FilePath) : Load Unit := do
   for (a, b, line) in edges do
     if (reach fs.packages.size [b]).contains a then
       wrong line s!"`{fs.packages[b]!.name}` itself needs `{fs.packages[a]!.name}`: packages cannot import each other"
+
+/-- As `load`, for a file of a fetched package, which goes by the lock of who asked for it. -/
+def loadWith (locked : List Locked) (file : System.FilePath) : IO (Files × Option Diag) := do
+  let all ← IO.mkRef { locked, asked := true }
+  let r ← ((loadAll file).run all).run
+  return (← all.get, match r with | .ok _ => none | .error d => some d)
 
 def load (file : System.FilePath) : IO (Files × Option Diag) := do
   let all ← IO.mkRef {}
@@ -337,6 +364,8 @@ def Files.join (fs : Files) : Except Diag Module := do
 
 /-- Put the names of the files into a text with places, and names as the files have them. -/
 def Files.fill (fs : Files) (text : String) : String :=
+  -- a fetched file goes by its address
+  let text := match fs.store with | some d => text.replace s!"{d}/" "" | none => text
   let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") text
   match text.splitOn "⟦" with
   | [] => ""
