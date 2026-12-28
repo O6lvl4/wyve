@@ -77,20 +77,20 @@ and one file can hold both.
 ## Get it
 
 ```console
-$ brew install O6lvl4/tap/wyvec
+$ brew install wyve-lang/tap/wyvec
 ```
 
 This works on macOS and Linux. Or take the binary itself: `wyvec` is one file, and needs `clang` 18
 or later, or Apple's 17, and nothing else.
 
-| System | Archive on the [releases page](https://github.com/O6lvl4/wyve/releases/latest) | `clang` |
+| System | Archive on the [releases page](https://github.com/wyve-lang/wyve/releases/latest) | `clang` |
 |---|---|---|
 | macOS 15 or later, Apple silicon | `wyvec-macos-arm64.tar.xz` | `xcode-select --install` |
 | Linux, x86-64 | `wyvec-linux-x86_64.tar.xz` | `sudo apt install clang` on Ubuntu 24.04 |
 | Linux, Arm | `wyvec-linux-arm64.tar.xz` | the same |
 
 ```console
-$ curl -fLO https://github.com/O6lvl4/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
+$ curl -fLO https://github.com/wyve-lang/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
 $ tar -xJf wyvec-macos-arm64.tar.xz
 $ ./wyvec-macos-arm64/wyvec --version
 ```
@@ -101,7 +101,7 @@ at first.
 To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
 
 ```console
-$ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
+$ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
 $ lake build                                     # builds wyvec and checks every proof
 $ .lake/build/bin/wyvec run tests/hello.wyv      # a whole program
 $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample data
@@ -153,7 +153,7 @@ refuses by name. Not there yet: Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
-[release binaries](https://github.com/O6lvl4/wyve/releases) up to v0.0.7 are of that one.
+[release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
 ## Documentation
 

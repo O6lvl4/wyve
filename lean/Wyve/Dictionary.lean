@@ -68,7 +68,7 @@ def findKey (d : String) (key : SExpr) : SExpr :=
 /-- Key `i`, or string `i`. -/
 def keyAt (d : String) (i : SExpr) : SExpr :=
   let (keys, ends) := (part d "keys", part d "ends")
-  .call "WYVTable" "keyAt:keys:used:ends:count:" [i, .var keys, .var (countName keys), .var ends, .var (countName ends)]
+  .call "WYVTable" "keyAt:keys:used:ends:count:" [.cast .u64 i, .var keys, .var (countName keys), .var ends, .var (countName ends)]
 
 /-- What the program sees as `sums.count`. -/
 def sizeOf (d : String) : SExpr := .bin .sub (.var (countName (part d "ends"))) (.int 1)
