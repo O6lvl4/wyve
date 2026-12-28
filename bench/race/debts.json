@@ -1,7 +1,7 @@
 {
   "Darwin-arm64": {
-    "building 11 programs": 1.92,
-    "equal, 1000 bytes": 1.27,
+    "building 11 programs": 1.62,
+    "equal, 1000 bytes": 1.22,
     "order, 4-7 bytes": 1.12,
     "order, 17-32 bytes": 1.29,
     "order, 33-64 bytes": 1.32,
