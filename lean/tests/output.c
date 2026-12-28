@@ -7,14 +7,14 @@
 #include <string.h>
 #include <unistd.h>
 
-void WYVOutput_number(double, size_t), WYVOutput_integer(int64_t), WYVOutput_size(size_t);
+void WYVOutput_number_places_(double, size_t), WYVOutput_integer_(int64_t), WYVOutput_size_(size_t);
 
 static char *want; static size_t used;
 static uint64_t state = 88172645463325252ull;
 static uint64_t any(void) { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state; }
 static void number(double x, int places) {
   if (x != x) return; // C does not say how it spells the sign of one
-  used += sprintf(want + used, "%.*f", places, x); WYVOutput_number(x, places);
+  used += sprintf(want + used, "%.*f", places, x); WYVOutput_number_places_(x, places);
 }
 
 int main(void) {
@@ -33,7 +33,7 @@ int main(void) {
   const int64_t whole[] = {0, 1, -1, 9, 10, -10, INT64_MAX, INT64_MIN};
   for (int i = 0; i < 8; i++) {
     used += sprintf(want + used, "%lld %zu ", (long long)whole[i], (size_t)whole[i]);
-    WYVOutput_integer(whole[i]); write(1, " ", 1); WYVOutput_size((size_t)whole[i]); write(1, " ", 1);
+    WYVOutput_integer_(whole[i]); write(1, " ", 1); WYVOutput_size_((size_t)whole[i]); write(1, " ", 1);
   }
   off_t size = lseek(1, 0, SEEK_END); char* got = malloc(size + 1); pread(1, got, size, 0); dup2(keep, 1);
   size_t k = 0; while (k < used && k < (size_t)size && got[k] == want[k]) k++;

@@ -116,7 +116,7 @@ A function is checked as it runs, and LLVM takes out the checks that it can show
 
 ```
 $ wyvec why tests/fast.wyv
-[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors
++[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors
   stays  line 28: `sum + xs[i]` fits `WYVInt64`
   the caller sees to it that `xs` holds `n` elements
 ```
@@ -140,7 +140,7 @@ dependences. On an Apple M4 Pro:
 ```console
 $ wyvec peak examples/saxpy.wyv
 arm64-apple-darwin25.3.0, vectors of 4 floats, measured per cycle: 2.99 loads, 2.00 stores, 3.99 float operations
-Saxpy_saxpy: 2 loads, 1 stores, 2 float operations per vector
+Saxpy_saxpy_x_y_count_: 2 loads, 1 stores, 2 float operations per vector
   tightest single limit   5.98 elements per cycle (loads)
   ceiling for the mix     5.32 elements per cycle
   now, 8192 elements     5.28 elements per cycle, 99% of the ceiling
@@ -157,7 +157,7 @@ multiply-add instruction, times the number of threads, and `at:` is the number o
 columns, or 1000:
 
 ```console
-Textbook_multiply: a product of 1000 by 1000 on the matrix unit
+Textbook_multiply_by_into_rows_inner_columns_: a product of 1000 by 1000 on the matrix unit
   ceiling                 1974 GFLOPS
   now                     1791 GFLOPS, 91% of the ceiling
 ```
