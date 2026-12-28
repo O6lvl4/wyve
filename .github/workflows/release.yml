@@ -52,13 +52,15 @@ jobs:
       - name: try what was packed, away from Lean and the sources
         run: |
           try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
-          cp lean/tests/{hello,strings}.wyv examples/saxpy.wyv "$try"; cd "$try"
+          cp lean/tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
           cat > try.sh <<'END'
           set -e
           w="./$1/wyvec"; clang --version | head -1; "$w" --version
           "$w" run hello.wyv > out.txt || [ $? -eq 3 ]   # the program itself returns 3
           cat out.txt; grep -q "168 primes below 1000" out.txt
           "$w" run saxpy.wyv; "$w" oracle saxpy.wyv; "$w" lib strings.wyv -o strings.o
+          printf 'name,amount\nann,1.5\nbob,2\nann,3\n' > t.csv   # files, arguments, dictionaries, sorting
+          "$w" exe csvsum.wyv -o csvsum; ./csvsum t.csv name amount | tee sums.txt; head -1 sums.txt | grep ann | grep -q 4.5
           END
           if [ "$RUNNER_OS" = macOS ]; then
             rm -rf ~/.elan; otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
