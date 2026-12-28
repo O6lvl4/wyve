@@ -24,6 +24,18 @@ def Kernel.loops (k : Wyve.Kernel) : Nat := (k.body.filter Stmt.isLoop).length
 
 
 def clangPath : IO String := return (← IO.getEnv "WYVE_CLANG").getD "clang"
+/-- Older ones do not read the IR printed here. Apple counts in its own way: its 17 is LLVM 19. -/
+def oldestClang (apple : Bool) : Nat := if apple then 17 else 18
+
+/-- Is the clang behind `cmd` too old? Then what to say of it. -/
+def tooOld (cmd : String) : IO (Option String) := do
+  let r ← IO.Process.output { cmd, args := #["--version"] }
+  let line := (r.stdout.splitOn "\n").headD ""
+  let some after := (line.splitOn "clang version ")[1]? | return none
+  let some major := ((after.splitOn ".").headD "").toNat? | return none
+  return if major < oldestClang (line.startsWith "Apple") then
+    some s!"wyvec needs clang {oldestClang false} or later, or Apple's {oldestClang true}. This is: {line}" else none
+
 def clang (args : Array String) : IO Unit := do
   let cmd ← clangPath
   let r ← IO.Process.output { cmd, args }
@@ -31,7 +43,8 @@ def clang (args : Array String) : IO Unit := do
   if (r.stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
     s!"cannot run `{cmd}`. wyvec needs clang to compile. To get it:\n" ++
     "  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\n" ++
-    "If it has another name, set WYVE_CLANG to it."
+    s!"It has to be {oldestClang false} or later, or Apple's {oldestClang true}. If it has another name, set WYVE_CLANG to it."
+  if let some why ← tooOld cmd then throw <| .userError s!"{cmd} failed. {why}"
   throw <| .userError s!"{cmd} failed:\n{r.stderr}"
 
 /-- Compile to `dir/k.o`. Does LLVM's own optimization record say each required

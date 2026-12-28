@@ -52,12 +52,21 @@ jobs:
       - name: try what was packed, away from Lean and the sources
         run: |
           try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
-          cp lean/tests/hello.wyv examples/saxpy.wyv "$try"; rm -rf ~/.elan lean/.lake; cd "$try"
-          w="./wyvec-${{ matrix.name }}/wyvec"; clang --version | head -1; "$w" --version
+          cp lean/tests/{hello,strings}.wyv examples/saxpy.wyv "$try"; cd "$try"
+          cat > try.sh <<'END'
+          set -e
+          w="./$1/wyvec"; clang --version | head -1; "$w" --version
           "$w" run hello.wyv > out.txt || [ $? -eq 3 ]   # the program itself returns 3
           cat out.txt; grep -q "168 primes below 1000" out.txt
-          "$w" run saxpy.wyv; "$w" oracle saxpy.wyv
-          if [ "$RUNNER_OS" = macOS ]; then otool -L "$w"; else ldd "$w"; fi
+          "$w" run saxpy.wyv; "$w" oracle saxpy.wyv; "$w" lib strings.wyv -o strings.o
+          END
+          if [ "$RUNNER_OS" = macOS ]; then
+            rm -rf ~/.elan; otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
+          else   # a system with nothing but the clang of its own
+            ldd wyvec-*/wyvec
+            docker run --rm -v "$try:/try" -w /try ubuntu:24.04 bash -c \
+              "apt-get update -qq && apt-get install -y -qq clang >/dev/null 2>&1 && bash try.sh wyvec-${{ matrix.name }}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: wyvec-${{ matrix.name }}
