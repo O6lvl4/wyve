@@ -15,7 +15,7 @@ import Wyve.Blocks
 
     .chars1, .chars2    made by the pool at that depth, for what is made in it
     .chars.x            comes along with the parameter `x`, which is only read, or keeps to its strings
-    .chars              comes from the caller, for a function that puts new strings in what it was
+    .chars              made by `main`, or comes from the caller, for a function that puts new strings in what it was
                         passed or in what it returns; it can make the text longer
 -/
 namespace Wyve
@@ -519,7 +519,12 @@ def Texts.function (t : Texts) (m : Method) (s : Sig) (body : List SStmt) : E (L
   let t := { t with homes := params.map fun (x, h) => (x, t.homeOf m x h) }
   let t := { t with homes := t.settleHomes body }
   let (body, done) ← (t.stmts body).run {}
-  return (body, done.used.contains callerText)
+  let needs := done.used.contains callerText
+  -- `main` has no caller to get one from: it makes its own, after the buffers, which come first
+  if needs && m.2.2 == "main" then
+    let (first, rest) := body.span (· matches .buffer .. | .records ..)
+    return (first ++ .growing "WYVByte" callerText (.int 64) s.line :: rest, false)
+  return (body, needs)
 
 def Texts.sig (t : Texts) (m : Method) (s : Sig) : E Sig := do
   let extra := t.extra m s
@@ -551,10 +556,7 @@ def Module.texted (m : Module) : E Module := do
     for (n, defs, _) in m.impls do
       for (d, b) in defs do
         let own : Method := (n, d.method, d.selector)
-        if (← { t with grows }.function own d b).2 && !more.contains own then
-          if d.selector == "main" then
-            err d.line "a string in a struct needs memory: open an `@autoreleasepool { … }` in `main` around it"
-          more := own :: more
+        if (← { t with grows }.function own d b).2 && !more.contains own then more := own :: more
     if more.length == grows.length then break
     grows := more
   let t := { t with grows }
