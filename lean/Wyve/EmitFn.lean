@@ -173,10 +173,10 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
-/-- Does nothing but the name `x` lead to its memory? An array gets a second name only from a
-    call that is passed it and returns one. -/
+/-- Does nothing but the name `x` lead to its memory? An array gets a second name from a call that is
+    passed it and returns one, and from a string variable that is pointed at it. -/
 def Fn.alone (f : Fn) (x : String) : Bool :=
-  !(f.params.any (·.name == x)) && (f.body.named.all fun q => q.1.1 != x) && f.body.calls.all fun c => c.bind.isNone || c.args.all fun | .ptr a _ => a != x | _ => true
+  !(f.params.any (·.name == x)) && (f.body.named.all fun q => q.1.1 != x && q.2.1 != x) && f.body.calls.all fun c => c.bind.isNone || c.args.all fun | .ptr a _ => a != x | _ => true
 
 def Fn.aloneText (f : Fn) (x : String) : String :=
   -- the fields of a struct lie together: a second name for one is a second name for all
@@ -194,6 +194,18 @@ def rebitting (a b : GTy) (d v tag : String) : List String :=
   | .u64, .f32 => [s!"%.o{tag} = icmp ugt i64 {v}, 4294967295"] ++ guard s!"%.o{tag}" tag ++
       [s!"%.s{tag} = trunc i64 {v} to i32", s!"{d} = bitcast i32 %.s{tag} to float"]
   | _, _ => guard "true" tag ++ [s!"{d} = freeze {b.text} poison"]
+
+def GS.litData : GS → List (String × List (BitVec 8))
+  | .lit _ x d => [(x, d)]
+  | .seq a b | .ite _ a b => a.litData ++ b.litData
+  | .while _ b => b.litData
+  | _ => []
+
+/-- The constant for the literal `d` that the array `x` is given: a string variable can have several. -/
+def Fn.litName (f : Fn) (x : String) (d : List (BitVec 8)) : String :=
+  match ((f.body.litData.filter (·.1 == x)).eraseDups.map (·.2)).idxOf d with
+  | 0 => x
+  | k => s!"{x}.{k}"
 
 def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
@@ -234,7 +246,7 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
     if (match f.home x with | some (_, k) => k != 0 | none => false) then [] else
     let (code, start, len) := f.fetch a an tag
     code ++ [s!"store ptr {start}, ptr %.ptr.{f.base x}", s!"store i64 {len}, ptr %.len.{f.base x}"]
-  | .lit _ x d => [s!"store ptr @{f.symbol}{x}, ptr %.ptr.{x}", s!"store i64 {d.length}, ptr %.len.{x}"]
+  | .lit _ x d => [s!"store ptr @{f.symbol}{f.litName x d}, ptr %.ptr.{x}", s!"store i64 {d.length}, ptr %.len.{x}"]
   | .join _ x a an b bn =>
     let (n, m) := (lenText an, lenText bn)
     [s!"%.y{tag} = add i64 {n}, {m}", s!"%.o{tag} = icmp uge i64 %.y{tag}, 4611686018427387904"] ++ guard s!"%.o{tag}" tag ++
@@ -383,12 +395,6 @@ def GS.pools : GS → Nat
   | .while _ b => b.pools
   | _ => 0
 
-def GS.litData : GS → List (String × List (BitVec 8))
-  | .lit _ x d => [(x, d)]
-  | .seq a b | .ite _ a b => a.litData ++ b.litData
-  | .while _ b => b.litData
-  | _ => []
-
 def GS.loops : GS → Bool
   | .while .. => true
   | .seq a b | .ite _ a b => a.loops || b.loops
@@ -461,7 +467,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
   let shared := if preludeNames.contains f.iface then "weak_odr " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
+  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if f.accel == some .scan then "inlinehint " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text ++ "}\n" else
     String.join entry ++

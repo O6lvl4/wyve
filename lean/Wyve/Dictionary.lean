@@ -108,7 +108,12 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
     match ds.lookup a with
     | none => match ds.inside a with
       | some (d, _, _, f) => return .index s!"{structsOf d}.{f}" (findKey d i)
-      | none => return .index a i
+      | none =>
+        -- `names[i].length`
+        if a.endsWith ".length" then
+          let names := (a.dropEnd ".length".length).toString
+          if ds.lookup names matches some (.strings _) then return .send (keyAt names i) "length" []
+        return .index a i
     | some (.structs ..) => return .index (structsOf a) (findKey a i)
     | some (.strings _) => return keyAt a i
     | some (.values t _) => return .call "WYVTable" s!"{t.word}At:in:count:" [findKey a i, .var (part a "values"), .var (countName (part a "values"))]

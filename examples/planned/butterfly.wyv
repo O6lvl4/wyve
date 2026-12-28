@@ -1,6 +1,6 @@
 // butterfly.wyv — a radix-2 FFT butterfly with a twiddle factor.
 //
-// transpose.wyv showed data movement (shuffle); this shows the rest of @simd:
+// The other half of @simd is data movement (shuffle); this shows the rest of @simd:
 // lane arithmetic and scalar broadcast. A twiddled radix-2 butterfly is
 // `out_lo = in_lo + w*in_hi; out_hi = in_lo - w*in_hi`, a whole vector at a
 // time. The scalar twiddle `w` multiplies a vector — wyvec broadcasts it

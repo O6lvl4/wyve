@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/wyve-logo-dark.png">
+    <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+  </picture>
 </p>
 
 <p align="center"><strong>Fast code that can prove why it is allowed to be fast.</strong></p>
@@ -160,8 +163,10 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 
-[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has kernels: `saxpy`,
-`stencil`, `bounds` and `tuned` compile, and the others wait for contracts that are not there yet.
+[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has small
+programs to run, such as `matmul` and `csvsum`, and kernels such as `saxpy`. Three wait for what the
+language does not have yet: `align`, `reduce` and `sigmoid`. More of what is meant to come is in
+[`examples/planned/`](examples/planned/README.md).
 Every file in [`examples/invalid/`](examples/invalid/) must be refused.
 
 ## Licence
