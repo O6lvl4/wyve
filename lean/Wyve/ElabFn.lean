@@ -534,7 +534,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .bit _ a b => GTy.worked (c.tyOf a) (c.tyOf b)
   | .cast t _ => some t
   | .fma _ _ _ => some .f32
-  | .cond _ a b => GTy.common (c.tyOf a) (c.tyOf b) <|> some .i32
+  | .cond q a b => GTy.common (if a matches .var "#same" then c.tyOf q else c.tyOf a) (c.tyOf b) <|> some .i32
   | .call "WYVBits" s _ => (bitsOps.lookup s).map (·.2)
   | .call "#mixed" _ _ => some .bool
   | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.number)
@@ -583,6 +583,7 @@ def FCtx.named (c : FCtx) (t : GTy) (x : String) : E (GE t) :=
   | none => match c.value? x with
     | some r => err c.line s!"this is a `{r.type}`, and {t.show} is needed here"
     | none =>
+      if x == "nil" then err c.line "there is no `nil`: a name always leads to something" else
       if (c.strings.lookup x).isSome then err c.line s!"`{x}` is a string, and {t.show} is needed here; two strings are compared by `[a isEqualToString:b]`" else
       if x.startsWith ".c" then err c.line s!"this is a string or an array, and {t.show} is needed here; two strings are compared by `[a isEqualToString:b]`" else
       err c.line s!"`{x}` is not defined"
@@ -1148,7 +1149,7 @@ def FCtx.runCall (c : FCtx) (x : String) (e : SExpr) : E (GS × FCtx) := do
 /-- The fields of a struct: `balls[i]`, or a variable that holds one. An index is
     worked out once, ahead of the copy, which may change what it depends on. -/
 def FCtx.plainFields (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List SExpr) := do
-  let wrong {α} : E α := err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
+  let wrong {α} : E α := if e matches .var "nil" then err c.line s!"there is no `nil`: a `{type}` is always there" else err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
   match e with
   | .var x =>
     let some r := c.value? x | wrong
@@ -1318,6 +1319,15 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
       let arm (c : FCtx) (tag : String) (a : SExpr) : E GS :=
         { c with temp := x ++ tag }.withCalls a fun c a => return .set t x (← c.expr t a)
       let y := x ++ ".if"
+      if let .var "#same" := a then
+        -- a number that is written out has no type; what is no condition is told by `asked`
+        let s ← match inner.tyOf q with | some s => pure s | none => do discard <| inner.asked q; pure .i32
+        let was := x ++ ".was"
+        let ask ← { inner with temp := x ++ "." }.withCalls q fun c q => return .set s was (← c.expr s q)
+        let known := { inner with vars := (was, s, false) :: inner.vars }
+        pre := pre ++ [ask, .ite (← known.asked (.var was)) (.set t x (← known.expr t (.var was))) (← arm inner "b" b)]
+        inner := { inner with vars := (x, t, false) :: inner.vars }
+        continue
       let ask ← { inner with temp := x ++ "." }.withCalls q fun c q => return .set .bool y (← c.asked q)
       pre := pre ++ [ask, .ite (.var .bool y) (← arm inner "a" a) (← arm inner "b" b)]
       inner := { inner with vars := (x, t, false) :: inner.vars }
@@ -1343,7 +1353,7 @@ end
 
 /-- The same of what a call returns, too, or of a struct made in place. -/
 partial def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx × List SExpr) := do
-  let wrong {α} : E α := err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
+  let wrong {α} : E α := if e matches .var "nil" then err c.line s!"there is no `nil`: a `{type}` is always there" else err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
   match e with
   | .call .. | .send .. =>
     let (calls, x, _) := (c.fitted e).pull c.temp 0

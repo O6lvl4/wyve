@@ -62,10 +62,19 @@ def Module.either (m : Module) (env : Holds) (e : SExpr) : SExpr :=
   let field (type f : String) := ((m.structs.lookup type).getD []).any (·.1 == f)
   let method (type f : String) := (m.ifaces.any fun (n, sigs, _) => n == type && sigs.any fun s => s.method && s.selector == f) ||
     m.extensions.any fun (n, sigs, _) => n == type && sigs.any fun s => s.method && s.selector == f
+  -- those that are only in an @implementation, too
+  let method (type f : String) := method type f || m.impls.any fun (n, defs, _) => n == type && defs.any fun (s, _) => s.method && s.selector == f
+  let has (type f : String) := (m.ifaces ++ m.extensions).any fun (n, sigs, _) => n == type && sigs.any (·.selector == f)
   match e with
-  | .call x f [] => match env.lookup x with
+  | .call x f [] => 
+    if f == "new" && (m.structs.lookup x).isSome && (env.lookup x).isNone && !has x "new" then
+      let zeros := SExpr.call x "#make" (m.filled x [])
+      if method x "init" then .send zeros "init" [] else zeros
+    else match env.lookup x with
     | some type => if field type f && !method type f then .var s!"{x}.{f}" else e
     | none => e
+  -- `[[Ball alloc] init]` and `[Ball new]`, without an `init` of its own, are a struct of zeros
+  | .send (.call t "#make" es) "init" [] => if (m.structs.lookup t).isSome && !method t "init" then .call t "#make" es else e
   | .send (.index a i) f [] => match env.lookup a with
     | some type => if field type f && !method type f then .index s!"{a}.{f}" i else e
     | none => e
@@ -124,8 +133,29 @@ partial def Module.plainly (m : Module) (gives : Bool) (env : Holds) : List SStm
       | _ => []
     s' ++ m.plainly gives (here ++ env) ss
 
+/-- In an `init` there always is a `self`, made of zeros by `alloc`: `self = [super init]` does nothing, and `if (self)` is so. -/
+partial def startingSelf : List SStmt → List SStmt
+  | [] => []
+  | s :: ss =>
+    let nil : SExpr → Bool | .var "nil" => true | _ => false
+    let here := match s with
+      | .setVar "self" false (.call "super" "init" []) _ | .expr (.call "super" "init" []) _ => []
+      | .ite c a b l =>
+        let there : Option Bool := match c with
+          | .var "self" => some true
+          | .not (.var "self") => some false
+          | .cmp .ne (.var "self") e => if nil e then some true else none
+          | .cmp .eq (.var "self") e => if nil e then some false else none
+          | _ => none
+        match there with
+        | some yes => [.ite (.bool true) (startingSelf (if yes then a else b)) [] l]
+        | none => [.ite c (startingSelf a) (startingSelf b) l]
+      | s => [s]
+    here ++ startingSelf ss
+
 def Module.surfaced (m names : Module) : Module :=
   { m with impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => (n, defs.map fun ((d, b) : Sig × List SStmt) =>
+    let b := if d.method && d.selector.startsWith "init" && d.givesStruct == some n then startingSelf b else b
     let arrays := b.flatMap (·.pointers)
     let b := if arrays.isEmpty then b else b.map (·.renamed fun x => match x.splitOn "." with | [a, "count"] => if arrays.contains a then a ++ ".length" else x | _ => x)
     let env := d.params.filterMap fun p => match p.ty with | .record t _ _ => some (p.name, structIn t) | _ => none

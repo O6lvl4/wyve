@@ -8,21 +8,22 @@ decision and not an accident. What is not here and does not work as in Objective
 Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
 `assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
 `static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
-subscripts, `mutableCopy`, `[[… alloc] init]` and `new` for arrays and dictionaries, `#import "…"`, `#pragma mark`.
+subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
+`@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b = 0`, `#import "…"`, `#pragma mark`.
 
 ## Another name
 
 | Objective-C | Wyve |
 |---|---|
 | `NSString *`, `NSArray *`, `NSUInteger`, `NSLog` | `WYVString *`, `WYVArray<int> *`, `WYVUInteger`, `WYVLog` |
-| `NS_ENUM` | `WYV_ENUM` |
+| `NS_ENUM`, `NS_ASSUME_NONNULL_BEGIN` | `WYV_ENUM`, `WYV_ASSUME_NONNULL_BEGIN` |
 | `char`, `long`, `size_t` | `WYVByte`, `WYVInt64`, `WYVUInteger`: C's differ between machines |
 
 ## Different on purpose
 
 | In Wyve | Because |
 |---|---|
-| Structs have methods, and an object is a struct: `Ball b`, not `Ball *b` | It is a value. Nothing is retained, released or shared |
+| Structs have methods, and an object is a struct: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]` | It is a value. Nothing is retained, released or shared |
 | Arrays and dictionaries say what is in them, `WYVArray<int> *`, and hold numbers and structs themselves | No boxes: `@1` in a literal is `1` |
 | No `nil`, `id`, `instancetype` or `isKindOfClass:` | A name always leads to something, and its type is known |
 | No inheritance, `@protocol` or `respondsToSelector:` | Which method a call runs is known when compiling |
@@ -40,5 +41,6 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new` for arrays and diction
 
 ## Not there yet
 
-Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer, `int xs[2][3]`, a block in a variable, `@synthesize`, class properties, `nonnull` and
-`nullable`, `for (;;)` with `i++` in its condition, `a ?: b`.
+Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
+ `int xs[2][3]`, a block in a variable, class properties, `for (;;)`
+with `i++` in its condition, `a = b += 1`.
