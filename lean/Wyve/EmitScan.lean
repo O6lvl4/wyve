@@ -23,9 +23,6 @@ def Scan.vector (u : Scan) (l at_ : String) (w : Nat) : List String :=
      if i = 0 then s!"%{l}.h0 = and {b} %{l}.t0, %{l}.t0" else s!"%{l}.h{i} = and {b} %{l}.h{i - 1}, %{l}.t{i}"]).flatten ++
   [s!"%{l}.hit = and {b} %{l}.h{u.tests.length - 1}, %{l}.h{u.tests.length - 1}"]
 
-/-- What is fast differs, here and there, with the kind of CPU. What is computed never does. -/
-def x86 : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
-
 /-- x86 has an instruction that makes a number of what passes, one bit for each. Arm has none, and gets
     there soonest by four bits for each. -/
 def oneBit : Bool := x86
@@ -73,6 +70,28 @@ def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
    s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.first = lshr i64 %{l}.zeros, {bits}",
    s!"%{l}.r = add i64 {at_}, %{l}.first"] ++ leave
 
+/-- `.fours`: the four times eight are gathered into one vector of 32 and compared at once. -/
+def Scan.fours (u : Scan) (l next : String) : List String :=
+  let at' (k : Nat) := if k = 0 then "0" else s!"%{l}.at{k}"
+  let list (n : Nat) (from' : Nat) := ", ".intercalate ((List.range n).map fun j => s!"i32 {from' + j}")
+  let load (x arr : String) := (List.range 4).flatMap (fun k =>
+      [s!"%{l}.p{x}{k} = getelementptr inbounds i8, ptr %{arr}, i64 {at' k}", s!"%{l}.v{x}{k} = load <8 x i8>, ptr %{l}.p{x}{k}, align 1"]) ++
+    [s!"%{l}.l{x} = shufflevector <8 x i8> %{l}.v{x}0, <8 x i8> %{l}.v{x}1, <16 x i32> <{list 16 0}>",
+     s!"%{l}.u{x} = shufflevector <8 x i8> %{l}.v{x}2, <8 x i8> %{l}.v{x}3, <16 x i32> <{list 16 0}>",
+     s!"%{l}.v{x} = shufflevector <16 x i8> %{l}.l{x}, <16 x i8> %{l}.u{x}, <32 x i32> <{list 32 0}>"]
+  let all (x scalar : String) := [s!"%{l}.s{x} = insertelement <32 x i8> poison, i8 {scalar}, i64 0",
+     s!"%{l}.v{x} = shufflevector <32 x i8> %{l}.s{x}, <32 x i8> poison, <32 x i32> zeroinitializer"]
+  [s!"{l}:", s!"%{l}.at3 = sub i64 %{u.n}, 8", s!"%{l}.at1 = call i64 @llvm.umin.i64(i64 %{l}.at3, i64 8)", s!"%{l}.at2 = call i64 @llvm.usub.sat.i64(i64 %{l}.at3, i64 8)"] ++
+  (u.tests.mapIdx fun i t => load s!"{i}a" t.arr ++
+    (match t.rhs with | .arr x => load s!"{i}b" x | .var x => all s!"{i}b" s!"%{x}" | .byte c => all s!"{i}b" s!"{c.toNat}") ++
+    [s!"%{l}.t{i} = icmp {t.op.unsigned} <32 x i8> %{l}.v{i}a, %{l}.v{i}b",
+     if i = 0 then s!"%{l}.h0 = and <32 x i1> %{l}.t0, %{l}.t0" else s!"%{l}.h{i} = and <32 x i1> %{l}.h{i - 1}, %{l}.t{i}"]).flatten ++
+  [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.any = icmp ne i32 %{l}.bits, 0", s!"br i1 %{l}.any, label %{l}.found, label %{next}",
+   s!"{l}.found:", s!"%{l}.m = zext i32 %{l}.bits to i64", s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)",
+   s!"%{l}.in = and i64 %{l}.zeros, 7", s!"%{l}.second = icmp uge i64 %{l}.zeros, 8", s!"%{l}.third = icmp uge i64 %{l}.zeros, 16", s!"%{l}.fourth = icmp uge i64 %{l}.zeros, 24",
+   s!"%{l}.from1 = select i1 %{l}.second, i64 %{l}.at1, i64 0", s!"%{l}.from2 = select i1 %{l}.third, i64 %{l}.at2, i64 %{l}.from1",
+   s!"%{l}.from = select i1 %{l}.fourth, i64 %{l}.at3, i64 %{l}.from2", s!"%{l}.r = add i64 %{l}.from, %{l}.in", "br label %.here"]
+
 /-- One stage: it starts at `at_`, coming from the block `pred`, and leaves for `next`.
     The block and the place it leaves from. -/
 def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List String × String × String
@@ -87,6 +106,7 @@ def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List 
       s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" ++
       [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
        s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
+  | .fours => (u.fours l next, s!"%{u.n}", l)
   | .last w =>
     ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next, s!"%{u.n}", l)
 where
@@ -107,8 +127,9 @@ def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look �
 /-- The body of the function: `scanCode`, for one length of each kind that it tells apart. The questions
     asked here have to be those of `scanCode`: a length on the wrong side of one gets the stages of others. -/
 def Scan.text (u : Scan) (wide : Bool) : String :=
-  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide n)
-  let lines :=
+  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide x86 n)
+  let fours := !wide && x86
+  let lines := (if fours then [s!"%.over = sub i64 %{u.n}, 8", "%.usual = icmp ule i64 %.over, 24", "br i1 %.usual, label %.g0, label %.other"] ++ way ".g" ".entry" 8 ++ [".other:"] else []) ++
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
      ".more:", s!"%.one = icmp ule i64 %{u.n}, 32", "br i1 %.one, label %.a0, label %.many", ".many:"] ++
     (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 128", "br i1 %.wide, label %.e0, label %.f0"] else ["br label %.f0"]) ++

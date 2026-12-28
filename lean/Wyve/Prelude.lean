@@ -1,4 +1,5 @@
 import Wyve.Parse
+import Wyve.Scan
 /-
   What `WYVString` can do and how `WYVLog` and `stringWithFormat:` spell numbers, in Wyve. It is compiled,
   checked and covered by the theorems like any program; a module gets the functions
@@ -7,7 +8,7 @@ import Wyve.Parse
 namespace Wyve
 
 
-def prelude : String := "
+def preludeText : String := "
 @interface WYVString
 - (BOOL)isEqualToString:(WYVString *)other;
 - (BOOL)hasPrefix:(WYVString *)start;
@@ -990,6 +991,14 @@ def prelude : String := "
 }
 
 @end
+"
+
+/-- On x86, 8 to 32 bytes are compared in one way: see `Look.fours`. -/
+def prelude : String := if !x86 then preludeText else
+  (preludeText.replace "    if (n > 16) {
+        WYVUInteger i = [WYVBytes nearDifferenceOf:" "    if (n >= 8) {
+        WYVUInteger i = [WYVBytes nearDifferenceOf:").replace "    // as numbers that overlap: no loop, and no branch on where they differ
+" "    if (n >= 8 && n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }
 "
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
