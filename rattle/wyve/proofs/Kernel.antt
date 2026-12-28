@@ -97,3 +97,25 @@ pub kernel-steps_inside-returns : needs.kernel-steps_inside-returns-goal
 kernel-steps_inside-returns it _ k s found =
   let inside : k < length it.args.steps.now = at_bound it.args.steps.now k found in
   it.loop-i.invariant k s (omega only (inside, it.len.ensures.value, it.loop-i-test.is)) found
+
+-- ---- Vectorizing
+
+pub kernel-apart_from-returns : needs.kernel-apart_from-returns-goal
+kernel-apart_from-returns it _ k t found =
+  let inside : k < length it.args.all.now = at_bound it.args.all.now k found in
+  it.loop-i.invariant k t (omega only (inside, it.len.ensures.value, it.loop-i-test.is)) found
+
+pub kernel-apart_in-returns : needs.kernel-apart_in-returns-goal
+kernel-apart_in-returns it _ k b found =
+  let inside : k < length it.args.body.now = at_bound it.args.body.now k found in
+  it.loop-i.invariant k b (omega only (inside, it.len.ensures.value, it.loop-i-test.is)) found
+
+pub kernel-body_vec-returns : needs.kernel-body_vec-returns-goal
+kernel-body_vec-returns it _ k a found =
+  let inside : k < length it.args.body.now = at_bound it.args.body.now k found in
+  it.loop-i.invariant k a (omega only (inside, it.len.ensures.value, it.loop-i-test.is)) found
+
+pub kernel-steps_vec-returns : needs.kernel-steps_vec-returns-goal
+kernel-steps_vec-returns it _ k s found =
+  let inside : k < length it.args.steps.now = at_bound it.args.steps.now k found in
+  it.loop-i.invariant k s (omega only (inside, it.len.ensures.value, it.loop-i-test.is)) found

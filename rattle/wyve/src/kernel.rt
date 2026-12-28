@@ -8,7 +8,7 @@ use crate::typed::*;
 use crate::walk::lookup;
 
 ghost { from native.List use get_elem? };
-ghost { from Rattle.wyve.specs.Kernel use AllInside, AllKeep, Declared, Inside, PutsInside, StepInside, StepsInside, Keeps, Named, StepsKeep, puts as puts_of, touches as touches_of, loads as loads_of };
+ghost { from Rattle.wyve.specs.Kernel use AllInside, AllKeep, Apart, ApartFrom, ApartInBody, BodyVec, StepVec, StepsVec, Unshared, Declared, Inside, PutsInside, StepInside, StepsInside, Keeps, Named, StepsKeep, puts as puts_of, touches as touches_of, loads as loads_of };
 
 struct Scope<'a> {
     params: &'a [Param],
@@ -342,11 +342,6 @@ fn access_ok(lens: &[(String, String)], strict: bool, lo: u64, hi: &Bound, t: &(
     }
 }
 
-/// Each iteration writes its own element, and whoever else touches a written array touches that same element.
-fn legal(body: &[Put]) -> bool {
-    body.iter().all(|a| a.idx.iv && body.iter().all(|b| b.touches().iter().all(|t| t.0 != a.arr || t.1 == a.idx)))
-}
-
 fn all_keep(all: &[Put], reads: &[String], writes: &[String]) -> bool
     ensures { result ≡ true → AllKeep reads.now writes.now all.now }
 {
@@ -373,6 +368,92 @@ fn steps_keep(steps: &[Step], reads: &[String], writes: &[String]) -> bool
     true
 }
 
+/// Is one of the parameters of that name `@noalias`?
+fn unshared(params: &[Param], x: &str) -> bool
+    ensures { result ≡ true → Unshared params.now x.now }
+{
+    let mut i = 0;
+    while i < params.len() {
+        if params[i].noalias && same(params[i].name.as_str().as_bytes(), x.as_bytes()) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// `a` writes its own element in each iteration. Whoever else touches that array touches that same element, and any
+/// other array that is touched needs one `@noalias` between the two.
+fn apart(params: &[Param], a: &Put, t: &(String, Idx)) -> bool
+    ensures { result ≡ true → Apart params.now a.now t.now }
+{
+    if same(t.0.as_str().as_bytes(), a.arr.as_str().as_bytes()) {
+        return t.1.iv == a.idx.iv && t.1.off == a.idx.off;
+    }
+    unshared(params, a.arr.as_str()) || unshared(params, t.0.as_str())
+}
+
+fn apart_from(params: &[Param], a: &Put, all: &[(String, Idx)]) -> bool
+    ensures { result ≡ true → ApartFrom params.now a.now all.now }
+{
+    let mut i = 0;
+    while i < all.len() {
+        if !apart(params, a, &all[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn apart_in(params: &[Param], a: &Put, body: &[Put]) -> bool
+    ensures { result ≡ true → ApartInBody params.now a.now body.now }
+{
+    let mut i = 0;
+    while i < body.len() {
+        if !apart_from(params, a, &body[i].touches()) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn body_vec(params: &[Param], body: &[Put]) -> bool
+    ensures { result ≡ true → BodyVec params.now body.now }
+{
+    let mut i = 0;
+    while i < body.len() {
+        if !(body[i].idx.iv && apart_in(params, &body[i], body)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn step_vec(params: &[Param], s: &Step) -> bool
+    ensures { result ≡ true → StepVec params.now s.now }
+{
+    match s {
+        Step::Put(_) => true,
+        Step::Loop(_, _, _, body, _) => body_vec(params, body),
+    }
+}
+
+fn steps_vec(params: &[Param], steps: &[Step]) -> bool
+    ensures { result ≡ true → StepsVec params.now steps.now }
+{
+    let mut i = 0;
+    while i < steps.len() {
+        if !step_vec(params, &steps[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 impl Kernel {
     fn puts(&self) -> Vec<&Put> {
         self.body.iter().flat_map(|s| s.puts().iter()).collect()
@@ -380,11 +461,6 @@ impl Kernel {
 
     fn is_noalias(&self, p: &str) -> bool {
         self.params.iter().any(|q| q.name == p && q.noalias)
-    }
-
-    /// In a loop that is to be vectorized, a written array and any other touched array need one `@noalias` between them.
-    fn separated(&self, body: &[Put]) -> bool {
-        body.iter().all(|a| body.iter().all(|b| b.touches().iter().all(|u| u.0 == a.arr || self.is_noalias(&a.arr) || self.is_noalias(&u.0))))
     }
 
     /// A ceiling on the iterations of a loop, when there is one.
@@ -408,7 +484,11 @@ impl Kernel {
             → self.now.effect ≡ Some (reads , writes) → StepsKeep reads writes self.now.body
         }
         ensures bounds { result ≡ true → StepsInside self.now.bounds self.now.airborne self.now.body }
+        ensures vector { result ≡ true → (v : Option ℕ × Option ℕ) → self.now.vectorize ≡ Some v → StepsVec self.now.params self.now.body }
     {
+        if self.vectorize.is_some() && !steps_vec(&self.params, &self.body) {
+            return false;
+        }
         if !steps_inside(&self.body, &self.bounds, self.airborne) {
             return false;
         }
@@ -420,8 +500,7 @@ impl Kernel {
         self.body.iter().all(|s| s.small_ok())
             && (!self.airborne || self.effect.is_some() && self.body.iter().all(|s| self.is_limited(s)))
             && self.puts().iter().all(|a| a.rhs.div_ok())
-            && (self.vectorize.is_none() || self.body.iter().any(|s| s.is_loop())
-                && self.body.iter().all(|s| !s.is_loop() || legal(s.puts()) && self.separated(s.puts())))
+            && (self.vectorize.is_none() || self.body.iter().any(|s| s.is_loop()))
     }
 
     /// A kernel can be called when all its accesses are to declared lengths, and its loops run over nothing else.
