@@ -373,6 +373,8 @@ structure Module where
   /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
       each; `Module.settle` puts their fields there instead. -/
   parts : List (String × String × String) := []
+  /-- the fields that are strings: in which struct, and which. `Module.settle` moves them here from `parts`. -/
+  texts : List (String × String) := []
   /-- of the structs that have some inside: where each field starts, and the size -/
   layouts : List (String × List Nat × Nat) := []
   /-- the structs with `@layout(columns)` -/
@@ -752,7 +754,8 @@ def parseFieldLine : P (List (String × GTy × Option String)) := do
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let ty ← match (← next).kind with
     | .ident n =>
-      if n == "WYVString" then unsup t.line "a string in a struct"
+      -- see `Texts.lean`
+      if n == "WYVString" then pure (GTy.u64, some n)
       -- not a type of the language: a struct, if there is one of that name
       else if (typeNames.lookup n).isNone && (notHere.lookup n).isNone && !keywords.contains n && n != "bool" && n != "_Bool" && !["WYVArray", growingName, dictionaryName].contains n then pure (GTy.u8, some n)
       else pure (← typeNamed t n "a field of type", none)
@@ -921,8 +924,21 @@ partial def parseUnary : P SExpr := do
       let e ← parseExpr
       if ← isSym ":" then unsup t.line "a slice"
       expect "]"
-      return .index (← parseField x) e
-    return .var (← parseField x)
+      let y ← parseField x
+      if y != x then if ← isSym "[" then
+        discard next
+        let i ← parseExpr
+        expect "]"
+        return .send (.index y e) "#character:" [i]
+      return .index y e
+    let y ← parseField x
+    -- a character of a string in a struct
+    if y != x then if ← isSym "[" then
+      discard next
+      let e ← parseExpr
+      expect "]"
+      return .index y e
+    return .var y
   | .sym "@[" => failAt t.line s!"give this array a name first: `{arrayName}<int> *xs = @[…];`"
   | .sym "@{" => failAt t.line s!"give this dictionary a name first: `{constantName}<int> *d = @\{…};`"
   -- `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said

@@ -286,6 +286,19 @@ partial def keyOrder (structs : List (String × Fields)) (ps : List (String × S
   let toks := if up then toks else [sym "("] ++ toks ++ [sym ")", sym "^", sym "-", ⟨.int 1, line⟩]
   some (.block [(t, a)] ([⟨.ident "return", line⟩] ++ toks ++ [sym ";", sym "}"]) line)
 
+/-- If a block compares one string of each of the two, `return [a.name compare:b.name];`, blocks for the start of it and for its length. -/
+def textOrder (structs : List (String × Fields)) (ps : List (String × String)) (body : List Tok) (line : Nat) : Option (SExpr × SExpr) := do
+  let [(t, a), (_, b)] := ps | none
+  let .ok ([.ret (some (.call x "compare:" [.var y])) _], _) := parseStmts.run body | none
+  guard (a != b && x.startsWith (a ++ "."))
+  let f := (x.drop (a.length + 1)).toString
+  guard (y == s!"{b}.{f}" && (((structs.lookup t).getD []).lookup f).isSome)
+  let sym (s : String) : Tok := ⟨.sym s, line⟩
+  let name (s : String) : Tok := ⟨.ident s, line⟩
+  let path := (x.splitOn ".").flatMap fun p => [sym ".", name p]
+  let ask (what : String) : SExpr := .block [(t, a)] ([name "return", sym "["] ++ path.drop 1 ++ [name what, sym "]", sym ";", sym "}"]) line
+  some (ask "firstEight", ask "length")
+
 abbrev B := StateT Rewriting (Except (List Diag))
 
 def refuse {α} (line : Nat) (msg : String) (unsupported := false) : B α := throw [{ msg, line, unsupported }]
@@ -440,6 +453,10 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
         add (type ++ " by number") (Sorting.keyed type (sizeOf_ (← get).structs type))
         modify fun st => { st with sorts := ("WYVUInt64" :: st.sorts).eraseDups }
         return ← versionFor place iface first env line "WYVOrder" s!"{type}Keyed:count:by:key:" [.var x, .var (manyOf x), b, key]
+      if let .block ps body bline := b then if ps.map (·.1) == [type, type] then if let some (start, size) := textOrder (← get).structs ps body bline then
+        add "WYVStart" (Sorting.orderFor "WYVStart" 16)
+        add (type ++ " by text") (Sorting.byText type)
+        return ← versionFor place iface first env line "WYVOrder" s!"{type}ByText:count:by:start:size:" [.var x, .var (manyOf x), b, start, size]
       return ← versionFor place iface first env line "WYVOrder" s!"{type}:count:by:" [.var x, .var (manyOf x), b]
     if s == "sort" && as.isEmpty then
       let of_ := match env.lookup x with | some (.array t _) | some (.growing t) => some t | _ => none
