@@ -270,7 +270,7 @@
 
 ;; @vectorize(manual): wyvec emits the vector loop itself, so @stream's
 ;; nontemporal rides a vector store (the only lowering that beats plain
-;; vectorization — bench/NOTES.md)
+;; vectorization — bench/README.md)
 (let-values ([(_m _k ir diags) (compile-file "examples/manual.wyv")])
   (expect! "manual compiles" (null? diags))
   (when (null? diags)
@@ -383,7 +383,7 @@
            (and (pair? diags) (ormap (λ (d) (equal? (diag-code d) "WVN041")) diags))))
 
 ;; @stream lowers write-only stores to nontemporal (implemented; see
-;; bench/NOTES.md for why it is not yet recommended over vectorization)
+;; bench/README.md for why it is not yet recommended over vectorization)
 (let-values ([(_m _k ir diags)
               (compile-source
                (string-append

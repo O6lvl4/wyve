@@ -1,0 +1,135 @@
+<p align="center">
+  <img src="assets/wyve-logo.png" alt="Wyve" width="520">
+</p>
+
+<p align="center"><strong>Fast code that can prove why it is allowed to be fast.</strong></p>
+
+Wyve is a small compiled language with Objective-C's syntax and no runtime. You state what
+the optimizer needs to know: which arrays never overlap, what a function writes, how long
+each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
+vectorized and cannot be, the build fails and says why.
+
+The checker is written in Lean 4, and the checker that runs is the one that is proven.
+
+```objc
+@interface Mix
+@effect(reads(input, output), writes(output))
+@bounds(input: n, output: n)
+@vectorize(require, width: 8)
++ (void)add:(@noalias const float *)input
+   scaledBy:(float)gain
+         to:(@noalias float *)output
+      count:(usize)n;
+@end
+
+@implementation Mix
++ (void)add:(@noalias const float *)input
+   scaledBy:(float)gain
+         to:(@noalias float *)output
+      count:(usize)n
+{
+    for (usize i = 0; i < n; i++) {
+        output[i] = gain * input[i] + output[i];
+    }
+}
+@end
+
+int main(void)
+{
+    float voice[4];
+    float master[4];
+    for (usize i = 0; i < 4; i++) { voice[i] = 1.0f; }
+
+    [Mix add:voice scaledBy:0.5f to:master count:4];
+    WYVLog(@"master[3] = %.2f", master[3]);
+    return 0;
+}
+```
+
+```console
+$ wyvec talk mix.wyv
+Mix_add: @vectorize(require) honored by LLVM: width 8, interleave 4
+$ wyvec run mix.wyv
+master[3] = 0.50
+```
+
+Pass `voice` as both input and output, and it does not compile:
+
+```
+error[WVN050]: `voice` is passed both as `input` and as `output`, and one is @noalias
+  --> mix.wyv:29
+```
+
+## Kernels and functions
+
+- A **kernel** is one loop over `float`s, like `add` above. Everything about it must be
+  proven, or it is refused.
+- A **function** may use the rest of the language: structs and methods, strings, `while`,
+  recursion, buffers. What could go wrong is checked as it runs, so an index past the end,
+  an integer overflow or a division by zero stops the program.
+
+You do not choose. A definition that needs more than a kernel can express is a function,
+and one file can hold both.
+
+## Try it
+
+You need `clang` and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+
+```console
+$ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
+$ lake build                                     # builds wyvec and checks every proof
+$ .lake/build/bin/wyvec run tests/hello.wyv      # a whole program
+$ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample data
+```
+
+| Command | Does |
+|---|---|
+| `wyvec check f.wyv` | Checks the contracts |
+| `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
+| `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
+| `wyvec exe f.wyv -o f` | Makes an executable |
+| `wyvec talk f.wyv` | Shows whether LLVM did what was required |
+| `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
+| `wyvec peak f.wyv` | Measures how close a kernel is to the machine's limit |
+| `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
+
+From C, a method is a plain function: `Mix_add(input, gain, output, n)`.
+
+## What is proven, and what is not
+
+Proven in Lean, for all inputs:
+
+- Vectorizing an accepted loop gives exactly the scalar result, floats included.
+- The control-flow graph handed to the printer returns or traps exactly when the source does,
+  with the same result.
+- A function never touches memory that is not live. For a kernel, that needs `@bounds`.
+- Memory that a contract does not list under `writes(…)` is not modified.
+
+Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
+from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
+is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
+
+## Status
+
+Wyve is experimental, and the language still changes. There are two compilers:
+
+| | `lean/` | `racket/` |
+|---|---|---|
+| Role | The current compiler, with the proven checker | The first compiler |
+| Covers | Whole programs, and kernels of one loop over `float` | Kernels only, with more contracts: `@tile`, `@interchange`, `@parallel`, `@batch`, `@simd` |
+| Get it | Build from source | Source, or the [release binaries](https://github.com/O6lvl4/wyve/releases) |
+
+Each refuses by name what it does not support. Not in the Lean compiler yet: structs and
+strings as results, input, arguments to `main`, and memory that outlives a call.
+
+## Documentation
+
+- [The language](docs/language.md): types, functions, structs, strings and contracts
+- [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
+- [Diagnostics](docs/diagnostics.md): every `WVN` code
+- [The Racket compiler](docs/racket.md): its contracts, commands and REPL
+- [Benchmarks](bench/README.md)
+
+[`examples/`](examples/) has kernels for the Racket compiler, some of which the Lean one takes
+too. [`lean/tests/`](lean/tests/) has the larger programs. Every file in
+[`examples/invalid/`](examples/invalid/) must be refused.

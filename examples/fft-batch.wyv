@@ -16,7 +16,7 @@
 // shuffles**, eight signals at a time.
 //
 // Measured: 1.17 ns/transform vs 10.7 for the single-signal @simd FFT and
-// 10.5 for scalar — about 9× faster, exact. (bench/NOTES.md)
+// 10.5 for scalar — about 9× faster, exact. (bench/README.md)
 //
 // This is the hand-written form of a future @batch contract: write one
 // signal naively, let wyvec lay it out signal-major and widen every op to

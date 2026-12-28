@@ -8,7 +8,7 @@
 // scalar remainder), and the store carries both `align 64` and
 // `!nontemporal`. The result is aligned, vectorized, cache-bypassing stores
 // — vmovntps — and at n=16M it runs ~1.5x faster than plain vectorization
-// (bench/NOTES.md), bitwise-identical to the scalar version.
+// (bench/README.md), bitwise-identical to the scalar version.
 //
 // Stage 0 restricts manual to pure elementwise loops (offset-0 subscripts,
 // no locals, no reductions); anything else is refused (WVN040).
