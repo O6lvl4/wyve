@@ -434,7 +434,8 @@ def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
-  let locals := f.body.locals.eraseDups
+  -- a parameter that is assigned to has its place already
+  let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
