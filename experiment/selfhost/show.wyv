@@ -383,7 +383,6 @@
         case MissingAlias: WYVPrint(@"another name for a pointer"); break;
         case MissingFieldPointer: WYVPrint(@"a pointer in a struct"); break;
         case MissingCategory: WYVPrint(@"a category"); break;
-        case MissingReadonly: WYVPrint(@"`readonly`"); break;
         case MissingContract: WYVPrint(@"contract `@%@`", word); break;
         case MissingVectorize: WYVPrint(@"@vectorize(%@)", word); break;
         case MissingRequire: WYVPrint(@"@vectorize without `require`"); break;

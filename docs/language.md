@@ -350,8 +350,9 @@ in every run, so somebody who chooses the keys can make it slow.
 ```
 
 A struct that has methods is an `@interface` with `WYVStruct` after the colon, and its fields are
-properties. `nonatomic`, `assign` and `readwrite` may be written and change nothing; `readonly` is not
-there yet. Data without methods can be written as in C:
+properties. In a method, `_x` is `self.x`. A `readonly` property is set when a struct is made, and after
+that only as `_x`, so by the methods of its type; `Ball b = balls[i];` still replaces all of a struct.
+`nonatomic`, `assign`, `readwrite`, and for strings `copy` and `strong`, may be written and change nothing. Data without methods can be written as in C:
 
 ```objc
 typedef struct { float x, y; } Point;
