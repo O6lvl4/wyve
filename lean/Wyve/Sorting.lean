@@ -74,6 +74,7 @@ def shared : String × String := ("
         BOOL done = [WYVOrder TYPENudged:xs count:n done:run by:order];
         if (done) { return; }
     }
+    COUNT
     if (n <= 10) { [WYVOrder TYPETen:xs count:n by:order]; return; }
     if (n <= 24) { [WYVOrder TYPEFew:xs count:n by:order]; return; }
     if (n <= 64) { [WYVOrder TYPESome:xs count:n by:order]; return; }
@@ -847,9 +848,41 @@ def smallestWide : String × String := ("
 ")
 
 /-- An interface and its implementation, from parts, each of a declaration and a body. -/
-def assembled (name type : String) (small : Nat) (parts : List (String × String)) (insert : String := "") : String :=
-  ((((s!"@interface WYVOrder{String.join (parts.map (·.1))}@end\n@implementation WYVOrder{String.join (parts.map (·.2))}@end\n".replace
-    "SMALL" (toString small)).replace "INSERT" insert).replace "WYVOrder" name).replace "TYPE" type)
+def assembled (name type : String) (small : Nat) (parts : List (String × String)) (insert count : String := "") : String :=
+  (((((s!"@interface WYVOrder{String.join (parts.map (·.1))}@end\n@implementation WYVOrder{String.join (parts.map (·.2))}@end\n".replace
+    "SMALL" (toString small)).replace "INSERT" insert).replace "COUNT" count).replace "WYVOrder" name).replace "TYPE" type)
+
+/-- Few and large elements: each moves once, to a place that is counted, not guessed. -/
+def counting (name : String) (most : Nat) : String × String :=
+  let fill (t : String) := (t.replace "NAME" name).replace "MOST" (toString most)
+  (fill "@bounds(xs: n)
++ (void)TYPENAME:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order;
+", fill "// Counts how many come before each, which is its place. No branch depends on the data.
++ (void)TYPENAME:(TYPE *)xs count:(WYVUInt64)n by:(int (^)(TYPE, TYPE))order
+{
+    TYPE to[MOST];
+    WYVUInt64 at[MOST];
+    if (n > MOST) { return; }
+    for (WYVUInt64 j = 1; j < n; j += 1) {
+        TYPE x = xs[j];
+        WYVUInt64 after = 0;
+        for (WYVUInt64 i = 0; i < j; i += 1) {
+            TYPE y = xs[i];
+            int which = order(y, x);
+            WYVUInt64 more = which > 0 ? 1 : 0;
+            at[i] += more;
+            after += more;
+        }
+        at[j] = j - after;
+    }
+    // if the order contradicts itself, two may have one place
+    WYVUInt64 taken = 0;
+    for (WYVUInt64 i = 0; i < n; i += 1) { taken = taken | 1 << at[i]; }
+    if (taken != (1 << n) - 1) { [WYVOrder TYPESmall:xs count:n done:1 by:order]; return; }
+    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = xs[i]; to[at[i]] = x; }
+    for (WYVUInt64 i = 0; i < n; i += 1) { TYPE x = to[i]; xs[i] = x; }
+}
+")
 
 /-- `[balls sortUsingComparator:^(Ball a, Ball b) { … }]`, as `Ball:count:by:`. What is equal stays in
     its order, there is no slow case, and whatever the block says, nothing is lost.
@@ -859,9 +892,10 @@ def assembled (name type : String) (small : Nat) (parts : List (String × String
     count stays behind the loop's index is proven, so their checks are gone. What is nearly in order
     is merged instead, with branches, which are then easy to foresee. `size` is that of an element. -/
 def orderFor (type : String) (size : Nat) : String :=
-  if size > 12 then assembled "WYVOrder" type 16 [shared, dividingWide, halving, smallestWide]
-    -- large elements cost more to move than a wrong guess does
-    (if size > 32 then "if (n <= 20) { [WYVOrder TYPESmall:xs count:n done:1 by:order]; return; }" else "")
+  if size > 12 then assembled "WYVOrder" type 16 [shared, counting "Count" 24, counting "CountFew" 8, dividingWide, halving, smallestWide]
+    s!"if (n {if size > 32 then "<=" else "=="} 5) \{ [WYVOrder TYPESmall:xs count:n done:1 by:order]; return; }"
+    ((if size > 32 then "if (n <= 8) { [WYVOrder TYPECountFew:xs count:n by:order]; return; }\n    " else "")
+      ++ s!"if (n > {if size > 32 then 8 else 10} && n <= 24) \{ [WYVOrder TYPECount:xs count:n by:order]; return; }")
   else assembled "WYVOrder" type (if (typeNames.lookup type).isSome then 32 else 16) [shared, dividing, halving, smallest]
 
 /-! ## Numbers

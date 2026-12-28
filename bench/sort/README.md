@@ -65,8 +65,8 @@ Wyve's sort is stable, as are the first two it is compared with. An unstable sor
 
 ## Where it is not ahead
 
-Up to 20 structs of 40 bytes in random order take Wyve 4 to 8% longer than Rust and C++. In arrays of
-10 or 20 that are nearly in order, small structs take 0.1 to 0.2 ns per element longer.
+Each call takes Wyve 1 to 3 ns longer for up to 5 structs of 40 bytes, and for arrays of structs up to
+20 long that are already in order or nearly so.
 A comparator on `int` that is not simply up or down, such as by the last digit, is 3 to 10% behind
 Rust's unstable sort between 33 and 1,000 elements, and ahead of its stable one.
 
