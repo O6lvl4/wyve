@@ -1979,8 +1979,8 @@ def withoutStar : Array Tok × Bool → Tok → Array Tok × Bool
 def plainer (ts : Array Tok) : Array Tok := Id.run do
   let mut out : Array Tok := #[]
   let mut here := ""
-  for i in [0:ts.size] do
-    let t := ts[i]!
+  for h : i in [0:ts.size] do
+    let t := ts[i]'(Membership.get_elem_helper h rfl)
     let ahead (k : Nat) : TokKind := (ts[i + k]?.map (·.kind)).getD .eof
     let behind (k : Nat) : TokKind := if k ≤ out.size then (out[out.size - k]?.map (·.kind)).getD .eof else .eof
     let .ident n := t.kind | out := out.push t; continue
