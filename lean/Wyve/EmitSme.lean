@@ -1,0 +1,130 @@
+import Wyve.Outer
+import Wyve.Emit
+/-
+  `Sme.Code`, spelled as LLVM IR. Every construct has one spelling; the numbers
+  of the model are 64-bit integers here, and none of them can reach 2^63, being
+  offsets into live arrays or a few vector lengths more.
+-/
+namespace Wyve.SmeText
+open Sme
+
+structure SmeOut where
+  next : Nat := 0
+  /-- the block being written, for the loops' phis -/
+  here : String := ".entry"
+  lines : List String := []
+
+abbrev SmeM := StateM SmeOut
+
+def line (s : String) : SmeM Unit := modify fun o => { o with lines := s :: o.lines }
+
+def fresh : SmeM Nat := modifyGet fun o => (o.next, { o with next := o.next + 1 })
+
+def value (rhs : String) : SmeM String := do
+  let x := s!"%.t{← fresh}"
+  line s!"{x} = {rhs}"
+  return x
+
+def label (l : String) : SmeM Unit := do
+  line s!"{l}:"
+  modify fun o => { o with here := l }
+
+def _root_.Wyve.Sme.Ix.emit (up i : String) : Ix → SmeM String
+  | .lit n => return toString n
+  | .arg x => return s!"%{x}"
+  | .i => return i
+  | .up => return up
+  | .vl => return "%.vl"
+  | .add a b => do value s!"add i64 {← a.emit up i}, {← b.emit up i}"
+  | .mul a b => do value s!"mul i64 {← a.emit up i}, {← b.emit up i}"
+  | .sub a b => do value s!"call i64 @llvm.usub.sat.i64(i64 {← a.emit up i}, i64 {← b.emit up i})"
+  | .min a b => do value s!"call i64 @llvm.umin.i64(i64 {← a.emit up i}, i64 {← b.emit up i})"
+  | .div a b => do value s!"udiv i64 {← a.emit up i}, {← b.emit up i}"
+
+def _root_.Wyve.Sme.Pred.emit (up i : String) (p : Pred) : SmeM String := do
+  value s!"call <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64(i64 {← p.lo.emit up i}, i64 {← p.hi.emit up i})"
+
+def address (up i arr : String) (off : Ix) : SmeM String := do
+  value s!"getelementptr float, ptr %{arr}, i64 {← off.emit up i}"
+
+/-- `z` holds the LLVM names of the vectors loaded so far. -/
+def _root_.Wyve.Sme.Op.emit (up i : String) (z : List (Nat × String)) : Op → SmeM (List (Nat × String))
+  | .load d pg arr off => do
+    let p ← pg.emit up i
+    let v ← value s!"call <vscale x 4 x float> @llvm.aarch64.sve.ld1.nxv4f32(<vscale x 4 x i1> {p}, ptr {← address up i arr off})"
+    return (d, v) :: z
+  | .loadRow t r pg arr off => row "ld1w.horiz" t r pg arr off
+  | .storeRow t r pg arr off => row "st1w.horiz" t r pg arr off
+  | .storeCol t c pg arr off => row "st1w.vert" t c pg arr off
+  | .mopa t pn pm zn zm => do
+    let v (k : Nat) := (z.lookup k).getD "; no such vector"
+    line s!"call void @llvm.aarch64.sme.mopa.nxv4f32(i32 {t}, <vscale x 4 x i1> {← pn.emit up i}, <vscale x 4 x i1> {← pm.emit up i}, <vscale x 4 x float> {v zn}, <vscale x 4 x float> {v zm})"
+    return z
+where
+  row (op : String) (t : Nat) (r : Ix) (pg : Pred) (arr : String) (off : Ix) : SmeM (List (Nat × String)) := do
+    let p ← pg.emit up i
+    let a ← address up i arr off
+    let s ← value s!"trunc i64 {← r.emit up i} to i32"
+    line s!"call void @llvm.aarch64.sme.{op}(<vscale x 4 x i1> {p}, ptr {a}, i32 {t}, i32 {s})"
+    return z
+
+/-- Vectors do not outlive the loop that loads them. -/
+def _root_.Wyve.Sme.Code.emit : Code → String → String → List (Nat × String) → SmeM (List (Nat × String))
+  | .op x, up, i, z => x.emit up i z
+  | .seq a b, up, i, z => do b.emit up i (← a.emit up i z)
+  | .loop n b, up, i, z => do
+    let k ← fresh
+    let count ← n.emit up i
+    let before := (← get).here
+    line s!"br label %.head{k}"
+    label s!".head{k}"
+    line (s!"%.i{k} = phi i64 [ 0, %{before} ], [ %.i{k}.next, %.latch{k} ]")
+    line s!"%.more{k} = icmp ult i64 %.i{k}, {count}"
+    line s!"br i1 %.more{k}, label %.body{k}, label %.exit{k}"
+    label s!".body{k}"
+    let _ ← b.emit i s!"%.i{k}" z
+    line s!"br label %.latch{k}"
+    label s!".latch{k}"
+    line s!"%.i{k}.next = add i64 %.i{k}, 1"
+    line s!"br label %.head{k}"
+    label s!".exit{k}"
+    return z
+
+end SmeText
+open Sme SmeText
+
+def SmeFn.symbol (k : SmeFn) : String := k.fn.symbol ++ ".sme"
+
+def text (out : SmeOut) : String :=
+  String.join (out.lines.reverse.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
+
+/-- The matrix unit's version. It asks for an `SmeFn`, so for the proofs' premises. -/
+def emitUnit (k : SmeFn) (params : String) : String :=
+  let (_, out) := (k.code.emit "0" "0" []).run {}
+  s!"\n; the same on the matrix unit\ndefine internal void @{k.symbol}({params}) noinline nounwind " ++
+    "\"aarch64_pstate_sm_body\" \"aarch64_new_za\" \"target-features\"=\"+sme\" {\n.entry:\n" ++
+    "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text out ++ "  ret void\n}\n"
+
+/-- Take the matrix unit if the guard holds, or go on to the loops. -/
+def emitGuard (k : SmeFn) (args : String) : String :=
+  let conds : SmeM Unit := do
+    let mut all := "true"
+    for (a, b) in k.guard do
+      let one ← value s!"icmp ule i64 {← a.emit "0" "0"}, {← b.emit "0" "0"}"
+      all ← value s!"and i1 {all}, {one}"
+    line s!"br i1 {all}, label %.sme, label %.loops"
+  "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text (conds.run {}).2 ++
+    s!".sme:\n  call void @{k.symbol}({args})\n  ret void\n.loops:\n"
+
+def smeIntrinsics : List (String × String) :=
+  [("@llvm.aarch64.sme.cntsw", "declare i64 @llvm.aarch64.sme.cntsw()"),
+   ("@llvm.usub.sat.i64", "declare i64 @llvm.usub.sat.i64(i64, i64)"),
+   ("@llvm.umin.i64", "declare i64 @llvm.umin.i64(i64, i64)"),
+   ("@llvm.aarch64.sve.whilelo.nxv4i1.i64", "declare <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64(i64, i64)"),
+   ("@llvm.aarch64.sve.ld1.nxv4f32", "declare <vscale x 4 x float> @llvm.aarch64.sve.ld1.nxv4f32(<vscale x 4 x i1>, ptr)"),
+   ("@llvm.aarch64.sme.ld1w.horiz", "declare void @llvm.aarch64.sme.ld1w.horiz(<vscale x 4 x i1>, ptr, i32 immarg, i32)"),
+   ("@llvm.aarch64.sme.st1w.horiz", "declare void @llvm.aarch64.sme.st1w.horiz(<vscale x 4 x i1>, ptr, i32 immarg, i32)"),
+   ("@llvm.aarch64.sme.st1w.vert", "declare void @llvm.aarch64.sme.st1w.vert(<vscale x 4 x i1>, ptr, i32 immarg, i32)"),
+   ("@llvm.aarch64.sme.mopa.nxv4f32", "declare void @llvm.aarch64.sme.mopa.nxv4f32(i32 immarg, <vscale x 4 x i1>, <vscale x 4 x i1>, <vscale x 4 x float>, <vscale x 4 x float>)")]
+
+end Wyve

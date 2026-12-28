@@ -1,0 +1,143 @@
+// Calls: recursion, mutual recursion, sorting by recursion, and proven kernels
+// called from ordinary code.
+
+@interface K
+
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: n)
+@vectorize(require, width: 4)
++ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(usize)n;
+
+@end
+
+@interface R
+
++ (int)factorialOf:(int)n;
++ (usize)fibonacciOf:(usize)n;
++ (int)isEven:(int)n;
++ (int)isOdd:(int)n;
++ (int)forever:(int)n;
+
+@effect(reads(xs), writes(xs))
+@bounds(xs: n)
++ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
+
+@effect(reads(xs), writes(xs))
+@bounds(xs: n)
++ (void)quicksort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
+
+@effect(reads(xs), writes(xs))
+@bounds(xs: n)
++ (void)sort:(int *)xs count:(usize)n;
+
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: m)
++ (int)addTwice:(float)a x:(@noalias const float *)x count:(usize)n to:(@noalias float *)y capacity:(usize)m;
+
+@end
+
+@implementation K
+
++ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(usize)n
+{
+    for (usize i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
+
+@end
+
+@implementation R
+
++ (int)factorialOf:(int)n
+{
+    if (n <= 1) {
+        return 1;
+    }
+    return n * [R factorialOf: n - 1];
+}
+
++ (usize)fibonacciOf:(usize)n
+{
+    usize k = n % 12;
+    if (k < 2) {
+        return k;
+    }
+    return [R fibonacciOf: k - 1] + [R fibonacciOf: k - 2];
+}
+
++ (int)isEven:(int)n
+{
+    if (n < 0) {
+        return [R isEven: -(n % 50)];
+    }
+    if (n == 0) {
+        return 1;
+    }
+    return [R isOdd: n % 50 - 1];
+}
+
++ (int)isOdd:(int)n
+{
+    if (n <= 0) {
+        return 0;
+    }
+    int m = [R isEven: n - 1];
+    return m;
+}
+
++ (int)forever:(int)n
+{
+    if (n > 5) {
+        return [R forever: n];
+    }
+    return 7;
+}
+
++ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
+{
+    int pivot = xs[hi];
+    usize at = lo;
+    usize i = lo;
+    while (i < hi) {
+        if (xs[i] < pivot) {
+            int t = xs[i];
+            xs[i] = xs[at];
+            xs[at] = t;
+            at += 1;
+        }
+        i += 1;
+    }
+    int t = xs[hi];
+    xs[hi] = xs[at];
+    xs[at] = t;
+    return at;
+}
+
++ (void)quicksort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
+{
+    if (lo >= hi) {
+        return;
+    }
+    usize at = [R partition:xs count:n from:lo to:hi];
+    if (at > lo) {
+        [R quicksort:xs count:n from:lo to:at - 1];
+    }
+    [R quicksort:xs count:n from:at + 1 to:hi];
+}
+
++ (void)sort:(int *)xs count:(usize)n
+{
+    if (n > 1) {
+        [R quicksort:xs count:n from:0 to:n - 1];
+    }
+}
+
++ (int)addTwice:(float)a x:(@noalias const float *)x count:(usize)n to:(@noalias float *)y capacity:(usize)m
+{
+    [K saxpy:a x:x y:y count:m];
+    [K saxpy:a + 1.5f x:x y:y count:n / 2];
+    return 3;
+}
+
+@end

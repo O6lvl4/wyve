@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Weaken the checker or the lowering, one change at a time, and require that
+the proofs stop building. A change that survives is a hole in the theorems.
+Works on temporary copies; run after `lake build`."""
+import concurrent.futures, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+V, L, C = "Wyve/Verify.lean", "Wyve/Lower.lean", "Wyve/Cfg.lean"
+N, W = "Wyve/Fn.lean", "Wyve/Flow.lean"
+MUTANTS = [  # (what, file, from, to)
+  ("legal: ignore writes", V, "(b.arr != a.arr || b.idx == a.idx) &&", "true &&"),
+  ("legal: ignore reads", V, "l.1 != a.arr || l.2 == a.idx", "true"),
+  ("legal: allow invariant write", V, "a.idx.iv && body.all", "body.all"),
+  ("effect: ignore reads", V, "a.rhs.loads.all fun l => e.reads.contains l.1", "true"),
+  ("effect: ignore writes", V, "e.writes.contains a.arr &&", "true &&"),
+  ("gate: skip loops", V, "k.body.all (Stmt.vecOk k)", "true"),
+  ("alias: never ask for noalias", V, "u.1 == a.arr || k.isNoalias a.arr || k.isNoalias u.1", "true"),
+  ("memory: block numbers reused", "Wyve/Core.lean", "next := m.next + 1", "next := m.next"),
+  ("memory: free does nothing", "Wyve/Core.lean", "if c = b then none else m.size c", "m.size c"),
+  ("memory: one past the end", "Wyve/Core.lean", "l.2 < n", "l.2 ≤ n"),
+  ("bounds: off by one", V, "t.2.off ≤ s", "t.2.off ≤ s + 1"),
+  ("bounds: ignore start", V, "0 ≤ lo + t.2.off &&", "true &&"),
+  ("bounds: wrong length", V, "n' == n &&", "true &&"),
+  ("airborne: lengths optional", V, "Stmt.boundsOk k.bounds k.airborne", "Stmt.boundsOk k.bounds false"),
+  ("airborne: limits optional", V, "k.effect.isSome && k.body.all (Stmt.limited k)", "k.effect.isSome"),
+  ("gate: allow huge constants", V, "k.body.all Stmt.smallOk &&", "true &&"),
+  ("lower: swap operands", L, "[.bin n2 op ra rb]", "[.bin n2 op rb ra]"),
+  ("lower: reuse register", L, "lowerExpr b n1\n    (ca ++ cb ++ [.bin", "lowerExpr b n\n    (ca ++ cb ++ [.bin"),
+  ("cfg: start one late", C, ".lit (BitVec.ofNat 64 lo)", ".lit (BitVec.ofNat 64 (lo + 1))"),
+  ("cfg: step by two", C, "true (.reg (.iv l)) 1]", "true (.reg (.iv l)) 2]"),
+  ("cfg: branches swapped", C, ".cbr l (.body l) (.done l)", ".cbr l (.done l) (.body l)"),
+  ("cfg: phi keeps old value", C, "(.body l, .reg (.next l))", "(.body l, .reg (.iv l))"),
+  ("cfg: test forgets offset", C, ".ult l (.reg (.test l)) (.size n)", ".ult l (.reg (.iv l)) (.size n)"),
+  ("cfg: loop number reused", C, "(tag + c.length) (l + 1)", "(tag + c.length) l"),
+  ("fn: length not vouched for", N, "fn.body.reads.all fun p => fn.arrays.lookup p.1 == some p.2", "true"),
+  ("fn: writes not declared", N, "fn.body.writes.all fun p => ws.contains p.1 || fn.isBuf p.1", "true"),
+  ("fn: index one past the end", N, "if i.toNat < (env.size len).toNat then", "if i.toNat ≤ (env.size len).toNat then"),
+  ("flow: no index check", W, "if i.ult (env.size len) then", "if true then"),
+  ("flow: while inverted", W, ".cbr rc k e⟩", ".cbr rc e k⟩"),
+  ("flow: if inverted", W, ".cbr rc k (k + 1)⟩", ".cbr rc (k + 1) k⟩"),
+  ("flow: loop runs once", W, "lowerS b k s (k + 1)", "lowerS b k e (k + 1)"),
+  ("flow: label reused", W, "lowerS b (k + 1) e k1", "lowerS b (k + 1) e (k + 2)"),
+  ("flow: operands swapped", W, "[.bin t op n2 ra rb]", "[.bin t op n2 rb ra]"),
+  ("flow: register reused", W, "let (cv, rv, _) := lowerE v n1", "let (cv, rv, _) := lowerE v 0"),
+  ("flow: falls off quietly", W, "if fn.ret.isNone then .ret else .trap", ".ret"),
+  ("call: lengths not checked", N, "≤ (env.size m).toNat\n    | _ => false", "≤ (env.size m).toNat || true\n    | _ => false"),
+  ("call: length check not asked for", N, "| some len => c.checks.contains (b.1, b.2, len)) &&", "| some _ => true) &&"),
+  ("call: callee's writes ignored", N, "ws'.all fun x => (c.passed x).any fun a => ws.contains a || fn.isBuf a) &&", "true) &&"),
+  ("call: any kernel", N, "| .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&", "| .kernel k =>"),
+  ("call: result lost", W, "⟨keep s.frame.vars c.dst v, m⟩", "⟨s.frame.vars, m⟩"),
+  ("call: skips its return point", W, ".call c rs e⟩", ".call c rs s⟩"),
+  ("call: argument registers reused", W, "let (cs, rs, n2) := lowerArgs as n1\n    (c ++ cs, .val t r :: rs, n2)", "let (cs, rs, n2) := lowerArgs as n\n    (c ++ cs, .val t r :: rs, n2)"),
+  ("buffer: never freed", N, ".ok (v, m.release a b)", ".ok (v, m)"),
+  ("buffer: frees too much", "Wyve/Core.lean", "if a ≤ c ∧ c < b then none", "if a ≤ c + 1 ∧ c < b then none"),
+  ("buffer: names may clash", N, "(ls.all fun p => p.1 != b.name && p.2 != b.size) &&", "true &&"),
+  ("buffer: length may read memory", N, "b.len.loads.isEmpty &&", "true &&"),
+  ("buffer: any length", N, "if n.toNat < 2 ^ 62 then\n        allocBufs", "if true then\n        allocBufs"),
+  ("buffer: same block twice", N, "(env.add b (m.next, 0) n) (m.alloc", "(env.add b (0, 0) n) (m.alloc"),
+  ("slice: start not counted", N, "off.toNat + ((bindEnv", "((bindEnv"),
+  ("slice: wrong pointer checked", N, "c.checks.contains (b.1, b.2, len)", "c.checks.any fun q => q.2 == (b.2, len)"),
+  ("fma: factors dropped", "Wyve/Lower.lean", "[.fma n3 ra rb rc]", "[.fma n3 ra ra rc]"),
+  ("fma: flow operands mixed", W, "[.fma n3 ra rb rc]", "[.fma n3 ra rc rb]"),
+  ("bits: shift too far", N, "if b.toNat < w then .ok (a <<< b.toNat) else .error .trap", "if b.toNat < w then .ok (a <<< b.toNat) else .error .wild"),
+  ("cast: from the wrong register", W, "[.conv a b n1 ra]", "[.conv a b n1 (.reg a n1)]"),
+  ("cast: not run", W, "do return s.put b d (← convert o a b (v.eval o s.regs))", ".ok s"),
+  ("types: wrong comparison", W, "s.put .bool d (compare o t c (a.eval o s.regs) (b.eval o s.regs))", "s.put .bool d (compare o t c (b.eval o s.regs) (a.eval o s.regs))"),
+  ("types: cell cut short", N, "  | .i32, b | .f32, b => b.setWidth 64\n", "  | .i32, b | .f32, b => (b.setWidth 16).setWidth 64\n"),
+  ("sme: nothing to add", "Wyve/Outer.lean", "[(.lit 1, .arg u.depth), ", "["),
+  ("sme: tile rows and columns mixed", "Wyve/Outer.lean", "(.op (.mopa 1 (r 0) (c 1) 0 3))", "(.op (.mopa 2 (r 0) (c 1) 0 3))"),
+  ("sme: factors swapped", "Wyve/Outer.lean", "(.op (.mopa 0 (r 0) (c 0) 0 2))", "(.op (.mopa 0 (r 0) (c 0) 2 0))"),
+  ("sme: predicate dropped", "Wyve/Outer.lean", "(.op (.mopa 3 (r 1) (c 1) 1 3))", "(.op (.mopa 3 (r 1) (c 0) 1 3))"),
+  ("sme: second half not stored", "Wyve/Outer.lean", ".seq (u.eachRow .storeRow 0) (u.eachRow .storeRow 1)", "u.eachRow .storeRow 0"),
+  ("sme: block not loaded", "Wyve/Outer.lean", ".seq (.seq (u.eachRow .loadRow 0) (u.eachRow .loadRow 1)) <|", ".seq (u.eachRow .loadRow 0) <|"),
+  ("sme: blocks too tall", "Wyve/Outer.lean", "(.arg u.rows, .mul (.lit 2) .vl)", "(.arg u.rows, .mul (.lit 4) .vl)"),
+  ("sme: rows may overlap", "Wyve/Outer.lean", "(.arg u.cols, .arg u.stride),", ""),
+  ("sme: column unchecked", "Wyve/Outer.lean", "(.arg u.cols, .arg u.stride),\n   (.arg u.col, .sub (.arg u.stride) (.arg u.cols))]", "(.arg u.cols, .arg u.stride)]"),
+  ("sme: counter may be a size", "Wyve/Outer.lean", "all fun x => x != u.p && x != u.i && x != u.j", "all fun x => x != u.p && x != u.i"),
+  ("sme: any shape", "Wyve/Sme.lean", "if h : x = y then some ⟨by rw [h]⟩ else none\n  | _, .u64", "if h : x = x then some ⟨by rw [h]⟩ else none\n  | _, .u64"),
+  ("turn: not the last columns", "Wyve/Transpose.lean", ".div (.add (.arg u.cols) (.sub .vl (.lit 1))) .vl", ".div (.arg u.cols) .vl"),
+  ("turn: predicate dropped", "Wyve/Transpose.lean", ".loadRow q .i ⟨.mul .up .vl, .arg u.cols⟩", ".loadRow q .i ⟨.lit 0, .vl⟩"),
+  ("turn: wrong tile", "Wyve/Transpose.lean", ".storeCol q .i", ".storeCol 0 .i"),
+  ("turn: no guard", "Wyve/Transpose.lean", "[(.arg u.rows, .mul (.lit 2) .vl)]", "[]"),
+  ("turn: may alias itself", "Wyve/Transpose.lean", "u.p != u.i &&", "true &&"),
+  ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
+]
+
+for what, file, a, _ in MUTANTS:
+    n = (HERE / file).read_text().count(a)
+    if n != 1: sys.exit(f"{what}: pattern found {n} times")
+
+def builds(change):
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d) / "lean"
+        shutil.copytree(HERE, copy)
+        if change:
+            what, file, a, b = change
+            text = (copy / file).read_text()
+            (copy / file).write_text(text.replace(a, b))
+        return subprocess.run(["lake", "build", "Wyve.Proofs.Audit"], cwd=copy, capture_output=True).returncode == 0
+
+if not builds(None): sys.exit("the unmodified proofs do not build")
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    alive = [m[0] for m, ok in zip(MUTANTS, pool.map(builds, MUTANTS)) if ok]
+for m in alive: print(f"SURVIVED {m}")
+print(f"{len(MUTANTS) - len(alive)}/{len(MUTANTS)} mutants rejected")
+sys.exit(bool(alive))
