@@ -8,7 +8,7 @@ typedef struct { int x; } Ball;
 @end
 @implementation Q
 + (WYVString)g { return N; }
-+ (WYVArray<int> *)upTo:(int)n { WYVArray<int> *xs = [WYVArray<int> arrayWithLength:(WYVUInt64)n]; for (WYVUInt64 i = 0; i < (WYVUInt64)n; i++) xs[i] = (int)(i * i); return xs; }
++ (WYVArray<int> *)upTo:(int)n { WYVArray<int> *xs = [WYVArray<int> arrayWithLength:(WYVUInteger)n]; for (WYVUInteger i = 0; i < (WYVUInteger)n; i++) xs[i] = (int)(i * i); return xs; }
 + (void)each:(void (^)(int x))body { body(1); body(2); }
 @end
 int main(void) {

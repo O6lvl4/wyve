@@ -154,6 +154,9 @@ def languageHeader : String :=
 typedef unsigned char WYVByte;
 typedef int64_t WYVInt64;
 typedef uint64_t WYVUInt64;
+typedef int WYVInt32;
+typedef WYVInt64 WYVInteger;
+typedef WYVUInt64 WYVUInteger;
 typedef bool BOOL;
 #define YES ((BOOL)1)
 #define NO ((BOOL)0)
@@ -177,16 +180,16 @@ typedef bool BOOL;
 __attribute__((objc_root_class)) @interface WYVStruct
 @end
 @interface WYVString : WYVStruct
-@property(readonly) WYVUInt64 length;
+@property(readonly) WYVUInteger length;
 - (BOOL)isEqualToString:(WYVString *)other;
 - (BOOL)hasPrefix:(WYVString *)start;
 - (BOOL)hasSuffix:(WYVString *)end;
-- (WYVUInt64)indexOf:(WYVByte)byte;
-- (WYVUInt64)indexOfString:(WYVString *)part;
+- (WYVUInteger)indexOf:(WYVByte)byte;
+- (WYVUInteger)indexOfString:(WYVString *)part;
 - (int)compare:(WYVString *)other;
 - (int)intValue;
 - (double)doubleValue;
-- (WYVString *)substringFrom:(WYVUInt64)start length:(WYVUInt64)length;
+- (WYVString *)substringFrom:(WYVUInteger)start length:(WYVUInteger)length;
 - (WYVString *)stringByAppendingString:(WYVString *)other;
 + (WYVString *)stringWithFormat:(WYVString *)format, ...;
 + (WYVString *)stringWithContentsOfFile:(WYVString *)path;
@@ -196,13 +199,13 @@ __attribute__((objc_root_class)) @interface WYVStruct
 @interface NSConstantString : WYVString { char *bytes; unsigned int count; }
 @end
 @interface WYVArray<T> : WYVStruct
-@property(readonly) WYVUInt64 length;
-+ (WYVArray<T> *)arrayWithLength:(WYVUInt64)length;
+@property(readonly) WYVUInteger length;
++ (WYVArray<T> *)arrayWithLength:(WYVUInteger)length;
 @end
 @interface WYVMutableArray<T> : WYVArray<T>
-@property(readonly) WYVUInt64 count;
+@property(readonly) WYVUInteger count;
 + (WYVMutableArray<T> *)array;
-+ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInt64)capacity;
++ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInteger)capacity;
 - (void)addObject:(T)object;
 - (void)removeLastObject;
 - (void)removeAllObjects;
@@ -215,8 +218,8 @@ __attribute__((objc_root_class)) @interface WYVStruct
 + (WYVString *)readLine;
 @end
 @interface WYVProcessInfo : WYVStruct
-+ (WYVUInt64)argumentCount;
-+ (WYVString *)argumentAtIndex:(WYVUInt64)index;
++ (WYVUInteger)argumentCount;
++ (WYVString *)argumentAtIndex:(WYVUInteger)index;
 @end
 void WYVLog(id format, ...);
 void WYVPrint(id format, ...);

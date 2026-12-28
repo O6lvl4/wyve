@@ -5,22 +5,22 @@
 
 @interface Activation
 @bounds(x: n, y: n)
-+ (void)relu:(const float *)x into:(@noalias float *)y count:(WYVUInt64)n;
++ (void)relu:(const float *)x into:(@noalias float *)y count:(WYVUInteger)n;
 @bounds(x: n, y: n)
-+ (void)clamp:(const float *)x from:(float)low to:(float)high into:(@noalias float *)y count:(WYVUInt64)n;
++ (void)clamp:(const float *)x from:(float)low to:(float)high into:(@noalias float *)y count:(WYVUInteger)n;
 @end
 
 @implementation Activation
 
 // 0 for what is below 0
-+ (void)relu:(const float *)x into:(@noalias float *)y count:(WYVUInt64)n
++ (void)relu:(const float *)x into:(@noalias float *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i] > 0.0f ? x[i] : 0.0f; }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = x[i] > 0.0f ? x[i] : 0.0f; }
 }
 
-+ (void)clamp:(const float *)x from:(float)low to:(float)high into:(@noalias float *)y count:(WYVUInt64)n
++ (void)clamp:(const float *)x from:(float)low to:(float)high into:(@noalias float *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i] < low ? low : x[i] > high ? high : x[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = x[i] < low ? low : x[i] > high ? high : x[i]; }
 }
 
 @end

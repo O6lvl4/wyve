@@ -42,7 +42,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .double _ => err line "this literal is a `double`; write `1.0f` for a `float`"
   | .int n => err line s!"expected a float, found integer literal `{n}`"
   | .var x =>
-    if c.iv == some x then err line s!"expected a float, but `{x}` is `WYVUInt64`"
+    if c.iv == some x then err line s!"expected a float, but `{x}` is `WYVUInteger`"
     else match c.ty x with
       | some .float => .ok (.var x)
       | some _ => err line s!"`{x}` is not a float"
@@ -74,7 +74,7 @@ def elabStmt (params : List Param) : SStmt → E Stmt
       | .int n => pure (Bound.lit (n - sub))
       | .var x => match c.ty x with
         | some .usize => pure (Bound.param x sub)
-        | some _ => err line s!"loop bound `{x}` is not `WYVUInt64`"
+        | some _ => err line s!"loop bound `{x}` is not `WYVUInteger`"
         | none => err line s!"`{x}` is not defined"
       | _ => err line "a computed loop bound is not implemented in the Lean core yet" (unsupported := true)
     return .loop iv lo hi (← body.mapM (elabAssign c)) line
@@ -354,9 +354,9 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
         unless (match factors n with | none => isUsize n || (n == "1" && p.startsWith "self.") | some (a, b) => isUsize a && isUsize b) do
-          err s.line s!"@bounds length `{n}` must be a WYVUInt64 parameter" "WVN070"
+          err s.line s!"@bounds length `{n}` must be a WYVUInteger parameter" "WVN070"
       for (n, _) in s.contracts.limits do
-        unless isUsize n do err s.line s!"@limit names `{n}`, which is not a WYVUInt64 parameter"
+        unless isUsize n do err s.line s!"@limit names `{n}`, which is not a WYVUInteger parameter"
       if let some op := Sys.all.find? (·.home == (iface, s.selector)) then
         out := out ++ [(op.symbol, .sys op)]
         continue
@@ -411,7 +411,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       | _ => none
   else .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
-      notes := ["a callable kernel has @bounds on every array, and takes no other `WYVUInt64`"] }
+      notes := ["a callable kernel has @bounds on every array, and takes no other `WYVUInteger`"] }
 
 def compile (src : String) : E VerifiedProg :=
   match parse src with

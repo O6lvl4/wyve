@@ -14,7 +14,7 @@ for i in range(n):
     else: v = r.choice(["0.0", "-0.0", "0.5", "-2.5", "1e22", "1e300", "-1e308 * 10.0", "1e308 * 10.0", "0.0 / 0.0", f"{r.uniform(-1e4, 1e4)!r}", f"{r.uniform(-1, 1)!r}"])
     # C leaves these open, and here they are as on macOS
     if sys.platform != "darwin" and (v == "0.0 / 0.0" or k == "c"): f = f"%{size}{k}"
-    vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'WYVUInt64' else 'll' if t == 'WYVInt64' else ''}"
+    vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'WYVUInteger' else 'll' if t == 'WYVInt64' else ''}"
     # every other one as a string first
     W.append(f"    {{ {t} v = {vw}; WYVLog(@\"[{f}]\", v); }}" if i % 2 else f"    @autoreleasepool {{ {t} v = {vw}; WYVLog(@\"%@\", [WYVString stringWithFormat:@\"[{f}]\", v]); }}"); C.append(f"    {{ {c} v = {vc if v != '0.0 / 0.0' else '__builtin_nan(\"\")'}; printf(\"[{f.replace('zx', 'llx').replace('zu', 'llu').replace('lu', 'llu').replace('llllu', 'llu').replace('lllu', 'llu')}]\\n\", v); }}")
 parts = [W[i:i + 40] for i in range(0, n, 40)]

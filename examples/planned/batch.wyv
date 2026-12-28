@@ -65,7 +65,7 @@
 @batch(8)
 + (void)fft:(@noalias const float *)x
            y:(@noalias float *)y
-      blocks:(WYVUInt64)b;
+      blocks:(WYVUInteger)b;
 
 @end
 
@@ -73,9 +73,9 @@
 
 + (void)fft:(@noalias const float *)x
            y:(@noalias float *)y
-      blocks:(WYVUInt64)b
+      blocks:(WYVUInteger)b
 {
-    for (WYVUInt64 i = 0; i < b; i++) {
+    for (WYVUInteger i = 0; i < b; i++) {
         float e0r = x[0] + x[2];
         float e0i = x[4] + x[6];
         float e1r = x[0] - x[2];

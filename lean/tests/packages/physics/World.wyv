@@ -1,6 +1,6 @@
 #import "inside/Helper.wyv"
 
-const WYVUInt64 SIZE = 3;
+const WYVUInteger SIZE = 3;
 
 @interface Body : WYVStruct
 @property float x;
@@ -13,20 +13,20 @@ const WYVUInt64 SIZE = 3;
 
 @interface World
 @bounds(bodies: n)
-+ (void)step:(Body *)bodies count:(WYVUInt64)n by:(float)dt;
++ (void)step:(Body *)bodies count:(WYVUInteger)n by:(float)dt;
 + (int)helped:(int)x;
 @bounds(xs: n)
 @vectorize(require)
-+ (void)scale:(float *)xs count:(WYVUInt64)n by:(float)k;
++ (void)scale:(float *)xs count:(WYVUInteger)n by:(float)k;
 @end
 @implementation World
-+ (void)step:(Body *)bodies count:(WYVUInt64)n by:(float)dt
++ (void)step:(Body *)bodies count:(WYVUInteger)n by:(float)dt
 {
-    for (WYVUInt64 i = 0; i < n; i++) { bodies[i].x += bodies[i].speed * dt; }
+    for (WYVUInteger i = 0; i < n; i++) { bodies[i].x += bodies[i].speed * dt; }
 }
 + (int)helped:(int)x { return [Helper twice:x]; }
-+ (void)scale:(float *)xs count:(WYVUInt64)n by:(float)k
++ (void)scale:(float *)xs count:(WYVUInteger)n by:(float)k
 {
-    for (WYVUInt64 i = 0; i < n; i++) { xs[i] = xs[i] * k; }
+    for (WYVUInteger i = 0; i < n; i++) { xs[i] = xs[i] * k; }
 }
 @end

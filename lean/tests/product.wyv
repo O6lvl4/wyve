@@ -7,30 +7,30 @@
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require)
 + (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require, threads: 2)
 + (void)multiplyTogether:(const float *)a by:(const float *)b into:(@noalias float *)c
-                    rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+                    rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 + (void)multiplySlowly:(const float *)a by:(const float *)b into:(@noalias float *)c
-                  rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+                  rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 @end
 
 @implementation Textbook
 
 + (void)multiplyTogether:(const float *)a by:(const float *)b into:(@noalias float *)c
-                    rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+                    rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger i = 0; i < m; i++) {
+        for (WYVUInteger j = 0; j < n; j++) {
             float sum = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
+            for (WYVUInteger p = 0; p < k; p++) {
                 sum = fma(a[i * k + p], b[p * n + j], sum);
             }
             c[i * n + j] = sum;
@@ -39,12 +39,12 @@
 }
 
 + (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger i = 0; i < m; i++) {
+        for (WYVUInteger j = 0; j < n; j++) {
             float sum = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
+            for (WYVUInteger p = 0; p < k; p++) {
                 sum = fma(a[i * k + p], b[p * n + j], sum);
             }
             c[i * n + j] = sum;
@@ -53,12 +53,12 @@
 }
 
 + (void)multiplySlowly:(const float *)a by:(const float *)b into:(@noalias float *)c
-                  rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+                  rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger i = 0; i < m; i++) {
+        for (WYVUInteger j = 0; j < n; j++) {
             float sum = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
+            for (WYVUInteger p = 0; p < k; p++) {
                 sum = fma(a[i * k + p], b[p * n + j], sum);
             }
             c[i * n + j] = sum;

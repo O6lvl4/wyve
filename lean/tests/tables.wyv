@@ -23,7 +23,7 @@ typedef struct { int low, high; } Range;
 + (void)count:(WYVString)text in:(WYVMutableDictionary<Group> *)groups
 {
     for (WYVString line in [text componentsSeparatedByString:@"\n"]) {
-        WYVUInt64 at = [line indexOf:'='];
+        WYVUInteger at = [line indexOf:'='];
         if (at == line.length) { continue; }
         WYVString name = [[line substringToIndex:at] stringByTrimmingWhitespace];
         double x = [[line substringFromIndex:at + 1] doubleValue];
@@ -36,7 +36,7 @@ typedef struct { int low, high; } Range;
 + (double)total:(WYVMutableDictionary<Group> *)groups
 {
     double sum = 0.0;
-    for (WYVUInt64 i = 0; i < groups.count; i++) { sum += [groups valueAtIndex:i].sum; }
+    for (WYVUInteger i = 0; i < groups.count; i++) { sum += [groups valueAtIndex:i].sum; }
     return sum;
 }
 @end
@@ -55,17 +55,17 @@ int main(void)
     groups[@"copy"].range = (Range){7, 8};
     [groups[@"red"] add:0.5];
     groups[[@"xblue" substringFrom:1 length:4]].rows *= 10;
-    for (WYVUInt64 i = 0; i < groups.count; i++) {
+    for (WYVUInteger i = 0; i < groups.count; i++) {
         Group h = [groups valueAtIndex:i];
         WYVLog(@"%@: %@ %.2f %d..%d %d", [groups keyAtIndex:i], h.title, h.sum, h.range.low, h.range.high, h.rows);
     }
-    WYVArray<WYVUInt64> *order = [groups indexesSortedByKey];
-    for (WYVUInt64 i in order) { WYVPrint(@"%@ ", [groups keyAtIndex:i]); }
+    WYVArray<WYVUInteger> *order = [groups indexesSortedByKey];
+    for (WYVUInteger i in order) { WYVPrint(@"%@ ", [groups keyAtIndex:i]); }
     WYVLog(@"%.2f", [groups[@"red"] mean]);
     // many of them, so that all its arrays move
     for (int i = 0; i < 5000; i++) {
         @autoreleasepool {
-            WYVString key = [@"key-" stringByAppendingString:[@"0123456789abcdef" substringFrom:(WYVUInt64)(i % 16) length:(WYVUInt64)(1 + i % 7 % (16 - i % 16))]];
+            WYVString key = [@"key-" stringByAppendingString:[@"0123456789abcdef" substringFrom:(WYVUInteger)(i % 16) length:(WYVUInteger)(1 + i % 7 % (16 - i % 16))]];
             if ([groups containsKey:key]) { WYVLog(@"never"); }
         }
     }

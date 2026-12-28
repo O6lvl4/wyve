@@ -5,7 +5,7 @@ from pathlib import Path
 
 HEAD = """#import <Foundation/Foundation.h>
 #define WYVLog(f, ...) printf("%s\\n", [[NSString stringWithFormat:f, ##__VA_ARGS__] UTF8String])
-typedef unsigned long WYVUInt64;
+typedef unsigned long WYVUInteger;
 """
 
 class Maker:
@@ -37,7 +37,7 @@ class Maker:
             return f"if ({self.test()}) {again()}" + (f" else {again()}" if r.random() < .6 else "")
         def loops():
             top = r.randint(1, 5); inner = lambda: self.body(depth - 1, True, False)
-            return r.choice([lambda: f"for (int {k} = 0; {k} < {top}; {k}++) {inner()}", lambda: f"for (WYVUInt64 {k} = 0; {k} < {top}; {k}++) {inner()}", lambda: f"for (int {k} = {top}, {k}b = 0; {k} > {k}b; {k}--, {k}b++) {inner()}",
+            return r.choice([lambda: f"for (int {k} = 0; {k} < {top}; {k}++) {inner()}", lambda: f"for (WYVUInteger {k} = 0; {k} < {top}; {k}++) {inner()}", lambda: f"for (int {k} = {top}, {k}b = 0; {k} > {k}b; {k}--, {k}b++) {inner()}",
                 lambda: f"{{ int {k} = 0; for (;;) {{ {k}++; if ({k} > {top}) break; {self.many(depth - 1, True, False)} }} }}", lambda: f"{{ int {k} = 9; for ({k} = 0, a = b; {k} < {top}; {self.change()}, {k} += 2) {inner()} }}",
                 lambda: f"{{ int {k} = 0; for (; {k} < {top}; {k}++) {inner()} }}", lambda: f"for (int {k} = 0; {k} < {top};) {{ {k} += 1; {self.many(depth - 1, True, False)} }}", lambda: f"{{ int {k} = 0; while ({k} < {top}) {{ {k}++; {self.many(depth - 1, True, False)} }} }}",
                 lambda: f"{{ int {k} = 0; do {{ {k}++; {self.many(depth - 1, True, False)} }} while ({k} < {top}); }}", lambda: f"{{ int {k} = 0; do {k}++; while ({k} < {top}); a = {k}; }}"])()
@@ -50,10 +50,10 @@ class Maker:
         return r.choice(few + [branch] * 4 + [loops] * 4 + [switches] * 4)()
 
 def source(r, n):
-    m = Maker(r); fs = [f"+ (int)f{i}:(int)p b:(int)q in:(int *)xs count:(WYVUInt64)m" for i in range(n)]
+    m = Maker(r); fs = [f"+ (int)f{i}:(int)p b:(int)q in:(int *)xs count:(WYVUInteger)m" for i in range(n)]
     bodies = [f"{{ int a = p; int b = q; int c = 1; {' '.join(m.one(3, False, False) for _ in range(r.randint(1, 4)))} return (a * 7 + b * 5 + c * 3) % 9973; }}" for _ in fs]
-    out = "@interface T\n@bounds(xs: m)\n+ (int)bump:(int *)xs count:(WYVUInt64)m by:(int)n;\n+ (int)sum:(int)a and:(int)b and:(int)c;\n" + "".join("@bounds(xs: m)\n" + f + ";\n" for f in fs) + "@end\n@implementation T\n"
-    out += "+ (int)bump:(int *)xs count:(WYVUInt64)m by:(int)n { xs[0] = (xs[0] + n) % 71; xs[1] = xs[0] - xs[1] % 5; if (n > 3) xs[2] = n; return xs[1]; }\n+ (int)sum:(int)a and:(int)b and:(int)c { return (a * 100 + b * 10 + c) % 1009; }\n"
+    out = "@interface T\n@bounds(xs: m)\n+ (int)bump:(int *)xs count:(WYVUInteger)m by:(int)n;\n+ (int)sum:(int)a and:(int)b and:(int)c;\n" + "".join("@bounds(xs: m)\n" + f + ";\n" for f in fs) + "@end\n@implementation T\n"
+    out += "+ (int)bump:(int *)xs count:(WYVUInteger)m by:(int)n { xs[0] = (xs[0] + n) % 71; xs[1] = xs[0] - xs[1] % 5; if (n > 3) xs[2] = n; return xs[1]; }\n+ (int)sum:(int)a and:(int)b and:(int)c { return (a * 100 + b * 10 + c) % 1009; }\n"
     out += "".join(f"{f}\n{b}\n" for f, b in zip(fs, bodies)) + "@end\nint main(void) {\n    int xs[3];\n"
     for i in range(n):
         out += f"    for (int p = -1; p < 6; p += 2) for (int q = 0; q < 4; q++) {{ xs[0] = p; xs[1] = q; xs[2] = 2; int r = [T f{i}:p b:q in:xs count:3]; WYVLog(@\"{i}: %d %d %d %d\", r, xs[0], xs[1], xs[2]); }}\n"

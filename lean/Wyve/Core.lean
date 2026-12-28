@@ -53,7 +53,7 @@ inductive Bound
 
 inductive Stmt
   | assign (a : Assign)
-  /-- `for (WYVUInt64 iv = lo; iv < hi; iv++) body` -/
+  /-- `for (WYVUInteger iv = lo; iv < hi; iv++) body` -/
   | loop (iv : String) (lo : Nat) (hi : Bound) (body : List Assign) (line : Nat)
   deriving Repr
 

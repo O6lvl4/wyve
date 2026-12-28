@@ -1,0 +1,37 @@
+// WYVUInteger and WYVInteger are other names for the 64-bit types where an address has 64 bits, and
+// WYVInt32 is another for int. So they mix without a cast, in every place that a type can stand.
+typedef struct { WYVUInteger at; WYVInteger by; WYVInt32 k; } Step;
+typedef WYVUInteger Place;
+const WYVUInteger LIMIT = 4;
+
+@interface Whole
+@bounds(xs: n)
++ (WYVInt64)sum:(const WYVInteger *)xs count:(WYVUInt64)n;
++ (WYVUInt64)wide:(WYVUInteger)a;
++ (WYVInt32)small:(int)a;
+@end
+
+@implementation Whole
++ (WYVInt64)sum:(const WYVInteger *)xs count:(WYVUInteger)n
+{
+    WYVInteger sum = 0;
+    for (WYVUInteger i = 0; i < n; i++) { sum += xs[i]; }
+    return sum;
+}
++ (WYVUInteger)wide:(WYVUInt64)a { WYVUInt64 b = a; Place c = b; return b + c; }
++ (int)small:(WYVInt32)a { int b = a; return b + 1; }
+@end
+
+int main(void)
+{
+    WYVMutableArray<WYVInteger> *xs = [WYVMutableArray<WYVInt64> array];
+    for (WYVUInt64 i = 0; i < LIMIT; i++) { [xs addObject:(WYVInt64)i - 5]; }
+    WYVLog(@"%d %zu %d", [Whole sum:xs count:xs.count], [Whole wide:xs.count], [Whole small:(WYVInt32)6]);
+    WYVMutableDictionary<WYVUInteger> *seen = [WYVMutableDictionary<WYVUInt64> dictionary];
+    seen[@"a"] = xs.count;
+    Step s = {seen[@"a"], (WYVInteger)-3, 2};
+    WYVUInt64 at = s.at;
+    WYVInt64 by = s.by;
+    WYVLog(@"%zu %d %d", at, by, s.k);
+    return 0;
+}

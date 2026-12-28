@@ -6,14 +6,14 @@
 
 @interface Safe
 @bounds(x: n)
-+ (int)meanOfSquares:(const int *)x count:(WYVUInt64)n;
++ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n;
 @end
 
 @implementation Safe
-+ (int)meanOfSquares:(const int *)x count:(WYVUInt64)n
++ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n
 {
     int sum = 0;
-    for (WYVUInt64 i = 0; i < n; i++) { sum += x[i] * x[i]; }       // stops if this does not fit an `int`
+    for (WYVUInteger i = 0; i < n; i++) { sum += x[i] * x[i]; }       // stops if this does not fit an `int`
     return sum / (int)n;                                            // stops if `n` is 0
 }
 @end

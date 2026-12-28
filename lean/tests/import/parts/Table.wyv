@@ -2,18 +2,18 @@
 
 @interface Table
 @bounds(balls: n)
-+ (void)show:(const Ball *)balls count:(WYVUInt64)n;
-+ (void)note:(WYVUInt64)n;
++ (void)show:(const Ball *)balls count:(WYVUInteger)n;
++ (void)note:(WYVUInteger)n;
 @end
 
 @implementation Table
-+ (void)show:(const Ball *)balls count:(WYVUInt64)n
++ (void)show:(const Ball *)balls count:(WYVUInteger)n
 {
     // LIMIT comes with Ball.wyv, and COUNT is only a name here
-    WYVUInt64 COUNT = 0;
-    for (WYVUInt64 i = 0; i < n; i++) { if (balls[i].x < LIMIT) { COUNT += 1; } }
-    for (WYVUInt64 i = 0; i < n; i++) { WYVLog(@"%zu: %.2f", i, balls[i].x); }
+    WYVUInteger COUNT = 0;
+    for (WYVUInteger i = 0; i < n; i++) { if (balls[i].x < LIMIT) { COUNT += 1; } }
+    for (WYVUInteger i = 0; i < n; i++) { WYVLog(@"%zu: %.2f", i, balls[i].x); }
     WYVLog(@"%zu below %.0f", COUNT, LIMIT);
 }
-+ (void)note:(WYVUInt64)n { WYVLog(@"moved %zu", n); }
++ (void)note:(WYVUInteger)n { WYVLog(@"moved %zu", n); }
 @end

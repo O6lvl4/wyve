@@ -6,25 +6,25 @@ const double THIRD = 0.3333333333333333;
 
 @interface Text
 @bounds(s: n)
-+ (WYVUInt64)lengthOf:(const WYVByte *)s limit:(WYVUInt64)n;
++ (WYVUInteger)lengthOf:(const WYVByte *)s limit:(WYVUInteger)n;
 @bounds(s: n)
-+ (int)parse:(const WYVByte *)s length:(WYVUInt64)n;
++ (int)parse:(const WYVByte *)s length:(WYVUInteger)n;
 @effect(reads(s), writes(copy))
 @bounds(s: n, copy: n)
-+ (void)upper:(const WYVByte *)s into:(@noalias WYVByte *)copy length:(WYVUInt64)n;
++ (void)upper:(const WYVByte *)s into:(@noalias WYVByte *)copy length:(WYVUInteger)n;
 + (WYVByte)digit:(int)value;
 + (WYVByte)echo:(WYVByte)c;
 + (int)isBeyondAscii:(WYVByte)c;
 @bounds(s: n)
-+ (int)countWordsIn:(const WYVByte *)s length:(WYVUInt64)n;
++ (int)countWordsIn:(const WYVByte *)s length:(WYVUInteger)n;
 @end
 
 @interface Long
 + (WYVInt64)milliseconds:(int)hours plus:(WYVInt64)rest;
 @bounds(xs: n)
-+ (WYVInt64)sumOf:(const int *)xs count:(WYVUInt64)n;
++ (WYVInt64)sumOf:(const int *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
-+ (void)reverse:(WYVInt64 *)xs count:(WYVUInt64)n;
++ (void)reverse:(WYVInt64 *)xs count:(WYVUInteger)n;
 + (WYVInt64)mix:(WYVInt64)a with:(WYVInt64)b;
 + (WYVInt64)quotientOf:(WYVInt64)a by:(WYVInt64)b;
 + (WYVInt64)shift:(WYVInt64)a by:(WYVInt64)k;
@@ -32,14 +32,14 @@ const double THIRD = 0.3333333333333333;
 
 @interface Double
 @bounds(xs: n)
-+ (double)meanOf:(const double *)xs count:(WYVUInt64)n;
++ (double)meanOf:(const double *)xs count:(WYVUInteger)n;
 + (double)squareRootOf:(double)x;
 + (float)narrow:(double)x;
 + (double)widen:(float)x;
 + (int)isLess:(double)a than:(double)b;
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(WYVUInt64)n;
++ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(WYVUInteger)n;
 @end
 
 @interface Casts
@@ -64,23 +64,23 @@ const double THIRD = 0.3333333333333333;
 
 @interface Buffers
 @bounds(s: n)
-+ (int)mostCommonIn:(const WYVByte *)s length:(WYVUInt64)n;
++ (int)mostCommonIn:(const WYVByte *)s length:(WYVUInteger)n;
 @bounds(xs: n)
-+ (double)runningMeanOf:(const int *)xs count:(WYVUInt64)n;
++ (double)runningMeanOf:(const int *)xs count:(WYVUInteger)n;
 @end
 
 @implementation Text
 
-+ (WYVUInt64)lengthOf:(const WYVByte *)s limit:(WYVUInt64)n
++ (WYVUInteger)lengthOf:(const WYVByte *)s limit:(WYVUInteger)n
 {
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     while (i < n && s[i] != '\0') { i += 1; }
     return i;
 }
 
-+ (int)parse:(const WYVByte *)s length:(WYVUInt64)n
++ (int)parse:(const WYVByte *)s length:(WYVUInteger)n
 {
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     int sign = 1;
     int value = 0;
     if (n > 0 && s[0] == '-') { sign = -1; i = 1; }
@@ -91,9 +91,9 @@ const double THIRD = 0.3333333333333333;
     return sign * value;
 }
 
-+ (void)upper:(const WYVByte *)s into:(@noalias WYVByte *)copy length:(WYVUInt64)n
++ (void)upper:(const WYVByte *)s into:(@noalias WYVByte *)copy length:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         WYVByte c = s[i];
         if (c >= 'a' && c <= 'z') { c = (WYVByte)((int)c - 32); }
         copy[i] = c;
@@ -104,11 +104,11 @@ const double THIRD = 0.3333333333333333;
 + (int)isBeyondAscii:(WYVByte)c { if (c >= 128) { return 1; } return 0; }
 + (WYVByte)echo:(WYVByte)c { return [Text digit:(int)c]; }
 
-+ (int)countWordsIn:(const WYVByte *)s length:(WYVUInt64)n
++ (int)countWordsIn:(const WYVByte *)s length:(WYVUInteger)n
 {
     int words = 0;
     WYVByte before = SPACE;
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         if (before == SPACE && s[i] != SPACE) { words += 1; }
         before = s[i];
     }
@@ -120,16 +120,16 @@ const double THIRD = 0.3333333333333333;
 @implementation Long
 + (WYVInt64)milliseconds:(int)hours plus:(WYVInt64)rest { return (WYVInt64)hours * HOUR + rest; }
 
-+ (WYVInt64)sumOf:(const int *)xs count:(WYVUInt64)n
++ (WYVInt64)sumOf:(const int *)xs count:(WYVUInteger)n
 {
     WYVInt64 sum = 0;
-    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
     return sum;
 }
 
-+ (void)reverse:(WYVInt64 *)xs count:(WYVUInt64)n
++ (void)reverse:(WYVInt64 *)xs count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n / 2; i++) {
+    for (WYVUInteger i = 0; i < n / 2; i++) {
         WYVInt64 x = xs[i];
         xs[i] = xs[n - 1 - i];
         xs[n - 1 - i] = x;
@@ -143,10 +143,10 @@ const double THIRD = 0.3333333333333333;
 
 @implementation Double
 
-+ (double)meanOf:(const double *)xs count:(WYVUInt64)n
++ (double)meanOf:(const double *)xs count:(WYVUInteger)n
 {
     double sum = 0.0;
-    for (WYVUInt64 i = 0; i < n; i++) { sum += xs[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { sum += xs[i]; }
     return sum / (double)n;
 }
 
@@ -154,7 +154,7 @@ const double THIRD = 0.3333333333333333;
 {
     if (!(x > 0.0 && x < 1e18)) { return -1.0; }
     double r = x;
-    for (WYVUInt64 i = 0; i < 40; i++) { r = 0.5 * (r + x / r); }
+    for (WYVUInteger i = 0; i < 40; i++) { r = 0.5 * (r + x / r); }
     return r;
 }
 
@@ -162,9 +162,9 @@ const double THIRD = 0.3333333333333333;
 + (double)widen:(float)x { return (double)x * THIRD; }
 + (int)isLess:(double)a than:(double)b { if (a < b) { return 1; } if (a != b) { return 2; } return 0; }
 
-+ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(WYVUInt64)n
++ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] = a * (double)x[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = a * (double)x[i]; }
 }
 
 @end
@@ -191,21 +191,21 @@ const double THIRD = 0.3333333333333333;
 
 @implementation Buffers
 
-+ (int)mostCommonIn:(const WYVByte *)s length:(WYVUInt64)n
++ (int)mostCommonIn:(const WYVByte *)s length:(WYVUInteger)n
 {
-    WYVUInt64 seen[256];
+    WYVUInteger seen[256];
     int best = 0;
-    for (WYVUInt64 i = 0; i < n; i++) { seen[(WYVUInt64)s[i]] += 1; }
-    for (WYVUInt64 i = 0; i < 256; i++) {
-        if (seen[i] > seen[(WYVUInt64)best]) { best = (int)i; }
+    for (WYVUInteger i = 0; i < n; i++) { seen[(WYVUInteger)s[i]] += 1; }
+    for (WYVUInteger i = 0; i < 256; i++) {
+        if (seen[i] > seen[(WYVUInteger)best]) { best = (int)i; }
     }
     return best;
 }
 
-+ (double)runningMeanOf:(const int *)xs count:(WYVUInt64)n
++ (double)runningMeanOf:(const int *)xs count:(WYVUInteger)n
 {
     double means[n + 1];
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         means[i + 1] = means[i] + ((double)xs[i] - means[i]) / (double)(i + 1);
     }
     return means[n];

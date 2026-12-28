@@ -17,7 +17,7 @@ const int SEVEN = 7;
 + (int)daysIn:(int)month;
 + (int)valueOf:(WYVString)digits;
 @bounds(xs: n)
-+ (int)last:(const int *)xs count:(WYVUInt64)n;
++ (int)last:(const int *)xs count:(WYVUInteger)n;
 + (int)spaces:(WYVString)text;
 @end
 
@@ -52,7 +52,7 @@ const int SEVEN = 7;
 + (int)daysIn:(int)month
 {
     WYVArray<int> *days = @[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    return month < 1 || month > 12 ? 0 : days[(WYVUInt64)(month - 1)];
+    return month < 1 || month > 12 ? 0 : days[(WYVUInteger)(month - 1)];
 }
 
 + (int)valueOf:(WYVString)digits
@@ -61,7 +61,7 @@ const int SEVEN = 7;
     return names[digits];
 }
 
-+ (int)last:(const int *)xs count:(WYVUInt64)n
++ (int)last:(const int *)xs count:(WYVUInteger)n
 {
     if ([xs count] == 0) { return -1; }
     return xs[[xs count] - 1];
@@ -70,7 +70,7 @@ const int SEVEN = 7;
 + (int)spaces:(WYVString)text
 {
     int found = 0;
-    for (WYVUInt64 i = 0; i < [text length]; i++) { if (text[i] == ' ') { found++; } }
+    for (WYVUInteger i = 0; i < [text length]; i++) { if (text[i] == ' ') { found++; } }
     return found;
 }
 

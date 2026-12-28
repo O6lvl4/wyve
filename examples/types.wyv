@@ -4,22 +4,22 @@
 
 @interface Numbers
 @bounds(x: n, y: n)
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInt64)n;
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n;
 @bounds(x: n, y: n)
-+ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInt64)n;
++ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n;
 @end
 
 @implementation Numbers
 
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInt64)n
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] += a * x[i]; }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] += a * x[i]; }
 }
 
 // for numbers that are not below 0; one that does not fit an `int` stops the program
-+ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInt64)n
++ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
+    for (WYVUInteger i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
 }
 
 @end
