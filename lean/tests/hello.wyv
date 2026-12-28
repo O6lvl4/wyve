@@ -11,14 +11,14 @@
 @end
 
 @interface Game
-+ (void)greet:(WYVString)name times:(WYVUInteger)n;
++ (void)greet:(WYVString *)name times:(WYVUInteger)n;
 + (WYVUInteger)countPrimesBelow:(WYVUInteger)n;
 + (int)announce:(int)value;
 @end
 
 @implementation Game
 
-+ (void)greet:(WYVString)name times:(WYVUInteger)n
++ (void)greet:(WYVString *)name times:(WYVUInteger)n
 {
     for (WYVUInteger i = 0; i < n; i++) {
         WYVPrint(@"%zu:", i);

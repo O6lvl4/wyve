@@ -50,7 +50,7 @@ int main(void)
     WYVLog(@"%.3f %.3f %.3f %.3f", .5, 1.5F, .25f, 5e-1);
     WYVLog(@"one " @"two "
            @"%d", 3);
-    WYVString s = @"a" @"b" @"";
+    WYVString *s = @"a" @"b" @"";
     WYVLog(@"%@ %zu", s, s.length);
     WYVLog(@"%d %d %d %d %d", [T grid:4], [T rounds:5], [T scopes:1], [T scopes:3], [T rounds:0]);
     return 0;

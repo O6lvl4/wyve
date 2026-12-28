@@ -9,8 +9,8 @@ typedef struct { WYVUInteger key; double sum; } Row;
 + (int)twice:(WYVArray<int> *)xs;
 + (int)last:(WYVArray<int> *)xs;
 + (double)total:(WYVArray<Row> *)rows;
-+ (WYVUInteger)longest:(WYVArray<WYVString> *)names;
-+ (WYVUInteger)longestOf:(WYVArray<WYVString> *)names;
++ (WYVUInteger)longest:(WYVArray<WYVString *> *)names;
++ (WYVUInteger)longestOf:(WYVArray<WYVString *> *)names;
 + (void)copy:(WYVArray<int> *)xs to:(WYVMutableArray<int> *)ys;
 @effect(reads(xs))
 + (int)first:(WYVArray<int> *)xs;
@@ -37,13 +37,13 @@ typedef struct { WYVUInteger key; double sum; } Row;
     for (Row row in rows) { sum += (double)row.key; }
     return sum;
 }
-+ (WYVUInteger)longest:(WYVArray<WYVString> *)names
++ (WYVUInteger)longest:(WYVArray<WYVString *> *)names
 {
     WYVUInteger most = 0;
-    for (WYVString name in names) { if (name.length > most) { most = name.length; } }
+    for (WYVString *name in names) { if (name.length > most) { most = name.length; } }
     return most * 100 + names.count;
 }
-+ (WYVUInteger)longestOf:(WYVArray<WYVString> *)names { return [Read longest:names]; }
++ (WYVUInteger)longestOf:(WYVArray<WYVString *> *)names { return [Read longest:names]; }
 + (void)copy:(WYVArray<int> *)xs to:(WYVMutableArray<int> *)ys { [ys addObjectsFromArray:xs]; }
 + (int)first:(WYVArray<int> *)xs { return [Read raw:xs count:xs.count]; }
 + (int)raw:(const int *)xs count:(WYVUInteger)n { return n == 0 ? 0 : xs[0]; }
@@ -74,8 +74,8 @@ int main(void)
     Row a = {1, 0.5}; Row b = {2, 0.25};
     [rows addObject:a]; [rows addObject:b];
     WYVLog(@"%.2f", [Read total:rows]);
-    WYVMutableArray<WYVString> *names = [@"Osaka,Tokyo,Sapporo" componentsSeparatedByString:@","];
-    WYVArray<WYVString> *two = @[@"a", @"bcd"];
+    WYVMutableArray<WYVString *> *names = [@"Osaka,Tokyo,Sapporo" componentsSeparatedByString:@","];
+    WYVArray<WYVString *> *two = @[@"a", @"bcd"];
     WYVLog(@"%zu %zu %zu", [Read longest:names], [Read longestOf:two], [Read longestOf:names]);
     [Read copy:fixed to:grows];
     WYVLog(@"%zu %d %d %d", grows.count, [Read last:grows], [Read above:7 in:grows], [Read above:10 in:fixed]);

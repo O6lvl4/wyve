@@ -3,32 +3,32 @@
 #import "parser.wyv"
 
 @interface Tree
-+ (void)token:(WYVUInteger)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
-+ (void)fields:(WYVUInteger)first of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
-+ (void)selector:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
-+ (void)parts:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)node:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)name:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
-+ (void)piece:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)statement:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)statements:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)module:(WYVUInteger)module in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
-+ (void)found:(WYVUInteger)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
-+ (void)named:(int)what type:(WYVString)type;
++ (void)token:(WYVUInteger)at of:(WYVString *)text tokens:(WYVArray<Token> *)tokens;
++ (void)fields:(WYVUInteger)first of:(WYVString *)text tokens:(WYVArray<Token> *)tokens;
++ (void)selector:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens;
++ (void)parts:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)node:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)name:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens;
++ (void)piece:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)statement:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)statements:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)module:(WYVUInteger)module in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)found:(WYVUInteger)at of:(WYVString *)text tokens:(WYVArray<Token> *)tokens;
++ (void)named:(int)what type:(WYVString *)type;
 + (void)sign:(int)sign;
-+ (void)fault:(Parser)p of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)fault:(Parser)p of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
 @end
 
 @implementation Tree
 
-+ (void)token:(WYVUInteger)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)token:(WYVUInteger)at of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     WYVPrint(@"%@", word);
 }
 
 // `.x.y`, from `x` on.
-+ (void)fields:(WYVUInteger)first of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)fields:(WYVUInteger)first of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     for (WYVUInteger at = first; at != NO_TOKEN; at = [Look fieldAfter:at in:text of:tokens]) {
         WYVPrint(@".");
@@ -36,7 +36,7 @@
     }
 }
 
-+ (void)selector:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)selector:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     WYVPrint(@" ");
     WYVUInteger at = parts;
@@ -47,7 +47,7 @@
     }
 }
 
-+ (void)parts:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)parts:(WYVUInteger)parts in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     WYVUInteger at = parts;
     while (at != 0) {
@@ -56,7 +56,7 @@
     }
 }
 
-+ (void)node:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)node:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     Node node = nodes[at];
     switch (node.kind) {
@@ -119,7 +119,7 @@
 }
 
 // A variable; one that the source does not see begins with a point.
-+ (void)name:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)name:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     Node node = nodes[at];
     if (node.kind == NodeName) [Tree token:node.token of:text tokens:tokens];
@@ -144,7 +144,7 @@
 
 // The call that a `stringWithFormat:` becomes in Lean, whose name says what it is made of: `s_x3a20_u:and:`
 // for `%@: %zu`. A string that is written out is part of the format.
-+ (void)format:(WYVUInteger)pieces in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)format:(WYVUInteger)pieces in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     int values = 0;
     for (WYVUInteger at = pieces; at != 0; at = nodes[at].next) if (![Tree isText:at in:nodes]) values++;
@@ -188,7 +188,7 @@
 }
 
 // A piece of a format.
-+ (void)piece:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)piece:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     Node node = nodes[at];
     switch (node.token) {
@@ -222,7 +222,7 @@
     WYVPrint(@")");
 }
 
-+ (void)statements:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)statements:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     WYVPrint(@"{");
     for (WYVUInteger at = list; at != 0; at = nodes[at].next) {
@@ -232,10 +232,10 @@
     WYVPrint(@"}");
 }
 
-+ (void)statement:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)statement:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     Node node = nodes[at];
-    WYVString type = [Parser word:node.token in:text of:tokens];
+    WYVString *type = [Parser word:node.token in:text of:tokens];
     switch (node.kind) {
         case NodeLog:
             WYVPrint(@"(log %zu", node.line);
@@ -315,10 +315,10 @@
 }
 
 // The token that came instead of what was expected.
-+ (void)found:(WYVUInteger)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)found:(WYVUInteger)at of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     if (at >= tokens.count) { WYVLog(@", found end of file"); return; }
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     switch (tokens[at].kind) {
         case KindDirective: WYVLog(@", found `@%@`", word); break;
         case KindInteger: WYVLog(@", found `%zu`", tokens[at].value); break;
@@ -331,7 +331,7 @@
     }
 }
 
-+ (void)named:(int)what type:(WYVString)type
++ (void)named:(int)what type:(WYVString *)type
 {
     switch (what) {
         case NamedExpression: WYVPrint(@"expected an expression"); break;
@@ -369,7 +369,7 @@
 }
 
 // What there is not.
-+ (void)missing:(int)what word:(WYVString)word
++ (void)missing:(int)what word:(WYVString *)word
 {
     switch (what) {
         case MissingType: WYVPrint(@"type `%@`", word); break;
@@ -392,7 +392,7 @@
     }
 }
 
-+ (void)list:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)list:(WYVUInteger)list in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     WYVPrint(@" (");
     for (WYVUInteger at = list; at != 0; at = nodes[at].next) {
@@ -404,10 +404,10 @@
 
 + (void)number:(WYVUInt64)value { if (value == 0) WYVPrint(@" -"); else WYVPrint(@" %zu", value); }
 
-+ (void)type:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)type:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     Node node = nodes[at];
-    WYVString name = [Parser word:node.token in:text of:tokens];
+    WYVString *name = [Parser word:node.token in:text of:tokens];
     switch (node.other) {
         case HowValue: WYVPrint(@"%@", name); break;
         case HowPointer: WYVPrint(@"(pointer %@ %zu)", name, node.second); break;
@@ -423,7 +423,7 @@
     }
 }
 
-+ (void)contract:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)contract:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     Node node = nodes[at];
     switch (node.token) {
@@ -457,7 +457,7 @@
     }
 }
 
-+ (void)signature:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
++ (void)signature:(WYVUInteger)at in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens
 {
     Node node = nodes[at];
     WYVPrint(@" (%zu ", node.line);
@@ -481,11 +481,11 @@
 }
 
 // All interfaces, then what else there is, kind after kind, as the module in Lean has them.
-+ (void)module:(WYVUInteger)module in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)module:(WYVUInteger)module in:(WYVArray<Node> *)nodes of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
     for (int pass = 0; pass < 5; pass++) for (WYVUInteger at = nodes[module].first; at != 0; at = nodes[at].next) {
         Node node = nodes[at];
-        WYVString name = [Parser word:node.token in:text of:tokens];
+        WYVString *name = [Parser word:node.token in:text of:tokens];
         BOOL isStruct = node.kind == NodeStruct || (node.kind == NodeInterface && node.other == 1);
         if (pass == 0 && (node.kind == NodeInterface || node.kind == NodeStruct)) {
             WYVPrint(@"(interface %zu %@", node.line, name);
@@ -542,10 +542,10 @@
     if (sign > 255) { WYVPrint(@"%c", (WYVByte)(sign / 256)); }
 }
 
-+ (void)fault:(Parser)p of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
++ (void)fault:(Parser)p of:(WYVString *)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
 {
-    WYVString word = [Parser word:p.found in:text of:tokens];
-    WYVString other = [Parser word:p.other in:text of:tokens];
+    WYVString *word = [Parser word:p.found in:text of:tokens];
+    WYVString *other = [Parser word:p.other in:text of:tokens];
     WYVPrint(@"error %zu ", p.line);
     switch (p.fault) {
         case FaultSign: WYVPrint(@"expected `"); [Tree sign:p.what]; WYVPrint(@"`"); [Tree found:p.found of:text tokens:tokens]; break;
@@ -622,7 +622,7 @@
         case FaultLiteral: WYVLog(@"`%@` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`", word); break;
         case FaultLiteralKeys: WYVLog(@"`%@` can change, and `@{…}` cannot: write `[@{…} mutableCopy]`", word); break;
         case FaultGrowing: WYVLog(@"`%@` needs `[WYVMutableArray<%@> array]` or `arrayWithCapacity:n`", word, other); break;
-        case FaultOtherType: { WYVString more = [Parser word:p.more in:text of:tokens]; WYVLog(@"`%@` holds `%@`, and this makes an array of `%@`", word, other, more); break; }
+        case FaultOtherType: { WYVString *more = [Parser word:p.more in:text of:tokens]; WYVLog(@"`%@` holds `%@`, and this makes an array of `%@`", word, other, more); break; }
         case FaultHow: WYVLog(@"expected `[WYVMutableArray<%@> array]` or `arrayWithCapacity:n`", other); break;
         case FaultKeys: WYVLog(@"`%@` needs `[WYVMutableDictionary<%@> dictionary]`", word, other); break;
         case FaultPrint: WYVLog(@"there is no `%@` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line", word); break;

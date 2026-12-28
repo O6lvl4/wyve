@@ -854,14 +854,20 @@ def parseProperty : P (List (String × GTy × Option String)) := do
   discard next
   if ← isSym "(" then
     expect "("
+    let mut held : Option (Nat × String) := none
     for a in ← commaList next do
       match a.kind with
+      -- as is right for an `NSString *`; what a string holds never changes, so there is nothing to do for it
+      | .ident "copy" => held := held <|> some (a.line, "copy")
+      | .ident "strong" => held := held <|> some (a.line, "strong")
       -- what they say is so anyway: a struct is a value, and has no locks
       | .ident "nonatomic" | .ident "assign" | .ident "readwrite" => pure ()
       | .ident "readonly" => unsup a.line "`readonly`"
       | .ident n => failAt a.line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
       | k => failAt a.line s!"expected an attribute of the property, found {k.show}"
     expect ")"
+    if let some (line, n) := held then
+      unless (← peek).kind == .ident "WYVString" do failAt line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
   parseFieldLine
 
 /-- `.x`, or `.x.y`, if there is one. -/
@@ -1804,10 +1810,23 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
   | .at "import" => failAt t.line "an `@import` goes before everything else in a file"
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
-def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
-  return (← lex src.toList line #[]).map fun t => match t.kind with
+/-- A string is written `WYVString *s`, as `NSString *s` is in Objective-C, and `WYVString s` means the same: what it holds
+    is where its bytes are and how many. So the `*` after that name says nothing more, and `WYVString *const s` is `const WYVString s`.
+    As the name is a type, no product begins with it. -/
+def withoutStar : Array Tok × Bool → Tok → Array Tok × Bool
+  | (ts, starred), t => match ts.back? with
+    | some s =>
+      if s.kind != .ident "WYVString" then (ts.push t, false)
+      else if t.kind == .sym "*" && !starred then (ts, true)
+      else if t.kind == .ident "const" && starred then ((ts.pop.push t).push s, true)
+      else (ts.push t, false)
+    | none => (ts.push t, false)
+
+def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) := do
+  let named := (← lex src.toList line #[]).map fun t => match t.kind with
     | .ident n => match otherNames.lookup n with | some m => { t with kind := .ident m } | none => t
     | _ => t
+  return (Array.foldl withoutStar (#[], false) named).1
 
 /-- The enumerations that are declared in it, each of which is another word for `int`. -/
 def enumsOf : List Tok → List (String × Nat)

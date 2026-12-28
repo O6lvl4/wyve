@@ -10,8 +10,8 @@ typedef struct { float x; float speed; int hits; } Ball;
 @bounds(xs: n)
 + (WYVUInteger)partition:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
 + (WYVUInteger)primesBelow:(WYVUInteger)n;
-+ (WYVInt64)sumOf:(WYVString)list;
-+ (WYVUInteger)find:(WYVString)part in:(WYVString)text;
++ (WYVInt64)sumOf:(WYVString *)list;
++ (WYVUInteger)find:(WYVString *)part in:(WYVString *)text;
 + (WYVInt64)fibonacci:(int)n;
 + (WYVUInteger)collatzBelow:(WYVUInteger)n;
 @bounds(xs: n)
@@ -64,7 +64,7 @@ typedef struct { float x; float speed; int hits; } Ball;
     }
     return count;
 }
-+ (WYVInt64)sumOf:(WYVString)list
++ (WYVInt64)sumOf:(WYVString *)list
 {
     WYVInt64 sum = 0;
     WYVInt64 value = 0;
@@ -74,7 +74,7 @@ typedef struct { float x; float speed; int hits; } Ball;
     }
     return sum + value;
 }
-+ (WYVUInteger)find:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
++ (WYVUInteger)find:(WYVString *)part in:(WYVString *)text { return [text indexOfString:part]; }
 + (WYVInt64)fibonacci:(int)n
 {
     if (n < 2) { return (WYVInt64)n; }

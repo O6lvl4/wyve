@@ -18,8 +18,8 @@ typedef struct { int x; WYVByte kind; } Ball;
 + (int)sum:(const int *)xs count:(WYVUInteger)n;
 @bounds(xs: n)
 + (WYVInt64)changes:(int *)xs count:(WYVUInteger)n;
-+ (int)vowels:(WYVString)text;
-+ (void)collect:(WYVString)text into:(WYVMutableArray<WYVString> *)words;
++ (int)vowels:(WYVString *)text;
++ (void)collect:(WYVString *)text into:(WYVMutableArray<WYVString *> *)words;
 + (int)strings;
 @end
 
@@ -104,7 +104,7 @@ typedef struct { int x; WYVByte kind; } Ball;
     return h;
 }
 
-+ (int)vowels:(WYVString)text
++ (int)vowels:(WYVString *)text
 {
     int n = 0;
     for (WYVByte c in text) {
@@ -113,15 +113,15 @@ typedef struct { int x; WYVByte kind; } Ball;
     return n;
 }
 
-+ (void)collect:(WYVString)text into:(WYVMutableArray<WYVString> *)words
++ (void)collect:(WYVString *)text into:(WYVMutableArray<WYVString *> *)words
 {
-    WYVArray<WYVString> *parts = [text componentsSeparatedByString:@" "];
-    for (WYVString part in parts) { if (part.length > 0) { [words addObject:part]; } }
+    WYVArray<WYVString *> *parts = [text componentsSeparatedByString:@" "];
+    for (WYVString *part in parts) { if (part.length > 0) { [words addObject:part]; } }
 }
 
 + (int)strings
 {
-    WYVMutableArray<WYVString> *words = [WYVMutableArray<WYVString> array];
+    WYVMutableArray<WYVString *> *words = [WYVMutableArray<WYVString *> array];
     [Forms collect:@"the  quick brown fox" into:words];
     [words addObject:@"jumps"];
     [Forms collect:@"over the lazy dog" into:words];
@@ -129,17 +129,17 @@ typedef struct { int x; WYVByte kind; } Ball;
     [words sort];
     [words removeLastObject];
     [words addObject:@"zebra"];
-    WYVString all = [words componentsJoinedByString:@", "];
+    WYVString *all = [words componentsJoinedByString:@", "];
     WYVLog(@"%@ (%zu)", all, all.length);
     WYVMutableDictionary<int> *lengths = [WYVMutableDictionary<int> dictionary];
-    for (WYVString w in words) { WYVPrint(@"%d", [w isEqualToString:words[1]] ? 1 : 0); lengths[w] = (int)w.length; }
+    for (WYVString *w in words) { WYVPrint(@"%d", [w isEqualToString:words[1]] ? 1 : 0); lengths[w] = (int)w.length; }
     WYVLog(@"");
-    for (WYVString key in lengths) { WYVPrint(@"%@:%d ", key, lengths[key]); }
+    for (WYVString *key in lengths) { WYVPrint(@"%@:%d ", key, lengths[key]); }
     WYVLog(@"");
-    WYVMutableArray<WYVString> *cut = [@"a, b,, c," componentsSeparatedByString:@", "];
-    for (WYVString s in cut) { WYVPrint(@"[%@]", s); }
-    WYVArray<WYVString> *none = [@"" componentsSeparatedByString:@","];
-    WYVArray<WYVString> *whole = [@"abc" componentsSeparatedByString:@""];
+    WYVMutableArray<WYVString *> *cut = [@"a, b,, c," componentsSeparatedByString:@", "];
+    for (WYVString *s in cut) { WYVPrint(@"[%@]", s); }
+    WYVArray<WYVString *> *none = [@"" componentsSeparatedByString:@","];
+    WYVArray<WYVString *> *whole = [@"abc" componentsSeparatedByString:@""];
     WYVLog(@" %zu %zu %zu", cut.count, none.count, whole.count);
     WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
     for (WYVUInteger i = 0; i < 5; i++) { [xs addObject:(int)i]; }

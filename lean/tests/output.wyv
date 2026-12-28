@@ -5,7 +5,7 @@
 + (void)whole:(int)a and:(WYVInt64)b size:(WYVUInteger)n;
 + (void)real:(double)x and:(float)y;
 + (void)letter:(WYVByte)c flag:(BOOL)on;
-+ (void)greet:(WYVString)name;
++ (void)greet:(WYVString *)name;
 + (int)twice:(int)x;
 + (void)order:(int)x;
 + (void)rowsOf:(WYVUInteger)n;
@@ -19,10 +19,10 @@
 
 + (void)letter:(WYVByte)c flag:(BOOL)on { WYVPrint(@"[%c]%d%d%c", c, on, !on && c == 'x', '\n'); }
 
-+ (void)greet:(WYVString)name
++ (void)greet:(WYVString *)name
 {
     WYVUInteger half = name.length / 2;
-    WYVString first = [name substringFrom:0 length:half];
+    WYVString *first = [name substringFrom:0 length:half];
     WYVLog(@"%@ (%zu) starts with %@", name, name.length, first);
 }
 

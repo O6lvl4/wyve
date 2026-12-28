@@ -9,8 +9,8 @@ typedef struct { WYVUInteger key; double sum; WYVByte mark; } Row;
 + (void)split:(WYVUInteger)n odd:(WYVMutableArray<int> *)odd even:(WYVMutableArray<int> *)even;
 + (WYVUInteger)moves:(WYVUInteger)n from:(int)a to:(int)b by:(int)c into:(WYVMutableArray<int> *)list;
 + (BOOL)find:(WYVUInteger)key in:(WYVMutableArray<Row> *)rows orAdd:(double)sum;
-+ (void)count:(WYVString)text into:(WYVMutableDictionary<int> *)seen;
-+ (void)tally:(WYVString)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths;
++ (void)count:(WYVString *)text into:(WYVMutableDictionary<int> *)seen;
++ (void)tally:(WYVString *)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths;
 + (int)total:(WYVUInteger)n;
 + (WYVInt64)hanoi:(WYVUInteger)n;
 + (WYVInt64)rows:(WYVUInteger)n;
@@ -66,19 +66,19 @@ typedef struct { WYVUInteger key; double sum; WYVByte mark; } Row;
     return NO;
 }
 
-+ (void)count:(WYVString)text into:(WYVMutableDictionary<int> *)seen
++ (void)count:(WYVString *)text into:(WYVMutableDictionary<int> *)seen
 {
     WYVUInteger at = 0;
     while (at < text.length) {
-        WYVString rest = [text substringFrom:at length:text.length - at];
+        WYVString *rest = [text substringFrom:at length:text.length - at];
         WYVUInteger end = [rest indexOf:' '];
-        WYVString word = [rest substringFrom:0 length:end];
+        WYVString *word = [rest substringFrom:0 length:end];
         seen[word] += 1;
         at += end + 1;
     }
 }
 
-+ (void)tally:(WYVString)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths
++ (void)tally:(WYVString *)text times:(int)n words:(WYVMutableDictionary<int> *)seen lengths:(WYVMutableArray<WYVUInteger> *)lengths
 {
     int left = n;
     while (left > 0) { [Pass count:text into:seen]; [lengths addObject:seen.count]; left--; }
