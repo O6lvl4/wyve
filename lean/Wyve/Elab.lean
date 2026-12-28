@@ -187,12 +187,12 @@ def gate (k : Kernel) : E Verified :=
 def Def.symbol : Def → String
   | .kernel k => k.1.symbol
   | .fn f => f.symbol
-  | .print => s!"{outputName}_print"
+  | .sys op => op.symbol
 
 def Def.line : Def → Nat
   | .kernel k => k.1.line
   | .fn f => f.line
-  | .print => 1
+  | .sys _ => 1
 
 def SExpr.isString : SExpr → Bool | .string _ => true | _ => false
 
@@ -246,8 +246,8 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
           err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
       for (n, _) in s.contracts.limits do
         unless isUsize n do err s.line s!"@limit names `{n}`, which is not a usize parameter"
-      if iface == outputName && s.selector == "print:" then
-        out := out ++ [(s!"{outputName}_print", .print)]
+      if let some op := Sys.all.find? (·.home == (iface, s.selector)) then
+        out := out ++ [(op.symbol, .sys op)]
         continue
       unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
@@ -292,7 +292,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
 def elabModule (m : Module) : E VerifiedProg := do
   let kept ← elabProg m
   if h : kept.verify = true then return ⟨kept, h⟩
-  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .print => false
+  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .sys _ => false
   if bad.isEmpty then
     .error <| kept.filterMap fun d => match d.2 with
       | .fn f => if f.typed kept && f.together kept then none else

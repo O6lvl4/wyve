@@ -71,14 +71,29 @@ nothing below assumes otherwise. -/
 /-- A block and an element position within it. -/
 abbrev Loc := Nat × Int
 
+/-- What a program can ask of the system. There is no other way out of it. -/
+inductive Sys
+  | print | complain
+  | openToRead | create | openToAppend | left | read | write | close
+  | input
+  | argumentCount | argumentLength | argument
+  deriving DecidableEq, Repr
+
+/-- One thing that was asked, with all that the system gets to see of it. -/
+structure Event where
+  op : Sys
+  nums : List (BitVec 64)
+  bytes : List (BitVec 8)
+  deriving DecidableEq, Repr
+
 structure Mem (F : Type) where
   get : Loc → F
   /-- The length of each live block; `none` if never allocated, or freed. -/
   size : Nat → Option Nat
   /-- Every block from here on is unused. -/
   next : Nat
-  /-- What has been written to standard output so far. -/
-  out : List (BitVec 8) := []
+  /-- What has been asked of the system so far, printing included, the last first. -/
+  out : List Event := []
 
 variable {F : Type}
 

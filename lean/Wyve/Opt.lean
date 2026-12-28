@@ -1,10 +1,11 @@
 import Wyve.Flow
 /-
-  What LLVM cannot find out by itself, found here and told to it. Two things:
+  What LLVM cannot find out by itself, found here and told to it. Three things:
 
   - which of two counters stays behind the other (`at <= i` in a partition), so that
     the check of one makes that of the other idle;
-  - that a sum of small numbers cannot overflow, so that it can be vectorized.
+  - that a sum of small numbers cannot overflow, so that it can be vectorized;
+  - that a count of something in a loop cannot, as it is at most the loop's variable.
 
   `opt_same` proves that a program means the same after this.
 -/
@@ -107,6 +108,22 @@ def GS.places : GS → List String
   | .while c b => c.places ++ b.places
   | _ => []
 
+/-! ### Counts that cannot overflow -/
+
+/-- In a round of `while (i < …)`, what is below the largest number there is: `i`, and what
+    is at most `i`. -/
+def Facts.below (F : Facts) : GE .bool → List String
+  | .cmp .u64 .lt (.var _ i) _ => if i = zero then [] else i :: (F.filter fun p => p.1 ≠ zero ∧ p.2 = i).map (·.1)
+  | _ => []
+
+/-- `x + 1` without a check, for `x` among these, as long as they stay as they are. -/
+def GS.loose (L : List String) : GS → GS
+  | .seq a b => .seq (a.loose L) (b.loose (L.filter fun x => a.moves x = some (0, 0)))
+  | .ite c a b => .ite c (a.loose L) (b.loose L)
+  | .set .u64 x (.bin _ .add (.var _ y) (.u64 k)) =>
+    if y ∈ L ∧ k = 1 then .set .u64 x (.bin .u64 .wadd (.var .u64 y) (.u64 1)) else .set .u64 x (.bin .u64 .add (.var .u64 y) (.u64 k))
+  | st => st
+
 /-- LLVM sees for itself what does not change, and needs only what bounds an access. -/
 def Facts.useful (F : Facts) (b : GS) : Facts :=
   let places := b.places
@@ -119,7 +136,7 @@ def GS.opt (F : Facts) : GS → GS
   | .ite c a b => .ite c (a.opt F) (b.opt F)
   | .while c b => match GS.widen c b with
     | some (g, b') => .ite g (.while c b') (.while c b)
-    | none => .while c (((F.kept b).useful b).assumed (b.opt (F.kept b)))
+    | none => .while c (((F.kept b).useful b).assumed ((b.opt (F.kept b)).loose ((F.kept b).below c)))
   | st => st
 
 def Def.opt : Def → Def

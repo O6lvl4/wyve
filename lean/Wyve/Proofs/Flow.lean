@@ -346,7 +346,7 @@ theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → Frame → Option Outcome
     rw [hl] at hr
     cases d with
     | kernel k => exact hr
-    | print => exact hr
+    | sys => exact hr
     | fn fn =>
       simp only [Fn.scoped] at hr ⊢
       split at hr
@@ -986,7 +986,7 @@ theorem flow_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) {f : String} 
     rw [hl] at h
     cases d with
     | kernel k => exact ⟨1, by simp only [Prog.call, Prog.enter, hl]; exact h⟩
-    | print => exact ⟨1, by simp only [Prog.call, Prog.enter, hl]; exact h⟩
+    | sys => exact ⟨1, by simp only [Prog.call, Prog.enter, hl]; exact h⟩
     | fn fn =>
       simp only [Fn.scoped] at h
       split at h
@@ -1129,7 +1129,7 @@ theorem call_forward (o : FOps) (p : Prog) (n : Nat) : ∀ f vs m r, p.call o n 
       rw [hl] at h
       cases d with
       | kernel k => exact ⟨0, h⟩
-      | print => exact ⟨0, h⟩
+      | sys => exact ⟨0, h⟩
       | fn fn =>
         simp only [Fn.scoped] at h ⊢
         split at h

@@ -82,7 +82,8 @@ def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
   | .fn f => s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
-  | .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys _ => ""
 
 /-- Same inputs and output format as the Racket `run`, so the two can be diffed. -/
 def runDriver (ks : List Verified) : String :=
@@ -185,6 +186,8 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
 /-! ### Functions: any arguments, and traps -/
 
 def bits32 : FOps where
+  -- nothing that asks for more than to be printed is run here
+  world _ := ⟨-1, []⟩
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
@@ -309,7 +312,7 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
     | .error _ => (true, (if prints then "hush(); " else "") ++ s!"{call};")
     | .ok (v, m) =>
       let heard := if !prints then "" else
-        s!" static const uint8_t said[] = \{{String.join (m.out.map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {m.out.length});"
+        s!" static const uint8_t said[] = \{{String.join ((m.out.reverse.flatMap Event.bytes).map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {(m.out.reverse.flatMap Event.bytes).length});"
       (false, (if prints then "int keep = listen(); " else "") ++ (match v with
         | none => s!"{call};" ++ heard
         | some (.arr l n) =>
@@ -327,10 +330,13 @@ structure Tally where
   runs : Nat := 0
   traps : Nat := 0
   unfinished : Nat := 0
+  /-- functions that were not run, as they use files, input or arguments -/
+  outside : Nat := 0
 
 def Tally.text (t : Tally) : String :=
   s!"{t.runs} runs" ++ (if t.traps > 0 then s!", {t.traps} of them traps" else "") ++
-    (if t.unfinished > 0 then s!"; {t.unfinished} more did not finish in the model and were left out" else "")
+    (if t.unfinished > 0 then s!"; {t.unfinished} more did not finish in the model and were left out" else "") ++
+    (if t.outside > 0 then s!"; {t.outside} functions use files, input or arguments and were not run" else "")
 
 def oracleSupport : String := "#include <stdio.h>
 #include <stdint.h>
@@ -417,13 +423,14 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let mut cases : Array String := #[]
   let mut t : Tally := {}
   -- the cases do not depend on each other
-  let prints := p.any (·.2 matches .print)
+  let prints := p.any (·.2 matches .sys .print)
+  let outside (f : Fn) := (p.reach p.length [f.symbol]).any fun g => match p.lookup g with | some (.sys op) => op != .print | _ => false
   -- the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
   let own := (← IO.getEnv "WYVE_OWN") == some "1"
   let fnRuns := p.flatMap fun d => match d.2 with
-    | .kernel _ | .print => []
+    | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if own && preludeNames.contains f.iface then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -433,7 +440,8 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e
-    | .fn _ | .print => pure ()
+    | .fn f => if outside f then t := { t with outside := t.outside + 1 }
+    | .sys _ => pure ()
   for r in fnRuns do
     match r.get with
     | some (s, traps) =>
@@ -555,7 +563,7 @@ def peak (dir : System.FilePath) (items : Prog) (ir : String) (sme : Bool) : IO 
         else if let some g := f.peak then
           missed := missed ++ [{ code := "WVN090", line := g.line, msg := s!"`{f.symbol}` is to reach {g.percent}% of the matrix unit's peak, and this machine has no such unit" }]
         else IO.println s!"{f.symbol}: skipped, there is no matrix unit here"
-    | .print => pure ()
+    | .sys _ => pure ()
   if rows.isEmpty then return (false, missed)
   let loops := rows.filterMap fun | .loop k b n => some (k, b, n) | _ => none
   let products := rows.filterMap fun | .product k n => some (k, n) | _ => none
@@ -655,7 +663,7 @@ def peak (dir : System.FilePath) (items : Prog) (ir : String) (sme : Bool) : IO 
 def unmeasured (items : Prog) : List String := items.filterMap fun (_, d) => match d with
   | .kernel k => k.1.peak.map fun _ => k.1.symbol
   | .fn f => f.peak.map fun _ => f.symbol
-  | .print => none
+  | .sys _ => none
 
 /-! ## Evidence -/
 
@@ -709,7 +717,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   (k.params.filter fun p => p.ty == .usize && !(k.limits.lookup p.name).any (· < 2 ^ 62)).map (fun p => ⟨s!"`{p.name}` is below 2^62", "assumed", "caller"⟩)
 
 def kernels (p : Prog) : List Verified :=
-  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .print => none
+  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .sys _ => none
 
 def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
@@ -815,7 +823,8 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
     let claims : Def → List Claim
-      | .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
+      | .sys .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
+      | .sys op => [⟨s!"`{op.home.2}` asks the system for what it says, and hands on the answer", "open", "trusted: Wyve.EmitFn and the system; the theorems hold for any answer"⟩]
       | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
@@ -830,7 +839,7 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
-          | .print => ("output", 1, false)
+          | .sys _ => ("system", 1, false)
         Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, count st)))]
@@ -1013,7 +1022,7 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
                         | some .scan => "function, by vectors"
                         | some _ => if sme then "function, on the matrix unit" else "function"
                         | none => "function" }
-    | .print => none
+    | .sys _ => none
 
 def Fate.said (f : Fate) : String :=
   (if f.line = 0 then "" else s!"{lineText f.line}: ") ++ f.what ++

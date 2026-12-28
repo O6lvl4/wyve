@@ -17,6 +17,49 @@ def prelude : String := "
 - (int)compare:(WYVString)other;
 - (int)intValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
++ (WYVString)stringWithContentsOfFile:(WYVString)path;
+- (BOOL)writeToFile:(WYVString)path;
+- (BOOL)appendToFile:(WYVString)path;
+@end
+
+// What the system is asked for. An answer below 0 says that it could not be done.
+@interface WYVSystem
++ (void)complain:(WYVString)text;
++ (WYVInt64)openToRead:(WYVString)text;
++ (WYVInt64)create:(WYVString)text;
++ (WYVInt64)openToAppend:(WYVString)text;
+@bounds(into: count)
++ (WYVInt64)read:(WYVInt64)file into:(WYVByte *)into count:(usize)count;
++ (WYVInt64)write:(WYVInt64)file from:(WYVString)text;
++ (WYVInt64)leftIn:(WYVInt64)file;
++ (WYVInt64)close:(WYVInt64)file;
+@bounds(into: count)
++ (WYVInt64)input:(WYVByte *)into count:(usize)count;
++ (WYVInt64)argumentCount;
++ (WYVInt64)argumentLength:(usize)index;
+@bounds(into: count)
++ (WYVInt64)argument:(usize)index into:(WYVByte *)into count:(usize)count;
+@end
+
+@interface WYVFile
++ (BOOL)isReadableFileAtPath:(WYVString)path;
+@bounds(had: used)
++ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(usize)used room:(usize)room;
++ (void)cannot:(WYVString)what path:(WYVString)path;
+@end
+
+@interface WYVInput
++ (WYVString)readToEnd;
++ (WYVString)readLine;
+@bounds(had: used)
++ (WYVString)restAfter:(const WYVByte *)had used:(usize)used room:(usize)room;
+@bounds(had: used)
++ (WYVString)lineAfter:(const WYVByte *)had used:(usize)used room:(usize)room;
+@end
+
+@interface WYVProcessInfo
++ (usize)argumentCount;
++ (WYVString)argumentAtIndex:(usize)index;
 @end
 
 // Loops over bytes that run on whole vectors. All return `n` if there is no such place.
@@ -135,6 +178,146 @@ def prelude : String := "
         i += 1;
     }
     return value;
+}
+
+// The whole file. It ends the program if that cannot be read: see `isReadableFileAtPath:`.
++ (WYVString)stringWithContentsOfFile:(WYVString)path
+{
+    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    WYVInt64 file = [WYVSystem openToRead:path];
+    if (file < 0) { [WYVFile cannot:@\"read\" path:path]; }
+    // room for all of it, and for one byte more, so that the end shows
+    usize room = 65536;
+    WYVInt64 left = [WYVSystem leftIn:file];
+    if (left > 0 && left < 0x10000000000) { room = (usize)left + 1; }
+    WYVString all = [WYVFile restOf:file after:none used:0 room:room];
+    [WYVSystem close:file];
+    return all;
+}
+
+// NO if not all of it could be written.
+- (BOOL)writeToFile:(WYVString)path
+{
+    WYVInt64 file = [WYVSystem create:path];
+    if (file < 0) { return NO; }
+    WYVInt64 wrote = [WYVSystem write:file from:self];
+    WYVInt64 closed = [WYVSystem close:file];
+    return wrote >= 0 && closed >= 0;
+}
+
+- (BOOL)appendToFile:(WYVString)path
+{
+    WYVInt64 file = [WYVSystem openToAppend:path];
+    if (file < 0) { return NO; }
+    WYVInt64 wrote = [WYVSystem write:file from:self];
+    WYVInt64 closed = [WYVSystem close:file];
+    return wrote >= 0 && closed >= 0;
+}
+
+@end
+
+// Reading goes on in twice the room when it is full, by a call for the rest.
+@implementation WYVFile
+
++ (BOOL)isReadableFileAtPath:(WYVString)path
+{
+    WYVByte one[1];
+    WYVInt64 file = [WYVSystem openToRead:path];
+    if (file < 0) { return NO; }
+    // a folder can be opened, and not read
+    WYVInt64 got = [WYVSystem read:file into:one count:1];
+    [WYVSystem close:file];
+    return got >= 0;
+}
+
++ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(usize)used room:(usize)room
+{
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
+    usize n = used;
+    while (n < room) {
+        WYVInt64 got = [WYVSystem read:file into:all + n count:room - n];
+        if (got < 0) { [WYVFile cannot:@\"read\" path:@\"to its end\"]; }
+        if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
+        n += (usize)got;
+    }
+    return [WYVFile restOf:file after:all used:n room:room * 2];
+}
+
+// Say so on standard error, and end the program.
++ (void)cannot:(WYVString)what path:(WYVString)path
+{
+    [WYVSystem complain:@\"wyve: cannot \"];
+    [WYVSystem complain:what];
+    [WYVSystem complain:@\" \"];
+    [WYVSystem complain:path];
+    [WYVSystem complain:@\"\\n\"];
+    usize none = 0;
+    none = none - 1;
+}
+
+@end
+
+@implementation WYVInput
+
++ (WYVString)readToEnd
+{
+    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    return [WYVInput restAfter:none used:0 room:65536];
+}
+
++ (WYVString)restAfter:(const WYVByte *)had used:(usize)used room:(usize)room
+{
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
+    usize n = used;
+    while (n < room) {
+        WYVInt64 got = [WYVSystem input:all + n count:room - n];
+        if (got < 0) { [WYVFile cannot:@\"read\" path:@\"standard input\"]; }
+        if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
+        n += (usize)got;
+    }
+    return [WYVInput restAfter:all used:n room:room * 2];
+}
+
+// The next line, with the line break at its end; empty when there are no more. It takes one
+// byte at a time from the system, so that nothing is lost to whoever reads next.
++ (WYVString)readLine
+{
+    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    return [WYVInput lineAfter:none used:0 room:128];
+}
+
++ (WYVString)lineAfter:(const WYVByte *)had used:(usize)used room:(usize)room
+{
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
+    usize n = used;
+    while (n < room) {
+        WYVInt64 got = [WYVSystem input:all + n count:1];
+        if (got < 0) { [WYVFile cannot:@\"read\" path:@\"standard input\"]; }
+        if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
+        n += 1;
+        if (all[n - 1] == 10) { return [WYVString stringWithBytes:all length:n]; }
+    }
+    return [WYVInput lineAfter:all used:n room:room * 2];
+}
+
+@end
+
+@implementation WYVProcessInfo
+
+// The first is the program itself, as in Objective-C.
++ (usize)argumentCount { return (usize)[WYVSystem argumentCount]; }
+
+// It ends the program if there is no such argument.
++ (WYVString)argumentAtIndex:(usize)index
+{
+    WYVInt64 length = [WYVSystem argumentLength:index];
+    if (length < 0) { [WYVFile cannot:@\"find\" path:@\"that argument of the program\"]; }
+    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:(usize)length];
+    WYVInt64 got = [WYVSystem argument:index into:text count:text.length];
+    return [WYVString stringWithBytes:text length:(usize)got];
 }
 
 @end

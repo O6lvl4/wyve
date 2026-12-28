@@ -431,7 +431,7 @@ FN_SABOTAGE = [
   ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
   ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
   ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
-  ("endless loop", "i64 %.r5.0, i64 1)", "i64 %.r5.0, i64 0)"),
+  ("endless loop", "add i64 %.r5.0, 1", "add i64 %.r5.0, 0"),
 ]
 ARITH_SABOTAGE = [
   ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
@@ -729,13 +729,23 @@ def fetching():
         # another major version is another package
         t.publish(A, "v2.0.0", {"a.wyv": unit("Alpha", 50)})
         t.publish(C, "v1.0.0", {"Package.wyv": package("Gamma", ("Alpha", "2.0.0", A)), "c.wyv": unit("Gamma", "[Alpha value]", "@import Alpha;\n", 'WYVLog(@"c"); ')})
-        rc, out = t.wyvec("add", C); expect(rc == 0 and "it can print" in out, out)
+        rc, out = t.wyvec("add", C); expect(rc == 0 and "it can print, and" in out, out)
         t.main("@import Alpha;\n@import Gamma;\n", "[Alpha value] + [Gamma value]"); expect(t.wyvec("run", "main.wyv") == (60, "c\n"))
         # nothing is asked of the network again, and an empty store fills from the lock alone
         shutil.move(t.d / "repos", t.d / "gone"); rc, out = t.wyvec("fetch"); expect(rc == 0 and "fetching" not in out, out); expect(t.wyvec("run", "main.wyv")[0] == 60)
         shutil.rmtree(t.d / "store"); rc, out = t.wyvec("check", "main.wyv"); expect(rc == 1 and "`wyvec fetch`" in out, out)
         shutil.move(t.d / "gone", t.d / "repos"); lock = t.read("Package.lock"); rc, out = t.wyvec("fetch"); expect(rc == 0 and t.read("Package.lock") == lock, out)
         expect(t.wyvec("run", "main.wyv")[0] == 60)
+
+def fetching_tells():
+    """What a package can do is read from its code, and what a new version can do besides is said."""
+    with tempfile.TemporaryDirectory() as d:
+        t = Fetching(d); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1)})
+        rc, out = t.wyvec("add", A); expect(rc == 0 and "it only computes" in out and "NEW" not in out, out)
+        t.publish(A, "v1.1.0", {"a.wyv": unit("Alpha", 1, also='WYVString s = [WYVString stringWithContentsOfFile:@"x"]; if ([s writeToFile:@"y"]) { return 2; } ')})
+        rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read files, write files, and do nothing else" in out and "NEW: 1.0.0 could not write files" in out, out)
+        t.publish(A, "v1.2.0", {"a.wyv": unit("Alpha", 1, also="WYVString s = [WYVInput readLine]; if (s.length > [WYVProcessInfo argumentCount]) { return 2; } ")})
+        rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read standard input, see the program's arguments, and" in out, out)
 
 def fetching_watches():
     """What is not as it was, or could do harm, is refused, and nothing here changes."""
@@ -1072,13 +1082,54 @@ def frees_everywhere():
             seen += len(owned)
     expect(seen > 5)
 
+def files():
+    """Files, standard input and arguments: against Python, and where things go wrong."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); exe = d / "p"
+        # in one piece, and with each function compiled by itself
+        for piece in ("", "1"):
+            rc, out = run(WYVEC, "exe", HERE / "tests/files.wyv", "-o", exe, env={"WYVE_PIECE": piece} if piece else {}); expect(rc == 0, out)
+            def go(*a, stdin=b"", cwd=d):
+                p = subprocess.run([str(exe), *a], input=stdin, capture_output=True, timeout=60, cwd=cwd); return p.returncode, p.stdout, p.stderr
+            for size in (0, 1, 127, 65535, 65536, 65537, 3000001):
+                data = bytes((i * i + 7 * i) % 251 for i in range(size)); (d / "in").write_bytes(data)
+                rc, out, _ = go("copy", "in", "out")
+                expect(rc == 0 and out == b"%d bytes, %d lines\n" % (size, data.count(b"\n")) and (d / "out").read_bytes() == data, (size, rc, out))
+            # what has no size to ask for: a pipe with a name
+            os.mkfifo(d / "pipe") if not (d / "pipe").exists() else None
+            writer = threading.Thread(target=lambda: [(d / "pipe").write_bytes(b"one\n"), (d / "pipe").write_bytes(b"t" * 200000)]); writer.start()
+            rc, out, _ = go("open", "pipe"); expect(rc == 0 and out == b"one\n\n" or out.startswith(b"t"), out[:50])
+            if out.startswith(b"one"): rc, out, _ = go("open", "pipe"); expect(out == b"t" * 200000 + b"\n", len(out))
+            writer.join()
+            # what is not there, is a folder, may not be read, or has no such name
+            (d / "folder").mkdir(exist_ok=True); (d / "secret").exists() or (d / "secret").write_text("x"); (d / "secret").chmod(0)
+            for bad in ("none", "folder", "", "x" * 5000) + (("secret",) if os.getuid() else ()):
+                rc, out, _ = go("copy", bad, "out"); expect(rc == 1 and out.startswith(b"cannot read"), (bad[:9], rc, out))
+                rc, out, err = go("open", bad); expect(rc not in (0, 1) and err.startswith(b"wyve: cannot read") and out == b"", (bad[:9], rc, out, err))
+            rc, out, _ = go("copy", "in", "folder"); expect(rc == 2 and out.endswith(b"cannot write folder\n"), out)
+            # what was printed is in the file before what is written there by name
+            (d / "log").write_bytes(b"")
+            with open(d / "log", "ab") as log: expect(subprocess.run([str(exe), "append", "log", "added "], stdout=log, cwd=d, timeout=60).returncode == 0)
+            expect((d / "log").read_bytes() == b"one added two\n", (d / "log").read_bytes())
+            expect(go("append", "new", "x")[0] == 0 and (d / "new").read_bytes() == b"x" and go("append", "folder", "x")[0] == 3); (d / "new").unlink()
+            # input: a line at a time, answered before the next one is there
+            p = subprocess.Popen([str(exe), "numbers"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            for n, want in ((4, b"4\n"), (38, b"42\n")): p.stdin.write(b"%d\n" % n); p.stdin.flush(); expect(p.stdout.readline() == want)
+            p.stdin.close(); expect(p.wait(30) == 0)
+            for text_ in (b"", b"\n", b"no end", b"a\nb\n\nc", b"l" * 1000 + b"\n" + b"r" * 100000):
+                first, rest = (text_[:text_.index(b"\n") + 1], text_[text_.index(b"\n") + 1:]) if b"\n" in text_ else (text_, b"")
+                rc, out, _ = go("input", stdin=text_); expect(rc == 0 and out == b"%d|%s|0" % (len(first), rest), (text_[:20], out[:50]))
+            expect(go()[:2] == (9, b"what?\n")); expect(go("a", "", "b c", "波")[1] == "[a][][b c][波]".encode())
+            rc, out, err = go("copy", "in"); expect(rc not in (0, 1) and b"cannot find that argument" in err, (rc, err))
+        rc, out = run(WYVEC, "oracle", HERE / "tests/files.wyv", env={"WYVE_OWN": "1"}); expect(rc == 0 and "not run" in out, out)
+
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
     expect(rc == 0 and "[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 28: `sum + xs[i]` fits `WYVInt64`" in out, out)
     expect("gone " not in out, out)
     rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
-    expect(rc == 0 and one.count("  gone   ") == 6 and "stays" not in one and "[Fast sum:" not in one, one)
+    expect(rc == 0 and one.count("  gone   ") == 4 and "stays" not in one and "[Fast sum:" not in one, one)
     rc, out = run(WYVEC, "why", HERE / "tests/find.wyv")
     expect(rc == 0 and "[Mix saxpy:x:y:count:]: a kernel." in out and "`x` overlaps no other array" in out, out)
     rc, out = run(WYVEC, "why", HERE / "tests/packages/game/main.wyv")
@@ -1187,7 +1238,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -1231,7 +1282,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")

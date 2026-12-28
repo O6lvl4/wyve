@@ -98,6 +98,9 @@ Keep both with the source.
 - `wyvec fetch` gets what `Package.wyv` asks for and is not here yet. Only `add` and `fetch` use
   the network. `run`, `exe` and all other commands work with what is here.
 - Nothing of a package is run when it is fetched. Only its `.wyv` files are taken.
+- `add` says what the package can do outside its own memory: print, read files, write files, read
+  standard input, see the program's arguments. It is read from the code, and so is what a new
+  version can do that the one before could not.
 - Every build compares the files with the hash in `Package.lock`. A tag that was moved, or a
   file that was changed, is an error. The first time, there is nothing to compare with: what
   `add` finds at the address is believed.
@@ -228,6 +231,31 @@ before it ends or a check stops it. If something else ends it, such as a signal 
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
 called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
 pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+
+## Files, input and arguments
+
+```objc
+int main(void)
+{
+    WYVString path = [WYVProcessInfo argumentAtIndex:1];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 1; }
+    WYVString text = [WYVString stringWithContentsOfFile:path];
+    if (![text writeToFile:@"copy.txt"]) { return 1; }
+    return 0;
+}
+```
+
+| | |
+|---|---|
+| `[WYVString stringWithContentsOfFile:path]` | The whole file, in the open pool. The program ends with a message if it cannot be read |
+| `[WYVFile isReadableFileAtPath:path]` | Whether it can |
+| `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
+| `[WYVInput readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |
+| `[WYVInput readToEnd]` | All that is left |
+| `[WYVProcessInfo argumentCount]`, `[WYVProcessInfo argumentAtIndex:i]` | The first is the program itself |
+
+What was printed is written before a file is touched or input is read. In a function that is
+called from another language there are no arguments.
 
 ## Contracts
 

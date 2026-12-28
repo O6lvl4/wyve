@@ -408,7 +408,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD ""
 
-/-- `Def.print`: hand the bytes to the system, which may take them in parts. An
+/-- `Sys.print`: hand the bytes to the system, which may take them in parts. An
     output that takes no more traps.
 
     A program of its own that does not write to a terminal collects them first, 64 kB at a
@@ -522,12 +522,149 @@ full:
 }
 "
 
+/-- The program's arguments, which `main` leaves there. -/
+def emitArguments : String := "\n@wyve_argc = weak global i64 0\n@wyve_argv = weak global ptr null\n"
+
+/-- The other requests, by name. Standard output comes first if some was collected, so that
+    the system sees everything in the order in which it was asked. An answer below 0 says
+    that it could not be done. A path with a zero byte in it, or of 4096 bytes and more, is
+    none. -/
+def emitSystem (prints : Bool) : List (String × String) :=
+  let flush := if prints then "  call void @wyve_out_flush()\n" else ""
+  let text := "ptr %text.bytes, i64 %text.length"
+  let opening (op : Sys) (call : String) := (op.symbol, s!"
+define weak_odr i64 @{op.symbol}({text}) nounwind noinline \{
+  %path = alloca [4096 x i8]
+{flush}  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+{call}
+  %r = sext i32 %fd to i64
+  ret i64 %r
+none:
+  ret i64 -1
+}
+")
+  let reading (op : Sys) (params : String) (from' : String) := (op.symbol, s!"
+define weak_odr i64 @{op.symbol}({params}ptr %into, i64 %count) nounwind noinline \{
+{flush}  %some = icmp ult i64 %count, 1073741824
+  %n = select i1 %some, i64 %count, i64 1073741824
+  %r = call i64 @read(i32 {from'}, ptr %into, i64 %n)
+  ret i64 %r
+}
+")
+  let writing (head : String) (fd : String) (good bad : String) := s!"
+{head} nounwind noinline \{
+entry:
+{flush}  br label %next
+next:
+  %p = phi ptr [ %text.bytes, %entry ], [ %p2, %on ]
+  %n = phi i64 [ %text.length, %entry ], [ %n2, %on ]
+  %done = icmp eq i64 %n, 0
+  br i1 %done, label %end, label %more
+more:
+  %some = icmp ult i64 %n, 1073741824
+  %now = select i1 %some, i64 %n, i64 1073741824
+  %w = call i64 @write(i32 {fd}, ptr %p, i64 %now)
+  %ok = icmp sgt i64 %w, 0
+  br i1 %ok, label %on, label %bad
+on:
+  %p2 = getelementptr i8, ptr %p, i64 %w
+  %n2 = sub i64 %n, %w
+  br label %next
+end:
+  {good}
+bad:
+  {bad}
+}
+"
+  let argument (op : Sys) (params rest : String) := (op.symbol, s!"
+define weak_odr i64 @{op.symbol}(i64 %index{params}) nounwind noinline \{
+  %argc = load i64, ptr @wyve_argc
+  %there = icmp ult i64 %index, %argc
+  br i1 %there, label %look, label %none
+look:
+  %argv = load ptr, ptr @wyve_argv
+  %at = getelementptr ptr, ptr %argv, i64 %index
+  %from = load ptr, ptr %at
+  %length = call i64 @strlen(ptr %from)
+{rest}none:
+  ret i64 -1
+}
+")
+  [opening .openToRead "  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 0)",
+   opening .create "  %fd = call i32 @creat(ptr %path, i32 438)",
+   -- `fopen`, as the numbers that `open` takes differ between systems
+   opening .openToAppend "  %file = call ptr @fopen(ptr %path, ptr @wyve_append)
+  %opened = icmp ne ptr %file, null
+  br i1 %opened, label %keep, label %none
+keep:
+  %its = call i32 @fileno(ptr %file)
+  %fd = call i32 @dup(i32 %its)
+  %closed = call i32 @fclose(ptr %file)",
+   reading .read "i64 %file, " "%fd" |> fun (n, t) => (n, t.replace "  %r = call" "  %fd = trunc i64 %file to i32\n  %r = call"),
+   reading .input "" "0",
+   (Sys.write.symbol, writing s!"define weak_odr i64 @{Sys.write.symbol}(i64 %file, {text})" "%fd" "ret i64 0" "ret i64 -1"
+      |>.replace "entry:\n" "entry:\n  %fd = trunc i64 %file to i32\n"),
+   (Sys.complain.symbol, writing s!"define weak_odr void @{Sys.complain.symbol}({text})" "2" "ret void" "ret void"),
+   -- from here to the end; what has no end to go to, like a pipe, says -1
+   (Sys.left.symbol, s!"
+define weak_odr i64 @{Sys.left.symbol}(i64 %file) nounwind noinline \{
+{flush}  %fd = trunc i64 %file to i32
+  %here = call i64 @lseek(i32 %fd, i64 0, i32 1)
+  %seeks = icmp sge i64 %here, 0
+  br i1 %seeks, label %look, label %none
+look:
+  %end = call i64 @lseek(i32 %fd, i64 0, i32 2)
+  %back = call i64 @lseek(i32 %fd, i64 %here, i32 0)
+  %r = sub i64 %end, %here
+  ret i64 %r
+none:
+  ret i64 -1
+}
+"),
+   (Sys.close.symbol, s!"
+define weak_odr i64 @{Sys.close.symbol}(i64 %file) nounwind noinline \{
+{flush}  %fd = trunc i64 %file to i32
+  %c = call i32 @close(i32 %fd)
+  %r = sext i32 %c to i64
+  ret i64 %r
+}
+"),
+   (Sys.argumentCount.symbol, s!"
+define weak_odr i64 @{Sys.argumentCount.symbol}() nounwind noinline \{
+  %argc = load i64, ptr @wyve_argc
+  ret i64 %argc
+}
+"),
+   argument .argumentLength "" "  ret i64 %length\n",
+   argument .argument ", ptr %into, i64 %count" "  %some = icmp ult i64 %count, %length
+  %n = select i1 %some, i64 %count, i64 %length
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %n, i1 false)
+  ret i64 %n
+"]
+
+def systemDeclarations : List (String × String) :=
+  [("@memchr", "declare ptr @memchr(ptr, i32, i64)"), ("@open", "declare i32 @open(ptr, i32, ...)"), ("@creat", "declare i32 @creat(ptr, i32)"),
+   ("@fopen", "declare ptr @fopen(ptr, ptr)"), ("@fileno", "declare i32 @fileno(ptr)"), ("@dup", "declare i32 @dup(i32)"), ("@fclose", "declare i32 @fclose(ptr)"),
+   ("@lseek", "declare i64 @lseek(i32, i64, i32)"), ("@read", "declare i64 @read(i32, ptr, i64)"), ("@close", "declare i32 @close(i32)"), ("@strlen", "declare i64 @strlen(ptr)"),
+   ("@wyve_append", "@wyve_append = private unnamed_addr constant [3 x i8] c\"ab\\00\"")]
+
 /-- What makes a program of a module with `int main(void)`: the system calls this. -/
-def emitMain (prints : Bool) : String :=
+def emitMain (prints args : Bool) : String :=
+  let head := if args then "i32 %argc, ptr %argv" else ""
+  let keep := if args then "  %count = sext i32 %argc to i64\n  store i64 %count, ptr @wyve_argc\n  store ptr %argv, ptr @wyve_argv\n" else ""
   if !prints then
-    s!"\ndefine i32 @main() \{\n  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
+    s!"\ndefine i32 @main({head}) \{\n{keep}  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
   else
-    s!"\ndefine i32 @main() \{\n  %tty = call i32 @isatty(i32 1)\n  %file = icmp eq i32 %tty, 0\n  %on = zext i1 %file to i8\n" ++
+    s!"\ndefine i32 @main({head}) \{\n{keep}  %tty = call i32 @isatty(i32 1)\n  %file = icmp eq i32 %tty, 0\n  %on = zext i1 %file to i8\n" ++
     s!"  store i8 %on, ptr @wyve_out_on\n  %used = select i1 %file, i64 0, i64 65536\n  store i64 %used, ptr @wyve_out_used\n  %r = call i32 @{programName}_main()\n  call void @wyve_out_flush()\n  ret i32 %r\n}\ndeclare i32 @isatty(i32)\n"
 
 /-- The pools' memory: chunks, each used from its start on, the newest first in a list.
@@ -851,6 +988,8 @@ structure Part where
   declared : Prog := []
   /-- does the whole module print? Then what was printed has to come out before a trap. -/
   prints : Bool
+  /-- does the whole module look at the program's arguments? -/
+  args : Bool := false
   /-- does it have the program's `main`? -/
   main : Bool := false
 
@@ -864,7 +1003,7 @@ def declaration (text : String) : String :=
 def Def.text (sme : Bool) (md : Nat) : Def → String × List String
   | .kernel k => emitKernel k md
   | .fn f => (emitFn f sme, [])
-  | .print => ("", [])
+  | .sys _ => ("", [])
 
 /-- Every `@name` in a text, read once from start to end. -/
 def globals (seen : Std.HashSet String) (text : String) : Std.HashSet String :=
@@ -892,30 +1031,35 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   if names.any (·.startsWith "wyve_team_") then
     more := more ++ [teamRuntime]
     names := globals names teamRuntime
+  let asked := (emitSystem q.prints).filter fun (n, _) => names.contains n
+  more := more ++ asked.map (·.2)
+  names := (asked.map (·.2)).foldl globals names
+  if names.contains "wyve_argc" || (q.main && q.args) then more := more ++ [emitArguments]
   if q.prints then
     -- what was printed before a trap has to come out
     let stop (t : String) := "call void @wyve_stop()".intercalate (t.splitOn "call void @llvm.trap()")
     let traps := names.contains "llvm.trap"
     texts := texts.map stop
     more := more.map stop
-    if q.main || names.contains s!"{outputName}_print" then
+    if q.main || names.contains s!"{outputName}_print" || names.contains "wyve_out_flush" then
       more := more ++ [emitPrint]
       names := globals names emitPrint
     else
       names := names.erase "llvm.trap"
       if traps then more := more ++ ["\ndeclare void @wyve_stop() nounwind cold noreturn\n"]
-  if q.main then more := more ++ [emitMain q.prints]
-  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics ++ teamIntrinsics).filter fun (n, _) => names.contains (n.drop 1).toString
+  if q.main then more := more ++ [emitMain q.prints q.args]
+  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations).filter fun (n, _) => names.contains (n.drop 1).toString
   if !used.isEmpty then more := more ++ ["\n"] ++ used.map (·.2 ++ "\n")
   if !mds.isEmpty then more := more ++ ["\n"] ++ mds.mapIdx fun i m => s!"!{i} = {m}\n"
   return String.join (texts.toList ++ more)
 
-def Prog.prints (p : Prog) : Bool := p.any (·.2 matches .print)
+def Prog.prints (p : Prog) : Bool := p.any (·.2 matches .sys .print)
+def Prog.args (p : Prog) : Bool := p.any fun d => d.2 matches .sys .argumentCount | .sys .argumentLength | .sys .argument
 
 /-- The way to LLVM IR for a whole module, and it asks for a verified one. What is
     printed is the optimized program: `compiled_correct`. -/
 def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String :=
-  emitPart file { own := p.1.opt, prints := p.1.prints } sme
+  emitPart file { own := p.1.opt, prints := p.1.prints, args := p.1.args } sme
 
 /-! ## In pieces
 
@@ -943,10 +1087,10 @@ def GS.weight : GS → Nat
 def Def.weight : Def → Nat
   | .fn f => f.body.weight + 10 * f.bufs.length + 10
   | .kernel _ => 40
-  | .print => 0
+  | .sys _ => 0
 
 def Def.iface : Def → String
-  | .fn f => f.iface | .kernel k => k.1.iface | .print => outputName
+  | .fn f => f.iface | .kernel k => k.1.iface | .sys op => op.home.1
 
 def Def.calls : Def → List String
   | .fn f => f.body.calls.map (·.fn) | _ => []
@@ -994,6 +1138,6 @@ def pieces (p : VerifiedProg) (full : Nat) (main : Bool) : List Part :=
   let all := p.1.opt
   let names := Std.HashMap.ofList all
   (cut full (all.filter fun d => !preludeNames.contains d.2.iface)).map fun own =>
-    { surround (names[·]?) p.1.prints own with main := main && own.any (·.1 == s!"{programName}_main") }
+    { surround (names[·]?) p.1.prints own with args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
 
 end Wyve
