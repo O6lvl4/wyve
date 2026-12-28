@@ -21,6 +21,12 @@ def Diag.render (d : Diag) (file : String) : String :=
     else match d.code with | some c => s!"error[{c}]" | none => "error"
   s!"{kind}: {d.msg}\n  --> {file}:{d.line}\n" ++ String.join (d.notes.map (s!"note: {·}\n"))
 
+/-- In the way clang does, which Xcode and other editors know how to read. -/
+def Diag.renderClang (d : Diag) (file : String) : String :=
+  let at_ (kind text : String) := s!"{file}:{d.line}: {kind}: {text}\n"
+  at_ "error" ((if d.unsupported then "unsupported: " else "") ++ d.msg ++ (d.code.map (s!" [{·}]")).getD "") ++
+  String.join (d.notes.map (at_ "note" ·))
+
 /-- Lines of the first file are numbered from 1, those of the next from here on, and so on. -/
 def fileLines : Nat := 2 ^ 32
 

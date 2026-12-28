@@ -892,6 +892,78 @@ def products_in_pieces():
         rc, out = run(WYVEC, "lib", HERE / "tests/matrix.wyv", "-o", d / "m.o", env=PIECES); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-o", d / "d", d / "d.c", d / "m.o", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def headers_agree():
+    """What a header declares is what was compiled: clang's own idea of each declaration, against the IR."""
+    clean = lambda s: [p.split()[0] for p in s.split(",") if p.strip()]   # the types, without what LLVM is told of them
+    clang, seen = os.environ.get("WYVE_CLANG", "clang"), 0
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for f in sorted((HERE / "tests").glob("*.wyv")):
+            rc, ir = run(WYVEC, "build", f)
+            if rc: continue
+            rc, out = run(WYVEC, "header", f, "-o", d / "h.h"); expect(rc == 0, f"{f.name}: {out}")
+            names = [n for n in re.findall(r"^(?!typedef)\S.*?[ *](\w+)\(.*\);$", (d / "h.h").read_text(), re.M) if not n.startswith("wyve_pool")]
+            (d / "h.c").write_text('#include "h.h"\n' + "".join(f"void *use{i} = (void *){n};\n" for i, n in enumerate(names)))
+            rc, c = run(clang, "-O0", "-S", "-emit-llvm", "-o", "-", d / "h.c"); expect(rc == 0, f"{f.name}: {c}")
+            made = {m[1]: clean(m[2]) for m in re.finditer(r'^define .*?@"?([\w$]+)"?\((.*?)\) ', ir, re.M)}
+            for m in re.finditer(r"^declare (.*?) @(\w+)\((.*?)\)", c, re.M):
+                expect(made.get(m[2]) == clean(m[3]), f"{f.name}: {m[2]}({clean(m[3])}) is {made.get(m[2])}"); seen += 1
+    expect(seen > 100, seen)
+
+def headers():
+    """The header agrees with the object: C and C++ read it, and calls through it work."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for name in ["structs", "columns", "strings", "pools", "types", "flags", "scan", "matrix"]:
+            rc, out = run(WYVEC, "header", HERE / f"tests/{name}.wyv", "-o", d / f"{name}.h"); expect(rc == 0, out)
+            for lang in ["c", "c++"]:
+                (d / "t").write_text(f'#include "{name}.h"\n#include "{name}.h"\n')
+                rc, out = run("clang", "-x", lang, "-Wall", "-Werror", "-fsyntax-only", d / "t"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "lib", HERE / "tests/pools.wyv", "-o", d / "p.o"); expect(rc == 0, out)
+        (d / "m.c").write_text('#include "pools.h"\nint main(void) { WYVPool p = wyve_pool_open(); WYVArray_int a = Pools_squaresBelow_(9);\n'
+                               "int ok = a.length == 9 && a.data[8] == 64; wyve_pool_close(p); return !ok; }\n")
+        rc, out = run("clang", "-Wall", "-Werror", "-o", d / "m", d / "m.c", d / "p.o", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "m"); expect(rc == 0, out)
+    rc, out = run(WYVEC, "header", HERE / "tests/hello.wyv"); expect(rc == 0 and "main" not in out and "WYVString_" not in out, out)
+
+def clang_diagnostics():
+    f = EX / "invalid/alias-call.wyv"
+    rc, out = run(WYVEC, "--diagnostics=clang", "check", f)
+    expect(rc == 1 and re.search(rf"(?m)^{re.escape(str(f))}:\d+: error: .* \[WVN050\]$", out) and "-->" not in out, out)
+    rc, out = run(WYVEC, "--diagnostics=clang", "check", "no-such.wyv"); expect(rc == 1 and out.startswith("error: wyvec: "), out)
+
+def xcode_project():
+    """Made anywhere; built and run where there is an Xcode."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d).resolve() / "a b"; d.mkdir()
+        shutil.copy(EX / "saxpy.wyv", d); shutil.copytree(HERE / "tests/import", d / "import")
+        def make(name, source): return run(WYVEC, "xcode", d / source, "-o", d / f"{name}.xcodeproj")
+        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 0, out)
+        rc, out = make("Game", "import/game.wyv"); expect(rc == 0 and not (d / "Game").exists(), out)
+        rc, out = make("Sax", "saxpy.wyv"); expect(rc == 1 and "there already" in out, out)
+        rc, out = make("Sax.txt/../x", "none.wyv"); expect(rc == 1, out)
+        text = (d / "Game.xcodeproj/project.pbxproj").read_text()
+        # with `lastKnownFileType`, Xcode's editor shows plain text and finds no definitions
+        expect(text.count("explicitFileType = sourcecode.c.objc") == 3, text)
+        expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
+        # what the editor reads: definitions are found, and no error is shown in a .wyv file
+        if sys.platform == "darwin":
+            for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])]:
+                project = d / f"{name}.xcodeproj"
+                rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h",
+                              "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
+                expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
+                for f in wanted if name == "Sax" else []:   # the editor reads each by itself as well
+                    rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h", "-fsyntax-only", d / f)
+                    expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
+                records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
+                expect(records == set(wanted), records)
+        if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
+        for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
+            rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
+            expect(rc == 0, out[-3000:])
+            rc, out = run(d / f"b/Release/{name}"); expect(wanted in out, out)
+
 def program_in_pieces():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); got = []
@@ -1881,7 +1953,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
