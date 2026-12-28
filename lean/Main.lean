@@ -106,7 +106,8 @@ def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
   | .fn f => s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
-  | .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys _ => ""
 
 /-- A C program that calls each kernel once, on sample data. -/
 def runDriver (ks : List Verified) : String :=
@@ -209,6 +210,8 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
 /-! ### Functions: any arguments, and traps -/
 
 def bits32 : FOps where
+  -- nothing that asks for more than to be printed is run here
+  world _ := ⟨-1, []⟩
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
@@ -333,7 +336,7 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
     | .error _ => (true, (if prints then "hush(); " else "") ++ s!"{call};")
     | .ok (v, m) =>
       let heard := if !prints then "" else
-        s!" static const uint8_t said[] = \{{String.join (m.out.map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {m.out.length});"
+        s!" static const uint8_t said[] = \{{String.join ((m.out.reverse.flatMap Event.bytes).map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {(m.out.reverse.flatMap Event.bytes).length});"
       (false, (if prints then "int keep = listen(); " else "") ++ (match v with
         | none => s!"{call};" ++ heard
         | some (.arr l n) =>
@@ -351,10 +354,13 @@ structure Tally where
   runs : Nat := 0
   traps : Nat := 0
   unfinished : Nat := 0
+  /-- functions that were not run, as they use files, input or arguments -/
+  outside : Nat := 0
 
 def Tally.text (t : Tally) : String :=
   s!"{t.runs} runs" ++ (if t.traps > 0 then s!", {t.traps} of them traps" else "") ++
-    (if t.unfinished > 0 then s!"; {t.unfinished} more did not finish in the model and were left out" else "")
+    (if t.unfinished > 0 then s!"; {t.unfinished} more did not finish in the model and were left out" else "") ++
+    (if t.outside > 0 then s!"; {t.outside} functions use files, input or arguments and were not run" else "")
 
 def oracleSupport : String := "#include <stdio.h>
 #include <stdint.h>
@@ -441,13 +447,14 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let mut cases : Array String := #[]
   let mut t : Tally := {}
   -- the cases do not depend on each other
-  let prints := p.any (·.2 matches .print)
+  let prints := p.any (·.2 matches .sys .print)
+  let outside (f : Fn) := (p.reach p.length [f.symbol]).any fun g => match p.lookup g with | some (.sys op) => op != .print | _ => false
   -- the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
   let own := (← IO.getEnv "WYVE_OWN") == some "1"
   let fnRuns := p.flatMap fun d => match d.2 with
-    | .kernel _ | .print => []
+    | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if own && preludeNames.contains f.iface then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -457,7 +464,8 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
           match oracleDriver k c n shared with
           | .ok s => cases := cases.push s; t := { t with runs := t.runs + 1 }
           | .error e => throw <| .userError e
-    | .fn _ | .print => pure ()
+    | .fn f => if outside f then t := { t with outside := t.outside + 1 }
+    | .sys _ => pure ()
   for r in fnRuns do
     match r.get with
     | some (s, traps) =>
@@ -579,7 +587,7 @@ def peak (dir : System.FilePath) (items : Prog) (ir : String) (sme : Bool) : IO 
         else if let some g := f.peak then
           missed := missed ++ [{ code := "WVN090", line := g.line, msg := s!"`{f.symbol}` is to reach {g.percent}% of the matrix unit's peak, and this machine has no such unit" }]
         else IO.println s!"{f.symbol}: skipped, there is no matrix unit here"
-    | .print => pure ()
+    | .sys _ => pure ()
   if rows.isEmpty then return (false, missed)
   let loops := rows.filterMap fun | .loop k b n => some (k, b, n) | _ => none
   let products := rows.filterMap fun | .product k n => some (k, n) | _ => none
@@ -679,7 +687,7 @@ def peak (dir : System.FilePath) (items : Prog) (ir : String) (sme : Bool) : IO 
 def unmeasured (items : Prog) : List String := items.filterMap fun (_, d) => match d with
   | .kernel k => k.1.peak.map fun _ => k.1.symbol
   | .fn f => f.peak.map fun _ => f.symbol
-  | .print => none
+  | .sys _ => none
 
 /-! ## Evidence -/
 
@@ -733,7 +741,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   (k.params.filter fun p => p.ty == .usize && !(k.limits.lookup p.name).any (· < 2 ^ 62)).map (fun p => ⟨s!"`{p.name}` is below 2^62", "assumed", "caller"⟩)
 
 def kernels (p : Prog) : List Verified :=
-  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .print => none
+  p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .sys _ => none
 
 def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
@@ -839,7 +847,8 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
     let claims : Def → List Claim
-      | .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
+      | .sys .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
+      | .sys op => [⟨s!"`{op.home.2}` asks the system for what it says, and hands on the answer", "open", "trusted: Wyve.EmitFn and the system; the theorems hold for any answer"⟩]
       | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
@@ -854,7 +863,7 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
-          | .print => ("output", 1, false)
+          | .sys _ => ("system", 1, false)
         Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, count st)))]
@@ -970,6 +979,169 @@ def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : 
   let how := if out.extension == some "o" then #["-r", "-nostdlib"] else #["-shared"]
   clang (how ++ #["-o", out.toString] ++ objs ++ if out.extension == some "o" then #[] else #["-lm"])
 
+/-! ## Why, and what changed -/
+
+/-- A check, or the same one in several copies of a loop. -/
+structure Fate where
+  line : Nat
+  what : String
+  copies : Nat
+  /-- how many of them LLVM left in -/
+  left : Nat
+
+structure Report where
+  name : String
+  kind : String
+  proven : Bool := false
+  fates : List Fate
+  /-- how many loops LLVM made work on vectors -/
+  vectors : Nat
+  /-- what the caller has to see to -/
+  promises : List String
+  /-- its checks are only those of the plain loops, for when the fast way is not taken -/
+  aside : Bool := false
+  /-- what the source asks the compiler to hold it to -/
+  demands : List String := []
+
+def Report.stays (r : Report) : List Fate := r.fates.filter (·.left > 0)
+
+def promisesOf (params : List Param) (bounds : Lengths) (limits : List (String × Nat)) : List String :=
+  (params.filter (·.noalias)).map (fun p => s!"`{p.name}` overlaps no other array") ++
+  bounds.map (fun (x, n) => s!"`{x}` holds `{n.replace "*" " * "}` elements") ++ limits.map fun (n, m) => s!"`{n}` is at most {m}"
+
+/-- For every function and kernel of the module's own: its checks, and which of them LLVM took out. -/
+def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : IO (List Report) := do
+  let some' {α} (e : E α) : IO α := match e with
+    | .ok p => return p
+    | .error ds => throw <| .userError s!"`why` could not mark this program (a bug in wyvec): {"; ".intercalate (ds.map (·.msg))}"
+  let prog ← some' (elabModule m)
+  let told ← some' (elabProg m true)
+  let all : Prog := told.map fun d => (d.1, d.2.optMarked)
+  let part (own : Prog) : Part := { own, prints := prog.1.prints }
+  if emitPart file (part (all.map fun d => (d.1, d.2.unmarked))) sme != emit file prog sme then
+    throw <| .userError "the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"
+  let (text, checks) := separate (emitPart file (part all) sme)
+  let (input, output) := (dir / "why.ll", dir / "why.opt.ll")
+  IO.FS.writeFile input text
+  clang #["-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", output.toString, input.toString]
+  let kept := survivors (← IO.FS.readFile output)
+  return prog.1.filterMap fun (symbol, d) =>
+    if preludeNames.contains d.iface || symbol.contains '$' then none else
+    let (left, vectors) := (kept[symbol]?).getD ({}, 0)
+    let mine := checks.filter fun c => c.symbol == symbol && c.line != nowhere
+    let keys := (mine.map fun c => (c.line, c.what)).eraseDups
+    let fates := keys.map fun (line, what) =>
+      let same := mine.filter fun c => c.line == line && c.what == what
+      let ids := (same.map (·.id)).eraseDups
+      { line := line.toNat?.getD 0, what, copies := ids.length, left := (ids.filter left.contains).length : Fate }
+    match d with
+    | .kernel k => some { name := s!"[{k.1.iface} {k.1.selector}]", kind := "kernel", proven := true, fates := [], vectors
+                          demands := (if k.1.vectorize.isSome then ["@vectorize"] else []) ++ (if k.1.airborne then ["@profile(airborne)"] else []) ++
+                            (if k.1.effect.isSome then ["@effect"] else []) ++ if k.1.peak.isSome then ["@peak"] else []
+                          promises := promisesOf k.1.params k.1.bounds k.1.limits }
+    | .fn f => some { name := s!"[{f.iface} {f.selector}]", aside := f.accel.isSome, fates
+                      demands := (if f.effect.isSome then ["@effect"] else []) ++ if f.peak.isSome then ["@peak"] else []
+                      vectors, promises := promisesOf f.params f.bounds []
+                      kind := match f.accel with
+                        | some .scan => "function, by vectors"
+                        | some _ => if sme then "function, on the matrix unit" else "function"
+                        | none => "function" }
+    | .sys _ => none
+
+def Fate.said (f : Fate) : String :=
+  (if f.line = 0 then "" else s!"{lineText f.line}: ") ++ f.what ++
+    if f.left > 0 && f.left < f.copies then s!" (in {f.left} of {f.copies} copies of the loop)" else ""
+
+def plural (n : Nat) (one : String) : String := if n == 1 then s!"1 {one}" else s!"{n} {one}s"
+
+def why (dir : System.FilePath) (m : Module) (files : Files) (file : String) (sme : Bool) (only : Option String) : IO UInt32 := do
+  let all ← reports dir m file sme
+  let some' := all.filter fun r => only.all fun o => (r.name.splitOn o).length > 1
+  if some'.isEmpty then
+    IO.eprintln s!"wyvec: nothing here is called `{only.getD ""}`; there is {", ".intercalate (all.map (·.name))}"
+    return 1
+  for r in some' do
+    let (stays, gone) := r.fates.partition (·.left > 0)
+    let loops := if r.vectors = 0 then "" else s!"; {plural r.vectors "loop"} on vectors"
+    if r.proven then IO.println s!"{r.name}: a kernel. Nothing is checked as it runs: every access is proven, or refused{loops}"
+    else IO.println s!"{r.name}: a {r.kind}. {plural r.fates.length "check"} written, {gone.length} shown to be idle and gone, {stays.length} left{loops}"
+    if r.aside then IO.println "  the checks are those of the plain loops, which run only when the call does not fit the fast way"
+    if !r.aside || only.isSome then for f in stays do IO.println (files.fill s!"  stays  {f.said}")
+    -- all of them only when asked for one function
+    if only.isSome then for f in gone do IO.println (files.fill s!"  gone   {f.said}")
+    for p in r.promises do IO.println s!"  the caller sees to it that {p}"
+  return 0
+
+/-- What got worse, and what got better, from one version to the other. -/
+def compared (old new : List Report) : List String × List String := Id.run do
+  let mut worse := []
+  let mut better := []
+  for n in new do
+    let some o := old.find? (·.name == n.name)
+      | continue
+    if o.proven && !n.proven then worse := worse ++ [s!"{n.name}: was a kernel, with everything proven, and is a function that checks as it runs"]
+    if !o.proven && n.proven then better := better ++ [s!"{n.name}: is a kernel now, with everything proven"]
+    if o.kind != n.kind && o.proven == n.proven then
+      if n.kind == "function" then worse := worse ++ [s!"{n.name}: was a {o.kind}, and is a plain function"]
+      else better := better ++ [s!"{n.name}: is a {n.kind} now"]
+    -- a line moves with every edit: a check is known by what it says, and how often
+    let whats := ((o.stays ++ n.stays).map (·.what)).eraseDups
+    for w in whats do
+      let (a, b) := (o.stays.filter (·.what == w), n.stays.filter (·.what == w))
+      if b.length > a.length then
+        let before := (o.fates.filter fun f => f.what == w && f.left = 0).length
+        let how := if before > 0 && a.isEmpty then "was gone, and stays now" else "is new, and stays"
+        worse := worse ++ [s!"{n.name}: a check {how}: {", ".intercalate (b.map (·.said))}"]
+      else if b.length < a.length then
+        better := better ++ [s!"{n.name}: {plural (a.length - b.length) "check"} less: {w}"]
+    if n.vectors < o.vectors then worse := worse ++ [s!"{n.name}: {plural o.vectors "loop"} ran on vectors, and now {n.vectors}"]
+    if n.vectors > o.vectors then better := better ++ [s!"{n.name}: {plural n.vectors "loop"} on vectors, up from {o.vectors}"]
+    for d in o.demands do
+      if !n.demands.contains d then worse := worse ++ [s!"{n.name}: no longer asks for {d}, so nothing holds it to that"]
+    for d in n.demands do
+      if !o.demands.contains d then better := better ++ [s!"{n.name}: is held to {d} now"]
+    for p in n.promises do
+      if !o.promises.contains p then worse := worse ++ [s!"{n.name}: the caller has to see to one thing more, that {p}"]
+    for p in o.promises do
+      if !n.promises.contains p then better := better ++ [s!"{n.name}: the caller no longer has to see to it that {p}"]
+  return (worse, better)
+
+/-- All Wyve files of a commit, in a folder of their own. Nothing of the repository is run. -/
+def filesAt (dir root : System.FilePath) (commit : String) : IO Unit := do
+  let names := ((← tool "git" #["-C", root.toString, "ls-tree", "-r", "-z", "--name-only", "--end-of-options", commit]).splitOn "\x00").filter fun n =>
+    n.endsWith ".wyv" || n.endsWith "Package.lock"
+  for n in names do
+    let to := dir / n
+    if let some p := to.parent then IO.FS.createDirAll p
+    IO.FS.writeFile to (← tool "git" #["-C", root.toString, "show", s!"{commit}:{n}"])
+
+/-- Fails with 1 if something got worse, and with 2 if the two cannot be compared. -/
+def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (firstName : String) : IO UInt32 := do
+  let read (tag : String) (f : System.FilePath) : IO (Option (Files × List Report)) := do
+    let (files, wrong) ← load f
+    let m : Except Diag Module := match wrong with | some d => .error d | none => files.join
+    match (m.mapError ([·])).bind fun m => (elabModule m).map fun _ => m with
+    | .error ds =>
+      for d in ds do IO.eprint (d.renderIn files f.toString)
+      return none
+    | .ok m =>
+      let at_ := dir / tag
+      IO.FS.createDirAll at_
+      return some (files, ← reports at_ m f.toString sme)
+  let some (files, new) ← read "b" second | return 2
+  let some (_, old) ← read "a" first
+    | do IO.eprintln s!"wyvec: {firstName} does not compile, so there is nothing to compare with"
+         return 2
+  let (worse, better) := compared old new
+  for b in better do IO.println (files.fill s!"better  {b}")
+  for w in worse do IO.println (files.fill s!"WORSE   {w}")
+  for n in new do
+    if !old.any (·.name == n.name) then IO.println s!"new     {n.name}: {if n.proven then "a kernel, with everything proven" else s!"{plural n.stays.length "check"} left of {n.fates.length}"}"
+  for o in old do
+    if !new.any (·.name == o.name) then IO.println s!"gone    {o.name}"
+  if worse.isEmpty then IO.println s!"nothing got worse since {firstName}"
+  return if worse.isEmpty then 0 else 1
+
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   let (files, wrong) ← load file
   let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
@@ -993,6 +1165,9 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
       return 0
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
+    | "why", only => match read with
+      | .ok m => IO.FS.withTempDir fun dir => do why dir m files file (← hasSme) only
+      | .error _ => return 1
     | "talk", _ => IO.FS.withTempDir fun dir => return code (← talk dir ks ir)
     | "peak", _ => IO.FS.withTempDir fun dir => do
       let (some', missed) ← peak dir items ir (← hasSme)
@@ -1034,9 +1209,9 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
-    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib"].contains cmd then usage
+    if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "why"].contains cmd then usage
     else
       tryCatch (dispatch cmd file out) fun e => do
         IO.eprintln s!"wyvec: {e}"
@@ -1049,7 +1224,28 @@ def main (args : List String) : IO UInt32 := do
   | ["fetch"] => about do fetch (← ownPackage (← IO.currentDir))
   | ["add", a] => about do add (← ownPackage (← IO.currentDir)) a none
   | ["add", a, v] => about do add (← ownPackage (← IO.currentDir)) a (some v)
+  | "diff" :: f :: rest =>
+    if rest.length > 1 then usage else
+    let work : IO UInt32 := do
+      let sme ← hasSme
+      let since := rest.head?.getD "HEAD"
+      IO.FS.withTempDir fun dir => show IO UInt32 from do
+        if since.endsWith ".wyv" then diff dir sme since f since else
+        let folder := ((f : System.FilePath).parent.map toString).getD "."
+        let folder := if folder.isEmpty then "." else folder
+        let root := (← tool "git" #["-C", folder, "rev-parse", "--show-toplevel"]).trimAscii.toString
+        let here := (← tool "git" #["-C", folder, "rev-parse", "--show-prefix"]).trimAscii.toString
+        filesAt (dir / "old") root since
+        let before : System.FilePath := dir / "old" / here / ((f : System.FilePath).fileName.getD f)
+        if !(← before.pathExists) then
+          IO.eprintln s!"wyvec: {since} has no {f}"
+          return 2
+        diff dir sme before f since
+    tryCatch work fun e => do
+      IO.eprintln s!"wyvec: {e}"
+      return 2
   | [c, f] => if c == "evidence" || c == "exe" || c == "lib" then usage else go c f none
+  | ["why", f, only] => go "why" f (some only)
   | ["build", f, "-o", o] => go "build" f (some o)
   | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
   | ["exe", f, "-o", d] => go "exe" f (some d)

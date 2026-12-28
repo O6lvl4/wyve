@@ -176,11 +176,17 @@ def replaceFile (file : System.FilePath) (text : String) : IO Unit := do
   IO.FS.writeFile new text
   IO.FS.rename new file
 
+/-- What a program can do outside its own memory, in words, from what it can ask for. -/
+def abilities (ops : List Sys) : List String :=
+  let any (l : List Sys) (s : String) := if ops.any l.contains then [s] else []
+  any [.print] "print" ++ any [.openToRead] "read files" ++ any [.create, .openToAppend] "write files" ++
+  any [.input] "read standard input" ++ any [.argumentCount, .argumentLength, .argument] "see the program's arguments"
+
 /-- What a package can do to the world, by what its face reaches; and what it asks of callers.
     An error if it does not compile. -/
-def powers (files : List Locked) (store : System.FilePath) (l : Locked) : IO (Bool × Nat) := do
+def powers (files : List Locked) (store : System.FilePath) (l : Locked) : IO (List String × Nat) := do
   let dir := store / l.folder
-  let mut prints := false
+  let mut ops : List Sys := []
   let mut asks := 0
   let mut any := false
   for e in (← dir.readDir).qsort (·.fileName < ·.fileName) do
@@ -191,14 +197,14 @@ def powers (files : List Locked) (store : System.FilePath) (l : Locked) : IO (Bo
     match r with
     | .error ds => fail (String.join (ds.map (·.renderIn fs e.path.toString)))
     | .ok p =>
-      prints := prints || p.1.any (·.2 matches .print)
+      ops := ops ++ p.1.filterMap fun d => match d.2 with | .sys op => some op | _ => none
       let own := p.1.filter fun d => !d.1.contains '$' && !preludeNames.contains d.2.iface
       asks := asks + (own.map fun d => (d.2.params.filter (·.noalias)).length).sum
   unless any do fail s!"{l.address} {l.version} has no `.wyv` files in its folder, so there is nothing to import"
-  return (prints, asks)
+  return (abilities ops, asks)
 
-def describe (p : Bool × Nat) : String :=
-  (if p.1 then "it can print, and do nothing else outside its own memory" else "it only computes: it cannot print, or touch files or the network") ++
+def describe (p : List String × Nat) : String :=
+  (if !p.1.isEmpty then s!"it can {", ".intercalate p.1}, and do nothing else outside its own memory" else "it only computes: it cannot print, or touch files or the network") ++
   (if p.2 > 0 then s!"\n  callers promise {p.2} times that arrays do not overlap (@noalias)" else "")
 
 /-- `wyvec fetch`: get all that is required, and write down what it was. -/
@@ -256,7 +262,8 @@ def add (root : System.FilePath) (address : String) (version : Option String) : 
   replaceFile (root / manifest) text
   IO.println s!"{p.name} {l.version} from {address}\n  {describe now}"
   if let some w := was then
-    if now.1 && !w.1 then IO.println s!"  NEW: {old.get!.version} could not print"
+    for a in now.1 do
+      unless w.1.contains a do IO.println s!"  NEW: {old.get!.version} could not {a}"
   for o in all do
     unless o == l || s.locked.contains o do IO.println s!"  with {o.address} {o.version}"
   IO.println s!"  use it with `@import {p.name};`"

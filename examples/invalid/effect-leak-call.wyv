@@ -19,7 +19,7 @@
 @effect(reads(x), writes(z))
 + (void)w:(@noalias const float *)x
           z:(@noalias float *)z
-      count:(usize)n;
+      count:(WYVUInt64)n;
 
 @end
 
@@ -27,9 +27,9 @@
 
 + (void)w:(@noalias const float *)x
           z:(@noalias float *)z
-      count:(usize)n
+      count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         z[i] = x[i];
     }
 }
@@ -41,7 +41,7 @@
 @effect(reads(x))
 + (void)run:(@noalias const float *)x
             z:(@noalias float *)z
-        count:(usize)n;
+        count:(WYVUInt64)n;
 
 @end
 
@@ -49,7 +49,7 @@
 
 + (void)run:(@noalias const float *)x
             z:(@noalias float *)z
-        count:(usize)n
+        count:(WYVUInt64)n
 {
     [Inner w:x z:z count:n];      // writes z — but Outer's @effect hides it
 }

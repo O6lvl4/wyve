@@ -14,7 +14,7 @@
 @vectorize(require, width: 8)
 + (void)clamp01:(@noalias const float *)x
               y:(@noalias float *)y
-          count:(usize)n;
+          count:(WYVUInt64)n;
 
 @end
 
@@ -22,9 +22,9 @@
 
 + (void)clamp01:(@noalias const float *)x
               y:(@noalias float *)y
-          count:(usize)n
+          count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = max(0.0f, min(1.0f, x[i]));
     }
 }
@@ -38,7 +38,7 @@
 @vectorize(require, width: 8)
 + (void)mag:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(usize)n;
+      count:(WYVUInt64)n;
 
 @end
 
@@ -46,9 +46,9 @@
 
 + (void)mag:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(usize)n
+      count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = sqrt(abs(x[i]));
     }
 }

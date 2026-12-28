@@ -8,17 +8,17 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 @interface Search                       // what callers see, and the contracts
 @effect(reads(values))
 @bounds(values: n)
-+ (usize)indexOf:(int)key
++ (WYVUInt64)indexOf:(int)key
               in:(const int *)values
-           count:(usize)n;
+           count:(WYVUInt64)n;
 @end
 
 @implementation Search                  // checked against the @interface
-+ (usize)indexOf:(int)key
++ (WYVUInt64)indexOf:(int)key
               in:(const int *)values
-           count:(usize)n
+           count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (values[i] == key) { return i; }
     }
     return n;
@@ -29,7 +29,7 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 A call names each argument: `[Search indexOf:7 in:values count:n]`. Every call is settled at
 compile time. For C this is `Search_indexOf(key, values, n)`.
 
-`const usize BLOCK = 32;` between interfaces names a literal. A file with
+`const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
 `int main(void) { … }` is a program.
 
 ## Several files
@@ -97,6 +97,9 @@ Keep both with the source.
 - `wyvec fetch` gets what `Package.wyv` asks for and is not here yet. Only `add` and `fetch` use
   the network. `run`, `exe` and all other commands work with what is here.
 - Nothing of a package is run when it is fetched. Only its `.wyv` files are taken.
+- `add` says what the package can do outside its own memory: print, read files, write files, read
+  standard input, see the program's arguments. It is read from the code, and so is what a new
+  version can do that the one before could not.
 - Every build compares the files with the hash in `Package.lock`. A tag that was moved, or a
   file that was changed, is an error. The first time, there is nothing to compare with: what
   `add` finds at the address is believed.
@@ -110,7 +113,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | Type | Holds |
 |---|---|
 | `int`, `WYVInt64` | Signed, 32 and 64 bits |
-| `usize` | Unsigned, 64 bits. Lengths and subscripts |
+| `WYVUInt64` | Unsigned, 64 bits. Lengths and subscripts |
 | `WYVByte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -122,10 +125,11 @@ in hexadecimal or as `'a'`.
 
 ## Expressions and statements
 
-- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `usize`. As in C,
+- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
-- Types change only by a cast: `(int)`, `(usize)`, `(float)` and so on.
+- Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
+- `x += e;`, `x -= e;`, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
 - `if` and `while` take a `BOOL` and nothing else.
 
@@ -166,7 +170,7 @@ An array that grows is from a pool too:
 
 ```objc
 WYVMutableArray<int> *found = [WYVMutableArray<int> array];
-for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
+for (WYVUInt64 i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
 return found;                                   // to the caller as `WYVArray<int> *`, found.count long
 ```
 
@@ -178,6 +182,28 @@ from: `addObject:` inside another pool is an error, as what it moves to would be
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
+
+`[xs sort];` puts an array of numbers in order, upwards and in place.
+
+## Dictionaries
+
+```objc
+WYVMutableDictionary<double> *sums = [WYVMutableDictionary<double> dictionary];
+sums[name] += amount;                                // a key that is not there counts as 0
+if ([sums containsKey:@"Tokyo"]) { … }
+WYVArray<WYVUInt64> *order = [sums indexesSortedByValue];
+for (WYVUInt64 i = 0; i < order.length; i++) {
+    WYVLog(@"%@: %f", [sums keyAtIndex:order[i]], [sums valueAtIndex:order[i]]);
+}
+```
+
+From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
+order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
+single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
+the `@autoreleasepool` it was made in, and cannot be passed to a function yet. The hash is the same
+in every run, so somebody who chooses the keys can make it slow.
+
+[`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
 
 ## Structs and methods
 
@@ -218,7 +244,7 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 |---|---|
 | `%@` | `WYVString` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
-| `%zu` | `usize` |
+| `%zu` | `WYVUInt64` |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
 
@@ -226,7 +252,33 @@ A program that writes to a file or a pipe collects its output, 64 kB at a time, 
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
 called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
-pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `[text intValue]` and `[text doubleValue]` read the number at the start, or give 0; the second is
+the nearest `double`, as in C. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+
+## Files, input and arguments
+
+```objc
+int main(void)
+{
+    WYVString path = [WYVProcessInfo argumentAtIndex:1];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 1; }
+    WYVString text = [WYVString stringWithContentsOfFile:path];
+    if (![text writeToFile:@"copy.txt"]) { return 1; }
+    return 0;
+}
+```
+
+| | |
+|---|---|
+| `[WYVString stringWithContentsOfFile:path]` | The whole file, in the open pool. The program ends with a message if it cannot be read |
+| `[WYVFile isReadableFileAtPath:path]` | Whether it can |
+| `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
+| `[WYVInput readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |
+| `[WYVInput readToEnd]` | All that is left |
+| `[WYVProcessInfo argumentCount]`, `[WYVProcessInfo argumentAtIndex:i]` | The first is the program itself |
+
+What was printed is written before a file is touched or input is read. In a function that is
+called from another language there are no arguments.
 
 ## Contracts
 
@@ -260,7 +312,7 @@ finds out about the machine.
 `@scan` takes a loop that returns the first place where one or more tests hold:
 
 ```objc
-for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+for (WYVUInt64 i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
 return n;
 ```
 
@@ -272,7 +324,7 @@ together; on text made to defeat that, its time grows with both lengths multipli
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.
-- `float` scalars, `float *` and `usize` parameters, and `float` fields of structs in columns.
+- `float` scalars, `float *` and `WYVUInt64` parameters, and `float` fields of structs in columns.
 - `=` and `+=`, `+ - * /` and `fma`.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 

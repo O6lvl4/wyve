@@ -702,26 +702,65 @@ theorem allocBufs_spec (o : FOps) (vars : Store String) (bs : List Buf) :
               exact Nat.le_refl _
       · rw [if_neg hn]; simp
 
-/-- Printing changes the output and nothing else, and only adds to it. -/
-theorem printed_keeps {env : GEnv} {m m' : Mem Cell} (h : printed env m = some m') :
-    m'.size = m.size ∧ m'.next = m.next ∧ m'.get = m.get ∧ ∃ new, m'.out = m.out ++ new := by
-  simp only [printed] at h
+theorem puts_keeps (ps : List (Loc × BitVec 8)) : ∀ m : Mem Cell, (m.puts ps).size = m.size ∧ (m.puts ps).next = m.next := by
+  induction ps with
+  | nil => intro m; exact ⟨rfl, rfl⟩
+  | cons p ps ih => intro m; simp only [Mem.puts]; exact ⟨(ih _).1, (ih _).2⟩
+
+/-- It writes to the places it is given, and nowhere else. -/
+theorem puts_get (ps : List (Loc × BitVec 8)) : ∀ (m : Mem Cell) (l : Loc), (∀ p ∈ ps, p.1 ≠ l) → (m.puts ps).get l = m.get l := by
+  induction ps with
+  | nil => intro m l _; rfl
+  | cons p ps ih =>
+    intro m l h
+    simp only [Mem.puts]
+    rw [ih _ l fun q hq => h q (List.mem_cons_of_mem _ hq)]
+    simp only [Mem.set, if_neg (Ne.symm (h p List.mem_cons_self))]
+
+/-- Whatever the system answers: no block comes or goes, only `into` is written to, one thing
+    more has been asked, and no array comes back. -/
+theorem ask_keeps {o : FOps} {op : Sys} {env : GEnv} {vars : Store String} {m m' : Mem Cell} {v : Option Val}
+    (h : op.ask o env vars m = some (v, m')) :
+    m'.size = m.size ∧ m'.next = m.next ∧ (∀ l, (op.fills = true → l ∉ env.places "into" "count") → m'.get l = m.get l) ∧
+      (∃ e, e.op = op ∧ m'.out = e :: m.out) ∧ ∀ l n, v ≠ some (.arr l n) := by
+  simp only [Sys.ask] at h
   split at h
-  · simp only [Option.some.injEq] at h; subst h
-    exact ⟨rfl, rfl, rfl, _, rfl⟩
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨(puts_keeps _ _).1, (puts_keeps _ _).2, fun l hl => ?_, ⟨_, rfl, rfl⟩, fun l n => ?_⟩
+    · refine puts_get _ _ _ fun p hp e => ?_
+      have hr := (List.of_mem_zip hp).1
+      unfold Sys.room at hr
+      split at hr
+      · next hf => exact hl hf (e ▸ hr)
+      · exact absurd hr (by simp)
+    · cases op.ret <;> simp
   · exact absurd h (by simp)
 
-/-- Given the bytes that its bound promises, printing reads no other memory. -/
-theorem printed_some {vs : List ArgV} {m : Mem Cell} (hf : Def.print.Fits vs m) :
-    printed (bindEnv Def.print.names vs) m ≠ none := by
-  obtain ⟨s, h1, h2⟩ := hf "text.bytes" "text.length" (by simp [Def.bounds])
-  simp only [printed]
+theorem places_valid {env : GEnv} {m : Mem Cell} {x n : String} {ls : Lengths} (h : env.Fits ls m) (hx : (x, n) ∈ ls) :
+    (env.places x n).all m.valid = true := by
+  obtain ⟨s, h1, h2⟩ := h x n hx
+  simp only [GEnv.places, List.all_eq_true, List.mem_map, List.mem_range]
+  rintro l ⟨k, hk, rfl⟩
+  simp only [Mem.valid, h1, Bool.and_eq_true, decide_eq_true_eq]
+  omega
+
+/-- Given what its bounds promise, asking touches no other memory. -/
+theorem ask_some {o : FOps} {op : Sys} {vs : List ArgV} {m : Mem Cell} (hf : (Def.sys op).Fits vs m) :
+    op.ask o (bindEnv (Def.sys op).names vs) (bindVars (Def.sys op).names vs) m ≠ none := by
+  simp only [Sys.ask]
   rw [if_pos]
   · simp
-  · simp only [List.all_eq_true, List.mem_map, List.mem_range]
-    rintro l ⟨k, hk, rfl⟩
-    simp only [Mem.valid, h1, Bool.and_eq_true, decide_eq_true_eq]
-    omega
+  · simp only [Bool.and_eq_true]
+    constructor
+    · unfold Sys.given
+      split
+      · next h => exact places_valid hf (by simp [Def.bounds, h])
+      · rfl
+    · unfold Sys.room
+      split
+      · next h => exact places_valid hf (by simp [Def.bounds, h])
+      · rfl
 
 /-- How a call stands at any point: its own arrays are where they were, everything it
     bound from a pool that is still open is live, and no pool of its own reaches
@@ -936,19 +975,22 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
     intro f d vs m r hd hcl hf hok h
     cases d with
     | kernel k => exact kernel_behaves o k hcl vs m hf n p.1 f hd r h hok _
-    | print =>
+    | sys op =>
       simp only [Prog.call, Prog.enter, hd] at h
-      cases hp : printed (bindEnv Def.print.names vs) m with
-      | none => exact absurd hp (printed_some hf)
-      | some m' =>
+      cases hp : op.ask o (bindEnv (Def.sys op).names vs) (bindVars (Def.sys op).names vs) m with
+      | none => exact absurd hp (ask_some hf)
+      | some q =>
+        obtain ⟨v', m₂⟩ := q
         rw [hp] at h
         simp only [Option.some.injEq] at h; subst h
-        obtain ⟨h1, h2, _⟩ := printed_keeps hp
-        refine ⟨fun l n m' e => absurd e (by simp), by simp, fun v m'' he => ?_⟩
-        simp only [Except.ok.injEq, Prod.mk.injEq] at he
-        obtain ⟨_, rfl⟩ := he
-        exact ⟨fun _ _ => congrFun h1 _, ok_same hok h1 h2, fun _ => h1, by rw [h2]; exact Nat.le_refl _,
-          fun rs ws he => absurd he (by simp [Def.effect])⟩
+        obtain ⟨h1, h2, _, _, h5⟩ := ask_keeps hp
+        refine ⟨fun l n m' e => ?_, by simp, fun v m'' he => ?_⟩
+        · simp only [Except.ok.injEq, Prod.mk.injEq] at e
+          exact absurd e.1 (h5 l n)
+        · simp only [Except.ok.injEq, Prod.mk.injEq] at he
+          obtain ⟨_, rfl⟩ := he
+          exact ⟨fun _ _ => congrFun h1 _, ok_same hok h1 h2, fun _ => h1, by rw [h2]; exact Nat.le_refl _,
+            fun rs ws he => absurd he (by simp [Def.effect])⟩
     | fn fn =>
       have hv : fn.verify p.1 = true := by
         have := p.2

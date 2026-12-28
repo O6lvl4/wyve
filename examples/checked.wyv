@@ -20,7 +20,7 @@
 + (void)norm:(@noalias const int *)x
               y:(@noalias int *)y
               d:(int)d
-          count:(usize)n;
+          count:(WYVUInt64)n;
 
 @end
 
@@ -29,9 +29,9 @@
 + (void)norm:(@noalias const int *)x
               y:(@noalias int *)y
               d:(int)d
-          count:(usize)n
+          count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = x[i] * x[i] / d;     // overflow traps; d == 0 traps
     }
 }

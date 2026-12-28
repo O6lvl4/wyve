@@ -5,62 +5,62 @@
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)copy:(const float *)x to:(@noalias float *)y count:(usize)n;
++ (void)copy:(const float *)x to:(@noalias float *)y count:(WYVUInt64)n;
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)part:(const float *)x from:(usize)start to:(@noalias float *)y length:(usize)n taking:(usize)count;
++ (void)part:(const float *)x from:(WYVUInt64)start to:(@noalias float *)y length:(WYVUInt64)n taking:(WYVUInt64)count;
 
 @effect(reads(grid), writes(sums))
 @bounds(grid: rows * columns, sums: rows)
-+ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(usize)rows columns:(usize)columns;
++ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(WYVUInt64)rows columns:(WYVUInt64)columns;
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(usize)n rows:(usize)rows columns:(usize)columns;
++ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(WYVUInt64)n rows:(WYVUInt64)rows columns:(WYVUInt64)columns;
 
 @bounds(grid: rows * columns)
-+ (float)cornerOf:(const float *)grid rows:(usize)rows columns:(usize)columns;
++ (float)cornerOf:(const float *)grid rows:(WYVUInt64)rows columns:(WYVUInt64)columns;
 
 // 2^32 * 2^32 is 0 in 64 bits; the length check must not be fooled by it.
 @bounds(x: n)
-+ (float)cornerOfHuge:(const float *)x length:(usize)n;
++ (float)cornerOfHuge:(const float *)x length:(WYVUInt64)n;
 
 @end
 
 @implementation Slice
 
-+ (void)copy:(const float *)x to:(@noalias float *)y count:(usize)n
++ (void)copy:(const float *)x to:(@noalias float *)y count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { y[i] = x[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i]; }
 }
 
-+ (void)part:(const float *)x from:(usize)start to:(@noalias float *)y length:(usize)n taking:(usize)count
++ (void)part:(const float *)x from:(WYVUInt64)start to:(@noalias float *)y length:(WYVUInt64)n taking:(WYVUInt64)count
 {
     [Slice copy:x + start to:y count:count];
 }
 
-+ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(usize)rows columns:(usize)columns
++ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(WYVUInt64)rows columns:(WYVUInt64)columns
 {
-    for (usize i = 0; i < rows; i++) {
+    for (WYVUInt64 i = 0; i < rows; i++) {
         float sum = 0.0f;
-        for (usize j = 0; j < columns; j++) { sum += grid[i * columns + j]; }
+        for (WYVUInt64 j = 0; j < columns; j++) { sum += grid[i * columns + j]; }
         sums[i] = sum;
     }
 }
 
-+ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(usize)n rows:(usize)rows columns:(usize)columns
++ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(WYVUInt64)n rows:(WYVUInt64)rows columns:(WYVUInt64)columns
 {
     [Slice sumRowsOf:x into:y rows:rows columns:columns];
 }
 
 
-+ (float)cornerOf:(const float *)grid rows:(usize)rows columns:(usize)columns
++ (float)cornerOf:(const float *)grid rows:(WYVUInt64)rows columns:(WYVUInt64)columns
 {
     return grid[0];
 }
 
-+ (float)cornerOfHuge:(const float *)x length:(usize)n
++ (float)cornerOfHuge:(const float *)x length:(WYVUInt64)n
 {
     return [Slice cornerOf:x rows:4294967296 columns:4294967296];
 }

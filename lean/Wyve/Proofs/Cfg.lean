@@ -416,7 +416,7 @@ theorem verified_small (k : Verified) : ∀ s ∈ k.1.body, s.small := by
 
 /-- The graph of a verified kernel, started in any registers and any memory,
     halts without undefined behaviour in the memory the source specifies.
-    The one premise is that no `usize` argument reaches 2^62. -/
+    The one premise is that no `WYVUInt64` argument reaches 2^62. -/
 theorem lowerKernel_correct (k : Verified) (o : Ops F) (env : Env F)
     (hsz : ∀ n, env.size n < 2 ^ 62) (s : CState F) :
     ∃ fuel, execCfg o env (lowerKernel k.1.body) fuel .entry .entry s

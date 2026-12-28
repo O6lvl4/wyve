@@ -17,7 +17,7 @@
 @bounds(x: n, y: n)
 + (void)shift:(@noalias const float *)x
               y:(@noalias float *)y
-          count:(usize)n;
+          count:(WYVUInt64)n;
 
 @end
 
@@ -25,9 +25,9 @@
 
 + (void)shift:(@noalias const float *)x
               y:(@noalias float *)y
-          count:(usize)n
+          count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = x[i + 1];          // i = n-1 ⇒ index n, out of range
     }
 }

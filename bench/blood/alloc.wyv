@@ -1,47 +1,47 @@
 // Many small arrays and strings, each round in a pool of its own.
 
 @interface Alloc
-+ (WYVInt64)small:(usize)rounds length:(usize)n;
-+ (usize)join:(WYVString)a with:(WYVString)b rounds:(usize)rounds;
-+ (WYVString)show:(usize)n;
-+ (usize)spell:(usize)rounds;
++ (WYVInt64)small:(WYVUInt64)rounds length:(WYVUInt64)n;
++ (WYVUInt64)join:(WYVString)a with:(WYVString)b rounds:(WYVUInt64)rounds;
++ (WYVString)show:(WYVUInt64)n;
++ (WYVUInt64)spell:(WYVUInt64)rounds;
 @end
 
 @implementation Alloc
 
-+ (WYVInt64)small:(usize)rounds length:(usize)n
++ (WYVInt64)small:(WYVUInt64)rounds length:(WYVUInt64)n
 {
     WYVInt64 sum = 0;
-    for (usize r = 0; r < rounds; r++) {
+    for (WYVUInt64 r = 0; r < rounds; r++) {
         @autoreleasepool {
-            for (usize i = 0; i < 100; i++) {
+            for (WYVUInt64 i = 0; i < 100; i++) {
                 WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
-                for (usize j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
-                for (usize j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
+                for (WYVUInt64 j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
+                for (WYVUInt64 j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
             }
         }
     }
     return sum;
 }
 
-+ (usize)join:(WYVString)a with:(WYVString)b rounds:(usize)rounds
++ (WYVUInt64)join:(WYVString)a with:(WYVString)b rounds:(WYVUInt64)rounds
 {
-    usize total = 0;
-    for (usize r = 0; r < rounds; r++) {
+    WYVUInt64 total = 0;
+    for (WYVUInt64 r = 0; r < rounds; r++) {
         @autoreleasepool {
             WYVString s = [a stringByAppendingString:b];
             WYVString t = [s stringByAppendingString:b];
-            total += t.length + (usize)t[t.length - 1];
+            total += t.length + (WYVUInt64)t[t.length - 1];
         }
     }
     return total;
 }
 
-+ (WYVString)show:(usize)n
++ (WYVString)show:(WYVUInt64)n
 {
     WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
-    usize at = 20;
-    usize rest = n;
+    WYVUInt64 at = 20;
+    WYVUInt64 rest = n;
     while (at == 20 || rest != 0) {
         at = at - 1;
         text[at] = (WYVByte)(rest % 10 + 48);
@@ -50,10 +50,10 @@
     return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
-+ (usize)spell:(usize)rounds
++ (WYVUInt64)spell:(WYVUInt64)rounds
 {
-    usize total = 0;
-    for (usize i = 0; i < rounds; i++) {
+    WYVUInt64 total = 0;
+    for (WYVUInt64 i = 0; i < rounds; i++) {
         @autoreleasepool {
             WYVString s = [Alloc show:i * 7919];
             total += s.length;

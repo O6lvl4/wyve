@@ -19,16 +19,16 @@ The checker is written in Lean 4, and the checker that runs is the one that is p
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(usize)n;
+      count:(WYVUInt64)n;
 @end
 
 @implementation Mix
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(usize)n
+      count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         output[i] = gain * input[i] + output[i];
     }
 }
@@ -38,7 +38,7 @@ int main(void)
 {
     float voice[4];
     float master[4];
-    for (usize i = 0; i < 4; i++) { voice[i] = 1.0f; }
+    for (WYVUInt64 i = 0; i < 4; i++) { voice[i] = 1.0f; }
 
     [Mix add:voice scaledBy:0.5f to:master count:4];
     WYVLog(@"master[3] = %.2f", master[3]);
@@ -71,9 +71,26 @@ error[WVN050]: `voice` is passed both as `input` and as `output`, and one is @no
 You do not choose. A definition that needs more than a kernel can express is a function,
 and one file can hold both.
 
-## Try it
+## Get it
 
-You need `clang` 18 or later (Apple's 17), and Lean 4, installed through [elan](https://github.com/leanprover/elan).
+`wyvec` is one file. It needs `clang` 18 or later, or Apple's 17, and nothing else.
+
+| System | Archive on the [releases page](https://github.com/O6lvl4/wyve/releases/latest) | `clang` |
+|---|---|---|
+| macOS 15 or later, Apple silicon | `wyvec-macos-arm64.tar.xz` | `xcode-select --install` |
+| Linux, x86-64 | `wyvec-linux-x86_64.tar.xz` | `sudo apt install clang` on Ubuntu 24.04 |
+| Linux, Arm | `wyvec-linux-arm64.tar.xz` | the same |
+
+```console
+$ curl -fLO https://github.com/O6lvl4/wyve/releases/latest/download/wyvec-macos-arm64.tar.xz
+$ tar -xJf wyvec-macos-arm64.tar.xz
+$ ./wyvec-macos-arm64/wyvec --version
+```
+
+The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
+at first.
+
+To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
 
 ```console
 $ git clone https://github.com/O6lvl4/wyve && cd wyve/lean
@@ -94,6 +111,8 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
+| `wyvec why f.wyv [function]` | Shows which run-time checks LLVM removed and which stay, and what the caller has to see to |
+| `wyvec diff f.wyv [commit or other.wyv]` | Compares that with an earlier version, and fails if something got worse |
 | `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
@@ -119,8 +138,8 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
-refuses by name. Not there yet: structs as results, input, arguments to `main`, and arrays that
-grow.
+refuses by name. Not there yet: functions that return a struct, dictionaries as arguments, and
+Windows.
 
 The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
