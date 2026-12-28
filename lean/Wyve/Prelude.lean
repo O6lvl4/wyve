@@ -1043,7 +1043,7 @@ def preludeTables : String :=
 @bounds(text: n)
 + (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
 @bounds(keys: used, ends: count)
-+ (void)sort:(WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count;
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count;
 @bounds(keys: used, ends: count)
 + (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by;
 + (void)split:(WYVString *)text by:(WYVString *)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInteger> *)ends;
@@ -1072,8 +1072,8 @@ def preludeTables : String :=
     WYVUInteger at = h & (room - 1);
     while (slots[at] != 0) {
         WYVUInteger k = slots[at];
-        WYVUInteger start = ends[k - 1];
-        WYVUInteger length = ends[k] - start;
+        WYVUInteger start = ends[k] >> 28;
+        WYVUInteger length = ends[k] & 268435455;
         if (length == key.length) {
             WYVUInteger same = [WYVBytes differenceOf:keys + start and:key.bytes count:length];
             if (same == length) { return k; }
@@ -1089,8 +1089,7 @@ def preludeTables : String :=
     WYVUInteger from = first;
     if (from == 1) { for (WYVUInteger i = 0; i < room; i++) { slots[i] = 0; } }
     while (from <= k) {
-        WYVUInteger start = ends[from - 1];
-        WYVString *key = [WYVString stringWithBytes:keys + start length:ends[from] - start];
+        WYVString *key = [WYVString stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
         WYVUInt64 h = [WYVTable hash:key];
         WYVUInteger at = h & (room - 1);
         while (slots[at] != 0) { at = (at + 1) & (room - 1); }
@@ -1099,22 +1098,13 @@ def preludeTables : String :=
     }
 }
 
-// The strings themselves change places, by way of a copy.
-+ (void)sort:(WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count
+// Only the numbers change places: what a string is made of stays where it is, as there may be other names for it.
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count
 {
     @autoreleasepool {
         WYVArray<WYVUInteger> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
-        WYVArray<WYVByte> *bytes = [WYVArray<WYVByte> arrayWithLength:used];
         WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:count];
-        WYVUInteger at = 0;
-        for (WYVUInteger i = 0; i < order.length; i++) {
-            WYVUInteger start = ends[order[i]];
-            WYVUInteger length = ends[order[i] + 1] - start;
-            [WYVCopy byte:keys + start to:bytes + at count:length];
-            at += length;
-            next[i + 1] = at;
-        }
-        [WYVCopy byte:bytes to:keys count:used];
+        for (WYVUInteger i = 0; i < order.length; i++) { next[i + 1] = ends[order[i] + 1]; }
         [WYVCopy uint64:next to:ends count:count];
     }
 }
@@ -1122,12 +1112,14 @@ def preludeTables : String :=
 + (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by
 {
     if (count < 2) { return @\"\"; }
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:used + (count - 2) * by.length];
+    WYVUInteger letters = 0;
+    for (WYVUInteger i = 1; i < count; i++) { letters += ends[i] & 268435455; }
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
     WYVUInteger at = 0;
     for (WYVUInteger i = 0; i + 1 < count; i++) {
         if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
-        WYVUInteger length = ends[i + 1] - ends[i];
-        [WYVCopy byte:keys + ends[i] to:all + at count:length];
+        WYVUInteger length = ends[i + 1] & 268435455;
+        [WYVCopy byte:keys + (ends[i + 1] >> 28) to:all + at count:length];
         at += length;
     }
     return [WYVString stringWithBytes:all length:at];
@@ -1143,16 +1135,16 @@ def preludeTables : String :=
         if (by.length == 1) { end = [rest indexOf:by[0]]; } else { end = [rest indexOfString:by]; }
         if (end == rest.length) { break; }
         WYVString *part = [rest substringFrom:0 length:end];
-        [keys addObjectsFromArray:part];
-        [ends addObject:keys.count];
+        WYVUInteger placed = [WYVTable put:part into:keys];
+        [ends addObject:placed];
         at += end + by.length;
     }
     WYVString *last = [text substringFrom:at length:text.length - at];
-    [keys addObjectsFromArray:last];
-    [ends addObject:keys.count];
+    WYVUInteger placed = [WYVTable put:last into:keys];
+    [ends addObject:placed];
 }
 
-// a string in a struct: see `Texts.lean`
+// a string in a struct, an array or a dictionary, as a number: see `Texts.lean`
 + (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
 {
     WYVUInteger n = s.length;
@@ -1176,14 +1168,13 @@ def preludeTables : String :=
 
 + (WYVString *)keyAt:(WYVUInteger)i " ++ table ++ "
 {
-    WYVUInteger start = ends[i];
-    return [WYVString stringWithBytes:keys + start length:ends[i + 1] - start];
+    return [WYVString stringWithBytes:keys + (ends[i + 1] >> 28) length:ends[i + 1] & 268435455];
 }
 
 " ++ each (fun w t => s!"+ ({t}){w}At:(WYVUInteger)k in:(const {t} *)values count:(WYVUInteger)count \{ return values[k]; }
 ") ++ sorted (fun w t => merge s!"+ (WYVArray<WYVUInteger> *){w}Order:(const {t} *)values count:(WYVUInteger)count" "right = values[a + 1] < values[b + 1];") ++
   merge "+ (WYVArray<WYVUInteger> *)sortKeys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count"
-    "WYVString *x = [WYVString stringWithBytes:keys + ends[a] length:ends[a + 1] - ends[a]]; WYVString *y = [WYVString stringWithBytes:keys + ends[b] length:ends[b + 1] - ends[b]]; right = [x compare:y] < 0;" ++ "
+    "WYVString *x = [WYVString stringWithBytes:keys + (ends[a + 1] >> 28) length:ends[a + 1] & 268435455]; WYVString *y = [WYVString stringWithBytes:keys + (ends[b + 1] >> 28) length:ends[b + 1] & 268435455]; right = [x compare:y] < 0;" ++ "
 @end
 "
 

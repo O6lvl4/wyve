@@ -4,8 +4,9 @@ import Wyve.ElabFn
   that grow before anything else looks at a function, so that the checks and the theorems
   about those are all there is to it:
 
-    sums.keys    the bytes of all keys, one after the other
-    sums.ends    where key `i` ends in there; key 0 is none, and ends at 0
+    sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a
+                 `WYVString *` that was taken from here has no others
+    sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
     sums.values  the value of key `i`; that of none is 0
     sums.slots   the hash table: for each slot, a key's number, or 0
 
@@ -175,6 +176,9 @@ def emptied (d values : String) (none : SExpr) (line : Nat) : List SStmt :=
   let add (a : String) (e : SExpr) : SStmt := .expr (.call a "addObject:" [e]) line
   [add (part d "ends") (.int 0), add values none]
 
+/-- Puts a string into the bytes `keys`, and is the number that says where it is. -/
+def placeOfText (s : SExpr) (keys : String) : SExpr := .call "WYVTable" "put:into:" [s, .var keys]
+
 /-- A block of its own, for the names in it. -/
 def block (b : List SStmt) (line : Nat) : SStmt := .ite (.bool true) b [] line
 
@@ -188,8 +192,8 @@ def withKey (d values : String) (none : SExpr) (key : SExpr) (line : Nat) (first
     .decl .u64 ".at" (findKey d (.var ".k")) line,
     .ite (.cmp .eq (.var ".at") (.int 0)) [
       .setVar ".at" false (.var (countName ends)) line,
-      .expr (.call keys "addObjectsFromArray:" [.var ".k"]) line,
-      push ends (.var (countName keys)),
+      .decl .u64 ".to" (placeOfText (.var ".k") keys) line,
+      push ends (.var ".to"),
       push values none,
       -- never more than half full, so that a search soon ends
       .decl .u64 ".from" (.var ".at") line,
@@ -217,8 +221,8 @@ def putStruct (d : String) (s : Shape) (path : String) (field : Field) (key : SE
 /-- `[names addObject:text]` -/
 def addString (d : String) (text : SExpr) (line : Nat) : SStmt :=
   block [.record "WYVString" ".k" [text] false line,
-    .expr (.call (part d "keys") "addObjectsFromArray:" [.var ".k"]) line,
-    .expr (.call (part d "ends") "addObject:" [.var (countName (part d "keys"))]) line] line
+    .decl .u64 ".to" (placeOfText (.var ".k") (part d "keys")) line,
+    .expr (.call (part d "ends") "addObject:" [.var ".to"]) line] line
 
 /-- A new array of strings, with none in it. -/
 def noStrings (d : String) (line : Nat) : List SStmt :=
@@ -271,13 +275,13 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
   | .ret e l => return [.ret (← e.mapM (·.tables ds l)) l]
   | .expr (.call d "removeAllObjects" []) l =>
     let allGone (values : String) (none : SExpr) : List SStmt :=
-      [part d "keys", part d "ends", values].map (fun a => SStmt.expr (.call a "removeAllObjects" []) l) ++ emptied d values none l ++
+      [part d "ends", values].map (fun a => SStmt.expr (.call a "removeAllObjects" []) l) ++ emptied d values none l ++
         [.loop ".j" 0 0 (.var (countName (part d "slots"))) [.assign (part d "slots") (.var ".j") false (.int 0) l] l]
     match ds.lookup d with
     | none => return [.expr (.call d "removeAllObjects" []) l]
     | some (.strings changes) => do
       unless changes do err l s!"`{d}` does not change; make it a `{growingName}<WYVString *>`"
-      return ["keys", "ends"].map (fun p => SStmt.expr (.call (part d p) "removeAllObjects" []) l) ++ [.expr (.call (part d "ends") "addObject:" [.int 0]) l]
+      return [.expr (.call (part d "ends") "removeAllObjects" []) l, .expr (.call (part d "ends") "addObject:" [.int 0]) l]
     | some (.values t changes) => do
       unless changes do err l s!"`{d}` does not change; make it a `{dictionaryName}`"
       return allGone (part d "values") (noneOf t)
@@ -300,9 +304,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
     match s, as with
     | "addObject:", [e] => return [addString d (← e.tables ds l) l]
     | "removeLastObject", [] =>
-      let last : SExpr := .index ends (.bin .sub (.var (countName ends)) (.int 1))
-      return [.expr (.call ends "removeLastObject" []) l,
-        block [.decl .u64 ".to" last l, .while (.cmp .gt (.var (countName keys)) (.var ".to")) [.expr (.call keys "removeLastObject" []) l] [] l] l]
+      return [.expr (.call ends "removeLastObject" []) l]
     | "sort", [] => return [.expr (.call "WYVTable" "sort:used:ends:count:" [.var keys, .var (countName keys), .var ends, .var (countName ends)]) l]
     | _, _ => return [.expr (← (SExpr.call d s as).tables ds l) l]
   | .expr e l => return [.expr (← e.tables ds l) l]

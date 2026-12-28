@@ -1,0 +1,58 @@
+// A string does not change, whatever becomes of the array or the dictionary that it was taken from.
+@interface T
++ (WYVString *)first:(WYVArray<WYVString *> *)names;
++ (void)mix:(WYVMutableArray<WYVString *> *)names keeping:(WYVString *)s;
++ (WYVString *)take:(WYVMutableArray<WYVString *> *)names;
+@end
+
+@implementation T
++ (WYVString *)first:(WYVArray<WYVString *> *)names { return names[0]; }
++ (void)mix:(WYVMutableArray<WYVString *> *)names keeping:(WYVString *)s
+{
+    [names sort]; [names removeAllObjects]; [names addObject:@"########"];
+    WYVLog(@"%@ %@", s, names[0]);
+}
++ (WYVString *)take:(WYVMutableArray<WYVString *> *)names { WYVString *s = names[names.count - 1]; [names removeLastObject]; [names addObject:@"zz"]; return s; }
+@end
+
+int main(void)
+{
+    WYVMutableArray<WYVString *> *a = [WYVMutableArray array];
+    [a addObject:@"zebra"]; [a addObject:@"é"]; [a addObject:@""]; [a addObject:@"apple"]; [a addObject:@"mango"];
+    WYVString *zebra = a[0], *first = [T first:a], *part = [a[3] substringFromIndex:2];
+    [a sort];
+    WYVLog(@"%@ %@ %@ [%@]", zebra, first, part, [a componentsJoinedByString:@","]);
+    WYVString *last = a[a.count - 1];
+    [a removeLastObject]; [a removeLastObject]; [a addObject:@"XX"]; [a addObject:zebra];
+    WYVLog(@"%@ %@ [%@] %zu", last, zebra, [a componentsJoinedByString:@","], a.count);
+    [T mix:a keeping:a[1]];
+    [a addObject:@"q"]; [a sort];
+    WYVString *taken = [T take:a];
+    WYVLog(@"%@ [%@]", taken, [a componentsJoinedByString:@","]);
+    [a removeAllObjects];
+    WYVLog(@"[%@] %zu", [a componentsJoinedByString:@","], a.count);
+
+    // as a stack
+    for (int i = 0; i < 40; i++) { [a addObject:[WYVString stringWithFormat:@"%d", i]]; if (i % 3 == 2) [a removeLastObject]; }
+    WYVLog(@"%zu %@ %@", a.count, a[a.count - 1], a[10]);
+
+    WYVMutableDictionary<int> *d = [WYVMutableDictionary dictionary];
+    d[@"first"] = 1; d[@"second"] = 2;
+    WYVString *key = [d keyAtIndex:0];
+    [d removeAllObjects];
+    d[@"XX"] = 3; d[@"second"] += 4;
+    WYVLog(@"%@ %zu %d %d %d %@", key, d.count, d[@"first"], d[@"second"], d[@"XX"], [d keyAtIndex:1]);
+    for (int i = 0; i < 30; i++) { if (i % 10 == 0) [d removeAllObjects]; d[[WYVString stringWithFormat:@"k%d", i % 7]] += i; }
+    for (WYVString *k in d) WYVPrint(@"%@=%d ", k, d[k]);
+    WYVLog(@"%zu", d.count);
+
+    WYVMutableArray<WYVByte> *b = [WYVMutableArray array];
+    [b addObject:'A']; [b addObject:'B']; [b addObject:'C'];
+    WYVString *bytes = [WYVString stringWithBytes:b length:2], *rest = [WYVString stringWithBytes:b + 1 length:2];
+    b[0] = 'z'; b[1] = 'z';
+    WYVLog(@"%@ %@ %@", bytes, rest, [WYVString stringWithBytes:b length:b.count]);
+
+    WYVArray<WYVString *> *parts = [@"b,,a," componentsSeparatedByString:@","];
+    WYVLog(@"%zu [%@] [%@] [%@]", parts.count, parts[0], parts[1], parts[3]);
+    return 0;
+}

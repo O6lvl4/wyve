@@ -327,6 +327,10 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
   let m ← { m with impls, ifaces }.texted
+  -- as in Objective-C, a string made of bytes is not changed when they are
+  let copied (e : SExpr) : SExpr := match e with | .call "WYVString" "stringWithBytes:length:" _ => .send e "stringByAppendingString:" [.string []] | e => e
+  let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, b.map (SStmt.mapped copied)), l)
+  let m : Module := { m with impls }
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
   let mine := m.impls.length
   let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
