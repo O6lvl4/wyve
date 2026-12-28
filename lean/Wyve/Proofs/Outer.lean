@@ -98,17 +98,17 @@ theorem get_set_eq {s : Store String} {t : GTy} {x : String} (v : t.den) :
 
 /-- A counting loop, given what its body does to an invariant that does not
     mention the counter. -/
-theorem count_eval {env : GEnv} {call : CallSem} {n : Nat} {iv hi : String} {b : GS} {H : Nat}
+theorem count_eval {call : CallSem} {n : Nat} {iv hi : String} {b : GS} {H : Nat}
     (P : Nat → Frame → Prop) (hn : H < n) (hH : H < 2 ^ 64)
     (hP : ∀ k f, P k f → (f.vars.get .u64 hi).toNat = H)
     (hset : ∀ k f v, P k f → P k { f with vars := f.vars.set .u64 iv v })
     (hb : ∀ k f, k < H → P k f → (f.vars.get .u64 iv).toNat = k →
-      ∃ f', b.eval o env call n f = some (.norm f') ∧ (f'.vars.get .u64 iv).toNat = k ∧ P (k + 1) f')
+      ∃ f', b.eval o call n f = some (.norm f') ∧ (f'.vars.get .u64 iv).toNat = k ∧ P (k + 1) f')
     (f : Frame) (h0 : P 0 f) :
-    ∃ f', (GS.count iv hi b).eval o env call n f = some (.norm f') ∧ P H f' := by
+    ∃ f', (GS.count iv hi b).eval o call n f = some (.norm f') ∧ P H f' := by
   have key : ∀ d k f g, k + d = H → d < g → P k f → (f.vars.get .u64 iv).toNat = k →
-      ∃ f', loop (fun f => (GE.ucmp .lt (.var .u64 iv) (.var .u64 hi)).eval o env f)
-        ((GS.seq b (.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1)))).eval o env call n) g f = some (.norm f') ∧ P H f' := by
+      ∃ f', loop (fun f => (GE.ucmp .lt (.var .u64 iv) (.var .u64 hi)).eval o f)
+        ((GS.seq b (.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1)))).eval o call n) g f = some (.norm f') ∧ P H f' := by
     intro d
     induction d with
     | zero =>
@@ -131,11 +131,11 @@ theorem count_eval {env : GEnv} {call : CallSem} {n : Nat} {iv hi : String} {b :
         exact Nat.mod_eq_of_lt (by omega))
       refine ⟨r, ?_, hr⟩
       rw [loop]
-      have hc : (GE.ucmp .lt (.var .u64 iv) (.var .u64 hi)).eval o env f = .ok true := by
+      have hc : (GE.ucmp .lt (.var .u64 iv) (.var .u64 hi)).eval o f = .ok true := by
         simp only [GE.eval, compare, Cmp.int, bind, Except.bind, pure, Except.pure]
         rw [h1, hv]; simp; omega
       rw [hc]
-      have hq : (GS.seq b (.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1)))).eval o env call n f =
+      have hq : (GS.seq b (.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1)))).eval o call n f =
           some (.norm { f' with vars := f'.vars.set .u64 iv (BitVec.ofNat 64 (k + 1)) }) := by
         have one : (1 : BitVec 64).toNat = 1 := rfl
         simp only [GS.eval, e, GE.eval, arith, IOp.u64, bind, Except.bind, pure, Except.pure, hv', one,
@@ -148,19 +148,22 @@ theorem count_eval {env : GEnv} {call : CallSem} {n : Nat} {iv hi : String} {b :
   simp only [GS.count, GS.eval, GE.eval, bind, Except.bind, pure, Except.pure, Res.ofExcept]
   exact e
 
-theorem at_eval {env : GEnv} {f : Frame} {x y z : String} {X Y Z : Nat}
+theorem at_eval {f : Frame} {x y z : String} {X Y Z : Nat}
     (hx : (f.vars.get .u64 x).toNat = X) (hy : (f.vars.get .u64 y).toNat = Y)
     (hz : (f.vars.get .u64 z).toNat = Z) (h : X * Y + Z < 2 ^ 64) :
-    (GE.at x y z).eval o env f = .ok (BitVec.ofNat 64 (X * Y + Z)) := by
+    (GE.at x y z).eval o f = .ok (BitVec.ofNat 64 (X * Y + Z)) := by
   have h' : X * Y < 2 ^ 64 := by omega
   simp only [GE.at, GE.eval, arith, IOp.u64, bind, Except.bind, hx, hy, h', if_true, BitVec.toNat_ofNat,
     Nat.mod_eq_of_lt h', hz, h]
 
-theorem access_ok {env : GEnv} {m : Mem Cell} {arr len : String} {k N : Nat} {l : Loc}
+/-- The arrays of `f` are those of `env`, all of them there. -/
+def Still (env : GEnv) (f : Frame) : Prop := f.env = env ∧ ∀ x, f.gone x = false
+
+theorem access_ok {env : GEnv} {f : Frame} (still : Still env f) {arr len : String} {k N : Nat} {l : Loc}
     (hN : (env.size len).toNat = N) (hs : N < 2 ^ 62) (hk : k < N) (hl : env.ptr arr = l)
-    (hv : m.valid (l.up k) = true) : access env m arr len (BitVec.ofNat 64 k) = .ok (l.up k) := by
+    (hv : f.mem.valid (l.up k) = true) : f.at arr len (BitVec.ofNat 64 k) = .ok (l.up k) := by
   have e : (BitVec.ofNat 64 k).toNat = k := Nat.mod_eq_of_lt (by omega)
-  simp only [access, e, hN, hk, if_true, hl]
+  simp only [Frame.at, still.2, still.1, Bool.false_eq_true, if_false, access, e, hN, hk, if_true, hl]
   rw [if_pos ⟨by omega, hv⟩]; rfl
 
 /-- The environment and variables describe the block. -/
@@ -175,19 +178,21 @@ structure Env (B : Patch) (u : Outer) (env : GEnv) : Prop where
   sb : B.D * B.C < 2 ^ 62
   sc : B.R * B.S < 2 ^ 62
 
-structure Vars (B : Patch) (u : Outer) (f : Frame) : Prop where
+structure Vars (B : Patch) (u : Outer) (env : GEnv) (f : Frame) : Prop where
+  still : Still env f
   rows : (f.vars.get .u64 u.rows).toNat = B.R
   cols : (f.vars.get .u64 u.cols).toNat = B.C
   depth : (f.vars.get .u64 u.depth).toNat = B.D
   stride : (f.vars.get .u64 u.stride).toNat = B.S
   col : (f.vars.get .u64 u.col).toNat = B.T
 
-theorem Vars.set {u : Outer} {f : Frame} (h : B.Vars u f) {x : String} (v : BitVec 64)
+theorem Vars.set {u : Outer} {env : GEnv} {f : Frame} (h : B.Vars u env f) {x : String} (v : BitVec 64)
     (hx : ∀ y ∈ [u.rows, u.cols, u.depth, u.stride, u.col], y ≠ x) :
-    B.Vars u { f with vars := f.vars.set .u64 x v } := by
+    B.Vars u env { f with vars := f.vars.set .u64 x v } := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hx
   obtain ⟨h1, h2, h3, h4, h5⟩ := hx
   constructor
+  · exact h.still
   · exact (congrArg BitVec.toNat (get_set_ne (t := .u64) v h1)).trans h.rows
   · exact (congrArg BitVec.toNat (get_set_ne (t := .u64) v h2)).trans h.cols
   · exact (congrArg BitVec.toNat (get_set_ne (t := .u64) v h3)).trans h.depth
@@ -202,26 +207,26 @@ theorem row_lt {p D R i : Nat} (hp : p < D) (hi : i < R) : p * R + i < D * R := 
 def upTo (p i j : Nat) : Nat → Nat → Nat := fun i' j' => if i' < i ∨ (i' = i ∧ j' < j) then p + 1 else p
 
 theorem step_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call : CallSem} {n : Nat}
-    {p i j : Nat} (hp : p < B.D) (hi : i < B.R) (hj : j < B.C) {f : Frame} (hv : B.Vars u f)
+    {p i j : Nat} (hp : p < B.D) (hi : i < B.R) (hj : j < B.C) {f : Frame} (hv : B.Vars u env f)
     (ep : (f.vars.get .u64 u.p).toNat = p) (ei : (f.vars.get .u64 u.i).toNat = i)
     (ej : (f.vars.get .u64 u.j).toNat = j) (hs : B.Stage o (upTo p i j) f.mem) :
-    ∃ m, u.step.eval o env call n f = some (.norm { f with mem := m }) ∧ B.Stage o (upTo p i (j + 1)) m := by
+    ∃ m, u.step.eval o call n f = some (.norm { f with mem := m }) ∧ B.Stage o (upTo p i (j + 1)) m := by
   have ha := row_lt hp hi
   have hb := row_lt hp hj
   have hc : i * B.S + B.T + j < B.R * B.S := by
     have := row_lt hi (show B.T + j < B.S by have := g.fit; omega); omega
   have := he.sa; have := he.sb; have := he.sc
-  have e1 := at_eval (o := o) (env := env) ep hv.rows ei (by omega)
-  have e2 := at_eval (o := o) (env := env) ep hv.cols ej (by omega)
-  have e3 : u.cell.eval o env f = .ok (BitVec.ofNat 64 (i * B.S + B.T + j)) := by
-    have h := at_eval (o := o) (env := env) ei hv.stride hv.col (by omega)
+  have e1 := at_eval (o := o) ep hv.rows ei (by omega)
+  have e2 := at_eval (o := o) ep hv.cols ej (by omega)
+  have e3 : u.cell.eval o f = .ok (BitVec.ofNat 64 (i * B.S + B.T + j)) := by
+    have h := at_eval (o := o) ei hv.stride hv.col (by omega)
     have h' : i * B.S + B.T < 2 ^ 64 := by omega
     simp only [Outer.cell, GE.eval, h, arith, IOp.u64, bind, Except.bind, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt h', ej]
     rw [if_pos (by omega)]
-  have a1 := access_ok (m := f.mem) he.la he.sa ha he.a (by rw [hs.valid]; exact g.va p i hp hi)
-  have a2 := access_ok (m := f.mem) he.lb he.sb hb he.b (by rw [hs.valid]; exact g.vb p j hp hj)
-  have a3 := access_ok (m := f.mem) he.lc he.sc hc he.c (by rw [hs.valid]; exact g.vc i j hi hj)
+  have a1 := access_ok hv.still he.la he.sa ha he.a (by rw [hs.valid]; exact g.va p i hp hi)
+  have a2 := access_ok hv.still he.lb he.sb hb he.b (by rw [hs.valid]; exact g.vb p j hp hj)
+  have a3 := access_ok hv.still he.lc he.sc hc he.c (by rw [hs.valid]; exact g.vc i j hi hj)
   have g1 : f.mem.get (B.a.up (p * B.R + i)) = B.m.get (B.atA p i) :=
     hs.rest _ fun i' j' hi' hj' => g.na p i i' j' hp hi hi' hj'
   have g2 : f.mem.get (B.b.up (p * B.C + j)) = B.m.get (B.atB p j) :=
@@ -250,8 +255,8 @@ theorem step_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call
 theorem body_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call : CallSem} {n : Nat}
     (hu : u.p ≠ u.i ∧ u.p ≠ u.j ∧ u.i ≠ u.j)
     (hx : ∀ y ∈ [u.rows, u.cols, u.depth, u.stride, u.col], y ≠ u.p ∧ y ≠ u.i ∧ y ≠ u.j)
-    (hD : B.D < n) (hR : B.R < n) (hC : B.C < n) {f : Frame} (hv : B.Vars u f) (hm : f.mem = B.m) :
-    ∃ f', u.body.eval o env call n f = some (.norm f') ∧ B.Stage o (fun _ _ => B.D) f'.mem := by
+    (hD : B.D < n) (hR : B.R < n) (hC : B.C < n) {f : Frame} (hv : B.Vars u env f) (hm : f.mem = B.m) :
+    ∃ f', u.body.eval o call n f = some (.norm f') ∧ B.Stage o (fun _ _ => B.D) f'.mem := by
   have lt64 (x : BitVec 64) : x.toNat < 2 ^ 64 := x.isLt
   have bD : B.D < 2 ^ 64 := by rw [← hv.depth]; exact lt64 _
   have bR : B.R < 2 ^ 64 := by rw [← hv.rows]; exact lt64 _
@@ -259,24 +264,24 @@ theorem body_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call
   have keep {x y : String} {f : Frame} {k : Nat} (v : BitVec 64) (h : y ≠ x)
       (e : (f.vars.get .u64 y).toNat = k) : ((f.vars.set .u64 x v).get .u64 y).toNat = k :=
     (congrArg BitVec.toNat (get_set_ne (t := .u64) v h)).trans e
-  obtain ⟨f', e, h⟩ := count_eval (o := o) (env := env) (call := call) (iv := u.p) (hi := u.depth)
+  obtain ⟨f', e, h⟩ := count_eval (o := o) (call := call) (iv := u.p) (hi := u.depth)
     (b := .count u.i u.rows (.count u.j u.cols u.step))
-    (fun p f => B.Vars u f ∧ B.Stage o (fun _ _ => p) f.mem) hD bD (fun _ _ h => h.1.depth)
+    (fun p f => B.Vars u env f ∧ B.Stage o (fun _ _ => p) f.mem) hD bD (fun _ _ h => h.1.depth)
     (fun _ _ v h => ⟨h.1.set v fun y hy => (hx y hy).1, h.2⟩)
     (fun p f hp h ep => by
-      obtain ⟨f', e, h⟩ := count_eval (o := o) (env := env) (call := call) (iv := u.i) (hi := u.rows)
+      obtain ⟨f', e, h⟩ := count_eval (o := o) (call := call) (iv := u.i) (hi := u.rows)
         (b := .count u.j u.cols u.step)
-        (fun i f => B.Vars u f ∧ (f.vars.get .u64 u.p).toNat = p ∧ B.Stage o (upTo p i 0) f.mem) hR bR
+        (fun i f => B.Vars u env f ∧ (f.vars.get .u64 u.p).toNat = p ∧ B.Stage o (upTo p i 0) f.mem) hR bR
         (fun _ _ h => h.1.rows)
         (fun _ _ v h => ⟨h.1.set v fun y hy => (hx y hy).2.1, keep v hu.1 h.2.1, h.2.2⟩)
         (fun i f hi h ei => by
-          obtain ⟨f', e, h⟩ := count_eval (o := o) (env := env) (call := call) (iv := u.j) (hi := u.cols) (b := u.step)
-            (fun j f => B.Vars u f ∧ (f.vars.get .u64 u.p).toNat = p ∧ (f.vars.get .u64 u.i).toNat = i ∧
+          obtain ⟨f', e, h⟩ := count_eval (o := o) (call := call) (iv := u.j) (hi := u.cols) (b := u.step)
+            (fun j f => B.Vars u env f ∧ (f.vars.get .u64 u.p).toNat = p ∧ (f.vars.get .u64 u.i).toNat = i ∧
               B.Stage o (upTo p i j) f.mem) hC bC (fun _ _ h => h.1.cols)
             (fun _ _ v h => ⟨h.1.set v fun y hy => (hx y hy).2.2, keep v hu.2.1 h.2.1, keep v hu.2.2 h.2.2.1, h.2.2.2⟩)
             (fun j f hj h ej => by
               obtain ⟨m, e, hs⟩ := step_eval g he (call := call) (n := n) hp hi hj h.1 h.2.1 h.2.2.1 ej h.2.2.2
-              exact ⟨_, e, ej, ⟨h.1.rows, h.1.cols, h.1.depth, h.1.stride, h.1.col⟩, h.2.1, h.2.2.1, hs⟩)
+              exact ⟨_, e, ej, ⟨h.1.still, h.1.rows, h.1.cols, h.1.depth, h.1.stride, h.1.col⟩, h.2.1, h.2.2.1, hs⟩)
             f ⟨h.1, h.2.1, ei, h.2.2⟩
           refine ⟨f', e, h.2.2.1, h.1, h.2.1, h.2.2.2.congr fun i' j' _ hj' => ?_⟩
           simp only [upTo]
@@ -600,11 +605,15 @@ theorem inside {m : Mem Cell} {l : Loc} {s n k : Nat} (h : m.size l.1 = some s) 
     (h1 : l.2 + (n : Int) ≤ s) (hk : k < n) : m.valid (l.up k) = true := by
   simp only [Mem.valid, Loc.up, h, Bool.and_eq_true, decide_eq_true_eq]; omega
 
+/-- How a function that binds nothing along the way starts out. -/
+theorem still_start {fn : Fn} (h : fn.body.binds = []) (env : GEnv) (vars : Store String) (m : Mem Cell) :
+    Patch.Still env { vars, mem := m, env, gone := fn.isBound } := ⟨rfl, fun x => by simp [Fn.isBound, h]⟩
+
 /-- A call of a function without buffers or result whose body runs to its end. -/
 theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f = some (.fn fn))
     (hb : fn.bufs = []) (hr : fn.ret = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem Cell}
     {n : Nat} {f' : Frame}
-    (e : b.eval o (bindEnv fn.names vs) (Prog.call o p n) (n + 1) ⟨bindVars fn.names vs, m⟩ = some (.norm f'))
+    (e : b.eval o (Prog.call o p n) (n + 1) { vars := bindVars fn.names vs, mem := m, env := bindEnv fn.names vs, gone := fn.isBound } = some (.norm f'))
     (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
   have rel : m'.release m.next m.next = m' := by
     refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl rfl
@@ -648,8 +657,9 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
       vc := fun i j hi hj => inside c1 c2 c3 (by
         rw [ec, Nat.add_assoc]; exact Patch.row_lt hi (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj _) fit))
       na := ha.a, nb := ha.b }
-  have vars (m' : Mem Cell) : (k.block vs m).Vars k.u ⟨bindVars k.fn.names vs, m'⟩ := by
-    constructor <;> exact congrArg BitVec.toNat (bindVars_u64 _ _ _)
+  have vars (m' : Mem Cell) : (k.block vs m).Vars k.u (bindEnv k.fn.names vs)
+      { vars := bindVars k.fn.names vs, mem := m', env := bindEnv k.fn.names vs, gone := k.fn.isBound } := by
+    refine ⟨still_start (by rw [k.shape]; rfl) _ _ _, ?_, ?_, ?_, ?_, ?_⟩ <;> exact congrArg BitVec.toNat (bindVars_u64 _ _ _)
   have args : (k.block vs m).Args k.u (k.fn.ctx vs w) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, g1, g2, g0⟩
   have run (call : CallSem) (n : Nat) (h1 : (k.block vs m).D < n) (h2 : (k.block vs m).R < n)
       (h3 : (k.block vs m).C < n) := Patch.body_eval (o := o) good env (call := call) ⟨npi, npj, nij⟩

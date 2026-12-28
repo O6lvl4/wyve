@@ -26,6 +26,9 @@ inductive GI
   | cmp (t : GTy) (c : Cmp) (d : Nat) (a b : Opnd t)
   | load (t : GTy) (d : Nat) (arr len : String) (i : Opnd .u64)
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
+  | alloc (level : Nat) (t : GTy) (x : String) (n : Opnd .u64)
+  | open (level : Nat)
+  | close (level : Nat)
 
 inductive OArg
   | val (t : GTy) (v : Opnd t)
@@ -121,6 +124,11 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
   | .call c, s, e, k =>
     let (code, rs, _) := lowerArgs c.args 0
     ([⟨s, code, .call c rs e⟩], k)
+  | .alloc l t x n, s, e, k =>
+    let (c, r, _) := lowerE n 0
+    ([⟨s, c ++ [.alloc l t x r], .jmp e⟩], k)
+  | .open l, s, e, k => ([⟨s, [.open l], .jmp e⟩], k)
+  | .close l, s, e, k => ([⟨s, [.close l], .jmp e⟩], k)
 
 /-- Control starts at label 0; label 1 is where it falls off the end. -/
 def lowerFn (fn : Fn) : List GBlock :=
@@ -155,7 +163,10 @@ def accessLL (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Ex
     if i.toNat < 2 ^ 63 ∧ m.valid l then .ok l else .error .wild
   else .error .trap
 
-def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
+def Frame.atLL (f : Frame) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
+  if f.gone arr then .error .trap else accessLL f.env f.mem arr len i
+
+def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
   | .getvar t d x => .ok (s.put t d (s.frame.vars.get t x))
   | .setvar t x v => .ok { s with frame := { s.frame with vars := s.frame.vars.set t x (v.eval o s.regs) } }
   | .bin t op d a b => do return s.put t d (← arith o t op (a.eval o s.regs) (b.eval o s.regs))
@@ -165,45 +176,49 @@ def GI.exec (o : FOps) (env : GEnv) (s : GState) : GI → Except Stop GState
   | .conv a b d v => do return s.put b d (← convert o a b (v.eval o s.regs))
   | .cmp t c d a b => .ok (s.put .bool d (compare o t c (a.eval o s.regs) (b.eval o s.regs)))
   | .load t d arr len i => do
-    return s.put t d (t.ofCell (s.frame.mem.get (← accessLL env s.frame.mem arr len (i.eval o s.regs))))
+    return s.put t d (t.ofCell (s.frame.mem.get (← s.frame.atLL arr len (i.eval o s.regs))))
   | .store t arr len i v => do
-    let l ← accessLL env s.frame.mem arr len (i.eval o s.regs)
+    let l ← s.frame.atLL arr len (i.eval o s.regs)
     return { s with frame := { s.frame with mem := s.frame.mem.set l (t.toCell (v.eval o s.regs)) } }
 
-def runGI (o : FOps) (env : GEnv) (c : List GI) (s : GState) : Except Stop GState :=
-  c.foldlM (GI.exec o env) s
+  | .alloc k _ x n => do return { s with frame := ← s.frame.alloc k x (n.eval o s.regs) }
+  | .open k => do return { s with frame := ← s.frame.open k }
+  | .close k => do return { s with frame := ← s.frame.close k }
+
+def runGI (o : FOps) (c : List GI) (s : GState) : Except Stop GState :=
+  c.foldlM (GI.exec o) s
 
 /-- Run from the start of block `l`, for at most `fuel` blocks, those of
     callees included. A jump to a missing block never ends; `lowerFn_correct`
     shows there is none. -/
-def execFlow (o : FOps) (p : Prog) : Nat → GEnv → List GBlock → Nat → GState → Option Outcome
-  | 0, _, _, _, _ => none
-  | fuel + 1, env, bs, l, s =>
+def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → Option Outcome
+  | 0, _, _, _ => none
+  | fuel + 1, bs, l, s =>
     match bs.find? (·.label = l) with
     | none => none
     | some b =>
-      match runGI o env b.code s with
+      match runGI o b.code s with
       | .error e => some (.error e)
       | .ok s =>
         match b.term with
-        | .jmp l => execFlow o p fuel env bs l s
-        | .cbr c t e => execFlow o p fuel env bs (if c.eval o s.regs then t else e) s
+        | .jmp l => execFlow o p fuel bs l s
+        | .cbr c t e => execFlow o p fuel bs (if c.eval o s.regs then t else e) s
         | .ret => some (.ok (none, s.frame.mem))
         | .retv t v => some (.ok (some ⟨t, v.eval o s.regs⟩, s.frame.mem))
         | .trap => some (.error .trap)
         | .call c args next =>
-          let vs := args.map (OArg.eval o env s.regs)
-          if lengthsOk env c.names c.checks vs then
-            match p.enter o (fun fn env f =>
-                execFlow o p fuel env (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩) c.fn vs s.frame.mem with
+          let vs := args.map (OArg.eval o s.frame.env s.regs)
+          if s.frame.mayPass c vs then
+            match p.enter o (fun fn f =>
+                execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩) c.fn vs s.frame.mem with
             | none => none
             | some (.error e) => some (.error e)
             | some (.ok (v, m)) =>
-              execFlow o p fuel env bs next { s with frame := ⟨keep s.frame.vars c.dst v, m⟩ }
+              execFlow o p fuel bs next { s with frame := { s.frame with vars := keep s.frame.vars c.dst v, mem := m } }
           else some (.error .trap)
 
 /-- A call of a compiled definition. -/
 def Prog.flow (o : FOps) (p : Prog) (fuel : Nat) : CallSem :=
-  p.enter o fun fn env f => execFlow o p fuel env (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩
+  p.enter o fun fn f => execFlow o p fuel (lowerFn fn) 0 ⟨⟨fun t _ => t.zero⟩, f⟩
 
 end Wyve
