@@ -572,7 +572,7 @@ parameter, and `@layout`, which goes before a struct.
 | `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
-| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
+| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2). Where there is none, on the vectors that any CPU has |
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
 | `@scan(require)` | function | Looks through bytes a vector at a time |
@@ -584,8 +584,9 @@ parameter, and `@layout`, which goes before a struct.
 loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
 `@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
 8, which then wait for the next call. More than the machine has matrix units is no use;
-[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
-machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
+[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Without the unit, `@product` does the same on
+ordinary vectors, by one thread. Blocks too large for `@outer`, and `@outer` and `@transpose` on
+machines without it, run as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
 
 `@fp(reassoc)` is for sums of `float` or `double`, which vectors can only speed up in another order.

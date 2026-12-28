@@ -78,7 +78,7 @@ theorem part_exec (g : B.Good) (cl : B.Clear Z) {D : Nat → Prop} {s : St} (n :
   have off {b : Nat} (hb : ¬ Z b) : b ≠ l.1 ∧ b ≠ r.1 := ⟨fun e => hb (e ▸ hl), fun e => hb (e ▸ hr)⟩
   have fresh : (B.part from' to s.mem).Fresh ⟨w, l, r, s.mem⟩ :=
     ⟨hw, lr, fun _ _ _ => ⟨rfl, rfl⟩, off cl.a, off cl.b, off cl.c, vl, vr⟩
-  obtain ⟨s', e, h1, _, _, h4, h5⟩ := code_exec (o := o) (part_good g cl n he) fresh h s rfl
+  obtain ⟨s', e, h1, _, _, h4, h5⟩ := code_exec (o := o) (part_good g cl n he) fresh h 65536 s rfl
   have old {q : Loc} (h1 : ¬ Z q.1) (h2 : ¬ (B.part from' to s.mem).InC q) : s'.mem.get q = s.mem.get q :=
     h5 q ⟨(off h1).1, (off h1).2, h2⟩
   refine ⟨s', e, h1, fun b hb => by rw [h1]; exact n.size b hb, fun i j hi hj hd => ?_, fun q hz hq => ?_⟩

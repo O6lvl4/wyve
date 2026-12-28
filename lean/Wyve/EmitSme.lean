@@ -169,8 +169,8 @@ def emitUnit (k : SmeFn) (params : String) : String :=
     "  %.vl = call i64 @llvm.aarch64.sme.cntsw()\n" ++ text out ++ "  ret void\n}\n"
 
 /-- Call the matrix unit's version, with memory for its copies. -/
-def emitCall (k : SmeFn) (args : String) : SmeM Unit := do
-  if k.scratch.isEmpty then line s!"call void @{k.symbol}({args})" else
+def emitCall (k : SmeFn) (args : String) (symbol : String := k.symbol) : SmeM Unit := do
+  if k.scratch.isEmpty then line s!"call void @{symbol}({args})" else
   line "%.scratch = call {ptr, ptr} @wyve_pool_open()"
   -- one piece of memory, which is there again for the next call, cut into the parts
   let whole ← (Ix.mul (k.scratch.foldr (fun p n => Ix.add p.2 n) (.lit 0)) (.lit 4)).emit "0" "0"
@@ -180,7 +180,7 @@ def emitCall (k : SmeFn) (args : String) : SmeM Unit := do
   for (_, n) in k.scratch do
     args := args ++ s!", ptr {← value s!"getelementptr float, ptr {start}, i64 {← off.emit "0" "0"}"}"
     off := .add off n
-  line s!"call void @{k.symbol}({args})"
+  line s!"call void @{symbol}({args})"
   line "call void @wyve_pool_close({ptr, ptr} %.scratch)"
 
 /-! ### By several threads
