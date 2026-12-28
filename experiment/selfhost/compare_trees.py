@@ -112,7 +112,7 @@ SELDOM = [
     "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<WYVString *, int> alloc] init]; }", "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<float> alloc] init]; }",
     "switch (x) { case (T){.x = 1, {2}}: break; case (T){.x = 1, {2}}: break; } }", "switch (x) { case (T){.x = 1}: break; case (T){.y = 1}: break; case (T){1}: break; } }",
     "for (WYVUInteger i; i < n; i++) x++; for (WYVUInteger i, j; i < n; i++) x++; }", "do x++; while (a + 1); do x++; while (a << 1); do x++; while (a == 1); do x++; while (a ? b : c); do x++; while (-1); }",
-    "@interface T\n@scan(require, near)\n+ (void)f:(int *)x;\n@scan(require)\n+ (void)g:(int *)x;\n@scan(require, for)\n+ (void)h;\n@end", "@interface T\n@scan(require, 3)\n+ (void)h;\n@end", "@outer(require, near) + (void)f;",
+    "@interface T\n@scan(require, near)\n+ (void)f:(int *)x;\n@scan(require)\n+ (void)g:(int *)x;\n@end", "@interface T\n@scan(require, for)\n+ (void)h;\n@end", "@interface T\n@scan(require, 3)\n+ (void)h;\n@end", "@outer(require, near) + (void)f;",
     "const WYVInt32 a = 1, b = 2; const Ball Ball = 1; const Ball Ball; }", "x = a++ * b; x = a * b++; x = a + b++; x = -a--; x = (++a); x = f(a++); x = a & &b; }",
 ]
 
