@@ -119,7 +119,7 @@ def indexing (f : Fn) (elem arr len i tag : String) : List String :=
 
 def IOp.name : IOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
-  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr" | .wadd => "add"
+  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr" | .wadd => "add" | .wsub => "sub" | .wmul => "mul"
 def Cmp.name : Cmp → String
   | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
 def Cmp.order (sign : String) (c : Cmp) : String :=
@@ -170,7 +170,7 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   match op with
   | .add | .sub | .mul => overflowing sign op.name ty d a b tag
   | .div | .rem => dividing s!"{sign}{op.name}" ty d a b tag (t ≠ .u64)
-  | .and | .or | .xor | .wadd => [s!"{d} = {op.name} {ty} {a}, {b}"]
+  | .and | .or | .xor | .wadd | .wsub | .wmul => [s!"{d} = {op.name} {ty} {a}, {b}"]
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
