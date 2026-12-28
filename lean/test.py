@@ -196,13 +196,13 @@ INLINE = {  # name: (source, exit code, WVN code)
   "fn: assign loop variable": (src(loop("int a = 1; i = 0;"), contracts=""), REFUSED, "WVN072"),
   "fn: undefined after scope": (src("if (n > 5) { int a = 1; } if (a > 1) { return; }", contracts=""), REFUSED, None),
   "fn: shadowing":      (src("int s = 1;", contracts=""), REFUSED, None),
-  "fn: mixed types":    (src("int a = 1; if (a < n) { return; }", contracts=""), REFUSED, None),
+  "fn: mixed types":    (src("int a = 1; if (a < n) { return; }", contracts=""), OK, None),
   "fn: float index":    (src("while (n > 5) { x[s] = s; }", B), REFUSED, None),
   "fn: huge int":       (src("int a = 2147483648;", contracts=""), REFUSED, None),
   "fn: smallest int":   (src("int a = -2147483648;", contracts=""), OK, None),
   "fn: value from void": (src("return 1;", contracts=""), REFUSED, None),
   "fn: vectorize":      (src("int a = 1;", "@vectorize(require)"), UNSUPPORTED, None),
-  "fn: no comparison":  (src("while (n) { return; }", contracts=""), REFUSED, None),
+  "fn: no comparison":  (src("while (n) { return; }", contracts=""), OK, None),
   "fn: missing return": (src("if (n > 5) { return 1; }", contracts="").replace("(void)", "(int)"), REFUSED, None),
   "call: sound":          (calls("[T g:x y:y count:n];"), OK, None),
   "call: aliased":        (calls("[T g:x y:x count:n];"), REFUSED, "WVN050"),
@@ -267,7 +267,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "transpose: may alias": (turn(b="float *"), REFUSED, "WVN081"),
   "transpose: and outer": (turn().replace("@transpose(require)", "@transpose(require) @outer(require)"), REFUSED, None),
   "outer: no require":    (outer().replace("(require)", "(maybe)"), REFUSED, None),
-  "and: of numbers":    (src("if (n && n) { return; }", contracts=""), REFUSED, None),
+  "and: of numbers":    (src("if (n && n) { return; }", contracts=""), OK, None),
   "and: as a number":   (src("int a = n > 1 && n < 3;", contracts=""), REFUSED, None),
   "bits: of floats":    (src("float a = s & s;", contracts=""), REFUSED, None),
   "bits: as in C":      (src("int a = 1; if (a & 1 == 0) { return; }", contracts=""), REFUSED, None),
@@ -400,7 +400,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "bool: order":        (text("BOOL a = YES; if (a < NO) { return; }"), REFUSED, None),
   "bool: sum":          (text("BOOL a = YES; a += YES;"), REFUSED, None),
   "bool: as int":       (text("BOOL a = YES; int c = a;"), REFUSED, None),
-  "bool: int as condition": (text("int a = 1; if (a) { return; }"), REFUSED, None),
+  "bool: int as condition": (text("int a = 1; if (a) { return; }"), OK, None),
   "bool: C's name":     (text("bool a = YES;"), REFUSED, None),
   "bool: C's true":     (text("BOOL a = true;"), REFUSED, None),
   "string: the language's own": ("@interface WYVString\n@end\n" + text("return;"), REFUSED, None),
@@ -1425,7 +1425,7 @@ def widening():
     rc, out = run(sys.executable, HERE / "tests/widening.py", WYVEC, 1, 200); expect(rc == 0, out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "f.wyv"
-        for body, says in [("float g = a;", "`a` is int, but float"), ("float g = d;", "`d` is double"), ("int g = l;", "`l` is WYVInt64"), ("int g = u;", "but int is needed"), ("u = u + a;", "`a` is int"), ("if (u > a) a = 1;", "`a` is int"), ("int g = 1.5;", "not int"), ("a += 1.5;", "not int"),
+        for body, says in [("float g = a;", "`a` is int, but float"), ("float g = d;", "`d` is double"), ("int g = l;", "`l` is WYVInt64"), ("int g = u;", "but int is needed"), ("u = u + a;", "`a` is int"), ("if (u > -1) a = 1;", "never below 0"), ("int g = 1.5;", "not int"), ("a += 1.5;", "not int"),
                            ("double g = b;", "`b` is BOOL"), ("double g = l;", "`l` is WYVInt64"), ("float g = 16777217;", "no `float` is exactly 16777217"), ("WYVByte g = c + 1;", "`(WYVByte)(…)`"), ("xs[a - 9] = 1;", None), ('WYVLog(@"%d", xs[a]);', None)]:
             f.write_text("int main(void) { int a = 7; WYVUInteger u = 3; double d = 2.5; WYVInt64 l = 9; int xs[4]; BOOL b = YES; WYVByte c = 65; " + body + " return 0; }\n")
             rc, out = run(WYVEC, "run", f); expect((rc == 1 and says in out) if says else rc not in (0, 1), f"{body}: {rc} {out}")
@@ -1816,6 +1816,20 @@ def written():
                            (in_main("WYVMutableArray<int> *a = [WYVMutableArray<float> new];"), "holds `int`"), (in_main("WYVMutableDictionary<int, int> *a = [WYVMutableDictionary new];"), "expected `>`")]:
             f.write_text(code); rc, out = run(WYVEC, "check", f); expect(rc == 1 and want in out, code + out)
 
+ASKED = "0 0.0 0 [t] 0 0 [] 0\n01110\n2 yes\n<0><3>three\neven\n3 2 1 3\n110001 001101|110001 001101|010110 010110|110001 001101|\n110001 001101|110001 001101|001101 110001|\n110001 001101|110001 001101|110001 001101|\n<-1>6 1\n"
+def asked():
+    """A number as a condition, variables without a value, and an `int` beside a `WYVUInteger`, compared as the numbers they are."""
+    rc, out = run(WYVEC, "run", HERE / "tests/asked.wyv"); expect(rc == 0 and out == ASKED, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        head = "int i = -1; WYVUInteger u = 1; WYVMutableArray<int> *xs = [WYVMutableArray array]; [xs addObject:4]; "
+        for body, says in [("const int a;", "`a` is `const`, and needs a value"), ("const int a = 1, b;", "`b` is `const`"), ("WYVMutableArray<int> *a;", "`a` needs an array"), ("int a b;", "expected `=`, `,` or `;`"),
+                           ('WYVString *s; if (s) { }', "is a string"), ("BOOL b = i;", "but BOOL is needed"), ("if (u == -1) { }", "never below 0"), ("if (gone) { }", "`gone` is not defined"), ("u = i + u;", "`i` is int"),
+                           # the other side is worked out all the same, and stops the program
+                           ("if (i < u / (u - 1)) { }", None), ("if (u / (u - 1) > i) { }", None)]:
+            f.write_text(in_main(head + body)); rc, out = run(WYVEC, "run", f)
+            expect((rc == 1 and says in out) if says else rc not in (0, 1), f"{body}: {rc} {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2069,7 +2083,7 @@ SYNTAX = {
     "joining numbers": XS + ' WYVString s = [xs componentsJoinedByString:@","];',
     "adding from another type": XS + " WYVMutableArray<double> *ds = [WYVMutableArray<double> array]; [xs addObjectsFromArray:ds];",
     "?: of two types": "int x = 1 > 0 ? 1 : 2.5;",
-    "?: on a number": "int x = 1 ? 1 : 2;",
+    "?: on a string": "int x = @\"a\" ? 1 : 2;",
     "do without while": "int x = 0; do { x++; }",
     "a comment without end": "/* no end",
     "changing a counter": "for (WYVUInteger i = 0; i < 9; i++) { i += 1; }",
@@ -2209,6 +2223,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+tests |= {"asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

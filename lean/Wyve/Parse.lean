@@ -1137,6 +1137,12 @@ def parseCond : P SExpr := do
   expect ")"
   return c
 
+/-- `while (1)` is `while (YES)`. What else is a number is told from its type, in `FCtx.asked`. -/
+def SExpr.asked : SExpr → SExpr | .int n => .bool (n != 0) | e => e
+
+/-- What a variable is at first if nothing is said. In C that is anything; here it is always this. -/
+def blankOf : GTy → SExpr | .f32 => .float 0 | .f64 => .double 0 | .bool => .bool false | _ => .int 0
+
 /-- Does what comes next, up to where the brackets close, name `x`? A label may. -/
 def namesNext (x : String) : P Bool := do
   let rec go : Nat → List Tok → Bool
@@ -1299,7 +1305,7 @@ partial def parseFor (line : Nat) : P SStmt := do
   let start ← if ← isSym ";" then do discard next; pure []
     else if value.isSome then parseStmt
     else do let s ← commaList (parseStep line); expect ";"; pure s
-  let test ← if ← isSym ";" then pure (.bool true) else parseExpr
+  let test ← if ← isSym ";" then pure (.bool true) else SExpr.asked <$> parseExpr
   expect ";"
   let step ← if ← isSym ")" then pure [] else commaList (parseStep line)
   expect ")"
@@ -1379,7 +1385,7 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
     if stays then [.ite (.var on) [.leave true line] [] line] else []) [] line]
 
 partial def parseIf (line : Nat) : P SStmt := do
-  let c ← parseCond
+  let c := (← parseCond).asked
   let a ← parseBody
   if (← peek).kind != .ident "else" then return .ite c a [] line
   discard next
@@ -1454,7 +1460,10 @@ partial def parseNames (type : String) (value : Option GTy) (line : Nat) : P (Li
       let array : SStmt := match value with | some t => .buffer t x len line | none => .records type x len line
       pure (array :: (es.getD []).zipIdx.map fun (e, i) => .assign x (.int i) false e line)
     else do
-      unless ← isSym "=" do failAt line s!"`{x}` needs an initial value"
+      if (← isSym ";") || (← isSym ",") then return ← rest (match value with
+        | some t => [.decl t x (blankOf t) line]
+        | none => if type == "WYVString" then [.record type x [.string []] false line] else [.record type x [] true line])
+      unless ← isSym "=" do failAt line s!"expected `=`, `,` or `;` after `{x}`"
       discard next
       match value with
       | some t => pure [.decl t x (← parseExpr) line]
@@ -1463,6 +1472,8 @@ partial def parseNames (type : String) (value : Option GTy) (line : Nat) : P (Li
         if !list then pure [.record type x [← parseExpr] false line] else
         discard next
         pure [.record type x (← parseBraces) true line]
+  rest one
+where rest (one : List SStmt) : P (List SStmt) := do
   if ← isSym "," then
     discard next
     -- `WYVString *a = …, *b = …;`: the first `*` is passed over by then
@@ -1489,14 +1500,16 @@ partial def parseStmt : P (List SStmt) := do
       let body ← parseBody
       let again := hiddenIn ".again" body
       unless (← next).kind == .ident "while" do failAt t.line "after `do { … }` comes `while (…);`"
-      let c ← parseCond
+      let c := (← parseCond).asked
+      -- it is kept in a `BOOL`, and may be a number
+      let c := if c matches .cmp .. | .logic .. | .not _ | .bool _ then c else .cond c (.bool true) (.bool false)
       expect ";"
       pure (.ite (.bool true) [.decl .bool again (.bool true) t.line, .while (.var again) body [.setVar again false c t.line] t.line] [] t.line)
     | .ident "for" => discard next; parseFor t.line
     | .ident "if" => discard next; parseIf t.line
     | .ident "while" => do
       discard next
-      let c ← parseCond
+      let c := (← parseCond).asked
       pure (.while c (← parseBody) [] t.line)
     | .at "autoreleasepool" => do
       discard next
@@ -1507,7 +1520,10 @@ partial def parseStmt : P (List SStmt) := do
     -- `const int x = 1;`: declared like any other, and then nothing changes it
     | .ident "const" => do
       discard next
+      let ahead : List Tok ← get
       let s ← parseStmt
+      for x in s.filterMap fun | .decl _ x _ _ | .record _ x _ _ _ => some x | _ => none do
+        if (ahead.dropWhile (·.kind != .ident x)).tail.head?.any (·.kind != .sym "=") then failAt t.line s!"`{x}` is `const`, and needs a value: nothing can give it one later"
       let names := s.filterMap fun | .decl _ x _ _ | .record _ x _ _ _ | .buffer _ x _ _ | .records _ x _ _ | .pointer _ x _ _ => some x | _ => none
       if names.isEmpty || s.any (fun | .growing .. => true | _ => false) then failAt t.line "after `const` comes a variable with its type"
       return s ++ names.map fun x => SStmt.growing "fixed" x (.int 0) t.line
@@ -1556,6 +1572,7 @@ partial def parseStmt : P (List SStmt) := do
         let ty ← parseHolds
         expect "*"
         let x ← ident "a name for the array"
+        if ← isSym ";" then failAt t.line s!"`{x}` needs an array: `= [{growingName} array]`"
         expect "="
         if ← isSym "@[" then failAt t.line s!"`{x}` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`"
         if (← get)[1]?.any (·.kind == .sym "@[") then

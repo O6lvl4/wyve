@@ -535,6 +535,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .fma _ _ _ => some .f32
   | .cond _ a b => GTy.common (c.tyOf a) (c.tyOf b) <|> some .i32
   | .call "WYVBits" s _ => (bitsOps.lookup s).map (·.2)
+  | .call "#mixed" _ _ => some .bool
   | .call i s _ => (c.callee (c.typeOf i) (c.isValue i) s).toOption.bind (·.sig.number)
   | .send to s [] => if s.startsWith "." then do
       let n ← c.structOf to
@@ -619,6 +620,7 @@ partial def FCtx.typed (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .u8, .int n =>
     if n < 2 ^ 8 then .ok (.u8 (BitVec.ofNat 8 n)) else err c.line s!"`{n}` does not fit `WYVByte`"
   | .u64, .int n => .ok (.u64 (BitVec.ofNat 64 n))
+  | .u64, .neg (.int n) => err c.line s!"`-{n}` does not fit `WYVUInteger`, which is never below 0"
   | .f32, .int n => c.exact32 n
   | .f32, .neg (.int n) => c.exact32 (-n)
   | .f64, .int n => c.exact64 n
@@ -687,6 +689,29 @@ partial def FCtx.typed (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | _, .string _ => err c.line "a string cannot be used here"
   | t, _ => err c.line s!"this expression is not {t.show}"
 end
+
+/-- `e` as what an `if` or a loop asks. As in C, a number says yes unless it is 0. -/
+def FCtx.asked (c : FCtx) (e : SExpr) : E (GE .bool) := do
+  match c.tyOf e, e with
+  | some .bool, _ => c.expr .bool e
+  | some t, _ => return .cmp t .ne (← c.expr t e) (← c.expr t (.int 0))
+  | none, .int n => return if n = 0 then .no else .yes
+  | none, .neg _ | none, .bin .. | none, .bit .. | none, .rem .. => return .cmp .i32 .ne (← c.expr .i32 e) (.i32 0)
+  | none, _ => c.expr .bool e
+
+/-- Of two types, the one that has a sign, if the other has none and no type holds the numbers of both. -/
+def GTy.signedBeside : GTy → GTy → Option GTy
+  | .i32, .u64 => some .i32
+  | .i64, .u64 => some .i64
+  | _, _ => none
+
+/-- Is a number below 0 `op` one that is not? -/
+def Cmp.below : Cmp → Bool | .lt | .le | .ne => true | .gt | .ge | .eq => false
+
+def Cmp.tag : Cmp → String | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
+def Cmp.named (s : String) : Option Cmp := [Cmp.lt, .le, .gt, .ge, .eq, .ne].find? (·.tag == s)
+
+def Cmp.turned : Cmp → Cmp | .lt => .gt | .le => .ge | .gt => .lt | .ge => .le | c => c
 
 /-! ## Calls
 
@@ -1164,7 +1189,12 @@ partial def FCtx.fitted (c : FCtx) (e : SExpr) : SExpr :=
   | .bin op a b => .bin op (c.fitted a) (c.fitted b)
   | .bit op a b => .bit op (c.fitted a) (c.fitted b)
   | .logic k a b => .logic k (c.fitted a) (c.fitted b)
-  | .cmp k a b => .cmp k (c.fitted a) (c.fitted b)
+  | .cmp k a b =>
+    let (a, b) := (c.fitted a, c.fitted b)
+    -- an `int` and a `WYVUInteger`: two steps, see `runPulled`
+    if let (some s, some t) := (c.tyOf a, c.tyOf b) then
+      if (s.signedBeside t).isSome || (t.signedBeside s).isSome then .call "#mixed" k.tag [a, b] else .cmp k a b
+    else .cmp k a b
   | .rem a b => .rem (c.fitted a) (c.fitted b)
   | .fma a b d => .fma (c.fitted a) (c.fitted b) (c.fitted d)
   | .cond q a b => .cond (c.fitted q) (c.fitted a) (c.fitted b)
@@ -1219,9 +1249,21 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
   for (x, e) in calls do
     -- a condition's own parts are named after it
     let part (c : FCtx) (a : SExpr) : E GS :=
-      { c with temp := x ++ "." }.withCalls a fun c a => return .set .bool x (← c.expr .bool a)
+      { c with temp := x ++ "." }.withCalls a fun c a => return .set .bool x (← c.asked a)
     let test : GE .bool := .var .bool x
     match e with
+    | .call "#mixed" op [a, b] =>
+      -- both are worked out, the left one first. Then they are compared as the numbers they are: what is below 0
+      -- is less than all that a `WYVUInteger` can be, and what is not can be made one
+      let some op := Cmp.named op | err c.line "no such comparison"
+      let (some s, some t) := (inner.tyOf a, inner.tyOf b) | err c.line "the types of this comparison are not clear"
+      let (l, r) := (x ++ ".l", x ++ ".r")
+      pre := pre ++ [.set s l (← inner.expr s a), .set t r (← inner.expr t b)]
+      let (signed, n, m, op) := if t = .u64 then (s, l, r, op) else (t, r, l, op.turned)
+      let zero ← inner.expr signed (.int 0)
+      pre := pre ++ [.ite (.cmp signed .lt (.var signed n) zero) (.set .bool x (if op.below then .yes else .no))
+        (.set .bool x (.ucmp op (.conv signed .u64 (.var signed n)) (.var .u64 m)))]
+      inner := { inner with vars := (x, .bool, false) :: inner.vars }
     | .call type "#make" es =>
       let some fs := c.structs.lookup type | err c.line s!"`{type}` is not a struct"
       let tops := c.written type
@@ -1268,7 +1310,7 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
       let arm (c : FCtx) (tag : String) (a : SExpr) : E GS :=
         { c with temp := x ++ tag }.withCalls a fun c a => return .set t x (← c.expr t a)
       let y := x ++ ".if"
-      let ask ← { inner with temp := x ++ "." }.withCalls q fun c q => return .set .bool y (← c.expr .bool q)
+      let ask ← { inner with temp := x ++ "." }.withCalls q fun c q => return .set .bool y (← c.asked q)
       pre := pre ++ [ask, .ite (.var .bool y) (← arm inner "a" a) (← arm inner "b" b)]
       inner := { inner with vars := (x, t, false) :: inner.vars }
     | .not a =>
@@ -1381,11 +1423,11 @@ partial def FCtx.turns (c : FCtx) (test : SExpr) (b : List SStmt) (step : GS) : 
   let jumps := b.any (·.leaves)
   let (j, x) := (s!".j{c.depth}", s!".w{c.depth}")
   let inner := { c with depth := c.depth + 1, jump := if jumps then some j else none }
-  let plain := (test.pull c.temp 0).1.isEmpty
+  let plain := ((c.fitted test).pull c.temp 0).1.isEmpty
   if plain && !jumps then
-    return .while (← c.expr .bool test) ((← inner.stmts b).andThen step)
+    return .while (← c.asked test) ((← inner.stmts b).andThen step)
   let setJump (v : BitVec 32) : GS := .set .i32 j (.i32 v)
-  let ask ← c.withCalls test fun c e => return .set .bool x (← c.expr .bool e)
+  let ask ← c.withCalls test fun c e => return .set .bool x (← c.asked e)
   -- after a `break` neither the step nor the condition is run
   let next := match step with | .skip => ask | step => .seq step ask
   let next := if jumps then .ite (.icmp .eq (.var .i32 j) (.i32 1)) (.set .bool x .no) next else next
@@ -1634,7 +1676,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
   | .ite (.logic true p q) a [] line => c.stmt (.ite p [.ite q a [] line] [] line)
   | .ite q a b line => do
     let c := { c with line }
-    return (← c.withCalls q fun c' q => return .ite (← c'.expr .bool q) (← c.stmts a) (← c.stmts b), c)
+    return (← c.withCalls q fun c' q => return .ite (← c'.asked q) (← c.stmts a) (← c.stmts b), c)
   | .while q b step line => do
     let c := { c with line }
     return (← c.rounds q b (← c.stmts step), c)

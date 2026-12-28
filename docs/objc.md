@@ -7,7 +7,7 @@ decision and not an accident. What is not here and does not work as in Objective
 
 Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
 `assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
-`static … const`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
+`static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
 subscripts, `mutableCopy`, `[[… alloc] init]` and `new` for arrays and dictionaries, `#import "…"`, `#pragma mark`.
 
 ## Another name
@@ -27,6 +27,8 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new` for arrays and diction
 | No `nil`, `id`, `instancetype` or `isKindOfClass:` | A name always leads to something, and its type is known |
 | No inheritance, `@protocol` or `respondsToSelector:` | Which method a call runs is known when compiling |
 | Overflow, a subscript out of range and division by zero stop the program | Objective-C goes on with a wrong number, or with other memory |
+| `int a;` is 0, and `WYVString *s;` is empty | In C a local variable without a value holds anything |
+| `-1 < u` is `YES` for a `WYVUInteger u` | C makes a very large number of the -1 first |
 | A category cannot replace a method that is there | Objective-C runs either of the two |
 | `i++` is a statement, not a value | So that it is plain what comes first |
 | No `&x`, `*p`, `sizeof` or `goto` | A method returns what it makes, a struct if that is more than one value |
