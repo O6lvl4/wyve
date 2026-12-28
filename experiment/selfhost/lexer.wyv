@@ -37,7 +37,7 @@ typedef WYV_ENUM(int, Mistake) {
 + (int)escapeOf:(WYVByte)c;
 + (WYVUInt64)bytesFrom:(WYVByte)first;
 + (BOOL)isSymbol:(WYVByte)c;
-+ (BOOL)isPair:(WYVByte)c with:(WYVByte)next;
++ (BOOL)isSymbol:(WYVByte)c with:(WYVByte)next;
 @end
 
 @implementation Letter
@@ -81,7 +81,7 @@ typedef WYV_ENUM(int, Mistake) {
 
 + (BOOL)isSymbol:(WYVByte)c { return [@"+-*/%<>=(){}[];,:&|^!~.?" indexOf:c] < 24; }
 
-+ (BOOL)isPair:(WYVByte)c with:(WYVByte)next
++ (BOOL)isSymbol:(WYVByte)c with:(WYVByte)next
 {
     if (next == '=') { return [@"+-*/%&|^<>=!" indexOf:c] < 12; }
     return next == c && [@"+-<>&|" indexOf:c] < 6;
@@ -301,7 +301,7 @@ typedef WYV_ENUM(int, Mistake) {
 
 + (WYVUInt64)symbol:(WYVString)text at:(WYVUInt64)at line:(WYVUInt64)line to:(WYVMutableArray<Token> *)tokens
 {
-    if (at + 1 < text.length && [Letter isPair:text[at] with:text[at + 1]]) {
+    if (at + 1 < text.length && [Letter isSymbol:text[at] with:text[at + 1]]) {
         return [self add:KindSymbol from:at length:2 value:0 line:line to:tokens];
     }
     if ([Letter isSymbol:text[at]]) { return [self add:KindSymbol from:at length:1 value:0 line:line to:tokens]; }
