@@ -48,6 +48,34 @@ It has to import it itself. What an imported file imports does not count. An int
 name in the whole program. All files are checked, proven and compiled as one program, and
 messages name the file and line.
 
+## Packages
+
+A folder with a `Package.wyv` is a package:
+
+```objc
+@package Game from:@"github.com/you/game"
+@requires Physics at:@"../physics"
+@end
+```
+
+```objc
+@import Physics;
+@import Maps (World as MapWorld);
+
+[World step:bodies count:n by:0.5f];
+```
+
+- The `.wyv` files in the folder itself are what other packages see. Folders further down are
+  the package's own business, and `#import` cannot leave the package.
+- Names in two packages never meet, so they need no prefix. If a file imports two packages
+  that both have a `World`, it has to give one of them another name before it can use either.
+  A name of one's own package always comes first.
+- What a package imports is not passed on. Packages cannot import each other in a circle.
+- Functions of other packages that a program does not reach are checked, but not compiled into
+  it.
+
+A package is named by its folder for now. Fetching one by its address, `from:`, is still to come.
+
 ## Types
 
 | Type | Holds |
