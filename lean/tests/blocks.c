@@ -1,0 +1,42 @@
+// The functions of blocks.wyv that C can call, written without blocks.
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { int kind; float speed; } Ball;
+int Table_above(const int *, size_t, int, int), Table_calls(const int *, size_t, int);
+void Table_downwards(int *, size_t), Table_order(Ball *, size_t);
+float Table_fastest(const Ball *, size_t);
+
+static int above(const int *xs, size_t n, int low, int scale) {
+  int sum = 0;
+  for (size_t i = 0; i < n; i++) if (xs[i] > low) sum = (sum + (xs[i] & 0xff) * (scale & 15)) & 0xffffff;
+  return sum;
+}
+static int depth(int n, int low) { return n <= 0 ? 0 : (((depth(n - 1, low) & 0xfff) * 3 + (low & 7)) ^ n) & 0xffff; }
+static int calls(const int *xs, size_t n, int low) {
+  int many = 0, same = 0;
+  for (size_t i = 0; i < n; i++) { many += xs[i] > low; same += xs[i] == xs[0]; }
+  return (many * 100 + same) ^ depth(n < 6 ? (int)n : 6, low);
+}
+static int down(const void *a, const void *b) { int x = *(const int *)a, y = *(const int *)b; return (x < y) - (x > y); }
+static float two(Ball a, Ball b) { return a.speed * a.speed + b.speed + 0.0f; }
+static float fastest(const Ball *b, size_t n) {
+  float best = 0; for (size_t i = 0; i < n; i++) { float e = two(b[i], b[i]); if (e > best) best = e; }
+  return n > 1 ? best + two(b[0], b[n - 1]) : best;
+}
+static int bad;
+#define SAME(got, want) do { double g = (got), w = (want); if (g != w && bad++ < 5) printf("%s: %f, C has %f\n", #got, g, w); } while (0)
+int main(void) {
+  static int x[3000], y[3000]; static Ball b[3000];
+  for (int t = 0; t < 4000; t++) {
+    size_t n = t % 40 ? rand() % 40 : rand() % 3000; int low = rand() % 100 - 50, scale = rand(), wide = t % 3 ? 100 : 1 << 30;
+    for (size_t i = 0; i < n; i++) { x[i] = y[i] = rand() % wide - wide / 2; b[i] = (Ball){rand() % (t % 7 + 1), (float)i}; }
+    SAME(Table_above(x, n, low, scale), above(x, n, low, scale)); SAME(Table_calls(x, n, low), calls(x, n, low)); SAME(Table_fastest(b, n), fastest(b, n));
+    Table_downwards(x, n); qsort(y, n, sizeof *y, down); SAME(memcmp(x, y, n * sizeof *x), 0);
+    // what is equal stays in its order
+    Table_order(b, n);
+    for (size_t i = 1; i < n; i++) SAME(b[i - 1].kind < b[i].kind || (b[i - 1].kind == b[i].kind && b[i - 1].speed < b[i].speed), 1);
+  }
+  return bad != 0;
+}

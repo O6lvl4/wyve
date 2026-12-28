@@ -26,6 +26,7 @@ import Wyve.Proofs.Outer
 import Wyve.Parse
 import Wyve.Prelude
 import Wyve.ElabFn
+import Wyve.Blocks
 import Wyve.Elab
 import Wyve.Packages
 import Wyve.Load

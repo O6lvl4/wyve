@@ -292,6 +292,41 @@ same interface.
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
 
+A struct can be passed by value, `(Ball)b`: a copy, which the function cannot change. From C, that
+is one argument for each field. A function cannot return a struct yet.
+
+## Blocks
+
+```objc
+[balls sortUsingComparator:^(Ball a, Ball b) {
+    return a.speed < b.speed ? -1 : a.speed > b.speed ? 1 : 0;
+}];
+```
+
+A comparator returns an `int`: less than 0 if `a` comes first, more if `b` does. What is equal stays in
+its order. A function of your own can take a block too:
+
+```objc
++ (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body
+{
+    for (int x in xs) { body(x); }
+}
+
+[Table each:xs count:n do:^(int x) { if (x > low) { [found addObject:x]; } }];
+```
+
+A block sees the variables around it. As in Objective-C it gets copies of numbers, strings and structs,
+and cannot change those; there is no `__block`. Arrays and dictionaries are the ones outside, and what
+it finds can go there. What a block returns follows from where it is passed.
+
+A block is written where it is passed. What takes one can call it or pass it on, but not keep or return
+it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
+gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
+function, `-` methods cannot take blocks, and arrays of strings cannot be sorted by one yet.
+
+There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
+somewhere, and what a function does depends on what it is passed.
+
 ## Strings and output
 
 `@"…"` is a `WYVString`: UTF-8, never changed and never copied. `name.length` counts bytes and

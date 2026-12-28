@@ -211,6 +211,8 @@ inductive SExpr
   | call (iface selector : String) (args : List SExpr)
   /-- the same with a struct in front: `[balls[i] moveBy:dt]` -/
   | send (to : SExpr) (selector : String) (args : List SExpr)
+  /-- a block: its parameters with their types, and the tokens of its body, up to its `}` -/
+  | block (params : List (String × String)) (body : List Tok) (line : Nat)
   deriving Repr, Inhabited
 
 /-- What a piece of a format takes: text, or `%@`, `%d`, `%zu`, `%.2f`, `%c`. -/
@@ -285,6 +287,8 @@ structure Sig where
   method : Bool := false
   /-- the parameters as written, and which are structs; `params` has their fields -/
   shape : List (String × Option Record) := []
+  /-- the parameters that are a struct by value; `params` has their fields -/
+  values : List String := []
   /-- the parameters that are strings; `params` has their bytes and length -/
   strings : List String := []
   /-- the parameters that are arrays the function can grow, and what they hold -/
@@ -351,6 +355,14 @@ partial def commaList {α} (item : P α) : P (List α) := do
   let a ← item
   if ← isSym "," then expect ","; return a :: (← commaList item)
   else return [a]
+
+/-- What is between `@[` or `@{` and what ends it. A comma may come last. -/
+partial def parseListed {α} (stop : String) (item : P α) : P (List α) := do
+  if ← isSym stop then expect stop; return []
+  let a ← item
+  if ← isSym "," then expect ","; return a :: (← parseListed stop item)
+  expect stop
+  return [a]
 
 def parseEffect (line : Nat) : P Effect := do
   expect "("
@@ -461,11 +473,36 @@ def parseHeld : P String := do
   expect ">"
   return ty
 
+/-- The name of a type that is a value: a number, a struct or a string. -/
+def typeWord : P String := do
+  let t ← next
+  let .ident n := t.kind | failAt t.line s!"expected a type, found {t.kind.show}"
+  if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
+  return n
+
+/-- ` (^)(Ball a, Ball b)`, after what the block returns. The names say something to a reader only.
+    It is a struct called `^int|Ball|Ball`, until `Wyve.Blocks`. -/
+def parseBlockType (ret : String) : P Ty := do
+  let line := (← peek).line
+  expect "("; expect "^"
+  if let .ident x := (← peek).kind then failAt line s!"the name comes after the type: `({ret} (^)(…)){x}`"
+  expect ")"; expect "("
+  if (← peek).kind == .ident "void" then discard next
+  let mut types : List String := []
+  while !(← isSym ")") do
+    unless types.isEmpty do expect ","
+    types := types ++ [← typeWord]
+    if ← isSym "*" then unsup line "a pointer as the parameter of a block"
+    if let .ident _ := (← peek).kind then discard next
+  expect ")"
+  return .record ("|".intercalate (("^" ++ ret) :: types)) false false
+
 def parseType : P Ty := do
   let t ← next
   let (isConst, t) ← if t.kind == .ident "const" then pure (true, ← next) else pure (false, t)
   match t.kind with
   | .ident n =>
+    if n == "void" && (← isSym "(") then return ← parseBlockType n
     if n == growingName || n == dictionaryName then
       if isConst then unsup t.line s!"a `const` `{n}`"
       let ty ← parseHeld
@@ -478,6 +515,7 @@ def parseType : P Ty := do
       if pointer then expect "*"
       return .record n pointer isConst
     let ty ← typeNamed t n "type"
+    if ← isSym "(" then return ← parseBlockType n
     if ← isSym "*" then expect "*"; return .pointer ty isConst
     if isConst then failAt t.line "`const` applies to pointers only"
     return .value ty
@@ -747,8 +785,8 @@ partial def parseUnary : P SExpr := do
     let x ← ident "an expression"
     if x == "true" || x == "false" then failAt t.line s!"write `{if x == "true" then "YES" else "NO"}` for `{x}`"
     if ← isSym "(" then
-      unless x == "fma" do unsup t.line s!"calling `{x}`"
       discard next
+      if x != "fma" then return .call ("^" ++ x) "" (← parseListed ")" parseExpr)
       let a ← parseExpr; expect ","
       let b ← parseExpr; expect ","
       let c ← parseExpr; expect ")"
@@ -762,6 +800,24 @@ partial def parseUnary : P SExpr := do
     return .var (← parseField x)
   | .sym "@[" => failAt t.line s!"give this array a name first: `{arrayName}<int> *xs = @[…];`"
   | .sym "@{" => failAt t.line s!"give this dictionary a name first: `{constantName}<int> *d = @\{…};`"
+  -- `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said
+  | .sym "^" =>
+    discard next
+    if let .ident _ := (← peek).kind then discard next
+    let ps ← if ← isSym "(" then do
+        discard next
+        if (← peek).kind == .ident "void" then discard next
+        parseListed ")" do return (← typeWord, ← ident "a name for what the block gets")
+      else pure []
+    expect "{"
+    let rec body : Nat → List Tok → List Tok
+      | depth, t :: ts =>
+        let depth := if t.kind == .sym "{" || t.kind == .sym "@{" then depth + 1 else if t.kind == .sym "}" then depth - 1 else depth
+        t :: if depth == 0 then [] else body depth ts
+      | _, [] => []
+    let inner := body 1 (← get)
+    modify (·.drop inner.length)
+    return .block ps inner t.line
   | k => failAt t.line s!"expected an expression, found {k.show}"
 
 partial def parseArgs : P (List (String × SExpr)) := do
@@ -779,14 +835,6 @@ def parseCond : P SExpr := do
   let c ← parseExpr
   expect ")"
   return c
-
-/-- What is between `@[` or `@{` and what ends it. A comma may come last. -/
-partial def parseListed {α} (stop : String) (item : P α) : P (List α) := do
-  if ← isSym stop then expect stop; return []
-  let a ← item
-  if ← isSym "," then expect ","; return a :: (← parseListed stop item)
-  expect stop
-  return [a]
 
 /-- Does what comes next, up to where the brackets close, name `x`? A label may. -/
 def namesNext (x : String) : P Bool := do
@@ -1065,6 +1113,7 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
       if let some ty := typeNames.lookup n then
         discard next
         if ← isSym "*" then return (← parsePointer n t.line) :: (← parseStmts')
+        if ← isSym "(" then failAt t.line "a block cannot be kept in a variable: write it where it is passed"
         let x ← ident "a variable name"
         if ← isSym "[" then
           discard next
@@ -1150,6 +1199,10 @@ partial def parseStmts (inSwitch : Bool := false) : P (List SStmt) := do
           failAt m.line s!"`{x}` needs `[{dictionaryName}<{ty}> dictionary]`"
         expect "]"; expect ";"
         return .growing s!"dictionary {ty}" x (.int 0) t.line :: (← parseStmts')
+      if (← get)[1]?.any (·.kind == .sym "(") && !["NSLog", "printf"].contains n && !keywords.contains n && (notHere.lookup n).isNone then
+        let e ← parseExpr
+        expect ";"
+        return .expr e t.line :: (← parseStmts')
       if n == "NSLog" || n == "printf" then failAt t.line s!"there is no `{n}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line"
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
