@@ -15,6 +15,7 @@ def prelude : String := "
 - (WYVUInt64)indexOf:(WYVByte)byte;
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
+- (WYVUInt64)firstEight;
 - (int)intValue;
 - (double)doubleValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
@@ -142,6 +143,19 @@ def prelude : String := "
 }
 
 // -1, 0 or 1, by bytes
+// the first eight bytes, or what there is and then zeros, as a number: if those of two strings
+// differ, they are in the order of the strings
+- (WYVUInt64)firstEight
+{
+    if (self.length >= 8) {
+        return (WYVUInt64)self[0] << 56 | (WYVUInt64)self[1] << 48 | (WYVUInt64)self[2] << 40 | (WYVUInt64)self[3] << 32
+            | (WYVUInt64)self[4] << 24 | (WYVUInt64)self[5] << 16 | (WYVUInt64)self[6] << 8 | (WYVUInt64)self[7];
+    }
+    WYVUInt64 v = 0;
+    for (WYVUInt64 i = 0; i < 8; i++) { v = v << 8; if (i < self.length) { v = v | (WYVUInt64)self[i]; } }
+    return v;
+}
+
 - (int)compare:(WYVString)other
 {
     WYVUInt64 both = self.length;
@@ -769,6 +783,11 @@ def preludeTables : String :=
 + (void)note:(WYVUInt64)k from:(WYVUInt64)first " ++ table ++ " slots:(WYVUInt64 *)slots room:(WYVUInt64)room;
 @bounds(keys: used, ends: count)
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ ";
++ (WYVUInt64)put:(WYVString)s into:(WYVMutableArray<WYVByte> *)text;
+@bounds(text: n)
++ (WYVString)text:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n;
+@bounds(text: n)
++ (WYVByte)byte:(WYVUInt64)i in:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n;
 @bounds(keys: used, ends: count)
 + (void)sort:(WYVByte *)keys used:(WYVUInt64)used ends:(WYVUInt64 *)ends count:(WYVUInt64)count;
 @bounds(keys: used, ends: count)
@@ -877,6 +896,28 @@ def preludeTables : String :=
     WYVString last = [text substringFrom:at length:text.length - at];
     [keys addObjectsFromArray:last];
     [ends addObject:keys.count];
+}
+
+// a string in a struct: see `Texts.lean`
++ (WYVUInt64)put:(WYVString)s into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInt64 n = s.length;
+    if (n == 0) { return 0; }
+    WYVUInt64 at = text.count;
+    // these stop a program with a string, or a text, that is too long
+    WYVUInt64 a = 268435455 - n;
+    WYVUInt64 b = 68719476735 - at;
+    [text addObjectsFromArray:s];
+    return (at << 28) | n;
+}
++ (WYVString)text:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n
+{
+    return [WYVString stringWithBytes:text + (v >> 28) length:v & 268435455];
+}
++ (WYVByte)byte:(WYVUInt64)i in:(WYVUInt64)v of:(const WYVByte *)text count:(WYVUInt64)n
+{
+    WYVUInt64 left = (v & 268435455) - 1 - i;
+    return text[(v >> 28) + i];
 }
 
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ "
