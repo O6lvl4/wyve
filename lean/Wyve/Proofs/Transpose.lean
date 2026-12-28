@@ -292,7 +292,7 @@ theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl :
   have side := k.side
   simp only [Trans.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
-  obtain ⟨hgv, side⟩ := side
+  obtain ⟨⟨hh, hgv⟩, side⟩ := side
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mo⟩, fa⟩, fo⟩, _⟩, npi⟩, nx⟩ := side
   simp only [Trans.guard, Guard.holds, List.all_cons, List.all_nil, Bool.and_true, decide_eq_true_eq, Ix.eval, Fn.ctx] at hg
   obtain ⟨sa, a1, a2, a3, a4⟩ := hf _ _ ma
@@ -317,6 +317,6 @@ theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl :
     obtain ⟨f', e, st'⟩ := Turn.body_eval (o := o) good env (call := Prog.call o p n) (n := n + 1) npi xr xc
       (by omega) (by omega) (f := { vars := bindVars k.fn.names vs, mem := m, env := bindEnv k.fn.names vs, gone := boundIn k.fn.body.binds })
       (still_start (by rw [k.shape]; rfl) _ _ _) (var _) (var _) rfl
-    exact call_plain hl hb hr hgv k.shape e (st'.unique st)
+    exact call_plain hl hb hr hgv hh k.shape e (st'.unique st)
 
 end Wyve

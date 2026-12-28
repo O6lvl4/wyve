@@ -137,6 +137,9 @@ structure CallNode where
   checks : List (String × String × String)
   /-- the array that receives a returned one, with so many pools open -/
   bind : Option (String × GTy × Nat) := none
+  /-- the arrays that the callee could grow and hands back, each to its own name, and the
+      variable for how much is in it -/
+  takes : List ((String × GTy × Nat) × String) := []
 
 inductive GS
   | skip
@@ -150,7 +153,12 @@ inductive GS
   /-- return the part of `arr` that starts at the variable `off` and has the variable
       `n` elements -/
   | retp (arr len off n : String)
+  /-- return the variable, if any, and hand back these arrays, each with the variable that
+      says how much is in it -/
+  | hand (v : Option (GTy × String)) (xs : List (String × String))
   | call (c : CallNode)
+  /-- `x` is another name for all of `a`, which was passed -/
+  | name (level : Nat) (t : GTy) (x a an : String)
   /-- `WYVArray<t> *x = [WYVArray<t> arrayWithLength:len];` with `level` pools open: zeroed memory that lives until
       the innermost of them closes, or if none is open here, the caller's -/
   | alloc (level : Nat) (t : GTy) (x : String) (len : GE .u64)
@@ -172,6 +180,9 @@ inductive GS
 
 /-- What an array's length is called; no source name can start with a dot. -/
 def sizeName (x : String) : String := ".n." ++ x
+
+/-- How many elements a growing array has in it; there is room for more. -/
+def countName (x : String) : String := x ++ ".count"
 
 /-- The variable that has the length of an array bound along the way: `xs.length`. -/
 def lengthName (x : String) : String := x ++ ".length"
@@ -327,6 +338,9 @@ def GE.eval (o : FOps) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
 inductive Val
   | val (t : GTy) (v : t.den)
   | arr (l : Loc) (n : BitVec 64)
+  /-- a value, if any, and arrays that may have moved: where each is, how much there is room
+      for, and how much is in it -/
+  | many (v : Option ((t : GTy) × t.den)) (xs : List (Loc × BitVec 64 × BitVec 64))
 
 /-- How a whole call ends: what it returned, if anything, and the memory. -/
 abbrev Outcome := Except Stop (Option Val × Mem Cell)
@@ -385,6 +399,7 @@ def Frame.mayPass (f : Frame) (c : CallNode) (vs : List ArgV) : Bool :=
 def keep (vars : Store String) (dst : Option (GTy × String)) (v : Option Val) : Store String :=
   match dst, v with
   | some (t, x), some (.val t' w) => if h : t' = t then vars.set t x (h ▸ w) else vars
+  | some (t, x), some (.many (some ⟨t', w⟩) _) => if h : t' = t then vars.set t x (h ▸ w) else vars
   | _, _ => vars
 
 /-- How a statement ends: control goes on, or the call is over. -/
@@ -425,8 +440,40 @@ def Frame.close (f : Frame) (level : Nat) : Except Stop Frame :=
         marks := bs }
     else .error .trap
 
-/-- Go on after a call that returned `v` and left the memory `m`. -/
-def Frame.receive (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : Except Stop Frame :=
+/-- Give the array `x` this place and size, with `level` pools open. -/
+def Frame.rename (f : Frame) (level : Nat) (x : String) (l : Loc) (n : BitVec 64) : Except Stop Frame :=
+  if f.marks.length = level then
+    .ok { f with
+      env := f.env.bind x l n
+      gone := fun y => if y = x then false else f.gone y
+      level := fun y => if y = x then level else f.level y }
+  else .error .trap
+
+/-- Take back the arrays that a callee could grow. -/
+def Frame.take (f : Frame) : List ((String × GTy × Nat) × String) → List (Loc × BitVec 64 × BitVec 64) → Except Stop Frame
+  | [], _ => .ok f
+  | ((x, _, level), count) :: ts, (l, n, k) :: os =>
+    match f.rename level x l n with
+    | .error e => .error e
+    | .ok g => { g with vars := g.vars.set .u64 count k }.take ts os
+  | _ :: _, [] => .error .trap
+
+def Val.handed : Option Val → List (Loc × BitVec 64 × BitVec 64)
+  | some (.many _ xs) => xs
+  | _ => []
+
+def Frame.name (f : Frame) (level : Nat) (x a an : String) : Except Stop Frame :=
+  if f.gone a then .error .trap else f.rename level x (f.env.ptr a) (f.env.size an)
+
+/-- What a function returns that hands back arrays. -/
+def Frame.hand (f : Frame) (v : Option (GTy × String)) (xs : List (String × String)) : Outcome :=
+  if xs.all fun x => !f.gone x.1 then
+    .ok (some (.many (v.map fun (t, x) => ⟨t, f.vars.get t x⟩)
+      (xs.map fun (x, n) => (f.env.ptr x, f.env.size (sizeName x), f.vars.get .u64 n))), f.mem)
+  else .error .trap
+
+/-- Go on after a call that returned `v` and left the memory `m`, but for what it hands back. -/
+def Frame.receive₀ (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : Except Stop Frame :=
   match c.bind with
   | none => .ok { f with vars := keep f.vars c.dst v, mem := m }
   | some (x, _, level) => match v with
@@ -439,6 +486,12 @@ def Frame.receive (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : E
           level := fun y => if y = x then level else f.level y }
       else .error .trap
     | _ => .error .trap
+
+/-- Go on after a call that returned `v` and left the memory `m`. -/
+def Frame.receive (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : Except Stop Frame :=
+  match f.receive₀ c v m with
+  | .error e => .error e
+  | .ok g => g.take c.takes (Val.handed v)
 
 def Frame.lit (f : Frame) (level : Nat) (x : String) (data : List (BitVec 8)) : Except Stop Frame :=
   (f.alloc level x (BitVec.ofNat 64 data.length)).map fun g =>
@@ -502,6 +555,8 @@ def GS.eval (o : FOps) (call : CallSem) (n : Nat) : GS → Frame → Option Res
   | .ret, f => some (.stop (.ok (none, f.mem)))
   | .retv t e, f => some <| .stop do return (some (.val t (← e.eval o f)), f.mem)
   | .retp arr len off n, f => some (.stop (f.part arr len off n))
+  | .hand v xs, f => some (.stop (f.hand v xs))
+  | .name k _ x a an, f => some (.ofExcept (f.name k x a an))
   | .call c, f =>
     match evalArgs o f c.args with
     | .error s => some (.stop (.error s))
@@ -561,6 +616,9 @@ structure Fn where
   ret : Option GTy
   /-- what a returned array holds; such a function has no `ret` -/
   gives : Option GTy := none
+  /-- the arrays it can grow and hands back, with the variables for how much is in them; the
+      parameters they start as come in the same order -/
+  hands : List (String × String) := []
   effect : Option (List String × List String)
   bounds : Lengths
   bufs : List Buf
@@ -579,7 +637,7 @@ def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 
 /-- Falling off the end returns from a `void` function and traps in any other. -/
 def fallOff (fn : Fn) (f : Frame) : Outcome :=
-  if fn.ret.isNone && fn.gives.isNone then .ok (none, f.mem) else .error .trap
+  if fn.ret.isNone && fn.gives.isNone && fn.hands.isEmpty then .ok (none, f.mem) else .error .trap
 
 /-- A call, given `n` iterations' worth of patience per loop. -/
 def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option Outcome :=
@@ -594,7 +652,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVFile", "WYVInput", "WYVProcessInfo"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVFile", "WYVInput", "WYVProcessInfo"]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -666,6 +724,9 @@ def Def.ret : Def → Option GTy
 def Def.gives : Def → Option GTy
   | .fn f => f.gives
   | .kernel _ | .sys _ => none
+def Def.hands : Def → List (String × String)
+  | .fn f => f.hands
+  | .kernel _ | .sys _ => []
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
 def bindVars (names : List String) (vs : List ArgV) : Store String where
@@ -700,7 +761,8 @@ def closeBufs (a b : Nat) : Outcome → Outcome
 def GS.binds : GS → List (String × GTy × Nat)
   | .alloc k t x _ | .grow k t x _ => [(x, t, k)]
   | .lit k x _ | .join k x .. => [(x, .u8, k)]
-  | .call c => c.bind.toList
+  | .call c => c.bind.toList ++ c.takes.map (·.1)
+  | .name k t x _ _ => [(x, t, k)]
   | .seq a b | .ite _ a b => a.binds ++ b.binds
   | .while _ b => b.binds
   | _ => []
@@ -792,12 +854,14 @@ def GS.reads : GS → List (String × String)
   | .call c => c.args.flatMap GArg.loads
   | .alloc _ _ _ n => n.loads
   | .retp arr len _ _ => [(arr, len)]
+  | .hand _ xs => xs.map fun x => (x.1, sizeName x.1)
+  | .name _ _ _ a an => [(a, an)]
   | .join _ _ a an b bn => [(a, an), (b, bn)]
   | .grow _ _ x _ => [(x, sizeName x)]
   | .open _ | .close _ | .lit .. | .assume .. => []
 
 def GS.writes : GS → List (String × String)
-  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .join .. | .grow .. | .open _ | .close _ | .assume .. => []
+  | .skip | .ret | .set .. | .retv .. | .retp .. | .hand .. | .name .. | .call _ | .alloc .. | .lit .. | .join .. | .grow .. | .open _ | .close _ | .assume .. => []
   | .seq a b | .ite _ a b => a.writes ++ b.writes
   | .store _ arr len _ _ => [(arr, len)]
   | .while _ b => b.writes
@@ -813,6 +877,29 @@ def GS.returns : GS → List (String × String)
   | .seq a b | .ite _ a b => a.returns ++ b.returns
   | .while _ b => b.returns
   | .retp arr len _ _ => [(arr, len)]
+  | .hand _ xs => xs.map fun x => (x.1, sizeName x.1)
+  | _ => []
+
+/-- Does it only ever return by handing back these? -/
+def GS.hands (xs : List (String × String)) (ret : Option GTy) : GS → Bool
+  | .seq a b | .ite _ a b => a.hands xs ret && b.hands xs ret
+  | .while _ b => b.hands xs ret
+  | .hand v ys => ys == xs && v.map (·.1) == ret
+  | .ret | .retv .. | .retp .. => false
+  | _ => true
+
+/-- Does it hand back nothing? -/
+def GS.handless : GS → Bool
+  | .seq a b | .ite _ a b => a.handless && b.handless
+  | .while _ b => b.handless
+  | .hand .. => false
+  | _ => true
+
+/-- The second names it gives to arrays: which, and of what. -/
+def GS.named : GS → List ((String × GTy × Nat) × String × String)
+  | .seq a b | .ite _ a b => a.named ++ b.named
+  | .while _ b => b.named
+  | .name k t x a an => [((x, t, k), a, an)]
   | _ => []
 
 /-- The names bound to constants, which nothing may write to. -/
@@ -872,7 +959,8 @@ def GS.touches : GS → List (String × GTy)
   | .alloc _ _ _ n => n.touches
   | .join _ _ a _ b _ => [(a, .u8), (b, .u8)]
   | .grow _ t x _ => [(x, t)]
-  | .open _ | .close _ | .lit .. | .retp .. | .assume .. => []
+  | .open _ | .close _ | .lit .. | .retp .. | .hand .. | .assume .. => []
+  | .name _ t _ a _ => [(a, t)]
   | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
 
 /-- What an array of this function holds. -/
@@ -903,12 +991,18 @@ def Fn.together (p : Prog) (fn : Fn) : Bool :=
 def Fn.typed (p : Prog) (fn : Fn) : Bool :=
   (fn.body.touches.all fun (x, t) => fn.elem x == some t) &&
   (fn.body.writes.all fun (x, _) => !fn.body.lits.contains x && fn.bufs.all fun b => b.name != x || b.data.isEmpty) &&
-  (fn.body.returns.all fun (x, _) => fn.elem x == fn.gives) &&
+  (fn.body.returns.all fun (x, _) => !fn.hands.isEmpty || fn.elem x == fn.gives) &&
+  (if fn.hands.isEmpty then fn.body.handless else fn.gives.isNone && fn.body.hands fn.hands fn.ret) &&
   -- copied whole, from arrays that were passed, which cannot be gone
   (fn.body.joins.all fun q => fn.bounds.contains q) &&
   fn.body.calls.all fun c => match p.lookup c.fn with
     | none => false
-    | some d => d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem
+    | some d => (d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem) &&
+      -- what is handed back is of the types that are taken
+      c.takes.length == d.hands.length &&
+      match d with
+      | .fn g => (c.takes.zip g.hands).all fun (t, h) => g.elem h.1 == some t.1.2.1
+      | _ => true
 
 /-- Buffers are new names, and their lengths read no memory. -/
 def freshBufs : Lengths → List Buf → Bool
@@ -947,17 +1041,16 @@ def Fn.bindsOk (fn : Fn) : Bool :=
 /-- Arrays that may lead into this call's buffers: these, and what a call returned that
     was passed one. -/
 def Fn.tied (fn : Fn) : List String :=
-  let step (seen : List String) := (seen ++ fn.body.calls.flatMap fun c => match c.bind with
-    | some (x, _) => if c.args.any fun | .ptr a _ => seen.contains a | _ => false then [x] else []
-    | none => []).eraseDups
+  let step (seen : List String) := (seen ++ fn.body.calls.flatMap fun c =>
+    if c.args.any fun | .ptr a _ => seen.contains a | _ => false then (c.bind.toList ++ c.takes.map (·.1)).map (·.1) else []).eraseDups
   fn.body.calls.foldl (fun seen _ => step seen) (fn.bufs.map (·.name))
 
 /-- No returned array leads into a buffer, which is freed on return. -/
 def Fn.returnsOk (fn : Fn) : Bool :=
   (fn.bufs.all fun b => fn.tied.contains b.name) &&
-  (fn.body.calls.all fun c => match c.bind with
-    | none => true
-    | some (x, _) => fn.tied.contains x || c.args.all fun | .ptr a _ => !fn.tied.contains a | _ => true) &&
+  (fn.body.calls.all fun c => (c.bind.toList ++ c.takes.map (·.1)).all fun (x, _) =>
+    fn.tied.contains x || c.args.all fun | .ptr a _ => !fn.tied.contains a | _ => true) &&
+  (fn.body.named.all fun q => fn.tied.contains q.1.1 || !fn.tied.contains q.2.1) &&
   fn.body.returns.all fun (x, _) => !fn.tied.contains x
 
 /-- Every access is checked against the length the caller vouches for, `@effect`

@@ -129,9 +129,33 @@ in hexadecimal or as `'a'`.
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
-- `x += e;`, `x -= e;`, `x++;` and `x--;` are statements, not values.
-- `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
-- `if` and `while` take a `BOOL` and nothing else.
+- `test ? a : b` works out only the side it takes.
+- `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
+- `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
+- `if`, `while` and `? :` take a `BOOL` and nothing else. The body of each is in braces.
+- `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
+
+`for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
+changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`.
+
+`for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
+the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
+grow, shrink or be sorted inside it; that is an error when compiling.
+
+```objc
+typedef WYV_ENUM(int, Color) { ColorRed, ColorGreen = 5, ColorBlue };
+
+switch (color) {
+    case ColorRed: return 1;
+    case ColorGreen:
+    case ColorBlue: n = 2; break;
+    default: n = 0;
+}
+```
+
+A case ends with `break;`, or by leaving in another way: running on into the next is an error. That
+`break` is its last statement, and cannot be inside an `if`. An enumeration is another word for
+`int`, so a `switch` does not say which of its names are missing.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -179,11 +203,35 @@ return found;                                   // to the caller as `WYVArray<in
 `found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
 from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
 
+A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
+
+```objc
++ (void)count:(WYVString)line into:(WYVMutableDictionary<int> *)seen;
+
+[Words count:line into:seen];
+```
+
+Such a function cannot return an array, have an `@effect`, or be called from C yet.
+
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
-`[xs sort];` puts an array of numbers in order, upwards and in place.
+`[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
+order, upwards and in place.
+
+Strings go in arrays as well:
+
+```objc
+WYVMutableArray<WYVString> *names = [line componentsSeparatedByString:@","];
+[names addObject:@"Tokyo"];
+[names sort];                                        // by bytes
+for (WYVString name in names) { WYVLog(@"%@", name); }
+WYVString all = [names componentsJoinedByString:@", "];
+```
+
+Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
+but not replaced, and functions cannot return such an array: they fill one they are passed.
 
 ## Dictionaries
 
@@ -200,7 +248,7 @@ for (WYVUInt64 i = 0; i < order.length; i++) {
 From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
 single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
-the `@autoreleasepool` it was made in, and cannot be passed to a function yet. The hash is the same
+the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
 [`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.

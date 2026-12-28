@@ -92,6 +92,12 @@ def text(body, contracts="", more=""):
     sig = "+ (void)f:(WYVString)s into:(WYVByte *)b count:(WYVUInt64)n"
     return (f"@interface T\n{contracts} @bounds(b: n) {sig};\n+ (void)g:(WYVString)t;\n{more}@end\n@implementation T\n{sig} {{ {body} }}\n"
             f"+ (void)g:(WYVString)t {{ return; }}\n@end\n")
+def grown(body, before="", inner="[xs addObject:1.0];"):
+    """Calls of functions that can grow what they are passed."""
+    return ("@interface T\n+ (void)add:(WYVMutableArray<double> *)xs;\n+ (void)both:(WYVMutableArray<double> *)a and:(WYVMutableArray<double> *)b;\n+ (void)count:(WYVMutableDictionary<int> *)d;\n@end\n"
+            "@implementation T\n+ (void)add:(WYVMutableArray<double> *)xs { " + inner + " }\n+ (void)both:(WYVMutableArray<double> *)a and:(WYVMutableArray<double> *)b { [a addObject:b[0]]; }\n"
+            "+ (void)count:(WYVMutableDictionary<int> *)d { d[@\"n\"] += 1; }\n@end\n"
+            "int main(void) { WYVMutableArray<double> *xs = [WYVMutableArray<double> array]; " + before + " " + body + " return 0; }\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(WYVUInt64)n")
@@ -132,7 +138,20 @@ INLINE = {  # name: (source, exit code, WVN code)
   "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
-    "dictionary: of strings": ("int main(void) { WYVMutableDictionary<WYVString> *d = [WYVMutableDictionary<WYVString> dictionary]; return 0; }", UNSUPPORTED, None),
+    "passing: another type":  (grown("[T add:d];", "WYVMutableArray<int> *d = [WYVMutableArray<int> array];"), REFUSED, None),
+"passing: fixed length":  (grown("[T add:d];", "WYVArray<double> *d = [WYVArray<double> arrayWithLength:3];"), REFUSED, None),
+"passing: a part":        (grown("[T add:xs + 1];"), REFUSED, None),
+"passing: twice":         (grown("[T both:xs and:xs];"), REFUSED, None),
+"passing: another pool":  (grown("@autoreleasepool { [T add:xs]; }"), UNSUPPORTED, None),
+"passing: an array as a dictionary": (grown("[T count:xs];"), REFUSED, None),
+"passing: a dictionary as an array": (grown("[T add:d];", "WYVMutableDictionary<double> *d = [WYVMutableDictionary<double> dictionary];"), REFUSED, None),
+"passing: another dictionary": (grown("[T count:d];", "WYVMutableDictionary<double> *d = [WYVMutableDictionary<double> dictionary];"), REFUSED, None),
+"passing: grown in a pool of its own": (grown("", inner="@autoreleasepool { [xs addObject:1.0]; }"), UNSUPPORTED, None),
+"passing: @noalias":      (grown("").replace("(WYVMutableArray<double> *)xs", "(@noalias WYVMutableArray<double> *)xs"), REFUSED, None),
+"passing: @effect":       (grown("").replace("+ (void)add:", "@effect(reads(xs)) + (void)add:", 1), UNSUPPORTED, None),
+"passing: const":         (grown("").replace("(WYVMutableArray<double> *)xs", "(const WYVMutableArray<double> *)xs"), UNSUPPORTED, None),
+"passing: and return an array": ("@interface T\n+ (WYVArray<int> *)f:(WYVMutableArray<int> *)xs;\n@end\n@implementation T\n+ (WYVArray<int> *)f:(WYVMutableArray<int> *)xs { return xs; }\n@end\n", UNSUPPORTED, None),
+"dictionary: of strings": ("int main(void) { WYVMutableDictionary<WYVString> *d = [WYVMutableDictionary<WYVString> dictionary]; return 0; }", UNSUPPORTED, None),
 "dictionary: a number as key": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[1] = 2; return 0; }", REFUSED, None),
 "dictionary: another type": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[@\"a\"] = 2.5; return 0; }", REFUSED, None),
 "dictionary: by itself": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; int n = d; return 0; }", REFUSED, None),
@@ -1119,10 +1138,10 @@ def files():
                 expect(rc == 0 and out == b"%d bytes, %d lines\n" % (size, data.count(b"\n")) and (d / "out").read_bytes() == data, (size, rc, out))
             # what has no size to ask for: a pipe with a name
             os.mkfifo(d / "pipe") if not (d / "pipe").exists() else None
-            writer = threading.Thread(target=lambda: [(d / "pipe").write_bytes(b"one\n"), (d / "pipe").write_bytes(b"t" * 200000)]); writer.start()
-            rc, out, _ = go("open", "pipe"); expect(rc == 0 and out == b"one\n\n" or out.startswith(b"t"), out[:50])
-            if out.startswith(b"one"): rc, out, _ = go("open", "pipe"); expect(out == b"t" * 200000 + b"\n", len(out))
-            writer.join()
+            # one writer at a time: a second that opens it early is read as part of the first
+            for sent in (b"one\n", b"t" * 200000):
+                writer = threading.Thread(target=(d / "pipe").write_bytes, args=(sent,)); writer.start()
+                rc, out, _ = go("open", "pipe"); writer.join(); expect(rc == 0 and out == sent + b"\n", (len(out), out[:50]))
             # what is not there, is a folder, may not be read, or has no such name
             (d / "folder").mkdir(exist_ok=True); (d / "secret").exists() or (d / "secret").write_text("x"); (d / "secret").chmod(0)
             for bad in ("none", "folder", "", "x" * 5000) + (("secret",) if os.getuid() else ()):
@@ -1144,6 +1163,50 @@ def files():
             expect(go()[:2] == (9, b"what?\n")); expect(go("a", "", "b c", "波")[1] == "[a][][b c][波]".encode())
             rc, out, err = go("copy", "in"); expect(rc not in (0, 1) and b"cannot find that argument" in err, (rc, err))
         rc, out = run(WYVEC, "oracle", HERE / "tests/files.wyv", env={"WYVE_OWN": "1"}); expect(rc == 0 and "not run" in out, out)
+
+def syntax():
+    """Arrays of strings. The other new forms are held against C, by `syntax.wyv: as in C`."""
+    text = """9 the the-quick-brown-fox-jumps-over-the-lazy-dog
+brown, dog, fox, jumps, lazy, over, quick, the, zebra (53)
+010000000
+brown:5 dog:3 fox:3 jumps:5 lazy:4 over:4 quick:5 the:3 zebra:5 
+[a][b,][c,] 3 1 1
+80213 2 0 29
+12534 5 111 5
+"""
+    rc, out = run(WYVEC, "run", HERE / "tests/syntax.wyv"); expect(rc == 0 and out == text, out)
+    # splitting, sorting and joining, against Python
+    import random
+    r = random.Random(3)
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); source = """@interface S
++ (void)run:(WYVString)text by:(WYVString)by;
+@end
+@implementation S
++ (void)run:(WYVString)text by:(WYVString)by
+{
+    WYVMutableArray<WYVString> *parts = [text componentsSeparatedByString:by];
+    WYVLog(@"%zu", parts.count);
+    WYVLog(@"%@", [parts componentsJoinedByString:@"|"]);
+    [parts sort];
+    WYVLog(@"%@", [parts componentsJoinedByString:@"|"]);
+}
+@end
+"""
+        cases = [("".join(r.choice("ab,;") for _ in range(r.randrange(40))), r.choice([",", ";", "ab", ",,", "aba", "z"])) for _ in range(300)]
+        (d / "s.wyv").write_text(source + "int main(void) { " + " ".join(f'[S run:@"{a}" by:@"{b}"];' for a, b in cases) + " return 0; }\n")
+        want = "".join(f"{len(p)}\n{'|'.join(p)}\n{'|'.join(sorted(p))}\n" for p in (a.split(b) for a, b in cases))
+        rc, out = run(WYVEC, "run", d / "s.wyv"); expect(rc == 0 and out == want, out[:300])
+
+def passing():
+    rc, out = run(WYVEC, "run", HERE / "tests/passing.wyv")
+    expect(rc == 0 and out.endswith("the=9 very=3 wall=3 while=3 with=3 | 3 19 19\n66905 958677 4343188 49\n"), out)
+    with tempfile.TemporaryDirectory() as d:
+        # the callers of the other module's functions, each compiled by itself
+        rc, out = run(WYVEC, "exe", HERE / "tests/passing.wyv", "-o", Path(d) / "p", env={"WYVE_PIECE": "1"}); expect(rc == 0, out)
+        rc, out = run(Path(d) / "p"); expect(rc == 0 and out.endswith("66905 958677 4343188 49\n"), out)
+        f = Path(d) / "f.wyv"; f.write_text(grown("[T add:xs]; [T both:xs and:ys]; WYVLog(@\"%zu %zu\", xs.count, ys.count);", "WYVMutableArray<double> *ys = [WYVMutableArray<double> array]; [T add:ys];"))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2 1\n", out)
 
 def data():
     """Numbers and sorting against Python, dictionaries, and a tool that uses all of it."""
@@ -1276,15 +1339,53 @@ def example(path):
     named = re.search(r"WVN\d{3}", path.read_text())
     if rc == REFUSED and named: expect(codes(out) == {named[0]}, out)
 
+def in_main(body, before=""): return f"{before}int main(void) {{ {body} return 0; }}\n"
+XS = "WYVMutableArray<int> *xs = [WYVMutableArray<int> array];"
+WS = "WYVMutableArray<WYVString> *ws = [WYVMutableArray<WYVString> array];"
+CUT = 'WYVArray<WYVString> *ws = [@"a b" componentsSeparatedByString:@" "];'
+SYNTAX = {
+    "a case runs on": "int x = 0; switch (x) { case 0: x = 1; case 1: x = 2; break; }",
+    "a break inside a case": "int x = 0; switch (x) { case 0: if (x == 0) { break; } x = 1; break; }",
+    "two defaults": "int x = 0; switch (x) { default: break; default: break; }",
+    "the same case twice": "int x = 0; switch (x) { case 1: break; case 1: break; }",
+    "a case without switch": "case 1: return 0;",
+    "switch on a double": "double x = 0.0; switch (x) { case 1: break; }",
+    "in no array": "int n = 3; for (int x in n) { }",
+    "in an array of another type": XS + " for (double x in xs) { }",
+    "in: adding": XS + " for (int x in xs) { [xs addObject:x]; }",
+    "in: removing": XS + " for (int x in xs) { [xs removeLastObject]; }",
+    "in: sorting": XS + " for (int x in xs) { [xs sort]; }",
+    "in: adding strings": WS + " for (WYVString w in ws) { [ws addObject:w]; }",
+    "in: setting a key": "WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; for (WYVString k in d) { d[k] = 1; }",
+    "cut strings, adding": CUT + ' [ws addObject:@"c"];',
+    "cut strings, sorting": CUT + " [ws sort];",
+    "setting a string": WS + ' ws[0] = @"c";',
+    "a number among strings": WS + " [ws addObject:1];",
+    "joining numbers": XS + ' WYVString s = [xs componentsJoinedByString:@","];',
+    "adding from another type": XS + " WYVMutableArray<double> *ds = [WYVMutableArray<double> array]; [xs addObjectsFromArray:ds];",
+    "?: of two types": "int x = 1 > 0 ? 1 : 2.5;",
+    "?: on a number": "int x = 1 ? 1 : 2;",
+    "do without while": "int x = 0; do { x++; }",
+    "a comment without end": "/* no end",
+    "changing a counter": "for (WYVUInt64 i = 0; i < 9; i++) { i += 1; }",
+    "if without braces": "if (1 > 0) return 1;",
+}
+for k, v in SYNTAX.items(): INLINE["syntax: " + k] = (in_main(v), REFUSED, None)
+for k, v in {"twice": "(int, A) { X, X };", "of double": "(double, A) { X };", "a constant's name": "(int, A) { LIMIT };",
+             "too big": "(int, A) { X = 2147483647, Y };", "the type twice": "(int, A) { X }; typedef WYV_ENUM(int, A) { Y };"}.items():
+    INLINE["enumeration: " + k] = (in_main("", f"const int LIMIT = 3;\ntypedef WYV_ENUM{v}\n"), REFUSED, None)
+INLINE["syntax: in: passing it on"] = ("@interface T\n+ (void)add:(WYVMutableArray<int> *)a;\n@end\n@implementation T\n+ (void)add:(WYVMutableArray<int> *)a { [a addObject:1]; }\n@end\n"
+                                       + in_main(XS + " for (int x in xs) { [T add:xs]; }"), REFUSED, None)
+INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "syntax": syntax, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/syntax.wyv", HERE / "tests/passing.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -1298,7 +1399,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["syntax", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
@@ -1322,7 +1423,7 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
-for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+for name in ["syntax", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

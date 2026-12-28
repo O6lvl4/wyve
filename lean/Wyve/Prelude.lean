@@ -677,6 +677,11 @@ def preludeTables : String :=
 @bounds(keys: used, ends: count)
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ ";
 @bounds(keys: used, ends: count)
++ (void)sort:(WYVByte *)keys used:(WYVUInt64)used ends:(WYVUInt64 *)ends count:(WYVUInt64)count;
+@bounds(keys: used, ends: count)
++ (WYVString)join:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count by:(WYVString)by;
++ (void)split:(WYVString)text by:(WYVString)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInt64> *)ends;
+@bounds(keys: used, ends: count)
 + (WYVArray<WYVUInt64> *)sortKeys:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count;
 " ++ each (fun w t => s!"@bounds(values: count)
 + ({t}){w}At:(WYVUInt64)k in:(const {t} *)values count:(WYVUInt64)count;
@@ -726,6 +731,59 @@ def preludeTables : String :=
         slots[at] = from;
         from += 1;
     }
+}
+
+// The strings themselves change places, by way of a copy.
++ (void)sort:(WYVByte *)keys used:(WYVUInt64)used ends:(WYVUInt64 *)ends count:(WYVUInt64)count
+{
+    @autoreleasepool {
+        WYVArray<WYVUInt64> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
+        WYVArray<WYVByte> *bytes = [WYVArray<WYVByte> arrayWithLength:used];
+        WYVArray<WYVUInt64> *next = [WYVArray<WYVUInt64> arrayWithLength:count];
+        WYVUInt64 at = 0;
+        for (WYVUInt64 i = 0; i < order.length; i++) {
+            WYVUInt64 start = ends[order[i]];
+            WYVUInt64 length = ends[order[i] + 1] - start;
+            [WYVCopy byte:keys + start to:bytes + at count:length];
+            at += length;
+            next[i + 1] = at;
+        }
+        [WYVCopy byte:bytes to:keys count:used];
+        [WYVCopy uint64:next to:ends count:count];
+    }
+}
+
++ (WYVString)join:(const WYVByte *)keys used:(WYVUInt64)used ends:(const WYVUInt64 *)ends count:(WYVUInt64)count by:(WYVString)by
+{
+    if (count < 2) { return @\"\"; }
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:used + (count - 2) * by.length];
+    WYVUInt64 at = 0;
+    for (WYVUInt64 i = 0; i + 1 < count; i++) {
+        if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
+        WYVUInt64 length = ends[i + 1] - ends[i];
+        [WYVCopy byte:keys + ends[i] to:all + at count:length];
+        at += length;
+    }
+    return [WYVString stringWithBytes:all length:at];
+}
+
+// As in Objective-C, there is one more part than there are places to cut, and nothing cuts at \"\".
++ (void)split:(WYVString)text by:(WYVString)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInt64> *)ends
+{
+    WYVUInt64 at = 0;
+    while (by.length > 0) {
+        WYVString rest = [text substringFrom:at length:text.length - at];
+        WYVUInt64 end = 0;
+        if (by.length == 1) { end = [rest indexOf:by[0]]; } else { end = [rest indexOfString:by]; }
+        if (end == rest.length) { break; }
+        WYVString part = [rest substringFrom:0 length:end];
+        [keys addObjectsFromArray:part];
+        [ends addObject:keys.count];
+        at += end + by.length;
+    }
+    WYVString last = [text substringFrom:at length:text.length - at];
+    [keys addObjectsFromArray:last];
+    [ends addObject:keys.count];
 }
 
 + (WYVString)keyAt:(WYVUInt64)i " ++ table ++ "
@@ -845,6 +903,20 @@ def preludeSort : String :=
 }
 ") ++ "
 @end
+"
+
+/-- For `addObjectsFromArray:`, and arrays of strings. -/
+def preludeCopy : String :=
+  let each (f : String → String → String) := String.join (([("int", "int"), ("int64", "WYVInt64"), ("uint64", "WYVUInt64"), ("float", "float"), ("double", "double"), ("byte", "WYVByte"), ("bool", "BOOL")] : List (String × String)).map fun (w, t) => f w t)
+  "
+@interface WYVCopy
+" ++ each (fun w t => s!"@bounds(from: count, to: count)
++ (void){w}:(const {t} *)from to:({t} *)to count:(WYVUInt64)count;
+") ++ "@end
+
+@implementation WYVCopy
+" ++ each (fun w t => s!"+ (void){w}:(const {t} *)from to:({t} *)to count:(WYVUInt64)count \{ for (WYVUInt64 i = 0; i < count; i++) \{ to[i] = from[i]; } }
+") ++ "@end
 "
 
 end Wyve
