@@ -2,8 +2,10 @@
 
     python3 bench/race/race.py
 
-Runs every case in C, without any check, and in Wyve, in turns on the same memory. It ends with
-an error if Wyve is more than 5% slower in each of three goes, or if the two results differ.
+Runs every case in C, without any check, in C++, in safe Rust, in Blood and in Wyve, in turns on the
+same memory. It ends with an error if Wyve is more than 5% slower than one of them in each of three
+goes, or if the results differ. Rust and Blood run if `rustc` and `blood` are there. Where a program in
+C++ would be the one in C over again, there is none: that is all but the strings.
 
 What is lost today stands in `debts.json`, with how far behind it is. That list only gets shorter:
 

@@ -864,9 +864,16 @@ partial def parseContracts (c : Contracts) : P Contracts := do
         let n ← nat "a number"
         unless 1 ≤ n && n ≤ teamMost do failAt t.line s!"@product takes 1 to {teamMost} threads"
         c := { c with threads := n }
+    let mut near := false
+    if name == "scan" then
+      if ← isSym "," then
+        expect ","
+        let a ← ident "`near`"
+        unless a == "near" do failAt t.line s!"unknown argument `{a}` of @scan (expected `near`)"
+        near := true
     expect ")"
     if c.accel.isSome then failAt t.line "@outer, @transpose, @product and @scan exclude each other"
-    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else if name == "product" then .product else .transpose) }
+    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then (if near then .near else .scan) else if name == "product" then .product else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `float x, y;` -/

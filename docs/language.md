@@ -600,6 +600,8 @@ Each test compares a `WYVByte` of an array, at `i`, with another, a variable or 
 It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.
+`@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
+it goes 16 bytes at a time at most, and starts sooner.
 
 ## What a kernel can be
 

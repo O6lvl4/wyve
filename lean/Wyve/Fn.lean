@@ -615,6 +615,8 @@ def Buf.size (b : Buf) : String := sizeName b.name
 /-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
     vectors with `@scan`. -/
 inductive Accel | outer | transpose | product | scan
+  /-- a scan that mostly ends early: without the loop over 64 bytes at a time -/
+  | near
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -927,6 +929,9 @@ def GS.calls : GS → List CallNode
   | .while _ b => b.calls
   | .call c => [c]
   | _ => []
+
+def Def.calls : Def → List String
+  | .fn f => f.body.calls.map (·.fn) | _ => []
 
 /-- The arrays it returns, or parts of them. -/
 def GS.returns : GS → List (String × String)
