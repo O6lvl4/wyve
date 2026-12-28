@@ -29,7 +29,9 @@ def builds(out):
     for _ in range(9):
         for command, times in zip(how, took):
             start = time.perf_counter()
-            subprocess.run(command, check=True, env=env, capture_output=True)
+            done = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if done.returncode:
+                sys.exit(f"{command[0]} failed:\n{done.stdout}")
             times.append((time.perf_counter() - start) * 1e6)
     return "building 11 programs", *map(statistics.median, took)
 

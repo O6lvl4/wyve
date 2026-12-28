@@ -935,6 +935,11 @@ def compilePiece (cache : Option System.FilePath) (how : String) (flags : Array 
   catch _ => pure ()
   return true
 
+/-- clang takes the name of the processor by `-mcpu`, but on x86 by `-march`. -/
+def cpuFlag (cpu : String) : String :=
+  let target := System.Platform.target
+  if target.startsWith "x86_64" || target.startsWith "i686" then s!"-march={cpu}" else s!"-mcpu={cpu}"
+
 /-- How many compilers run at the same time. -/
 def workers : Nat := 8
 
@@ -942,7 +947,9 @@ def workers : Nat := 8
     the flags it needs for them. A single piece is left to it as IR: there is nothing to
     gain from others, and one run of clang is saved. -/
 def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) : IO (Array String) := do
-  let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[s!"-mcpu={c}"] | none => #[]
+  let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[cpuFlag c] | none => #[]
+  -- on Linux a shared library has to be made of code that can lie anywhere
+  let flags := if main || System.Platform.isOSX then flags else flags.push "-fPIC"
   let sme ← hasSme
   let total := (prog.1.map (·.2.weight)).sum
   -- a smaller number is for tests: with 1, every function is a piece
