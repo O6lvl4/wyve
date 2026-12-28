@@ -73,7 +73,12 @@ and one file can hold both.
 
 ## Get it
 
-`wyvec` is one file. It needs `clang` 18 or later, or Apple's 17, and nothing else.
+```console
+$ brew install O6lvl4/tap/wyvec
+```
+
+This works on macOS and Linux. Or take the binary itself: `wyvec` is one file, and needs `clang` 18
+or later, or Apple's 17, and nothing else.
 
 | System | Archive on the [releases page](https://github.com/O6lvl4/wyve/releases/latest) | `clang` |
 |---|---|---|
