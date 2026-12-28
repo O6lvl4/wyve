@@ -1527,6 +1527,23 @@ WITH_NAME = [('WYVLog(@"%c%c", p.name[0], p.name[2]);', "ac\n"), ('WYVUInt64 i =
     ('p.name.length = 3;', "!the length of a string"), ('@autoreleasepool { p.name = @"b"; }', "!outside this @autoreleasepool"), ('@autoreleasepool { P q = p; q.name = @"b"; p.n = q.n + 1; WYVLog(@"%@ %@ %d", p.name, q.name, p.n); }', "abc b 2\n"),
     ('WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[p.name] = 4; d[p.name] += p.n; WYVLog(@"%d", d[p.name]);', "5\n")]
 
+TABLES = '3 16.75 1 0\n[] 0.0 0 0.0 3\nred: red! 5.00 -2..4 3\nblue: blue! 2.25 -2..4 20\ngreen: green! 10.00 -1..2 1\npink: Pink 0.00 0..0 0\ncopy: copy 4.50 7..8 2\nblue copy green pink red 1.67\n1 1 0 []\n34|12,34|  1|,34 |1\n<12><34>\n'
+def tables():
+    for env in ({}, PIECES):
+        rc, out = run(WYVEC, "run", HERE / "tests/tables.wyv", env=env); expect(rc == 0 and out == TABLES, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for code, want in WITH_TABLE:
+            f.write_text("@interface P : WYVStruct\n@property int n;\n@property WYVString s;\n- (int)next;\n- (int)twice;\n@end\n@implementation P\n- (int)next { self.n++; return self.n; }\n- (int)twice { return self.n * 2; }\n@end\nint main(void)\n{\n    WYVMutableDictionary<P> *d = [WYVMutableDictionary<P> dictionary]; d[@\"a\"].n = 4;\n    " + code + "\n    return 0;\n}\n")
+            rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+WITH_TABLE = [('WYVLog(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);', "8 0 1\n"), ('int k = [d[@"a"] next];', "!in a statement of its own"), ('[d[@"b"] next]; WYVLog(@"%d %zu", d[@"b"].n, d.count);', "1 2\n"),
+    ('d[@"a"] += 1;', "!has no `+`"), ('d[@"a"].s += @"x";', "!a string has no `+`"), ('d[@"a"].m = 1;', "!no field `m`"), ('d[@"a"] = 3;', "!error"), ('d[@"a"].n = @"x";', "!error"), ('d[@"b"].n = (int)d.count; WYVLog(@"%d", d[@"b"].n);', "1\n"),
+    ('d[@"b"].n = 3; for (WYVString key in d) { WYVPrint(@"%@=%d ", key, d[key].n); } WYVLog(@"");', "a=4 b=3 \n"),
+    ('WYVArray<WYVUInt64> *o = [d indexesSortedByValue];', "!no order of their own"), ('d[d[@"a"].s].n = d[@"a"].n + d[@"zz"].n; WYVLog(@"%d %d", d[@""].n, [d containsKey:@"zz"]);', "4 0\n"),
+    ('d[@"a"] = d[@"none"]; WYVLog(@"%d", d[@"a"].n);', "0\n"), ('@autoreleasepool { d[@"new"].n = 1; }', "!can only grow in the pool it is from"), ('WYVLog(@"%d %.1f %d", [@" \t-12x" intValue], [@"  2.5" doubleValue], [@"" intValue]);', "-12 2.5 0\n"),
+    ('WYVLog(@"%@", [@"abc" substringToIndex:4]);', "!stopped by"), ('WYVLog(@"%@", [@"abc" substringFromIndex:4]);', "!stopped by"), ('WYVLog(@"[%@][%@][%@]", [@"abc" substringFromIndex:3], [@" \\t\\n" stringByTrimmingWhitespace], [@"a b" stringByTrimmingWhitespace]);', "[][][a b]\n"),
+    ('WYVLog(@"%zu %d", [@"abc" substringToIndex:2].length, [@"a=5" substringFromIndex:2].length == 1);', "2 1\n"), ('for (WYVString x in [@"" componentsSeparatedByString:@","]) { WYVPrint(@"<%@>", x); } WYVLog(@"");', "<>\n")]
+
 def nested():
     rc, out = run(WYVEC, "run", HERE / "tests/nested.wyv")
     expect(rc == 0 and out == "2.00 9.00 2.00 1.00 1\n3.00 4 26.0\n0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6\n", out)
@@ -1828,7 +1845,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
