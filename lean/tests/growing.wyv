@@ -21,7 +21,7 @@
 + (void)negate:(int *)xs count:(WYVUInteger)n;
 + (WYVInt64)squares:(WYVUInteger)n skip:(WYVUInteger)k;
 + (WYVInt64)items:(WYVUInteger)n;
-+ (WYVString)joined:(WYVString)text times:(WYVUInteger)n;
++ (WYVString *)joined:(WYVString *)text times:(WYVUInteger)n;
 + (int)stack:(WYVUInteger)n;
 + (int)past:(WYVUInteger)n at:(WYVUInteger)i;
 + (int)pastSum:(WYVUInteger)n of:(WYVUInteger)m;
@@ -84,14 +84,14 @@
     return sum;
 }
 
-+ (WYVString)joined:(WYVString)text times:(WYVUInteger)n
++ (WYVString *)joined:(WYVString *)text times:(WYVUInteger)n
 {
     WYVMutableArray<WYVByte> *all = [WYVMutableArray<WYVByte> array];
     for (WYVUInteger i = 0; i < n; i++) {
         if (i > 0) { [all addObject:',']; }
         for (WYVUInteger j = 0; j < text.length; j++) { [all addObject:text[j]]; }
     }
-    WYVString whole = [WYVString stringWithBytes:all length:all.count];
+    WYVString *whole = [WYVString stringWithBytes:all length:all.count];
     return whole;
 }
 

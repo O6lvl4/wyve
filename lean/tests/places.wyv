@@ -9,13 +9,13 @@ typedef struct { int x; int hits; } Ball;
 + (int)take:(int *)xs count:(WYVUInteger)n;
 @bounds(bs: m, xs: n)
 + (Ball)pick:(const Ball *)bs count:(WYVUInteger)m by:(int *)xs count:(WYVUInteger)n;
-+ (WYVString)cut:(WYVString)s;
++ (WYVString *)cut:(WYVString *)s;
 @end
 @implementation T
 + (WYVUInteger)next:(int *)xs count:(WYVUInteger)n { xs[0] = (xs[0] + 1) % 3; return (WYVUInteger)xs[0]; }
 + (int)take:(int *)xs count:(WYVUInteger)n { xs[0] = (xs[0] + 1) % 3; return xs[0] * 10; }
 + (Ball)pick:(const Ball *)bs count:(WYVUInteger)m by:(int *)xs count:(WYVUInteger)n { return bs[[T next:xs count:n]]; }
-+ (WYVString)cut:(WYVString)s { WYVString part = [s substringFrom:[s indexOf:'b'] length:[@"xy" length]]; return part; }
++ (WYVString *)cut:(WYVString *)s { WYVString *part = [s substringFrom:[s indexOf:'b'] length:[@"xy" length]]; return part; }
 @end
 int main(void) {
     Ball bs[3]; int xs[3]; xs[0] = 0; xs[1] = 5; xs[2] = 6;

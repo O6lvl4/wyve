@@ -6,8 +6,8 @@ typedef struct { int x; int y; } Spot;
 typedef Spot Place;
 typedef BOOL (^Before)(int a, int b);
 
-static WYVString const NAME = @"wyve", AGAIN = NAME;
-const WYVString EMPTY = @"";
+static WYVString *const NAME = @"wyve", AGAIN = NAME;
+const WYVString *EMPTY = @"";
 
 @interface Road
 + (Length)twice:(const Length)n;

@@ -1,20 +1,20 @@
 // Loops through what a call returns, and constant strings in blocks.
-const WYVString N = @"a,b";
+const WYVString *N = @"a,b";
 typedef struct { int x; } Ball;
 @interface Q
-+ (WYVString)g;
++ (WYVString *)g;
 + (WYVArray<int> *)upTo:(int)n;
 + (void)each:(void (^)(int x))body;
 @end
 @implementation Q
-+ (WYVString)g { return N; }
++ (WYVString *)g { return N; }
 + (WYVArray<int> *)upTo:(int)n { WYVArray<int> *xs = [WYVArray<int> arrayWithLength:(WYVUInteger)n]; for (WYVUInteger i = 0; i < (WYVUInteger)n; i++) xs[i] = (int)(i * i); return xs; }
 + (void)each:(void (^)(int x))body { body(1); body(2); }
 @end
 int main(void) {
   [Q each:^(int x) { WYVLog(@"%d %@", x, N); }];
   @autoreleasepool {
-    for (WYVString p in [N componentsSeparatedByString:@","]) WYVLog(@"%@", p);
+    for (WYVString *p in [N componentsSeparatedByString:@","]) WYVLog(@"%@", p);
     for (int x in [Q upTo:4]) { for (int y in [Q upTo:x]) WYVPrint(@"%d ", y); WYVPrint(@"(%d) ", x); }
     WYVLog(@"%@", [Q g]);
   }

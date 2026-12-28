@@ -2,7 +2,7 @@
 
 @interface Alloc
 + (WYVInt64)small:(WYVUInteger)rounds length:(WYVUInteger)n;
-+ (WYVUInteger)join:(WYVString)a with:(WYVString)b rounds:(WYVUInteger)rounds;
++ (WYVUInteger)join:(WYVString *)a with:(WYVString *)b rounds:(WYVUInteger)rounds;
 + (WYVUInteger)spell:(WYVUInteger)rounds;
 @end
 
@@ -23,13 +23,13 @@
     return sum;
 }
 
-+ (WYVUInteger)join:(WYVString)a with:(WYVString)b rounds:(WYVUInteger)rounds
++ (WYVUInteger)join:(WYVString *)a with:(WYVString *)b rounds:(WYVUInteger)rounds
 {
     WYVUInteger total = 0;
     for (WYVUInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
-            WYVString s = [a stringByAppendingString:b];
-            WYVString t = [s stringByAppendingString:b];
+            WYVString *s = [a stringByAppendingString:b];
+            WYVString *t = [s stringByAppendingString:b];
             total += t.length + (WYVUInteger)t[t.length - 1];
         }
     }
@@ -41,7 +41,7 @@
     WYVUInteger total = 0;
     for (WYVUInteger i = 0; i < rounds; i++) {
         @autoreleasepool {
-            WYVString s = [WYVString stringWithFormat:@"%zu", i * 7919];
+            WYVString *s = [WYVString stringWithFormat:@"%zu", i * 7919];
             total += s.length;
         }
     }

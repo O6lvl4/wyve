@@ -38,7 +38,7 @@ def Module.conform (m : Module) : E Module := do
       let fixed := (d.fixed.filter sets.contains).map fun x => SStmt.growing "fixed" x (.int 0) d.line
       let uses := if texts.isEmpty then [] else b.flatMap (·.uses)
       let first := texts.filter fun (x, _) => uses.contains x && !d.params.any (·.name == x)
-      (d, first.map (fun (x, e) => SStmt.record "WYVString" x [e] false d.line) ++ fixed ++ b), l)
+      (d, first.flatMap (fun (x, e) => [SStmt.record "WYVString" x [e] false d.line, .growing "fixed" x (.int 0) d.line]) ++ fixed ++ b), l)
   let numbers := List.filter fun (c : String × SExpr) => !(c.2 matches .string _)
   return { m with ifaces, impls, extensions := [], consts := numbers m.consts, constsOf := m.constsOf.map numbers }
 

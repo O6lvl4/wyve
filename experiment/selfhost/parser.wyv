@@ -87,15 +87,15 @@ const WYVUInteger NO_TOKEN = 0xFFFFFFFFFFFFFFFF;
 const WYVUInteger TEAM_MOST = 8;
 
 @interface Word
-+ (int)typeOf:(WYVString)word;
-+ (int)foreignOf:(WYVString)word;
-+ (BOOL)isReserved:(WYVString)word;
++ (int)typeOf:(WYVString *)word;
++ (int)foreignOf:(WYVString *)word;
++ (BOOL)isReserved:(WYVString *)word;
 @end
 
 @implementation Word
 
 // Which type that is a value; 0 if none.
-+ (int)typeOf:(WYVString)word
++ (int)typeOf:(WYVString *)word
 {
     if ([word isEqualToString:@"int"]) { return 1; }
     if ([word isEqualToString:@"WYVUInt64"]) { return 2; }
@@ -108,7 +108,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Which type of C that is not here; 0 if none.
-+ (int)foreignOf:(WYVString)word
++ (int)foreignOf:(WYVString *)word
 {
     if ([word isEqualToString:@"char"]) { return 1; }
     if ([word isEqualToString:@"long"]) { return 2; }
@@ -118,9 +118,9 @@ const WYVUInteger TEAM_MOST = 8;
     return 0;
 }
 
-+ (BOOL)isReserved:(WYVString)word
++ (BOOL)isReserved:(WYVString *)word
 {
-    for (WYVString other in @[@"for", @"return", @"const", @"void", @"float", @"double", @"char", @"long", @"WYVByte",
+    for (WYVString *other in @[@"for", @"return", @"const", @"void", @"float", @"double", @"char", @"long", @"WYVByte",
                               @"WYVInt64", @"WYVUInt64", @"int", @"BOOL", @"YES", @"NO", @"if", @"else", @"while",
                               @"shuffle", @"break", @"continue", @"in", @"out", @"inout", @"oneway", @"bycopy", @"byref"]) {
         if ([word isEqualToString:other]) { return YES; }
@@ -143,8 +143,8 @@ const WYVUInteger TEAM_MOST = 8;
 @property WYVUInteger other;
 @property WYVUInteger more;
 @property WYVUInteger line;
-+ (Parser)startAt:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens;
-+ (WYVString)word:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens;
++ (Parser)startAt:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens;
++ (WYVString *)word:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens;
 + (WYVUInteger)add:(NodeKind)kind token:(WYVUInteger)token first:(WYVUInteger)first second:(WYVUInteger)second to:(WYVMutableArray<Node> *)nodes;
 + (WYVUInteger)join:(int)sign first:(WYVUInteger)first second:(WYVUInteger)second to:(WYVMutableArray<Node> *)nodes;
 + (WYVUInt64)number:(WYVUInt64)value to:(WYVMutableArray<Node> *)nodes;
@@ -158,62 +158,62 @@ const WYVUInteger TEAM_MOST = 8;
 + (WYVUInteger)without:(WYVUInteger)list to:(WYVMutableArray<Node> *)nodes;
 + (WYVUInteger)stay:(WYVUInteger)list by:(WYVUInteger)on to:(WYVMutableArray<Node> *)nodes;
 + (int)levelOf:(int)sign;
-- (void)lookIn:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (void)stepIn:(WYVString)text of:(WYVArray<Token> *)tokens;
+- (void)lookIn:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (void)stepIn:(WYVString *)text of:(WYVArray<Token> *)tokens;
 - (void)fail:(Fault)fault what:(int)what found:(WYVUInteger)found line:(WYVUInteger)line of:(WYVArray<Token> *)tokens;
 - (void)failHere:(Fault)fault what:(int)what of:(WYVArray<Token> *)tokens;
 - (void)about:(WYVUInteger)other and:(WYVUInteger)more;
-- (void)expect:(int)sign in:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)name:(Named)what in:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)labelIn:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)fieldIn:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (BOOL)isWord:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)expressionIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)above:(int)lowest in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)unaryIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)leaf:(NodeKind)kind in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)listTo:(int)stop lastComma:(BOOL)lastComma in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)messageIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)argumentsIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)bracketIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)namedIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)blockIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)holdsIn:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (int)signAt:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)conditionIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (BOOL)names:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens;
-- (WYVUInteger)made:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)madeKeys:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)change:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)changeEnd:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)forAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)bodyIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)steps:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)loop:(WYVUInteger)these after:(WYVUInteger)after line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)switchAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)ifAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)doAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)logAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)pointer:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)declareAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)names:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)elements:(WYVUInteger)type in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)growingAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)dictionaryAt:(WYVUInteger)line changes:(BOOL)changes in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)wordAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)statementIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)statements:(BOOL)inSwitch in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (WYVUInteger)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
-- (void)fileFor:(WYVUInteger)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (void)expect:(int)sign in:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)name:(Named)what in:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)labelIn:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)fieldIn:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (BOOL)isWord:(WYVString *)word in:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)expressionIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)above:(int)lowest in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)unaryIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)leaf:(NodeKind)kind in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)listTo:(int)stop lastComma:(BOOL)lastComma in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)messageIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)argumentsIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)bracketIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)namedIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)blockIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)holdsIn:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (int)signAt:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)conditionIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (BOOL)names:(WYVString *)word in:(WYVString *)text of:(WYVArray<Token> *)tokens;
+- (WYVUInteger)made:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)madeKeys:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)change:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)changeEnd:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)forAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)bodyIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)steps:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)loop:(WYVUInteger)these after:(WYVUInteger)after line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)switchAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)ifAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)doAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)logAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)pointer:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)declareAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)names:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)elements:(WYVUInteger)type in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)growingAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)dictionaryAt:(WYVUInteger)line changes:(BOOL)changes in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)wordAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)statementIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)statements:(BOOL)inSwitch in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (WYVUInteger)moduleIn:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
+- (void)fileFor:(WYVUInteger)module in:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes;
 @end
 
 // Questions about trees.
 @interface Look
-+ (BOOL)token:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings;
-+ (BOOL)node:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes;
-+ (WYVUInteger)fieldAfter:(WYVUInteger)field in:(WYVString)text of:(WYVArray<Token> *)tokens;
-+ (BOOL)fields:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens;
-+ (BOOL)is:(WYVUInteger)node named:(WYVUInteger)name in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
++ (BOOL)token:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings;
++ (BOOL)node:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes;
++ (WYVUInteger)fieldAfter:(WYVUInteger)field in:(WYVString *)text of:(WYVArray<Token> *)tokens;
++ (BOOL)fields:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens;
++ (BOOL)is:(WYVUInteger)node named:(WYVUInteger)name in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
 + (BOOL)is:(WYVUInt64)node number:(WYVUInt64)value of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
 + (WYVUInteger)lastOf:(WYVUInteger)list nodes:(WYVArray<Node> *)nodes;
 + (BOOL)endsThere:(WYVUInteger)list nodes:(WYVArray<Node> *)nodes;
@@ -224,17 +224,17 @@ const WYVUInteger TEAM_MOST = 8;
 
 @implementation Parser
 
-+ (Parser)startAt:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens
++ (Parser)startAt:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     Parser p = {at, 0, 0, FaultNone, 0, 0, 0, 0, 0};
     [p lookIn:text of:tokens];
     return p;
 }
 
-+ (WYVString)word:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens
++ (WYVString *)word:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (at >= tokens.count) { return [text substringFrom:0 length:0]; }
-    WYVString word = [text substringFrom:tokens[at].start length:tokens[at].length];
+    WYVString *word = [text substringFrom:tokens[at].start length:tokens[at].length];
     return [Letter meaningOf:word];
 }
 
@@ -332,7 +332,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 + (WYVUInteger)lineOf:(WYVUInteger)at in:(WYVArray<Token> *)tokens { return at < tokens.count ? tokens[at].line : 0; }
 
-- (void)lookIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (void)lookIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     self.kind = KindEnd;
     self.sign = 0;
@@ -344,7 +344,7 @@ const WYVUInteger TEAM_MOST = 8;
     if (token.length > 1) { self.sign += (int)text[token.start + 1] * 256; }
 }
 
-- (void)stepIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (void)stepIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (self.at < tokens.count) { self.at += 1; }
     [self lookIn:text of:tokens];
@@ -377,31 +377,31 @@ const WYVUInteger TEAM_MOST = 8;
     [self fail:fault what:what found:self.at line:[Parser lineOf:self.at in:tokens] of:tokens];
 }
 
-- (void)expect:(int)sign in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (void)expect:(int)sign in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (self.sign == sign) { [self stepIn:text of:tokens]; }
     else { [self failHere:FaultSign what:sign of:tokens]; }
 }
 
-- (BOOL)isWord:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (BOOL)isWord:(WYVString *)word in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (self.kind != KindWord) { return NO; }
-    WYVString here = [Parser word:self.at in:text of:tokens];
+    WYVString *here = [Parser word:self.at in:text of:tokens];
     return [here isEqualToString:word];
 }
 
 // Each of these gives the token of the name.
-- (WYVUInteger)name:(Named)what in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (WYVUInteger)name:(Named)what in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     WYVUInteger at = self.at;
     if (self.kind != KindWord) { [self failHere:FaultName what:what of:tokens]; return NO_TOKEN; }
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     if ([Word isReserved:word]) { [self failHere:FaultReserved what:what of:tokens]; return NO_TOKEN; }
     [self stepIn:text of:tokens];
     return at;
 }
 
-- (WYVUInteger)labelIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (WYVUInteger)labelIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     WYVUInteger at = self.at;
     if (self.kind != KindWord) { [self failHere:FaultLabel what:0 of:tokens]; return NO_TOKEN; }
@@ -410,7 +410,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `.x`, or `.x.y`, if there is one: the first field. The others follow it.
-- (WYVUInteger)fieldIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (WYVUInteger)fieldIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (self.sign != '.') return NO_TOKEN;
     [self stepIn:text of:tokens];
@@ -437,7 +437,7 @@ const WYVUInteger TEAM_MOST = 8;
     }
 }
 
-- (WYVUInteger)expressionIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)expressionIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger test = [self above:1 in:text of:tokens with:strings to:nodes];
     if (self.sign != '?') { return test; }
@@ -451,7 +451,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Operators no looser than `lowest`; those of one level go from left to right.
-- (WYVUInteger)above:(int)lowest in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)above:(int)lowest in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger left = [self unaryIn:text of:tokens with:strings to:nodes];
     int level = [Parser levelOf:self.sign];
@@ -465,14 +465,14 @@ const WYVUInteger TEAM_MOST = 8;
     return left;
 }
 
-- (WYVUInteger)leaf:(NodeKind)kind in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)leaf:(NodeKind)kind in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger node = [Parser add:kind token:self.at first:0 second:0 to:nodes];
     [self stepIn:text of:tokens];
     return node;
 }
 
-- (WYVUInteger)unaryIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)unaryIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if (self.sign == '+') { [self stepIn:text of:tokens]; return [self unaryIn:text of:tokens with:strings to:nodes]; }
     if (self.sign == '-' || self.sign == '!' || self.sign == '~') {
@@ -508,7 +508,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Expressions with commas between them, up to `stop`. Where a comma may come last there may also be none.
-- (WYVUInteger)listTo:(int)stop lastComma:(BOOL)lastComma in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)listTo:(int)stop lastComma:(BOOL)lastComma in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger head = 0;
     WYVUInteger last = 0;
@@ -529,7 +529,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `[T label:a label:b]` and all else that begins with `[`.
-- (WYVUInteger)messageIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)messageIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = tokens[self.at].line;
     WYVUInteger to = 0;
@@ -554,7 +554,7 @@ const WYVUInteger TEAM_MOST = 8;
     }
     else {
         head = self.at;
-        WYVString word = [Parser word:head in:text of:tokens];
+        WYVString *word = [Parser word:head in:text of:tokens];
         if (self.kind == KindWord && [Word typeOf:word] > 0) { [self stepIn:text of:tokens]; }
         else {
             head = [self name:NamedReceiver in:text of:tokens];
@@ -605,7 +605,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `label:a label:b`, where a label can be left out.
-- (WYVUInteger)argumentsIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)argumentsIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger head = 0;
     WYVUInteger last = 0;
@@ -622,7 +622,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `(a)`, `(int)a` and `(Ball){a, b}`.
-- (WYVUInteger)bracketIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)bracketIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger open = self.at;
     [self stepIn:text of:tokens];
@@ -639,7 +639,7 @@ const WYVUInteger TEAM_MOST = 8;
                 return [Parser add:NodeMake token:type first:0 second:parts to:nodes];
             }
         }
-        WYVString word = [Parser word:type in:text of:tokens];
+        WYVString *word = [Parser word:type in:text of:tokens];
         int foreign = [Word foreignOf:word];
         if (foreign > 0) { [self fail:FaultForeign what:foreign found:type line:tokens[open].line of:tokens]; return 0; }
         if ([Word typeOf:word] > 0) {
@@ -655,7 +655,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What begins with a word: `YES`, `x`, `x.y`, `x[i]`, `x[i].y` and `f(a, b)`.
-- (WYVUInteger)namedIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)namedIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if ([self isWord:@"YES" in:text of:tokens] || [self isWord:@"NO" in:text of:tokens]) {
         WYVUInteger yes = [self isWord:@"YES" in:text of:tokens] ? 1 : 0;
@@ -710,7 +710,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `^(int a, Ball b) { … }`: its parameters, and how many tokens there are up to its `}`.
-- (WYVUInteger)blockIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)blockIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger start = self.at;
     WYVUInteger head = 0;
@@ -724,7 +724,7 @@ const WYVUInteger TEAM_MOST = 8;
         while (more) {
             WYVUInteger type = self.at;
             if (self.kind != KindWord) { [self failHere:FaultType what:0 of:tokens]; return 0; }
-            WYVString word = [Parser word:type in:text of:tokens];
+            WYVString *word = [Parser word:type in:text of:tokens];
             int foreign = [Word foreignOf:word];
             if (foreign > 0) { [self failHere:FaultForeign what:foreign of:tokens]; return 0; }
             [self stepIn:text of:tokens];
@@ -760,7 +760,7 @@ const WYVUInteger TEAM_MOST = 8;
 // MARK: Statements
 
 // `<int>` after the name of a container.
-- (WYVUInteger)holdsIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (WYVUInteger)holdsIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     [self expect:'<' in:text of:tokens];
     WYVUInteger type = self.at;
@@ -773,13 +773,13 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The characters of the symbol at `at`; 0 if there is none.
-- (int)signAt:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (int)signAt:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     Parser there = [Parser startAt:at in:text of:tokens];
     return there.sign;
 }
 
-- (WYVUInteger)conditionIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)conditionIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'(' in:text of:tokens];
     WYVUInteger test = [self expressionIn:text of:tokens with:strings to:nodes];
@@ -788,7 +788,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Does what comes next, up to where the brackets close, name this? A label may.
-- (BOOL)names:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (BOOL)names:(WYVString *)word in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     Parser ahead = self;
     int depth = 0;
@@ -805,7 +805,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `@[1, 2]`, or `[@[1, 2] mutableCopy]`: the array is made, then filled.
-- (WYVUInteger)made:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)made:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if (nodes[name].kind == NodeName && [self names:[Parser word:nodes[name].token in:text of:tokens] in:text of:tokens]) {
         [self fail:FaultNotYet what:0 found:nodes[name].token line:line of:tokens];
@@ -855,7 +855,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The same with `@{@"a": 1}`.
-- (WYVUInteger)madeKeys:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)madeKeys:(WYVUInteger)type as:(WYVUInteger)name changes:(BOOL)changes line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if ([self names:[Parser word:nodes[name].token in:text of:tokens] in:text of:tokens]) {
         [self fail:FaultNotYet what:0 found:nodes[name].token line:line of:tokens];
@@ -910,7 +910,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What changes a variable, or an element of an array, up to its `;`.
-- (WYVUInteger)change:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)change:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     int before = self.sign;
     if (before == '+' * 257 || before == '-' * 257) { [self stepIn:text of:tokens]; }
@@ -966,7 +966,7 @@ const WYVUInteger TEAM_MOST = 8;
     return node;
 }
 
-- (WYVUInteger)changeEnd:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)changeEnd:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger node = [self change:line in:text of:tokens with:strings to:nodes];
     [self expect:';' in:text of:tokens];
@@ -974,7 +974,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What follows `for`. `for (int x in @[1, 2])` gives the array a name.
-- (WYVUInteger)forAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)forAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger open = self.at;
     int bracket = [self signAt:open + 4 in:text of:tokens];
@@ -1007,11 +1007,11 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The loop itself; if it goes through `these`, what comes after `in` is there, up to `after`.
-- (WYVUInteger)loop:(WYVUInteger)these after:(WYVUInteger)after line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)loop:(WYVUInteger)these after:(WYVUInteger)after line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'(' in:text of:tokens];
     WYVUInteger type = self.at;
-    WYVString word = [Parser word:self.kind == KindWord ? type : NO_TOKEN in:text of:tokens];
+    WYVString *word = [Parser word:self.kind == KindWord ? type : NO_TOKEN in:text of:tokens];
     int value = [Word typeOf:word];
     int foreign = [Word foreignOf:word];
     if (foreign > 0) { [self failHere:FaultForeign what:foreign of:tokens]; return 0; }
@@ -1099,7 +1099,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What a `for` does before it starts, or after each round: changes and calls, with commas between.
-- (WYVUInteger)steps:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)steps:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger all = 0;
     for (;;) {
@@ -1116,7 +1116,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What an `if` or a loop is about: statements in braces, or a single one.
-- (WYVUInteger)bodyIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)bodyIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if (self.sign == '{') {
         [self stepIn:text of:tokens];
@@ -1133,7 +1133,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 // What follows `switch`. If each case ends with a `break`, or something else that leaves it, and has no
 // other `break`, it is a chain of `if`s.
-- (WYVUInteger)switchAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)switchAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger most[4];          // of the hidden variables of each kind
     WYVUInteger value = [self conditionIn:text of:tokens with:strings to:nodes];
@@ -1265,7 +1265,7 @@ const WYVUInteger TEAM_MOST = 8;
     return [Parser statement:NodeIf token:NO_TOKEN first:yes second:all line:line to:nodes];
 }
 
-- (WYVUInteger)ifAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)ifAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger test = [self conditionIn:text of:tokens with:strings to:nodes];
     WYVUInteger yes = [self bodyIn:text of:tokens with:strings to:nodes];
@@ -1280,7 +1280,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `do { … } while (…);` is a `while` with a variable that is `YES` at first.
-- (WYVUInteger)doAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)doAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger body = [self bodyIn:text of:tokens with:strings to:nodes];
     if (![self isWord:@"while" in:text of:tokens]) { [self fail:FaultWhile what:0 found:0 line:line of:tokens]; return 0; }
@@ -1301,7 +1301,7 @@ const WYVUInteger TEAM_MOST = 8;
 // of the format from `other` on, where `%%` is one `%`, and ends the line if `second` is 1. For a number
 // `other` is how many places it has after the point, `second` how wide it is, and `third` its flags: 1 for
 // `-`, 2 for `0`, 4 for `+`, 8 for a space, and 16 if there are any or a width.
-- (WYVUInteger)logAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)logAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger name = self.at;
     WYVUInteger ends = [self isWord:@"WYVLog" in:text of:tokens] ? 1 : 0;
@@ -1324,7 +1324,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 // A format, which is at `format`, taken apart, with a value for each piece that takes one. `ends` is 1 if
 // the end of a line follows it.
-- (WYVUInteger)pieces:(WYVUInteger)format given:(WYVUInteger)args ends:(WYVUInteger)ends line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)pieces:(WYVUInteger)format given:(WYVUInteger)args ends:(WYVUInteger)ends line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if (self.fault != FaultNone) { return 0; }
     WYVUInteger i = tokens[format].start;
@@ -1427,7 +1427,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `*x = e;`, after the type.
-- (WYVUInteger)pointer:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)pointer:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'*' in:text of:tokens];
     WYVUInteger x = [self name:NamedArrayName in:text of:tokens];
@@ -1440,7 +1440,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `int x = 1, y = 2;`, `int x[n];` and `int *x = …;`.
-- (WYVUInteger)declareAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)declareAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger type = self.at;
     [self stepIn:text of:tokens];
@@ -1450,7 +1450,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What follows the type of a variable: names, each with what it is at first, or an array of so many.
-- (WYVUInteger)names:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)names:(WYVUInteger)type line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     BOOL isNumber = [Word typeOf:[Parser word:type in:text of:tokens]] > 0;
     WYVUInteger all = 0;
@@ -1509,7 +1509,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The structs of an array, up to its `}`. Their type need not be written again: `{{1, 2}, {3, 4}}`.
-- (WYVUInteger)elements:(WYVUInteger)type in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)elements:(WYVUInteger)type in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger parts = 0;
     while (self.sign != '}') {
@@ -1529,7 +1529,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `WYVMutableArray<int> *x = …;`
-- (WYVUInteger)growingAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)growingAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self stepIn:text of:tokens];
     WYVUInteger type = [self holdsIn:text of:tokens];
@@ -1545,7 +1545,7 @@ const WYVUInteger TEAM_MOST = 8;
         [self expect:';' in:text of:tokens];
         return made;
     }
-    WYVString held = [Parser word:type in:text of:tokens];
+    WYVString *held = [Parser word:type in:text of:tokens];
     BOOL usual = after >= tokens.count || (tokens[after].kind == KindWord && [[Parser word:after in:text of:tokens] isEqualToString:@"WYVMutableArray"]);
     if ([held isEqualToString:@"WYVString"] && !usual) {
         WYVUInteger value = [self expressionIn:text of:tokens with:strings to:nodes];
@@ -1560,7 +1560,7 @@ const WYVUInteger TEAM_MOST = 8;
     if (![[Parser word:again in:text of:tokens] isEqualToString:held]) { [self about:type and:again]; [self fail:FaultOtherType what:0 found:x line:there of:tokens]; return 0; }
     [self about:type and:NO_TOKEN];
     WYVUInteger how = [self name:NamedHow in:text of:tokens];
-    WYVString word = [Parser word:how in:text of:tokens];
+    WYVString *word = [Parser word:how in:text of:tokens];
     WYVUInteger room = 0;
     if ([word isEqualToString:@"array"]) { room = [Parser number:8 to:nodes]; }
     else if ([word isEqualToString:@"arrayWithCapacity"]) {
@@ -1574,7 +1574,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `WYVDictionary<int> *d = …;`, and the one that changes.
-- (WYVUInteger)dictionaryAt:(WYVUInteger)line changes:(BOOL)changes in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)dictionaryAt:(WYVUInteger)line changes:(BOOL)changes in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self stepIn:text of:tokens];
     WYVUInteger type = [self holdsIn:text of:tokens];
@@ -1607,10 +1607,10 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // A statement that begins with a word that is no keyword of a statement.
-- (WYVUInteger)wordAt:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)wordAt:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger at = self.at;
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     if ([Word typeOf:word] > 0) { return [self declareAt:line in:text of:tokens with:strings to:nodes]; }
     if ([word isEqualToString:@"WYVLog"] || [word isEqualToString:@"WYVPrint"]) { return [self logAt:line in:text of:tokens with:strings to:nodes]; }
     if ([word isEqualToString:@"WYVArray"]) {
@@ -1655,7 +1655,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // One statement, which may become a list of them, or nothing.
-- (WYVUInteger)statementIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)statementIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = [Parser lineOf:self.at in:tokens];
     if (self.sign == ';') { [self stepIn:text of:tokens]; return 0; }
@@ -1678,7 +1678,7 @@ const WYVUInteger TEAM_MOST = 8;
         return [Parser statement:NodePool token:NO_TOKEN first:body second:0 line:line to:nodes];
     }
     if (self.kind != KindWord) { [self failHere:FaultStatement what:0 of:tokens]; return 0; }
-    WYVString word = [Parser word:self.at in:text of:tokens];
+    WYVString *word = [Parser word:self.at in:text of:tokens];
     if ([word isEqualToString:@"switch"]) { [self stepIn:text of:tokens]; return [self switchAt:line in:text of:tokens with:strings to:nodes]; }
     if ([word isEqualToString:@"do"]) { [self stepIn:text of:tokens]; return [self doAt:line in:text of:tokens with:strings to:nodes]; }
     if ([word isEqualToString:@"for"]) { [self stepIn:text of:tokens]; return [self forAt:line in:text of:tokens with:strings to:nodes]; }
@@ -1730,7 +1730,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Statements up to a `}`, and that, too; in a `switch` up to the next case, or to the `}`.
-- (WYVUInteger)statements:(BOOL)inSwitch in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)statements:(BOOL)inSwitch in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger head = 0;
     WYVUInteger last = 0;
@@ -1757,9 +1757,9 @@ const WYVUInteger TEAM_MOST = 8;
 - (void)miss:(Missing)what at:(WYVUInteger)at line:(WYVUInteger)line of:(WYVArray<Token> *)tokens { [self fail:FaultMissing what:what found:at line:line of:tokens]; }
 
 // Is the word at `at` a type that is a value? If not, that is a mistake in `line`.
-- (void)typed:(WYVUInteger)at as:(Missing)what line:(WYVUInteger)line in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (void)typed:(WYVUInteger)at as:(Missing)what line:(WYVUInteger)line in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     if ([Word typeOf:word] > 0) return;
     int foreign = [Word foreignOf:word];
     if ([word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"]) [self fail:FaultBool what:0 found:at line:line of:tokens];
@@ -1767,7 +1767,7 @@ const WYVUInteger TEAM_MOST = 8;
     else [self miss:what at:at line:line of:tokens];
 }
 
-- (WYVUInteger)number:(Number)what of:(WYVArray<Token> *)tokens in:(WYVString)text
+- (WYVUInteger)number:(Number)what of:(WYVArray<Token> *)tokens in:(WYVString *)text
 {
     if (self.kind != KindInteger) { [self failHere:FaultNumber what:what of:tokens]; return 0; }
     WYVUInt64 value = tokens[self.at].value;
@@ -1776,7 +1776,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `<T>` after the name of a container that is a parameter.
-- (WYVUInteger)heldIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (WYVUInteger)heldIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     [self expect:'<' in:text of:tokens];
     WYVUInteger type = self.at;
@@ -1787,7 +1787,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // ` (^)(Ball a, Ball b)`, after what the block returns; in a `typedef` its name is in there.
-- (WYVUInteger)blockType:(WYVUInteger)returns named:(BOOL)named in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)blockType:(WYVUInteger)returns named:(BOOL)named in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = [Parser lineOf:self.at in:tokens];
     [self expect:'(' in:text of:tokens];
@@ -1819,14 +1819,14 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The type of a parameter. `second` is 1 with a `const`.
-- (WYVUInteger)typeIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)typeIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     BOOL fixed = [self isWord:@"const" in:text of:tokens];
     if (fixed) [self stepIn:text of:tokens];
     WYVUInteger at = self.at;
     WYVUInteger line = [Parser lineOf:at in:tokens];
     if (self.kind != KindWord) { [self failHere:FaultType what:0 of:tokens]; return 0; }
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     [self stepIn:text of:tokens];
     if (self.sign == '(' && [word isEqualToString:@"void"]) return [self blockType:at named:NO in:text of:tokens with:strings to:nodes];
     How how = HowValue;
@@ -1859,12 +1859,12 @@ const WYVUInteger TEAM_MOST = 8;
 
 // `(type)name`: its `first` is the type, `other` the name, `second` 1 for `@noalias`, and `third` 1 for a
 // `const` that is about the parameter itself.
-- (WYVUInteger)parameter:(WYVUInteger)label in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)parameter:(WYVUInteger)label in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'(' in:text of:tokens];
     BOOL alone = NO;
     while (self.kind == KindDirective) {
-        WYVString word = [Parser word:self.at in:text of:tokens];
+        WYVString *word = [Parser word:self.at in:text of:tokens];
         if (![word isEqualToString:@"noalias"]) { [self miss:MissingQualifier at:self.at line:tokens[self.at].line of:tokens]; return 0; }
         alone = YES;
         [self stepIn:text of:tokens];
@@ -1884,7 +1884,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 // `+ (void)label:(type)name …`. `token` is what it returns, `other` 1 more for a `-`, 2 for an array,
 // `third` the first label, `first` the parameters, and `second` the contracts.
-- (WYVUInteger)signature:(WYVUInteger)contracts in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)signature:(WYVUInteger)contracts in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = [Parser lineOf:self.at in:tokens];
     WYVUInteger how = 0;
@@ -1895,7 +1895,7 @@ const WYVUInteger TEAM_MOST = 8;
     WYVUInteger returns = at;
     if (self.kind != KindWord) { [self failHere:FaultReturn what:0 of:tokens]; return 0; }
     WYVUInteger there = tokens[at].line;
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     [self stepIn:text of:tokens];
     if ([word isEqualToString:@"WYVArray"]) {
         returns = [self holdsIn:text of:tokens];
@@ -1934,7 +1934,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 // MARK: Contracts
 
-+ (Contract)contractOf:(WYVString)word
++ (Contract)contractOf:(WYVString *)word
 {
     if ([word isEqualToString:@"effect"]) return ContractEffect;
     if ([word isEqualToString:@"vectorize"]) return ContractVectorize;
@@ -1950,7 +1950,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What is before a method. `token` says which contract each is.
-- (WYVUInteger)contractsIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)contractsIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger head = 0;
     WYVUInteger last = 0;
@@ -2003,7 +2003,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `reads(a, b), writes(c)`: `first` is what it reads, and `second` what it writes.
-- (void)effect:(WYVUInteger)node in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)effect:(WYVUInteger)node in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     int reads = 0;
     int writes = 0;
@@ -2012,7 +2012,7 @@ const WYVUInteger TEAM_MOST = 8;
         WYVUInteger line = [Parser lineOf:self.at in:tokens];
         WYVUInteger clause = [self name:NamedClause in:text of:tokens];
         if (self.fault != FaultNone) return;
-        WYVString word = [Parser word:clause in:text of:tokens];
+        WYVString *word = [Parser word:clause in:text of:tokens];
         BOOL isRead = [word isEqualToString:@"reads"];
         if (!isRead && ![word isEqualToString:@"writes"]) { [self fail:FaultClause what:0 found:clause line:line of:tokens]; return; }
         [self expect:'(' in:text of:tokens];
@@ -2037,7 +2037,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `require, width: 8, interleave: 4`: `other` is the width, and `third` the other one; 0 is none.
-- (void)vectorize:(WYVUInteger)node in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)vectorize:(WYVUInteger)node in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     int requires = 0;
     int widths = 0;
@@ -2047,7 +2047,7 @@ const WYVUInteger TEAM_MOST = 8;
         WYVUInteger line = [Parser lineOf:self.at in:tokens];
         WYVUInteger name = [self name:NamedOption in:text of:tokens];
         if (self.fault != FaultNone) return;
-        WYVString word = [Parser word:name in:text of:tokens];
+        WYVString *word = [Parser word:name in:text of:tokens];
         BOOL isWidth = [word isEqualToString:@"width"];
         if ([word isEqualToString:@"require"]) requires++;
         else if (isWidth || [word isEqualToString:@"interleave"]) {
@@ -2066,7 +2066,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `x: n, y: rows * columns` for `@bounds` and `x: 100` for `@limit`: `token` is `x`, and `other` what is after it.
-- (void)pairs:(WYVUInteger)node at:(WYVUInteger)at in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)pairs:(WYVUInteger)node at:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     BOOL limits = nodes[node].token == (WYVUInteger)ContractLimit;
     WYVUInteger last = 0;
@@ -2090,7 +2090,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `50%, at: 4096`: `other` is how much, and `third` with how many elements, or 0.
-- (void)peak:(WYVUInteger)node in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)peak:(WYVUInteger)node in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = nodes[node].line;
     WYVUInteger percent = [self number:NumberPercent of:tokens in:text];
@@ -2112,13 +2112,13 @@ const WYVUInteger TEAM_MOST = 8;
 // MARK: Fields and constants
 
 // `float x, y;`, one node for each: `token` is its name, and `other` its type.
-- (WYVUInteger)fieldLineIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)fieldLineIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger type = self.at;
     WYVUInteger line = [Parser lineOf:type in:tokens];
     if (self.sign == '*') { [self miss:MissingFieldPointer at:type line:line of:tokens]; return 0; }
     if (self.kind != KindWord) { [self failHere:FaultFieldType what:0 of:tokens]; return 0; }
-    WYVString word = [Parser word:type in:text of:tokens];
+    WYVString *word = [Parser word:type in:text of:tokens];
     if (![word isEqualToString:@"WYVString"]) {
         BOOL holds = [word isEqualToString:@"WYVArray"] || [word isEqualToString:@"WYVMutableArray"] || [word isEqualToString:@"WYVMutableDictionary"];
         BOOL isBool = [word isEqualToString:@"bool"] || [word isEqualToString:@"_Bool"];
@@ -2144,21 +2144,27 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `@property (nonatomic) float x, y;`
-- (WYVUInteger)propertyIn:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)propertyIn:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self stepIn:text of:tokens];
     if (self.sign == '(') {
         BOOL more = YES;
+        WYVUInteger held = NO_TOKEN;
         while (more) {
             [self stepIn:text of:tokens];
             if (self.kind != KindWord) { [self failHere:FaultAttribute what:0 of:tokens]; return 0; }
-            WYVString word = [Parser word:self.at in:text of:tokens];
+            WYVString *word = [Parser word:self.at in:text of:tokens];
             if ([word isEqualToString:@"readonly"]) { [self miss:MissingReadonly at:self.at line:tokens[self.at].line of:tokens]; return 0; }
-            if (![word isEqualToString:@"nonatomic"] && ![word isEqualToString:@"assign"] && ![word isEqualToString:@"readwrite"]) { [self failHere:FaultMeaning what:0 of:tokens]; return 0; }
+            if ([word isEqualToString:@"copy"] || [word isEqualToString:@"strong"]) { if (held == NO_TOKEN) held = self.at; }
+            else if (![word isEqualToString:@"nonatomic"] && ![word isEqualToString:@"assign"] && ![word isEqualToString:@"readwrite"]) { [self failHere:FaultMeaning what:0 of:tokens]; return 0; }
             [self stepIn:text of:tokens];
             more = self.sign == ',';
         }
         [self expect:')' in:text of:tokens];
+        if (held != NO_TOKEN && self.fault == 0) {
+            WYVString *type = [Parser word:self.at in:text of:tokens];
+            if (self.kind != KindWord || ![type isEqualToString:@"WYVString"]) { [self fail:FaultMeaning what:0 found:held line:[Parser lineOf:held in:tokens] of:tokens]; return 0; }
+        }
     }
     return [self fieldLineIn:text of:tokens with:strings to:nodes];
 }
@@ -2172,10 +2178,10 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `other` is the type, or none for a name of an enumeration.
-- (void)constant:(WYVUInteger)name type:(WYVUInteger)type value:(WYVUInteger)value line:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)constant:(WYVUInteger)name type:(WYVUInteger)type value:(WYVUInteger)value line:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     if (self.fault != FaultNone) return;
-    WYVString word = [Parser word:name in:text of:tokens];
+    WYVString *word = [Parser word:name in:text of:tokens];
     for (WYVUInteger at = nodes[module].third; at != 0; at = nodes[at].next) {
         // another file can have one of the same name
         if (nodes[at].line >> 32 != line >> 32) continue;
@@ -2189,13 +2195,13 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `static const int x = 1, y = 2;`
-- (void)constantsFor:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)constantsFor:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger line = [Parser lineOf:self.at in:tokens];
     BOOL fixed = NO;
     WYVUInteger type = NO_TOKEN;
     while (self.kind == KindWord) {
-        WYVString word = [Parser word:self.at in:text of:tokens];
+        WYVString *word = [Parser word:self.at in:text of:tokens];
         if ([word isEqualToString:@"const"]) fixed = YES;
         else if (![word isEqualToString:@"static"]) {
             if (type != NO_TOKEN) break;
@@ -2227,7 +2233,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `{ A, B = 5, C }`. A name without a value is one more than the name before it.
-- (void)enumeration:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)enumeration:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'{' in:text of:tokens];
     WYVUInteger before = NO_TOKEN;
@@ -2253,7 +2259,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `Name : int`, after `enum`; both can be left out.
-- (void)enumHeadIn:(WYVString)text of:(WYVArray<Token> *)tokens
+- (void)enumHeadIn:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (self.kind == KindWord) [self stepIn:text of:tokens];
     if (self.sign != ':') return;
@@ -2263,11 +2269,11 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What comes after `typedef`, which is in `line`.
-- (void)typedef:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)typedef:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger at = self.at;
     if (self.kind != KindWord) { [self fail:FaultType what:0 found:at line:line of:tokens]; return; }
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     [self stepIn:text of:tokens];
     if ([word isEqualToString:@"struct"]) {
         if (self.sign != '{') [self name:NamedBrace in:text of:tokens];
@@ -2316,7 +2322,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Are these right for a struct? `what` is 1 if they are properties.
-- (void)fields:(WYVUInteger)head of:(WYVUInteger)name line:(WYVUInteger)line what:(int)what in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+- (void)fields:(WYVUInteger)head of:(WYVUInteger)name line:(WYVUInteger)line what:(int)what in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
 {
     if (head == 0) [self fail:FaultNoFields what:what found:name line:line of:tokens];
     if (self.fault == FaultNone && [Look repeats:head in:text of:tokens nodes:nodes]) [self fail:FaultFieldTwice what:0 found:name line:line of:tokens];
@@ -2324,13 +2330,13 @@ const WYVUInteger TEAM_MOST = 8;
 
 // MARK: Files
 
-- (BOOL)isDirective:(WYVString)word in:(WYVString)text of:(WYVArray<Token> *)tokens
+- (BOOL)isDirective:(WYVString *)word in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     return self.kind == KindDirective && [[Parser word:self.at in:text of:tokens] isEqualToString:word];
 }
 
 // What can be at the top of a file and between methods. Is there one?
-- (BOOL)declarationFor:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (BOOL)declarationFor:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger at = self.at;
     WYVUInteger line = [Parser lineOf:at in:tokens];
@@ -2346,7 +2352,7 @@ const WYVUInteger TEAM_MOST = 8;
         return YES;
     }
     if (self.kind != KindWord) return NO;
-    WYVString word = [Parser word:at in:text of:tokens];
+    WYVString *word = [Parser word:at in:text of:tokens];
     if ([word isEqualToString:@"typedef"]) {
         [self stepIn:text of:tokens];
         [self typedef:line for:module in:text of:tokens with:strings to:nodes];
@@ -2361,7 +2367,7 @@ const WYVUInteger TEAM_MOST = 8;
     }
     BOOL starts = [word isEqualToString:@"const"] || [word isEqualToString:@"static"];
     if (!starts && ([Word typeOf:word] > 0 || [word isEqualToString:@"WYVString"])) {
-        WYVString after = [Parser word:at + 1 in:text of:tokens];
+        WYVString *after = [Parser word:at + 1 in:text of:tokens];
         BOOL isMain = at + 1 < tokens.count && tokens[at + 1].kind == KindWord && [after isEqualToString:@"main"];
         starts = !isMain && [self signAt:at + 1 in:text of:tokens] != '(';
     }
@@ -2370,7 +2376,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What is up to `@end`, for the declaration `node`: `first` is its methods, and `second` its properties.
-- (void)methodsOf:(WYVUInteger)node for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)methodsOf:(WYVUInteger)node for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger last = 0;
     while (self.fault == FaultNone) {
@@ -2395,7 +2401,7 @@ const WYVUInteger TEAM_MOST = 8;
     }
 }
 
-- (void)interface:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)interface:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger name = [self name:NamedInterface in:text of:tokens];
     if (self.fault != FaultNone) return;
@@ -2430,7 +2436,7 @@ const WYVUInteger TEAM_MOST = 8;
 
 // In a `+` method, `[self f]` calls one of the same type: up to the `}` of the body that begins here, `self`
 // after a `[` becomes the name at `name`. Gives how many there were.
-- (WYVUInteger)nameSelf:(WYVUInteger)name in:(WYVString)text of:(WYVMutableArray<Token> *)tokens
+- (WYVUInteger)nameSelf:(WYVUInteger)name in:(WYVString *)text of:(WYVMutableArray<Token> *)tokens
 {
     WYVUInteger many = 0;
     int depth = 1;
@@ -2450,7 +2456,7 @@ const WYVUInteger TEAM_MOST = 8;
     return many;
 }
 
-- (void)implementation:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)implementation:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger name = [self name:NamedImplementation in:text of:tokens];
     WYVUInteger node = [Parser statement:NodeImplementation token:name first:0 second:0 line:line to:nodes];
@@ -2475,7 +2481,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `int main(void) { … }`, after the `int`.
-- (void)main:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)main:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger there = [Parser lineOf:self.at in:tokens];
     if (![self isWord:@"main" in:text of:tokens]) { [self failHere:FaultMain what:0 of:tokens]; return; }
@@ -2500,12 +2506,12 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // `@layout(columns)`, after its name.
-- (void)layout:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)layout:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     [self expect:'(' in:text of:tokens];
     WYVUInteger how = [self name:NamedLayout in:text of:tokens];
     if (self.fault != FaultNone) return;
-    WYVString word = [Parser word:how in:text of:tokens];
+    WYVString *word = [Parser word:how in:text of:tokens];
     BOOL columns = [word isEqualToString:@"columns"];
     if (!columns && ![word isEqualToString:@"rows"]) { [self fail:FaultLayout what:0 found:how line:line of:tokens]; return; }
     [self expect:')' in:text of:tokens];
@@ -2526,7 +2532,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // All up to the end of the file. The `line` of the module is how many tokens `nameSelf:` changed.
-- (WYVUInteger)moduleIn:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (WYVUInteger)moduleIn:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger module = [Parser add:NodeModule token:NO_TOKEN first:0 second:0 to:nodes];
     [self fileFor:module in:text of:tokens with:strings to:nodes];
@@ -2534,13 +2540,13 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // What is in one file becomes part of `module`.
-- (void)fileFor:(WYVUInteger)module in:(WYVString)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
+- (void)fileFor:(WYVUInteger)module in:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     while (self.fault == FaultNone && self.kind != KindEnd) {
         if ([self declarationFor:module in:text of:tokens with:strings to:nodes]) continue;
         WYVUInteger at = self.at;
         WYVUInteger line = tokens[at].line;
-        WYVString word = [Parser word:at in:text of:tokens];
+        WYVString *word = [Parser word:at in:text of:tokens];
         BOOL isDirective = self.kind == KindDirective;
         if (isDirective && [word isEqualToString:@"layout"]) { [self stepIn:text of:tokens]; [self layout:line for:module in:text of:tokens with:strings to:nodes]; }
         else if (isDirective && [word isEqualToString:@"interface"]) { [self stepIn:text of:tokens]; [self interface:line for:module in:text of:tokens with:strings to:nodes]; }
@@ -2558,10 +2564,10 @@ const WYVUInteger TEAM_MOST = 8;
 @implementation Look
 
 // Do two of a list have the same name? That of a parameter is its `other`.
-+ (BOOL)repeats:(WYVUInteger)list in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
++ (BOOL)repeats:(WYVUInteger)list in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
 {
     for (WYVUInteger a = list; a != 0; a = nodes[a].next) {
-        WYVString name = [Parser word:nodes[a].kind == NodeParameter ? nodes[a].other : nodes[a].token in:text of:tokens];
+        WYVString *name = [Parser word:nodes[a].kind == NodeParameter ? nodes[a].other : nodes[a].token in:text of:tokens];
         for (WYVUInteger b = nodes[a].next; b != 0; b = nodes[b].next) {
             if ([name isEqualToString:[Parser word:nodes[b].kind == NodeParameter ? nodes[b].other : nodes[b].token in:text of:tokens]]) return YES;
         }
@@ -2570,16 +2576,16 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The interface or struct of the module that has the name at `name`; 0 if none.
-+ (WYVUInteger)declared:(WYVUInteger)name in:(WYVString)text of:(WYVArray<Token> *)tokens module:(WYVUInteger)module nodes:(WYVArray<Node> *)nodes
++ (WYVUInteger)declared:(WYVUInteger)name in:(WYVString *)text of:(WYVArray<Token> *)tokens module:(WYVUInteger)module nodes:(WYVArray<Node> *)nodes
 {
-    WYVString word = [Parser word:name in:text of:tokens];
+    WYVString *word = [Parser word:name in:text of:tokens];
     for (WYVUInteger at = nodes[module].first; at != 0; at = nodes[at].next) {
         if ((nodes[at].kind == NodeInterface || nodes[at].kind == NodeStruct) && [word isEqualToString:[Parser word:nodes[at].token in:text of:tokens]]) return at;
     }
     return 0;
 }
 
-+ (BOOL)token:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings
++ (BOOL)token:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings
 {
     if (a == b) { return YES; }
     if (a >= tokens.count || b >= tokens.count) { return NO; }
@@ -2596,13 +2602,13 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // The field that follows this one, as `y` does `x` in `ball.x.y`.
-+ (WYVUInteger)fieldAfter:(WYVUInteger)field in:(WYVString)text of:(WYVArray<Token> *)tokens
++ (WYVUInteger)fieldAfter:(WYVUInteger)field in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     if (field + 2 >= tokens.count || tokens[field + 1].kind != KindSymbol) return NO_TOKEN;
     return [[Parser word:field + 1 in:text of:tokens] isEqualToString:@"."] ? field + 2 : NO_TOKEN;
 }
 
-+ (BOOL)fields:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens
++ (BOOL)fields:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
     WYVUInteger x = a;
     WYVUInteger y = b;
@@ -2615,7 +2621,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Two expressions that say the same, or two lists of arguments.
-+ (BOOL)node:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes
++ (BOOL)node:(WYVUInteger)a is:(WYVUInteger)b in:(WYVString *)text of:(WYVArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes
 {
     if (a == b) { return YES; }
     if (a == 0 || b == 0) { return NO; }
@@ -2642,7 +2648,7 @@ const WYVUInteger TEAM_MOST = 8;
 }
 
 // Is it the variable that this token names, and not a field?
-+ (BOOL)is:(WYVUInteger)node named:(WYVUInteger)name in:(WYVString)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
++ (BOOL)is:(WYVUInteger)node named:(WYVUInteger)name in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
 {
     if (nodes[node].kind != NodeName || nodes[node].other != NO_TOKEN) { return NO; }
     return [[Parser word:nodes[node].token in:text of:tokens] isEqualToString:[Parser word:name in:text of:tokens]];
