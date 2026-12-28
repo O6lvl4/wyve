@@ -99,6 +99,7 @@
         case NodeMake: WYVPrint(@"(make "); [Tree token:node.token of:text tokens:tokens]; break;
         case NodeArray: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; WYVPrint(@" alloc:"); break;
         case NodeSend: WYVPrint(@"(send"); [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
+        case NodeCharacter: WYVPrint(@"(send #character:"); break;
         case NodeField: WYVPrint(@"(send "); [Tree fields:node.token of:text tokens:tokens]; break;
         case NodeBlock: {
             WYVPrint(@"(block %zu %zu", tokens[node.token].line, node.third);

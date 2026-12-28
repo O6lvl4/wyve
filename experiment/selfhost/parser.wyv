@@ -5,7 +5,7 @@
 
 typedef WYV_ENUM(int, NodeKind) {
     NodeNone, NodeInteger, NodeFloat, NodeDouble, NodeText, NodeTruth, NodeName, NodeIndex, NodeBinary,
-    NodeNegative, NodeNot, NodeChoice, NodeFuse, NodeCast, NodeCall, NodeRun, NodeMake, NodeArray, NodeSend, NodeField,
+    NodeNegative, NodeNot, NodeChoice, NodeFuse, NodeCast, NodeCall, NodeRun, NodeMake, NodeArray, NodeSend, NodeField, NodeCharacter,
     NodeBlock, NodePart,
     // these are not in the source as such: a number, a variable that it does not see, `x[i]` with such
     // an `x`, string `i` of an array, and what adds to one
@@ -682,6 +682,14 @@ const WYVUInt64 TEAM_MOST = 8;
     WYVUInt64 node = [Parser add:indexed ? NodeIndex : NodeName token:name first:place second:0 to:nodes];
     if (!indexed) nodes[node].other = field;
     else if (field != NO_TOKEN) nodes[node].line = field;
+    if (field == NO_TOKEN || self.sign != '[') return node;
+    // a character of a string in a struct
+    [self stepIn:text of:tokens];
+    WYVUInt64 at = [self expressionIn:text of:tokens to:nodes];
+    [self expect:']' in:text of:tokens];
+    if (indexed) return [Parser add:NodeCharacter token:NO_TOKEN first:node second:at to:nodes];
+    nodes[node].kind = NodeIndex;
+    nodes[node].first = at;
     return node;
 }
 

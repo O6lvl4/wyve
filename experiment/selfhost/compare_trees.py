@@ -23,7 +23,7 @@ def expression(r, depth):
     return r.choice([
         lambda: f"{e()} {r.choice(BINARY)} {e()}", lambda: f"{e()} {r.choice(BINARY)} {e()} {r.choice(BINARY)} {e()}", lambda: f"({e()})", lambda: f"{r.choice('-!~')}{e()}", lambda: f"{e()} ? {e()} : {e()}",
         lambda: f"({r.choice(['int', 'double', 'BOOL', 'long', name()])}){e()}", lambda: f"({name()}){{{many(1)}}}", lambda: f"{name()}({many()}{r.choice(['', '', ','])})", lambda: f"fma({e()}, {e()}, {e()})",
-        lambda: f"{name()}[{e()}]{r.choice(['', '.' + name()])}", lambda: f"[{r.choice([name(), 'int', '[a b]', '@\"t\"', name() + '[' + e() + ']', '(' + e() + ')'])} {name()}]{r.choice(['', '.' + name()])}",
+        lambda: f"{name()}[{e()}]{r.choice(['', '.' + name(), '.' + name() + '[' + e() + ']'])}", lambda: f"{name()}.{name()}[{e()}]", lambda: f"[{r.choice([name(), 'int', '[a b]', '@\"t\"', name() + '[' + e() + ']', '(' + e() + ')'])} {name()}]{r.choice(['', '.' + name()])}",
         lambda: f"[{name()} {name()}:{e()}" + "".join(f" {r.choice([name(), ''])}:{e()}" for _ in range(r.randint(0, 3))) + "]", lambda: f"[WYVArray<{r.choice(['int', name()])}> arrayWithLength:{e()}]",
         lambda: "^" + r.choice(["", "int"]) + r.choice(["", "(void)", f"(int a, {name()} b)", "()"]) + "{ " + r.choice(["", "return x; ", "if (x) { y(); } ", "@{ } "]) + r.choice(["}", "}", ""]),
     ])()
@@ -70,8 +70,8 @@ def module(r):
         n = lambda: str(r.choice([1, 2, 4, 8, 16, 1024] if not odd(.1) else [0, 3, 9, 64, 101, 2048, 67108864, 67108865]))
         k = r.choice(["effect", "vectorize", "bounds", "limit", "peak", "profile", "outer", "product", "scan", "transpose"] if not odd() else ["other", "property", "noalias", "class"])
         inside = {"effect": lambda: some(lambda: f"{r.choice(['reads', 'writes']) if not odd() else name()}({some(name, 0, 2)})", 1, 2), "bounds": lambda: some(lambda: f"{name()}: {name()}{r.choice(['', '', ' * ' + name()])}", 1, 2), "limit": lambda: some(lambda: f"{name()}: {n()}", 1, 2),
-                  "vectorize": lambda: ", ".join(r.sample(["require", f"width: {n()}", f"interleave: {n()}", "require" if odd(.2) else "width: 4", "other" if odd(.1) else "require"], r.randint(1, 3)) + ([] if odd(.2) else [])), "peak": lambda: f"{n()}%{r.choice(['', f', at: {n()}', f', {name()}: 4' if odd(.2) else ''])}",
-                  "profile": lambda: "airborne" if not odd(.1) else name()}.get(k, lambda: ("require" if not odd(.1) else name()) + (r.choice(["", f", threads: {n()}", f", {name()}: 2" if odd(.2) else ""]) if k == "product" or odd(.1) else ""))()
+                  "vectorize": lambda: ", ".join(r.sample(["require", f"width: {n()}", f"interleave: {n()}", "require" if odd(.2) else "width: 4", "other" if odd(.1) else "require"], r.randint(1, 3)) + ([] if odd(.2) else [])), "peak": lambda: f"{n()}%{r.choice(['', f', at: {n()}', f', at: {r.choice([1, 0, 67108864, 67108865, 100000000])}', f', {name()}: 4' if odd(.2) else ''])}",
+                  "profile": lambda: "airborne" if not odd(.1) else name()}.get(k, lambda: ("require" if not odd(.1) else name()) + (r.choice(["", f", threads: {n()}", f", threads: {r.choice([0, 1, 7, 8, 9])}", f", {name()}: 2" if odd(.2) else ""]) if k == "product" or odd(.1) else ""))()
         return f"@{k}({inside}) "
     contracts = lambda: "".join(contract() for _ in range(r.choice([0, 0, 0, 1, 1, 2, 3])))
     fields = lambda: f"{word()}{' *' if odd() else ''} {some(lambda: r.choice('abcdefgh'), 1, 2)};"
@@ -86,7 +86,7 @@ def module(r):
     T = lambda: r.choice(["T", "U", "V", "W", "Ball", "Cube"])
     struct = lambda: f"@interface {T()} : {'WYVStruct' if not odd() else name()}\n" + ("{ int x; }" if odd() else "") + some(lambda: between() + r.choice([lambda: f"@property {r.choice(['', '(nonatomic) ', '(nonatomic, assign) ', '(readonly)' if odd(.1) else '', '(strong)' if odd(.1) else '', '(3)' if odd(.1) else ''])}{fields()}"] * 2 + [lambda: contracts() + signature() + ";"])(), 1, 4, "\n") + "\n@end"
     plain = lambda: f"@interface {T()}{r.choice(['', '', '', ' ()', ' (Name)' if odd(.1) else ''])}\n" + some(lambda: between() + contracts() + signature() + ";", 0, 3, "\n") + ("@property int q;" if odd() else "") + (contract() if odd() else "") + "\n@end"
-    body = lambda: "{ " + some(lambda: r.choice(["[self f];", "xs[self] = 1;", "return [self g:[self h]];", statement(r, r.randint(0, 1))]), 0, 2, " ") + " }"
+    body = lambda: "{ " + some(lambda: r.choice(["[self f];", "xs[self] = 1;", "f(self); return (self);", 'WYVDictionary<int> *d = @{@"a": 1}; [self f];', "return [self g:[self h]];", statement(r, r.randint(0, 1))]), 0, 2, " ") + " }"
     made = lambda: f"@implementation {T()}\n" + some(lambda: between() + (contract() if odd(.02) else "") + signature() + " " + body(), 0, 3, "\n") + "\n@end"
     layout = lambda: f"@layout({r.choice(['columns', 'columns', 'rows', name() if odd(.2) else 'rows'])}) " + r.choice([struct, struct, other, plain])()
     program = lambda: f"int {'main' if not odd() else name()}({r.choice(['void', 'void', '', 'int argc' if odd(.2) else 'void'])}) {body()}"
