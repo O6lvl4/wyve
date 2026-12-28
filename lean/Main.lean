@@ -900,14 +900,20 @@ def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>"; return 2
+    IO.eprintln "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec add <address> [version] | wyvec fetch"; return 2
   let go (cmd file : String) (out : Option String) : IO UInt32 := do
     if !["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib"].contains cmd then usage
     else
       tryCatch (dispatch cmd file out) fun e => do
         IO.eprintln s!"wyvec: {e}"
         return 1
+  let about (what : IO Unit) : IO UInt32 := do
+    try what; return 0
+    catch e => IO.eprintln s!"wyvec: {e}"; return 1
   match args with
+  | ["fetch"] => about do fetch (← ownPackage (← IO.currentDir))
+  | ["add", a] => about do add (← ownPackage (← IO.currentDir)) a none
+  | ["add", a, v] => about do add (← ownPackage (← IO.currentDir)) a (some v)
   | [c, f] => if c == "evidence" || c == "exe" || c == "lib" then usage else go c f none
   | ["build", f, "-o", o] => go "build" f (some o)
   | "oracle" :: f :: "--ir" :: files => if files.isEmpty then usage else go "oracle" f (some ("\n".intercalate files))
