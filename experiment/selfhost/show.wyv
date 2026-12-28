@@ -358,6 +358,7 @@
         case NamedInterface: WYVPrint(@"expected an interface name"); break;
         case NamedBase: WYVPrint(@"expected `WYVStruct`"); break;
         case NamedImplementation: WYVPrint(@"expected an implementation name"); break;
+        case NamedCategory: WYVPrint(@"expected the name of the category"); break;
         case NamedBrace: WYVPrint(@"expected `{`"); break;
         case NamedStruct: WYVPrint(@"expected the name of the struct"); break;
         case NamedAny: WYVPrint(@"expected a name"); break;
@@ -382,7 +383,6 @@
         case MissingBlockPointer: WYVPrint(@"a pointer as the parameter of a block"); break;
         case MissingAlias: WYVPrint(@"another name for a pointer"); break;
         case MissingFieldPointer: WYVPrint(@"a pointer in a struct"); break;
-        case MissingCategory: WYVPrint(@"a category"); break;
         case MissingContract: WYVPrint(@"contract `@%@`", word); break;
         case MissingVectorize: WYVPrint(@"@vectorize(%@)", word); break;
         case MissingRequire: WYVPrint(@"@vectorize without `require`"); break;

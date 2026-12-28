@@ -31,7 +31,7 @@ typedef WYV_ENUM(int, Contract) {
 // What the compiler in Lean has not got either.
 typedef WYV_ENUM(int, Missing) {
     MissingType, MissingElement, MissingReturn, MissingFieldType, MissingConstContainer, MissingDictionary, MissingQualifier,
-    MissingBlockPointer, MissingAlias, MissingFieldPointer, MissingCategory, MissingContract,
+    MissingBlockPointer, MissingAlias, MissingFieldPointer, MissingContract,
     MissingVectorize, MissingRequire, MissingArguments
 };
 
@@ -64,7 +64,7 @@ typedef WYV_ENUM(int, Fault) {
 typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, NamedParameter,
     NamedVariable, NamedArray, NamedCopy, NamedLoopVariable, NamedArrayName, NamedVariableName, NamedDictionaryName, NamedHow, NamedEmpty,
     NamedClause, NamedOption, NamedAt, NamedProfile, NamedRequire, NamedThreads, NamedLength, NamedParameterName, NamedLayout, NamedInterface,
-    NamedBase, NamedImplementation, NamedBrace, NamedStruct, NamedAny, NamedConstant, NamedType, NamedClass
+    NamedBase, NamedImplementation, NamedCategory, NamedBrace, NamedStruct, NamedAny, NamedConstant, NamedType, NamedClass
 };
 
 // A tree is an array of these, and a node knows others by where they are in it. Place 0 is no node.
@@ -2406,7 +2406,8 @@ const WYVUInteger TEAM_MOST = 8;
     if (self.fault != FaultNone) return;
     if (self.sign == '(') {
         [self stepIn:text of:tokens];
-        if (self.sign != ')') [self miss:MissingCategory at:name line:line of:tokens];
+        if (self.sign != ')') [self name:NamedCategory in:text of:tokens];
+        if (self.fault != FaultNone) return;
         [self expect:')' in:text of:tokens];
         WYVUInteger node = [Parser statement:NodeExtension token:name first:0 second:0 line:line to:nodes];
         [self methodsOf:node for:module in:text of:tokens with:strings to:nodes];
@@ -2458,6 +2459,11 @@ const WYVUInteger TEAM_MOST = 8;
 - (void)implementation:(WYVUInteger)line for:(WYVUInteger)module in:(WYVString *)text of:(WYVMutableArray<Token> *)tokens with:(WYVArray<WYVByte> *)strings to:(WYVMutableArray<Node> *)nodes
 {
     WYVUInteger name = [self name:NamedImplementation in:text of:tokens];
+    if (self.sign == '(') {
+        [self stepIn:text of:tokens];
+        [self name:NamedCategory in:text of:tokens];
+        [self expect:')' in:text of:tokens];
+    }
     WYVUInteger node = [Parser statement:NodeImplementation token:name first:0 second:0 line:line to:nodes];
     WYVUInteger last = 0;
     while (self.fault == FaultNone) {
