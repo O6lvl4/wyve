@@ -118,7 +118,7 @@
 
 + (BOOL)startsWithMagic:(const WYVByte *)bytes length:(usize)n
 {
-    WYVString text = [WYVString withBytes:bytes length:n];
+    WYVString text = [WYVString stringWithBytes:bytes length:n];
     return [text hasPrefix:@"\0asm"];
 }
 

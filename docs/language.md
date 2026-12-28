@@ -151,13 +151,14 @@ Memory that lives longer comes from a pool:
 
 ```objc
 @autoreleasepool {
-    int *squares = [Table squaresBelow:n];      // from a function that returns `int *`
-    Ball *balls = [Ball alloc:n];               // zeroed; balls.length is n
-}                                               // both are freed here
+    WYVArray<int> *squares = [Table squaresBelow:n];               // from a function that returns one
+    WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n];    // zeroed; balls.length is n
+}                                                                  // both are freed here
 ```
 
-`[T alloc:n]` belongs to the innermost pool that is open, or, in a function that opens none,
-to its caller's. A function may return an array of plain values, a part of one, or a string,
+As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
+that is open, or, in a function that opens none, to its caller's. There is no `alloc`, as nothing
+is owned by a variable. A function may return an array of plain values, a part of one, or a string,
 but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
 array cannot be freed early.
@@ -167,7 +168,7 @@ An array that grows is from a pool too:
 ```objc
 WYVMutableArray<int> *found = [WYVMutableArray<int> array];
 for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
-return found;                                   // to the caller as `int *`, found.count long
+return found;                                   // to the caller as `WYVArray<int> *`, found.count long
 ```
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
@@ -175,6 +176,7 @@ return found;                                   // to the caller as `int *`, fou
 `found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
 from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
 
+A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 

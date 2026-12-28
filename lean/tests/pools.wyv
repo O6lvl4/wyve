@@ -8,11 +8,11 @@
 @end
 
 @interface Pools
-+ (int *)squaresBelow:(usize)n;
++ (WYVArray<int> *)squaresBelow:(usize)n;
 @bounds(xs: n)
-+ (int *)positiveOf:(const int *)xs count:(usize)n;
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n;
 @bounds(xs: n)
-+ (int *)restOf:(int *)xs count:(usize)n after:(usize)k;
++ (WYVArray<int> *)restOf:(int *)xs count:(usize)n after:(usize)k;
 + (WYVString)spell:(usize)n;
 + (WYVString)repeat:(WYVString)text times:(usize)n;
 + (WYVString)trim:(WYVString)text;
@@ -32,17 +32,17 @@
 
 @implementation Pools
 
-+ (int *)squaresBelow:(usize)n
++ (WYVArray<int> *)squaresBelow:(usize)n
 {
-    int *xs = [int alloc:n];
+    WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
     for (usize i = 0; i < xs.length; i++) { xs[i] = (int)(i * i); }
     return xs;
 }
 
 // The caller gets no more of it than was filled.
-+ (int *)positiveOf:(const int *)xs count:(usize)n
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n
 {
-    int *found = [int alloc:n];
+    WYVArray<int> *found = [WYVArray<int> arrayWithLength:n];
     usize k = n;
     for (usize i = 0; i < n; i++) {
         if (xs[i] > 0) { k = k - 1; found[k] = xs[i]; }
@@ -50,11 +50,11 @@
     return found + k;
 }
 
-+ (int *)restOf:(int *)xs count:(usize)n after:(usize)k { return xs + k; }
++ (WYVArray<int> *)restOf:(int *)xs count:(usize)n after:(usize)k { return xs + k; }
 
 + (WYVString)spell:(usize)n
 {
-    WYVByte *text = [WYVByte alloc:20];
+    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
     usize at = 20;
     usize rest = n;
     while (at == 20 || rest != 0) {
@@ -62,17 +62,17 @@
         text[at] = (WYVByte)(rest % 10 + 48);
         rest = rest / 10;
     }
-    return [WYVString withBytes:text + at length:20 - at];
+    return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
 + (WYVString)repeat:(WYVString)text times:(usize)n
 {
-    WYVByte *all = [WYVByte alloc:text.length * n];
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:text.length * n];
     usize at = 0;
     for (usize i = 0; i < n; i++) {
         for (usize j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
     }
-    WYVString whole = [WYVString withBytes:all length:at];
+    WYVString whole = [WYVString stringWithBytes:all length:at];
     return whole;
 }
 
@@ -104,7 +104,7 @@
     int sum = 0;
     for (usize r = 0; r < rounds; r++) {
         @autoreleasepool {
-            int *xs = [Pools squaresBelow:n];
+            WYVArray<int> *xs = [Pools squaresBelow:n];
             for (usize i = 0; i < xs.length; i++) { sum = (sum + xs[i]) % 10007; }
         }
     }
@@ -115,11 +115,11 @@
 + (usize)firstOver:(usize)limit step:(usize)step
 {
     @autoreleasepool {
-        usize *seen = [usize alloc:8];
+        WYVArray<usize> *seen = [WYVArray<usize> arrayWithLength:8];
         usize i = 0;
         while (i < 8) {
             @autoreleasepool {
-                usize *here = [usize alloc:i + 1];
+                WYVArray<usize> *here = [WYVArray<usize> arrayWithLength:i + 1];
                 here[i] = i * step;
                 seen[i] = here[i];
                 if (here[i] > limit) { return here[i]; }
@@ -136,7 +136,7 @@
 {
     WYVInt64 hits = 0;
     @autoreleasepool {
-        Ball *balls = [Ball alloc:n];
+        WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n];
         for (usize i = 0; i < n; i++) {
             Ball b = {0.5f, i % 2 == 0, 3};
             balls[i] = b;
@@ -151,7 +151,7 @@
 {
     if (n == 0) { return 0; }
     @autoreleasepool {
-        usize *xs = [usize alloc:n];
+        WYVArray<usize> *xs = [WYVArray<usize> arrayWithLength:n];
         xs[n - 1] = [Pools depth:n - 1];
         return xs[n - 1] + n;
     }
@@ -170,9 +170,9 @@
 
 + (int)useAfter:(usize)n
 {
-    int *xs = [int alloc:n];
+    WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
     [Pools double:xs count:n];
-    int *rest = [Pools restOf:xs count:n after:n / 2];
+    WYVArray<int> *rest = [Pools restOf:xs count:n after:n / 2];
     if (rest.length > 0) { rest[0] = 5; }
     if (n > 0) { return xs[n / 2]; }
     return 0;
@@ -188,7 +188,7 @@
 {
     WYVInt64 sum = 0;
     @autoreleasepool {
-        Ball *balls = [Ball alloc:n + 1];
+        WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n + 1];
         [Pools hit:balls count:balls.length by:3];
         [Pools hit:balls + 1 count:n by:4];
         for (usize i = 0; i < balls.length; i++) {

@@ -205,6 +205,7 @@ def Piece.show : Piece → String
 
 /-- The array that grows. -/
 def growingName : String := "WYVMutableArray"
+def arrayName : String := "WYVArray"
 
 inductive SStmt
   /-- `WYVLog(@"…", …);`, its format taken apart -/
@@ -222,7 +223,7 @@ inductive SStmt
   | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
   /-- `Ball balls[len];` -/
   | records (type x : String) (len : SExpr) (line : Nat)
-  /-- `int *x = [int alloc:n];`, or from a call that returns one -/
+  /-- `WYVArray<int> *x = [WYVArray<int> arrayWithLength:n];`, or from a call that returns one -/
   | pointer (type x : String) (e : SExpr) (line : Nat)
   /-- `WYVMutableArray<int> *x = [WYVMutableArray<int> arrayWithCapacity:n];` -/
   | growing (type x : String) (room : SExpr) (line : Nat)
@@ -467,6 +468,15 @@ partial def parseParts : P (List (String × Param)) := do
     return (l, p) :: (← parseParts)
   | _ => return []
 
+/-- `<int>`, after the name of a kind of array. -/
+def parseHolds : P String := do
+  expect "<"
+  let t ← next
+  let .ident ty := t.kind | failAt t.line "expected what the array holds"
+  if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
+  expect ">"
+  return ty
+
 /-- `+ (void)label:(type)name …`, after its contracts. -/
 def parseSig (contracts : Contracts) : P Sig := do
   let line := (← peek).line
@@ -477,6 +487,10 @@ def parseSig (contracts : Contracts) : P Sig := do
   let (ret, gives, givesString) ← match t.kind with
     | .ident "void" => pure (none, none, false)
     | .ident "WYVString" => pure (none, some GTy.u8, true)
+    | .ident "WYVArray" => do
+      let ty ← typeNamed t (← parseHolds) "element type"
+      expect "*"
+      pure (none, some ty, false)
     | .ident n => do
       let ty ← typeNamed t n "return type"
       if ← isSym "*" then expect "*"; pure (none, some ty, false)
@@ -637,7 +651,17 @@ partial def parseUnary : P SExpr := do
       | .sym "[" => some <$> parseUnary
       | _ => pure none
     let head ← if literal.isSome then pure "" else match (← peek).kind with
-      -- `[int alloc:n]`
+      | .ident "WYVArray" => do
+        discard next
+        let ty ← parseHolds
+        let how := s!"`[{arrayName}<{ty}> arrayWithLength:n]`"
+        let l ← peek
+        unless l.kind == .ident "arrayWithLength" do failAt l.line s!"expected {how}"
+        discard next
+        expect ":"
+        let n ← parseExpr
+        expect "]"
+        return .call ty "alloc:" [n]
       | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
@@ -648,6 +672,9 @@ partial def parseUnary : P SExpr := do
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
+    if first == "alloc" then
+      let of := if head.isEmpty then "int" else head
+      failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{arrayName}<{of}> arrayWithLength:n]` makes one"
     let (selector, args) ← if ← isSym "]" then pure (first, []) else do
       expect ":"
       let e ← parseExpr
@@ -742,7 +769,7 @@ partial def parseLog (name : String) (line : Nat) : P SStmt := do
 partial def parsePointer (type : String) (line : Nat) : P SStmt := do
   expect "*"
   let x ← ident "a name for the array"
-  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{type} alloc:n]`, or a call that returns one"
+  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{arrayName}<{type}> arrayWithLength:n]`, or a call that returns one"
   expect "="
   let e ← parseExpr
   expect ";"
@@ -816,23 +843,19 @@ partial def parseStmts : P (List SStmt) := do
       if n == "WYVLog" || n == "WYVPrint" then
         discard next
         return (← parseLog n t.line) :: (← parseStmts)
+      if n == arrayName then
+        discard next
+        return (← parsePointer (← parseHolds) t.line) :: (← parseStmts)
       if n == growingName then
         discard next
-        let kind : P String := do
-          expect "<"
-          let t ← next
-          let .ident ty := t.kind | failAt t.line "expected what the array holds"
-          if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
-          expect ">"
-          return ty
-        let ty ← kind
+        let ty ← parseHolds
         expect "*"
         let x ← ident "a name for the array"
         expect "="; expect "["
         let how := s!"`[{growingName}<{ty}> array]` or `arrayWithCapacity:n`"
         let m ← next
         unless m.kind == .ident growingName do failAt m.line s!"`{x}` needs {how}"
-        let ty' ← kind
+        let ty' ← parseHolds
         unless ty' == ty do failAt m.line s!"`{x}` holds `{ty}`, and this makes an array of `{ty'}`"
         let l ← ident how
         let room ← if l == "array" then pure (SExpr.int 8)

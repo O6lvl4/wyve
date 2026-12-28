@@ -11,7 +11,7 @@
 
 @interface Grow
 @bounds(xs: n)
-+ (int *)positiveOf:(const int *)xs count:(usize)n;
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n;
 @bounds(xs: n)
 + (int)sumOf:(const int *)xs count:(usize)n;
 @bounds(xs: n)
@@ -29,7 +29,7 @@
 
 @implementation Grow
 
-+ (int *)positiveOf:(const int *)xs count:(usize)n
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n
 {
     WYVMutableArray<int> *found = [WYVMutableArray<int> array];
     for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
@@ -52,7 +52,7 @@
     for (usize i = 0; i < n; i++) { [xs addObject:(int)(i * i)]; }
     int all = [Grow sumOf:xs count:xs.count];
     [Grow negate:xs + k count:xs.count - k];
-    int *positive = [Grow positiveOf:xs count:xs.count];
+    WYVArray<int> *positive = [Grow positiveOf:xs count:xs.count];
     return (WYVInt64)all * 1000 + (WYVInt64)[Grow sumOf:positive count:positive.length];
 }
 
@@ -88,7 +88,7 @@
         if (i > 0) { [all addObject:',']; }
         for (usize j = 0; j < text.length; j++) { [all addObject:text[j]]; }
     }
-    WYVString whole = [WYVString withBytes:all length:all.count];
+    WYVString whole = [WYVString stringWithBytes:all length:all.count];
     return whole;
 }
 

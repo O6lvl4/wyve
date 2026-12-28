@@ -143,7 +143,7 @@ inductive GS
       `n` elements -/
   | retp (arr len off n : String)
   | call (c : CallNode)
-  /-- `t *x = [t alloc:len];` with `level` pools open: zeroed memory that lives until
+  /-- `WYVArray<t> *x = [WYVArray<t> arrayWithLength:len];` with `level` pools open: zeroed memory that lives until
       the innermost of them closes, or if none is open here, the caller's -/
   | alloc (level : Nat) (t : GTy) (x : String) (len : GE .u64)
   /-- `x` names the constant bytes `data`. To the model they are allocated here; the

@@ -7,7 +7,7 @@ const usize COUNT = 3;
 int main(void)
 {
     @autoreleasepool {
-        Ball *balls = [Ball alloc:COUNT];
+        WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:COUNT];
         for (usize i = 0; i < COUNT; i++) { balls[i].speed = (float)(i + 1); }
         [Balls move:balls count:balls.length by:0.5f];
         [Table show:balls count:balls.length];

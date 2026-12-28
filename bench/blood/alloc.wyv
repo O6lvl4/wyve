@@ -15,7 +15,7 @@
     for (usize r = 0; r < rounds; r++) {
         @autoreleasepool {
             for (usize i = 0; i < 100; i++) {
-                int *xs = [int alloc:n];
+                WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
                 for (usize j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
                 for (usize j = 0; j < n; j++) { sum += (WYVInt64)xs[j]; }
             }
@@ -39,7 +39,7 @@
 
 + (WYVString)show:(usize)n
 {
-    WYVByte *text = [WYVByte alloc:20];
+    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
     usize at = 20;
     usize rest = n;
     while (at == 20 || rest != 0) {
@@ -47,7 +47,7 @@
         text[at] = (WYVByte)(rest % 10 + 48);
         rest = rest / 10;
     }
-    return [WYVString withBytes:text + at length:20 - at];
+    return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
 + (usize)spell:(usize)rounds
