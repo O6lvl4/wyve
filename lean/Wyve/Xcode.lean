@@ -65,21 +65,12 @@ structure XcodeProject where
   sources : List String
   /-- the Swift file, if the program is not all in Wyve -/
   swift : Option String
-  /-- the names of the interfaces, for files that import each other -/
-  interfaces : List String
 
-/-- The one file of the editor's target. It includes the others.
-
-    Right Wyve is not always right Objective-C: `@noalias`, structs as values. After a fatal error
-    clang reads on, and reports nothing more, so a file that is missing keeps those from being
-    shown. What is wrong as Wyve, the build says. -/
+/-- What leads Xcode's index to the `.wyv` files: it includes them. -/
 def editorFile : String := "WyveEditor.m"
 
 def XcodeProject.editorText (p : XcodeProject) : String :=
   "// Made by `wyvec xcode`. Leads Xcode's editor to the Wyve files; nothing is compiled with it.\n" ++
-  "// The first line fails on purpose: after it, clang keeps quiet about what is Wyve and not Objective-C.\n" ++
-  "#include \"missing-on-purpose\"\n" ++
-  String.join (p.interfaces.map (s!"@class {·};\n")) ++
   String.join (p.sources.map fun f => s!"#import \"{if f.startsWith "/" then f else "../" ++ f}\"\n")
 
 def XcodeProject.text (p : XcodeProject) : String :=
@@ -109,21 +100,24 @@ def XcodeProject.text (p : XcodeProject) : String :=
   "// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n" ++
   s!"\t\t{id 1} = \{isa = PBXProject; attributes = \{BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = {id 10}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = {id 2}; productRefGroup = {id 3}; projectDirPath = \"\"; projectRoot = \"\"; targets = {list [id 4, id 0x40]}; };\n" ++
   s!"\t\t{id 2} = \{isa = PBXGroup; children = {list (files.map (id ·.1) ++ (if p.swift.isSome then [id 20] else []) ++ [id 3])}; sourceTree = \"<group>\"; };\n" ++
-  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21, id 0x45]}; name = Products; sourceTree = \"<group>\"; };\n" ++
+  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21, id 0x45, id 0x47]}; name = Products; sourceTree = \"<group>\"; };\n" ++
   s!"\t\t{id 4} = \{isa = PBXNativeTarget; buildConfigurationList = {id 11}; buildPhases = {list [id 5, id 6]}; buildRules = {list [id 7]}; dependencies = (); name = {pbx p.name}; productName = {pbx p.name}; productReference = {id 21}; productType = \"com.apple.product-type.tool\"; };\n" ++
   s!"\t\t{id 5} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list ([id 30] ++ if p.swift.isSome then [id 31] else [])}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
   s!"\t\t{id 6} = \{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };\n" ++
   s!"\t\t{id 7} = \{isa = PBXBuildRule; compilerSpec = com.apple.compilers.proxy.script; filePatterns = \"*.wyv\"; fileType = pattern.proxy; inputFiles = {list ((p.sources.drop 1).map fun s => pbx (if s.startsWith "/" then s else "$(SRCROOT)/" ++ s))}; isEditable = 1; name = Wyve; outputFiles = {list [pbx "$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/$(INPUT_FILE_BASE).o", pbx "$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/$(INPUT_FILE_BASE).h"]}; script = {pbx buildRule}; };\n" ++
-  -- for the colours; the rule above comes before Xcode's own for this type
-  String.join (files.map fun (n, path) => ref n path "lastKnownFileType = sourcecode.c.objc;") ++
+  -- Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and
+  -- shows plain text. The rule above comes before Xcode's own for this type.
+  String.join (files.map fun (n, path) => ref n path "explicitFileType = sourcecode.c.objc;") ++
   (p.swift.map (ref 20 · "lastKnownFileType = sourcecode.swift;")).getD "" ++
   s!"\t\t{id 21} = \{isa = PBXFileReference; explicitFileType = \"compiled.mach-o.executable\"; includeInIndex = 0; path = {pbx p.name}; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
   s!"\t\t{id 30} = \{isa = PBXBuildFile; fileRef = {id 100}; };\n" ++
   (if p.swift.isSome then s!"\t\t{id 31} = \{isa = PBXBuildFile; fileRef = {id 20}; };\n" else "") ++
-  -- A target that is never built: with it, Xcode's editor takes the files for Objective-C. Its
-  -- index leaves out what does not end in `.m` or the like, but not what such a file includes.
+  -- A target that is never built: with it, Xcode's editor takes the files for Objective-C. A
+  -- file has to be in it for the editor to read it as such. But the index, which knows of the other
+  -- files, leaves out what does not end in `.m` or the like, unless such a file includes it.
   s!"\t\t{id 0x40} = \{isa = PBXNativeTarget; buildConfigurationList = {id 0x42}; buildPhases = {list [id 0x41]}; buildRules = (); dependencies = (); name = WyveEditor; productName = WyveEditor; productReference = {id 0x45}; productType = \"com.apple.product-type.library.static\"; };\n" ++
-  s!"\t\t{id 0x41} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list [id 0x46]}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
+  s!"\t\t{id 0x41} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list (id 0x46 :: files.map fun (n, _) => id (n + 1000))}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
+  String.join (files.map fun (n, _) => s!"\t\t{id (n + 1000)} = \{isa = PBXBuildFile; fileRef = {id n}; };\n") ++
   s!"\t\t{id 0x46} = \{isa = PBXBuildFile; fileRef = {id 0x47}; };\n" ++
   ref 0x47 s!"{p.name}.xcodeproj/{editorFile}" "lastKnownFileType = sourcecode.c.objc;" ++
   s!"\t\t{id 0x45} = \{isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWyveEditor.a; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
@@ -135,7 +129,11 @@ def XcodeProject.text (p : XcodeProject) : String :=
   s!"\t};\n\trootObject = {id 1};\n}\n"
 
 /-- What Objective-C has to be told to make sense of Wyve. Only Xcode's editor reads this, for
-    completion and for jumping to definitions; no code comes of it. -/
+    completion and for jumping to definitions; no code comes of it.
+
+    Right Wyve is not always right Objective-C: `@noalias`, structs as values. After a fatal error
+    clang reads on, and reports nothing more, so a file that is missing keeps those from being
+    shown. What is wrong as Wyve, the build says. -/
 def languageHeader : String :=
 "// Made by `wyvec xcode`. Lets Xcode's editor read Wyve as Objective-C; nothing is compiled with it.
 #include <stdbool.h>
@@ -213,6 +211,9 @@ float fma(float a, float b, float c);
 
 // A struct's method has the struct itself, so that `self.x` is its field.
 #define self (*self)
+
+// This fails on purpose: after it, clang keeps quiet about what is Wyve and not Objective-C.
+#include \"missing-on-purpose\"
 "
 
 /-- Runs the program, and is the only scheme: the target for the editor is not to be built. -/

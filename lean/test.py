@@ -892,6 +892,8 @@ def xcode_project():
         rc, out = make("Sax", "saxpy.wyv"); expect(rc == 1 and "there already" in out, out)
         rc, out = make("Sax.txt/../x", "none.wyv"); expect(rc == 1, out)
         text = (d / "Game.xcodeproj/project.pbxproj").read_text()
+        # with `lastKnownFileType`, Xcode's editor shows plain text and finds no definitions
+        expect(text.count("explicitFileType = sourcecode.c.objc") == 3, text)
         expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
         # what the editor reads: definitions are found, and no error is shown in a .wyv file
         if sys.platform == "darwin":
@@ -900,6 +902,9 @@ def xcode_project():
                 rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h",
                               "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
                 expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
+                for f in wanted if name == "Sax" else []:   # the editor reads each by itself as well
+                    rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h", "-fsyntax-only", d / f)
+                    expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
                 records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
                 expect(records == set(wanted), records)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return

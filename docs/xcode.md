@@ -23,7 +23,6 @@ What is not Objective-C it reads less well:
 
 - the type of a `@noalias` parameter
 - the fields and methods of an element, as in `balls[i].speed` of a `WYVArray` or `[balls[i] moveBy:dt]`
-- names in files that import each other, in one of the two
 
 Xcode shows no errors while you type. They come with a build.
 
