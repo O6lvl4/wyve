@@ -391,6 +391,16 @@ def prelude : String := "
 + (void)digits:(WYVUInt64)value minus:(BOOL)minus;
 + (void)byte:(WYVByte)value;
 + (void)number:(double)value places:(WYVUInt64)places;
++ (void)number:(double)value places:(WYVUInt64)places width:(WYVUInt64)width flags:(int)flags;
++ (void)integer:(WYVInt64)value width:(WYVUInt64)width flags:(int)flags;
++ (void)size:(WYVUInt64)value width:(WYVUInt64)width flags:(int)flags;
++ (void)byte:(WYVByte)value width:(WYVUInt64)width flags:(int)flags;
++ (void)hexOf:(WYVUInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags;
++ (void)hexOfInt:(WYVInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags;
++ (void)hexOfLong:(WYVInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags;
++ (void)digits:(WYVUInt64)value minus:(BOOL)minus width:(WYVUInt64)width flags:(int)flags;
++ (void)fill:(WYVUInt64)many zeros:(BOOL)zeros;
++ (void)pad:(WYVString)text width:(WYVUInt64)width flags:(int)flags;
 @bounds(limbs: size)
 + (WYVUInt64)multiply:(WYVUInt64 *)limbs size:(WYVUInt64)size used:(WYVUInt64)used by:(WYVUInt64)factor;
 @bounds(limbs: size)
@@ -403,8 +413,39 @@ def prelude : String := "
 
 @implementation WYVOutput
 
++ (void)fill:(WYVUInt64)many zeros:(BOOL)zeros
+{
+    for (WYVUInt64 i = 0; i < many; i++) { if (zeros) { [WYVOutput print:@\"0\"]; } else { [WYVOutput print:@\" \"]; } }
+}
+
+// A number in `width` places. The flags: 1 to the left, 2 zeros before it, 4 a `+`, 8 a space for one.
++ (void)pad:(WYVString)text width:(WYVUInt64)width flags:(int)flags
+{
+    BOOL minus = text[0] == '-';
+    // `nan` has none, and `inf` and `nan` get no zeros, as on macOS
+    BOOL sign = !minus && (flags & 12) != 0 && text[0] != 'n';
+    WYVUInt64 size = text.length;
+    if (sign) { size += 1; }
+    WYVUInt64 room = 0;
+    if (width > size) { room = width - size; }
+    WYVUInt64 from = 0;
+    if (minus) { from = 1; }
+    BOOL zeros = (flags & 3) == 2 && text[from] <= '9';
+    if ((flags & 1) == 0 && !zeros) { [WYVOutput fill:room zeros:NO]; }
+    if (sign) { if ((flags & 4) != 0) { [WYVOutput print:@\"+\"]; } else { [WYVOutput print:@\" \"]; } }
+    if (zeros) {
+        WYVString rest = [text substringFrom:from length:text.length - from];
+        if (minus) { [WYVOutput print:@\"-\"]; }
+        [WYVOutput fill:room zeros:YES];
+        [WYVOutput print:rest];
+    } else { [WYVOutput print:text]; }
+    if ((flags & 1) != 0) { [WYVOutput fill:room zeros:NO]; }
+}
+
++ (void)digits:(WYVUInt64)value minus:(BOOL)minus { [WYVOutput digits:value minus:minus width:0 flags:0]; }
+
 // Two digits at a time, as dividing is what takes long.
-+ (void)digits:(WYVUInt64)value minus:(BOOL)minus
++ (void)digits:(WYVUInt64)value minus:(BOOL)minus width:(WYVUInt64)width flags:(int)flags
 {
     WYVByte text[24];
     WYVString pairs = @\"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899\";
@@ -424,10 +465,60 @@ def prelude : String := "
     } else { at = at - 1; text[at] = (WYVByte)(rest + 48); }
     if (minus) { at = at - 1; text[at] = '-'; }
     WYVString whole = [WYVString stringWithBytes:text + at length:24 - at];
-    [WYVOutput print:whole];
+    if (width == 0 && flags == 0) { [WYVOutput print:whole]; } else { [WYVOutput pad:whole width:width flags:flags]; }
 }
 
 + (void)size:(WYVUInt64)value { [WYVOutput digits:value minus:NO]; }
+
++ (void)size:(WYVUInt64)value width:(WYVUInt64)width flags:(int)flags { [WYVOutput digits:value minus:NO width:width flags:flags & 3]; }
+
++ (void)integer:(WYVInt64)value width:(WYVUInt64)width flags:(int)flags
+{
+    if (value < 0) { [WYVOutput digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES width:width flags:flags]; }
+    else { [WYVOutput digits:(WYVUInt64)value minus:NO width:width flags:flags]; }
+}
+
++ (void)byte:(WYVByte)value width:(WYVUInt64)width flags:(int)flags
+{
+    WYVUInt64 room = 0;
+    if (width > 1) { room = width - 1; }
+    if ((flags & 1) == 0) { [WYVOutput fill:room zeros:(flags & 2) != 0]; }
+    [WYVOutput byte:value];
+    if ((flags & 1) != 0) { [WYVOutput fill:room zeros:NO]; }
+}
+
++ (void)hexOf:(WYVUInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags
+{
+    WYVByte text[16];
+    WYVString lower = @\"0123456789abcdef\";
+    WYVString capital = @\"0123456789ABCDEF\";
+    WYVUInt64 at = 16;
+    WYVUInt64 rest = value;
+    do {
+        at -= 1;
+        if (upper) { text[at] = capital[rest & 15]; } else { text[at] = lower[rest & 15]; }
+        rest = rest >> 4;
+    } while (rest != 0);
+    WYVString whole = [WYVString stringWithBytes:text + at length:16 - at];
+    WYVUInt64 room = 0;
+    if (width > whole.length) { room = width - whole.length; }
+    if ((flags & 1) == 0) { [WYVOutput fill:room zeros:(flags & 2) != 0]; }
+    [WYVOutput print:whole];
+    if ((flags & 1) != 0) { [WYVOutput fill:room zeros:NO]; }
+}
+
+// The bits of an `int`, and of a `WYVInt64`, as a number that is not negative.
++ (void)hexOfInt:(WYVInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags
+{
+    [WYVOutput hexOf:(WYVUInt64)(value & 0xffffffff) upper:upper width:width flags:flags];
+}
+
++ (void)hexOfLong:(WYVInt64)value upper:(BOOL)upper width:(WYVUInt64)width flags:(int)flags
+{
+    WYVUInt64 bits = (WYVUInt64)(value & 0x7fffffffffffffff);
+    if (value < 0) { bits = bits | 0x8000000000000000; }
+    [WYVOutput hexOf:bits upper:upper width:width flags:flags];
+}
 
 + (void)integer:(WYVInt64)value
 {
@@ -549,18 +640,20 @@ def prelude : String := "
     return over;
 }
 
++ (void)number:(double)value places:(WYVUInt64)places { [WYVOutput number:value places:places width:0 flags:0]; }
+
 // Exact: the value times 10 to the `places` as a whole number, rounded once, to
 // the nearest and from halfway to the even one, as C does.
-+ (void)number:(double)value places:(WYVUInt64)places
++ (void)number:(double)value places:(WYVUInt64)places width:(WYVUInt64)width flags:(int)flags
 {
     WYVByte text[360];
     WYVUInt64 limbs[48];
-    if (value != value) { [WYVOutput print:@\"nan\"]; return; }
+    if (value != value) { [WYVOutput pad:@\"nan\" width:width flags:flags]; return; }
     BOOL minus = NO;
     double a = value;
     if (value < 0.0 || 1.0 / value < 0.0) { minus = YES; a = -value; }
     if (a > 1.7976931348623157e308) {
-        if (minus) { [WYVOutput print:@\"-inf\"]; } else { [WYVOutput print:@\"inf\"]; }
+        if (minus) { [WYVOutput pad:@\"-inf\" width:width flags:flags]; } else { [WYVOutput pad:@\"inf\" width:width flags:flags]; }
         return;
     }
 
@@ -625,7 +718,7 @@ def prelude : String := "
     }
     if (minus) { at = at - 1; text[at] = '-'; }
     WYVString all = [WYVString stringWithBytes:text + at length:360 - at];
-    [WYVOutput print:all];
+    if (width == 0 && flags == 0) { [WYVOutput print:all]; } else { [WYVOutput pad:all width:width flags:flags]; }
 }
 
 @end

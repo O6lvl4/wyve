@@ -418,8 +418,12 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%@` | `WYVString` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
 | `%zu` | `WYVUInt64` |
+| `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
+
+A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
+`%-8.2f`, `%08x`. The widest is 999.
 
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too

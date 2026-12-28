@@ -1368,13 +1368,16 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
           unless known do wrong needs
           let inner := { c with vars := (x, t, false) :: c.vars }
           return (.set t x (← c.expr t (.cast t e)), inner, ← inner.call none outputName selector (.var x :: more))
+        let (p, wide) : Piece × String × List SExpr := match p with
+          | .wide p w f => (p, "width:flags:", [.int w, .int f])
+          | p => (p, "", [])
         -- a `BOOL` prints as 1 or 0, as in C
         let flag : E (GS × FCtx × GS) := do
           let y := x ++ ".b"
           let inner := { c with vars := (x, .i64, false) :: c.vars }
           let one (v : BitVec 64) : GS := .set .i64 x (.i64 v)
           return (.seq (.set .bool y (← c.expr .bool e)) (.ite (.var .bool y) (one 1) (one 0)), inner,
-            ← inner.call none outputName "integer:" [.var x])
+            ← inner.call none outputName ("integer:" ++ wide.1) (.var x :: wide.2))
         match p with
         | .text => prints := prints ++ [← c.call none outputName "print:" [e]]
         | .string =>
@@ -1382,10 +1385,16 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
           prints := prints ++ [← c.call none outputName "print:" [e]]
         | _ =>
           let (set, c', print) ← match p with
-  | .integer => if has = some .bool then flag else as [.i32, .i64] "an `int` or a `WYVInt64`" .i64 "integer:" []
-            | .size => as [.u64] "a `WYVUInt64`" .u64 "size:" []
-            | .byte => as [.u8] "a `WYVByte`" .u8 "byte:" []
-            | .real n => as [.f32, .f64] "a `float` or a `double`" .f64 "number:places:" [.int n]
+  | .integer => if has = some .bool then flag else as [.i32, .i64] "an `int` or a `WYVInt64`" .i64 ("integer:" ++ wide.1) wide.2
+            | .size => as [.u64] "a `WYVUInt64`" .u64 ("size:" ++ wide.1) wide.2
+            | .hex up =>
+              let (w, f) := match wide.2 with | [w, f] => (w, f) | _ => (.int 0, .int 0)
+              let more := [.bool up, w, f]
+              match has with
+              | some .i32 | some .i64 | none => as [.i32, .i64] "a whole number" .i64 (if has == some .i64 then "hexOfLong:upper:width:flags:" else "hexOfInt:upper:width:flags:") more
+              | _ => as [.u64, .u8] "a whole number" .u64 "hexOf:upper:width:flags:" more
+            | .byte => as [.u8] "a `WYVByte`" .u8 ("byte:" ++ wide.1) wide.2
+            | .real n => as [.f32, .f64] "a `float` or a `double`" .f64 ("number:places:" ++ wide.1) (.int n :: wide.2)
             | _ => wrong "a value"
           c := c'
           sets := sets ++ [set]

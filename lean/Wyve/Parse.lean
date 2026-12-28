@@ -243,13 +243,18 @@ inductive SExpr
   | block (params : List (String × String)) (body : List Tok) (line : Nat)
   deriving Repr, Inhabited
 
-/-- What a piece of a format takes: text, or `%@`, `%d`, `%zu`, `%.2f`, `%c`. -/
+/-- What a piece of a format takes: text, or `%@`, `%d`, `%zu`, `%x`, `%.2f`, `%c`. -/
 inductive Piece
-  | text | string | integer | size | real (places : Nat) | byte
+  | text | string | integer | size | real (places : Nat) | byte | hex (upper : Bool)
+  /-- `%-5d`: in so many places. The flags are 1 for `-`, 2 for `0`, 4 for `+` and 8 for a space -/
+  | wide (p : Piece) (width flags : Nat)
   deriving Repr, Inhabited, DecidableEq
 
 def Piece.show : Piece → String
-  | .text => "text" | .string => "%@" | .integer => "%d" | .size => "%zu" | .real n => s!"%.{n}f" | .byte => "%c"
+  | .text => "text" | .string => "%@" | .integer => "%d" | .size => "%zu" | .real n => s!"%.{n}f" | .byte => "%c" | .hex up => if up then "%X" else "%x"
+  | .wide p w f =>
+    let on (bit : Nat) (c : String) := if f / bit % 2 == 1 then c else ""
+    s!"%{on 1 "-"}{on 4 "+"}{on 8 " "}{on 2 "0"}{if w == 0 then "" else toString w}{p.show.drop 1}"
 
 /-- The array that grows. -/
 def growingName : String := "WYVMutableArray"
@@ -461,6 +466,9 @@ def parsePairs {α} (line : Nat) (what : String) (item : P α) : P (List (String
   if (ps.map (·.1)).eraseDups.length != ps.length then failAt line s!"duplicate name in @{what}"
   return ps
 
+/-- The widest that `%5d` can ask for. -/
+def maxWidth : Nat := 999
+
 /-- The most places `%.Nf` can ask for. -/
 def maxPlaces : Nat := 20
 
@@ -474,20 +482,32 @@ def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec
     let b :: r := rest | break
     rest := r
     if ch b != '%' then text := text ++ [b]; continue
-    let spec := String.ofList ((r.take 6).map ch)
-    let digits := ((r.drop 1).takeWhile fun b => (ch b).isDigit).map ch
-    let found : Option Piece × Nat ←
-      if spec.startsWith "%" then pure (none, 1)
-      else if spec.startsWith "@" then pure (some .string, 1)
-      else if spec.startsWith "d" then pure (some .integer, 1)
-      else if spec.startsWith "zu" then pure (some .size, 2)
-      else if spec.startsWith "c" then pure (some .byte, 1)
-      else if spec.startsWith "f" then pure (some (.real 6), 1)
-      else if spec.startsWith "." && !digits.isEmpty && ((r.drop (1 + digits.length)).head?.map ch) == some 'f' then do
+    let flags := (r.takeWhile fun b => "-0+ ".toList.contains (ch b)).map ch
+    let wide := ((r.drop flags.length).takeWhile fun b => (ch b).isDigit).map ch
+    let before := flags.length + wide.length
+    let r' := r.drop before
+    let spec := String.ofList ((r'.take 3).map ch)
+    let digits := ((r'.drop 1).takeWhile fun b => (ch b).isDigit).map ch
+    let kinds : List (String × Piece) := [("d", .integer), ("i", .integer), ("ld", .integer), ("li", .integer), ("lld", .integer), ("lli", .integer),
+      ("zu", .size), ("lu", .size), ("llu", .size), ("c", .byte), ("f", .real 6),
+      ("x", .hex false), ("lx", .hex false), ("llx", .hex false), ("zx", .hex false), ("X", .hex true), ("lX", .hex true), ("llX", .hex true), ("zX", .hex true)]
+    let one : Option (Piece × Nat) ←
+      if let some (k, p) := kinds.find? fun k => spec.startsWith k.1 then pure (some (p, k.length))
+      else if spec.startsWith "." && !digits.isEmpty && ((r'.drop (1 + digits.length)).head?.map ch) == some 'f' then do
         let n := digitsVal digits
         if n > maxPlaces then failAt line s!"`%.{n}f`: at most {maxPlaces} places"
-        pure (some (.real n), digits.length + 2)
-      else failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInt64`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
+        pure (some (.real n, digits.length + 2))
+      else pure none
+    let found : Option Piece × Nat ← match one with
+      | some (p, n) =>
+        if before == 0 then pure (some p, n) else do
+        let width := digitsVal wide
+        if width > maxWidth then failAt line s!"a number is at most {maxWidth} wide in a format, and this asks for {width}"
+        let on (c : Char) (bit : Nat) := if flags.contains c then bit else 0
+        pure (some (.wide p width (on '-' 1 + on '0' 2 + on '+' 4 + on ' ' 8)), before + n)
+      | none => if before == 0 && spec.startsWith "%" then pure (none, 1) else if before == 0 && spec.startsWith "@" then pure (some .string, 1) else
+        let spec := String.ofList ((r.take 6).map ch)
+        failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInt64`, `%x`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
     rest := r.drop found.2
     match found.1 with
     | none => text := text ++ [b]

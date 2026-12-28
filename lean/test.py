@@ -1211,6 +1211,15 @@ def declaring():
             f.write_text("@interface P : WYVStruct\n@property int x;\n@property int y;\n- (void)move;\n@end\n@implementation P\n- (void)move { self.x += 1; }\n@end\nconst WYVUInt64 W = 3;\nint main(void) { " + body + " return 0; }\n")
             rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, f"{body}: {rc} {out}")
 
+def formats():
+    """Widths, flags and hexadecimal numbers in formats, against C's `printf`."""
+    for seed in (1, 2): rc, out = run(sys.executable, HERE / "tests/formats.py", WYVEC, seed, 1200); expect(rc == 0, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "f.wyv"
+        for body, code, said in [('WYVLog(@"%5d|%x|%5d|%-4d|", 3, 255, 1 < 2, 7);', 0, "    3|ff|    1|7   |"), ('WYVLog(@"%5@", @"a");', 1, "unknown `%5`"), ('WYVLog(@"%1000d", 1);', 1, "at most 999 wide"), ('WYVLog(@"%-05q", 1);', 1, "unknown `%-05q`"),
+                                 ('WYVLog(@"%5d", 1.0);', 1, "`%5d` needs an `int`"), ('WYVLog(@"%05x", 1.0);', 1, "`%05x` needs a whole number"), ('WYVLog(@"%-+8.3f", 1);', 1, "`%-+8.3f` needs a `float`"), ('WYVLog(@"%5%");', 1, "unknown")]:
+            f.write_text("int main(void) { " + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == code and said in out, f"{body}: {rc} {out}")
+
 def tiny_literals():
     """Tiny numbers are rounded once, as those that are read while the program runs, and no exponent is too much."""
     tiny = ["4.e-39", "9.1e-42", "1.4e-45", "7.1e-46", "2.2250738585072011e-308", "8.44e-323", "2.5e-324", "1e-99999999999999999999", "0e99999999999999999999"]
@@ -1703,7 +1712,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
