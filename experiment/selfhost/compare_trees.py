@@ -106,6 +106,16 @@ def module(r):
     program = lambda: f"int {'main' if not odd() else name()}({r.choice(['void', 'void', '', 'int argc' if odd(.2) else 'void'])}) {body()}"
     return some(lambda: r.choice([struct, plain, plain, made, made, made, other, other, other, layout, program, lambda: r.choice(["@protocol P", "extern int x;", "struct S { int x; };", "@import Foo;", '#import "a.wyv"', "@end", "x"]) if odd(.2) else ";"])(), 1, 5, "\n")
 
+# What the random texts seldom come to.
+SELDOM = [
+    "WYVMutableDictionary<WYVString *, int> *d = [[WYVMutableDictionary<int> alloc] 3]; }", "WYVMutableDictionary<int> *d = [[WYVMutableDictionary alloc] for]; }",
+    "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<WYVString *, int> alloc] init]; }", "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<float> alloc] init]; }",
+    "switch (x) { case (T){.x = 1, {2}}: break; case (T){.x = 1, {2}}: break; } }", "switch (x) { case (T){.x = 1}: break; case (T){.y = 1}: break; case (T){1}: break; } }",
+    "for (WYVUInteger i; i < n; i++) x++; for (WYVUInteger i, j; i < n; i++) x++; }", "do x++; while (a + 1); do x++; while (a << 1); do x++; while (a == 1); do x++; while (a ? b : c); do x++; while (-1); }",
+    "@interface T\n@scan(require, near)\n+ (void)f:(int *)x;\n@scan(require)\n+ (void)g:(int *)x;\n@scan(require, for)\n+ (void)h;\n@end", "@interface T\n@scan(require, 3)\n+ (void)h;\n@end", "@outer(require, near) + (void)f;",
+    "const WYVInt32 a = 1, b = 2; const Ball Ball = 1; const Ball Ball; }", "x = a++ * b; x = a * b++; x = a + b++; x = -a--; x = (++a); x = f(a++); x = a & &b; }",
+]
+
 def main():
     n, seed = int(sys.argv[1]) if len(sys.argv) > 1 else 3000, int(sys.argv[2]) if len(sys.argv) > 2 else 1
     r = random.Random(seed)
@@ -113,7 +123,7 @@ def main():
         d = Path(d); texts = []
         subprocess.run([WYVEC, "exe", HERE / "trees.wyv", "-o", d / "trees"], check=True)
         for f in sorted(p for top in ("lean/tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")): texts.append((str(f.relative_to(ROOT)), f.read_bytes()))
-        files = len(texts)
+        files = len(texts); texts += [(f"seldom {i}", t.encode()) for i, t in enumerate(SELDOM)]
         for i in range(3 * n):
             t = expression(r, r.randint(1, 5)) if i % 3 else " ".join(r.choice(PIECES) for _ in range(r.randint(1, 14)))
             if i % 3 == 1 and len(t) > 3: k = r.randrange(len(t)); t = t[:k] + r.choice(["", " ", r.choice(PIECES)]) + t[k + 1:]

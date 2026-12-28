@@ -2103,7 +2103,7 @@ const WYVUInteger TEAM_MOST = 8;
         WYVUInteger line = tokens[at].line;
         Contract which = [Parser contractOf:[Parser word:at in:text of:tokens]];
         for (WYVUInteger one = head; one != 0; one = nodes[one].next) {
-            if (nodes[one].token == (WYVUInteger)which) { [self fail:FaultContractTwice what:0 found:at line:line of:tokens]; return 0; }
+            if (nodes[one].token == which) { [self fail:FaultContractTwice what:0 found:at line:line of:tokens]; return 0; }
         }
         if (which == ContractNone) { [self miss:MissingContract at:at line:line of:tokens]; return 0; }
         [self stepIn:text of:tokens];
@@ -2878,7 +2878,7 @@ const WYVUInteger TEAM_MOST = 8;
         WYVUInteger here = 0;
         if (one.kind == NodeDeclare || one.kind == NodeSame) {
             Node name = nodes[one.first];
-            if (name.kind == NodeHidden && name.third == (WYVUInteger)which) { here = name.second; }
+            if (name.kind == NodeHidden && name.third == which) { here = name.second; }
         }
         if (one.kind == NodeIf) {
             here = [Look most:which in:one.second nodes:nodes];

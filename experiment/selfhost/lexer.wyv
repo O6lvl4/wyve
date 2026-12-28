@@ -45,16 +45,16 @@ typedef struct {
 // -1 if it is none.
 + (int)hexValueOf:(WYVByte)c
 {
-    if (c >= '0' && c <= '9') { return (int)c - '0'; }
-    if (c >= 'a' && c <= 'f') { return (int)c - 'a' + 10; }
-    if (c >= 'A' && c <= 'F') { return (int)c - 'A' + 10; }
+    if (c >= '0' && c <= '9') { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
     return -1;
 }
 
 // What a letter after a backslash stands for; -1 if nothing.
 + (int)escapeOf:(WYVByte)c
 {
-    switch ((int)c) {
+    switch (c) {
         case 'n': return 10;
         case 't': return 9;
         case 'r': return 13;
@@ -247,7 +247,7 @@ typedef struct {
         WYVUInteger size = [Letter bytesFrom:c];
         if (left > size + 1 && text[at + 1 + size] == '\'') {
             if (size > 1 || c == '\'' || c == '\n') { return [self fail:MistakeCharacter in:text from:at length:0 line:line to:tokens]; }
-            return [self add:KindInteger from:at length:3 value:(WYVUInteger)c line:line to:tokens];
+            return [self add:KindInteger from:at length:3 value:c line:line to:tokens];
         }
     }
     return [self fail:MistakeUnexpected in:text from:at length:1 line:line to:tokens];
@@ -292,7 +292,7 @@ typedef struct {
         double value = [digits doubleValue];
         if (single) {
             float nearest = (float)value;
-            if ((double)nearest > 3.5e38) { return [self fail:MistakeLargeFloat in:text from:at length:0 line:line to:tokens]; }
+            if (nearest > 3.5e38) { return [self fail:MistakeLargeFloat in:text from:at length:0 line:line to:tokens]; }
             return [self add:KindFloat from:at length:next - at value:[WYVBits ofFloat:nearest] line:line to:tokens];
         }
         if (value > 1.7976931348623157e308) { return [self fail:MistakeLargeDouble in:text from:at length:0 line:line to:tokens]; }

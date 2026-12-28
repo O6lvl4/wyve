@@ -484,7 +484,7 @@
         WYVPrint(@")");
     }
     for (int which = ContractEffect; which <= ContractPeak; which++) {
-        for (WYVUInteger one = node.second; one != 0; one = nodes[one].next) if (nodes[one].token == (WYVUInteger)which) [Tree contract:one in:nodes of:text tokens:tokens];
+        for (WYVUInteger one = node.second; one != 0; one = nodes[one].next) if (nodes[one].token == which) [Tree contract:one in:nodes of:text tokens:tokens];
     }
     WYVPrint(@")");
 }
