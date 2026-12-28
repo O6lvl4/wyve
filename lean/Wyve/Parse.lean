@@ -265,9 +265,9 @@ structure Module where
   structs : List (String × Fields) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
-  /-- the file each constant is in, and the files each file imports -/
-  constsIn : List (String × Nat) := []
-  sees : List (List Nat) := []
+  /-- the file each constant is in, in the same order; then, for each file, those it sees -/
+  constsIn : List Nat := []
+  constsOf : List (List (String × SExpr)) := []
   deriving Inhabited
 
 abbrev P := StateT (List Tok) (Except Diag)
@@ -899,7 +899,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
   | .ident "const" =>
     let ty ← next
     let x ← ident "a name for the constant"
-    if (m.consts.lookup x).isSome then failAt t.line s!"`{x}` is already defined"
+    if (m.consts.zip m.constsIn).any fun (c, k) => c.1 == x && k == t.line / fileLines then failAt t.line s!"`{x}` is already defined"
     expect "="
     let minus ← isSym "-"
     if minus then discard next
@@ -920,8 +920,9 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
       | .ident "BOOL", .ident "YES" => pure (.bool true)
       | .ident "BOOL", .ident "NO" => pure (.bool false)
       | _, _ => failAt t.line "a constant needs a type and a literal of that type"
-    parseModule { m with consts := m.consts ++ [(x, e)], constsIn := m.constsIn ++ [(x, t.line / fileLines)] }
+    parseModule { m with consts := m.consts ++ [(x, e)], constsIn := m.constsIn ++ [t.line / fileLines] }
   | .import _ => failAt t.line "an `#import` goes before everything else in a file"
+  | .at "import" => failAt t.line "an `@import` goes before everything else in a file"
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
 def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=

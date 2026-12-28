@@ -1,13 +1,31 @@
 import Std.Data.HashMap
+import Std.Data.HashSet
 import Wyve.Elab
 /-
-  `#import "Ball.wyv"`: a program of several files.
+  Programs of several files and packages.
 
-  All of them together are one program, checked and proven as one. What a file may
-  use of another is up to its own imports: those of an imported file do not count.
-  A line number says which file it is in, see `Diag.place`.
+  `#import "Ball.wyv"` brings in another file of the same package, `@import Physics;` a
+  package that `Package.wyv` names. All files together are one program, checked and proven
+  as one. What a file may use of the others is up to its own imports: those of an imported
+  file do not count.
+
+  Outside the package that `wyvec` was asked to compile, the interface `World` of `Physics`
+  is called `Physics$World` from here on, so names in two packages never meet. A file says
+  `World`, and its imports decide which one that is.
+
+  A line number says which file it is in, see `lineText`.
 -/
 namespace Wyve
+
+/-- `@import Physics (World as PhysicsWorld);` -/
+structure Import where
+  package : String
+  /-- the name there, and here -/
+  renamed : List (String × String)
+  line : Nat
+  /-- the number of the package -/
+  to : Nat := 0
+  deriving Inhabited
 
 /-- A file as it was read. The first is the one `wyvec` was given. -/
 structure Source where
@@ -16,87 +34,320 @@ structure Source where
   /-- without links and `..`: the same file is read once, whatever it is called -/
   real : System.FilePath
   text : String
+  /-- the number of its package, if it is in one -/
+  package : Option Nat := none
   /-- the numbers of the files it imports -/
   sees : List Nat := []
+  packages : List Import := []
   tokens : List Tok := []
   deriving Inhabited
 
-/-- The imports a file starts with, and the rest. -/
-def imports : List Tok → List (String × Nat) × List Tok
-  | ⟨.import p, l⟩ :: ts => let (is, ts) := imports ts; ((p, l) :: is, ts)
-  | ts => ([], ts)
+/-- What `Package.wyv` says. -/
+structure Package where
+  name : String
+  /-- what it goes by in the program: the name, with a number if two have the same -/
+  unique : String
+  shown : System.FilePath
+  real : System.FilePath
+  /-- name, folder and line -/
+  needs : List (String × String × Nat) := []
+  /-- the files in its folder itself, which is what others see of it. Read when one asks. -/
+  face : List Nat := []
+  opened : Bool := false
+  deriving Inhabited
 
-/-- Read `file` and all it imports, each once. They may import each other. What was read
-    stays in `all`, to say where something is wrong. -/
-partial def loadTo (all : IO.Ref (Array Source)) (file : System.FilePath) : ExceptT Diag IO Unit := do
-  let mut files : Array Source := #[{ shown := file, real := ← IO.FS.realPath file, text := ← IO.FS.readFile file }]
+structure Files where
+  files : Array Source := #[]
+  packages : Array Package := #[]
+  deriving Inhabited
+
+/-- What stays is known also when something went wrong, to say where. -/
+abbrev Load := ReaderT (IO.Ref Files) (ExceptT Diag IO)
+
+def getFiles : Load Files := do (← read).get
+def changeFiles (f : Files → Files) : Load Unit := do (← read).modify f
+def wrong {α} (line : Nat) (msg : String) (notes : List String := []) : Load α := throw { msg, line, notes }
+def lift {α} (e : Except Diag α) : Load α := fun _ => ExceptT.mk (pure e)
+
+/-- Take in a file, and say its number. -/
+def addFile (shown real : System.FilePath) (package : Option Nat) : Load Nat := do
+  let fs ← getFiles
+  if let some j := fs.files.findIdx? (·.real == real) then return j
+  let text ← IO.FS.readFile shown
+  changeFiles fun fs => { fs with files := fs.files.push { shown, real, text, package } }
+  return fs.files.size
+
+def manifest : String := "Package.wyv"
+
+/-- `@package Game from:@"…"`, then `@requires Physics at:@"../physics"` and so on, `@end` -/
+partial def parsePackage : P (String × List (String × String × Nat)) := do
+  let t ← next
+  unless t.kind == .at "package" do failAt t.line s!"`{manifest}` starts with `@package` and a name"
+  let name ← ident "the package's name"
+  if (← peek).kind == .ident "from" then
+    discard next; expect ":"
+    let .string _ := (← next).kind | failAt t.line "`from:` needs an address, `@\"…\"`"
+  let mut needs := []
+  repeat
+    let t ← next
+    match t.kind with
+    | .at "requires" =>
+      let n ← ident "the name of a package"
+      let how ← next
+      match how.kind with
+      | .ident "at" =>
+        expect ":"
+        let .string path := (← next).kind | failAt t.line "`at:` needs a folder, `@\"…\"`"
+        let some path := String.fromUTF8? (ByteArray.mk (path.map fun b => b.toNat.toUInt8).toArray) | failAt t.line "this is not text"
+        if needs.any (·.1 == n) then failAt t.line s!"`{n}` is required twice"
+        needs := needs ++ [(n, path, t.line)]
+      | .ident "from" | .double _ | .int _ => unsup t.line "fetching a package; `at:@\"folder\"` names one that is here"
+      | _ => failAt t.line "expected `at:` and a folder"
+    | .at "end" => break
+    | k => failAt t.line s!"expected `@requires` or `@end`, found {k.show}"
+  let t ← next
+  unless t.kind == .eof do failAt t.line s!"expected the end of the file, found {t.kind.show}"
+  return (name, needs)
+
+/-- The package whose folder this is. -/
+def openPackage (shown real : System.FilePath) : Load Nat := do
+  let fs ← getFiles
+  if let some k := fs.packages.findIdx? (·.real == real) then return k
+  let j ← addFile (shown / manifest) (real / manifest) none
+  let text := (← getFiles).files[j]!.text
+  let toks ← lift (tokensOf text (j * fileLines + 1))
+  let (name, needs) := (← lift (parsePackage.run toks.toList)).1
+  if preludeNames.contains name then wrong (j * fileLines + 1) s!"`{name}` is the language's own name"
+  let same := (fs.packages.filter (·.name == name)).size
+  let unique := if same == 0 then name else s!"{name}${same + 1}"
+  changeFiles fun fs => { fs with packages := fs.packages.push { name, unique, shown, real, needs } }
+  return fs.packages.size
+
+/-- The package a folder belongs to: the nearest `Package.wyv`, upwards. -/
+partial def packageOf (shown real : System.FilePath) : Load (Option Nat) := do
+  if ← (real / manifest).pathExists then return some (← openPackage shown real)
+  match real.parent with
+  | some up => if up == real || up.toString.isEmpty then return none else packageOf (shown / "..").normalize up
+  | none => return none
+
+/-- Without `./` and `a/..`, where that is only spelling. -/
+def tidy (p : System.FilePath) : System.FilePath :=
+  let parts := p.normalize.components.foldl (fun out c =>
+    if c == "." then out
+    else if c == ".." then match out.getLast? with
+      | some d => if d == ".." || d.isEmpty then out ++ [c] else out.dropLast
+      | none => [c]
+    else out ++ [c]) []
+  if parts.isEmpty then "." else System.mkFilePath parts
+
+def interfacesOf : List Tok → List (String × Nat)
+  | ⟨.at "interface", _⟩ :: ⟨.ident n, l⟩ :: ts => (n, l) :: interfacesOf ts
+  | _ :: ts => interfacesOf ts
+  | [] => []
+
+def constantsOf : List Tok → List String
+  | ⟨.ident "const", _⟩ :: _ :: ⟨.ident n, _⟩ :: ⟨.sym "=", _⟩ :: ts => n :: constantsOf ts
+  | _ :: ts => constantsOf ts
+  | [] => []
+
+def hasMain : List Tok → Option Nat
+  | ⟨.ident "int", l⟩ :: ⟨.ident "main", _⟩ :: _ => some l
+  | _ :: ts => hasMain ts
+  | [] => none
+
+/-- `(World as PhysicsWorld, …)`, if there is one, and `;` -/
+def parseRenames : P (List (String × String)) := do
+  let mut out := []
+  if ← isSym "(" then
+    expect "("
+    repeat
+      let a ← ident "a name of the package"
+      let t ← next
+      unless t.kind == .ident "as" do failAt t.line s!"expected `as` and the name to use here, found {t.kind.show}"
+      out := out ++ [(a, ← ident "the name to use here")]
+      if ← isSym "," then expect "," else break
+    expect ")"
+  expect ";"
+  return out
+
+/-- A file that `#import` names, from file `k`. -/
+def importFile (k : Nat) (path : String) (line : Nat) : Load Nat := do
+  let f := (← getFiles).files[k]!
+  let p := System.FilePath.mk path
+  if p.isAbsolute then wrong line "an import is a path from the file it is in, not from the root of the disk"
+  unless p.extension == some "wyv" do wrong line s!"`{path}` is not a `.wyv` file"
+  let shown := tidy (f.shown.parent.getD "." / p)
+  if shown.fileName == some manifest then wrong line s!"`{manifest}` is not a part of the program; `@import` names a package"
+  unless ← shown.pathExists do wrong line s!"there is no file `{shown}`"
+  if ← shown.isDir then wrong line s!"`{shown}` is a folder"
+  -- some systems find it by another spelling, and others do not
+  let real ← IO.FS.realPath shown
+  let name := shown.fileName.getD ""
+  let there := (← (shown.parent.getD ".").readDir).map (·.fileName)
+  unless there.contains name do
+    wrong line s!"there is no file `{shown}`" ((there.toList.filter (·.toLower == name.toLower)).map (s!"there is one called `{·}`"))
+  let package ← packageOf (shown.parent.getD ".") (real.parent.getD "/")
+  unless package == f.package do
+    let fs ← getFiles
+    let whose := match package with | some q => s!"the package `{fs.packages[q]!.name}`" | none => "no package"
+    wrong line s!"`{shown}` belongs to {whose}, and `#import` stays in its own" ["`@import` brings in another package"]
+  addFile shown real package
+
+/-- A package that `@import` names, from file `k`, with the files that make its face. -/
+def importPackage (k : Nat) (name : String) (line : Nat) : Load Nat := do
+  let f := (← getFiles).files[k]!
+  let some mine := f.package
+    | wrong line s!"`@import` needs a `{manifest}` in this folder or one above it, to say where `{name}` is"
+  let here := (← getFiles).packages[mine]!
+  if name == here.name then wrong line s!"this file is a part of `{name}` itself" ["`#import` brings in a file of the same package"]
+  let some (_, path, at_) := here.needs.find? (·.1 == name)
+    | wrong line s!"`{here.shown / manifest |> tidy}` does not require `{name}`"
+  let shown := tidy (if (System.FilePath.mk path).isAbsolute then path else here.shown / path)
+  unless ← (shown / manifest).pathExists do wrong at_ s!"there is no package in `{shown}`: it has no `{manifest}`"
+  let real ← IO.FS.realPath shown
+  let q ← openPackage shown real
+  let p := (← getFiles).packages[q]!
+  unless p.name == name do wrong at_ s!"the package in `{shown}` calls itself `{p.name}`, not `{name}`"
+  unless p.opened do
+    let names := (← shown.readDir).map (·.fileName) |>.filter fun n => n.endsWith ".wyv" && n != manifest
+    let face ← (names.qsort (· < ·)).toList.mapM fun (n : String) => do
+      let real ← IO.FS.realPath (shown / n)
+      addFile (shown / n) real (some q)
+    if face.isEmpty then wrong at_ s!"the package `{name}` has no `.wyv` files in `{shown}`"
+    changeFiles fun fs => { fs with packages := fs.packages.modify q ({ · with face, opened := true }) }
+  return q
+
+/-- The imports file `k` starts with. -/
+partial def importsOf (k : Nat) (toks : List Tok) (sees : List Nat) (packages : List Import) : Load Unit := do
+  match toks with
+  | ⟨.import path, line⟩ :: toks =>
+    let j ← importFile k path line
+    if j == k then wrong line "a file cannot import itself"
+    if sees.contains j then wrong line s!"`{path}` is imported twice"
+    importsOf k toks (sees ++ [j]) packages
+  | ⟨.at "import", line⟩ :: toks =>
+    let asked : P (String × List (String × String)) := do
+      let package ← ident "the name of a package"
+      return (package, ← parseRenames)
+    let ((package, renamed), toks) ← lift (asked.run toks)
+    let to ← importPackage k package line
+    if packages.any (·.to == to) then wrong line s!"`{package}` is imported twice"
+    importsOf k toks sees (packages ++ [{ package, renamed, line, to }])
+  | _ => changeFiles fun fs => { fs with files := fs.files.modify k ({ · with sees, packages, tokens := toks }) }
+
+/-- Read `file` and all it imports, each once. -/
+partial def loadAll (file : System.FilePath) : Load Unit := do
+  let real ← IO.FS.realPath file
+  discard <| addFile file real none
+  let package ← packageOf (tidy (file.parent.getD ".")) (real.parent.getD "/")
+  changeFiles fun fs => { fs with files := fs.files.modify 0 ({ · with package }) }
   let mut k := 0
-  while k < files.size do
-    all.set files
-    let f := files[k]!
-    let (asked, tokens) := imports (← ExceptT.mk (pure (tokensOf f.text (k * fileLines + 1)))).toList
-    let mut sees : List Nat := []
-    for (path, line) in asked do
-      let no {α} (msg : String) (notes : List String := []) : ExceptT Diag IO α := throw { msg, line, notes }
-      let p := System.FilePath.mk path
-      if p.isAbsolute then no "an import is a path from the file it is in, not from the root of the disk"
-      unless p.extension == some "wyv" do no s!"`{path}` is not a `.wyv` file"
-      let shown := (f.shown.parent.getD "." / p).normalize
-      let shown := if shown.toString.startsWith "./" then System.FilePath.mk (shown.toString.drop 2).toString else shown
-      unless ← shown.pathExists do no s!"there is no file `{shown}`"
-      if ← shown.isDir then no s!"`{shown}` is a directory"
-      -- some systems find it by another spelling, and others do not
-      let real ← IO.FS.realPath shown
-      let name := shown.fileName.getD ""
-      let there := (← (shown.parent.getD ".").readDir).map (·.fileName)
-      unless there.contains name do
-        no s!"there is no file `{shown}`" ((there.toList.filter (·.toLower == name.toLower)).map (s!"there is one called `{·}`"))
-      let j ← match files.findIdx? (·.real == real) with
-        | some j => pure j
-        | none =>
-          files := files.push { shown, real, text := ← IO.FS.readFile shown }
-          pure (files.size - 1)
-      if j == k then no "a file cannot import itself"
-      if sees.contains j then no s!"`{path}` is imported twice"
-      sees := sees ++ [j]
-    files := files.set! k { f with sees, tokens }
+  while k < (← getFiles).files.size do
+    let f := (← getFiles).files[k]!
+    unless f.shown.fileName == some manifest do
+      importsOf k (← lift (tokensOf f.text (k * fileLines + 1))).toList [] []
     k := k + 1
-  all.set files
+  -- packages in a circle could not be told apart from one package
+  let fs ← getFiles
+  let edges := fs.files.toList.flatMap fun f => f.packages.filterMap fun i => f.package.map fun p => (p, i.to, i.line)
+  let rec reach (n : Nat) (seen : List Nat) : List Nat := match n with
+    | 0 => seen
+    | n + 1 => reach n (seen ++ edges.filterMap fun (a, b, _) => if seen.contains a then some b else none).eraseDups
+  for (a, b, line) in edges do
+    if (reach fs.packages.size [b]).contains a then
+      wrong line s!"`{fs.packages[b]!.name}` itself needs `{fs.packages[a]!.name}`: packages cannot import each other"
 
-def load (file : System.FilePath) : IO (Array Source × Option Diag) := do
-  let all ← IO.mkRef #[]
-  let r ← (loadTo all file).run
+def load (file : System.FilePath) : IO (Files × Option Diag) := do
+  let all ← IO.mkRef {}
+  let r ← ((loadAll file).run all).run
   return (← all.get, match r with | .ok _ => none | .error d => some d)
 
-/-- One module of all the files. A name from a file that is not imported is an error, though
-    some other file brings it into the program. -/
-def join (files : Array Source) : Except Diag Module := do
-  let mut m : Module := { ifaces := [], impls := [] }
-  for f in files do
-    m := (← (parseModule m).run f.tokens).1
-  -- a single file has nobody else's names in it
-  if files.size < 2 then return m
-  let names := Std.HashMap.ofList (m.ifaces.map fun (n, _, l) => (n, l / fileLines))
-  for (f, k) in files.toList.zipIdx do
-    for t in f.tokens do
-      if let .ident n := t.kind then
-        if let some j := names[n]? then
-          unless j == k || f.sees.contains j do
-            throw { msg := s!"`{n}` is declared in {files[j]!.shown}, which this file does not import", line := t.line }
-  return { m with sees := files.toList.map (·.sees) }
+/-- What an interface of file `f` is called in the program. -/
+def Files.called (fs : Files) (f : Source) (name : String) : String :=
+  match f.package with
+  | none => name
+  | some p => if some p == fs.files[0]!.package || preludeNames.contains name then name else s!"{fs.packages[p]!.unique}${name}"
 
-/-- Put the names of the files into a text with places. -/
-def places (files : Array Source) (text : String) : String :=
+/-- What file `f` sees: a name, whose it is, and what it stands for. Its own package comes
+    first, so that a name new in another package cannot get in the way of one here. -/
+def Files.view {α} (fs : Files) (k : Nat) (of : Nat → List (String × α)) : List (String × String × α) :=
+  let f := fs.files[k]!
+  let shown (j : Nat) := fs.files[j]!.shown.toString
+  let own := (k :: f.sees).flatMap fun j => (of j).map fun (n, a) => (n, shown j, a)
+  let mine := Std.HashSet.ofList (own.map (·.1))
+  own ++ (f.packages.flatMap fun i => fs.packages[i.to]!.face.flatMap fun j => (of j).map fun (n, a) =>
+    ((i.renamed.lookup n).getD n, s!"the package `{i.package}`", a)).filter fun (n, _) => !mine.contains n
+
+/-- Does the token between these two name an interface or a struct, going by its place? -/
+def namesType (before after : Option TokKind) : Bool :=
+  (match before with | some (.sym s) => ["[", "(", ";", "{", "}"].contains s | _ => false) &&
+  match after with | some (.ident _) => true | some (.sym s) => s == "*" | _ => false
+
+/-- One module of all the files, with every name of an interface made that of the program. -/
+def Files.join (fs : Files) : Except Diag Module := do
+  let mut m : Module := { ifaces := [], impls := [] }
+  let files := fs.files.toList.zipIdx
+  let defined := fs.files.map fun f => (interfacesOf f.tokens).map fun (n, l) => (n, fs.called f n, l)
+  let everywhere := Std.HashMap.ofList (files.flatMap fun (f, k) => defined[k]!.map fun (n, _, _) => (n, f))
+  for (f, k) in files do
+    if k > 0 && f.package != fs.files[0]!.package then
+      if let some l := hasMain f.tokens then
+        throw { msg := "a package with an `int main(void)` in its folder is a program, and cannot be imported", line := l }
+    let view := fs.view k fun j => defined[j]!.map fun (n, c, _) => (n, c)
+    for i in f.packages do
+      for (n, _) in i.renamed do
+        unless fs.packages[i.to]!.face.any fun j => defined[j]!.any (·.1 == n) || (constantsOf fs.files[j]!.tokens).contains n do
+          throw { msg := s!"`{i.package}` has no `{n}`", line := i.line }
+    let find := view.foldl (fun (h : Std.HashMap String (List (String × String))) (n, w, c) =>
+      h.insert n (((h[n]?).getD []) ++ [(w, c)])) {}
+    let toks := f.tokens.toArray
+    let mut out : Array Tok := #[]
+    let mut before : Option TokKind := none
+    for (t, i) in f.tokens.zipIdx do
+      let after := (toks[i + 1]?).map (·.kind)
+      let mut t' := t
+      if let .ident n := t.kind then
+        -- a label and a field are no interface, whatever they are called
+        unless before == some (.sym ".") || (after == some (.sym ":") && before != some (.at "interface")) do
+          match (find[n]?).getD [] with
+          | (w, c) :: more =>
+            if let some (w', _) := more.find? (·.2 != c) then
+              throw { msg := s!"`{n}` is both in {w} and in {w'}", line := t.line, notes := ["`@import Package (Name as OtherName);` gives one of them another name in this file"] }
+            t' := { t with kind := .ident c }
+          | [] =>
+            if namesType before after then
+              if let some g := everywhere[n]? then
+                let whose := if g.package == f.package then s!"declared in {g.shown}" else match g.package with
+                  | some p => s!"in the package `{fs.packages[p]!.name}`" | none => s!"declared in {g.shown}"
+                throw { msg := s!"`{n}` is {whose}, which this file does not import", line := t.line }
+      out := out.push t'
+      before := some t.kind
+    m := (← (parseModule m).run out.toList).1
+  -- constants have no place in the program but where they are used
+  let consts := m.consts.zip m.constsIn
+  let mut views : List (List (String × SExpr)) := []
+  for (f, k) in files do
+    let view := fs.view k fun j => consts.filterMap fun ((n, e), i) => if i == j then some (n, e, j) else none
+    for (n, w, _, j) in view do
+      if let some (_, w', _, _) := view.find? fun (n', _, _, j') => n' == n && j' != j then
+        if let some t := f.tokens.find? (·.kind == .ident n) then
+          throw { msg := s!"`{n}` is both in {w} and in {w'}", line := t.line, notes := ["`@import Package (NAME as OTHER);` gives one of them another name in this file"] }
+    views := views ++ [view.map fun (n, _, e, _) => (n, e)]
+  return { m with constsOf := views }
+
+/-- Put the names of the files into a text with places, and names as the files have them. -/
+def Files.fill (fs : Files) (text : String) : String :=
+  let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") text
   match text.splitOn "⟦" with
   | [] => ""
   | a :: rest => a ++ String.join (rest.map fun s => match s.splitOn "⟧" with
     | p :: more => (match p.splitOn ":" with
-        | [k, l] => match k.toNat?.bind (files[·]?) with | some f => s!"{l} of {f.shown}" | none => p
+        | [k, l] => match k.toNat?.bind (fs.files[·]?) with | some f => s!"{l} of {f.shown}" | none => p
         | _ => p) ++ "⟧".intercalate more
     | [] => "")
 
-def Diag.renderIn (d : Diag) (files : Array Source) (file : String) : String :=
-  let shown := match files[d.line / fileLines]? with | some f => f.shown.toString | none => file
-  places files ({ d with line := d.line % fileLines }.render (if d.line < fileLines then file else shown))
+def Diag.renderIn (d : Diag) (fs : Files) (file : String) : String :=
+  let shown := match fs.files[d.line / fileLines]? with | some f => f.shown.toString | none => file
+  fs.fill ({ d with line := d.line % fileLines }.render (if d.line < fileLines then file else shown))
 
 end Wyve
