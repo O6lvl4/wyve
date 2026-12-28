@@ -40,5 +40,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new` for arrays and diction
 
 ## Not there yet
 
-Arrays of arrays, a dictionary that a method only reads, `int xs[2][3]`, a block in a variable, `@synthesize`, class properties, `nonnull` and
+Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer, `int xs[2][3]`, a block in a variable, `@synthesize`, class properties, `nonnull` and
 `nullable`, `for (;;)` with `i++` in its condition, `a ?: b`.
