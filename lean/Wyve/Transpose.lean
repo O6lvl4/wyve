@@ -29,10 +29,10 @@ def GS.trans? (s : GS) : Option Trans := do
   | _ => none
 
 def Trans.sideOk (u : Trans) (fn : Fn) : Bool :=
-  fn.bufs.isEmpty && fn.ret.isNone && (u.a, u.la) ∈ fn.bounds && (u.out, u.lo) ∈ fn.bounds &&
+  fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone && (u.a, u.la) ∈ fn.bounds && (u.out, u.lo) ∈ fn.bounds &&
   factors u.la = some (u.rows, u.cols) && factors u.lo = some (u.cols, u.rows) &&
   (fn.params.any fun q => q.name == u.out && q.noalias) && u.p != u.i &&
-  [u.rows, u.cols].all fun x => x != u.p && x != u.i
+  [u.rows, u.cols].all fun x => x != u.p && x != u.i)
 
 structure TransFn where
   fn : Fn

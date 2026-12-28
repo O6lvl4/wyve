@@ -143,6 +143,7 @@ def GE.at (x y z : String) : GE .u64 := .ubin .add (.ubin .mul (.var .u64 x) (.v
 def GE.same : {t : GTy} → (x y : GE t) → Option (PLift (x = y))
   | _, .var _ x, .var _ y => if h : x = y then some ⟨by rw [h]⟩ else none
   | _, .u64 v, .u64 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .u8 v, .u8 w => if h : v = w then some ⟨by rw [h]⟩ else none
   | _, .bin _ p a b, .bin _ q c d =>
     if h : p = q then match a.same c, b.same d with
       | some ⟨e⟩, some ⟨f⟩ => some ⟨by rw [h, e, f]⟩
@@ -180,6 +181,15 @@ def GS.same : (x y : GS) → Option (PLift (x = y))
       | some ⟨g⟩, some ⟨g'⟩ => some ⟨by subst h; simp only at g'; rw [h'.1, h'.2, g, g']⟩
       | _, _ => none
     else none else none
+  | .ite c a b, .ite c' a' b' => match c.same c', a.same a', b.same b' with
+      | some ⟨e⟩, some ⟨f⟩, some ⟨g⟩ => some ⟨by rw [e, f, g]⟩
+      | _, _, _ => none
+  | .skip, .skip => some ⟨rfl⟩
+  | .retv t e, .retv t' f =>
+    if h : t = t' then match (h ▸ e).same f with
+      | some ⟨g⟩ => some ⟨by subst h; simp only at g; rw [g]⟩
+      | none => none
+    else none
   | _, _ => none
 
 def GE.name? : {t : GTy} → GE t → Option String

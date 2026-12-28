@@ -40,14 +40,27 @@ def GTy.toCell : (t : GTy) → t.den → Cell
   | .u8, b => b.setWidth 64
   | .bool, b => if b then 1 else 0
 
-/-- Typed storage: one value per type and key. -/
+/-- Typed storage: one value per type and key. `log` has those that were set, each once,
+    so that looking one up takes no longer the longer a run goes on. -/
 structure Store (K : Type) where
-  get : (t : GTy) → K → t.den
+  base : (t : GTy) → K → t.den
+  log : List (K × Sigma GTy.den) := []
+
+def Store.look {K} [DecidableEq K] (t : GTy) (k : K) (d : t.den) : List (K × Sigma GTy.den) → t.den
+  | [] => d
+  | (k', ⟨t', v⟩) :: r => if h : k' = k ∧ t' = t then h.2 ▸ v else look t k d r
+
+def Store.put {K} [DecidableEq K] (t : GTy) (k : K) (v : t.den) : List (K × Sigma GTy.den) → List (K × Sigma GTy.den)
+  | [] => [(k, ⟨t, v⟩)]
+  | e :: r => if e.1 = k ∧ e.2.1 = t then (k, ⟨t, v⟩) :: r else e :: put t k v r
+
+def Store.get {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) : t.den := look t k (s.base t k) s.log
 
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
-  ⟨fun t' k' => if h : t' = t then if k' = k then h ▸ v else s.get t' k' else s.get t' k'⟩
+  { s with log := put t k v s.log }
 
-inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr
+/-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
@@ -112,6 +125,8 @@ structure CallNode where
   /-- `(x, n, m)`: the callee's pointer `x` of length `n` must lie within the
       `m` elements the caller knows of -/
   checks : List (String × String × String)
+  /-- the array that receives a returned one, with so many pools open -/
+  bind : Option (String × GTy × Nat) := none
 
 inductive GS
   | skip
@@ -122,7 +137,31 @@ inductive GS
   | while (c : GE .bool) (b : GS)
   | ret
   | retv (t : GTy) (e : GE t)
+  /-- return the part of `arr` that starts at the variable `off` and has the variable
+      `n` elements -/
+  | retp (arr len off n : String)
   | call (c : CallNode)
+  /-- `t *x = [t alloc:len];` with `level` pools open: zeroed memory that lives until
+      the innermost of them closes, or if none is open here, the caller's -/
+  | alloc (level : Nat) (t : GTy) (x : String) (len : GE .u64)
+  /-- `x` names the constant bytes `data`. To the model they are allocated here; the
+      machine has them always. -/
+  | lit (level : Nat) (x : String) (data : List (BitVec 8))
+  /-- `x` is new memory, as with `alloc`, that starts out as all the bytes of `a` and
+      then all of `b`. -/
+  | join (level : Nat) (x a an b bn : String)
+  /-- What the optimizer found out: the variable `a` is at most `b`. False, it is
+      undefined behaviour. -/
+  | assume (a b : String)
+  /-- `@autoreleasepool {` and `}`, with `level` pools open around it -/
+  | open (level : Nat)
+  | close (level : Nat)
+
+/-- What an array's length is called; no source name can start with a dot. -/
+def sizeName (x : String) : String := ".n." ++ x
+
+/-- The variable that has the length of an array bound along the way: `xs.length`. -/
+def lengthName (x : String) : String := x ++ ".length"
 
 /-! ## Meaning -/
 
@@ -135,9 +174,18 @@ structure GEnv where
   size : String → BitVec 64
   ptr : String → Loc
 
+/-- Where a call stands. Parameters and buffers are there from the start; an array
+    bound along the way (`alloc`) belongs to the pool that was open then, and is
+    `gone` before that and after. -/
 structure Frame where
   vars : Store String
   mem : Mem Cell
+  env : GEnv
+  gone : String → Bool := fun _ => false
+  /-- how many pools were open when the array was bound -/
+  level : String → Nat := fun _ => 0
+  /-- the open pools, innermost first: the first block that belongs to each -/
+  marks : List Nat := []
 
 /-- Signed arithmetic, trapping when the exact result does not fit. The bit
     operations work on two's complement: `<<` drops what it shifts out, `>>` keeps
@@ -151,6 +199,7 @@ def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
   | .div => if b.toInt = 0 then .error .trap else fit (a.toInt.tdiv b.toInt)
   | .rem => if b.toInt = 0 then .error .trap else
       if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
+  | .wadd => .ok (a + b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -165,6 +214,7 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .mul => fit (a.toNat * b.toNat)
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
+  | .wadd => .ok (a + b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -237,7 +287,11 @@ def access (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 64) : Exce
     if i.toNat < 2 ^ 63 ∧ m.valid l then .ok l else .error .wild
   else .error .trap
 
-def GE.eval (o : FOps) (env : GEnv) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
+/-- The address of `arr[i]` as the call stands. An array that is gone has no elements. -/
+def Frame.at (f : Frame) (arr len : String) (i : BitVec 64) : Except Stop Loc :=
+  if f.gone arr then .error .trap else access f.env f.mem arr len i
+
+def GE.eval (o : FOps) (f : Frame) : {t : GTy} → GE t → Except Stop t.den
   | _, .var t x => .ok (f.vars.get t x)
   | _, .i32 v => .ok v
   | _, .u64 v => .ok v
@@ -245,15 +299,20 @@ def GE.eval (o : FOps) (env : GEnv) (f : Frame) : {t : GTy} → GE t → Except 
   | _, .i64 v => .ok v
   | _, .f64 v => .ok v
   | _, .u8 v => .ok v
-  | _, .bin t op a b => do arith o t op (← a.eval o env f) (← b.eval o env f)
-  | _, .neg t a => do return negate o t (← a.eval o env f)
-  | _, .fma a b c => do return o.fma (← a.eval o env f) (← b.eval o env f) (← c.eval o env f)
-  | _, .conv a b e => do convert o a b (← e.eval o env f)
-  | _, .cmp t c a b => do return compare o t c (← a.eval o env f) (← b.eval o env f)
-  | _, .load t arr len i => do return t.ofCell (f.mem.get (← access env f.mem arr len (← i.eval o env f)))
+  | _, .bin t op a b => do arith o t op (← a.eval o f) (← b.eval o f)
+  | _, .neg t a => do return negate o t (← a.eval o f)
+  | _, .fma a b c => do return o.fma (← a.eval o f) (← b.eval o f) (← c.eval o f)
+  | _, .conv a b e => do convert o a b (← e.eval o f)
+  | _, .cmp t c a b => do return compare o t c (← a.eval o f) (← b.eval o f)
+  | _, .load t arr len i => do return t.ofCell (f.mem.get (← f.at arr len (← i.eval o f)))
 
-/-- How a whole call ends: a returned value, if any, and the memory. -/
-abbrev Outcome := Except Stop (Option (Sigma GTy.den) × Mem Cell)
+/-- What a call returns: a value, or an array and how many elements it has. -/
+inductive Val
+  | val (t : GTy) (v : t.den)
+  | arr (l : Loc) (n : BitVec 64)
+
+/-- How a whole call ends: what it returned, if anything, and the memory. -/
+abbrev Outcome := Except Stop (Option Val × Mem Cell)
 
 /-- A passed argument. -/
 inductive ArgV
@@ -266,14 +325,18 @@ abbrev CallSem := String → List ArgV → Mem Cell → Option Outcome
 
 def argOf {α} (names : List String) (vs : List α) (x : String) : Option α := (names.zip vs).lookup x
 
-def evalArgs (o : FOps) (env : GEnv) (f : Frame) : List GArg → Except Stop (List ArgV)
+def GArg.gone (f : Frame) : GArg → Bool
+  | .val _ _ => false
+  | .ptr x _ => f.gone x
+
+def evalArgs (o : FOps) (f : Frame) : List GArg → Except Stop (List ArgV)
   | [] => .ok []
   | .val t e :: as => do
-    let v ← e.eval o env f
-    return .val t v :: (← evalArgs o env f as)
+    let v ← e.eval o f
+    return .val t v :: (← evalArgs o f as)
   | .ptr x e :: as => do
-    let k ← e.eval o env f
-    return .ptr ((env.ptr x).1, (env.ptr x).2 + k.toNat) k :: (← evalArgs o env f as)
+    let k ← e.eval o f
+    return .ptr ((f.env.ptr x).1, (f.env.ptr x).2 + k.toNat) k :: (← evalArgs o f as)
 
 /-- `m*k` names the product of two lengths. -/
 def factors (x : String) : Option (String × String) :=
@@ -299,9 +362,12 @@ def lengthsOk (env : GEnv) (names : List String) (checks : List (String × Strin
     | some (.ptr _ off) => off.toNat + ((bindEnv names vs).size n).toNat ≤ (env.size m).toNat
     | _ => false
 
-def keep (vars : Store String) (dst : Option (GTy × String)) (v : Option (Sigma GTy.den)) : Store String :=
+def Frame.mayPass (f : Frame) (c : CallNode) (vs : List ArgV) : Bool :=
+  c.args.all (fun a => !a.gone f) && lengthsOk f.env c.names c.checks vs
+
+def keep (vars : Store String) (dst : Option (GTy × String)) (v : Option Val) : Store String :=
   match dst, v with
-  | some (t, x), some ⟨t', w⟩ => if h : t' = t then vars.set t x (h ▸ w) else vars
+  | some (t, x), some (.val t' w) => if h : t' = t then vars.set t x (h ▸ w) else vars
   | _, _ => vars
 
 /-- How a statement ends: control goes on, or the call is over. -/
@@ -313,6 +379,67 @@ def Res.ofExcept (r : Except Stop Frame) : Res :=
   match r with
   | .ok f => .norm f
   | .error s => .stop (.error s)
+
+def GEnv.bind (env : GEnv) (x : String) (l : Loc) (n : BitVec 64) : GEnv where
+  size y := if y = sizeName x then n else env.size y
+  ptr y := if y = x then l else env.ptr y
+
+/-- Bind `x` to `n` new, zeroed elements. One of 2^62 elements or more traps. -/
+def Frame.alloc (f : Frame) (level : Nat) (x : String) (n : BitVec 64) : Except Stop Frame :=
+  if f.marks.length = level ∧ n.toNat < 2 ^ 62 then
+    .ok { f with
+      mem := (f.mem.alloc n.toNat 0).1
+      env := f.env.bind x (f.mem.next, 0) n
+      gone := fun y => if y = x then false else f.gone y
+      level := fun y => if y = x then level else f.level y }
+  else .error .trap
+
+def Frame.open (f : Frame) (level : Nat) : Except Stop Frame :=
+  if f.marks.length = level then .ok { f with marks := f.mem.next :: f.marks } else .error .trap
+
+/-- Free what was allocated since the pool was opened, and forget what was bound. -/
+def Frame.close (f : Frame) (level : Nat) : Except Stop Frame :=
+  match f.marks with
+  | [] => .error .trap
+  | b :: bs => if bs.length = level then
+      .ok { f with
+        mem := f.mem.release b f.mem.next
+        gone := fun y => f.gone y || decide (level < f.level y)
+        marks := bs }
+    else .error .trap
+
+/-- Go on after a call that returned `v` and left the memory `m`. -/
+def Frame.receive (f : Frame) (c : CallNode) (v : Option Val) (m : Mem Cell) : Except Stop Frame :=
+  match c.bind with
+  | none => .ok { f with vars := keep f.vars c.dst v, mem := m }
+  | some (x, _, level) => match v with
+    | some (.arr l n) => if f.marks.length = level then
+        .ok { f with
+          vars := f.vars.set .u64 (lengthName x) n
+          mem := m
+          env := f.env.bind x l n
+          gone := fun y => if y = x then false else f.gone y
+          level := fun y => if y = x then level else f.level y }
+      else .error .trap
+    | _ => .error .trap
+
+def Frame.lit (f : Frame) (level : Nat) (x : String) (data : List (BitVec 8)) : Except Stop Frame :=
+  (f.alloc level x (BitVec.ofNat 64 data.length)).map fun g =>
+    { g with mem := g.mem.fill f.mem.next (data.map GTy.u8.toCell) }
+
+/-- All the bytes of an array, read one by one. -/
+def Frame.bytes (f : Frame) (a n : String) : Except Stop (List (BitVec 8)) :=
+  (List.range (f.env.size n).toNat).mapM fun i => do return GTy.u8.ofCell (f.mem.get (← f.at a n (BitVec.ofNat 64 i)))
+
+def Frame.join (f : Frame) (level : Nat) (x a an b bn : String) : Except Stop Frame := do
+  f.lit level x ((← f.bytes a an) ++ (← f.bytes b bn))
+
+/-- The part of an array that a call returns, if it lies within. -/
+def Frame.part (f : Frame) (arr len off n : String) : Outcome :=
+  let (off, n) := (f.vars.get .u64 off, f.vars.get .u64 n)
+  if !f.gone arr && decide (off.toNat + n.toNat ≤ (f.env.size len).toNat) then
+    .ok (some (.arr ((f.env.ptr arr).1, (f.env.ptr arr).2 + off.toNat) n), f.mem)
+  else .error .trap
 
 /-- `none` means the fuel ran out before `n` iterations settled it. -/
 def loop (cond : Frame → Except Stop Bool) (body : Frame → Option Res) : Nat → Frame → Option Res
@@ -327,36 +454,44 @@ def loop (cond : Frame → Except Stop Bool) (body : Frame → Option Res) : Nat
       | some (.norm f') => loop cond body n f'
       | some (.stop r) => some (.stop r)
 
-def GS.eval (o : FOps) (env : GEnv) (call : CallSem) (n : Nat) : GS → Frame → Option Res
+def GS.eval (o : FOps) (call : CallSem) (n : Nat) : GS → Frame → Option Res
   | .skip, f => some (.norm f)
   | .seq a b, f =>
-    match a.eval o env call n f with
-    | some (.norm f') => b.eval o env call n f'
+    match a.eval o call n f with
+    | some (.norm f') => b.eval o call n f'
     | r => r
-  | .set t x e, f => some <| .ofExcept do return { f with vars := f.vars.set t x (← e.eval o env f) }
+  | .set t x e, f => some <| .ofExcept do return { f with vars := f.vars.set t x (← e.eval o f) }
   | .store t arr len i e, f => some <| .ofExcept do
-      let i ← i.eval o env f
-      let v ← e.eval o env f
-      let l ← access env f.mem arr len i
+      let i ← i.eval o f
+      let v ← e.eval o f
+      let l ← f.at arr len i
       return { f with mem := f.mem.set l (t.toCell v) }
   | .ite c a b, f =>
-    match c.eval o env f with
+    match c.eval o f with
     | .error s => some (.stop (.error s))
-    | .ok true => a.eval o env call n f
-    | .ok false => b.eval o env call n f
-  | .while c b, f => loop (fun f => c.eval o env f) (b.eval o env call n) n f
+    | .ok true => a.eval o call n f
+    | .ok false => b.eval o call n f
+  | .while c b, f => loop (fun f => c.eval o f) (b.eval o call n) n f
   | .ret, f => some (.stop (.ok (none, f.mem)))
-  | .retv t e, f => some <| .stop do return (some ⟨t, ← e.eval o env f⟩, f.mem)
+  | .retv t e, f => some <| .stop do return (some (.val t (← e.eval o f)), f.mem)
+  | .retp arr len off n, f => some (.stop (f.part arr len off n))
   | .call c, f =>
-    match evalArgs o env f c.args with
+    match evalArgs o f c.args with
     | .error s => some (.stop (.error s))
     | .ok vs =>
-      if lengthsOk env c.names c.checks vs then
+      if f.mayPass c vs then
         match call c.fn vs f.mem with
         | none => none
         | some (.error s) => some (.stop (.error s))
-        | some (.ok (v, m)) => some (.norm ⟨keep f.vars c.dst v, m⟩)
+        | some (.ok (v, m)) => some (.ofExcept (f.receive c v m))
       else some (.stop (.error .trap))
+  | .alloc k _ x len, f => some <| .ofExcept do f.alloc k x (← len.eval o f)
+  | .lit k x d, f => some (.ofExcept (f.lit k x d))
+  | .join k x a an b bn, f => some (.ofExcept (f.join k x a an b bn))
+  | .assume a b, f => some <| .ofExcept <|
+      if (f.vars.get .u64 a).toNat ≤ (f.vars.get .u64 b).toNat then .ok f else .error .wild
+  | .open k, f => some (.ofExcept (f.open k))
+  | .close k, f => some (.ofExcept (f.close k))
 
 /-- `int name[len];` at the top of a function: zeroed memory for one call. -/
 structure Buf where
@@ -366,11 +501,11 @@ structure Buf where
   /-- what it starts with, for a constant, which nothing may write to -/
   data : List (BitVec 8) := []
 
-/-- What the buffer's length is called; no source name can start with a dot. -/
-def Buf.size (b : Buf) : String := ".n." ++ b.name
+def Buf.size (b : Buf) : String := sizeName b.name
 
-/-- What a function asks of the CPU's matrix unit: `@outer` or `@transpose`. -/
-inductive Accel | outer | transpose
+/-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
+    vectors with `@scan`. -/
+inductive Accel | outer | transpose | scan
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -396,6 +531,8 @@ structure Fn where
   symbol : String
   params : List Param
   ret : Option GTy
+  /-- what a returned array holds; such a function has no `ret` -/
+  gives : Option GTy := none
   effect : Option (List String × List String)
   bounds : Lengths
   bufs : List Buf
@@ -408,16 +545,14 @@ structure Fn where
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 
 /-- Falling off the end returns from a `void` function and traps in any other. -/
-def fallOff (ret : Option GTy) (f : Frame) : Outcome :=
-  match ret with
-  | none => .ok (none, f.mem)
-  | some _ => .error .trap
+def fallOff (fn : Fn) (f : Frame) : Outcome :=
+  if fn.ret.isNone && fn.gives.isNone then .ok (none, f.mem) else .error .trap
 
 /-- A call, given `n` iterations' worth of patience per loop. -/
-def Fn.run (o : FOps) (env : GEnv) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option Outcome :=
-  match fn.body.eval o env call n f with
+def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option Outcome :=
+  match fn.body.eval o call n f with
   | none => none
-  | some (.norm f) => some (fallOff fn.ret f)
+  | some (.norm f) => some (fallOff fn f)
   | some (.stop r) => some r
 
 /-! ## Programs -/
@@ -426,7 +561,7 @@ def Fn.run (o : FOps) (env : GEnv) (fn : Fn) (call : CallSem) (n : Nat) (f : Fra
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", outputName]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -455,10 +590,13 @@ def Def.effect : Def → Option (List String × List String)
 def Def.ret : Def → Option GTy
   | .fn f => f.ret
   | .kernel _ | .print => none
+def Def.gives : Def → Option GTy
+  | .fn f => f.gives
+  | .kernel _ | .print => none
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
 def bindVars (names : List String) (vs : List ArgV) : Store String where
-  get t x := match argOf names vs x with
+  base t x := match argOf names vs x with
     | some (.val t' v) => if h : t' = t then h ▸ v else t.zero
     | _ => t.zero
 
@@ -467,16 +605,14 @@ def kernelEnv (env : GEnv) (vars : Store String) : Env Cell where
   size x := (env.size x).toNat
   ptr := env.ptr
 
-def GEnv.add (env : GEnv) (b : Buf) (l : Loc) (n : BitVec 64) : GEnv where
-  size y := if y = b.size then n else env.size y
-  ptr y := if y = b.name then l else env.ptr y
+def GEnv.add (env : GEnv) (b : Buf) (l : Loc) (n : BitVec 64) : GEnv := env.bind b.name l n
 
 /-- Allocate a call's buffers. One of 2^62 elements or more traps. -/
 def allocBufs (o : FOps) (vars : Store String) :
     List Buf → GEnv → Mem Cell → Except Stop (GEnv × Mem Cell)
   | [], env, m => .ok (env, m)
   | b :: bs, env, m =>
-    match b.len.eval o env ⟨vars, m⟩ with
+    match b.len.eval o { vars, mem := m, env } with
     | .error e => .error e
     | .ok n =>
       if n.toNat < 2 ^ 62 then
@@ -487,12 +623,26 @@ def closeBufs (a b : Nat) : Outcome → Outcome
   | .ok (v, m) => .ok (v, m.release a b)
   | .error e => .error e
 
+/-- The arrays the body binds. -/
+def GS.binds : GS → List (String × GTy × Nat)
+  | .alloc k t x _ => [(x, t, k)]
+  | .lit k x _ | .join k x .. => [(x, .u8, k)]
+  | .call c => c.bind.toList
+  | .seq a b | .ite _ a b => a.binds ++ b.binds
+  | .while _ b => b.binds
+  | _ => []
+
+/-- Is `x` one of these? The body is searched once per call, and not per access. -/
+def boundIn (names : List (String × GTy × Nat)) (x : String) : Bool := names.any (·.1 == x)
+
+def Fn.isBound (fn : Fn) (x : String) : Bool := boundIn fn.body.binds x
+
 /-- One call: bind the arguments, allocate, run, and free what was allocated. -/
-def Fn.scoped (o : FOps) (fn : Fn) (run : GEnv → Frame → Option Outcome) (vs : List ArgV)
+def Fn.scoped (o : FOps) (fn : Fn) (run : Frame → Option Outcome) (vs : List ArgV)
     (m : Mem Cell) : Option Outcome :=
   match allocBufs o (bindVars fn.names vs) fn.bufs (bindEnv fn.names vs) m with
   | .error e => some (.error e)
-  | .ok (env, m') => (run env ⟨bindVars fn.names vs, m'⟩).map (closeBufs m.next m'.next)
+  | .ok (env, m') => (run { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }).map (closeBufs m.next m'.next)
 
 /-- Add the array's bytes to the output, if all of them may be read. -/
 def printed (env : GEnv) (m : Mem Cell) : Option (Mem Cell) :=
@@ -501,7 +651,7 @@ def printed (env : GEnv) (m : Mem Cell) : Option (Mem Cell) :=
   if cells.all m.valid then some { m with out := m.out ++ cells.map fun l => GTy.u8.ofCell (m.get l) } else none
 
 /-- Enter a definition by name, given what a function's body does. -/
-def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Outcome) : CallSem :=
+def Prog.enter (o : FOps) (p : Prog) (body : Fn → Frame → Option Outcome) : CallSem :=
   fun f vs m => match p.lookup f with
     | none => some (.error .wild)
     | some (.fn fn) => fn.scoped o (body fn) vs m
@@ -518,7 +668,7 @@ def Prog.enter (o : FOps) (p : Prog) (body : Fn → GEnv → Frame → Option Ou
 /-- Calls, at most `n` deep and with `n` iterations' patience per loop. -/
 def Prog.call (o : FOps) (p : Prog) : Nat → CallSem
   | 0 => fun _ _ _ => none
-  | n + 1 => p.enter o fun fn env f => fn.run o env (Prog.call o p n) (n + 1) f
+  | n + 1 => p.enter o fun fn f => fn.run o (Prog.call o p n) (n + 1) f
 
 /-! ## The check -/
 
@@ -544,9 +694,13 @@ def GS.reads : GS → List (String × String)
   | .ite c a b => c.loads ++ a.reads ++ b.reads
   | .while c b => c.loads ++ b.reads
   | .call c => c.args.flatMap GArg.loads
+  | .alloc _ _ _ n => n.loads
+  | .retp arr len _ _ => [(arr, len)]
+  | .join _ _ a an b bn => [(a, an), (b, bn)]
+  | .open _ | .close _ | .lit .. | .assume .. => []
 
 def GS.writes : GS → List (String × String)
-  | .skip | .ret | .set .. | .retv .. | .call _ => []
+  | .skip | .ret | .set .. | .retv .. | .retp .. | .call _ | .alloc .. | .lit .. | .join .. | .open _ | .close _ | .assume .. => []
   | .seq a b | .ite _ a b => a.writes ++ b.writes
   | .store _ arr len _ _ => [(arr, len)]
   | .while _ b => b.writes
@@ -556,6 +710,34 @@ def GS.calls : GS → List CallNode
   | .while _ b => b.calls
   | .call c => [c]
   | _ => []
+
+/-- The arrays it returns, or parts of them. -/
+def GS.returns : GS → List (String × String)
+  | .seq a b | .ite _ a b => a.returns ++ b.returns
+  | .while _ b => b.returns
+  | .retp arr len _ _ => [(arr, len)]
+  | _ => []
+
+/-- The names bound to constants, which nothing may write to. -/
+def GS.lits : GS → List String
+  | .seq a b | .ite _ a b => a.lits ++ b.lits
+  | .while _ b => b.lits
+  | .lit _ x _ => [x]
+  | _ => []
+
+/-- What it joins, each with its length. -/
+def GS.joins : GS → List (String × String)
+  | .seq a b | .ite _ a b => a.joins ++ b.joins
+  | .while _ b => b.joins
+  | .join _ _ a an b bn => [(a, an), (b, bn)]
+  | _ => []
+
+/-- Does it rely on nothing but itself? What the optimizer adds has its own proof. -/
+def GS.frank : GS → Bool
+  | .seq a b | .ite _ a b => a.frank && b.frank
+  | .while _ b => b.frank
+  | .assume .. => false
+  | _ => true
 
 /-- The pointer the caller passes for the callee's parameter `x`. -/
 def CallNode.passed (c : CallNode) (x : String) : Option String :=
@@ -573,7 +755,7 @@ def Def.callable : Def → Bool
 def Fn.isBuf (fn : Fn) (x : String) : Bool := fn.bufs.any (·.name == x)
 
 /-- Every array the body may touch: what was passed, and its own buffers. -/
-def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ fn.bufs.map fun b => (b.name, b.size)
+def Fn.arrays (fn : Fn) : Lengths := fn.bounds ++ (fn.bufs.map fun b => (b.name, b.size)) ++ fn.body.binds.map fun b => (b.1, sizeName b.1)
 
 /-- The arrays an expression reads, each with the element type it reads. -/
 def GE.touches : {t : GTy} → GE t → List (String × GTy)
@@ -590,13 +772,18 @@ def GS.touches : GS → List (String × GTy)
   | .store t arr _ i e => (arr, t) :: (i.touches ++ e.touches)
   | .ite c a b => c.touches ++ a.touches ++ b.touches
   | .while c b => c.touches ++ b.touches
+  | .alloc _ _ _ n => n.touches
+  | .join _ _ a _ b _ => [(a, .u8), (b, .u8)]
+  | .open _ | .close _ | .lit .. | .retp .. | .assume .. => []
   | .call c => c.args.flatMap fun | .val _ e => e.touches | .ptr _ e => e.touches
 
 /-- What an array of this function holds. -/
 def Fn.elem (fn : Fn) (x : String) : Option GTy :=
   match fn.bufs.find? (·.name == x) with
   | some b => some b.elem
-  | none => (fn.params.find? (·.name == x)).bind (·.ty.elem)
+  | none => match fn.body.binds.lookup x with
+    | some (t, _) => some t
+    | none => (fn.params.find? (·.name == x)).bind (·.ty.elem)
 
 /-- One pointer stands for all fields of an array of structs, so a call has to pass
     them together, for fields of the same struct. -/
@@ -617,7 +804,10 @@ def Fn.together (p : Prog) (fn : Fn) : Bool :=
     per cell and could not tell; the machine's addresses depend on it. -/
 def Fn.typed (p : Prog) (fn : Fn) : Bool :=
   (fn.body.touches.all fun (x, t) => fn.elem x == some t) &&
-  (fn.body.writes.all fun (x, _) => fn.bufs.all fun b => b.name != x || b.data.isEmpty) &&
+  (fn.body.writes.all fun (x, _) => !fn.body.lits.contains x && fn.bufs.all fun b => b.name != x || b.data.isEmpty) &&
+  (fn.body.returns.all fun (x, _) => fn.elem x == fn.gives) &&
+  -- copied whole, from arrays that were passed, which cannot be gone
+  (fn.body.joins.all fun q => fn.bounds.contains q) &&
   fn.body.calls.all fun c => match p.lookup c.fn with
     | none => false
     | some d => d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem
@@ -636,6 +826,7 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
   | some d =>
     c.names == d.names && c.args.length == c.names.length && c.ret == d.ret &&
     (match c.dst with | none => true | some (t, _) => d.ret == some t) &&
+    (match c.bind with | none => true | some (_, t, _) => d.gives == some t) &&
     (d.bounds.all fun b => match c.passed b.1 with
       | none => false
       | some a => match fn.arrays.lookup a with
@@ -649,6 +840,28 @@ def callOk (p : Prog) (fn : Fn) (c : CallNode) : Bool :=
           (rs'.all fun x => (c.passed x).any fun a => rs.contains a || fn.isBuf a) && ws'.all fun x => (c.passed x).any fun a => ws.contains a || fn.isBuf a) &&
     d.callable
 
+/-- Arrays bound along the way have names of their own, one pool level each, and are
+    of no concern to an `@effect`, which such a function cannot have yet. -/
+def Fn.bindsOk (fn : Fn) : Bool :=
+  fn.body.binds.all fun (x, t, k) => fn.effect.isNone && ((fn.bounds ++ fn.bufs.map fun b => (b.name, b.size)).all fun q => q.1 != x && q.2 != sizeName x) &&
+    fn.body.binds.all fun (y, t', k') => (x != y || (t == t' && k == k')) && (x == y || sizeName x != sizeName y)
+
+/-- Arrays that may lead into this call's buffers: these, and what a call returned that
+    was passed one. -/
+def Fn.tied (fn : Fn) : List String :=
+  let step (seen : List String) := (seen ++ fn.body.calls.flatMap fun c => match c.bind with
+    | some (x, _) => if c.args.any fun | .ptr a _ => seen.contains a | _ => false then [x] else []
+    | none => []).eraseDups
+  fn.body.calls.foldl (fun seen _ => step seen) (fn.bufs.map (·.name))
+
+/-- No returned array leads into a buffer, which is freed on return. -/
+def Fn.returnsOk (fn : Fn) : Bool :=
+  (fn.bufs.all fun b => fn.tied.contains b.name) &&
+  (fn.body.calls.all fun c => match c.bind with
+    | none => true
+    | some (x, _) => fn.tied.contains x || c.args.all fun | .ptr a _ => !fn.tied.contains a | _ => true) &&
+  fn.body.returns.all fun (x, _) => !fn.tied.contains x
+
 /-- Every access is checked against the length the caller vouches for, `@effect`
     names every array touched, and every call is allowed. -/
 def Fn.verify (p : Prog) (fn : Fn) : Bool :=
@@ -658,7 +871,7 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
   | none => true
   | some (rs, ws) => (fn.body.reads.all fun p => rs.contains p.1 || fn.isBuf p.1) &&
       fn.body.writes.all fun p => ws.contains p.1 || fn.isBuf p.1) &&
-  fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs
+  fn.body.calls.all (callOk p fn) && freshBufs fn.bounds fn.bufs && fn.bindsOk && fn.returnsOk && fn.body.frank
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => (f.typed p && f.together p) && f.verify p

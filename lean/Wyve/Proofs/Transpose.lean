@@ -73,18 +73,18 @@ structure Env (B : Turn) (u : Trans) (env : GEnv) : Prop where
 def upTo (p i : Nat) : Nat → Nat → Bool := fun p' i' => p' < p ∨ (p' = p ∧ i' < i)
 
 theorem step_eval {o : FOps} (g : B.Good) {u : Trans} {env : GEnv} (he : B.Env u env) {call : CallSem} {n p i : Nat}
-    (hp : p < B.K) (hi : i < B.H) {f : Frame} (er : (f.vars.get .u64 u.rows).toNat = B.H)
+    (hp : p < B.K) (hi : i < B.H) {f : Frame} (st : Still env f) (er : (f.vars.get .u64 u.rows).toNat = B.H)
     (ec : (f.vars.get .u64 u.cols).toNat = B.K) (ep : (f.vars.get .u64 u.p).toNat = p)
     (ei : (f.vars.get .u64 u.i).toNat = i) (hs : B.Stage (upTo p i) f.mem) :
-    ∃ m, u.step.eval o env call n f = some (.norm { f with mem := m }) ∧ B.Stage (upTo p (i + 1)) m := by
+    ∃ m, u.step.eval o call n f = some (.norm { f with mem := m }) ∧ B.Stage (upTo p (i + 1)) m := by
   have ha := row_lt hi hp
   have hb := row_lt hp hi
   have sa := he.sa
   have sb : B.K * B.H < 2 ^ 62 := by rw [Nat.mul_comm]; exact sa
-  have e1 := at_eval (o := o) (env := env) ei ec ep (by omega)
-  have e2 := at_eval (o := o) (env := env) ep er ei (by omega)
-  have a1 := access_ok (m := f.mem) he.la sa ha he.a (by rw [hs.valid]; exact g.va i p hi hp)
-  have a2 := access_ok (m := f.mem) he.lb sb hb he.b (by rw [hs.valid]; exact g.vb p i hp hi)
+  have e1 := at_eval (o := o) ei ec ep (by omega)
+  have e2 := at_eval (o := o) ep er ei (by omega)
+  have a1 := access_ok st he.la sa ha he.a (by rw [hs.valid]; exact g.va i p hi hp)
+  have a2 := access_ok st he.lb sb hb he.b (by rw [hs.valid]; exact g.vb p i hp hi)
   have g1 : f.mem.get (B.a.up (i * B.K + p)) = B.m.get (B.atA i p) := hs.source g hi hp
   refine ⟨f.mem.set (B.atB p i) (GTy.f32.toCell (GTy.f32.ofCell (B.m.get (B.atA i p)))), ?_, hs.size, hs.next, hs.out, fun p' i' hp' hi' => ?_, fun l hl => ?_⟩
   · simp only [Trans.step, GS.eval, GE.eval, e1, e2, a1, a2, bind, Except.bind, pure, Except.pure,
@@ -103,31 +103,31 @@ theorem step_eval {o : FOps} (g : B.Good) {u : Trans} {env : GEnv} (he : B.Env u
 
 theorem body_eval {o : FOps} (g : B.Good) {u : Trans} {env : GEnv} (he : B.Env u env) {call : CallSem} {n : Nat}
     (hu : u.p ≠ u.i) (hr : u.rows ≠ u.p ∧ u.rows ≠ u.i) (hc : u.cols ≠ u.p ∧ u.cols ≠ u.i)
-    (hK : B.K < n) (hH : B.H < n) {f : Frame} (er : (f.vars.get .u64 u.rows).toNat = B.H)
+    (hK : B.K < n) (hH : B.H < n) {f : Frame} (st : Still env f) (er : (f.vars.get .u64 u.rows).toNat = B.H)
     (ec : (f.vars.get .u64 u.cols).toNat = B.K) (hm : f.mem = B.m) :
-    ∃ f', u.body.eval o env call n f = some (.norm f') ∧ B.Stage (fun _ _ => true) f'.mem := by
+    ∃ f', u.body.eval o call n f = some (.norm f') ∧ B.Stage (fun _ _ => true) f'.mem := by
   have bK : B.K < 2 ^ 64 := by rw [← ec]; exact BitVec.isLt _
   have bH : B.H < 2 ^ 64 := by rw [← er]; exact BitVec.isLt _
   have keep {x y : String} {f : Frame} {k : Nat} (v : BitVec 64) (h : y ≠ x)
       (e : (f.vars.get .u64 y).toNat = k) : ((f.vars.set .u64 x v).get .u64 y).toNat = k :=
     (congrArg BitVec.toNat (get_set_ne (t := .u64) v h)).trans e
-  obtain ⟨f', e, h⟩ := count_eval (o := o) (env := env) (call := call) (iv := u.p) (hi := u.cols)
+  obtain ⟨f', e, h⟩ := count_eval (o := o) (call := call) (iv := u.p) (hi := u.cols)
     (b := .count u.i u.rows u.step)
-    (fun p f => (f.vars.get .u64 u.rows).toNat = B.H ∧ (f.vars.get .u64 u.cols).toNat = B.K ∧ B.Stage (upTo p 0) f.mem)
-    hK bK (fun _ _ h => h.2.1) (fun _ _ v h => ⟨keep v hr.1 h.1, keep v hc.1 h.2.1, h.2.2⟩)
+    (fun p f => (Still env f ∧ (f.vars.get .u64 u.rows).toNat = B.H) ∧ (f.vars.get .u64 u.cols).toNat = B.K ∧ B.Stage (upTo p 0) f.mem)
+    hK bK (fun _ _ h => h.2.1) (fun _ _ v h => ⟨⟨h.1.1, keep v hr.1 h.1.2⟩, keep v hc.1 h.2.1, h.2.2⟩)
     (fun p f hp h ep => by
-      obtain ⟨f', e, h⟩ := count_eval (o := o) (env := env) (call := call) (iv := u.i) (hi := u.rows) (b := u.step)
-        (fun i f => (f.vars.get .u64 u.rows).toNat = B.H ∧ (f.vars.get .u64 u.cols).toNat = B.K ∧
+      obtain ⟨f', e, h⟩ := count_eval (o := o) (call := call) (iv := u.i) (hi := u.rows) (b := u.step)
+        (fun i f => (Still env f ∧ (f.vars.get .u64 u.rows).toNat = B.H) ∧ (f.vars.get .u64 u.cols).toNat = B.K ∧
           (f.vars.get .u64 u.p).toNat = p ∧ B.Stage (upTo p i) f.mem)
-        hH bH (fun _ _ h => h.1)
-        (fun _ _ v h => ⟨keep v hr.2 h.1, keep v hc.2 h.2.1, keep v hu h.2.2.1, h.2.2.2⟩)
+        hH bH (fun _ _ h => h.1.2)
+        (fun _ _ v h => ⟨⟨h.1.1, keep v hr.2 h.1.2⟩, keep v hc.2 h.2.1, keep v hu h.2.2.1, h.2.2.2⟩)
         (fun i f hi h ei => by
-          obtain ⟨m, e, hs⟩ := step_eval (o := o) g he (call := call) (n := n) hp hi h.1 h.2.1 h.2.2.1 ei h.2.2.2
+          obtain ⟨m, e, hs⟩ := step_eval (o := o) g he (call := call) (n := n) hp hi h.1.1 h.1.2 h.2.1 h.2.2.1 ei h.2.2.2
           exact ⟨_, e, ei, h.1, h.2.1, h.2.2.1, hs⟩)
         f ⟨h.1, h.2.1, ep, h.2.2⟩
       refine ⟨f', e, h.2.2.1, h.1, h.2.1, h.2.2.2.congr fun p' i' _ hi' => ?_⟩
       simp only [upTo, decide_eq_decide]; omega)
-    f ⟨er, ec, by rw [hm]; exact Stage.zero.congr fun p i _ _ => by simp [upTo]⟩
+    f ⟨⟨st, er⟩, ec, by rw [hm]; exact Stage.zero.congr fun p i _ _ => by simp [upTo]⟩
   exact ⟨f', e, h.2.2.congr fun p i hp _ => by simp [upTo, hp]⟩
 
 /-! ### The tiles -/
@@ -292,6 +292,7 @@ theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl :
   have side := k.side
   simp only [Trans.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
+  obtain ⟨hgv, side⟩ := side
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mo⟩, fa⟩, fo⟩, _⟩, npi⟩, nx⟩ := side
   simp only [Trans.guard, Guard.holds, List.all_cons, List.all_nil, Bool.and_true, decide_eq_true_eq, Ix.eval, Fn.ctx] at hg
   obtain ⟨sa, a1, a2, a3, a4⟩ := hf _ _ ma
@@ -314,7 +315,8 @@ theorem transpose_correct (p : Prog) (o : FOps) (k : TransFn) (f : String) (hl :
     exact ⟨s', e, st'.unique st⟩
   · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
     obtain ⟨f', e, st'⟩ := Turn.body_eval (o := o) good env (call := Prog.call o p n) (n := n + 1) npi xr xc
-      (by omega) (by omega) (f := ⟨bindVars k.fn.names vs, m⟩) (var _) (var _) rfl
-    exact call_plain hl hb hr k.shape e (st'.unique st)
+      (by omega) (by omega) (f := { vars := bindVars k.fn.names vs, mem := m, env := bindEnv k.fn.names vs, gone := boundIn k.fn.body.binds })
+      (still_start (by rw [k.shape]; rfl) _ _ _) (var _) (var _) rfl
+    exact call_plain hl hb hr hgv k.shape e (st'.unique st)
 
 end Wyve

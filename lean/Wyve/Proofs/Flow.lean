@@ -1,19 +1,11 @@
 import Wyve.Flow
+import Wyve.Proofs.Store
 /-
   The blocks of a function do exactly what its source does: return the same
   value and memory, trap when it traps, and run forever when it does. Calls and
   recursion included: a whole program is compared, not one body at a time.
 -/
 namespace Wyve
-
-/-! ### Storage -/
-
-theorem Store.get_set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) :
-    (s.set t k v).get t k = v := by simp [Store.set]
-
-theorem Store.get_set_ne {K} [DecidableEq K] (s : Store K) (t t' : GTy) (k k' : K) (v : t.den)
-    (h : k' ≠ k) : (s.set t k v).get t' k' = s.get t' k' := by
-  simp only [Store.set, if_neg h]; split <;> rfl
 
 /-! ### Expressions -/
 
@@ -28,8 +20,8 @@ theorem accessLL_eq (env : GEnv) (m : Mem Cell) (arr len : String) (i : BitVec 6
     · simp only [h, false_and, if_false]
   · simp only [BitVec.ult, hi, decide_false, Bool.false_eq_true, if_false]
 
-theorem runGI_append (o : FOps) (env : GEnv) (a b : List GI) (s : GState) :
-    runGI o env (a ++ b) s = (runGI o env a s).bind (runGI o env b) := by
+theorem runGI_append (o : FOps) (a b : List GI) (s : GState) :
+    runGI o (a ++ b) s = (runGI o a s).bind (runGI o b) := by
   simp only [runGI, List.foldlM_append]; rfl
 
 def Opnd.Below (n : Nat) : {t : GTy} → Opnd t → Prop
@@ -61,24 +53,27 @@ theorem lowerE_next {t : GTy} (e : GE t) (n : Nat) :
     simp only [lowerE, Opnd.Below]
     exact ⟨Nat.le_succ_of_le (Nat.le_trans (iha n).1 (ihb _).1), Nat.lt_succ_self _⟩
 
+theorem atLL_eq (f : Frame) (arr len : String) (i : BitVec 64) : f.atLL arr len i = f.at arr len i := by
+  simp only [Frame.atLL, Frame.at, accessLL_eq]
+
 /-- `c` computes `v` into `r`, or stops as `v` does; registers below `n`,
     locals and memory are left alone. -/
-def Good (o : FOps) (env : GEnv) (s : GState) (n : Nat) (c : List GI) {t : GTy} (r : Opnd t)
+def Good (o : FOps) (s : GState) (n : Nat) (c : List GI) {t : GTy} (r : Opnd t)
     (v : Except Stop t.den) : Prop :=
   match v with
-  | .error x => runGI o env c s = .error x
-  | .ok v => ∃ g, runGI o env c s = .ok ⟨g, s.frame⟩ ∧
+  | .error x => runGI o c s = .error x
+  | .ok v => ∃ g, runGI o c s = .ok ⟨g, s.frame⟩ ∧
       (∀ t k, k < n → g.get t k = s.regs.get t k) ∧ r.eval o g = v
 
-theorem good_un {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta t : GTy} {a : GE ta}
-    (ha : Good o env s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o env s.frame))
+theorem good_un {o : FOps} {s : GState} {n : Nat} {ta t : GTy} {a : GE ta}
+    (ha : Good o s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o s.frame))
     (i : GI) (f : ta.den → Except Stop t.den)
-    (hi : ∀ g, i.exec o env ⟨g, s.frame⟩ = (f ((lowerE a n).2.1.eval o g)).map
+    (hi : ∀ g, i.exec o ⟨g, s.frame⟩ = (f ((lowerE a n).2.1.eval o g)).map
       fun v => ⟨g.set t (lowerE a n).2.2 v, s.frame⟩) :
-    Good o env s n ((lowerE a n).1 ++ [i]) (.reg t (lowerE a n).2.2)
-      ((a.eval o env s.frame).bind f) := by
+    Good o s n ((lowerE a n).1 ++ [i]) (.reg t (lowerE a n).2.2)
+      ((a.eval o s.frame).bind f) := by
   have hn := (lowerE_next a n).1
-  cases hv : a.eval o env s.frame with
+  cases hv : a.eval o s.frame with
   | error x =>
     rw [hv] at ha
     simp only [Good, Except.bind] at ha ⊢
@@ -86,7 +81,7 @@ theorem good_un {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta t : GTy} {a :
   | ok v =>
     rw [hv] at ha
     obtain ⟨g, h1, h2, h3⟩ := ha
-    have hrun : runGI o env ((lowerE a n).1 ++ [i]) s
+    have hrun : runGI o ((lowerE a n).1 ++ [i]) s
         = (f v).map fun w => ⟨g.set t (lowerE a n).2.2 w, s.frame⟩ := by
       rw [runGI_append, h1]
       simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, hi, h3]
@@ -99,20 +94,20 @@ theorem good_un {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta t : GTy} {a :
       intro t' k hk
       rw [Store.get_set_ne _ _ _ _ _ _ (by omega), h2 t' k hk]
 
-theorem good_bin {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta tb t : GTy} {a : GE ta} {b : GE tb}
-    (ha : Good o env s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o env s.frame))
-    (hb : ∀ s', s'.frame = s.frame → Good o env s' (lowerE a n).2.2 (lowerE b (lowerE a n).2.2).1
-      (lowerE b (lowerE a n).2.2).2.1 (b.eval o env s.frame))
+theorem good_bin {o : FOps} {s : GState} {n : Nat} {ta tb t : GTy} {a : GE ta} {b : GE tb}
+    (ha : Good o s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o s.frame))
+    (hb : ∀ s', s'.frame = s.frame → Good o s' (lowerE a n).2.2 (lowerE b (lowerE a n).2.2).1
+      (lowerE b (lowerE a n).2.2).2.1 (b.eval o s.frame))
     (i : GI) (f : ta.den → tb.den → Except Stop t.den)
-    (hi : ∀ g, i.exec o env ⟨g, s.frame⟩ =
+    (hi : ∀ g, i.exec o ⟨g, s.frame⟩ =
       (f ((lowerE a n).2.1.eval o g) ((lowerE b (lowerE a n).2.2).2.1.eval o g)).map
         fun v => ⟨g.set t (lowerE b (lowerE a n).2.2).2.2 v, s.frame⟩) :
-    Good o env s n ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++ [i]))
+    Good o s n ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++ [i]))
       (.reg t (lowerE b (lowerE a n).2.2).2.2)
-      ((a.eval o env s.frame).bind fun x => (b.eval o env s.frame).bind fun y => f x y) := by
+      ((a.eval o s.frame).bind fun x => (b.eval o s.frame).bind fun y => f x y) := by
   have hna := lowerE_next a n
   have hnb := (lowerE_next b (lowerE a n).2.2).1
-  cases hv : a.eval o env s.frame with
+  cases hv : a.eval o s.frame with
   | error x =>
     rw [hv] at ha
     simp only [Good, Except.bind] at ha ⊢
@@ -122,7 +117,7 @@ theorem good_bin {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta tb t : GTy} 
     obtain ⟨g, h1, h2, h3⟩ := ha
     have hb := hb ⟨g, s.frame⟩ rfl
     simp only [Except.bind]
-    cases hw : b.eval o env s.frame with
+    cases hw : b.eval o s.frame with
     | error x =>
       rw [hw] at hb
       simp only [Good] at hb ⊢
@@ -133,14 +128,14 @@ theorem good_bin {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta tb t : GTy} 
       rw [hw] at hb
       obtain ⟨g', k1, k2, k3⟩ := hb
       have h3' : (lowerE a n).2.1.eval o g' = v := (Opnd.eval_congr o hna.2 k2).trans h3
-      have hrun : runGI o env ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++ [i])) s
+      have hrun : runGI o ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++ [i])) s
           = (f v w).map fun u => ⟨g'.set t (lowerE b (lowerE a n).2.2).2.2 u, s.frame⟩ := by
         rw [runGI_append, h1]
         simp only [Except.bind]
         rw [runGI_append, k1]
         simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, hi, h3', k3]
         cases f v w <;> rfl
-      show Good o env s n _ _ (f v w)
+      show Good o s n _ _ (f v w)
       cases hf : f v w with
       | error x => simp only [Good]; rw [hrun, hf]; rfl
       | ok u =>
@@ -149,49 +144,49 @@ theorem good_bin {o : FOps} {env : GEnv} {s : GState} {n : Nat} {ta tb t : GTy} 
         rw [Store.get_set_ne _ _ _ _ _ _ (by omega), k2 t' k (by omega), h2 t' k hk]
 
 /-- `fma`, the one operation on three values. -/
-theorem good_fma {o : FOps} {env : GEnv} {s : GState} {n : Nat} {a b c : GE .f32}
-    (ha : Good o env s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o env s.frame))
-    (hb : ∀ s', s'.frame = s.frame → Good o env s' (lowerE a n).2.2 (lowerE b (lowerE a n).2.2).1
-      (lowerE b (lowerE a n).2.2).2.1 (b.eval o env s.frame))
-    (hc : ∀ s', s'.frame = s.frame → Good o env s' (lowerE b (lowerE a n).2.2).2.2
+theorem good_fma {o : FOps} {s : GState} {n : Nat} {a b c : GE .f32}
+    (ha : Good o s n (lowerE a n).1 (lowerE a n).2.1 (a.eval o s.frame))
+    (hb : ∀ s', s'.frame = s.frame → Good o s' (lowerE a n).2.2 (lowerE b (lowerE a n).2.2).1
+      (lowerE b (lowerE a n).2.2).2.1 (b.eval o s.frame))
+    (hc : ∀ s', s'.frame = s.frame → Good o s' (lowerE b (lowerE a n).2.2).2.2
       (lowerE c (lowerE b (lowerE a n).2.2).2.2).1 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.1
-      (c.eval o env s.frame)) :
-    Good o env s n (lowerE (.fma a b c) n).1 (lowerE (.fma a b c) n).2.1
-      ((GE.fma a b c).eval o env s.frame) := by
+      (c.eval o s.frame)) :
+    Good o s n (lowerE (.fma a b c) n).1 (lowerE (.fma a b c) n).2.1
+      ((GE.fma a b c).eval o s.frame) := by
   have hna := lowerE_next a n
   have hnb := lowerE_next b (lowerE a n).2.2
   have hnc := (lowerE_next c (lowerE b (lowerE a n).2.2).2.2).1
-  show Good o env s n ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++
+  show Good o s n ((lowerE a n).1 ++ ((lowerE b (lowerE a n).2.2).1 ++
     ((lowerE c (lowerE b (lowerE a n).2.2).2.2).1 ++ [_]))) (.reg .f32 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.2) _
   simp only [GE.eval]
-  cases hv : a.eval o env s.frame with
+  cases hv : a.eval o s.frame with
   | error x =>
     rw [hv] at ha
-    show runGI o env _ s = _
+    show runGI o _ s = _
     rw [runGI_append, ha]; rfl
   | ok v =>
     rw [hv] at ha
     obtain ⟨g, h1, h2, h3⟩ := ha
     have hb := hb ⟨g, s.frame⟩ rfl
-    cases hw : b.eval o env s.frame with
+    cases hw : b.eval o s.frame with
     | error x =>
       rw [hw] at hb
-      show runGI o env _ s = _
+      show runGI o _ s = _
       rw [runGI_append, h1]
-      show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+      show runGI o (_ ++ _) ⟨g, s.frame⟩ = _
       rw [runGI_append, hb]; rfl
     | ok w =>
       rw [hw] at hb
       obtain ⟨g', k1, k2, k3⟩ := hb
       have hc := hc ⟨g', s.frame⟩ rfl
-      cases hu : c.eval o env s.frame with
+      cases hu : c.eval o s.frame with
       | error x =>
         rw [hu] at hc
-        show runGI o env _ s = _
+        show runGI o _ s = _
         rw [runGI_append, h1]
-        show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+        show runGI o (_ ++ _) ⟨g, s.frame⟩ = _
         rw [runGI_append, k1]
-        show runGI o env (_ ++ _) ⟨g', s.frame⟩ = _
+        show runGI o (_ ++ _) ⟨g', s.frame⟩ = _
         rw [runGI_append, hc]; rfl
       | ok u =>
         rw [hu] at hc
@@ -202,9 +197,9 @@ theorem good_fma {o : FOps} {env : GEnv} {s : GState} {n : Nat} {a b c : GE .f32
         refine ⟨g''.set .f32 (lowerE c (lowerE b (lowerE a n).2.2).2.2).2.2 (o.fma v w u), ?_, ?_,
           Store.get_set _ _ _ _⟩
         · rw [runGI_append, h1]
-          show runGI o env (_ ++ _) ⟨g, s.frame⟩ = _
+          show runGI o (_ ++ _) ⟨g, s.frame⟩ = _
           rw [runGI_append, k1]
-          show runGI o env (_ ++ _) ⟨g', s.frame⟩ = _
+          show runGI o (_ ++ _) ⟨g', s.frame⟩ = _
           rw [runGI_append, j1]
           show Except.ok (GState.put ⟨g'', s.frame⟩ .f32 _ (o.fma _ _ _)) = _
           rw [e1, e2, j3]; rfl
@@ -212,8 +207,8 @@ theorem good_fma {o : FOps} {env : GEnv} {s : GState} {n : Nat} {a b c : GE .f32
           have h1' := hna.1; have h2' := hnb.1
           rw [Store.get_set_ne _ _ _ _ _ _ (by omega), j2 t' k (by omega), k2 t' k (by omega), h2 t' k hk]
 
-theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
-    (s : GState) : Good o env s n (lowerE e n).1 (lowerE e n).2.1 (e.eval o env s.frame) := by
+theorem lowerE_correct (o : FOps) {t : GTy} (e : GE t) (n : Nat)
+    (s : GState) : Good o s n (lowerE e n).1 (lowerE e n).2.1 (e.eval o s.frame) := by
   induction e generalizing n s with
   | var t x =>
     refine ⟨s.regs.set t n (s.frame.vars.get t x), rfl, ?_, Store.get_set _ _ _ _⟩
@@ -229,10 +224,10 @@ theorem lowerE_correct (o : FOps) (env : GEnv) {t : GTy} (e : GE t) (n : Nat)
     exact good_fma (iha n s) (fun s' h => h ▸ ihb _ s') (fun s' h => h ▸ ihc _ s')
   | load t arr len a ih =>
     refine good_un (ta := .u64) (t := t) (ih n s) _
-      (fun x => (access env s.frame.mem arr len x).bind fun l => .ok (t.ofCell (s.frame.mem.get l))) ?_
+      (fun x => (s.frame.at arr len x).bind fun l => .ok (t.ofCell (s.frame.mem.get l))) ?_
     intro g
-    simp only [GI.exec, accessLL_eq]
-    cases access env s.frame.mem arr len _ <;> rfl
+    simp only [GI.exec, atLL_eq]
+    cases s.frame.at arr len _ <;> rfl
   | bin t op a b iha ihb =>
     refine good_bin (ta := t) (tb := t) (t := t) (iha n s) (fun s' h => h ▸ ihb _ s') _ (fun x y => arith o t op x y) ?_
     intro g; simp only [GI.exec]; cases arith o t op _ _ <;> rfl
@@ -269,75 +264,75 @@ theorem lowerArgs_next (as : List GArg) (n : Nat) :
       · exact he.2.mono this.1
       · exact this.2 r hr
 
-theorem lowerArgs_correct (o : FOps) (env : GEnv) (as : List GArg) (n : Nat) (s : GState) :
-    match evalArgs o env s.frame as with
-    | .error x => runGI o env (lowerArgs as n).1 s = .error x
-    | .ok vs => ∃ g, runGI o env (lowerArgs as n).1 s = .ok ⟨g, s.frame⟩ ∧
+theorem lowerArgs_correct (o : FOps) (as : List GArg) (n : Nat) (s : GState) :
+    match evalArgs o s.frame as with
+    | .error x => runGI o (lowerArgs as n).1 s = .error x
+    | .ok vs => ∃ g, runGI o (lowerArgs as n).1 s = .ok ⟨g, s.frame⟩ ∧
         (∀ t k, k < n → g.get t k = s.regs.get t k) ∧
-        (lowerArgs as n).2.1.map (OArg.eval o env g) = vs := by
+        (lowerArgs as n).2.1.map (OArg.eval o s.frame.env g) = vs := by
   induction as generalizing n s with
   | nil => exact ⟨s.regs, rfl, fun _ _ _ => rfl, rfl⟩
   | cons a as ih =>
     cases a with
     | ptr x e =>
-      have he := lowerE_correct o env e n s
+      have he := lowerE_correct o e n s
       have hn := lowerE_next e n
       simp only [evalArgs]
-      cases hv : e.eval o env s.frame with
+      cases hv : e.eval o s.frame with
       | error x =>
         rw [hv] at he
-        show runGI o env ((lowerE e n).1 ++ _) s = _
+        show runGI o ((lowerE e n).1 ++ _) s = _
         rw [runGI_append, he]; rfl
       | ok v =>
         rw [hv] at he
         obtain ⟨g, h1, h2, h3⟩ := he
         have := ih (lowerE e n).2.2 ⟨g, s.frame⟩
         simp only at this
-        cases hw : evalArgs o env s.frame as with
+        cases hw : evalArgs o s.frame as with
         | error x =>
           rw [hw] at this
-          show runGI o env ((lowerE e n).1 ++ _) s = _
+          show runGI o ((lowerE e n).1 ++ _) s = _
           rw [runGI_append, h1]; exact this
         | ok vs =>
           rw [hw] at this
           obtain ⟨g', k1, k2, k3⟩ := this
           refine ⟨g', ?_, ?_, ?_⟩
-          · show runGI o env ((lowerE e n).1 ++ _) s = _
+          · show runGI o ((lowerE e n).1 ++ _) s = _
             rw [runGI_append, h1]; exact k1
           · exact fun t k hk => (k2 t k (Nat.lt_of_lt_of_le hk hn.1)).trans (h2 t k hk)
           · simp only [lowerArgs, List.map_cons, k3, OArg.eval, Opnd.eval_congr o hn.2 k2, h3]
     | val t e =>
-      have he := lowerE_correct o env e n s
+      have he := lowerE_correct o e n s
       have hn := lowerE_next e n
       simp only [evalArgs]
-      cases hv : e.eval o env s.frame with
+      cases hv : e.eval o s.frame with
       | error x =>
         rw [hv] at he
-        show runGI o env ((lowerE e n).1 ++ _) s = _
+        show runGI o ((lowerE e n).1 ++ _) s = _
         rw [runGI_append, he]; rfl
       | ok v =>
         rw [hv] at he
         obtain ⟨g, h1, h2, h3⟩ := he
         have := ih (lowerE e n).2.2 ⟨g, s.frame⟩
         simp only at this
-        cases hw : evalArgs o env s.frame as with
+        cases hw : evalArgs o s.frame as with
         | error x =>
           rw [hw] at this
-          show runGI o env ((lowerE e n).1 ++ _) s = _
+          show runGI o ((lowerE e n).1 ++ _) s = _
           rw [runGI_append, h1]; exact this
         | ok vs =>
           rw [hw] at this
           obtain ⟨g', k1, k2, k3⟩ := this
           refine ⟨g', ?_, ?_, ?_⟩
-          · show runGI o env ((lowerE e n).1 ++ _) s = _
+          · show runGI o ((lowerE e n).1 ++ _) s = _
             rw [runGI_append, h1]; exact k1
           · exact fun t k hk => (k2 t k (Nat.lt_of_lt_of_le hk hn.1)).trans (h2 t k hk)
           · simp only [lowerArgs, List.map_cons, k3, OArg.eval, Opnd.eval_congr o hn.2 k2, h3]
 
 /-! ### More patience changes no answer -/
 
-theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → GEnv → Frame → Option Outcome}
-    (h : ∀ fn env f r, b fn env f = some r → b' fn env f = some r) {f : String} {vs : List ArgV}
+theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → Frame → Option Outcome}
+    (h : ∀ fn f r, b fn f = some r → b' fn f = some r) {f : String} {vs : List ArgV}
     {m : Mem Cell} {r : Outcome} (hr : p.enter o b f vs m = some r) :
     p.enter o b' f vs m = some r := by
   unfold Prog.enter at hr ⊢
@@ -354,30 +349,30 @@ theorem enter_mono {o : FOps} {p : Prog} {b b' : Fn → GEnv → Frame → Optio
       · exact hr
       · next env m' _ =>
         obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp hr
-        exact Option.map_eq_some_iff.mpr ⟨r', h _ _ _ _ h1, h2⟩
+        exact Option.map_eq_some_iff.mpr ⟨r', h _ _ _ h1, h2⟩
 
 theorem exec_mono (o : FOps) (p : Prog) (n : Nat) :
-    ∀ (env : GEnv) (bs : List GBlock) (l : Nat) (s : GState) (r : Outcome),
-      execFlow o p n env bs l s = some r → execFlow o p (n + 1) env bs l s = some r := by
+    ∀ (bs : List GBlock) (l : Nat) (s : GState) (r : Outcome),
+      execFlow o p n bs l s = some r → execFlow o p (n + 1) bs l s = some r := by
   induction n with
-  | zero => intro env bs l s r h; exact absurd h (by simp [execFlow])
+  | zero => intro bs l s r h; exact absurd h (by simp [execFlow])
   | succ n ih =>
-    intro env bs l s r h
+    intro bs l s r h
     rw [execFlow] at h ⊢
     cases hb : bs.find? (·.label = l) with
     | none => rw [hb] at h; exact h
     | some b =>
       rw [hb] at h
       simp only at h ⊢
-      cases hc : runGI o env b.code s with
+      cases hc : runGI o b.code s with
       | error e => rw [hc] at h; exact h
       | ok s' =>
         rw [hc] at h
         simp only at h ⊢
         cases ht : b.term with
-        | jmp l' => rw [ht] at h; exact ih _ _ _ _ _ h
-        | cbr c t e => rw [ht] at h; exact ih _ _ _ _ _ h
-        | ret | retv | trap => rw [ht] at h; exact h
+        | jmp l' => rw [ht] at h; exact ih _ _ _ _ h
+        | cbr c t e => rw [ht] at h; exact ih _ _ _ _ h
+        | ret | retv | retp | trap => rw [ht] at h; exact h
         | call c args next =>
           rw [ht] at h
           simp only at h ⊢
@@ -386,21 +381,26 @@ theorem exec_mono (o : FOps) (p : Prog) (n : Nat) :
             rw [if_pos hl]
             split at h
             · exact absurd h (by simp)
-            · next he => rw [enter_mono (fun _ _ _ _ => ih _ _ _ _ _) he]; exact h
-            · next he => rw [enter_mono (fun _ _ _ _ => ih _ _ _ _ _) he]; exact ih _ _ _ _ _ h
+            · next he => rw [enter_mono (fun _ _ _ => ih _ _ _ _) he]; exact h
+            · next he =>
+              rw [enter_mono (fun _ _ _ => ih _ _ _ _) he]
+              simp only at h ⊢
+              split at h
+              · exact h
+              · exact ih _ _ _ _ h
           · next hl => rw [if_neg hl]; exact h
 
-theorem exec_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {env : GEnv} {bs : List GBlock}
-    {l : Nat} {s : GState} {r : Outcome} (hr : execFlow o p n env bs l s = some r) :
-    execFlow o p m env bs l s = some r := by
+theorem exec_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {bs : List GBlock}
+    {l : Nat} {s : GState} {r : Outcome} (hr : execFlow o p n bs l s = some r) :
+    execFlow o p m bs l s = some r := by
   induction h with
   | refl => exact hr
-  | step _ ih => exact exec_mono o p _ _ _ _ _ _ ih
+  | step _ ih => exact exec_mono o p _ _ _ _ _ ih
 
 theorem flow_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {f : String} {vs : List ArgV}
     {mem : Mem Cell} {r : Outcome} (hr : p.flow o n f vs mem = some r) :
     p.flow o m f vs mem = some r :=
-  enter_mono (fun _ _ _ _ => exec_le o p h) hr
+  enter_mono (fun _ _ _ => exec_le o p h) hr
 
 def CallSem.le (a b : CallSem) : Prop := ∀ f vs m r, a f vs m = some r → b f vs m = some r
 
@@ -429,14 +429,14 @@ theorem loop_mono {c : Frame → Except Stop Bool} {b b' : Frame → Option Res}
           | norm f' => exact ih (by omega) h
           | stop _ => exact h
 
-theorem eval_mono (o : FOps) (env : GEnv) {S S' : CallSem} (hS : S.le S') {n n' : Nat} (hn : n ≤ n')
-    (st : GS) {f : Frame} {r : Res} (h : st.eval o env S n f = some r) :
-    st.eval o env S' n' f = some r := by
+theorem eval_mono (o : FOps) {S S' : CallSem} (hS : S.le S') {n n' : Nat} (hn : n ≤ n')
+    (st : GS) {f : Frame} {r : Res} (h : st.eval o S n f = some r) :
+    st.eval o S' n' f = some r := by
   induction st generalizing f r with
-  | skip | ret | set | store | retv => exact h
+  | skip | ret | set | store | retv | retp | lit | join | assume | alloc | «open» | close => exact h
   | seq a b iha ihb =>
     simp only [GS.eval] at h ⊢
-    cases ha : a.eval o env S n f with
+    cases ha : a.eval o S n f with
     | none => rw [ha] at h; exact absurd h (by simp)
     | some r' =>
       rw [ha] at h
@@ -464,20 +464,20 @@ theorem eval_mono (o : FOps) (env : GEnv) {S S' : CallSem} (hS : S.le S') {n n' 
         · next he => rw [hS _ _ _ _ he]; exact h
       · next hl => rw [if_neg hl]; exact h
 
-theorem run_mono (o : FOps) (env : GEnv) {S S' : CallSem} (hS : S.le S') {n n' : Nat} (hn : n ≤ n')
-    (fn : Fn) {f : Frame} {r : Outcome} (h : fn.run o env S n f = some r) :
-    fn.run o env S' n' f = some r := by
+theorem run_mono (o : FOps) {S S' : CallSem} (hS : S.le S') {n n' : Nat} (hn : n ≤ n')
+    (fn : Fn) {f : Frame} {r : Outcome} (h : fn.run o S n f = some r) :
+    fn.run o S' n' f = some r := by
   unfold Fn.run at h ⊢
-  cases hb : fn.body.eval o env S n f with
+  cases hb : fn.body.eval o S n f with
   | none => rw [hb] at h; exact absurd h (by simp)
-  | some r' => rw [hb] at h; rw [eval_mono o env hS hn fn.body hb]; exact h
+  | some r' => rw [hb] at h; rw [eval_mono o hS hn fn.body hb]; exact h
 
 theorem call_mono (o : FOps) (p : Prog) (n : Nat) : (p.call o n).le (p.call o (n + 1)) := by
   induction n with
   | zero => intro f vs m r h; exact absurd h (by simp [Prog.call])
   | succ n ih =>
     intro f vs m r h
-    exact enter_mono (fun fn env f r => run_mono o env ih (by omega) fn) h
+    exact enter_mono (fun fn f r => run_mono o ih (by omega) fn) h
 
 theorem call_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) : (p.call o n).le (p.call o m) := by
   induction h with
@@ -497,42 +497,45 @@ theorem Has.head {p : List GBlock} {a : GBlock} {b : List GBlock} (h : Has p (a 
 theorem Has.tail {p : List GBlock} {a : GBlock} {b : List GBlock} (h : Has p (a :: b)) : Has p b :=
   fun x hx => h x (by simp [hx])
 
-theorem step_ok {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {b : GBlock} (hb : Has bs [b])
-    {s s' : GState} (hc : runGI o env b.code s = .ok s') (m : Nat) :
-    execFlow o p (m + 1) env bs b.label s =
+theorem step_ok {o : FOps} {p : Prog} {bs : List GBlock} {b : GBlock} (hb : Has bs [b])
+    {s s' : GState} (hc : runGI o b.code s = .ok s') (m : Nat) :
+    execFlow o p (m + 1) bs b.label s =
       match b.term with
-      | .jmp l => execFlow o p m env bs l s'
-      | .cbr c t e => execFlow o p m env bs (if c.eval o s'.regs then t else e) s'
+      | .jmp l => execFlow o p m bs l s'
+      | .cbr c t e => execFlow o p m bs (if c.eval o s'.regs then t else e) s'
       | .ret => some (.ok (none, s'.frame.mem))
-      | .retv t v => some (.ok (some ⟨t, v.eval o s'.regs⟩, s'.frame.mem))
+      | .retv t v => some (.ok (some (.val t (v.eval o s'.regs)), s'.frame.mem))
+      | .retp arr len off n => some (s'.frame.part arr len off n)
       | .trap => some (.error .trap)
       | .call c args next =>
-        if lengthsOk env c.names c.checks (args.map (OArg.eval o env s'.regs)) then
-          match p.flow o m c.fn (args.map (OArg.eval o env s'.regs)) s'.frame.mem with
+        if s'.frame.mayPass c (args.map (OArg.eval o s'.frame.env s'.regs)) then
+          match p.flow o m c.fn (args.map (OArg.eval o s'.frame.env s'.regs)) s'.frame.mem with
           | none => none
           | some (.error e) => some (.error e)
           | some (.ok (v, mem)) =>
-            execFlow o p m env bs next { s' with frame := ⟨keep s'.frame.vars c.dst v, mem⟩ }
+            match s'.frame.receive c v mem with
+            | .error e => some (.error e)
+            | .ok f => execFlow o p m bs next { s' with frame := f }
         else some (.error .trap) := by
   rw [execFlow, hb b (by simp)]
   simp only [hc]
   cases b.term <;> rfl
 
-theorem step_err {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {b : GBlock} (hb : Has bs [b])
-    {s : GState} {x : Stop} (hc : runGI o env b.code s = .error x) (m : Nat) :
-    execFlow o p (m + 1) env bs b.label s = some (.error x) := by
+theorem step_err {o : FOps} {p : Prog} {bs : List GBlock} {b : GBlock} (hb : Has bs [b])
+    {s : GState} {x : Stop} (hc : runGI o b.code s = .error x) (m : Nat) :
+    execFlow o p (m + 1) bs b.label s = some (.error x) := by
   rw [execFlow, hb b (by simp)]
   simp only [hc]
 
 /-- A block that tests a condition and branches. -/
-theorem branch {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {l t e : Nat} {c : GE .bool}
+theorem branch {o : FOps} {p : Prog} {bs : List GBlock} {l t e : Nat} {c : GE .bool}
     (hb : Has bs [⟨l, (lowerE c 0).1, .cbr (lowerE c 0).2.1 t e⟩]) (s : GState) :
-    match c.eval o env s.frame with
-    | .error x => ∀ m, execFlow o p (m + 1) env bs l s = some (.error x)
-    | .ok v => ∃ g, ∀ m, execFlow o p (m + 1) env bs l s
-        = execFlow o p m env bs (if v then t else e) ⟨g, s.frame⟩ := by
-  have h := lowerE_correct o env c 0 s
-  cases hv : c.eval o env s.frame with
+    match c.eval o s.frame with
+    | .error x => ∀ m, execFlow o p (m + 1) bs l s = some (.error x)
+    | .ok v => ∃ g, ∀ m, execFlow o p (m + 1) bs l s
+        = execFlow o p m bs (if v then t else e) ⟨g, s.frame⟩ := by
+  have h := lowerE_correct o c 0 s
+  cases hv : c.eval o s.frame with
   | error x => rw [hv] at h; exact step_err hb h
   | ok v =>
     rw [hv] at h
@@ -544,39 +547,39 @@ theorem branch {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {l t e : Na
 
 /-- The one-block statements: what their block does, against what they mean. -/
 def GS.simple : GS → Prop
-  | .skip | .ret | .set .. | .store .. | .retv .. => True
+  | .skip | .ret | .set .. | .store .. | .retv .. | .retp .. | .lit .. | .join .. | .assume .. | .alloc .. | .open _ | .close _ => True
   | _ => False
 
-theorem simple_block {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallSem} (st : GS)
+theorem simple_block {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem} (st : GS)
     (hst : st.simple) (l e k n : Nat) (hp : Has bs (lowerS st l e k).1) (s : GState) :
-    (∃ r, st.eval o env S n s.frame = some (.stop r) ∧
-      ∀ m, execFlow o p (m + 1) env bs l s = some r) ∨
-    (∃ f g, st.eval o env S n s.frame = some (.norm f) ∧
-      ∀ m, execFlow o p (m + 1) env bs l s = execFlow o p m env bs e ⟨g, f⟩) := by
+    (∃ r, st.eval o S n s.frame = some (.stop r) ∧
+      ∀ m, execFlow o p (m + 1) bs l s = some r) ∨
+    (∃ f g, st.eval o S n s.frame = some (.norm f) ∧
+      ∀ m, execFlow o p (m + 1) bs l s = execFlow o p m bs e ⟨g, f⟩) := by
   cases st with
   | skip => exact .inr ⟨_, s.regs, rfl, fun m => step_ok hp rfl m⟩
   | ret => exact .inl ⟨_, rfl, fun m => step_ok hp rfl m⟩
   | seq | ite | «while» | call => exact absurd hst (by simp [GS.simple])
   | set t x v =>
-    have h := lowerE_correct o env v 0 s
+    have h := lowerE_correct o v 0 s
     simp only [GS.eval]
-    cases hv : v.eval o env s.frame with
+    cases hv : v.eval o s.frame with
     | error x =>
       rw [hv] at h
       refine .inl ⟨_, rfl, step_err hp ?_⟩
-      show runGI o env ((lowerE v 0).1 ++ _) s = _
+      show runGI o ((lowerE v 0).1 ++ _) s = _
       rw [runGI_append, h]; rfl
     | ok w =>
       rw [hv] at h
       obtain ⟨g, h1, _, h3⟩ := h
       refine .inr ⟨_, g, rfl, step_ok hp ?_⟩
-      show runGI o env ((lowerE v 0).1 ++ _) s = _
+      show runGI o ((lowerE v 0).1 ++ _) s = _
       rw [runGI_append, h1]
       simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h3]; rfl
   | retv t v =>
-    have h := lowerE_correct o env v 0 s
+    have h := lowerE_correct o v 0 s
     simp only [GS.eval]
-    cases hv : v.eval o env s.frame with
+    cases hv : v.eval o s.frame with
     | error x => rw [hv] at h; exact .inl ⟨_, rfl, step_err hp h⟩
     | ok w =>
       rw [hv] at h
@@ -585,42 +588,106 @@ theorem simple_block {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : 
       have := step_ok (p := p) hp h1 m
       simp only [h3] at this
       exact this
-  | store t arr len i v =>
-    have h := lowerE_correct o env i 0 s
+  | alloc lv t x v =>
+    have h := lowerE_correct o v 0 s
     simp only [GS.eval]
-    cases hi : i.eval o env s.frame with
+    cases hv : v.eval o s.frame with
+    | error x =>
+      rw [hv] at h
+      refine .inl ⟨_, rfl, step_err hp ?_⟩
+      show runGI o ((lowerE v 0).1 ++ _) s = _
+      rw [runGI_append, h]; rfl
+    | ok w =>
+      rw [hv] at h
+      obtain ⟨g, h1, _, h3⟩ := h
+      have hrun : runGI o ((lowerE v 0).1 ++ [.alloc lv t x (lowerE v 0).2.1]) s
+          = (s.frame.alloc lv x w).map fun f => ⟨g, f⟩ := by
+        rw [runGI_append, h1]
+        simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h3]
+        cases s.frame.alloc lv x w <;> rfl
+      cases ha : s.frame.alloc lv x w with
+      | error x =>
+        rw [ha] at hrun
+        exact .inl ⟨.error x, by simp only [bind, Except.bind, ha]; rfl, step_err hp hrun⟩
+      | ok q =>
+        rw [ha] at hrun
+        exact .inr ⟨_, g, by simp only [bind, Except.bind, ha]; rfl, step_ok hp hrun⟩
+  | retp arr len off n => exact .inl ⟨_, rfl, fun m => step_ok hp rfl m⟩
+  | lit lv x d =>
+    have hrun : runGI o [.lit lv x d] s = (s.frame.lit lv x d).map fun f => ⟨s.regs, f⟩ := by
+      simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
+      cases s.frame.lit lv x d <;> rfl
+    simp only [GS.eval]
+    cases ha : s.frame.lit lv x d with
+    | error x => rw [ha] at hrun; exact .inl ⟨.error x, rfl, step_err hp hrun⟩
+    | ok q => rw [ha] at hrun; exact .inr ⟨_, s.regs, rfl, step_ok hp hrun⟩
+  | join lv x a an b bn =>
+    have hrun : runGI o [.join lv x a an b bn] s = (s.frame.join lv x a an b bn).map fun f => ⟨s.regs, f⟩ := by
+      simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
+      cases s.frame.join lv x a an b bn <;> rfl
+    simp only [GS.eval]
+    cases ha : s.frame.join lv x a an b bn with
+    | error x => rw [ha] at hrun; exact .inl ⟨.error x, rfl, step_err hp hrun⟩
+    | ok q => rw [ha] at hrun; exact .inr ⟨_, s.regs, rfl, step_ok hp hrun⟩
+  | assume a b =>
+    simp only [GS.eval]
+    by_cases h : (s.frame.vars.get .u64 a).toNat ≤ (s.frame.vars.get .u64 b).toNat
+    · exact .inr ⟨s.frame, s.regs, by simp only [h, if_true, Res.ofExcept], step_ok hp (by
+        simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h, if_true]; rfl)⟩
+    · exact .inl ⟨.error .wild, by simp only [h, if_false, Res.ofExcept], step_err hp (by
+        simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h, if_false]; rfl)⟩
+  | «open» lv =>
+    have hrun : runGI o [.open lv] s = (s.frame.open lv).map fun f => ⟨s.regs, f⟩ := by
+      simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
+      cases s.frame.open lv <;> rfl
+    simp only [GS.eval]
+    cases ha : s.frame.open lv with
+    | error x => rw [ha] at hrun; exact .inl ⟨.error x, rfl, step_err hp hrun⟩
+    | ok q => rw [ha] at hrun; exact .inr ⟨_, s.regs, rfl, step_ok hp hrun⟩
+  | close lv =>
+    have hrun : runGI o [.close lv] s = (s.frame.close lv).map fun f => ⟨s.regs, f⟩ := by
+      simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
+      cases s.frame.close lv <;> rfl
+    simp only [GS.eval]
+    cases ha : s.frame.close lv with
+    | error x => rw [ha] at hrun; exact .inl ⟨.error x, rfl, step_err hp hrun⟩
+    | ok q => rw [ha] at hrun; exact .inr ⟨_, s.regs, rfl, step_ok hp hrun⟩
+  | store t arr len i v =>
+    have h := lowerE_correct o i 0 s
+    simp only [GS.eval]
+    cases hi : i.eval o s.frame with
     | error x =>
       rw [hi] at h
       refine .inl ⟨_, rfl, step_err hp ?_⟩
-      show runGI o env ((lowerE i 0).1 ++ _) s = _
+      show runGI o ((lowerE i 0).1 ++ _) s = _
       rw [runGI_append, h]; rfl
     | ok a =>
       rw [hi] at h
       obtain ⟨g, h1, _, h3⟩ := h
-      have h' := lowerE_correct o env v (lowerE i 0).2.2 ⟨g, s.frame⟩
+      have h' := lowerE_correct o v (lowerE i 0).2.2 ⟨g, s.frame⟩
       simp only at h'
-      cases hv : v.eval o env s.frame with
+      cases hv : v.eval o s.frame with
       | error x =>
         rw [hv] at h'
         refine .inl ⟨_, rfl, step_err hp ?_⟩
-        show runGI o env ((lowerE i 0).1 ++ ((lowerE v (lowerE i 0).2.2).1 ++ _)) s = _
+        show runGI o ((lowerE i 0).1 ++ ((lowerE v (lowerE i 0).2.2).1 ++ _)) s = _
         rw [runGI_append, h1]
-        show runGI o env ((lowerE v (lowerE i 0).2.2).1 ++ _) ⟨g, s.frame⟩ = _
+        show runGI o ((lowerE v (lowerE i 0).2.2).1 ++ _) ⟨g, s.frame⟩ = _
         rw [runGI_append, h']; rfl
       | ok w =>
         rw [hv] at h'
         obtain ⟨g', k1, k2, k3⟩ := h'
         have h3' := (Opnd.eval_congr o (lowerE_next i 0).2 k2).trans h3
-        have hrun : runGI o env ((lowerE i 0).1 ++ ((lowerE v (lowerE i 0).2.2).1 ++
+        have hrun : runGI o ((lowerE i 0).1 ++ ((lowerE v (lowerE i 0).2.2).1 ++
             [.store t arr len (lowerE i 0).2.1 (lowerE v (lowerE i 0).2.2).2.1])) s
-            = (access env s.frame.mem arr len a).map fun q =>
+            = (s.frame.at arr len a).map fun q =>
               ⟨g', { s.frame with mem := s.frame.mem.set q (t.toCell w) }⟩ := by
           rw [runGI_append, h1]
-          show runGI o env ((lowerE v (lowerE i 0).2.2).1 ++ _) ⟨g, s.frame⟩ = _
+          show runGI o ((lowerE v (lowerE i 0).2.2).1 ++ _) ⟨g, s.frame⟩ = _
           rw [runGI_append, k1]
-          simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h3', k3, accessLL_eq]
-          cases access env s.frame.mem arr len a <;> rfl
-        cases ha : access env s.frame.mem arr len a with
+          simp only [Except.bind, runGI, List.foldlM_cons, List.foldlM_nil, GI.exec, h3', k3, atLL_eq]
+          cases s.frame.at arr len a <;> rfl
+        cases ha : s.frame.at arr len a with
         | error x =>
           rw [ha] at hrun
           refine .inl ⟨.error x, ?_, step_err hp hrun⟩
@@ -632,41 +699,41 @@ theorem simple_block {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : 
 
 /-! ### If the source settles, so do the blocks -/
 
-def Does (o : FOps) (p : Prog) (env : GEnv) (bs : List GBlock) (l e : Nat) (s : GState) : Res → Prop
-  | .norm f => ∃ g, ∀ m r, execFlow o p m env bs e ⟨g, f⟩ = some r →
-      ∃ m', execFlow o p m' env bs l s = some r
-  | .stop r => ∃ m, execFlow o p m env bs l s = some r
+def Does (o : FOps) (p : Prog) (bs : List GBlock) (l e : Nat) (s : GState) : Res → Prop
+  | .norm f => ∃ g, ∀ m r, execFlow o p m bs e ⟨g, f⟩ = some r →
+      ∃ m', execFlow o p m' bs l s = some r
+  | .stop r => ∃ m, execFlow o p m bs l s = some r
 
-theorem Does.after {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {l l' e : Nat} {s s' : GState}
-    (h : ∀ m r, execFlow o p m env bs l' s' = some r → ∃ m', execFlow o p m' env bs l s = some r)
-    {r : Res} (hr : Does o p env bs l' e s' r) : Does o p env bs l e s r := by
+theorem Does.after {o : FOps} {p : Prog} {bs : List GBlock} {l l' e : Nat} {s s' : GState}
+    (h : ∀ m r, execFlow o p m bs l' s' = some r → ∃ m', execFlow o p m' bs l s = some r)
+    {r : Res} (hr : Does o p bs l' e s' r) : Does o p bs l e s r := by
   cases r with
   | norm f =>
     obtain ⟨g, hg⟩ := hr
     exact ⟨g, fun m r hm => let ⟨m', hm'⟩ := hg m r hm; h m' r hm'⟩
   | stop r => obtain ⟨m, hm⟩ := hr; exact h m r hm
 
-theorem forward_simple {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallSem} {st : GS}
+theorem forward_simple {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem} {st : GS}
     (hst : st.simple) {l e k n : Nat} (hp : Has bs (lowerS st l e k).1) {s : GState} {res : Res}
-    (h : st.eval o env S n s.frame = some res) : Does o p env bs l e s res := by
+    (h : st.eval o S n s.frame = some res) : Does o p bs l e s res := by
   rcases simple_block (o := o) (p := p) (S := S) st hst l e k n hp s with
     ⟨r, h1, h2⟩ | ⟨f, g, h1, h2⟩
   · rw [h1] at h; simp only [Option.some.injEq] at h; subst h; exact ⟨1, h2 0⟩
   · rw [h1] at h; simp only [Option.some.injEq] at h; subst h
     exact ⟨g, fun m r hm => ⟨m + 1, by rw [h2]; exact hm⟩⟩
 
-theorem forward_loop {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {l b e : Nat} {c : GE .bool}
+theorem forward_loop {o : FOps} {p : Prog} {bs : List GBlock} {l b e : Nat} {c : GE .bool}
     {body : Frame → Option Res}
     (hh : Has bs [⟨l, (lowerE c 0).1, .cbr (lowerE c 0).2.1 b e⟩])
-    (hbody : ∀ s res, body s.frame = some res → Does o p env bs b l s res) (n : Nat) (s : GState)
-    (res : Res) (h : loop (fun f => c.eval o env f) body n s.frame = some res) :
-    Does o p env bs l e s res := by
+    (hbody : ∀ s res, body s.frame = some res → Does o p bs b l s res) (n : Nat) (s : GState)
+    (res : Res) (h : loop (fun f => c.eval o f) body n s.frame = some res) :
+    Does o p bs l e s res := by
   induction n generalizing s with
   | zero => exact absurd h (by simp [loop])
   | succ n ih =>
-    have hbr := branch (o := o) (p := p) (env := env) hh s
+    have hbr := branch (o := o) (p := p) hh s
     rw [loop] at h
-    cases hv : c.eval o env s.frame with
+    cases hv : c.eval o s.frame with
     | error x =>
       rw [hv] at h hbr
       simp only [Option.some.injEq] at h; subst h; exact ⟨1, hbr 0⟩
@@ -691,15 +758,15 @@ theorem forward_loop {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {l b 
             obtain ⟨g', hg'⟩ := hb
             exact Does.after hg' (ih ⟨g', f⟩ h)
 
-theorem forward {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallSem}
+theorem forward {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem}
     (hS : ∀ f vs m r, S f vs m = some r → ∃ k, p.flow o k f vs m = some r) (n : Nat) (st : GS)
     (l e k : Nat) (hp : Has bs (lowerS st l e k).1) (s : GState) (res : Res)
-    (h : st.eval o env S n s.frame = some res) : Does o p env bs l e s res := by
+    (h : st.eval o S n s.frame = some res) : Does o p bs l e s res := by
   induction st generalizing l e k s res with
-  | skip | ret | set | store | retv => exact forward_simple (by trivial) hp h
+  | skip | ret | set | store | retv | retp | lit | join | assume | alloc | «open» | close => exact forward_simple (by trivial) hp h
   | seq a b iha ihb =>
     simp only [GS.eval] at h
-    cases ha : a.eval o env S n s.frame with
+    cases ha : a.eval o S n s.frame with
     | none => rw [ha] at h; exact absurd h (by simp)
     | some r' =>
       rw [ha] at h
@@ -710,9 +777,9 @@ theorem forward {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallS
         obtain ⟨g, hg⟩ := ha
         exact Does.after hg (ihb k e _ hp.right ⟨g, f⟩ res h)
   | ite c a b iha ihb =>
-    have hbr := branch (o := o) (p := p) (env := env) hp.head s
+    have hbr := branch (o := o) (p := p) hp.head s
     simp only [GS.eval] at h
-    cases hv : c.eval o env s.frame with
+    cases hv : c.eval o s.frame with
     | error x =>
       rw [hv] at h hbr
       simp only [Option.some.injEq] at h; subst h; exact ⟨1, hbr 0⟩
@@ -729,9 +796,9 @@ theorem forward {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallS
   | «while» c b ih =>
     exact forward_loop hp.head (fun s res h => ih k l _ hp.tail s res h) n s res h
   | call c =>
-    have ha := lowerArgs_correct o env c.args 0 s
+    have ha := lowerArgs_correct o c.args 0 s
     simp only [GS.eval] at h
-    cases hv : evalArgs o env s.frame c.args with
+    cases hv : evalArgs o s.frame c.args with
     | error x =>
       rw [hv] at h ha
       simp only [Option.some.injEq] at h; subst h; exact ⟨1, step_err hp ha 0⟩
@@ -753,9 +820,13 @@ theorem forward {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallS
         · next v mem he =>
           simp only [Option.some.injEq] at h; subst h
           obtain ⟨m, hm⟩ := hS _ _ _ _ he
-          refine ⟨g, fun m' r hr => ⟨max m m' + 1, ?_⟩⟩
-          rw [hstep, flow_le o p (Nat.le_max_left m m') hm]
-          exact exec_le o p (Nat.le_max_right m m') hr
+          cases hq : s.frame.receive c v mem with
+          | error x => exact ⟨m + 1, by rw [hstep, hm]; simp only [hq]⟩
+          | ok f =>
+            refine ⟨g, fun m' r hr => ⟨max m m' + 1, ?_⟩⟩
+            rw [hstep, flow_le o p (Nat.le_max_left m m') hm]
+            simp only [hq]
+            exact exec_le o p (Nat.le_max_right m m') hr
       · next hl =>
         simp only [hl, Bool.false_eq_true, if_false] at hstep
         simp only [Option.some.injEq] at h; subst h
@@ -764,17 +835,17 @@ theorem forward {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {S : CallS
 /-! ### If the blocks settle, so does the source -/
 
 /-- The source got to `res`, and what was left of the run went on from there. -/
-def Went (o : FOps) (p : Prog) (env : GEnv) (bs : List GBlock) (e m : Nat) (r : Outcome) : Res → Prop
-  | .norm f => ∃ m' g, m' < m ∧ execFlow o p m' env bs e ⟨g, f⟩ = some r
+def Went (o : FOps) (p : Prog) (bs : List GBlock) (e m : Nat) (r : Outcome) : Res → Prop
+  | .norm f => ∃ m' g, m' < m ∧ execFlow o p m' bs e ⟨g, f⟩ = some r
   | .stop r' => r = r'
 
 def Back (o : FOps) (p : Prog) (m : Nat) : Prop :=
-  ∀ (env : GEnv) (bs : List GBlock) (st : GS) (l e k : Nat) (s : GState) (r : Outcome),
-    Has bs (lowerS st l e k).1 → execFlow o p m env bs l s = some r →
-    ∃ n res, st.eval o env (p.call o n) n s.frame = some res ∧ Went o p env bs e m r res
+  ∀ (bs : List GBlock) (st : GS) (l e k : Nat) (s : GState) (r : Outcome),
+    Has bs (lowerS st l e k).1 → execFlow o p m bs l s = some r →
+    ∃ n res, st.eval o (p.call o n) n s.frame = some res ∧ Went o p bs e m r res
 
-theorem Went.weaken {o : FOps} {p : Prog} {env : GEnv} {bs : List GBlock} {e m m' : Nat} {r : Outcome}
-    {res : Res} (h : Went o p env bs e m r res) (hm : m ≤ m') : Went o p env bs e m' r res := by
+theorem Went.weaken {o : FOps} {p : Prog} {bs : List GBlock} {e m m' : Nat} {r : Outcome}
+    {res : Res} (h : Went o p bs e m r res) (hm : m ≤ m') : Went o p bs e m' r res := by
   cases res with
   | stop _ => exact h
   | norm f => obtain ⟨k, g, h1, h2⟩ := h; exact ⟨k, g, by omega, h2⟩
@@ -785,7 +856,7 @@ theorem lowerS_labels (st : GS) (l e k : Nat) :
     k ≤ (lowerS st l e k).2 ∧
     ∀ b ∈ (lowerS st l e k).1, b.label = l ∨ (k ≤ b.label ∧ b.label < (lowerS st l e k).2) := by
   induction st generalizing l e k with
-  | skip | ret | set | store | retv | call => simp [lowerS]
+  | skip | ret | set | store | retv | retp | lit | join | assume | call | alloc | «open» | close => simp [lowerS]
   | seq a b iha ihb =>
     have ha := iha l k (k + 1)
     have hb := ihb k e (lowerS a l k (k + 1)).2
@@ -824,7 +895,7 @@ theorem nodup_append_labels {a b : List GBlock} (ha : (a.map (·.label)).Nodup)
 theorem lowerS_nodup (st : GS) (l e k : Nat) (hl : l < k) :
     ((lowerS st l e k).1.map (·.label)).Nodup := by
   induction st generalizing l e k with
-  | skip | ret | set | store | retv | call => simp [lowerS]
+  | skip | ret | set | store | retv | retp | lit | join | assume | call | alloc | «open» | close => simp [lowerS]
   | seq a b iha ihb =>
     have ha := lowerS_labels a l k (k + 1)
     have hb := lowerS_labels b k e (lowerS a l k (k + 1)).2
@@ -871,17 +942,17 @@ theorem lowerFn_has (fn : Fn) : Has (lowerFn fn) (lowerFn fn) := by
   obtain ⟨x, hx, he⟩ := List.mem_map.mp hm
   have := (lowerS_labels fn.body 0 1 2).2 x hx; omega
 
-theorem fallOff_step (o : FOps) (p : Prog) (env : GEnv) (fn : Fn) (g : Store Nat) (f : Frame) (m : Nat) :
-    execFlow o p (m + 1) env (lowerFn fn) 1 ⟨g, f⟩ = some (fallOff fn.ret f) := by
-  have := step_ok (o := o) (p := p) (env := env) (s := ⟨g, f⟩) (lowerFn_has fn).head rfl m
+theorem fallOff_step (o : FOps) (p : Prog) (fn : Fn) (g : Store Nat) (f : Frame) (m : Nat) :
+    execFlow o p (m + 1) (lowerFn fn) 1 ⟨g, f⟩ = some (fallOff fn f) := by
+  have := step_ok (o := o) (p := p) (s := ⟨g, f⟩) (lowerFn_has fn).head rfl m
   rw [this]
   unfold fallOff
-  cases fn.ret <;> rfl
+  cases fn.ret <;> cases fn.gives <;> rfl
 
-theorem run_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) (fn : Fn) (env : GEnv) (s : GState)
-    (r : Outcome) (h : execFlow o p m env (lowerFn fn) 0 s = some r) :
-    ∃ n, fn.run o env (p.call o n) n s.frame = some r := by
-  obtain ⟨n, res, h1, h2⟩ := H env _ fn.body 0 1 2 s r (lowerFn_has fn).tail h
+theorem run_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) (fn : Fn) (s : GState)
+    (r : Outcome) (h : execFlow o p m (lowerFn fn) 0 s = some r) :
+    ∃ n, fn.run o (p.call o n) n s.frame = some r := by
+  obtain ⟨n, res, h1, h2⟩ := H _ fn.body 0 1 2 s r (lowerFn_has fn).tail h
   refine ⟨n, ?_⟩
   unfold Fn.run
   rw [h1]
@@ -910,22 +981,22 @@ theorem flow_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) {f : String} 
       · next he => exact ⟨1, by simp only [Prog.call, Prog.enter, hl, Fn.scoped, he]; exact h⟩
       · next env m' he =>
         obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
-        obtain ⟨n, hn⟩ := run_back H fn _ _ r' h1
+        obtain ⟨n, hn⟩ := run_back H fn _ r' h1
         refine ⟨n + 1, ?_⟩
         simp only [Prog.call, Prog.enter, hl, Fn.scoped, he]
         exact Option.map_eq_some_iff.mpr
-          ⟨r', run_mono o _ (fun _ _ _ _ h => h) (Nat.le_succ n) fn hn, h2⟩
+          ⟨r', run_mono o (fun _ _ _ _ h => h) (Nat.le_succ n) fn hn, h2⟩
 
 theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
   induction m using Nat.strongRecOn with
   | ind m IH =>
-    intro env bs st l e k s r hp h
+    intro bs st l e k s r hp h
     cases m with
     | zero => exact absurd h (by simp [execFlow])
     | succ m =>
       have simple : ∀ (st : GS) (l e k : Nat) (s : GState), st.simple → Has bs (lowerS st l e k).1 →
-          execFlow o p (m + 1) env bs l s = some r →
-          ∃ n res, st.eval o env (p.call o n) n s.frame = some res ∧ Went o p env bs e (m + 1) r res := by
+          execFlow o p (m + 1) bs l s = some r →
+          ∃ n res, st.eval o (p.call o n) n s.frame = some res ∧ Went o p bs e (m + 1) r res := by
         intro st l e k s hst hp h
         rcases simple_block (o := o) (p := p) (S := p.call o 0) st hst l e k 0 hp s with
           ⟨r', h1, h2⟩ | ⟨f, g, h1, h2⟩
@@ -933,21 +1004,21 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
           rw [h2] at h; simpa [Went] using h.symm
         · exact ⟨0, _, h1, m, g, by omega, by rw [← h2]; exact h⟩
       induction st generalizing l e k s with
-      | skip | ret | set | store | retv => exact simple _ l e k s trivial hp h
+      | skip | ret | set | store | retv | retp | lit | join | assume | alloc | «open» | close => exact simple _ l e k s trivial hp h
       | seq a b iha ihb =>
         obtain ⟨n, res, h1, h2⟩ := iha l k (k + 1) s hp.left h
         cases res with
         | stop r' => exact ⟨n, .stop r', by simp only [GS.eval, h1], h2⟩
         | norm f =>
           obtain ⟨m1, g, hm1, h3⟩ := h2
-          obtain ⟨n', res', k1, k2⟩ := IH m1 hm1 env bs b k e _ ⟨g, f⟩ r hp.right h3
+          obtain ⟨n', res', k1, k2⟩ := IH m1 hm1 bs b k e _ ⟨g, f⟩ r hp.right h3
           refine ⟨max n n', res', ?_, k2.weaken (by omega)⟩
           simp only [GS.eval]
-          rw [eval_mono o env (call_le o p (Nat.le_max_left n n')) (Nat.le_max_left n n') a h1]
-          exact eval_mono o env (call_le o p (Nat.le_max_right n n')) (Nat.le_max_right n n') b k1
+          rw [eval_mono o (call_le o p (Nat.le_max_left n n')) (Nat.le_max_left n n') a h1]
+          exact eval_mono o (call_le o p (Nat.le_max_right n n')) (Nat.le_max_right n n') b k1
       | ite c a b iha ihb =>
-        have hbr := branch (o := o) (p := p) (env := env) hp.head s
-        cases hv : c.eval o env s.frame with
+        have hbr := branch (o := o) (p := p) hp.head s
+        cases hv : c.eval o s.frame with
         | error x =>
           rw [hv] at hbr
           refine ⟨0, _, by simp only [GS.eval, hv]; rfl, ?_⟩
@@ -958,14 +1029,14 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
           rw [hg] at h
           cases v with
           | true =>
-            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) env bs a k e _ ⟨g, s.frame⟩ r hp.tail.left h
+            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) bs a k e _ ⟨g, s.frame⟩ r hp.tail.left h
             exact ⟨n, res, by simp only [GS.eval, hv]; exact h1, h2.weaken (by omega)⟩
           | false =>
-            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) env bs b (k + 1) e _ ⟨g, s.frame⟩ r hp.tail.right h
+            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) bs b (k + 1) e _ ⟨g, s.frame⟩ r hp.tail.right h
             exact ⟨n, res, by simp only [GS.eval, hv]; exact h1, h2.weaken (by omega)⟩
       | «while» c b ih =>
-        have hbr := branch (o := o) (p := p) (env := env) hp.head s
-        cases hv : c.eval o env s.frame with
+        have hbr := branch (o := o) (p := p) hp.head s
+        cases hv : c.eval o s.frame with
         | error x =>
           rw [hv] at hbr
           refine ⟨1, .stop (.error x), by simp only [GS.eval, loop, hv], ?_⟩
@@ -977,23 +1048,23 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
           cases v with
           | false => exact ⟨1, .norm s.frame, by simp only [GS.eval, loop, hv], m, g, by omega, h⟩
           | true =>
-            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) env bs b k l _ ⟨g, s.frame⟩ r hp.tail h
+            obtain ⟨n, res, h1, h2⟩ := IH m (by omega) bs b k l _ ⟨g, s.frame⟩ r hp.tail h
             cases res with
             | stop r' =>
               refine ⟨n + 1, .stop r', ?_, h2⟩
               simp only [GS.eval, loop, hv]
-              rw [eval_mono o env (call_mono o p n) (Nat.le_succ n) b h1]
+              rw [eval_mono o (call_mono o p n) (Nat.le_succ n) b h1]
             | norm f =>
               obtain ⟨m2, g', hm2, h3⟩ := h2
-              obtain ⟨n', res', k1, k2⟩ := IH m2 (by omega) env bs (.while c b) l e k ⟨g', f⟩ r hp h3
+              obtain ⟨n', res', k1, k2⟩ := IH m2 (by omega) bs (.while c b) l e k ⟨g', f⟩ r hp h3
               refine ⟨max n n' + 1, res', ?_, k2.weaken (by omega)⟩
               simp only [GS.eval, loop, hv]
-              rw [eval_mono o env (call_le o p (by omega : n ≤ max n n' + 1)) (by omega) b h1]
-              exact loop_mono (fun _ _ => eval_mono o env (call_le o p (by omega)) (by omega) b)
+              rw [eval_mono o (call_le o p (by omega : n ≤ max n n' + 1)) (by omega) b h1]
+              exact loop_mono (fun _ _ => eval_mono o (call_le o p (by omega)) (by omega) b)
                 (Nat.le_max_right n n') k1
       | call c =>
-        have ha := lowerArgs_correct o env c.args 0 s
-        cases hv : evalArgs o env s.frame c.args with
+        have ha := lowerArgs_correct o c.args 0 s
+        cases hv : evalArgs o s.frame c.args with
         | error x =>
           rw [hv] at ha
           refine ⟨0, .stop (.error x), by simp only [GS.eval, hv], ?_⟩
@@ -1005,7 +1076,7 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
           have hstep := step_ok (p := p) hp h1 m
           simp only [h3] at hstep
           rw [hstep] at h
-          by_cases hl : lengthsOk env c.names c.checks vs = true
+          by_cases hl : s.frame.mayPass c vs = true
           · simp only [hl, if_true] at h
             cases hc : p.flow o m c.fn vs s.frame.mem with
             | none => rw [hc] at h; exact absurd h (by simp)
@@ -1017,8 +1088,15 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
                 refine ⟨n, .stop (.error x), by simp only [GS.eval, hv, hl, if_true, hn], ?_⟩
                 simpa [Went] using h.symm
               | ok q =>
-                exact ⟨n, .norm ⟨keep s.frame.vars c.dst q.1, q.2⟩,
-                  by simp only [GS.eval, hv, hl, if_true, hn], m, g, by omega, h⟩
+                simp only at h
+                cases hq : s.frame.receive c q.1 q.2 with
+                | error x =>
+                  rw [hq] at h
+                  exact ⟨n, .stop (.error x), by simp only [GS.eval, hv, hl, if_true, hn, hq, Res.ofExcept],
+                    by simpa [Went] using h.symm⟩
+                | ok f =>
+                  rw [hq] at h
+                  exact ⟨n, .norm f, by simp only [GS.eval, hv, hl, if_true, hn, hq, Res.ofExcept], m, g, by omega, h⟩
           · simp only [hl, Bool.false_eq_true, if_false] at h
             refine ⟨0, .stop (.error .trap), by simp only [GS.eval, hv, hl, Bool.false_eq_true, if_false], ?_⟩
             simpa [Went] using h.symm
@@ -1046,15 +1124,15 @@ theorem call_forward (o : FOps) (p : Prog) (n : Nat) : ∀ f vs m r, p.call o n 
         · exact ⟨0, h⟩
         · next env m' he =>
           obtain ⟨r', h, h2⟩ := Option.map_eq_some_iff.mp h
-          suffices H : ∃ k, execFlow o p k env (lowerFn fn) 0
-              ⟨⟨fun t _ => t.zero⟩, ⟨bindVars fn.names vs, m'⟩⟩ = some r' by
+          suffices H : ∃ k, execFlow o p k (lowerFn fn) 0
+              ⟨⟨fun t _ => t.zero, []⟩, { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }⟩ = some r' by
             obtain ⟨k, hk⟩ := H
             exact ⟨k, Option.map_eq_some_iff.mpr ⟨r', hk, h2⟩⟩
           unfold Fn.run at h
-          generalize hs : (⟨⟨fun t _ => t.zero⟩, ⟨bindVars fn.names vs, m'⟩⟩ : GState) = s
-          have hf : (⟨bindVars fn.names vs, m'⟩ : Frame) = s.frame := by rw [← hs]
+          generalize hs : (⟨⟨fun t _ => t.zero, []⟩, { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }⟩ : GState) = s
+          have hf : ({ vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds } : Frame) = s.frame := by rw [← hs]
           rw [hf] at h
-          cases hb : fn.body.eval o env (p.call o n) (n + 1) s.frame with
+          cases hb : fn.body.eval o (p.call o n) (n + 1) s.frame with
           | none => rw [hb] at h; exact absurd h (by simp)
           | some res =>
             rw [hb] at h

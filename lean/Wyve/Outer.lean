@@ -47,13 +47,13 @@ def GS.outer? (s : GS) : Option Outer := do
   | _ => none
 
 def Outer.sideOk (u : Outer) (fn : Fn) : Bool :=
-  fn.bufs.isEmpty && fn.ret.isNone &&
+  fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone &&
   (u.a, u.la) ∈ fn.bounds && (u.b, u.lb) ∈ fn.bounds && (u.c, u.lc) ∈ fn.bounds &&
   factors u.la = some (u.depth, u.rows) && factors u.lb = some (u.depth, u.cols) &&
   factors u.lc = some (u.rows, u.stride) &&
   (fn.params.any fun q => q.name == u.c && q.noalias) &&
   u.p != u.i && u.p != u.j && u.i != u.j &&
-  [u.rows, u.cols, u.depth, u.stride, u.col].all fun x => x != u.p && x != u.i && x != u.j
+  [u.rows, u.cols, u.depth, u.stride, u.col].all fun x => x != u.p && x != u.i && x != u.j)
 
 /-- A function that may be given to the matrix unit. -/
 structure OuterFn where
@@ -125,5 +125,6 @@ def Fn.toSme? (fn : Fn) : Option SmeFn :=
   | none => none
   | some .outer => fn.toOuter?.map .outer
   | some .transpose => fn.toTrans?.map .transpose
+  | some .scan => none
 
 end Wyve

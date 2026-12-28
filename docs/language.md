@@ -72,8 +72,25 @@ A function may open with buffers:
 int counts[n];
 ```
 
-A buffer is zeroed, and freed when the call ends. Pointers cannot be returned or stored, so
-there is no way to write a use after free.
+A buffer is zeroed, and freed when the call ends.
+
+Memory that lives longer comes from a pool:
+
+```objc
+@autoreleasepool {
+    int *squares = [Table squaresBelow:n];      // from a function that returns `int *`
+    Ball *balls = [Ball alloc:n];               // zeroed; balls.length is n
+}                                               // both are freed here
+```
+
+`[T alloc:n]` belongs to the innermost pool that is open, or, in a function that opens none,
+to its caller's. A function may return an array of plain values, a part of one, or a string,
+but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
+name cannot be used outside its pool, so there is no way to write a use after free. A single
+array cannot be freed early.
+
+For C, such a function returns a pointer and a length. They are valid until the C code closes
+the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
 ## Structs and methods
 
@@ -119,7 +136,7 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%c` | `WYVByte` |
 
 Output is not buffered. A function that prints cannot have an `@effect`. For C, a string is a
-pointer and a length. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
 
 ## Contracts
 
@@ -136,12 +153,25 @@ parameter, and `@layout`, which goes before a struct.
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
+| `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@layout(columns)` | struct | One array per field |
 
 `@outer` and `@transpose` take exact loop shapes, shown in
 [`matrix.wyv`](../lean/tests/matrix.wyv). The loops are the whole meaning. Larger blocks, and
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
+
+`@scan` takes a loop that returns the first place where one or more tests hold:
+
+```objc
+for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+return n;
+```
+
+Each test compares a `WYVByte` of an array, at `i`, with another, a variable or a constant.
+It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
+compare and search with it. `indexOfString:` looks for the first and last byte of a word
+together; on text made to defeat that, its time grows with both lengths multiplied.
 
 ## What a kernel can be
 
