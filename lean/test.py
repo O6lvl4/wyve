@@ -1374,6 +1374,27 @@ def returning():
             f.write_text(BOX + "+ (int)g { " + code + " }\n@end\nint main(void) { WYVLog(@\"%d\", [T g]); return 0; }\n")
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{code}: {out[:300]}")
 
+NAMED = '3 [Ann|Lee] red 3\n9 [波|] red 3\n0 [No|Body] blue 2\n2 [No|Body] odd 2\n2 [No|Body] even 2\n3 [Ann|Lee] red 3\n9 [Twin|] red 4\n2 [No|Body] even 2\n70 144\nBea ee Bea Lee Ann\nred red 1\nZed 3\nLee\ne 1\nLee!\nBea!\nLee!\nLee Lee\nblue/No\neven/No\neven/No\nodd/No\nred/Ann\nred/Ann\nred/Twin\nred/波\nTwin 9\n[] 0\ngold red 波\nred 24\neven 4\nodd 2\nblue 0\nred 3.0\nAnn,Ann,No,No,No,No,Twin,波 Ann\nTwinred red\n波red red\nAnnred red\n1 Bea ee\n'
+def named():
+    for env in ({}, PIECES):
+        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
+    sys.path.insert(0, str(HERE / "tests")); from random_named import program
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for seed in range(40):
+            text, want = program(seed); f.write_text(text)
+            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
+        for code, want in WITH_NAME:
+            f.write_text("typedef struct { WYVString name; int n; } P;\nint main(void)\n{\n    @autoreleasepool { P p = {@\"abc\", 1}; " + code + " }\n    return 0;\n}\n")
+            rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+# what is done with `p`, and what it prints, or `!` and what it says instead
+WITH_NAME = [('WYVLog(@"%c%c", p.name[0], p.name[2]);', "ac\n"), ('WYVUInt64 i = 3; WYVLog(@"%c", p.name[i]);', "!stopped by one of its run-time checks"),
+    ('p.name = @""; WYVLog(@"[%@] %zu", p.name, p.name.length);', "[] 0\n"), ('p.name = [p.name substringFrom:1 length:1]; WYVLog(@"%@", p.name);', "b\n"), ('p.name = [p.name substringFrom:1 length:3];', "!stopped by"),
+    ('while (p.name.length < 9) { p.name = [p.name stringByAppendingString:p.name]; } WYVLog(@"%@", p.name);', "abcabcabcabc\n"),
+    ('P *q = p;', "!error"), ('p.name += @"b";', "!a string has no `+`"), ('p.name = 5;', "!a string is needed here"), ('P q = {3, 1};', "!a string is needed here"), ('int k = p.name;', "!a string"), ('if (p.name == p.name) { }', "!a string"),
+    ('p.name.length = 3;', "!the length of a string"), ('@autoreleasepool { p.name = @"b"; }', "!outside this @autoreleasepool"), ('@autoreleasepool { P q = p; q.name = @"b"; p.n = q.n + 1; WYVLog(@"%@ %@ %d", p.name, q.name, p.n); }', "abc b 2\n"),
+    ('WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[p.name] = 4; d[p.name] += p.n; WYVLog(@"%d", d[p.name]);', "5\n")]
+
 def nested():
     rc, out = run(WYVEC, "run", HERE / "tests/nested.wyv")
     expect(rc == 0 and out == "2.00 9.00 2.00 1.00 1\n3.00 4 26.0\n0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6\n", out)
@@ -1678,7 +1699,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

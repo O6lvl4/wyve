@@ -557,7 +557,10 @@ def FCtx.named (c : FCtx) (t : GTy) (x : String) : E (GE t) :=
       else err c.line s!"`{x}` is {t'.show}, but {t.show} is needed here"
   | none => match c.value? x with
     | some r => err c.line s!"this is a `{r.type}`, and {t.show} is needed here"
-    | none => err c.line s!"`{x}` is not defined"
+    | none =>
+      if (c.strings.lookup x).isSome then err c.line s!"`{x}` is a string, and {t.show} is needed here; two strings are compared by `[a isEqualToString:b]`" else
+      if x.startsWith ".c" then err c.line s!"this is a string or an array, and {t.show} is needed here; two strings are compared by `[a isEqualToString:b]`" else
+      err c.line s!"`{x}` is not defined"
 
 partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .int n =>
@@ -693,6 +696,12 @@ partial def SExpr.hasCall : SExpr → Bool
   | .fma a b c | .cond a b c => a.hasCall || b.hasCall || c.hasCall
   | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ | .block .. => false
 
+/-- A call that may change an array which the program sees. To find a string, or to add one to a text,
+    which only gets longer, is none. -/
+def SExpr.disturbs (e : SExpr) : Bool := match e with
+  | .call "WYVTable" s as => !["text:of:count:", "byte:in:of:count:", "keyAt:keys:used:ends:count:", "put:into:"].contains s || as.any (·.hasCall)
+  | e => e.hasCall
+
 partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
   | .neg a | .not a | .cast _ a => a.readsArray
@@ -753,6 +762,9 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
         | none => match typeNames.lookup type with | some t => [((y, t, level), countName y)] | none => []
       shape := shape.drop 3
   unless left.isEmpty do err c.line s!"the arguments of `{selector}` do not fit: there are {left.length} too many"
+  -- the block of a sort gets what is around it, and that may be the array itself
+  if iface == "WYVOrder" then if let some (.var x) := args.head? then if takes.any (·.2 == countName x) then
+    err c.line s!"`{x}` cannot change while it is sorted"
   if !takes.isEmpty && c.sig.contracts.effect.isSome then
     err c.line s!"`{selector}` can grow an array, which no @effect can say yet" (unsupported := true)
   let args ← (d.sig.shape.zip whole).flatMapM fun ((p, r), a) => match r with
@@ -978,7 +990,7 @@ partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) 
   c.withPulled calls e k
 
 partial def FCtx.withPulled (c : FCtx) (calls : List (String × SExpr)) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
-  if calls.any (·.2.hasCall) && e.readsArray then
+  if calls.any (·.2.disturbs) && e.readsArray then
     err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
   let (pre, inner) ← c.runPulled calls
   return pre.foldr .seq (← k inner e)
@@ -997,7 +1009,7 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
       let some fs := c.structs.lookup type | err c.line s!"`{type}` is not a struct"
       let tops := c.written type
       unless es.length == tops.length do err c.line s!"`{type}` has {tops.length} fields, and this gives {es.length}"
-      if es.any (·.readsArray) && calls.any (fun (_, e) => match e with | .call _ "#make" _ => false | e => e.hasCall) then
+      if es.any (·.readsArray) && calls.any (fun (_, e) => match e with | .call _ "#make" _ => false | e => e.disturbs) then
         err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
       for ((f, t, inside), e) in tops.zip es do
         match inside with
@@ -1124,7 +1136,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
   -- of the type that the value has
   | .record "#same" x es _ line => c.stmt (.decl (({ c with line }.tyOf (es.headD (.int 0))).getD .i32) x (es.headD (.int 0)) line)
-  | .record "WYVString" x es _ line => do
+  | .record type@"WYVString" x es list line => do
     let c := { c with line }
     c.fresh x
     let wrong {α} : E α := err line "a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`"
@@ -1156,6 +1168,12 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         let start' := match v.start with | none => i | some s => .bin .add s i
         named v.bytes (.seq (.set .u64 ".rest" (← c.expr .u64 rest))
           (.seq (.set .u64 length (← c.expr .u64 n)) (.set .u64 start (← c.expr .u64 start')))) (some (.var start))
+      -- a part of something without a name: that gets one
+      | .send to "substringFrom:length:" [i, n] =>
+        let whole := x ++ ".whole"
+        let (g, c) ← c.stmt (.record "WYVString" whole [to] false line)
+        let (g', c) ← c.stmt (.record type x [.call whole "substringFrom:length:" [i, n]] list line)
+        return (.seq g g', c)
       | _ =>
         unless e.isCall do wrong
         let (calls, e) := pulledCall c.temp e
