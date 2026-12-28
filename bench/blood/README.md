@@ -47,7 +47,7 @@ or `provide { Arena }`, and C `calloc` and `malloc`:
 | 10,000 arrays of 256 ints | 483 | 295 | 1031 | 906 |
 | 20,000 joins of short strings | 299 | 74 | 172 | |
 | 20,000 joins of 1000-byte strings | 811 | 482 | 626 | |
-| 20,000 numbers to strings, two digits at a time by hand in Wyve | 278 | **69 to 74** | 77 to 81 | |
+| 20,000 numbers to strings, `stringWithFormat:` and `"$n"` | 278 | **69 to 74** | 77 to 81 | |
 
 Arrays that grow one element at a time (`grow.c`): `WYVMutableArray`, `Vec`, and `realloc` in
 C. Microseconds, the best of seven runs, and how the medians of each run compare:

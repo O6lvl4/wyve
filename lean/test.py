@@ -362,6 +362,17 @@ INLINE = {  # name: (source, exit code, WVN code)
       more="@bounds(x: n) + (int *)h:(int *)x count:(WYVUInt64)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(WYVUInt64)n;\n").replace("@implementation T",
       "@implementation T\n+ (int *)h:(int *)x count:(WYVUInt64)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(WYVUInt64)n { return; }"), REFUSED, "WVN050"),
   "alloc: one name, two types": (text("if (n > 1) { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; } else { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; }"), REFUSED, None),
+  "format: ok":         (text("WYVString a = [WYVString stringWithFormat:@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1]; [T g:a];"), OK, None),
+  "format: too few":    (text("WYVString a = [WYVString stringWithFormat:@\"%d %d\", 1];"), REFUSED, None),
+  "format: too many":   (text("WYVString a = [WYVString stringWithFormat:@\"x\", 1];"), REFUSED, None),
+  "format: WYVUInt64 as %d": (text("WYVString a = [WYVString stringWithFormat:@\"%d\", n];"), REFUSED, None),
+  "format: int as %f":  (text("int i = 1; WYVString a = [WYVString stringWithFormat:@\"%f\", i];"), REFUSED, None),
+  "format: number as %@": (text("WYVString a = [WYVString stringWithFormat:@\"%@\", n];"), REFUSED, None),
+  "format: string as %zu": (text("WYVString a = [WYVString stringWithFormat:@\"%zu\", s];"), REFUSED, None),
+  "format: unknown":    (text("WYVString a = [WYVString stringWithFormat:@\"%s\", s];"), REFUSED, None),
+  "format: no literal": (text("WYVString a = [WYVString stringWithFormat:s];"), REFUSED, None),
+  "format: the language's own": ("@interface WYVFormat\n@end\n" + text("return;"), REFUSED, None),
+  "return: a literal's join": (text("return;", more="+ (WYVString)h:(WYVString)s;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVString)s { WYVString x = @\"x\"; return [x stringByAppendingString:s]; }"), OK, None),
   "log: ok":            (text("WYVLog(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
   "log: too few":       (text("WYVLog(@\"%d %d\", 1);"), REFUSED, None),
   "log: too many":      (text("WYVLog(@\"%d\", 1, 2);"), REFUSED, None),
@@ -1712,7 +1723,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
@@ -1736,7 +1747,7 @@ for s in COLUMN_SABOTAGE:
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
-for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
+for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
