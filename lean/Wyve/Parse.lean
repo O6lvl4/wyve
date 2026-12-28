@@ -242,6 +242,7 @@ structure Contracts where
   airborne : Bool := false
   accel : Option Accel := none
   threads : Nat := 1
+  peak : Option Goal := none
   /-- Directives seen, to refuse a repeated one. -/
   seen : List String := []
   deriving Repr, Inhabited
@@ -512,6 +513,22 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
   | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
   | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
+  | "peak" => do
+    expect "("
+    let percent ← nat "a percentage"
+    expect "%"
+    unless 1 ≤ percent && percent ≤ 100 do failAt t.line "@peak takes 1% to 100%"
+    let size ← if ← isSym "," then do
+        expect ","
+        let a ← ident "`at`"
+        unless a == "at" do failAt t.line s!"unknown argument `{a}` of @peak (expected `at`)"
+        expect ":"
+        let n ← nat "a number of elements"
+        unless 1 ≤ n && n ≤ 2 ^ 26 do failAt t.line "@peak measures with 1 to 67108864 elements"
+        pure (some n)
+      else pure none
+    expect ")"
+    parseContracts { c with peak := some ⟨percent, size, t.line⟩ }
   | "profile" => do
     expect "("
     let p ← ident "a profile name"

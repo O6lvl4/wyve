@@ -244,6 +244,7 @@ parameter, and `@layout`, which goes before a struct.
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
 | `@scan(require)` | function | Looks through bytes a vector at a time |
+| `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in

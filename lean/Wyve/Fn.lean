@@ -563,6 +563,7 @@ structure Fn where
   /-- which of the arrays, parameters and buffers, are fields of the same structs -/
   records : List Record := []
   line : Nat
+  peak : Option Goal := none
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 

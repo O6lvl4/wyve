@@ -137,6 +137,11 @@ INLINE = {  # name: (source, exit code, WVN code)
   "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
+    "peak: nothing":      (src(loop("x[i] = s;"), "@peak(0%)"), REFUSED, None),
+    "peak: too much":     (src(loop("x[i] = s;"), "@peak(101%)"), REFUSED, None),
+    "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
+    "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
+    "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
   "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
@@ -1074,6 +1079,20 @@ def peak():
     _, out = run(WYVEC, "peak", HERE / "tests/mixed.wyv")
     expect("skipped" in out, out)
 
+def goals():
+    """A goal that any machine meets, and one that memory makes impossible."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "k.wyv"; text = (EX / "saxpy.wyv").read_text()
+        def goal(g): f.write_text(text.replace("@vectorize(", f"{g}\n@vectorize("))
+        goal("@peak(5%)"); rc, out = run(WYVEC, "peak", f); expect(rc == 0 and "WVN" not in out, out)
+        rc, out = run(WYVEC, "check", f); expect(rc == 0 and "only `wyvec peak` measures it" in out, out)
+        goal("@peak(100%, at: 8000000)"); rc, out = run(WYVEC, "peak", f)
+        expect(rc == 1 and "error[WVN090]" in out and "asks for 100%" in out and "8000000 elements" in out and "first-level cache" in out, out)
+        f.write_text((HERE / "tests/product.wyv").read_text().replace("@product(require)", "@product(require)\n@peak(5%, at: 300)"))
+        rc, out = run(WYVEC, "peak", f, env={"WYVE_SME": "0"}); expect(rc == 1 and "no such unit" in out, out)
+        if "sme.mopa" in run(WYVEC, "build", f)[1]:
+            rc, out = run(WYVEC, "peak", f); expect(rc == 0 and "a product of 300 by 300" in out, out)
+
 def against_racket(path):
     lean, lout = run(WYVEC, "check", path)
     racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
@@ -1084,7 +1103,7 @@ def against_racket(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

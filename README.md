@@ -93,7 +93,7 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
-| `wyvec peak f.wyv` | Measures how close a kernel is to the machine's limit |
+| `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
 | `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
