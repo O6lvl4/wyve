@@ -6,6 +6,7 @@ import Wyve.Blocks
 import Wyve.Conform
 import Wyve.Own
 import Wyve.Surface
+import Wyve.Boxed
 import Wyve.Reassoc
 import Wyve.Exp
 import Wyve.Format
@@ -304,11 +305,12 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
+  let m := m.boxed
   let written := m
   let m ← (← (← (← (m.surfaced m).owned).conform).reassociated).settle
   let (m, sorts) ← m.unblock
   -- the bodies of blocks are read only now
-  let m := m.surfaced written
+  let m := m.boxed.surfaced written
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>

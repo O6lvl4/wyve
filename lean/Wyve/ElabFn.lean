@@ -894,7 +894,9 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       let .var y := a | err c.line s!"{shown} needs an array that can grow, by its name"
       let some (_, own, level) := c.growing.find? (·.1 == y) | err c.line s!"{shown} needs a `{growingName}<{type}>`, and `{y}` is none"
       c.still y
-      unless own == type do err c.line s!"`{y}` holds `{own}`, and {shown} is of `{type}`"
+      -- by the names that the program has for them
+      let said (t : String) := if t == boxName then "WYVString *" else t
+      unless own == type do err c.line s!"`{(y.splitOn "$").head!}` holds `{said own}`, and {shown} is of `{said type}`"
       if c.pools != level then
         err c.line s!"`{(y.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
           (notes := ["`{selector}` could make it grow"])

@@ -289,6 +289,9 @@ def Piece.flags : Piece → Nat
 def growingName : String := "WYVMutableArray"
 /-- From strings to numbers. It is a `growing` of the type `dictionary T`, until `Wyve.Dictionary`. -/
 def dictionaryName : String := "WYVMutableDictionary"
+/-- What a dictionary of strings holds, by a name that no program can write: see `Boxed.lean`. -/
+def boxName : String := "$text"
+def boxField : String := "$is"
 def arrayName : String := "WYVArray"
 /-- One that does not change once it is made. -/
 def constantName : String := "WYVDictionary"
