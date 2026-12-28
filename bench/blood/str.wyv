@@ -1,14 +1,14 @@
 @interface Str
-+ (usize)eq:(WYVString)a with:(WYVString)b;
-+ (usize)cmp:(WYVString)a with:(WYVString)b;
-+ (usize)byte:(WYVString)a find:(WYVByte)c;
-+ (usize)find:(WYVString)a part:(WYVString)b;
++ (WYVUInt64)eq:(WYVString)a with:(WYVString)b;
++ (WYVUInt64)cmp:(WYVString)a with:(WYVString)b;
++ (WYVUInt64)byte:(WYVString)a find:(WYVByte)c;
++ (WYVUInt64)find:(WYVString)a part:(WYVString)b;
 + (int)number:(WYVString)a;
 @end
 @implementation Str
-+ (usize)eq:(WYVString)a with:(WYVString)b { if ([a isEqualToString:b]) { return 1; } return 0; }
-+ (usize)cmp:(WYVString)a with:(WYVString)b { if ([a compare:b] < 0) { return 1; } return 0; }
-+ (usize)byte:(WYVString)a find:(WYVByte)c { return [a indexOf:c]; }
-+ (usize)find:(WYVString)a part:(WYVString)b { return [a indexOfString:b]; }
++ (WYVUInt64)eq:(WYVString)a with:(WYVString)b { if ([a isEqualToString:b]) { return 1; } return 0; }
++ (WYVUInt64)cmp:(WYVString)a with:(WYVString)b { if ([a compare:b] < 0) { return 1; } return 0; }
++ (WYVUInt64)byte:(WYVString)a find:(WYVByte)c { return [a indexOf:c]; }
++ (WYVUInt64)find:(WYVString)a part:(WYVString)b { return [a indexOfString:b]; }
 + (int)number:(WYVString)a { return [a intValue]; }
 @end

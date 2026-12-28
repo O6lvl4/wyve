@@ -59,7 +59,9 @@ def escapes : List (Char × Nat) :=
   [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)]
 
 partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (Array Tok) :=
-  let push k rest := lex rest line (acc.push ⟨k, line⟩)
+  let push k rest :=
+    -- what it was called before the language's own names all began with `WYV`
+    if k == .ident "usize" then .error { msg := "write `WYVUInt64` for `usize`", line } else lex rest line (acc.push ⟨k, line⟩)
   match cs with
   | [] => .ok (acc.push ⟨.eof, line⟩)
   | '\n' :: r => lex r (line + 1) acc
@@ -298,7 +300,7 @@ def expect (s : String) : P Unit := do
 def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
 
 def keywords : List String :=
-  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "usize", "int", "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue",
+  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "WYVUInt64", "int", "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue",
    "in", "out", "inout", "oneway", "bycopy", "byref"]
 
 /-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
@@ -400,7 +402,7 @@ def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec
         let n := digitsVal digits
         if n > maxPlaces then failAt line s!"`%.{n}f`: at most {maxPlaces} places"
         pure (some (.real n), digits.length + 2)
-      else failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `usize`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
+      else failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInt64`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
     rest := r.drop found.2
     match found.1 with
     | none => text := text ++ [b]
@@ -413,12 +415,12 @@ def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec
 
 /-- The names of the value types. -/
 def typeNames : List (String × GTy) :=
-  [("int", .i32), ("usize", .u64), ("float", .f32), ("double", .f64),
+  [("int", .i32), ("WYVUInt64", .u64), ("float", .f32), ("double", .f64),
    ("WYVByte", .u8), ("WYVInt64", .i64), ("BOOL", .bool)]
 
 /-- C's names for types whose size or sign C leaves open, and what to write instead. -/
 def notHere : List (String × String) :=
-  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`usize`")]
+  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`WYVUInt64`"), ("size_t", "`WYVUInt64`")]
 
 def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
   match typeNames.lookup n with
@@ -783,7 +785,7 @@ partial def parseStmts : P (List SStmt) := do
       discard next
       expect "("
       let ty ← next
-      unless ty.kind == .ident "usize" do failAt ty.line "a loop variable must be `usize`"
+      unless ty.kind == .ident "WYVUInt64" do failAt ty.line "a loop variable must be `WYVUInt64`"
       let iv ← ident "a loop variable"
       expect "="
       let lo ← match (← peek).kind with
@@ -994,7 +996,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
       | .ident "WYVInt64", .int n =>
         if n < 2 ^ 63 || (minus && n == 2 ^ 63) then pure (if minus then .neg (.int n) else .int n)
         else failAt t.line s!"`{x}` does not fit `WYVInt64`"
-      | .ident "usize", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
+      | .ident "WYVUInt64", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
       | .ident "int", .int n =>
         if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
         else failAt t.line s!"`{x}` does not fit `int`"

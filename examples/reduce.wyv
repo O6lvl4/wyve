@@ -17,17 +17,17 @@
 @fp(reassoc)
 @vectorize(require, width: 16, interleave: 4)
 + (float)sum:(@noalias const float *)x
-       count:(usize)n;
+       count:(WYVUInt64)n;
 
 @end
 
 @implementation Reduce
 
 + (float)sum:(@noalias const float *)x
-       count:(usize)n
+       count:(WYVUInt64)n
 {
     float acc = 0.0f;
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         acc += x[i];
     }
     return acc;

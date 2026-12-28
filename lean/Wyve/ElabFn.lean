@@ -332,7 +332,7 @@ def FCtx.inside (c : FCtx) (x : String) (i : SExpr) : SExpr :=
     .bin .sub last (.bin .sub last i)
 
 def GTy.show : GTy → String
-  | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "BOOL"
+  | .i32 => "int" | .u64 => "WYVUInt64" | .f32 => "float" | .bool => "BOOL"
   | .u8 => "WYVByte" | .i64 => "WYVInt64" | .f64 => "double"
 
 def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
@@ -958,7 +958,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         | _ =>
           let (set, c', print) ← match p with
   | .integer => if has = some .bool then flag else as [.i32, .i64] "an `int` or a `WYVInt64`" .i64 "integer:" []
-            | .size => as [.u64] "a `usize`" .u64 "size:" []
+            | .size => as [.u64] "a `WYVUInt64`" .u64 "size:" []
             | .byte => as [.u8] "a `WYVByte`" .u8 "byte:" []
             | .real n => as [.f32, .f64] "a `float` or a `double`" .f64 "number:places:" [.int n]
             | _ => wrong "a value"
@@ -1189,7 +1189,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         "  c[i * columns + j] = sum;"])
       else if fn.accel = some .scan then ("scan", [
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
-        "  for (usize i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
+        "  for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])

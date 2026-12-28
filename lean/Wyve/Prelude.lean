@@ -12,8 +12,8 @@ def prelude : String := "
 - (BOOL)isEqualToString:(WYVString)other;
 - (BOOL)hasPrefix:(WYVString)start;
 - (BOOL)hasSuffix:(WYVString)end;
-- (usize)indexOf:(WYVByte)byte;
-- (usize)indexOfString:(WYVString)part;
+- (WYVUInt64)indexOf:(WYVByte)byte;
+- (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
 - (int)intValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
@@ -29,22 +29,22 @@ def prelude : String := "
 + (WYVInt64)create:(WYVString)text;
 + (WYVInt64)openToAppend:(WYVString)text;
 @bounds(into: count)
-+ (WYVInt64)read:(WYVInt64)file into:(WYVByte *)into count:(usize)count;
++ (WYVInt64)read:(WYVInt64)file into:(WYVByte *)into count:(WYVUInt64)count;
 + (WYVInt64)write:(WYVInt64)file from:(WYVString)text;
 + (WYVInt64)leftIn:(WYVInt64)file;
 + (WYVInt64)close:(WYVInt64)file;
 @bounds(into: count)
-+ (WYVInt64)input:(WYVByte *)into count:(usize)count;
++ (WYVInt64)input:(WYVByte *)into count:(WYVUInt64)count;
 + (WYVInt64)argumentCount;
-+ (WYVInt64)argumentLength:(usize)index;
++ (WYVInt64)argumentLength:(WYVUInt64)index;
 @bounds(into: count)
-+ (WYVInt64)argument:(usize)index into:(WYVByte *)into count:(usize)count;
++ (WYVInt64)argument:(WYVUInt64)index into:(WYVByte *)into count:(WYVUInt64)count;
 @end
 
 @interface WYVFile
 + (BOOL)isReadableFileAtPath:(WYVString)path;
 @bounds(had: used)
-+ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(usize)used room:(usize)room;
++ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room;
 + (void)cannot:(WYVString)what path:(WYVString)path;
 @end
 
@@ -52,43 +52,43 @@ def prelude : String := "
 + (WYVString)readToEnd;
 + (WYVString)readLine;
 @bounds(had: used)
-+ (WYVString)restAfter:(const WYVByte *)had used:(usize)used room:(usize)room;
++ (WYVString)restAfter:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room;
 @bounds(had: used)
-+ (WYVString)lineAfter:(const WYVByte *)had used:(usize)used room:(usize)room;
++ (WYVString)lineAfter:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room;
 @end
 
 @interface WYVProcessInfo
-+ (usize)argumentCount;
-+ (WYVString)argumentAtIndex:(usize)index;
++ (WYVUInt64)argumentCount;
++ (WYVString)argumentAtIndex:(WYVUInt64)index;
 @end
 
 // Loops over bytes that run on whole vectors. All return `n` if there is no such place.
 @interface WYVBytes
 @bounds(a: n, b: n) @scan(require)
-+ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n;
++ (WYVUInt64)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInt64)n;
 @bounds(a: n) @scan(require)
-+ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n;
++ (WYVUInt64)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInt64)n;
 @bounds(a: n, b: n) @scan(require)
-+ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n;
++ (WYVUInt64)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInt64)n;
 @end
 
 @implementation WYVBytes
 
-+ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n
++ (WYVUInt64)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
     return n;
 }
 
-+ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n
++ (WYVUInt64)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { if (a[i] == c) { return i; } }
+    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c) { return i; } }
     return n;
 }
 
-+ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n
++ (WYVUInt64)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { if (a[i] == c && b[i] == d) { return i; } }
+    for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c && b[i] == d) { return i; } }
     return n;
 }
 
@@ -111,26 +111,26 @@ def prelude : String := "
 - (BOOL)hasSuffix:(WYVString)end
 {
     if (end.length > self.length) { return NO; }
-    usize from = self.length - end.length;
+    WYVUInt64 from = self.length - end.length;
     return [WYVBytes differenceOf:self.bytes + from and:end.bytes count:end.length] == end.length;
 }
 
 // `length` if it is not there, like the next one.
-- (usize)indexOf:(WYVByte)byte
+- (WYVUInt64)indexOf:(WYVByte)byte
 {
     return [WYVBytes find:byte in:self.bytes count:self.length];
 }
 
-- (usize)indexOfString:(WYVString)part
+- (WYVUInt64)indexOfString:(WYVString)part
 {
     if (part.length == 0) { return 0; }
     if (part.length > self.length) { return self.length; }
     // where the first and the last byte are right, look at the others
-    usize last = part.length - 1;
-    usize count = self.length - last;
+    WYVUInt64 last = part.length - 1;
+    WYVUInt64 count = self.length - last;
     WYVByte c = part[0];
     WYVByte d = part[last];
-    usize at = 0;
+    WYVUInt64 at = 0;
     while (at < count) {
         at += [WYVBytes findBoth:c in:self.bytes + at and:d in:self.bytes + (at + last) count:count - at];
         if (at == count) { return self.length; }
@@ -143,9 +143,9 @@ def prelude : String := "
 // -1, 0 or 1, by bytes
 - (int)compare:(WYVString)other
 {
-    usize both = self.length;
+    WYVUInt64 both = self.length;
     if (other.length < both) { both = other.length; }
-    usize i = [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
+    WYVUInt64 i = [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
     if (i < both) {
         if (self[i] < other[i]) { return -1; }
         return 1;
@@ -165,7 +165,7 @@ def prelude : String := "
 // The number at the start; 0 if there is none. One too large for an `int` traps.
 - (int)intValue
 {
-    usize i = 0;
+    WYVUInt64 i = 0;
     int value = 0;
     BOOL minus = NO;
     if (self.length > 0 && (self[0] == '-' || self[0] == '+')) {
@@ -187,9 +187,9 @@ def prelude : String := "
     WYVInt64 file = [WYVSystem openToRead:path];
     if (file < 0) { [WYVFile cannot:@\"read\" path:path]; }
     // room for all of it, and for one byte more, so that the end shows
-    usize room = 65536;
+    WYVUInt64 room = 65536;
     WYVInt64 left = [WYVSystem leftIn:file];
-    if (left > 0 && left < 0x10000000000) { room = (usize)left + 1; }
+    if (left > 0 && left < 0x10000000000) { room = (WYVUInt64)left + 1; }
     WYVString all = [WYVFile restOf:file after:none used:0 room:room];
     [WYVSystem close:file];
     return all;
@@ -230,16 +230,16 @@ def prelude : String := "
     return got >= 0;
 }
 
-+ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(usize)used room:(usize)room
++ (WYVString)restOf:(WYVInt64)file after:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room
 {
     WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
-    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
-    usize n = used;
+    for (WYVUInt64 i = 0; i < used; i++) { all[i] = had[i]; }
+    WYVUInt64 n = used;
     while (n < room) {
         WYVInt64 got = [WYVSystem read:file into:all + n count:room - n];
         if (got < 0) { [WYVFile cannot:@\"read\" path:@\"to its end\"]; }
         if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
-        n += (usize)got;
+        n += (WYVUInt64)got;
     }
     return [WYVFile restOf:file after:all used:n room:room * 2];
 }
@@ -252,7 +252,7 @@ def prelude : String := "
     [WYVSystem complain:@\" \"];
     [WYVSystem complain:path];
     [WYVSystem complain:@\"\\n\"];
-    usize none = 0;
+    WYVUInt64 none = 0;
     none = none - 1;
 }
 
@@ -266,16 +266,16 @@ def prelude : String := "
     return [WYVInput restAfter:none used:0 room:65536];
 }
 
-+ (WYVString)restAfter:(const WYVByte *)had used:(usize)used room:(usize)room
++ (WYVString)restAfter:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room
 {
     WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
-    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
-    usize n = used;
+    for (WYVUInt64 i = 0; i < used; i++) { all[i] = had[i]; }
+    WYVUInt64 n = used;
     while (n < room) {
         WYVInt64 got = [WYVSystem input:all + n count:room - n];
         if (got < 0) { [WYVFile cannot:@\"read\" path:@\"standard input\"]; }
         if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
-        n += (usize)got;
+        n += (WYVUInt64)got;
     }
     return [WYVInput restAfter:all used:n room:room * 2];
 }
@@ -288,11 +288,11 @@ def prelude : String := "
     return [WYVInput lineAfter:none used:0 room:128];
 }
 
-+ (WYVString)lineAfter:(const WYVByte *)had used:(usize)used room:(usize)room
++ (WYVString)lineAfter:(const WYVByte *)had used:(WYVUInt64)used room:(WYVUInt64)room
 {
     WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
-    for (usize i = 0; i < used; i++) { all[i] = had[i]; }
-    usize n = used;
+    for (WYVUInt64 i = 0; i < used; i++) { all[i] = had[i]; }
+    WYVUInt64 n = used;
     while (n < room) {
         WYVInt64 got = [WYVSystem input:all + n count:1];
         if (got < 0) { [WYVFile cannot:@\"read\" path:@\"standard input\"]; }
@@ -308,16 +308,16 @@ def prelude : String := "
 @implementation WYVProcessInfo
 
 // The first is the program itself, as in Objective-C.
-+ (usize)argumentCount { return (usize)[WYVSystem argumentCount]; }
++ (WYVUInt64)argumentCount { return (WYVUInt64)[WYVSystem argumentCount]; }
 
 // It ends the program if there is no such argument.
-+ (WYVString)argumentAtIndex:(usize)index
++ (WYVString)argumentAtIndex:(WYVUInt64)index
 {
     WYVInt64 length = [WYVSystem argumentLength:index];
     if (length < 0) { [WYVFile cannot:@\"find\" path:@\"that argument of the program\"]; }
-    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:(usize)length];
+    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:(WYVUInt64)length];
     WYVInt64 got = [WYVSystem argument:index into:text count:text.length];
-    return [WYVString stringWithBytes:text length:(usize)got];
+    return [WYVString stringWithBytes:text length:(WYVUInt64)got];
 }
 
 @end
@@ -325,27 +325,27 @@ def prelude : String := "
 @interface WYVOutput
 + (void)print:(WYVString)text;
 + (void)integer:(WYVInt64)value;
-+ (void)size:(usize)value;
-+ (void)digits:(usize)value minus:(BOOL)minus;
++ (void)size:(WYVUInt64)value;
++ (void)digits:(WYVUInt64)value minus:(BOOL)minus;
 + (void)byte:(WYVByte)value;
-+ (void)number:(double)value places:(usize)places;
++ (void)number:(double)value places:(WYVUInt64)places;
 @bounds(limbs: size)
-+ (usize)multiply:(usize *)limbs size:(usize)size used:(usize)used by:(usize)factor;
++ (WYVUInt64)multiply:(WYVUInt64 *)limbs size:(WYVUInt64)size used:(WYVUInt64)used by:(WYVUInt64)factor;
 @bounds(limbs: size)
-+ (usize)shift:(usize *)limbs size:(usize)size used:(usize)used by:(usize)bits;
++ (WYVUInt64)shift:(WYVUInt64 *)limbs size:(WYVUInt64)size used:(WYVUInt64)used by:(WYVUInt64)bits;
 @end
 
 @implementation WYVOutput
 
 // Two digits at a time, as dividing is what takes long.
-+ (void)digits:(usize)value minus:(BOOL)minus
++ (void)digits:(WYVUInt64)value minus:(BOOL)minus
 {
     WYVByte text[24];
     WYVString pairs = @\"00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899\";
-    usize at = 24;
-    usize rest = value;
+    WYVUInt64 at = 24;
+    WYVUInt64 rest = value;
     while (rest >= 100) {
-        usize two = rest % 100 * 2;
+        WYVUInt64 two = rest % 100 * 2;
         at = at - 2;
         text[at] = pairs[two];
         text[at + 1] = pairs[two + 1];
@@ -361,12 +361,12 @@ def prelude : String := "
     [WYVOutput print:whole];
 }
 
-+ (void)size:(usize)value { [WYVOutput digits:value minus:NO]; }
++ (void)size:(WYVUInt64)value { [WYVOutput digits:value minus:NO]; }
 
 + (void)integer:(WYVInt64)value
 {
     // the opposite of the lowest number does not fit, that of the next one does
-    if (value < 0) { [WYVOutput digits:(usize)(-(value + 1)) + 1 minus:YES]; } else { [WYVOutput digits:(usize)value minus:NO]; }
+    if (value < 0) { [WYVOutput digits:(WYVUInt64)(-(value + 1)) + 1 minus:YES]; } else { [WYVOutput digits:(WYVUInt64)value minus:NO]; }
 }
 
 + (void)byte:(WYVByte)value
@@ -378,11 +378,11 @@ def prelude : String := "
 }
 
 // `limbs` is one large number, nine digits to a limb, the lowest first.
-+ (usize)multiply:(usize *)limbs size:(usize)size used:(usize)used by:(usize)factor
++ (WYVUInt64)multiply:(WYVUInt64 *)limbs size:(WYVUInt64)size used:(WYVUInt64)used by:(WYVUInt64)factor
 {
-    usize carry = 0;
-    for (usize i = 0; i < used; i++) {
-        usize x = limbs[i] * factor + carry;
+    WYVUInt64 carry = 0;
+    for (WYVUInt64 i = 0; i < used; i++) {
+        WYVUInt64 x = limbs[i] * factor + carry;
         limbs[i] = x % 1000000000;
         carry = x / 1000000000;
     }
@@ -392,13 +392,13 @@ def prelude : String := "
 }
 
 // Divide by 2 to the `bits`, at most 29, and return what is left over.
-+ (usize)shift:(usize *)limbs size:(usize)size used:(usize)used by:(usize)bits
++ (WYVUInt64)shift:(WYVUInt64 *)limbs size:(WYVUInt64)size used:(WYVUInt64)used by:(WYVUInt64)bits
 {
-    usize over = 0;
-    usize i = used;
+    WYVUInt64 over = 0;
+    WYVUInt64 i = used;
     while (i > 0) {
         i = i - 1;
-        usize x = over * 1000000000 + limbs[i];
+        WYVUInt64 x = over * 1000000000 + limbs[i];
         limbs[i] = x >> bits;
         over = x & ((1 << bits) - 1);
     }
@@ -407,10 +407,10 @@ def prelude : String := "
 
 // Exact: the value times 10 to the `places` as a whole number, rounded once, to
 // the nearest and from halfway to the even one, as C does.
-+ (void)number:(double)value places:(usize)places
++ (void)number:(double)value places:(WYVUInt64)places
 {
     WYVByte text[360];
-    usize limbs[48];
+    WYVUInt64 limbs[48];
     if (value != value) { [WYVOutput print:@\"nan\"]; return; }
     BOOL minus = NO;
     double a = value;
@@ -421,39 +421,39 @@ def prelude : String := "
     }
 
     // a whole number below 2 to the 53, times 2 to the `up`, over 2 to the `down`
-    usize up = 0;
-    usize down = 0;
+    WYVUInt64 up = 0;
+    WYVUInt64 down = 0;
     if (a > 0.0) {
         while (a >= 19342813113834066795298816.0) { a = a / 4294967296.0; up += 32; }
         while (a >= 9007199254740992.0) { a = a / 2.0; up += 1; }
         while (a < 1048576.0) { a = a * 4294967296.0; down += 32; }
         while (a < 4503599627370496.0) { a = a * 2.0; down += 1; }
     }
-    usize whole = (usize)a;
+    WYVUInt64 whole = (WYVUInt64)a;
     limbs[0] = whole % 1000000000;
     limbs[1] = whole / 1000000000;
-    usize used = 2;
-    for (usize i = 0; i < places; i++) {
+    WYVUInt64 used = 2;
+    for (WYVUInt64 i = 0; i < places; i++) {
         used = [WYVOutput multiply:limbs size:48 used:used by:10];
     }
     while (up > 0) {
-        usize step = up;
+        WYVUInt64 step = up;
         if (step > 20) { step = 20; }
         used = [WYVOutput multiply:limbs size:48 used:used by:1 << step];
         up = up - step;
     }
     BOOL more = NO;
     while (down > 1) {
-        usize step = down - 1;
+        WYVUInt64 step = down - 1;
         if (step > 29) { step = 29; }
-        usize over = [WYVOutput shift:limbs size:48 used:used by:step];
+        WYVUInt64 over = [WYVOutput shift:limbs size:48 used:used by:step];
         if (over > 0) { more = YES; }
         down = down - step;
     }
     if (down == 1) {
-        usize half = [WYVOutput shift:limbs size:48 used:used by:1];
+        WYVUInt64 half = [WYVOutput shift:limbs size:48 used:used by:1];
         if (half == 1 && (more || (limbs[0] & 1) == 1)) {
-            usize i = 0;
+            WYVUInt64 i = 0;
             while (limbs[i] == 999999999) { limbs[i] = 0; i += 1; }
             limbs[i] = limbs[i] + 1;
             if (i == used) { used += 1; }
@@ -461,11 +461,11 @@ def prelude : String := "
     }
     while (used > 0 && limbs[used - 1] == 0) { used = used - 1; }
 
-    usize at = 360;
-    usize digits = 0;
-    usize next = 0;
-    usize limb = 0;
-    usize left = 0;
+    WYVUInt64 at = 360;
+    WYVUInt64 digits = 0;
+    WYVUInt64 next = 0;
+    WYVUInt64 limb = 0;
+    WYVUInt64 left = 0;
     while (digits <= places || limb > 0 || next < used) {
         if (left == 0) {
             limb = 0;

@@ -1,18 +1,18 @@
 @interface Flat
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 @bounds(xs: n)
-+ (usize)split:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (WYVUInt64)split:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 @bounds(xs: n)
-+ (void)insert:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)insert:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 @end
 @implementation Flat
-+ (usize)split:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (WYVUInt64)split:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    usize at = lo;
-    usize i = lo;
+    WYVUInt64 at = lo;
+    WYVUInt64 i = lo;
     while (i < hi) {
         int v = xs[i];
         xs[i] = xs[at];
@@ -24,22 +24,22 @@
     xs[at] = pivot;
     return at;
 }
-+ (void)insert:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)insert:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
-    usize i = lo + 1;
+    WYVUInt64 i = lo + 1;
     while (i <= hi) {
         int v = xs[i];
-        usize j = i;
+        WYVUInt64 j = i;
         while (j > lo && xs[j - 1] > v) { xs[j] = xs[j - 1]; j = j - 1; }
         xs[j] = v;
         i += 1;
     }
 }
-+ (void)sort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     if (lo >= hi) { return; }
     if (hi - lo < 12) { [Flat insert:xs count:n from:lo to:hi]; return; }
-    usize at = [Flat split:xs count:n from:lo to:hi];
+    WYVUInt64 at = [Flat split:xs count:n from:lo to:hi];
     if (at > lo) { [Flat sort:xs count:n from:lo to:at - 1]; }
     [Flat sort:xs count:n from:at + 1 to:hi];
 }

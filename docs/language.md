@@ -8,17 +8,17 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 @interface Search                       // what callers see, and the contracts
 @effect(reads(values))
 @bounds(values: n)
-+ (usize)indexOf:(int)key
++ (WYVUInt64)indexOf:(int)key
               in:(const int *)values
-           count:(usize)n;
+           count:(WYVUInt64)n;
 @end
 
 @implementation Search                  // checked against the @interface
-+ (usize)indexOf:(int)key
++ (WYVUInt64)indexOf:(int)key
               in:(const int *)values
-           count:(usize)n
+           count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (values[i] == key) { return i; }
     }
     return n;
@@ -29,7 +29,7 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 A call names each argument: `[Search indexOf:7 in:values count:n]`. Every call is settled at
 compile time. For C this is `Search_indexOf(key, values, n)`.
 
-`const usize BLOCK = 32;` between interfaces names a literal. A file with
+`const WYVUInt64 BLOCK = 32;` between interfaces names a literal. A file with
 `int main(void) { … }` is a program.
 
 ## Several files
@@ -113,7 +113,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | Type | Holds |
 |---|---|
 | `int`, `WYVInt64` | Signed, 32 and 64 bits |
-| `usize` | Unsigned, 64 bits. Lengths and subscripts |
+| `WYVUInt64` | Unsigned, 64 bits. Lengths and subscripts |
 | `WYVByte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -125,9 +125,9 @@ in hexadecimal or as `'a'`.
 
 ## Expressions and statements
 
-- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `usize`. As in C,
+- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
-- Types change only by a cast: `(int)`, `(usize)`, `(float)` and so on.
+- Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
 - `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
 - `if` and `while` take a `BOOL` and nothing else.
@@ -169,7 +169,7 @@ An array that grows is from a pool too:
 
 ```objc
 WYVMutableArray<int> *found = [WYVMutableArray<int> array];
-for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
+for (WYVUInt64 i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
 return found;                                   // to the caller as `WYVArray<int> *`, found.count long
 ```
 
@@ -221,7 +221,7 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 |---|---|
 | `%@` | `WYVString` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
-| `%zu` | `usize` |
+| `%zu` | `WYVUInt64` |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
 
@@ -288,7 +288,7 @@ finds out about the machine.
 `@scan` takes a loop that returns the first place where one or more tests hold:
 
 ```objc
-for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+for (WYVUInt64 i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
 return n;
 ```
 
@@ -300,7 +300,7 @@ together; on text made to defeat that, its time grows with both lengths multipli
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.
-- `float` scalars, `float *` and `usize` parameters, and `float` fields of structs in columns.
+- `float` scalars, `float *` and `WYVUInt64` parameters, and `float` fields of structs in columns.
 - `=` and `+=`, `+ - * /` and `fma`.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 

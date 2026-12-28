@@ -69,7 +69,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - That `[x addObject:]` and `x[i]` on such an array become the right statements of the core
   (`addTo` and `inside` in `ElabFn.lean`). Whatever they become cannot leave the memory.
 - Callers in other languages: `@noalias` is true, `@bounds` and `@limit` are kept, and every
-  `usize` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
+  `WYVUInt64` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
 - The machine's stack, which the model does not limit. If memory for a buffer runs out, the
   program traps.
 - That output is collected and written in order, and that the system passes it on. Nothing is said about the output of a run that traps or

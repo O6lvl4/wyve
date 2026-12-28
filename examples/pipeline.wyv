@@ -15,7 +15,7 @@
 + (void)by:(float)a
           x:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(usize)n;
+      count:(WYVUInt64)n;
 
 @end
 
@@ -24,9 +24,9 @@
 + (void)by:(float)a
           x:(@noalias const float *)x
           y:(@noalias float *)y
-      count:(usize)n
+      count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = a * x[i];
     }
 }
@@ -41,7 +41,7 @@
 + (void)run:(@noalias const float *)x
           tmp:(@noalias float *)tmp
             y:(@noalias float *)y
-        count:(usize)n;
+        count:(WYVUInt64)n;
 
 @end
 
@@ -50,7 +50,7 @@
 + (void)run:(@noalias const float *)x
           tmp:(@noalias float *)tmp
             y:(@noalias float *)y
-        count:(usize)n
+        count:(WYVUInt64)n
 {
     [Scale by:2.0f x:x y:tmp count:n];
     [Scale by:3.0f x:tmp y:y count:n];

@@ -11,92 +11,92 @@
 
 @interface Grow
 @bounds(xs: n)
-+ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n;
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (int)sumOf:(const int *)xs count:(usize)n;
++ (int)sumOf:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (void)negate:(int *)xs count:(usize)n;
-+ (WYVInt64)squares:(usize)n skip:(usize)k;
-+ (WYVInt64)items:(usize)n;
-+ (WYVString)joined:(WYVString)text times:(usize)n;
-+ (int)stack:(usize)n;
-+ (int)past:(usize)n at:(usize)i;
-+ (int)pastSum:(usize)n of:(usize)m;
-+ (int)rounds:(usize)n;
++ (void)negate:(int *)xs count:(WYVUInt64)n;
++ (WYVInt64)squares:(WYVUInt64)n skip:(WYVUInt64)k;
++ (WYVInt64)items:(WYVUInt64)n;
++ (WYVString)joined:(WYVString)text times:(WYVUInt64)n;
++ (int)stack:(WYVUInt64)n;
++ (int)past:(WYVUInt64)n at:(WYVUInt64)i;
++ (int)pastSum:(WYVUInt64)n of:(WYVUInt64)m;
++ (int)rounds:(WYVUInt64)n;
 @bounds(items: n)
-+ (WYVInt64)weigh:(const Item *)items count:(usize)n;
++ (WYVInt64)weigh:(const Item *)items count:(WYVUInt64)n;
 @end
 
 @implementation Grow
 
-+ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(WYVUInt64)n
 {
     WYVMutableArray<int> *found = [WYVMutableArray<int> array];
-    for (usize i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
+    for (WYVUInt64 i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
     return found;
 }
 
-+ (int)sumOf:(const int *)xs count:(usize)n
++ (int)sumOf:(const int *)xs count:(WYVUInt64)n
 {
     int sum = 0;
-    for (usize i = 0; i < n; i++) { sum = (sum + xs[i] % 1000) % 100000; }
+    for (WYVUInt64 i = 0; i < n; i++) { sum = (sum + xs[i] % 1000) % 100000; }
     return sum;
 }
 
-+ (void)negate:(int *)xs count:(usize)n { for (usize i = 0; i < n; i++) { xs[i] = 0 - xs[i]; } }
++ (void)negate:(int *)xs count:(WYVUInt64)n { for (WYVUInt64 i = 0; i < n; i++) { xs[i] = 0 - xs[i]; } }
 
 // Starts without room, is passed whole and in part, and written by who it is passed to.
-+ (WYVInt64)squares:(usize)n skip:(usize)k
++ (WYVInt64)squares:(WYVUInt64)n skip:(WYVUInt64)k
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> arrayWithCapacity:0];
-    for (usize i = 0; i < n; i++) { [xs addObject:(int)(i * i)]; }
+    for (WYVUInt64 i = 0; i < n; i++) { [xs addObject:(int)(i * i)]; }
     int all = [Grow sumOf:xs count:xs.count];
     [Grow negate:xs + k count:xs.count - k];
     WYVArray<int> *positive = [Grow positiveOf:xs count:xs.count];
     return (WYVInt64)all * 1000 + (WYVInt64)[Grow sumOf:positive count:positive.length];
 }
 
-+ (WYVInt64)weigh:(const Item *)items count:(usize)n
++ (WYVInt64)weigh:(const Item *)items count:(WYVUInt64)n
 {
     WYVInt64 sum = 0;
-    for (usize i = 0; i < n; i++) { sum += items[i].weight; }
+    for (WYVUInt64 i = 0; i < n; i++) { sum += items[i].weight; }
     return sum;
 }
 
-+ (WYVInt64)items:(usize)n
++ (WYVInt64)items:(WYVUInt64)n
 {
     WYVMutableArray<Item> *items = [WYVMutableArray<Item> arrayWithCapacity:2];
     Item one = {'a', 5, 0.5f};
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         one.weight += 1;
         [items addObject:one];
         if (i % 3 == 0) { [items addObject:items[i / 2]]; }
         [items[i] push:1.0f];
     }
     WYVInt64 sum = 0;
-    for (usize i = 0; i < items.count; i++) {
+    for (WYVUInt64 i = 0; i < items.count; i++) {
         if (items[i].x > 1.0f && items[i].tag == 'a') { sum += [items[i] double]; }
     }
     if (items.count > 1) { items[1] = one; sum += [Grow weigh:items + 1 count:items.count - 1]; }
     return sum;
 }
 
-+ (WYVString)joined:(WYVString)text times:(usize)n
++ (WYVString)joined:(WYVString)text times:(WYVUInt64)n
 {
     WYVMutableArray<WYVByte> *all = [WYVMutableArray<WYVByte> array];
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (i > 0) { [all addObject:',']; }
-        for (usize j = 0; j < text.length; j++) { [all addObject:text[j]]; }
+        for (WYVUInt64 j = 0; j < text.length; j++) { [all addObject:text[j]]; }
     }
     WYVString whole = [WYVString stringWithBytes:all length:all.count];
     return whole;
 }
 
-+ (int)stack:(usize)n
++ (int)stack:(WYVUInt64)n
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
     int top = 0;
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         [xs addObject:(int)i];
         if (i % 3 == 2) { top += xs[xs.count - 1]; [xs removeLastObject]; [xs removeLastObject]; }
         if (i == 40) { [xs removeAllObjects]; }
@@ -107,30 +107,30 @@
 }
 
 // There is memory at `i`, but nothing was put there.
-+ (int)past:(usize)n at:(usize)i
++ (int)past:(WYVUInt64)n at:(WYVUInt64)i
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> arrayWithCapacity:64];
-    for (usize k = 0; k < n; k++) { [xs addObject:7]; }
+    for (WYVUInt64 k = 0; k < n; k++) { [xs addObject:7]; }
     return xs[i];
 }
 
-+ (int)pastSum:(usize)n of:(usize)m
++ (int)pastSum:(WYVUInt64)n of:(WYVUInt64)m
 {
     WYVMutableArray<int> *xs = [WYVMutableArray<int> arrayWithCapacity:64];
-    for (usize k = 0; k < n; k++) { [xs addObject:7]; }
+    for (WYVUInt64 k = 0; k < n; k++) { [xs addObject:7]; }
     return [Grow sumOf:xs count:m];
 }
 
 // A pool for each round, and an array that grows in each.
-+ (int)rounds:(usize)n
++ (int)rounds:(WYVUInt64)n
 {
     WYVMutableArray<int> *sums = [WYVMutableArray<int> array];
-    for (usize r = 0; r < n; r++) {
+    for (WYVUInt64 r = 0; r < n; r++) {
         int sum = 0;
         @autoreleasepool {
             WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
-            for (usize i = 0; i < r; i++) { [xs addObject:(int)(i + r)]; }
-            for (usize i = 0; i < xs.count; i++) { sum += xs[i]; }
+            for (WYVUInt64 i = 0; i < r; i++) { [xs addObject:(int)(i + r)]; }
+            for (WYVUInt64 i = 0; i < xs.count; i++) { sum += xs[i]; }
         }
         [sums addObject:sum];
     }

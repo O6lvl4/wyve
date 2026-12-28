@@ -25,10 +25,10 @@ def refusal(path, code):
 
 HEAD = """@interface T
 {contracts}
-+ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n;
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(WYVUInt64)n;
 @end
 @implementation T
-+ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(WYVUInt64)n
 {{
 {body}
 }}
@@ -36,48 +36,48 @@ HEAD = """@interface T
 """
 def src(body, contracts="@vectorize(require)", xq="@noalias", yq="@noalias"):
     return HEAD.format(body=body, contracts=contracts, xq=xq, yq=yq)
-def loop(body): return "for (usize i = 0; i < n; i++) { " + body + " }"
+def loop(body): return "for (WYVUInt64 i = 0; i < n; i++) { " + body + " }"
 
-def bloop(cond, body, start=0): return f"for (usize i = {start}; {cond}; i++) {{ {body} }}"
+def bloop(cond, body, start=0): return f"for (WYVUInt64 i = {start}; {cond}; i++) {{ {body} }}"
 B = "@bounds(x: n, y: n)"
 AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
 
 def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="@noalias float *"):
     """The loops of `@outer(require)`, with one thing changed."""
-    sig = f"+ (void)f:(const float *)a b:(const float *)b c:({c})c r:(usize)r w:(usize)w k:(usize)k s:(usize)s o:(usize)o"
-    body = "for (usize p = 0; p < k; p++) { for (usize i = 0; i < r; i++) { for (usize j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } }"
+    sig = f"+ (void)f:(const float *)a b:(const float *)b c:({c})c r:(WYVUInt64)r w:(WYVUInt64)w k:(WYVUInt64)k s:(WYVUInt64)s o:(WYVUInt64)o"
+    body = "for (WYVUInt64 p = 0; p < k; p++) { for (WYVUInt64 i = 0; i < r; i++) { for (WYVUInt64 j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } }"
     assert old in body
     return (f"@interface T\n{bounds} @outer(require) {sig};\n@end\n@implementation T\n{sig} "
             f"{{ {body.replace(old, new, 1)} }}\n@end\n")
 def scan(test="a[i] != b[i]", ret="i", start="0"):
     """The loop of `@scan(require)`, with one thing changed."""
-    sig = "+ (usize)scan:(const WYVByte *)a and:(const WYVByte *)b for:(WYVByte)c count:(usize)n"
+    sig = "+ (WYVUInt64)scan:(const WYVByte *)a and:(const WYVByte *)b for:(WYVByte)c count:(WYVUInt64)n"
     return (f"@interface T\n@bounds(a: n, b: n) @scan(require)\n{sig};\n@end\n@implementation T\n{sig}\n"
-            f"{{ for (usize i = {start}; i < n; i++) {{ if ({test}) {{ return {ret}; }} }} return n; }}\n@end\n")
+            f"{{ for (WYVUInt64 i = {start}; i < n; i++) {{ if ({test}) {{ return {ret}; }} }} return n; }}\n@end\n")
 def turn(old="", new="", b="@noalias float *"):
     """The loops of `@transpose(require)`, with one thing changed."""
-    sig = f"+ (void)f:(const float *)a b:({b})b r:(usize)r w:(usize)w"
-    body = "for (usize p = 0; p < w; p++) { for (usize i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } }"
+    sig = f"+ (void)f:(const float *)a b:({b})b r:(WYVUInt64)r w:(WYVUInt64)w"
+    body = "for (WYVUInt64 p = 0; p < w; p++) { for (WYVUInt64 i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } }"
     assert old in body
     return (f"@interface T\n@bounds(a: r * w, b: w * r) @transpose(require) {sig};\n@end\n@implementation T\n{sig} "
             f"{{ {body.replace(old, new, 1)} }}\n@end\n")
 def struct(body, fields="float x; int hits;", base="WYVStruct", params="(P *)p", bounds="@bounds(p: n)"):
     """A function on an array of structs."""
-    sig = f"+ (void)f:{params} count:(usize)n"
+    sig = f"+ (void)f:{params} count:(WYVUInt64)n"
     return (f"@interface P : {base} {{ {fields} }}\n@end\n@interface Q : WYVStruct {{ float x; int hits; }}\n@end\n"
-            f"@interface T\n{bounds} {sig};\n@bounds(q: n) + (void)g:(Q *)q count:(usize)n;\n@bounds(x: n) + (void)h:(float *)x count:(usize)n;\n@end\n"
-            f"@implementation T\n{sig} {{ {body} }}\n+ (void)g:(Q *)q count:(usize)n {{ q[0].x = 1.0f; }}\n"
-            f"+ (void)h:(float *)x count:(usize)n {{ if (n > 1) {{ x[n - 1] = 1.0f; }} }}\n@end\n")
+            f"@interface T\n{bounds} {sig};\n@bounds(q: n) + (void)g:(Q *)q count:(WYVUInt64)n;\n@bounds(x: n) + (void)h:(float *)x count:(WYVUInt64)n;\n@end\n"
+            f"@implementation T\n{sig} {{ {body} }}\n+ (void)g:(Q *)q count:(WYVUInt64)n {{ q[0].x = 1.0f; }}\n"
+            f"+ (void)h:(float *)x count:(WYVUInt64)n {{ if (n > 1) {{ x[n - 1] = 1.0f; }} }}\n@end\n")
 def method(use, body="self.x += d;", sign="-", base=" : WYVStruct { float x; }", params="(P *)p"):
     """A struct with a method, and a function that uses it."""
     m = f"{sign} (void)moveBy:(float)d;\n- (float)twice;"
-    return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(usize)n;\n@end\n"
+    return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(WYVUInt64)n;\n@end\n"
             f"@implementation P\n{sign} (void)moveBy:(float)d {{ {body} }}\n- (float)twice {{ return self.x * 2.0f; }}\n@end\n"
-            f"@implementation T\n+ (void)f:{params} count:(usize)n {{ {use} }}\n@end\n")
+            f"@implementation T\n+ (void)f:{params} count:(WYVUInt64)n {{ {use} }}\n@end\n")
 def drift(old="", new="", layout="@layout(columns)", ptr="@noalias P *"):
     """A kernel on structs in columns, with one thing changed."""
-    sig = f"+ (void)f:({ptr})p count:(usize)n by:(float)d"
-    body = "for (usize i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
+    sig = f"+ (void)f:({ptr})p count:(WYVUInt64)n by:(float)d"
+    body = "for (WYVUInt64 i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
     assert old in body
     return (f"{layout} @interface P : WYVStruct {{ float x, v; int hits; }}\n@end\n@interface T\n@bounds(p: n) @vectorize(require) {sig};\n@end\n"
             f"@implementation T\n{sig} {{ {body.replace(old, new)} }}\n@end\n")
@@ -89,13 +89,13 @@ def in_columns(name):
         f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
 def text(body, contracts="", more=""):
     """A function on a string and an array of bytes."""
-    sig = "+ (void)f:(WYVString)s into:(WYVByte *)b count:(usize)n"
+    sig = "+ (void)f:(WYVString)s into:(WYVByte *)b count:(WYVUInt64)n"
     return (f"@interface T\n{contracts} @bounds(b: n) {sig};\n+ (void)g:(WYVString)t;\n{more}@end\n@implementation T\n{sig} {{ {body} }}\n"
             f"+ (void)g:(WYVString)t {{ return; }}\n@end\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
-           "c:(@noalias const float *)c count:(usize)n")
-    g = "+ (void)g:(@noalias const float *)x y:(@noalias float *)y count:(usize)n"
+           "c:(@noalias const float *)c count:(WYVUInt64)n")
+    g = "+ (void)g:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n"
     return f"""@interface T
 @effect(reads(x), writes(y)) @bounds(x: n, y: n) {g};
 + (int)k:(int)a;
@@ -128,11 +128,12 @@ INLINE = {  # name: (source, exit code, WVN code)
   "effect on scalar":  (src(loop("x[i] = s;"), "@effect(writes(x, s))"), REFUSED, None),
   "huge float":        (src(loop("x[i] = 1e39f;")), REFUSED, None),
   "int as float":      (src(loop("x[i] = 2;")), REFUSED, None),
-  "usize as float":    (src(loop("x[i] = i;")), REFUSED, None),
+  "WYVUInt64 as float":    (src(loop("x[i] = i;")), REFUSED, None),
   "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
-    "peak: nothing":      (src(loop("x[i] = s;"), "@peak(0%)"), REFUSED, None),
+    "old name: a type":    ("int main(void) { usize i = 0; return (int)i; }", REFUSED, None),
+"peak: nothing":      (src(loop("x[i] = s;"), "@peak(0%)"), REFUSED, None),
     "peak: too much":     (src(loop("x[i] = s;"), "@peak(101%)"), REFUSED, None),
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
     "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
@@ -196,7 +197,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "buffer: name taken":   (src("float x[n];", contracts=""), REFUSED, None),
   "buffer: twice":        (src("float b[n]; int b[n];", contracts=""), REFUSED, None),
   "buffer: length from memory": (src("int a[n]; float b[a[0]];", contracts=""), REFUSED, None),
-  "buffer: usize":        (src("usize b[n];", contracts=""), OK, None),
+  "buffer: WYVUInt64":        (src("WYVUInt64 b[n];", contracts=""), OK, None),
   "buffer: returned":     (src("float b[n]; return b;", contracts="").replace("(void)", "(float)"), REFUSED, None),
   "buffer: passed twice": (calls("float b[n]; [T g:b y:b count:n];"), REFUSED, "WVN050"),
   "buffer: passed on":    (calls("float b[n]; [T g:x y:b count:n];", effect="@effect(reads(x))"), OK, None),
@@ -304,20 +305,20 @@ INLINE = {  # name: (source, exit code, WVN code)
   "pool: ok":           (text("@autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
     "growing: ok": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1]; if (x.count == 1) { x[0] = 2; }"), OK, None),
     "growing: in another pool": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; @autoreleasepool { [x addObject:1]; }"), UNSUPPORTED, None),
-    "growing: length": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; usize k = x.length;"), REFUSED, None),
+    "growing: length": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; WYVUInt64 k = x.length;"), REFUSED, None),
     "growing: count written": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; x.count = 3;"), REFUSED, None),
     "growing: no such message": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x insertObject:1];"), REFUSED, None),
     "growing: wrong type": (text("WYVMutableArray<int> *x = [WYVMutableArray<int> array]; [x addObject:1.5f];"), REFUSED, None),
     "growing: gone outside": (text("@autoreleasepool { WYVMutableArray<int> *x = [WYVMutableArray<int> array]; } [x addObject:1];"), REFUSED, None),
   "pool: gone outside": (text("@autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; } x[0] = 1;"), REFUSED, None),
-  "pool: returned from inside": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { @autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; return x; } }"), REFUSED, None),
+  "pool: returned from inside": (text("return;", more="+ (int *)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(WYVUInt64)n { @autoreleasepool { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; return x; } }"), REFUSED, None),
   "pool: string returned from inside": (text("return;", more="+ (WYVString)h:(WYVString)s;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVString)s { @autoreleasepool { return [s stringByAppendingString:s]; } }"), REFUSED, None),
-  "return: a buffer":   (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { int x[n]; return x; }"), REFUSED, None),
-  "return: a string in a buffer": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { WYVByte x[n]; return [WYVString stringWithBytes:x length:n]; }"), REFUSED, None),
-  "return: a buffer by way of a call": (text("return;", more="+ (WYVString)i:(WYVString)s;\n+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)i:(WYVString)s { return s; }\n+ (WYVString)h:(usize)n { WYVByte x[n]; WYVString a = [WYVString stringWithBytes:x length:n]; WYVString b = [T i:a]; return b; }"), REFUSED, None),
-  "return: const":      (text("return;", more="@bounds(x: n) + (int *)h:(const int *)x count:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(const int *)x count:(usize)n { return x; }"), REFUSED, None),
-  "return: other type": (text("return;", more="+ (int *)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(usize)n { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; return x; }"), REFUSED, None),
-  "return: not every path": (text("return;", more="+ (WYVString)h:(usize)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(usize)n { if (n > 1) { return @\"x\"; } }"), REFUSED, None),
+  "return: a buffer":   (text("return;", more="+ (int *)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(WYVUInt64)n { int x[n]; return x; }"), REFUSED, None),
+  "return: a string in a buffer": (text("return;", more="+ (WYVString)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVUInt64)n { WYVByte x[n]; return [WYVString stringWithBytes:x length:n]; }"), REFUSED, None),
+  "return: a buffer by way of a call": (text("return;", more="+ (WYVString)i:(WYVString)s;\n+ (WYVString)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)i:(WYVString)s { return s; }\n+ (WYVString)h:(WYVUInt64)n { WYVByte x[n]; WYVString a = [WYVString stringWithBytes:x length:n]; WYVString b = [T i:a]; return b; }"), REFUSED, None),
+  "return: const":      (text("return;", more="@bounds(x: n) + (int *)h:(const int *)x count:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(const int *)x count:(WYVUInt64)n { return x; }"), REFUSED, None),
+  "return: other type": (text("return;", more="+ (int *)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(WYVUInt64)n { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; return x; }"), REFUSED, None),
+  "return: not every path": (text("return;", more="+ (WYVString)h:(WYVUInt64)n;\n").replace("@implementation T", "@implementation T\n+ (WYVString)h:(WYVUInt64)n { if (n > 1) { return @\"x\"; } }"), REFUSED, None),
   "alloc: other type":  (text("WYVArray<int> *x = [WYVArray<float> arrayWithLength:n];"), REFUSED, None),
   "alloc: as before":   (text("WYVArray<int> *x = [int alloc:n];"), REFUSED, None),
   "alloc: and init":    (text("WYVArray<int> *x = [[int alloc] initWithLength:n];"), REFUSED, None),
@@ -327,13 +328,13 @@ INLINE = {  # name: (source, exit code, WVN code)
   "alloc: effect":      (text("WYVArray<int> *x = [WYVArray<int> arrayWithLength:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
   "alloc: write to a string": (text("WYVString a = [s stringByAppendingString:s]; a[0] = 1;"), REFUSED, None),
   "alloc: noalias, once shared": (text("WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
-      more="@bounds(x: n) + (int *)h:(int *)x count:(usize)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(usize)n;\n").replace("@implementation T",
-      "@implementation T\n+ (int *)h:(int *)x count:(usize)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(usize)n { return; }"), REFUSED, "WVN050"),
+      more="@bounds(x: n) + (int *)h:(int *)x count:(WYVUInt64)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(WYVUInt64)n;\n").replace("@implementation T",
+      "@implementation T\n+ (int *)h:(int *)x count:(WYVUInt64)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(WYVUInt64)n { return; }"), REFUSED, "WVN050"),
   "alloc: one name, two types": (text("if (n > 1) { WYVArray<int> *x = [WYVArray<int> arrayWithLength:n]; } else { WYVArray<float> *x = [WYVArray<float> arrayWithLength:n]; }"), REFUSED, None),
   "log: ok":            (text("WYVLog(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
   "log: too few":       (text("WYVLog(@\"%d %d\", 1);"), REFUSED, None),
   "log: too many":      (text("WYVLog(@\"%d\", 1, 2);"), REFUSED, None),
-  "log: usize as %d":   (text("WYVLog(@\"%d\", n);"), REFUSED, None),
+  "log: WYVUInt64 as %d":   (text("WYVLog(@\"%d\", n);"), REFUSED, None),
   "log: int as %f":     (text("int a = 1; WYVLog(@\"%f\", a);"), REFUSED, None),
   "log: number as %@":  (text("WYVLog(@\"%@\", n);"), REFUSED, None),
   "log: string as %d":  (text("WYVLog(@\"%d\", s);"), REFUSED, None),
@@ -345,7 +346,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "log: effect":        (text("WYVLog(@\"x\");", contracts="@effect(reads(b))"), REFUSED, None),
   "log: NSLog":         (text("NSLog(@\"x\");"), REFUSED, None),
   "log: the language's own": ("@interface WYVOutput\n@end\n" + text("return;"), REFUSED, None),
-  "log: a constant named like the prelude's own": ("const usize at = 3;\nconst usize value = 5;\n" + text("WYVLog(@\"%zu\", at + value);"), OK, None),
+  "log: a constant named like the prelude's own": ("const WYVUInt64 at = 3;\nconst WYVUInt64 value = 5;\n" + text("WYVLog(@\"%zu\", at + value);"), OK, None),
   "main: alone":        ("int main(void) { WYVLog(@\"x\"); }", OK, None),
   "main: two":          ("int main(void) { return 0; }\nint main(void) { return 0; }", REFUSED, None),
   "main: arguments":    ("int main(int argc) { return 0; }", UNSUPPORTED, None),
@@ -373,7 +374,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "byte: bad escape":   (src("WYVByte a = '\\q';", contracts=""), REFUSED, None),
   "integer: too large": (src("WYVInt64 a = 9223372036854775808;", contracts=""), REFUSED, None),
   "integer: least":     (src("WYVInt64 a = -9223372036854775808;", contracts=""), OK, None),
-  "integer: from usize": (src("WYVInt64 a = n;", contracts=""), REFUSED, None),
+  "integer: from WYVUInt64": (src("WYVInt64 a = n;", contracts=""), REFUSED, None),
   "C's char":           (src("char a = 1;", contracts=""), REFUSED, None),
   "C's long":           (src("int b = (int)(long)n;", contracts=""), REFUSED, None),
   "pointer: other type": (calls("WYVByte b[n]; [T g:x y:b count:n];"), REFUSED, None),
@@ -822,7 +823,7 @@ def wrong_imports():
         ({"a": use.replace("#import", "#include"), "b": ok}, "unknown directive", "a.wyv:1"),
         ({"a": use.replace('"', "'"), "b": ok}, "needs a file", "a.wyv:1"),
         ({"a": '#import "b.wyv"\n' + ok, "b": ok}, "duplicate @interface B", "b.wyv:1"),
-        ({"a": "const usize N = 1;\n" + ok, "b": ok}, None, None),
+        ({"a": "const WYVUInt64 N = 1;\n" + ok, "b": ok}, None, None),
         # `c` is part of the program, but `a` did not ask for it
         ({"a": use.replace("[B two]", "[C two]"), "b": '#import "c.wyv"\n' + ok, "c": ok.replace("B", "C")}, "`C` is declared in", "a.wyv:6"),
         ({"a": use.replace("[B two]", "K"), "b": '#import "c.wyv"\n' + ok, "c": "const int K = 4;\n" + ok.replace("B", "C")}, "K", "a.wyv:6"),
@@ -858,8 +859,8 @@ def program_in_pieces():
         expect(got[0] == got[1] and got[0][0] == 7, got)
         # stopped in one piece, printed in another
         f = d / "t.wyv"
-        f.write_text("@interface T\n+ (usize)over:(usize)n;\n@end\n@implementation T\n+ (usize)over:(usize)n { usize k = n; while (k > 1) { k = k / 2; } return 1 / k; }\n@end\n"
-                     'int main(void) { WYVLog(@"before"); usize x = [T over:0]; WYVLog(@"%zu", x); return 0; }')
+        f.write_text("@interface T\n+ (WYVUInt64)over:(WYVUInt64)n;\n@end\n@implementation T\n+ (WYVUInt64)over:(WYVUInt64)n { WYVUInt64 k = n; while (k > 1) { k = k / 2; } return 1 / k; }\n@end\n"
+                     'int main(void) { WYVLog(@"before"); WYVUInt64 x = [T over:0]; WYVLog(@"%zu", x); return 0; }')
         rc, out = run(WYVEC, "exe", f, "-o", d / "q", env=PIECES); expect(rc == 0, out)
         p = subprocess.run([str(d / "q")], capture_output=True, text=True, timeout=60)
         expect(p.returncode < 0 and p.stdout == "before\n", (p.returncode, p.stdout))
@@ -905,7 +906,7 @@ def program():
             p = subprocess.run([str(c) for c in cmd], capture_output=True, timeout=100)
             expect(p.returncode == 7 and p.stdout == want, f"exit {p.returncode}\n{p.stdout}\n{p.stderr}")
         f = d / "t.wyv"
-        f.write_text('int main(void) { WYVLog(@"before"); usize n = 0; WYVLog(@"%zu", 1 / n); }')
+        f.write_text('int main(void) { WYVLog(@"before"); WYVUInt64 n = 0; WYVLog(@"%zu", 1 / n); }')
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=100)
         expect(p.returncode not in (0, 1) and p.stdout == "before\n" and "run-time checks" in p.stderr, f"exit {p.returncode}\n{p.stdout}{p.stderr}")
         f.write_text(text("return;"))
@@ -914,8 +915,8 @@ LONG = """
 int main(void)
 {
     WYVByte big[200000];
-    for (usize i = 0; i < 30000; i++) { WYVLog(@"%zu", i); }
-    for (usize i = 0; i < 200000; i++) { big[i] = 'x'; }
+    for (WYVUInt64 i = 0; i < 30000; i++) { WYVLog(@"%zu", i); }
+    for (WYVUInt64 i = 0; i < 200000; i++) { big[i] = 'x'; }
     WYVString all = [WYVString stringWithBytes:big length:200000];
     WYVLog(@"%@", all);
     WYVString exact = [all substringFrom:0 length:65536];
@@ -930,7 +931,7 @@ def collected():
     want = "".join(f"{i}\n" for i in range(30000)) + "x" * 200000 + "\n" + "x" * 131072 + "end"
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); f = d / "t.wyv"
-        for last, trap in [("return 3;", False), ("usize n = 0; return (int)(1 / n);", True)]:
+        for last, trap in [("return 3;", False), ("WYVUInt64 n = 0; return (int)(1 / n);", True)]:
             f.write_text(LONG.replace("LAST", last))
             rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
             p = subprocess.run([str(d / "p")], capture_output=True, text=True, timeout=60)
@@ -941,7 +942,7 @@ def on_a_terminal():
     import pty, select
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); f = d / "t.wyv"
-        f.write_text('int main(void) { WYVPrint(@"now"); usize i = 1; while (i != 0) { i = (i * 7 + 1) & 0xffff | 1; } return 0; }')
+        f.write_text('int main(void) { WYVPrint(@"now"); WYVUInt64 i = 1; while (i != 0) { i = (i * 7 + 1) & 0xffff | 1; } return 0; }')
         rc, out = run(WYVEC, "exe", f, "-o", d / "p"); expect(rc == 0, out)
         ours, theirs = pty.openpty()
         p = subprocess.Popen([str(d / "p")], stdout=theirs)
@@ -1161,20 +1162,20 @@ def differences():
         d = Path(d); f, g = d / "f.wyv", d / "g.wyv"
         base = """@interface T
 @effect(reads(xs)) @bounds(xs: n)
-+ (int)largest:(const int *)xs count:(usize)n;
++ (int)largest:(const int *)xs count:(WYVUInt64)n;
 @effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
-+ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(usize)n;
++ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(WYVUInt64)n;
 @end
 @implementation T
-+ (int)largest:(const int *)xs count:(usize)n
++ (int)largest:(const int *)xs count:(WYVUInt64)n
 {
     int best = 0;
-    for (usize i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
+    for (WYVUInt64 i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
     return best;
 }
-+ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(usize)n
++ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { y[i] = x[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i]; }
 }
 @end
 """

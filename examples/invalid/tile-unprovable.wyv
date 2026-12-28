@@ -14,19 +14,19 @@
 @effect(reads(c), writes(c))
 @tile(i: 32, j: 32)
 + (void)step:(@noalias float *)c
-           m:(usize)m
-           n:(usize)n;
+           m:(WYVUInt64)m
+           n:(WYVUInt64)n;
 
 @end
 
 @implementation Relax
 
 + (void)step:(@noalias float *)c
-           m:(usize)m
-           n:(usize)n
+           m:(WYVUInt64)m
+           n:(WYVUInt64)n
 {
-    for (usize i = 0; i < m; i++) {
-        for (usize j = 0; j < n; j++) {
+    for (WYVUInt64 i = 0; i < m; i++) {
+        for (WYVUInt64 j = 0; j < n; j++) {
             c[i * n + j] = c[i * n + j] * 0.5f;
         }
     }
