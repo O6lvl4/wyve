@@ -147,8 +147,8 @@ theorem last_sound {ok p : Nat → Bool} {n w g k : Nat} (hok : ∀ j, j < n →
       · exact hc j c'
       · exact firstIn_none e j (by omega) (by omega)
 
-theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (hok : ∀ j, j < n → ok j = true) :
-    ∃ r, runLooks ok p n (scanCode n) 0 = some r ∧ First p n r := by
+theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide : Bool) (hok : ∀ j, j < n → ok j = true) :
+    ∃ r, runLooks ok p n (scanCode wide n) 0 = some r ∧ First p n r := by
   have start : ∀ j, j < 0 → p j = false := fun j h => by omega
   have done {k : Nat} (e : k = n) (h : ∀ j, j < k → p j = false) : First p n n :=
     ⟨Nat.le_refl _, e ▸ h, fun h => absurd h (Nat.lt_irrefl _)⟩
@@ -338,7 +338,7 @@ theorem scan_correct (p : Prog) (o : FOps) (k : ScanFn) (f : String) (hl : p.loo
     | cons t ts =>
       obtain ⟨_, _, _, _, a4⟩ := hf _ _ (harr t.arr (by simp [Scan.arrays, ht, Test.arrays]))
       rw [hsize] at a4; exact a4
-  obtain ⟨r, e, hfirst⟩ := runLooks_first (ok := k.u.readable (bindEnv k.fn.names vs) m)
+  obtain ⟨r, e, hfirst⟩ := runLooks_first k.wide (ok := k.u.readable (bindEnv k.fn.names vs) m)
     (p := k.u.passes o (bindEnv k.fn.names vs) (bindVars k.fn.names vs) m)
     (n := (argSize k.fn.names vs k.u.n).toNat) (fun j hj => by
       simp only [Scan.readable, List.all_eq_true]; exact live j hj)

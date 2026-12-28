@@ -321,6 +321,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
   let m ← { m with impls, ifaces }.texted
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
+  let mine := m.impls.length
   let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
     | .ok q =>
       let own := (q.ifaces.lookup "WYVString").map (·.1) |>.getD []
@@ -370,40 +371,59 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         continue
       unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.isSame s)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
-  for (iface, defs, line) in m.impls do
+  let define (iface : String) (line : Nat) (d : Sig) (body : List SStmt) : E (String × Def) := do
     let some (sigs, _) := m.ifaces.lookup iface
       | err line s!"@implementation {iface} has no @interface" "WVN001"
     -- the prelude does not see the program's constants
     -- and a file sees its own and those of what it imports
     let consts := if preludeNames.contains iface then [] else (m.constsOf[line / fileLines]?).getD m.consts
+    let body := body.map (·.subst consts)
+    for p in d.params do
+      if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
+    let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
+      | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
+    unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method && s.contracts.aligns == d.contracts.aligns do
+      err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
+        [s!"declared at {lineText s.line}"]
+    let symbol := symbolOf iface s.method s.selector
+    let body := if s.contracts.vectorize.isSome || s.contracts.airborne || !s.contracts.limits.isEmpty then body.map (·.withoutLocals) else body
+    if needsFn m.columnar s body || s.contracts.accel.isSome then
+      let body := body.map (·.mathCalled)
+      return (symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))
+    if s.contracts.bounds.any fun b => (factors b.2).isSome then
+      err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
+    let k ← gate
+      { iface, selector := s.selector, symbol, params := s.params,
+        effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
+        limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak, aligns := s.contracts.aligns }
+    if let some g := s.contracts.peak then
+      let [.loop _ _ (.param n _) _ _] := k.1.body
+        | err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"
+      if let (some size, some most) := (g.size, k.1.limits.lookup n) then
+        if size > most then err g.line s!"@peak is to be measured with {size} elements, and @limit allows {most}"
+    return (symbol, .kernel k)
+  for (iface, defs, line) in m.impls.take mine do
+    if defs.isEmpty && (m.ifaces.lookup iface).isNone then err line s!"@implementation {iface} has no @interface" "WVN001"
     for (d, body) in defs do
-      let body := body.map (·.subst consts)
-      for p in d.params do
-        if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
-      let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
-        | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method && s.contracts.aligns == d.contracts.aligns do
-        err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
-          [s!"declared at {lineText s.line}"]
-      let symbol := symbolOf iface s.method s.selector
-      if out.any (·.1 == symbol) then err d.line s!"`{s.shown}` of {iface} is implemented twice"
-      let body := if s.contracts.vectorize.isSome || s.contracts.airborne || !s.contracts.limits.isEmpty then body.map (·.withoutLocals) else body
-      if needsFn m.columnar s body || s.contracts.accel.isSome then
-        let body := body.map (·.mathCalled)
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))]
-        continue
-      if s.contracts.bounds.any fun b => (factors b.2).isSome then
-        err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
-      let k ← gate
-        { iface, selector := s.selector, symbol, params := s.params,
-          effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
-          limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak, aligns := s.contracts.aligns }
-      if let some g := s.contracts.peak then
-        let [.loop _ _ (.param n _) _ _] := k.1.body
-          | err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"
-        if let (some size, some most) := (g.size, k.1.limits.lookup n) then
-          if size > most then err g.line s!"@peak is to be measured with {size} elements, and @limit allows {most}"
-      out := out ++ [(symbol, .kernel k)]
+      let (symbol, x) ← define iface line d body
+      if out.any (·.1 == symbol) then err d.line s!"`{d.shown}` of {iface} is implemented twice"
+      out := out ++ [(symbol, x)]
+  -- The rest is the prelude's. Of that, only what is called is worked out: it is most of the work for a small file.
+  let theirs := (m.impls.drop mine).flatMap fun ((iface, defs, line) : String × List (Sig × List SStmt) × Nat) =>
+    defs.map fun (d, body) => (symbolOf iface d.method d.selector, iface, line, d, body)
+  let known := Std.HashMap.ofList theirs
+  let mut done : Std.HashMap String Def := {}
+  let mut todo := out.flatMap (·.2.calls)
+  while !todo.isEmpty do
+    let f := todo.head!
+    todo := todo.tail
+    if done.contains f then continue
+    let some (iface, line, d, body) := known[f]? | continue
+    let (_, x) ← define iface line d body
+    done := done.insert f x
+    todo := x.calls ++ todo
+  -- in the order in which they stand there
+  out := out ++ theirs.filterMap fun (symbol, _) => (done[symbol]?).map fun x => (symbol, x)
   let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_") && !x.startsWith (n ++ "_1")
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude and of other packages, what is used
