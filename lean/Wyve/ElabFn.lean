@@ -1104,6 +1104,39 @@ def FCtx.written (c : FCtx) (type : String) : List (String × GTy × Option Stri
     | some p => (f, .u8, some p.2.2)
     | none => (f, (fs.lookup f).getD .i32, none)
 
+/-- With each `? :` that is an argument as a value of the type of its parameter: `[T add:big ? 1 : 0]`. -/
+partial def FCtx.fitted (c : FCtx) (e : SExpr) : SExpr :=
+  let args (s : Sig) (as : List SExpr) : List SExpr :=
+    -- an array that brings its length, or can grow, has more than one place in `shape`
+    let rec names : List String → List String
+      | [] => []
+      | x :: xs => x :: names (xs.drop (if s.reads.contains x then 1 else if s.grows.any (placeOf ·.1 == x) then 2 else 0))
+    let names := (names (s.shape.map (·.1))).filter (· != "self")
+    if names.length != as.length then as else (as.zip names).map fun (a, x) =>
+      match (s.params.find? (·.name == x)).bind (·.ty.scalar) with
+      | some t => a.fit t
+      | none => a
+  let known (iface : String) (method : Bool) (s : String) (as : List SExpr) : List SExpr :=
+    match c.callee iface method s with
+    | .ok d => args d.sig as
+    | .error _ => as
+  match e with
+  | .call i "#make" as => .call i "#make" (((as.map c.fitted).zip ((c.written i).map (·.2.1))).map fun (a, t) => a.fit t)
+  | .call i s as => .call i s (known (c.typeOf i) (c.isValue i) s (as.map c.fitted))
+  | .send to s as => .send (c.fitted to) s (match c.structOf to with | some n => known n true s (as.map c.fitted) | none => as.map c.fitted)
+  | .index a i => .index a (c.fitted i)
+  | .bin op a b => .bin op (c.fitted a) (c.fitted b)
+  | .bit op a b => .bit op (c.fitted a) (c.fitted b)
+  | .logic k a b => .logic k (c.fitted a) (c.fitted b)
+  | .cmp k a b => .cmp k (c.fitted a) (c.fitted b)
+  | .rem a b => .rem (c.fitted a) (c.fitted b)
+  | .fma a b d => .fma (c.fitted a) (c.fitted b) (c.fitted d)
+  | .cond q a b => .cond (c.fitted q) (c.fitted a) (c.fitted b)
+  | .neg a => .neg (c.fitted a)
+  | .not a => .not (c.fitted a)
+  | .cast t a => .cast t (c.fitted a)
+  | e => e
+
 /-- `x` as a name for another string, for a part of one, or for what is in an array. No characters are copied. -/
 def FCtx.part (c : FCtx) (x : String) (e : SExpr) : E (Option (GS × FCtx)) := do
   let (start, length) := (x ++ ".start", x ++ ".length")
@@ -1136,7 +1169,7 @@ def FCtx.part (c : FCtx) (x : String) (e : SExpr) : E (Option (GS × FCtx)) := d
 mutual
 /-- Run the calls and the conditions in `e`, then hand the rest to `k`. -/
 partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS :=
-  let (calls, e, _) := e.pull c.temp 0
+  let (calls, e, _) := (c.fitted e).pull c.temp 0
   c.withPulled calls e k
 
 partial def FCtx.withPulled (c : FCtx) (calls : List (String × SExpr)) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
@@ -1227,7 +1260,7 @@ partial def FCtx.fieldsOf (c : FCtx) (type : String) (e : SExpr) : E (GS × FCtx
   let wrong {α} : E α := err c.line s!"a `{type}` is needed here: a variable, or an element of an array"
   match e with
   | .call .. | .send .. =>
-    let (calls, x, _) := e.pull c.temp 0
+    let (calls, x, _) := (c.fitted e).pull c.temp 0
     let (pre, inner) ← c.runPulled calls
     let .var y := x | wrong
     let some r := inner.values.find? (·.base == y) | err c.line s!"a `{type}` is needed here, and this call returns none"
@@ -1360,7 +1393,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         return (.seq g g', c)
       | _ =>
         unless e.isCall do wrong
-        let (calls, e) := pulledCall c.temp e
+        let (calls, e) := pulledCall c.temp (c.fitted e)
         let b := c.bytesOf x
         let g ← c.withPulled calls e fun c e => do
           let d ← c.target e
@@ -1402,7 +1435,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     | _ =>
       unless e.isCall do err line s!"an array gets its name from `[{arrayName}<{type}> arrayWithLength:n]` or from a call that returns one"
       let some ty := elem | err line (unsupported := true) "a returned array of structs"
-      let (calls, e) := pulledCall c.temp e
+      let (calls, e) := pulledCall c.temp (c.fitted e)
       let g ← c.withPulled calls e fun c e => do
         let d ← c.target e
         unless d.sig.gives = some ty && !d.sig.givesString do err line s!"`{d.sig.selector}` does not return a `{type} *`"
@@ -1431,7 +1464,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let tops := c.written type
       unless es.length == tops.length do err line s!"`{type}` has {tops.length} fields, and this gives {es.length}"
       let sets ← (tops.zip es).mapM fun ((f, t, inside), e) => match inside with
-        | none => c.withCalls e fun c e => return .set t (r.field f) (← c.expr t e)
+        | none => c.withCalls (e.fit t) fun c e => return .set t (r.field f) (← c.expr t e)
         | some n => do
           let (first, inner, vs) ← c.fieldsOf n e
           return .seq first ((← (((c.structs.lookup n).getD []).zip vs).mapM fun ((g, t), v) => return GS.set t (r.field s!"{f}.{g}") (← inner.expr t v)).foldr .seq .skip)
@@ -1439,7 +1472,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let (first, inner, es) ← match es with
         | [e] => c.fieldsOf type e
         | _ => err line "expected one value"
-    let sets ← (fs.zip es).mapM fun ((f, t), e) => inner.withCalls e fun c e => return .set t (r.field f) (← c.expr t e)
+    let sets ← (fs.zip es).mapM fun ((f, t), e) => inner.withCalls (e.fit t) fun c e => return .set t (r.field f) (← c.expr t e)
     return (.seq first (sets.foldr .seq .skip), { c with values := r :: c.values, vars })
   | .records _ x _ line => err line s!"buffer `{x}` must be declared before the other statements of its function"
   | .setVar x add e line => do
@@ -1488,7 +1521,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let c := { c with line }
     if c.sig.contracts.effect.isSome then
       err line "printing changes the world outside, so a function that prints has no @effect"
-    let (calls, es, _) := pullAll c.temp (parts.map (·.2)) 0
+    let (calls, es, _) := pullAll c.temp (parts.map fun p => c.fitted p.2) 0
     -- every value is worked out before anything is printed
     let out ← c.withPulled calls (.call "" "" es) fun c _ => do
       let mut c := c
@@ -1543,11 +1576,12 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
       return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var (if n.startsWith ".n." then manyOf x else n)], c)
+    let args := match c.fitted (.call x s args) with | .call _ _ as => as | _ => args
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
     let c := { c with line }
-    let (calls, e, _) := match e with
+    let (calls, e, _) := match c.fitted e with
       | .call i s args => let (cs, args, n) := pullAll c.temp args 0; (cs, SExpr.call i s args, n)
       | .send to s args =>
         let (ct, to, n) := to.pull c.temp 0

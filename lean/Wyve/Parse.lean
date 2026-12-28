@@ -1212,18 +1212,13 @@ partial def parseFor (line : Nat) : P SStmt := do
     unless (← peek).kind == .ident "in" do
       failAt ty.line s!"a loop variable of type `{type}`: for the elements of an array, write `for ({type} {x} in …)`"
     discard next
-    -- `in [text componentsSeparatedByString:@","]`: that gets a name first
-    let made ← if ← isSym "[" then some <$> parseExpr else pure none
-    let a ← if made.isSome then pure (x ++ "$all") else parseField (← ident "an array")
+    let a ← parseField (← ident "an array")
     expect ")"
     let i := s!".each.{a}.{x}"
     let first : SStmt := match value with
       | some t => .decl t x (.index a (.var i)) line
       | none => .record type x [if type == "WYVString" then .call a "#at:" [.var i] else .index a (.var i)] false line
-    let loop : SStmt := .loop i 0 0 (.var (manyOf a)) (first :: (← parseBody)) line
-    return match made with
-      | none => loop
-      | some e => .ite (.bool true) [.pointer type a e line, loop] [] line
+    return .loop i 0 0 (.var (manyOf a)) (first :: (← parseBody)) line
   let start ← if ← isSym ";" then do discard next; pure []
     else if value.isSome then parseStmt
     else do let s ← commaList (parseStep line); expect ";"; pure s
