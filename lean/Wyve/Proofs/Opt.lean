@@ -953,6 +953,176 @@ theorem split_binds (c : GE .bool) (b : GS) : (GS.split c b).binds = b.binds := 
     · rfl
   · rfl
 
+/-! ### Small numbers -/
+
+theorem linear_ok {t : GTy} (e : GE t) : ∀ {x : String} {k d : Nat}, e.linear = some (x, k, d) → ∀ (ht : t = .u64) {o : FOps} {f : Frame},
+    1 ≤ k ∧ (k * (f.vars.get .u64 x).toNat + d < 2 ^ 64 →
+      (ht ▸ e : GE .u64).eval o f = .ok (BitVec.ofNat 64 (k * (f.vars.get .u64 x).toNat + d))) := by
+  induction e with
+  | var t y =>
+    intro x k d h ht o f
+    subst ht
+    simp only [GE.linear, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨Nat.le_refl _, fun _ => ?_⟩
+    simp [GE.eval]
+  | bin t op a b iha ihb =>
+    intro x k d h ht o f
+    subst ht
+    unfold GE.linear at h
+    split at h
+    · next he => cases he
+    · next a' c _ he =>
+      cases he
+      obtain ⟨⟨x', k', d'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at h2
+      obtain ⟨rfl, rfl, rfl⟩ := h2
+      obtain ⟨g1, g2⟩ := iha h1 rfl (o := o) (f := f)
+      refine ⟨g1, fun hb => ?_⟩
+      have g3 := g2 (by omega)
+      simp only at g3 ⊢
+      simp only [GE.eval, g3, bind, Except.bind, arith, IOp.u64, BitVec.toNat_ofNat]
+      rw [Nat.mod_eq_of_lt (by omega), if_pos (by omega), Nat.add_assoc]
+    · next a' c _ he =>
+      cases he
+      split at h
+      · exact absurd h (by simp)
+      next hc =>
+      obtain ⟨⟨x', k', d'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at h2
+      obtain ⟨rfl, rfl, rfl⟩ := h2
+      obtain ⟨g1, g2⟩ := iha h1 rfl (o := o) (f := f)
+      refine ⟨Nat.mul_pos g1 (by omega), fun hb => ?_⟩
+      have e1 : (k' * (f.vars.get .u64 x').toNat + d') * c.toNat = k' * c.toNat * (f.vars.get .u64 x').toNat + d' * c.toNat := by
+        rw [Nat.add_mul, Nat.mul_right_comm]
+      have e2 : k' * (f.vars.get .u64 x').toNat + d' ≤ (k' * (f.vars.get .u64 x').toNat + d') * c.toNat :=
+        Nat.le_mul_of_pos_right _ (by omega)
+      have g3 := g2 (by omega)
+      simp only at g3 ⊢
+      simp only [GE.eval, g3, bind, Except.bind, arith, IOp.u64, BitVec.toNat_ofNat]
+      rw [Nat.mod_eq_of_lt (by omega), e1, if_pos hb]
+    · next c _ y _ he =>
+      cases he
+      split at h
+      · exact absurd h (by simp)
+      next hc =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      refine ⟨by omega, fun hb => ?_⟩
+      simp only [GE.eval, bind, Except.bind, arith, IOp.u64, Nat.add_zero] at hb ⊢
+      rw [if_pos hb]
+    · exact absurd h (by simp)
+  | _ => intro x k d h; exact absurd h (by simp [GE.linear])
+
+theorem times_ok {x : String} {k : Nat} {m : GE .u64} (h : timesOf x k = some m) {o : FOps} {f : Frame} :
+    m.eval o f = .ok (BitVec.ofNat 64 (k * (f.vars.get .u64 x).toNat)) := by
+  unfold timesOf at h
+  split at h
+  · next hk => cases h; subst hk; simp [GE.eval]
+  · obtain ⟨s, h1, h2⟩ := Option.map_eq_some_iff.mp h
+    have hs : s < 8 := List.mem_range.mp (List.mem_of_find?_eq_some h1)
+    have hk := List.find?_some h1
+    simp only [decide_eq_true_eq] at hk
+    have hs' : (BitVec.ofNat 64 s).toNat = s := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+    have up : (GE.bin .u64 .shl (.var .u64 x) (.u64 (BitVec.ofNat 64 s))).eval o f = .ok (BitVec.ofNat 64 (2 ^ s * (f.vars.get .u64 x).toNat)) := by
+      simp only [GE.eval, bind, Except.bind, arith, IOp.u64, hs', if_pos (show s < 64 by omega)]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.mul_comm]
+    simp only at h2
+    split at h2
+    · next e => cases h2; rw [e]; exact up
+    · next e =>
+      cases h2
+      have e' : k = 2 ^ s + 1 := by
+        rcases hk with h | h
+        · exact absurd h e
+        · exact h
+      simp only [GE.eval, bind, Except.bind] at up ⊢
+      rw [up, e']
+      simp only [arith, IOp.u64]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mul, Nat.one_mul, Nat.mod_add_mod]
+
+theorem light_expr {L : List String} {e e' : GE .u64} (h : e.light L = some e') {o : FOps} {f : Frame}
+    (hL : ∀ x ∈ L, f.u x < 2 ^ 48) : e'.eval o f = e.eval o f := by
+  unfold GE.light at h
+  split at h
+  · next x k d hl =>
+    split at h
+    · next hc =>
+      obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
+      have hx := hL x hc.1
+      simp only [Frame.u] at hx
+      have hle : k * (f.vars.get .u64 x).toNat ≤ k * 2 ^ 48 := Nat.mul_le_mul_left _ (by omega)
+      have hv := (linear_ok e hl rfl (o := o) (f := f)).2 (by omega)
+      simp only at hv
+      rw [hv]
+      simp only [GE.eval, times_ok hm, bind, Except.bind, arith, IOp.u64]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat, ← Nat.add_mod]
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
+
+theorem light_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (L : List String) (f : Frame),
+    (∀ x ∈ L, f.u x < 2 ^ 48) → (st.light L).eval o S n f = st.eval o S n f := by
+  induction st with
+  | seq a b iha ihb =>
+    intro L f hL
+    simp only [GS.light, GS.eval, iha L f hL]
+    split
+    · next f1 h1 =>
+      refine ihb _ f1 fun x hx => ?_
+      obtain ⟨h2, h3⟩ := List.mem_filter.mp hx
+      rw [rests_ok h3 h1]; exact hL x h2
+    · rfl
+  | ite c a b iha ihb => intro L f hL; simp only [GS.light, GS.eval, iha L f hL, ihb L f hL]
+  | set t x e =>
+    intro L f hL
+    cases t with
+    | u64 =>
+      simp only [GS.light]
+      cases h : GE.light L e with
+      | none => rfl
+      | some e' => simp only [Option.getD, GS.eval, light_expr h hL]
+    | _ => rfl
+  | _ => intro L f _; rfl
+
+theorem or_ok (o : FOps) (f : Frame) : ∀ L, ∃ v : BitVec 64, (orOf L).eval o f = .ok v ∧ ∀ x ∈ L, f.u x ≤ v.toNat
+  | [] => ⟨0, rfl, fun _ h => absurd h (by simp)⟩
+  | [x] => ⟨_, rfl, fun y h => by rw [List.mem_singleton.mp h]; exact Int.le_refl _⟩
+  | x :: y :: L => by
+    obtain ⟨v, h1, h2⟩ := or_ok o f (y :: L)
+    refine ⟨f.vars.get .u64 x ||| v, ?_, fun z hz => ?_⟩
+    · simp only [orOf, GE.eval, bind, Except.bind, h1, arith, IOp.u64]
+    · rw [BitVec.toNat_or]
+      rcases List.mem_cons.mp hz with rfl | hz
+      · simp only [Frame.u]; exact Int.ofNat_le.mpr Nat.left_le_or
+      · exact Int.le_trans (h2 z hz) (Int.ofNat_le.mpr Nat.right_le_or)
+
+theorem easy_ok (o : FOps) (S : CallSem) (n : Nat) (b : GS) (f : Frame) : b.easy.eval o S n f = b.eval o S n f := by
+  simp only [GS.easy]
+  split
+  · obtain ⟨v, h1, h2⟩ := or_ok o f b.sums.eraseDups
+    have hg : (GE.cmp .u64 .lt (orOf b.sums.eraseDups) (.u64 0x1000000000000)).eval o f = .ok (decide ((v.toNat : Int) < 2 ^ 48)) := by
+      simp only [GE.eval, h1, bind, Except.bind, pure, Except.pure, compare, Cmp.int]
+      rfl
+    by_cases hv : (v.toNat : Int) < 2 ^ 48
+    · simp only [GS.eval, hg, hv, decide_true]
+      exact light_ok o S n b _ f fun x hx => Int.lt_of_le_of_lt (h2 x hx) hv
+    · simp only [GS.eval, hg, hv, decide_false]
+  · rfl
+
+theorem easy_binds (b : GS) : b.easy.binds = b.binds := by
+  simp only [GS.easy]
+  split
+  · next h =>
+    simp only [Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [GS.binds, h.1.1.2, h.1.2, List.append_nil]
+  · rfl
+
 /-! ### The whole pass -/
 
 theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) (f : Frame), F.Hold f →
@@ -975,7 +1145,8 @@ theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) 
     · refine (split_ok o S n _ _ f).trans ?_
       refine loop_same (P := (F.kept b).Hold) (fun f hf hc => ?_) (fun f f' hf _ he => ?_) n f
         (hF.sub fun p hp => (List.mem_filter.mp hp).1)
-      · exact (told_ok o S n _ _ ((F.kept b).useful b) f
+      · refine (easy_ok o S n _ f).trans ?_
+        exact (told_ok o S n _ _ ((F.kept b).useful b) f
           (fun p hp => by
             obtain ⟨h1, h2⟩ := List.mem_filter.mp (List.mem_of_mem_take hp)
             simp only [Bool.and_eq_true, bne_iff_ne] at h2
@@ -1012,7 +1183,7 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
       · simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h; rfl
       · exact absurd h (by simp)
-    · rw [split_binds]; simp only [GS.binds, told_binds, loose_binds]; exact ih _
+    · rw [split_binds]; simp only [GS.binds, easy_binds, told_binds, loose_binds]; exact ih _
   | _ => intro F; rfl
 
 theorem lookup_opt (p : Prog) (f : String) : p.opt.lookup f = (p.lookup f).map Def.opt := by

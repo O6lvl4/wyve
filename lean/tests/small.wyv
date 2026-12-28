@@ -1,0 +1,28 @@
+// Sums that lose their checks while the numbers are small, and must still stop where they do not fit.
+@interface Small
++ (WYVUInt64)from:(WYVUInt64)x rounds:(WYVUInt64)n;
++ (WYVUInt64)chain:(WYVUInt64)x and:(WYVUInt64)y rounds:(WYVUInt64)n;
+@end
+
+@implementation Small
++ (WYVUInt64)from:(WYVUInt64)x rounds:(WYVUInt64)n
+{
+    WYVUInt64 left = n % 200;
+    while (left != 0) {
+        if (x % 2 == 0) { x = x / 2 + 7; } else { x = 5 * x + 3; }
+        left -= 1;
+    }
+    return x;
+}
++ (WYVUInt64)chain:(WYVUInt64)x and:(WYVUInt64)y rounds:(WYVUInt64)n
+{
+    WYVUInt64 left = n % 200;
+    while (left != 0) {
+        // `y` is no longer what it was when the second sum uses it
+        if (x < y) { x = 9 * x + 1; } else { y = 128 * y + 1; }
+        x = y * 3 + 2;
+        left -= 1;
+    }
+    return x ^ y;
+}
+@end

@@ -1,7 +1,7 @@
 {
   "Darwin-arm64": {
     "building 11 programs": 1.92,
-    "collatz below 50000": 1.38,
+    "collatz below 50000": 1.11,
     "equal, 1000 bytes": 1.27,
     "order, 4-7 bytes": 1.12,
     "order, 17-32 bytes": 1.29,

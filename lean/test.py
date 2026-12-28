@@ -1999,6 +1999,7 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
+tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["a small recursion is put into itself"] = put_into_itself
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme

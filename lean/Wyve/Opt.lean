@@ -1,11 +1,12 @@
 import Wyve.Flow
 /-
-  What LLVM cannot find out by itself, found here and told to it. Three things:
+  What LLVM cannot find out by itself, found here and told to it. Four things:
 
   - which of two counters stays behind the other (`at <= i` in a partition), so that
     the check of one makes that of the other idle;
   - that a sum of small numbers cannot overflow, so that it can be vectorized;
-  - that a count of something in a loop cannot, as it is at most the loop's variable.
+  - that a count of something in a loop cannot, as it is at most the loop's variable;
+  - that nothing overflows in a branch while the numbers are small.
 
   `opt_same` proves that a program means the same after this.
 -/
@@ -219,12 +220,75 @@ def GS.split (c : GE .bool) (b : GS) : GS :=
     | none => .while c b
   | _ => .while c b
 
+/-! ### Small numbers
+
+`if (x % 2 == 0) { x = x / 2; } else { x = 3 * x + 1; }`: the check in one branch keeps LLVM from
+working out both and picking one, so there is a jump that no processor can foresee. While all
+the numbers are below 2^48, which one question tells, nothing there can overflow. -/
+
+/-- `k * x + d`, with a `k` that is not 0. -/
+def GE.linear : {t : GTy} → GE t → Option (String × Nat × Nat)
+  | .u64, .var _ x => some (x, 1, 0)
+  | _, .bin .u64 .add a (.u64 c) => a.linear.map fun (x, k, d) => (x, k, d + c.toNat)
+  | _, .bin .u64 .mul a (.u64 c) => if c.toNat = 0 then none else a.linear.map fun (x, k, d) => (x, k * c.toNat, d * c.toNat)
+  | _, .bin .u64 .mul (.u64 c) (.var _ x) => if c.toNat = 0 then none else some (x, c.toNat, 0)
+  | _, _ => none
+
+/-- `k * x` without a check, for a `k` of one or two bits. -/
+def timesOf (x : String) (k : Nat) : Option (GE .u64) :=
+  if k = 1 then some (.var .u64 x) else
+  ((List.range 8).find? fun s => k = 2 ^ s ∨ k = 2 ^ s + 1).map fun s =>
+    let up : GE .u64 := .bin .u64 .shl (.var .u64 x) (.u64 (BitVec.ofNat 64 s))
+    if k = 2 ^ s then up else .bin .u64 .wadd up (.var .u64 x)
+
+/-- `e` without its checks, if it is a sum of this kind of one of `L`, which are below 2^48. -/
+def GE.light (L : List String) (e : GE .u64) : Option (GE .u64) :=
+  match e.linear with
+  | some (x, k, d) =>
+    if x ∈ L ∧ k * 2 ^ 48 + d < 2 ^ 64 then (timesOf x k).map fun m => .bin .u64 .wadd m (.u64 (BitVec.ofNat 64 d)) else none
+  | none => none
+
+def GS.light (L : List String) : GS → GS
+  | .seq a b => .seq (a.light L) (b.light (L.filter a.rests))
+  | .ite c a b => .ite c (a.light L) (b.light L)
+  | .set .u64 x e => .set .u64 x ((e.light L).getD e)
+  | st => st
+
+/-- What is worked out from what, where there is a check to get rid of. -/
+def GS.sums : GS → List String
+  | .seq a b | .ite _ a b => a.sums ++ b.sums
+  | .set .u64 _ e => match e.linear with | some (x, k, d) => if k = 1 ∧ d = 0 then [] else [x] | none => []
+  | _ => []
+
+/-- Only numbers in variables, and a branch with a check in it. -/
+def GS.plain : GS → Bool
+  | .skip | .assume .. => true
+  | .set _ _ e => e.places.isEmpty
+  | .seq a b | .ite _ a b => a.plain && b.plain
+  | _ => false
+
+def GS.forks : GS → Bool
+  | .seq a b => a.forks || b.forks
+  | .ite _ a b => !a.sums.isEmpty || !b.sums.isEmpty
+  | _ => false
+
+def orOf : List String → GE .u64
+  | [] => .u64 0
+  | [x] => .var .u64 x
+  | x :: xs => .bin .u64 .or (.var .u64 x) (orOf xs)
+
+/-- The body of a loop, with that asked first. -/
+def GS.easy (b : GS) : GS :=
+  let L := b.sums.eraseDups
+  if b.plain && b.forks && b.binds.isEmpty && (b.light L).binds.isEmpty && L.length ≤ 3 then
+    .ite (.cmp .u64 .lt (orOf L) (.u64 0x1000000000000)) (b.light L) b else b
+
 def GS.opt (F : Facts) : GS → GS
   | .seq a b => .seq (a.opt F) (b.opt (F.after a))
   | .ite c a b => .ite c (a.opt F) (b.opt F)
   | .while c b => match GS.widen c b with
     | some (g, b') => .ite g (.while c b') (.while c b)
-    | none => GS.split c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
+    | none => GS.split c (((b.opt (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b)).easy
   | st => st
 
 def Def.opt : Def → Def
