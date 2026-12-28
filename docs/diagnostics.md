@@ -24,6 +24,7 @@ syntax errors have no code.
 | Code | Means |
 |---|---|
 | WVN050 | An argument for a `@noalias` parameter is not `@noalias`, or is passed twice |
+| WVN051 | An array is passed to an `@align` parameter, and nothing says that it begins there |
 
 ## Bounds and arithmetic
 

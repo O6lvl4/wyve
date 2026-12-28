@@ -164,6 +164,8 @@ in hexadecimal or as `'a'`.
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
+- `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
+  machine: it is worked out here, not by the system. A loop with it goes on vectors.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
@@ -550,15 +552,17 @@ called from another language there are no arguments.
 
 ## Contracts
 
-Contracts go before a declaration in the `@interface`, except `@noalias`, which marks a
+Contracts go before a declaration in the `@interface`, except `@noalias` and `@align`, which mark a
 parameter, and `@layout`, which goes before a struct.
 
 | Contract | On | Says |
 |---|---|---|
 | `@noalias` | both | No other pointer here overlaps this one |
+| `@align(64)` | kernel | This array begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
 | `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
@@ -577,6 +581,13 @@ loops are the whole meaning. `@product` takes matrices of any size and copies th
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
 
+`@fp(reassoc)` is for sums of `float` or `double`, which vectors can only speed up in another order.
+C leaves that order to the compiler, and with it the last bits of the result. Here it is fixed:
+`@vectorize(require, width: 16, interleave: 4)` next to it, or nothing, means 64 lanes. Element `i` goes to lane
+`i % 64`, as long as there are 64 more; then the upper half of the lanes is added to the lower, until
+one is left; that is added to the sum, and then the elements that remain, one by one. So the result is the
+same on every machine, and changes only with the number of lanes.
+
 `@scan` takes a loop that returns the first place where one or more tests hold:
 
 ```objc
@@ -593,7 +604,9 @@ together; on text made to defeat that, its time grows with both lengths multipli
 
 - One level of `for`, with `i < n` or `i + c < n`.
 - `float` scalars, `float *` and `WYVUInteger` parameters, and `float` fields of structs in columns.
-- `=` and `+=`, `+ - * /` and `fma`.
+- `=` and `+=`, `+ - * /`, `fma` and `exp`.
+- With a contract that only kernels have, also `float e = …;` in the loop, for what is used after it. If a store
+  comes between that and its use, it must not have been read from an array.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 
 Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is

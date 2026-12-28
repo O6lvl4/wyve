@@ -92,7 +92,7 @@ theorem Instr.toC_correct (o : Ops F) (env : Env F) (iv : IVal) (tag : Nat) (c :
       simp [runCode, CInstr.exec, h5]
     · simp only [Instr.exec, h2, h3]
   | bin d op a b => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
-  | neg d a => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+  | neg d a | exp d a => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
   | fma d a b c => exact ⟨_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
 
 theorem toC_correct (o : Ops F) (env : Env F) (iv : IVal) (hs : iv.Steady) (c : List Instr)
@@ -117,7 +117,7 @@ theorem lowerExpr_small (e : Expr) (n : Nat) (h : ∀ t ∈ e.loads, t.2.off.nat
   induction e generalizing n with
   | lit | var => simp [lowerExpr]
   | load a x => simpa [lowerExpr, Instr.small, Expr.loads] using h
-  | neg a ih =>
+  | neg a ih | exp a ih =>
     intro c hc
     simp only [lowerExpr, List.mem_append, List.mem_singleton] at hc
     rcases hc with hc | rfl

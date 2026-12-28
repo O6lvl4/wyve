@@ -158,6 +158,8 @@ MUTANTS = [  # (what, file, from, to)
   ("scan: any one test", "Wyve/Scan.lean", "u.tests.all (Test.passes", "u.tests.any (Test.passes"),
   ("join: read unchecked", N, "  | .join _ _ a an b bn => [(a, an), (b, bn)]\n  | .grow", "  | .join _ _ a an _ _ => [(a, an)]\n  | .grow"),
   ("growing: read unchecked", N, "  | .grow _ _ x _ => [(x, sizeName x)]\n  | .open _", "  | .grow _ _ x _ => []\n  | .open _"),
+  ("exp: lowered to something else", "Wyve/Lower.lean", "(ca ++ [.exp n1 ra], .reg n1, n1 + 1)", "(ca ++ [.neg n1 ra], .reg n1, n1 + 1)"),
+  ("exp: lost on the way to the graph", "Wyve/Cfg.lean", "  | .exp d a => [.exp d a]", "  | .exp d a => [.neg d a]"),
   ("proof: sorry", "Wyve/Proofs/Lower.lean", "  | nil => rfl", "  | nil => sorry"),
 ]
 

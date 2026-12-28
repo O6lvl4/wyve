@@ -28,6 +28,7 @@ def SExpr.plain : SExpr → Bool
   | .bin _ a b => a.plain && b.plain
   | .neg a => a.plain
   | .fma a b c => a.plain && b.plain && c.plain
+  | .send a "^exp" [] => a.plain
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .block _ _ _ => false
 
 def SStmt.plain (inLoop : Bool) : SStmt → Bool
@@ -926,6 +927,8 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
       if q.ty.isConst && !p.ty.isConst then
         err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
+      if let some n := d.sig.contracts.aligns.lookup p.name then
+        err c.line s!"`{p.name}` of `{selector}` is @align({n}), but `{x}` carries no @align" "WVN051"
       if p.noalias && !q.noalias then
         err c.line s!"`{p.name}` of `{selector}` is @noalias, but `{x}` is not" "WVN050"
       if let some (p', _) := passed.find? fun (p', y) => y == x && (p.noalias || p'.noalias) then
@@ -1787,6 +1790,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
       (notes := if s.shape.any (fun (_, r) => r.any fun r => !columnar.contains r.type) then
         ["a kernel takes structs with @layout(columns), and works on their `float` fields"] else [])
+  unless k.aligns.isEmpty do err line (unsupported := true) "@align is for kernels so far, and this uses more than a kernel may"
   -- a parameter is a variable like any other, but for a length, which the checks go by
   let isLength (x : String) : Bool := k.bounds.any fun (_, n) => n == x || (factors n).any fun (a, b) => a == x || b == x
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, !isLength p.name && !p.name.contains '.')

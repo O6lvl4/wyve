@@ -75,6 +75,36 @@ def prelude : String := "
 @end
 
 // Loops over bytes that run on whole vectors. All return `n` if there is no such place.
+@interface WYVMath
++ (float)exp:(float)x;
+@end
+
+@implementation WYVMath
+
+// see Exp.lean: the same steps as in a kernel
++ (float)exp:(float)x
+{
+    if (x != x) { return x; }
+    float y = x;
+    if (y < -104.0f) { y = -104.0f; }
+    if (y > 89.0f) { y = 89.0f; }
+    float k = fma(y, 1.44269502f, 12582912.0f) - 12582912.0f;
+    float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, y));
+    float p = fma(r, 0.00138490053f, 0.00836894847f);
+    p = fma(p, r, 0.0416700207f);
+    p = fma(p, r, 0.166665196f);
+    p = fma(p, r, 0.49999997f);
+    p = fma(p, r, 1.0f);
+    p = fma(p, r, 1.0f);
+    int n = (int)k;
+    int h = (n - (n & 1)) / 2;
+    float a = [WYVBits toFloat:(WYVUInt64)(h + 127) << 23];
+    float b = [WYVBits toFloat:(WYVUInt64)(n - h + 127) << 23];
+    return p * a * b;
+}
+
+@end
+
 @interface WYVBytes
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
