@@ -459,7 +459,7 @@ def Fn.scattered (f : Fn) (blocks : List GBlock) : List Nat :=
 
 /-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
     eight times the work it turns out to be, and so would call them. -/
-def inPlace : List String := ["WYVString__isEqualToString_"]
+def alwaysInPlace : List String := ["WYVString__isEqualToString_"]
 
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List String :=
@@ -504,7 +504,7 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   -- What prints may be asked for by C as well.
   let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
   (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .scan || f.accel == some .near then "inlinehint " else "") ++ (if inPlace.contains f.symbol then "alwaysinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    params ++ ") nounwind " ++ (if f.accel == some .scan || f.accel == some .near then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text k.wide ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
@@ -1067,6 +1067,41 @@ trap:
 }
 "
 
+/-- See `Exp.lean`. -/
+def expText : String := "
+; e to the power of x, in steps that every machine does alike: x is k times the logarithm of 2 and a rest,
+; the rest goes through a polynomial, and 2^k is made of two factors, so that results near 0 come out right
+define internal float @wyve_expf(float %x) nounwind alwaysinline {
+  %under = fcmp olt float %x, 0xC05A000000000000
+  %y0 = select i1 %under, float 0xC05A000000000000, float %x
+  %over = fcmp ogt float %y0, 0x4056400000000000
+  %y = select i1 %over, float 0x4056400000000000, float %y0
+  %t = call float @llvm.fma.f32(float %y, float 0x3FF7154760000000, float 0x4168000000000000)
+  %k = fsub float %t, 0x4168000000000000
+  %r0 = call float @llvm.fma.f32(float %k, float 0xBFE62E4000000000, float %y)
+  %r = call float @llvm.fma.f32(float %k, float 0xBEB7F7D1C0000000, float %r0)
+  %p5 = call float @llvm.fma.f32(float %r, float 0x3F56B0B1A0000000, float 0x3F8123BD40000000)
+  %p4 = call float @llvm.fma.f32(float %p5, float %r, float 0x3FA555C5E0000000)
+  %p3 = call float @llvm.fma.f32(float %p4, float %r, float 0x3FC5554900000000)
+  %p2 = call float @llvm.fma.f32(float %p3, float %r, float 0x3FDFFFFFE0000000)
+  %p1 = call float @llvm.fma.f32(float %p2, float %r, float 0x3FF0000000000000)
+  %p0 = call float @llvm.fma.f32(float %p1, float %r, float 0x3FF0000000000000)
+  %bits = bitcast float %t to i32
+  %n = sub i32 %bits, 1262485504
+  %h = ashr i32 %n, 1
+  %g = sub i32 %n, %h
+  %h1 = add i32 %h, 127
+  %g1 = add i32 %g, 127
+  %h2 = shl i32 %h1, 23
+  %g2 = shl i32 %g1, 23
+  %a = bitcast i32 %h2 to float
+  %b = bitcast i32 %g2 to float
+  %s = fmul float %p0, %a
+  %e = fmul float %s, %b
+  ret float %e
+}
+"
+
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
   ("@llvm.assume", "declare void @llvm.assume(i1)") ::
@@ -1174,6 +1209,9 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   if names.any (·.startsWith "wyve_team_") then
     more := more ++ [teamRuntime]
     names := globals names teamRuntime
+  if names.contains "wyve_expf" then
+    more := more ++ [expText]
+    names := globals names expText
   let asked := (emitSystem q.prints).filter fun (n, _) => names.contains n
   more := more ++ asked.map (·.2)
   names := (asked.map (·.2)).foldl globals names

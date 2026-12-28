@@ -39,6 +39,7 @@ inductive CInstr
   | store (tag : Nat) (arr : String) (idx : IVal) (v : Operand)
   | bin (dst : Nat) (op : BinOp) (a b : Operand)
   | neg (dst : Nat) (a : Operand)
+  | exp (dst : Nat) (a : Operand)
   | fma (dst : Nat) (a b c : Operand)
   deriving Repr
 
@@ -74,6 +75,7 @@ def Instr.toC (iv : IVal) (tag : Nat) : Instr → List CInstr
   | .store a x r => let (c, v) := lowerIdx iv tag x; c ++ [.store tag a v r]
   | .bin d op a b => [.bin d op a b]
   | .neg d a => [.neg d a]
+  | .exp d a => [.exp d a]
   | .fma d a b c => [.fma d a b c]
 
 /-- `tag` counts instructions, so every index register is assigned once. -/
@@ -135,6 +137,7 @@ def CInstr.exec (o : Ops F) (env : Env F) (s : CState F) : CInstr → Option (CS
   | .bin d op a b =>
     some { s with regs := setReg s.regs d (o.bin op (a.eval o env s.regs) (b.eval o env s.regs)) }
   | .neg d a => some { s with regs := setReg s.regs d (o.neg (a.eval o env s.regs)) }
+  | .exp d a => some { s with regs := setReg s.regs d (o.exp (a.eval o env s.regs)) }
   | .fma d a b c =>
     some { s with regs := setReg s.regs d (o.fma (a.eval o env s.regs) (b.eval o env s.regs) (c.eval o env s.regs)) }
 

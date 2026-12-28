@@ -95,6 +95,7 @@ def FOps.cells (o : FOps) : Ops Cell where
   lit b := GTy.f32.toCell (o.lit b)
   bin op a b := GTy.f32.toCell (o.bin op (GTy.f32.ofCell a) (GTy.f32.ofCell b))
   neg a := GTy.f32.toCell (o.neg (GTy.f32.ofCell a))
+  exp a := GTy.f32.toCell (o.exp (GTy.f32.ofCell a))
   fma a b c := GTy.f32.toCell (o.fma (GTy.f32.ofCell a) (GTy.f32.ofCell b) (GTy.f32.ofCell c))
 
 inductive GE : GTy → Type
@@ -683,7 +684,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat"]
 
 /-- The interface that has what a program adds to strings, `@interface WYVString (Words)`. It is one of the program's
     own, so that nothing takes it for a part of the prelude. -/

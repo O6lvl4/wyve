@@ -73,7 +73,7 @@ def Contracts.dump (k : Contracts) : String :=
   (match k.vectorize with | some v => s!" (vectorize{number v.width}{number v.interleave})" | none => "") ++
   (if k.bounds.isEmpty then "" else s!" (bounds{String.join (k.bounds.map fun (x, n) => s!" {x}:{n}")})") ++
   (if k.limits.isEmpty then "" else s!" (limit{String.join (k.limits.map fun (x, n) => s!" {x}:{n}")})") ++
-  (if k.airborne then " (airborne)" else "") ++
+  (if k.airborne then " (airborne)" else "") ++ (if k.reassoc then " (reassoc)" else "") ++
   (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | none => "") ++
   (match k.peak with | some g => s!" (peak {g.percent}{number g.size} {g.line})" | none => "")
 
@@ -84,7 +84,7 @@ def Sig.dump (s : Sig) : String :=
     | _, _, some n => n
     | _, _, _ => "void"
   let bit (b : Bool) := if b then "1" else "0"
-  s!" ({s.line} {s.shown} {ret}{String.join (s.params.map fun p => s!" ({p.name} {p.ty.dump} {bit p.noalias} {bit (s.fixed.contains p.name)})")}{s.contracts.dump})"
+  s!" ({s.line} {s.shown} {ret}{String.join (s.params.map fun p => s!" ({p.name} {p.ty.dump} {bit p.noalias} {bit (s.fixed.contains p.name)}{((s.contracts.aligns.lookup p.name).map fun n => s!" align {n}").getD ""})")}{s.contracts.dump})"
 
 def Module.dump (m : Module) : String :=
   let all {α} (l : List α) (f : α → String) := String.join (l.map f)

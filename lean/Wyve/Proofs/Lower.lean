@@ -34,7 +34,7 @@ theorem lowerExpr_correct (o : Ops F) (env : Env F) (i : Int) (e : Expr) (n : Na
     · intro k hk
       simp [lowerExpr, execCode, Instr.exec, setReg, Nat.ne_of_lt hk]
     · simp [lowerExpr, execCode, Instr.exec, setReg, Operand.eval, Expr.eval]
-  | neg a ih =>
+  | neg a ih | exp a ih =>
     obtain ⟨h1, h2, h3, h4, h5⟩ := ih n s
     simp only [lowerExpr, execCode, List.foldl_append, List.foldl_cons, List.foldl_nil,
       Instr.exec] at *

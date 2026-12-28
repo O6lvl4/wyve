@@ -67,7 +67,8 @@ def Def.seenFromC : Def → Option CFn
       symbol := k.symbol, title := s!"{k.iface} {k.selector}", ret := none, gives := none, records := [], limits := k.limits
       params := k.params.map fun p => ⟨cIdent p.name, cType p.ty, some p.ty⟩
       notes := boundNotes id k.bounds ((k.params.filter (·.noalias)).map (·.name)) ++
-        k.limits.map fun (n, most) => s!"`{cIdent n}` may be at most {most}." }
+        k.limits.map (fun (n, most) => s!"`{cIdent n}` may be at most {most}.") ++
+        k.aligns.map fun (x, n) => s!"`{cIdent x}` has to begin at a multiple of {n} bytes, or the call traps." }
   | .fn f =>
     let records := f.params.filterMap fun p => match f.home p.name with | some (r, 0) => some r | _ => none
     some {

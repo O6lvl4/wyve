@@ -5,6 +5,8 @@ import Wyve.Constants
 import Wyve.Blocks
 import Wyve.Conform
 import Wyve.Own
+import Wyve.Reassoc
+import Wyve.Exp
 import Wyve.Format
 import Wyve.Texts
 /-
@@ -51,6 +53,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .index a e => do discard <| checkPtr c line a; return .load a (← elabIdx c line e)
   | .bin op a b => return .bin op (← elabExpr c line a) (← elabExpr c line b)
   | .neg a => return .neg (← elabExpr c line a)
+  | .send a "^exp" _ => return .exp (← elabExpr c line a)
   | .fma a b d => return .fma (← elabExpr c line a) (← elabExpr c line b) (← elabExpr c line d)
   | .rem _ _ | .cmp _ _ _ | .call _ _ _ | .send _ _ _ | .bit _ _ _ | .logic _ _ _ | .not _ | .cast _ _ | .cond _ _ _ | .bool _ | .block _ _ _ => err line "expected a float expression"
 
@@ -300,7 +303,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← (← (← m.owned).conform).settle
+  let m ← (← (← (← m.owned).conform).reassociated).settle
   let (m, sorts) ← m.unblock
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
@@ -379,18 +382,20 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
     let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
       | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-    unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method do
+    unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method && s.contracts.aligns == d.contracts.aligns do
       err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
         [s!"declared at {lineText s.line}"]
     let symbol := symbolOf iface s.method s.selector
+    let body := if s.contracts.vectorize.isSome || s.contracts.airborne || !s.contracts.limits.isEmpty then body.map (·.withoutLocals) else body
     if needsFn m.columnar s body || s.contracts.accel.isSome then
+      let body := body.map (·.mathCalled)
       return (symbol, .fn (← elabFn m.columnar m.structs m.parts m.layouts consts callees iface symbol s (← placedFirst m.structs (consts.map (·.1)) s body) d.line marks))
     if s.contracts.bounds.any fun b => (factors b.2).isSome then
       err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
     let k ← gate
       { iface, selector := s.selector, symbol, params := s.params,
         effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
-        limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak }
+        limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line, peak := s.contracts.peak, aligns := s.contracts.aligns }
     if let some g := s.contracts.peak then
       let [.loop _ _ (.param n _) _ _] := k.1.body
         | err g.line (unsupported := true) "@peak is for a kernel that is one loop over a parameter, and for a function with @product"

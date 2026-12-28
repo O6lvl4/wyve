@@ -70,6 +70,8 @@ structure Kernel where
   body : List Stmt
   line : Nat
   peak : Option Goal := none
+  /-- `@align(64)` on a pointer. It is looked at when the kernel is called, so nothing is assumed. -/
+  aligns : List (String × Nat) := []
   deriving Repr
 
 def Kernel.assigns (k : Kernel) : List Assign := k.body.flatMap Stmt.assigns
@@ -103,7 +105,7 @@ def Stmt.vecOk (k : Kernel) : Stmt → Bool
 def Expr.divOk : Expr → Bool
   | .bin .div a (.lit b) => a.divOk && b &&& 0x7fffffff != 0
   | .bin _ a b => a.divOk && b.divOk
-  | .neg a => a.divOk
+  | .neg a | .exp a => a.divOk
   | .fma a b c => a.divOk && b.divOk && c.divOk
   | _ => true
 

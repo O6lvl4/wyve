@@ -57,6 +57,8 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - That cutting a module in pieces leaves out no function. Tests compile every function by
   itself.
 - LLVM. That vectorizing is allowed is proven; that LLVM did it correctly is not.
+- That the text of `exp` for LLVM works out what `exp32` in `Main.lean` does. The theorems take `exp` for
+  any function, as they do sums and products; the oracle compares the two bit by bit.
 - For the matrix unit: that SME does what `Sme.lean` says, and that the code runs on a
   machine that has the unit (and SME2, for `@product`) if the one that built it did. The copies
   that `@product` makes are two blocks in the model, and two parts of one piece of a pool in

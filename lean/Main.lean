@@ -14,7 +14,7 @@ open Wyve
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
 
 /-- What `wyvec --version` says. A release is tagged `v` and this: release.yml compares them. -/
-def version : String := "0.1.0"
+def version : String := "0.2.0"
 
 def tool (cmd : String) (args : Array String) : IO String := do
   let r ← IO.Process.output { cmd, args }
@@ -132,7 +132,7 @@ def runDriver (ks : List Verified) : String :=
       | .ptr c, none => !c
       | _, _ => false
     "  {\n" ++ String.join (ptrs.map fun (i, p) =>
-      s!"    float* b_{p.name.replace "." "_"} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
+      s!"    float* b_{p.name.replace "." "_"} = aligned_alloc(4096, n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => "2.0f" | .usize => "n" | .ptr _ => s!"b_{p.name.replace "." "_"}" | _ => "0")});\n" ++
     String.join (written.map fun p =>
@@ -156,12 +156,28 @@ def fma32 (a b c : Float32) : Float32 :=
     if rest == 0 || s.toBits % 2 == 1 then s.toFloat32
     else (Float.ofBits (if (rest > 0) == (s > 0) then s.toBits + 1 else s.toBits - 1)).toFloat32
 
+/-- The steps of `expText`, for `Exp.lean`. -/
+def exp32 (x : Float32) : Float32 :=
+  let c := Float32.ofBits
+  let y := if x < c 0xC2D00000 then c 0xC2D00000 else x
+  let y := if y > c 0x42B20000 then c 0x42B20000 else y
+  let t := fma32 y (c 0x3FB8AA3B) (c 0x4B400000)
+  let k := t - c 0x4B400000
+  let r := fma32 k (c 0xB5BFBE8E) (fma32 k (c 0xBF317200) y)
+  let p := fma32 r (c 0x3AB5858D) (c 0x3C091DEA)
+  let p := [0x3D2AAE2F, 0x3E2AAA48, 0x3EFFFFFF, 0x3F800000, 0x3F800000].foldl (fun p b => fma32 p r (c b)) p
+  let n : Int := (BitVec.ofNat 32 (t.toBits.toNat + (2 ^ 32 - 0x4B400000))).toInt
+  let h := n >>> 1
+  let power (n : Int) : Float32 := c (UInt32.ofNat ((n + 127) * 2 ^ 23 % 2 ^ 32).toNat)
+  p * power h * power (n - h)
+
 /-! ## The oracle: LLVM's machine code against `Wyve.run`, bit for bit -/
 
 def f32 : Ops Float32 where
   lit := Float32.ofBits
   bin | .add => (· + ·) | .sub => (· - ·) | .mul => (· * ·) | .div => (· / ·)
   neg := (- ·)
+  exp := exp32
   fma := fma32
 
 /-- Values that make rounding, and so any reordering or fusing, visible. -/
@@ -195,6 +211,9 @@ def _root_.Wyve.Fn.overlaps (f : Fn) : Bool :=
 
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
+  -- a pointer with an `@align` has to go where it says
+  let pad := match (k.aligns.map (·.2 / 4)).max? with | some n => (pad + n - 1) / n * n | none => pad
+  let shared := shared && k.aligns.isEmpty
   let lits := k.body.map fun | .loop _ _ (.lit h) _ _ => h | _ => 0
   -- lengths differ from one parameter to the next, within what @limit allows
   let sizes := (k.params.filter (·.ty == .usize)).mapIdx fun i p =>
@@ -213,7 +232,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
   let cells (m : Mem Float32) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toBits)
   return .ok <| "  {\n" ++ String.join (blocks.map fun b =>
-      s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
+      s!"    static {if k.aligns.isEmpty then "" else "__attribute__((aligned(4096))) "}uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(void*)((float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2})")});\n" ++
@@ -228,6 +247,7 @@ def bits32 : FOps where
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
+  exp a := to (exp32 (of a))
   fma a b c := to (fma32 (of a) (of b) (of c))
   cmp c a b := match c with
     | .lt => of a < of b | .le => of a ≤ of b | .gt => of b < of a | .ge => of b ≤ of a
@@ -750,6 +770,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
     ⟨s!"every access to `{p}` is within its buffer", "open", "no @bounds contract"⟩) ++
   pairs.map (⟨·, "assumed", "caller"⟩) ++
   k.limits.map (fun (n, l) => ⟨s!"`{n}` is at most {l}", "assumed", "caller"⟩) ++
+  k.aligns.map (fun (x, n) => ⟨s!"`{x}` begins at a multiple of {n} bytes", "checked", "traps at run time"⟩) ++
   k.body.filterMap (fun
     | .loop iv lo hi _ line => some <| match k.maxIters lo hi with
       | some c => ⟨s!"the loop over `{iv}` at {lineText line} runs at most {c} times", "proven", thm ``Wyve.loop_limited⟩
