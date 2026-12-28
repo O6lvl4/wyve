@@ -1,0 +1,184 @@
+# The language
+
+This describes what the Lean compiler (`lean/`) accepts. For the older one, see
+[racket.md](racket.md). Whatever is not supported is refused by name, with exit code 3.
+
+## A file
+
+```objc
+@interface Search                       // what callers see, and the contracts
+@effect(reads(values))
+@bounds(values: n)
++ (usize)indexOf:(int)key
+              in:(const int *)values
+           count:(usize)n;
+@end
+
+@implementation Search                  // checked against the @interface
++ (usize)indexOf:(int)key
+              in:(const int *)values
+           count:(usize)n
+{
+    for (usize i = 0; i < n; i++) {
+        if (values[i] == key) { return i; }
+    }
+    return n;
+}
+@end
+```
+
+A call names each argument: `[Search indexOf:7 in:values count:n]`. Every call is settled at
+compile time. For C this is `Search_indexOf(key, values, n)`.
+
+`const usize BLOCK = 32;` between interfaces names a literal. A file with
+`int main(void) { … }` is a program.
+
+## Types
+
+| Type | Holds |
+|---|---|
+| `int`, `WYVInt64` | Signed, 32 and 64 bits |
+| `usize` | Unsigned, 64 bits. Lengths and subscripts |
+| `WYVByte` | 0 to 255. Can be compared, stored and cast, but not added |
+| `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
+| `BOOL` | `YES` or `NO`, and never a number |
+| `WYVString` | Bytes and their number |
+| `T *`, `const T *` | An array of `T`, as a parameter |
+
+C's `char` and `long` differ between machines, and are refused. Whole numbers may be written
+in hexadecimal or as `'a'`.
+
+## Expressions and statements
+
+- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `usize`. As in C,
+  `==` binds tighter than `&`.
+- Types change only by a cast: `(int)`, `(usize)`, `(float)` and so on.
+- `fma(a, b, c)` is `a * b + c`, rounded once.
+- `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
+- `if` and `while` take a `BOOL` and nothing else.
+
+These stop the program: a subscript past the end, integer overflow, division by zero, a shift
+by the width or more, and a cast whose value does not fit.
+
+## Arrays and buffers
+
+In a function every array parameter needs a length: `@bounds(values: n)`. It may be a product,
+`@bounds(a: rows * columns)`. A call may pass part of an array, `a + row * columns`, and is
+checked to pass as much as the callee expects.
+
+A function may open with buffers:
+
+```objc
+int counts[n];
+```
+
+A buffer is zeroed, and freed when the call ends.
+
+Memory that lives longer comes from a pool:
+
+```objc
+@autoreleasepool {
+    int *squares = [Table squaresBelow:n];      // from a function that returns `int *`
+    Ball *balls = [Ball alloc:n];               // zeroed; balls.length is n
+}                                               // both are freed here
+```
+
+`[T alloc:n]` belongs to the innermost pool that is open, or, in a function that opens none,
+to its caller's. A function may return an array of plain values, a part of one, or a string,
+but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
+name cannot be used outside its pool, so there is no way to write a use after free. A single
+array cannot be freed early.
+
+For C, such a function returns a pointer and a length. They are valid until the C code closes
+the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
+
+## Structs and methods
+
+```objc
+@interface Ball : WYVStruct {
+    float x;
+    float speed;
+}
+- (void)moveBy:(float)dt;
+@end
+
+@implementation Ball
+- (void)moveBy:(float)dt { self.x += self.speed * dt; }
+@end
+```
+
+A struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
+copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
+inheritance and no lookup at run time.
+
+`@layout(columns)` before the `@interface` turns an array of structs into one array per field,
+in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
+as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
+
+## Strings and output
+
+`@"…"` is a `WYVString`: UTF-8, never changed and never copied. `name.length` counts bytes and
+`name[i]` is a `WYVByte`.
+
+```objc
+WYVString part = [name substringFrom:2 length:3];
+WYVLog(@"%@ has %zu bytes", part, part.length);
+```
+
+`WYVLog` prints a line; `WYVPrint` stays on it. The compiler checks the format:
+
+| | Takes |
+|---|---|
+| `%@` | `WYVString` |
+| `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
+| `%zu` | `usize` |
+| `%f`, `%.2f` | `float`, `double` |
+| `%c` | `WYVByte` |
+
+Output is not buffered. A function that prints cannot have an `@effect`. For C, a string is a
+pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+
+## Contracts
+
+Contracts go before a declaration in the `@interface`, except `@noalias`, which marks a
+parameter, and `@layout`, which goes before a struct.
+
+| Contract | On | Says |
+|---|---|---|
+| `@noalias` | both | No other pointer here overlaps this one |
+| `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
+| `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
+| `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
+| `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
+| `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
+| `@transpose(require)` | function | The same for turning rows into columns |
+| `@scan(require)` | function | Looks through bytes a vector at a time |
+| `@layout(columns)` | struct | One array per field |
+
+`@outer` and `@transpose` take exact loop shapes, shown in
+[`matrix.wyv`](../lean/tests/matrix.wyv). The loops are the whole meaning. Larger blocks, and
+machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
+finds out about the machine.
+
+`@scan` takes a loop that returns the first place where one or more tests hold:
+
+```objc
+for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+return n;
+```
+
+Each test compares a `WYVByte` of an array, at `i`, with another, a variable or a constant.
+It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
+compare and search with it. `indexOfString:` looks for the first and last byte of a word
+together; on text made to defeat that, its time grows with both lengths multiplied.
+
+## What a kernel can be
+
+- One level of `for`, with `i < n` or `i + c < n`.
+- `float` scalars, `float *` and `usize` parameters, and `float` fields of structs in columns.
+- `=` and `+=`, `+ - * /` and `fma`.
+- Subscripts `i`, `i + c`, `i - c` and constants.
+
+Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is
+an error.

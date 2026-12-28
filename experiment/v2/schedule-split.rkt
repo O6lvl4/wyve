@@ -1,6 +1,6 @@
 #lang racket
 ;; Wyve v2 — algorithm/schedule 分離の概念実証(stage 0)
-;; docs/roadmap/active/v2-almide-native.md
+;; 設計メモは git の履歴にある: git show bb94eda:docs/roadmap/active/v2-almide-native.md
 ;;
 ;; Wyve v1 は契約1枚に「計算 × スケジュール × 要求」を混ぜた。v2 は 0 から、
 ;; Halide/Exo の骨 ── algorithm(何を) と schedule(どう) を分離する ── を
