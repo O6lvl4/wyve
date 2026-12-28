@@ -86,6 +86,11 @@ def in_columns(name):
     expect("@layout" in text)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
+def text(body, contracts="", more=""):
+    """A function on a string and an array of bytes."""
+    sig = "+ (void)f:(WYVString)s into:(WYVByte *)b count:(usize)n"
+    return (f"@interface T\n{contracts} @bounds(b: n) {sig};\n+ (void)g:(WYVString)t;\n{more}@end\n@implementation T\n{sig} {{ {body} }}\n"
+            f"+ (void)g:(WYVString)t {{ return; }}\n@end\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(usize)n")
@@ -264,6 +269,24 @@ INLINE = {  # name: (source, exit code, WVN code)
   "columns: kernel on rows": (drift(layout="@layout(rows)"), UNSUPPORTED, None),
   "layout: unknown":      (drift(layout="@layout(tiles)"), REFUSED, None),
   "layout: no struct":    ("@layout(columns) " + src("return;", contracts=""), REFUSED, None),
+  "string: ok":           (text("WYVString a = @\"x\"; if ([a isEqualToString:s] == 1 && s[0] == a[0]) { [T g:s]; [T g:@\"y\"]; }"), OK, None),
+  "string: written":      (text("s[0] = 'x';"), REFUSED, None),
+  "string: renamed":      (text("s = @\"x\";"), REFUSED, None),
+  "string: by ==":        (text("if (s == s) { return; }"), REFUSED, None),
+  "string: as int":       (text("int a = s[0];"), REFUSED, None),
+  "string: as number":    (text("int a = @\"1\";"), REFUSED, None),
+  "string: as array":     (text("[T f:s into:s count:n];"), REFUSED, None),
+  "string: array as string": (text("[T g:b];"), REFUSED, None),
+  "string: of bytes":     (text("WYVString a = [WYVString withBytes:b length:n]; [T g:a];"), OK, None),
+  "string: of ints":      (text("WYVString a = [WYVString withBytes:n length:n];"), REFUSED, None),
+  "string: no message":   (text("[s shout];"), REFUSED, None),
+  "string: message to literal": (text("int a = [@\"12\" intValue];"), OK, None),
+  "string: unfinished":   (text("WYVString a = @\"x;"), REFUSED, None),
+  "string: bad escape":   (text("WYVString a = @\"\\q\";"), REFUSED, None),
+  "string: name taken":   (text("WYVString n = @\"x\";"), REFUSED, None),
+  "string: pointer":      (text("return;", more="+ (void)h:(WYVString *)t;\n"), REFUSED, None),
+  "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
+  "string: the language's own": ("@interface WYVString\n@end\n" + text("return;"), REFUSED, None),
   "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
   "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
   "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
@@ -384,6 +407,11 @@ METHOD_SABOTAGE = [
 COLUMN_SABOTAGE = [
   ("columns: other field", "ptr %balls.vx, i64", "ptr %balls.vy, i64"),
   ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift(ptr \2, ptr \1,"),
+]
+STRING_SABOTAGE = [
+  ("string: other text", "\\E6\\B3\\A2", "\\E6\\B3\\A3"),
+  ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString_intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
+  ("string: end of a part not checked", re.compile(r"@llvm\.usub\.with\.overflow\.i64"), "@llvm.ssub.with.overflow.i64"),
 ]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
@@ -551,7 +579,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -565,7 +593,7 @@ for s in CALL_SABOTAGE:
 for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
           ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
-for name in ["everyday", "types", "structs", "methods"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+for name in ["everyday", "types", "structs", "methods", "strings"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
@@ -583,6 +611,8 @@ for s in METHOD_SABOTAGE[:2]:
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
+for s in STRING_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

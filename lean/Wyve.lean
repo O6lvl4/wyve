@@ -18,6 +18,7 @@ import Wyve.Outer
 import Wyve.Proofs.Transpose
 import Wyve.Proofs.Outer
 import Wyve.Parse
+import Wyve.Prelude
 import Wyve.ElabFn
 import Wyve.Elab
 import Wyve.Emit

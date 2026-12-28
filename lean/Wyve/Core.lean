@@ -88,6 +88,10 @@ def Mem.alloc (m : Mem F) (n : Nat) (fill : F) : Mem F × Nat :=
      size := fun b => if b = m.next then some n else m.size b
      next := m.next + 1 }, m.next)
 
+/-- Put `data` at the start of block `b`. -/
+def Mem.fill (m : Mem F) (b : Nat) (data : List F) : Mem F :=
+  { m with get := fun l => if l.1 = b ∧ 0 ≤ l.2 then data.getD l.2.toNat (m.get l) else m.get l }
+
 def Mem.free (m : Mem F) (b : Nat) : Mem F :=
   { m with size := fun c => if c = b then none else m.size c }
 

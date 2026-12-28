@@ -362,6 +362,8 @@ structure Buf where
   name : String
   elem : GTy
   len : GE .u64
+  /-- what it starts with, for a constant, which nothing may write to -/
+  data : List (BitVec 8) := []
 
 /-- What the buffer's length is called; no source name can start with a dot. -/
 def Buf.size (b : Buf) : String := ".n." ++ b.name
@@ -462,7 +464,7 @@ def allocBufs (o : FOps) (vars : Store String) :
     | .error e => .error e
     | .ok n =>
       if n.toNat < 2 ^ 62 then
-        allocBufs o vars bs (env.add b (m.next, 0) n) (m.alloc n.toNat 0).1
+        allocBufs o vars bs (env.add b (m.next, 0) n) ((m.alloc n.toNat 0).1.fill m.next (b.data.map GTy.u8.toCell))
       else .error .trap
 
 def closeBufs (a b : Nat) : Outcome → Outcome
@@ -589,6 +591,7 @@ def Fn.together (p : Prog) (fn : Fn) : Bool :=
     per cell and could not tell; the machine's addresses depend on it. -/
 def Fn.typed (p : Prog) (fn : Fn) : Bool :=
   (fn.body.touches.all fun (x, t) => fn.elem x == some t) &&
+  (fn.body.writes.all fun (x, _) => fn.bufs.all fun b => b.name != x || b.data.isEmpty) &&
   fn.body.calls.all fun c => match p.lookup c.fn with
     | none => false
     | some d => d.params.all fun q => q.ty.elem.isNone || (c.passed q.name).bind fn.elem == q.ty.elem

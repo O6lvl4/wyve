@@ -26,6 +26,7 @@ inductive TokKind
   | int (n : Nat)
   | float (bits : UInt32)
   | double (bits : UInt64)
+  | string (bytes : List (BitVec 8))
   | sym (s : String)
   | eof
   deriving DecidableEq, Repr
@@ -43,14 +44,31 @@ def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~.".toList
 
 def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
 
+/-- What may follow a backslash. -/
+def escapes : List (Char × Nat) :=
+  [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)]
+
 partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (Array Tok) :=
   let push k rest := lex rest line (acc.push ⟨k, line⟩)
   match cs with
   | [] => .ok (acc.push ⟨.eof, line⟩)
   | '\n' :: r => lex r (line + 1) acc
   | '/' :: '/' :: r => lex (r.dropWhile (· != '\n')) line acc
+  | '@' :: '"' :: r =>
+    -- the text, as UTF-8
+    let rec text (cs : List Char) (acc : List Char) : Except Diag (List Char × List Char) :=
+      match cs with
+      | '"' :: r => .ok (acc.reverse, r)
+      | '\\' :: c :: r => match escapes.lookup c with
+        | some n => text r (Char.ofNat n :: acc)
+        | none => .error { msg := s!"unknown escape `\\{c}`", line }
+      | '\n' :: _ | [] => .error { msg := "this string does not end on its line", line }
+      | c :: r => text r (c :: acc)
+    match text r [] with
+    | .error e => .error e
+    | .ok (t, r) => push (.string ((String.ofList t).toUTF8.toList.map fun b => BitVec.ofNat 8 b.toNat)) r
   | '\'' :: '\\' :: c :: '\'' :: r =>
-    match [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)].lookup c with
+    match escapes.lookup c with
     | some n => push (.int n) r
     | none => .error { msg := s!"unknown escape `\\{c}`", line }
   | '\'' :: c :: '\'' :: r =>
@@ -136,6 +154,8 @@ inductive SExpr
   | int (n : Nat)
   | float (bits : UInt32)
   | double (bits : UInt64)
+  /-- `@"text"` -/
+  | string (bytes : List (BitVec 8))
   | var (x : String)
   | index (a : String) (e : SExpr)
   | bin (op : BinOp) (a b : SExpr)
@@ -196,6 +216,8 @@ structure Sig where
   method : Bool := false
   /-- the parameters as written, and which are structs; `params` has their fields -/
   shape : List (String × Option Record) := []
+  /-- the parameters that are strings; `params` has their bytes and length -/
+  strings : List String := []
   deriving Repr, Inhabited
 
 structure Module where
@@ -218,7 +240,7 @@ def unsup {α} (line : Nat) (what : String) : P α :=
 
 def TokKind.show : TokKind → String
   | .at n => s!"`@{n}`" | .ident n => s!"`{n}`" | .int n => s!"`{n}`"
-  | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
+  | .string _ => "a string" | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
 
 def expect (s : String) : P Unit := do
   let t ← next
@@ -489,15 +511,19 @@ partial def parseUnary : P SExpr := do
   | .int n => discard next; return .int n
   | .float b => discard next; return .float b
   | .double b => discard next; return .double b
+  | .string b => discard next; return .string b
   | .sym "[" =>
     discard next
-    let head ← ident "an interface or a struct"
+    let literal ← match (← peek).kind with
+      | .string b => discard next; pure (some (SExpr.string b))
+      | _ => pure none
+    let head ← if literal.isSome then pure "" else ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
         expect "["
         let i ← parseExpr
         expect "]"
         pure (some (.index head i))
-      else pure none
+      else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
     let first ← label
     let (selector, args) ← if ← isSym "]" then pure (first, []) else do
