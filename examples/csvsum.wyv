@@ -1,0 +1,100 @@
+// Adds up one column of a CSV file for each value of another, largest sum first.
+//
+//   $ wyvec exe csvsum.wyv -o csvsum
+//   $ ./csvsum sales.csv region amount
+
+@interface Csv
++ (WYVUInt64)endOfLine:(WYVString)text from:(WYVUInt64)at;
++ (WYVUInt64)endOfField:(WYVString)text from:(WYVUInt64)at to:(WYVUInt64)end;
++ (WYVString)field:(WYVUInt64)k of:(WYVString)line;
++ (WYVUInt64)column:(WYVString)name of:(WYVString)line;
+@end
+
+@implementation Csv
+
+// Where the line break is, or the end of the text.
++ (WYVUInt64)endOfLine:(WYVString)text from:(WYVUInt64)at
+{
+    WYVString rest = [text substringFrom:at length:text.length - at];
+    return at + [rest indexOf:'\n'];
+}
+
+// Where the comma is, or `end`. One between quotes does not count.
++ (WYVUInt64)endOfField:(WYVString)text from:(WYVUInt64)at to:(WYVUInt64)end
+{
+    WYVUInt64 i = at;
+    BOOL quoted = NO;
+    while (i < end && (quoted || text[i] != ',')) {
+        if (text[i] == '"') { quoted = !quoted; }
+        i++;
+    }
+    return i;
+}
+
+// Field `k`, without the quotes around it; empty if the line has fewer.
++ (WYVString)field:(WYVUInt64)k of:(WYVString)line
+{
+    WYVUInt64 length = line.length;
+    if (length > 0 && line[length - 1] == '\r') { length--; }
+    WYVUInt64 at = 0;
+    for (WYVUInt64 i = 0; i < k; i++) {
+        WYVUInt64 end = [Csv endOfField:line from:at to:length];
+        if (end == length) { return @""; }
+        at = end + 1;
+    }
+    WYVUInt64 end = [Csv endOfField:line from:at to:length];
+    if (end - at >= 2 && line[at] == '"' && line[end - 1] == '"') { at++; end--; }
+    return [line substringFrom:at length:end - at];
+}
+
+// Which field of the first line has this name.
++ (WYVUInt64)column:(WYVString)name of:(WYVString)line
+{
+    for (WYVUInt64 k = 0; k < line.length + 1; k++) {
+        WYVString field = [Csv field:k of:line];
+        if ([field isEqualToString:name]) { return k; }
+    }
+    return line.length + 1;
+}
+
+@end
+
+int main(void)
+{
+    if ([WYVProcessInfo argumentCount] != 4) {
+        WYVLog(@"usage: csvsum <file> <column to group by> <column to add up>");
+        return 2;
+    }
+    WYVString path = [WYVProcessInfo argumentAtIndex:1];
+    WYVString group = [WYVProcessInfo argumentAtIndex:2];
+    WYVString value = [WYVProcessInfo argumentAtIndex:3];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 1; }
+    WYVString text = [WYVString stringWithContentsOfFile:path];
+
+    WYVUInt64 end = [Csv endOfLine:text from:0];
+    WYVString head = [text substringFrom:0 length:end];
+    WYVUInt64 byColumn = [Csv column:group of:head];
+    WYVUInt64 ofColumn = [Csv column:value of:head];
+    if (byColumn > head.length) { WYVLog(@"there is no column %@", group); return 1; }
+    if (ofColumn > head.length) { WYVLog(@"there is no column %@", value); return 1; }
+
+    WYVMutableDictionary<double> *sums = [WYVMutableDictionary<double> dictionary];
+    WYVMutableDictionary<int> *rows = [WYVMutableDictionary<int> dictionary];
+    while (end + 1 < text.length) {
+        WYVUInt64 at = end + 1;
+        end = [Csv endOfLine:text from:at];
+        WYVString line = [text substringFrom:at length:end - at];
+        if (line.length == 0) { continue; }
+        WYVString name = [Csv field:byColumn of:line];
+        WYVString amount = [Csv field:ofColumn of:line];
+        sums[name] += [amount doubleValue];
+        rows[name] += 1;
+    }
+
+    WYVArray<WYVUInt64> *order = [sums indexesSortedByValue];
+    for (WYVUInt64 i = 0; i < order.length; i++) {
+        WYVUInt64 k = order[order.length - 1 - i];
+        WYVLog(@"%@: %.2f in %d rows", [sums keyAtIndex:k], [sums valueAtIndex:k], [rows valueAtIndex:k]);
+    }
+    return 0;
+}

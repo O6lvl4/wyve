@@ -1,6 +1,6 @@
 @import Physics (World as Forces);
 
-const usize SIZE = 8;
+const WYVUInt64 SIZE = 8;
 
 @interface World
 + (WYVString)name;

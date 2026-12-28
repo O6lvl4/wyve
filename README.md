@@ -19,16 +19,16 @@ The checker is written in Lean 4, and the checker that runs is the one that is p
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(usize)n;
+      count:(WYVUInt64)n;
 @end
 
 @implementation Mix
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(usize)n
+      count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         output[i] = gain * input[i] + output[i];
     }
 }
@@ -38,7 +38,7 @@ int main(void)
 {
     float voice[4];
     float master[4];
-    for (usize i = 0; i < 4; i++) { voice[i] = 1.0f; }
+    for (WYVUInt64 i = 0; i < 4; i++) { voice[i] = 1.0f; }
 
     [Mix add:voice scaledBy:0.5f to:master count:4];
     WYVLog(@"master[3] = %.2f", master[3]);
@@ -96,6 +96,8 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
 | `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
+| `wyvec why f.wyv [function]` | Shows which run-time checks LLVM removed and which stay, and what the caller has to see to |
+| `wyvec diff f.wyv [commit or other.wyv]` | Compares that with an earlier version, and fails if something got worse |
 | `wyvec evidence f.wyv -o dir` | Writes the object file and a list of what is known about it |
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are

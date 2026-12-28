@@ -54,7 +54,7 @@ def boundNotes (base : String → String) (bounds : Lengths) (noalias : List Str
   (noalias.map fun p => s!"Nothing else passed may overlap `{cIdent (base p)}`.").eraseDups
 
 def Def.seenFromC : Def → Option CFn
-  | .print => none
+  | .sys _ => none
   | .kernel ⟨k, _⟩ => some {
       symbol := k.symbol, title := s!"{k.iface} {k.selector}", ret := none, gives := none, records := [], limits := k.limits
       params := k.params.map fun p => ⟨cIdent p.name, cType p.ty, some p.ty⟩
@@ -77,7 +77,7 @@ def Prog.seenFromC (p : Prog) : List CFn := p.filterMap fun (symbol, d) =>
   else d.seenFromC
 
 def sliceName (t : GTy) : String := "WYVArray_" ++ match t with
-  | .f32 => "float" | .i32 => "int" | .u64 => "usize" | .u8 => "byte" | .i64 => "int64" | .f64 => "double" | .bool => "bool"
+  | .f32 => "float" | .i32 => "int" | .u64 => "uint64" | .u8 => "byte" | .i64 => "int64" | .f64 => "double" | .bool => "bool"
 
 /-- One definition, though several headers may bring it. -/
 def once (name text : String) : String := s!"#ifndef {name}_DEFINED\n#define {name}_DEFINED\n{text}\n#endif\n"

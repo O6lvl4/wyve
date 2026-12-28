@@ -22,12 +22,12 @@ const BOOL LOUD = NO;
 + (BOOL)same:(BOOL)a as:(BOOL)b;
 + (int)choose:(BOOL)first from:(int)a or:(int)b;
 @bounds(seen: n)
-+ (usize)markMultiplesOf:(usize)step in:(BOOL *)seen count:(usize)n;
++ (WYVUInt64)markMultiplesOf:(WYVUInt64)step in:(BOOL *)seen count:(WYVUInt64)n;
 @bounds(seen: n)
-+ (BOOL)all:(const BOOL *)seen count:(usize)n;
++ (BOOL)all:(const BOOL *)seen count:(WYVUInt64)n;
 @bounds(lights: n)
-+ (usize)pressAll:(Light *)lights count:(usize)n;
-+ (usize)distinctBelow:(usize)n step:(usize)step;
++ (WYVUInt64)pressAll:(Light *)lights count:(WYVUInt64)n;
++ (WYVUInt64)distinctBelow:(WYVUInt64)n step:(WYVUInt64)step;
 @end
 
 @implementation Flags
@@ -51,10 +51,10 @@ const BOOL LOUD = NO;
     return b;
 }
 
-+ (usize)markMultiplesOf:(usize)step in:(BOOL *)seen count:(usize)n
++ (WYVUInt64)markMultiplesOf:(WYVUInt64)step in:(BOOL *)seen count:(WYVUInt64)n
 {
-    usize marked = 0;
-    usize i = 0;
+    WYVUInt64 marked = 0;
+    WYVUInt64 i = 0;
     while (i < n && step > 0) {
         BOOL before = seen[i];
         seen[i] = YES;
@@ -64,18 +64,18 @@ const BOOL LOUD = NO;
     return marked;
 }
 
-+ (BOOL)all:(const BOOL *)seen count:(usize)n
++ (BOOL)all:(const BOOL *)seen count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (!seen[i]) { return NO; }
     }
     return YES;
 }
 
-+ (usize)pressAll:(Light *)lights count:(usize)n
++ (WYVUInt64)pressAll:(Light *)lights count:(WYVUInt64)n
 {
-    usize lit = 0;
-    for (usize i = 0; i < n; i++) {
+    WYVUInt64 lit = 0;
+    for (WYVUInt64 i = 0; i < n; i++) {
         [lights[i] press];
         if ([lights[i] isLit]) { lit += 1; }
         lights[i].broken = lights[i].level < 0;
@@ -83,10 +83,10 @@ const BOOL LOUD = NO;
     return lit;
 }
 
-+ (usize)distinctBelow:(usize)n step:(usize)step
++ (WYVUInt64)distinctBelow:(WYVUInt64)n step:(WYVUInt64)step
 {
     BOOL seen[n];
-    usize marked = [Flags markMultiplesOf:step in:seen count:n];
+    WYVUInt64 marked = [Flags markMultiplesOf:step in:seen count:n];
     if ([Flags all:seen count:n]) { return n; }
     return marked;
 }

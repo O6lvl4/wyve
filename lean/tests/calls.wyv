@@ -6,41 +6,41 @@
 @effect(reads(x, y), writes(y))
 @bounds(x: n, y: n)
 @vectorize(require, width: 4)
-+ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(usize)n;
++ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n;
 
 @end
 
 @interface R
 
 + (int)factorialOf:(int)n;
-+ (usize)fibonacciOf:(usize)n;
++ (WYVUInt64)fibonacciOf:(WYVUInt64)n;
 + (int)isEven:(int)n;
 + (int)isOdd:(int)n;
 + (int)forever:(int)n;
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
-+ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
-+ (void)quicksort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)quicksort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(usize)n;
++ (void)sort:(int *)xs count:(WYVUInt64)n;
 
 @effect(reads(x, y), writes(y))
 @bounds(x: n, y: m)
-+ (int)addTwice:(float)a x:(@noalias const float *)x count:(usize)n to:(@noalias float *)y capacity:(usize)m;
++ (int)addTwice:(float)a x:(@noalias const float *)x count:(WYVUInt64)n to:(@noalias float *)y capacity:(WYVUInt64)m;
 
 @end
 
 @implementation K
 
-+ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(usize)n
++ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];
     }
 }
@@ -57,9 +57,9 @@
     return n * [R factorialOf: n - 1];
 }
 
-+ (usize)fibonacciOf:(usize)n
++ (WYVUInt64)fibonacciOf:(WYVUInt64)n
 {
-    usize k = n % 12;
+    WYVUInt64 k = n % 12;
     if (k < 2) {
         return k;
     }
@@ -94,11 +94,11 @@
     return 7;
 }
 
-+ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     int pivot = xs[hi];
-    usize at = lo;
-    usize i = lo;
+    WYVUInt64 at = lo;
+    WYVUInt64 i = lo;
     while (i < hi) {
         if (xs[i] < pivot) {
             int t = xs[i];
@@ -114,26 +114,26 @@
     return at;
 }
 
-+ (void)quicksort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)quicksort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     if (lo >= hi) {
         return;
     }
-    usize at = [R partition:xs count:n from:lo to:hi];
+    WYVUInt64 at = [R partition:xs count:n from:lo to:hi];
     if (at > lo) {
         [R quicksort:xs count:n from:lo to:at - 1];
     }
     [R quicksort:xs count:n from:at + 1 to:hi];
 }
 
-+ (void)sort:(int *)xs count:(usize)n
++ (void)sort:(int *)xs count:(WYVUInt64)n
 {
     if (n > 1) {
         [R quicksort:xs count:n from:0 to:n - 1];
     }
 }
 
-+ (int)addTwice:(float)a x:(@noalias const float *)x count:(usize)n to:(@noalias float *)y capacity:(usize)m
++ (int)addTwice:(float)a x:(@noalias const float *)x count:(WYVUInt64)n to:(@noalias float *)y capacity:(WYVUInt64)m
 {
     [K saxpy:a x:x y:y count:m];
     [K saxpy:a + 1.5f x:x y:y count:n / 2];

@@ -4,6 +4,9 @@ name: tv
 # whose versions cannot be fixed.
 on:
   workflow_dispatch:
+  push:   # an image kept by a run on the default branch is there for every pull request
+    branches: [develop]
+    paths: [.github/workflows/tv.yml, experiment/tv/Dockerfile]
   pull_request:
     paths:
       - .github/workflows/tv.yml

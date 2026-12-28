@@ -12,17 +12,17 @@
 
 @interface Inner
 @effect(reads(x), writes(y))
-+ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(usize)n;
++ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInt64)n;
 @end
 @implementation Inner
-+ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(usize)n
-{ for (usize i = 0; i < n; i++) { y[i] = x[i]; } }
++ (void)w:(@noalias @align(64) const float *)x y:(@noalias float *)y count:(WYVUInt64)n
+{ for (WYVUInt64 i = 0; i < n; i++) { y[i] = x[i]; } }
 @end
 @interface Outer
 @effect(reads(x), writes(y))
-+ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(usize)n;
++ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n;
 @end
 @implementation Outer
-+ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(usize)n
++ (void)run:(@noalias const float *)x y:(@noalias float *)y count:(WYVUInt64)n
 { [Inner w:x y:y count:n]; }
 @end

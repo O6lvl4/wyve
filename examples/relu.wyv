@@ -16,7 +16,7 @@
 @effect(reads(x), writes(y))
 + (void)relu:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(usize)n;
+        count:(WYVUInt64)n;
 
 @end
 
@@ -24,9 +24,9 @@
 
 + (void)relu:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(usize)n
+        count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (x[i] > 0.0f) {
             y[i] = x[i];
         } else {

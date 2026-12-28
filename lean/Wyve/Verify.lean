@@ -6,11 +6,11 @@ import Wyve.Core
 -/
 namespace Wyve
 
-/-- What a value can be: `int`, `usize`, `float`, `BOOL`, `WYVByte`, `WYVInt64`, `double`. -/
+/-- What a value can be: `int`, `WYVUInt64`, `float`, `BOOL`, `WYVByte`, `WYVInt64`, `double`. -/
 inductive GTy | i32 | u64 | f32 | bool | u8 | i64 | f64
   deriving DecidableEq, Repr
 
-/-- What a parameter can be. Kernels know the first three: a `float`, a `usize`,
+/-- What a parameter can be. Kernels know the first three: a `float`, a `WYVUInt64`,
     and a pointer to floats. `val` and `arr` are the rest, and pointers to it. -/
 inductive Ty | float | usize | ptr (const : Bool) | val (t : GTy) | arr (t : GTy) (const : Bool)
   /-- a struct by name, or a pointer to some; `Module.flatten` leaves none of these -/

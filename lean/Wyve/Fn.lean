@@ -65,8 +65,16 @@ inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
 
+/-- What the system answers: a number, below 0 if it could not be done, and bytes. -/
+structure Answer where
+  ret : BitVec 64
+  data : List (BitVec 8) := []
+
 /-- What the machine does with floats. Nothing is assumed of any of it. -/
 structure FOps extends Ops (BitVec 32) where
+  /-- The world outside: its answer to the first of these, which came last. The theorems hold for any world,
+      so for one that gives another answer each time it is asked the same. -/
+  world : List Event → Answer
   cmp : Cmp → BitVec 32 → BitVec 32 → Bool
   /-- the nearest float -/
   ofInt : Int → BitVec 32
@@ -564,6 +572,8 @@ structure Fn where
   records : List Record := []
   line : Nat
   peak : Option Goal := none
+  /-- for `wyvec why`: has it marks, and is every check to be put into words? -/
+  marked : Bool := false
 
 def Fn.names (fn : Fn) : List String := fn.params.map (·.name)
 
@@ -584,7 +594,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVFile", "WYVInput", "WYVProcessInfo"]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"
@@ -592,30 +602,70 @@ def programName : String := "WYVProgram"
 inductive Def
   | fn (f : Fn)
   | kernel (k : Verified)
-  /-- write bytes to standard output: the one way out of the program -/
-  | print
+  /-- ask the system for something: the one way out of the program -/
+  | sys (op : Sys)
+
+/-- Where it is declared in the prelude. -/
+def Sys.home : Sys → String × String
+  | .print => (outputName, "print:")
+  | .complain => ("WYVSystem", "complain:")
+  | .openToRead => ("WYVSystem", "openToRead:")
+  | .create => ("WYVSystem", "create:")
+  | .openToAppend => ("WYVSystem", "openToAppend:")
+  | .left => ("WYVSystem", "leftIn:")
+  | .read => ("WYVSystem", "read:into:count:")
+  | .write => ("WYVSystem", "write:from:")
+  | .close => ("WYVSystem", "close:")
+  | .input => ("WYVSystem", "input:count:")
+  | .argumentCount => ("WYVSystem", "argumentCount")
+  | .argumentLength => ("WYVSystem", "argumentLength:")
+  | .argument => ("WYVSystem", "argument:into:count:")
+
+def Sys.all : List Sys :=
+  [.print, .complain, .openToRead, .create, .openToAppend, .left, .read, .write, .close, .input, .argumentCount, .argumentLength, .argument]
+
+def Sys.symbol (op : Sys) : String := s!"{op.home.1}_{(op.home.2.splitOn ":").head!}"
+
+/-- Does it take the bytes of `text`? -/
+def Sys.takes : Sys → Bool
+  | .print | .complain | .openToRead | .create | .openToAppend | .write => true
+  | _ => false
+/-- Does it fill `into`? -/
+def Sys.fills : Sys → Bool
+  | .read | .input | .argument => true
+  | _ => false
+def Sys.nums : Sys → List (String × GTy)
+  | .left | .read | .write | .close => [("file", .i64)]
+  | .argumentLength | .argument => [("index", .u64)]
+  | _ => []
+def Sys.ret : Sys → Option GTy
+  | .print | .complain => none
+  | _ => some .i64
 
 abbrev Prog := List (String × Def)
 
 def Def.params : Def → List Param
   | .fn f => f.params
   | .kernel k => k.1.params
-  | .print => [⟨"text.bytes", .arr .u8 true, false⟩, ⟨"text.length", .usize, false⟩]
+  | .sys op => op.nums.map (fun (x, t) => ⟨x, if t = .u64 then .usize else .val t, false⟩) ++
+      (if op.takes then [⟨"text.bytes", .arr .u8 true, false⟩, ⟨"text.length", .usize, false⟩] else []) ++
+      if op.fills then [⟨"into", .arr .u8 false, false⟩, ⟨"count", .usize, false⟩] else []
 def Def.bounds : Def → Lengths
   | .fn f => f.bounds
   | .kernel k => k.1.bounds
-  | .print => [("text.bytes", "text.length")]
+  | .sys op => (if op.takes then [("text.bytes", "text.length")] else []) ++ if op.fills then [("into", "count")] else []
 def Def.effect : Def → Option (List String × List String)
   | .fn f => f.effect
   | .kernel k => k.1.effect.map fun e => (e.reads, e.writes)
-  -- none, so that nothing with an `@effect` can print
-  | .print => none
+  -- none, so that nothing with an `@effect` can ask for anything
+  | .sys _ => none
 def Def.ret : Def → Option GTy
   | .fn f => f.ret
-  | .kernel _ | .print => none
+  | .kernel _ => none
+  | .sys op => op.ret
 def Def.gives : Def → Option GTy
   | .fn f => f.gives
-  | .kernel _ | .print => none
+  | .kernel _ | .sys _ => none
 def Def.names (d : Def) : List String := d.params.map (·.name)
 
 def bindVars (names : List String) (vs : List ArgV) : Store String where
@@ -667,11 +717,33 @@ def Fn.scoped (o : FOps) (fn : Fn) (run : Frame → Option Outcome) (vs : List A
   | .error e => some (.error e)
   | .ok (env, m') => (run { vars := bindVars fn.names vs, mem := m', env, gone := boundIn fn.body.binds }).map (closeBufs m.next m'.next)
 
-/-- Add the array's bytes to the output, if all of them may be read. -/
-def printed (env : GEnv) (m : Mem Cell) : Option (Mem Cell) :=
-  let cells := (List.range (env.size "text.length").toNat).map fun k : Nat =>
-    (((env.ptr "text.bytes").1, (env.ptr "text.bytes").2 + (k : Int)) : Loc)
-  if cells.all m.valid then some { m with out := m.out ++ cells.map fun l => GTy.u8.ofCell (m.get l) } else none
+/-- The places of the first `n` elements of an array. -/
+def GEnv.places (env : GEnv) (x n : String) : List Loc :=
+  let l := env.ptr x
+  (List.range (env.size n).toNat).map fun k : Nat => (l.1, l.2 + (k : Int))
+
+def Mem.puts (m : Mem Cell) : List (Loc × BitVec 8) → Mem Cell
+  | [] => m
+  | (l, b) :: ps => Mem.puts (m.set l (GTy.u8.toCell b)) ps
+
+/-- The memory the system is shown, and the memory it may fill. -/
+def Sys.given (op : Sys) (env : GEnv) : List Loc := if op.takes then env.places "text.bytes" "text.length" else []
+def Sys.room (op : Sys) (env : GEnv) : List Loc := if op.fills then env.places "into" "count" else []
+
+/-- Ask the system, if all the memory it is shown may be read, and all it may fill written.
+    What was asked is noted down, and so is how much there was room for. It fills no more
+    than that, and says how much it was, or something below 0. -/
+def Sys.ask (o : FOps) (op : Sys) (env : GEnv) (vars : Store String) (m : Mem Cell) : Option (Option Val × Mem Cell) :=
+  if (op.given env).all m.valid && (op.room env).all m.valid then
+    let e : Event :=
+      { op, bytes := (op.given env).map fun l => GTy.u8.ofCell (m.get l)
+        nums := op.nums.map (fun (x, t) => t.toCell (vars.get t x)) ++ if op.fills then [BitVec.ofNat 64 (op.room env).length] else [] }
+    let out := e :: m.out
+    let a := o.world out
+    let data := if a.ret.toInt < 0 then [] else a.data.take (op.room env).length
+    let ret := if op.fills && !decide (a.ret.toInt < 0) then BitVec.ofNat 64 data.length else a.ret
+    some (op.ret.map fun _ => .val .i64 ret, { m.puts ((op.room env).zip data) with out })
+  else none
 
 /-- Enter a definition by name, given what a function's body does. -/
 def Prog.enter (o : FOps) (p : Prog) (body : Fn → Frame → Option Outcome) : CallSem :=
@@ -683,10 +755,11 @@ def Prog.enter (o : FOps) (p : Prog) (body : Fn → Frame → Option Outcome) : 
       match runSafe o.cells (kernelEnv (bindEnv names vs) (bindVars names vs)) k.1.bounds true k.1.body m with
       | none => some (.error .wild)
       | some m => some (.ok (none, m))
-    | some .print =>
-      match printed (bindEnv Def.print.names vs) m with
+    | some (.sys op) =>
+      let names := (Def.sys op).names
+      match op.ask o (bindEnv names vs) (bindVars names vs) m with
       | none => some (.error .wild)
-      | some m => some (.ok (none, m))
+      | some r => some (.ok r)
 
 /-- Calls, at most `n` deep and with `n` iterations' patience per loop. -/
 def Prog.call (o : FOps) (p : Prog) : Nat → CallSem
@@ -772,7 +845,7 @@ def CallNode.passed (c : CallNode) (x : String) : Option String :=
 /-- A kernel can be called when all its accesses are to declared lengths, and its
     loops run over nothing else. -/
 def Def.callable : Def → Bool
-  | .fn _ | .print => true
+  | .fn _ | .sys _ => true
   | .kernel k => k.1.body.all (Stmt.boundsOk k.1.bounds true) &&
       k.1.params.all fun q => q.ty != .usize || k.1.bounds.any (·.2 == q.name)
 
@@ -900,12 +973,12 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
 
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => (f.typed p && f.together p) && f.verify p
-  | .kernel _ | .print => true
+  | .kernel _ | .sys _ => true
 
 def Def.relayout (lay : Fn → List Record) : Def → Def
   | .fn f => .fn { f with records := lay f }
   | .kernel k => .kernel k
-  | .print => .print
+  | .sys op => .sys op
 
 /-- The same program with its structs laid out otherwise. -/
 def Prog.relayout (p : Prog) (lay : Fn → List Record) : Prog := p.map fun d => (d.1, d.2.relayout lay)

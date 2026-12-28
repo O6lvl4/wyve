@@ -1,4 +1,5 @@
 import Wyve.ElabFn
+import Wyve.Dictionary
 import Wyve.Prelude
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
@@ -36,7 +37,7 @@ def elabExpr (c : Ctx) (line : Nat) : SExpr → E Expr
   | .double _ => err line "this literal is a `double`; write `1.0f` for a `float`"
   | .int n => err line s!"expected a float, found integer literal `{n}`"
   | .var x =>
-    if c.iv == some x then err line s!"expected a float, but `{x}` is `usize`"
+    if c.iv == some x then err line s!"expected a float, but `{x}` is `WYVUInt64`"
     else match c.ty x with
       | some .float => .ok (.var x)
       | some _ => err line s!"`{x}` is not a float"
@@ -68,7 +69,7 @@ def elabStmt (params : List Param) : SStmt → E Stmt
       | .int n => pure (Bound.lit (n - sub))
       | .var x => match c.ty x with
         | some .usize => pure (Bound.param x sub)
-        | some _ => err line s!"loop bound `{x}` is not `usize`"
+        | some _ => err line s!"loop bound `{x}` is not `WYVUInt64`"
         | none => err line s!"`{x}` is not defined"
       | _ => err line "a computed loop bound is not implemented in the Lean core yet" (unsupported := true)
     return .loop iv lo hi (← body.mapM (elabAssign c)) line
@@ -187,12 +188,12 @@ def gate (k : Kernel) : E Verified :=
 def Def.symbol : Def → String
   | .kernel k => k.1.symbol
   | .fn f => f.symbol
-  | .print => s!"{outputName}_print"
+  | .sys op => op.symbol
 
 def Def.line : Def → Nat
   | .kernel k => k.1.line
   | .fn f => f.line
-  | .print => 1
+  | .sys _ => 1
 
 def SExpr.isString : SExpr → Bool | .string _ => true | _ => false
 
@@ -206,11 +207,17 @@ def Prog.reach (p : Prog) : Nat → List String → List String
     let all := (seen ++ more).eraseDups
     if all.length == seen.length then seen else p.reach n all
 
-def elabModule (m : Module) : E VerifiedProg := do
+/-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
+def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← match parse prelude with
+  let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
+  let tables := has (·.hasTable)
+  let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => return (d, ← tablesIn [] b), l)
+  let m := { m with impls }
+  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   for (n, _) in m.structs do
@@ -242,11 +249,11 @@ def elabModule (m : Module) : E VerifiedProg := do
         unless s.params.any (fun q => q.name == p && q.ty.elem.isSome) do
           err s.line s!"@bounds names `{p}`, which is not a pointer parameter" "WVN070"
         unless (match factors n with | none => isUsize n || (n == "1" && p.startsWith "self.") | some (a, b) => isUsize a && isUsize b) do
-          err s.line s!"@bounds length `{n}` must be a usize parameter" "WVN070"
+          err s.line s!"@bounds length `{n}` must be a WYVUInt64 parameter" "WVN070"
       for (n, _) in s.contracts.limits do
-        unless isUsize n do err s.line s!"@limit names `{n}`, which is not a usize parameter"
-      if iface == outputName && s.selector == "print:" then
-        out := out ++ [(s!"{outputName}_print", .print)]
+        unless isUsize n do err s.line s!"@limit names `{n}`, which is not a WYVUInt64 parameter"
+      if let some op := Sys.all.find? (·.home == (iface, s.selector)) then
+        out := out ++ [(op.symbol, .sys op)]
         continue
       unless m.impls.any (fun i => i.1 == iface && i.2.1.any (·.1.selector == s.selector)) do
         err s.line s!"kernel `{s.selector}` is declared in @interface {iface} but never implemented"
@@ -268,7 +275,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
       if needsFn m.columnar s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line))]
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs consts callees iface symbol s body d.line marks))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"
@@ -286,9 +293,12 @@ def elabModule (m : Module) : E VerifiedProg := do
   if own.isEmpty then err 1 "no kernels"
   -- of the prelude and of other packages, what is used
   let used := out.reach out.length own
-  let kept : Prog := out.filter fun d => used.contains d.1
+  return out.filter fun d => used.contains d.1
+
+def elabModule (m : Module) : E VerifiedProg := do
+  let kept ← elabProg m
   if h : kept.verify = true then return ⟨kept, h⟩
-  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .print => false
+  let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .sys _ => false
   if bad.isEmpty then
     .error <| kept.filterMap fun d => match d.2 with
       | .fn f => if f.typed kept && f.together kept then none else
@@ -296,7 +306,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       | _ => none
   else .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
-      notes := ["a callable kernel has @bounds on every array, and takes no other `usize`"] }
+      notes := ["a callable kernel has @bounds on every array, and takes no other `WYVUInt64`"] }
 
 def compile (src : String) : E VerifiedProg :=
   match parse src with

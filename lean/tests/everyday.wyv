@@ -1,7 +1,7 @@
 // The small things: conditions that stop early, bits, casts, constants, and
 // leaving a loop.
 
-const usize PRIME = 16777619;
+const WYVUInt64 PRIME = 16777619;
 const int LIMIT = 100;
 const float HALF = 0.5f;
 
@@ -9,31 +9,31 @@ const float HALF = 0.5f;
 + (int)countOnesIn:(int)a;
 + (int)rotate:(int)a leftBy:(int)k;
 + (int)shift:(int)a rightBy:(int)k;
-+ (usize)smear:(usize)a upAndDownBy:(usize)k;
++ (WYVUInt64)smear:(WYVUInt64)a upAndDownBy:(WYVUInt64)k;
 @bounds(bytes: n)
-+ (usize)hash:(const int *)bytes count:(usize)n;
-+ (usize)flip:(usize)a mask:(usize)m;
++ (WYVUInt64)hash:(const int *)bytes count:(WYVUInt64)n;
++ (WYVUInt64)flip:(WYVUInt64)a mask:(WYVUInt64)m;
 @end
 
 @interface Cast
 + (float)toFloat:(int)a;
-+ (float)sizeToFloat:(usize)a;
++ (float)sizeToFloat:(WYVUInt64)a;
 + (int)round:(float)a;
-+ (usize)sizeOf:(float)a;
-+ (usize)index:(int)a;
-+ (int)narrow:(usize)a;
++ (WYVUInt64)sizeOf:(float)a;
++ (WYVUInt64)index:(int)a;
++ (int)narrow:(WYVUInt64)a;
 + (int)percent:(int)part of:(int)whole;
 @end
 
 @interface Flow
 @bounds(xs: n)
-+ (int)first:(const int *)xs count:(usize)n is:(int)key;
++ (int)first:(const int *)xs count:(WYVUInt64)n is:(int)key;
 @bounds(xs: n)
-+ (usize)skipSpacesIn:(const int *)xs count:(usize)n;
++ (WYVUInt64)skipSpacesIn:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (int)sumOfPositive:(const int *)xs count:(usize)n;
++ (int)sumOfPositive:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (int)pairsIn:(const int *)xs count:(usize)n adding:(int)target;
++ (int)pairsIn:(const int *)xs count:(WYVUInt64)n adding:(int)target;
 + (int)check:(int)a and:(int)b or:(int)c;
 + (int)isEven:(int)a;
 + (int)collatzStepsOf:(int)a;
@@ -62,51 +62,51 @@ const float HALF = 0.5f;
 
 + (int)shift:(int)a rightBy:(int)k { return a >> k; }
 
-+ (usize)smear:(usize)a upAndDownBy:(usize)k { return (a << k) ^ (a >> k); }
++ (WYVUInt64)smear:(WYVUInt64)a upAndDownBy:(WYVUInt64)k { return (a << k) ^ (a >> k); }
 
 // FNV-1a, 32 bits at a time in a wider number
-+ (usize)hash:(const int *)bytes count:(usize)n
++ (WYVUInt64)hash:(const int *)bytes count:(WYVUInt64)n
 {
-    usize h = 0x811c9dc5;
-    for (usize i = 0; i < n; i++) {
-        h = (h ^ (usize)(bytes[i] & 0xff)) * PRIME & 0xffffffff;
+    WYVUInt64 h = 0x811c9dc5;
+    for (WYVUInt64 i = 0; i < n; i++) {
+        h = (h ^ (WYVUInt64)(bytes[i] & 0xff)) * PRIME & 0xffffffff;
     }
     return h;
 }
 
-+ (usize)flip:(usize)a mask:(usize)m { return ~a & m; }
++ (WYVUInt64)flip:(WYVUInt64)a mask:(WYVUInt64)m { return ~a & m; }
 
 @end
 
 @implementation Cast
 + (float)toFloat:(int)a { return (float)a * HALF; }
-+ (float)sizeToFloat:(usize)a { return (float)a; }
++ (float)sizeToFloat:(WYVUInt64)a { return (float)a; }
 + (int)round:(float)a { return (int)a; }
-+ (usize)sizeOf:(float)a { return (usize)a; }
-+ (usize)index:(int)a { return (usize)a; }
-+ (int)narrow:(usize)a { return (int)a; }
++ (WYVUInt64)sizeOf:(float)a { return (WYVUInt64)a; }
++ (WYVUInt64)index:(int)a { return (WYVUInt64)a; }
++ (int)narrow:(WYVUInt64)a { return (int)a; }
 + (int)percent:(int)part of:(int)whole { return (int)((float)part / (float)whole * (float)LIMIT); }
 @end
 
 @implementation Flow
 
-+ (int)first:(const int *)xs count:(usize)n is:(int)key
++ (int)first:(const int *)xs count:(WYVUInt64)n is:(int)key
 {
     if (n > 0 && xs[0] == key) { return 1; }
     return 0;
 }
 
-+ (usize)skipSpacesIn:(const int *)xs count:(usize)n
++ (WYVUInt64)skipSpacesIn:(const int *)xs count:(WYVUInt64)n
 {
-    usize i = 0;
+    WYVUInt64 i = 0;
     while (i < n && (xs[i] == 32 || xs[i] == 9 || xs[i] < 0)) { i += 1; }
     return i;
 }
 
-+ (int)sumOfPositive:(const int *)xs count:(usize)n
++ (int)sumOfPositive:(const int *)xs count:(WYVUInt64)n
 {
     int sum = 0;
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (xs[i] < 0) { continue; }
         if (sum > LIMIT) { break; }
         sum += xs[i] % 50;
@@ -114,11 +114,11 @@ const float HALF = 0.5f;
     return sum;
 }
 
-+ (int)pairsIn:(const int *)xs count:(usize)n adding:(int)target
++ (int)pairsIn:(const int *)xs count:(WYVUInt64)n adding:(int)target
 {
     int found = 0;
-    for (usize i = 0; i < n; i++) {
-        for (usize j = 0; j < n; j++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
+        for (WYVUInt64 j = 0; j < n; j++) {
             if (j == i) { continue; }
             if (xs[i] % 10 + xs[j] % 10 == target % 10) { found += 1; break; }
         }

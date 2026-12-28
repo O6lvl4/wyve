@@ -15,16 +15,16 @@
 @effect(reads(x), writes(x))
 @vectorize(require, width: 8)
 + (void)scan:(@noalias float *)x
-       count:(usize)n;
+       count:(WYVUInt64)n;
 
 @end
 
 @implementation PrefixSum
 
 + (void)scan:(@noalias float *)x
-       count:(usize)n
+       count:(WYVUInt64)n
 {
-    for (usize i = 1; i < n; i++) {
+    for (WYVUInt64 i = 1; i < n; i++) {
         x[i] = x[i] + x[i - 1];
     }
 }

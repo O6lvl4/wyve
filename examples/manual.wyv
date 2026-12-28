@@ -21,7 +21,7 @@
 + (void)scale:(float)a
             x:(@noalias @align(64) const float *)x
           dst:(@noalias @align(64) float *)dst
-        count:(usize)n;
+        count:(WYVUInt64)n;
 
 @end
 
@@ -30,9 +30,9 @@
 + (void)scale:(float)a
             x:(@noalias @align(64) const float *)x
           dst:(@noalias @align(64) float *)dst
-        count:(usize)n
+        count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         dst[i] = a * x[i];
     }
 }

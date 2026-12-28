@@ -64,7 +64,7 @@ Dockerfile together then.
 
 ## Covered so far
 
-Kernels with one `usize` parameter that use `+`, `-`, `*`, `fma` and division of literals:
+Kernels with one `WYVUInt64` parameter that use `+`, `-`, `*`, `fma` and division of literals:
 `saxpy`, `stencil`, `lean/tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
 refused by name, such as division of variables or a constant that `clang` loads from memory. One
 lap alone would not do for `stencil`: clang carries the last value of one lap over to the next.

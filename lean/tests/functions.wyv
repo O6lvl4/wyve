@@ -3,24 +3,24 @@
 @interface F
 
 + (int)divide:(int)a by:(int)b;
-+ (usize)greatestCommonDivisorOf:(usize)a and:(usize)b;
-+ (usize)collatzStepsFrom:(usize)n;
++ (WYVUInt64)greatestCommonDivisorOf:(WYVUInt64)a and:(WYVUInt64)b;
++ (WYVUInt64)collatzStepsFrom:(WYVUInt64)n;
 + (float)clamp:(float)x from:(float)lo to:(float)hi;
 
 @effect(reads(xs), writes(xs))
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(usize)n;
++ (void)sort:(int *)xs count:(WYVUInt64)n;
 
 @effect(reads(xs))
 @bounds(xs: n)
-+ (int)sumOfAllButLast:(const int *)xs count:(usize)n;
++ (int)sumOfAllButLast:(const int *)xs count:(WYVUInt64)n;
 
 @effect(reads(xs, ys), writes(ys))
 @bounds(xs: n, ys: m)
-+ (usize)scatter:(const int *)xs count:(usize)n into:(int *)ys capacity:(usize)m;
++ (WYVUInt64)scatter:(const int *)xs count:(WYVUInt64)n into:(int *)ys capacity:(WYVUInt64)m;
 
 @bounds(x: n, y: n)
-+ (float)dot:(const float *)x with:(const float *)y count:(usize)n;
++ (float)dot:(const float *)x with:(const float *)y count:(WYVUInt64)n;
 
 @end
 
@@ -38,22 +38,22 @@
     return q + r;
 }
 
-+ (usize)greatestCommonDivisorOf:(usize)a and:(usize)b
++ (WYVUInt64)greatestCommonDivisorOf:(WYVUInt64)a and:(WYVUInt64)b
 {
-    usize x = a;
-    usize y = b;
+    WYVUInt64 x = a;
+    WYVUInt64 y = b;
     while (y != 0) {
-        usize t = x % y;
+        WYVUInt64 t = x % y;
         x = y;
         y = t;
     }
     return x;
 }
 
-+ (usize)collatzStepsFrom:(usize)n
++ (WYVUInt64)collatzStepsFrom:(WYVUInt64)n
 {
-    usize x = n;
-    usize steps = 0;
+    WYVUInt64 x = n;
+    WYVUInt64 steps = 0;
     while (x != 1) {
         if (x % 2 == 0) {
             x = x / 2;
@@ -76,10 +76,10 @@
     return x;
 }
 
-+ (void)sort:(int *)xs count:(usize)n
++ (void)sort:(int *)xs count:(WYVUInt64)n
 {
-    for (usize i = 1; i < n; i++) {
-        usize j = i;
+    for (WYVUInt64 i = 1; i < n; i++) {
+        WYVUInt64 j = i;
         while (j > 0) {
             if (xs[j - 1] <= xs[j]) {
                 j = 0;
@@ -93,18 +93,18 @@
     }
 }
 
-+ (int)sumOfAllButLast:(const int *)xs count:(usize)n
++ (int)sumOfAllButLast:(const int *)xs count:(WYVUInt64)n
 {
     int total = 0;
-    for (usize i = 0; i + 1 < n; i++) {
+    for (WYVUInt64 i = 0; i + 1 < n; i++) {
         total += xs[i];
     }
     return total;
 }
 
-+ (usize)scatter:(const int *)xs count:(usize)n into:(int *)ys capacity:(usize)m
++ (WYVUInt64)scatter:(const int *)xs count:(WYVUInt64)n into:(int *)ys capacity:(WYVUInt64)m
 {
-    usize i = 0;
+    WYVUInt64 i = 0;
     while (i < n) {
         ys[(i * 7 + 3) % (n + 1)] += xs[i];
         i += 1;
@@ -112,10 +112,10 @@
     return i;
 }
 
-+ (float)dot:(const float *)x with:(const float *)y count:(usize)n
++ (float)dot:(const float *)x with:(const float *)y count:(WYVUInt64)n
 {
     float acc = 0.0f;
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         acc += x[i] * y[i];
     }
     return acc;

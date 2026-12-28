@@ -560,6 +560,87 @@ theorem widen_ok {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) 
     simp only [Frame.u]
     omega
 
+/-! ### Counts -/
+
+theorem below_ok {F : Facts} {c : GE .bool} {o : FOps} {f : Frame} (hF : F.Hold f) (hc : c.eval o f = .ok true) :
+    ∀ x ∈ F.below c, f.u x < 2 ^ 64 - 1 := by
+  intro x hx
+  unfold Facts.below at hx
+  split at hx
+  · next i e =>
+    split at hx
+    · exact absurd hx (by simp)
+    · next hi =>
+      have hlt : f.u i < 2 ^ 64 - 1 := by
+        simp only [GE.eval, bind, Except.bind, pure, Except.pure] at hc
+        cases he : e.eval o f with
+        | error s => rw [he] at hc; exact absurd hc (by simp)
+        | ok v =>
+          rw [he] at hc
+          simp only [Except.ok.injEq, compare, Cmp.int, decide_eq_true_eq] at hc
+          have := v.isLt
+          simp only [Frame.u]; omega
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hlt
+      · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+        obtain ⟨h1, h2⟩ := List.mem_filter.mp hp
+        simp only [decide_eq_true_eq] at h2
+        have := hF p h1
+        simp only [Frame.at0, h2.1, h2.2, hi, if_false] at this
+        omega
+  · exact absurd hx (by simp)
+
+theorem loose_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (L : List String) (f : Frame),
+    (∀ x ∈ L, f.u x < 2 ^ 64 - 1) → (st.loose L).eval o S n f = st.eval o S n f := by
+  induction st with
+  | seq a b iha ihb =>
+    intro L f hL
+    simp only [GS.loose, GS.eval, iha L f hL]
+    split
+    · next f1 h1 =>
+      refine ihb _ f1 fun x hx => ?_
+      obtain ⟨h2, h3⟩ := List.mem_filter.mp hx
+      have := moves_ok (of_decide_eq_true h3) h1
+      have := hL x h2
+      omega
+    · rfl
+  | ite c a b iha ihb => intro L f hL; simp only [GS.loose, GS.eval, iha L f hL, ihb L f hL]
+  | set t x e =>
+    intro L f hL
+    unfold GS.loose
+    split
+    · exact absurd ‹_› (by simp)
+    · exact absurd ‹_› (by simp)
+    · next y k h =>
+      cases h
+      split
+      · next hy =>
+        obtain ⟨hy, rfl⟩ := hy
+        have := hL y hy
+        simp only [Frame.u] at this
+        have e : arith o .u64 .add (f.vars.get .u64 y) (1 : BitVec 64) = arith o .u64 .wadd (f.vars.get .u64 y) (1 : BitVec 64) := by
+          simp only [arith, IOp.u64]
+          have h1 : (1 : BitVec 64).toNat = 1 := rfl
+          rw [h1, if_pos (by omega)]
+          congr 1
+        simp only [GS.eval, GE.eval, bind, Except.bind, e]
+      · rfl
+    · rfl
+  | _ => intro L f _; rfl
+
+theorem loose_binds (st : GS) : ∀ L, (st.loose L).binds = st.binds := by
+  induction st with
+  | seq a b iha ihb => intro L; simp only [GS.loose, GS.binds, iha, ihb]
+  | ite c a b iha ihb => intro L; simp only [GS.loose, GS.binds, iha, ihb]
+  | set t x e =>
+    intro L; unfold GS.loose
+    split
+    · exact absurd ‹_› (by simp)
+    · exact absurd ‹_› (by simp)
+    · split <;> rfl
+    · rfl
+  | _ => intro L; rfl
+
 /-! ### The whole pass -/
 
 theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) (f : Frame), F.Hold f →
@@ -579,14 +660,14 @@ theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) 
     simp only [GS.opt]
     split
     · next g b' h => exact widen_ok h o S n f
-    · refine loop_same (P := (F.kept b).Hold) (fun f hf _ => ?_) (fun f f' hf _ he => ?_) n f
+    · refine loop_same (P := (F.kept b).Hold) (fun f hf hc => ?_) (fun f f' hf _ he => ?_) n f
         (hF.sub fun p hp => (List.mem_filter.mp hp).1)
       · exact (assumed_ok (U := (F.kept b).useful b)
           (fun p hp => by
             obtain ⟨h1, h2⟩ := List.mem_filter.mp (List.mem_of_mem_take hp)
             simp only [Bool.and_eq_true, bne_iff_ne] at h2
             have := hf p h1
-            simpa only [Frame.at0, h2.1.1.1.1, h2.1.1.1.2, if_false] using this)).trans (ih _ f hf)
+            simpa only [Frame.at0, h2.1.1.1.1, h2.1.1.1.2, if_false] using this)).trans ((loose_ok o S n _ _ f (below_ok hf hc)).trans (ih _ f hf))
       · rw [← kept_again]; exact kept_ok hf he
   | _ => intro F f _; rfl
 
@@ -612,7 +693,7 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
       · simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h; rfl
       · exact absurd h (by simp)
-    · simp only [GS.binds, assumed_binds]; exact ih _
+    · simp only [GS.binds, assumed_binds, loose_binds]; exact ih _
   | _ => intro F; rfl
 
 theorem lookup_opt (p : Prog) (f : String) : p.opt.lookup f = (p.lookup f).map Def.opt := by
@@ -638,7 +719,7 @@ theorem opt_same (o : FOps) (p : Prog) (n : Nat) : p.opt.call o n = p.call o n :
     | none => rfl
     | some d =>
       cases d with
-      | kernel | print => rfl
+      | kernel | sys => rfl
       | fn fn =>
         by_cases ha : fn.accel.isSome = true
         · simp only [Option.map, Def.opt, ha, if_true]
