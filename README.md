@@ -48,7 +48,7 @@ int main(void)
 
 ```console
 $ wyvec talk mix.wyv
-Mix_add: @vectorize(require) honored by LLVM: width 8, interleave 4
+Mix_add_scaledBy_to_count_: @vectorize(require) honored by LLVM: width 8, interleave 4
 $ wyvec run mix.wyv
 master[3] = 0.50
 ```
@@ -124,7 +124,7 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
 names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
 
-From C, a method is a plain function: `Mix_add(input, gain, output, n)`.
+From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`.
 
 ## What is proven, and what is not
 

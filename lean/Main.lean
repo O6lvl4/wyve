@@ -104,9 +104,9 @@ def _root_.Wyve.Fn.pointers (f : Fn) : List Pointer :=
 
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f => if !f.hands.isEmpty then "" else s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
+  | .fn f => if !f.hands.isEmpty || !f.also.isEmpty then "" else s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
-  | .sys .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
+  | .sys .print => s!"extern void {Sys.print.symbol}(const unsigned char*, size_t);\n"
   | .sys _ => ""
 
 /-- A C program that calls each kernel once, on sample data. -/
@@ -456,7 +456,7 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if outside f || !f.hands.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -1036,12 +1036,13 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
       let same := mine.filter fun c => c.line == line && c.what == what
       let ids := (same.map (·.id)).eraseDups
       { line := line.toNat?.getD 0, what, copies := ids.length, left := (ids.filter left.contains).length : Fate }
+    let shown (iface selector : String) := s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{iface} {selector}]"
     match d with
-    | .kernel k => some { name := s!"[{k.1.iface} {k.1.selector}]", kind := "kernel", proven := true, fates := [], vectors
+    | .kernel k => some { name := shown k.1.iface k.1.selector, kind := "kernel", proven := true, fates := [], vectors
                           demands := (if k.1.vectorize.isSome then ["@vectorize"] else []) ++ (if k.1.airborne then ["@profile(airborne)"] else []) ++
                             (if k.1.effect.isSome then ["@effect"] else []) ++ if k.1.peak.isSome then ["@peak"] else []
                           promises := promisesOf k.1.params k.1.bounds k.1.limits }
-    | .fn f => some { name := s!"[{f.iface} {f.selector}]", aside := f.accel.isSome, fates
+    | .fn f => some { name := shown f.iface f.selector, aside := f.accel.isSome, fates
                       demands := (if f.effect.isSome then ["@effect"] else []) ++ if f.peak.isSome then ["@peak"] else []
                       vectors, promises := promisesOf f.params f.bounds []
                       kind := match f.accel with

@@ -365,7 +365,7 @@ theorem GS.keeps (o : FOps) (I : Frame → Prop) (R : List (String × String)) (
   induction st generalizing f r with
   | skip => simp only [GS.eval, Option.some.injEq] at h; subst h; exact hf
   | ret => simp only [GS.eval, Option.some.injEq] at h; subst h; exact ⟨f, hf, rfl, fun _ _ e => absurd e no_holds⟩
-  | hand v xs =>
+  | hand v xs more =>
     simp only [GS.eval, Option.some.injEq] at h; subst h
     unfold Frame.hand
     split
@@ -1090,7 +1090,7 @@ theorem call_behaves (p : VerifiedProg) (o : FOps) (n : Nat) : ∀ (f : String) 
         exact this.2
       simp only [Fn.verify, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hv
       obtain ⟨⟨⟨⟨⟨⟨⟨hrd, hwr⟩, heff⟩, hcalls⟩, hfresh⟩, hbinds⟩, hrets⟩, hfrank⟩ := hv
-      simp only [Fn.returnsOk, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hrets
+      simp only [Fn.returnsOk, Fn.returnsOkFor, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hrets
       obtain ⟨⟨⟨hties, hflow⟩, hnamed⟩, hrets⟩ := hrets
       simp only [Prog.call, Prog.enter, hd, Fn.scoped] at h
       have hnames : (Def.fn fn).names = fn.names := rfl

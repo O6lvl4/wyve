@@ -7,8 +7,11 @@
 #include <string>
 #include <vector>
 struct Ball { float x, speed; int hits; };
+struct Row { double a; long long id; float c, d, e, f; int k, g; };
 extern "C" {
-void S_order(Ball *, size_t); void S_ints(int *, size_t); void S_doubles(double *, size_t);
+void S_rows_count_(Row *, size_t); void S_digits_count_(int *, size_t);
+void r_rows(Row *, size_t); void r_rows_u(Row *, size_t); void r_digits(int *, size_t); void r_digits_u(int *, size_t);
+void S_order_count_(Ball *, size_t); void S_ints_count_(int *, size_t); void S_doubles_count_(double *, size_t);
 void r_stable(Ball *, size_t); void r_unstable(Ball *, size_t); void r_ints(int *, size_t); void r_doubles(double *, size_t);
 #ifdef BLOOD
 void b_order(Ball *, size_t); void b_ints(int *, size_t);
@@ -23,6 +26,7 @@ static float key(int kind, size_t i, size_t n) {
 static void make(Ball &b, int kind, size_t i, size_t n) { b = {(float)rand(), key(kind, i, n), rand() % 1000}; }
 static void make(int &x, int kind, size_t i, size_t n) { x = kind ? (int)key(kind, i, n) : rand() - RAND_MAX / 2; }
 static void make(double &x, int kind, size_t i, size_t n) { x = kind ? key(kind, i, n) : rand() / 1000.0; }
+static void make(Row &r, int kind, size_t i, size_t n) { memset(&r, 0, sizeof r); r.id = rand(); r.k = kind ? (int)key(kind, i, n) : rand() - RAND_MAX / 2; }
 template <class T, class Less> void race(const char *what, std::vector<Way<T>> ways, Less less) {
   const char *kinds[] = {"random", "in order", "reversed", "4 values", "nearly"};
   printf("\n%-10s %8s", what, "n"); for (auto &w : ways) printf(" %21s", w.name); puts("");
@@ -43,15 +47,21 @@ template <class T, class Less> void race(const char *what, std::vector<Way<T>> w
   }
 }
 int main() {
-  race<Ball>("structs", {{"Wyve", S_order, true}, {"Rust sort_by", r_stable, true}, {"C++ stable_sort", [](Ball *p, size_t n) { std::stable_sort(p, p + n, less); }, true},
+  race<Ball>("structs", {{"Wyve", S_order_count_, true}, {"Rust sort_by", r_stable, true}, {"C++ stable_sort", [](Ball *p, size_t n) { std::stable_sort(p, p + n, less); }, true},
 #ifdef BLOOD
     {"Blood sort_by", b_order, false},
 #endif
     {"Rust sort_unstable_by", r_unstable, false}, {"C++ sort", [](Ball *p, size_t n) { std::sort(p, p + n, less); }, false}}, less);
-  race<int>("int", {{"Wyve", S_ints, true}, {"Rust sort_unstable", r_ints, true}, {"C++ sort", [](int *p, size_t n) { std::sort(p, p + n); }, true},
+  race<int>("int", {{"Wyve", S_ints_count_, true}, {"Rust sort_unstable", r_ints, true}, {"C++ sort", [](int *p, size_t n) { std::sort(p, p + n); }, true},
 #ifdef BLOOD
     {"Blood sort", b_ints, true},
 #endif
     }, std::less<int>());
-  race<double>("double", {{"Wyve", S_doubles, true}, {"Rust sort_unstable_by", r_doubles, true}, {"C++ sort", [](double *p, size_t n) { std::sort(p, p + n); }, true}}, std::less<double>());
+  race<double>("double", {{"Wyve", S_doubles_count_, true}, {"Rust sort_unstable_by", r_doubles, true}, {"C++ sort", [](double *p, size_t n) { std::sort(p, p + n); }, true}}, std::less<double>());
+  auto byKey = [](const Row &a, const Row &b) { return a.k < b.k; };
+  race<Row>("rows by int", {{"Wyve", S_rows_count_, true}, {"Rust sort_by", r_rows, true}, {"C++ stable_sort", [](Row *p, size_t n) { std::stable_sort(p, p + n, [](const Row &a, const Row &b) { return a.k < b.k; }); }, true},
+    {"Rust sort_unstable_by", r_rows_u, false}}, byKey);
+  auto byDigit = [](int a, int b) { return a % 10 < b % 10; };
+  race<int>("last digit", {{"Wyve", S_digits_count_, true}, {"Rust sort_by", r_digits, true}, {"C++ stable_sort", [](int *p, size_t n) { std::stable_sort(p, p + n, [](int a, int b) { return a % 10 < b % 10; }); }, true},
+    {"Rust sort_unstable_by", r_digits_u, false}}, byDigit);
 }

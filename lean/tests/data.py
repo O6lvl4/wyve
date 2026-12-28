@@ -1,7 +1,7 @@
 """`doubleValue` and `sort` against Python's: data.py <library> <seed> <seconds>."""
 import ctypes, decimal, math, random, struct, sys, time
 L = ctypes.CDLL(sys.argv[1]); random.seed(int(sys.argv[2])); decimal.getcontext().prec = 1200
-number = L.Data_number; number.restype = ctypes.c_double; number.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+number = L.Data_number_; number.restype = ctypes.c_double; number.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
 bits = lambda x: struct.pack("d", x)
 any_double = lambda n: struct.unpack("d", struct.pack("Q", random.getrandbits(n)))[0]
 def wrong(s):
@@ -30,7 +30,7 @@ while time.time() < end and bad < 8:
         s = random.choice(MAKE)()
         if "n" not in s: bad += wrong(s); n += 1
 print(n, "numbers")
-sort = L.Data_sort; sort.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_size_t]; slowest = 0
+sort = L.Data_sort_count_; sort.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_size_t]; slowest = 0
 for size in [*range(40), 100, 1000, 30000, 200000]:
     for f in (lambda i: random.randrange(-2**31, 2**31), lambda i: i, lambda i: -i, lambda i: 7, lambda i: random.randrange(3), lambda i: i % 17, lambda i: min(i, size - i)):
         v = [f(i) for i in range(size)]; c = (ctypes.c_int * size)(*v); t = time.time(); sort(c, size); t = time.time() - t

@@ -150,6 +150,19 @@ theorem same_vars {st : GS} (hs : st.setless) {o : FOps} {S : CallSem} {n : Nat}
       · simp only [Res.ofExcept, Res.norm.injEq] at he; rw [← he]
       · exact absurd he (by simp [Res.ofExcept])
 
+/-- The fields of a returned struct go to their variables, and to no other. -/
+theorem keepAll_other {x : String} : ∀ {xs : List (GTy × String)} {vs : List ((t : GTy) × t.den)} {vars : Store String},
+    (.u64, x) ∉ xs → (keepAll vars xs vs).get .u64 x = vars.get .u64 x
+  | [], _, _, _ => by simp [keepAll]
+  | _ :: _, [], _, _ => by simp [keepAll]
+  | (t, y) :: xs, ⟨t', w⟩ :: vs, vars, h => by
+    simp only [List.mem_cons, not_or] at h
+    rw [keepAll, keepAll_other h.2]
+    split
+    · exact get_other fun e => h.1 (by rw [e.1, e.2])
+    · rfl
+
+
 /-- Taking arrays back sets only the variables for how much is in them. -/
 theorem take_vars {x : String} : ∀ {ts : List ((String × GTy × Nat) × String)} {os : List (Loc × BitVec 64 × BitVec 64)} {f f' : Frame},
     f.take ts os = .ok f' → x ∉ ts.map (·.2) → f'.vars.get .u64 x = f.vars.get .u64 x
@@ -247,13 +260,14 @@ theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, 
               split at hr
               · exact absurd hr (by simp)
               next g₀ hr₀ =>
-              rw [take_vars hr fun e => hd (.inr (.inr e))]
+              rw [take_vars hr fun e => hd (.inr (.inr (.inl e)))]
               clear hr
               rename_i hr'
               have hr := hr₀
               unfold Frame.receive₀ at hr
               split at hr
               · simp only [Except.ok.injEq] at hr; subst hr
+                rw [keepAll_other fun e => hd (.inr (.inr (.inr e)))]
                 simp only [keep]
                 split
                 · next t y t' w hdst _ =>

@@ -27,6 +27,9 @@ def GTy.stored (t : GTy) : String := if t = .bool then "i8" else t.text
 /-- How a value crosses a call: C leaves widening a `WYVByte` or a `BOOL` to whoever
     passes it, and to whoever returns it. -/
 def GTy.passed (t : GTy) : String := if t = .u8 || t = .bool then s!"{t.text} zeroext" else t.text
+/-- The fields of a returned struct. -/
+def aggregate (ts : List GTy) : String := "{" ++ ", ".intercalate (ts.map GTy.text) ++ "}"
+
 def GTy.returned (t : GTy) : String := if t = .u8 || t = .bool then s!"zeroext {t.text}" else t.text
 
 /-- A variable's stack slot. Scopes may use one name for different types. -/
@@ -294,7 +297,7 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
   let arg (j : Nat) : OArg → List String
     | .val t v => [s!"{t.passed} {v.text l}"]
     | .ptr x _ => if first x then [s!"ptr %.a{l}.{j}"] else []
-  let ty := if c.bind.isSome then "{ptr, i64}" else (c.ret.map GTy.returned).getD "void"
+  let ty := if c.bind.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (c.ret, c.also) then aggregate (t :: c.also.map (·.1)) else (c.ret.map GTy.returned).getD "void"
   -- where the callee puts what it hands back
   let backs := (c.takes.filter fun t => first t.1.1).mapIdx fun j t => (s!"%.back.{j}", t)
   let call := s!"call {ty} @{c.fn}({", ".intercalate ((args.mapIdx arg).flatten ++ backs.map fun (b, _) => s!"ptr {b}")})"
@@ -306,7 +309,9 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
       [s!"%.v{l} = {call}", s!"%.vp{l} = extractvalue \{ptr, i64} %.v{l}, 0", s!"%.vn{l} = extractvalue \{ptr, i64} %.v{l}, 1",
        s!"store ptr %.vp{l}, ptr %.ptr.{x}", s!"store i64 %.vn{l}, ptr %.len.{x}", s!"store i64 %.vn{l}, ptr {slot .u64 (lengthName x)}"]
     else match c.dst with
-    | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
+    -- in registers, as far as there are enough
+    | some (t, x) => if !c.also.isEmpty then s!"%.v{l} = {call}" :: (((t, x) :: c.also).mapIdx fun j (t, x) =>
+        [s!"%.v{l}.{j} = extractvalue {ty} %.v{l}, {j}", s!"store {t.text} %.v{l}.{j}, ptr {slot t x}"]).flatten else [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ took.flatten ++ [s!"br label %.L{next}"]
 
 def GBlock.text (f : Fn) (b : GBlock) : String :=
@@ -318,7 +323,7 @@ def GBlock.text (f : Fn) (b : GBlock) : String :=
   let say (s : String) := if f.marked then ["; ?" ++ s] else []
   let lines := (b.code.mapIdx fun j i => told[j]?.getD [] ++ (if f.marked then (match i with | .assume a _ => if a.startsWith "@" then [] else i.text f l j | _ => i.text f l j) else i.text f l j)).flatten ++ match b.term with
     | .call c args next => say (if c.checks.isEmpty then "" else s!"`{c.fn.replace "$" "."}` gets as much of each array as it asks for") ++ callText f l c args next
-    | .hand v xs =>
+    | .hand v xs more =>
       let puts := (f.firsts xs).mapIdx fun j (x, n) =>
         let t := s!"{l}.{j}"
         [s!"%.hp{t} = load ptr, ptr %.ptr.{f.base x}", s!"%.hg{t} = icmp eq ptr %.hp{t}, null"] ++ guard s!"%.hg{t}" s!"{l}.h{j}" ++
@@ -327,7 +332,13 @@ def GBlock.text (f : Fn) (b : GBlock) : String :=
          s!"%.hc{t}.p = getelementptr {handed}, ptr %.hand.{j}, i64 0, i32 2", s!"store i64 %.hc{t}, ptr %.hc{t}.p"]
       puts.flatten ++ frees ++ (match v with
         | none => ["ret void"]
-        | some (t, x) => [s!"%.hv{l} = load {t.text}, ptr {slot t x}", s!"ret {t.text} %.hv{l}"])
+        | some (t, x) => if !more.isEmpty then
+            let all := (t, x) :: more
+            let ty := aggregate (all.map (·.1))
+            (all.mapIdx fun j (t, x) => [s!"%.hv{l}.{j} = load {t.text}, ptr {slot t x}",
+              s!"%.hw{l}.{j} = insertvalue {ty} {if j = 0 then "poison" else s!"%.hw{l}.{j - 1}"}, {t.text} %.hv{l}.{j}, {j}"]).flatten ++
+            [s!"ret {ty} %.hw{l}.{more.length}"]
+          else [s!"%.hv{l} = load {t.text}, ptr {slot t x}", s!"ret {t.text} %.hv{l}"])
     | .ret | .retv .. => frees ++ [b.term.text l]
     | .retp arr len off n =>
       let (code, start, len) := f.fetch arr len s!"{l}.r"
@@ -342,7 +353,8 @@ def GBlock.text (f : Fn) (b : GBlock) : String :=
 
 def GS.locals : GS → List (GTy × String)
   | .set t x _ => [(t, x)]
-  | .call c => c.dst.toList ++ (c.bind.toList.map fun (x, _, _) => (.u64, lengthName x)) ++ c.takes.map fun t => (.u64, t.2)
+  | .hand _ _ more => more
+  | .call c => c.dst.toList ++ c.also ++ (c.bind.toList.map fun (x, _, _) => (.u64, lengthName x)) ++ c.takes.map fun t => (.u64, t.2)
   | .retp _ _ off n => [(.u64, off), (.u64, n)]
   | .seq a b | .ite _ a b => a.locals ++ b.locals
   | .while _ b => b.locals
@@ -432,7 +444,7 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
   let shared := if preludeNames.contains f.iface then "weak_odr " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
+  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text ++ "}\n" else
     String.join entry ++
@@ -538,7 +550,7 @@ now:
   ret void
 }
 
-define weak_odr void @WYVOutput_print(ptr %text.bytes, i64 %text.length) nounwind {
+define weak_odr void @WYVOutput_print_(ptr %text.bytes, i64 %text.length) nounwind {
   %used = load i64, ptr @wyve_out_used
   %then = add i64 %used, %text.length
   %fits = icmp ule i64 %then, 65536
@@ -1073,7 +1085,7 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
     let traps := names.contains "llvm.trap"
     texts := texts.map stop
     more := more.map stop
-    if q.main || names.contains s!"{outputName}_print" || names.contains "wyve_out_flush" then
+    if q.main || names.contains Sys.print.symbol || names.contains "wyve_out_flush" then
       more := more ++ [emitPrint]
       names := globals names emitPrint
     else
