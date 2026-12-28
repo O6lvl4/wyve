@@ -357,7 +357,7 @@ typedef WYV_ENUM(int, Mistake) {
 @end
 
 @interface Show
-+ (void)token:(Token)token of:(WYVString)text strings:(WYVMutableArray<WYVByte> *)strings;
++ (void)token:(Token)token of:(WYVString)text strings:(WYVArray<WYVByte> *)strings;
 + (void)mistake:(Mistake)mistake at:(WYVString)part;
 @end
 
@@ -386,7 +386,7 @@ typedef WYV_ENUM(int, Mistake) {
     }
 }
 
-+ (void)token:(Token)token of:(WYVString)text strings:(WYVMutableArray<WYVByte> *)strings
++ (void)token:(Token)token of:(WYVString)text strings:(WYVArray<WYVByte> *)strings
 {
     WYVPrint(@"%zu ", token.line);
     if (token.kind == KindString) {

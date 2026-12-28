@@ -229,6 +229,20 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
 
+One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
+either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
+
+```objc
++ (int)sum:(WYVArray<int> *)xs
+{
+    int sum = 0;
+    for (int x in xs) { sum += x; }             // xs[i] and xs.count too; writing to it is an error
+    return sum;
+}
+```
+
+For C this is `int T_sum_(const int *xs, size_t count)`.
+
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.

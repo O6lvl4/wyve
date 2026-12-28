@@ -1142,6 +1142,43 @@ int main(void) {
                          "int main(void) { Ball b = {1}; return %s; }\n" % call)
             rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, out)
 
+def reading():
+    """`WYVArray` parameters: any array may be passed, how much is in it comes along, and nothing changes it."""
+    want = "0\n45 60 7 11\n45060 45045\n8 30 1\n3.75\n703 302 703\n11 30 4 2\n"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "t.wyv"
+        for piece in ({}, {"WYVE_PIECE": "1"}):
+            rc, out = run(WYVEC, "exe", HERE / "tests/reading.wyv", "-o", d / "p", env=piece); expect(rc == 0, out)
+            rc, out = run(d / "p"); expect(rc == 0 and out == want, out)
+        # from C it is a pointer and a length
+        rc, out = run(WYVEC, "build", HERE / "tests/reading.wyv", "-o", d / "r.ll"); expect(rc == 0, out)
+        (d / "m.c").write_text("#include <stddef.h>\nint Read_sum_(const int *, size_t);\nint main(void) { int xs[] = {4, 5, 6, 100}; return Read_sum_(xs, 3); }\n")
+        ll = (d / "r.ll").read_text(); expect("i32 @Read_sum_(ptr" in ll, "no Read_sum_")
+        (d / "l.wyv").write_text((HERE / "tests/reading.wyv").read_text().split("int main(void)")[0])
+        rc, out = run(WYVEC, "lib", d / "l.wyv", "-o", d / "l.dylib"); expect(rc == 0, out)
+        rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-o", d / "m", d / "m.c", d / "l.dylib", f"-Wl,-rpath,{d}"); expect(rc == 0, out)
+        expect(run(d / "m")[0] == 15, "sum from C")
+        ints, names = "+ (void)f:(WYVArray<int> *)xs", "+ (void)f:(WYVArray<WYVString> *)xs"
+        for sig, body, main, said in [
+            (ints, "xs[0] = 1;", "", "cannot write"), (ints, "xs[0] += 1;", "", "cannot write"),
+            (ints, "[xs addObject:1];", "", "`xs` is only read here"), (ints, "[xs removeLastObject];", "", "`xs` is only read here"),
+            (ints, "[xs sort];", "", "cannot be sorted"), (ints, "[T grow:xs];", "", "needs a `WYVMutableArray<int>`"),
+            (names, '[xs addObject:@"a"];', "", "does not change"), (names, "[xs sort];", "", "does not change"), (names, "[T names:xs];", "", "needs an array that can grow"),
+            (ints, "", "[T f:3];", "needs an array, by its name"), (ints, "", "WYVArray<float> *a = @[1.0f]; [T f:a];", "does not point at"),
+            (names, "", 'WYVArray<WYVString> *a = @[@"x"]; [T names:a];', "needs an array that can grow"),
+            ("+ (WYVArray<int> *)f:(WYVArray<int> *)xs", "return xs;", "", "may be written to"),
+            ("@bounds(xs: n)\n+ (void)f:(WYVArray<int> *)xs n:(WYVUInt64)n", "", "", "brings its own length"),
+            ("+ (void)f:(const WYVArray<int> *)xs", "", "", "leave out the `const`"),
+        ]:
+            f.write_text(f"@interface T\n{sig};\n+ (void)grow:(WYVMutableArray<int> *)ys;\n+ (void)names:(WYVMutableArray<WYVString> *)ys;\n@end\n@implementation T\n"
+                         + sig.split("\n")[-1] + " { " + body + " }\n+ (void)grow:(WYVMutableArray<int> *)ys { [ys addObject:1]; }\n+ (void)names:(WYVMutableArray<WYVString> *)ys { [ys sort]; }\n@end\n"
+                         + "int main(void) { " + main + " return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and said in out, f"{body or main or sig}: {out}")
+        # a read past the end stops the program
+        f.write_text("@interface T\n+ (int)at:(WYVUInt64)i of:(WYVArray<int> *)xs;\n@end\n@implementation T\n+ (int)at:(WYVUInt64)i of:(WYVArray<int> *)xs { return xs[i]; }\n@end\n"
+                     "int main(void) { WYVMutableArray<int> *a = [WYVMutableArray<int> array]; [a addObject:1]; [a addObject:2]; WYVUInt64 at = 0; while (at < 3) { WYVLog(@\"%d\", [T at:at of:a]); at += 1; } return 0; }\n")
+        rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("1\n2\n") and "run-time checks" in out, f"{rc} {out}")
+
 def tiny_literals():
     """Tiny numbers are rounded once, as those that are read while the program runs, and no exponent is too much."""
     tiny = ["4.e-39", "9.1e-42", "1.4e-45", "7.1e-46", "2.2250738585072011e-308", "8.44e-323", "2.5e-324", "1e-99999999999999999999", "0e99999999999999999999"]
@@ -1542,7 +1579,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)

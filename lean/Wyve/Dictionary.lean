@@ -53,9 +53,9 @@ partial def passTables (ds : Dictionaries) (line : Nat) (a : SExpr) : E (List SE
     | some (.values _ changes) => do
       unless changes do err line s!"`{x}` is a `{constantName}`, which cannot be passed yet; make it a `{dictionaryName}`"
       return ["keys", "ends", "values", "slots"].map (.var <| part x ·)
-    | some (.strings changes) => do
-      unless changes do err line s!"`{x}` is a `{arrayName}<WYVString>`, which cannot be passed yet; make it a `{growingName}<WYVString>`"
-      return ["keys", "ends"].map (.var <| part x ·)
+    | some (.strings changes) =>
+      -- one that does not change can only be read, and `+ 0` keeps it from being taken for one that can grow
+      return ["keys", "ends"].map fun p => if changes then .var (part x p) else .bin .add (.var (part x p)) (.int 0)
     | none => return [← a.tables ds line]
   | _ => return [← a.tables ds line]
 
@@ -231,23 +231,26 @@ partial def tablesIn (ds : Dictionaries) : List SStmt → E (List SStmt)
     return first ++ (← tablesIn ds rest)
 end
 
-/-- A dictionary as a parameter is four arrays that can grow. -/
+/-- A dictionary as a parameter is four arrays that can grow; an array of strings is two, that can or cannot. -/
 def Sig.tables (s : Sig) : E (Sig × Dictionaries) := do
   let kind (p : Param) : Option String := match p.ty with
-    | .record t _ _ => match t.splitOn " " with | ["dictionary", t] => some t | ["growing", "WYVString"] => some "WYVString" | _ => none
+    | .record t _ _ => match t.splitOn " " with | ["dictionary", t] => some t | ["growing", "WYVString"] | ["reading", "WYVString"] => some "WYVString" | _ => none
     | _ => none
   let ds ← s.params.filterMapM fun p => match kind p with
     | none => return none
-    | some "WYVString" => return some (p.name, .strings true)
+    | some "WYVString" => return some (p.name, .strings !p.ty.isConst)
     | some t => match typeNames.lookup t with
       | some ty => return some (p.name, .values ty true)
       | none => err s.line (unsupported := true) s!"a dictionary of `{t}`"
-  return ({ s with params := s.params.flatMap fun p => match kind p with
+  let params := s.params.flatMap fun p => match kind p with
     | none => [p]
     | some t => ([("keys", "WYVByte"), ("ends", "WYVUInt64")] ++ if t == "WYVString" then [] else [("values", t), ("slots", "WYVUInt64")]).map fun (q, t) =>
-        ⟨part p.name q, .record ("growing " ++ t) true false, p.noalias⟩ }, ds)
+        ⟨part p.name q, .record ((if p.ty.isConst then "reading " else "growing ") ++ t) true p.ty.isConst, p.noalias⟩
+  let effect := s.contracts.effect.map fun e =>
+    { e with reads := e.reads.flatMap fun x => if ds.any (·.1 == x) then [part x "keys", part x "ends"] else [x] }
+  return ({ s with params, contracts := { s.contracts with effect } }, ds)
 
-def Sig.hasTable (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "dictionary " || t == "growing WYVString" | _ => false
+def Sig.hasTable (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "dictionary " || t == "growing WYVString" || t == "reading WYVString" | _ => false
 
 /-- Is there one anywhere in it? Then the module needs the part of the prelude they use. -/
 partial def SStmt.hasTable : SStmt → Bool

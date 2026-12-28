@@ -48,6 +48,7 @@ def nameOf (t : GTy) : String := ((typeNames.find? (·.2 == t)).map (·.1)).getD
 def heldBy (p : Param) : Option Held := match p.ty with
   | .record n pointer isConst =>
     if n.startsWith "growing " then some (.growing (n.drop 8).toString)
+    else if n.startsWith "reading " then some (.array (n.drop 8).toString true)
     else if n.startsWith "dictionary " || !pointer then some (.value p.ty) else some (.array n isConst)
   | t => match t.elem with
     | some e => some (.array (nameOf e) t.isConst)

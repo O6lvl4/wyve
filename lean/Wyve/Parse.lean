@@ -312,6 +312,9 @@ structure Sig where
   strings : List String := []
   /-- the parameters that are arrays the function can grow, and what they hold -/
   grows : List (String × String) := []
+  /-- the parameters that are a `WYVArray`: arrays that bring how much is in them along, and that
+      the function only reads -/
+  reads : List String := []
   deriving Repr, Inhabited
 
 /-- `- moveBy:`. The types are not part of it. -/
@@ -538,6 +541,11 @@ def parseType : P Ty := do
       let ty ← parseHeld
       expect "*"
       return .record ((if n == growingName then "growing " else "dictionary ") ++ ty) true false
+    if n == arrayName then
+      if isConst then failAt t.line s!"a `{arrayName}` is only read as it is: leave out the `const`"
+      let ty ← parseHeld
+      expect "*"
+      return .record ("reading " ++ ty) true true
     if n == constantName then unsup t.line s!"a `{n}` as a parameter; `{dictionaryName}` can be one. This"
     if (typeNames.lookup n).isNone && (notHere.lookup n).isNone then
       -- a struct, if it is anything; that is settled once the whole file is read
