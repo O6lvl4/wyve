@@ -77,7 +77,14 @@ theorem same_vars {st : GS} (hs : st.setless) {o : FOps} {S : CallSem} {n : Nat}
   cases st with
   | set | seq | ite | «while» | call => exact absurd hs (by simp [GS.setless])
   | skip => simp only [GS.eval, Option.some.injEq, Res.norm.injEq] at he; rw [he]
-  | ret | retv | retp => simp [GS.eval] at he
+  | ret | retv | retp | hand => simp [GS.eval] at he
+  | name k t x a an =>
+    simp only [GS.eval, Option.some.injEq, Frame.name, Frame.rename] at he
+    split at he
+    · exact absurd he (by simp [Res.ofExcept])
+    · split at he
+      · simp only [Res.ofExcept, Res.norm.injEq] at he; rw [← he]
+      · exact absurd he (by simp [Res.ofExcept])
   | store t a l i e =>
     simp only [GS.eval, Option.some.injEq, bind, Except.bind] at he
     split at he
@@ -142,6 +149,23 @@ theorem same_vars {st : GS} (hs : st.setless) {o : FOps} {S : CallSem} {n : Nat}
     · split at he
       · simp only [Res.ofExcept, Res.norm.injEq] at he; rw [← he]
       · exact absurd he (by simp [Res.ofExcept])
+
+/-- Taking arrays back sets only the variables for how much is in them. -/
+theorem take_vars {x : String} : ∀ {ts : List ((String × GTy × Nat) × String)} {os : List (Loc × BitVec 64 × BitVec 64)} {f f' : Frame},
+    f.take ts os = .ok f' → x ∉ ts.map (·.2) → f'.vars.get .u64 x = f.vars.get .u64 x
+  | [], _, f, f', h, _ => by simp only [Frame.take, Except.ok.injEq] at h; subst h; rfl
+  | _ :: _, [], f, f', h, _ => absurd h (by simp [Frame.take])
+  | ((y, t, k), c) :: ts, (l, n, m) :: os, f, f', h, hx => by
+    rw [Frame.take] at h
+    simp only [List.map_cons, List.mem_cons, not_or] at hx
+    split at h
+    · exact absurd h (by simp)
+    · next g hg =>
+      rw [take_vars h hx.2, get_other fun e => hx.1 e.2.symm]
+      unfold Frame.rename at hg
+      split at hg
+      · simp only [Except.ok.injEq] at hg; subst hg; rfl
+      · exact absurd hg (by simp)
 
 theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, h)) {o : FOps} {S : CallSem}
     {n : Nat} {f f' : Frame} (he : st.eval o S n f = some (.norm f')) : f.u x + l ≤ f'.u x ∧ f'.u x ≤ f.u x + h := by
@@ -221,10 +245,22 @@ theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, 
               simp only [Res.ofExcept, Res.norm.injEq] at he; subst he
               unfold Frame.receive at hr
               split at hr
+              · exact absurd hr (by simp)
+              next g₀ hr₀ =>
+              rw [take_vars hr fun e => hd (.inr (.inr e))]
+              clear hr
+              rename_i hr'
+              have hr := hr₀
+              unfold Frame.receive₀ at hr
+              split at hr
               · simp only [Except.ok.injEq] at hr; subst hr
                 simp only [keep]
                 split
                 · next t y t' w hdst _ =>
+                  split
+                  · exact get_other (fun e => hd (.inl (by rw [hdst, e.1, e.2])))
+                  · rfl
+                · next t y t' w _ hdst _ =>
                   split
                   · exact get_other (fun e => hd (.inl (by rw [hdst, e.1, e.2])))
                   · rfl
@@ -233,11 +269,11 @@ theorem moves_ok {x : String} {st : GS} {l h : Int} (hm : st.moves x = some (l, 
                 split at hr
                 · split at hr
                   · simp only [Except.ok.injEq] at hr; subst hr
-                    exact get_other (fun e => hd (.inr (by rw [hbd, Option.map_some, e.2])))
+                    exact get_other (fun e => hd (.inr (.inl (by rw [hbd, Option.map_some, e.2]))))
                   · exact absurd hr (by simp)
                 · exact absurd hr (by simp)
         · exact absurd he (by simp)
-  | skip | store _ _ _ _ _ | alloc _ _ _ _ | lit _ _ _ | join _ _ _ _ _ _ | grow _ _ _ _ | assume _ _ | «open» _ | close _ | ret | retv _ _ | retp _ _ _ _ =>
+  | skip | store _ _ _ _ _ | alloc _ _ _ _ | lit _ _ _ | join _ _ _ _ _ _ | grow _ _ _ _ | assume _ _ | «open» _ | close _ | ret | retv _ _ | retp _ _ _ _ | hand _ _ | name _ _ _ _ _ =>
     simp only [GS.moves, Option.some.injEq, Prod.mk.injEq] at hm
     suffices f'.vars = f.vars by simp only [Frame.u, this]; omega
     exact same_vars (by simp [GS.setless]) he

@@ -694,7 +694,7 @@ theorem product_done (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f
   have side := k.side
   simp only [Product.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
-  obtain ⟨hgv, ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mb⟩, mc⟩, fa⟩, fb⟩, fc⟩, _⟩, nij⟩, nip⟩, njp⟩, nx⟩, ns⟩, nl⟩⟩ := side
+  obtain ⟨⟨hh, hgv⟩, ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mb⟩, mc⟩, fa⟩, fb⟩, fc⟩, _⟩, nij⟩, nip⟩, njp⟩, nx⟩, ns⟩, nl⟩⟩ := side
   obtain ⟨sa, a1, a2, a3, a4⟩ := hf _ _ ma
   obtain ⟨sb, b1, b2, b3, b4⟩ := hf _ _ mb
   obtain ⟨sc, c1, c2, c3, c4⟩ := hf _ _ mc
@@ -728,7 +728,7 @@ theorem product_done (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f
     f0.mem, ⟨big, fun n hn => ?_⟩, fun i j hi hj => d0.fin i j hi hj trivial, d0.rest⟩
   obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
   obtain ⟨f', e, d'⟩ := run (Prog.call o p n) (n + 1) (by omega) (by omega) (by omega)
-  exact call_plain hl hb hr hgv k.shape e (one d' d0)
+  exact call_plain hl hb hr hgv hh k.shape e (one d' d0)
 
 /-- **The matrix unit multiplies as the textbook does.** For a caller that keeps its `@bounds`
     and `@noalias` promises, and matrices of any size, the call of the source returns, and the

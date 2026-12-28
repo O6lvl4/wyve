@@ -213,10 +213,13 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
   let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
-  let tables := has (·.hasTable)
+  let tables := has (·.hasTable) || m.ifaces.any (·.2.1.any Sig.hasTable)
   let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
-    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => return (d, ← tablesIn [] b), l)
-  let m := { m with impls }
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
+      let (d, ds) ← d.tables
+      return (d, ← tablesIn ds b), l)
+  let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables).1, l)
+  let m := { m with impls, ifaces }
   let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]

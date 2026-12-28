@@ -54,7 +54,7 @@ partial def SStmt.arrays : SStmt → List String
 def needsFn (columnar : List String) (s : Sig) (body : List SStmt) : Bool :=
   let fields := s.shape.flatMap fun (_, r) => (r.map Record.names).getD []
   let used := body.flatMap (·.arrays)
-  s.ret.isSome || s.gives.isSome || !s.strings.isEmpty || s.shape.any (fun (x, r) => r.any fun r => !columnar.contains r.type || used.contains x) ||
+  s.ret.isSome || s.gives.isSome || !s.strings.isEmpty || !s.grows.isEmpty || s.shape.any (fun (x, r) => r.any fun r => !columnar.contains r.type || used.contains x) ||
     s.params.any (fun p => match p.ty with
       | .val _ => true
       | .arr _ _ => !fields.contains p.name || used.contains p.name
@@ -222,6 +222,11 @@ partial def SStmt.changesSelf (changes : String → Bool) (st : SStmt) : Bool :=
   | .pool b _ => body b
   | _ => false
 
+/-- The parameters that an array `x` arrives in that the function can grow. -/
+def placeOf (x : String) : String := ".in." ++ x
+def roomOf (x : String) : String := ".room." ++ x
+def filledOf (x : String) : String := ".had." ++ x
+
 def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : Bool) (s : Sig) : E Sig := do
   if s.params.any (·.name == "self") then err s.line "`self` is the struct a method is called on, and no other parameter"
   let onString := iface == "WYVString"
@@ -231,6 +236,22 @@ def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : 
     if onString then { s with params := ⟨"self", .record iface false false, false⟩ :: s.params } else
     { s with params := ⟨"self", .record iface true (!changes), false⟩ :: s.params
              contracts := { s.contracts with bounds := ("self", "1") :: s.contracts.bounds } }
+  -- an array the function can grow: where it is, how much there is room for, how much is in it
+  let held (p : Param) : Option String := match p.ty with
+    | .record t _ _ => match t.splitOn " " with | ["growing", t] => some t | _ => none
+    | _ => none
+  let grows := s.params.filterMap fun p => (held p).map (p.name, ·)
+  let s ← if grows.isEmpty then pure s else do
+    if s.contracts.effect.isSome then err s.line (unsupported := true) "a function with an @effect cannot grow arrays yet"
+    if s.gives.isSome then err s.line (unsupported := true) "a function that can grow an array cannot return one yet"
+    if s.params.any fun p => p.noalias && (held p).isSome then err s.line "nothing else leads to an array that can grow: leave out the @noalias"
+    pure { s with
+      grows
+      params := s.params.flatMap fun p => match held p with
+        | some t => [⟨placeOf p.name, match typeNames.lookup t with | some t => .pointer t false | none => .record t true false, false⟩,
+            ⟨roomOf p.name, .usize, false⟩, ⟨filledOf p.name, .usize, false⟩]
+        | none => [p]
+      contracts := { s.contracts with bounds := s.contracts.bounds ++ grows.map fun (x, _) => (placeOf x, roomOf x) } }
   let shape ← s.params.mapM fun p => return (p.name, ← recordOf structs s.line p.name p.ty)
   let strings := (s.params.filter fun p => p.ty matches .record "WYVString" _ _).map (·.name)
   let wide (x : String) : List String := match (shape.lookup x).join with
@@ -298,8 +319,6 @@ structure FCtx where
   /-- the array that is to receive what the next call returns -/
   into : Option (String × GTy × Nat) := none
 
-/-- How many elements a growing array has in it; there is room for more. -/
-def countName (x : String) : String := x ++ ".count"
 
 /-- How many elements the growing array `x` has room for. -/
 def FCtx.room (c : FCtx) (x : String) : GE .u64 :=
@@ -414,6 +433,8 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .f64, .double b => .ok (.f64 (BitVec.ofNat 64 b.toNat))
   | .f32, .double _ => err c.line "this literal is a `double`; write `1.0f` for a `float`"
   | .f64, .float _ => err c.line "this literal is a `float`; write `1.0` for a `double`"
+  -- see `FCtx.call`
+  | .u64, .bit .wadd (.var x) (.int 0) => .ok (c.room x)
   | t, .var x =>
     if let some (g, _) := c.growing.find? (lengthName ·.1 == x) then err c.line s!"write `{countName g}`: how much `{g}` holds" else
     match c.vars.lookup x with
@@ -529,7 +550,37 @@ def SExpr.pointer : SExpr → Option (String × Option SExpr)
 def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String) (args : List SExpr) :
     E GS := do
   let d ← c.callee iface selector
-  let args ← (d.sig.shape.zip args).flatMapM fun ((p, r), a) => match r with
+  -- an array that the callee can grow goes along with its size, and comes back
+  let mut whole : List SExpr := []
+  let mut takes : List ((String × GTy × Nat) × String) := []
+  let mut left := args
+  let mut shape := d.sig.shape
+  while !shape.isEmpty do
+    let (p, _) := shape.head!
+    let a :: more := left | err c.line s!"the arguments of `{selector}` do not fit: there is none for `{p}`"
+    left := more
+    match d.sig.grows.find? fun (x, _) => placeOf x == p with
+    | none =>
+      whole := whole ++ [a]
+      shape := shape.tail
+    | some (x, type) =>
+      let shown := s!"`{(x.splitOn ".").head!}` of `{selector}`"
+      let .var y := a | err c.line s!"{shown} needs an array that can grow, by its name"
+      let some (_, own, level) := c.growing.find? (·.1 == y) | err c.line s!"{shown} needs a `{growingName}<{type}>`, and `{y}` is none"
+      unless own == type do err c.line s!"`{y}` holds `{own}`, and {shown} is of `{type}`"
+      if c.pools != level then
+        err c.line s!"`{(y.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+          (notes := ["`{selector}` could make it grow"])
+      if takes.any fun t => t.2 == countName y then err c.line s!"`{(y.splitOn ".").head!}` is passed twice, and `{selector}` could grow either"
+      whole := whole ++ [a, .bit .wadd a (.int 0), .var (countName y)]
+      takes := takes ++ match c.records.find? (·.base == y) with
+        | some r => r.fields.map fun (f, t) => ((r.field f, t, level), countName y)
+        | none => match typeNames.lookup type with | some t => [((y, t, level), countName y)] | none => []
+      shape := shape.drop 3
+  unless left.isEmpty do err c.line s!"the arguments of `{selector}` do not fit: there are {left.length} too many"
+  if !takes.isEmpty && c.sig.contracts.effect.isSome then
+    err c.line s!"`{selector}` can grow an array, which no @effect can say yet" (unsupported := true)
+  let args ← (d.sig.shape.zip whole).flatMapM fun ((p, r), a) => match r with
     | none => do
       if !d.sig.strings.contains p then return [a]
       let some v := c.view a | err c.line s!"the argument for `{p}` must be a string: a name, or `@\"…\"`"
@@ -566,7 +617,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   -- of an array that grows, only what is in it
   let mut fits : List GS := []
   for (p, x) in passed do
-    if let some g := c.grown x then
+    if let some g := if d.sig.grows.any (fun (x, _) => p.name == placeOf x || p.name.startsWith (placeOf x ++ ".")) then none else c.grown x then
       let value (n : String) : SExpr := if n == "1" then .int 1 else ((pairs.find? (·.1.name == n)).map (·.2)).getD (.int 0)
       if let some n := d.sig.contracts.bounds.lookup p.name then
         let n : SExpr := match factors n with | some (a, b) => .bin .mul (value a) (value b) | none => value n
@@ -591,7 +642,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   if d.sig.gives.isSome && c.sig.contracts.effect.isSome then
     err c.line s!"`{selector}` returns an array, and what may then be written through it no @effect can say yet" (unsupported := true)
   let bind := d.sig.gives.map fun t => c.into.getD (s!".drop.{t.show}.{c.pools}", t, c.pools)
-  return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind }
+  return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind, takes }
 
 
 /-- The type in the names of the prelude's functions that there are one of for each type. -/
@@ -1118,10 +1169,19 @@ end
 
 /-- Does every path return? -/
 def GS.ends : GS → Bool
-  | .ret | .retv .. | .retp .. => true
+  | .ret | .retv .. | .retp .. | .hand .. => true
   | .seq a b => a.ends || b.ends
   | .ite _ a b => a.ends && b.ends
   | _ => false
+
+/-- The same, handing back these arrays wherever it returns. -/
+def GS.handing (xs : List (String × String)) : GS → GS
+  | .seq a b => .seq (a.handing xs) (b.handing xs)
+  | .ite c a b => .ite c (a.handing xs) (b.handing xs)
+  | .while c b => .while c (b.handing xs)
+  | .ret => .hand none xs
+  | .retv t e => .seq (.set t ".value" e) (.hand (some (t, ".value")) xs)
+  | s => s
 
 def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) (marks : Bool := false) : E Fn := do
   let k := s.contracts
@@ -1173,7 +1233,26 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     c := { c with records := c.records ++ [r]
                   arrays := c.arrays ++ fs.map fun (f, t) => ⟨r.field f, .pointer t false, true⟩
                   lens := c.lens ++ r.names.map fun x => (x, ".n." ++ x) }
+  -- the arrays it can grow get a name that can move, and all but the callers' own checks see
+  -- only that
+  let mut first : List GS := []
+  let mut hands : List (String × String) := []
+  for (x, type) in s.grows do
+    c.fresh x
+    let own : List (String × GTy × String) := match typeNames.lookup type, structs.lookup type with
+      | some t, _ => [(x, t, placeOf x)]
+      | none, some fs => fs.map fun (f, t) => (s!"{x}.{f}", t, s!"{placeOf x}.{f}")
+      | none, none => []
+    for (y, t, from') in own do
+      c := c.bound y t false false
+      first := first ++ [.name 0 t y from' (roomOf x)]
+      hands := hands ++ [(y, countName x)]
+    if let some fs := structs.lookup type then c := { c with records := ⟨x, type, fs, false⟩ :: c.records }
+    first := first ++ [.set .u64 (countName x) (.var .u64 (filledOf x))]
+    c := { c with growing := (x, type, 0) :: c.growing, vars := (countName x, .u64, false) :: c.vars }
   let b ← c.stmts rest
+  let b := if hands.isEmpty then b else
+    first.foldr .seq (if s.ret.isSome then b.handing hands else .seq (b.handing hands) (.hand none hands))
   let used := b.calls.flatMap fun k => k.args.filterMap fun | .ptr x _ => some x | _ => none
   for (type, fs) in structs do
     let r : Record := ⟨oneOf type, type, fs, false⟩
@@ -1183,7 +1262,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
   for (type, x) in (rest.flatMap (·.allocated)).eraseDups do
     if let some fs := structs.lookup type then c := { c with records := c.records ++ [⟨x, type, fs, false⟩] }
   if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
-  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives,
+  let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives, hands,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
                    accel := k.accel, threads := k.threads, peak := k.peak, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
   unless fn.bindsOk do

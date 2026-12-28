@@ -30,6 +30,12 @@ def findKey (d : String) (key : SExpr) : SExpr :=
 /-- What the program sees as `sums.count`. -/
 def sizeOf (d : String) : SExpr := .bin .sub (.var (countName (part d "ends"))) (.int 1)
 
+mutual
+/-- A dictionary is passed as the arrays it is made of. -/
+partial def passTables (ds : Dictionaries) (line : Nat) (a : SExpr) : E (List SExpr) := match a with
+  | .var x => if (ds.lookup x).isSome then return ["keys", "ends", "values", "slots"].map (.var <| part x ·) else return [← a.tables ds line]
+  | _ => return [← a.tables ds line]
+
 partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
   | .var x => match ds.find? (countName ·.1 == x) with
     | some (d, _) => return sizeOf d
@@ -48,9 +54,9 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
   | .not a => return .not (← a.tables ds line)
   | .cast t a => return .cast t (← a.tables ds line)
   | .fma a b c => return .fma (← a.tables ds line) (← b.tables ds line) (← c.tables ds line)
-  | .send x s as => return .send (← x.tables ds line) s (← as.mapM (·.tables ds line))
+  | .send x s as => return .send (← x.tables ds line) s (← as.flatMapM fun a => passTables ds line a)
   | .call d s as => do
-    let as ← as.mapM (·.tables ds line)
+    let as ← as.flatMapM fun a => passTables ds line a
     let some t := ds.lookup d | return .call d s as
     let (keys, ends, values) := (part d "keys", part d "ends", part d "values")
     match s, as with
@@ -61,6 +67,7 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
     | "indexesSortedByValue", [] => return .call "WYVTable" s!"{t.word}Order:count:" [.var values, .var (countName values)]
     | _, _ => err line s!"{dictionaryOps}; there is no `{s}`"
   | e => return e
+end
 
 /-- The value of a key that is not there. -/
 def noneOf (t : GTy) : SExpr := if t = .bool then .bool false else .cast t (.int 0)
@@ -142,6 +149,23 @@ partial def tablesIn (ds : Dictionaries) : List SStmt → E (List SStmt)
       | _ => ds
     return first ++ (← tablesIn ds rest)
 end
+
+/-- A dictionary as a parameter is four arrays that can grow. -/
+def Sig.tables (s : Sig) : E (Sig × Dictionaries) := do
+  let kind (p : Param) : Option String := match p.ty with
+    | .record t _ _ => match t.splitOn " " with | ["dictionary", t] => some t | _ => none
+    | _ => none
+  let ds ← s.params.filterMapM fun p => match kind p with
+    | none => return none
+    | some t => match typeNames.lookup t with
+      | some ty => return some (p.name, ty)
+      | none => err s.line (unsupported := true) s!"a dictionary of `{t}`"
+  return ({ s with params := s.params.flatMap fun p => match kind p with
+    | none => [p]
+    | some t => [("keys", "WYVByte"), ("ends", "WYVUInt64"), ("values", t), ("slots", "WYVUInt64")].map fun (q, t) =>
+        ⟨part p.name q, .record ("growing " ++ t) true false, p.noalias⟩ }, ds)
+
+def Sig.hasTable (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "dictionary " | _ => false
 
 /-- Is there one anywhere in it? Then the module needs the part of the prelude they use. -/
 partial def SStmt.hasTable : SStmt → Bool

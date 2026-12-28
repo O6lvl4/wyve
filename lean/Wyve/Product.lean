@@ -50,7 +50,7 @@ def Product.left : String := ".left"
 def Product.right : String := ".right"
 
 def Product.sideOk (u : Product) (fn : Fn) : Bool :=
-  fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone &&
+  fn.hands.isEmpty && fn.gives.isNone && (fn.bufs.isEmpty && fn.ret.isNone &&
   (u.a, u.la) ∈ fn.bounds && (u.b, u.lb) ∈ fn.bounds && (u.c, u.lc) ∈ fn.bounds &&
   factors u.la = some (u.rows, u.inner) && factors u.lb = some (u.inner, u.cols) &&
   factors u.lc = some (u.rows, u.cols) &&

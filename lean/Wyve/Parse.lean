@@ -268,6 +268,8 @@ structure Sig where
   shape : List (String × Option Record) := []
   /-- the parameters that are strings; `params` has their bytes and length -/
   strings : List String := []
+  /-- the parameters that are arrays the function can grow, and what they hold -/
+  grows : List (String × String) := []
   deriving Repr, Inhabited
 
 structure Module where
@@ -432,11 +434,24 @@ def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
   | some other => failAt t.line s!"`{n}` differs between machines in C; write {other}"
   | none => unsup t.line s!"{what} `{n}`"
 
+/-- What stands between `<` and `>` after the name of a container. -/
+def parseHeld : P String := do
+  expect "<"
+  let t ← next
+  let .ident ty := t.kind | failAt t.line "expected what it holds"
+  expect ">"
+  return ty
+
 def parseType : P Ty := do
   let t ← next
   let (isConst, t) ← if t.kind == .ident "const" then pure (true, ← next) else pure (false, t)
   match t.kind with
   | .ident n =>
+    if n == growingName || n == dictionaryName then
+      if isConst then unsup t.line s!"a `const` `{n}`"
+      let ty ← parseHeld
+      expect "*"
+      return .record ((if n == growingName then "growing " else "dictionary ") ++ ty) true false
     if (typeNames.lookup n).isNone && (notHere.lookup n).isNone then
       -- a struct, if it is anything; that is settled once the whole file is read
       let pointer ← isSym "*"

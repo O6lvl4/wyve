@@ -179,6 +179,16 @@ return found;                                   // to the caller as `WYVArray<in
 `found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
 from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
 
+A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
+
+```objc
++ (void)count:(WYVString)line into:(WYVMutableDictionary<int> *)seen;
+
+[Words count:line into:seen];
+```
+
+Such a function cannot return an array, have an `@effect`, or be called from C yet.
+
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
@@ -200,7 +210,7 @@ for (WYVUInt64 i = 0; i < order.length; i++) {
 From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
 single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
-the `@autoreleasepool` it was made in, and cannot be passed to a function yet. The hash is the same
+the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
 [`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
