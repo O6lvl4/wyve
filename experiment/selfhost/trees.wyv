@@ -12,7 +12,7 @@
 
 int main(void)
 {
-    WYVUInt64 count = [WYVProcessInfo argumentCount];
+    WYVUInteger count = [WYVProcessInfo argumentCount];
     if (count < 2) { WYVLog(@"usage: trees [--count | --statements | --module] <file.wyv>"); return 2; }
     WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
     if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
@@ -30,14 +30,14 @@ int main(void)
     WYVMutableArray<Token> *asRead = [WYVMutableArray<Token> array];
     if (files) for (Token token in tokens) [asRead addObject:token];
     BOOL changed = NO;
-    WYVUInt64 all = 0;
-    for (WYVUInt64 start = 0; start < tokens.count; start++) {
+    WYVUInteger all = 0;
+    for (WYVUInteger start = 0; start < tokens.count; start++) {
         [nodes removeAllObjects];
-        if (changed) for (WYVUInt64 i = 0; i < tokens.count; i++) tokens[i] = asRead[i];
+        if (changed) for (WYVUInteger i = 0; i < tokens.count; i++) tokens[i] = asRead[i];
         changed = NO;
         [Parser add:NodeNone token:NO_TOKEN first:0 second:0 to:nodes];
         Parser p = [Parser startAt:start in:text of:tokens];
-        WYVUInt64 root = 0;
+        WYVUInteger root = 0;
         if (files) { root = [p moduleIn:text of:tokens with:strings to:nodes]; changed = nodes[root].line > 0; }
         else if (bodies) root = [p statements:NO in:text of:tokens with:strings to:nodes];
         else root = [p expressionIn:text of:tokens with:strings to:nodes];

@@ -92,7 +92,7 @@ class Fn:
         m = re.search(r"^define void @(\S+)\((.*?)\)[^{\n]*\{\n(.*?)^\}", text, re.S | re.M)
         self.name, self.body = m[1], m[3]
         self.params = [(p.split()[0], p.split()[-1]) for p in m[2].split(", ")]
-        if sum(t == "i64" for t, _ in self.params) != 1: raise Unsupported("anything but one WYVUInt64 parameter")
+        if sum(t == "i64" for t, _ in self.params) != 1: raise Unsupported("anything but one WYVUInteger parameter")
 
 def closed(fn, n, floats_as_words=True):
     """The function with its length fixed, and every pointer an array of exactly n elements.

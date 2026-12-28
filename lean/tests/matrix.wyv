@@ -5,16 +5,16 @@
 
 @effect(writes(row))
 @bounds(row: n)
-+ (void)clear:(float *)row count:(WYVUInt64)n;
++ (void)clear:(float *)row count:(WYVUInteger)n;
 
 @effect(reads(row), writes(copy))
 @bounds(row: n, copy: n)
-+ (void)copy:(const float *)row to:(@noalias float *)copy count:(WYVUInt64)n;
++ (void)copy:(const float *)row to:(@noalias float *)copy count:(WYVUInteger)n;
 
 @effect(reads(row, sum), writes(sum))
 @bounds(row: n, sum: n)
 @vectorize(require, width: 4)
-+ (void)add:(float)a timesRow:(const float *)row to:(@noalias float *)sum count:(WYVUInt64)n;
++ (void)add:(float)a timesRow:(const float *)row to:(@noalias float *)sum count:(WYVUInteger)n;
 
 @effect(reads(r0, r1, r2, r3, r4, r5, r6, r7, sum), writes(sum))
 @bounds(r0: n, r1: n, r2: n, r3: n, r4: n, r5: n, r6: n, r7: n, sum: n)
@@ -28,7 +28,7 @@
             and:(float)a6 timesRow:(const float *)r6
             and:(float)a7 timesRow:(const float *)r7
              to:(@noalias float *)sum
-          count:(WYVUInt64)n;
+          count:(WYVUInteger)n;
 
 @end
 
@@ -37,18 +37,18 @@
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 + (void)multiplyPlainly:(const float *)a by:(const float *)b into:(@noalias float *)c
-                   rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+                   rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 @effect(reads(a, b, c), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 + (void)multiplyByRows:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 // The same product through 32 by 32 blocks, for a matrix unit.
 @effect(reads(a, b, c), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 + (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n;
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
 
 @end
 
@@ -59,38 +59,38 @@
 @bounds(a: depth * rows, b: depth * columns, c: rows * stride)
 @outer(require)
 + (void)add:(const float *)a times:(const float *)b to:(@noalias float *)c
-       rows:(WYVUInt64)rows columns:(WYVUInt64)columns depth:(WYVUInt64)depth
-     stride:(WYVUInt64)stride column:(WYVUInt64)column;
+       rows:(WYVUInteger)rows columns:(WYVUInteger)columns depth:(WYVUInteger)depth
+     stride:(WYVUInteger)stride column:(WYVUInteger)column;
 
 // Columns `column…` of b, row after row.
 @effect(reads(b), writes(packed))
 @bounds(b: k * n, packed: k * width)
 + (void)packColumnsOf:(const float *)b into:(@noalias float *)packed
-                 rows:(WYVUInt64)k columns:(WYVUInt64)n from:(WYVUInt64)column width:(WYVUInt64)width;
+                 rows:(WYVUInteger)k columns:(WYVUInteger)n from:(WYVUInteger)column width:(WYVUInteger)width;
 
 // Rows of a, column after column.
 @effect(reads(a), writes(packed))
 @bounds(a: height * k, packed: k * height)
 @transpose(require)
-+ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(WYVUInt64)height columns:(WYVUInt64)k;
++ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(WYVUInteger)height columns:(WYVUInteger)k;
 
 @end
 
 @implementation Row
 
-+ (void)clear:(float *)row count:(WYVUInt64)n
++ (void)clear:(float *)row count:(WYVUInteger)n
 {
-    for (WYVUInt64 j = 0; j < n; j++) { row[j] = 0.0f; }
+    for (WYVUInteger j = 0; j < n; j++) { row[j] = 0.0f; }
 }
 
-+ (void)copy:(const float *)row to:(@noalias float *)copy count:(WYVUInt64)n
++ (void)copy:(const float *)row to:(@noalias float *)copy count:(WYVUInteger)n
 {
-    for (WYVUInt64 j = 0; j < n; j++) { copy[j] = row[j]; }
+    for (WYVUInteger j = 0; j < n; j++) { copy[j] = row[j]; }
 }
 
-+ (void)add:(float)a timesRow:(const float *)row to:(@noalias float *)sum count:(WYVUInt64)n
++ (void)add:(float)a timesRow:(const float *)row to:(@noalias float *)sum count:(WYVUInteger)n
 {
-    for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger j = 0; j < n; j++) {
         sum[j] = fma(a, row[j], sum[j]);
     }
 }
@@ -104,9 +104,9 @@
             and:(float)a6 timesRow:(const float *)r6
             and:(float)a7 timesRow:(const float *)r7
              to:(@noalias float *)sum
-          count:(WYVUInt64)n
+          count:(WYVUInteger)n
 {
-    for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger j = 0; j < n; j++) {
         sum[j] = fma(a7, r7[j], fma(a6, r6[j], fma(a5, r5[j], fma(a4, r4[j],
                  fma(a3, r3[j], fma(a2, r2[j], fma(a1, r1[j], fma(a0, r0[j], sum[j]))))))));
     }
@@ -117,12 +117,12 @@
 @implementation Matrix
 
 + (void)multiplyPlainly:(const float *)a by:(const float *)b into:(@noalias float *)c
-                   rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+                   rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < m; i++) {
-        for (WYVUInt64 j = 0; j < n; j++) {
+    for (WYVUInteger i = 0; i < m; i++) {
+        for (WYVUInteger j = 0; j < n; j++) {
             float sum = 0.0f;
-            for (WYVUInt64 p = 0; p < k; p++) {
+            for (WYVUInteger p = 0; p < k; p++) {
                 sum = fma(a[i * k + p], b[p * n + j], sum);
             }
             c[i * n + j] = sum;
@@ -132,14 +132,14 @@
 
 // Eight rows of b at a time stay in the first-level cache while all of c goes by.
 + (void)multiplyByRows:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
-    for (WYVUInt64 at = 0; at < m * n; at++) {
+    for (WYVUInteger at = 0; at < m * n; at++) {
         c[at] = 0.0f;
     }
-    WYVUInt64 p = 0;
+    WYVUInteger p = 0;
     while (p + 8 <= k) {
-        for (WYVUInt64 i = 0; i < m; i++) {
+        for (WYVUInteger i = 0; i < m; i++) {
             [Row addEight:a[i * k + p] timesRow:b + p * n
                       and:a[i * k + p + 1] timesRow:b + (p + 1) * n
                       and:a[i * k + p + 2] timesRow:b + (p + 2) * n
@@ -154,7 +154,7 @@
         p += 8;
     }
     while (p < k) {
-        for (WYVUInt64 i = 0; i < m; i++) {
+        for (WYVUInteger i = 0; i < m; i++) {
             [Row add:a[i * k + p] timesRow:b + p * n to:c + i * n count:n];
         }
         p += 1;
@@ -162,37 +162,37 @@
 }
 
 + (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInt64)m inner:(WYVUInt64)k columns:(WYVUInt64)n
+            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
 {
     float left[m * k];
     float right[k * n];
     [Row clear:c count:m * n];
-    WYVUInt64 j = 0;
+    WYVUInteger j = 0;
     while (j < n) {
-        WYVUInt64 width = 32;
+        WYVUInteger width = 32;
         if (n - j < 32) { width = n - j; }
         [Block packColumnsOf:b into:right + k * j rows:k columns:n from:j width:width];
         j += 32;
     }
     // 512 rows of a at a time: about what the second-level cache holds.
-    WYVUInt64 top = 0;
+    WYVUInteger top = 0;
     while (top < m) {
-        WYVUInt64 end = m;
+        WYVUInteger end = m;
         if (m - top > 512) { end = top + 512; }
-        WYVUInt64 i = top;
+        WYVUInteger i = top;
         while (i < end) {
-            WYVUInt64 height = 32;
+            WYVUInteger height = 32;
             if (end - i < 32) { height = end - i; }
             [Block packRowsOf:a + i * k into:left + (i - top) * k height:height columns:k];
             i += 32;
         }
         j = 0;
         while (j < n) {
-            WYVUInt64 width = 32;
+            WYVUInteger width = 32;
             if (n - j < 32) { width = n - j; }
             i = top;
             while (i < end) {
-                WYVUInt64 height = 32;
+                WYVUInteger height = 32;
                 if (end - i < 32) { height = end - i; }
                 [Block add:left + (i - top) * k times:right + k * j to:c + i * n
                       rows:height columns:width depth:k stride:n column:j];
@@ -209,12 +209,12 @@
 @implementation Block
 
 + (void)add:(const float *)a times:(const float *)b to:(@noalias float *)c
-       rows:(WYVUInt64)rows columns:(WYVUInt64)columns depth:(WYVUInt64)depth
-     stride:(WYVUInt64)stride column:(WYVUInt64)column
+       rows:(WYVUInteger)rows columns:(WYVUInteger)columns depth:(WYVUInteger)depth
+     stride:(WYVUInteger)stride column:(WYVUInteger)column
 {
-    for (WYVUInt64 p = 0; p < depth; p++) {
-        for (WYVUInt64 i = 0; i < rows; i++) {
-            for (WYVUInt64 j = 0; j < columns; j++) {
+    for (WYVUInteger p = 0; p < depth; p++) {
+        for (WYVUInteger i = 0; i < rows; i++) {
+            for (WYVUInteger j = 0; j < columns; j++) {
                 c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);
             }
         }
@@ -222,17 +222,17 @@
 }
 
 + (void)packColumnsOf:(const float *)b into:(@noalias float *)packed
-                 rows:(WYVUInt64)k columns:(WYVUInt64)n from:(WYVUInt64)column width:(WYVUInt64)width
+                 rows:(WYVUInteger)k columns:(WYVUInteger)n from:(WYVUInteger)column width:(WYVUInteger)width
 {
-    for (WYVUInt64 p = 0; p < k; p++) {
+    for (WYVUInteger p = 0; p < k; p++) {
         [Row copy:b + p * n + column to:packed + p * width count:width];
     }
 }
 
-+ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(WYVUInt64)height columns:(WYVUInt64)k
++ (void)packRowsOf:(const float *)a into:(@noalias float *)packed height:(WYVUInteger)height columns:(WYVUInteger)k
 {
-    for (WYVUInt64 p = 0; p < k; p++) {
-        for (WYVUInt64 i = 0; i < height; i++) {
+    for (WYVUInteger p = 0; p < k; p++) {
+        for (WYVUInteger i = 0; i < height; i++) {
             packed[p * height + i] = a[i * k + p];
         }
     }

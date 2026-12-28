@@ -1,17 +1,17 @@
 // Files, standard input and the program's arguments. Tested by `files` in test.py.
 
 @interface Text
-+ (WYVUInt64)lines:(WYVString)text;
++ (WYVUInteger)lines:(WYVString)text;
 + (int)copy:(WYVString)from to:(WYVString)to;
 + (int)numbers;
 @end
 
 @implementation Text
 
-+ (WYVUInt64)lines:(WYVString)text
++ (WYVUInteger)lines:(WYVString)text
 {
-    WYVUInt64 n = 0;
-    for (WYVUInt64 i = 0; i < text.length; i++) { if (text[i] == '\n') { n += 1; } }
+    WYVUInteger n = 0;
+    for (WYVUInteger i = 0; i < text.length; i++) { if (text[i] == '\n') { n += 1; } }
     return n;
 }
 
@@ -43,7 +43,7 @@
 
 int main(void)
 {
-    WYVUInt64 n = [WYVProcessInfo argumentCount];
+    WYVUInteger n = [WYVProcessInfo argumentCount];
     if (n == 1) { WYVLog(@"what?"); return 9; }
     WYVString what = [WYVProcessInfo argumentAtIndex:1];
     if ([what isEqualToString:@"copy"]) {
@@ -68,6 +68,6 @@ int main(void)
         WYVLog(@"%@", [WYVString stringWithContentsOfFile:[WYVProcessInfo argumentAtIndex:2]]);
         return 0;
     }
-    for (WYVUInt64 i = 1; i < n; i++) { WYVPrint(@"[%@]", [WYVProcessInfo argumentAtIndex:i]); }
+    for (WYVUInteger i = 1; i < n; i++) { WYVPrint(@"[%@]", [WYVProcessInfo argumentAtIndex:i]); }
     return 0;
 }

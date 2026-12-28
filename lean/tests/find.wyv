@@ -4,9 +4,9 @@
 
 @effect(reads(xs))
 @bounds(xs: n)
-+ (WYVUInt64)indexOf:(int)key
++ (WYVUInteger)indexOf:(int)key
                in:(const int *)xs
-            count:(WYVUInt64)n;
+            count:(WYVUInteger)n;
 
 @effect(reads(x, y), writes(y))
 @bounds(x: n, y: n)
@@ -14,17 +14,17 @@
 + (void)saxpy:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInt64)n;
+        count:(WYVUInteger)n;
 
 @end
 
 @implementation Mix
 
-+ (WYVUInt64)indexOf:(int)key
++ (WYVUInteger)indexOf:(int)key
                in:(const int *)xs
-            count:(WYVUInt64)n
+            count:(WYVUInteger)n
 {
-    WYVUInt64 i = 0;
+    WYVUInteger i = 0;
     while (i < n) {
         if (xs[i] == key) {
             return i;
@@ -37,9 +37,9 @@
 + (void)saxpy:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInt64)n
+        count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];
     }
 }

@@ -8,17 +8,17 @@ This describes what `wyvec` accepts. Whatever is not supported is refused by nam
 @interface Search                       // what callers see, and the contracts
 @effect(reads(values))
 @bounds(values: n)
-+ (WYVUInt64)indexOf:(int)key
++ (WYVUInteger)indexOf:(int)key
               in:(const int *)values
-           count:(WYVUInt64)n;
+           count:(WYVUInteger)n;
 @end
 
 @implementation Search                  // checked against the @interface
-+ (WYVUInt64)indexOf:(int)key
++ (WYVUInteger)indexOf:(int)key
               in:(const int *)values
-           count:(WYVUInt64)n
+           count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         if (values[i] == key) { return i; }
     }
     return n;
@@ -44,7 +44,7 @@ type, and a `_` inside a name becomes `_1`, so that no two methods meet:
 | `+[Screen height]` | `Screen_height()` |
 | `-[Ball moveBy:]` | `Ball__moveBy_(&ball, by)` |
 
-`const WYVUInt64 BLOCK = 32;` outside of methods names a number, and `const WYVString NAME = @"wyve";` a text. The value of a number can be worked out from
+`const WYVUInteger BLOCK = 32;` outside of methods names a number, and `const WYVString NAME = @"wyve";` a text. The value of a number can be worked out from
 other constants, `const int BYTES = 4 * WORDS;`, and has to fit its type. `static` changes nothing.
 There are no variables outside of methods, and no functions but `int main(void) { … }`, which makes a
 file a program.
@@ -133,22 +133,29 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 
 | Type | Holds |
 |---|---|
-| `int`, `WYVInt64` | Signed, 32 and 64 bits |
-| `WYVUInt64` | Unsigned, 64 bits. Lengths and subscripts |
+| `WYVUInteger`, `WYVInteger` | Unsigned and signed, as wide as an address. Lengths and subscripts are `WYVUInteger` |
+| `WYVUInt64`, `WYVInt64` | Unsigned and signed, 64 bits on every machine |
+| `int`, `WYVInt32` | Signed, 32 bits on every machine. Two names for one type |
 | `WYVByte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
 | `WYVString` | Bytes and their number |
 | `T *`, `const T *` | An array of `T`, as a parameter |
 
+`WYVUInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `WYVUInt64` where an
+address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
+a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
+casts between them. Take `WYVUInt64` for what may outgrow 32 bits whatever the machine: hashes, the
+bits of a `double`, large sums. Messages say `WYVUInteger` for both.
+
 C's `char` and `long` differ between machines, and are refused. Whole numbers may be written
 in hexadecimal or as `'a'`.
 
 ## Expressions and statements
 
-- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
+- `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInteger`. As in C,
   `==` binds tighter than `&`.
-- Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
+- Types change only by a cast: `(int)`, `(WYVUInteger)`, `(float)` and so on.
 - `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
@@ -164,7 +171,7 @@ in hexadecimal or as `'a'`.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
-`for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
+`for (WYVUInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
@@ -231,7 +238,7 @@ An array that grows is from a pool too:
 
 ```objc
 WYVMutableArray<int> *found = [WYVMutableArray<int> array];
-for (WYVUInt64 i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
+for (WYVUInteger i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
 return found;                                   // to the caller as `WYVArray<int> *`, found.count long
 ```
 
@@ -302,8 +309,8 @@ but not replaced, and functions cannot return such an array: they fill one they 
 WYVMutableDictionary<double> *sums = [WYVMutableDictionary<double> dictionary];
 sums[name] += amount;                                // a key that is not there counts as 0
 if ([sums containsKey:@"Tokyo"]) { … }
-WYVArray<WYVUInt64> *order = [sums indexesSortedByValue];
-for (WYVUInt64 i = 0; i < order.length; i++) {
+WYVArray<WYVUInteger> *order = [sums indexesSortedByValue];
+for (WYVUInteger i = 0; i < order.length; i++) {
     WYVLog(@"%@: %f", [sums keyAtIndex:order[i]], [sums valueAtIndex:order[i]]);
 }
 ```
@@ -363,7 +370,7 @@ A struct can be passed by value, `(Ball)b`: a copy, which the function cannot ch
 is one argument for each field.
 
 ```objc
-+ (Ball)fastest:(const Ball *)balls count:(WYVUInt64)n;      // returns a struct
++ (Ball)fastest:(const Ball *)balls count:(WYVUInteger)n;      // returns a struct
 
 Ball best = [World fastest:balls count:n];
 float energy = [[World fastest:balls count:n] energy];       // a method of what it returns
@@ -425,7 +432,7 @@ is worked out once for each element instead of once for each comparison; such an
 4,294,967,295 elements. A function of your own can take a block too:
 
 ```objc
-+ (void)each:(const int *)xs count:(WYVUInt64)n do:(void (^)(int x))body
++ (void)each:(const int *)xs count:(WYVUInteger)n do:(void (^)(int x))body
 {
     for (int x in xs) { body(x); }
 }
@@ -472,7 +479,7 @@ parameter keeps the string it was passed.
 |---|---|
 | `%@` | `WYVString` |
 | `%d` | `int`, `WYVInt64`, or `BOOL` as 1 or 0 |
-| `%zu` | `WYVUInt64` |
+| `%zu` | `WYVUInteger` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
@@ -553,7 +560,7 @@ finds out about the machine.
 `@scan` takes a loop that returns the first place where one or more tests hold:
 
 ```objc
-for (WYVUInt64 i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
+for (WYVUInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] != b[i]) { return i; } }
 return n;
 ```
 
@@ -565,7 +572,7 @@ together; on text made to defeat that, its time grows with both lengths multipli
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.
-- `float` scalars, `float *` and `WYVUInt64` parameters, and `float` fields of structs in columns.
+- `float` scalars, `float *` and `WYVUInteger` parameters, and `float` fields of structs in columns.
 - `=` and `+=`, `+ - * /` and `fma`.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 

@@ -64,7 +64,7 @@ def IOp.sign : IOp → String
   | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>"
 
 def GTy.shown : GTy → String
-  | .i32 => "int" | .u64 => "WYVUInt64" | .f32 => "float" | .f64 => "double" | .i64 => "WYVInt64" | .u8 => "WYVByte" | .bool => "BOOL"
+  | .i32 => "int" | .u64 => "WYVUInteger" | .f32 => "float" | .f64 => "double" | .i64 => "WYVInt64" | .u8 => "WYVByte" | .bool => "BOOL"
 
 /-- What the registers of a block hold, as far as it goes. -/
 abbrev Known := List (Nat × String)

@@ -9,7 +9,7 @@
 + (int)exponentOf:(double)x;
 + (double)size:(double)x;
 @bounds(xs: n)
-+ (WYVUInt64)hash:(const double *)xs count:(WYVUInt64)n;
++ (WYVUInt64)hash:(const double *)xs count:(WYVUInteger)n;
 + (BOOL)isSame:(double)a as:(double)b;
 @end
 
@@ -21,10 +21,10 @@
 + (double)next:(double)x { return [WYVBits toDouble:[WYVBits ofDouble:x] + 1]; }
 + (int)exponentOf:(double)x { return (int)(([WYVBits ofDouble:x] >> 52) & 0x7FF) - 1023; }
 + (double)size:(double)x { return [WYVBits toDouble:[WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF]; }
-+ (WYVUInt64)hash:(const double *)xs count:(WYVUInt64)n
++ (WYVUInt64)hash:(const double *)xs count:(WYVUInteger)n
 {
     WYVUInt64 h = 1;
-    for (WYVUInt64 i = 0; i < n; i++) { h = (h >> 3) ^ [WYVBits ofDouble:xs[i]]; }
+    for (WYVUInteger i = 0; i < n; i++) { h = (h >> 3) ^ [WYVBits ofDouble:xs[i]]; }
     return h;
 }
 + (BOOL)isSame:(double)a as:(double)b { if ([WYVBits ofDouble:a] == [WYVBits ofDouble:b]) { return YES; } return NO; }

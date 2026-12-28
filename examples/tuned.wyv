@@ -11,7 +11,7 @@
 + (void)scale:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInt64)n;
+        count:(WYVUInteger)n;
 
 @end
 
@@ -20,9 +20,9 @@
 + (void)scale:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInt64)n
+        count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         y[i] = a * x[i];
     }
 }

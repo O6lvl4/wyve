@@ -14,7 +14,7 @@
 @vectorize(require, width: 8)
 + (void)f:(@noalias const float *)x
         y:(@noalias float *)y
-    count:(WYVUInt64)n;
+    count:(WYVUInteger)n;
 
 @end
 
@@ -22,9 +22,9 @@
 
 + (void)f:(@noalias const float *)x
         y:(@noalias float *)y
-    count:(WYVUInt64)n
+    count:(WYVUInteger)n
 {
-    for (WYVUInt64 i = 0; i < n; i++) {
+    for (WYVUInteger i = 0; i < n; i++) {
         float e = exp(-x[i]);
         y[i] = 1.0f / (1.0f + e);
     }

@@ -90,7 +90,7 @@ def escapes : List (Char × Nat) :=
 partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (Array Tok) :=
   let push (k : TokKind) (rest : List Char) : Except Diag (Array Tok) :=
     -- what it was called before the language's own names all began with `WYV`
-    if k == .ident "usize" then .error { msg := "write `WYVUInt64` for `usize`", line } else
+    if k == .ident "usize" then .error { msg := "write `WYVUInteger` for `usize`", line } else
     match k, acc.back? with
     -- `@"a" @"b"` is `@"ab"`
     | .string b, some ⟨.string a, l⟩ => lex rest line (acc.pop.push ⟨.string (a ++ b), l⟩)
@@ -544,7 +544,7 @@ def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec
         pure (some (.wide p width (on '-' 1 + on '0' 2 + on '+' 4 + on ' ' 8)), before + n)
       | none => if before == 0 && spec.startsWith "%" then pure (none, 1) else if before == 0 && spec.startsWith "@" then pure (some .string, 1) else
         let spec := String.ofList ((r.take 6).map ch)
-        failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInt64`, `%x`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
+        failAt line s!"unknown `%{(spec.toList.takeWhile fun c => c.isAlphanum || c == '.' || c == '-' || c == '+' || c == '#') |> String.ofList}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInteger`, `%x`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`"
     rest := r.drop found.2
     match found.1 with
     | none => text := text ++ [b]
@@ -612,6 +612,12 @@ def formatted (line at_ : Nat) (format : List (BitVec 8)) (args : List SExpr) : 
   if values.isEmpty then return .string (out.flatMap fun | .inl b => b | _ => [])
   return .call formatName (String.join ((formatKey out :: values.tail.map fun _ => "and").map (· ++ ":"))) values
 
+/-- Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C: `WYVUInteger` and `WYVInteger`
+    are as wide as an address, and `WYVInt32` is what `int` is on every machine. So far an address has 64 bits
+    everywhere, and the proofs rest on that. -/
+def otherNames : List (String × String) :=
+  [("WYVUInteger", "WYVUInt64"), ("WYVInteger", "WYVInt64"), ("WYVInt32", "int")]
+
 /-- The names of the value types. -/
 def typeNames : List (String × GTy) :=
   [("int", .i32), ("WYVUInt64", .u64), ("float", .f32), ("double", .f64),
@@ -619,7 +625,7 @@ def typeNames : List (String × GTy) :=
 
 /-- C's names for types whose size or sign C leaves open, and what to write instead. -/
 def notHere : List (String × String) :=
-  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`WYVUInt64`"), ("size_t", "`WYVUInt64`")]
+  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`WYVUInteger`"), ("size_t", "`WYVUInteger`")]
 
 def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
   match typeNames.lookup n with
@@ -1799,7 +1805,9 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
   | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
 
 def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
-  lex src.toList line #[]
+  return (← lex src.toList line #[]).map fun t => match t.kind with
+    | .ident n => match otherNames.lookup n with | some m => { t with kind := .ident m } | none => t
+    | _ => t
 
 /-- The enumerations that are declared in it, each of which is another word for `int`. -/
 def enumsOf : List Tok → List (String × Nat)
