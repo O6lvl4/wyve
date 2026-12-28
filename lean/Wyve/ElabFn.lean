@@ -1881,7 +1881,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
         "  float sum = 0.0f;",
         "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
         "  c[i * columns + j] = sum;"])
-      else if fn.accel = some .scan then ("scan", [
+      else if fn.accel = some .scan ∨ fn.accel = some .near then ("scan", [
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
         "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [

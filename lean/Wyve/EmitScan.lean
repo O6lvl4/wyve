@@ -71,14 +71,14 @@ def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look �
     code ++ u.stages name out (i + 1) k ss
 
 /-- The body of the function: `scanCode`, for each of the lengths it tells apart. -/
-def Scan.text (u : Scan) : String :=
-  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode n)
+def Scan.text (u : Scan) (wide : Bool) : String :=
+  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide n)
   let lines :=
-    [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
-     ".more:", s!"%.wide = icmp uge i64 %{u.n}, 64", "br i1 %.wide, label %.e0, label %.a0", ".short:",
+    [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short", ".more:"] ++
+    (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 64", "br i1 %.wide, label %.e0, label %.a0"] else ["br label %.a0"]) ++ [".short:",
      s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few", ".few:",
      s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
-    way ".e" ".more" 64 ++ way ".a" ".more" 16 ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++ [".none:", s!"ret i64 %{u.n}"]
+    (if wide then way ".e" ".more" 64 else []) ++ way ".a" ".more" 16 ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++ [".none:", s!"ret i64 %{u.n}"]
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def scanIntrinsics : List (String × String) :=

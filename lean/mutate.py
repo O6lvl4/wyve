@@ -151,7 +151,7 @@ MUTANTS = [  # (what, file, from, to)
   ("scan: last ones not seen", "Wyve/Scan.lean", ".skim 64, .each 16, .last 16]", ".skim 64, .each 16]"),
   ("scan: a first look past the end", "Wyve/Scan.lean", "  | .once w, _ + 1, k =>\n    if w ≤ n - k then", "  | .once w, _ + 1, k =>\n    if k < n then"),
   ("scan: a first look skips one", "Wyve/Scan.lean", "some none => some (.ok (k + w))", "some none => some (.ok (k + w + 1))"),
-  ("scan: the wide loop's end on short ones", "Wyve/Scan.lean", "if 64 ≤ n then", "if 12 ≤ n then"),
+  ("scan: the wide loop's end on short ones", "Wyve/Scan.lean", "if wide = true ∧ 64 ≤ n then", "if wide = true ∧ 12 ≤ n then"),
   ("scan: last before the start", "Wyve/Scan.lean", "if 16 ≤ n then", "if 12 ≤ n then"),
   ("scan: arrays of any length", "Wyve/Scan.lean", "u.arrays.all fun a => (a, u.n) ∈ fn.bounds", "true"),
   ("scan: loop variable may be the length", "Wyve/Scan.lean", "u.i != u.n &&", "true &&"),

@@ -437,12 +437,46 @@ def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
   s!"@{f.symbol}{name} = private unnamed_addr constant [{data.length} x i8] c\"" ++
     String.join (data.map fun x => s!"\\{digit (x.toNat / 16)}{digit (x.toNat % 16)}") ++ "\"\n"
 
+/-- The loops that write some fields of structs and not the others, by the block that jumps back. LLVM
+    may gather the fields into vectors there, only to take them apart again for each struct; four
+    rounds side by side are faster. That is asked for by metadata, which changes no meaning. -/
+def Fn.scattered (f : Fn) (blocks : List GBlock) : List Nat :=
+  blocks.zipIdx.filterMap fun (b, q) => match b.term with
+    | .jmp s => do
+      let p ← blocks.findIdx? (·.label == s)
+      if p > q then none else
+      let round := (blocks.drop p).take (q + 1 - p)
+      let straight := (round.drop 1).all fun x => match x.term with
+        | .jmp t => (x.label == b.label) || (blocks.findIdx? (·.label == t)).any (· > p)
+        | _ => false
+      let simple := round.all fun x => x.code.all fun | .alloc .. | .grow .. | .join .. | .lit .. | .name .. | .open _ | .close _ => false | _ => true
+      let stored := round.flatMap fun x => x.code.filterMap fun | .store _ arr _ _ _ => some arr | _ => none
+      let some' := !stored.isEmpty && stored.all fun a => match f.home a with
+        | some (r, _) => r.fields.length ≥ 3 && !r.names.all stored.contains
+        | none => false
+      if straight && simple && some' then some b.label else none
+    | _ => none
+
+/-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
+    eight times the work it turns out to be, and so would call them. -/
+def inPlace : List String := ["WYVString__isEqualToString_"]
+
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
-def emitFn (f : Fn) (sme : Bool) : String :=
+def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
   -- a parameter that is assigned to has its place already
   let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
+  let loops := if md.isSome then f.scattered blocks else []
+  let block (b : GBlock) : String :=
+    let t := b.text f
+    match loops.findIdx? (· == b.label) with
+    | some k => (t.dropEnd 1).toString ++ s!", !llvm.loop !{md.getD 0 + k}\n"
+    | none => t
+  let knobs := md.getD 0 + loops.length
+  let marks := if loops.isEmpty then [] else
+    (List.range loops.length).map (fun k => s!"distinct !\{!{md.getD 0 + k}, !{knobs}, !{knobs + 1}}") ++
+      ["!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
     | none => []
@@ -469,13 +503,13 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   -- one for all objects of a program or library, and not to be seen outside: then a call goes there directly.
   -- What prints may be asked for by C as well.
   let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .scan then "inlinehint " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
-    if let some k := f.toScan? then k.u.text ++ "}\n" else
+  (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
+    params ++ ") nounwind " ++ (if f.accel == some .scan || f.accel == some .near then "inlinehint " else "") ++ (if inPlace.contains f.symbol then "alwaysinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    if let some k := f.toScan? then k.u.text k.wide ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
-    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
-    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD ""
+    "  br label %.L0\n" ++ String.join (blocks.map block) ++
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD "", marks)
 
 /-- `Sys.print`: hand the bytes to the system, which may take them in parts. An
     output that takes no more traps.
@@ -1111,7 +1145,7 @@ def emitTwice (f : Fn) (text : String) : String :=
     where it is defined, and not for a copy that is only there to be put in place. -/
 def Def.text (sme : Bool) (md : Nat) (whole : Bool := false) : Def → String × List String
   | .kernel k => emitKernel k md
-  | .fn f => (let t := emitFn f sme; if whole && f.twice then emitTwice f t else t, [])
+  | .fn f => if whole && f.twice then (emitTwice f (emitFn f sme).1, []) else emitFn f sme (if whole then some md else none)
   | .sys _ => ("", [])
 
 /-- Every `@name` in a text, read once from start to end. -/

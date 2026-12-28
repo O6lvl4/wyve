@@ -654,6 +654,16 @@ def starts_at_once():
     size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB: does it import `Lean`?")
 
 
+def few_fields():
+    """The loop that writes one field of three is asked to stay as it is; one that writes all is not."""
+    src = lambda b: ("typedef struct { float x; float y; int k; } P;\n@interface T\n@bounds(p: n)\n+ (void)f:(P *)p count:(WYVUInteger)n;\n@end\n"
+                     f"@implementation T\n+ (void)f:(P *)p count:(WYVUInteger)n {{ for (WYVUInteger i = 0; i < n; i++) {{ {b} }} }}\n@end\n")
+    with tempfile.TemporaryDirectory() as d:
+        def _write(b): f = Path(d) / "t.wyv"; f.write_text(src(b)); return f
+        for body, n in [("p[i].x += p[i].y;", 1), ("p[i].x = 1.0f; p[i].y = 2.0f; p[i].k = 3;", 0), ("if (p[i].k == 0) { p[i].x = 1.0f; }", 0)]:
+            got = run(WYVEC, "build", _write(body))[1].count(", !llvm.loop !"); expect(got == n, f"{body}: {got}")
+
+
 def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -2057,6 +2067,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
 tests["small numbers are asked about once for eight rounds"] = asked_once
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme

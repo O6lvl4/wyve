@@ -772,7 +772,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let thm (n : Lean.Name) := n.toString
   [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.best_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
-  (if f.accel = some .scan then
+  (if f.accel = some .scan ∨ f.accel = some .near then
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
    else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
@@ -1108,7 +1108,7 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
                       demands := (if f.effect.isSome then ["@effect"] else []) ++ if f.peak.isSome then ["@peak"] else []
                       vectors, promises := promisesOf f.params f.bounds []
                       kind := match f.accel with
-                        | some .scan => "function, by vectors"
+                        | some .scan | some .near => "function, by vectors"
                         | some _ => if sme then "function, on the matrix unit" else "function"
                         | none => "function" }
     | .sys _ => none
