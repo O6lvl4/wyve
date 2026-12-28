@@ -439,6 +439,17 @@ WYVString part = [name substringFrom:2 length:3];
 WYVLog(@"%@ has %zu bytes", part, part.length);
 ```
 
+A variable can be given another string, which copies no characters either:
+
+```objc
+WYVString longest = @"";
+for (WYVString name in names) { if (name.length > longest.length) { longest = name; } }
+```
+
+What `longest` was before is not changed by that, whoever else has it. A variable from outside an
+`@autoreleasepool` cannot be given a string inside it, as that could be gone when the pool closes. A
+parameter keeps the string it was passed.
+
 `WYVLog` prints a line; `WYVPrint` stays on it. The compiler checks the format:
 
 | | Takes |

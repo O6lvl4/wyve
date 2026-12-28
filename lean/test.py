@@ -1473,6 +1473,23 @@ WITH_TABLE = [('WYVLog(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);
     ('WYVLog(@"%@", [@"abc" substringToIndex:4]);', "!stopped by"), ('WYVLog(@"%@", [@"abc" substringFromIndex:4]);', "!stopped by"), ('WYVLog(@"[%@][%@][%@]", [@"abc" substringFromIndex:3], [@" \\t\\n" stringByTrimmingWhitespace], [@"a b" stringByTrimmingWhitespace]);', "[][][a b]\n"),
     ('WYVLog(@"%zu %d", [@"abc" substringToIndex:2].length, [@"a=5" substringFromIndex:2].length == 1);', "2 1\n"), ('for (WYVString x in [@"" componentsSeparatedByString:@","]) { WYVPrint(@"<%@>", x); } WYVLog(@"");', "<>\n")]
 
+VARIABLES = 'a\nbcd 3 c\ncdbcd bcd\ncdbcd-5\nnone\nthe longest xxx plus minus zero\nbin file 3 0\np99 new\np99? p99?! p99? \nhi\n'
+def variables():
+    for env in ({}, PIECES):
+        rc, out = run(WYVEC, "run", HERE / "tests/variables.wyv", env=env); expect(rc == 0 and out == VARIABLES, out)
+    sys.path.insert(0, str(HERE / "tests")); from random_variables import program
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for seed in range(1000, 1020):
+            text, want = program(seed); f.write_text(text)
+            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
+        for code, want in WITH_VARIABLE:
+            f.write_text("@interface T\n+ (WYVString)f:(WYVString)p;\n@end\n@implementation T\n+ (WYVString)f:(WYVString)p { " + (code[2:] if code.startswith("f:") else "return p;") + " }\n@end\nint main(void)\n{\n    WYVString s = @\"abc\"; " + ("WYVLog(@\"%@\", [T f:s]);" if code.startswith("f:") else code) + "\n    return 0;\n}\n")
+            rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+WITH_VARIABLE = [('s = @"x"; WYVLog(@"%@", s);', "x\n"), ('s += @"x";', "!a string has no `+`"), ('s = 3;', "!error"), ('s.length = 2;', "!error"), ('s = [s substringFromIndex:4];', "!stopped by"),
+    ('@autoreleasepool { s = @"x"; }', "!inside this @autoreleasepool"), ('@autoreleasepool { WYVString t = s; t = [t stringByAppendingString:s]; WYVLog(@"%@", t); }', "abcabc\n"), ('f:p = @"x"; return p;', "!cannot assign to parameter `p`"),
+    ('f:WYVString t = p; t = [t substringFromIndex:1]; return t;', "bc\n"), ('f:WYVString t = @"one"; if (p.length > 2) { t = @"two"; } return t;', "two\n"), ('f:WYVByte b[4]; b[0] = 65; WYVString t = p; t = [WYVString stringWithBytes:b length:1]; return t;', "!freed on return")]
+
 def nested():
     rc, out = run(WYVEC, "run", HERE / "tests/nested.wyv")
     expect(rc == 0 and out == "2.00 9.00 2.00 1.00 1\n3.00 4 26.0\n0/0 1/1 2/2 3/3 4/4 4 3 2 1 0 6\n", out)
@@ -1774,7 +1791,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
