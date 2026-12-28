@@ -3,52 +3,52 @@
 
 @interface Fast
 @bounds(xs: n)
-+ (WYVInt64)sum:(const int *)xs count:(usize)n from:(WYVInt64)start;
++ (WYVInt64)sum:(const int *)xs count:(WYVUInt64)n from:(WYVInt64)start;
 @bounds(xs: n)
-+ (WYVInt64)sumBytes:(const WYVByte *)xs count:(usize)n from:(WYVInt64)start;
++ (WYVInt64)sumBytes:(const WYVByte *)xs count:(WYVUInt64)n from:(WYVInt64)start;
 @bounds(xs: n)
-+ (WYVInt64)sumScaled:(const int *)xs count:(usize)n by:(int)k;
++ (WYVInt64)sumScaled:(const int *)xs count:(WYVUInt64)n by:(int)k;
 @bounds(xs: n)
-+ (usize)partition:(int *)xs count:(usize)n around:(int)pivot;
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n around:(int)pivot;
 @bounds(xs: n)
-+ (usize)squeeze:(int *)xs count:(usize)n;
++ (WYVUInt64)squeeze:(int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (int)drift:(const int *)xs count:(usize)n;
++ (int)drift:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(usize)n;
++ (void)sort:(int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (void)quick:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)quick:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 @end
 
 @implementation Fast
 
-+ (WYVInt64)sum:(const int *)xs count:(usize)n from:(WYVInt64)start
++ (WYVInt64)sum:(const int *)xs count:(WYVUInt64)n from:(WYVInt64)start
 {
     WYVInt64 sum = start;
-    for (usize i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
     return sum;
 }
 
-+ (WYVInt64)sumBytes:(const WYVByte *)xs count:(usize)n from:(WYVInt64)start
++ (WYVInt64)sumBytes:(const WYVByte *)xs count:(WYVUInt64)n from:(WYVInt64)start
 {
     WYVInt64 sum = start;
-    for (usize i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
     return sum;
 }
 
 // The product may overflow an `int`, and still traps.
-+ (WYVInt64)sumScaled:(const int *)xs count:(usize)n by:(int)k
++ (WYVInt64)sumScaled:(const int *)xs count:(WYVUInt64)n by:(int)k
 {
     WYVInt64 sum = 0;
-    for (usize i = 0; i < n; i++) { sum += (WYVInt64)(xs[i] * k); }
+    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)(xs[i] * k); }
     return sum;
 }
 
 // `at` never passes `i`.
-+ (usize)partition:(int *)xs count:(usize)n around:(int)pivot
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n around:(int)pivot
 {
-    usize at = 0;
-    for (usize i = 0; i < n; i++) {
+    WYVUInt64 at = 0;
+    for (WYVUInt64 i = 0; i < n; i++) {
         int v = xs[i];
         xs[i] = xs[at];
         xs[at] = v;
@@ -57,10 +57,10 @@
     return at;
 }
 
-+ (usize)squeeze:(int *)xs count:(usize)n
++ (WYVUInt64)squeeze:(int *)xs count:(WYVUInt64)n
 {
-    usize from = 0;
-    usize to = from;
+    WYVUInt64 from = 0;
+    WYVUInt64 to = from;
     while (from < n) {
         if (xs[from] != 0) { xs[to] = xs[from]; to += 1; }
         from += 1;
@@ -69,10 +69,10 @@
 }
 
 // Here `ahead` does pass `i`, and in the end the array.
-+ (int)drift:(const int *)xs count:(usize)n
++ (int)drift:(const int *)xs count:(WYVUInt64)n
 {
-    usize i = 0;
-    usize ahead = i;
+    WYVUInt64 i = 0;
+    WYVUInt64 ahead = i;
     int last = 0;
     while (i < n) {
         last = xs[ahead];
@@ -82,18 +82,18 @@
     return last;
 }
 
-+ (void)sort:(int *)xs count:(usize)n
++ (void)sort:(int *)xs count:(WYVUInt64)n
 {
     if (n > 1) { [Fast quick:xs count:n from:0 to:n - 1]; }
 }
 
-+ (void)quick:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)quick:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     if (lo >= hi) { return; }
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    usize at = lo;
-    usize i = lo;
+    WYVUInt64 at = lo;
+    WYVUInt64 i = lo;
     while (i < hi) {
         int v = xs[i];
         xs[i] = xs[at];

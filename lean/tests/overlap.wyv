@@ -8,7 +8,7 @@
             x:(const float *)x
             y:(float *)y
             z:(float *)z
-        count:(usize)n;
+        count:(WYVUInt64)n;
 
 @end
 
@@ -18,9 +18,9 @@
             x:(const float *)x
             y:(float *)y
             z:(float *)z
-        count:(usize)n
+        count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) {
+    for (WYVUInt64 i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];
         z[i] = x[i] - y[i];
     }

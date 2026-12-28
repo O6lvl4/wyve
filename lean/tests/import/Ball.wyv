@@ -22,13 +22,13 @@ const float LIMIT = 100.0f;
 
 @interface Balls
 @bounds(balls: n)
-+ (void)move:(Ball *)balls count:(usize)n by:(float)dt;
++ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt;
 @end
 
 @implementation Balls
-+ (void)move:(Ball *)balls count:(usize)n by:(float)dt
++ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt
 {
-    for (usize i = 0; i < n; i++) { [balls[i] moveBy:dt]; }
+    for (WYVUInt64 i = 0; i < n; i++) { [balls[i] moveBy:dt]; }
     [Table note:n];
 }
 @end

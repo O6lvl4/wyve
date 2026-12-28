@@ -1,3 +1,4 @@
+import Wyve.Tell
 import Wyve.Parse
 import Wyve.Transpose
 import Wyve.Outer
@@ -292,6 +293,8 @@ structure FCtx where
   levels : List (String × Nat) := []
   /-- the arrays that grow, what they hold, and how many pools were open -/
   growing : List (String × String × Nat) := []
+  /-- should every statement carry its line, for `wyvec why`? -/
+  marks : Bool := false
   /-- the array that is to receive what the next call returns -/
   into : Option (String × GTy × Nat) := none
 
@@ -329,7 +332,7 @@ def FCtx.inside (c : FCtx) (x : String) (i : SExpr) : SExpr :=
     .bin .sub last (.bin .sub last i)
 
 def GTy.show : GTy → String
-  | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "BOOL"
+  | .i32 => "int" | .u64 => "WYVUInt64" | .f32 => "float" | .bool => "BOOL"
   | .u8 => "WYVByte" | .i64 => "WYVInt64" | .f64 => "double"
 
 def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
@@ -591,6 +594,10 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind }
 
 
+/-- The type in the names of the prelude's functions that there are one of for each type. -/
+def GTy.word : GTy → String
+  | .i32 => "int" | .i64 => "int64" | .u64 => "uint64" | .f32 => "float" | .f64 => "double" | .u8 => "byte" | .bool => "bool"
+
 /-- Where a struct in variables waits while a method works on it. -/
 def oneOf (type : String) : String := ".one." ++ type
 
@@ -714,6 +721,11 @@ def SExpr.isCall : SExpr → Bool | .call .. | .send .. => true | _ => false
 def GS.andThen (a : GS) : GS → GS
   | .skip => a
   | b => .seq a b
+
+def SStmt.line : SStmt → Nat
+  | .log _ l | .assign _ _ _ _ l | .setVar _ _ _ l | .decl _ _ _ l | .ite _ _ _ l | .while _ _ l | .ret _ l | .expr _ l
+  | .leave _ l | .record _ _ _ _ l | .records _ _ _ l | .pointer _ _ _ l | .growing _ _ _ l | .pool _ l | .buffer _ _ _ l
+  | .loop _ _ _ _ _ l => l
 
 /-- Can it jump out of the block it is in? -/
 partial def SStmt.leaves : SStmt → Bool
@@ -950,7 +962,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         | _ =>
           let (set, c', print) ← match p with
   | .integer => if has = some .bool then flag else as [.i32, .i64] "an `int` or a `WYVInt64`" .i64 "integer:" []
-            | .size => as [.u64] "a `usize`" .u64 "size:" []
+            | .size => as [.u64] "a `WYVUInt64`" .u64 "size:" []
             | .byte => as [.u8] "a `WYVByte`" .u8 "byte:" []
             | .real n => as [.f32, .f64] "a `float` or a `double`" .f64 "number:places:" [.int n]
             | _ => wrong "a value"
@@ -971,8 +983,17 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       match s, args with
       | "addObject:", [e] => return (← c.addTo x type level e, c)
       | "removeAllObjects", [] => return (set (.u64 0), c)
+      | "sort", [] =>
+        let some t := typeNames.lookup type | err line (unsupported := true) s!"sorting an array of `{type}`"
+        return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var count], c)
       | "removeLastObject", [] => return (set (.ubin .sub (.var .u64 count) (.u64 1)), c)
-      | _, _ => err line s!"an array has `addObject:`, `removeLastObject` and `removeAllObjects`, and `{count}`; there is no `{s}`"
+      | _, _ => err line s!"an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{count}`; there is no `{s}`"
+    if s == "sort" && args.isEmpty then if let some p := c.arrays.find? (·.name == x) then
+      let some t := p.ty.elem | err line s!"`{x}` is not an array"
+      if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
+      let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
+      if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
+      return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var n], c)
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
@@ -1000,6 +1021,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     let inner := { c with vars := (iv, .u64, false) :: c.vars }
     let left : SExpr := if sub = 0 then .var iv else .bin .add (.var iv) (.int sub)
     let step := GS.set .u64 iv (.ubin .add (.var .u64 iv) (.u64 1))
+    let step := if c.marks then marked line step else step
     return (.seq (.set .u64 iv (.u64 (BitVec.ofNat 64 lo))) (← inner.rounds (.cmp .lt left hi) b step), c)
   | .ret none line => do
     if c.sig.ret.isSome then err line "this function returns a value"
@@ -1061,7 +1083,8 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     in the array moves there. The room it had is free again when the pool closes. -/
 partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : E GS := do
   if c.pools != level then
-    err c.line s!"`{x}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+    -- of a dictionary, an array of its own is meant
+    err c.line s!"`{(x.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
       (notes := ["collect what is to be added, and add it after the inner @autoreleasepool"])
   let (count, room) := (GE.var .u64 (countName x), c.room x)
   -- the elements' parts: the array, a variable for the new value
@@ -1085,6 +1108,7 @@ partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip
   | s :: ss => do
     let (a, c') ← c.stmt s
+    let a := if c.marks then marked s.line a else a
     if ss.isEmpty then return a
     let rest ← c'.stmts ss
     match s.leaves, c.jump with
@@ -1099,7 +1123,7 @@ def GS.ends : GS → Bool
   | .ite _ a b => a.ends && b.ends
   | _ => false
 
-def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) : E Fn := do
+def elabFn (columnar : List String) (structs : List (String × Fields)) (consts : List (String × SExpr)) (callees : List Callee) (iface symbol : String) (s : Sig) (body : List SStmt) (line : Nat) (marks : Bool := false) : E Fn := do
   let k := s.contracts
   if k.vectorize.isSome || k.airborne || !k.limits.isEmpty then
     err line (unsupported := true)
@@ -1107,7 +1131,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
       (notes := if s.shape.any (fun (_, r) => r.any fun r => !columnar.contains r.type) then
         ["a kernel takes structs with @layout(columns), and works on their `float` fields"] else [])
   let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
-  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar,
+  let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar, marks := marks && k.accel.isNone,
                         records := s.shape.filterMap (·.2),
                         strings := s.strings.map fun x => (x, ⟨x ++ ".bytes", none, .var (x ++ ".length")⟩)
                         arrays := s.params.filter (·.ty.elem.isSome) }
@@ -1179,7 +1203,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
         "  c[i * columns + j] = sum;"])
       else if fn.accel = some .scan then ("scan", [
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
-        "  for (usize i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
+        "  for (WYVUInt64 i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [
         "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])

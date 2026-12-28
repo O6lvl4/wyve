@@ -8,55 +8,55 @@
 @end
 
 @interface Pools
-+ (WYVArray<int> *)squaresBelow:(usize)n;
++ (WYVArray<int> *)squaresBelow:(WYVUInt64)n;
 @bounds(xs: n)
-+ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n;
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(WYVUInt64)n;
 @bounds(xs: n)
-+ (WYVArray<int> *)restOf:(int *)xs count:(usize)n after:(usize)k;
-+ (WYVString)spell:(usize)n;
-+ (WYVString)repeat:(WYVString)text times:(usize)n;
++ (WYVArray<int> *)restOf:(int *)xs count:(WYVUInt64)n after:(WYVUInt64)k;
++ (WYVString)spell:(WYVUInt64)n;
++ (WYVString)repeat:(WYVString)text times:(WYVUInt64)n;
 + (WYVString)trim:(WYVString)text;
 + (WYVString)nameOf:(int)kind or:(WYVString)other;
-+ (int)sumOfSquares:(usize)n rounds:(usize)rounds;
-+ (usize)firstOver:(usize)limit step:(usize)step;
-+ (WYVInt64)bounce:(usize)n;
-+ (usize)depth:(usize)n;
-+ (WYVString)path:(usize)n;
++ (int)sumOfSquares:(WYVUInt64)n rounds:(WYVUInt64)rounds;
++ (WYVUInt64)firstOver:(WYVUInt64)limit step:(WYVUInt64)step;
++ (WYVInt64)bounce:(WYVUInt64)n;
++ (WYVUInt64)depth:(WYVUInt64)n;
++ (WYVString)path:(WYVUInt64)n;
 @bounds(xs: n)
-+ (void)double:(@noalias int *)xs count:(usize)n;
-+ (int)useAfter:(usize)n;
++ (void)double:(@noalias int *)xs count:(WYVUInt64)n;
++ (int)useAfter:(WYVUInt64)n;
 @bounds(balls: n)
-+ (void)hit:(Ball *)balls count:(usize)n by:(WYVInt64)k;
-+ (WYVInt64)hitAll:(usize)n;
++ (void)hit:(Ball *)balls count:(WYVUInt64)n by:(WYVInt64)k;
++ (WYVInt64)hitAll:(WYVUInt64)n;
 @end
 
 @implementation Pools
 
-+ (WYVArray<int> *)squaresBelow:(usize)n
++ (WYVArray<int> *)squaresBelow:(WYVUInt64)n
 {
     WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
-    for (usize i = 0; i < xs.length; i++) { xs[i] = (int)(i * i); }
+    for (WYVUInt64 i = 0; i < xs.length; i++) { xs[i] = (int)(i * i); }
     return xs;
 }
 
 // The caller gets no more of it than was filled.
-+ (WYVArray<int> *)positiveOf:(const int *)xs count:(usize)n
++ (WYVArray<int> *)positiveOf:(const int *)xs count:(WYVUInt64)n
 {
     WYVArray<int> *found = [WYVArray<int> arrayWithLength:n];
-    usize k = n;
-    for (usize i = 0; i < n; i++) {
+    WYVUInt64 k = n;
+    for (WYVUInt64 i = 0; i < n; i++) {
         if (xs[i] > 0) { k = k - 1; found[k] = xs[i]; }
     }
     return found + k;
 }
 
-+ (WYVArray<int> *)restOf:(int *)xs count:(usize)n after:(usize)k { return xs + k; }
++ (WYVArray<int> *)restOf:(int *)xs count:(WYVUInt64)n after:(WYVUInt64)k { return xs + k; }
 
-+ (WYVString)spell:(usize)n
++ (WYVString)spell:(WYVUInt64)n
 {
     WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:20];
-    usize at = 20;
-    usize rest = n;
+    WYVUInt64 at = 20;
+    WYVUInt64 rest = n;
     while (at == 20 || rest != 0) {
         at = at - 1;
         text[at] = (WYVByte)(rest % 10 + 48);
@@ -65,12 +65,12 @@
     return [WYVString stringWithBytes:text + at length:20 - at];
 }
 
-+ (WYVString)repeat:(WYVString)text times:(usize)n
++ (WYVString)repeat:(WYVString)text times:(WYVUInt64)n
 {
     WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:text.length * n];
-    usize at = 0;
-    for (usize i = 0; i < n; i++) {
-        for (usize j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
+    WYVUInt64 at = 0;
+    for (WYVUInt64 i = 0; i < n; i++) {
+        for (WYVUInt64 j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
     }
     WYVString whole = [WYVString stringWithBytes:all length:at];
     return whole;
@@ -79,8 +79,8 @@
 // Part of what was passed, and no copy.
 + (WYVString)trim:(WYVString)text
 {
-    usize from = 0;
-    usize to = text.length;
+    WYVUInt64 from = 0;
+    WYVUInt64 to = text.length;
     while (from < to && text[from] <= ' ') { from += 1; }
     while (to > from && text[to - 1] <= ' ') { to = to - 1; }
     return [text substringFrom:from length:to - from];
@@ -99,27 +99,27 @@
 }
 
 // Every round takes the same memory again.
-+ (int)sumOfSquares:(usize)n rounds:(usize)rounds
++ (int)sumOfSquares:(WYVUInt64)n rounds:(WYVUInt64)rounds
 {
     int sum = 0;
-    for (usize r = 0; r < rounds; r++) {
+    for (WYVUInt64 r = 0; r < rounds; r++) {
         @autoreleasepool {
             WYVArray<int> *xs = [Pools squaresBelow:n];
-            for (usize i = 0; i < xs.length; i++) { sum = (sum + xs[i]) % 10007; }
+            for (WYVUInt64 i = 0; i < xs.length; i++) { sum = (sum + xs[i]) % 10007; }
         }
     }
     return sum;
 }
 
 // Leaves through two pools, and a loop through one.
-+ (usize)firstOver:(usize)limit step:(usize)step
++ (WYVUInt64)firstOver:(WYVUInt64)limit step:(WYVUInt64)step
 {
     @autoreleasepool {
-        WYVArray<usize> *seen = [WYVArray<usize> arrayWithLength:8];
-        usize i = 0;
+        WYVArray<WYVUInt64> *seen = [WYVArray<WYVUInt64> arrayWithLength:8];
+        WYVUInt64 i = 0;
         while (i < 8) {
             @autoreleasepool {
-                WYVArray<usize> *here = [WYVArray<usize> arrayWithLength:i + 1];
+                WYVArray<WYVUInt64> *here = [WYVArray<WYVUInt64> arrayWithLength:i + 1];
                 here[i] = i * step;
                 seen[i] = here[i];
                 if (here[i] > limit) { return here[i]; }
@@ -132,43 +132,43 @@
     }
 }
 
-+ (WYVInt64)bounce:(usize)n
++ (WYVInt64)bounce:(WYVUInt64)n
 {
     WYVInt64 hits = 0;
     @autoreleasepool {
         WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n];
-        for (usize i = 0; i < n; i++) {
+        for (WYVUInt64 i = 0; i < n; i++) {
             Ball b = {0.5f, i % 2 == 0, 3};
             balls[i] = b;
             if (balls[i].on) { balls[i].hits += (WYVInt64)i; }
         }
-        for (usize i = 0; i < balls.length; i++) { hits += balls[i].hits; }
+        for (WYVUInt64 i = 0; i < balls.length; i++) { hits += balls[i].hits; }
     }
     return hits;
 }
 
-+ (usize)depth:(usize)n
++ (WYVUInt64)depth:(WYVUInt64)n
 {
     if (n == 0) { return 0; }
     @autoreleasepool {
-        WYVArray<usize> *xs = [WYVArray<usize> arrayWithLength:n];
+        WYVArray<WYVUInt64> *xs = [WYVArray<WYVUInt64> arrayWithLength:n];
         xs[n - 1] = [Pools depth:n - 1];
         return xs[n - 1] + n;
     }
 }
 
-+ (WYVString)path:(usize)n
++ (WYVString)path:(WYVUInt64)n
 {
     if (n == 0) { return @"/"; }
     return [[Pools path:n - 1] stringByAppendingString:[Pools spell:n * 7]];
 }
 
-+ (void)double:(@noalias int *)xs count:(usize)n
++ (void)double:(@noalias int *)xs count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { xs[i] = xs[i] * 2; }
+    for (WYVUInt64 i = 0; i < n; i++) { xs[i] = xs[i] * 2; }
 }
 
-+ (int)useAfter:(usize)n
++ (int)useAfter:(WYVUInt64)n
 {
     WYVArray<int> *xs = [WYVArray<int> arrayWithLength:n];
     [Pools double:xs count:n];
@@ -179,19 +179,19 @@
 }
 
 // Allocated structs are passed on like any others, all fields together, or from the middle.
-+ (void)hit:(Ball *)balls count:(usize)n by:(WYVInt64)k
++ (void)hit:(Ball *)balls count:(WYVUInt64)n by:(WYVInt64)k
 {
-    for (usize i = 0; i < n; i++) { balls[i].hits += k; balls[i].x += 0.5f; balls[i].on = !balls[i].on; }
+    for (WYVUInt64 i = 0; i < n; i++) { balls[i].hits += k; balls[i].x += 0.5f; balls[i].on = !balls[i].on; }
 }
 
-+ (WYVInt64)hitAll:(usize)n
++ (WYVInt64)hitAll:(WYVUInt64)n
 {
     WYVInt64 sum = 0;
     @autoreleasepool {
         WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:n + 1];
         [Pools hit:balls count:balls.length by:3];
         [Pools hit:balls + 1 count:n by:4];
-        for (usize i = 0; i < balls.length; i++) {
+        for (WYVUInt64 i = 0; i < balls.length; i++) {
             if (balls[i].on && balls[i].x == 0.5f) { sum += 1000; }
             sum += balls[i].hits;
         }
@@ -205,7 +205,7 @@ int main(void)
 {
     @autoreleasepool {
         WYVString line = @"";
-        for (usize i = 1; i < 4; i++) { WYVLog(@"%@ %@", [Pools spell:i * 1000], [Pools repeat:@"ab" times:i]); }
+        for (WYVUInt64 i = 1; i < 4; i++) { WYVLog(@"%@ %@", [Pools spell:i * 1000], [Pools repeat:@"ab" times:i]); }
         WYVLog(@"%@|%@|%d", [Pools path:3], [Pools trim:@"  two words "], [Pools sumOfSquares:100 rounds:1000]);
         WYVString hi = [@"こん" stringByAppendingString:@"にちは"];
         WYVLog(@"%@%@ %zu", hi, line, hi.length);

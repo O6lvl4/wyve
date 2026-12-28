@@ -3,19 +3,19 @@
 @interface Say
 + (int)isYes:(WYVString)answer;
 + (int)kindOf:(WYVString)name;
-+ (usize)lengthOfFirstWordIn:(WYVString)text;
++ (WYVUInt64)lengthOfFirstWordIn:(WYVString)text;
 + (int)sumOf:(WYVString)list;
 + (int)depthOf:(WYVString)path;
 + (int)isPalindrome:(WYVString)text;
-+ (usize)countOf:(WYVString)part in:(WYVString)text;
++ (WYVUInt64)countOf:(WYVString)part in:(WYVString)text;
 + (int)order:(WYVString)a before:(WYVString)b;
-+ (WYVByte)byte:(usize)i of:(WYVString)text from:(usize)start length:(usize)n;
++ (WYVByte)byte:(WYVUInt64)i of:(WYVString)text from:(WYVUInt64)start length:(WYVUInt64)n;
 @effect(writes(copy))
 @bounds(copy: n)
-+ (usize)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(usize)n;
++ (WYVUInt64)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(WYVUInt64)n;
 + (int)unicode;
 @bounds(bytes: n)
-+ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(usize)n;
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInt64)n;
 @end
 
 @implementation Say
@@ -34,18 +34,18 @@
     return 0;
 }
 
-+ (usize)lengthOfFirstWordIn:(WYVString)text { return [text indexOf:' ']; }
++ (WYVUInt64)lengthOfFirstWordIn:(WYVString)text { return [text indexOf:' ']; }
 
 // "12, -5, 7": parts of a string are strings
 + (int)sumOf:(WYVString)list
 {
     int sum = 0;
-    usize start = 0;
+    WYVUInt64 start = 0;
     while (start < list.length) {
         WYVString rest = [list substringFrom:start length:list.length - start];
-        usize end = [rest indexOf:','];
+        WYVUInt64 end = [rest indexOf:','];
         WYVString item = [rest substringFrom:0 length:end];
-        usize skip = 0;
+        WYVUInt64 skip = 0;
         while (skip < item.length && item[skip] == ' ') { skip += 1; }
         WYVString number = [item substringFrom:skip length:item.length - skip];
         sum += [number intValue];
@@ -58,7 +58,7 @@
 {
     WYVString slash = @"/";
     int depth = 0;
-    for (usize i = 0; i < path.length; i++) {
+    for (WYVUInt64 i = 0; i < path.length; i++) {
         if (path[i] == slash[0]) { depth += 1; }
     }
     return depth;
@@ -66,20 +66,20 @@
 
 + (int)isPalindrome:(WYVString)text
 {
-    for (usize i = 0; i < text.length / 2; i++) {
+    for (WYVUInt64 i = 0; i < text.length / 2; i++) {
         if (text[i] != text[text.length - 1 - i]) { return 0; }
     }
     return 1;
 }
 
-+ (usize)countOf:(WYVString)part in:(WYVString)text
++ (WYVUInt64)countOf:(WYVString)part in:(WYVString)text
 {
-    usize count = 0;
-    usize at = 0;
+    WYVUInt64 count = 0;
+    WYVUInt64 at = 0;
     if (part.length == 0) { return 0; }
     while (at < text.length) {
         WYVString rest = [text substringFrom:at length:text.length - at];
-        usize next = [rest indexOfString:part];
+        WYVUInt64 next = [rest indexOfString:part];
         if (next == rest.length) { break; }
         count += 1;
         at += next + part.length;
@@ -90,15 +90,15 @@
 + (int)order:(WYVString)a before:(WYVString)b { return [a compare:b]; }
 
 // Past the end of the part is an error, even where the whole string goes on.
-+ (WYVByte)byte:(usize)i of:(WYVString)text from:(usize)start length:(usize)n
++ (WYVByte)byte:(WYVUInt64)i of:(WYVString)text from:(WYVUInt64)start length:(WYVUInt64)n
 {
     WYVString part = [text substringFrom:start length:n];
     return part[i];
 }
 
-+ (usize)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(usize)n
++ (WYVUInt64)shout:(WYVString)text into:(@noalias WYVByte *)copy length:(WYVUInt64)n
 {
-    usize i = 0;
+    WYVUInt64 i = 0;
     while (i < n && i < text.length) {
         WYVByte c = text[i];
         if (c >= 'a' && c <= 'z') { c = (WYVByte)((int)c - 32); }
@@ -112,11 +112,11 @@
 {
     WYVString text = @"波\t\"x\"\\";
     int sum = (int)text.length * 1000;
-    for (usize i = 0; i < text.length; i++) { sum += (int)text[i]; }
+    for (WYVUInt64 i = 0; i < text.length; i++) { sum += (int)text[i]; }
     return sum;
 }
 
-+ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(usize)n
++ (BOOL)startsWithMagic:(const WYVByte *)bytes length:(WYVUInt64)n
 {
     WYVString text = [WYVString stringWithBytes:bytes length:n];
     return [text hasPrefix:@"\0asm"];

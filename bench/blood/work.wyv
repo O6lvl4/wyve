@@ -3,39 +3,39 @@
 
 @interface Work
 @effect(reads(x, y), writes(y)) @vectorize(require) @bounds(x: n, y: n)
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(usize)n;
++ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInt64)n;
 @bounds(balls: n)
-+ (void)move:(Ball *)balls count:(usize)n by:(float)dt;
++ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
++ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
 @bounds(xs: n)
-+ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi;
-+ (usize)primesBelow:(usize)n;
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi;
++ (WYVUInt64)primesBelow:(WYVUInt64)n;
 + (WYVInt64)sumOf:(WYVString)list;
-+ (usize)find:(WYVString)part in:(WYVString)text;
++ (WYVUInt64)find:(WYVString)part in:(WYVString)text;
 + (WYVInt64)fibonacci:(int)n;
-+ (usize)collatzBelow:(usize)n;
++ (WYVUInt64)collatzBelow:(WYVUInt64)n;
 @bounds(xs: n)
-+ (WYVInt64)total:(const int *)xs count:(usize)n;
++ (WYVInt64)total:(const int *)xs count:(WYVUInt64)n;
 @bounds(s: n)
-+ (usize)hash:(const WYVByte *)s count:(usize)n;
++ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInt64)n;
 @end
 
 @implementation Work
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(usize)n
++ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(WYVUInt64)n
 {
-    for (usize i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; }
 }
-+ (void)move:(Ball *)balls count:(usize)n by:(float)dt
++ (void)move:(Ball *)balls count:(WYVUInt64)n by:(float)dt
 {
-    for (usize i = 0; i < n; i++) { balls[i].x += balls[i].speed * dt; }
+    for (WYVUInt64 i = 0; i < n; i++) { balls[i].x += balls[i].speed * dt; }
 }
-+ (usize)partition:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (WYVUInt64)partition:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    usize at = lo;
-    usize i = lo;
+    WYVUInt64 at = lo;
+    WYVUInt64 i = lo;
     while (i < hi) {
         int v = xs[i];
         if (v < pivot) { xs[i] = xs[at]; xs[at] = v; at += 1; }
@@ -45,21 +45,21 @@
     xs[at] = pivot;
     return at;
 }
-+ (void)sort:(int *)xs count:(usize)n from:(usize)lo to:(usize)hi
++ (void)sort:(int *)xs count:(WYVUInt64)n from:(WYVUInt64)lo to:(WYVUInt64)hi
 {
     if (lo >= hi) { return; }
-    usize at = [Work partition:xs count:n from:lo to:hi];
+    WYVUInt64 at = [Work partition:xs count:n from:lo to:hi];
     if (at > lo) { [Work sort:xs count:n from:lo to:at - 1]; }
     [Work sort:xs count:n from:at + 1 to:hi];
 }
-+ (usize)primesBelow:(usize)n
++ (WYVUInt64)primesBelow:(WYVUInt64)n
 {
     BOOL composite[n];
-    usize count = 0;
-    for (usize i = 2; i < n; i++) {
+    WYVUInt64 count = 0;
+    for (WYVUInt64 i = 2; i < n; i++) {
         if (!composite[i]) {
             count += 1;
-            usize j = i * i;
+            WYVUInt64 j = i * i;
             while (j < n) { composite[j] = YES; j += i; }
         }
     }
@@ -69,24 +69,24 @@
 {
     WYVInt64 sum = 0;
     WYVInt64 value = 0;
-    for (usize i = 0; i < list.length; i++) {
+    for (WYVUInt64 i = 0; i < list.length; i++) {
         WYVByte c = list[i];
         if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (WYVInt64)c - 48; }
     }
     return sum + value;
 }
-+ (usize)find:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
++ (WYVUInt64)find:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
 + (WYVInt64)fibonacci:(int)n
 {
     if (n < 2) { return (WYVInt64)n; }
     return [Work fibonacci:n - 1] + [Work fibonacci:n - 2];
 }
-+ (usize)collatzBelow:(usize)n
++ (WYVUInt64)collatzBelow:(WYVUInt64)n
 {
-    usize best = 0;
-    for (usize i = 1; i < n; i++) {
-        usize steps = 0;
-        usize x = i;
+    WYVUInt64 best = 0;
+    for (WYVUInt64 i = 1; i < n; i++) {
+        WYVUInt64 steps = 0;
+        WYVUInt64 x = i;
         while (x != 1) {
             if (x % 2 == 0) { x = x / 2; } else { x = 3 * x + 1; }
             steps += 1;
@@ -95,16 +95,16 @@
     }
     return best;
 }
-+ (WYVInt64)total:(const int *)xs count:(usize)n
++ (WYVInt64)total:(const int *)xs count:(WYVUInt64)n
 {
     WYVInt64 sum = 0;
-    for (usize i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    for (WYVUInt64 i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
     return sum;
 }
-+ (usize)hash:(const WYVByte *)s count:(usize)n
++ (WYVUInt64)hash:(const WYVByte *)s count:(WYVUInt64)n
 {
-    usize h = 2166136261;
-    for (usize i = 0; i < n; i++) { h = ((h ^ (usize)s[i]) * 16777619) & 0xffffffff; }
+    WYVUInt64 h = 2166136261;
+    for (WYVUInt64 i = 0; i < n; i++) { h = ((h ^ (WYVUInt64)s[i]) * 16777619) & 0xffffffff; }
     return h;
 }
 @end

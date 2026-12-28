@@ -39,7 +39,7 @@ For functions:
 | `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
-| `printed_keeps` | Printing adds to the output and changes no memory |
+| `ask_keeps`, `ask_some` | Whatever the system answers when it is asked to print, read, write or open something, it changes no memory but the array it is given to fill. The theorems about programs hold for any answers, and say that the same is asked in the same order |
 
 Pointers may overlap. A kernel without `@noalias` still has one defined result.
 
@@ -69,7 +69,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
 - That `[x addObject:]` and `x[i]` on such an array become the right statements of the core
   (`addTo` and `inside` in `ElabFn.lean`). Whatever they become cannot leave the memory.
 - Callers in other languages: `@noalias` is true, `@bounds` and `@limit` are kept, and every
-  `usize` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
+  `WYVUInt64` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
 - The machine's stack, which the model does not limit. If memory for a buffer runs out, the
   program traps.
 - That output is collected and written in order, and that the system passes it on. Nothing is said about the output of a run that traps or
@@ -105,6 +105,28 @@ has hashes of the source, IR, object and compiler, and a list of claims, among t
 `@profile(airborne)` refuses a kernel that leaves out an `@effect`, a length or a limit. It
 also stops LLVM from replacing loops with library calls such as `memcpy`. The name states an
 aim. It is not a certification.
+
+## `why` and `diff`: which checks are left
+
+A function is checked as it runs, and LLVM takes out the checks that it can show to be idle.
+`wyvec why` says which ones stay, and on which line:
+
+```
+$ wyvec why tests/fast.wyv
+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors
+  stays  line 28: `sum + xs[i]` fits `WYVInt64`
+  the caller sees to it that `xs` holds `n` elements
+```
+
+Name a function to see the ones that are gone as well. It compiles the same LLVM IR as `build`,
+with one difference: each check gets a trap of its own, so that it can be told which are left.
+That can change what LLVM makes of the code, so read it as a report, not as a proof.
+
+`wyvec diff f.wyv` compares with the last commit, `wyvec diff f.wyv v1.2` with another one, and
+`wyvec diff new.wyv old.wyv` with a file. It exits with 1 if something got worse: a check that
+stays and did not before, a loop that no longer runs on vectors, a kernel that became a function,
+a contract that was dropped, or one thing more that the caller has to see to. It exits with 2 if
+the two cannot be compared. Nothing of the older version is run.
 
 ## `peak`: how close to the limit
 
