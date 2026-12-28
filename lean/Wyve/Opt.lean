@@ -1,0 +1,132 @@
+import Wyve.Flow
+/-
+  What LLVM cannot find out by itself, found here and told to it. Two things:
+
+  - which of two counters stays behind the other (`at <= i` in a partition), so that
+    the check of one makes that of the other idle;
+  - that a sum of small numbers cannot overflow, so that it can be vectorized.
+
+  `opt_same` proves that a program means the same after this.
+-/
+namespace Wyve
+
+/-! ### What stays below what -/
+
+/-- `x + k` or `x - k`: by how much it differs from `x`. -/
+def GE.step (x : String) : GE .u64 → Option Int
+  | .bin _ .add (.var _ z) (.u64 k) => if z = x then some k.toNat else none
+  | .bin _ .sub (.var _ z) (.u64 k) => if z = x then some (-k.toNat) else none
+  | _ => none
+
+/-- The least and the most that the variable `x` grows by, if control goes on after. -/
+def GS.moves (x : String) : GS → Option (Int × Int)
+  | .set t y e => if h : t = .u64 ∧ y = x then ((h.1 ▸ e : GE .u64).step x).map fun d => (d, d) else some (0, 0)
+  | .seq a b => match a.moves x, b.moves x with
+    | some (l, h), some (l', h') => some (l + l', h + h')
+    | _, _ => none
+  | .ite _ a b => match a.moves x, b.moves x with
+    | some (l, h), some (l', h') => some (min l l', max h h')
+    | _, _ => none
+  | .while _ b => if b.moves x = some (0, 0) then some (0, 0) else none
+  | .call c => if c.dst = some (.u64, x) ∨ c.bind.map (fun b => lengthName b.1) = some x then none else some (0, 0)
+  | _ => some (0, 0)
+
+/-- What stands for the number 0 among the variables. -/
+def zero : String := "0"
+
+def GS.shifts (st : GS) (x : String) : Option (Int × Int) := if x = zero then some (0, 0) else st.moves x
+
+/-- Pairs of variables, the first at most the second. -/
+abbrev Facts := List (String × String)
+
+/-- Those that hold after `st` if they did before. -/
+def Facts.kept (F : Facts) (st : GS) : Facts :=
+  F.filter fun p => match st.shifts p.1, st.shifts p.2 with
+    | some (_, h), some (l, _) => decide (h ≤ l)
+    | _, _ => false
+
+def GE.name : GE .u64 → Option String
+  | .var _ y => if y = zero then none else some y
+  | .u64 k => if k = 0 then some zero else none
+  | _ => none
+
+/-- `x = y`, or `x = 0`. -/
+def GS.copy : GS → Option (String × String)
+  | .set t x e => if x = zero then none else if h : t = .u64 then ((h ▸ e : GE .u64).name).map fun y => (x, y) else none
+  | _ => none
+
+/-- What is known after `st`. -/
+def Facts.after (F : Facts) : GS → Facts
+  | .seq a b => (F.after a).after b
+  | st => (F.kept st ++ match st.copy with
+    | some (x, y) => if x = y then [] else
+        (x, y) :: (y, x) :: ((F.filter fun p => p.1 = y ∧ p.2 ≠ x).map (fun p => (x, p.2)) ++
+          (F.filter fun p => p.2 = y ∧ p.1 ≠ x).map fun p => (p.1, x))
+    | none => []).take 64
+
+/-! ### Sums that cannot overflow -/
+
+/-- The loop `for (; i < h; i++) { s += (WYVInt64)e; }` with `e` an `int` or a `WYVByte`: a
+    condition under which `s` stays within 64 bits, and the body without the check. -/
+def GS.widen (c : GE .bool) (b : GS) : Option (GE .bool × GS) :=
+  match c, b with
+  | .cmp .u64 .lt (.var _ i) (.var _ h),
+    .seq (.set .i64 s (.bin _ .add (.var _ s') (.conv t _ e))) (.set .u64 i' (.bin _ .add (.var _ i'') (.u64 k))) =>
+    if s' = s ∧ i' = i ∧ i'' = i ∧ k = 1 ∧ h ≠ i ∧ (t = .i32 ∨ t = .u8) then
+      -- `s` is within 2^61 of zero, and `h` is below 2^31
+      let a : GE .i64 := .bin .i64 .shr (.var .i64 s) (.i64 61)
+      some (.cmp .i64 .eq (.bin .i64 .add (.bin .i64 .mul a (.bin .i64 .add a (.i64 1)))
+          (.conv .u64 .i64 (.bin .u64 .shr (.var .u64 h) (.u64 31)))) (.i64 0),
+        .seq (.set .i64 s (.bin .i64 .wadd (.var .i64 s) (.conv t .i64 e))) (.set .u64 i (.bin .u64 .add (.var .u64 i) (.u64 1))))
+    else none
+  | _, _ => none
+
+/-! ### The pass -/
+
+def GE.vars : {t : GTy} → GE t → List String
+  | _, .var _ x => [x]
+  | _, .bin _ _ a b | _, .cmp _ _ a b => a.vars ++ b.vars
+  | _, .neg _ a | _, .conv _ _ a => a.vars
+  | _, .fma a b c => a.vars ++ b.vars ++ c.vars
+  | _, .load _ _ _ i => i.vars
+  | _, _ => []
+
+/-- The variables that say where to read. -/
+def GE.places : {t : GTy} → GE t → List String
+  | _, .bin _ _ a b | _, .cmp _ _ a b => a.places ++ b.places
+  | _, .neg _ a | _, .conv _ _ a => a.places
+  | _, .fma a b c => a.places ++ b.places ++ c.places
+  | _, .load _ _ _ i => i.vars
+  | _, _ => []
+
+def GS.places : GS → List String
+  | .set _ _ e => e.places
+  | .store _ _ _ i e => i.vars ++ e.places
+  | .seq a b => a.places ++ b.places
+  | .ite c a b => c.places ++ a.places ++ b.places
+  | .while c b => c.places ++ b.places
+  | _ => []
+
+/-- LLVM sees for itself what does not change, and needs only what bounds an access. -/
+def Facts.useful (F : Facts) (b : GS) : Facts :=
+  let places := b.places
+  (F.filter fun p => p.1 != zero && p.2 != zero && places.contains p.1 && b.moves p.1 != some (0, 0) && b.moves p.2 != some (0, 0)).take 8
+
+def Facts.assumed (F : Facts) (b : GS) : GS := F.foldr (fun p b => .seq (.assume p.1 p.2) b) b
+
+def GS.opt (F : Facts) : GS → GS
+  | .seq a b => .seq (a.opt F) (b.opt (F.after a))
+  | .ite c a b => .ite c (a.opt F) (b.opt F)
+  | .while c b => match GS.widen c b with
+    | some (g, b') => .ite g (.while c b') (.while c b)
+    | none => .while c (((F.kept b).useful b).assumed (b.opt (F.kept b)))
+  | st => st
+
+def Def.opt : Def → Def
+  -- the matrix unit's functions are known by their shape
+  | .fn f => if f.accel.isSome then .fn f else .fn { f with body := f.body.opt [] }
+  | d => d
+
+def Prog.opt (p : Prog) : Prog := p.map fun d => (d.1, d.2.opt)
+
+end Wyve

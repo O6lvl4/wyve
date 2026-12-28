@@ -10,11 +10,17 @@ import Wyve.Proofs.Bounds
 import Wyve.Proofs.Cfg
 import Wyve.Fn
 import Wyve.Flow
+import Wyve.Opt
+import Wyve.Proofs.Store
 import Wyve.Proofs.Fn
 import Wyve.Proofs.Flow
+import Wyve.Proofs.Opt
 import Wyve.Sme
 import Wyve.Transpose
 import Wyve.Outer
+import Wyve.Scan
+import Wyve.EmitScan
+import Wyve.Proofs.Scan
 import Wyve.Proofs.Transpose
 import Wyve.Proofs.Outer
 import Wyve.Parse

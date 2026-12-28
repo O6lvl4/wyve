@@ -1,0 +1,78 @@
+// Loops that go through bytes a vector at a time, and what strings do with them.
+
+@interface Scan
+@bounds(a: n, b: n) @scan(require)
++ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n;
+@bounds(a: n) @scan(require)
++ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n;
+@bounds(a: n, b: n) @scan(require)
++ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n;
+@bounds(a: n) @scan(require)
++ (usize)controlIn:(const WYVByte *)a count:(usize)n;
+@bounds(a: n) @scan(require)
++ (usize)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(usize)n;
+@bounds(a: n, b: n) @scan(require)
++ (usize)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(usize)n;
++ (usize)place:(WYVString)part in:(WYVString)text;
++ (int)order:(WYVString)a and:(WYVString)b;
++ (int)ends:(WYVString)a of:(WYVString)text;
++ (WYVString)join:(WYVString)a and:(WYVString)b;
+@end
+
+@implementation Scan
+
++ (usize)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
+
++ (usize)find:(WYVByte)c in:(const WYVByte *)a count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] == c) { return i; } }
+    return n;
+}
+
++ (usize)findBoth:(WYVByte)c in:(const WYVByte *)a and:(WYVByte)d in:(const WYVByte *)b count:(usize)n
+{
+    for (usize k = 0; k < n; k++) { if (a[k] == c && b[k] == d) { return k; } }
+    return n;
+}
+
++ (usize)controlIn:(const WYVByte *)a count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] < ' ') { return i; } }
+    return n;
+}
+
++ (usize)from:(WYVByte)low to:(WYVByte)high in:(const WYVByte *)a count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] >= low && a[i] <= high) { return i; } }
+    return n;
+}
+
++ (usize)lessIn:(const WYVByte *)a than:(const WYVByte *)b count:(usize)n
+{
+    for (usize i = 0; i < n; i++) { if (a[i] < b[i]) { return i; } }
+    return n;
+}
+
++ (usize)place:(WYVString)part in:(WYVString)text { return [text indexOfString:part]; }
+
++ (int)order:(WYVString)a and:(WYVString)b
+{
+    if ([a isEqualToString:b]) { return 0; }
+    return [a compare:b];
+}
+
++ (int)ends:(WYVString)a of:(WYVString)text
+{
+    int found = 0;
+    if ([text hasPrefix:a]) { found += 1; }
+    if ([text hasSuffix:a]) { found += 2; }
+    return found;
+}
+
++ (WYVString)join:(WYVString)a and:(WYVString)b { return [a stringByAppendingString:b]; }
+
+@end

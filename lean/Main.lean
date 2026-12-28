@@ -77,7 +77,7 @@ def _root_.Wyve.Fn.pointers (f : Fn) : List Pointer :=
 
 def prototype : Def → String
   | .kernel ⟨k, _⟩ => s!"extern void {k.symbol}({", ".intercalate (k.params.map (cType ·.ty))});\n"
-  | .fn f => s!"extern {(f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
+  | .fn f => s!"extern {if f.gives.isSome then "Slice" else (f.ret.map cName).getD "void"} {f.symbol}({", ".intercalate (f.params.filterMap fun p => match f.home p.name with
       | none => some (cType p.ty) | some (_, 0) => some "void*" | some _ => none)});\n"
   | .print => s!"extern void {outputName}_print(const unsigned char*, size_t);\n"
 
@@ -309,7 +309,11 @@ def fnCase (p : Prog) (f : Fn) (case : Nat) (shared prints : Bool) : Option (Str
         s!" static const uint8_t said[] = \{{String.join (m.out.map fun (b : BitVec 8) => s!"{b.toNat},")}0}; bad += heard(\"{name}\", keep, said, {m.out.length});"
       (false, (if prints then "int keep = listen(); " else "") ++ (match v with
         | none => s!"{call};" ++ heard
-        | some ⟨t, v⟩ => s!"{cName t} r = {call};{heard} const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
+        | some (.arr l n) =>
+          let t := f.gives.getD .u8
+          let want := ",".intercalate ((List.range n.toNat).map fun i => toString (m.get (l.1, l.2 + Int.ofNat i)).toNat ++ "ull")
+          s!"Slice r = {call};{heard} const uint64_t wn = {n.toNat}ull; bad += diff(\"{name} length\", &r.n, &wn, 1, 8, 8, 0); static const {t.cell} w[] = \{{want}{if n.toNat = 0 then "0" else ""}}; if (!bad) bad += diff(\"{name} result\", r.p, w, {n.toNat}, {t.bytes}, {t.kind});"
+        | some (.val t v) => s!"{cName t} r = {call};{heard} const {t.cell} w = {(t.toCell v).toNat}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {t.kind});") ++
         String.join (homes.flatMap fun ((q, a, _) : Pointer × Nat × Nat) => q.fields.mapIdx fun k ((x, t) : String × GTy) =>
           s!" static const {t.cell} w{a}_{k}[] = \{{cells m (block a k)}}; bad += diff(\"{name}, array of {x}\", &b{a}[0].f{k}, w{a}_{k}, {len}, sizeof *b{a}, {t.kind});"))
   return some ("  {\n" ++ arrays ++
@@ -335,6 +339,9 @@ def oracleSupport : String := "#include <stdio.h>
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <sys/mman.h>
+typedef struct { const void* p; size_t n; } Slice;
+/* Every array from a pool gets a chunk, and so a page nobody may touch after it. */
+size_t wyve_pool_chunk = 0;
 /* The compiled code's buffers: each ends where a page nobody may touch begins, and
    becomes one when freed. So running past the end, or a use after free, always shows. */
 static struct { char *at, *from; size_t size; } blocks[4096];
@@ -408,10 +415,12 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let mut t : Tally := {}
   -- the cases do not depend on each other
   let prints := p.any (·.2 matches .print)
+  -- the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
+  let own := (← IO.getEnv "WYVE_OWN") == some "1"
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .print => []
     -- without parameters there is but one way to call it
-    | .fn f => (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if own && preludeNames.contains f.iface then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -627,20 +636,29 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
 def kernels (p : Prog) : List Verified :=
   p.filterMap fun d => match d.2 with | .kernel k => some k | .fn _ | .print => none
 
-def fnClaims (f : Fn) (sme : Bool) : List Claim :=
+def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let code := (lowerFn f).flatMap (·.code)
   let arith := (code.filter (· matches .bin .i32 .. | .bin .i64 .. | .bin .u64 ..)).length
   let index := (code.filter (· matches .load .. | .store ..)).length
   let list := ", ".intercalate
   let thm (n : Lean.Name) := n.toString
-  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.program_correct⟩,
+  [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.compiled_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
-  (if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
+  (if f.accel = some .scan then
+    [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
+     ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
+   else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨"on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else ``Wyve.transpose_correct)⟩,
      ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩]) ++
   (if f.bufs.isEmpty then [] else
-    [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are freed on return, and never used after", "proven", thm ``Wyve.program_frees⟩,
+    [⟨s!"its buffers ({list (f.bufs.map (·.name))}) are never used after it returns", "proven", thm ``Wyve.program_safe⟩,
+     if poolless then ⟨"its buffers are freed on return", "proven", thm ``Wyve.program_frees⟩
+     else ⟨"its buffers are freed on return", "open", "proven only for programs without pools and string constants"⟩,
      ⟨"there is memory for its buffers", "checked", "traps at run time"⟩]) ++
+  (if f.body.binds.isEmpty then [] else
+    [⟨"no array or string is used after the pool it lives in closes", "proven", thm ``Wyve.program_safe⟩,
+     ⟨"a pool that closes ends everything allocated since it was opened", "proven", thm ``Wyve.pool_frees⟩,
+     ⟨"the memory behind pools behaves as the model says", "open", "trusted: poolRuntime in Wyve.EmitFn"⟩]) ++
   (if index > 0 then [⟨s!"{index} array accesses are within the declared length", "checked", "traps at run time"⟩] else []) ++
   (if arith > 0 then [⟨s!"{arith} integer operations neither overflow nor divide by zero", "checked", "traps at run time"⟩] else []) ++
   (match f.effect with
@@ -687,9 +705,10 @@ def evidence (file : String) (out : System.FilePath) (p : Prog) (ir : String) : 
       Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
     let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
       return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
+    let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let claims : Def → List Claim
       | .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
-      | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1)
+      | .kernel k => sourceClaims k.1 | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Lean.Json.mkObj [
@@ -724,7 +743,7 @@ def hasSme : IO Bool := do
 /-- Make a program of the module at `exe`. -/
 def link (dir exe : System.FilePath) (ir : String) : IO Unit := do
   let ll := dir / "p.ll"
-  IO.FS.writeFile ll (ir ++ emitMain)
+  IO.FS.writeFile ll (ir ++ emitMain ir)
   clang #["-O2", "-Wno-override-module", "-o", exe.toString, ll.toString, "-lm"]
 
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do

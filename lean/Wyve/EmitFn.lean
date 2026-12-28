@@ -1,4 +1,6 @@
+import Wyve.EmitScan
 import Wyve.Flow
+import Wyve.Opt
 import Wyve.Emit
 import Wyve.EmitSme
 /-
@@ -80,19 +82,30 @@ def Record.bytes (r : Record) : Nat :=
 def Fn.home (f : Fn) (x : String) : Option (Record × Nat) :=
   f.records.findSome? fun r => if r.columns then none else (r.names.findIdx? (· == x)).map (r, ·)
 
-/-- The address of `arr[i]`. -/
-def Fn.address (f : Fn) (elem arr i : String) : String :=
+/-- The one pointer behind an array: its own, or that of the structs it is a field of. -/
+def Fn.base (f : Fn) (arr : String) : String := match f.home arr with | some (r, _) => r.base | none => arr
+
+/-- Where an array starts and how long it is. One bound along the way is in slots, which
+    this loads. -/
+def Fn.fetch (f : Fn) (arr len tag : String) : List String × String × String :=
+  if f.isBound arr then
+    ([s!"%.d{tag} = load ptr, ptr %.ptr.{f.base arr}", s!"%.z{tag} = load i64, ptr %.len.{f.base arr}"], s!"%.d{tag}", s!"%.z{tag}")
+  else ([], s!"%{f.base arr}", lenText len)
+
+/-- The address of `arr[i]`, from where `arr` starts. -/
+def Fn.address (f : Fn) (elem arr start i : String) : String :=
   match f.home arr with
-  | none => s!"getelementptr inbounds {elem}, ptr %{arr}, i64 {i}"
-  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr %{r.base}, i64 {i}, i32 {k}"
+  | none => s!"getelementptr inbounds {elem}, ptr {start}, i64 {i}"
+  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
 
 def indexing (f : Fn) (elem arr len i tag : String) : List String :=
-  [s!"%.o{tag} = icmp uge i64 {i}, {lenText len}"] ++ guard s!"%.o{tag}" tag ++
-  [s!"%.p{tag} = {f.address elem arr i}"]
+  let (code, start, len) := f.fetch arr len tag
+  code ++ [s!"%.o{tag} = icmp uge i64 {i}, {len}"] ++ guard s!"%.o{tag}" tag ++
+  [s!"%.p{tag} = {f.address elem arr start i}"]
 
 def IOp.name : IOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
-  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr"
+  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr" | .wadd => "add"
 def Cmp.name : Cmp → String
   | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
 def Cmp.order (sign : String) (c : Cmp) : String :=
@@ -143,7 +156,7 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   match op with
   | .add | .sub | .mul => overflowing sign op.name ty d a b tag
   | .div | .rem => dividing s!"{sign}{op.name}" ty d a b tag (t ≠ .u64)
-  | .and | .or | .xor => [s!"{d} = {op.name} {ty} {a}, {b}"]
+  | .and | .or | .xor | .wadd => [s!"{d} = {op.name} {ty} {a}, {b}"]
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
@@ -168,13 +181,34 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   | .store t arr len i v => indexing f t.stored arr len (i.text l) tag ++
       if t = .bool then [s!"%.y{tag} = zext i1 {v.text l} to i8", s!"store i8 %.y{tag}, ptr %.p{tag}, align 1"]
       else [s!"store {t.text} {v.text l}, ptr %.p{tag}, align {t.bytes}"]
+  | .assume a b => [s!"%.a{tag} = load i64, ptr {slot .u64 a}", s!"%.b{tag} = load i64, ptr {slot .u64 b}",
+      s!"%.c{tag} = icmp ule i64 %.a{tag}, %.b{tag}", s!"call void @llvm.assume(i1 %.c{tag})"]
+  | .alloc _ t x n =>
+    -- the fields of an array of structs come from one allocation, made for the first
+    let (bytes, first) := match f.home x with | some (r, k) => (r.bytes, k == 0) | none => (t.bytes, true)
+    if !first then [] else
+    [s!"%.o{tag} = icmp uge i64 {n.text l}, 4611686018427387904"] ++ guard s!"%.o{tag}" tag ++
+    overflowing "u" "mul" "i64" s!"%.y{tag}" (n.text l) (toString bytes) (tag ++ "y") ++
+    [s!"%.d{tag} = call ptr @wyve_pool_alloc(i64 %.y{tag})", s!"store ptr %.d{tag}, ptr %.ptr.{f.base x}",
+     s!"store i64 {n.text l}, ptr %.len.{f.base x}"]
+  | .lit _ x d => [s!"store ptr @{f.symbol}{x}, ptr %.ptr.{x}", s!"store i64 {d.length}, ptr %.len.{x}"]
+  | .join _ x a an b bn =>
+    let (n, m) := (lenText an, lenText bn)
+    [s!"%.y{tag} = add i64 {n}, {m}", s!"%.o{tag} = icmp uge i64 %.y{tag}, 4611686018427387904"] ++ guard s!"%.o{tag}" tag ++
+    [s!"%.d{tag} = call ptr @wyve_pool_alloc_raw(i64 %.y{tag})", s!"%.e{tag} = getelementptr inbounds i8, ptr %.d{tag}, i64 {n}",
+     s!"call void @llvm.memcpy.p0.p0.i64(ptr %.d{tag}, ptr %{a}, i64 {n}, i1 false)",
+     s!"call void @llvm.memcpy.p0.p0.i64(ptr %.e{tag}, ptr %{b}, i64 {m}, i1 false)",
+     s!"store ptr %.d{tag}, ptr %.ptr.{x}", s!"store i64 %.y{tag}, ptr %.len.{x}"]
+  | .open k => [s!"%.d{tag} = call \{ptr, ptr} @wyve_pool_open()", s!"store \{ptr, ptr} %.d{tag}, ptr %.mark.{k}"]
+  | .close k => [s!"%.d{tag} = load \{ptr, ptr}, ptr %.mark.{k}", s!"call void @wyve_pool_close(\{ptr, ptr} %.d{tag})"] ++
+    ((f.body.binds.filterMap fun (x, _, level) => if level > k then some s!"store i64 0, ptr %.len.{f.base x}" else none).eraseDups)
 
 def GT.text (l : Nat) : GT → String
   | .jmp t => s!"br label %.L{t}"
   | .cbr c t e => s!"br i1 {c.text l}, label %.L{t}, label %.L{e}"
   | .ret => "ret void"
   | .retv t v => s!"ret {t.text} {v.text l}"
-  | .trap | .call .. => "br label %.trap"
+  | .trap | .call .. | .retp .. => "br label %.trap"
 
 /-- A buffer of a fixed, small size, which can live on the stack: how many elements,
     and one's type. -/
@@ -198,41 +232,72 @@ def callText (f : Fn) (l : Nat) (c : CallNode) (args : List OArg) (next : Nat) :
       | some (.ptr _ v) => v.text l
       | _ => "; no such pointer"
     -- off + n <= len, without overflow
+    let (fetched, _, len) := match c.passed x with
+      | some a => f.fetch a len tag
+      | none => ([], "", lenText len)
     let (code, n) := match factors n with
       | none => ([], if n == "1" then n else size n)
       | some (a, b) => (product s!"%.k{tag}" (size a) (size b), s!"%.k{tag}")
-    code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {lenText len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
-    [s!"%.e{tag} = sub i64 {lenText len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
+    fetched ++ code ++ [s!"%.f{tag} = icmp ugt i64 {off}, {len}"] ++ guard s!"%.f{tag}" s!"{tag}a" ++
+    [s!"%.e{tag} = sub i64 {len}, {off}", s!"%.g{tag} = icmp ugt i64 {n}, %.e{tag}"] ++ guard s!"%.g{tag}" s!"{tag}b"
   -- fields of one array of structs go together, as the pointer to its first
   let first (x : String) : Bool := match f.home x with | some (_, k) => k == 0 | none => true
   let moved := args.mapIdx fun j a => match a with
     | .ptr x v =>
       let v := match v with | .reg _ n => s!"%.r{l}.{n}" | .u64 v => toString v.toNat
-      if first x then [s!"%.a{l}.{j} = {f.address (((f.elem x).map GTy.stored).getD "; no such array") x v}"] else []
+      let (code, start, _) := f.fetch x "" s!"{l}.p{j}"
+      if first x then code ++ [s!"%.a{l}.{j} = {f.address (((f.elem x).map GTy.stored).getD "; no such array") x start v}"] else []
     | .val _ _ => []
   let arg (j : Nat) : OArg → List String
     | .val t v => [s!"{t.passed} {v.text l}"]
     | .ptr x _ => if first x then [s!"ptr %.a{l}.{j}"] else []
-  let ty := (c.ret.map GTy.returned).getD "void"
+  let ty := if c.bind.isSome then "{ptr, i64}" else (c.ret.map GTy.returned).getD "void"
   let call := s!"call {ty} @{c.fn}({", ".intercalate (args.mapIdx arg).flatten})"
-  checks.flatten ++ moved.flatten ++ (match c.dst with
+  checks.flatten ++ moved.flatten ++ (if let some (x, _, _) := c.bind then
+      [s!"%.v{l} = {call}", s!"%.vp{l} = extractvalue \{ptr, i64} %.v{l}, 0", s!"%.vn{l} = extractvalue \{ptr, i64} %.v{l}, 1",
+       s!"store ptr %.vp{l}, ptr %.ptr.{x}", s!"store i64 %.vn{l}, ptr %.len.{x}", s!"store i64 %.vn{l}, ptr {slot .u64 (lengthName x)}"]
+    else match c.dst with
     | some (t, x) => [s!"%.v{l} = {call}", s!"store {t.text} %.v{l}, ptr {slot t x}"]
     | none => [call]) ++ [s!"br label %.L{next}"]
 
 def GBlock.text (f : Fn) (b : GBlock) : String :=
-  let lines := (b.code.mapIdx fun j i => i.text f b.label j).flatten ++ match b.term with
-    | .call c args next => callText f b.label c args next
-    | .ret | .retv .. => ((f.bufs.filter (fun x => x.data.isEmpty && (f.onStack x).isNone)).filterMap fun x => match f.home x.name with
-        | none => some s!"call void @free(ptr %{x.name})"
-        | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none) ++ [b.term.text b.label]
-    | t => [t.text b.label]
-  s!".L{b.label}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
+  let frees := (f.bufs.filter (fun x => x.data.isEmpty && (f.onStack x).isNone)).filterMap fun x => match f.home x.name with
+    | none => some s!"call void @free(ptr %{x.name})"
+    | some (r, k) => if k = 0 then some s!"call void @free(ptr %{r.base})" else none
+  let l := b.label
+  let lines := (b.code.mapIdx fun j i => i.text f l j).flatten ++ match b.term with
+    | .call c args next => callText f l c args next
+    | .ret | .retv .. => frees ++ [b.term.text l]
+    | .retp arr len off n =>
+      let (code, start, len) := f.fetch arr len s!"{l}.r"
+      let elem := ((f.elem arr).map GTy.stored).getD "; no such array"
+      code ++ [s!"%.off{l} = load i64, ptr {slot .u64 off}", s!"%.n{l} = load i64, ptr {slot .u64 n}",
+        s!"%.f{l} = icmp ugt i64 %.off{l}, {len}"] ++ guard s!"%.f{l}" s!"{l}.ra" ++
+      [s!"%.e{l} = sub i64 {len}, %.off{l}", s!"%.g{l} = icmp ugt i64 %.n{l}, %.e{l}"] ++ guard s!"%.g{l}" s!"{l}.rb" ++
+      frees ++ [s!"%.at{l} = {f.address elem arr start s!"%.off{l}"}", s!"%.r1{l} = insertvalue \{ptr, i64} undef, ptr %.at{l}, 0",
+        s!"%.r2{l} = insertvalue \{ptr, i64} %.r1{l}, i64 %.n{l}, 1", s!"ret \{ptr, i64} %.r2{l}"]
+    | t => [t.text l]
+  s!".L{l}:\n" ++ String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def GS.locals : GS → List (GTy × String)
   | .set t x _ => [(t, x)]
-  | .call c => c.dst.toList
+  | .call c => c.dst.toList ++ c.bind.toList.map fun (x, _, _) => (.u64, lengthName x)
+  | .retp _ _ off n => [(.u64, off), (.u64, n)]
   | .seq a b | .ite _ a b => a.locals ++ b.locals
   | .while _ b => b.locals
+  | _ => []
+
+/-- How deep its pools go. -/
+def GS.pools : GS → Nat
+  | .open k => k + 1
+  | .seq a b | .ite _ a b => max a.pools b.pools
+  | .while _ b => b.pools
+  | _ => 0
+
+def GS.litData : GS → List (String × List (BitVec 8))
+  | .lit _ x d => [(x, d)]
+  | .seq a b | .ite _ a b => a.litData ++ b.litData
+  | .while _ b => b.litData
   | _ => []
 
 def GS.loops : GS → Bool
@@ -271,11 +336,11 @@ def Buf.text (f : Fn) (l : Nat) (b : Buf) : List String :=
   [s!"%.m{l} = add i64 %{b.size}, 1", s!"%{name} = call ptr @calloc(i64 %.m{l}, i64 {bytes})",
    s!"%.e{l} = icmp eq ptr %{name}, null"] ++ guard s!"%.e{l}" s!"e{l}"
 
-/-- A constant buffer, outside the function. -/
-def Buf.constant (f : Fn) (b : Buf) : String :=
+/-- Constant bytes, outside the function. -/
+def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
   let digit (n : Nat) := (hexDigitRepr n).toUpper
-  s!"@{f.symbol}{b.name} = private unnamed_addr constant [{b.data.length} x i8] c\"" ++
-    String.join (b.data.map fun x => s!"\\{digit (x.toNat / 16)}{digit (x.toNat % 16)}") ++ "\"\n"
+  s!"@{f.symbol}{name} = private unnamed_addr constant [{data.length} x i8] c\"" ++
+    String.join (data.map fun x => s!"\\{digit (x.toNat / 16)}{digit (x.toNat % 16)}") ++ "\"\n"
 
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) : String :=
@@ -294,24 +359,64 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let zero : GTy → String | .f32 | .f64 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
-    locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n")
+    locals.map (fun (t, x) => s!"  store {t.text} {zero t}, ptr {slot t x}\n") ++
+    ((f.body.binds.map fun b => f.base b.1).eraseDups.map fun x =>
+      s!"  %.ptr.{x} = alloca ptr\n  store ptr null, ptr %.ptr.{x}\n  %.len.{x} = alloca i64\n  store i64 0, ptr %.len.{x}\n") ++
+    (List.range f.body.pools).map fun k => s!"  %.mark.{k} = alloca \{ptr, ptr}\n"
   let entry := (f.bufs.filterMap fun b => (f.onStack b).bind fun (n, type) =>
     let line (x : String) := s!"  %{x} = alloca [{n} x {type}], align 16\n"
     match f.home b.name with
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
   let shared := if preludeNames.contains f.iface then "weak_odr " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join ((f.bufs.filter (!·.data.isEmpty)).map (·.constant f)) ++ s!"define {shared}{(f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
+  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter (!·.data.isEmpty)).map fun b => (b.name, b.data)) ++ f.body.litData.eraseDups |>.map fun (x, d) => constant f x d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
     params ++ ") nounwind " ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    if let some k := f.toScan? then k.u.text ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
     ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnit · params)).getD ""
 
 /-- `Def.print`: hand the bytes to the system, which may take them in parts. An
-    output that takes no more traps. -/
+    output that takes no more traps.
+
+    A program of its own that does not write to a terminal collects them first, 64 kB at a
+    time. They are written when `main` returns and before a trap, by `wyve_stop`. Called
+    from another language, nothing is collected, as that may print too: then the memory for
+    it counts as full, so that one comparison decides. Pieces of a line are short, so they
+    are copied by two moves that overlap, without a call. -/
 def emitPrint : String :=
-  s!"\n; standard output\ndefine weak_odr void @{outputName}_print(ptr %text.bytes, i64 %text.length) nounwind " ++ "{
+  let two (w : Nat) (next : String) :=
+    let l := s!"w{w}"
+    let t := s!"i{8 * w}"
+    s!"{l}:\n  %{l}.c = icmp uge i64 %n, {w}\n  br i1 %{l}.c, label %{l}.y, label %{next}\n{l}.y:\n" ++
+    s!"  %{l}.o = sub i64 %n, {w}\n  %{l}.from = getelementptr i8, ptr %from, i64 %{l}.o\n  %{l}.to = getelementptr i8, ptr %to, i64 %{l}.o\n" ++
+    s!"  %{l}.a = load {t}, ptr %from, align 1\n  %{l}.b = load {t}, ptr %{l}.from, align 1\n" ++
+    s!"  store {t} %{l}.a, ptr %to, align 1\n  store {t} %{l}.b, ptr %{l}.to, align 1\n  ret void\n"
+  "
+define internal void @wyve_out_copy(ptr noalias %to, ptr %from, i64 %n) nounwind alwaysinline {
+  %long = icmp ugt i64 %n, 32
+  br i1 %long, label %call, label %w16
+call:
+  call void @llvm.memcpy.p0.p0.i64(ptr %to, ptr %from, i64 %n, i1 false)
+  ret void
+" ++ two 16 "w8" ++ two 8 "w4" ++ two 4 "w2" ++ two 2 "w1" ++ "w1:
+  %one = icmp eq i64 %n, 1
+  br i1 %one, label %w1.y, label %none
+w1.y:
+  %byte = load i8, ptr %from
+  store i8 %byte, ptr %to
+  ret void
+none:
+  ret void
+}
+" ++ "
+; standard output
+@wyve_out_on = weak global i8 0
+@wyve_out_used = weak global i64 65536
+@wyve_out = weak global [65536 x i8] zeroinitializer, align 16
+
+define weak_odr void @wyve_out_write(ptr %text.bytes, i64 %text.length) nounwind noinline {
 .entry:
   br label %.next
 .next:
@@ -333,14 +438,194 @@ def emitPrint : String :=
   call void @llvm.trap()
   unreachable
 }
+
+; empty before it is written: if that traps, it is not tried again
+define weak_odr void @wyve_out_flush() nounwind noinline {
+  %on = load i8, ptr @wyve_out_on
+  %direct = icmp eq i8 %on, 0
+  br i1 %direct, label %done, label %some
+some:
+  %n = load i64, ptr @wyve_out_used
+  store i64 0, ptr @wyve_out_used
+  call void @wyve_out_write(ptr @wyve_out, i64 %n)
+  ret void
+done:
+  ret void
+}
+
+define weak_odr void @wyve_stop() nounwind noinline cold noreturn {
+  call void @wyve_out_flush()
+  call void @llvm.trap()
+  unreachable
+}
+
+; there is no room, or nothing is collected
+define weak_odr void @wyve_out_full(ptr %text.bytes, i64 %text.length) nounwind noinline cold {
+  call void @wyve_out_flush()
+  %used = load i64, ptr @wyve_out_used
+  %then = add i64 %used, %text.length
+  %fits = icmp ule i64 %then, 65536
+  br i1 %fits, label %add, label %now
+add:
+  call void @llvm.memcpy.p0.p0.i64(ptr @wyve_out, ptr %text.bytes, i64 %text.length, i1 false)
+  store i64 %then, ptr @wyve_out_used
+  ret void
+now:
+  call void @wyve_out_write(ptr %text.bytes, i64 %text.length)
+  ret void
+}
+
+define weak_odr void @WYVOutput_print(ptr %text.bytes, i64 %text.length) nounwind {
+  %used = load i64, ptr @wyve_out_used
+  %then = add i64 %used, %text.length
+  %fits = icmp ule i64 %then, 65536
+  br i1 %fits, label %add, label %full
+add:
+  %to = getelementptr inbounds i8, ptr @wyve_out, i64 %used
+  call void @wyve_out_copy(ptr %to, ptr %text.bytes, i64 %text.length)
+  store i64 %then, ptr @wyve_out_used
+  ret void
+full:
+  call void @wyve_out_full(ptr %text.bytes, i64 %text.length)
+  ret void
+}
 "
 
 /-- What makes a program of a module with `int main(void)`: the system calls this. -/
-def emitMain : String :=
-  s!"\ndefine i32 @main() \{\n  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
+def emitMain (ir : String) : String :=
+  if (ir.splitOn "@wyve_out_flush()").length == 1 then
+    s!"\ndefine i32 @main() \{\n  %r = call i32 @{programName}_main()\n  ret i32 %r\n}\n"
+  else
+    s!"\ndefine i32 @main() \{\n  %tty = call i32 @isatty(i32 1)\n  %file = icmp eq i32 %tty, 0\n  %on = zext i1 %file to i8\n" ++
+    s!"  store i8 %on, ptr @wyve_out_on\n  %used = select i1 %file, i64 0, i64 65536\n  store i64 %used, ptr @wyve_out_used\n  %r = call i32 @{programName}_main()\n  call void @wyve_out_flush()\n  ret i32 %r\n}\ndeclare i32 @isatty(i32)\n"
+
+/-- The pools' memory: chunks, each used from its start on, the newest first in a list.
+    A mark is how far the newest had come. Closing a pool frees the chunks since and takes
+    up the rest where it was, so nothing is freed one by one. Each thread has its own.
+
+    A chunk is `{chunk before it, its own end}` and then what it holds. The size of one can
+    be set from outside, which the oracle does to give every array a chunk to itself. -/
+def poolRuntime : String := "
+; pools
+%wyve.pool = type { ptr, ptr, ptr } ; next free byte, end, newest chunk
+@wyve_pool = weak_odr thread_local global %wyve.pool zeroinitializer
+@wyve_pool_chunk = weak global i64 65536
+
+define weak_odr noalias ptr @wyve_pool_grow(ptr %s, i64 %up) nounwind noinline {
+  %least = load i64, ptr @wyve_pool_chunk
+  %few = icmp ult i64 %up, %least
+  %room = select i1 %few, i64 %least, i64 %up
+  %size = add i64 %room, 32
+  %bad = icmp ult i64 %size, %room
+  br i1 %bad, label %trap, label %get
+get:
+  %c = call ptr @calloc(i64 1, i64 %size)
+  %none = icmp eq ptr %c, null
+  br i1 %none, label %trap, label %keep
+keep:
+  %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
+  %old = load ptr, ptr %newest
+  store ptr %old, ptr %c
+  %end = getelementptr i8, ptr %c, i64 %size
+  %c.end = getelementptr i8, ptr %c, i64 8
+  store ptr %end, ptr %c.end
+  store ptr %c, ptr %newest
+  %at = getelementptr i8, ptr %c, i64 32
+  %cur = getelementptr i8, ptr %at, i64 %up
+  store ptr %cur, ptr %s
+  %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
+  store ptr %end, ptr %s.end
+  ret ptr %at
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+define weak_odr noalias ptr @wyve_pool_alloc(i64 %bytes) nounwind {
+  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
+  %more = add i64 %bytes, 15
+  %bad = icmp ult i64 %more, %bytes
+  br i1 %bad, label %trap, label %fine
+fine:
+  %up = and i64 %more, -16
+  %cur = load ptr, ptr %s
+  %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
+  %end = load ptr, ptr %s.end
+  %a = ptrtoint ptr %cur to i64
+  %b = ptrtoint ptr %end to i64
+  %left = sub i64 %b, %a
+  %full = icmp ult i64 %left, %up
+  br i1 %full, label %grow, label %take
+take:
+  %next = getelementptr i8, ptr %cur, i64 %up
+  store ptr %next, ptr %s
+  call void @llvm.memset.p0.i64(ptr align 16 %cur, i8 0, i64 %up, i1 false)
+  ret ptr %cur
+grow:
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 %up)
+  ret ptr %new
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
+; the first one makes the first chunk, or every pool would make and free its own
+define weak_odr {ptr, ptr} @wyve_pool_open() nounwind {
+  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
+  %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
+  %have = load ptr, ptr %newest
+  %none = icmp eq ptr %have, null
+  br i1 %none, label %first, label %mark
+first:
+  %new = call ptr @wyve_pool_grow(ptr %s, i64 0)
+  br label %mark
+mark:
+  %cur = load ptr, ptr %s
+  %c = load ptr, ptr %newest
+  %m = insertvalue {ptr, ptr} undef, ptr %cur, 0
+  %m2 = insertvalue {ptr, ptr} %m, ptr %c, 1
+  ret {ptr, ptr} %m2
+}
+
+define weak_odr void @wyve_pool_close({ptr, ptr} %m) nounwind {
+  %s = call ptr @llvm.threadlocal.address.p0(ptr @wyve_pool)
+  %cur = extractvalue {ptr, ptr} %m, 0
+  %chunk = extractvalue {ptr, ptr} %m, 1
+  %newest = getelementptr %wyve.pool, ptr %s, i64 0, i32 2
+  store ptr %cur, ptr %s
+  %first = load ptr, ptr %newest
+  %same = icmp eq ptr %first, %chunk
+  br i1 %same, label %done, label %drop
+drop:
+  %c = phi ptr [ %first, %0 ], [ %before, %drop ]
+  %before = load ptr, ptr %c
+  call void @free(ptr %c)
+  %last = icmp eq ptr %before, %chunk
+  br i1 %last, label %back, label %drop
+back:
+  store ptr %chunk, ptr %newest
+  %c.end = getelementptr i8, ptr %chunk, i64 8
+  %end = load ptr, ptr %c.end
+  %s.end = getelementptr %wyve.pool, ptr %s, i64 0, i32 1
+  store ptr %end, ptr %s.end
+  br label %done
+done:
+  ret void
+}
+"
+
+/-- `wyve_pool_alloc` for memory that is written before anything reads it: not zeroed. -/
+def poolRaw : String :=
+  let name := "define weak_odr noalias ptr @wyve_pool_alloc("
+  let alloc := ((poolRuntime.splitOn name)[1]!.splitOn "\n}\n").head!
+  "\n" ++ (name.replace "alloc(" "alloc_raw(") ++ "\n".intercalate ((alloc.splitOn "\n").filter fun l => (l.splitOn "@llvm.memset").length == 1) ++ "\n}\n"
 
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
+  ("@llvm.assume", "declare void @llvm.assume(i1)") ::
+  ("@llvm.threadlocal.address.p0", "declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)") ::
+  ("@llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)") ::
+  ("@llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)") ::
   ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
@@ -353,15 +638,20 @@ def intrinsics : List (String × String) :=
 def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String := Id.run do
   let mut out := s!"; generated by wyvec (Lean core)\n; source: {file.map fun c => if c == '\n' || c == '\r' then ' ' else c}\n"
   let mut mds : List String := []
-  for (_, i) in p.1 do
+  -- `compiled_correct`: optimized, it means the same
+  for (_, i) in p.1.opt do
     match i with
     | .kernel k =>
       let (t, m) := emitKernel k mds.length
       out := out ++ t
       mds := mds ++ m
     | .fn f => out := out ++ emitFn f sme
-    | .print => out := out ++ emitPrint
-  let used := (intrinsics ++ smeIntrinsics).filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
+    | .print => pure ()
+  if (out.splitOn "@wyve_pool_").length > 1 then out := out ++ poolRuntime ++ (if (out.splitOn "@wyve_pool_alloc_raw").length > 1 then poolRaw else "")
+  -- what was printed before a trap has to come out
+  if p.1.any (·.2 matches .print) then
+    out := out.replace "call void @llvm.trap()" "call void @wyve_stop()" ++ emitPrint
+  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics).filter fun (n, _) => (out.splitOn (n ++ "(")).length > 1
   if !used.isEmpty then out := out ++ "\n" ++ String.join (used.map (·.2 ++ "\n"))
   if !mds.isEmpty then
     out := out ++ "\n" ++ String.join (mds.mapIdx fun i m => s!"!{i} = {m}\n")

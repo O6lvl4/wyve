@@ -200,6 +200,10 @@ inductive SStmt
   | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
   /-- `Ball balls[len];` -/
   | records (type x : String) (len : SExpr) (line : Nat)
+  /-- `int *x = [int alloc:n];`, or from a call that returns one -/
+  | pointer (type x : String) (e : SExpr) (line : Nat)
+  /-- `@autoreleasepool { … }` -/
+  | pool (body : List SStmt) (line : Nat)
   /-- `int x[len];` -/
   | buffer (ty : GTy) (x : String) (len : SExpr) (line : Nat)
   /-- `for (iv = lo; iv + sub < hi; iv++)` -/
@@ -222,6 +226,9 @@ structure Sig where
   first : String
   params : List Param
   ret : Option GTy
+  /-- what a returned array holds; with `givesString`, it is a string -/
+  gives : Option GTy := none
+  givesString : Bool := false
   contracts : Contracts
   line : Nat
   /-- declared with `-`: it has a `self` -/
@@ -438,9 +445,13 @@ def parseSig (contracts : Contracts) : P Sig := do
   if method then expect "-" else expect "+"
   expect "("
   let t ← next
-  let ret ← match t.kind with
-    | .ident "void" => pure none
-    | .ident n => some <$> typeNamed t n "return type"
+  let (ret, gives, givesString) ← match t.kind with
+    | .ident "void" => pure (none, none, false)
+    | .ident "WYVString" => pure (none, some GTy.u8, true)
+    | .ident n => do
+      let ty ← typeNamed t n "return type"
+      if ← isSym "*" then expect "*"; pure (none, some ty, false)
+      else pure (some ty, none, false)
     | k => failAt t.line s!"expected a return type, found {k.show}"
   expect ")"
   let name ← label
@@ -453,7 +464,7 @@ def parseSig (contracts : Contracts) : P Sig := do
   let params := parts.map (·.2)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
-  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, contracts, line }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do
@@ -479,13 +490,13 @@ partial def parseContracts (c : Contracts) : P Contracts := do
     unless p == "airborne" do failAt t.line s!"unknown profile `{p}` (expected `airborne`)"
     expect ")"
     parseContracts { c with airborne := true }
-  | "outer" | "transpose" => do
+  | "outer" | "transpose" | "scan" => do
     expect "("
     let k ← ident "`require`"
     unless k == "require" do failAt t.line s!"unknown argument `{k}` of @{name} (expected `require`)"
     expect ")"
-    if c.accel.isSome then failAt t.line "@outer and @transpose exclude each other"
-    parseContracts { c with accel := some (if name == "outer" then .outer else .transpose) }
+    if c.accel.isSome then failAt t.line "@outer, @transpose and @scan exclude each other"
+    parseContracts { c with accel := some (if name == "outer" then .outer else if name == "scan" then .scan else .transpose) }
   | n => unsup t.line s!"contract `@{n}`"
 
 /-- `{ float x; int hits; }` -/
@@ -567,8 +578,13 @@ partial def parseUnary : P SExpr := do
     discard next
     let literal ← match (← peek).kind with
       | .string b => discard next; pure (some (SExpr.string b))
+      -- `[[a trimmed] intValue]`
+      | .sym "[" => some <$> parseUnary
       | _ => pure none
-    let head ← if literal.isSome then pure "" else ident "an interface or a struct"
+    let head ← if literal.isSome then pure "" else match (← peek).kind with
+      -- `[int alloc:n]`
+      | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else ident "an interface or a struct"
+      | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
         expect "["
         let i ← parseExpr
@@ -667,6 +683,16 @@ partial def parseLog (name : String) (line : Nat) : P SStmt := do
     | .inr _, [] => pure ()
   return .log parts line
 
+/-- `*x = e;`, after the type. -/
+partial def parsePointer (type : String) (line : Nat) : P SStmt := do
+  expect "*"
+  let x ← ident "a name for the array"
+  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{type} alloc:n]`, or a call that returns one"
+  expect "="
+  let e ← parseExpr
+  expect ";"
+  return .pointer type x e line
+
 partial def parseStmts : P (List SStmt) := do
   let t ← peek
   let s ← match t.kind with
@@ -703,6 +729,10 @@ partial def parseStmts : P (List SStmt) := do
       let c ← parseCond
       expect "{"
       pure (.while c (← parseStmts) t.line)
+    | .at "autoreleasepool" => do
+      discard next
+      expect "{"
+      pure (.pool (← parseStmts) t.line)
     | .ident "break" => discard next; expect ";"; pure (.leave false t.line)
     | .ident "continue" => discard next; expect ";"; pure (.leave true t.line)
     | .ident "return" => do
@@ -715,7 +745,7 @@ partial def parseStmts : P (List SStmt) := do
     | .ident n => do
       if let some ty := typeNames.lookup n then
         discard next
-        if ← isSym "*" then unsup t.line "a pointer variable"
+        if ← isSym "*" then return (← parsePointer n t.line) :: (← parseStmts)
         let x ← ident "a variable name"
         if ← isSym "[" then
           discard next
@@ -735,7 +765,7 @@ partial def parseStmts : P (List SStmt) := do
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
       discard next
-      if ← isSym "*" then unsup t.line "a pointer variable"
+      if ← isSym "*" then return (← parsePointer n t.line) :: (← parseStmts)
       if let .ident x := (← peek).kind then
         discard next
         if keywords.contains x then failAt t.line s!"`{x}` is reserved; expected a variable name"
