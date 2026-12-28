@@ -106,6 +106,26 @@ theorem each_sound {ok p : Nat → Bool} {n w : Nat} (hok : ∀ j, j < n → ok 
         · exact firstIn_none e j (by omega) hj
     · rw [if_neg c]; exact .inr ⟨k, rfl, hk, hc, by omega⟩
 
+theorem once_sound {ok p : Nat → Bool} {n w g k : Nat} (hok : ∀ j, j < n → ok j = true)
+    (hk : k ≤ n) (hc : ∀ j, j < k → p j = false) :
+    Sound p n (fun _ => True) (Look.run ok p n (.once w) (g + 1) k) := by
+  simp only [Look.run]
+  by_cases c : w ≤ n - k
+  · rw [if_pos c, vector_ok hok (by omega)]
+    cases e : firstIn p k w with
+    | some r =>
+      obtain ⟨h1, h2, h3, h4⟩ := firstIn_some e
+      refine .inl ⟨r, rfl, by omega, fun j hj => ?_, fun _ => h3⟩
+      by_cases c' : j < k
+      · exact hc j c'
+      · exact h4 j (by omega) hj
+    | none =>
+      refine .inr ⟨k + w, rfl, by omega, fun j hj => ?_, trivial⟩
+      by_cases c' : j < k
+      · exact hc j c'
+      · exact firstIn_none e j (by omega) hj
+  · rw [if_neg c]; exact .inr ⟨k, rfl, hk, hc, trivial⟩
+
 /-- The last vector may look at some again; those are known not to pass. -/
 theorem last_sound {ok p : Nat → Bool} {n w g k : Nat} (hok : ∀ j, j < n → ok j = true) (hw : w ≤ n)
     (hl : n - k < w) (hk : k ≤ n) (hc : ∀ j, j < k → p j = false) :
@@ -135,10 +155,24 @@ theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (hok : ∀ j, j < n → o
   simp only [scanCode]
   split
   · simp only [runLooks]
-    rcases skim_sound (p := p) hok (w := 64) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, _⟩
+    rcases once_sound (p := p) (w := 16) (g := n) hok (Nat.zero_le n) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, _⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases once_sound (p := p) (w := 16) (g := n) hok h1 h2 with ⟨a, e, h⟩ | ⟨k, e, h1, h2, _⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases skim_sound (p := p) hok (w := 64) (by omega) (n + 1) k (by omega) h1 h2 with ⟨a, e, h⟩ | ⟨k, e, h1, h2, _⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; simp only
     rcases each_sound (p := p) hok (w := 16) (by omega) (n + 1) k (by omega) h1 h2 with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases last_sound (p := p) (g := n) hok (w := 16) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; exact ⟨n, rfl, done h3 h2⟩
+  split
+  · simp only [runLooks]
+    rcases each_sound (p := p) hok (w := 16) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; simp only
     rcases last_sound (p := p) (g := n) hok (w := 16) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩

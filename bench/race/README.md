@@ -1,0 +1,23 @@
+# The race: Wyve may not lose
+
+    python3 bench/race/race.py
+
+Runs every case in C, without any check, and in Wyve, in turns on the same memory. It ends with
+an error if Wyve is more than 5% slower in each of three goes, or if the two results differ.
+
+What is lost today stands in `debts.json`, with how far behind it is. That list only gets shorter:
+
+- a case that is not in it may not be lost;
+- one that is in it may not get worse;
+- one that is in it and is no slower than C any more has to be taken out, or the race fails too.
+
+C is `clang -O3` for this very processor, with `-ffp-contract=off`: turning `a * b + c` into one
+rounding gives other results, and Wyve does it only where it is asked for. The cases named
+`mixed` have no pattern that the processor could learn, as in sorting; the others repeat.
+
+Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
+it with `--report`: its machines are shared and differ from run to run, so there only a wrong result
+is an error, and the times are there to read. The Linux list in `debts.json` is from one such run.
+
+`fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
+recursive function into itself, and LLVM then sees that two of the calls ask the same.

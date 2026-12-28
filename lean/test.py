@@ -479,7 +479,7 @@ ARITH_SABOTAGE = [
 ]
 CALL_SABOTAGE = [
   ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
-  ("wrong callee", "call i32 @R_isEven_", "call i32 @R_isOdd_"),
+  ("wrong callee", "call i32 @R_isEven_(", "call i32 @R_isOdd_("),
   ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
   ("arguments swapped", re.compile(r"(call void @R_quicksort_count_from_to_\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
    r"\1, i64 \3, i64 \2)"),
@@ -534,12 +534,13 @@ STRING_SABOTAGE = [
 # Judged by `scan.c`, which tries every length and place.
 SCAN_SABOTAGE = [
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
-  ("scan: past the end", re.compile(r"(%\.a0\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
+  ("scan: past the end", re.compile(r"(%\.e2\.fits = icmp uge i64 \S+), 64"), r"\1, 48"),
   ("scan: past the end, short", re.compile(r"(%\.b0\.fits = icmp uge i64 \S+), 8"), r"\1, 7"),
   ("scan: past the end, four", re.compile(r"(%\.d0\.fits = icmp uge i64 \S+), 4"), r"\1, 3"),
   ("scan: before the start", "%.long = icmp uge i64 %n, 16", "%.long = icmp uge i64 %n, 9"),
-  ("scan: last ones not seen", re.compile(r"%\.a2\.done = icmp eq i64 \S+, %n"), "%.a2.done = icmp eq i64 0, 0"),
-  ("scan: some skipped", re.compile(r"(%\.a1\.k2 = add i64 \S+), 16"), r"\1, 17"),
+  ("scan: last ones not seen", re.compile(r"%\.a1\.done = icmp eq i64 \S+, %n"), "%.a1.done = icmp eq i64 0, 0"),
+  ("scan: some skipped", re.compile(r"(%\.a0\.k2 = add i64 \S+), 16"), r"\1, 17"),
+  ("scan: first look skips some", re.compile(r"(%\.e0\.k2 = add i64 \S+), 16"), r"\1, 17"),
   ("scan: signed", "icmp ult <16 x i8>", "icmp slt <16 x i8>"),
   ("scan: one test of two", re.compile(r"(%(\S+)\.h1 = and <16 x i1> %\S+), %\S+"), r"\1, %\2.h0"),
   ("join: second part misplaced", re.compile(r"(%\.e\S+ = getelementptr inbounds i8, ptr %\.d\S+, i64) %\S+"), r"\1 0"),
@@ -632,6 +633,22 @@ def as_in_c(name):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def put_into_itself():
+    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
+    own, again = body("Work_fibonacci_"), body("Work_fibonacci_.again")
+    expect(own.count("call i64 @Work_fibonacci_.again(") == 2 and "@Work_fibonacci_(" not in own, own)
+    # the same text but for whom it calls: nothing else may change
+    expect(again.replace(" alwaysinline", "") == own.replace("@Work_fibonacci_.again(", "@Work_fibonacci_("), again)
+
+
+def asked_once():
+    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
+    # eight rounds without a check, then one with the wider question, then one as it is written
+    expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
+
+
 def scan_catches(what, a, b, name="scan"):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -2015,6 +2032,10 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
+tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
+tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests["a small recursion is put into itself"] = put_into_itself
+tests["small numbers are asked about once for eight rounds"] = asked_once
 tests["oracle: matrix.wyv without a matrix unit"] = without_sme
 tests["oracle: product.wyv without a matrix unit"] = lambda: without_sme("product")
 if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
