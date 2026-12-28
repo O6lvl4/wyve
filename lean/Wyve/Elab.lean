@@ -291,7 +291,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
         if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
       let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
         | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.method == d.method do
+      unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method do
         err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
           [s!"declared at {lineText s.line}"]
       let symbol := symbolOf iface s.method s.selector

@@ -1,7 +1,13 @@
 // Sorting, structs by a block and numbers, for main.cpp to race against the standard sorts of C++, Rust and Blood.
 @interface Ball : WYVStruct { float x; float speed; int hits; }
 @end
+@interface Row : WYVStruct { double a; WYVInt64 id; float c, d, e, f; int k, g; }
+@end
 @interface S
+@bounds(rows: n)
++ (void)rows:(Row *)rows count:(WYVUInt64)n;
+@bounds(xs: n)
++ (void)digits:(int *)xs count:(WYVUInt64)n;
 @bounds(balls: n)
 + (void)order:(Ball *)balls count:(WYVUInt64)n;
 @bounds(xs: n)
@@ -10,6 +16,8 @@
 + (void)doubles:(double *)xs count:(WYVUInt64)n;
 @end
 @implementation S
++ (void)rows:(Row *)rows count:(WYVUInt64)n { [rows sortUsingComparator:^(Row a, Row b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : 0; }]; }
++ (void)digits:(int *)xs count:(WYVUInt64)n { [xs sortUsingComparator:^(int a, int b) { return a % 10 < b % 10 ? -1 : a % 10 > b % 10 ? 1 : 0; }]; }
 + (void)order:(Ball *)balls count:(WYVUInt64)n
 {
     [balls sortUsingComparator:^(Ball a, Ball b) {

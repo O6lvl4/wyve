@@ -201,6 +201,90 @@ def plainOrder (ps : List (String × String)) (body : List Tok) : Option Bool :=
   let (l, e, g) := (← on .lt, ← on .eq, ← on .gt)
   if l < 0 && e == 0 && g > 0 then some true else if l > 0 && e == 0 && g < 0 then some false else none
 
+/-- Tokens for an `int` that depends on `a` and on nothing else, without calls: `var` says what type
+    the variables have. -/
+partial def SExpr.asInt (var : String → Option GTy) (line : Nat) (e : SExpr) : Option (List Tok) :=
+  let sym (s : String) : Tok := ⟨.sym s, line⟩
+  let two (op : String) (a b : SExpr) : Option (List Tok) := do
+    some ([sym "("] ++ (← a.asInt var line) ++ [sym op] ++ (← b.asInt var line) ++ [sym ")"])
+  let name (x : String) : List Tok := ((x.splitOn ".").map fun n => [(⟨.ident n, line⟩ : Tok)]).intersperse [sym "."] |>.flatten
+  match e with
+  | .int n => if n < 2 ^ 31 then some [⟨.int n, line⟩] else none
+  | .var x => if var x = some .i32 then some (name x) else none
+  | .cast .i32 (.var x) => if var x = some .u8 then some ([sym "(", ⟨.ident "int", line⟩, sym ")"] ++ name x) else if var x = some .i32 then some (name x) else none
+  | .cast .i32 a => a.asInt var line
+  | .neg a => do some ([sym "(", sym "-"] ++ (← a.asInt var line) ++ [sym ")"])
+  | .rem a b => two "%" a b
+  | .bin op a b => two (match op with | .add => "+" | .sub => "-" | .mul => "*" | .div => "/") a b
+  | .bit op a b => match op with
+    | .and => two "&" a b | .or => two "|" a b | .xor => two "^" a b | .shl => two "<<" a b | .shr => two ">>" a b
+    | _ => none
+  | _ => none
+
+/-- The variables and fields in what `asInt` takes. -/
+partial def SExpr.names : SExpr → List String
+  | .var x => [x]
+  | .neg a | .cast _ a => a.names
+  | .bin _ a b | .bit _ a b | .rem a b => a.names ++ b.names
+  | _ => []
+
+/-- The first two things that are compared. -/
+partial def SExpr.compared : SExpr → Option (SExpr × SExpr)
+  | .cmp _ x y => some (x, y)
+  | .cond c a b => c.compared <|> a.compared <|> b.compared
+  | .logic _ a b => a.compared <|> b.compared
+  | .not a | .neg a => a.compared
+  | _ => none
+
+/-- With `a` and `b` for what they are the keys of. -/
+partial def SExpr.keysNamed (a b : String) (ka kb : String) (e : SExpr) : SExpr :=
+  let go := SExpr.keysNamed a b ka kb
+  let one (x : SExpr) : SExpr := let r := reprStr x; if r == ka then .var a else if r == kb then .var b else .int 0
+  match e with
+  | .cmp k x y => .cmp k (one x) (one y)
+  | .cond c x y => .cond (go c) (go x) (go y)
+  | .logic both x y => .logic both (go x) (go y)
+  | .not x => .not (go x)
+  | .neg x => .neg (go x)
+  | e => e
+partial def SStmt.keysNamed (a b : String) (ka kb : String) : SStmt → SStmt
+  | .ret (some e) l => .ret (some (e.keysNamed a b ka kb)) l
+  | .ite c x y l => .ite (c.keysNamed a b ka kb) (x.map (·.keysNamed a b ka kb)) (y.map (·.keysNamed a b ka kb)) l
+  | s => s
+
+/-- What is compared, if a block compares only one `int` that it works out from each of the two in the same
+    way. The key is a block for one of them, and what it says goes up in the order that is asked for. -/
+partial def keyOrder (structs : List (String × Fields)) (ps : List (String × String)) (body : List Tok) (line : Nat) : Option SExpr := do
+  let [(t, a), (_, b)] := ps | none
+  guard (a != b)
+  let .ok (stmts, _) := parseStmts.run body | none
+  let var (p : String) (x : String) : Option GTy :=
+    if x == p then typeNames.lookup t
+    else if x.startsWith (p ++ ".") then ((structs.lookup t).getD []).lookup (x.drop (p.length + 1)).toString else none
+  -- a variable for each of the two is only another name
+  let rec named : Nat → List SStmt → List SStmt
+    | n + 1, .decl .i32 x e _ :: rest =>
+      if ((e.asInt (var a) line) <|> (e.asInt (var b) line)).isSome && !rest.any (·.sets.contains x) then named n (rest.map (·.subst [(x, e)])) else []
+    | _, ss => ss
+  let stmts := named 8 stmts
+  let first (s : SStmt) : Option (SExpr × SExpr) := match s with | .ret (some e) _ => e.compared | .ite c _ _ _ => c.compared | _ => none
+  let (x, y) ← stmts.findSome? first
+  let mine (e : SExpr) := e.names.any fun v => v == a || v.startsWith (a ++ ".")
+  let k := if mine x then x else y
+  -- the same of `b`
+  let there := k.subst (k.names.map fun v => (v, .var (b ++ (v.drop a.length).toString)))
+  guard (mine k && k.names.all fun v => (var a v).isSome)
+  let toks ← match k with
+    | .var v => if var a v = some .u8 then (SExpr.cast .i32 k).asInt (var a) line else k.asInt (var a) line
+    | _ => k.asInt (var a) line
+  let stmts := stmts.map (·.keysNamed a b (reprStr k) (reprStr there))
+  let on (o : Ordering) : Option Int := (givenBy a b o stmts).join
+  let (l, e, g) := (← on .lt, ← on .eq, ← on .gt)
+  let sym (s : String) : Tok := ⟨.sym s, line⟩
+  let up ← if l < 0 && e == 0 && g > 0 then some true else if l > 0 && e == 0 && g < 0 then some false else none
+  let toks := if up then toks else [sym "("] ++ toks ++ [sym ")", sym "^", sym "-", ⟨.int 1, line⟩]
+  some (.block [(t, a)] ([⟨.ident "return", line⟩] ++ toks ++ [sym ";", sym "}"]) line)
+
 abbrev B := StateT Rewriting (Except (List Diag))
 
 def refuse {α} (line : Nat) (msg : String) (unsupported := false) : B α := throw [{ msg, line, unsupported }]
@@ -339,15 +423,22 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
         modify fun st => { st with sorts := (type :: st.sorts).eraseDups }
         return .call "WYVSort" s!"{type}{if up then "" else "Down"}:count:" [.var x, .var (manyOf x)]
       if type == "WYVString" then refuse line "sorting strings by a block; `[names sort]` puts them in order by bytes" (unsupported := true)
-      unless (← get).orders.contains type do
-        let m ← match parse (Sorting.orderFor type (sizeOf_ (← get).structs type)) with
+      let add (name text : String) : B Unit := do
+        if (← get).orders.contains name then return
+        let m ← match parse text with
           | .ok m => pure m
           | .error d => throw [{ d with msg := s!"in the prelude: {d.msg}" }]
-        modify fun st => { st with orders := type :: st.orders
+        modify fun st => { st with orders := name :: st.orders
                                    ifaces := match st.ifaces.lookup "WYVOrder" with
                                      | none => st.ifaces ++ m.ifaces
                                      | some _ => st.ifaces.map fun ((n, sigs, l) : String × List Sig × Nat) => (n, if n == "WYVOrder" then sigs ++ m.ifaces.flatMap (·.2.1) else sigs, l)
                                    impls := st.impls ++ m.impls }
+      add type (Sorting.orderFor type (sizeOf_ (← get).structs type))
+      -- by a number that each has: that is worked out once
+      if let .block ps body bline := b then if ps.map (·.1) == [type, type] then if let some key := keyOrder (← get).structs ps body bline then
+        add (type ++ " by number") (Sorting.keyed type (sizeOf_ (← get).structs type))
+        modify fun st => { st with sorts := ("WYVUInt64" :: st.sorts).eraseDups }
+        return ← versionFor place iface first env line "WYVOrder" s!"{type}Keyed:count:by:key:" [.var x, .var (manyOf x), b, key]
       return ← versionFor place iface first env line "WYVOrder" s!"{type}:count:by:" [.var x, .var (manyOf x), b]
     if s == "sort" && as.isEmpty then
       let of_ := match env.lookup x with | some (.array t _) | some (.growing t) => some t | _ => none

@@ -8,7 +8,7 @@
 #define MOST 3000
 typedef struct { float key; int id; } Small;
 typedef struct { double key; int64_t id; float a; int b; } Middle;
-typedef struct { int64_t a; double key; int64_t id; float b, c, d, e; } Large;
+typedef struct { int64_t a; double key; int64_t id; float b, c, d; int e; uint8_t few; } Large;
 static int bad;
 static void fail(const char *what, size_t n, int shape) { if (bad++ < 8) printf("%s: n = %zu, shape %d\n", what, n, shape); }
 static double r(void) { return rand() / (RAND_MAX + 1.0); }
@@ -78,9 +78,31 @@ static void nans(int t) {
   for (size_t i = 0; i < n; i++) xs[i] = ys[i] = rand() % 4 ? r() : NAN;
   Sort_twice_count_(xs, n); qsort(xs, n, sizeof *xs, bits_twice); qsort(ys, n, sizeof *ys, bits_twice); if (memcmp(xs, ys, n * sizeof *xs)) fail("lost with NaN", n, 0);
 }
+// by a whole number: `id` is where it was, so equals have to go up in it
+#define KEYED(T, SET, KEY) \
+  void Sort_keyed##T##_count_(T *, size_t), Sort_keyedDown##T##_count_(T *, size_t); \
+  static void keyed##T(int t) { \
+    static T xs[MOST], was[MOST]; size_t n = length(t); int shape = t % (SHAPES + 1); \
+    for (int down = 0; down < 2; down++) { \
+      memset(was, 0, sizeof was); \
+      for (size_t i = 0; i < n; i++) { int k = shape == SHAPES ? (int)any() : (int)key(shape, i, n); (void)k; was[i].id = (int)i; SET; } \
+      memcpy(xs, was, n * sizeof(T)); if (down) Sort_keyedDown##T##_count_(xs, n); else Sort_keyed##T##_count_(xs, n); \
+      whole##T(xs, n, shape, was, "lost keyed " #T); \
+      for (size_t i = 1; i < n; i++) { \
+        int64_t a, b; { T x = xs[i - 1]; a = KEY; } { T x = xs[i]; b = KEY; } if (down) { int64_t c = a; a = b; b = c; } \
+        if (a > b || (a == b && xs[i - 1].id > xs[i].id)) { fail("order keyed " #T, n, shape); break; } \
+      } \
+    } \
+  }
+KEYED(Small, , x.id % 100 - 50) KEYED(Middle, was[i].b = k, x.b) KEYED(Large, was[i].few = (uint8_t)k, x.few)
+void Sort_buffer_count_(int *, size_t);
+static void buffer(int t) {
+  static int xs[MOST], ys[MOST]; size_t n = length(t); for (size_t i = 0; i < n; i++) xs[i] = ys[i] = (int)any();
+  Sort_buffer_count_(xs, n); Sort_int_count_(ys, n); if (memcmp(xs, ys, n * sizeof *xs)) fail("buffer", n, 0);
+}
 int main(void) {
   for (int t = 0; t < 12000; t++) {
-    checkSmall(t); checkMiddle(t); checkLarge(t); digits(t); nans(t);
+    checkSmall(t); checkMiddle(t); checkLarge(t); digits(t); nans(t); keyedSmall(t); keyedMiddle(t); keyedLarge(t); buffer(t);
     check_int(t); check_downwards(t); check_long(t); check_whole(t); check_single(t); check_twice(t); check_byte(t);
   }
   return bad != 0;
