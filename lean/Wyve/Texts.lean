@@ -50,16 +50,9 @@ structure Texts where
   homes : List (String × String) := []
   level : Nat := 0
   line : Nat := 0
-  /-- may something be worked out ahead of the statement at hand? -/
-  ahead : Bool := false
 
-/-- The texts that were used, what is to come before the statement at hand, and how many names that took. -/
-structure Done where
-  used : List String := []
-  before : List SStmt := []
-  names : Nat := 0
-
-abbrev X := StateT Done E
+/-- With the texts that were used. -/
+abbrev X := StateT (List String) E
 
 def callerText : String := ".chars"
 def levelText (n : Nat) : String := if n == 0 then callerText else s!".chars{n}"
@@ -83,7 +76,7 @@ inductive Got | struct (type : String) | text | length | other
 partial def Texts.walk (t : Texts) (type : String) : List String → Got
   | [] => .struct type
   | f :: fs =>
-    if t.texts.contains (type, f) then match fs with | [] => .text | ["length"] => .length | _ => .other
+    if t.texts.contains (type, f) then match fs with | [] => .text | ["length"] | ["#"] => .length | _ => .other
     else match t.parts.find? fun p => p.1 == type && p.2.1 == f with
       | some (_, _, s) => t.walk s fs
       | none => .other
@@ -94,7 +87,7 @@ def Texts.at? (t : Texts) (x : String) : Option (String × Holder × Got) :=
   | [] => none
 
 /-- `p.name.length` without the end. -/
-def noLength (x : String) : String := (x.dropEnd ".length".length).toString
+def noLength (x : String) : String := ".".intercalate (x.splitOn ".").dropLast
 
 def Texts.sigOf (t : Texts) (m : Method) : Option Sig := t.sigs.lookup m
 
@@ -159,6 +152,7 @@ partial def Texts.origins (t : Texts) (e : SExpr) : List (Option String) := matc
     | _ => [none]
   | .call n "#make" es => t.originsMade n es
   | .send to s _ => if s.startsWith "." then t.origins to else [none]
+  | .string [] => []
   | _ => [none]
 partial def Texts.originsMade (t : Texts) (type : String) (es : List SExpr) : List (Option String) :=
   ((t.written type).zip es).flatMap fun (f, e) => match t.walk type [f] with
@@ -251,7 +245,7 @@ def Texts.settleHomes (t : Texts) (body : List SStmt) : List (String × String) 
 
 /-! ## Rewriting -/
 
-def useText (h : String) : X Unit := modify fun d => if d.used.contains h then d else { d with used := h :: d.used }
+def useText (h : String) : X Unit := modify fun u => if u.contains h then u else h :: u
 
 /-- The text `h`, to put a string into. -/
 def Texts.longer (t : Texts) (h : String) : X SExpr := do
@@ -373,15 +367,6 @@ partial def Texts.put (t : Texts) (e : SExpr) (want : String) : X SExpr := do
     return ← match v with | .index a i => return .index a (← t.expr i) | v => pure v
   if e matches .int _ | .neg _ | .float _ | .double _ | .bool _ | .cmp .. | .logic .. | .not _ | .bin .. | .cast .. then refuseX t.line "a string is needed here"
   if e matches .string [] then return .int 0
-  -- a part of a string is no value until it has a name
-  let part := match e with
-    | .call _ s _ | .send _ s _ => s == "substringFrom:length:" || s == "stringWithBytes:length:"
-    | _ => false
-  if part && t.ahead then
-    let x := s!".k{(← get).names}"
-    let v ← t.expr e
-    modify fun d => { d with names := d.names + 1, before := d.before ++ [.record "WYVString" x [v] false t.line] }
-    return .call "WYVTable" "put:into:" [.var x, ← t.longer want]
   return .call "WYVTable" "put:into:" [← t.expr e, ← t.longer want]
 
 /-- A call, with the texts that go along. -/
@@ -446,14 +431,7 @@ def Texts.with (t : Texts) (type : String) (e : SExpr) (want : String) (line : N
 
 mutual
 partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
-  let simple := s matches .record .. | .setVar .. | .assign .. | .expr .. | .ret ..
-  let out ← { t with line := s.line, ahead := simple }.one s
-  if !simple then return out
-  let before := (← get).before
-  modify ({ · with before := [] })
-  return before ++ out
-
-partial def Texts.one (t : Texts) (s : SStmt) : X (List SStmt) := do
+  let t := { t with line := s.line }
   match s with
   | .record type x es list l =>
     if (t.structs.lookup type).isNone then return [.record type x (← es.mapM t.expr) list l]
@@ -504,8 +482,8 @@ partial def Texts.one (t : Texts) (s : SStmt) : X (List SStmt) := do
     let inner := { t with level := t.level + 1 }
     let b ← inner.stmts b
     let h := levelText inner.level
-    if !(← get).used.contains h then return [.pool b l]
-    modify fun d => { d with used := d.used.filter (· != h) }
+    if !(← get).contains h then return [.pool b l]
+    modify (·.filter (· != h))
     return [.pool (.growing "WYVByte" h (.int 64) l :: b) l]
   | .ret none _ | .leave .. => return [s]
 partial def Texts.stmts (t : Texts) (b : List SStmt) : X (List SStmt) := return (← b.mapM t.stmt).flatten
@@ -518,8 +496,8 @@ def Texts.function (t : Texts) (m : Method) (s : Sig) (body : List SStmt) : E (L
   let t := { t with holders := params ++ body.flatMap (t.declared 0) }
   let t := { t with homes := params.map fun (x, h) => (x, t.homeOf m x h) }
   let t := { t with homes := t.settleHomes body }
-  let (body, done) ← (t.stmts body).run {}
-  let needs := done.used.contains callerText
+  let (body, used) ← (t.stmts body).run []
+  let needs := used.contains callerText
   -- `main` has no caller to get one from: it makes its own, after the buffers, which come first
   if needs && m.2.2 == "main" then
     let (first, rest) := body.span (· matches .buffer .. | .records ..)
@@ -543,11 +521,32 @@ def changingIn (impls : List (String × List (Sig × List SStmt) × Nat)) : List
       if b.any (·.changesSelf fun s' => changing.contains (n, s')) then some (n, s) else none
   return changing
 
+def Module.changing (m : Module) : List (String × String) :=
+  changingIn (m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
+    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l))
+
+/-- What a dictionary has to know of a struct. -/
+def Module.shape (m : Module) (changing : List (String × String)) (type : String) : Option Shape :=
+  if (m.structs.lookup type).isNone then none else
+  let t : Texts := { structs := m.structs, parts := m.parts, texts := m.texts, sigs := [], changing, grows := [] }
+  let field (type : String) (f : String) : Field := match t.walk type (f.splitOn ".") with
+    | .struct s => .struct s
+    | .text => .text
+    | .length => .none
+    | .other => match ((m.structs.lookup type).getD []).lookup f with | some t => .number t | none => .none
+  let rec zero : Nat → String → SExpr
+    | 0, _ => .int 0
+    | n + 1, type => .call type "#make" ((t.written type).map fun f => match field type f with
+      | .struct s => zero n s
+      | .text => .string []
+      | .number t => noneOf t
+      | .none => .int 0)
+  some { type, zero := zero (m.structs.length + 1) type, field := field type, changing := fun n s => changing.contains (n, s) }
+
 /-- The module without strings in structs. -/
 def Module.texted (m : Module) : E Module := do
   if m.texts.isEmpty then return m
-  let changing := changingIn (m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
-    (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, if d.method && n != "WYVString" then b.map SStmt.selves else b), l))
+  let changing := m.changing
   let sigs := m.ifaces.flatMap fun ((n, sigs, _) : String × List Sig × Nat) => sigs.map fun s => ((n, s.method, s.selector), s)
   let t : Texts := { structs := m.structs, parts := m.parts, texts := m.texts, sigs, changing, grows := [] }
   let mut grows : List Method := []
