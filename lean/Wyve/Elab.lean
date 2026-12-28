@@ -1,4 +1,5 @@
 import Wyve.ElabFn
+import Wyve.Dictionary
 import Wyve.Prelude
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
@@ -211,7 +212,12 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← match parse prelude with
+  let has (f : SStmt → Bool) := m.impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.2.any f
+  let tables := has (·.hasTable)
+  let impls ← if !tables then pure m.impls else m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => return (d, ← tablesIn [] b), l)
+  let m := { m with impls }
+  let m ← match parse (prelude ++ (if tables then preludeTables else "") ++ if has (·.hasSort) then preludeSort else "") with
     | .ok q => pure { m with ifaces := m.ifaces ++ q.ifaces, impls := m.impls ++ q.impls }
     | .error d => .error [{ d with msg := s!"in the prelude: {d.msg}" }]
   for (n, _) in m.structs do

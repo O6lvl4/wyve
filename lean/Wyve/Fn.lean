@@ -594,7 +594,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVFile", "WYVInput", "WYVProcessInfo"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVFile", "WYVInput", "WYVProcessInfo"]
 
 /-- The interface that `int main(void)` belongs to. -/
 def programName : String := "WYVProgram"

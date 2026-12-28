@@ -129,6 +129,7 @@ in hexadecimal or as `'a'`.
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
+- `x += e;`, `x -= e;`, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `break`, `continue`, `return`, and recursion.
 - `if` and `while` take a `BOOL` and nothing else.
 
@@ -182,6 +183,28 @@ A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is a
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 
+`[xs sort];` puts an array of numbers in order, upwards and in place.
+
+## Dictionaries
+
+```objc
+WYVMutableDictionary<double> *sums = [WYVMutableDictionary<double> dictionary];
+sums[name] += amount;                                // a key that is not there counts as 0
+if ([sums containsKey:@"Tokyo"]) { … }
+WYVArray<WYVUInt64> *order = [sums indexesSortedByValue];
+for (WYVUInt64 i = 0; i < order.length; i++) {
+    WYVLog(@"%@: %f", [sums keyAtIndex:order[i]], [sums valueAtIndex:order[i]]);
+}
+```
+
+From strings to numbers or `BOOL`. The keys are copied. Without sorting, `0` to `count - 1` is the
+order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
+single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
+the `@autoreleasepool` it was made in, and cannot be passed to a function yet. The hash is the same
+in every run, so somebody who chooses the keys can make it slow.
+
+[`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
+
 ## Structs and methods
 
 ```objc
@@ -229,7 +252,8 @@ A program that writes to a file or a pipe collects its output, 64 kB at a time, 
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
 called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
-pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
+pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `[text intValue]` and `[text doubleValue]` read the number at the start, or give 0; the second is
+the nearest `double`, as in C. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
 
 ## Files, input and arguments
 

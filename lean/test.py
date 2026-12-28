@@ -132,7 +132,16 @@ INLINE = {  # name: (source, exit code, WVN code)
   "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
-    "old name: a type":    ("int main(void) { usize i = 0; return (int)i; }", REFUSED, None),
+    "dictionary: of strings": ("int main(void) { WYVMutableDictionary<WYVString> *d = [WYVMutableDictionary<WYVString> dictionary]; return 0; }", UNSUPPORTED, None),
+"dictionary: a number as key": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[1] = 2; return 0; }", REFUSED, None),
+"dictionary: another type": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; d[@\"a\"] = 2.5; return 0; }", REFUSED, None),
+"dictionary: by itself": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; int n = d; return 0; }", REFUSED, None),
+"dictionary: no such method": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; [d addObject:1]; return 0; }", REFUSED, None),
+"dictionary: another pool": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; @autoreleasepool { d[@\"a\"] = 1; } return 0; }", UNSUPPORTED, None),
+"dictionary: declared twice": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; return 0; }", REFUSED, None),
+"dictionary: the name again": ("int main(void) { WYVMutableDictionary<int> *d = [WYVMutableDictionary<int> dictionary]; int d = 1; return d; }", REFUSED, None),
+"sort: const":        ("@interface T\n@bounds(xs: n) + (void)f:(const int *)xs count:(WYVUInt64)n;\n@end\n@implementation T\n+ (void)f:(const int *)xs count:(WYVUInt64)n { [xs sort]; }\n@end\n", REFUSED, None),
+"old name: a type":    ("int main(void) { usize i = 0; return (int)i; }", REFUSED, None),
 "peak: nothing":      (src(loop("x[i] = s;"), "@peak(0%)"), REFUSED, None),
     "peak: too much":     (src(loop("x[i] = s;"), "@peak(101%)"), REFUSED, None),
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
@@ -1124,6 +1133,23 @@ def files():
             rc, out, err = go("copy", "in"); expect(rc not in (0, 1) and b"cannot find that argument" in err, (rc, err))
         rc, out = run(WYVEC, "oracle", HERE / "tests/files.wyv", env={"WYVE_OWN": "1"}); expect(rc == 0 and "not run" in out, out)
 
+def data():
+    """Numbers and sorting against Python, dictionaries, and a tool that uses all of it."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/data.wyv", "-o", d / "data.dylib"); expect(rc == 0, out)
+        rc, out = run(sys.executable, HERE / "tests/data.py", d / "data.dylib", 7, 5); expect(rc == 0, out)
+        shutil.copy(HERE / "tests/data.wyv", d); (d / "m.wyv").write_text('#import "data.wyv"\nint main(void) { int n = [Data words:@"the cat and the dog and the bird"]; int k = [Data kinds]; WYVLog(@"%d %d %d", n, k, [Data grown:5000]); return 0; }')
+        rc, out = run(WYVEC, "run", d / "m.wyv")
+        expect(rc == 0 and out == "and=2 bird=1 cat=1 dog=1 the=3 \ncat dog bird and the \n3.000000 -6.000000 0.000000 x -15\n1 0.000000 1.000000 2\n3 2 1876\n", out)
+        rc, out = run(WYVEC, "exe", EX / "csvsum.wyv", "-o", d / "csvsum"); expect(rc == 0, out)
+        import random
+        r = random.Random(5); names = [f"n{i}" for i in range(3000)] + ['"Tokyo, Japan"', "大阪", ""]
+        for end in ("\n", "\r\n"):
+            (d / "t.csv").write_text("id,region,note,amount" + end + "".join(f'{i},{r.choice(names)},"a, b",{r.random() * 1000 - 300:.2f}{end}' for i in range(20000)), newline="")
+            a, b = run(d / "csvsum", d / "t.csv", "region", "amount"), run(sys.executable, HERE / "tests/csvsum.py", d / "t.csv", "region", "amount")
+            expect(a[0] == 0 and a == b, a[1][:300] + "\n--\n" + b[1][:300])
+        expect(run(d / "csvsum", d / "t.csv", "region", "none") == (1, "there is no column none\n"))
+
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
@@ -1241,12 +1267,12 @@ def example(path):
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/hello.wyv", HERE / "tests/data.wyv", HERE / "tests/output.wyv", HERE / "tests/flags.wyv", HERE / "tests/fast.wyv", HERE / "tests/product.wyv", HERE / "tests/growing.wyv", HERE / "tests/pools.wyv", HERE / "tests/scan.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/strings.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:

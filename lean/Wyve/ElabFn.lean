@@ -594,6 +594,10 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks, bind }
 
 
+/-- The type in the names of the prelude's functions that there are one of for each type. -/
+def GTy.word : GTy → String
+  | .i32 => "int" | .i64 => "int64" | .u64 => "uint64" | .f32 => "float" | .f64 => "double" | .u8 => "byte" | .bool => "bool"
+
 /-- Where a struct in variables waits while a method works on it. -/
 def oneOf (type : String) : String := ".one." ++ type
 
@@ -979,8 +983,17 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       match s, args with
       | "addObject:", [e] => return (← c.addTo x type level e, c)
       | "removeAllObjects", [] => return (set (.u64 0), c)
+      | "sort", [] =>
+        let some t := typeNames.lookup type | err line (unsupported := true) s!"sorting an array of `{type}`"
+        return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var count], c)
       | "removeLastObject", [] => return (set (.ubin .sub (.var .u64 count) (.u64 1)), c)
-      | _, _ => err line s!"an array has `addObject:`, `removeLastObject` and `removeAllObjects`, and `{count}`; there is no `{s}`"
+      | _, _ => err line s!"an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{count}`; there is no `{s}`"
+    if s == "sort" && args.isEmpty then if let some p := c.arrays.find? (·.name == x) then
+      let some t := p.ty.elem | err line s!"`{x}` is not an array"
+      if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
+      let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
+      if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
+      return (← c.call none "WYVSort" s!"{t.word}:count:" [.var x, .var n], c)
     let (cs, args, _) := pullAll c.temp args 0
     return (← c.withPulled cs (.call x s args) fun c e => c.invoke none e, c)
   | .expr e line => do
@@ -1070,7 +1083,8 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     in the array moves there. The room it had is free again when the pool closes. -/
 partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : E GS := do
   if c.pools != level then
-    err c.line s!"`{x}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+    -- of a dictionary, an array of its own is meant
+    err c.line s!"`{(x.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
       (notes := ["collect what is to be added, and add it after the inner @autoreleasepool"])
   let (count, room) := (GE.var .u64 (countName x), c.room x)
   -- the elements' parts: the array, a variable for the new value

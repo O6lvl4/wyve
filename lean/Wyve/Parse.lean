@@ -49,7 +49,7 @@ structure Tok where
 def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
-def symbols2 : List String := ["++", "+=", "<=", ">=", "==", "!=", "<<", ">>", "&&", "||"]
+def symbols2 : List String := ["++", "--", "-=", "+=", "<=", ">=", "==", "!=", "<<", ">>", "&&", "||"]
 def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~.".toList
 
 def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
@@ -207,6 +207,8 @@ def Piece.show : Piece → String
 
 /-- The array that grows. -/
 def growingName : String := "WYVMutableArray"
+/-- From strings to numbers. It is a `growing` of the type `dictionary T`, until `Wyve.Dictionary`. -/
+def dictionaryName : String := "WYVMutableDictionary"
 def arrayName : String := "WYVArray"
 
 inductive SStmt
@@ -865,6 +867,17 @@ partial def parseStmts : P (List SStmt) := do
           else failAt m.line s!"expected {how}"
         expect "]"; expect ";"
         return .growing ty x room t.line :: (← parseStmts)
+      if n == dictionaryName then
+        discard next
+        let ty ← parseHolds
+        expect "*"
+        let x ← ident "a name for the dictionary"
+        expect "="; expect "["
+        let m ← next
+        unless m.kind == .ident dictionaryName && (← parseHolds) == ty && (← ident "`dictionary`") == "dictionary" do
+          failAt m.line s!"`{x}` needs `[{dictionaryName}<{ty}> dictionary]`"
+        expect "]"; expect ";"
+        return .growing s!"dictionary {ty}" x (.int 0) t.line :: (← parseStmts)
       if n == "NSLog" || n == "printf" then failAt t.line s!"there is no `{n}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line"
       if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
       if keywords.contains n then unsup t.line s!"a `{n}` statement"
@@ -896,19 +909,33 @@ partial def parseStmts : P (List SStmt) := do
         expect "]"
         let n ← parseField n
         let add ← isSym "+="
+        if ← isSym "-=" then
+          discard next
+          let rhs ← parseExpr
+          expect ";"
+          return .assign n ix false (.bin .sub (.index n ix) rhs) t.line :: (← parseStmts)
         if add then expect "+=" else expect "="
         let rhs ← parseExpr
         expect ";"
         pure (.assign n ix add rhs t.line)
       else
       let n ← parseField n
-      if (← isSym "=") || (← isSym "+=") then
+      if (← isSym "++") || (← isSym "--") then
+        let up ← isSym "++"
+        discard next; expect ";"
+        pure (.setVar n false (.bin (if up then .add else .sub) (.var n) (.int 1)) t.line)
+      else if ← isSym "-=" then
+        discard next
+        let e ← parseExpr
+        expect ";"
+        pure (.setVar n false (.bin .sub (.var n) e) t.line)
+      else if (← isSym "=") || (← isSym "+=") then
         let add ← isSym "+="
         discard next
         let e ← parseExpr
         expect ";"
         pure (.setVar n add e t.line)
-      else failAt t.line s!"expected `[` or `=` after `{n}`"
+      else failAt t.line s!"expected `=`, `+=`, `-=`, `++`, `--` or `[` after `{n}`"
     | .sym "[" => do
       let e ← parseExpr
       expect ";"
