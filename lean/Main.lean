@@ -15,7 +15,7 @@ open Wyve
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
 
 /-- What `wyvec --version` says. A release is tagged `v` and this: release.yml compares them. -/
-def version : String := "0.1.0"
+def version : String := "0.2.0"
 
 def tool (cmd : String) (args : Array String) : IO String := do
   let r ← IO.Process.output { cmd, args }
