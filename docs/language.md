@@ -135,7 +135,10 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `WYVByte` |
 
-Output is not buffered. A function that prints cannot have an `@effect`. For C, a string is a
+A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
+before it ends or a check stops it. If something else ends it, such as a signal or a call too
+deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
+called from other languages, output is written at once. A function that prints cannot have an `@effect`. For C, a string is a
 pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. The other string methods are in [`Prelude.lean`](../lean/Wyve/Prelude.lean).
 
 ## Contracts

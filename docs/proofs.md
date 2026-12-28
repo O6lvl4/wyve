@@ -56,7 +56,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   `usize` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
 - The machine's stack, which the model does not limit. If memory for a buffer runs out, the
   program traps.
-- That the system passes output on. Nothing is said about the output of a run that traps or
+- That output is collected and written in order, and that the system passes it on. Nothing is said about the output of a run that traps or
   never ends.
 
 NaN payloads and the floating-point environment are not modelled. That a call keeps its
