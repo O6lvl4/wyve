@@ -1039,19 +1039,26 @@ def Fn.bindsOk (fn : Fn) : Bool :=
     fn.body.binds.all fun (y, t', k') => (x != y || (t == t' && k == k')) && (x == y || sizeName x != sizeName y)
 
 /-- Arrays that may lead into this call's buffers: these, and what a call returned that
-    was passed one. -/
+    was passed one. How they are found does not matter: `returnsOk` checks that none is missing. -/
 def Fn.tied (fn : Fn) : List String :=
-  let step (seen : List String) := (seen ++ fn.body.calls.flatMap fun c =>
-    if c.args.any fun | .ptr a _ => seen.contains a | _ => false then (c.bind.toList ++ c.takes.map (·.1)).map (·.1) else []).eraseDups
-  fn.body.calls.foldl (fun seen _ => step seen) (fn.bufs.map (·.name))
+  let links := fn.body.calls.filterMap fun c => match (c.bind.toList ++ c.takes.map (·.1)).map (·.1) with
+    | [] => none
+    | xs => some (c.args.filterMap (fun | .ptr a _ => some a | _ => none), xs)
+  let rec grow : Nat → List String → List String
+    | 0, seen => seen
+    | n + 1, seen =>
+      let more := (links.flatMap fun (from', to) => if from'.any seen.contains then to.filter (!seen.contains ·) else []).eraseDups
+      if more.isEmpty then seen else grow n (seen ++ more)
+  grow links.length (fn.bufs.map (·.name))
 
 /-- No returned array leads into a buffer, which is freed on return. -/
 def Fn.returnsOk (fn : Fn) : Bool :=
-  (fn.bufs.all fun b => fn.tied.contains b.name) &&
+  let tied := fn.tied
+  (fn.bufs.all fun b => tied.contains b.name) &&
   (fn.body.calls.all fun c => (c.bind.toList ++ c.takes.map (·.1)).all fun (x, _) =>
-    fn.tied.contains x || c.args.all fun | .ptr a _ => !fn.tied.contains a | _ => true) &&
-  (fn.body.named.all fun q => fn.tied.contains q.1.1 || !fn.tied.contains q.2.1) &&
-  fn.body.returns.all fun (x, _) => !fn.tied.contains x
+    tied.contains x || c.args.all fun | .ptr a _ => !tied.contains a | _ => true) &&
+  (fn.body.named.all fun q => tied.contains q.1.1 || !tied.contains q.2.1) &&
+  fn.body.returns.all fun (x, _) => !tied.contains x
 
 /-- Every access is checked against the length the caller vouches for, `@effect`
     names every array touched, and every call is allowed. -/
