@@ -1,0 +1,67 @@
+// Forms that Objective-C has for what can also be written another way.
+typedef struct { int a; double b; WYVString *s; } Part;
+typedef struct { Part p; int c; BOOL d; } Whole;
+
+@interface Dot : WYVStruct
+@property int x;
+@property WYVString *name;
+- (int)twice;
+- (Dot)moved:(int)d;
++ (WYVString *)nameOf:(int)n;
++ (Dot)larger:(Dot)a than:(Dot)b;
++ (int)sum:(int)in and:(int)out;
+@end
+
+@implementation Dot
+- (int)twice { return [self x] * 2; }
+- (Dot)moved:(int)d { Dot b = self; [b setX:self.x + d]; return b; }
++ (WYVString *)nameOf:(int)n { return n > 1 ? @"many" : n == 1 ? @"one" : @"none"; }
++ (Dot)larger:(Dot)a than:(Dot)b { return a.x > b.x ? a : b; }
++ (int)sum:(int)in and:(int)out { return in + out; }
+@end
+
+int main(void)
+{
+    // braces: inside of each other, by name, and with less than there is
+    Whole w = {{1, 2.5, @"in"}, 3, YES};
+    Whole v = {.c = 7, .p = {.s = @"named"}};
+    Whole z = {0};
+    Part parts[2] = {{.a = 4}, {5, 6.0}};
+    WYVLog(@"%d %.1f %@ %d %d", w.p.a, w.p.b, w.p.s, w.c, w.d);
+    WYVLog(@"%d %.1f %@ %d %d|%@|%d %.1f", v.p.a, v.p.b, v.p.s, v.c, v.d, z.p.s, parts[0].a + parts[1].a, parts[1].b);
+
+    // getters and setters, called or with a dot
+    Dot d = {.x = 3, .name = @"d"};
+    [d setX:[d x] + 1];
+    WYVMutableArray<Dot> *dots = [WYVMutableArray array];
+    [dots addObject:d];
+    [dots[0] setX:9];
+    WYVLog(@"%d %d %d %@ %d", d.x, d.twice, [dots[0] x], [dots[0] name], [d moved:2].x);
+
+    // a choice between strings, and between structs
+    WYVString *a = @"x", *b = @"y";
+    WYVString *c = d.x > 3 ? a : b;
+    c = d.x > 100 ? c : @"z";
+    Dot e = d.x > dots[0].x ? d : dots[0];
+    Dot f = [Dot larger:d than:e];
+    WYVLog(@"%@ %@ %@ %@ %d %d", c, [Dot nameOf:0], [Dot nameOf:1], d.x > 0 ? @"yes" : @"no", e.x, f.x);
+
+    // containers without their type again, and numbers in an @
+    WYVMutableArray<int> *xs = [[WYVMutableArray alloc] init];
+    WYVMutableArray<int> *ys = [WYVMutableArray new];
+    WYVMutableArray<int> *zs = [[WYVMutableArray alloc] initWithCapacity:100];
+    [xs addObject:@5]; [ys addObject:@(2 + 3)]; [zs addObject:@'a'];
+    WYVArray<int> *made = @[@1, @2, 3];
+    WYVMutableDictionary<WYVString *, int> *ages = [WYVMutableDictionary dictionary];
+    ages[@"a"] = @40;
+    WYVDictionary<WYVString *, double> *prices = @{@"tea": @2.5, @"rice": 3.25};
+    WYVMutableDictionary<WYVString *, int> *more = [WYVMutableDictionary<WYVString *, int> new];
+    WYVLog(@"%d %d %d %zu %d %.2f %zu", xs[0], ys[0], zs[0], made.count, ages[@"a"], prices[@"rice"], more.count);
+
+    // what C puts behind a number
+    WYVUInteger u = 3u;
+    WYVUInt64 l = 0xffUL + 10ULL;
+    WYVInt64 m = 1L << 40;
+    WYVLog(@"%zu %zu %d %d", u, l, m, [Dot sum:1 and:2]);
+    return 0;
+}

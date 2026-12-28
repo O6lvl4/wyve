@@ -170,15 +170,21 @@ in hexadecimal or as `'a'`.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
-- `if`, `while` and `? :` take a `BOOL` and nothing else.
+- `if`, `while`, `for`, `? :`, `&&`, `||` and `!` take a `BOOL` or a number, which says yes unless it is 0: `if (xs.count)`.
+  A string or a struct is no condition, and `BOOL b = n;` is refused: write `n != 0`.
+- `<`, `==` and the like take an `int` or a `WYVInteger` beside a `WYVUInteger`, and compare the numbers: -1 is less than
+  any `WYVUInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
 - `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
+- `int a;` is 0 at first, `BOOL b;` is `NO`, `WYVString *s;` is empty, and so is each field of `Ball b;`. In C such a variable
+  holds anything. An array says what it is, `= [WYVMutableArray array]`, and so does a `const`.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
+changed inside. With `int i` it means the same, but can take several times as long: each round asks if `i`
+still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
 `for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
@@ -407,7 +413,8 @@ A struct can be inside another. In memory it lies there as in C:
 ```objc
 typedef struct { Ball ball; int score; } Player;
 
-Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+Player p = {{1.0f, 2.0f, 0}, 10};
+Player q = {.score = 10};                       // and zero for all the rest
 [p.ball moveBy:0.1f];
 players[i].ball.x += 1.0f;
 players[i].ball = p.ball;
