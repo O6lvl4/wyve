@@ -1,0 +1,41 @@
+// `for (int i = 0; i < n; i++)`, which counts in a WYVUInteger, does what an `int` does.
+@interface C
+@bounds(xs: n) + (WYVInteger)sum:(const int *)xs n:(WYVUInteger)n;
++ (int)to:(int)n;
++ (int)from:(WYVUInteger)n;
++ (int)first:(int)x in:(WYVArray<int> *)xs;
++ (void)more:(WYVMutableArray<int> *)xs;
+@end
+@implementation C
++ (WYVInteger)sum:(const int *)xs n:(WYVUInteger)n { WYVInteger s; for (int i = 0; i < n; i++) s += xs[i]; return s; }
++ (int)to:(int)n { int k; for (int i = 2; i < n; i++) k += i; return k; }
++ (int)from:(WYVUInteger)n { int k; for (int i = 2147483640; i < n; i++) { k++; if (n > 4294967296 && k == 3) break; } return k; }
++ (int)first:(int)x in:(WYVArray<int> *)xs { for (int i = 0; i < xs.count; i++) { if (xs[i] == x) return i; } return -1; }
++ (void)more:(WYVMutableArray<int> *)xs { [xs addObject:7]; }
+@end
+int main(void)
+{
+    WYVLog(@"%d %d %d", [C to:-5], [C to:2], [C to:5]);
+    WYVLog(@"%d %d %d %d", [C from:0], [C from:2147483640], [C from:2147483647], [C from:4294967297]);
+    WYVMutableArray<int> *xs = [WYVMutableArray array];
+    for (int i = 0; i < 5; i++) [xs addObject:i * i];
+    // what it runs to grows inside
+    for (int i = 0; i < xs.count; i++) { if (i < 3) [xs addObject:i]; }
+    for (int i = 0; i < xs.count; i++) { if (xs.count < 10) [C more:xs]; }
+    int n = 3;
+    for (int i = 0; i < n; i++) { if (i == 1) n = 6; WYVPrint(@"%d ", i); }
+    for (int i = 0; i < (int)xs.count; i++) { if (xs.count < 12) [xs addObject:i]; }
+    // `i` changes inside
+    for (int i = 0; i < 9; i++) { i += 2; WYVPrint(@"%d ", i); }
+    WYVLog(@"%zu", xs.count);
+    // one in the other, with the outer one in the inner
+    int t;
+    for (int i = 0; i < 4; i++) { for (int j = 0; j < i; j++) { if (j == 2) continue; t += xs[i] * j - i; } }
+    // a double, a cast and a subscript made of it
+    double d; WYVByte b;
+    for (int i = 1; i < xs.count; i++) { d += i; b = (WYVByte)i; xs[i - 1] = xs[i] + i; }
+    WYVLog(@"%d %.1f %d %d %d", t, d, (int)b, [C first:19 in:xs], [C first:99 in:xs]);
+    for (int i = 0; i < 2; i++) { WYVPrint(@"%d", i); } for (int i = 0; i < 2; i++) { WYVPrint(@"%d", -i); }
+    WYVLog(@"");
+    return 0;
+}
