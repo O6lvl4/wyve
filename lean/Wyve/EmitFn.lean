@@ -80,9 +80,10 @@ def product (d a b : String) : List String :=
    s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
 
 /-- A struct as LLVM lays it out, which is as C does. -/
-def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
+def Record.text (r : Record) : String := if let some (_, size) := r.layout then s!"[{size} x i8]" else "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
 
 def Record.bytes (r : Record) : Nat :=
+  if let some (_, size) := r.layout then size else
   let up (n k : Nat) := (n + k - 1) / k * k
   let ts := r.fields.map (·.2.bytes)
   up (ts.foldl (fun n k => up n k + k) 0) (ts.foldl max 1)
@@ -106,7 +107,9 @@ def Fn.fetch (f : Fn) (arr len tag : String) : List String × String × String :
 def Fn.address (f : Fn) (elem arr start i : String) : String :=
   match f.home arr with
   | none => s!"getelementptr inbounds {elem}, ptr {start}, i64 {i}"
-  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+  | some (r, k) => match r.layout with
+    | none => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+    | some (os, _) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i64 {os.getD k 0}"
 
 def indexing (f : Fn) (elem arr len i tag : String) : List String :=
   let (code, start, len) := f.fetch arr len tag
