@@ -151,11 +151,14 @@ in hexadecimal or as `'a'`.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
-- `if`, `while` and `? :` take a `BOOL` and nothing else. The body of each is in braces.
+- `if`, `while` and `? :` take a `BOOL` and nothing else.
+- Operands and arguments are worked out from left to right.
+- A parameter can be assigned to, unless it is a length in `@bounds`.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInt64 i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`.
+changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
+`for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
 `for (int x in xs)` goes through an array of any kind, the bytes of a string (`WYVByte c in text`), or
 the keys of a dictionary (`WYVString key in sums`). `x` is a copy. What a loop goes through cannot
@@ -172,9 +175,8 @@ switch (color) {
 }
 ```
 
-A case ends with `break;`, or by leaving in another way: running on into the next is an error. That
-`break` is its last statement, and cannot be inside an `if`. An enumeration is another word for
-`int`, so a `switch` does not say which of its names are missing.
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
+`switch` does not say which of its names are missing.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.

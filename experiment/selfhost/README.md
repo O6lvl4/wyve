@@ -5,7 +5,7 @@ First steps towards a compiler that is written in its own language. `wyvec` does
 | | Does what this does | Held against it by |
 |---|---|---|
 | [`lexer.wyv`](lexer.wyv) | `lex` in [`Parse.lean`](../../lean/Wyve/Parse.lean) | `compare.py` |
-| [`parser.wyv`](parser.wyv) | `parseExpr`, so expressions only | `compare_trees.py` |
+| [`parser.wyv`](parser.wyv) | `parseExpr` and `parseStmts`: expressions and statements, so the bodies of methods | `compare_trees.py` |
 
 Both follow the ones in Lean down to the words and lines of their error messages.
 
@@ -17,8 +17,8 @@ $ python3 experiment/selfhost/compare_trees.py 12000
 ```
 
 The scripts take every `.wyv` file here, and random texts made of pieces that are easy to get wrong.
-`compare_trees.py` has both parsers read an expression from every token on, wherever that is: most
-places are no beginning of one, which tries the messages. They need a built `wyvec` and Lean.
+`compare_trees.py` has both parsers read an expression, and then statements, from every token on, wherever
+that is: most places are no beginning of one, which tries the messages. They need a built `wyvec` and Lean.
 
 Ten megabytes of Wyve, 2.5 million tokens, take the lexer 45 ms on an M4 Pro, reading the file included.
 The one in Lean takes about 475 ms for the same tokens. It builds a list and a string for each, though;
@@ -46,6 +46,9 @@ worked out by halving and doubling. A function can return a struct since, too. W
 
 From the parser:
 
-- **A group of arrays cannot be passed as one.** The text, the tokens and the nodes go along with nearly
-  every call, as a struct cannot hold an array.
-- **`break` cannot stand inside the braces of a `case`.** It has to come after them.
+- **A group of arrays cannot be passed as one.** The text, the tokens, the strings and the nodes go along with
+  nearly every call, as a struct cannot hold an array.
+- **An array with a length, `int x[4];`, has to come first in its function.**
+
+Where the language had rules that Objective-C does not have, it was changed, not worked around: `break`
+anywhere in a `switch`, bodies without braces, any `for`, arrays read beside calls, calls in the index of a struct.
