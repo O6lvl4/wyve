@@ -1846,6 +1846,11 @@ def worded():
             f.write_text(before + in_main("WYVMutableDictionary<WYVString *> *d = [WYVMutableDictionary dictionary]; WYVMutableDictionary<int> *n = [WYVMutableDictionary dictionary]; " + code))
             rc, out = run(WYVEC, "check", f); expect(rc == 0 if want is None else rc in (REFUSED, UNSUPPORTED) and want in out and "$" not in out, code + out)
 
+STAYING = "zebra zebra ple [,apple,mango,zebra,é]\né zebra [,apple,mango,XX,zebra] 5\napple ########\nq [########,zz]\n[] 0\n27 39 15\nfirst 2 0 4 3 second\nk6=47 k0=49 k1=51 k2=23 k3=24 k4=25 k5=26 7\nAB BC zzC\n4 [b] [] []\n"
+def staying():
+    """A string stays as it is when what it was taken from is sorted, emptied and filled again."""
+    rc, out = run(WYVEC, "run", HERE / "tests/staying.wyv"); expect(rc == 0 and out == STAYING, out)
+
 HANDING = "one b? none 3\nnew onenew? 7 1\n5 n\nonenew?\n20 added [] 20\nfirst,z,ond/\nx 1 of 1x 2 of 2 2 x\nx y! y! w!\nfirst x first 1\nq 1 of 3\n... 8\n"
 GROWING = "@interface T\n+ (%s)f:(WYVMutableArray<int> *)xs;\n@end\n@implementation T\n+ (%s)f:(WYVMutableArray<int> *)xs { %s }\n@end\n"
 def handing():
@@ -2297,6 +2302,7 @@ for s in STRING_SABOTAGE:
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
+tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:

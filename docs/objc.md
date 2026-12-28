@@ -42,5 +42,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 ## Not there yet
 
 Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
- `int xs[2][3]`, a block in a variable, class properties, `for (;;)`
+`int xs[2][3]`, a block in a variable, class properties, `for (;;)`
 with `i++` in its condition, `a = b += 1`.
