@@ -993,8 +993,13 @@ def xcode (out : System.FilePath) (files : Files) (items : Prog) : IO Unit := do
     IO.FS.createDirAll (folder / name)
     unless ← (folder / swift).pathExists do IO.FS.writeFile (folder / swift) (swiftSample items.seenFromC)
   let wyvec ← IO.FS.realPath (← IO.appPath)
-  let project : XcodeProject := { name, wyvec := wyvec.toString, sources := fromHere, swift := if program then none else some swift }
-  IO.FS.writeFile (out / "project.pbxproj") project.text
+  let interfaces := (files.files.toList.flatMap fun f => (interfacesOf f.tokens).map (·.1)).eraseDups
+  let swift := if program then none else some swift
+  let project : XcodeProject := { name, wyvec := wyvec.toString, sources := fromHere, swift, interfaces }
+  for (path, text) in project.files do
+    let f := out / path
+    if let some d := f.parent then IO.FS.createDirAll d
+    IO.FS.writeFile f text
   IO.println s!"{out}: open it, and press ⌘R to run"
 
 /-! ## Why, and what changed -/

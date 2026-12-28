@@ -893,6 +893,15 @@ def xcode_project():
         rc, out = make("Sax.txt/../x", "none.wyv"); expect(rc == 1, out)
         text = (d / "Game.xcodeproj/project.pbxproj").read_text()
         expect("$(SRCROOT)/import/parts/Table.wyv" in text and "SWIFT_OBJC_BRIDGING_HEADER" not in text, text)
+        # what the editor reads: definitions are found, and no error is shown in a .wyv file
+        if sys.platform == "darwin":
+            for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])]:
+                project = d / f"{name}.xcodeproj"
+                rc, out = run("xcrun", "clang", "-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", project / "WyveLanguage.h",
+                              "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
+                expect(out.count("error:") == 1 and "missing-on-purpose" in out, out)
+                records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
+                expect(records == set(wanted), records)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")

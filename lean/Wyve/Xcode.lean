@@ -65,6 +65,22 @@ structure XcodeProject where
   sources : List String
   /-- the Swift file, if the program is not all in Wyve -/
   swift : Option String
+  /-- the names of the interfaces, for files that import each other -/
+  interfaces : List String
+
+/-- The one file of the editor's target. It includes the others.
+
+    Right Wyve is not always right Objective-C: `@noalias`, structs as values. After a fatal error
+    clang reads on, and reports nothing more, so a file that is missing keeps those from being
+    shown. What is wrong as Wyve, the build says. -/
+def editorFile : String := "WyveEditor.m"
+
+def XcodeProject.editorText (p : XcodeProject) : String :=
+  "// Made by `wyvec xcode`. Leads Xcode's editor to the Wyve files; nothing is compiled with it.\n" ++
+  "// The first line fails on purpose: after it, clang keeps quiet about what is Wyve and not Objective-C.\n" ++
+  "#include \"missing-on-purpose\"\n" ++
+  String.join (p.interfaces.map (s!"@class {·};\n")) ++
+  String.join (p.sources.map fun f => s!"#import \"{if f.startsWith "/" then f else "../" ++ f}\"\n")
 
 def XcodeProject.text (p : XcodeProject) : String :=
   let id (n : Nat) : String :=
@@ -86,10 +102,14 @@ def XcodeProject.text (p : XcodeProject) : String :=
     ("ENABLE_USER_SCRIPT_SANDBOXING", "NO"), ("WYVEC", p.wyvec)]
   let target := [("PRODUCT_NAME", p.name), ("CODE_SIGN_STYLE", "Automatic"), ("CODE_SIGN_IDENTITY", "-")] ++
     if p.swift.isSome then [("SWIFT_OBJC_BRIDGING_HEADER", s!"$(DERIVED_FILE_DIR)/$(CURRENT_ARCH)/{base}.h")] else []
+  let editor := [("PRODUCT_NAME", "WyveEditor"), ("GCC_PREFIX_HEADER", s!"{p.name}.xcodeproj/WyveLanguage.h"),
+    ("GCC_PRECOMPILE_PREFIX_HEADER", "NO"), ("CLANG_ENABLE_MODULES", "NO"), ("CLANG_ENABLE_OBJC_ARC", "NO"),
+    -- in this older dialect `balls[i]` is an element of a C array, even of objects
+    ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-fragile-10.5")]
   "// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n" ++
-  s!"\t\t{id 1} = \{isa = PBXProject; attributes = \{BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = {id 10}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = {id 2}; productRefGroup = {id 3}; projectDirPath = \"\"; projectRoot = \"\"; targets = {list [id 4]}; };\n" ++
+  s!"\t\t{id 1} = \{isa = PBXProject; attributes = \{BuildIndependentTargetsInParallel = 1; }; buildConfigurationList = {id 10}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = {id 2}; productRefGroup = {id 3}; projectDirPath = \"\"; projectRoot = \"\"; targets = {list [id 4, id 0x40]}; };\n" ++
   s!"\t\t{id 2} = \{isa = PBXGroup; children = {list (files.map (id ·.1) ++ (if p.swift.isSome then [id 20] else []) ++ [id 3])}; sourceTree = \"<group>\"; };\n" ++
-  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21]}; name = Products; sourceTree = \"<group>\"; };\n" ++
+  s!"\t\t{id 3} = \{isa = PBXGroup; children = {list [id 21, id 0x45]}; name = Products; sourceTree = \"<group>\"; };\n" ++
   s!"\t\t{id 4} = \{isa = PBXNativeTarget; buildConfigurationList = {id 11}; buildPhases = {list [id 5, id 6]}; buildRules = {list [id 7]}; dependencies = (); name = {pbx p.name}; productName = {pbx p.name}; productReference = {id 21}; productType = \"com.apple.product-type.tool\"; };\n" ++
   s!"\t\t{id 5} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list ([id 30] ++ if p.swift.isSome then [id 31] else [])}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
   s!"\t\t{id 6} = \{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };\n" ++
@@ -100,10 +120,121 @@ def XcodeProject.text (p : XcodeProject) : String :=
   s!"\t\t{id 21} = \{isa = PBXFileReference; explicitFileType = \"compiled.mach-o.executable\"; includeInIndex = 0; path = {pbx p.name}; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
   s!"\t\t{id 30} = \{isa = PBXBuildFile; fileRef = {id 100}; };\n" ++
   (if p.swift.isSome then s!"\t\t{id 31} = \{isa = PBXBuildFile; fileRef = {id 20}; };\n" else "") ++
+  -- A target that is never built: with it, Xcode's editor takes the files for Objective-C. Its
+  -- index leaves out what does not end in `.m` or the like, but not what such a file includes.
+  s!"\t\t{id 0x40} = \{isa = PBXNativeTarget; buildConfigurationList = {id 0x42}; buildPhases = {list [id 0x41]}; buildRules = (); dependencies = (); name = WyveEditor; productName = WyveEditor; productReference = {id 0x45}; productType = \"com.apple.product-type.library.static\"; };\n" ++
+  s!"\t\t{id 0x41} = \{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {list [id 0x46]}; runOnlyForDeploymentPostprocessing = 0; };\n" ++
+  s!"\t\t{id 0x46} = \{isa = PBXBuildFile; fileRef = {id 0x47}; };\n" ++
+  ref 0x47 s!"{p.name}.xcodeproj/{editorFile}" "lastKnownFileType = sourcecode.c.objc;" ++
+  s!"\t\t{id 0x45} = \{isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWyveEditor.a; sourceTree = BUILT_PRODUCTS_DIR; };\n" ++
+  configs 0x42 0x43 0x44 ++ config 0x43 "Debug" editor ++ config 0x44 "Release" editor ++
   configs 10 12 13 ++ configs 11 14 15 ++
   config 12 "Debug" (shared ++ [("ONLY_ACTIVE_ARCH", "YES"), ("SWIFT_OPTIMIZATION_LEVEL", "-Onone"), ("DEBUG_INFORMATION_FORMAT", "dwarf")]) ++
   config 13 "Release" (shared ++ [("SWIFT_COMPILATION_MODE", "wholemodule"), ("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym")]) ++
   config 14 "Debug" target ++ config 15 "Release" target ++
   s!"\t};\n\trootObject = {id 1};\n}\n"
+
+/-- What Objective-C has to be told to make sense of Wyve. Only Xcode's editor reads this, for
+    completion and for jumping to definitions; no code comes of it. -/
+def languageHeader : String :=
+"// Made by `wyvec xcode`. Lets Xcode's editor read Wyve as Objective-C; nothing is compiled with it.
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef unsigned char WYVByte;
+typedef int64_t WYVInt64;
+typedef uint64_t WYVUInt64;
+typedef bool BOOL;
+#define YES ((BOOL)1)
+#define NO ((BOOL)0)
+
+// `@bounds(x: n)` and the like become `@property …`, which may stand in the same places.
+#define WYV_JOIN2(a, b) a##b
+#define WYV_JOIN(a, b) WYV_JOIN2(a, b)
+#define WYV_CONTRACT property(class, readonly) int WYV_JOIN(_wyv_contract_, __COUNTER__);
+#define effect(...) WYV_CONTRACT
+#define bounds(...) WYV_CONTRACT
+#define vectorize(...) WYV_CONTRACT
+#define limit(...) WYV_CONTRACT
+#define peak(...) WYV_CONTRACT
+#define profile(...) WYV_CONTRACT
+#define outer(...) WYV_CONTRACT
+#define transpose(...) WYV_CONTRACT
+#define product(...) WYV_CONTRACT
+#define scan(...) WYV_CONTRACT
+#define layout(...) class WYVStruct;
+
+__attribute__((objc_root_class)) @interface WYVStruct
+@end
+@interface WYVString : WYVStruct
+@property(readonly) WYVUInt64 length;
+- (BOOL)isEqualToString:(WYVString *)other;
+- (BOOL)hasPrefix:(WYVString *)start;
+- (BOOL)hasSuffix:(WYVString *)end;
+- (WYVUInt64)indexOf:(WYVByte)byte;
+- (WYVUInt64)indexOfString:(WYVString *)part;
+- (int)compare:(WYVString *)other;
+- (int)intValue;
+- (double)doubleValue;
+- (WYVString *)substringFrom:(WYVUInt64)start length:(WYVUInt64)length;
+- (WYVString *)stringByAppendingString:(WYVString *)other;
++ (WYVString *)stringWithContentsOfFile:(WYVString *)path;
+- (BOOL)writeToFile:(WYVString *)path;
+- (BOOL)appendToFile:(WYVString *)path;
+@end
+@interface NSConstantString : WYVString { char *bytes; unsigned int count; }
+@end
+@interface WYVArray<T> : WYVStruct
+@property(readonly) WYVUInt64 length;
++ (WYVArray<T> *)arrayWithLength:(WYVUInt64)length;
+@end
+@interface WYVMutableArray<T> : WYVArray<T>
+@property(readonly) WYVUInt64 count;
++ (WYVMutableArray<T> *)array;
++ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInt64)capacity;
+- (void)addObject:(T)object;
+- (void)removeLastObject;
+- (void)removeAllObjects;
+@end
+@interface WYVFile : WYVStruct
++ (BOOL)isReadableFileAtPath:(WYVString *)path;
+@end
+@interface WYVInput : WYVStruct
++ (WYVString *)readToEnd;
++ (WYVString *)readLine;
+@end
+@interface WYVProcessInfo : WYVStruct
++ (WYVUInt64)argumentCount;
++ (WYVString *)argumentAtIndex:(WYVUInt64)index;
+@end
+void WYVLog(id format, ...);
+void WYVPrint(id format, ...);
+float fma(float a, float b, float c);
+
+// A struct's method has the struct itself, so that `self.x` is its field.
+#define self (*self)
+"
+
+/-- Runs the program, and is the only scheme: the target for the editor is not to be built. -/
+def scheme (name : String) : String :=
+  let esc (s : String) := (((s.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;").replace "\"" "&quot;"
+  let ref := s!"<BuildableReference BuildableIdentifier=\"primary\" BlueprintIdentifier=\"575956450000000000000004\" BuildableName=\"{esc name}\" BlueprintName=\"{esc name}\" ReferencedContainer=\"container:{esc name}.xcodeproj\"/>"
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Scheme version=\"1.7\">\n" ++
+  "<BuildAction parallelizeBuildables=\"YES\" buildImplicitDependencies=\"YES\"><BuildActionEntries><BuildActionEntry buildForTesting=\"YES\" buildForRunning=\"YES\" buildForProfiling=\"YES\" buildForArchiving=\"YES\" buildForAnalyzing=\"YES\">" ++ ref ++ "</BuildActionEntry></BuildActionEntries></BuildAction>\n" ++
+  "<LaunchAction buildConfiguration=\"Debug\" selectedDebuggerIdentifier=\"Xcode.DebuggerFoundation.Debugger.LLDB\" selectedLauncherIdentifier=\"Xcode.DebuggerFoundation.Launcher.LLDB\" launchStyle=\"0\" useCustomWorkingDirectory=\"NO\"><BuildableProductRunnable runnableDebuggingMode=\"0\">" ++ ref ++ "</BuildableProductRunnable></LaunchAction>\n" ++
+  "<ProfileAction buildConfiguration=\"Release\" shouldUseLaunchSchemeArgsEnv=\"YES\"><BuildableProductRunnable runnableDebuggingMode=\"0\">" ++ ref ++ "</BuildableProductRunnable></ProfileAction>\n" ++
+  "<ArchiveAction buildConfiguration=\"Release\" revealArchiveInOrganizer=\"YES\"/>\n</Scheme>\n"
+
+/-- Keeps Xcode from making a scheme for the editor's target. -/
+def workspaceSettings : String :=
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" ++
+  "<plist version=\"1.0\"><dict><key>IDEWorkspaceSharedSettings_AutocreateContextsIfNeeded</key><false/></dict></plist>\n"
+
+/-- The project's files, as paths within it. -/
+def XcodeProject.files (p : XcodeProject) : List (String × String) :=
+  [("project.pbxproj", p.text), ("WyveLanguage.h", languageHeader), (editorFile, p.editorText),
+   (s!"xcshareddata/xcschemes/{p.name}.xcscheme", scheme p.name),
+   ("project.xcworkspace/contents.xcworkspacedata", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Workspace version=\"1.0\"><FileRef location=\"self:\"/></Workspace>\n"),
+   ("project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings", workspaceSettings)]
 
 end Wyve
