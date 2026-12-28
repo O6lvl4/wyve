@@ -58,7 +58,7 @@
 // the block loop and one block's FFT; wyvec widens the body to float8 and
 // adds the per-block offset (block i's data at x + i*64, since one block is
 // 8 elements × 8 signals). 32768 signals run at 1.3 ns/transform — 2.3×
-// over the scalar loop, zero shuffles (bench/NOTES.md).
+// over the scalar loop, zero shuffles (bench/README.md).
 @interface Blocks
 
 @effect(reads(x), writes(y))

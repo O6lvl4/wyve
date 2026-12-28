@@ -1,0 +1,108 @@
+# Proofs and trust
+
+This is about the Lean compiler. `lake build` in `lean/` checks every proof, and fails if a
+main theorem rests on `sorry` or an unusual axiom (`Wyve/Proofs/Audit.lean`).
+`lean/mutate.py` weakens the checker and the lowering, one change at a time, and requires
+that the proofs break.
+
+Arithmetic is abstract in every theorem. No algebraic law is assumed, not even
+associativity, so the results hold for floats exactly.
+
+## Proven
+
+For kernels:
+
+| Theorem | Says |
+|---|---|
+| `verified_vectorize_exact` | If the caller keeps its `@noalias` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
+| `effect_writes` | Memory that no pointer in `writes(…)` leads to is never modified |
+| `effect_reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
+| `bounds_safe` | With `@bounds`, no access falls outside live memory |
+| `airborne_apart` | With all lengths declared, `@noalias` asks only that the slices do not meet. They may be parts of one allocation |
+| `loop_limited` | With `@limit(n: K)`, a loop has a fixed ceiling on its iterations |
+| `lowerKernel_correct` | The control-flow graph halts, without undefined arithmetic, in the memory the source specifies |
+
+For functions:
+
+| Theorem | Says |
+|---|---|
+| `program_correct` | A compiled call returns a value and memory, or traps, exactly when the source does, through any calls and recursion |
+| `program_safe` | No call, however deep, touches memory that is not live |
+| `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return |
+| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
+| `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
+| `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
+| `layout_irrelevant` | A program means the same however its structs are laid out |
+| `printed_keeps` | Printing adds to the output and changes no memory |
+
+Pointers may overlap. A kernel without `@noalias` still has one defined result.
+
+## Trusted
+
+- Lean's kernel, compiler and runtime.
+- The parser and elaborator, including the rewriting of `&&`, `||`, `break` and `continue`.
+- The printer: that it spells each construct as the LLVM instruction with the same meaning,
+  lays structs out as said, and allocates and frees where the model does.
+- LLVM. That vectorizing is allowed is proven; that LLVM did it correctly is not.
+- For the matrix unit: that SME does what `Sme.lean` says, and that the code runs on a
+  machine that has the unit if the one that built it did.
+- Callers in other languages: `@noalias` is true, `@bounds` and `@limit` are kept, and every
+  `usize` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
+- The machine's stack, which the model does not limit. If memory for a buffer runs out, the
+  program traps.
+- That the system passes output on. Nothing is said about the output of a run that traps or
+  never ends.
+
+NaN payloads and the floating-point environment are not modelled. That a call keeps its
+callee's `@noalias` (WVN050) is checked, but not proven.
+
+## `oracle`: testing what is trusted
+
+`wyvec oracle` runs the machine code at `-O0`, `-O2` and `-O3`, and compares every bit,
+including the padding around each buffer, with the semantics evaluated in Lean.
+
+```console
+$ wyvec oracle examples/saxpy.wyv
+oracle -O0: bit-exact (26 runs)
+oracle -O2: bit-exact (26 runs)
+oracle -O3: bit-exact (26 runs)
+```
+
+## `evidence`: what is known about an object file
+
+`wyvec evidence f.wyv -o dir` writes `kernels.ll`, `kernels.o` and `evidence.json`. The last
+has hashes of the source, IR, object and compiler, and a list of claims, among them:
+
+- `proven`: in Lean, for all inputs
+- `tested`: on that very object file
+- `assumed`: the caller's duty
+- `open`: nobody has shown it. LLVM's correctness is one of these
+
+`@profile(airborne)` refuses a kernel that leaves out an `@effect`, a length or a limit. It
+also stops LLVM from replacing loops with library calls such as `memcpy`. The name states an
+aim. It is not a certification.
+
+## `peak`: how close to the limit
+
+`wyvec peak` measures a one-loop kernel with its data in the first-level cache. It compares
+that with a loop that has the same number of loads, stores and float operations but no
+dependences. On an Apple M4 Pro:
+
+```console
+$ wyvec peak examples/saxpy.wyv
+arm64-apple-darwin25.3.0, vectors of 4 floats, measured per cycle: 2.99 loads, 2.00 stores, 3.99 float operations
+Saxpy_saxpy: 2 loads, 1 stores, 2 float operations per vector
+  tightest single limit   5.98 elements per cycle (loads)
+  ceiling for the mix     5.32 elements per cycle
+  now, 8192 elements     5.28 elements per cycle, 99% of the ceiling
+```
+
+The ceiling is for this mix of instructions. A rewrite that needs fewer, or a matrix unit,
+could pass it. With `llvm-mca` on the path, or named by `WYVE_MCA`, `peak` also shows what
+LLVM's table for the CPU expects.
+
+## `proofs/`: the Racket compiler's rules
+
+`proofs/` is a separate Lean project, using Mathlib. It shows that the rules behind the Racket
+compiler's dependence check, `@parallel`, `@interchange` and `@tile` are sound. It models the
+rules, not the Racket code that applies them, and CI does not build it.

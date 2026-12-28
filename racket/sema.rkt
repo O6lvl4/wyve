@@ -471,7 +471,7 @@
                 ;; pointer may be handed to two @noalias parameters (it
                 ;; would alias itself). The outermost caller's @noalias is
                 ;; the calling language's obligation — Rust's borrow checker
-                ;; proves it for &mut/&; see README.
+                ;; proves it for &mut/&.
                 (let ([to-noalias (make-hash)])  ; caller pointer name -> callee param
                   (for ([a (in-list args)] [p (in-list ps)]
                         #:when (and (Param-noalias? p) (Ptr? (Param-ty p))))
