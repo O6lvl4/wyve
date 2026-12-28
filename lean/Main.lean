@@ -909,6 +909,11 @@ def sweep (dir : System.FilePath) : IO Unit := do
       if (← e.path.metadata).modified.sec + 7 * 86400 < now then IO.FS.removeFile e.path
     catch _ => pure ()
 
+/-- How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches
+    and puts more calls in place, but it also writes out all rounds of a loop of up to twenty, such as
+    one that makes digits, which is slower: the limit for that is the one of `-O2`. -/
+def level : Array String := #["-O3", "-mllvm", "-unroll-threshold=150"]
+
 /-- Compile `ir` to `obj`, or take what an earlier run made of the very same text with the
     same compiler and flags. The name of the kept file is only a hash, so the text is
     kept with it and compared. True if it had to be compiled. -/
@@ -917,7 +922,7 @@ def compilePiece (cache : Option System.FilePath) (how : String) (flags : Array 
   let ll := obj.withExtension "ll"
   let make : IO Unit := do
     IO.FS.writeFile ll ir
-    clang (#["-O2", "-Wno-override-module"] ++ flags ++ #["-c", "-o", obj.toString, ll.toString])
+    clang (level ++ #["-Wno-override-module"] ++ flags ++ #["-c", "-o", obj.toString, ll.toString])
   let some dir := cache | make; return true
   let text := s!"; {how}\n{ir}"
   let kept := dir / s!"{String.ofList (Nat.toDigits 16 text.hash.toNat)}-{text.length}"
@@ -954,7 +959,7 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
   if let #[q] := todo then
     let ll := dir / "0.ll"
     IO.FS.writeFile ll (emitPart file q sme)
-    return #["-O2", "-Wno-override-module"] ++ flags ++ #[ll.toString]
+    return level ++ #["-Wno-override-module"] ++ flags ++ #[ll.toString]
   let version ← IO.asTask (prio := .dedicated) (tool (← clangPath) #["--version"])
   let cache ← cacheDir
   if let some d := cache then
@@ -962,7 +967,7 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
   let next ← IO.mkRef 0
   let made ← IO.mkRef false
   let work : IO Unit := do
-    let how := s!"{← IO.ofExcept version.get} {flags}"
+    let how := s!"{← IO.ofExcept version.get} {level} {flags}"
     repeat
       let k ← next.modifyGet fun k => (k, k + 1)
       let some q := todo[k]? | break

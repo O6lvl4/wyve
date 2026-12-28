@@ -14,6 +14,12 @@ WORDS = ["x", "y", "Ball", "int", "float", "WYVUInt64", "char", "size_t", "void"
 PIECES = [*WORDS, "0", "7", "0x10", "1.5", "2.0f", '@"é"', '@""', *"+-*/%<>=(){}[];,:&|^!~.?", *"()[]:,.", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "+=", "@[", "@{", "@end", '#import "a.wyv"', "\n"]
 BINARY = ["+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "^", "&&", "||", "<<", ">>"]
 
+def format_of(r, e):
+    """A format and what is given for it, mostly as much as it takes."""
+    t = '@"' + "".join(r.choice(["a", "é", "\\n", "%d", "%zu", "%@", "%c", "%f", "%.2f", "%.0020f", "%.21f", "%%", "%", "%5d", "%-05i", "%+8.3f", "% x", "%0lX", "%llu", "%c", "%lld", "%zx", "%3c", "%.f", "%5@", "%z", "%-3", "%ll", "%1000d", "%01234567890123456789012x", "%lllu", "%u", "%zd", "%-5%", "%lf", "%5zu"][: 21 if r.random() < .8 else 34]) for _ in range(r.randint(0, 5))) + '"'
+    n = sum(t.replace("%%", "").count(c) for c in ["%d", "%zu", "%@", "%c", "%f", "%.2f", "%.0020f", "%5d", "%-05i", "%+8.3f", "% x", "%0lX", "%llu", "%lld", "%zx", "%3c", "%5zu"]) + (r.random() < .1)
+    return t, "".join(", " + (e() if r.random() < .7 else '@"b"') for _ in range(n))
+
 def expression(r, depth):
     """Mostly right."""
     e = lambda: expression(r, depth - 1)
@@ -23,7 +29,7 @@ def expression(r, depth):
     return r.choice([
         lambda: f"{e()} {r.choice(BINARY)} {e()}", lambda: f"{e()} {r.choice(BINARY)} {e()} {r.choice(BINARY)} {e()}", lambda: f"({e()})", lambda: f"{r.choice('-!~')}{e()}", lambda: f"{e()} ? {e()} : {e()}",
         lambda: f"({r.choice(['int', 'double', 'BOOL', 'long', name()])}){e()}", lambda: f"({name()}){{{many(1)}}}", lambda: f"{name()}({many()}{r.choice(['', '', ','])})", lambda: f"fma({e()}, {e()}, {e()})",
-        lambda: f"{name()}[{e()}]{r.choice(['', '.' + name(), '.' + name() + '[' + e() + ']'])}", lambda: f"{name()}.{name()}[{e()}]", lambda: f"[{r.choice([name(), 'int', '[a b]', '@\"t\"', name() + '[' + e() + ']', '(' + e() + ')'])} {name()}]{r.choice(['', '.' + name()])}",
+        lambda: f"{name()}[{e()}]{r.choice(['', '.' + name(), '.' + name() + '[' + e() + ']'])}", lambda: f"{name()}.{name()}[{e()}]", lambda: "[WYVString stringWithFormat:" + ("".join(format_of(r, e)) if r.random() < .95 else e()) + "]" + r.choice(["", "", ".length"]), lambda: f"[{r.choice([name(), 'int', '[a b]', '@\"t\"', name() + '[' + e() + ']', '(' + e() + ')'])} {name()}]{r.choice(['', '.' + name()])}",
         lambda: f"[{name()} {name()}:{e()}" + "".join(f" {r.choice([name(), ''])}:{e()}" for _ in range(r.randint(0, 3))) + "]", lambda: f"[WYVArray<{r.choice(['int', name()])}> arrayWithLength:{e()}]",
         lambda: "^" + r.choice(["", "int"]) + r.choice(["", "(void)", f"(int a, {name()} b)", "()"]) + "{ " + r.choice(["", "return x; ", "if (x) { y(); } ", "@{ } "]) + r.choice(["}", "}", ""]),
     ])()
@@ -36,10 +42,9 @@ def statement(r, depth):
     change = lambda: r.choice([f"{name()}++", f"--{name()}", f"{name()} {r.choice(['=', '+=', '-=', '*=', '%=', '<<=', '>>=', '&=', '^=', '=='])} {e()}", f"{name()}[{e()}]{r.choice(['', '.' + name()])} {r.choice(['= ' + e(), '+= ' + e(), '++', '|= ' + e()])}", f"i = i + 1", "i++", "[a b]", "f(x)"])
     kind = r.choice(["int", "float", "WYVString", "Ball", name()]); listed = lambda: ", ".join(e() for _ in range(r.randint(0, 3))) + r.choice(["", "", ","])
     pairs = lambda: ", ".join(f'{r.choice([chr(64) + chr(34) + r.choice("abc") + chr(34), e()])}: {e()}' for _ in range(r.randint(0, 3))) + r.choice(["", ","])
-    text = lambda: '@"' + "".join(r.choice(["a", "é", "\\n", "%d", "%zu", "%@", "%c", "%f", "%.2f", "%.0020f", "%.21f", "%%", "%", "%5d", "%-05i", "%+8.3f", "% x", "%0lX", "%llu", "%c", "%lld", "%zx", "%3c", "%.f", "%5@", "%z", "%-3", "%ll", "%1000d", "%01234567890123456789012x", "%lllu", "%u", "%zd", "%-5%", "%lf", "%5zu"][: 21 if r.random() < .8 else 34]) for _ in range(r.randint(0, 5))) + '"'
     def log():
-        t = text(); n = sum(t.replace("%%", "").count(c) for c in ["%d", "%zu", "%@", "%c", "%f", "%.2f", "%.0020f", "%5d", "%-05i", "%+8.3f", "% x", "%0lX", "%llu", "%lld", "%zx", "%3c", "%5zu"]) + (r.random() < .1)
-        return f"{r.choice(['WYVLog', 'WYVPrint', 'NSLog'][: 2 if r.random() < .95 else 3])}({t}{''.join(', ' + e() for _ in range(n))});"
+        t, more = format_of(r, e)
+        return f"{r.choice(['WYVLog', 'WYVPrint', 'NSLog'][: 2 if r.random() < .95 else 3])}({t}{more});"
     simple = [lambda: change() + ";", lambda: f"{r.choice(['int', 'BOOL', 'WYVUInt64', 'long'])} {name()} = {e()}" + r.choice(["", f", {name()} = {e()}", f", *{name()} = {e()}"][: 2 if r.random() < .9 else 3]) + ";", lambda: f"return{r.choice(['', ' ' + e(2)])};", lambda: r.choice(["break;", "continue;", ";", "else x++;"]),
         lambda: f"{r.choice(['', '', 'const ', 'static const ', 'static '])}{r.choice([kind, 'int', 'Ball'])} " + ", ".join(r.choice([lambda: f"{name()} = {e()}", lambda: f"{name()}[{r.choice(['', '2', '3', e()])}]" + r.choice(["", " = {" + ", ".join(r.choice([e(), "{" + e() + ", 1}"]) for _ in range(r.randint(0, 3))) + r.choice(["", ","]) + "}"]), lambda: f"*{name()} = {e()}"][: 2 if r.random() < .95 else 3])() for _ in range(r.randint(1, 3))) + ";",
         lambda: "const " + r.choice(["x = 1;", "{ }", f"WYVString s = {e()};", f"WYVArray<int> *xs = @[1, 2];", "const int x = 1;", "WYVArray<int> *xs = f;", "[a b];", "WYVMutableArray<int> *xs = [WYVMutableArray<int> array];"]), lambda: f"{kind} {name()}[{e()}];", lambda: f"{kind} *{name()} = {e()};", lambda: f"Ball {name()} = {r.choice([e(), '{' + e() + ', ' + e() + '}'])};", log, log,

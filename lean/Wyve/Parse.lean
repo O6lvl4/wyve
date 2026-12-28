@@ -258,6 +258,16 @@ def Piece.show : Piece → String
     let on (bit : Nat) (c : String) := if f / bit % 2 == 1 then c else ""
     s!"%{on 1 "-"}{on 4 "+"}{on 8 " "}{on 2 "0"}{if w == 0 then "" else toString w}{p.show.drop 1}"
 
+/-- Without its width. -/
+def Piece.plain : Piece → Piece
+  | .wide p _ _ => p.plain
+  | p => p
+
+/-- The flags as `WYVOutput pad:` has them: 16 is for what has no sign, whatever it begins with. -/
+def Piece.flags : Piece → Nat
+  | .wide p _ f => match p.plain with | .size => f % 4 | .hex _ | .byte => f % 4 + 16 | _ => f
+  | _ => 0
+
 /-- The array that grows. -/
 def growingName : String := "WYVMutableArray"
 /-- From strings to numbers. It is a `growing` of the type `dictionary T`, until `Wyve.Dictionary`. -/
@@ -538,6 +548,63 @@ def splitFormat (line : Nat) (cs : List (BitVec 8)) : P (List (Sum (List (BitVec
       out := out ++ [.inr p]
   if !text.isEmpty then out := out ++ [.inl text]
   return out
+
+/-- The class of the functions that `stringWithFormat:` goes to, one for each format. -/
+def formatName : String := "WYVFormat"
+
+def pieceKey : Piece → String
+  | .string => "s" | .integer => "d" | .size => "u" | .byte => "c" | .real n => s!"f{n}" | .text => "x"
+  | .hex up => if up then "H" else "h"
+  | .wide p w f => s!"w{w}p{f}{pieceKey p}"
+
+/-- `pieceKey` read back. -/
+def pieceOf (key : List Char) : Piece := match key with
+  | 's' :: _ => .string | 'd' :: _ => .integer | 'u' :: _ => .size | 'c' :: _ => .byte
+  | 'H' :: _ => .hex true | 'h' :: _ => .hex false
+  | 'w' :: r =>
+    let (w, r) := r.span (·.isDigit)
+    let (f, r) := (r.drop 1).span (·.isDigit)
+    .wide (match r with | 'f' :: n => .real (digitsVal n) | 'd' :: _ => .integer | 'u' :: _ => .size | 'c' :: _ => .byte | 'H' :: _ => .hex true | _ => .hex false) (digitsVal w) (digitsVal f)
+  | _ :: r => .real (digitsVal r)
+  | [] => .text
+
+/-- What a function of `WYVFormat` makes, as the start of its name: `s_x3a20_u` is `%@: %zu`. -/
+def formatKey (ps : List (Sum (List (BitVec 8)) Piece)) : String :=
+  let hex (b : BitVec 8) := String.ofList ((Nat.toDigits 16 (b.toNat + 256)).drop 1)
+  "_".intercalate <| ps.map fun
+    | .inl text => "x" ++ String.join (text.map hex)
+    | .inr p => pieceKey p
+
+/-- `formatKey` read back. -/
+def formatOf (key : String) : List (Sum (List (BitVec 8)) Piece) :=
+  let rec bytes : List Char → List (BitVec 8)
+    | a :: b :: r => BitVec.ofNat 8 (("0123456789abcdef".toList.idxOf a) * 16 + "0123456789abcdef".toList.idxOf b) :: bytes r
+    | _ => []
+  (key.splitOn "_").map fun k => match k.toList with
+    | 'x' :: r => .inl (bytes r)
+    | [] => .inl []
+    | k => .inr (pieceOf k)
+
+/-- The format `name` was given, with its values. Strings that are written out become part of it. -/
+def formatted (line at_ : Nat) (format : List (BitVec 8)) (args : List SExpr) : P SExpr := do
+  let pieces ← splitFormat at_ format
+  let wanted := (pieces.filter (· matches .inr _)).length
+  unless wanted == args.length do
+    failAt line s!"this format takes {wanted} value{if wanted == 1 then "" else "s"}, and {args.length} {if args.length == 1 then "is" else "are"} given"
+  let mut left := args
+  let mut out : List (Sum (List (BitVec 8)) Piece) := []
+  let mut values : List SExpr := []
+  for p in pieces do
+    let (p, value) ← match p, left with
+      | .inr .string, .string b :: rest => left := rest; pure (.inl b, none)
+      | .inr q, a :: rest => left := rest; pure (.inr q, some a)
+      | p, _ => pure (p, none)
+    values := values ++ value.toList
+    out := match p, out.getLast? with
+      | .inl b, some (.inl a) => out.dropLast ++ [.inl (a ++ b)]
+      | p, _ => out ++ [p]
+  if values.isEmpty then return .string (out.flatMap fun | .inl b => b | _ => [])
+  return .call formatName (String.join ((formatKey out :: values.tail.map fun _ => "and").map (· ++ ":"))) values
 
 /-- The names of the value types. -/
 def typeNames : List (String × GTy) :=
@@ -877,6 +944,16 @@ partial def parseUnary : P SExpr := do
     if first == "alloc" then
       let of := if head.isEmpty then "int" else head
       failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{arrayName}<{of}> arrayWithLength:n]` makes one"
+    if first == "stringWithFormat" && head == "WYVString" then
+      expect ":"
+      let f ← next
+      let .string format := f.kind
+        | failAt f.line "the format of `stringWithFormat:` must be a literal, as it is read by the compiler; for a string, `[WYVString stringWithFormat:@\"%@\", name]`"
+      let args ← if ← isSym "," then do expect ","; commaList parseExpr else pure []
+      expect "]"
+      let made ← formatted t.line f.line format args
+      if ← isSym "." then return .send made (← parseField "") []
+      return made
     let (selector, args) ← if ← isSym "]" then pure (first, []) else do
       expect ":"
       let e ← parseExpr

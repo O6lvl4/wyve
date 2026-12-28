@@ -1,0 +1,10 @@
+// The sort that comes with Wyve.
+
+@interface Own
+@bounds(xs: n)
++ (void)sort:(int *)xs count:(WYVUInt64)n;
+@end
+
+@implementation Own
++ (void)sort:(int *)xs count:(WYVUInt64)n { [xs sort]; }
+@end

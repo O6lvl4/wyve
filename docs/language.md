@@ -460,6 +460,15 @@ WYVLog(@"%@ has %zu bytes", part, part.length);
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
 `%-8.2f`, `%08x`. The widest is 999.
 
+`stringWithFormat:` makes a string of the same, in the open pool:
+
+```objc
+WYVString label = [WYVString stringWithFormat:@"%@: %zu", name, n];
+```
+
+The format has to be a literal here, too, and a value of another type than it says is an error, not
+a wrong number. `%d` takes 64 bits as well; `%ld` and `%lld` are the same.
+
 A program that writes to a file or a pipe collects its output, 64 kB at a time, and writes it
 before it ends or a check stops it. If something else ends it, such as a signal or a call too
 deep for the stack, what was collected is lost, as in C. On a terminal, and in functions
