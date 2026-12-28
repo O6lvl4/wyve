@@ -393,6 +393,8 @@ structure Module where
   texts : List (String × String) := []
   /-- of the structs that have some inside: where each field starts, and the size -/
   layouts : List (String × List Nat × Nat) := []
+  /-- the properties that are `readonly`: of which struct, and which. See `Own.lean` -/
+  readonly : List (String × String) := []
   /-- the structs with `@layout(columns)` -/
   columnar : List String := []
   /-- the file each constant is in, in the same order; then, for each file, those it sees -/
@@ -849,9 +851,10 @@ partial def parseFields : P (List (String × GTy × Option String)) := do
   if ← isSym "}" then expect "}"; return []
   return (← parseFieldLine) ++ (← parseFields)
 
-/-- `@property (nonatomic) float x, y;` -/
-def parseProperty : P (List (String × GTy × Option String)) := do
+/-- `@property (nonatomic) float x, y;`, and whether it is `readonly`. -/
+def parseProperty : P (List (String × GTy × Option String) × Bool) := do
   discard next
+  let mut locked := false
   if ← isSym "(" then
     expect "("
     let mut held : Option (Nat × String) := none
@@ -862,13 +865,13 @@ def parseProperty : P (List (String × GTy × Option String)) := do
       | .ident "strong" => held := held <|> some (a.line, "strong")
       -- what they say is so anyway: a struct is a value, and has no locks
       | .ident "nonatomic" | .ident "assign" | .ident "readwrite" => pure ()
-      | .ident "readonly" => unsup a.line "`readonly`"
+      | .ident "readonly" => locked := true
       | .ident n => failAt a.line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
       | k => failAt a.line s!"expected an attribute of the property, found {k.show}"
     expect ")"
     if let some (line, n) := held then
       unless (← peek).kind == .ident "WYVString" do failAt line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
-  parseFieldLine
+  return (← parseFieldLine, locked)
 
 /-- `.x`, or `.x.y`, if there is one. -/
 partial def parseField (a : String) : P String := do
@@ -1714,7 +1717,9 @@ def parseDeclaration (m : Module) : P (Option Module) := do
 partial def parseIface (m : Module) : P (Module × List Sig × List (String × GTy × Option String)) := do
   if let some m ← parseDeclaration m then return ← parseIface m
   if (← peek).kind == .at "property" then
-    let ps ← parseProperty
+    let (ps, locked) ← parseProperty
+    -- of the struct that is not known here: `parseModule` puts its name in
+    let m := if locked then { m with readonly := m.readonly ++ ps.map fun (f, _) => ("", f) } else m
     let (m, ss, more) ← parseIface m
     return (m, ss, ps ++ more)
   let c ← parseContracts {}
@@ -1785,6 +1790,7 @@ partial def parseModule (m : Module := { ifaces := [], impls := [] }) : P Module
       else pure false
     let (m, sigs, fs) ← parseIface m
     if !struct && !fs.isEmpty then failAt t.line s!"only a struct has properties: `@interface {n} : WYVStruct`"
+    let m := { m with readonly := m.readonly.map fun (s, f) => (if s == "" then n else s, f) }
     let m ← if struct then m.withStruct n fs t.line "properties" else pure m
     parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
   | .at "implementation" =>
