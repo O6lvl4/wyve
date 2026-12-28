@@ -5,22 +5,28 @@ The same programs in both, called from one C program, beside plain C without che
 the same arrays, and use the same CPU settings. The results are compared with C's, except
 for the matrices.
 
-Apple M4 Pro, one thread, Blood 0.0.25, 28 December 2026, on a machine in ordinary use.
-The range is that of the medians of several runs.
+Apple M4 Pro, one thread, Blood 0.0.25, 28 December 2026. `main.c`, three runs with no builds
+beside them: microseconds, the middle one of the three medians, and how far they range.
 
-| | Blood's time over Wyve's |
-|---|---|
-| 512x512 matrices | 49 to 51 (Wyve's `@product` uses the matrix unit, Blood's version is three loops, and `fma` rounds once) |
-| 20,000 ints, each language's own sort | 9.2 to 9.8 |
-| sum of 20,000 ints | 6.7 to 6.8 |
-| fibonacci, recursive | 1.77 to 1.82 |
-| sieve | 1.42 to 1.43 (`wyvec` leaves out the inner loop where it would not run) |
-| moving 4,096 structs | 1.30 to 1.31, and less if the array lies elsewhere |
-| collatz | 1.26 to 1.29 |
-| sum of a list of numbers in text | 1.01 to 1.09 |
-| hash | 1.02 to 1.04 |
-| `a * x + y` | 1.00 to 1.05 |
-| 20,000 ints, the same quicksort by hand | 0.95 to 1.02: no difference to speak of |
+| | C | Wyve | Blood | Blood's time over Wyve's |
+|---|---|---|---|---|
+| sum of 20,000 ints | 0.73 | 0.73 | 4.77 | 6.4 to 6.8 |
+| collatz | 3918 | 3833 | 6739 | 1.75 to 1.81 |
+| sieve | 1401 | 978 | 1392 | 1.40 to 1.44 (`wyvec` leaves out the inner loop where it would not run) |
+| moving 4,096 structs | 0.55 | 0.60 | 0.77 | 1.29 to 1.30, and less if the array lies elsewhere |
+| sum of a list of numbers in text | 1520 | 543 | 605 | 1.10 to 1.21 |
+| hash | 1027 | 998 | 1049 | 1.02 to 1.05 |
+| `a * x + y` | 0.20 | 0.20 | 0.21 | 1.03 to 1.04 |
+| 20,000 ints, the same quicksort by hand | 654 | 635 | 643 | 0.95 to 1.01: no difference to speak of |
+
+Two more are not like for like:
+
+| | C | Wyve | Blood | Blood's time over Wyve's |
+|---|---|---|---|---|
+| 512x512 matrices | 8259 | 170 | 8251 | 48 to 50 (Wyve's `@product` uses the matrix unit, the others are three loops, and `fma` rounds once) |
+| fibonacci, recursive | 1322 | 99 | 3778 | 37 to 39 (LLVM merges calls that ask the same, so this does not say how fast calls are) |
+
+The tables below were measured earlier the same day, on a machine in ordinary use.
 
 `main.c` also searches a text, where Blood's version is a loop written out and Wyve's calls
 the standard `indexOfString:`. For that, look at the next table, which has Blood's standard

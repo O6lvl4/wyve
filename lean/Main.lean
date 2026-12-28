@@ -1,5 +1,4 @@
 import Wyve
-import Lean.Data.Json
 open Wyve
 
 /-! `wyvec check|build|talk|run|oracle|peak <file.wyv>`, plus `build … -o out.ll` and
@@ -15,7 +14,7 @@ open Wyve
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
 
 /-- What `wyvec --version` says. A release is tagged `v` and this: release.yml compares them. -/
-def version : String := "0.1.0"
+def version : String := "0.2.0"
 
 def tool (cmd : String) (args : Array String) : IO String := do
   let r ← IO.Process.output { cmd, args }
@@ -25,7 +24,29 @@ def tool (cmd : String) (args : Array String) : IO String := do
 def Kernel.loops (k : Wyve.Kernel) : Nat := (k.body.filter Stmt.isLoop).length
 
 
-def clangPath : IO String := return (← IO.getEnv "WYVE_CLANG").getD "clang"
+/-- Apple's `/usr/bin/clang` only looks for the clang that is chosen and starts it, each time anew. This finds
+    it as that does, and the SDK. `none` where something else is asked for, or in the way. -/
+def appleClang : IO (Option (String × String)) := do
+  if !System.Platform.isOSX then return none
+  for x in ["DEVELOPER_DIR", "TOOLCHAINS", "SDKROOT"] do if (← IO.getEnv x).isSome then return none
+  for dir in ((← IO.getEnv "PATH").getD "").splitOn ":" do
+    if ← (System.FilePath.mk dir / "clang").pathExists then
+      if dir != "/usr/bin" then return none
+      break
+  let chosen := System.FilePath.mk "/var/db/xcode_select_link"
+  let xcode := System.FilePath.mk "/Applications/Xcode.app/Contents/Developer"
+  let dev ← if ← chosen.pathExists then IO.FS.realPath chosen else if ← xcode.pathExists then pure xcode else pure "/Library/Developer/CommandLineTools"
+  for (clang, sdk) in [("Toolchains/XcodeDefault.xctoolchain/usr/bin/clang", "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"), ("usr/bin/clang", "SDKs/MacOSX.sdk")] do
+    if (← (dev / clang).pathExists) && (← (dev / sdk).pathExists) then return some ((dev / clang).toString, (dev / sdk).toString)
+  return none
+
+/-- The clang to start, and what it has to find in its environment. -/
+def clangCommand : IO (String × Array (String × Option String)) := do
+  if let some c ← IO.getEnv "WYVE_CLANG" then return (c, #[])
+  if let some (c, sdk) ← appleClang then return (c, #[("SDKROOT", some sdk)])
+  return ("clang", #[])
+
+def clangPath : IO String := return (← clangCommand).1
 /-- Older ones do not read the IR printed here. Apple counts in its own way: its 17 is LLVM 19. -/
 def oldestClang (apple : Bool) : Nat := if apple then 17 else 18
 
@@ -39,8 +60,8 @@ def tooOld (cmd : String) : IO (Option String) := do
     some s!"wyvec needs clang {oldestClang false} or later, or Apple's {oldestClang true}. This is: {line}" else none
 
 def clang (args : Array String) : IO Unit := do
-  let cmd ← clangPath
-  let r ← IO.Process.output { cmd, args }
+  let (cmd, env) ← clangCommand
+  let r ← IO.Process.output { cmd, args, env }
   if r.exitCode == 0 then return
   if (r.stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
     s!"cannot run `{cmd}`. wyvec needs clang to compile. To get it:\n" ++
@@ -811,10 +832,10 @@ def validation (out : System.FilePath) (ir obj : String) : IO (String → List C
   let f := out / "validation.json"
   if !(← f.pathExists) then return fun _ => []
   let text ← IO.FS.readFile f
-  let read : Except String (String × String × Lean.Json) := do
-    let j ← Lean.Json.parse text
-    let hash (part : String) := do (← (← j.getObjVal? part).getObjVal? "sha256").getStr?
-    return (← hash "ir", ← hash "object", ← j.getObjVal? "kernels")
+  let read : Except String (String × String × Json) := do
+    let j ← Json.parse text
+    let hash (part : String) := do (← (← j.field? part).field? "sha256").str?
+    return (← hash "ir", ← hash "object", ← j.field? "kernels")
   match read with
   | .error e => throw <| .userError s!"cannot read {f}: {e}"
   | .ok (ir', obj', ks) =>
@@ -823,9 +844,9 @@ def validation (out : System.FilePath) (ir obj : String) : IO (String → List C
       return fun _ => []
     return fun symbol =>
       let lengths (v : String) : List String := (do
-        let o ← (← (ks.getObjVal? symbol).toOption).getObjVal? "obj" |>.toOption
-        let ns ← (← (o.getObjVal? v).toOption).getArr?.toOption
-        return ns.toList.map Lean.Json.compress).getD []
+        let o ← (← (ks.field? symbol).toOption).field? "obj" |>.toOption
+        let .arr ns := ← (o.field? v).toOption | none
+        return ns.map fun (x : Json) => x.pretty).getD []
       let claim (v status says : String) : List Claim := match lengths v with
         | [] => []
         | ns => [⟨s!"for lengths {", ".intercalate ns}, {says}", status, "Alive2 and arm-tv: validation.json"⟩]
@@ -861,10 +882,10 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
     let shared := if ks.any (·.1.vectorize.isSome) then
         ⟨"LLVM vectorized each required loop as asked", tested honored, "LLVM optimization record"⟩ :: shared
       else shared
-    let json (cs : List Claim) := Lean.Json.arr (cs.map fun c =>
-      Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
-    let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
-      return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
+    let json (cs : List Claim) := Json.arr (cs.map fun c =>
+      .obj [("claim", c.claim), ("status", c.status), ("by", c.by_)])
+    let hashed (f : System.FilePath) (name : String) : IO Json :=
+      return .obj [("file", name), ("sha256", ← sha256 f)]
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
     let claims : Def → List Claim
@@ -873,21 +894,21 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
-    let doc := Lean.Json.mkObj [
+    let doc := Json.obj [
       ("source", ← hashed file file), ("ir", ← hashed (out / "kernels.ll") "kernels.ll"),
       ("object", ← hashed (out / "kernels.o") "kernels.o"),
       ("wyvec", ← hashed (← IO.appPath) "wyvec"), ("lean", Lean.versionString),
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
-      ("imports", Lean.Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString)),
+      ("imports", Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString).toList),
       ("module", json shared),
-      ("kernels", Lean.Json.arr (p.map fun (symbol, i) =>
+      ("kernels", Json.arr (p.map fun (symbol, i) =>
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
           | .sys _ => ("system", 1, false)
-        Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
-          ("claims", json (claims i))]).toArray),
-      ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, count st)))]
+        Json.obj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
+          ("claims", json (claims i))])),
+      ("totals", Json.obj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, (count st : Json))))]
     IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "validated"} validated, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
