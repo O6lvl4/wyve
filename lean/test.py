@@ -73,6 +73,19 @@ def method(use, body="self.x += d;", sign="-", base=" : WYVStruct { float x; }",
     return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(usize)n;\n@end\n"
             f"@implementation P\n{sign} (void)moveBy:(float)d {{ {body} }}\n- (float)twice {{ return self.x * 2.0f; }}\n@end\n"
             f"@implementation T\n+ (void)f:{params} count:(usize)n {{ {use} }}\n@end\n")
+def drift(old="", new="", layout="@layout(columns)", ptr="@noalias P *"):
+    """A kernel on structs in columns, with one thing changed."""
+    sig = f"+ (void)f:({ptr})p count:(usize)n by:(float)d"
+    body = "for (usize i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
+    assert old in body
+    return (f"{layout} @interface P : WYVStruct {{ float x, v; int hits; }}\n@end\n@interface T\n@bounds(p: n) @vectorize(require) {sig};\n@end\n"
+            f"@implementation T\n{sig} {{ {body.replace(old, new)} }}\n@end\n")
+def in_columns(name):
+    """The struct tests again, every struct in columns."""
+    text = re.sub(r"(?m)^@interface \w+ : WYVStruct", r"@layout(columns)\n\g<0>", (HERE / f"tests/{name}.wyv").read_text())
+    expect("@layout" in text)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
     sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
            "c:(@noalias const float *)c count:(usize)n")
@@ -243,6 +256,14 @@ INLINE = {  # name: (source, exit code, WVN code)
   "method: not a struct": (method("return;", base="", body="return;"), REFUSED, None),
   "method: self in +":    (method("return;", sign="+"), REFUSED, None),
   "method: self as name": (method("return;", params="(P *)self").replace("p: n", "self: n"), REFUSED, None),
+  "columns: kernel":      (drift(), OK, None),
+  "columns: carried":     (drift("i = 0; i < n; i++) { p[i].x += p[i].v", "i = 1; i < n; i++) { p[i].x += p[i - 1].x"), REFUSED, "WVN014"),
+  "columns: may alias":   (drift(ptr="P *"), REFUSED, "WVN012"),
+  "columns: out of bounds": (drift("p[i].v", "p[i + 1].v"), REFUSED, "WVN070"),
+  "columns: int field":   (drift("p[i].x += p[i].v * d", "p[i].hits += 1"), UNSUPPORTED, None),
+  "columns: kernel on rows": (drift(layout="@layout(rows)"), UNSUPPORTED, None),
+  "layout: unknown":      (drift(layout="@layout(tiles)"), REFUSED, None),
+  "layout: no struct":    ("@layout(columns) " + src("return;", contracts=""), REFUSED, None),
   "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
   "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
   "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
@@ -359,6 +380,10 @@ METHOD_SABOTAGE = [
   ("method: not copied back", re.compile(r"(load float, ptr %\.p\S+, align 4\n  store float) (\S+), (ptr %\.s\.float\.b\.x\n)"), r"\1 0.0, \3"),
   ("method: other struct", re.compile(r"(%\.a\d+\.0 = getelementptr inbounds \{ float, float, i32 \}, ptr %balls, i64) %\S+,"), r"\1 0,"),
   ("method: stack not cleared", re.compile(r"store (\[1 x \{ i64, i32 \}\]) zeroinitializer, ptr (%\S+)"), r"store \1 [{ i64, i32 } { i64 7, i32 7 }], ptr \2") ,
+]
+COLUMN_SABOTAGE = [
+  ("columns: other field", "ptr %balls.vx, i64", "ptr %balls.vy, i64"),
+  ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift(ptr \2, ptr \1,"),
 ]
 SME_SABOTAGE = [
   ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
@@ -526,7 +551,7 @@ for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
     tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
-for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
     tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
 for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
 for s in FN_SABOTAGE:
@@ -555,6 +580,9 @@ for s in STRUCT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/structs.wyv")
 for s in METHOD_SABOTAGE[:2]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
+for s in COLUMN_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in SLICE_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
 if RACKET:

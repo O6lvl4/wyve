@@ -633,4 +633,29 @@ theorem program_writes (p : VerifiedProg) (o : FOps) (n : Nat) (f : String) (d :
     (hl : ∀ a ∈ ws, l.1 ≠ ((bindEnv d.names vs).ptr a).1) : m'.get l = m.get l :=
   ((call_behaves p o n f d vs m _ hd hc hf hok h).2 v m' rfl).2.2 rs ws he l hlive hl
 
+theorem lookup_relayout (p : Prog) (lay : Fn → List Record) (f : String) :
+    (p.relayout lay).lookup f = (p.lookup f).map (Def.relayout lay) := by
+  induction p with
+  | nil => rfl
+  | cons d p ih =>
+    obtain ⟨g, d⟩ := d
+    have e : Prog.relayout ((g, d) :: p) lay = (g, d.relayout lay) :: Prog.relayout p lay := rfl
+    rw [e, List.lookup_cons, List.lookup_cons]
+    cases f == g
+    · exact ih
+    · rfl
+
+/-- **Layout cannot be seen**: however its structs are laid out, a program means the
+    same. That the machine code follows is the printer's part. -/
+theorem layout_irrelevant (o : FOps) (p : Prog) (lay : Fn → List Record) (n : Nat) :
+    (p.relayout lay).call o n = p.call o n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    funext f vs m
+    simp only [Prog.call, Prog.enter, lookup_relayout, ih]
+    cases p.lookup f with
+    | none => rfl
+    | some d => cases d <;> rfl
+
 end Wyve

@@ -77,6 +77,13 @@ A struct's `@interface` may declare `-` methods, called as `[balls[i] moveBy:dt]
 follows from the type, at compile time: there is no `isa`, no lookup, and no
 inheritance. A method that does not change `self` also works on `const` structs.
 
+`@layout(columns)` before a struct's `@interface` makes each field an array of its
+own, in memory and at the C boundary, where a `Ball *` is then one pointer per field.
+Nothing else in the source changes, and `layout_irrelevant` proves that nothing in
+its meaning does. In columns `balls.x` can be passed as a `float *`, and a kernel can
+take structs and work on their `float` fields. `@layout(rows)`, as C has it, is the
+default.
+
 Not yet: structs by value or as results, strings, `else` in expressions (`?:`),
 input and output, and memory that outlives a call.
 
@@ -117,6 +124,7 @@ For functions:
 | `program_safe` | No call, however deep, touches memory that is not live: neither beyond what it was passed, nor in a buffer after its call |
 | `outer_correct` | For a caller that keeps `@bounds` and `@noalias`, a block that fits the matrix unit is left there exactly as the loops leave it, bit for bit, for any vector length, touching only live memory |
 | `transpose_correct` | The same for `@transpose`, any number of columns |
+| `layout_irrelevant` | A program means the same however its structs are laid out |
 | `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 

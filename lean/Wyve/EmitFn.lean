@@ -70,9 +70,10 @@ def Record.bytes (r : Record) : Nat :=
   let ts := r.fields.map (·.2.bytes)
   up (ts.foldl (fun n k => up n k + k) 0) (ts.foldl max 1)
 
-/-- Where a field's array really is: in which array of structs, and which field. -/
+/-- Where a field's array really is: in which array of structs, and which field.
+    In columns it is an array like any other. -/
 def Fn.home (f : Fn) (x : String) : Option (Record × Nat) :=
-  f.records.findSome? fun r => (r.names.findIdx? (· == x)).map (r, ·)
+  f.records.findSome? fun r => if r.columns then none else (r.names.findIdx? (· == x)).map (r, ·)
 
 /-- The address of `arr[i]`. -/
 def Fn.address (f : Fn) (elem arr i : String) : String :=

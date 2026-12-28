@@ -239,8 +239,8 @@ def elabModule (m : Module) : E VerifiedProg := do
           [s!"declared at line {s.line}"]
       let symbol := s!"{iface}_{s.first}"
       if out.any (·.1 == symbol) then err d.line s!"two kernels share the symbol `{symbol}`"
-      if needsFn s body || s.contracts.accel.isSome then
-        out := out ++ [(symbol, .fn (← elabFn m.structs m.consts callees iface symbol s body d.line))]
+      if needsFn m.columnar s body || s.contracts.accel.isSome then
+        out := out ++ [(symbol, .fn (← elabFn m.columnar m.structs m.consts callees iface symbol s body d.line))]
         continue
       if s.contracts.bounds.any fun b => (factors b.2).isSome then
         err s.line (unsupported := true) "a kernel's @bounds takes a single parameter, not a product"

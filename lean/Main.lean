@@ -89,11 +89,11 @@ def runDriver (ks : List Verified) : String :=
       | .ptr c, none => !c
       | _, _ => false
     "  {\n" ++ String.join (ptrs.map fun (i, p) =>
-      s!"    float* b_{p.name} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
+      s!"    float* b_{p.name.replace "." "_"} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
-      | .float => "2.0f" | .usize => "n" | _ => s!"b_{p.name}")});\n" ++
+      | .float => "2.0f" | .usize => "n" | .ptr _ => s!"b_{p.name.replace "." "_"}" | _ => "0")});\n" ++
     String.join (written.map fun p =>
-      let b := s!"b_{p.name}"
+      let b := s!"b_{p.name.replace "." "_"}"
       s!"    \{ double s = 0; for (size_t i = 0; i < n; i++) s += {b}[i];\n      printf(\"{k.symbol}: {p.name}[0..3] = %g %g %g %g  checksum = %g\\n\", {b}[0], {b}[1], {b}[2], {b}[3], s); }\n") ++
     "  }\n") ++ "  return 0;\n}\n"
 
@@ -173,7 +173,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
       s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
-      | _ => s!"(float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2}")});\n" ++
+      | _ => s!"(void*)((float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2})")});\n" ++
     String.join (blocks.map fun b =>
       s!"    bad += diff(\"{k.symbol} n={n}{if shared then " overlapping" else ""} block {b}\", b{b}, w{b}, {len}, 4, 4, 1);\n") ++ "  }\n"
 

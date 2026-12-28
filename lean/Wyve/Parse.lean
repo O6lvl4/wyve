@@ -204,6 +204,8 @@ structure Module where
   /-- named literals, usable from where they are declared -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
+  /-- the structs with `@layout(columns)` -/
+  columnar : List String := []
   deriving Inhabited
 
 abbrev P := StateT (List Tok) (Except Diag)
@@ -687,10 +689,21 @@ partial def parseImpl : P (List (Sig × List SStmt)) := do
     let b ← parseStmts
     return (s, b) :: (← parseImpl)
 
-partial def parseModule (m : Module := ⟨[], [], [], []⟩) : P Module := do
+partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := do
   let t ← next
   match t.kind with
   | .eof => return m
+  | .at "layout" =>
+    expect "("
+    let how ← ident "`columns` or `rows`"
+    unless how == "columns" || how == "rows" do failAt t.line s!"unknown layout `{how}` (expected `columns` or `rows`)"
+    expect ")"
+    let u ← peek
+    let .at "interface" := u.kind | failAt t.line "@layout goes before the @interface of a struct"
+    let known := m.structs.length
+    let m' ← parseModule { m with columnar := if how == "columns" then m.columnar ++ [s!"#{known}"] else m.columnar }
+    let some (name, _) := m'.structs[known]? | failAt t.line "@layout goes before the @interface of a struct"
+    return { m' with columnar := m'.columnar.map fun x => if x == s!"#{known}" then name else x }
   | .at "interface" =>
     let n ← ident "an interface name"
     if (m.ifaces.lookup n).isSome then failAt t.line s!"duplicate @interface {n}"

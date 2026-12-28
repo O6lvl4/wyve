@@ -380,6 +380,8 @@ structure Record where
   base : String
   type : String
   fields : Fields
+  /-- `@layout(columns)`: the fields really are arrays of their own -/
+  columns : Bool := false
   deriving DecidableEq, Repr
 
 def Record.field (r : Record) (f : String) : String := r.base ++ "." ++ f
@@ -574,13 +576,13 @@ def Fn.together (p : Prog) (fn : Fn) : Bool :=
   fn.body.calls.all fun c => match p.lookup c.fn with
     | some (.fn d) =>
       (d.records.all fun q => d.params.all (fun a => !q.names.contains a.name) || fn.records.any fun r =>
-        r.type == q.type && r.fields == q.fields && q.fields.all fun (f, _) => c.passed (q.field f) == some (r.field f)) &&
-      -- and no field goes anywhere by itself
+        r.type == q.type && r.columns == q.columns && r.fields == q.fields && q.fields.all fun (f, _) => c.passed (q.field f) == some (r.field f)) &&
+      -- and no field goes anywhere by itself, unless it is an array of its own
       d.params.all fun a => d.records.any (·.names.contains a.name) || match c.passed a.name with
-        | some x => !fn.records.any (·.names.contains x)
+        | some x => !fn.records.any fun r => !r.columns && r.names.contains x
         | none => true
     | _ => c.names.all fun a => match c.passed a with
-        | some x => !fn.records.any (·.names.contains x)
+        | some x => !fn.records.any fun r => !r.columns && r.names.contains x
         | none => true
 
 /-- Every array is used, and passed on, as what it holds. The model has one element
@@ -632,6 +634,13 @@ def Fn.verify (p : Prog) (fn : Fn) : Bool :=
 def Prog.verify (p : Prog) : Bool := p.all fun d => match d.2 with
   | .fn f => (f.typed p && f.together p) && f.verify p
   | .kernel _ => true
+
+def Def.relayout (lay : Fn → List Record) : Def → Def
+  | .fn f => .fn { f with records := lay f }
+  | .kernel k => .kernel k
+
+/-- The same program with its structs laid out otherwise. -/
+def Prog.relayout (p : Prog) (lay : Fn → List Record) : Prog := p.map fun d => (d.1, d.2.relayout lay)
 
 def VerifiedProg := { p : Prog // p.verify = true }
 
