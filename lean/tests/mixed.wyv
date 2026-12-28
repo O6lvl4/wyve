@@ -1,0 +1,52 @@
+// Exercises every expression form, offsets, two statements over one array,
+// a literal bound, a constant subscript, and two kernels in one module.
+
+@interface Mixed
+
+@effect(reads(x, y, z), writes(y, z))
+@vectorize(require, width: 4)
++ (void)two:(float)a
+          x:(@noalias const float *)x
+          y:(@noalias float *)y
+          z:(@noalias float *)z
+      count:(usize)n;
+
+@effect(reads(x), writes(z))
++ (void)odd:(float)v0
+     entry:(float)entry
+          x:(const float *)x
+          z:(@noalias float *)z
+      count:(usize)n;
+
+@end
+
+@implementation Mixed
+
++ (void)two:(float)a
+          x:(@noalias const float *)x
+          y:(@noalias float *)y
+          z:(@noalias float *)z
+      count:(usize)n
+{
+    for (usize i = 1; i < n; i++) {
+        y[i] = (a - x[i - 1]) * x[i + 2] + y[i] / 3.0f;
+        z[i + 1] = -y[i] - 0.1f * x[3];
+    }
+    for (usize i = 0; i < n; i++) {
+        y[i] += z[i] * x[i] + a;
+    }
+}
+
++ (void)odd:(float)v0
+     entry:(float)entry
+          x:(const float *)x
+          z:(@noalias float *)z
+      count:(usize)n
+{
+    z[2] = x[0] * v0 - entry;
+    for (usize i = 0; i < 5; i++) {
+        z[i] = x[i] / entry - 1.5e-3f;
+    }
+}
+
+@end

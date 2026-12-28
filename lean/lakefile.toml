@@ -1,0 +1,9 @@
+name = "wyvec"
+defaultTargets = ["Wyve", "wyvec"]
+
+[[lean_lib]]
+name = "Wyve"
+
+[[lean_exe]]
+name = "wyvec"
+root = "Main"

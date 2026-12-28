@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""End-to-end tests for the Lean wyvec. Run from anywhere after `lake build`.
+
+Set RACKET=/path/to/racket to also hold it to the Racket implementation:
+the Lean core may refuse more, but must never accept what Racket rejects.
+"""
+import concurrent.futures, hashlib, json, os, re, subprocess, sys, tempfile, threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+EX = HERE.parent / "examples"
+WYVEC = HERE / ".lake/build/bin/wyvec"
+RACKET = os.environ.get("RACKET")
+OK, REFUSED, UNSUPPORTED = 0, 1, 3
+
+def run(*args):
+    p = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=100)
+    return p.returncode, p.stdout + p.stderr
+
+def codes(out): return set(re.findall(r"WVN\d+", out))
+
+def expect(cond, detail=""):
+    if not cond: raise AssertionError(detail)
+
+def refusal(path, code):
+    rc, out = run(WYVEC, "check", path)
+    expect(rc == REFUSED, out)
+    expect(code is None or codes(out) == {code}, out)
+
+HEAD = """@interface T
+{contracts}
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n;
+@end
+@implementation T
++ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(usize)n
+{{
+{body}
+}}
+@end
+"""
+def src(body, contracts="@vectorize(require)", xq="@noalias", yq="@noalias"):
+    return HEAD.format(body=body, contracts=contracts, xq=xq, yq=yq)
+def loop(body): return "for (usize i = 0; i < n; i++) { " + body + " }"
+
+def bloop(cond, body, start=0): return f"for (usize i = {start}; {cond}; i++) {{ {body} }}"
+B = "@bounds(x: n, y: n)"
+AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
+
+def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="@noalias float *"):
+    """The loops of `@outer(require)`, with one thing changed."""
+    sig = f"+ (void)f:(const float *)a b:(const float *)b c:({c})c r:(usize)r w:(usize)w k:(usize)k s:(usize)s o:(usize)o"
+    body = "for (usize p = 0; p < k; p++) { for (usize i = 0; i < r; i++) { for (usize j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } }"
+    assert old in body
+    return (f"@interface T\n{bounds} @outer(require) {sig};\n@end\n@implementation T\n{sig} "
+            f"{{ {body.replace(old, new, 1)} }}\n@end\n")
+def turn(old="", new="", b="@noalias float *"):
+    """The loops of `@transpose(require)`, with one thing changed."""
+    sig = f"+ (void)f:(const float *)a b:({b})b r:(usize)r w:(usize)w"
+    body = "for (usize p = 0; p < w; p++) { for (usize i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } }"
+    assert old in body
+    return (f"@interface T\n@bounds(a: r * w, b: w * r) @transpose(require) {sig};\n@end\n@implementation T\n{sig} "
+            f"{{ {body.replace(old, new, 1)} }}\n@end\n")
+def struct(body, fields="float x; int hits;", base="WYVStruct", params="(P *)p", bounds="@bounds(p: n)"):
+    """A function on an array of structs."""
+    sig = f"+ (void)f:{params} count:(usize)n"
+    return (f"@interface P : {base} {{ {fields} }}\n@end\n@interface Q : WYVStruct {{ float x; int hits; }}\n@end\n"
+            f"@interface T\n{bounds} {sig};\n@bounds(q: n) + (void)g:(Q *)q count:(usize)n;\n@bounds(x: n) + (void)h:(float *)x count:(usize)n;\n@end\n"
+            f"@implementation T\n{sig} {{ {body} }}\n+ (void)g:(Q *)q count:(usize)n {{ q[0].x = 1.0f; }}\n"
+            f"+ (void)h:(float *)x count:(usize)n {{ if (n > 1) {{ x[n - 1] = 1.0f; }} }}\n@end\n")
+def method(use, body="self.x += d;", sign="-", base=" : WYVStruct { float x; }", params="(P *)p"):
+    """A struct with a method, and a function that uses it."""
+    m = f"{sign} (void)moveBy:(float)d;\n- (float)twice;"
+    return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(usize)n;\n@end\n"
+            f"@implementation P\n{sign} (void)moveBy:(float)d {{ {body} }}\n- (float)twice {{ return self.x * 2.0f; }}\n@end\n"
+            f"@implementation T\n+ (void)f:{params} count:(usize)n {{ {use} }}\n@end\n")
+def drift(old="", new="", layout="@layout(columns)", ptr="@noalias P *"):
+    """A kernel on structs in columns, with one thing changed."""
+    sig = f"+ (void)f:({ptr})p count:(usize)n by:(float)d"
+    body = "for (usize i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
+    assert old in body
+    return (f"{layout} @interface P : WYVStruct {{ float x, v; int hits; }}\n@end\n@interface T\n@bounds(p: n) @vectorize(require) {sig};\n@end\n"
+            f"@implementation T\n{sig} {{ {body.replace(old, new)} }}\n@end\n")
+def in_columns(name):
+    """The struct tests again, every struct in columns."""
+    text = re.sub(r"(?m)^@interface \w+ : WYVStruct", r"@layout(columns)\n\g<0>", (HERE / f"tests/{name}.wyv").read_text())
+    expect("@layout" in text)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / f"{name}.wyv"; f.write_text(text); oracle(f)
+def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
+    sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
+           "c:(@noalias const float *)c count:(usize)n")
+    g = "+ (void)g:(@noalias const float *)x y:(@noalias float *)y count:(usize)n"
+    return f"""@interface T
+@effect(reads(x), writes(y)) @bounds(x: n, y: n) {g};
++ (int)k:(int)a;
++ (float)q:(float)a;
+{effect} {bounds} {sig};
+@end
+@implementation T
+{g} {{ {loop("y[i] = x[i];")} }}
++ (int)k:(int)a {{ return a - 1; }}
++ (float)q:(float)a {{ return a; }}
+{sig} {{ {body} }}
+@end
+"""
+
+INLINE = {  # name: (source, exit code, WVN code)
+  "read ahead":        (src(loop("x[i] = x[i + 1];")), REFUSED, "WVN014"),
+  "read behind":       (src(loop("x[i] = x[i - 1];")), REFUSED, "WVN014"),
+  "cross statement":   (src(loop("x[i] = s; y[i] = x[i + 1];")), REFUSED, "WVN014"),
+  "output dependence": (src(loop("x[i] = s; x[i + 1] = s;")), REFUSED, "WVN014"),
+  "invariant write":   (src(loop("x[0] = s;")), REFUSED, "WVN014"),
+  "invariant read":    (src(loop("x[i] = x[0];")), REFUSED, "WVN014"),
+  "no loop":           (src("x[0] = s;"), REFUSED, "WVN010"),
+  "may alias":         (src(loop("x[i] = y[i];"), xq="", yq=""), REFUSED, "WVN012"),
+  "may alias, no vectorize": (src(loop("x[i] = y[i];"), contracts="", xq="", yq=""), OK, None),
+  "one noalias":       (src(loop("x[i] = y[i];"), xq=""), OK, None),
+  "scalar recurrence": (src(loop("x[i] = x[i - 1];"), contracts=""), OK, None),
+  "undeclared read":   (src(loop("x[i] = y[i];"), "@effect(writes(x))"), REFUSED, "WVN003"),
+  "negative zero":     (src(loop("x[i] = s / 0.0f;")), REFUSED, "WVN071"),
+  "bad effect name":   (src(loop("x[i] = s;"), "@effect(writes(q))"), REFUSED, None),
+  "effect on scalar":  (src(loop("x[i] = s;"), "@effect(writes(x, s))"), REFUSED, None),
+  "huge float":        (src(loop("x[i] = 1e39f;")), REFUSED, None),
+  "int as float":      (src(loop("x[i] = 2;")), REFUSED, None),
+  "usize as float":    (src(loop("x[i] = i;")), REFUSED, None),
+  "write to scalar":   (src(loop("s = 1.0f;")), REFUSED, None),
+  "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
+  "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
+  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
+  "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
+  "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
+  "bounds: narrowed by one, reads two": (src(bloop("i + 1 < n", "x[i] = y[i + 2];"), B), REFUSED, "WVN070"),
+  "bounds: behind":          (src(loop("x[i] = y[i - 1];"), B), REFUSED, "WVN070"),
+  "bounds: behind, later start": (src(bloop("i < n", "x[i] = y[i - 1];", 1), B), OK, None),
+  "bounds: constant":        (src("x[0] = s;", B), REFUSED, "WVN070"),
+  "bounds: literal loop":    (src(bloop("i < 4", "x[i] = s;"), B), REFUSED, "WVN070"),
+  "bounds: write":           (src(loop("x[i + 1] = s;"), B), REFUSED, "WVN070"),
+  "bounds: not a length":    (src(loop("x[i] = s;"), "@bounds(x: s)"), REFUSED, "WVN070"),
+  "bounds: duplicate":       (src(loop("x[i] = s;"), "@bounds(x: n, x: n)"), REFUSED, None),
+  "condition overflow":      (src(bloop("i + 18446744073709551615 < n", "x[i] = s;", 1), ""), REFUSED, None),
+  "subscript near 2^64":     (src(loop("x[i] = y[i + 9223372036854775808];"), ""), REFUSED, None),
+  "bound near 2^64":         (src(bloop("i < 18446744073709551615", "x[i] = s;"), ""), REFUSED, None),
+  "airborne: complete":      (src(loop("x[i] = y[i];"), AIR), OK, None),
+  "airborne: no effect":     (src(loop("x[i] = y[i];"), AIR.replace("@effect(reads(y), writes(x))", "")), REFUSED, "WVN080"),
+  "airborne: no length":     (src(loop("x[i] = y[i];"), AIR.replace(", y: n", "")), REFUSED, "WVN080"),
+  "airborne: no limit":      (src(loop("x[i] = y[i];"), AIR.replace("@limit(n: 64)", "")), REFUSED, "WVN080"),
+  "airborne: bare access":   (src("x[0] = s;", AIR.replace("x: n, ", "")), REFUSED, "WVN080"),
+  "unknown profile":         (src(loop("x[i] = s;"), "@profile(space)"), REFUSED, None),
+  "fn: no length":      (src("while (n > 5) { x[n] = s; }", contracts=""), UNSUPPORTED, None),
+  "fn: undeclared write": (src("while (n > 5) { x[n] = s; }", "@bounds(x: n) @effect(reads(x))"), REFUSED, "WVN003"),
+  "fn: assign parameter": (src("if (n > 5) { n = 3; }", contracts=""), REFUSED, None),
+  "fn: assign loop variable": (src(loop("int a = 1; i = 0;"), contracts=""), REFUSED, "WVN072"),
+  "fn: undefined after scope": (src("if (n > 5) { int a = 1; } if (a > 1) { return; }", contracts=""), REFUSED, None),
+  "fn: shadowing":      (src("int s = 1;", contracts=""), REFUSED, None),
+  "fn: mixed types":    (src("int a = 1; if (a < n) { return; }", contracts=""), REFUSED, None),
+  "fn: float index":    (src("while (n > 5) { x[s] = s; }", B), REFUSED, None),
+  "fn: huge int":       (src("int a = 2147483648;", contracts=""), REFUSED, None),
+  "fn: smallest int":   (src("int a = -2147483648;", contracts=""), OK, None),
+  "fn: value from void": (src("return 1;", contracts=""), REFUSED, None),
+  "fn: vectorize":      (src("int a = 1;", "@vectorize(require)"), UNSUPPORTED, None),
+  "fn: no comparison":  (src("while (n) { return; }", contracts=""), REFUSED, None),
+  "fn: missing return": (src("if (n > 5) { return 1; }", contracts="").replace("(void)", "(int)"), REFUSED, None),
+  "call: sound":          (calls("[T g:x y:y count:n];"), OK, None),
+  "call: aliased":        (calls("[T g:x y:x count:n];"), REFUSED, "WVN050"),
+  "call: not noalias":    (calls("[T g:x y:z count:n];"), REFUSED, "WVN050"),
+  "call: effect leak":    (calls("[T g:x y:y count:n];", effect="@effect(reads(x))"), REFUSED, "WVN003"),
+  "call: no length":      (calls("[T g:x y:y count:n];", bounds="@bounds(x: n)"), UNSUPPORTED, None),
+  "call: labels swapped": (calls("[T g:x count:n y:y];"), REFUSED, None),
+  "label: a keyword":     (src(loop("x[i] = s;"), contracts="").replace(" s:(float)s", " in:(float)s").replace(" count:", " for:"), OK, None),
+  "parameter: a keyword": (src(loop("x[i] = s;"), contracts="").replace("(float)s", "(float)in"), REFUSED, None),
+  "call: unknown":        (calls("[T h:x];"), REFUSED, None),
+  "call: too few":        (calls("[T g:x y:y];"), REFUSED, None),
+  "call: value from void": (calls("int a = [T g:x y:y count:n];"), REFUSED, None),
+  "call: wrong type":     (calls("[T g:n y:y count:n];"), REFUSED, None),
+  "call: through const":  (calls("[T g:x y:c count:n];"), REFUSED, None),
+  "call: in while":       (calls("while ([T k:1] > 0) { return; }"), OK, None),
+  "call: beside array":   (calls("float a = x[0] + [T q:1.0f];"), UNSUPPORTED, None),
+  "call: nested":         (calls("int a = [T k:[T k:2] + 1];"), OK, None),
+  "call: discard result": (calls("[T k:2];"), OK, None),
+  "buffer: ok":           (src("float b[n]; b[0] = s;", contracts=""), OK, None),
+  "buffer: not declared in effect": (src("float b[n]; b[0] = s;", "@effect(reads(x))"), OK, None),
+  "buffer: too late":     (src("int a = 1; float b[n];", contracts=""), REFUSED, None),
+  "buffer: in a block":   (src("if (n > 1) { float b[n]; }", contracts=""), REFUSED, None),
+  "buffer: name taken":   (src("float x[n];", contracts=""), REFUSED, None),
+  "buffer: twice":        (src("float b[n]; int b[n];", contracts=""), REFUSED, None),
+  "buffer: length from memory": (src("int a[n]; float b[a[0]];", contracts=""), REFUSED, None),
+  "buffer: usize":        (src("usize b[n];", contracts=""), OK, None),
+  "buffer: returned":     (src("float b[n]; return b;", contracts="").replace("(void)", "(float)"), REFUSED, None),
+  "buffer: passed twice": (calls("float b[n]; [T g:b y:b count:n];"), REFUSED, "WVN050"),
+  "buffer: passed on":    (calls("float b[n]; [T g:x y:b count:n];", effect="@effect(reads(x))"), OK, None),
+  "fma: kernel":          (src(loop("x[i] = fma(s, y[i], x[i]);")), OK, None),
+  "fma: carried":         (src(loop("x[i] = fma(s, x[i - 1], y[i]);")), REFUSED, "WVN014"),
+  "fma: zero division":   (src(loop("x[i] = fma(s, y[i], x[i] / 0.0f);")), REFUSED, "WVN071"),
+  "fma: two arguments":   (src(loop("x[i] = fma(s, y[i]);")), REFUSED, None),
+  "fma: of an int":       (src("int a = 1; x[0] = fma(a, s, s);", "@bounds(x: n)"), REFUSED, None),
+  "slice: ok":            (calls("[T g:x + 1 y:y count:n - 1];"), OK, None),
+  "slice: still aliased": (calls("[T g:x y:x + n count:1];"), REFUSED, "WVN050"),
+  "slice: by a pointer":  (calls("[T g:x + y y:y count:n];"), REFUSED, None),
+  "slice: minus":         (calls("[T g:x - 1 y:y count:n];"), REFUSED, None),
+  "product: kernel":      (src(loop("x[i] = s;"), "@bounds(x: n * n) @vectorize(require)"), UNSUPPORTED, None),
+  "product: function":    (src("x[n * n - 1] = s;", "@bounds(x: n * n)"), OK, None),
+  "product: not a length": (src("x[0] = s;", "@bounds(x: n * s)"), REFUSED, None),
+  "outer: ok":            (outer(), OK, None),
+  "outer: no fma":        (outer("fma(a[p * r + i], b[p * w + j], c[i * s + o + j])", "a[p * r + i] * b[p * w + j] + c[i * s + o + j]"), REFUSED, "WVN081"),
+  "outer: starts at one": (outer("i = 0", "i = 1"), REFUSED, "WVN081"),
+  "outer: factors swapped": (outer("a[p * r + i], b[p * w + j]", "b[p * w + j], a[p * r + i]"), REFUSED, "WVN081"),
+  "outer: other element": (outer("+ o + j] = ", "+ o + i] = "), REFUSED, "WVN081"),
+  "outer: may alias":     (outer(c="float *"), REFUSED, "WVN081"),
+  "outer: other length":  (outer(bounds="@bounds(a: k * r, b: k * w, c: s * r)"), REFUSED, "WVN081"),
+  "outer: one loop":      (src(loop("x[i] = s;"), "@bounds(x: n) @outer(require)"), REFUSED, "WVN081"),
+  "transpose: ok":        (turn(), OK, None),
+  "transpose: a copy":    (turn("a[i * w + p]", "a[p * r + i]"), REFUSED, "WVN081"),
+  "transpose: scaled":    (turn("a[i * w + p]", "a[i * w + p] * 2.0f"), REFUSED, "WVN081"),
+  "transpose: may alias": (turn(b="float *"), REFUSED, "WVN081"),
+  "transpose: and outer": (turn().replace("@transpose(require)", "@transpose(require) @outer(require)"), REFUSED, None),
+  "outer: no require":    (outer().replace("(require)", "(maybe)"), REFUSED, None),
+  "and: of numbers":    (src("if (n && n) { return; }", contracts=""), REFUSED, None),
+  "and: as a number":   (src("int a = n > 1 && n < 3;", contracts=""), REFUSED, None),
+  "bits: of floats":    (src("float a = s & s;", contracts=""), REFUSED, None),
+  "bits: as in C":      (src("int a = 1; if (a & 1 == 0) { return; }", contracts=""), REFUSED, None),
+  "cast: wrong type":   (src("int a = (float)n;", contracts=""), REFUSED, None),
+  "cast: condition":    (src("int a = (int)(n > 1);", contracts=""), REFUSED, None),
+  "cast: implicit":     (src("int a = n;", contracts=""), REFUSED, None),
+  "cast: double":       (src("float a = (double)n;", contracts=""), REFUSED, None),
+  "struct: ok":           (struct("p[0].x += 1.0f; P a = {1.0f, 2}; a.hits += 1; p[0] = a;"), OK, None),
+  "struct: no such field": (struct("p[0].y = 1.0f;"), REFUSED, None),
+  "struct: field's type": (struct("p[0].hits = 1.0f;"), REFUSED, None),
+  "struct: whole as number": (struct("p[0] = 1.0f;"), REFUSED, None),
+  "struct: other struct": (struct("Q a = p[0];"), REFUSED, None),
+  "struct: too few values": (struct("P a = {1.0f};"), REFUSED, None),
+  "struct: added":        (struct("P a = p[0]; a += p[0];"), REFUSED, None),
+  "struct: name taken":   (struct("P a = p[0]; int a = 1;"), REFUSED, None),
+  "struct: const":        (struct("p[0].x = 1.0f;", params="(const P *)p"), REFUSED, None),
+  "struct: passed as other": (struct("[T g:p count:n];"), REFUSED, None),
+  "struct: passed as floats": (struct("[T h:p count:n];"), REFUSED, None),
+  "struct: a field's array": (struct("[T h:p.x count:n];"), REFUSED, None),
+  "struct: no length":    (struct("p[0].x = 1.0f;", bounds=""), UNSUPPORTED, None),
+  "struct: by value":     (struct("return;", params="(P)p", bounds=""), UNSUPPORTED, None),
+  "struct: inherits":     (struct("return;", base="Q"), REFUSED, None),
+  "struct: field twice":  (struct("return;", fields="float x; int x;"), REFUSED, None),
+  "struct: no fields":    (struct("return;", fields=""), REFUSED, None),
+  "struct: pointer field": (struct("return;", fields="float *x;"), UNSUPPORTED, None),
+  "struct: buffer":       (struct("P b[n]; b[0] = p[0]; [T f:b count:n];"), OK, None),
+  "method: ok":           (method("[p[0] moveBy:1.0f]; P a = p[0]; [a moveBy:[a twice]]; p[0] = a;"), OK, None),
+  "method: const array":  (method("float a = [p[0] twice];", params="(const P *)p"), OK, None),
+  "method: changes const": (method("[p[0] moveBy:1.0f];", params="(const P *)p"), REFUSED, None),
+  "method: changes const indirectly": (method("[p[0] moveBy:1.0f];", body="[self moveBy:d]; self.x = d;", params="(const P *)p"), REFUSED, None),
+  "method: only asks":    (method("[p[0] moveBy:1.0f];", body="float a = [self twice];", params="(const P *)p"), OK, None),
+  "method: unknown":      (method("[p[0] stop];"), REFUSED, None),
+  "method: on the array": (method("[p moveBy:1.0f];"), REFUSED, None),
+  "method: on the type":  (method("[P moveBy:1.0f];"), REFUSED, None),
+  "method: on a number":  (method("float a = 1.0f; [a moveBy:1.0f];"), REFUSED, None),
+  "method: no value":     (method("float a = [p[0] moveBy:1.0f];"), REFUSED, None),
+  "method: no such field": (method("return;", body="self.y = d;"), REFUSED, None),
+  "method: not a struct": (method("return;", base="", body="return;"), REFUSED, None),
+  "method: self in +":    (method("return;", sign="+"), REFUSED, None),
+  "method: self as name": (method("return;", params="(P *)self").replace("p: n", "self: n"), REFUSED, None),
+  "columns: kernel":      (drift(), OK, None),
+  "columns: carried":     (drift("i = 0; i < n; i++) { p[i].x += p[i].v", "i = 1; i < n; i++) { p[i].x += p[i - 1].x"), REFUSED, "WVN014"),
+  "columns: may alias":   (drift(ptr="P *"), REFUSED, "WVN012"),
+  "columns: out of bounds": (drift("p[i].v", "p[i + 1].v"), REFUSED, "WVN070"),
+  "columns: int field":   (drift("p[i].x += p[i].v * d", "p[i].hits += 1"), UNSUPPORTED, None),
+  "columns: kernel on rows": (drift(layout="@layout(rows)"), UNSUPPORTED, None),
+  "layout: unknown":      (drift(layout="@layout(tiles)"), REFUSED, None),
+  "layout: no struct":    ("@layout(columns) " + src("return;", contracts=""), REFUSED, None),
+  "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
+  "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
+  "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
+  "double: mixed":      (src("double a = 2.0; float b = s * a;", contracts=""), REFUSED, None),
+  "double: %":          (src("double a = 2.0 % 1.0;", contracts=""), REFUSED, None),
+  "byte: ok":           (src("WYVByte a = 'x'; if (a == '\\n') { return; }", contracts=""), OK, None),
+  "byte: too large":    (src("WYVByte a = 256;", contracts=""), REFUSED, None),
+  "byte: arithmetic":   (src("WYVByte a = 1; WYVByte b = a + a;", contracts=""), REFUSED, None),
+  "byte: as int":       (src("WYVByte a = 1; int b = a;", contracts=""), REFUSED, None),
+  "byte: bad escape":   (src("WYVByte a = '\\q';", contracts=""), REFUSED, None),
+  "integer: too large": (src("WYVInt64 a = 9223372036854775808;", contracts=""), REFUSED, None),
+  "integer: least":     (src("WYVInt64 a = -9223372036854775808;", contracts=""), OK, None),
+  "integer: from usize": (src("WYVInt64 a = n;", contracts=""), REFUSED, None),
+  "C's char":           (src("char a = 1;", contracts=""), REFUSED, None),
+  "C's long":           (src("int b = (int)(long)n;", contracts=""), REFUSED, None),
+  "pointer: other type": (calls("WYVByte b[n]; [T g:x y:b count:n];"), REFUSED, None),
+  "break: no loop":     (src("break;", contracts=""), REFUSED, None),
+  "break: in an if":    (src("while (n > 1) { if (n > 2) { break; } }", contracts=""), OK, None),
+  "const: in a kernel": ("const float K = 2.0f;\n" + src(loop("x[i] = K;")), OK, None),
+  "const: assigned":    ("const int K = 2;\n" + src("K = 3;", contracts=""), REFUSED, None),
+  "const: hidden":      ("const int K = 2;\n" + src("int K = 3;", contracts=""), REFUSED, None),
+  "const: as parameter": ("const int n = 2;\n" + src("int a = 3;", contracts=""), REFUSED, None),
+  "const: too large":   ("const int K = 2147483648;\n" + src("int a = K;", contracts=""), REFUSED, None),
+  "const: wrong type":  ("const int K = 1.0f;\n" + src("int a = K;", contracts=""), REFUSED, None),
+  "hex: malformed":     (src("int a = 0xfg;", contracts=""), REFUSED, None),
+  "trailing junk":     (src(loop("x[i] = s;")) + "\nx", REFUSED, None),
+  "truncated":         (src(loop("x[i] = s;"))[:-20], REFUSED, None),
+  "empty":             ("", REFUSED, None),
+}
+
+def inline(name):
+    text, want, code = INLINE[name]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"; f.write_text(text)
+        rc, out = run(WYVEC, "check", f)
+        expect(rc == want, f"exit {rc}, wanted {want}\n{out}")
+        expect(code is None or codes(out) == {code}, out)
+
+def saxpy_run():
+    rc, out = run(WYVEC, "run", EX / "saxpy.wyv")
+    expect(rc == 0, out)
+    expect("Saxpy_saxpy: y[0..3] = 4 5.5 7 8.5  checksum = 789760" in out, out)
+    expect("honored by LLVM: width 8" in out and "NOT" not in out, out)
+
+def oracle(path):
+    rc, out = run(WYVEC, "oracle", path)
+    expect(rc == 0 and out.count("bit-exact") == 3, out)
+
+# Wrong IR the oracle has to catch: (what, from, to)
+SABOTAGE = [
+  ("operation", "fmul", "fadd"),
+  ("operand", "fadd float %.v1, %.v2", "fadd float %.v1, %.v1"),
+  ("first iteration", "[ 0, %.entry ]", "[ 1, %.entry ]"),
+  ("one iteration too many", "icmp ult", "icmp ule"),
+  ("wrong element", "float, ptr %y, i64 %.i0\n  store", "float, ptr %y, i64 0\n  store"),
+  # spelled out, as not every CPU has an instruction to fuse them into
+  ("fused rounding", re.compile(r"  (%\.v\d+) = fmul float (\S+), (\S+)\n((?:.*\n)*?)  (%\.v\d+) = fadd float \1, (\S+)"),
+   r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
+]
+FN_SABOTAGE = [
+  ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
+  ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
+  ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
+  ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
+  ("endless loop", "i64 %.r5.0, i64 1)", "i64 %.r5.0, i64 0)"),
+]
+ARITH_SABOTAGE = [
+  ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
+  ("unsigned division", "sdiv i32", "udiv i32"),
+  ("no zero check", "icmp eq i32 %.r0.1, 0", "icmp eq i32 1, 0"),
+  ("signed gcd", "urem i64", "srem i64"),
+]
+CALL_SABOTAGE = [
+  ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
+  ("wrong callee", "call i32 @R_isEven", "call i32 @R_isOdd"),
+  ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
+  ("arguments swapped", re.compile(r"(call void @R_quicksort\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
+   r"\1, i64 \3, i64 \2)"),
+]
+SLICE_SABOTAGE = [
+  ("slice start not checked", re.compile(r"icmp ugt i64 (%\.r\S+), %n\n"), "icmp ugt i64 0, 1\n", "slices"),
+  ("slice end not checked", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1", "slices"),
+  ("slice start ignored", re.compile(r"(%\.a\S+ = getelementptr inbounds float, ptr %x, i64) %\S+"), r"\1 0", "slices"),
+  ("product too large wraps", re.compile(r"(%\.k\S+ = select i1) \S+, i64 -1"), r"\1 false, i64 -1", "slices"),
+  ("fma rounds twice", re.compile(r"(%\S+) = call float @llvm\.fma\.f32\(float (\S+), float (\S+), float (\S+)\)"),
+   r"\1.m = fmul float \2, \3\n  \1 = fadd float \1.m, \4", "matrix"),
+  ("rows out of order", "float %a1, float %.v6", "float %a2, float %.v6", "matrix"),
+]
+EVERYDAY_SABOTAGE = [
+  ("shift: sign lost", "= ashr i32", "= lshr i32"),
+  ("shift: not checked", re.compile(r"icmp uge i32 (\S+), 32\n"), "icmp uge i32 0, 32\n"),
+  ("bits: or for xor", "= xor i64", "= or i64"),
+  ("cast: negative index", re.compile(r"icmp slt i32 (\S+), 0\n  br i1 (\S+), label %\.trap"), r"icmp slt i32 0, 0\n  br i1 \2, label %.trap"),
+  ("cast: too large for int", re.compile(r"icmp ugt i64 \S+, 2147483647"), "icmp ugt i64 0, 2147483647"),
+  ("cast: float too large", re.compile(r"(%\.o\S+) = xor i1 (%\.in\S+), true"), r"\1 = xor i1 true, true"),
+  ("cast: size taken as signed", "uitofp i64", "sitofp i64"),
+]
+TYPES_SABOTAGE = [
+  ("types: element too narrow", "getelementptr inbounds i64, ptr %xs", "getelementptr inbounds i32, ptr %xs"),
+  ("types: byte with a sign", "icmp uge i8", "icmp sge i8"),
+  ("types: byte sign-extended", "zext i8", "sext i8"),
+  ("types: 64 bits not checked", re.compile(r"(%\.o\S+) = icmp ne i64 (%\.x\S+), \S+"), r"\1 = icmp ne i64 \2, \2"),
+  ("types: double too large", re.compile(r"olt double (\S+), 9223372036854775808\.0"), r"olt double \1, 0x7E37E43C8800759C"),
+  ("types: rounds through float", re.compile(r"(%\.r\S+) = sitofp i64 (\S+) to double"), r"\1.f = sitofp i64 \2 to float\n  \1 = fpext float \1.f to double"),
+  ("types: buffer too small", "i64 8)", "i64 1)"),
+]
+STRUCT_SABOTAGE = [
+  ("struct: other field", "ptr %balls, i64 %.r10.0, i32 1", "ptr %balls, i64 %.r10.0, i32 0"),
+  ("struct: packed", "{ i8, double, i8, i8, i32, i64, float }", "<{ i8, double, i8, i8, i32, i64, float }>"),
+  ("struct: buffer too small", re.compile(r"(@calloc\(i64 \S+ i64) 12\)"), r"\1 1)"),
+  ("struct: slice by floats", re.compile(r"(%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0"), r"\1 float\2"),
+]
+METHOD_SABOTAGE = [
+  ("method: not copied back", re.compile(r"(load float, ptr %\.p\S+, align 4\n  store float) (\S+), (ptr %\.s\.float\.b\.x\n)"), r"\1 0.0, \3"),
+  ("method: other struct", re.compile(r"(%\.a\d+\.0 = getelementptr inbounds \{ float, float, i32 \}, ptr %balls, i64) %\S+,"), r"\1 0,"),
+  ("method: stack not cleared", re.compile(r"store (\[1 x \{ i64, i32 \}\]) zeroinitializer, ptr (%\S+)"), r"store \1 [{ i64, i32 } { i64 7, i32 7 }], ptr \2") ,
+]
+COLUMN_SABOTAGE = [
+  ("columns: other field", "ptr %balls.vx, i64", "ptr %balls.vy, i64"),
+  ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift(ptr \2, ptr \1,"),
+]
+SME_SABOTAGE = [
+  ("sme: wrong tile", "sme.mopa.nxv4f32(i32 0,", "sme.mopa.nxv4f32(i32 1,"),
+  ("sme: factors swapped", re.compile(r"(mopa\S+\(i32 0, .*?, .*?), (<vscale x 4 x float> \S+), (<vscale x 4 x float> \S+)\)"), r"\1, \3, \2)"),
+  ("sme: writes past the columns", "i64 %columns)\n", "i64 99)\n"),
+  ("sme: old block not loaded", re.compile(r"call void @llvm\.aarch64\.sme\.ld1w\.horiz\(.*, i32 0, .*\n"), "\n"),
+  ("sme: guard ignored", re.compile(r"br i1 %\.t\d+, label %\.sme"), "br i1 true, label %.sme"),
+  ("sme: columns stored as rows", "call void @llvm.aarch64.sme.st1w.vert(", "call void @llvm.aarch64.sme.st1w.horiz("),
+  ("sme: last columns left out", re.compile(r"udiv i64 \S+,"), "udiv i64 %k,"),
+  ("sme: a step short", re.compile(r"(%\.more\d+ = icmp ult i64 )(\S+), %depth"), r"\1\2, 1"),
+]
+MM_DRIVER = """
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
+F Matrix_multiply, Matrix_multiplyByRows, Matrix_multiplyPlainly;
+int main(void) {
+  size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{550,35,37}};
+  int bad = 0;
+  for (int q = 0; q < 8; q++) {
+    size_t m = s[q][0], k = s[q][1], n = s[q][2];
+    float *a = malloc(m*k*4), *b = malloc(k*n*4), *c[3];
+    for (size_t i = 0; i < m*k; i++) a[i] = rand() / (float)RAND_MAX - .5f;
+    for (size_t i = 0; i < k*n; i++) b[i] = rand() / (float)RAND_MAX - .5f;
+    F *f[3] = {Matrix_multiplyPlainly, Matrix_multiply, Matrix_multiplyByRows};
+    for (int v = 0; v < 3; v++) { c[v] = malloc(m*n*4); f[v](a, b, c[v], m, k, n); }
+    for (int v = 1; v < 3; v++) if (memcmp(c[0], c[v], m*n*4)) { printf("%zux%zux%zu version %d differs\\n", m, k, n, v); bad = 1; }
+  }
+  return bad;
+}
+"""
+def whole_products():
+    """Sizes past what the oracle tries: full blocks, and every kind of edge."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "d.c").write_text(MM_DRIVER)
+        rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
+def as_in_c(name):
+    """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
+    them, so the oracle cannot judge the rewriting. A C compiler can."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
+        rc, out = run(d / "d"); expect(rc == 0, out)
+def without_sme():
+    r = subprocess.run([str(WYVEC), "oracle", str(HERE / "tests/matrix.wyv")], capture_output=True, text=True, env={**os.environ, "WYVE_SME": "0"})
+    expect(r.returncode == 0 and r.stdout.count("bit-exact") == 3, r.stdout + r.stderr)
+DIRTY = """
+define ptr @dirty(i64 %n) {
+  %b = mul i64 %n, 4
+  %p = call ptr @malloc(i64 %b)
+  call void @llvm.memset.p0.i64(ptr %p, i8 -91, i64 %b, i1 false)
+  ret ptr %p
+}
+declare ptr @malloc(i64)
+declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
+"""
+def broken(ir, a, b):
+    for x, y in zip(*[v if isinstance(v, tuple) else (v,) for v in (a, b)]):
+        new = x.sub(y, ir) if isinstance(x, re.Pattern) else ir.replace(x, y)
+        expect(new != ir, f"pattern {x!r} no longer in the IR")
+        ir = new
+    fma = "declare float @llvm.fma.f32(float, float, float)"
+    return ir + (DIRTY if "@dirty" in ir else "") + (f"\n{fma}\n" if "@llvm.fma.f32" in ir and fma not in ir else "")
+
+# What a source means is worked out once, for all the ways its IR gets broken.
+SABOTAGES, VERDICTS, LOCKS = {}, {}, {}
+def judge(source):
+    with LOCKS[source]:
+        if source not in VERDICTS:
+            verdicts, files = {}, {}
+            _, ir = run(WYVEC, "build", source)
+            with tempfile.TemporaryDirectory() as d:
+                for i, (what, a, b) in enumerate(SABOTAGES[source]):
+                    try:
+                        f = Path(d) / f"{i}.ll"; f.write_text(broken(ir, a, b)); files[what] = f
+                    except AssertionError as e: verdicts[what] = str(e)
+                _, out = run(WYVEC, "oracle", source, "--ir", *files.values())
+                for what, f in files.items():
+                    verdicts[what] = None if f"oracle {f}: FAILED" in out else f"not caught:\n{out[-1500:]}"
+            VERDICTS[source] = verdicts
+        return VERDICTS[source]
+def sabotage(what, a, b, source=EX / "saxpy.wyv"):
+    SABOTAGES.setdefault(source, []).append((what, a, b))
+    LOCKS.setdefault(source, threading.Lock())
+    def test():
+        why = judge(source)[what]
+        expect(why is None, why)
+    return test
+
+def evidence(airborne):
+    text = (HERE / "tests/airborne.wyv").read_text()
+    if not airborne: text = text.replace("@profile(airborne)", "")
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "k.wyv"; f.write_text(text); (d / "out").mkdir()
+        (d / "out/evidence.json").write_text("stale")
+        rc, out = run(WYVEC, "evidence", f, "-o", d / "out")
+        expect(rc == 0, out)
+        e = json.loads((d / "out/evidence.json").read_text())
+        for key, path in [("source", f), ("ir", d / "out/kernels.ll"), ("object", d / "out/kernels.o"), ("wyvec", WYVEC)]:
+            expect(e[key]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), key)
+        claims = e["module"] + [c for k in e["kernels"] for c in k["claims"]]
+        for st, n in e["totals"].items(): expect(n == sum(c["status"] == st for c in claims), st)
+        # What is not shown has to be said.
+        expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in claims))
+        if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
+
+def evidence_failure():
+    """A compiler that fails leaves no evidence behind, not even old evidence."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "evidence.json").write_text("stale")
+        p = subprocess.run([str(WYVEC), "evidence", str(EX / "saxpy.wyv"), "-o", d], capture_output=True,
+                           text=True, env={**os.environ, "WYVE_CLANG": "false"}, timeout=60)
+        expect(p.returncode == 1 and not (Path(d) / "evidence.json").exists(), p.stdout + p.stderr)
+
+def false_noalias():
+    """Overlapping runs have to be real: a `noalias` nobody promised must show."""
+    f = HERE / "tests/overlap.wyv"
+    _, ir = run(WYVEC, "build", f)
+    expect(ir.count("ptr nocapture") == 3, ir)
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.ll"; bad.write_text(ir.replace("ptr nocapture", "ptr noalias nocapture"))
+        rc, out = run(WYVEC, "oracle", f, "--ir", bad)
+        expect(rc == 1 and "overlapping" in out, out)
+
+def frees_everywhere():
+    """Every way out of a function frees each of its buffers."""
+    _, ir = run(WYVEC, "build", HERE / "tests/buffers.wyv")
+    seen = 0
+    for body in re.findall(r"^define .*?^}", ir, re.S | re.M):
+        owned = re.findall(r"%(\S+) = call ptr @calloc", body)
+        for before in re.split(r"\n  ret ", body)[:-1]:
+            tail = before.splitlines()[-len(owned):] if owned else []
+            expect(sorted(tail) == sorted(f"  call void @free(ptr %{b})" for b in owned), body)
+            seen += len(owned)
+    expect(seen > 5)
+
+def peak():
+    """The counts are exact; the speeds only have to make sense, on any machine."""
+    rc, out = run(WYVEC, "peak", EX / "saxpy.wyv")
+    expect(rc == 0, out)
+    expect("2 loads, 1 stores, 2 float operations per vector" in out, out)
+    ceiling, now = (float(re.search(rf"{k}\D*?(?:\d+ elements)?\s+([\d.]+) elements per cycle", out)[1])
+                    for k in ("ceiling for the mix", "now,"))
+    expect(0 < now < ceiling * 1.15, out)
+    _, out = run(WYVEC, "peak", HERE / "tests/mixed.wyv")
+    expect("skipped" in out, out)
+
+def against_racket(path):
+    lean, lout = run(WYVEC, "check", path)
+    racket, rout = run(RACKET, HERE.parent / "racket/cli.rkt", "check", path)
+    expect(not (lean == OK and racket != 0), f"accepted here, refused by Racket:\n{rout}")
+    if lean == REFUSED:
+        expect(racket != 0 and codes(lout) == codes(rout), f"{lout}\n--- racket\n{rout}")
+
+tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure,
+         "oracle catches: false noalias": false_noalias,
+         "buffers are freed": frees_everywhere, "peak: saxpy": peak}
+for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
+for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
+             ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
+    tests[f"refuses {f}"] = lambda f=f, c=c: refusal(EX / f"invalid/{f}.wyv", c)
+for p in [EX / "saxpy.wyv", EX / "tuned.wyv", EX / "live.wyv", EX / "bounds.wyv", EX / "stencil.wyv", HERE / "tests/airborne.wyv", HERE / "tests/overlap.wyv", HERE / "tests/matrix.wyv", HERE / "tests/slices.wyv", HERE / "tests/everyday.wyv", HERE / "tests/types.wyv", HERE / "tests/structs.wyv", HERE / "tests/methods.wyv", HERE / "tests/columns.wyv", HERE / "tests/find.wyv", HERE / "tests/functions.wyv", HERE / "tests/calls.wyv", HERE / "tests/buffers.wyv", HERE / "tests/mixed.wyv"]:
+    tests[f"oracle: {p.name}"] = lambda p=p: oracle(p)
+for s in SABOTAGE: tests[f"oracle catches: {s[0]}"] = sabotage(*s)
+for s in FN_SABOTAGE:
+    # An unchecked index is invisible unless the loop overruns; make it overrun.
+    f = HERE / ("tests/overrun.wyv" if "index" in s[0] else "tests/find.wyv")
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, f)
+for s in ARITH_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/functions.wyv")
+for s in CALL_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/calls.wyv")
+for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4\)"), r"call ptr @dirty(i64 \1)"),
+          ("buffer too small", re.compile(r"(%\.n\.tmp = add i64 \S+), 0"), r"\1, -1")]:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/buffers.wyv")
+for name in ["everyday", "types", "structs", "methods"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
+tests["products of all shapes"] = whole_products
+tests["oracle: matrix.wyv without a matrix unit"] = without_sme
+if "sme.mopa" in run(WYVEC, "build", HERE / "tests/matrix.wyv")[1]:
+    for s in SME_SABOTAGE:
+        tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/matrix.wyv")
+else: print("no matrix unit here: its code is not tested")
+for s in EVERYDAY_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/everyday.wyv")
+for s in TYPES_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/types.wyv")
+for s in STRUCT_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/structs.wyv")
+for s in METHOD_SABOTAGE[:2]:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
+for s in COLUMN_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
+for s in SLICE_SABOTAGE:
+    tests[f"oracle catches: {s[0]}"] = sabotage(*s[:3], HERE / f"tests/{s[3]}.wyv")
+if RACKET:
+    for p in sorted(EX.glob("**/*.wyv")):
+        tests[f"racket agrees: {p.relative_to(EX)}"] = lambda p=p: against_racket(p)
+
+failed = 0
+with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as pool:
+    for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
+        try: fut.result()
+        except Exception as e:
+            failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
+print(f"{len(tests) - failed}/{len(tests)} passed" + ("" if RACKET else " (RACKET not set: no cross-check)"))
+sys.exit(failed != 0)

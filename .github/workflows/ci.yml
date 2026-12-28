@@ -27,3 +27,26 @@ jobs:
       # so the dependency on the toolchain is tracked across versions, not hoped.
       - name: LLVM smoke test (every example compiles + lowers under real clang)
         run: bash scripts/llvm-smoke.sh
+
+  # The Lean core: `lake build` checks the proofs; test.py holds the emitted
+  # code to the proven semantics and the verdicts to the Racket version.
+  # Linux only: development happens on a Mac, where all of it runs anyway.
+  lean-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Bogdanp/setup-racket@v1.11
+        with:
+          architecture: x64
+          distribution: minimal
+          variant: CS
+          version: stable
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: RACKET="$(which racket)" python3 lean/test.py
+      - run: python3 lean/mutate.py

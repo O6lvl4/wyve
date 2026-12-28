@@ -1,0 +1,761 @@
+import Wyve.Fn
+/-
+  Lexer and parser for the `.wyv` surface syntax. Trusted, like every
+  front end; anything outside the implemented subset is refused by name
+  rather than skipped.
+-/
+namespace Wyve
+
+structure Diag where
+  code : Option String := none
+  msg : String
+  line : Nat
+  notes : List String := []
+  /-- Valid Wyve that this core does not implement, as opposed to wrong Wyve. -/
+  unsupported : Bool := false
+  deriving Inhabited, Repr
+
+def Diag.render (d : Diag) (file : String) : String :=
+  let kind := if d.unsupported then "unsupported"
+    else match d.code with | some c => s!"error[{c}]" | none => "error"
+  s!"{kind}: {d.msg}\n  --> {file}:{d.line}\n" ++ String.join (d.notes.map (s!"note: {·}\n"))
+
+inductive TokKind
+  | at (name : String)
+  | ident (name : String)
+  | int (n : Nat)
+  | float (bits : UInt32)
+  | double (bits : UInt64)
+  | sym (s : String)
+  | eof
+  deriving DecidableEq, Repr
+
+structure Tok where
+  kind : TokKind
+  line : Nat
+  deriving Repr
+
+def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
+def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
+
+def symbols2 : List String := ["++", "+=", "<=", ">=", "==", "!=", "<<", ">>", "&&", "||"]
+def symbols1 : List Char := "+-*/%<>=(){}[];,:&|^!~.".toList
+
+def digitsVal (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0
+
+partial def lex (cs : List Char) (line : Nat) (acc : Array Tok) : Except Diag (Array Tok) :=
+  let push k rest := lex rest line (acc.push ⟨k, line⟩)
+  match cs with
+  | [] => .ok (acc.push ⟨.eof, line⟩)
+  | '\n' :: r => lex r (line + 1) acc
+  | '/' :: '/' :: r => lex (r.dropWhile (· != '\n')) line acc
+  | '\'' :: '\\' :: c :: '\'' :: r =>
+    match [('n', 10), ('t', 9), ('r', 13), ('0', 0), ('\\', 92), ('\'', 39), ('"', 34)].lookup c with
+    | some n => push (.int n) r
+    | none => .error { msg := s!"unknown escape `\\{c}`", line }
+  | '\'' :: c :: '\'' :: r =>
+    if c.toNat < 128 && c != '\'' && c != '\n' then push (.int c.toNat) r
+    else .error { msg := "a character literal is one ASCII character", line }
+  | '@' :: r =>
+    let (n, r') := r.span isIdentChar
+    if n.isEmpty then .error { msg := "expected directive name after `@`", line }
+    else push (.at (String.ofList n)) r'
+  | c :: r =>
+    if c == ' ' || c == '\t' || c == '\r' then lex r line acc
+    else if isIdentStart c then
+      let (n, r') := cs.span isIdentChar
+      push (.ident (String.ofList n)) r'
+    else if c == '0' && (r.head? == some 'x' || r.head? == some 'X') then
+      let (ds, r') := (r.drop 1).span isIdentChar
+      let digit (c : Char) : Option Nat :=
+        if c.isDigit then some (c.toNat - '0'.toNat)
+        else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+        else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10) else none
+      match ds.foldlM (fun n c => (digit c).map (n * 16 + ·)) 0 with
+      | some n =>
+        if ds.isEmpty then .error { msg := "malformed number", line }
+        else if n < 2 ^ 64 then push (.int n) r'
+        else .error { msg := "hexadecimal literal does not fit a 64-bit value", line }
+      | none => .error { msg := "malformed number", line }
+    else if c.isDigit then
+      let (whole, r1) := cs.span Char.isDigit
+      let (frac, r2, dot) := match r1 with
+        | '.' :: r1 => let (f, r) := r1.span Char.isDigit; (f, r, true)
+        | _ => ([], r1, false)
+      let expo : Except Diag (Int × List Char × Bool) := match r2 with
+        | e :: r2 =>
+          if e == 'e' || e == 'E' then
+            let (sgn, r3) : Int × List Char := match r2 with
+              | '-' :: r => (-1, r)
+              | '+' :: r => (1, r)
+              | r => (1, r)
+            let (ds, r4) := r3.span Char.isDigit
+            if ds.isEmpty then .error { msg := "expected digits in exponent", line }
+            else .ok (sgn * digitsVal ds, r4, true)
+          else .ok (0, e :: r2, false)
+        | [] => .ok (0, [], false)
+      match expo with
+      | .error e => .error e
+      | .ok (ex, r3, hasExp) =>
+        match r3 with
+        | 'f' :: r4 =>
+          if (r4.head?.map isIdentChar).getD false then
+            .error { msg := "malformed number", line }
+          else
+            let mant := digitsVal (whole ++ frac)
+            let e10 := ex - frac.length
+            let v := Float32.ofScientific mant (e10 < 0) e10.natAbs
+            if v.isFinite then push (.float v.toBits) r4
+            else .error { msg := "float literal does not fit a 32-bit float", line }
+        | _ =>
+          if (r3.head?.map isIdentChar).getD false then
+            .error { msg := "malformed number", line }
+          else if dot || hasExp then
+            let mant := digitsVal (whole ++ frac)
+            let e10 := ex - frac.length
+            let v := Float.ofScientific mant (e10 < 0) e10.natAbs
+            if v.isFinite then push (.double v.toBits) r3
+            else .error { msg := "literal does not fit a `double`", line }
+          else
+            let n := digitsVal whole
+            if n < 2 ^ 64 then push (.int n) r3
+            else .error { msg := s!"integer literal `{n}` does not fit a 64-bit value", line }
+    else match r with
+      | c2 :: r' =>
+        let two := String.ofList [c, c2]
+        if symbols2.contains two then push (.sym two) r'
+        else if symbols1.contains c then push (.sym c.toString) r
+        else .error { msg := s!"unexpected character `{c}`", line }
+      | [] =>
+        if symbols1.contains c then push (.sym c.toString) r
+        else .error { msg := s!"unexpected character `{c}`", line }
+
+/-! ## Surface syntax -/
+
+inductive SExpr
+  | int (n : Nat)
+  | float (bits : UInt32)
+  | double (bits : UInt64)
+  | var (x : String)
+  | index (a : String) (e : SExpr)
+  | bin (op : BinOp) (a b : SExpr)
+  | neg (a : SExpr)
+  | rem (a b : SExpr)
+  | fma (a b c : SExpr)
+  | cmp (c : Cmp) (a b : SExpr)
+  | bit (op : IOp) (a b : SExpr)
+  /-- `&&` or `||`: `b` runs only if `a` does not settle it -/
+  | logic (and : Bool) (a b : SExpr)
+  | not (a : SExpr)
+  | cast (t : GTy) (a : SExpr)
+  /-- `[iface label:arg …]` -/
+  | call (iface selector : String) (args : List SExpr)
+  /-- the same with a struct in front: `[balls[i] moveBy:dt]` -/
+  | send (to : SExpr) (selector : String) (args : List SExpr)
+  deriving Repr, Inhabited
+
+inductive SStmt
+  | assign (arr : String) (idx : SExpr) (add : Bool) (rhs : SExpr) (line : Nat)
+  | setVar (x : String) (add : Bool) (e : SExpr) (line : Nat)
+  | decl (ty : GTy) (x : String) (e : SExpr) (line : Nat)
+  | ite (c : SExpr) (a b : List SStmt) (line : Nat)
+  | while (c : SExpr) (body : List SStmt) (line : Nat)
+  | ret (e : Option SExpr) (line : Nat)
+  | expr (e : SExpr) (line : Nat)
+  /-- `break`, or `continue` -/
+  | leave (stay : Bool) (line : Nat)
+  /-- `Ball b = balls[i];`, or with a value for each field, `Ball b = {1.0f, 2.0f};` -/
+  | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
+  /-- `Ball balls[len];` -/
+  | records (type x : String) (len : SExpr) (line : Nat)
+  /-- `int x[len];` -/
+  | buffer (ty : GTy) (x : String) (len : SExpr) (line : Nat)
+  /-- `for (iv = lo; iv + sub < hi; iv++)` -/
+  | loop (iv : String) (lo sub : Nat) (hi : SExpr) (body : List SStmt) (line : Nat)
+  deriving Repr, Inhabited
+
+structure Contracts where
+  effect : Option Effect := none
+  vectorize : Option Vectorize := none
+  bounds : Lengths := []
+  limits : List (String × Nat) := []
+  airborne : Bool := false
+  accel : Option Accel := none
+  /-- Directives seen, to refuse a repeated one. -/
+  seen : List String := []
+  deriving Repr, Inhabited
+
+structure Sig where
+  selector : String
+  first : String
+  params : List Param
+  ret : Option GTy
+  contracts : Contracts
+  line : Nat
+  /-- declared with `-`: it has a `self` -/
+  method : Bool := false
+  /-- the parameters as written, and which are structs; `params` has their fields -/
+  shape : List (String × Option Record) := []
+  deriving Repr, Inhabited
+
+structure Module where
+  ifaces : List (String × List Sig × Nat)
+  impls : List (String × List (Sig × List SStmt) × Nat)
+  /-- named literals, usable from where they are declared -/
+  consts : List (String × SExpr) := []
+  structs : List (String × Fields) := []
+  /-- the structs with `@layout(columns)` -/
+  columnar : List String := []
+  deriving Inhabited
+
+abbrev P := StateT (List Tok) (Except Diag)
+
+def peek : P Tok := do return (← get).headD ⟨.eof, 0⟩
+def next : P Tok := do let t ← peek; modify List.tail; return t
+def failAt {α} (line : Nat) (msg : String) : P α := throw { msg, line }
+def unsup {α} (line : Nat) (what : String) : P α :=
+  throw { msg := s!"{what} is not implemented in the Lean core yet", line, unsupported := true }
+
+def TokKind.show : TokKind → String
+  | .at n => s!"`@{n}`" | .ident n => s!"`{n}`" | .int n => s!"`{n}`"
+  | .double _ => "double literal" | .float _ => "float literal" | .sym s => s!"`{s}`" | .eof => "end of file"
+
+def expect (s : String) : P Unit := do
+  let t ← next
+  unless t.kind == .sym s do failAt t.line s!"expected `{s}`, found {t.kind.show}"
+
+def isSym (s : String) : P Bool := do return (← peek).kind == .sym s
+
+def keywords : List String :=
+  ["for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "usize", "int", "if", "else", "while", "shuffle", "break", "continue",
+   "in", "out", "inout", "oneway", "bycopy", "byref"]
+
+/-- A selector label. As in Objective-C it may be any word: `in:`, `for:`, `if:`. -/
+def label : P String := do
+  let t ← next
+  match t.kind with
+  | .ident n => return n
+  | k => failAt t.line s!"expected a selector label, found {k.show}"
+
+/-- The name of a parameter, variable or interface, which may not be a keyword. -/
+def ident (what : String) : P String := do
+  let t ← next
+  match t.kind with
+  | .ident n =>
+    if keywords.contains n then failAt t.line s!"`{n}` is reserved; expected {what}" else return n
+  | k => failAt t.line s!"expected {what}, found {k.show}"
+
+def nat (what : String) : P Nat := do
+  let t ← next
+  match t.kind with
+  | .int n => return n
+  | k => failAt t.line s!"expected {what}, found {k.show}"
+
+partial def commaList {α} (item : P α) : P (List α) := do
+  let a ← item
+  if ← isSym "," then expect ","; return a :: (← commaList item)
+  else return [a]
+
+def parseEffect (line : Nat) : P Effect := do
+  expect "("
+  let clauses ← commaList do
+    let t ← peek
+    let kind ← ident "`reads` or `writes`"
+    unless kind == "reads" || kind == "writes" do
+      failAt t.line s!"unknown effect clause `{kind}` (expected `reads` or `writes`)"
+    expect "("
+    let ns ← if ← isSym ")" then pure [] else commaList (ident "a parameter name")
+    expect ")"
+    return (kind, ns)
+  expect ")"
+  if (clauses.map (·.1)).eraseDups.length != clauses.length then
+    failAt line "duplicate clause in @effect"
+  let get k := (clauses.lookup k).getD []
+  return ⟨get "reads", get "writes"⟩
+
+def parseVectorize (line : Nat) : P Vectorize := do
+  expect "("
+  let args ← commaList do
+    let t ← peek
+    let k ← ident "a @vectorize argument"
+    if k == "require" then return (k, 0)
+    if k == "width" || k == "interleave" then
+      expect ":"
+      let n ← nat s!"a number after `{k}:`"
+      unless n > 0 && n ≤ 1024 && n.isPowerOfTwo do
+        failAt t.line s!"`{k}` must be a power of two between 1 and 1024"
+      return (k, n)
+    unsup t.line s!"@vectorize({k})"
+  expect ")"
+  if (args.map (·.1)).eraseDups.length != args.length then
+    failAt line "duplicate argument in @vectorize"
+  if (args.lookup "require").isNone then unsup line "@vectorize without `require`"
+  return ⟨args.lookup "width", args.lookup "interleave"⟩
+
+/-- `(x: item, y: item)` with distinct names. -/
+def parsePairs {α} (line : Nat) (what : String) (item : P α) : P (List (String × α)) := do
+  expect "("
+  let ps ← commaList do
+    let x ← ident "a parameter name"
+    expect ":"
+    return (x, ← item)
+  expect ")"
+  if (ps.map (·.1)).eraseDups.length != ps.length then failAt line s!"duplicate name in @{what}"
+  return ps
+
+/-- The names of the value types. -/
+def typeNames : List (String × GTy) :=
+  [("int", .i32), ("usize", .u64), ("float", .f32), ("double", .f64),
+   ("WYVByte", .u8), ("WYVInt64", .i64)]
+
+/-- C's names for types whose size or sign C leaves open, and what to write instead. -/
+def notHere : List (String × String) :=
+  [("char", "`WYVByte`, 0 to 255"), ("long", "`WYVInt64`, 64 bits everywhere"), ("short", "`int`"), ("unsigned", "`usize`")]
+
+def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
+  match typeNames.lookup n, notHere.lookup n with
+  | some ty, _ => return ty
+  | _, some other => failAt t.line s!"`{n}` differs between machines in C; write {other}"
+  | _, _ => unsup t.line s!"{what} `{n}`"
+
+def parseType : P Ty := do
+  let t ← next
+  let (isConst, t) ← if t.kind == .ident "const" then pure (true, ← next) else pure (false, t)
+  match t.kind with
+  | .ident n =>
+    if (typeNames.lookup n).isNone && (notHere.lookup n).isNone then
+      -- a struct, if it is anything; that is settled once the whole file is read
+      let pointer ← isSym "*"
+      if pointer then expect "*"
+      return .record n pointer isConst
+    let ty ← typeNamed t n "type"
+    if ← isSym "*" then expect "*"; return .pointer ty isConst
+    if isConst then failAt t.line "`const` applies to pointers only"
+    return .value ty
+  | k => failAt t.line s!"expected a type, found {k.show}"
+
+def parseParam : P Param := do
+  expect "("
+  let mut noalias := false
+  while (match (← peek).kind with | .at _ => true | _ => false) do
+    let t ← next
+    match t.kind with
+    | .at "noalias" => noalias := true
+    | .at n => unsup t.line s!"parameter qualifier `@{n}`"
+    | _ => pure ()
+  let t ← peek
+  let ty ← parseType
+  expect ")"
+  if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "@noalias applies to pointers only"
+  return ⟨← ident "a parameter name", ty, noalias⟩
+
+partial def parseParts : P (List (String × Param)) := do
+  match (← peek).kind with
+  | .ident _ =>
+    let l ← label
+    expect ":"
+    let p ← parseParam
+    return (l, p) :: (← parseParts)
+  | _ => return []
+
+/-- `+ (void)label:(type)name …`, after its contracts. -/
+def parseSig (contracts : Contracts) : P Sig := do
+  let line := (← peek).line
+  let method ← isSym "-"
+  if method then expect "-" else expect "+"
+  expect "("
+  let t ← next
+  let ret ← match t.kind with
+    | .ident "void" => pure none
+    | .ident n => some <$> typeNamed t n "return type"
+    | k => failAt t.line s!"expected a return type, found {k.show}"
+  expect ")"
+  let name ← label
+  let parts ← if ← isSym ":" then do
+      expect ":"
+      let p ← parseParam
+      pure ((name, p) :: (← parseParts))
+    else pure []
+  let first := name
+  let params := parts.map (·.2)
+  if (params.map (·.name)).eraseDups.length != params.length then
+    failAt line "duplicate parameter name"
+  return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, contracts, line }
+
+/-- `n`, or `m * n` for a matrix. -/
+def parseLength : P String := do
+  let a ← ident "a length parameter"
+  if ← isSym "*" then expect "*"; return s!"{a}*{← ident "a length parameter"}"
+  return a
+
+partial def parseContracts (c : Contracts) : P Contracts := do
+  let t ← peek
+  let .at name := t.kind | return c
+  if name == "end" then return c
+  discard next
+  if c.seen.contains name then failAt t.line s!"duplicate @{name}"
+  let c := { c with seen := name :: c.seen }
+  match name with
+  | "effect" => parseContracts { c with effect := some (← parseEffect t.line) }
+  | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
+  | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
+  | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
+  | "profile" => do
+    expect "("
+    let p ← ident "a profile name"
+    unless p == "airborne" do failAt t.line s!"unknown profile `{p}` (expected `airborne`)"
+    expect ")"
+    parseContracts { c with airborne := true }
+  | "outer" | "transpose" => do
+    expect "("
+    let k ← ident "`require`"
+    unless k == "require" do failAt t.line s!"unknown argument `{k}` of @{name} (expected `require`)"
+    expect ")"
+    if c.accel.isSome then failAt t.line "@outer and @transpose exclude each other"
+    parseContracts { c with accel := some (if name == "outer" then .outer else .transpose) }
+  | n => unsup t.line s!"contract `@{n}`"
+
+/-- `{ float x; int hits; }` -/
+partial def parseFields : P Fields := do
+  let t ← peek
+  if ← isSym "}" then expect "}"; return []
+  if ← isSym "*" then unsup t.line "a pointer in a struct"
+  let ty ← match (← next).kind with
+    | .ident n => typeNamed t n "a field of type"
+    | k => failAt t.line s!"expected the type of a field, found {k.show}"
+  if ← isSym "*" then unsup t.line "a pointer in a struct"
+  let names ← commaList (ident "a field name")
+  expect ";"
+  return names.map (·, ty) ++ (← parseFields)
+
+/-- `.x`, if there is one. -/
+def parseField (a : String) : P String := do
+  if ← isSym "." then
+    expect "."
+    return s!"{a}.{← ident "a field name"}"
+  return a
+
+partial def parseIface : P (List Sig) := do
+  let c ← parseContracts {}
+  let t ← peek
+  if t.kind == .at "end" then
+    unless c.seen.isEmpty do failAt t.line "contract without a kernel declaration"
+    discard next
+    return []
+  let s ← parseSig c
+  expect ";"
+  return s :: (← parseIface)
+
+mutual
+/-- As in C, loosest first: `||`, `&&`, `|`, `^`, `&`, `==`, `<`, `<<`, `+`, `*`. -/
+partial def parseExpr : P SExpr := parseLevel 0
+
+partial def parseLevel (level : Nat) : P SExpr := do
+  let ops : List (String × (SExpr → SExpr → SExpr)) := match level with
+    | 0 => [("||", .logic false)]
+    | 1 => [("&&", .logic true)]
+    | 2 => [("|", .bit .or)]
+    | 3 => [("^", .bit .xor)]
+    | 4 => [("&", .bit .and)]
+    | 5 => [("==", .cmp .eq), ("!=", .cmp .ne)]
+    | 6 => [("<", .cmp .lt), ("<=", .cmp .le), (">", .cmp .gt), (">=", .cmp .ge)]
+    | 7 => [("<<", .bit .shl), (">>", .bit .shr)]
+    | _ => [("+", .bin .add), ("-", .bin .sub)]
+  let operand := if level < 8 then parseLevel (level + 1) else parseTerm
+  let mut a ← operand
+  repeat
+    let .sym s := (← peek).kind | break
+    let some make := ops.lookup s | break
+    discard next
+    a := make a (← operand)
+  return a
+
+partial def parseTerm : P SExpr := do
+  let mut a ← parseUnary
+  repeat
+    if ← isSym "*" then discard next; a := .bin .mul a (← parseUnary)
+    else if ← isSym "/" then discard next; a := .bin .div a (← parseUnary)
+    else if ← isSym "%" then discard next; a := .rem a (← parseUnary)
+    else break
+  return a
+
+partial def parseUnary : P SExpr := do
+  if ← isSym "-" then discard next; return .neg (← parseUnary)
+  if ← isSym "!" then discard next; return .not (← parseUnary)
+  -- `~a` is `a ^ -1`; the elaborator gives the -1 its width
+  if ← isSym "~" then discard next; return .bit .xor (← parseUnary) (.neg (.int 1))
+  let t ← peek
+  match t.kind with
+  | .int n => discard next; return .int n
+  | .float b => discard next; return .float b
+  | .double b => discard next; return .double b
+  | .sym "[" =>
+    discard next
+    let head ← ident "an interface or a struct"
+    let to : Option SExpr ← if ← isSym "[" then do
+        expect "["
+        let i ← parseExpr
+        expect "]"
+        pure (some (.index head i))
+      else pure none
+    -- `[ball energy]`, or `[ball moveBy:dt]`
+    let first ← label
+    let (selector, args) ← if ← isSym "]" then pure (first, []) else do
+      expect ":"
+      let e ← parseExpr
+      let rest ← parseArgs
+      pure (String.join ((first :: rest.map (·.1)).map (· ++ ":")), e :: rest.map (·.2))
+    expect "]"
+    return match to with
+      | some to => .send to selector args
+      | none => .call head selector args
+  | .sym "(" =>
+    discard next
+    if let .ident n := (← peek).kind then
+      if (typeNames.lookup n).isSome || (notHere.lookup n).isSome then
+        let ty ← typeNamed t n "type"
+        discard next
+        expect ")"
+        return .cast ty (← parseUnary)
+    let e ← parseExpr
+    expect ")"
+    return e
+  | .ident _ =>
+    let x ← ident "an expression"
+    if ← isSym "(" then
+      unless x == "fma" do unsup t.line s!"calling `{x}`"
+      discard next
+      let a ← parseExpr; expect ","
+      let b ← parseExpr; expect ","
+      let c ← parseExpr; expect ")"
+      return .fma a b c
+    if ← isSym "[" then
+      discard next
+      let e ← parseExpr
+      if ← isSym ":" then unsup t.line "a slice"
+      expect "]"
+      return .index (← parseField x) e
+    return .var (← parseField x)
+  | k => failAt t.line s!"expected an expression, found {k.show}"
+
+partial def parseArgs : P (List (String × SExpr)) := do
+  match (← peek).kind with
+  | .ident _ =>
+    let l ← label
+    expect ":"
+    let e ← parseExpr
+    return (l, e) :: (← parseArgs)
+  | _ => return []
+end
+
+def parseCond : P SExpr := do
+  expect "("
+  let c ← parseExpr
+  expect ")"
+  return c
+
+mutual
+partial def parseIf (line : Nat) : P SStmt := do
+  let c ← parseCond
+  expect "{"
+  let a ← parseStmts
+  if (← peek).kind != .ident "else" then return .ite c a [] line
+  discard next
+  let t ← peek
+  if t.kind == .ident "if" then discard next; return .ite c a [← parseIf t.line] line
+  expect "{"
+  return .ite c a (← parseStmts) line
+
+partial def parseStmts : P (List SStmt) := do
+  let t ← peek
+  let s ← match t.kind with
+    | .sym "}" => discard next; return []
+    | .ident "for" => do
+      discard next
+      expect "("
+      let ty ← next
+      unless ty.kind == .ident "usize" do failAt ty.line "a loop variable must be `usize`"
+      let iv ← ident "a loop variable"
+      expect "="
+      let lo ← match (← peek).kind with
+        | .int n => discard next; pure n
+        | _ => unsup t.line "a loop start that is not a literal"
+      expect ";"
+      let c ← ident "the loop variable"
+      unless c == iv do failAt t.line s!"the loop condition must test `{iv}`"
+      let sub ← if ← isSym "+" then discard next; nat "a number" else pure 0
+      unless lo + sub < 2 ^ 64 do failAt t.line "the loop condition overflows 64 bits"
+      unless ← isSym "<" do unsup t.line "a loop condition other than `i < n` or `i + c < n`"
+      expect "<"
+      let hi ← parseExpr
+      expect ";"
+      let c ← ident "the loop variable"
+      unless c == iv do failAt t.line s!"the loop must step `{iv}`"
+      unless ← isSym "++" do unsup t.line "a loop step other than `++`"
+      expect "++"
+      expect ")"
+      expect "{"
+      pure (.loop iv lo sub hi (← parseStmts) t.line)
+    | .ident "if" => discard next; parseIf t.line
+    | .ident "while" => do
+      discard next
+      let c ← parseCond
+      expect "{"
+      pure (.while c (← parseStmts) t.line)
+    | .ident "break" => discard next; expect ";"; pure (.leave false t.line)
+    | .ident "continue" => discard next; expect ";"; pure (.leave true t.line)
+    | .ident "return" => do
+      discard next
+      if ← isSym ";" then expect ";"; pure (.ret none t.line)
+      else
+        let e ← parseExpr
+        expect ";"
+        pure (.ret (some e) t.line)
+    | .ident n => do
+      if let some ty := typeNames.lookup n then
+        discard next
+        if ← isSym "*" then unsup t.line "a pointer variable"
+        let x ← ident "a variable name"
+        if ← isSym "[" then
+          discard next
+          let len ← parseExpr
+          expect "]"
+          expect ";"
+          return .buffer ty x len t.line :: (← parseStmts)
+        unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
+        expect "="
+        let e ← parseExpr
+        expect ";"
+        return .decl ty x e t.line :: (← parseStmts)
+      if (notHere.lookup n).isSome then discard <| typeNamed t n "type"
+      if keywords.contains n then unsup t.line s!"a `{n}` statement"
+      discard next
+      if ← isSym "*" then unsup t.line "a pointer variable"
+      if let .ident x := (← peek).kind then
+        discard next
+        if keywords.contains x then failAt t.line s!"`{x}` is reserved; expected a variable name"
+        if ← isSym "[" then
+          expect "["
+          let len ← parseExpr
+          expect "]"; expect ";"
+          return .records n x len t.line :: (← parseStmts)
+        unless ← isSym "=" do failAt t.line s!"`{x}` needs an initial value"
+        expect "="
+        let list ← isSym "{"
+        let e ← if list then do
+            expect "{"
+            let es ← commaList parseExpr
+            expect "}"
+            pure es
+          else pure [← parseExpr]
+        expect ";"
+        return .record n x e list t.line :: (← parseStmts)
+      if ← isSym "[" then
+        discard next
+        let ix ← parseExpr
+        if ← isSym ":" then unsup t.line "a slice"
+        expect "]"
+        let n ← parseField n
+        let add ← isSym "+="
+        if add then expect "+=" else expect "="
+        let rhs ← parseExpr
+        expect ";"
+        pure (.assign n ix add rhs t.line)
+      else
+      let n ← parseField n
+      if (← isSym "=") || (← isSym "+=") then
+        let add ← isSym "+="
+        discard next
+        let e ← parseExpr
+        expect ";"
+        pure (.setVar n add e t.line)
+      else failAt t.line s!"expected `[` or `=` after `{n}`"
+    | .sym "[" => do
+      let e ← parseExpr
+      expect ";"
+      pure (.expr e t.line)
+    | k => failAt t.line s!"expected a statement, found {k.show}"
+  return s :: (← parseStmts)
+end
+
+partial def parseImpl : P (List (Sig × List SStmt)) := do
+  let t ← peek
+  match t.kind with
+  | .at "end" => discard next; return []
+  | .at n => failAt t.line s!"`@{n}` belongs on the @interface declaration"
+  | _ =>
+    let s ← parseSig {}
+    expect "{"
+    let b ← parseStmts
+    return (s, b) :: (← parseImpl)
+
+partial def parseModule (m : Module := ⟨[], [], [], [], []⟩) : P Module := do
+  let t ← next
+  match t.kind with
+  | .eof => return m
+  | .at "layout" =>
+    expect "("
+    let how ← ident "`columns` or `rows`"
+    unless how == "columns" || how == "rows" do failAt t.line s!"unknown layout `{how}` (expected `columns` or `rows`)"
+    expect ")"
+    let u ← peek
+    let .at "interface" := u.kind | failAt t.line "@layout goes before the @interface of a struct"
+    let known := m.structs.length
+    let m' ← parseModule { m with columnar := if how == "columns" then m.columnar ++ [s!"#{known}"] else m.columnar }
+    let some (name, _) := m'.structs[known]? | failAt t.line "@layout goes before the @interface of a struct"
+    return { m' with columnar := m'.columnar.map fun x => if x == s!"#{known}" then name else x }
+  | .at "interface" =>
+    let n ← ident "an interface name"
+    if (m.ifaces.lookup n).isSome then failAt t.line s!"duplicate @interface {n}"
+    let m ← if ← isSym ":" then do
+        expect ":"
+        let base ← ident "`WYVStruct`"
+        unless base == "WYVStruct" do
+          failAt t.line s!"`{base}` cannot be built on: there is no inheritance, only `WYVStruct` for a struct"
+        expect "{"
+        let fs ← parseFields
+        if fs.isEmpty then failAt t.line s!"the struct `{n}` has no fields"
+        if (fs.map (·.1)).eraseDups.length != fs.length then failAt t.line s!"duplicate field in `{n}`"
+        if (typeNames.lookup n).isSome then failAt t.line s!"`{n}` is already a type"
+        pure { m with structs := m.structs ++ [(n, fs)] }
+      else pure m
+    let sigs ← parseIface
+    parseModule { m with ifaces := m.ifaces ++ [(n, sigs, t.line)] }
+  | .at "implementation" =>
+    let n ← ident "an implementation name"
+    let defs ← parseImpl
+    parseModule { m with impls := m.impls ++ [(n, defs, t.line)] }
+  | .ident "const" =>
+    let ty ← next
+    let x ← ident "a name for the constant"
+    if (m.consts.lookup x).isSome then failAt t.line s!"`{x}` is already defined"
+    expect "="
+    let minus ← isSym "-"
+    if minus then discard next
+    let v ← next
+    expect ";"
+    let e ← match ty.kind, v.kind with
+      | .ident "float", .float b => pure (if minus then SExpr.float (b ^^^ 0x80000000) else .float b)
+      | .ident "double", .double b => pure (if minus then SExpr.double (b ^^^ 0x8000000000000000) else .double b)
+      | .ident "WYVByte", .int n =>
+        if n < 256 && !minus then pure (.int n) else failAt t.line s!"`{x}` does not fit `WYVByte`"
+      | .ident "WYVInt64", .int n =>
+        if n < 2 ^ 63 || (minus && n == 2 ^ 63) then pure (if minus then .neg (.int n) else .int n)
+        else failAt t.line s!"`{x}` does not fit `WYVInt64`"
+      | .ident "usize", .int n => if minus then failAt t.line s!"`{x}` cannot be negative" else pure (.int n)
+      | .ident "int", .int n =>
+        if n < 2 ^ 31 || (minus && n == 2 ^ 31) then pure (if minus then .neg (.int n) else .int n)
+        else failAt t.line s!"`{x}` does not fit `int`"
+      | _, _ => failAt t.line "a constant needs a type and a literal of that type"
+    parseModule { m with consts := m.consts ++ [(x, e)] }
+  | k => failAt t.line s!"expected @interface, @implementation or a constant, found {k.show}"
+
+def parse (src : String) : Except Diag Module := do
+  -- A `.wyv` file may open with the Racket version's `#lang wyve` line.
+  let cs := src.toList
+  let lang := "#lang wyve".toList
+  let cs := if lang.isPrefixOf cs then cs.drop lang.length else cs
+  let toks ← lex cs 1 #[]
+  return (← parseModule.run toks.toList).1
+
+end Wyve
