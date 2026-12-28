@@ -24,7 +24,7 @@ typedef WYV_ENUM(int, How) { HowValue, HowPointer, HowRecord, HowRecords, HowGro
 
 // In the order in which they are shown. Of the four from `ContractOuter` on there can be one.
 typedef WYV_ENUM(int, Contract) {
-    ContractNone, ContractEffect, ContractVectorize, ContractBounds, ContractLimit, ContractProfile,
+    ContractNone, ContractEffect, ContractVectorize, ContractBounds, ContractLimit, ContractProfile, ContractReassoc,
     ContractOuter, ContractTranspose, ContractProduct, ContractScan, ContractPeak
 };
 
@@ -32,7 +32,7 @@ typedef WYV_ENUM(int, Contract) {
 typedef WYV_ENUM(int, Missing) {
     MissingType, MissingElement, MissingReturn, MissingFieldType, MissingConstContainer, MissingDictionary, MissingQualifier,
     MissingBlockPointer, MissingAlias, MissingFieldPointer, MissingContract,
-    MissingVectorize, MissingRequire, MissingArguments
+    MissingVectorize, MissingFp, MissingRequire, MissingArguments
 };
 
 // What a number would be.
@@ -63,7 +63,7 @@ typedef WYV_ENUM(int, Fault) {
 // What a name would be the name of.
 typedef WYV_ENUM(int, Named) { NamedExpression, NamedReceiver, NamedFieldName, NamedParameter,
     NamedVariable, NamedArray, NamedCopy, NamedLoopVariable, NamedArrayName, NamedVariableName, NamedDictionaryName, NamedHow, NamedEmpty,
-    NamedClause, NamedOption, NamedAt, NamedProfile, NamedRequire, NamedThreads, NamedLength, NamedParameterName, NamedLayout, NamedInterface,
+    NamedClause, NamedOption, NamedAt, NamedProfile, NamedReassoc, NamedRequire, NamedThreads, NamedLength, NamedParameterName, NamedLayout, NamedInterface,
     NamedBase, NamedImplementation, NamedCategory, NamedBrace, NamedStruct, NamedAny, NamedConstant, NamedType, NamedClass
 };
 
@@ -1953,6 +1953,7 @@ const WYVUInteger TEAM_MOST = 8;
     if ([word isEqualToString:@"bounds"]) return ContractBounds;
     if ([word isEqualToString:@"limit"]) return ContractLimit;
     if ([word isEqualToString:@"profile"]) return ContractProfile;
+    if ([word isEqualToString:@"fp"]) return ContractReassoc;
     if ([word isEqualToString:@"outer"]) return ContractOuter;
     if ([word isEqualToString:@"transpose"]) return ContractTranspose;
     if ([word isEqualToString:@"product"]) return ContractProduct;
@@ -1983,6 +1984,12 @@ const WYVUInteger TEAM_MOST = 8;
             case ContractVectorize: [self vectorize:node in:text of:tokens with:strings to:nodes]; break;
             case ContractBounds: case ContractLimit: [self pairs:node at:at in:text of:tokens with:strings to:nodes]; break;
             case ContractPeak: [self peak:node in:text of:tokens with:strings to:nodes]; break;
+            case ContractReassoc: {
+                WYVUInteger name = [self name:NamedReassoc in:text of:tokens];
+                if (self.fault == FaultNone && ![[Parser word:name in:text of:tokens] isEqualToString:@"reassoc"]) { [self miss:MissingFp at:name line:line of:tokens]; return 0; }
+                [self expect:')' in:text of:tokens];
+                break;
+            }
             case ContractProfile: {
                 WYVUInteger name = [self name:NamedProfile in:text of:tokens];
                 if (self.fault == FaultNone && ![[Parser word:name in:text of:tokens] isEqualToString:@"airborne"]) [self fail:FaultProfile what:0 found:name line:line of:tokens];

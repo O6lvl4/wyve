@@ -560,6 +560,7 @@ parameter, and `@layout`, which goes before a struct.
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
 | `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
@@ -577,6 +578,13 @@ loops are the whole meaning. `@product` takes matrices of any size and copies th
 [`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
 machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
+
+`@fp(reassoc)` is for sums of `float` or `double`, which vectors can only speed up in another order.
+C leaves that order to the compiler, and with it the last bits of the result. Here it is fixed:
+`@vectorize(require, width: 16, interleave: 4)` next to it, or nothing, means 64 lanes. Element `i` goes to lane
+`i % 64`, as long as there are 64 more; then the upper half of the lanes is added to the lower, until
+one is left; that is added to the sum, and then the elements that remain, one by one. So the result is the
+same on every machine, and changes only with the number of lanes.
 
 `@scan` takes a loop that returns the first place where one or more tests hold:
 

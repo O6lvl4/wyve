@@ -349,6 +349,7 @@
         case NamedClause: WYVPrint(@"expected `reads` or `writes`"); break;
         case NamedOption: WYVPrint(@"expected a @vectorize argument"); break;
         case NamedAt: WYVPrint(@"expected `at`"); break;
+        case NamedReassoc: WYVPrint(@"expected `reassoc`"); break;
         case NamedProfile: WYVPrint(@"expected a profile name"); break;
         case NamedRequire: WYVPrint(@"expected `require`"); break;
         case NamedThreads: WYVPrint(@"expected `threads`"); break;
@@ -384,6 +385,7 @@
         case MissingAlias: WYVPrint(@"another name for a pointer"); break;
         case MissingFieldPointer: WYVPrint(@"a pointer in a struct"); break;
         case MissingContract: WYVPrint(@"contract `@%@`", word); break;
+        case MissingFp: WYVPrint(@"@fp(%@)", word); break;
         case MissingVectorize: WYVPrint(@"@vectorize(%@)", word); break;
         case MissingRequire: WYVPrint(@"@vectorize without `require`"); break;
         case MissingArguments: WYVPrint(@"arguments of `main`"); break;
@@ -448,6 +450,7 @@
             WYVPrint(@")");
             break;
         case ContractProfile: WYVPrint(@" (airborne)"); break;
+        case ContractReassoc: WYVPrint(@" (reassoc)"); break;
         case ContractOuter: WYVPrint(@" (outer 1)"); break;
         case ContractTranspose: WYVPrint(@" (transpose 1)"); break;
         case ContractProduct: WYVPrint(@" (product %zu)", node.other); break;

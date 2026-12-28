@@ -5,6 +5,7 @@ import Wyve.Constants
 import Wyve.Blocks
 import Wyve.Conform
 import Wyve.Own
+import Wyve.Reassoc
 import Wyve.Format
 import Wyve.Texts
 /-
@@ -300,7 +301,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← (← (← m.owned).conform).settle
+  let m ← (← (← (← m.owned).conform).reassociated).settle
   let (m, sorts) ← m.unblock
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>

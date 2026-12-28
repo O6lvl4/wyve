@@ -322,6 +322,8 @@ structure Contracts where
   accel : Option Accel := none
   threads : Nat := 1
   peak : Option Goal := none
+  /-- `@fp(reassoc)`: see `Reassoc.lean` -/
+  reassoc : Bool := false
   /-- Directives seen, to refuse a repeated one. -/
   seen : List String := []
   deriving Repr, Inhabited
@@ -799,6 +801,12 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
   | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
   | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
+  | "fp" => do
+    expect "("
+    let what ← ident "`reassoc`"
+    unless what == "reassoc" do unsup t.line s!"@fp({what})"
+    expect ")"
+    parseContracts { c with reassoc := true }
   | "peak" => do
     expect "("
     let percent ← nat "a percentage"

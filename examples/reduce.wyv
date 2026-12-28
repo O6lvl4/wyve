@@ -1,10 +1,10 @@
 // reduce.wyv — sum of a float array.
 //
 // Vectorizing a float reduction reorders additions, which changes the
-// result. C makes you reach for -ffast-math — a translation-unit-wide
-// hammer. In Wyve, reassociation is a per-kernel contract: this kernel
-// explicitly grants the optimizer permission to reassociate, and nothing
-// outside it is touched.
+// result. C makes you reach for -ffast-math, for a whole file, and then the
+// result depends on the machine. In Wyve it is a contract on one method, and
+// it says which order: width times interleave lanes, 64 here, are added up
+// side by side, then half to half. So the result is the same on every CPU.
 //
 // The schedule below was found by `wyvec tune`, not written by hand:
 // LLVM's own cost model picks vf 8 / ic 4 here; the search measured
@@ -14,6 +14,7 @@
 @interface Reduce
 
 @effect(reads(x))
+@bounds(x: n)
 @fp(reassoc)
 @vectorize(require, width: 16, interleave: 4)
 + (float)sum:(@noalias const float *)x
