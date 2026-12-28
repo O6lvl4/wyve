@@ -15,5 +15,9 @@ C is `clang -O3` for this very processor, with `-ffp-contract=off`: turning `a *
 rounding gives other results, and Wyve does it only where it is asked for. The cases named
 `mixed` have no pattern that the processor could learn, as in sorting; the others repeat.
 
+Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
+it with `--slack 100`, as its machines are shared and differ from run to run: there it stops wrong
+results, and what got twice as slow.
+
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
 recursive function into itself, and LLVM then sees that two of the calls ask the same.
