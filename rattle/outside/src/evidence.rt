@@ -1,0 +1,323 @@
+//! `wyvec evidence`: the IR, the object, and what is known of them (from `Main.lean`).
+//!
+//! What Lean has proven, it has proven of the compiler that is written in Lean. This one does the same as far as it was
+//! compared, but nothing is proven of it, so what is `proven` there is `open` here, and says why.
+
+use wyve::flow::{blocks_of, Instr};
+use wyve::json::{number, object, read, text, Json};
+use wyve::lex::FILE_LINES;
+use wyve::load::Files;
+use crate::oracle::oracle;
+use wyve::packages::sha256;
+use wyve::parse::line_text;
+use crate::system::*;
+use wyve::tree::*;
+use wyve::typed::*;
+use wyve::walk::lookup;
+use std::fs;
+
+struct Claim {
+    claim: String,
+    status: &'static str,
+    by: String,
+}
+
+fn claim(claim: String, status: &'static str, by: &str) -> Claim {
+    Claim { claim, status, by: String::from(by) }
+}
+
+fn say(what: &str, status: &'static str, by: &str) -> Claim {
+    claim(String::from(what), status, by)
+}
+
+/// A theorem about the compiler in Lean.
+fn theorem(what: String, name: &str) -> Claim {
+    claim(what, "open", &format!("proven of the compiler in Lean (Wyve.{name}), and not of this one in Rattle"))
+}
+
+fn goal(g: &Option<Goal>, out: &mut Vec<Claim>) {
+    if let Some(g) = g {
+        out.push(claim(format!("it reaches {}% of what the machine can do", g.percent), "open", "@peak: `wyvec peak` measures it, on the machine it runs on"));
+    }
+}
+
+fn caller(what: String) -> Claim {
+    claim(what, "assumed", "caller")
+}
+
+fn add_once(all: &mut Vec<String>, x: &str) {
+    if !all.iter().any(|y| y == x) {
+        all.push(String::from(x));
+    }
+}
+
+/// What is known about a kernel from its source alone.
+fn kernel_claims(k: &Kernel) -> Vec<Claim> {
+    let mut out = Vec::new();
+    let mut touched = Vec::new();
+    let mut written = Vec::new();
+    for p in k.body.iter().flat_map(|s| s.puts().iter()) {
+        add_once(&mut written, &p.arr);
+        for t in p.touches().iter() {
+            add_once(&mut touched, &t.0);
+        }
+    }
+    goal(&k.peak, &mut out);
+    match &k.effect {
+        Some((reads, writes)) => {
+            out.push(theorem(format!("writes nothing but {}", writes.join(", ")), "effect_writes"));
+            out.push(theorem(format!("results depend on no array but {}", reads.join(", ")), "effect_reads"));
+        }
+        None => out.push(say("which arrays are read and written", "open", "no @effect contract")),
+    }
+    for (p, n) in k.bounds.iter() {
+        out.push(theorem(format!("every access to `{p}` is inside live memory, within its {n} elements"), "bounds_safe"));
+        out.push(caller(format!("`{p}` points at `{n}` or more elements of live memory")));
+    }
+    for p in touched.iter().filter(|p| lookup(&k.bounds, p).is_none()) {
+        out.push(claim(format!("every access to `{p}` is within its buffer"), "open", "no @bounds contract"));
+    }
+    // only what `@noalias` promises. Without it, overlap is allowed and has a defined result.
+    let alone = |x: &String| k.params.iter().any(|p| p.name == *x && p.noalias);
+    for w in written.iter() {
+        for q in touched.iter().filter(|q| *q != w && (alone(w) || alone(*q)) && !(written.contains(*q) && *q < w)) {
+            out.push(caller(format!("`{w}` and `{q}` do not overlap")));
+        }
+    }
+    out.extend(k.limits.iter().map(|(n, l)| caller(format!("`{n}` is at most {l}"))));
+    for s in k.body.iter() {
+        if let Step::Loop(iv, lo, hi, _, line) = s {
+            let at = line_text(*line);
+            out.push(match k.max_iters(*lo, hi) {
+                Some(c) => theorem(format!("the loop over `{iv}` at {at} runs at most {c} times"), "loop_limited"),
+                None => claim(format!("a ceiling on the loop over `{iv}` at {at}"), "open", "no @limit contract"),
+            });
+        }
+    }
+    if k.vectorize.is_some() {
+        out.push(theorem(String::from("vectorizing at any width leaves every result bit unchanged"), "verified_vectorize_exact"));
+    }
+    out.push(theorem(String::from("the lowered control-flow graph halts, without undefined arithmetic, in the memory the source specifies"), "lowerKernel_correct"));
+    for p in k.params.iter().filter(|p| p.ty == Type::Value(Number::UInt64) && !lookup(&k.limits, &p.name).map_or(false, |l| *l < 1 << 62)) {
+        out.push(caller(format!("`{}` is below 2^62", p.name)));
+    }
+    out
+}
+
+fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
+    let (mut arith, mut index, mut loops) = (0, 0, false);
+    for b in blocks_of(f).iter() {
+        for i in b.code.iter() {
+            match i {
+                Instr::Bin(Number::Int | Number::Int64 | Number::UInt64, _, _, _, _) => arith += 1,
+                Instr::Load(_, _, _, _, _) | Instr::Store(_, _, _, _, _) => index += 1,
+                _ => {}
+            }
+        }
+    }
+    f.body.each(&mut |c| loops = loops || matches!(c, Code::While(_, _)));
+    let calls = !f.body.calls().is_empty();
+    let mut out = vec![
+        theorem(String::from("the lowered blocks return, trap or run on exactly when the source does, with the same result"), "best_correct"),
+        theorem(String::from("no access leaves live memory, whatever the arguments"), "program_safe"),
+    ];
+    match f.accel {
+        None => {}
+        Some(Accel::Scan) => {
+            out.push(theorem(String::from("many bytes at a time, it reads only live memory and returns what the loop would"), "scan_correct"));
+            out.push(say("the vectors' IR spells the stages proven", "open", "trusted: emit_scan.rt"));
+        }
+        Some(_) if !sme => out.push(say("runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine")),
+        Some(a) => {
+            let what = if a == Accel::Product { "on the matrix unit, matrices of any size give the memory the loops would" } else { "on the matrix unit, a block that fits it leaves the memory the loops would" };
+            out.push(theorem(String::from(what), match a {
+                Accel::Outer => "outer_correct",
+                Accel::Product => "product_correct",
+                _ => "transpose_correct",
+            }));
+            out.push(say("the matrix unit's IR spells the program proven", "open", "trusted: emit_sme.rt"));
+            if f.threads >= 2 {
+                out.push(theorem(format!("done in {} shares of the rows, one after the other in any order, it gives the same", f.threads), "product_parts"));
+                out.push(say("threads that write apart from what the others touch do at once what they would do one after the other", "open", "trusted: team.ll, the memory model"));
+            }
+        }
+    }
+    goal(&f.peak, &mut out);
+    if !f.bufs.is_empty() {
+        let names: Vec<&str> = f.bufs.iter().map(|b| b.name.as_str()).collect();
+        out.push(theorem(format!("its buffers ({}) are never used after it returns", names.join(", ")), "program_safe"));
+        out.push(if poolless {
+            theorem(String::from("its buffers are freed on return"), "program_frees")
+        } else {
+            say("its buffers are freed on return", "open", "proven only for programs without pools and string constants")
+        });
+        out.push(say("there is memory for its buffers", "checked", "traps at run time"));
+    }
+    if !f.body.binds().is_empty() {
+        out.push(theorem(String::from("no array or string is used after the pool it lives in closes"), "program_safe"));
+        out.push(theorem(String::from("a pool that closes ends everything allocated since it was opened"), "pool_frees"));
+        out.push(say("the memory behind pools behaves as the model says", "open", "trusted: pool.ll"));
+    }
+    if index > 0 {
+        out.push(claim(format!("{index} array accesses are within the declared length"), "checked", "traps at run time"));
+    }
+    if arith > 0 {
+        out.push(claim(format!("{arith} integer operations neither overflow nor divide by zero"), "checked", "traps at run time"));
+    }
+    match &f.effect {
+        Some((_, ws)) => {
+            out.push(theorem(format!("writes nothing but {}", ws.join(", ")), "program_writes"));
+            out.push(say("reads only what @effect names", "open", "checked by the compiler, not proven"));
+        }
+        None => out.push(say("which arrays are read and written", "open", "no @effect contract")),
+    }
+    out.extend(f.bounds.iter().map(|(p, n)| caller(format!("`{p}` points at `{n}` or more elements of live memory, fewer than 2^62"))));
+    out.extend(f.params.iter().filter(|p| p.noalias).map(|p| caller(format!("nothing written is reached both through `{}` and another pointer", p.name))));
+    if calls {
+        out.push(say("every buffer passed on is as long as the callee expects", "checked", "traps at run time"));
+        out.push(say("no two pointers passed on break a callee's @noalias", "open", "checked by the compiler, not proven"));
+        out.push(say("the stack is deep enough for every call", "open", "not shown"));
+    }
+    if f.symbol == "WYVProgram_main" {
+        out.push(say("what it printed before a trap, or in a run without end", "open", "the theorems speak of runs that return"));
+    }
+    if loops || calls {
+        out.push(say("it always ends", "open", "not shown"));
+    }
+    out
+}
+
+/// What `experiment/tv/tv.py` found out about this very object and IR, by kernel, if its `validation.json` is there. One
+/// about other files says nothing about these.
+fn validation(out: &str, ir: &str, obj: &str) -> S<Option<Json>> {
+    let f = format!("{out}/validation.json");
+    if fs::metadata(f.as_str()).is_err() {
+        return Ok(None);
+    }
+    let j = read(&said(fs::read_to_string(f.as_str()), &f)?).map_err(|e| format!("cannot read {f}: {e}"))?;
+    let hash = |part: &str| match j.get(part).and_then(|p| p.get("sha256")) {
+        Some(Json::Text(s)) => Ok(s.clone()),
+        _ => Err(format!("cannot read {f}: property not found: {part}")),
+    };
+    let (own_ir, own_obj) = (hash("ir")?, hash("object")?);
+    let kernels = j.get("kernels").ok_or(format!("cannot read {f}: property not found: kernels"))?;
+    if own_ir != ir || own_obj != obj {
+        eprintln!("{f} is about other files, and is left out");
+        return Ok(None);
+    }
+    Ok(Some(kernels.clone()))
+}
+
+fn validated(all: &Option<Json>, symbol: &str) -> Vec<Claim> {
+    let own = match all.as_ref().and_then(|k| k.get(symbol)).and_then(|k| k.get("obj")) {
+        Some(o) => o,
+        None => return Vec::new(),
+    };
+    let mut out = Vec::new();
+    for (verdict, status, says) in [
+        ("correct", "validated", "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and @noalias is assumed"),
+        ("refused", "failed", "kernels.o was found to differ from the IR"),
+        ("undecided", "open", "the checkers did not decide whether kernels.o does what the IR says"),
+    ] {
+        if let Some(Json::List(ns)) = own.get(verdict) {
+            if !ns.is_empty() {
+                let ns: Vec<String> = ns.iter().map(|n| n.written(0)).collect();
+                out.push(claim(format!("for lengths {}, {says}", ns.join(", ")), status, "Alive2 and arm-tv: validation.json"));
+            }
+        }
+    }
+    out
+}
+
+fn json_of(all: &[Claim]) -> Json {
+    Json::List(all.iter().map(|c| object(vec![("claim", text(&c.claim)), ("status", text(c.status)), ("by", text(&c.by))])).collect())
+}
+
+fn hashed(path: &str, name: &str) -> S<Json> {
+    let b = said(fs::read(path), path)?;
+    Ok(object(vec![("file", text(name)), ("sha256", text(&sha256(&b)))]))
+}
+
+/// Build the deliverables into `out` and record what is known about them. `talk` compiles to `k.o` in a folder, and says
+/// whether LLVM did as each kernel asks.
+pub fn evidence(file: &str, files: &Files, out: &str, p: &Prog, ir: &str, talk: &dyn Fn(&Folder) -> S<bool>) -> S<bool> {
+    said(fs::create_dir_all(out), out)?;
+    let to = |name: &str| format!("{}/{name}", out.trim_end_matches('/'));
+    // stale evidence must not survive a failed run
+    let record = to("evidence.json");
+    if fs::metadata(record.as_str()).is_ok() {
+        said(fs::remove_file(record.as_str()), &record)?;
+    }
+    let dir = Folder::new()?;
+    let honored = talk(&dir)?;
+    let obj = dir.file("k.o");
+    let (tally, exact) = oracle(&dir, p, &[("-O2", obj.clone())])?;
+    let nm = tool("nm", &["-u", &obj])?;
+    let externals: Vec<&str> = nm.split('\n').map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let (ll, o) = (to("kernels.ll"), to("kernels.o"));
+    said(fs::write(ll.as_str(), ir), &ll)?;
+    let object_bytes = said(fs::read(obj.as_str()), &obj)?;
+    said(fs::write(o.as_str(), object_bytes.as_slice()), &o)?;
+    let tested = |b: bool| if b { "tested" } else { "failed" };
+    let kernels: Vec<&Kernel> = p.iter().filter_map(|d| if let Def::Kernel(k) = &d.1 { Some(k) } else { None }).collect();
+    let mut shared = Vec::new();
+    if kernels.iter().any(|k| k.vectorize.is_some()) {
+        shared.push(say("LLVM vectorized each required loop as asked", tested(honored), "LLVM optimization record"));
+    }
+    shared.push(claim(format!("kernels.o agrees with the source's meaning in every bit, on {}", tally.text()), tested(exact), "oracle"));
+    shared.push(if externals.is_empty() {
+        say("kernels.o calls no outside code", "tested", "nm -u")
+    } else {
+        claim(format!("kernels.o needs outside code: {}", externals.join(", ")), if kernels.iter().any(|k| k.airborne) { "failed" } else { "open" }, "nm -u")
+    });
+    shared.push(say("the parser reads the source as its author meant it", "open", "trusted: parse.rt, elab.rt"));
+    shared.push(say("the IR text spells the lowered control-flow graph", "open", "trusted: emit.rt"));
+    shared.push(say("LLVM preserves the IR's meaning on every input", "open", "not shown; `validated` claims, if any, are for some lengths only"));
+    let found = validation(out.trim_end_matches('/'), &sha256(ir.as_bytes()), &sha256(&object_bytes))?;
+    let poolless = p.iter().all(|d| if let Def::Fun(f) = &d.1 { f.body.binds().is_empty() } else { true });
+    let sme = ir.contains("@llvm.aarch64.sme.mopa");
+    let count_in = |all: &[Claim], st: &str| all.iter().filter(|c| c.status == st).count() as u64;
+    let states = ["proven", "checked", "tested", "validated", "assumed", "open", "failed"];
+    let mut counts: Vec<u64> = states.iter().map(|st| count_in(&shared, st)).collect();
+    let mut list = Vec::new();
+    for (symbol, d) in p.iter() {
+        let (kind, line, airborne, claims) = match d {
+            Def::Sys(Sys::Print) => ("system", 1, false, vec![say("the bytes it is given reach standard output, once each and in order", "open", "trusted: emit.rt and the system's `write`")]),
+            Def::Sys(op) => {
+                let selector = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
+                ("system", 1, false, vec![claim(format!("`{selector}` asks the system for what it says, and hands on the answer"), "open", "trusted: emit.rt and the system; the theorems hold for any answer")])
+            }
+            Def::Kernel(k) => {
+                let mut all = kernel_claims(k);
+                all.extend(validated(&found, &k.symbol));
+                ("kernel", k.line, k.airborne, all)
+            }
+            Def::Fun(f) => ("function", f.line, false, function_claims(f, sme, poolless)),
+        };
+        for (n, st) in counts.iter_mut().zip(states.iter()) {
+            *n += count_in(&claims, st);
+        }
+        let shown = files.files.get((line / FILE_LINES) as usize).map_or(file, |f| f.shown.as_str());
+        list.push(object(vec![
+            ("symbol", text(symbol)), ("kind", text(kind)), ("file", text(shown)), ("line", number(line % FILE_LINES)),
+            ("airborne", Json::Word(format!("{airborne}"))), ("claims", json_of(&claims)),
+        ]));
+    }
+    let mut imports = Vec::new();
+    for f in files.files.iter().skip(1) {
+        imports.push(hashed(&f.shown, &f.shown)?);
+    }
+    let own = own_path();
+    let clang = tool(&clang_path(), &["--version"])?;
+    let doc = object(vec![
+        ("source", hashed(file, file)?), ("ir", hashed(&ll, "kernels.ll")?), ("object", hashed(&o, "kernels.o")?),
+        ("wyvec", hashed(&own, "wyvec")?), ("written_in", text("Rattle; nothing is proven of this compiler")),
+        ("clang", text(&clang.split('\n').take(2).collect::<Vec<&str>>().join("; "))), ("imports", Json::List(imports)),
+        ("module", json_of(&shared)), ("kernels", Json::List(list)),
+        ("totals", object(states.iter().zip(counts.iter()).map(|(s, n)| (*s, number(*n))).collect())),
+    ]);
+    said(fs::write(record.as_str(), format!("{}\n", files.fill(&doc.written(0)))), &record)?;
+    println!("{record}: {} proven, {} checked at run time, {} tested, {} validated, {} assumed of the caller, {} open, {} failed",
+        counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6]);
+    Ok(counts[6] == 0)
+}

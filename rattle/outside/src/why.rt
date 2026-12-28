@@ -1,0 +1,248 @@
+//! `wyvec why` and `wyvec diff`: which checks stay in what clang makes of a program, and what changed from one version to
+//! the next (from `Main.lean`).
+
+use wyve::emit;
+use wyve::load::{is_prelude, Files};
+use wyve::opt::{best, opt_marked};
+use wyve::parse::line_text;
+use wyve::program::Program;
+use crate::system::*;
+use wyve::tell::{separate, survivors, unmarked};
+use wyve::tree::*;
+use wyve::typed::*;
+use std::fs;
+
+/// A check, or the same one in several copies of a loop.
+pub struct Fate {
+    line: u64,
+    what: String,
+    copies: usize,
+    /// How many of them LLVM left in
+    left: usize,
+}
+
+pub struct Report {
+    pub name: String,
+    kind: &'static str,
+    pub proven: bool,
+    pub fates: Vec<Fate>,
+    /// How many loops LLVM made work on vectors
+    vectors: usize,
+    /// What the caller has to see to
+    promises: Vec<String>,
+    /// Its checks are only those of the plain loops, for when the fast way is not taken
+    aside: bool,
+    /// What the source asks the compiler to hold it to
+    demands: Vec<&'static str>,
+}
+
+impl Report {
+    pub fn stays(&self) -> Vec<&Fate> {
+        self.fates.iter().filter(|f| f.left > 0).collect()
+    }
+}
+
+fn promises_of(params: &[Param], bounds: &[(String, String)], limits: &[(String, u64)]) -> Vec<String> {
+    let mut out: Vec<String> = params.iter().filter(|p| p.noalias).map(|p| format!("`{}` overlaps no other array", p.name)).collect();
+    out.extend(bounds.iter().map(|(x, n)| format!("`{x}` holds `{}` elements", n.replace("*", " * "))));
+    out.extend(limits.iter().map(|(n, m)| format!("`{n}` is at most {m}")));
+    out
+}
+
+/// For every function and kernel of the module's own: its checks, and which of them LLVM took out.
+pub fn reports(dir: &str, m: &Program, file: &str, sme: bool) -> S<Vec<Report>> {
+    let marked = |ms: Vec<wyve::lex::Mistake>| {
+        let all: Vec<String> = ms.into_iter().map(|m| m.message).collect();
+        format!("`why` could not mark this program (a bug in wyvec): {}", all.join("; "))
+    };
+    let prog = m.clone().checked().map_err(marked)?;
+    let all = opt_marked(&m.clone().elab(true).map_err(marked)?);
+    let prints = emit::prints(&prog);
+    let part = |own: Prog| emit::Part { own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
+    let mut plain = all.clone();
+    for (_, d) in plain.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.marked = false;
+            f.body = unmarked(&f.body);
+        }
+    }
+    if emit::emit_part(file, &part(plain), sme) != emit::emit(file, &prog, best(&prog), sme) {
+        return Err(String::from("the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"));
+    }
+    let (text, checks) = separate(&emit::emit_part(file, &part(all), sme));
+    let (input, output) = (format!("{dir}/why.ll"), format!("{dir}/why.opt.ll"));
+    said(fs::write(input.as_str(), text), &input)?;
+    let args = ["-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", &output, &input];
+    clang(&args.iter().map(|a| String::from(*a)).collect::<Vec<String>>())?;
+    let kept = survivors(&said(fs::read_to_string(output.as_str()), &output)?);
+    let mut out = Vec::new();
+    for (symbol, d) in prog.iter() {
+        let (iface, selector) = match d {
+            Def::Fun(f) => (&f.iface, &f.selector),
+            Def::Kernel(k) => (&k.iface, &k.selector),
+            Def::Sys(_) => continue,
+        };
+        if is_prelude(iface) || symbol.contains('$') {
+            continue;
+        }
+        let vectors = kept.get(symbol).map_or(0, |k| k.1);
+        let name = format!("{}[{iface} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" });
+        let mut demands = Vec::new();
+        match d {
+            Def::Kernel(k) => {
+                for (asks, what) in [(k.vectorize.is_some(), "@vectorize"), (k.airborne, "@profile(airborne)"), (k.effect.is_some(), "@effect"), (k.peak.is_some(), "@peak")] {
+                    if asks {
+                        demands.push(what);
+                    }
+                }
+                let promises = promises_of(&k.params, &k.bounds, &k.limits);
+                out.push(Report { name, kind: "kernel", proven: true, fates: Vec::new(), vectors, promises, aside: false, demands });
+            }
+            Def::Fun(f) => {
+                let mut fates: Vec<Fate> = Vec::new();
+                for c in checks.iter().filter(|c| c.symbol == *symbol && c.line != "-") {
+                    let line = c.line.parse().unwrap_or(0);
+                    let left = if kept.get(symbol).map_or(false, |k| k.0.contains(&c.id)) { 1 } else { 0 };
+                    match fates.iter_mut().find(|f| f.line == line && f.what == c.what) {
+                        Some(f) => {
+                            f.copies += 1;
+                            f.left += left;
+                        }
+                        None => fates.push(Fate { line, what: c.what.clone(), copies: 1, left }),
+                    }
+                }
+                if f.effect.is_some() {
+                    demands.push("@effect");
+                }
+                if f.peak.is_some() {
+                    demands.push("@peak");
+                }
+                let kind = match f.accel {
+                    Some(Accel::Scan) => "function, by vectors",
+                    Some(_) if sme => "function, on the matrix unit",
+                    _ => "function",
+                };
+                let promises = promises_of(&f.params, &f.bounds, &[]);
+                out.push(Report { name, kind, proven: false, fates, vectors, promises, aside: f.accel.is_some(), demands });
+            }
+            Def::Sys(_) => {}
+        }
+    }
+    Ok(out)
+}
+
+fn told(f: &Fate) -> String {
+    let mut s = if f.line == 0 { String::new() } else { format!("{}: ", line_text(f.line)) };
+    s.push_str(&f.what);
+    if f.left > 0 && f.left < f.copies {
+        s.push_str(&format!(" (in {} of {} copies of the loop)", f.left, f.copies));
+    }
+    s
+}
+
+pub fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+pub fn why(m: &Program, files: &Files, file: &str, sme: bool, only: Option<&str>) -> S<i32> {
+    let dir = Folder::new()?;
+    let all = reports(&dir.path, m, file, sme)?;
+    let some: Vec<&Report> = all.iter().filter(|r| only.map_or(true, |o| !o.is_empty() && r.name.contains(o))).collect();
+    if some.is_empty() {
+        let names: Vec<&str> = all.iter().map(|r| r.name.as_str()).collect();
+        eprintln!("wyvec: nothing here is called `{}`; there is {}", only.unwrap_or(""), names.join(", "));
+        return Ok(1);
+    }
+    for r in some.into_iter() {
+        let stays = r.stays();
+        let gone = r.fates.len() - stays.len();
+        let loops = if r.vectors == 0 { String::new() } else { format!("; {} on vectors", plural(r.vectors, "loop")) };
+        if r.proven {
+            println!("{}: a kernel. Nothing is checked as it runs: every access is proven, or refused{loops}", r.name);
+        } else {
+            println!("{}: a {}. {} written, {gone} shown to be idle and gone, {} left{loops}", r.name, r.kind, plural(r.fates.len(), "check"), stays.len());
+        }
+        if r.aside {
+            println!("  the checks are those of the plain loops, which run only when the call does not fit the fast way");
+        }
+        if !r.aside || only.is_some() {
+            for f in stays.iter() {
+                println!("{}", files.fill(&format!("  stays  {}", told(*f))));
+            }
+        }
+        // all of them only when asked for one function
+        if only.is_some() {
+            for f in r.fates.iter().filter(|f| f.left == 0) {
+                println!("{}", files.fill(&format!("  gone   {}", told(f))));
+            }
+        }
+        for p in r.promises.iter() {
+            println!("  the caller sees to it that {p}");
+        }
+    }
+    Ok(0)
+}
+
+/// What got worse, and what got better, from one version to the other.
+pub fn compared(old: &[Report], new: &[Report]) -> (Vec<String>, Vec<String>) {
+    let mut worse = Vec::new();
+    let mut better = Vec::new();
+    for n in new.iter() {
+        let o = match old.iter().find(|o| o.name == n.name) {
+            Some(o) => o,
+            None => continue,
+        };
+        let name = &n.name;
+        if o.proven && !n.proven {
+            worse.push(format!("{name}: was a kernel, with everything proven, and is a function that checks as it runs"));
+        }
+        if !o.proven && n.proven {
+            better.push(format!("{name}: is a kernel now, with everything proven"));
+        }
+        if o.kind != n.kind && o.proven == n.proven {
+            if n.kind == "function" {
+                worse.push(format!("{name}: was a {}, and is a plain function", o.kind));
+            } else {
+                better.push(format!("{name}: is a {} now", n.kind));
+            }
+        }
+        // a line moves with every edit: a check is known by what it says, and how often
+        let (os, ns) = (o.stays(), n.stays());
+        let mut whats: Vec<&String> = Vec::new();
+        for f in os.iter().chain(ns.iter()) {
+            if !whats.contains(&&f.what) {
+                whats.push(&f.what);
+            }
+        }
+        for w in whats.into_iter() {
+            let a = os.iter().filter(|f| f.what == *w).count();
+            let b: Vec<String> = ns.iter().filter(|f| f.what == *w).map(|f| told(*f)).collect();
+            if b.len() > a {
+                let before = o.fates.iter().any(|f| f.what == *w && f.left == 0);
+                let how = if before && a == 0 { "was gone, and stays now" } else { "is new, and stays" };
+                worse.push(format!("{name}: a check {how}: {}", b.join(", ")));
+            } else if b.len() < a {
+                better.push(format!("{name}: {} less: {w}", plural(a - b.len(), "check")));
+            }
+        }
+        if n.vectors < o.vectors {
+            worse.push(format!("{name}: {} ran on vectors, and now {}", plural(o.vectors, "loop"), n.vectors));
+        }
+        if n.vectors > o.vectors {
+            better.push(format!("{name}: {} on vectors, up from {}", plural(n.vectors, "loop"), o.vectors));
+        }
+        for d in o.demands.iter().filter(|d| !n.demands.contains(*d)) {
+            worse.push(format!("{name}: no longer asks for {d}, so nothing holds it to that"));
+        }
+        for d in n.demands.iter().filter(|d| !o.demands.contains(*d)) {
+            better.push(format!("{name}: is held to {d} now"));
+        }
+        for p in n.promises.iter().filter(|p| !o.promises.contains(*p)) {
+            worse.push(format!("{name}: the caller has to see to one thing more, that {p}"));
+        }
+        for p in o.promises.iter().filter(|p| !n.promises.contains(*p)) {
+            better.push(format!("{name}: the caller no longer has to see to it that {p}"));
+        }
+    }
+    (worse, better)
+}

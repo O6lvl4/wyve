@@ -1,0 +1,53 @@
+//! Whether a call keeps the callee's `@noalias` (WVN050 in `lean/Wyve/ElabFn.lean`).
+//!
+//! Each pointer argument is `names[i]`, the caller's array that it points into. `wants[i]` says that the
+//! parameter is `@noalias`, and `has[i]` that the caller's array is.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The first argument before `i` that is the same array, where one of the two parameters is `@noalias`.
+#[total]
+pub fn clash(names: &[u32], wants: &[bool], i: usize) -> Option<usize>
+    requires same { length wants.now ≡ length names.now }
+    requires inside { i < length names.now }
+    ensures hit { (j : ℕ) → result ≡ Some j → specs.Clash names.now wants.now j i }
+    ensures miss { result ≡ None → (j : ℕ) → specs.Clash names.now wants.now j i → ⊥ }
+{
+    let mut j = 0;
+    while j < i {
+        if names[j] == names[i] {
+            if wants[i] {
+                return Some(j);
+            }
+            if wants[j] {
+                return Some(j);
+            }
+        }
+        j += 1;
+    }
+    None
+}
+
+/// The first broken promise: `(i, i)` if argument `i` had to be `@noalias` and is not, and `(j, i)` if
+/// arguments `j` and `i` are one array.
+#[total]
+pub fn check(names: &[u32], wants: &[bool], has: &[bool]) -> Option<(usize, usize)>
+    requires same { length wants.now ≡ length names.now }
+    requires same_too { length has.now ≡ length names.now }
+    ensures hit { (j i : ℕ) → result ≡ Some (j , i) → specs.Broken names.now wants.now has.now j i }
+    ensures miss { result ≡ None → (j i : ℕ) → specs.Broken names.now wants.now has.now j i → ⊥ }
+{
+    let mut i = 0;
+    while i < names.len() {
+        if wants[i] {
+            if !has[i] {
+                return Some((i, i));
+            }
+        }
+        if let Some(j) = clash(names, wants, i) {
+            return Some((j, i));
+        }
+        i += 1;
+    }
+    None
+}

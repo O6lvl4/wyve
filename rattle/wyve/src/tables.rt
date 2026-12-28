@@ -1,0 +1,771 @@
+//! Dictionaries and arrays of strings (`Dictionary.lean`), rewritten to arrays that grow before anything else
+//! looks at a function:
+//!
+//!     sums.keys    the bytes of all keys, one after the other
+//!     sums.ends    where key `i` ends in there; key 0 is none, and ends at 0
+//!     sums.values  the value of key `i`; that of none is 0
+//!     sums.slots   the hash table: for each slot, a key's number, or 0
+//!
+//! An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`,
+//! an array of those, as any that a program has; key 0 has one with zeros in it.
+
+use crate::program::*;
+use crate::texts::{Field, Shapes};
+use crate::tree::*;
+use crate::walk::*;
+
+#[derive(Clone, PartialEq)]
+pub enum Table {
+    Values(Number, bool),
+    Structs(String, bool),
+    Strings(bool),
+}
+
+/// The dictionaries and the arrays of strings in scope, the innermost first, and the structs of the program.
+#[derive(Clone)]
+pub struct Tables<'a> {
+    pub shapes: &'a Shapes,
+    pub all: Vec<(String, Table)>,
+}
+
+const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `addObject:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
+const VALUES_OPS: &str = "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`";
+const STRUCTS_OPS: &str = "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
+
+/// The type in the names of the prelude's functions that there are one of for each type.
+pub fn word_of(t: Number) -> &'static str {
+    match t {
+        Number::Int => "int",
+        Number::Int64 => "int64",
+        Number::UInt64 => "uint64",
+        Number::Float => "float",
+        Number::Double => "double",
+        Number::Byte => "byte",
+        Number::Bool => "bool",
+    }
+}
+
+fn part(d: &str, p: &str) -> String {
+    format!("{}.{}", d, p)
+}
+
+/// The structs in a dictionary. The name has no point in it, as what follows one is a field.
+fn structs_of(d: &str) -> String {
+    format!("{}$values", d)
+}
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+fn many(x: &str) -> Expr {
+    Expr::Var(count_name(x))
+}
+
+fn bin(op: Op, a: Expr, b: Expr) -> Expr {
+    Expr::Binary(op, Box::new(a), Box::new(b))
+}
+
+fn index(a: &str, i: Expr) -> Expr {
+    Expr::Index(String::from(a), Box::new(i))
+}
+
+fn table(s: &str, args: Vec<Expr>) -> Expr {
+    Expr::Call(String::from("WYVTable"), String::from(s), args)
+}
+
+/// The arrays, each with how much is in it.
+fn counted(xs: &[&str]) -> Vec<Expr> {
+    let mut out = Vec::new();
+    for x in xs.iter() {
+        out.push(var(x));
+        out.push(many(x));
+    }
+    out
+}
+
+fn call(x: &str, s: &str, args: Vec<Expr>, line: u64) -> Stmt {
+    Stmt::Do(Expr::Call(String::from(x), String::from(s), args), line)
+}
+
+fn push(a: &str, e: Expr, line: u64) -> Stmt {
+    call(a, "addObject:", vec![e], line)
+}
+
+fn declare(x: &str, e: Expr, line: u64) -> Stmt {
+    Stmt::Declare(Number::UInt64, String::from(x), e, line)
+}
+
+/// A block of its own, for the names in it.
+pub fn block(b: Vec<Stmt>, line: u64) -> Stmt {
+    Stmt::If(Expr::Bool(true), b, Vec::new(), line)
+}
+
+/// `[WYVTable find:key …]`: its number, or 0.
+fn find_key(d: &str, key: Expr) -> Expr {
+    let mut args = vec![key];
+    args.append(&mut counted(&[&part(d, "keys"), &part(d, "ends"), &part(d, "slots")]));
+    table("find:keys:used:ends:count:slots:room:", args)
+}
+
+/// Key `i`, or string `i`.
+fn key_at(d: &str, i: Expr) -> Expr {
+    let mut args = vec![Expr::Cast(Number::UInt64, Box::new(i))];
+    args.append(&mut counted(&[&part(d, "keys"), &part(d, "ends")]));
+    table("keyAt:keys:used:ends:count:", args)
+}
+
+/// The value of a key that is not there.
+pub fn none_of(t: Number) -> Expr {
+    if t == Number::Bool { Expr::Bool(false) } else { Expr::Cast(t, Box::new(Expr::Int(0))) }
+}
+
+/// `d` with nothing in it but the key that is none.
+fn emptied(d: &str, values: &str, none: Expr, line: u64) -> Vec<Stmt> {
+    vec![push(&part(d, "ends"), Expr::Int(0), line), push(values, none, line)]
+}
+
+/// First `first`, and then `last` with `.at`, the number of the key, which is there from now on, with
+/// `none` for a value if it was not before.
+fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Option<Stmt>, last: Stmt) -> Stmt {
+    let (keys, ends, slots) = (part(d, "keys"), part(d, "ends"), part(d, "slots"));
+    let mut all = Vec::new();
+    if let Some(s) = first {
+        all.push(s);
+    }
+    let mut note = vec![var(".at"), var(".from")];
+    note.append(&mut counted(&[&keys, &ends, &slots]));
+    all.push(Stmt::Record(String::from("WYVString"), String::from(".k"), vec![key], false, line));
+    all.push(declare(".at", find_key(d, var(".k")), line));
+    let new = vec![
+        Stmt::Set(String::from(".at"), false, many(&ends), line),
+        call(&keys, "addObjectsFromArray:", vec![var(".k")], line),
+        push(&ends, many(&keys), line),
+        push(values, none, line),
+        // never more than half full, so that a search soon ends
+        declare(".from", var(".at"), line),
+        Stmt::If(
+            bin(Op::Gt, bin(Op::Mul, many(&ends), Expr::Int(2)), many(&slots)),
+            vec![
+                declare(".more", many(&slots), line),
+                Stmt::Loop(String::from(".j"), 0, 0, var(".more"), vec![push(&slots, Expr::Int(0), line)], line),
+                Stmt::Set(String::from(".from"), false, Expr::Int(1), line),
+            ],
+            Vec::new(),
+            line,
+        ),
+        call("WYVTable", "note:from:keys:used:ends:count:slots:room:", note, line),
+    ];
+    all.push(Stmt::If(bin(Op::Eq, var(".at"), Expr::Int(0)), new, Vec::new(), line));
+    all.push(last);
+    block(all, line)
+}
+
+/// A new array of strings, with none in it.
+fn no_strings(d: &str, line: u64) -> Vec<Stmt> {
+    vec![
+        Stmt::Growing(String::from("WYVByte"), part(d, "keys"), Expr::Int(64), line),
+        Stmt::Growing(String::from("WYVUInt64"), part(d, "ends"), Expr::Int(8), line),
+        push(&part(d, "ends"), Expr::Int(0), line),
+    ]
+}
+
+/// `[text componentsSeparatedByString:@","]`, which is the text and what it is cut at.
+fn splitting(e: &Expr) -> Option<(Expr, Expr)> {
+    let what = "componentsSeparatedByString:";
+    match e {
+        Expr::Call(t, s, args) if s == what && args.len() == 1 => Some((var(t), args[0].clone())),
+        Expr::Send(t, s, args) if s == what && args.len() == 1 => Some(((**t).clone(), args[0].clone())),
+        _ => None,
+    }
+}
+
+/// In a `? :` of plain numbers these are of the type that is needed.
+pub fn fit(t: Number, e: &Expr) -> Expr {
+    if matches!(t, Number::Float | Number::Double | Number::Bool) {
+        return e.clone();
+    }
+    let arm = |a: &Expr| {
+        let is_plain = match a {
+            Expr::Int(_) => true,
+            Expr::Neg(b) => matches!(**b, Expr::Int(_)),
+            _ => false,
+        };
+        Box::new(if is_plain { Expr::Cast(t, Box::new(a.clone())) } else { fit(t, a) })
+    };
+    match e {
+        Expr::Cond(c, a, b) => Expr::Cond(c.clone(), arm(a), arm(b)),
+        Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => bin(*op, fit(t, a), fit(t, b)),
+        e => e.clone(),
+    }
+}
+
+fn frozen<T>(x: &str, kind: &str, line: u64) -> E<T> {
+    wrong(line, format!("`{}` does not change; make it a `{}`", x, kind))
+}
+
+const DICTIONARY: &str = "WYVMutableDictionary";
+const STRINGS: &str = "WYVMutableArray<WYVString *>";
+
+impl<'a> Tables<'a> {
+    fn lookup(&self, x: &str) -> Option<&Table> {
+        lookup(&self.all, x)
+    }
+
+    /// `d.ball.x`, as a field in the dictionary `d` of structs.
+    fn inside(&self, a: &str) -> Option<(String, String, bool, String)> {
+        let (h, f) = a.split_once('.')?;
+        match self.lookup(h) {
+            Some(Table::Structs(s, c)) => Some((String::from(h), s.clone(), *c, String::from(f))),
+            _ => None,
+        }
+    }
+
+    /// `d[key]`, or `d[key].ball`: the dictionary and the type of the struct.
+    fn element(&self, e: &Expr) -> Option<(String, String)> {
+        let a = match e {
+            Expr::Index(a, _) => a,
+            _ => return None,
+        };
+        if let Some(Table::Structs(s, _)) = self.lookup(a) {
+            return Some((a.clone(), s.clone()));
+        }
+        let (d, s, _, f) = self.inside(a)?;
+        match self.shapes.field(&s, &f) {
+            Field::Struct(t) => Some((d, t)),
+            _ => None,
+        }
+    }
+
+    /// A dictionary is passed as the arrays it is made of.
+    fn pass(&self, line: u64, args: &[Expr]) -> E<Vec<Expr>> {
+        let mut out = Vec::new();
+        for a in args.iter() {
+            let x = match a {
+                Expr::Var(x) => x,
+                a => {
+                    out.push(self.expr(line, a)?);
+                    continue;
+                }
+            };
+            let cannot = || wrong(line, format!("`{}` is a `WYVDictionary`, which cannot be passed yet; make it a `WYVMutableDictionary`", x));
+            match self.lookup(x) {
+                Some(Table::Values(_, false) | Table::Structs(_, false)) => return cannot(),
+                Some(Table::Values(_, true)) => {
+                    for p in ["keys", "ends", "values", "slots"].iter() {
+                        out.push(var(&part(x, p)));
+                    }
+                }
+                Some(Table::Structs(_, true)) => {
+                    out.push(var(&part(x, "keys")));
+                    out.push(var(&part(x, "ends")));
+                    out.push(var(&structs_of(x)));
+                    out.push(var(&part(x, "slots")));
+                }
+                Some(Table::Strings(changes)) => {
+                    // one that does not change can only be read, and `+ 0` keeps it from being taken for one that can grow
+                    for p in ["keys", "ends"].iter() {
+                        let v = var(&part(x, p));
+                        out.push(if *changes { v } else { bin(Op::Add, v, Expr::Int(0)) });
+                    }
+                }
+                None => out.push(self.expr(line, a)?),
+            }
+        }
+        Ok(out)
+    }
+
+    fn all(&self, line: u64, es: &[&Expr]) -> E<Vec<Expr>> {
+        let mut out = Vec::new();
+        for e in es.iter() {
+            out.push(self.expr(line, e)?);
+        }
+        Ok(out)
+    }
+
+    fn expr(&self, line: u64, e: &Expr) -> E<Expr> {
+        match e {
+            Expr::Var(x) => {
+                for (d, t) in self.all.iter() {
+                    if count_name(d) == *x || many_of(d) == *x || (length_name(d) == *x && *t == Table::Strings(false)) {
+                        // what the program sees as `sums.count`
+                        return Ok(bin(Op::Sub, many(&part(d, "ends")), Expr::Int(1)));
+                    }
+                }
+                match self.lookup(x) {
+                    Some(Table::Values(_, _)) => wrong(line, format!("`{}` is a dictionary; {}", x, VALUES_OPS)),
+                    Some(Table::Structs(_, _)) => wrong(line, format!("`{}` is a dictionary; {}", x, STRUCTS_OPS)),
+                    Some(Table::Strings(_)) => wrong(line, format!("`{}` is not a string; {}", x, STRINGS_OPS)),
+                    None => Ok(e.clone()),
+                }
+            }
+            Expr::Index(a, i) => {
+                let i = self.expr(line, i)?;
+                match self.lookup(a) {
+                    Some(Table::Structs(_, _)) => return Ok(index(&structs_of(a), find_key(a, i))),
+                    Some(Table::Strings(_)) => return Ok(key_at(a, i)),
+                    Some(Table::Values(t, _)) => {
+                        let mut args = vec![find_key(a, i)];
+                        args.append(&mut counted(&[&part(a, "values")]));
+                        return Ok(table(&format!("{}At:in:count:", word_of(*t)), args));
+                    }
+                    None => {}
+                }
+                if let Some((d, _, _, f)) = self.inside(a) {
+                    return Ok(index(&format!("{}.{}", structs_of(&d), f), find_key(&d, i)));
+                }
+                // `names[i].length`
+                if let Some(names) = a.strip_suffix(".length") {
+                    if let Some(Table::Strings(_)) = self.lookup(names) {
+                        return Ok(Expr::Send(Box::new(key_at(names, i)), String::from("length"), Vec::new()));
+                    }
+                }
+                Ok(index(a, i))
+            }
+            Expr::Send(x, s, args) => {
+                if let Some((_, t)) = self.element(x) {
+                    if self.shapes.has(&t) && self.shapes.is_changing(&t, s) {
+                        return unsupported(line, format!("`{}` changes what is in a dictionary: send it in a statement of its own", s));
+                    }
+                }
+                let x = self.expr(line, x)?;
+                // a field of `[d valueAtIndex:i]`
+                if s.starts_with('.') {
+                    if let Expr::Index(a, i) = x {
+                        return Ok(Expr::Index(format!("{}{}", a, s), i));
+                    }
+                }
+                Ok(Expr::Send(Box::new(x), s.clone(), self.pass(line, args)?))
+            }
+            Expr::Call(d, s, args) => self.call(line, d, s, args),
+            Expr::Block(_, _, _) => Ok(e.clone()),
+            e => {
+                let es = self.all(line, &e.parts())?;
+                Ok(e.rebuilt(es))
+            }
+        }
+    }
+
+    fn call(&self, line: u64, d: &str, s: &str, args: &[Expr]) -> E<Expr> {
+        let mut args = self.pass(line, args)?;
+        let kind = match self.lookup(d) {
+            Some(t) => t.clone(),
+            None => {
+                if s == "#at:" {
+                    return wrong(line, format!("`{}` is neither an array of strings nor a dictionary", d));
+                }
+                return Ok(Expr::Call(String::from(d), String::from(s), args));
+            }
+        };
+        let (keys, ends, values) = (part(d, "keys"), part(d, "ends"), part(d, "values"));
+        let count = args.len();
+        let mut one = || if args.is_empty() { Expr::Int(0) } else { args.remove(0) };
+        if s == "#at:" {
+            return Ok(key_at(d, one()));
+        }
+        let ops = match &kind {
+            Table::Strings(_) => {
+                if s == "componentsJoinedByString:" && count == 1 {
+                    let mut all = counted(&[&keys, &ends]);
+                    all.push(one());
+                    return Ok(table("join:used:ends:count:by:", all));
+                }
+                STRINGS_OPS
+            }
+            Table::Structs(_, _) => STRUCTS_OPS,
+            Table::Values(_, _) => VALUES_OPS,
+        };
+        if kind != Table::Strings(true) && kind != Table::Strings(false) {
+            match (s, count) {
+                ("containsKey:", 1) => return Ok(bin(Op::Ne, find_key(d, one()), Expr::Int(0))),
+                ("keyAtIndex:", 1) => return Ok(key_at(d, one())),
+                ("indexesSortedByKey", 0) => return Ok(table("sortKeys:used:ends:count:", counted(&[&keys, &ends]))),
+                ("valueAtIndex:", 1) => {
+                    let i = bin(Op::Add, one(), Expr::Int(1));
+                    return Ok(match &kind {
+                        Table::Values(t, _) => {
+                            let mut all = vec![i];
+                            all.append(&mut counted(&[&values]));
+                            table(&format!("{}At:in:count:", word_of(*t)), all)
+                        }
+                        _ => index(&structs_of(d), i),
+                    });
+                }
+                ("indexesSortedByValue", 0) => {
+                    return match &kind {
+                        Table::Values(t, _) => Ok(table(&format!("{}Order:count:", word_of(*t)), counted(&[&values]))),
+                        _ => wrong(line, String::from("structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`")),
+                    }
+                }
+                _ => {}
+            }
+        }
+        wrong(line, format!("{}; there is no `{}`", ops, s))
+    }
+
+    /// `d[key] = e;` for a struct, or `d[key].hits += e;`, where `path` is `.hits`.
+    fn put_struct(&self, d: &str, ty: &str, path: &str, field: Field, key: Expr, add: bool, e: Expr, line: u64) -> E<Stmt> {
+        let v = String::from("$v");
+        let first = match field {
+            Field::Number(t) => Stmt::Declare(t, v, fit(t, &e), line),
+            Field::Text if add => return wrong(line, String::from("a string has no `+`; join them with `stringByAppendingString:`")),
+            Field::Text => Stmt::Record(String::from("WYVString"), v, vec![e], false, line),
+            Field::Struct(t) if add => return wrong(line, format!("a `{}` has no `+`", t)),
+            Field::Struct(t) => Stmt::Record(t, v, vec![e], false, line),
+            Field::None => return wrong(line, format!("`{}` has no field `{}`", ty, path.strip_prefix(".").unwrap_or(path))),
+        };
+        let values = structs_of(d);
+        let last = Stmt::Assign(format!("{}{}", values, path), var(".at"), add, var("$v"), line);
+        Ok(with_key(d, &values, self.shapes.zero(ty), key, line, Some(first), last))
+    }
+
+    fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<Stmt> {
+        let i = self.expr(line, i)?;
+        let e = self.expr(line, e)?;
+        match self.lookup(a) {
+            Some(Table::Values(_, false) | Table::Structs(_, false)) => return frozen(a, DICTIONARY, line),
+            Some(Table::Values(t, _)) => {
+                let values = part(a, "values");
+                let first = Stmt::Declare(*t, String::from(".v"), e, line);
+                let last = Stmt::Assign(values.clone(), var(".at"), add, var(".v"), line);
+                return Ok(with_key(a, &values, none_of(*t), i, line, Some(first), last));
+            }
+            Some(Table::Strings(_)) => return wrong(line, format!("a string in an array does not change; {}", STRINGS_OPS)),
+            Some(Table::Structs(s, _)) => return self.put_struct(a, s, "", Field::Struct(s.clone()), i, add, e, line),
+            None => {}
+        }
+        match self.inside(a) {
+            Some((d, _, false, _)) => frozen(&d, DICTIONARY, line),
+            Some((d, s, _, f)) => self.put_struct(&d, &s, &format!(".{}", f), self.shapes.field(&s, &f), i, add, e, line),
+            None => Ok(Stmt::Assign(String::from(a), i, add, e, line)),
+        }
+    }
+
+    fn remove_all(&self, d: &str, line: u64) -> E<Vec<Stmt>> {
+        let gone = |a: &str| call(a, "removeAllObjects", Vec::new(), line);
+        let (keys, ends, slots) = (part(d, "keys"), part(d, "ends"), part(d, "slots"));
+        let (values, none) = match self.lookup(d) {
+            None => return Ok(vec![gone(d)]),
+            Some(Table::Strings(false)) => return frozen(d, STRINGS, line),
+            Some(Table::Strings(_)) => return Ok(vec![gone(&keys), gone(&ends), push(&ends, Expr::Int(0), line)]),
+            Some(Table::Values(_, false) | Table::Structs(_, false)) => return frozen(d, DICTIONARY, line),
+            Some(Table::Values(t, _)) => (part(d, "values"), none_of(*t)),
+            Some(Table::Structs(s, _)) => (structs_of(d), self.shapes.zero(s)),
+        };
+        let mut out = vec![gone(&keys), gone(&ends), gone(&values)];
+        out.append(&mut emptied(d, &values, none, line));
+        let zero = Stmt::Assign(slots.clone(), var(".j"), false, Expr::Int(0), line);
+        out.push(Stmt::Loop(String::from(".j"), 0, 0, many(&slots), vec![zero], line));
+        Ok(out)
+    }
+
+    /// A call or a message that is a statement.
+    fn done(&self, e: &Expr, line: u64) -> E<Vec<Stmt>> {
+        let plain = || Ok(vec![Stmt::Do(self.expr(line, e)?, line)]);
+        match e {
+            Expr::Call(d, s, args) if s == "removeAllObjects" && args.is_empty() => self.remove_all(d, line),
+            // a method that changes a struct in a dictionary: there is one from now on
+            Expr::Send(x, s, args) => {
+                let (a, i) = match &**x {
+                    Expr::Index(a, i) => (a, i),
+                    _ => return plain(),
+                };
+                let (d, t) = match self.element(x) {
+                    Some(f) => f,
+                    None => return plain(),
+                };
+                if !self.shapes.has(&t) || !self.shapes.is_changing(&t, s) {
+                    return plain();
+                }
+                let own = match self.lookup(&d) {
+                    Some(Table::Structs(_, false)) => return frozen(&d, DICTIONARY, line),
+                    Some(Table::Structs(own, _)) => own.clone(),
+                    _ => return Ok(vec![Stmt::Do(e.clone(), line)]),
+                };
+                let args = self.pass(line, args)?;
+                let values = structs_of(&d);
+                let to = index(&format!("{}{}", values, &a[d.len()..]), var(".at"));
+                let last = Stmt::Do(Expr::Send(Box::new(to), s.clone(), args), line);
+                Ok(vec![with_key(&d, &values, self.shapes.zero(&own), self.expr(line, i)?, line, None, last)])
+            }
+            Expr::Call(d, s, args) => {
+                let changes = match self.lookup(d) {
+                    Some(Table::Strings(c)) => *c,
+                    _ => return plain(),
+                };
+                let (keys, ends) = (part(d, "keys"), part(d, "ends"));
+                if !changes && matches!(s.as_str(), "addObject:" | "removeLastObject" | "sort") {
+                    return frozen(d, STRINGS, line);
+                }
+                match (s.as_str(), args.len()) {
+                    ("addObject:", 1) => {
+                        let text = self.expr(line, &args[0])?;
+                        Ok(vec![block(vec![
+                            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
+                            call(&keys, "addObjectsFromArray:", vec![var(".k")], line),
+                            push(&ends, many(&keys), line),
+                        ], line)])
+                    }
+                    ("removeLastObject", 0) => {
+                        let gone = |a: &str| call(a, "removeLastObject", Vec::new(), line);
+                        let last = index(&ends, bin(Op::Sub, many(&ends), Expr::Int(1)));
+                        let shrink = Stmt::While(bin(Op::Gt, many(&keys), var(".to")), vec![gone(&keys)], Vec::new(), line);
+                        Ok(vec![gone(&ends), block(vec![declare(".to", last, line), shrink], line)])
+                    }
+                    ("sort", 0) => Ok(vec![call("WYVTable", "sort:used:ends:count:", counted(&[&keys, &ends]), line)]),
+                    _ => plain(),
+                }
+            }
+            _ => plain(),
+        }
+    }
+
+    fn growing(&self, ty: &str, x: &str, room: &Expr, line: u64) -> E<Vec<Stmt>> {
+        if ty == "WYVString" {
+            return Ok(no_strings(x, line));
+        }
+        if ty == "frozen" {
+            return Ok(Vec::new());
+        }
+        let held = match ty.strip_prefix("dictionary ") {
+            Some(t) => t,
+            None => return Ok(vec![Stmt::Growing(String::from(ty), String::from(x), self.expr(line, room)?, line)]),
+        };
+        let (values, blank) = match Number::named(held) {
+            Some(t) => (part(x, "values"), none_of(t)),
+            None if self.shapes.has(held) => (structs_of(x), self.shapes.zero(held)),
+            None => {
+                let names: Vec<&str> = NUMBERS.iter().map(|n| n.0).collect();
+                return unsupported(line, format!("a dictionary of `{}`: it can hold structs, {}", held, names.join(", ")));
+            }
+        };
+        let slots = part(x, "slots");
+        let grow = |a: String, t: &str, n: u64| Stmt::Growing(String::from(t), a, Expr::Int(n), line);
+        let mut out = vec![
+            grow(part(x, "keys"), "WYVByte", 64), grow(part(x, "ends"), "WYVUInt64", 8), grow(values.clone(), held, 8),
+            grow(slots.clone(), "WYVUInt64", 16),
+        ];
+        out.append(&mut emptied(x, &values, blank, line));
+        out.push(Stmt::Loop(String::from(".j"), 0, 0, Expr::Int(16), vec![push(&slots, Expr::Int(0), line)], line));
+        Ok(out)
+    }
+
+    fn stmt(&self, s: &Stmt) -> E<Vec<Stmt>> {
+        match s {
+            Stmt::Growing(ty, x, room, l) => self.growing(ty, x, room, *l),
+            Stmt::Pointer(ty, x, e, l) if ty == "WYVString" || ty == "mutable WYVString" => {
+                let (text, by) = match splitting(e) {
+                    Some(f) => f,
+                    None => return wrong(*l, String::from("an array of strings is made by `[WYVMutableArray<WYVString *> array]` or `[text componentsSeparatedByString:@\",\"]`")),
+                };
+                let args = vec![self.expr(*l, &text)?, self.expr(*l, &by)?, var(&part(x, "keys")), var(&part(x, "ends"))];
+                let mut out = no_strings(x, *l);
+                out.push(call("WYVTable", "split:by:to:ends:", args, *l));
+                Ok(out)
+            }
+            Stmt::Assign(a, i, add, e, l) => Ok(vec![self.assign(a, i, *add, e, *l)?]),
+            Stmt::Do(e, l) => self.done(e, *l),
+            s => {
+                let es = self.all(s.line(), &s.exprs())?;
+                let mut bodies = Vec::new();
+                for b in s.bodies() {
+                    bodies.push(self.clone().stmts(b)?);
+                }
+                Ok(vec![s.rebuilt(es, bodies)])
+            }
+        }
+    }
+
+    /// Statements one after the other: a dictionary is there from where it is declared on.
+    pub fn stmts(mut self, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        for s in body.iter() {
+            out.append(&mut self.stmt(s)?);
+            let new = match s {
+                Stmt::Growing(ty, x, _, _) => match (ty.as_str(), ty.strip_prefix("dictionary ")) {
+                    (_, Some(t)) => match Number::named(t) {
+                        None if self.shapes.has(t) => Some((x, Table::Structs(String::from(t), true))),
+                        n => Some((x, Table::Values(n.unwrap_or(Number::Int), true))),
+                    },
+                    ("frozen", _) => Some((x, match self.lookup(x) {
+                        Some(Table::Values(t, _)) => Table::Values(*t, false),
+                        Some(Table::Structs(s, _)) => Table::Structs(s.clone(), false),
+                        _ => Table::Strings(false),
+                    })),
+                    ("WYVString", _) => Some((x, Table::Strings(true))),
+                    _ => None,
+                },
+                Stmt::Pointer(ty, x, _, _) if ty == "WYVString" => Some((x, Table::Strings(false))),
+                Stmt::Pointer(ty, x, _, _) if ty == "mutable WYVString" => Some((x, Table::Strings(true))),
+                _ => None,
+            };
+            if let Some((x, t)) = new {
+                self.all.insert(0, (x.clone(), t));
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// What a parameter is a dictionary of, or `WYVString` for an array of those.
+fn table_kind(p: &Param) -> Option<&str> {
+    match &p.ty {
+        Type::Record(t, _, _) if t == "growing WYVString" || t == "reading WYVString" => Some("WYVString"),
+        Type::Record(t, _, _) => t.strip_prefix("dictionary "),
+        _ => None,
+    }
+}
+
+pub fn sig_has_table(s: &Sig) -> bool {
+    s.params.iter().any(|p| table_kind(p).is_some())
+}
+
+/// A dictionary as a parameter is four arrays that can grow; an array of strings is two, that can or cannot.
+pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
+    let mut all: Vec<(String, Table)> = Vec::new();
+    let mut params = Vec::new();
+    for p in s.params.iter() {
+        let t = match table_kind(p) {
+            Some(t) => t,
+            None => {
+                params.push(p.clone());
+                continue;
+            }
+        };
+        let is_const = matches!(p.ty, Type::Record(_, _, true));
+        let mut arrays = vec![(part(&p.name, "keys"), "WYVByte"), (part(&p.name, "ends"), "WYVUInt64")];
+        let is = match Number::named(t) {
+            _ if t == "WYVString" => Table::Strings(!is_const),
+            Some(n) => {
+                arrays.push((part(&p.name, "values"), t));
+                Table::Values(n, true)
+            }
+            None if shapes.has(t) => {
+                arrays.push((structs_of(&p.name), t));
+                Table::Structs(String::from(t), true)
+            }
+            None => return unsupported(s.line, format!("a dictionary of `{}`", t)),
+        };
+        if t != "WYVString" {
+            arrays.push((part(&p.name, "slots"), "WYVUInt64"));
+        }
+        all.push((p.name.clone(), is));
+        for (name, t) in arrays {
+            let ty = Type::Record(format!("{} {}", if is_const { "reading" } else { "growing" }, t), true, is_const);
+            params.push(Param { name, ty, noalias: p.noalias });
+        }
+    }
+    let mut out = s.clone();
+    out.params = params;
+    if let Some((reads, _)) = &mut out.contracts.effect {
+        let mut new = Vec::new();
+        for x in reads.iter() {
+            if lookup(&all, x).is_some() {
+                new.push(part(x, "keys"));
+                new.push(part(x, "ends"));
+            } else {
+                new.push(x.clone());
+            }
+        }
+        *reads = new;
+    }
+    Ok((out, Tables { shapes, all }))
+}
+
+/// Is there one anywhere in it? Then the program needs the part of the prelude they use.
+pub fn has_table(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Growing(t, _, _, _) => t.starts_with("dictionary ") || t == "WYVString",
+        Stmt::Pointer(t, _, _, _) => t == "WYVString" || t == "mutable WYVString",
+        Stmt::While(_, b, _, _) => has_table(b),
+        s => s.bodies().iter().any(|b| has_table(b)),
+    })
+}
+
+/// Is `[xs addObjectsFromArray:ys]`?
+pub fn has_copy(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Do(Expr::Call(_, s, _), _) => s == "addObjectsFromArray:",
+        Stmt::While(_, b, _, _) => has_copy(b),
+        s => s.bodies().iter().any(|b| has_copy(b)),
+    })
+}
+
+/// `[text length]` and `[xs count]`, as `text.length`, unless what they are sent to is a struct or an
+/// interface, which may have methods of that name.
+fn lengths(not: &[String], e: &Expr) -> Expr {
+    match e {
+        Expr::Send(x, s, args) if s == "length" && args.is_empty() => {
+            if let Expr::Text(b) = &**x {
+                return Expr::Int(b.len() as u64);
+            }
+        }
+        Expr::Call(x, s, args) if args.is_empty() => {
+            if (s == "length" || s == "count") && x != "self" && !not.contains(x) {
+                return Expr::Var(many_of(x));
+            }
+        }
+        _ => {}
+    }
+    e.with_parts(&|a| lengths(not, a))
+}
+
+fn lengths_in(not: &[String], body: &[Stmt]) -> Vec<Stmt> {
+    body.iter().map(|s| s.with(&|e| lengths(not, e), &|b| lengths_in(not, b))).collect()
+}
+
+/// The variables that are a struct.
+fn of_struct(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        match s {
+            Stmt::Record(t, x, _, _, _) if t != "WYVString" && t != "#same" => out.push(x.clone()),
+            Stmt::While(_, b, _, _) => of_struct(b, out),
+            s => {
+                for b in s.bodies() {
+                    of_struct(b, out);
+                }
+            }
+        }
+    }
+}
+
+impl Program {
+    /// With the lengths of what has one under one name.
+    pub fn measured(mut self) -> Program {
+        let names: Vec<String> = self.ifaces.iter().map(|i| i.0.clone()).collect();
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (_, b) in defs.iter_mut() {
+                let mut not = names.clone();
+                of_struct(b, &mut not);
+                *b = lengths_in(&not, b);
+            }
+        }
+        self
+    }
+
+    pub fn has(&self, f: &dyn Fn(&[Stmt]) -> bool) -> bool {
+        self.impls.iter().any(|i| i.1.iter().any(|d| f(&d.1)))
+    }
+
+    /// The program without dictionaries and arrays of strings, and whether it had any, or strings in structs.
+    pub fn tabled(mut self) -> E<(Program, bool)> {
+        let tables = !self.texts.is_empty() || self.has(&has_table) || self.ifaces.iter().any(|i| i.1.iter().any(sig_has_table));
+        if !tables {
+            return Ok((self, false));
+        }
+        let shapes = Shapes::of(&self);
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let (sig, ds) = sig_tables(&shapes, d)?;
+                *b = ds.stmts(b)?;
+                *d = sig;
+            }
+        }
+        for (_, sigs, _) in self.ifaces.iter_mut() {
+            for s in sigs.iter_mut() {
+                *s = sig_tables(&shapes, s)?.0;
+            }
+        }
+        Ok((self, true))
+    }
+}

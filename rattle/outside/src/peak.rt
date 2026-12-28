@@ -1,0 +1,371 @@
+//! `wyvec peak`: how fast could it be on this machine, and how fast is it? (`Peak.lean`, and `peak` of `Main.lean`.) The
+//! ceiling is measured, not looked up: a loop with the kernel's own mix of vector instructions, but nothing that depends
+//! on anything, run from the first-level cache.
+
+use wyve::lex::{mistake, Mistake};
+use wyve::matrix;
+use crate::oracle::{prototype, words};
+use wyve::sources;
+use crate::system::*;
+use wyve::tree::*;
+use wyve::typed::*;
+use std::fs;
+
+/// What one iteration needs, in vector instructions per vector of elements.
+#[derive(Clone, Copy)]
+struct Mix {
+    loads: usize,
+    stores: usize,
+    /// Additions, subtractions, negations
+    adds: usize,
+    muls: usize,
+    divs: usize,
+    fmas: usize,
+}
+
+const NOTHING: Mix = Mix { loads: 0, stores: 0, adds: 0, muls: 0, divs: 0, fmas: 0 };
+
+/// Arithmetic that cannot be moved out of the loop. Does the value change from one iteration to the next?
+fn work(e: &Term, m: &mut Mix) -> bool {
+    let one = |varies: bool, n: &mut usize| if varies {
+        *n += 1;
+    };
+    match e {
+        Term::Lit(_) | Term::Var(_) => false,
+        Term::Load(_, x) => x.iv,
+        Term::Bin(op, a, b) => {
+            let varies = work(a, m) | work(b, m);
+            one(varies, match op {
+                Op::Mul => &mut m.muls,
+                Op::Div => &mut m.divs,
+                _ => &mut m.adds,
+            });
+            varies
+        }
+        Term::Neg(a) => {
+            let varies = work(a, m);
+            one(varies, &mut m.adds);
+            varies
+        }
+        Term::Fma(a, b, c) => {
+            let varies = work(a, m) | work(b, m) | work(c, m);
+            one(varies, &mut m.fmas);
+            varies
+        }
+    }
+}
+
+impl Mix {
+    /// Of a loop body: each element is loaded once, not at all if the body has just written it, and written once.
+    fn of(body: &[Put]) -> Mix {
+        let mut m = NOTHING;
+        let mut known: Vec<(String, Idx)> = Vec::new();
+        let mut written: Vec<(String, Idx)> = Vec::new();
+        for a in body.iter() {
+            let mut loads = Vec::new();
+            a.rhs.loads(&mut loads);
+            for t in loads.into_iter() {
+                if t.1.iv && !known.contains(&t) {
+                    known.push(t);
+                    m.loads += 1;
+                }
+            }
+            work(&a.rhs, &mut m);
+            let to = (a.arr.clone(), a.idx);
+            if a.idx.iv && !written.contains(&to) {
+                written.push(to.clone());
+                m.stores += 1;
+            }
+            known.push(to);
+        }
+        m
+    }
+
+    fn fp(&self) -> usize {
+        self.adds + self.muls + self.divs + self.fmas
+    }
+
+    fn unroll(&self) -> usize {
+        (240 / (self.loads + self.stores + self.fp()).max(1)).max(1)
+    }
+
+    /// Assembly for so many vectors' worth. Results go to registers nobody reads, and operands come from registers
+    /// nobody writes.
+    fn assembly(&self, arm: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        let (mut d, mut la, mut sa) = (0, 0, 0);
+        let registers = if arm { 16 } else { 8 };
+        for _ in 0..self.unroll() {
+            for _ in 0..self.loads {
+                out.push(if arm { format!("ldr q{d}, [%[a], #{}]", 16 * la) } else { format!("vmovups {}(%[a]), %%ymm{d}", 32 * la) });
+                d = (d + 1) % registers;
+                la = (la + 1) % 128;
+            }
+            for (op, k) in [("mul", self.muls), ("add", self.adds), ("div", self.divs), ("mla", self.fmas)] {
+                for _ in 0..k {
+                    out.push(if arm {
+                        format!("f{op} v{d}.4s, v{}.4s, v{}.4s", 16 + d % 8, 24 + d % 8)
+                    } else {
+                        format!("v{}ps %%ymm{}, %%ymm{}, %%ymm{d}", if op == "mla" { "fmadd231" } else { op }, 8 + d % 4, 12 + d % 4)
+                    });
+                    d = (d + 1) % registers;
+                }
+            }
+            for _ in 0..self.stores {
+                out.push(if arm { format!("str q{}, [%[b], #{}]", 16 + sa % 16, 16 * sa) } else { format!("vmovups %%ymm{}, {}(%[b])", 8 + sa % 8, 32 * sa) });
+                sa = (sa + 1) % 128;
+            }
+        }
+        out
+    }
+}
+
+/// A C function running so many rounds of the mix.
+fn mix_loop(name: &str, m: &Mix, arm: bool) -> String {
+    let mut s = format!("static void {name}(uint64_t rounds) {{\n  __asm__ volatile(\"1:\\n\"\n");
+    for l in m.assembly(arm).iter() {
+        s.push_str(&format!("    \"{l}\\n\"\n"));
+    }
+    s.push_str(if arm { "    \"subs %[n], %[n], #1\\nb.ne 1b\\n\"\n" } else { "    \"dec %[n]\\njnz 1b\\n\"\n" });
+    let clobbers: Vec<String> = (0..if arm { 32 } else { 16 }).map(|i| format!("\"{}{i}\"", if arm { "v" } else { "xmm" })).collect();
+    s.push_str(&format!("    : [n] \"+r\"(rounds) : [a] \"r\"(pa), [b] \"r\"(pb) : \"cc\", \"memory\", {});\n}}\n", clobbers.join(", ")));
+    s
+}
+
+/// Decimals, for people.
+fn shown(x: f64, digits: usize) -> String {
+    let k = 10u64.pow(digits as u32);
+    let n = (x * k as f64).round() as u64;
+    if digits == 0 { format!("{n}") } else { format!("{}.{:0digits$}", n / k, n % k) }
+}
+
+/// What LLVM's own table for this CPU says the mix costs, in cycles, if `llvm-mca` is at hand (on the path, or named by
+/// WYVE_MCA).
+fn table_cycles(dir: &Folder, m: &Mix, arm: bool) -> Option<f64> {
+    let file = dir.file("mix.s");
+    // in the measuring program these are C's operands; here, plain registers
+    let (a, b) = if arm { ("x0", "x1") } else { ("%rdi", "%rsi") };
+    let plain: String = m.assembly(arm).iter().map(|l| format!("{}\n", l.replace("%[a]", a).replace("%[b]", b).replace("%%", "%"))).collect();
+    fs::write(file.as_str(), plain).ok()?;
+    let mca = std::env::var("WYVE_MCA").unwrap_or(String::from("llvm-mca"));
+    let o = output(&mca, &["-mcpu=native", &file]).ok()??;
+    if o.code != 0 {
+        return None;
+    }
+    o.out.split('\n').find_map(|l| l.split_once("Block RThroughput:")).and_then(|(_, v)| v.trim().parse().ok())
+}
+
+struct Loop<'a> {
+    k: &'a Kernel,
+    m: Mix,
+    n: usize,
+}
+
+struct Whole<'a> {
+    f: &'a Fun,
+    n: usize,
+}
+
+/// What a call is given: arrays apart from each other in the arena, each with so many elements.
+fn given(params: &[Param], one: usize, count: usize) -> String {
+    let all: Vec<String> = params.iter().enumerate().map(|(i, p)| match &p.ty {
+        Type::Value(Number::Float) => String::from("1.0000001f"),
+        Type::Value(Number::UInt64) => format!("{count}"),
+        Type::Value(_) => String::from("1"),
+        _ => format!("(void*)(arena + {} + 64)", (i + 1) * (one + 80)),
+    }).collect();
+    all.join(", ")
+}
+
+fn missed(line: u64, message: String, notes: Vec<String>) -> Mistake {
+    let mut m = mistake(line, message);
+    m.code = Some("WVN090");
+    m.notes = notes;
+    m
+}
+
+/// For each kernel with one loop: the ceiling for its mix of instructions, and what it reaches, by itself with all data
+/// in the first-level cache. For each product: what the matrix unit can do. Gives back which `@peak` is missed.
+pub fn peak(p: &Prog, ir: &str, sme: bool) -> S<(bool, Vec<Mistake>)> {
+    let arch = tool(&clang_path(), &["-dumpmachine"])?;
+    let arch = arch.trim();
+    let arm = arch.starts_with("arm64") || arch.starts_with("aarch64");
+    if !arm && !arch.starts_with("x86_64") {
+        return Err(format!("peak knows arm64 and x86_64, not {arch}"));
+    }
+    let lanes = if arm { 4 } else { 8 };
+    let mut loops: Vec<Loop> = Vec::new();
+    let mut wholes: Vec<Whole> = Vec::new();
+    let mut out: Vec<Mistake> = Vec::new();
+    for (_, d) in p.iter() {
+        match d {
+            Def::Kernel(k) => {
+                let body = match k.body.as_slice() {
+                    [Step::Loop(_, _, Bound::Param(_, _), body, _)] => body,
+                    _ => {
+                        println!("{}: skipped, `peak` measures kernels that are one loop over a parameter", k.symbol);
+                        continue;
+                    }
+                };
+                let arrays = k.params.iter().filter(|p| p.ty.elem().is_some()).count();
+                let cap = k.limits.iter().map(|l| l.1 as usize).fold(16384 / arrays.max(1), |a, b| a.min(b));
+                let n = k.peak.as_ref().and_then(|g| g.size).map_or(cap / 64 * 64, |n| n as usize);
+                if n > 0 {
+                    loops.push(Loop { k, m: Mix::of(body), n });
+                }
+            }
+            Def::Fun(f) if f.accel == Some(Accel::Product) => {
+                if sme {
+                    if matrix::product(f).is_some() {
+                        wholes.push(Whole { f, n: f.peak.as_ref().and_then(|g| g.size).unwrap_or(1000) as usize });
+                    }
+                } else if let Some(g) = &f.peak {
+                    out.push(missed(g.line, format!("`{}` is to reach {}% of the matrix unit's peak, and this machine has no such unit", f.symbol, g.percent), Vec::new()));
+                } else {
+                    println!("{}: skipped, there is no matrix unit here", f.symbol);
+                }
+            }
+            _ => {}
+        }
+    }
+    if loops.is_empty() && wholes.is_empty() {
+        return Ok((false, out));
+    }
+    let mut mixes: Vec<Mix> = Vec::new();
+    if !loops.is_empty() {
+        mixes.push(Mix { loads: 1, ..NOTHING });
+        mixes.push(Mix { stores: 1, ..NOTHING });
+        mixes.push(Mix { adds: 1, ..NOTHING });
+    }
+    let probes = mixes.len();
+    mixes.extend(loops.iter().map(|l| l.m));
+    // floats that a call needs, each array apart from the next
+    let mut room = 1 << 18;
+    let mut calls: Vec<(&str, String)> = Vec::new();
+    let mut s = String::from(sources::PEAK);
+    if !wholes.is_empty() {
+        s.push_str(sources::PEAK_UNIT);
+    }
+    for l in loops.iter() {
+        room = room.max((l.k.params.len() + 1) * (l.n + 80) + 64);
+        calls.push(("BEST", format!("{}({})", l.k.symbol, given(&l.k.params, l.n, l.n))));
+        s.push_str(&prototype(&Def::Kernel(l.k.clone())));
+    }
+    for w in wholes.iter() {
+        room = room.max((w.f.params.len() + 1) * (w.n * w.n + 80) + 64);
+        calls.push(("BESTNS", format!("{}({})", w.f.symbol, given(&w.f.params, w.n * w.n, w.n))));
+        s.push_str(&prototype(&Def::Fun(w.f.clone())));
+    }
+    for (i, m) in mixes.iter().enumerate() {
+        s.push_str(&mix_loop(&format!("mix{i}"), m, arm));
+    }
+    s.push_str("int main(void) {\n  settle(); calibrate();\n  pa = aligned_alloc(16384, 16384); pb = aligned_alloc(16384, 16384);\n");
+    s.push_str(&format!("  float* arena = aligned_alloc(16384, {});\n  if (!pa || !pb || !arena) return 1;\n  for (int i = 0; i < 4096; i++) pa[i] = pb[i] = 1.0f;\n", (room * 4 + 16383) / 16384 * 16384));
+    s.push_str(&format!("  for (long i = 0; i < {room}; i++) arena[i] = 1.0f + (float)(i % 7) * 0.01f;\n"));
+    for i in 0..mixes.len() {
+        s.push_str(&format!("  BEST(m{i}, mix{i}(r), r); printf(\"%.6f\\n\", m{i});\n"));
+    }
+    for (i, (how, c)) in calls.iter().enumerate() {
+        if i == loops.len() {
+            s.push_str("  uint64_t w = unit_lanes();\n  BESTNS(u, unit(r), r); printf(\"%.6f\\n\", u / (64.0 * w * w));\n");
+        }
+        s.push_str(&format!("  {how}(k{i}, for (uint64_t j = 0; j < r; j++) {c}, r); printf(\"%.6f\\n\", k{i});\n"));
+    }
+    s.push_str("  return 0;\n}\n");
+    let dir = Folder::new()?;
+    let (c, ll, o, exe) = (dir.file("p.c"), dir.file("k.ll"), dir.file("k.o"), dir.file("p"));
+    said(fs::write(c.as_str(), s), &c)?;
+    said(fs::write(ll.as_str(), ir), &ll)?;
+    clang(&words(&["-O2", "-c", "-Wno-override-module", "-o", &o, &ll]))?;
+    let mut args = words(&["-O1", "-w", "-o", &exe, &c, &o, "-lm"]);
+    if !arm {
+        args.extend(words(&["-mavx2", "-mfma"]));
+    }
+    clang(&args)?;
+    let expected = mixes.len() + calls.len() + if wholes.is_empty() { 0 } else { 1 };
+    let ask = || -> S<Vec<f64>> {
+        let said = tool(&exe, &[])?;
+        let nums: Vec<f64> = said.split('\n').filter_map(|l| l.parse().ok()).collect();
+        if nums.len() == expected { Ok(nums) } else { Err(format!("unexpected output from the measuring program:\n{said}")) }
+    };
+    // how much of its ceiling each reaches: loops, then products
+    let first = mixes.len();
+    let units = first + loops.len();
+    let ceiling = |nums: &[f64], i: usize| (loops[i].m.unroll() * lanes) as f64 / nums[probes + i];
+    let speed = |nums: &[f64], i: usize| loops[i].n as f64 / nums[first + i];
+    let steps = |w: &Whole| w.n as f64 * w.n as f64 * w.n as f64;
+    let reached = |nums: &[f64]| -> Vec<f64> {
+        let mut out: Vec<f64> = (0..loops.len()).map(|i| speed(nums, i) / ceiling(nums, i)).collect();
+        out.extend(wholes.iter().enumerate().map(|(i, w)| steps(w) * nums[units] / nums[units + 1 + i] / w.f.threads.max(1) as f64));
+        out
+    };
+    let mut goals: Vec<(&Option<Goal>, &str)> = loops.iter().map(|l| (&l.k.peak, l.k.symbol.as_str())).collect();
+    goals.extend(wholes.iter().map(|w| (&w.f.peak, w.f.symbol.as_str())));
+    let met = |g: &Option<Goal>, r: f64| g.as_ref().map_or(true, |g| r * 100.0 >= g.percent as f64);
+    // other work on the machine only ever makes a time longer: keep the shortest of a few
+    let mut nums = ask()?;
+    for _ in 0..3 {
+        if !goals.iter().zip(reached(&nums)).all(|(g, r)| met(g.0, r)) {
+            for (a, b) in nums.iter_mut().zip(ask()?) {
+                *a = if b < *a { b } else { *a };
+            }
+        }
+    }
+    // vector instructions of the mix per cycle
+    let rate = |i: usize| (mixes[i].unroll() * (mixes[i].loads + mixes[i].stores + mixes[i].fp())) as f64 / nums[i];
+    if !loops.is_empty() {
+        println!("{arch}, vectors of {lanes} floats, measured per cycle: {} loads, {} stores, {} float operations", shown(rate(0), 2), shown(rate(1), 2), shown(rate(2), 2));
+    }
+    let mut notes: Vec<Vec<String>> = Vec::new();
+    for (i, l) in loops.iter().enumerate() {
+        let m = &l.m;
+        let lone = |count: usize, k: usize| if count == 0 { 1e9 } else { rate(k) / count as f64 * lanes as f64 };
+        let mut least = ("loads", lone(m.loads, 0));
+        for one in [("stores", lone(m.stores, 1)), ("arithmetic", lone(m.adds + m.muls + m.fmas, 2))] {
+            if one.1 < least.1 {
+                least = one;
+            }
+        }
+        let (most, now) = (ceiling(&nums, i), speed(&nums, i));
+        let needs = format!("{} loads, {} stores", m.loads, m.stores);
+        println!("{}: {needs}, {} float operations per vector", l.k.symbol, m.fp());
+        println!("  tightest single limit   {} elements per cycle ({})", shown(least.1, 2), least.0);
+        println!("  ceiling for the mix     {} elements per cycle", shown(most, 2));
+        if let Some(c) = table_cycles(&dir, m, arm).filter(|c| *c > 0.0) {
+            println!("  LLVM's table expects    {} elements per cycle", shown((m.unroll() * lanes) as f64 / c, 2));
+        }
+        println!("  now, {} elements     {} elements per cycle, {}% of the ceiling", l.n, shown(now, 2), shown(now / most * 100.0, 0));
+        let mut why = vec![format!("{} elements per cycle, where its {needs} and {} float operations per vector allow {}", shown(now, 2), m.fp(), shown(most, 2))];
+        if l.k.vectorize.is_none() {
+            why.push(String::from("nothing makes sure that LLVM vectorizes it: see @vectorize(require)"));
+        }
+        let arrays = l.k.params.iter().filter(|p| p.ty.elem().is_some()).count();
+        if l.n * arrays > 32768 {
+            why.push(format!("{} elements in each of {arrays} arrays do not fit the first-level cache, for which the ceiling is", l.n));
+        }
+        notes.push(why);
+    }
+    for (i, w) in wholes.iter().enumerate() {
+        let threads = w.f.threads;
+        let most = 2.0 / nums[units] * threads as f64;
+        let now = 2.0 * steps(w) / nums[units + 1 + i];
+        let many = threads > 1;
+        println!("{}: a product of {} by {} on the matrix unit{}", w.f.symbol, w.n, w.n, if many { format!(", with {threads} threads") } else { String::new() });
+        println!("  ceiling                 {} GFLOPS{}", shown(most, 0), if many { ", if there is a unit for each thread" } else { "" });
+        println!("  now                     {} GFLOPS, {}% of the ceiling", shown(now, 0), shown(now / most * 100.0, 0));
+        let mut why = vec![format!("{} GFLOPS, where the unit's multiply-add instruction alone allows {}", shown(now, 0), shown(most, 0))];
+        if w.n < 256 {
+            why.push(String::from("a small product spends much of its time on copies"));
+        }
+        if many {
+            why.push(String::from("the ceiling takes for granted that the machine has a matrix unit for each thread"));
+        }
+        notes.push(why);
+    }
+    for (((g, name), r), why) in goals.iter().zip(reached(&nums)).zip(notes.into_iter()) {
+        if let (Some(g), false) = (g, met(g, r)) {
+            out.push(missed(g.line, format!("`{name}` reaches {}% of the ceiling on this machine, and @peak asks for {}%", shown(r * 100.0, 1), g.percent), why));
+        }
+    }
+    Ok((true, out))
+}

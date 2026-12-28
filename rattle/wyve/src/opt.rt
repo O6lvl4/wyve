@@ -1,0 +1,613 @@
+//! What LLVM cannot find out by itself, found here and told to it (`Opt.lean`): which of two counters stays behind
+//! the other, that a sum of small numbers or a count in a loop cannot overflow, and that nothing overflows in a branch
+//! while the numbers are small.
+
+use crate::tell::{last_mark, mark, unmarked};
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+
+/// What stands for the number 0 among the variables.
+const ZERO: &str = "0";
+
+/// Pairs of variables, the first at most the second.
+type Facts = Vec<(String, String)>;
+
+fn uv(x: &str) -> Val {
+    var(WORD, x)
+}
+
+fn long(op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(Number::Int64, op, Box::new(a), Box::new(b))
+}
+
+fn is_var(e: &Val, x: &str) -> bool {
+    matches!(e, Val::Var(_, y) if y == x)
+}
+
+/// `while (i < h)`: the two variables.
+fn below_of(c: &Val) -> Option<(&String, &String)> {
+    if let Val::Cmp(WORD, Op::Lt, a, b) = c {
+        if let (Val::Var(_, i), Val::Var(_, h)) = (&**a, &**b) {
+            return Some((i, h));
+        }
+    }
+    None
+}
+
+/// `x + k` or `x - k`: by how much it differs from `x`.
+fn step(x: &str, e: &Val) -> Option<i128> {
+    if let Val::Bin(_, op, a, k) = e {
+        if let (true, Val::Lit(_, k)) = (is_var(a, x), &**k) {
+            return match op {
+                Op::Add => Some(*k as i128),
+                Op::Sub => Some(-(*k as i128)),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+/// The least and the most that the variable `x` grows by, if control goes on after.
+fn moves(s: &Code, x: &str) -> Option<(i128, i128)> {
+    match s {
+        Code::Set(WORD, y, e) if y == x => step(x, e).map(|d| (d, d)),
+        Code::Seq(a, b) => {
+            let (l, h) = moves(a, x)?;
+            let (m, n) = moves(b, x)?;
+            Some((l + m, h + n))
+        }
+        Code::If(_, a, b) => {
+            let (l, h) = moves(a, x)?;
+            let (m, n) = moves(b, x)?;
+            Some((l.min(m), h.max(n)))
+        }
+        Code::While(_, b) => if rests(b, x) { Some((0, 0)) } else { None },
+        Code::Call(c) => {
+            let is_x = |v: &(Number, String)| v.0 == WORD && v.1 == x;
+            let sets = c.dst.as_ref().map_or(false, |v| is_x(v)) || c.bind.as_ref().map_or(false, |b| crate::walk::length_name(&b.0) == x)
+                || c.takes.iter().any(|t| t.1 == x) || c.also.iter().any(|v| is_x(v));
+            if sets { None } else { Some((0, 0)) }
+        }
+        _ => Some((0, 0)),
+    }
+}
+
+/// Does `x` stay as it is?
+fn rests(s: &Code, x: &str) -> bool {
+    moves(s, x) == Some((0, 0))
+}
+
+fn shifts(s: &Code, x: &str) -> Option<(i128, i128)> {
+    if x == ZERO { Some((0, 0)) } else { moves(s, x) }
+}
+
+/// Those that hold after `s` if they did before.
+fn kept(f: &Facts, s: &Code) -> Facts {
+    let holds = |p: &&(String, String)| match (shifts(s, &p.0), shifts(s, &p.1)) {
+        (Some((_, h)), Some((l, _))) => h <= l,
+        _ => false,
+    };
+    f.iter().filter(holds).cloned().collect()
+}
+
+/// `x = y`, or `x = 0`.
+fn copied(s: &Code) -> Option<(String, String)> {
+    match s {
+        Code::Set(WORD, x, e) if x != ZERO => match e {
+            Val::Var(_, y) if y != ZERO => Some((x.clone(), y.clone())),
+            Val::Lit(_, 0) => Some((x.clone(), String::from(ZERO))),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What is known after `s`.
+fn after(f: &Facts, s: &Code) -> Facts {
+    if let Code::Seq(a, b) = s {
+        return after(&after(f, a), b);
+    }
+    let mut out = kept(f, s);
+    if let Some((x, y)) = copied(s) {
+        if x != y {
+            out.push((x.clone(), y.clone()));
+            out.push((y.clone(), x.clone()));
+            out.extend(f.iter().filter(|p| p.0 == y && p.1 != x).map(|p| (x.clone(), p.1.clone())));
+            out.extend(f.iter().filter(|p| p.1 == y && p.0 != x).map(|p| (p.0.clone(), x.clone())));
+        }
+    } else if let Code::Set(WORD, x, _) = s {
+        // it is at least 0, and so at least what is at most 0
+        if x != ZERO {
+            out.push((String::from(ZERO), x.clone()));
+            out.extend(f.iter().filter(|p| p.1 == ZERO && p.0 != *x).map(|p| (p.0.clone(), x.clone())));
+        }
+    }
+    out.truncate(64);
+    out
+}
+
+/// The loop `for (; i < h; i++) { s += (WYVInt64)e; }` with `e` an `int` or a `WYVByte`: a condition under which `s`
+/// stays within 64 bits, and the body without the check.
+fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
+    let (i, h) = below_of(c)?;
+    let (first, last) = match b {
+        Code::Seq(a, b) => (&**a, &**b),
+        _ => return None,
+    };
+    let (s, e) = match first {
+        Code::Set(Number::Int64, s, Val::Bin(_, Op::Add, a, e)) if is_var(a, s) => (s, &**e),
+        _ => return None,
+    };
+    if !matches!(e, Val::Conv(Number::Int, _, _) | Val::Conv(Number::Byte, _, _)) || h == i {
+        return None;
+    }
+    match last {
+        Code::Set(WORD, j, e) if j == i && step(i, e) == Some(1) && matches!(e, Val::Bin(_, Op::Add, _, _)) => {}
+        _ => return None,
+    }
+    // `s` is within 2^61 of zero, and `h` is below 2^31
+    let lit = |n: u64| Val::Lit(Number::Int64, n);
+    let sum = var(Number::Int64, s);
+    let a = long(Op::Shr, sum.clone(), lit(61));
+    let near = long(Op::Mul, a.clone(), long(Op::Add, a, lit(1)));
+    let far = Val::Conv(WORD, Number::Int64, Box::new(bin(Op::Shr, uv(h), u64_of(31))));
+    let ask = cmp(Number::Int64, Op::Eq, long(Op::Add, near, far), lit(0));
+    Some((ask, seq(Code::Set(Number::Int64, s.clone(), long(Op::Wrap, sum, e.clone())), set(i, bin(Op::Add, uv(i), u64_of(1))))))
+}
+
+fn vars(e: &Val, out: &mut Vec<String>) {
+    if let Val::Var(_, x) = e {
+        out.push(x.clone());
+    }
+    for a in e.parts() {
+        vars(a, out);
+    }
+}
+
+/// The variables that say where to read.
+fn places(e: &Val, out: &mut Vec<String>) {
+    if let Val::Load(_, _, _, i) = e {
+        return vars(i, out);
+    }
+    for a in e.parts() {
+        places(a, out);
+    }
+}
+
+fn places_in(s: &Code, out: &mut Vec<String>) {
+    s.each(&mut |s| match s {
+        Code::Set(_, _, e) | Code::If(e, _, _) | Code::While(e, _) => places(e, out),
+        Code::Store(_, _, _, i, e) => {
+            vars(i, out);
+            places(e, out);
+        }
+        _ => {}
+    });
+}
+
+/// What the variables in `ps` get their values from: an index may go through another variable.
+fn feeds(s: &Code, ps: &[String], out: &mut Vec<String>) {
+    s.each(&mut |s| if let Code::Set(WORD, x, e) = s {
+        if ps.contains(x) {
+            vars(e, out);
+        }
+    });
+}
+
+/// In a round of `while (i < …)`, what is below the largest number there is: `i`, and what is at most `i`.
+fn below(f: &Facts, c: &Val) -> Vec<String> {
+    let i = match c {
+        Val::Cmp(WORD, Op::Lt, a, _) => match &**a {
+            Val::Var(_, i) if i != ZERO => i,
+            _ => return Vec::new(),
+        },
+        _ => return Vec::new(),
+    };
+    let mut out = vec![i.clone()];
+    out.extend(f.iter().filter(|p| p.0 != ZERO && p.1 == *i).map(|p| p.0.clone()));
+    out
+}
+
+/// `x + 1` without a check, for `x` among these, as long as they stay as they are.
+fn loose(s: Code, l: &[String]) -> Code {
+    match s {
+        Code::Seq(a, b) => {
+            let left: Vec<String> = l.iter().filter(|x| rests(&a, x)).cloned().collect();
+            seq(loose(*a, l), loose(*b, &left))
+        }
+        Code::If(c, a, b) => branch(c, loose(*a, l), loose(*b, l)),
+        Code::Set(WORD, x, Val::Bin(t, Op::Add, y, k)) => {
+            let free = matches!(&*y, Val::Var(_, y) if l.contains(y)) && matches!(&*k, Val::Lit(_, 1));
+            Code::Set(WORD, x, Val::Bin(t, if free { Op::Wrap } else { Op::Add }, y, k))
+        }
+        s => s,
+    }
+}
+
+/// LLVM sees for itself what does not change, and needs only what bounds an access.
+fn useful(f: &Facts, b: &Code, all: &[String]) -> Facts {
+    let is = |p: &&(String, String)| p.0 != ZERO && p.1 != ZERO && all.contains(&p.0) && !rests(b, &p.0) && !rests(b, &p.1);
+    f.iter().filter(is).take(8).cloned().collect()
+}
+
+fn assumed(f: Vec<&(String, String)>, b: Code) -> Code {
+    all_then(f.into_iter().map(|p| Code::Assume(p.0.clone(), p.1.clone())).collect(), b)
+}
+
+/// What an index in `s` comes from. `all` are the places of the whole loop.
+fn needs(s: &Code, all: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    places_in(s, &mut out);
+    feeds(s, all, &mut out);
+    out
+}
+
+fn some_of(f: &Facts, is: &dyn Fn(&(String, String)) -> bool) -> Facts {
+    f.iter().filter(|p| is(*p)).cloned().collect()
+}
+
+/// `s`, told each of these just before it is needed, and in the branch that needs it: said at the top of a loop, it
+/// would keep every value of the loop's variable alive in all copies that LLVM makes of the body.
+fn told(s: Code, all: &[String], u: &Facts) -> Code {
+    if u.is_empty() {
+        return s;
+    }
+    match s {
+        Code::Seq(a, b) => {
+            let (in_a, in_b) = (needs(&a, all), needs(&b, all));
+            let late = |p: &(String, String)| !in_a.contains(&p.0) && rests(&a, &p.0) && rests(&a, &p.1);
+            let only = |p: &(String, String)| in_a.contains(&p.0) && !in_b.contains(&p.0);
+            let now = u.iter().filter(|p| !late(*p) && !only(*p) && (in_a.contains(&p.0) || in_b.contains(&p.0))).collect();
+            let (first, then) = (some_of(u, &only), some_of(u, &late));
+            assumed(now, seq(told(*a, all, &first), told(*b, all, &then)))
+        }
+        Code::If(c, a, b) => {
+            let mut asked = Vec::new();
+            places(&c, &mut asked);
+            let rest = some_of(u, &|p| !asked.contains(&p.0));
+            let now = u.iter().filter(|p| asked.contains(&p.0)).collect();
+            assumed(now, branch(c, told(*a, all, &rest), told(*b, all, &rest)))
+        }
+        s => {
+            let own = needs(&s, all);
+            assumed(u.iter().filter(|p| own.contains(&p.0)).collect(), s)
+        }
+    }
+}
+
+/// No loops, no calls, and nothing that gets a name.
+fn is_straight(s: &Code) -> bool {
+    match s {
+        Code::Skip | Code::Set(_, _, _) | Code::Store(_, _, _, _, _) | Code::Assume(_, _) => true,
+        Code::Seq(a, b) | Code::If(_, a, b) => is_straight(a) && is_straight(b),
+        _ => false,
+    }
+}
+
+/// `i * i`, for an `i` below 2^32, in a way that shows LLVM that it fits.
+fn square_of(i: &str) -> Val {
+    let low = bin(Op::BitAnd, uv(i), u64_of(0xffff_ffff));
+    bin(Op::Mul, low.clone(), low)
+}
+
+/// `j = i * i`: `j`, and the statement with `square_of`. In front there may be a line for `wyvec why`.
+fn square(i: &str, h: &str, s: &Code) -> Option<(String, Code)> {
+    match s {
+        Code::Set(WORD, j, Val::Bin(_, Op::Mul, a, b)) if is_var(a, i) && is_var(b, i) && j != i && j != h => Some((j.clone(), set(j, square_of(i)))),
+        Code::Seq(a, s) if matches!(&**a, Code::Assume(_, _)) => {
+            let (j, s) = square(i, h, s)?;
+            Some((j, seq((**a).clone(), s)))
+        }
+        _ => None,
+    }
+}
+
+/// `s` for when `i * i` is no less than `h`, if it ends with a loop from there to `h`. `k` has been set to `i * i`. The
+/// loop is still one, as every loop takes a step of the model.
+fn short(i: &str, h: &str, k: Option<&String>, s: &Code) -> Option<Code> {
+    match s {
+        Code::Seq(x, r) => match square(i, h, x) {
+            Some((j, x)) => Some(seq(x, short(i, h, Some(&j), r)?)),
+            None if is_straight(x) && rests(x, i) && rests(x, h) && k.map_or(true, |k| rests(x, k)) => {
+                Some(seq((**x).clone(), short(i, h, k, r)?))
+            }
+            None => None,
+        },
+        Code::While(c, r) => {
+            let (a, b) = below_of(c)?;
+            if Some(a) == k && b == h && is_straight(r) { Some(Code::While(cmp(WORD, Op::Lt, u64_of(0), u64_of(0)), Box::new(Code::Skip))) } else { None }
+        }
+        _ => None,
+    }
+}
+
+/// The body of a loop over `i` to `h`, with that asked first.
+fn hurry(i: &str, h: &str, s: &Code) -> Option<Code> {
+    match s {
+        Code::Seq(x, r) => match hurry(i, h, x) {
+            Some(x) => if is_straight(r) { Some(seq(x, (**r).clone())) } else { None },
+            None if is_straight(x) && rests(x, i) && rests(x, h) => Some(seq((**x).clone(), hurry(i, h, r)?)),
+            None => None,
+        },
+        Code::If(c, a, r) if is_straight(r) => {
+            let quick = short(i, h, None, a)?;
+            Some(branch(cmp(WORD, Op::Lt, square_of(i), uv(h)), s.clone(), branch(c.clone(), quick, (**r).clone())))
+        }
+        _ => None,
+    }
+}
+
+fn repeat(c: Val, b: Code) -> Code {
+    Code::While(c, Box::new(b))
+}
+
+/// `while (c) b`, twice if `b` can do with less: up to 2^32, `i * i` cannot overflow.
+fn split(c: Val, b: Code) -> Code {
+    if let Some((i, h)) = below_of(&c) {
+        if let Some(quick) = hurry(i, h, &b) {
+            if rests(&b, h) && b.binds().is_empty() && quick.binds().is_empty() {
+                return branch(cmp(WORD, Op::Le, uv(h), u64_of(1 << 32)), repeat(c.clone(), quick), repeat(c.clone(), b));
+            }
+        }
+    }
+    repeat(c, b)
+}
+
+/// `k * x + d`, with a `k` that is not 0. What is too large for the numbers here is too large for all else.
+fn linear(e: &Val) -> Option<(&String, u128, u128)> {
+    match e {
+        Val::Var(WORD, x) => Some((x, 1, 0)),
+        Val::Bin(WORD, Op::Add, a, c) => match &**c {
+            Val::Lit(_, c) => linear(a).map(|(x, k, d)| (x, k, d.saturating_add(*c as u128))),
+            _ => None,
+        },
+        Val::Bin(WORD, Op::Mul, a, c) => match (&**a, &**c) {
+            (_, Val::Lit(_, 0)) => None,
+            (a, Val::Lit(_, c)) => linear(a).map(|(x, k, d)| (x, k.saturating_mul(*c as u128), d.saturating_mul(*c as u128))),
+            (Val::Lit(_, c), Val::Var(_, x)) if *c != 0 => Some((x, *c as u128, 0)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `k * x` without a check, for a `k` of one or two bits.
+fn times_of(x: &str, k: u128) -> Option<Val> {
+    if k == 1 {
+        return Some(uv(x));
+    }
+    for s in 0..8u64 {
+        let up = bin(Op::Shl, uv(x), u64_of(s));
+        if k == 1 << s {
+            return Some(up);
+        }
+        if k == (1 << s) + 1 {
+            return Some(bin(Op::Wrap, up, uv(x)));
+        }
+    }
+    None
+}
+
+/// `e` without its checks, if it is a sum of this kind of one of `l`, which are below 2^48.
+fn lighter(e: &Val, l: &[String]) -> Option<Val> {
+    let (x, k, d) = linear(e)?;
+    let most = k.saturating_mul(1 << 48).saturating_add(d);
+    if !l.contains(x) || most >= 1 << 64 {
+        return None;
+    }
+    Some(bin(Op::Wrap, times_of(x, k)?, u64_of(d as u64)))
+}
+
+fn light(s: &Code, l: &[String]) -> Code {
+    match s {
+        Code::Seq(a, b) => {
+            let left: Vec<String> = l.iter().filter(|x| rests(a, x)).cloned().collect();
+            seq(light(a, l), light(b, &left))
+        }
+        Code::If(c, a, b) => branch(c.clone(), light(a, l), light(b, l)),
+        Code::Set(WORD, x, e) => set(x, lighter(e, l).unwrap_or(e.clone())),
+        s => s.clone(),
+    }
+}
+
+/// What is worked out from what, where there is a check to get rid of, each once.
+fn sums(s: &Code, out: &mut Vec<String>) {
+    match s {
+        Code::Seq(a, b) | Code::If(_, a, b) => {
+            sums(a, out);
+            sums(b, out);
+        }
+        Code::Set(WORD, _, e) => if let Some((x, k, d)) = linear(e) {
+            if !(k == 1 && d == 0) && !out.contains(x) {
+                out.push(x.clone());
+            }
+        },
+        _ => {}
+    }
+}
+
+fn sums_of(s: &Code) -> Vec<String> {
+    let mut out = Vec::new();
+    sums(s, &mut out);
+    out
+}
+
+/// Only numbers in variables, and a branch with a check in it.
+fn is_plain(s: &Code) -> bool {
+    match s {
+        Code::Skip | Code::Assume(_, _) => true,
+        Code::Set(_, _, e) => {
+            let mut out = Vec::new();
+            places(e, &mut out);
+            out.is_empty()
+        }
+        Code::Seq(a, b) | Code::If(_, a, b) => is_plain(a) && is_plain(b),
+        _ => false,
+    }
+}
+
+fn has_forks(s: &Code) -> bool {
+    match s {
+        Code::Seq(a, b) => has_forks(a) || has_forks(b),
+        Code::If(_, a, b) => !sums_of(a).is_empty() || !sums_of(b).is_empty(),
+        _ => false,
+    }
+}
+
+fn or_of(l: &[String]) -> Val {
+    match l.split_first() {
+        None => u64_of(0),
+        Some((x, rest)) if rest.is_empty() => uv(x),
+        Some((x, rest)) => bin(Op::BitOr, uv(x), or_of(rest)),
+    }
+}
+
+/// Is it a body where small numbers are worth asking for? Then which.
+fn small(b: &Code) -> Option<Vec<String>> {
+    let l = sums_of(b);
+    if is_plain(b) && has_forks(b) && l.len() <= 3 { Some(l) } else { None }
+}
+
+/// The body of a loop, with that asked first.
+fn easy(b: Code) -> Code {
+    match small(&b) {
+        Some(l) => branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 48)), light(&b, &l), b),
+        None => b,
+    }
+}
+
+/// With `marks`, of a copy for `wyvec why`: a loop with lines in it would not be known.
+fn opt(s: &Code, f: &Facts, marks: bool) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(opt(a, f, marks), opt(b, &after(f, a), marks)),
+        Code::If(c, a, b) => branch(c.clone(), opt(a, f, marks), opt(b, f, marks)),
+        Code::While(c, b) => {
+            if marks {
+                let plain = unmarked(b);
+                if let Some((ask, quick)) = widen(c, &plain) {
+                    let at = |s: Code| match last_mark(b) {
+                        Some(m) => seq(m, s),
+                        None => s,
+                    };
+                    return seq(mark("-"), branch(ask, at(repeat(c.clone(), quick)), at(repeat(c.clone(), plain))));
+                }
+            } else if let Some((ask, quick)) = widen(c, b) {
+                return branch(ask, repeat(c.clone(), quick), s.clone());
+            }
+            let still = kept(f, b);
+            let mut all = Vec::new();
+            places_in(b, &mut all);
+            let own = all.clone();
+            feeds(b, &own, &mut all);
+            let body = loose(opt(b, &still, marks), &below(&still, c));
+            split(c.clone(), told(body, &all, &useful(&still, b, &all)))
+        }
+        s => s.clone(),
+    }
+}
+
+/// The most that a sum can be, if those in `l` are at most `b`.
+fn most(e: &Val, l: &[String], b: u128) -> Option<u128> {
+    match e {
+        Val::Var(WORD, x) => if l.contains(x) { Some(b) } else { None },
+        Val::Lit(WORD, c) => Some(*c as u128),
+        Val::Bin(WORD, Op::Add, x, y) => {
+            let x = most(x, l, b)?;
+            Some(x.saturating_add(most(y, l, b)?))
+        }
+        Val::Bin(WORD, Op::Mul, x, y) => {
+            let x = most(x, l, b)?;
+            Some(x.saturating_mul(most(y, l, b)?))
+        }
+        Val::Bin(WORD, op, x, _) if matches!(op, Op::Sub | Op::Div | Op::Rem | Op::Shr) => most(x, l, b),
+        _ => None,
+    }
+}
+
+/// The most that any in `l` can be after `s`, if they were at most `b`.
+fn reach(s: &Code, l: &[String], b: u128) -> Option<u128> {
+    match s {
+        Code::Skip | Code::Assume(_, _) => Some(b),
+        Code::Seq(x, y) => reach(y, l, reach(x, l, b)?),
+        Code::If(_, x, y) => {
+            let x = reach(x, l, b)?;
+            Some(x.max(reach(y, l, b)?))
+        }
+        Code::Set(WORD, x, e) if l.contains(x) => Some(most(e, l, b)?.max(b)),
+        Code::Set(_, _, _) => Some(b),
+        _ => None,
+    }
+}
+
+/// How many rounds are taken at once.
+const ROUNDS: usize = 8;
+
+/// Do they stay below 2^48 at the start of each of so many rounds?
+fn fits(s: &Code, l: &[String]) -> bool {
+    let mut b: u128 = 1 << 32;
+    for k in 0..ROUNDS {
+        if b >= 1 << 48 {
+            return false;
+        }
+        if k + 1 < ROUNDS {
+            match reach(s, l, b) {
+                Some(next) => b = next,
+                None => return false,
+            }
+        }
+    }
+    true
+}
+
+/// So many rounds of `while (c) b`, or fewer if it ends before.
+fn rounds(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(rounds(a), rounds(b)),
+        Code::If(c, a, b) => branch(c.clone(), rounds(a), rounds(b)),
+        Code::While(c, b) => {
+            if let Some(l) = small(b) {
+                if fits(b, &l) {
+                    let quick = light(b, &l);
+                    let mut turn = quick.clone();
+                    for _ in 1..ROUNDS {
+                        turn = seq(quick.clone(), branch(c.clone(), turn, Code::Skip));
+                    }
+                    return repeat(c.clone(), branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 32)), turn, easy((**b).clone())));
+                }
+            }
+            repeat(c.clone(), easy(rounds(b)))
+        }
+        s => s.clone(),
+    }
+}
+
+/// What is compiled.
+pub fn best(p: &Prog) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            // the matrix unit's functions are known by their shape
+            if f.accel.is_none() {
+                f.body = rounds(&opt(&f.body, &Vec::new(), false));
+            }
+        }
+    }
+    out
+}
+
+/// The same for a copy that is for `wyvec why`, but for what `rounds` does.
+pub fn opt_marked(p: &Prog) -> Prog {
+    let mut out = p.clone();
+    for (_, d) in out.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.marked = true;
+            if f.accel.is_none() {
+                f.body = opt(&f.body, &Vec::new(), true);
+            }
+        }
+    }
+    out
+}

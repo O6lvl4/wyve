@@ -1,0 +1,85 @@
+#![dialect(Rust)]
+//! What becomes of each program on its way to the check, in the words of `Stages.lean`. The second argument
+//! names the stage.
+
+use wyve::lex::Mistake;
+use wyve::load::{Files, Stop};
+use wyve::emit;
+use wyve::opt::{best, opt_marked};
+use wyve::program::Program;
+use wyve::show;
+use wyve::tell::separate;
+
+fn to(stage: &str, p: Program) -> Result<String, Vec<Mistake>> {
+    if stage == "flat" {
+        return Ok(show::flat(&p.flat()?));
+    }
+    if stage == "checked" {
+        // the copy for `wyvec why` as well
+        let own = show::prog(&p.clone().checked()?);
+        return Ok(format!("{}\n{}", own, show::prog(&p.elab(true)?)));
+    }
+    if stage == "text" {
+        let p = p.clone();
+        let own = p.clone().checked()?;
+        let all = best(&own);
+        let mut out = emit::emit("FILE", &own, all.clone(), false);
+        out.push_str("=====\n");
+        out.push_str(&emit::emit("FILE", &own, all.clone(), true));
+        for q in emit::pieces(&own, &all, 200, true).iter() {
+            out.push_str("=====\n");
+            out.push_str(&emit::emit_part("FILE", q, false));
+        }
+        // the copy for `wyvec why`
+        let told = opt_marked(&p.elab(true)?);
+        let part = emit::Part { own: told, copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&own), args: emit::uses_args(&own), main: false };
+        let text = emit::emit_part("FILE", &part, true);
+        let (text, checks) = separate(&text);
+        out.push_str(&format!("=====\n{}", text));
+        for c in checks.iter() {
+            out.push_str(&format!("{} {} {} {}\n", c.id, c.symbol, c.line, c.what));
+        }
+        return Ok(out);
+    }
+    if stage == "best" {
+        let own = show::prog(&best(&p.clone().checked()?));
+        return Ok(format!("{}\n{}", own, show::prog(&best(&p.elab(true)?))));
+    }
+    let p = p.owned()?.conform()?.settle()?;
+    if stage == "settled" {
+        return Ok(show::program(&p));
+    }
+    let (p, sorts) = p.unblock()?;
+    if stage != "unblocked" {
+        let (p, tables) = p.measured().tabled()?;
+        let p = if stage == "tabled" { p } else { p.texted()? };
+        return Ok(format!("{}\ntables {}", show::program(&p), tables));
+    }
+    Ok(format!("{}\nsorts {}", show::program(&p), sorts.join(" ")))
+}
+
+fn main() {
+    let list = std::env::args().nth(1).expect("usage: stages LIST STAGE");
+    let stage = std::env::args().nth(2).expect("usage: stages LIST STAGE");
+    for file in std::fs::read_to_string(&list).unwrap().lines() {
+        let mut all = Files::none();
+        let mut out = String::new();
+        let mut wrong: Vec<Mistake> = Vec::new();
+        match all.load(file) {
+            Err(Stop::System(_)) => out.push_str("system"),
+            Err(Stop::Wrong(m)) => wrong.push(m),
+            Ok(()) => match all.join() {
+                Err(m) => wrong.push(m),
+                Ok(j) => match to(&stage, Program::of(j)) {
+                    Ok(s) => out.push_str(&s),
+                    Err(ms) => wrong = ms,
+                },
+            },
+        }
+        for m in wrong.iter() {
+            out.push_str(&all.rendered(m, file, false));
+        }
+        out.push('\n');
+        std::fs::write(format!("{}.rattle", file), out).unwrap();
+    }
+}

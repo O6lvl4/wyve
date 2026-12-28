@@ -1,0 +1,238 @@
+//! The stages of a scan as LLVM IR, on vectors of a fixed size, which any CPU has or LLVM makes do without
+//! (`EmitScan.lean`).
+
+use crate::emit::lines_of;
+use crate::matrix::{Against, Scan};
+use crate::tree::Op;
+
+/// One stage, which goes on from element `at`.
+#[derive(Clone, Copy)]
+enum Look {
+    /// While so many are left: pass over them, unless a test among them succeeds
+    Skim(usize),
+    /// While so many are left: pass over them, or return the first that succeeds
+    Each(usize),
+    /// If so many are left: the same, but only once
+    Once(usize),
+    /// If any are left: the very last ones, though some have been seen
+    Last(usize),
+}
+
+/// The stages for `n` elements.
+fn looks(n: u64) -> &'static [Look] {
+    if n >= 64 {
+        &[Look::Once(16), Look::Once(16), Look::Skim(64), Look::Each(16), Look::Last(16)]
+    } else if n >= 16 {
+        &[Look::Each(16), Look::Last(16)]
+    } else if n >= 8 {
+        &[Look::Each(8), Look::Last(8)]
+    } else if n >= 4 {
+        &[Look::Each(4), Look::Last(4)]
+    } else {
+        &[Look::Each(1)]
+    }
+}
+
+fn unsigned(op: Op) -> &'static str {
+    match op {
+        Op::Lt => "ult",
+        Op::Le => "ule",
+        Op::Gt => "ugt",
+        Op::Ge => "uge",
+        Op::Eq => "eq",
+        _ => "ne",
+    }
+}
+
+struct Text<'a> {
+    u: &'a Scan,
+    out: Vec<String>,
+}
+
+impl<'a> Text<'a> {
+    fn line(&mut self, s: String) {
+        self.out.push(s);
+    }
+
+    fn load(&mut self, l: &str, x: &str, v: &str, arr: &str, at: &str) {
+        self.line(format!("%{l}.p{x} = getelementptr inbounds i8, ptr %{arr}, i64 {at}"));
+        self.line(format!("%{l}.v{x} = load {v}, ptr %{l}.p{x}, align 1"));
+    }
+
+    fn all(&mut self, l: &str, x: &str, v: &str, w: usize, scalar: &str) {
+        if w == 1 {
+            return self.line(format!("%{l}.v{x} = add i8 {scalar}, 0"));
+        }
+        self.line(format!("%{l}.s{x} = insertelement {v} poison, i8 {scalar}, i64 0"));
+        self.line(format!("%{l}.v{x} = shufflevector {v} %{l}.s{x}, {v} poison, <{w} x i32> zeroinitializer"));
+    }
+
+    /// Compare the `w` elements from `at` on: `%{l}.hit`, one bit for each.
+    fn vector(&mut self, l: &str, at: &str, w: usize) {
+        let v = if w == 1 { String::from("i8") } else { format!("<{w} x i8>") };
+        let b = if w == 1 { String::from("i1") } else { format!("<{w} x i1>") };
+        let u = self.u;
+        for (i, t) in u.tests.iter().enumerate() {
+            self.load(l, &format!("{i}a"), &v, &t.arr, at);
+            let x = format!("{i}b");
+            match &t.rhs {
+                Against::Array(b) => self.load(l, &x, &v, b, at),
+                Against::Var(y) => self.all(l, &x, &v, w, &format!("%{y}")),
+                Against::Byte(c) => self.all(l, &x, &v, w, &format!("{c}")),
+            }
+            let op = unsigned(t.op);
+            self.line(format!("%{l}.t{i} = icmp {op} {v} %{l}.v{i}a, %{l}.v{i}b"));
+            let before = if i == 0 { format!("%{l}.t0") } else { format!("%{l}.h{}", i - 1) };
+            self.line(format!("%{l}.h{i} = and {b} {before}, %{l}.t{i}"));
+        }
+        let last = u.tests.len() - 1;
+        self.line(format!("%{l}.hit = and {b} %{l}.h{last}, %{l}.h{last}"));
+    }
+
+    /// `%{l}.any`, and `%{l}.first` in the block `{l}.found`, which returns.
+    fn found(&mut self, l: &str, at: &str, w: usize, on: &str) {
+        if w == 1 {
+            self.line(format!("br i1 %{l}.hit, label %{l}.found, label %{on}"));
+            self.line(format!("{l}.found:"));
+            return self.line(format!("ret i64 {at}"));
+        }
+        self.line(format!("%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"));
+        // a mask with some bits for each element, in memory order: that of a little-endian machine
+        let bits = match w {
+            4 => {
+                self.line(format!("%{l}.b = bitcast <4 x i8> %{l}.wide to i32"));
+                self.line(format!("%{l}.m = zext i32 %{l}.b to i64"));
+                3
+            }
+            8 => {
+                self.line(format!("%{l}.m = bitcast <8 x i8> %{l}.wide to i64"));
+                3
+            }
+            _ => {
+                self.line(format!("%{l}.pairs = bitcast <16 x i8> %{l}.wide to <8 x i16>"));
+                self.line(format!("%{l}.half = lshr <8 x i16> %{l}.pairs, splat (i16 4)"));
+                self.line(format!("%{l}.cut = trunc <8 x i16> %{l}.half to <8 x i8>"));
+                self.line(format!("%{l}.m = bitcast <8 x i8> %{l}.cut to i64"));
+                2
+            }
+        };
+        self.line(format!("%{l}.any = icmp ne i64 %{l}.m, 0"));
+        self.line(format!("br i1 %{l}.any, label %{l}.found, label %{on}"));
+        self.line(format!("{l}.found:"));
+        self.line(format!("%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)"));
+        self.line(format!("%{l}.first = lshr i64 %{l}.zeros, {bits}"));
+        self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        self.line(format!("ret i64 %{l}.r"));
+    }
+
+    fn start_loop(&mut self, l: &str, at: &str, pred: &str, w: usize) {
+        let n = self.u.n.clone();
+        self.line(format!("{l}:"));
+        self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
+        self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
+        self.line(format!("%{l}.fits = icmp uge i64 %{l}.left, {w}"));
+        self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
+        self.line(format!("{l}.look:"));
+        self.vector(l, &format!("%{l}.k"), w);
+    }
+
+    fn end_loop(&mut self, l: &str, w: usize, next: &str) {
+        self.line(format!("{l}.on:"));
+        self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
+        self.line(format!("br label %{l}"));
+        self.line(format!("{l}.out:"));
+        self.line(format!("br label %{next}"));
+    }
+
+    /// One stage: it starts at `at`, coming from the block `pred`, and leaves for `next`. The place and the block it
+    /// leaves from.
+    fn stage(&mut self, l: &str, at: &str, pred: &str, next: &str, look: Look) -> (String, String) {
+        let n = self.u.n.clone();
+        let k = format!("%{l}.k");
+        let out = format!("{l}.out");
+        match look {
+            Look::Skim(w) => {
+                self.start_loop(l, at, pred, w);
+                // in this form LLVM finds the short way to ask whether any is set
+                let q = w / 4;
+                self.line(format!("%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"));
+                self.line(format!("%{l}.words = bitcast <{w} x i8> %{l}.wide to <{q} x i32>"));
+                self.line(format!("%{l}.most = call i32 @llvm.vector.reduce.umax.v{q}i32(<{q} x i32> %{l}.words)"));
+                self.line(format!("%{l}.any = icmp ne i32 %{l}.most, 0"));
+                self.line(format!("br i1 %{l}.any, label %{l}.out, label %{l}.on"));
+                self.end_loop(l, w, next);
+                (k, out)
+            }
+            Look::Each(w) => {
+                self.start_loop(l, at, pred, w);
+                self.found(l, &k, w, &format!("{l}.on"));
+                self.end_loop(l, w, next);
+                (k, out)
+            }
+            Look::Once(w) => {
+                // what is left is known where this is used, so LLVM drops the question
+                self.line(format!("{l}:"));
+                self.line(format!("%{l}.left = sub i64 %{n}, {at}"));
+                self.line(format!("%{l}.fits = icmp uge i64 %{l}.left, {w}"));
+                self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
+                self.line(format!("{l}.look:"));
+                self.vector(l, at, w);
+                self.found(l, at, w, &format!("{l}.on"));
+                self.line(format!("{l}.on:"));
+                self.line(format!("%{l}.k2 = add i64 {at}, {w}"));
+                self.line(format!("br label %{l}.out"));
+                self.line(format!("{l}.out:"));
+                self.line(format!("%{l}.k = phi i64 [ {at}, %{l} ], [ %{l}.k2, %{l}.on ]"));
+                self.line(format!("br label %{next}"));
+                (k, out)
+            }
+            Look::Last(w) => {
+                self.line(format!("{l}:"));
+                self.line(format!("%{l}.done = icmp eq i64 {at}, %{n}"));
+                self.line(format!("br i1 %{l}.done, label %{next}, label %{l}.look"));
+                self.line(format!("{l}.look:"));
+                self.line(format!("%{l}.k = sub i64 %{n}, {w}"));
+                self.vector(l, &k, w);
+                self.found(l, &k, w, next);
+                (format!("%{n}"), String::from(l))
+            }
+        }
+    }
+
+    fn way(&mut self, name: &str, pred: &str, n: u64) {
+        let all = looks(n);
+        let mut at = String::from("0");
+        let mut from = String::from(pred);
+        for (i, look) in all.iter().enumerate() {
+            let next = if i + 1 == all.len() { String::from(".none") } else { format!("{name}{}", i + 1) };
+            let (k, out) = self.stage(&format!("{name}{i}"), &at, &from, &next, *look);
+            at = k;
+            from = out;
+        }
+    }
+}
+
+/// The body of the function, for each of the lengths that are told apart.
+pub fn text(u: &Scan) -> String {
+    let n = &u.n;
+    let mut t = Text { u, out: Vec::new() };
+    t.line(format!("%.long = icmp uge i64 %{n}, 16"));
+    t.line(String::from("br i1 %.long, label %.more, label %.short"));
+    t.line(String::from(".more:"));
+    t.line(format!("%.wide = icmp uge i64 %{n}, 64"));
+    t.line(String::from("br i1 %.wide, label %.e0, label %.a0"));
+    t.line(String::from(".short:"));
+    t.line(format!("%.some = icmp uge i64 %{n}, 8"));
+    t.line(String::from("br i1 %.some, label %.b0, label %.few"));
+    t.line(String::from(".few:"));
+    t.line(format!("%.four = icmp uge i64 %{n}, 4"));
+    t.line(String::from("br i1 %.four, label %.d0, label %.c0"));
+    t.way(".e", ".more", 64);
+    t.way(".a", ".more", 16);
+    t.way(".b", ".short", 8);
+    t.way(".d", ".few", 4);
+    t.way(".c", ".few", 0);
+    t.line(String::from(".none:"));
+    t.line(format!("ret i64 %{n}"));
+    lines_of(&t.out)
+}

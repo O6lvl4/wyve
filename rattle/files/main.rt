@@ -1,0 +1,43 @@
+#![dialect(Rust)]
+//! The program that each file and all it imports are, in the words of `Programs.lean`.
+
+use wyve::load::{Files, Stop};
+use wyve::show;
+
+fn main() {
+    let list = std::env::args().nth(1).expect("usage: files LIST");
+    for file in std::fs::read_to_string(&list).unwrap().lines() {
+        let mut all = Files::none();
+        let mut out = String::new();
+        let mistake = match all.load(file) {
+            Err(Stop::System(_)) => {
+                out.push_str("system");
+                None
+            }
+            Err(Stop::Wrong(m)) => Some(m),
+            Ok(()) => match all.parsed() {
+                Err(m) => Some(m),
+                Ok(m) => {
+                    out.push_str(&show::module(&m));
+                    match all.join() {
+                        Err(m) => Some(m),
+                        Ok(j) => {
+                            for (k, view) in j.constants_of.iter().enumerate() {
+                                out.push_str(&format!("\n{}:", k));
+                                for (n, e) in view.iter() {
+                                    out.push_str(&format!(" {}={}", n, show::expr(e)));
+                                }
+                            }
+                            None
+                        }
+                    }
+                }
+            },
+        };
+        if let Some(m) = mistake {
+            out.push_str(&format!("\n{}{}", all.rendered(&m, file, false), all.rendered(&m, file, true)));
+        }
+        out.push('\n');
+        std::fs::write(format!("{}.rattle", file), out).unwrap();
+    }
+}

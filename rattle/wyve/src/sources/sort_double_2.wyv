@@ -1,0 +1,733 @@
+    double v5 = xs[5];
+    double v6 = xs[6];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+}
++ (void)doubleFixed8:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 8) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+}
++ (void)doubleFixed9:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 9) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+}
++ (void)doubleFixed10:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 10) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+}
++ (void)doubleFixed11:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 11) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+}
++ (void)doubleFixed12:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 12) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    double v11 = xs[11];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { double t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { double t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { double t = v3; v3 = v11; v11 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { double t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+}
++ (void)doubleFixed13:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 13) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    double v11 = xs[11];
+    double v12 = xs[12];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { double t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { double t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { double t = v8; v8 = v12; v12 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { double t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { double t = v4; v4 = v12; v12 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { double t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+}
++ (void)doubleFixed14:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 14) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    double v11 = xs[11];
+    double v12 = xs[12];
+    double v13 = xs[13];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { double t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { double t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { double t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { double t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { double t = v9; v9 = v13; v13 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { double t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { double t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { double t = v5; v5 = v13; v13 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { double t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+}
++ (void)doubleFixed15:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 15) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    double v11 = xs[11];
+    double v12 = xs[12];
+    double v13 = xs[13];
+    double v14 = xs[14];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { double t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { double t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { double t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { double t = v12; v12 = v14; v14 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { double t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { double t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { double t = v10; v10 = v14; v14 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { double t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { double t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { double t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { double t = v6; v6 = v14; v14 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { double t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+}
++ (void)doubleFixed16:(const double *)xs to:(double *)to count:(WYVUInteger)n
+{
+    if (n != 16) { return; }
+    double v0 = xs[0];
+    double v1 = xs[1];
+    double v2 = xs[2];
+    double v3 = xs[3];
+    double v4 = xs[4];
+    double v5 = xs[5];
+    double v6 = xs[6];
+    double v7 = xs[7];
+    double v8 = xs[8];
+    double v9 = xs[9];
+    double v10 = xs[10];
+    double v11 = xs[11];
+    double v12 = xs[12];
+    double v13 = xs[13];
+    double v14 = xs[14];
+    double v15 = xs[15];
+    if (v1 < v0) { double t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { double t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { double t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { double t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { double t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { double t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { double t = v12; v12 = v13; v13 = t; }
+    if (v15 < v14) { double t = v14; v14 = v15; v15 = t; }
+    if (v2 < v0) { double t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { double t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { double t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { double t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { double t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { double t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { double t = v12; v12 = v14; v14 = t; }
+    if (v15 < v13) { double t = v13; v13 = v15; v15 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { double t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { double t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { double t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { double t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { double t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { double t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { double t = v10; v10 = v14; v14 = t; }
+    if (v15 < v11) { double t = v11; v11 = v15; v15 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { double t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { double t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { double t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { double t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { double t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { double t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { double t = v6; v6 = v14; v14 = t; }
+    if (v15 < v7) { double t = v7; v7 = v15; v15 = t; }
+    if (v8 < v4) { double t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { double t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { double t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { double t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { double t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { double t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { double t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { double t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { double t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { double t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { double t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { double t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { double t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { double t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { double t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { double t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { double t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+    to[15] = v15;
+}
+
++ (void)doubleInto:(const double *)from to:(double *)xs via:(double *)other count:(WYVUInteger)n by:(int (^)(double, double))order
+{
+    if (n <= 16) { [WYVSort doubleFixed:from to:xs count:n]; return; }
+    WYVUInteger h = n / 2;
+    [WYVSort doubleInto:from to:other via:xs count:h by:order];
+    [WYVSort doubleInto:from + h to:other + h via:xs + h count:n - h by:order];
+    [WYVSort doubleJoin:other to:xs count:n by:order];
+}
++ (void)doubleHalved:(double *)xs count:(WYVUInteger)n
+{
+    double via[32];
+    if (n > 32) { return; }
+    [WYVSort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)doubleHalvedMore:(double *)xs count:(WYVUInteger)n
+{
+    double via[128];
+    if (n > 128) { return; }
+    [WYVSort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
+
++ (void)double:(double *)xs count:(WYVUInteger)n
+{
+    if (n <= 16) { [WYVSort doubleFixed:xs to:xs count:n]; return; }
+    if (n <= 32) { [WYVSort doubleHalved:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    double first = xs[0];
+    double middle = xs[n / 2];
+    double last = xs[n - 1];
+    if (first > middle && middle > last) {
+        WYVUInteger falls = [WYVSort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort doubleRun:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    if (run == n) { return; }
+    if (n <= 128) { [WYVSort doubleHalvedMore:xs count:n]; return; }
+    [WYVSort double:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)doubleDownFew:(double *)xs count:(WYVUInteger)n
+{
+    double to[32];
+    if (n > 32) { return; }
+    [WYVSort doubleInto:xs to:to via:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    for (WYVUInteger k = 0; k < n; k++) { double x = to[n - 1 - k]; xs[k] = x; }
+}
++ (void)doubleDown:(double *)xs count:(WYVUInteger)n
+{
+    if (n <= 32) { [WYVSort doubleDownFew:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    double first = xs[0];
+    double middle = xs[n / 2];
+    double last = xs[n - 1];
+    if (first < middle && middle < last) {
+        WYVUInteger falls = [WYVSort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort doubleRun:xs count:n by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
+    if (run == n) { return; }
+    [WYVSort double:xs count:n];
+    [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2];
+}
+@end

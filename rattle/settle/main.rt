@@ -1,0 +1,80 @@
+#![dialect(Rust)]
+//! What is made of constants, manifests and locks, in the words of `Settle.lean`.
+
+use wyve::constants::Constants;
+use wyve::lex::{tokens, Mistake};
+use wyve::packages::*;
+use wyve::parse::Parser;
+use wyve::tree::Expr;
+
+fn literal(e: &Expr) -> String {
+    match e {
+        Expr::Int(n) => n.to_string(),
+        Expr::Neg(a) => format!("-{}", literal(a)),
+        Expr::Bool(b) => String::from(if *b { "YES" } else { "NO" }),
+        Expr::Float(b) => format!("f{}", b),
+        Expr::Double(b) => format!("d{}", b),
+        Expr::Text(b) => {
+            let mut s = String::from("text");
+            for x in b.iter() {
+                s.push_str(&format!(" {}", x));
+            }
+            s
+        }
+        _ => String::from("?"),
+    }
+}
+
+fn said(r: Result<String, Mistake>) -> String {
+    match r {
+        Ok(s) => s,
+        Err(m) => {
+            let mut s = format!("error {} {}", m.line, m.message);
+            for n in m.notes.iter() {
+                s.push_str(&format!(" | {}", n));
+            }
+            s
+        }
+    }
+}
+
+fn constants(text: &str) -> Result<String, Mistake> {
+    let m = Parser::new(tokens(text, 1)?).module()?;
+    let find = |_: u64, x: &str| m.defs.iter().position(|d| d.name == x);
+    let all = Constants::new(&m.defs, find).literals()?;
+    let shown: Vec<String> = all.iter().map(|(n, e)| format!("{}={}", n, literal(e))).collect();
+    Ok(shown.join(" "))
+}
+
+fn manifest(text: &str) -> Result<String, Mistake> {
+    let m = read_manifest(text, 1)?;
+    let address = m.address.unwrap_or(String::from("-"));
+    let mut s = format!("{} {} {}", m.name, address, m.last);
+    for n in m.needs.iter() {
+        let origin = match &n.origin {
+            Origin::Folder(p) => format!("at {}", p),
+            Origin::Address(a, v) => format!("{} {}", v.shown(), a),
+        };
+        s.push_str(&format!(" ({} {} {})", n.line, n.name, origin));
+    }
+    Ok(s)
+}
+
+fn main() {
+    let list = std::env::args().nth(1).expect("usage: settle LIST");
+    for file in std::fs::read_to_string(&list).unwrap().lines() {
+        let text = std::fs::read_to_string(file).unwrap();
+        let lock = match read_lock(&text) {
+            Ok(l) => write_lock(&l),
+            Err(e) => format!("error {}", e),
+        };
+        let files = vec![
+            (String::from("b"), text.as_bytes().to_vec()),
+            (String::from("a"), b"x".to_vec()),
+            (String::from("a/c"), Vec::new()),
+        ];
+        let hashes = format!("{} {}", sha256(text.as_bytes()), package_hash(&files));
+        let out = format!("{}\n{}\n{}\n{}\n", said(constants(&text)), said(manifest(&text)), lock, hashes);
+        std::fs::write(format!("{}.rattle", file), out).unwrap();
+    }
+}

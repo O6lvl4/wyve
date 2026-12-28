@@ -1,0 +1,333 @@
+//! The last steps before the check: what the program needs of the language's own methods joins it, and each
+//! method gets and returns only numbers and arrays of numbers (`elabProg` of `Elab.lean`, `Sig.flatten` of
+//! `ElabFn.lean`).
+
+use crate::blocks::parsed;
+use crate::format;
+use crate::load::{is_prelude, Joined};
+use crate::parse::line_text;
+use crate::program::*;
+use crate::sources;
+use crate::tables::has_copy;
+use crate::texts::{on_strings, with_selves};
+use crate::tree::*;
+use crate::selves::changing_in;
+use crate::walk::*;
+
+/// The parameters that an array `x` arrives in that the function can grow.
+pub fn place_of(x: &str) -> String {
+    format!(".in.{}", x)
+}
+
+pub fn room_of(x: &str) -> String {
+    format!(".room.{}", x)
+}
+
+pub fn filled_of(x: &str) -> String {
+    format!(".had.{}", x)
+}
+
+/// The functions of `WYVFormat` that are called in it.
+fn formats(e: &Expr, out: &mut Vec<String>) {
+    if let Expr::Call(x, s, _) = e {
+        if x == "WYVFormat" && !out.contains(s) {
+            out.push(s.clone());
+        }
+    }
+    for a in e.parts() {
+        formats(a, out);
+    }
+}
+
+fn formats_in(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        for e in s.exprs() {
+            formats(e, out);
+        }
+        for b in s.bodies() {
+            formats_in(b, out);
+        }
+    }
+}
+
+/// An array of so many numbers, or of so many structs.
+fn array_of(t: &str, is_const: bool) -> Type {
+    match Number::named(t) {
+        Some(t) => Type::Pointer(t, is_const),
+        None => Type::Record(String::from(t), true, is_const),
+    }
+}
+
+fn size(name: String) -> Param {
+    Param { name, ty: Type::Value(Number::UInt64), noalias: false }
+}
+
+/// What is held by a parameter that is written `growing Ball` or `reading Ball` by now.
+fn held<'a>(p: &'a Param, how: &str) -> Option<&'a str> {
+    match &p.ty {
+        Type::Record(t, _, _) => match t.split_once(' ') {
+            Some((h, t)) if h == how && !t.contains(' ') => Some(t),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The struct a type names. `None`: it is not a struct.
+fn record_of(structs: &[(String, Fields)], line: u64, base: &str, ty: &Type) -> E<Option<Record>> {
+    let (n, pointer) = match ty {
+        Type::Record(n, pointer, _) => (n, *pointer),
+        _ => return Ok(None),
+    };
+    if n == "WYVString" {
+        if pointer {
+            return wrong(line, String::from("a pointer to a `WYVString *` is not there; an array of them is a `WYVArray<WYVString *> *`"));
+        }
+        return Ok(None);
+    }
+    match lookup(structs, n) {
+        None => unsupported(line, format!("type `{}` is not implemented in the Lean core yet", n)),
+        Some(fields) => Ok(Some(Record {
+            base: String::from(base), ty: n.clone(), fields: fields.clone(), columns: false, layout: None,
+        })),
+    }
+}
+
+fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) -> E<Sig> {
+    let mut s = s.clone();
+    let line = s.line;
+    if s.params.iter().any(|p| p.name == "self") {
+        return wrong(line, String::from("`self` is the struct a method is called on, and no other parameter"));
+    }
+    let on_string = on_strings(iface);
+    if s.method && !on_string && lookup(structs, iface).is_none() {
+        return wrong(line, format!("a `-` method belongs to a struct: `@interface {} : WYVStruct`, or use `+`", iface));
+    }
+    if s.method {
+        let this = String::from("self");
+        let ty = if on_string {
+            Type::Record(String::from("WYVString"), false, false)
+        } else {
+            s.contracts.bounds.insert(0, (this.clone(), String::from("1")));
+            Type::Record(String::from(iface), true, !changes)
+        };
+        s.params.insert(0, Param { name: this, ty, noalias: false });
+    }
+    let mut flat = Flat::none();
+    // an array the function can grow: where it is, how much there is room for, how much is in it
+    for p in s.params.iter() {
+        if let Some(t) = held(p, "growing") {
+            flat.grows.push((p.name.clone(), String::from(t)));
+        }
+    }
+    if !flat.grows.is_empty() {
+        if s.contracts.effect.is_some() {
+            return unsupported(line, String::from("a function with an @effect cannot grow arrays yet"));
+        }
+        if matches!(s.gives, Gives::Array(_) | Gives::String) {
+            return unsupported(line, String::from("a function that can grow an array cannot return one yet"));
+        }
+        if s.params.iter().any(|p| p.noalias && held(p, "growing").is_some()) {
+            return wrong(line, String::from("nothing else leads to an array that can grow: leave out the @noalias"));
+        }
+        let mut params = Vec::new();
+        for p in s.params.iter() {
+            match held(p, "growing") {
+                Some(t) => {
+                    params.push(Param { name: place_of(&p.name), ty: array_of(t, false), noalias: false });
+                    params.push(size(room_of(&p.name)));
+                    params.push(size(filled_of(&p.name)));
+                }
+                None => params.push(p.clone()),
+            }
+        }
+        s.params = params;
+        for (x, _) in flat.grows.iter() {
+            s.contracts.bounds.push((place_of(x), room_of(x)));
+        }
+    }
+    // one it only reads: where it is, and how much is in it
+    let mut params = Vec::new();
+    for p in s.params.iter() {
+        match held(p, "reading") {
+            Some(t) => {
+                if lookup(&s.contracts.bounds, &p.name).is_some() {
+                    return wrong(line, format!("`{}` brings its own length, `{}`: leave it out of @bounds", p.name, count_name(&p.name)));
+                }
+                flat.reads.push(p.name.clone());
+                params.push(Param { name: p.name.clone(), ty: array_of(t, true), noalias: p.noalias });
+                params.push(size(count_name(&p.name)));
+            }
+            None => params.push(p.clone()),
+        }
+    }
+    for x in flat.reads.iter() {
+        s.contracts.bounds.push((x.clone(), count_name(x)));
+    }
+    let mut wide: Vec<(String, Vec<String>)> = Vec::new();
+    let mut bytes: Vec<String> = Vec::new();
+    let mut all = Vec::new();
+    for p in params.iter() {
+        let record = record_of(structs, line, &p.name, &p.ty)?;
+        match (&record, &p.ty) {
+            (Some(r), Type::Record(_, pointer, is_const)) => {
+                if !*pointer {
+                    flat.values.push(p.name.clone());
+                }
+                for (f, t) in r.fields.iter() {
+                    all.push(if *pointer {
+                        Param { name: r.field(f), ty: Type::Pointer(*t, *is_const), noalias: p.noalias }
+                    } else {
+                        Param { name: r.field(f), ty: Type::Value(*t), noalias: false }
+                    });
+                }
+                wide.push((p.name.clone(), r.names()));
+            }
+            (None, Type::Record(_, _, _)) => {
+                let b = format!("{}.bytes", p.name);
+                flat.strings.push(p.name.clone());
+                all.push(Param { name: b.clone(), ty: Type::Pointer(Number::Byte, true), noalias: false });
+                all.push(size(length_name(&p.name)));
+                wide.push((p.name.clone(), vec![b.clone()]));
+                bytes.push(b);
+            }
+            _ => {
+                all.push(p.clone());
+                wide.push((p.name.clone(), vec![p.name.clone()]));
+            }
+        }
+        flat.shape.push((p.name.clone(), record));
+    }
+    s.params = all;
+    match &s.gives {
+        Gives::Value(t) => flat.ret = Some(*t),
+        Gives::Struct(n) => match lookup(structs, n) {
+            Some(fields) if !fields.is_empty() => {
+                flat.ret = Some(fields[0].1);
+                flat.also = fields[1..].iter().map(|f| f.1).collect();
+            }
+            _ => return wrong(line, format!("`{}` is not a type: what `{}` returns is `void`, a number, `WYVString`, `WYVArray<…> *`, or a struct", n, s.selector)),
+        },
+        _ => {}
+    }
+    let widened = |x: &String| match lookup(&wide, x) {
+        Some(all) => all.clone(),
+        None => vec![x.clone()],
+    };
+    // a string brings its length along, and as nothing can write to one, reading it is no news
+    if let Some((reads, writes)) = &mut s.contracts.effect {
+        let mut new: Vec<String> = Vec::new();
+        for x in reads.iter().flat_map(|x| widened(x)).chain(bytes.iter().cloned()) {
+            if !new.contains(&x) {
+                new.push(x);
+            }
+        }
+        *reads = new;
+        *writes = writes.iter().flat_map(|x| widened(x)).collect();
+    }
+    let mut bounds = Vec::new();
+    for (x, n) in s.contracts.bounds.iter() {
+        for y in widened(x) {
+            bounds.push((y, n.clone()));
+        }
+    }
+    for x in flat.strings.iter() {
+        bounds.push((format!("{}.bytes", x), length_name(x)));
+    }
+    s.contracts.bounds = bounds;
+    s.flat = flat;
+    Ok(s)
+}
+
+impl Program {
+    fn join(&mut self, m: Module) {
+        for i in m.ifaces {
+            self.ifaces.push(i);
+        }
+        for i in m.impls {
+            self.impls.push(i);
+        }
+    }
+
+    /// The parts of the language's own methods that are used, and `[xs sort]` for these types.
+    fn with_prelude(&mut self, tables: bool, sorts: &[String]) -> E<()> {
+        let mut used = Vec::new();
+        for (_, defs, _) in self.impls.iter() {
+            for (_, b) in defs.iter() {
+                formats_in(b, &mut used);
+            }
+        }
+        let mut text = String::from(sources::PRELUDE);
+        text.push_str(&format::source(&used));
+        if tables {
+            text.push_str(sources::PRELUDE_TABLES);
+        }
+        if tables || self.has(&has_copy) {
+            text.push_str(sources::PRELUDE_COPY);
+        }
+        let q = parsed(&text)?;
+        let added = self.iface("WYVString_added").map_or(Vec::new(), |i| i.1.clone());
+        if let Some(own) = q.ifaces.iter().find(|i| i.0 == "WYVString") {
+            for s in added.iter() {
+                if own.1.iter().any(|o| o.is_same(s)) {
+                    return wrong(s.line, format!("`{}` is a method that every `WYVString` has already", s.shown()));
+                }
+            }
+        }
+        self.join(q);
+        for t in sorts.iter() {
+            let module = parsed(&sources::sort_for(t))?;
+            let q = Program::of(Joined { module, constants: Vec::new(), constants_in: Vec::new(), constants_of: Vec::new() });
+            let (mut q, _) = q.unblock()?;
+            // one interface, whatever the types
+            match self.ifaces.iter_mut().find(|i| i.0 == "WYVSort") {
+                Some(i) => {
+                    for j in q.ifaces.iter() {
+                        i.1.extend_from_slice(&j.1);
+                    }
+                }
+                None => self.ifaces.append(&mut q.ifaces),
+            }
+            self.impls.append(&mut q.impls);
+        }
+        Ok(())
+    }
+
+    /// From what was read to what is checked.
+    pub fn flat(self) -> E<Program> {
+        for (n, _, line) in self.ifaces.iter() {
+            let is_main = self.impls.iter().any(|i| i.0 == *n && i.1.iter().any(|d| d.0.selector == "main"));
+            if is_prelude(n) || (n == "WYVProgram" && !is_main) {
+                return wrong(*line, format!("`{}` is the language's own", n));
+            }
+        }
+        let (p, sorts) = self.owned()?.conform()?.settle()?.unblock()?;
+        let (p, tables) = p.measured().tabled()?;
+        let mut p = p.texted()?;
+        p.with_prelude(tables, &sorts)?;
+        for (i, (n, _)) in p.structs.iter().enumerate() {
+            if p.structs[..i].iter().any(|s| s.0 == *n) {
+                return wrong(1, format!("duplicate struct `{}`", n));
+            }
+        }
+        p.impls = with_selves(&p.impls);
+        let changing = changing_in(&p.impls);
+        let changes = |n: &str, s: &Sig| s.method && changing.iter().any(|c| c.0 == n && c.1 == s.selector);
+        for (n, sigs, _) in p.ifaces.iter_mut() {
+            for s in sigs.iter_mut() {
+                *s = flatten(&p.structs, n, changes(n, s), s)?;
+            }
+        }
+        for (n, defs, _) in p.impls.iter_mut() {
+            for (d, _) in defs.iter_mut() {
+                *d = flatten(&p.structs, n, changes(n, d), d)?;
+            }
+        }
+        Ok(p)
+    }
+}
+
+/// Where the other one is, for a note.
+pub fn first_at(line: u64) -> String {
+    format!("the first is at {}", line_text(line))
+}

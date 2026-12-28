@@ -1,0 +1,100 @@
+//! The parts of the compiler that are written in Wyve themselves. `Sources.lean` wrote the files from the
+//! compiler in Lean; `TYPE` in them is for the type at hand.
+
+use crate::tree::Number;
+
+pub const PRELUDE: &str = include_str!("sources/prelude.wyv");
+pub const PRELUDE_TABLES: &str = include_str!("sources/prelude_tables.wyv");
+pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
+
+fn of(source: &str, ty: &str) -> String {
+    source.replace("TYPE", ty)
+}
+
+/// What `[xs sortUsingComparator:…]` needs for elements of so many bytes.
+pub fn order_for(ty: &str, size: u64) -> String {
+    of(
+        if size > 32 {
+            include_str!("sources/order_wide.wyv")
+        } else if size > 12 {
+            include_str!("sources/order_middle.wyv")
+        } else if Number::named(ty).is_some() {
+            include_str!("sources/order_numbers.wyv")
+        } else {
+            include_str!("sources/order_small.wyv")
+        },
+        ty,
+    )
+}
+
+/// The same by a whole number that each element has.
+pub fn keyed(ty: &str, size: u64) -> String {
+    of(if size > 12 { include_str!("sources/keyed_wide.wyv") } else { include_str!("sources/keyed_small.wyv") }, ty)
+}
+
+/// The same by a string that each element has.
+pub fn by_text(ty: &str) -> String {
+    of(include_str!("sources/by_text.wyv"), ty)
+}
+
+/// What `[xs sort]` needs for numbers of this type.
+pub fn sort_for(ty: &str) -> String {
+    let (first, second) = match ty {
+        "int" => (include_str!("sources/sort_int_1.wyv"), include_str!("sources/sort_int_2.wyv")),
+        "WYVUInt64" => (include_str!("sources/sort_WYVUInt64_1.wyv"), include_str!("sources/sort_WYVUInt64_2.wyv")),
+        "float" => (include_str!("sources/sort_float_1.wyv"), include_str!("sources/sort_float_2.wyv")),
+        "double" => (include_str!("sources/sort_double_1.wyv"), include_str!("sources/sort_double_2.wyv")),
+        "WYVByte" => (include_str!("sources/sort_WYVByte_1.wyv"), include_str!("sources/sort_WYVByte_2.wyv")),
+        "WYVInt64" => (include_str!("sources/sort_WYVInt64_1.wyv"), include_str!("sources/sort_WYVInt64_2.wyv")),
+        _ => (include_str!("sources/sort_BOOL_1.wyv"), include_str!("sources/sort_BOOL_2.wyv")),
+    };
+    format!("{first}{second}")
+}
+
+/// Parts of LLVM IR that every program that needs them is given as they are.
+pub const POOL: &str = include_str!("sources/pool.ll");
+pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
+pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
+pub const TEAM: &str = include_str!("sources/team.ll");
+pub const PRINT: &str = include_str!("sources/print.ll");
+pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");
+
+pub fn main_for(prints: bool, args: bool) -> &'static str {
+    match (prints, args) {
+        (false, false) => include_str!("sources/main.ll"),
+        (false, true) => include_str!("sources/main_args.ll"),
+        (true, false) => include_str!("sources/main_prints.ll"),
+        (true, true) => include_str!("sources/main_prints_args.ll"),
+    }
+}
+
+/// Texts by name, each after a line `;;;; name`.
+fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
+    let mut out = Vec::new();
+    for one in text.split(";;;; ").skip(1) {
+        if let Some((name, text)) = one.split_once('\n') {
+            out.push((name, text.strip_suffix("\n").unwrap_or(text)));
+        }
+    }
+    out
+}
+
+/// What the system is asked with, by the symbol.
+pub fn system(prints: bool) -> Vec<(&'static str, &'static str)> {
+    list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") })
+}
+
+pub fn declarations() -> Vec<(&'static str, &'static str)> {
+    list(include_str!("sources/declarations.ll"))
+}
+
+pub const ORACLE: &str = include_str!("sources/oracle.c");
+
+pub const XCODE_BUILD: &str = include_str!("sources/xcode_build.sh");
+pub const XCODE_LANGUAGE: &str = include_str!("sources/xcode_language.h");
+/// `@NAME@` in it is for the name of the project.
+pub const XCODE_SCHEME: &str = include_str!("sources/xcode_scheme.xml");
+pub const XCODE_SETTINGS: &str = include_str!("sources/xcode_settings.xml");
+
+pub const PEAK: &str = include_str!("sources/peak.c");
+pub const PEAK_UNIT: &str = include_str!("sources/peak_unit.c");

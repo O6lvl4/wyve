@@ -1,0 +1,33 @@
+-- `@effect` tells the truth: what no pointer in `writes(…)` leads to is left as it was (`effect_writes` in Lean).
+mod Effect where
+from Rattle.wyve.specs.Kernel use AllKeep, Name, Named, StepsKeep, puts
+from Rattle.wyve.specs.Memory use Body, Does, Env, Loc, Ops, Rounds, Runs, place
+from Rattle.wyve.types use typed-Put as Put, typed-Step as Step
+use Rattle.wyve.types as types
+from RattleGenerated.Prelude use ℕ, ℤ, ◌≡◌, ◌≢◌
+from Prim.Native.Nat use suc, zero
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌∙◌
+
+mod _ {F : Type 0} (ops : Ops F) (env : Env F) (reads writes : List Name) (l : Loc)
+    (apart : (a : Name) → Named a writes → (k : ℤ) → l ≢ place ops env a k) where
+
+  body-keeps : (all : List Put) (i : ℕ) (m after : Loc → F) → AllKeep reads writes all → Body ops env all i m after → after l ≡ m l
+  body-keeps [] _ _ _ _ same = same l
+  body-keeps (p ∷ rest) i m after keep (mid, stores, more) =
+    body-keeps rest i mid after (λ k q found. keep (suc k) q found) more ∙ stores.1 l (apart p.arr ((keep 0 p refl).0) _)
+
+  rounds-keep : (all : List Put) (n i : ℕ) (m after : Loc → F) → AllKeep reads writes all → Rounds ops env all n i m after → after l ≡ m l
+  rounds-keep _ zero _ _ _ _ same = same l
+  rounds-keep all (suc n) i m after keep (mid, first, more) =
+    rounds-keep all n (suc i) mid after keep more ∙ body-keeps all i m mid keep first
+
+  does-keep : (s : Step) (m after : Loc → F) → AllKeep reads writes (puts s) → Does ops env s m after → after l ≡ m l
+  does-keep (types.typed-Step.Put a) m after keep = body-keeps [ a ] 0 m after keep
+  does-keep (types.typed-Step.Loop _ _ _ body _) m after keep = rounds-keep body _ _ m after keep
+
+  pub effect-writes : (steps : List Step) (m after : Loc → F) → StepsKeep reads writes steps → Runs ops env steps m after → after l ≡ m l
+  effect-writes [] _ _ _ same = same l
+  effect-writes (s ∷ rest) m after keep (mid, first, more) =
+    effect-writes rest mid after (λ k t found. keep (suc k) t found) more
+      ∙ does-keep s m mid (keep 0 s refl) first

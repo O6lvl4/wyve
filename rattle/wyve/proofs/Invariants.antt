@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from RattleGenerated.Prelude use ℕ, Some, ◌<◌, ◌≡◌
+use Rattle.wyve.crate.given {𝓁} as given
+from Rattle.wyve.specs.Kernel use AllInside, Inside, Keeps, Name, StepInside, touches, Named, StepsKeep, AllKeep, loads, puts
+from Rattle.wyve.types use typed-Idx as Idx, typed-Put as Put, typed-Step as Step
+from native.List use get_elem?
+
+-- So far everything that is read has a name in `reads`.
+abbrev pub kernel-impl-Put-keeps : given.kernel-impl-Put-keeps-given
+kernel-impl-Put-keeps = record {
+  loop-i = λ now. (k : ℕ) (l : Name × Idx) → k < now.i → get_elem? (loads now.self.now.rhs) k ≡ Some l → Named l.0 now.reads.now;
+}
+
+-- So far they are the same.
+abbrev pub kernel-same : given.kernel-same-given
+kernel-same = record {
+  loop-i = λ now. (k : ℕ) → k < now.i → get_elem? now.a.now k ≡ get_elem? now.b.now k;
+}
+
+abbrev pub kernel-all_keep : given.kernel-all_keep-given
+kernel-all_keep = record {
+  loop-i = λ now. (k : ℕ) (p : Put) → k < now.i → get_elem? now.all.now k ≡ Some p → Keeps now.reads.now now.writes.now p;
+}
+
+abbrev pub kernel-steps_keep : given.kernel-steps_keep-given
+kernel-steps_keep = record {
+  loop-i = λ now. (k : ℕ) (s : Step) → k < now.i → get_elem? now.steps.now k ≡ Some s → AllKeep now.reads.now now.writes.now (puts s);
+}
+
+-- So far none has the name.
+abbrev pub kernel-declared : given.kernel-declared-given
+kernel-declared = record {
+  loop-i = λ now. (j : ℕ) (y : Name) → j < now.i → get_elem? now.lens.now j ≡ Some (now.x.now , y) → ⊥;
+}
+
+abbrev pub kernel-touches_ok : given.kernel-touches_ok-given
+kernel-touches_ok = record {
+  loop-i = λ now. (k : ℕ) (t : Name × Idx) → k < now.i → get_elem? now.all.now k ≡ Some t → Inside now.lens.now now.strict now.lo now.hi.now t;
+}
+
+abbrev pub kernel-puts_ok : given.kernel-puts_ok-given
+kernel-puts_ok = record {
+  loop-i = λ now. (k : ℕ) (p : Put) → k < now.i → get_elem? now.all.now k ≡ Some p → AllInside now.lens.now now.strict now.lo now.hi.now (touches p);
+}
+
+abbrev pub kernel-steps_inside : given.kernel-steps_inside-given
+kernel-steps_inside = record {
+  loop-i = λ now. (k : ℕ) (s : Step) → k < now.i → get_elem? now.steps.now k ≡ Some s → StepInside now.lens.now now.strict s;
+}
