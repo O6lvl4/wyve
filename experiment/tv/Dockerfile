@@ -21,7 +21,7 @@ RUN cmake -G Ninja -S /src/alive2 -B /build/alive2 -DBUILD_TV=1 -DCMAKE_BUILD_TY
 # arm-tv reads headers that LLVM does not install, and files generated from its tables:
 # take them from the commit the package was built from.
 RUN set -e; V=$(dpkg-query -W -f '${Version}' llvm-24-dev | sed -E 's/.*\+([0-9a-f]{12})-.*/\1/'); \
-    SHA=$(curl -fsSL https://api.github.com/repos/llvm/llvm-project/commits/$V | sed -n 's/^  "sha": "\(.*\)",/\1/p' | head -1); \
+    SHA=$(curl -fsSL https://github.com/llvm/llvm-project/commit/$V.patch | sed -n '1s/^From \([0-9a-f]*\) .*/\1/p'); \
     git init -q /src/llvm; cd /src/llvm; git remote add origin https://github.com/llvm/llvm-project; \
     git sparse-checkout set --no-cone /llvm/lib/Target/AArch64 /llvm/lib/Target/RISCV /llvm/include/llvm/Target \
       /llvm/include/llvm/TableGen /llvm/include/llvm/IR /llvm/include/llvm/CodeGen; \

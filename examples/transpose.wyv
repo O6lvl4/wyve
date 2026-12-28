@@ -13,7 +13,7 @@
 // each pass. The 8x8 network is what @batch would need to turn AoS into
 // signal-major layout — but measured at 48 shuffles round-trip it sinks a
 // batched 4-point FFT below scalar (3.7 vs 2.9 ns/transform), so @batch
-// keeps the SoA layout instead (bench/README.md). The
+// keeps the SoA layout instead (bench/README.md at c3ee6be). The
 // transpose is exact and useful on its own.
 
 @interface Transpose
