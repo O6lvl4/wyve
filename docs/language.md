@@ -143,6 +143,9 @@ in hexadecimal or as `'a'`.
 - `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
+- `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
+  `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
+  `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
@@ -228,6 +231,20 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 ```
 
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
+
+One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
+either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
+
+```objc
++ (int)sum:(WYVArray<int> *)xs
+{
+    int sum = 0;
+    for (int x in xs) { sum += x; }             // xs[i] and xs.count too; writing to it is an error
+    return sum;
+}
+```
+
+For C this is `int T_sum_(const int *xs, size_t count)`.
 
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
