@@ -630,12 +630,51 @@ partial def SExpr.fit (t : GTy) (e : SExpr) : SExpr :=
   | .bin op a b => .bin op (a.fit t) (b.fit t)
   | e => e
 
+partial def SExpr.hasCall : SExpr → Bool
+  | .call "WYVBits" _ as => as.any (·.hasCall)
+  | .call .. | .send .. => true
+  | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
+  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
+  | .fma a b c | .cond a b c => a.hasCall || b.hasCall || c.hasCall
+  | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ | .block .. => false
+
+partial def SExpr.readsArray : SExpr → Bool
+  | .index _ _ => true
+  | .neg a | .not a | .cast _ a => a.readsArray
+  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
+  | .fma a b c | .cond a b c => a.readsArray || b.readsArray || c.readsArray
+  | .call _ _ as | .send _ _ as => as.any SExpr.readsArray
+  | _ => false
+
+/-- What a call may change is read out of `e`, in which no calls are left, and gets names of its own:
+    elements of arrays, and how many there are. -/
+partial def SExpr.readFirst (x : String) (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr × Nat :=
+  let two (make : SExpr → SExpr → SExpr) (a b : SExpr) :=
+    let (ca, a, n) := a.readFirst x n; let (cb, b, n) := b.readFirst x n; (ca ++ cb, make a b, n)
+  match e with
+  | .index .. => ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1)
+  | .var y => if y.endsWith ".#" || y.endsWith ".count" then ([(s!"{x}{n}", e)], .var s!"{x}{n}", n + 1) else ([], e, n)
+  | .neg a => let (cs, a, n) := a.readFirst x n; (cs, .neg a, n)
+  | .cast t a => let (cs, a, n) := a.readFirst x n; (cs, .cast t a, n)
+  | .bin op a b => two (.bin op) a b
+  | .bit op a b => two (.bit op) a b
+  | .rem a b => two .rem a b
+  | .cmp c a b => two (.cmp c) a b
+  | .fma a b c =>
+    let (ca, a, n) := a.readFirst x n; let (cb, b, n) := b.readFirst x n; let (cc, c, n) := c.readFirst x n
+    (ca ++ cb ++ cc, .fma a b c, n)
+  | .call "WYVBits" s [a] => let (cs, a, n) := a.readFirst x n; (cs, .call "WYVBits" s [a], n)
+  | e => ([], e, n)
+
 mutual
 /-- Pull the calls out of `e`, innermost first and left to right, and with them
-    `&&`, `||` and `!`, which decide what runs. The results are named `x0`, `x1`, … -/
+    `&&`, `||` and `!`, which decide what runs. The results are named `x0`, `x1`, … What is read
+    before a call is read before it here, too. -/
 partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExpr) × SExpr × Nat :=
   let two (make : SExpr → SExpr → SExpr) (a b : SExpr) :=
-    let (ca, a, n) := a.pull x n; let (cb, b, n) := b.pull x n; (ca ++ cb, make a b, n)
+    match pullAll x [a, b] n with
+    | (cs, [a, b], n) => (cs, make a b, n)
+    | (cs, _, n) => (cs, e, n)
   match e with
   | .call "WYVBits" s args => let (cs, args, n) := pullAll x args n; (cs, .call "WYVBits" s args, n)
   | .call i s args =>
@@ -654,8 +693,9 @@ partial def SExpr.pull (x : String) (e : SExpr) (n : Nat) : List (String × SExp
   | .rem a b => two .rem a b
   | .cmp c a b => two (.cmp c) a b
   | .fma a b c =>
-    let (ca, a, n) := a.pull x n; let (cb, b, n) := b.pull x n; let (cc, c, n) := c.pull x n
-    (ca ++ cb ++ cc, .fma a b c, n)
+    match pullAll x [a, b, c] n with
+    | (cs, [a, b, c], n) => (cs, .fma a b c, n)
+    | (cs, _, n) => (cs, e, n)
   | e => ([], e, n)
 partial def pullAll (x : String) (es : List SExpr) (n : Nat) : List (String × SExpr) × List SExpr × Nat :=
   match es with
@@ -663,24 +703,10 @@ partial def pullAll (x : String) (es : List SExpr) (n : Nat) : List (String × S
   | e :: es =>
     let (cs, e, n) := e.pull x n
     let (cs', es, n) := pullAll x es n
-    (cs ++ cs', e :: es, n)
+    if !cs'.any (·.2.hasCall) then (cs ++ cs', e :: es, n) else
+    let (first, e, n) := e.readFirst x n
+    (cs ++ first ++ cs', e :: es, n)
 end
-
-partial def SExpr.hasCall : SExpr → Bool
-  | .call "WYVBits" _ as => as.any (·.hasCall)
-  | .call .. | .send .. => true
-  | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
-  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
-  | .fma a b c | .cond a b c => a.hasCall || b.hasCall || c.hasCall
-  | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ | .block .. => false
-
-partial def SExpr.readsArray : SExpr → Bool
-  | .index _ _ => true
-  | .neg a | .not a | .cast _ a => a.readsArray
-  | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.readsArray || b.readsArray
-  | .fma a b c | .cond a b c => a.readsArray || b.readsArray || c.readsArray
-  | .call _ _ as | .send _ _ as => as.any SExpr.readsArray
-  | _ => false
 
 /-- The string an expression stands for, if it is a name or a literal. -/
 def FCtx.view (c : FCtx) : SExpr → Option View
@@ -912,8 +938,6 @@ partial def FCtx.withCalls (c : FCtx) (e : SExpr) (k : FCtx → SExpr → E GS) 
   c.withPulled calls e k
 
 partial def FCtx.withPulled (c : FCtx) (calls : List (String × SExpr)) (e : SExpr) (k : FCtx → SExpr → E GS) : E GS := do
-  if calls.any (·.2.hasCall) && e.readsArray then
-    err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
   let (pre, inner) ← c.runPulled calls
   return pre.foldr .seq (← k inner e)
 
@@ -930,8 +954,6 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
     | .call type "#make" es =>
       let some fs := c.structs.lookup type | err c.line s!"`{type}` is not a struct"
       unless es.length == fs.length do err c.line s!"`{type}` has {fs.length} fields, and this gives {es.length}"
-      if es.any (·.readsArray) && calls.any (fun (_, e) => match e with | .call _ "#make" _ => false | e => e.hasCall) then
-        err c.line (unsupported := true) "reading an array beside a call: put one of them in a variable first"
       pre := pre ++ (← (fs.zip es).mapM fun ((f, t), e) => return .set t s!"{x}.{f}" (← inner.expr t e))
       inner := inner.holding x type fs
     | .send (.var y) s [] =>
@@ -963,6 +985,17 @@ partial def FCtx.runPulled (c : FCtx) (calls : List (String × SExpr)) : E (List
     | .not a =>
       pre := pre ++ [← part inner a, .ite test (.set .bool x .no) (.set .bool x .yes)]
       inner := { inner with vars := (x, .bool, false) :: inner.vars }
+    | .index a i =>
+      if let some r := inner.records.find? (·.base == a) then
+        pre := pre ++ (← r.fields.mapM fun (f, t) => return .set t s!"{x}.{f}" (← inner.expr t (.index (r.field f) i)))
+        inner := inner.holding x r.type (r.fields.map fun (f, t) => (f, t))
+      else
+        let some t := inner.tyOf e | err c.line s!"`{a}` is not an array"
+        pre := pre ++ [.set t x (← inner.expr t e)]
+        inner := { inner with vars := (x, t, false) :: inner.vars }
+    | .var _ =>
+      pre := pre ++ [.set .u64 x (← inner.expr .u64 e)]
+      inner := { inner with vars := (x, .u64, false) :: inner.vars }
     | _ => continue
   return (pre, inner)
 end
@@ -1049,8 +1082,10 @@ partial def FCtx.turns (c : FCtx) (test : SExpr) (b : List SStmt) (step : GS) : 
     return .while (← c.expr .bool test) ((← inner.stmts b).andThen step)
   let setJump (v : BitVec 32) : GS := .set .i32 j (.i32 v)
   let ask ← c.withCalls test fun c e => return .set .bool x (← c.expr .bool e)
-  let ask := if jumps then .ite (.icmp .eq (.var .i32 j) (.i32 1)) (.set .bool x .no) ask else ask
-  let round := .seq ((← inner.stmts b).andThen step) ask
+  -- after a `break` neither the step nor the condition is run
+  let next := match step with | .skip => ask | step => .seq step ask
+  let next := if jumps then .ite (.icmp .eq (.var .i32 j) (.i32 1)) (.set .bool x .no) next else next
+  let round := (← inner.stmts b).andThen next
   let loop := .seq ask (.while (.var .bool x) (if jumps then .seq (setJump 0) round else round))
   return if jumps then .seq (setJump 0) loop else loop
 
@@ -1177,7 +1212,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     match c.vars.lookup x with
     | none => err line s!"`{x}` is not defined"
     | some (_, false) =>
-      if c.sig.params.any (·.name == x) then err line s!"cannot assign to parameter `{x}`"
+      if c.sig.params.any (·.name == x) then err line s!"`{x}` is a length in @bounds, so it cannot change: use a variable of your own"
       else err line s!"cannot assign to loop variable `{x}`: induction variables are immutable" "WVN072"
     | some (t, true) =>
       return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t (if add then .bin .add (.var x) e else e)), c)
@@ -1449,7 +1484,9 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
       "@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"
       (notes := if s.shape.any (fun (_, r) => r.any fun r => !columnar.contains r.type) then
         ["a kernel takes structs with @layout(columns), and works on their `float` fields"] else [])
-  let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, false)
+  -- a parameter is a variable like any other, but for a length, which the checks go by
+  let isLength (x : String) : Bool := k.bounds.any fun (_, n) => n == x || (factors n).any fun (a, b) => a == x || b == x
+  let vars := s.params.filterMap fun p => p.ty.scalar.map fun t => (p.name, t, !isLength p.name && !p.name.contains '.')
   let mut c : FCtx := { callees, sig := s, vars, line, consts, lens := k.bounds, structs, columnar, marks := marks && k.accel.isNone,
                         records := s.shape.filterMap fun (x, r) => if s.values.contains x then none else r
                         values := s.shape.filterMap fun (x, r) => if s.values.contains x then r else none
@@ -1521,7 +1558,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (consts 
     else c := { c with records := c.records.filter (·.base != r.base) }
   for (type, x) in (rest.flatMap (·.allocated)).eraseDups do
     if let some fs := structs.lookup type then c := { c with records := c.records ++ [⟨x, type, fs, false⟩] }
-  if (s.ret.isSome || s.gives.isSome) && !b.ends then err line "not every path returns a value"
+  if (s.ret.isSome || s.gives.isSome) && !b.ends && !body.getLast?.any (·.goesOn) then err line "not every path returns a value"
   let fn : Fn := { iface, selector := s.selector, symbol, params := s.params, ret := s.ret, gives := s.gives, hands, also := s.also,
                    effect := k.effect.map fun e => (e.reads, e.writes), bounds := k.bounds, bufs, body := b,
                    accel := k.accel, threads := k.threads, peak := k.peak, records := c.records.map fun r => { r with columns := columnar.contains r.type }, line }
