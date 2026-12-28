@@ -8,7 +8,7 @@
 #include <vector>
 struct Ball { float x, speed; int hits; };
 extern "C" {
-void S_order(Ball *, size_t); void S_ints(int *, size_t); void S_doubles(double *, size_t);
+void S_order_count_(Ball *, size_t); void S_ints_count_(int *, size_t); void S_doubles_count_(double *, size_t);
 void r_stable(Ball *, size_t); void r_unstable(Ball *, size_t); void r_ints(int *, size_t); void r_doubles(double *, size_t);
 #ifdef BLOOD
 void b_order(Ball *, size_t); void b_ints(int *, size_t);
@@ -43,15 +43,15 @@ template <class T, class Less> void race(const char *what, std::vector<Way<T>> w
   }
 }
 int main() {
-  race<Ball>("structs", {{"Wyve", S_order, true}, {"Rust sort_by", r_stable, true}, {"C++ stable_sort", [](Ball *p, size_t n) { std::stable_sort(p, p + n, less); }, true},
+  race<Ball>("structs", {{"Wyve", S_order_count_, true}, {"Rust sort_by", r_stable, true}, {"C++ stable_sort", [](Ball *p, size_t n) { std::stable_sort(p, p + n, less); }, true},
 #ifdef BLOOD
     {"Blood sort_by", b_order, false},
 #endif
     {"Rust sort_unstable_by", r_unstable, false}, {"C++ sort", [](Ball *p, size_t n) { std::sort(p, p + n, less); }, false}}, less);
-  race<int>("int", {{"Wyve", S_ints, true}, {"Rust sort_unstable", r_ints, true}, {"C++ sort", [](int *p, size_t n) { std::sort(p, p + n); }, true},
+  race<int>("int", {{"Wyve", S_ints_count_, true}, {"Rust sort_unstable", r_ints, true}, {"C++ sort", [](int *p, size_t n) { std::sort(p, p + n); }, true},
 #ifdef BLOOD
     {"Blood sort", b_ints, true},
 #endif
     }, std::less<int>());
-  race<double>("double", {{"Wyve", S_doubles, true}, {"Rust sort_unstable_by", r_doubles, true}, {"C++ sort", [](double *p, size_t n) { std::sort(p, p + n); }, true}}, std::less<double>());
+  race<double>("double", {{"Wyve", S_doubles_count_, true}, {"Rust sort_unstable_by", r_doubles, true}, {"C++ sort", [](double *p, size_t n) { std::sort(p, p + n); }, true}}, std::less<double>());
 }

@@ -252,7 +252,7 @@ partial def blockAs (place : Nat) (iface first : String) (env : Scope) (ret : St
     that block. -/
 partial def versionFor (place : Nat) (iface first : String) (env : Scope) (line : Nat) (x s : String) (as : List SExpr) : B SExpr := do
   let st ← get
-  let some callee := (st.ifaces.lookup x).bind fun (sigs, _) => sigs.find? (·.selector == s)
+  let some callee := (st.ifaces.lookup x).bind fun (sigs, _) => (sigs.find? fun d => d.selector == s && d.takesBlock)
     | refuse line s!"`{s}` of `{x}` takes no block"
   if callee.method then refuse line "a `-` method that takes a block" (unsupported := true)
   unless callee.params.length == as.length do refuse line s!"`{s}` takes {callee.params.length} arguments"
@@ -282,13 +282,13 @@ partial def versionFor (place : Nat) (iface first : String) (env : Scope) (line 
         brought := brought ++ captures.flatMap fun c => c.args c.name
       | _ => refuse line s!"`{p.name}` of `{s}` needs a block, `^(…) \{ … }`"
   let which := "_".intercalate (blocks.map fun (_, h, _) => match h with | .block i f _ _ => s!"{i}_{f}" | _ => "")
-  let newFirst := s!"{callee.first}${which}"
+  let newFirst := s!"{callee.stem}${which}"
   let call : SExpr := .call x newFirst (args ++ brought)
   if (← get).versions.contains (x, newFirst) then return call
   modify fun s => { s with versions := (x, newFirst) :: s.versions }
-  let some (((_, defs, _), at_)) := st.impls.zipIdx.find? fun ((n, defs, _), _) => n == x && defs.any (·.1.selector == s)
+  let some (((_, defs, _), at_)) := st.impls.zipIdx.find? fun ((n, defs, _), _) => n == x && defs.any (·.1.isSame callee)
     | refuse callee.line s!"`{s}` is declared in @interface {x} but never implemented"
-  let some (_, body) := defs.find? (·.1.selector == s) | refuse line "no such definition"
+  let some (_, body) := defs.find? (·.1.isSame callee) | refuse line "no such definition"
   let all := blocks.flatMap (·.2.2)
   let sig : Sig := { callee with
     selector := newFirst, first := newFirst
@@ -420,15 +420,15 @@ def Module.unblock (m : Module) : Except (List Diag) (Module × List String) := 
       let defs ← (defs.filter fun d => !d.1.takesBlock).mapM fun ((d, b) : Sig × List SStmt) => do
         unless takes || b.any (fun s => s.hasBlock || s.hasSort) do return (d, b)
         modify fun s => { s with count := 0 }
-        return (d, ← stmtsB at_ n d.first (d.params.filterMap fun p => (heldBy p).map (p.name, ·)) b)
+        return (d, ← stmtsB at_ n d.stem (d.params.filterMap fun p => (heldBy p).map (p.name, ·)) b)
       -- a function that is passed no block here is still to be checked: with one that does nothing
       return (n, defs, l)
   let work : B (List (String × List (Sig × List SStmt) × Nat)) := do
     let impls ← work
     for ((n, defs, _), at_) in m.impls.zipIdx do
       for (d, _) in defs do
-        if !d.takesBlock || (← get).versions.any fun (x, f) => x == n && f.startsWith (d.first ++ "$") then continue
-        unless (m.ifaces.lookup n).any fun (sigs, _) => sigs.any (·.selector == d.selector) do
+        if !d.takesBlock || (← get).versions.any fun (x, f) => x == n && f.startsWith (d.stem ++ "$") then continue
+        unless (m.ifaces.lookup n).any fun (sigs, _) => sigs.any (·.isSame d) do
           refuse d.line s!"`{d.selector}` is not declared in @interface {n}"
         let env := d.params.filterMap fun p => (heldBy p).map (p.name, ·)
         let args ← d.params.mapM fun p => match blockType p.ty with
@@ -437,7 +437,7 @@ def Module.unblock (m : Module) : Except (List Diag) (Module × List String) := 
             | .ok ts => pure (.block (types.zipIdx.map fun (t, i) => (t, s!"x{i}")) (ts.toList.filter (·.kind != .eof)) d.line)
             | .error e => throw [e]
         modify fun s => { s with count := 0 }
-        discard <| versionFor at_ n (d.first ++ "$unused") env d.line n d.selector args
+        discard <| versionFor at_ n (d.stem ++ "$unused") env d.line n d.selector args
     return impls
   let (impls, s) ← work.run { ifaces := m.ifaces, impls := m.impls, structs := m.structs }
   -- the versions of what is in the prelude have an @implementation of their own

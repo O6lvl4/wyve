@@ -431,7 +431,7 @@ def inline(name):
 def saxpy_run():
     rc, out = run(WYVEC, "run", EX / "saxpy.wyv")
     expect(rc == 0, out)
-    expect("Saxpy_saxpy: y[0..3] = 4 5.5 7 8.5  checksum = 789760" in out, out)
+    expect("Saxpy_saxpy_x_y_count_: y[0..3] = 4 5.5 7 8.5  checksum = 789760" in out, out)
     expect("honored by LLVM: width 8" in out and "NOT" not in out, out)
 
 def oracle(path):
@@ -465,9 +465,9 @@ ARITH_SABOTAGE = [
 ]
 CALL_SABOTAGE = [
   ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
-  ("wrong callee", "call i32 @R_isEven", "call i32 @R_isOdd"),
+  ("wrong callee", "call i32 @R_isEven_", "call i32 @R_isOdd_"),
   ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
-  ("arguments swapped", re.compile(r"(call void @R_quicksort\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
+  ("arguments swapped", re.compile(r"(call void @R_quicksort_count_from_to_\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
    r"\1, i64 \3, i64 \2)"),
 ]
 SLICE_SABOTAGE = [
@@ -510,11 +510,11 @@ METHOD_SABOTAGE = [
 ]
 COLUMN_SABOTAGE = [
   ("columns: other field", "ptr %balls.vx, i64", "ptr %balls.vy, i64"),
-  ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift(ptr \2, ptr \1,"),
+  ("columns: fields swapped in a call", re.compile(r"call void @Sky_drift_count_by_\(ptr (\S+), ptr (\S+),"), r"call void @Sky_drift_count_by_(ptr \2, ptr \1,"),
 ]
 STRING_SABOTAGE = [
   ("string: other text", "\\E6\\B3\\A2", "\\E6\\B3\\A3"),
-  ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString_intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
+  ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString__intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
   ("string: end of a part not checked", re.compile(r"(%\.o\S+ = icmp ult i64 \S+), \S+"), r"\1, 0"),
 ]
 # Judged by `scan.c`, which tries every length and place.
@@ -586,7 +586,7 @@ MM_DRIVER = """
 #include <stdlib.h>
 #include <string.h>
 typedef void F(const float *, const float *, float *, size_t, size_t, size_t);
-F Matrix_multiply, Matrix_multiplyByRows, Matrix_multiplyPlainly;
+F Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_, Matrix_multiplyPlainly_by_into_rows_inner_columns_;
 int main(void) {
   size_t s[][3] = {{32,32,32},{64,40,96},{33,7,65},{31,50,17},{70,1,32},{1,90,1},{16,3,48},{550,35,37}};
   int bad = 0;
@@ -595,7 +595,7 @@ int main(void) {
     float *a = malloc(m*k*4), *b = malloc(k*n*4), *c[3];
     for (size_t i = 0; i < m*k; i++) a[i] = rand() / (float)RAND_MAX - .5f;
     for (size_t i = 0; i < k*n; i++) b[i] = rand() / (float)RAND_MAX - .5f;
-    F *f[3] = {Matrix_multiplyPlainly, Matrix_multiply, Matrix_multiplyByRows};
+    F *f[3] = {Matrix_multiplyPlainly_by_into_rows_inner_columns_, Matrix_multiply_by_into_rows_inner_columns_, Matrix_multiplyByRows_by_into_rows_inner_columns_};
     for (int v = 0; v < 3; v++) { c[v] = malloc(m*n*4); f[v](a, b, c[v], m, k, n); }
     for (int v = 1; v < 3; v++) if (memcmp(c[0], c[v], m*n*4)) { printf("%zux%zux%zu version %d differs\\n", m, k, n, v); bad = 1; }
   }
@@ -632,7 +632,7 @@ def packages():
         expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n"), p.stdout + p.stderr)
     oracle(f)
     _, ir = run(WYVEC, "build", f)
-    expect("World_step" in ir and "World_scale" not in ir, "what is not used is in the program")
+    expect("World_step_count_by_" in ir and "World_scale_count_by_" not in ir, "what is not used is in the program")
     with tempfile.TemporaryDirectory() as d:
         rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
         text = (Path(d) / "evidence.json").read_text(); expect("$" not in text and "Package.wyv" in text, text[:2000])
@@ -829,7 +829,7 @@ def several_files():
         e = json.loads((Path(d) / "evidence.json").read_text())
         expect([Path(i["file"]).name for i in e["imports"]] == ["Ball.wyv", "Table.wyv"], e["imports"])
         expect(e["imports"][0]["sha256"] == hashlib.sha256((f.parent / "Ball.wyv").read_bytes()).hexdigest())
-        k = next(k for k in e["kernels"] if k["symbol"] == "Table_note")
+        k = next(k for k in e["kernels"] if k["symbol"] == "Table_note_")
         expect(k["file"].endswith("Table.wyv") and k["line"] == 18, k)
 def wrong_imports():
     """What is wrong, and in which file and line that is."""
@@ -918,7 +918,7 @@ def kept_pieces():
 def optimized():
     """The optimizer finds what it is there for, and nothing where there is nothing."""
     rc, ir = run(WYVEC, "build", HERE / "tests/fast.wyv"); expect(rc == 0, ir)
-    def body(name): return re.search(rf"^define [^\n]*@Fast_{name}\(.*?^}}", ir, re.M | re.S)[0]
+    def body(name): return re.search(rf"^define [^\n]*@Fast_{name}_\w*\(.*?^}}", ir, re.M | re.S)[0]
     # `i++` is an unsigned addition; the signed one left is that of the checked loop
     for f in ["sum", "sumBytes", "sumScaled"]: expect(" = add i64 " in body(f), f)
     for f in ["partition", "squeeze", "quick"]: expect("@llvm.assume" in body(f), f)
@@ -984,7 +984,7 @@ def among_others():
     """Called from C, it prints at once, in turn with C."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        (d / "m.c").write_text('#include <stdio.h>\nint Say_twice(int);\nint main(void) { for (int i = 0; i < 3; i++) { printf("c%d", i); fflush(stdout); Say_twice(i); } }')
+        (d / "m.c").write_text('#include <stdio.h>\nint Say_twice_(int);\nint main(void) { for (int i = 0; i < 3; i++) { printf("c%d", i); fflush(stdout); Say_twice_(i); } }')
         text = (HERE / "tests/output.wyv").read_text()
         (d / "s.wyv").write_text(text[:text.index("int main(void)")])
         rc, out = run(WYVEC, "build", d / "s.wyv", "-o", d / "s.ll"); expect(rc == 0, out)
@@ -1065,7 +1065,84 @@ def says_version_and_what_it_needs():
             rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": str(fake)})
             expect(rc == 1 and (says in out and "needs clang 18" in out) == old and ("no such luck" in out) != old, out)
 
-def literals():
+def selectors():
+    """A method is its interface, `+` or `-`, and all its labels, as in Objective-C."""
+    good = """@interface A_b
++ (int)c;
+@end
+@implementation A_b
++ (int)c { return 1; }
+@end
+@interface A
++ (int)b_c;
+@end
+@implementation A
++ (int)b_c { return 2; }
+@end
+@interface P
++ (int)f;
++ (int)f:(int)x;
++ (int)f:(int)x :(int)y;
++ (int)f:(int)x b:(int)y;
++ (int)f:(int)x b:(int)y c:(int)z;
++ (int)a:(int)x f:(int)y;
++ (int)f_b:(int)x;
+@end
+@implementation P
++ (int)f { return 3; }
++ (int)f:(int)x { return x; }
++ (int)f:(int)x :(int)y { return x - y; }
++ (int)f:(int)x b:(int)y { return x * y; }
++ (int)f:(int)x b:(int)y c:(int)z { return x * y + z; }
++ (int)a:(int)x f:(int)y { return x * 100 + y; }
++ (int)f_b:(int)x { return -x; }
+@end
+@interface Ball : WYVStruct {
+    int hits;
+}
++ (int)size;
+- (int)size;
+- (int)hits:(int)more;
++ (int)hits:(int)more;
+- (int)twice;
+@end
+@implementation Ball
++ (int)size { return 40; }
+- (int)size { return self.hits; }
+- (int)hits:(int)more { return self.hits + more; }
++ (int)hits:(int)more { return more; }
+- (int)twice { return [self size] + [self hits:0]; }
+@end
+int main(void) {
+    Ball b = {7};
+    WYVLog(@"%d %d %d %d %d", [A_b c], [A b_c], [P f], [P f:4], [P f:9 :4]);
+    WYVLog(@"%d %d %d %d", [P f:5 b:6], [P f:5 b:6 c:1], [P a:5 f:6], [P f_b:8]);
+    WYVLog(@"%d %d %d %d %d", [Ball size], [b size], [b hits:1], [Ball hits:1], [b twice]);
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); w = d / "s.wyv"; w.write_text(good)
+        rc, out = run(WYVEC, "run", w); expect(rc == 0 and out == "1 2 3 4 5\n30 31 506 -8\n40 7 8 1 14\n", out)
+        rc, out = run(WYVEC, "build", w, "-o", d / "s.ll"); ir = (d / "s.ll").read_text()
+        for name in ["A_1b_c", "A_b_1c", "P_f", "P_f_", "P_f__", "P_f_b_", "P_f_b_c_", "P_a_f_", "P_f_1b_", "Ball_size", "Ball__size", "Ball_hits_", "Ball__hits_"]:
+            expect(re.search(rf"^define [^@]*@{name}\(", ir, re.M), f"no {name}")
+        one = "@interface P\n+ (int)f:(int)x b:(int)y;\n%s@end\n@implementation P\n+ (int)f:(int)x b:(int)y { return x; }\n%s@end\nint main(void) { return %s; }\n"
+        for more, body, call, said in [
+            ("", "", "[P f:1]", "no kernel or function `f:`"),
+            ("", "", "[P b:1 f:2]", "no kernel or function `b:f:`"),
+            ("", "", "[P f:1 :2]", "no kernel or function `f::`"),
+            ("+ (int)f:(float)x b:(int)y;\n", "", "0", "is declared twice"),
+            ("", "+ (int)f:(int)x b:(int)y { return y; }\n", "0", "is implemented twice"),
+            ("- (int)g;\n", "", "0", "g"),
+        ]:
+            w.write_text(one % (more, body, call)); rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, f"{said}: {out}")
+        for call, said in [("[Ball twice]", "is a `-` method"), ("[b five]", "is a `+` method")]:
+            w.write_text("@interface Ball : WYVStruct {\n    int hits;\n}\n- (int)twice;\n+ (int)five;\n@end\n@implementation Ball\n- (int)twice { return 2; }\n+ (int)five { return 5; }\n@end\n"
+                         "int main(void) { Ball b = {1}; return %s; }\n" % call)
+            rc, out = run(WYVEC, "check", w); expect(rc == 1 and said in out, out)
+
+def tiny_literals():
     """Tiny numbers are rounded once, as those that are read while the program runs, and no exponent is too much."""
     tiny = ["4.e-39", "9.1e-42", "1.4e-45", "7.1e-46", "2.2250738585072011e-308", "8.44e-323", "2.5e-324", "1e-99999999999999999999", "0e99999999999999999999"]
     with tempfile.TemporaryDirectory() as d:
@@ -1088,7 +1165,7 @@ def evidence_validated():
         def go(kernel=None, **change):
             if kernel is not None:
                 sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
-                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy": {"obj": kernel}}, **change}))
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel}}, **change}))
             rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
             f = d / "evidence.json"
             return rc, out, json.loads(f.read_text()) if f.exists() else None
@@ -1226,7 +1303,7 @@ def blocks():
 
     # a count that runs behind the index of a loop over structs is told to LLVM, which drops its checks
     ll = run(WYVEC, "build", HERE / "tests/blocks.wyv")[1]
-    part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallMost$" in f.split("(")[0])
+    part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallMost_" in f.split("(")[0])
     expect("call void @llvm.assume(" in part, "nothing is said about the count")
 
 def passing():
@@ -1259,23 +1336,23 @@ def data():
 def why():
     """`why` names the checks that LLVM left in, and only those."""
     rc, out = run(WYVEC, "why", HERE / "tests/fast.wyv")
-    expect(rc == 0 and "[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 28: `sum + xs[i]` fits `WYVInt64`" in out, out)
+    expect(rc == 0 and "+[Fast sum:count:from:]: a function. 3 checks written, 2 shown to be idle and gone, 1 left; 1 loop on vectors\n  stays  line 28: `sum + xs[i]` fits `WYVInt64`" in out, out)
     expect("gone " not in out, out)
     rc, one = run(WYVEC, "why", HERE / "tests/fast.wyv", "partition")
     expect(rc == 0 and one.count("  gone   ") == 4 and "stays" not in one and "[Fast sum:" not in one, one)
     rc, out = run(WYVEC, "why", HERE / "tests/find.wyv")
-    expect(rc == 0 and "[Mix saxpy:x:y:count:]: a kernel." in out and "`x` overlaps no other array" in out, out)
+    expect(rc == 0 and "+[Mix saxpy:x:y:count:]: a kernel." in out and "`x` overlaps no other array" in out, out)
     rc, out = run(WYVEC, "why", HERE / "tests/packages/game/main.wyv")
     expect(rc == 0 and "Helper.wyv: `x * 2` fits `int`" in out, out)
-    rc, out = run(WYVEC, "why", HERE / "tests/find.wyv", "nosuch"); expect(rc == 1 and "there is [Mix indexOf:in:count:]" in out, out)
+    rc, out = run(WYVEC, "why", HERE / "tests/find.wyv", "nosuch"); expect(rc == 1 and "there is +[Mix indexOf:in:count:]" in out, out)
 
 def why_agrees():
     """The checks that `why` calls gone are not in the object file: a function with none left has no trap."""
     with tempfile.TemporaryDirectory() as d:
         for name in ("fast", "find", "growing"):
             _, out = run(WYVEC, "why", HERE / f"tests/{name}.wyv")
-            left = {re.sub(r"[\[\]:]", " ", m[1]).split()[0] + "_" + m[1].split(" ", 1)[1].rstrip("]").split(":")[0]: int(m[2])
-                    for m in re.finditer(r"^(\[[^\]]*\]): a function\. .* (\d+) left", out, re.M)}
+            left = {f"{m[1]}_{m[2].replace(':', '_')}": int(m[3])
+                    for m in re.finditer(r"^\+\[(\w+) ([^\]]*)\]: a function\. .* (\d+) left", out, re.M)}
             ll, opt = Path(d) / "a.ll", Path(d) / "o.ll"
             expect(run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", ll)[0] == 0)
             clang = os.environ.get("WYVE_CLANG", "clang")
@@ -1320,7 +1397,7 @@ def differences():
         added = base.replace("best = xs[i]; }", "best = xs[i] + 1; }")
         against(base, base, False, "nothing got worse"); against(base, moved, False, "nothing got worse")
         against(base, added, True, "a check is new, and stays: line 11: `xs[i] + 1` fits `int`", "ran on vectors, and now 0")
-        against(added, base, False, "better  [T largest:count:]: 1 check less")
+        against(added, base, False, "better  +[T largest:count:]: 1 check less")
         against(base, base.replace(" @vectorize(require)", ""), True, "no longer asks for @vectorize")
         against(base, base.replace("+ (int)largest:(const int *)xs", "+ (int)largest:(@noalias const int *)xs"), True, "one thing more, that `xs` overlaps")
         against(base, base.replace("y[i] = x[i]; }", "y[i] = x[i]; }\n    return;").replace(" @vectorize(require)", ""), True, "was a kernel")
@@ -1465,7 +1542,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals": literals, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)

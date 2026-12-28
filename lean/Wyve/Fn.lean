@@ -682,7 +682,15 @@ def Sys.home : Sys → String × String
 def Sys.all : List Sys :=
   [.print, .complain, .openToRead, .create, .openToAppend, .left, .read, .write, .close, .input, .argumentCount, .argumentLength, .argument]
 
-def Sys.symbol (op : Sys) : String := s!"{op.home.1}_{(op.home.2.splitOn ":").head!}"
+/-- What the linker, and C, know a method by. As in Objective-C a method is its interface, `+` or
+    `-`, and its whole selector: every label, and whether there is a colon. No two methods come to
+    the same name here: a colon is `_`, a `-` method has `__` after its interface, and a `_` that is
+    part of a name is `_1`, which no label can begin with. -/
+def symbolOf (iface : String) (method : Bool) (selector : String) : String :=
+  let plain (s : String) := s.replace "_" "_1"
+  s!"{plain iface}{if method then "__" else "_"}{(plain selector).replace ":" "_"}"
+
+def Sys.symbol (op : Sys) : String := symbolOf op.home.1 false op.home.2
 
 /-- Does it take the bytes of `text`? -/
 def Sys.takes : Sys → Bool
@@ -1041,17 +1049,25 @@ def Fn.bindsOk (fn : Fn) : Bool :=
 /-- Arrays that may lead into this call's buffers: these, and what a call returned that
     was passed one. -/
 def Fn.tied (fn : Fn) : List String :=
-  let step (seen : List String) := (seen ++ fn.body.calls.flatMap fun c =>
+  let calls := fn.body.calls
+  let step (seen : List String) := (seen ++ calls.flatMap fun c =>
     if c.args.any fun | .ptr a _ => seen.contains a | _ => false then (c.bind.toList ++ c.takes.map (·.1)).map (·.1) else []).eraseDups
-  fn.body.calls.foldl (fun seen _ => step seen) (fn.bufs.map (·.name))
+  -- as many rounds as there are calls are enough, and one that finds nothing new is the last
+  let rec go : Nat → List String → List String
+    | 0, seen => seen
+    | n + 1, seen => let next := step seen; if next.length == seen.length then next else go n next
+  go calls.length (fn.bufs.map (·.name))
 
-/-- No returned array leads into a buffer, which is freed on return. -/
-def Fn.returnsOk (fn : Fn) : Bool :=
-  (fn.bufs.all fun b => fn.tied.contains b.name) &&
+/-- No returned array leads into a buffer, which is freed on return: `tied` has every buffer, and
+    whatever comes of a call that is passed one. -/
+def Fn.returnsOkFor (fn : Fn) (tied : List String) : Bool :=
+  (fn.bufs.all fun b => tied.contains b.name) &&
   (fn.body.calls.all fun c => (c.bind.toList ++ c.takes.map (·.1)).all fun (x, _) =>
-    fn.tied.contains x || c.args.all fun | .ptr a _ => !fn.tied.contains a | _ => true) &&
-  (fn.body.named.all fun q => fn.tied.contains q.1.1 || !fn.tied.contains q.2.1) &&
-  fn.body.returns.all fun (x, _) => !fn.tied.contains x
+    tied.contains x || c.args.all fun | .ptr a _ => !tied.contains a | _ => true) &&
+  (fn.body.named.all fun q => tied.contains q.1.1 || !tied.contains q.2.1) &&
+  fn.body.returns.all fun (x, _) => !tied.contains x
+
+def Fn.returnsOk (fn : Fn) : Bool := fn.returnsOkFor fn.tied
 
 /-- Every access is checked against the length the caller vouches for, `@effect`
     names every array touched, and every call is allowed. -/

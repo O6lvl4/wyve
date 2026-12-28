@@ -4,18 +4,18 @@
 #include <time.h>
 #include "rival.h"
 typedef const char* S;
-size_t Str_eq(S,size_t,S,size_t), Str_cmp(S,size_t,S,size_t), Str_byte(S,size_t,unsigned char), Str_find(S,size_t,S,size_t); int Str_number(S,size_t);
+size_t Str_eq_with_(S,size_t,S,size_t), Str_cmp_with_(S,size_t,S,size_t), Str_byte_find_(S,size_t,unsigned char), Str_find_part_(S,size_t,S,size_t); int Str_number_(S,size_t);
 static double now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9; }
 static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
 static char A[1<<20], C[1<<20]; volatile size_t len, sink;
 static long run(int op, int who, S n, size_t m) { size_t l = len; S a = A, b = C; __asm__ volatile("" : "+r"(a), "+r"(b));
 #define U (const uint8_t*)
   switch (op) {
-  case 0: return who == 0 ? !memcmp(a, b, l) : who == 1 ? Str_eq(a, l, b, l) : b_s_eq(U a, l, U b, l);
-  case 1: return who == 0 ? memcmp(a, b, l) < 0 : who == 1 ? Str_cmp(a, l, b, l) : b_s_cmp(U a, l, U b, l);
-  case 2: { if (who == 0) { char* p = memchr(a, 'Z', l); return p ? p - a : (long)l; } return who == 1 ? Str_byte(a, l, 'Z') : b_s_byte(U a, l, 'Z'); }
-  case 3: { if (who == 0) { char* p = memmem(a, l, n, m); return p ? p - a : (long)l; } return who == 1 ? Str_find(a, l, n, m) : b_s_find(U a, l, U n, m); }
-  default: return who == 0 ? strtol(n, 0, 10) : who == 1 ? Str_number(n, m) : b_s_int(U n, m); } }
+  case 0: return who == 0 ? !memcmp(a, b, l) : who == 1 ? Str_eq_with_(a, l, b, l) : b_s_eq(U a, l, U b, l);
+  case 1: return who == 0 ? memcmp(a, b, l) < 0 : who == 1 ? Str_cmp_with_(a, l, b, l) : b_s_cmp(U a, l, U b, l);
+  case 2: { if (who == 0) { char* p = memchr(a, 'Z', l); return p ? p - a : (long)l; } return who == 1 ? Str_byte_find_(a, l, 'Z') : b_s_byte(U a, l, 'Z'); }
+  case 3: { if (who == 0) { char* p = memmem(a, l, n, m); return p ? p - a : (long)l; } return who == 1 ? Str_find_part_(a, l, n, m) : b_s_find(U a, l, U n, m); }
+  default: return who == 0 ? strtol(n, 0, 10) : who == 1 ? Str_number_(n, m) : b_s_int(U n, m); } }
 int main(void) { int bad = 0; S text = "the quick brown fox jumps over the lazy dog, and then some more; "; size_t tl = strlen(text);
   for (size_t i = 0; i < sizeof A; i++) A[i] = C[i] = text[i % tl];
   struct { S name; int op; size_t l; S n; } t[] = {{"equal, 8 bytes",0,8},{"equal, 32 bytes",0,32},{"equal, 1000 bytes",0,1000},{"compare, 32 bytes",1,32},{"compare, 1000 bytes",1,1000},
