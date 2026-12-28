@@ -6,7 +6,7 @@ import Wyve.Core
 -/
 namespace Wyve
 
-/-- What a value can be: `int`, `usize`, `float`, a condition, `WYVByte`, `WYVInt64`, `double`. -/
+/-- What a value can be: `int`, `usize`, `float`, `BOOL`, `WYVByte`, `WYVInt64`, `double`. -/
 inductive GTy | i32 | u64 | f32 | bool | u8 | i64 | f64
   deriving DecidableEq, Repr
 

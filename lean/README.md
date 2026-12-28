@@ -7,6 +7,7 @@ Anything else is refused by name (exit code 3), never skipped.
 ```console
 $ cd lean && lake build              # compiles wyvec and checks every proof
 $ .lake/build/bin/wyvec run    ../examples/saxpy.wyv
+$ .lake/build/bin/wyvec run    tests/hello.wyv         # a program, with `int main(void)`
 $ .lake/build/bin/wyvec oracle ../examples/saxpy.wyv   # LLVM vs the semantics, bit for bit
 $ .lake/build/bin/wyvec evidence tests/airborne.wyv -o out   # deliverables + what is known of them
 $ .lake/build/bin/wyvec peak ../examples/saxpy.wyv     # how close to the machine's limit
@@ -84,8 +85,22 @@ its meaning does. In columns `balls.x` can be passed as a `float *`, and a kerne
 take structs and work on their `float` fields. `@layout(rows)`, as C has it, is the
 default.
 
+`BOOL` is `YES` or `NO`. Every comparison is one, `if` and `while` take nothing else, and
+it is never a number: `BOOL a = 1` and `a == 1` are refused. In memory and for C it is
+`_Bool`.
+
+A file with `int main(void) { … }` is a program: `wyvec run` runs it, and `wyvec exe` makes
+an executable. `WYVLog(@"%@: %d of %zu, %.2f", name, i, n, x);` prints a line, and
+`WYVPrint` stays on it. The format is a literal, taken apart and checked by the compiler:
+`%@` takes a string, `%d` an `int`, a `WYVInt64` or a `BOOL` (1 or 0), `%zu` a `usize`, `%f` and `%.2f`
+a `float` or a `double`, `%c` a `WYVByte`. All values are worked out before anything is
+printed. Numbers are spelled by Wyve code in the prelude, which rounds exactly; a test
+compares some 60,000 of them with C's `printf`. Output is not buffered, so what was printed
+before a trap is not lost, and printing much in small pieces is slow. A function that
+prints cannot have an `@effect`.
+
 Not yet: structs by value or as results, strings as results, `else` in expressions (`?:`),
-input and output, and memory that outlives a call.
+input, arguments of `main`, and memory that outlives a call.
 
 Kernels support: `float` scalars, `float *`, `usize`; `@noalias`, `@effect`,
 `@vectorize(require, width, interleave)`, `@bounds`, `@limit`,
@@ -134,6 +149,7 @@ For functions:
 | `transpose_correct` | The same for `@transpose`, any number of columns |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
 | `program_frees` | When a call returns, every buffer it or its callees allocated has been freed |
+| `printed_keeps` | Printing adds to the output, and changes no memory |
 | `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return, whatever was called on the way |
 
 `emitKernel` takes a `Verified` kernel, which cannot be built unless `verify`
@@ -157,6 +173,9 @@ rests on `sorry` or a nonstandard axiom.
 - Memory for buffers: the model never runs out; the compiled code traps if it does.
 - That each call allocates on entry and frees before every `ret` as printed.
 - That passing pointers on keeps a callee's `@noalias` (WVN050) is checked, not proven.
+- Output: that `WYVOutput_print` hands its bytes to the system once each, and the system
+  passes them on. `program_correct` covers what a run that returns has printed; of a run
+  that traps or never ends it says nothing about the output.
 - NaN payloads and the floating-point environment are not modelled.
 
 `oracle` tests, and does not prove, the printer and LLVM: it runs the machine

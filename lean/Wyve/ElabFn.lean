@@ -17,7 +17,7 @@ def err {α} (line : Nat) (msg : String) (code : Option String := none) (notes :
 
 def SExpr.plain : SExpr → Bool
   | .int _ | .float _ | .var _ => true
-  | .double _ | .string _ => false
+  | .double _ | .string _ | .bool _ => false
   | .index _ i => match i with
     | .int _ | .var _ | .bin .add (.var _) (.int _) | .bin .add (.int _) (.var _)
     | .bin .sub (.var _) (.int _) => true
@@ -31,7 +31,7 @@ def SStmt.plain (inLoop : Bool) : SStmt → Bool
   | .assign a i _ e _ => (SExpr.index a i).plain && e.plain
   | .setVar _ _ e _ => e.plain
   | .loop _ _ _ hi b _ => !inLoop && (hi matches .int _ | .var _) && b.attach.all fun ⟨s, _⟩ => s.plain true
-  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. | .record .. | .records .. => false
+  | .decl .. | .ite .. | .while .. | .ret .. | .expr .. | .buffer .. | .leave .. | .record .. | .records .. | .log .. => false
 
 /-- Every array an expression or a statement names. -/
 partial def SExpr.arrays : SExpr → List String
@@ -91,6 +91,7 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
   | .records t x n l => .records t x (n.subst cs) l
   | .record t x es k l => .record t x (es.map (·.subst cs)) k l
   | .loop iv lo sub hi b l => .loop iv lo sub (hi.subst cs) (b.map (·.subst cs)) l
+  | .log ps l => .log (ps.map fun (p, e) => (p, e.subst cs)) l
   | s@(.leave ..) => s
 
 /-! ## Structs
@@ -131,6 +132,7 @@ partial def SStmt.literals : SStmt → List (List (BitVec 8))
   | .ite c a b _ => c.literals ++ a.flatMap (·.literals) ++ b.flatMap (·.literals)
   | .while c b _ => c.literals ++ b.flatMap (·.literals)
   | .record _ _ es _ _ => es.flatMap (·.literals)
+  | .log ps _ => ps.flatMap (·.2.literals)
   | .loop _ _ _ hi b _ => hi.literals ++ b.flatMap (·.literals)
   | _ => []
 
@@ -168,6 +170,7 @@ partial def SStmt.selves : SStmt → SStmt
   | .records t x n l => .records t x n.selves l
   | .record t x es k l => .record t x (es.map (·.selves)) k l
   | .loop iv lo sub hi b l => .loop iv lo sub hi.selves (b.map (·.selves)) l
+  | .log ps l => .log (ps.map fun (p, e) => (p, e.selves)) l
   | s@(.leave ..) => s
 
 /-- The messages in an expression, and whether `self` is passed on as a pointer. -/
@@ -194,6 +197,7 @@ partial def SStmt.changesSelf (changes : String → Bool) (st : SStmt) : Bool :=
   | .while c b _ => bad c || body b
   | .loop _ _ _ hi b _ => bad hi || body b
   | .record _ _ es _ _ => es.any bad
+  | .log ps _ => ps.any fun (_, e) => bad e
   | _ => false
 
 def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : Bool) (s : Sig) : E Sig := do
@@ -263,7 +267,7 @@ structure FCtx where
   literals : List (List (BitVec 8) × String) := []
 
 def GTy.show : GTy → String
-  | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "a condition"
+  | .i32 => "int" | .u64 => "usize" | .f32 => "float" | .bool => "BOOL"
   | .u8 => "WYVByte" | .i64 => "WYVInt64" | .f64 => "double"
 
 def FCtx.callee (c : FCtx) (iface selector : String) : E Callee :=
@@ -286,6 +290,7 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
   | .float _ => some .f32
   | .double _ => some .f64
   | .string _ => none
+  | .bool _ => some .bool
   | .var x => (c.vars.lookup x).map (·.1)
   | .index a _ => if (c.strings.lookup a).isSome then some .u8 else (c.arrays.find? (·.name == a)).bind (·.ty.elem)
   | .bin _ a b | .rem a b => c.tyOf a <|> c.tyOf b
@@ -324,6 +329,9 @@ def BinOp.toI : BinOp → IOp
 /-- The types with `+ - * /`, and those that have `%` and bits as well. -/
 def GTy.hasArith (t : GTy) : Bool := t matches .i32 | .i64 | .u64 | .f32 | .f64
 def GTy.hasBits (t : GTy) : Bool := t matches .i32 | .i64 | .u64
+
+def GE.yes : GE .bool := .ucmp .eq (.u64 0) (.u64 0)
+def GE.no : GE .bool := .ucmp .ne (.u64 0) (.u64 0)
 
 partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | .i32, .int n =>
@@ -372,13 +380,15 @@ partial def FCtx.expr (c : FCtx) : (t : GTy) → SExpr → E (GE t)
   | t, .cast t' a => do
     unless t' = t do err c.line s!"this is {t'.show}, but {t.show} is needed here"
     match c.tyOf a with
-    | some .bool => err c.line "a condition cannot be cast; use `if`"
+    | some .bool => err c.line "a `BOOL` cannot be cast; use `if`"
     | some from' => if from' = t then c.expr t a else return .conv from' t (← c.expr from' a)
     | none => if t = .f32 || t = .f64 then return .conv .i64 t (← c.expr .i64 a) else c.expr t a
   | .f32, .fma a b d => return .fma (← c.expr .f32 a) (← c.expr .f32 b) (← c.expr .f32 d)
+  | .bool, .bool yes => .ok (if yes then .yes else .no)
+  | .bool, .int _ => err c.line "a `BOOL` is `YES` or `NO`, not a number"
   | .bool, .cmp op a b => do
     let t := (c.tyOf a <|> c.tyOf b).getD .i32
-    if t = .bool then err c.line "cannot compare conditions"
+    if t = .bool && !(op matches .eq | .ne) then err c.line "`YES` and `NO` have no order; there is `==` and `!=`"
     return .cmp t op (← c.expr t a) (← c.expr t b)
   | _, .string _ => err c.line "a string cannot be used here"
   | t, _ => err c.line s!"this expression is not {t.show}"
@@ -428,7 +438,7 @@ partial def SExpr.hasCall : SExpr → Bool
   | .index _ a | .neg a | .not a | .cast _ a => a.hasCall
   | .bin _ a b | .bit _ a b | .logic _ a b | .rem a b | .cmp _ a b => a.hasCall || b.hasCall
   | .fma a b c => a.hasCall || b.hasCall || c.hasCall
-  | .int _ | .float _ | .double _ | .string _ | .var _ => false
+  | .int _ | .float _ | .double _ | .string _ | .bool _ | .var _ => false
 
 partial def SExpr.readsArray : SExpr → Bool
   | .index _ _ => true
@@ -505,8 +515,6 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     checks := checks ++ [(p.name, n, len)]
   return .call { dst, fn := d.symbol, ret := d.sig.ret, names := d.sig.params.map (·.name), args := out, checks }
 
-def GE.yes : GE .bool := .ucmp .eq (.u64 0) (.u64 0)
-def GE.no : GE .bool := .ucmp .ne (.u64 0) (.u64 0)
 
 /-- Where a struct in variables waits while a method works on it. -/
 def oneOf (type : String) : String := ".one." ++ type
@@ -713,6 +721,58 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       err line (unsupported := true) "a call beside an array access: put its result in a variable first"
     return (← c.withCalls e fun c e =>
       return .store t a len (← c.expr .u64 i) (← c.expr t (if add then .bin .add (.index a i) e else e)), c)
+  | .log parts line => do
+    let c := { c with line }
+    if c.sig.contracts.effect.isSome then
+      err line "printing changes the world outside, so a function that prints has no @effect"
+    let (calls, es, _) := pullAll c.temp (parts.map (·.2)) 0
+    -- every value is worked out before anything is printed
+    let out ← c.withPulled calls (.call "" "" es) fun c _ => do
+      let mut c := c
+      let mut sets : List GS := []
+      let mut prints : List GS := []
+      for ((p, _), e, i) in parts.zip (es.zipIdx) do
+        let x := s!".p{i}"
+        let has := c.tyOf e
+        let wrong (needs : String) {α} : E α := err line (match e, has with
+          | .string _, _ => s!"`{p.show}` needs {needs}, not a string"
+          | .var y, none => if (c.strings.lookup y).isSome then s!"`{p.show}` needs {needs}, but `{y}` is a string; for that there is `%@`"
+              else s!"`{p.show}` needs {needs}, and `{y}` is not one"
+          | _, some t => s!"`{p.show}` needs {needs}, not {t.show}"
+          | _, none => s!"`{p.show}` needs {needs}")
+        let as (ts : List GTy) (needs : String) (t : GTy) (selector : String) (more : List SExpr) : E (GS × FCtx × GS) := do
+          -- what has no type of its own is made of literals alone, or is a string
+          let known : Bool := match e, has with
+            | _, some t' => ts.contains t'
+            | .string _, _ | .var _, _ => false
+            | _, none => t matches .i64 | .u64 | .u8
+          unless known do wrong needs
+          let inner := { c with vars := (x, t, false) :: c.vars }
+          return (.set t x (← c.expr t (.cast t e)), inner, ← inner.call none outputName selector (.var x :: more))
+        -- a `BOOL` prints as 1 or 0, as in C
+        let flag : E (GS × FCtx × GS) := do
+          let y := x ++ ".b"
+          let inner := { c with vars := (x, .i64, false) :: c.vars }
+          let one (v : BitVec 64) : GS := .set .i64 x (.i64 v)
+          return (.seq (.set .bool y (← c.expr .bool e)) (.ite (.var .bool y) (one 1) (one 0)), inner,
+            ← inner.call none outputName "integer:" [.var x])
+        match p with
+        | .text => prints := prints ++ [← c.call none outputName "print:" [e]]
+        | .string =>
+          if (c.view e).isNone then wrong "a string: a name, or `@\"…\"`"
+          prints := prints ++ [← c.call none outputName "print:" [e]]
+        | _ =>
+          let (set, c', print) ← match p with
+  | .integer => if has = some .bool then flag else as [.i32, .i64] "an `int` or a `WYVInt64`" .i64 "integer:" []
+            | .size => as [.u64] "a `usize`" .u64 "size:" []
+            | .byte => as [.u8] "a `WYVByte`" .u8 "byte:" []
+            | .real n => as [.f32, .f64] "a `float` or a `double`" .f64 "number:places:" [.int n]
+            | _ => wrong "a value"
+          c := c'
+          sets := sets ++ [set]
+          prints := prints ++ [print]
+      return (sets ++ prints).foldr .seq .skip
+    return (out, c)
   | .leave stay line => do
     let some j := c.jump | err line s!"`{if stay then "continue" else "break"}` outside a loop"
     return (.set .i32 j (.i32 (if stay then 2 else 1)), c)

@@ -30,6 +30,7 @@ def acc (i j : Nat) : Nat → Cell
 structure Stage (t : Nat → Nat → Nat) (m : Mem Cell) : Prop where
   size : m.size = B.m.size
   next : m.next = B.m.next
+  out : m.out = B.m.out
   done : ∀ i j, i < B.R → j < B.C → m.get (B.atC i j) = B.acc o i j (t i j)
   rest : ∀ l, (∀ i j, i < B.R → j < B.C → l ≠ B.atC i j) → m.get l = B.m.get l
 
@@ -46,7 +47,7 @@ variable {B o}
 
 theorem Stage.congr {t t' : Nat → Nat → Nat} {m : Mem Cell} (h : B.Stage o t m)
     (e : ∀ i j, i < B.R → j < B.C → t i j = t' i j) : B.Stage o t' m :=
-  ⟨h.size, h.next, fun i j hi hj => by rw [h.done i j hi hj, e i j hi hj], h.rest⟩
+  ⟨h.size, h.next, h.out, fun i j hi hj => by rw [h.done i j hi hj, e i j hi hj], h.rest⟩
 
 theorem cell_float (v : BitVec 32) : GTy.f32.ofCell (GTy.f32.toCell v) = v := by
   simp only [GTy.ofCell, GTy.toCell]; rw [BitVec.setWidth_setWidth_of_le _ (by omega)]; simp
@@ -57,11 +58,11 @@ theorem acc_float (i j : Nat) {n : Nat} (h : 0 < n) : GTy.f32.toCell (GTy.f32.of
   | zero => omega
   | succ n => simp only [acc, cell_float]
 
-theorem Stage.zero : B.Stage o (fun _ _ => 0) B.m := ⟨rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
+theorem Stage.zero : B.Stage o (fun _ _ => 0) B.m := ⟨rfl, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
 
 theorem Stage.unique {t : Nat → Nat → Nat} {m m' : Mem Cell} (h : B.Stage o t m)
     (h' : B.Stage o t m') : m = m' := by
-  refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm)
+  refine Mem.ext' (fun l => ?_) (h.size.trans h'.size.symm) (h.next.trans h'.next.symm) (h.out.trans h'.out.symm)
   by_cases e : ∃ i j, i < B.R ∧ j < B.C ∧ l = B.atC i j
   · obtain ⟨i, j, hi, hj, rfl⟩ := e
     rw [h.done i j hi hj, h'.done i j hi hj]
@@ -232,7 +233,7 @@ theorem step_eval (g : B.Good) {u : Outer} {env : GEnv} (he : B.Env u env) {call
   · simp only [Outer.step, GS.eval, GE.eval, e1, e2, e3, a1, a2, a3, bind, Except.bind, pure, Except.pure,
       Res.ofExcept, g1, g2, g3]
     rfl
-  · refine ⟨hs.size, hs.next, fun i' j' hi' hj' => ?_, fun l hl => ?_⟩
+  · refine ⟨hs.size, hs.next, hs.out, fun i' j' hi' hj' => ?_, fun l hl => ?_⟩
     · by_cases e : B.atC i' j' = B.atC i j
       · obtain ⟨rfl, rfl⟩ := atC_inj g hj' hj e
         simp [Mem.set, upTo]
@@ -482,7 +483,7 @@ theorem store_rows_times (g : B.Good) {u : Outer} {x : Ctx} (h : B.Args u x) (q 
       let m2 := writeLanes m1 x.w ((u.rowPred u.cols 1).on x k) ((x.ptr u.c).up ((u.rowAt q 1).eval x k)) (s.za (2 * q + 1) k)
       refine ⟨{ s with mem := m2 }, by
         simp only [Outer.bothTiles, Code.exec, Op.exec, Ix.eval, hk'.2, ok s.mem hs.2.size, and_self, if_true, Option.bind]
-        rw [if_pos ⟨trivial, ok m1 hs.2.size 1⟩], hs.1, hs.2.size, hs.2.next, ?_, ?_⟩
+        rw [if_pos ⟨trivial, ok m1 hs.2.size 1⟩], hs.1, hs.2.size, hs.2.next, hs.2.out, ?_, ?_⟩
       · intro i' j' hi' hj'
         by_cases e : i' = q * x.w + k
         · subst e
@@ -606,7 +607,7 @@ theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f
     (e : b.eval o (bindEnv fn.names vs) (Prog.call o p n) (n + 1) ⟨bindVars fn.names vs, m⟩ = some (.norm f'))
     (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
   have rel : m'.release m.next m.next = m' := by
-    refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl
+    refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl rfl
     simp only [Mem.release]
     exact if_neg (by omega)
   simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, hs, e, fallOff, hr,
