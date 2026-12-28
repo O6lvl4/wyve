@@ -60,7 +60,7 @@ def shownName (x : String) : String :=
 def shorter (s : String) : String := if s.length > 48 then (s.take 45).toString ++ "…" else s
 
 def IOp.sign : IOp → String
-  | .add | .wadd => "+" | .sub => "-" | .mul => "*" | .div => "/" | .rem => "%"
+  | .add | .wadd => "+" | .sub | .wsub => "-" | .mul | .wmul => "*" | .div => "/" | .rem => "%"
   | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>"
 
 def GTy.shown : GTy → String
