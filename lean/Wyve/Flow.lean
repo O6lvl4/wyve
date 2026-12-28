@@ -27,6 +27,7 @@ inductive GI
   | load (t : GTy) (d : Nat) (arr len : String) (i : Opnd .u64)
   | store (t : GTy) (arr len : String) (i : Opnd .u64) (v : Opnd t)
   | alloc (level : Nat) (t : GTy) (x : String) (n : Opnd .u64)
+  | lit (level : Nat) (x : String) (data : List (BitVec 8))
   | open (level : Nat)
   | close (level : Nat)
 
@@ -39,6 +40,7 @@ inductive GT
   | cbr (c : Opnd .bool) (t e : Nat)
   | ret
   | retv (t : GTy) (v : Opnd t)
+  | retp (arr len off n : String)
   | trap
   /-- check the lengths, call, keep the result, and go on at `next` -/
   | call (c : CallNode) (args : List OArg) (next : Nat)
@@ -127,12 +129,14 @@ def lowerS : GS → (s e k : Nat) → List GBlock × Nat
   | .alloc l t x n, s, e, k =>
     let (c, r, _) := lowerE n 0
     ([⟨s, c ++ [.alloc l t x r], .jmp e⟩], k)
+  | .retp arr len off n, s, _, k => ([⟨s, [], .retp arr len off n⟩], k)
+  | .lit l x d, s, e, k => ([⟨s, [.lit l x d], .jmp e⟩], k)
   | .open l, s, e, k => ([⟨s, [.open l], .jmp e⟩], k)
   | .close l, s, e, k => ([⟨s, [.close l], .jmp e⟩], k)
 
 /-- Control starts at label 0; label 1 is where it falls off the end. -/
 def lowerFn (fn : Fn) : List GBlock :=
-  ⟨1, [], if fn.ret.isNone then .ret else .trap⟩ :: (lowerS fn.body 0 1 2).1
+  ⟨1, [], if fn.ret.isNone && fn.gives.isNone then .ret else .trap⟩ :: (lowerS fn.body 0 1 2).1
 
 /-! ## Meaning -/
 
@@ -182,6 +186,7 @@ def GI.exec (o : FOps) (s : GState) : GI → Except Stop GState
     return { s with frame := { s.frame with mem := s.frame.mem.set l (t.toCell (v.eval o s.regs)) } }
 
   | .alloc k _ x n => do return { s with frame := ← s.frame.alloc k x (n.eval o s.regs) }
+  | .lit k x d => do return { s with frame := ← s.frame.lit k x d }
   | .open k => do return { s with frame := ← s.frame.open k }
   | .close k => do return { s with frame := ← s.frame.close k }
 
@@ -204,7 +209,8 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
         | .jmp l => execFlow o p fuel bs l s
         | .cbr c t e => execFlow o p fuel bs (if c.eval o s.regs then t else e) s
         | .ret => some (.ok (none, s.frame.mem))
-        | .retv t v => some (.ok (some ⟨t, v.eval o s.regs⟩, s.frame.mem))
+        | .retv t v => some (.ok (some (.val t (v.eval o s.regs)), s.frame.mem))
+        | .retp arr len off n => some (s.frame.part arr len off n)
         | .trap => some (.error .trap)
         | .call c args next =>
           let vs := args.map (OArg.eval o s.frame.env s.regs)
@@ -214,7 +220,9 @@ def execFlow (o : FOps) (p : Prog) : Nat → List GBlock → Nat → GState → 
             | none => none
             | some (.error e) => some (.error e)
             | some (.ok (v, m)) =>
-              execFlow o p fuel bs next { s with frame := { s.frame with vars := keep s.frame.vars c.dst v, mem := m } }
+              match s.frame.receive c v m with
+              | .error e => some (.error e)
+              | .ok f => execFlow o p fuel bs next { s with frame := f }
           else some (.error .trap)
 
 /-- A call of a compiled definition. -/

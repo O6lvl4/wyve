@@ -380,7 +380,7 @@ theorem exec_mono (o : FOps) (p : Prog) (n : Nat) :
         cases ht : b.term with
         | jmp l' => rw [ht] at h; exact ih _ _ _ _ h
         | cbr c t e => rw [ht] at h; exact ih _ _ _ _ h
-        | ret | retv | trap => rw [ht] at h; exact h
+        | ret | retv | retp | trap => rw [ht] at h; exact h
         | call c args next =>
           rw [ht] at h
           simp only at h ⊢
@@ -390,7 +390,12 @@ theorem exec_mono (o : FOps) (p : Prog) (n : Nat) :
             split at h
             · exact absurd h (by simp)
             · next he => rw [enter_mono (fun _ _ _ => ih _ _ _ _) he]; exact h
-            · next he => rw [enter_mono (fun _ _ _ => ih _ _ _ _) he]; exact ih _ _ _ _ h
+            · next he =>
+              rw [enter_mono (fun _ _ _ => ih _ _ _ _) he]
+              simp only at h ⊢
+              split at h
+              · exact h
+              · exact ih _ _ _ _ h
           · next hl => rw [if_neg hl]; exact h
 
 theorem exec_le (o : FOps) (p : Prog) {n m : Nat} (h : n ≤ m) {bs : List GBlock}
@@ -436,7 +441,7 @@ theorem eval_mono (o : FOps) {S S' : CallSem} (hS : S.le S') {n n' : Nat} (hn : 
     (st : GS) {f : Frame} {r : Res} (h : st.eval o S n f = some r) :
     st.eval o S' n' f = some r := by
   induction st generalizing f r with
-  | skip | ret | set | store | retv | alloc | «open» | close => exact h
+  | skip | ret | set | store | retv | retp | lit | alloc | «open» | close => exact h
   | seq a b iha ihb =>
     simp only [GS.eval] at h ⊢
     cases ha : a.eval o S n f with
@@ -507,7 +512,8 @@ theorem step_ok {o : FOps} {p : Prog} {bs : List GBlock} {b : GBlock} (hb : Has 
       | .jmp l => execFlow o p m bs l s'
       | .cbr c t e => execFlow o p m bs (if c.eval o s'.regs then t else e) s'
       | .ret => some (.ok (none, s'.frame.mem))
-      | .retv t v => some (.ok (some ⟨t, v.eval o s'.regs⟩, s'.frame.mem))
+      | .retv t v => some (.ok (some (.val t (v.eval o s'.regs)), s'.frame.mem))
+      | .retp arr len off n => some (s'.frame.part arr len off n)
       | .trap => some (.error .trap)
       | .call c args next =>
         if s'.frame.mayPass c (args.map (OArg.eval o s'.frame.env s'.regs)) then
@@ -515,7 +521,9 @@ theorem step_ok {o : FOps} {p : Prog} {bs : List GBlock} {b : GBlock} (hb : Has 
           | none => none
           | some (.error e) => some (.error e)
           | some (.ok (v, mem)) =>
-            execFlow o p m bs next { s' with frame := { s'.frame with vars := keep s'.frame.vars c.dst v, mem := mem } }
+            match s'.frame.receive c v mem with
+            | .error e => some (.error e)
+            | .ok f => execFlow o p m bs next { s' with frame := f }
         else some (.error .trap) := by
   rw [execFlow, hb b (by simp)]
   simp only [hc]
@@ -547,7 +555,7 @@ theorem branch {o : FOps} {p : Prog} {bs : List GBlock} {l t e : Nat} {c : GE .b
 
 /-- The one-block statements: what their block does, against what they mean. -/
 def GS.simple : GS → Prop
-  | .skip | .ret | .set .. | .store .. | .retv .. | .alloc .. | .open _ | .close _ => True
+  | .skip | .ret | .set .. | .store .. | .retv .. | .retp .. | .lit .. | .alloc .. | .open _ | .close _ => True
   | _ => False
 
 theorem simple_block {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem} (st : GS)
@@ -612,6 +620,15 @@ theorem simple_block {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem} (st 
       | ok q =>
         rw [ha] at hrun
         exact .inr ⟨_, g, by simp only [bind, Except.bind, ha]; rfl, step_ok hp hrun⟩
+  | retp arr len off n => exact .inl ⟨_, rfl, fun m => step_ok hp rfl m⟩
+  | lit lv x d =>
+    have hrun : runGI o [.lit lv x d] s = (s.frame.lit lv x d).map fun f => ⟨s.regs, f⟩ := by
+      simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
+      cases s.frame.lit lv x d <;> rfl
+    simp only [GS.eval]
+    cases ha : s.frame.lit lv x d with
+    | error x => rw [ha] at hrun; exact .inl ⟨.error x, rfl, step_err hp hrun⟩
+    | ok q => rw [ha] at hrun; exact .inr ⟨_, s.regs, rfl, step_ok hp hrun⟩
   | «open» lv =>
     have hrun : runGI o [.open lv] s = (s.frame.open lv).map fun f => ⟨s.regs, f⟩ := by
       simp only [runGI, List.foldlM_cons, List.foldlM_nil, GI.exec]
@@ -739,7 +756,7 @@ theorem forward {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem}
     (l e k : Nat) (hp : Has bs (lowerS st l e k).1) (s : GState) (res : Res)
     (h : st.eval o S n s.frame = some res) : Does o p bs l e s res := by
   induction st generalizing l e k s res with
-  | skip | ret | set | store | retv | alloc | «open» | close => exact forward_simple (by trivial) hp h
+  | skip | ret | set | store | retv | retp | lit | alloc | «open» | close => exact forward_simple (by trivial) hp h
   | seq a b iha ihb =>
     simp only [GS.eval] at h
     cases ha : a.eval o S n s.frame with
@@ -796,9 +813,13 @@ theorem forward {o : FOps} {p : Prog} {bs : List GBlock} {S : CallSem}
         · next v mem he =>
           simp only [Option.some.injEq] at h; subst h
           obtain ⟨m, hm⟩ := hS _ _ _ _ he
-          refine ⟨g, fun m' r hr => ⟨max m m' + 1, ?_⟩⟩
-          rw [hstep, flow_le o p (Nat.le_max_left m m') hm]
-          exact exec_le o p (Nat.le_max_right m m') hr
+          cases hq : s.frame.receive c v mem with
+          | error x => exact ⟨m + 1, by rw [hstep, hm]; simp only [hq]⟩
+          | ok f =>
+            refine ⟨g, fun m' r hr => ⟨max m m' + 1, ?_⟩⟩
+            rw [hstep, flow_le o p (Nat.le_max_left m m') hm]
+            simp only [hq]
+            exact exec_le o p (Nat.le_max_right m m') hr
       · next hl =>
         simp only [hl, Bool.false_eq_true, if_false] at hstep
         simp only [Option.some.injEq] at h; subst h
@@ -828,7 +849,7 @@ theorem lowerS_labels (st : GS) (l e k : Nat) :
     k ≤ (lowerS st l e k).2 ∧
     ∀ b ∈ (lowerS st l e k).1, b.label = l ∨ (k ≤ b.label ∧ b.label < (lowerS st l e k).2) := by
   induction st generalizing l e k with
-  | skip | ret | set | store | retv | call | alloc | «open» | close => simp [lowerS]
+  | skip | ret | set | store | retv | retp | lit | call | alloc | «open» | close => simp [lowerS]
   | seq a b iha ihb =>
     have ha := iha l k (k + 1)
     have hb := ihb k e (lowerS a l k (k + 1)).2
@@ -867,7 +888,7 @@ theorem nodup_append_labels {a b : List GBlock} (ha : (a.map (·.label)).Nodup)
 theorem lowerS_nodup (st : GS) (l e k : Nat) (hl : l < k) :
     ((lowerS st l e k).1.map (·.label)).Nodup := by
   induction st generalizing l e k with
-  | skip | ret | set | store | retv | call | alloc | «open» | close => simp [lowerS]
+  | skip | ret | set | store | retv | retp | lit | call | alloc | «open» | close => simp [lowerS]
   | seq a b iha ihb =>
     have ha := lowerS_labels a l k (k + 1)
     have hb := lowerS_labels b k e (lowerS a l k (k + 1)).2
@@ -915,11 +936,11 @@ theorem lowerFn_has (fn : Fn) : Has (lowerFn fn) (lowerFn fn) := by
   have := (lowerS_labels fn.body 0 1 2).2 x hx; omega
 
 theorem fallOff_step (o : FOps) (p : Prog) (fn : Fn) (g : Store Nat) (f : Frame) (m : Nat) :
-    execFlow o p (m + 1) (lowerFn fn) 1 ⟨g, f⟩ = some (fallOff fn.ret f) := by
+    execFlow o p (m + 1) (lowerFn fn) 1 ⟨g, f⟩ = some (fallOff fn f) := by
   have := step_ok (o := o) (p := p) (s := ⟨g, f⟩) (lowerFn_has fn).head rfl m
   rw [this]
   unfold fallOff
-  cases fn.ret <;> rfl
+  cases fn.ret <;> cases fn.gives <;> rfl
 
 theorem run_back {o : FOps} {p : Prog} {m : Nat} (H : Back o p m) (fn : Fn) (s : GState)
     (r : Outcome) (h : execFlow o p m (lowerFn fn) 0 s = some r) :
@@ -976,7 +997,7 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
           rw [h2] at h; simpa [Went] using h.symm
         · exact ⟨0, _, h1, m, g, by omega, by rw [← h2]; exact h⟩
       induction st generalizing l e k s with
-      | skip | ret | set | store | retv | alloc | «open» | close => exact simple _ l e k s trivial hp h
+      | skip | ret | set | store | retv | retp | lit | alloc | «open» | close => exact simple _ l e k s trivial hp h
       | seq a b iha ihb =>
         obtain ⟨n, res, h1, h2⟩ := iha l k (k + 1) s hp.left h
         cases res with
@@ -1060,8 +1081,15 @@ theorem back (o : FOps) (p : Prog) (m : Nat) : Back o p m := by
                 refine ⟨n, .stop (.error x), by simp only [GS.eval, hv, hl, if_true, hn], ?_⟩
                 simpa [Went] using h.symm
               | ok q =>
-                exact ⟨n, .norm { s.frame with vars := keep s.frame.vars c.dst q.1, mem := q.2 },
-                  by simp only [GS.eval, hv, hl, if_true, hn], m, g, by omega, h⟩
+                simp only at h
+                cases hq : s.frame.receive c q.1 q.2 with
+                | error x =>
+                  rw [hq] at h
+                  exact ⟨n, .stop (.error x), by simp only [GS.eval, hv, hl, if_true, hn, hq, Res.ofExcept],
+                    by simpa [Went] using h.symm⟩
+                | ok f =>
+                  rw [hq] at h
+                  exact ⟨n, .norm f, by simp only [GS.eval, hv, hl, if_true, hn, hq, Res.ofExcept], m, g, by omega, h⟩
           · simp only [hl, Bool.false_eq_true, if_false] at h
             refine ⟨0, .stop (.error .trap), by simp only [GS.eval, hv, hl, Bool.false_eq_true, if_false], ?_⟩
             simpa [Went] using h.symm

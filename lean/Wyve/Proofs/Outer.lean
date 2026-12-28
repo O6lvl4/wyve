@@ -611,7 +611,7 @@ theorem still_start {fn : Fn} (h : fn.body.binds = []) (env : GEnv) (vars : Stor
 
 /-- A call of a function without buffers or result whose body runs to its end. -/
 theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f = some (.fn fn))
-    (hb : fn.bufs = []) (hr : fn.ret = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem Cell}
+    (hb : fn.bufs = []) (hr : fn.ret = none) (hv : fn.gives = none) {b : GS} (hs : fn.body = b) {vs : List ArgV} {m m' : Mem Cell}
     {n : Nat} {f' : Frame}
     (e : b.eval o (Prog.call o p n) (n + 1) { vars := bindVars fn.names vs, mem := m, env := bindEnv fn.names vs, gone := fn.isBound } = some (.norm f'))
     (em : f'.mem = m') : p.call o (n + 1) f vs m = some (.ok (none, m')) := by
@@ -619,7 +619,7 @@ theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f
     refine Mem.ext' (fun _ => rfl) (funext fun c => ?_) rfl rfl
     simp only [Mem.release]
     exact if_neg (by omega)
-  simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, hs, e, fallOff, hr,
+  simp only [Prog.call, Prog.enter, hl, Fn.scoped, hb, allocBufs, Fn.run, hs, e, fallOff, hr, hv, Option.isNone_none, Bool.and_self, if_true,
     Option.map, closeBufs, em, rel]
 
 /-- **The matrix unit does what the source says.** For a caller that keeps its
@@ -636,6 +636,7 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
   have side := k.side
   simp only [Outer.sideOk, Bool.and_eq_true, List.isEmpty_iff, Option.isNone_iff_eq_none, decide_eq_true_eq,
     bne_iff_ne, List.all_eq_true] at side
+  obtain ⟨hgv, side⟩ := side
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb, hr⟩, ma⟩, mb⟩, mc⟩, fa⟩, fb⟩, fc⟩, _⟩, npi⟩, npj⟩, nij⟩, nx⟩ := side
   simp only [Outer.guard, Guard.holds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
     decide_eq_true_eq, Ix.eval, Fn.ctx] at hg
@@ -671,6 +672,6 @@ theorem outer_correct (p : Prog) (o : FOps) (k : OuterFn) (f : String) (hl : p.l
   · obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
     obtain ⟨f', e, st'⟩ := run (Prog.call o p n) (n + 1) (by omega) (by omega) (by omega)
     have em : f'.mem = s0.mem := st'.unique st
-    exact call_plain hl hb hr k.shape e em
+    exact call_plain hl hb hr hgv k.shape e em
 
 end Wyve
