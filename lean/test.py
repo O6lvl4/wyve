@@ -1174,8 +1174,9 @@ def files():
             # what has no size to ask for: a pipe with a name
             os.mkfifo(d / "pipe") if not (d / "pipe").exists() else None
             writer = threading.Thread(target=lambda: [(d / "pipe").write_bytes(b"one\n"), (d / "pipe").write_bytes(b"t" * 200000)]); writer.start()
-            rc, out, _ = go("open", "pipe"); expect(rc == 0 and out == b"one\n\n" or out.startswith(b"t"), out[:50])
-            if out.startswith(b"one"): rc, out, _ = go("open", "pipe"); expect(out == b"t" * 200000 + b"\n", len(out))
+            rc, out, _ = go("open", "pipe")   # a reader that has it open still when the second comes gets both
+            expect(rc == 0 and out in (b"one\n\n", b"one\n" + b"t" * 200000 + b"\n") or out.startswith(b"t"), out[:50])
+            if out == b"one\n\n": rc, out, _ = go("open", "pipe"); expect(out == b"t" * 200000 + b"\n", len(out))
             writer.join()
             # what is not there, is a folder, may not be read, or has no such name
             (d / "folder").mkdir(exist_ok=True); (d / "secret").exists() or (d / "secret").write_text("x"); (d / "secret").chmod(0)
