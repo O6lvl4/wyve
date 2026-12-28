@@ -268,6 +268,8 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 [Words count:line into:seen];
 ```
 
+Such a method can return a number, a struct or a string, but not an array yet: let it take another one to put it in.
+
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
 
 One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
