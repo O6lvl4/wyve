@@ -1123,6 +1123,138 @@ theorem easy_binds (b : GS) : b.easy.binds = b.binds := by
     simp only [GS.binds, h.1.1.2, h.1.2, List.append_nil]
   · rfl
 
+/-! ### Small numbers with a sign -/
+
+theorem fits_byte (v : BitVec 8) : fits .i64 (v.toNat : Int) = .ok (BitVec.ofInt 64 v.toNat) := by
+  have hv := v.isLt
+  simp only [fits]
+  split
+  · rfl
+  · next h => exact absurd (by constructor <;> omega) h
+
+theorem convert_byte (o : FOps) (v : BitVec 8) : convert o .u8 .i64 v = .ok (BitVec.ofInt 64 (v.toNat : Int)) := by
+  rw [← fits_byte v]
+  simp only [convert, whole]
+
+/-- For any two types: with these two filled in, Lean's kernel gets lost in unfolding. -/
+theorem conv_eval (o : FOps) (f : Frame) (a b : GTy) (e : GE a) (v : a.den) (h : e.eval o f = .ok v) :
+    (GE.conv a b e).eval o f = convert o a b v := by
+  simp only [GE.eval, bind, Except.bind, h]
+
+theorem span_ok {y : String} {o : FOps} {f : Frame} (h0 : 0 ≤ (f.vars.get .i64 y).toInt) (h1 : (f.vars.get .i64 y).toInt < 2 ^ 48)
+    {t : GTy} (e : GE t) : ∀ {m : Nat}, e.span y = some m → ∀ (ht : t = .i64),
+      ∃ v : BitVec 64, (ht ▸ e : GE .i64).eval o f = .ok v ∧ (ht ▸ e : GE .i64).wrap.eval o f = .ok v ∧ v.toInt.natAbs ≤ m ∧ m < 2 ^ 63 := by
+  have fit (r : Int) (m : Nat) (h : r.natAbs ≤ m) (hm : m < 2 ^ 63) :
+      (if -(2 ^ (64 - 1)) ≤ r ∧ r < 2 ^ (64 - 1) then Except.ok (BitVec.ofInt 64 r) else .error Stop.trap) = .ok (BitVec.ofInt 64 r) ∧
+        (BitVec.ofInt 64 r).toInt = r := by
+    refine ⟨if_pos (by omega), ?_⟩
+    rw [BitVec.toInt_ofInt]; exact Int.bmod_eq_of_le (by omega) (by omega)
+  induction e with
+  | var t x =>
+    intro m h ht; subst ht
+    simp only [GE.span] at h
+    split at h
+    · next hx => subst hx; simp only [Option.some.injEq] at h; subst h; exact ⟨f.vars.get .i64 x, by simp only [GE.eval], by simp only [GE.wrap, GE.eval], by omega, by omega⟩
+    · exact absurd h (by simp)
+  | i64 c =>
+    intro m h _
+    simp only [GE.span] at h
+    split at h
+    · next hc => simp only [Option.some.injEq] at h; subst h; exact ⟨c, by simp only [GE.eval], by simp only [GE.wrap, GE.eval], Nat.le_refl _, hc⟩
+    · exact absurd h (by simp)
+  | bin t op a b iha ihb =>
+    intro m h ht; subst ht
+    cases op with
+    | add =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          obtain ⟨r1, r2⟩ := fit (v.toInt + w.toInt) (p + q) (by omega) hs
+          refine ⟨BitVec.ofInt 64 (v.toInt + w.toInt), ?_, ?_, by rw [r2]; omega, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            simp only [arith, IOp.signed, BitVec.ofInt_add, BitVec.ofInt_toInt]
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | sub =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          obtain ⟨r1, r2⟩ := fit (v.toInt - w.toInt) (p + q) (by omega) hs
+          refine ⟨BitVec.ofInt 64 (v.toInt - w.toInt), ?_, ?_, by rw [r2]; omega, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            exact congrArg Except.ok (BitVec.eq_of_toInt_eq (by rw [BitVec.toInt_sub, BitVec.toInt_ofInt]))
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | mul =>
+      simp only [GE.span] at h
+      split at h
+      · next p q ha hb =>
+        split at h
+        · next hs =>
+          simp only [Option.some.injEq] at h; subst h
+          obtain ⟨v, a1, a2, a3, _⟩ := iha ha rfl
+          obtain ⟨w, b1, b2, b3, _⟩ := ihb hb rfl
+          have hm : (v.toInt * w.toInt).natAbs ≤ p * q := by rw [Int.natAbs_mul]; exact Nat.mul_le_mul a3 b3
+          obtain ⟨r1, r2⟩ := fit (v.toInt * w.toInt) (p * q) hm hs
+          refine ⟨BitVec.ofInt 64 (v.toInt * w.toInt), ?_, ?_, by rw [r2]; exact hm, hs⟩
+          · simp only [GE.eval, bind, Except.bind] at a1 b1 ⊢; rw [a1, b1]; simp only [arith, IOp.signed]; exact r1
+          · simp only [GE.wrap, GE.eval, bind, Except.bind] at a2 b2 ⊢; rw [a2, b2]
+            simp only [arith, IOp.signed, BitVec.ofInt_mul, BitVec.ofInt_toInt]
+        · exact absurd h (by simp)
+      · exact absurd h (by simp)
+    | _ => exact absurd h (by simp [GE.span])
+  | conv a b e _ =>
+    intro m h ht; subst ht
+    cases a with
+    | u8 =>
+      cases e with
+      | var _ x =>
+        simp only [GE.span, Option.some.injEq] at h; subst h
+        have hv := (f.vars.get .u8 x).isLt
+        obtain ⟨_, r2⟩ := fit ((f.vars.get .u8 x).toNat : Int) 255 (by omega) (by omega)
+        have r1 := (conv_eval o f .u8 .i64 (.var .u8 x) _ (by simp only [GE.eval])).trans (convert_byte o (f.vars.get .u8 x))
+        exact ⟨_, r1, r1, by rw [r2]; omega, by omega⟩
+      | _ => exact absurd (show (none : Option Nat) = some m from h) (by simp)
+    | _ => exact absurd (show (none : Option Nat) = some m from h) (by simp)
+  | _ => intro m h ht; first | exact absurd ht (by simp) | (subst ht; exact absurd (show (none : Option Nat) = some m from h) (by simp))
+
+theorem brief_ok (o : FOps) (S : CallSem) (n : Nat) (x : String) (e : GE .i64) (f : Frame) :
+    (GS.brief x e).eval o S n f = (GS.set .i64 x e).eval o S n f := by
+  simp only [GS.brief]
+  split
+  · next y _ =>
+    split
+    · next h =>
+      obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp h.2
+      have hg : (GE.cmp .i64 .eq (.bin .i64 .shr (.var .i64 y) (.i64 48)) (.i64 0)).eval o f =
+          .ok (decide (((f.vars.get .i64 y).sshiftRight 48).toInt = 0)) := rfl
+      by_cases hv : ((f.vars.get .i64 y).sshiftRight 48).toInt = 0
+      · simp only [GS.eval, hg, hv, decide_true]
+        rw [BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow] at hv
+        obtain ⟨v, h1, h2, _⟩ := span_ok (o := o) (f := f) (y := y) (by omega) (by omega) e hm rfl
+        simp only at h1 h2
+        rw [h1, h2]
+      · simp only [GS.eval, hg, hv, decide_false]
+    · rfl
+  · rfl
+
+theorem brief_binds (x : String) (e : GE .i64) : (GS.brief x e).binds = [] := by
+  simp only [GS.brief]; split
+  · split <;> rfl
+  · rfl
+
 /-! ### The whole pass -/
 
 theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) (f : Frame), F.Hold f →
@@ -1152,6 +1284,7 @@ theorem opt_eval (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ (F : Facts) 
             have := hf p h1
             simpa only [Frame.at0, h2.1.1.1.1, h2.1.1.1.2, if_false] using this)).trans ((loose_ok o S n _ _ f (below_ok hf hc)).trans (ih _ f hf))
       · rw [← kept_again]; exact kept_ok hf he
+  | set t x e => intro F f _; cases t <;> first | rfl | exact brief_ok o S n x e f
   | _ => intro F f _; rfl
 
 theorem assumed_binds {b : GS} : ∀ {U : Facts}, (U.assumed b).binds = b.binds
@@ -1183,6 +1316,7 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
         obtain ⟨rfl, rfl⟩ := h; rfl
       · exact absurd h (by simp)
     · rw [split_binds]; simp only [GS.binds, told_binds, loose_binds]; exact ih _
+  | set t x e => intro F; cases t <;> first | rfl | exact brief_binds x e
   | _ => intro F; rfl
 
 theorem lookup_opt (p : Prog) (f : String) : p.opt.lookup f = (p.lookup f).map Def.opt := by
