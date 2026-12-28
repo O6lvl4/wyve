@@ -320,7 +320,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: written":      (text("s[0] = 'x';"), REFUSED, None),
   "string: renamed":      (text("s = @\"x\";"), REFUSED, None),
   "string: by ==":        (text("if (s == s) { return; }"), REFUSED, None),
-  "string: as int":       (text("int a = s[0];"), REFUSED, None),
+  "string: as int":       (text("int a = s[0];"), OK, None),
   "string: as number":    (text("int a = @\"1\";"), REFUSED, None),
   "string: as array":     (text("[T f:s into:s count:n];"), REFUSED, None),
   "string: array as string": (text("[T g:b];"), REFUSED, None),
@@ -405,14 +405,14 @@ INLINE = {  # name: (source, exit code, WVN code)
   "bool: C's true":     (text("BOOL a = true;"), REFUSED, None),
   "string: the language's own": ("@interface WYVString\n@end\n" + text("return;"), REFUSED, None),
   "double: ok":         (src("double a = (double)s * 2.0;", contracts=""), OK, None),
-  "double: float literal": (src("double a = 2.0f;", contracts=""), REFUSED, None),
+  "double: float literal": (src("double a = 2.0f;", contracts=""), OK, None),
   "float: double literal": (src("float a = 2.0;", contracts=""), REFUSED, None),
   "double: mixed":      (src("double a = 2.0; float b = s * a;", contracts=""), REFUSED, None),
   "double: %":          (src("double a = 2.0 % 1.0;", contracts=""), REFUSED, None),
   "byte: ok":           (src("WYVByte a = 'x'; if (a == '\\n') { return; }", contracts=""), OK, None),
   "byte: too large":    (src("WYVByte a = 256;", contracts=""), REFUSED, None),
   "byte: arithmetic":   (src("WYVByte a = 1; WYVByte b = a + a;", contracts=""), REFUSED, None),
-  "byte: as int":       (src("WYVByte a = 1; int b = a;", contracts=""), REFUSED, None),
+  "byte: as int":       (src("WYVByte a = 1; int b = a;", contracts=""), OK, None),
   "byte: bad escape":   (src("WYVByte a = '\\q';", contracts=""), REFUSED, None),
   "integer: too large": (src("WYVInt64 a = 9223372036854775808;", contracts=""), REFUSED, None),
   "integer: least":     (src("WYVInt64 a = -9223372036854775808;", contracts=""), OK, None),
@@ -1315,7 +1315,7 @@ def outside():
         for top, said in [
             ("const int a = b; const int b = 1;", "`a` needs `b`, which is declared further down"), ("const int a = a;", "`a` needs its own value"), ("const int a = x;", "`x` is no constant"), ("const int a = [P f];", "known when compiling"),
             ("const int a = 2147483647 + 1;", "`a` does not fit `int`"), ("const int a = 1 << 31;", "`a` does not fit `int`"), ("const int a = 1 << 32;", "a shift by 32"), ("const int a = 1 / 0;", "division by zero"), ("const int a = -2147483648 % -1;", "does not fit"),
-            ("const WYVUInteger a = 1 - 2;", "cannot be negative"), ("const WYVByte a = 255 + 1;", "does not fit `WYVByte`"), ("const float a = 1;", "`a` is a `float`, and this is not one"), ("const int a = 1.0;", "`a` is a `int`"), ("const int a = 1, a = 2;", "already defined"),
+            ("const WYVUInteger a = 1 - 2;", "cannot be negative"), ("const WYVByte a = 255 + 1;", "does not fit `WYVByte`"), ("const float a = 1.0;", "`a` is a `float`, and this is not one"), ("const float a = 16777217;", "no `float` is exactly"), ("const int a = 1.0;", "`a` is a `int`"), ("const int a = 1, a = 2;", "already defined"),
             ("static int a = 1;", "only a constant"), ("int a = 1;", "only a constant"), ("static int f(int x) { return x; }", "belongs to an @implementation"), ("const int a[2] = {1, 2};", "an array cannot be a constant"), ("const Ball s = 1;", "`Ball` is none of these"),
             ("const long a = 1;", "write `WYVInt64`"), ("typedef enum { A };", "no name after"), ("typedef enum { } E;", "no values"), ("enum : long { A };", "an enumeration is of `int`"), ("enum { A = 2147483647, B };", "`B` does not fit `int`"), ("enum { A, A };", "already defined"),
             ("@layout(columns)\n@interface Q\n@end\ntypedef struct { int x; } R;", "@layout goes before"), ("#pragma once", "unknown directive"),
@@ -1346,6 +1346,17 @@ def private():
         rc, out = run(WYVEC, "run", HERE / "tests/each.wyv"); expect(rc == 0 and out == "1 a,b\n2 a,b\na\nb\n(0) 0 (1) 0 1 4 9 (4) 0 1 4 9 16 25 36 49 64 (9) a,b\n", out)
         f.write_text('const WYVString N = @"héy";\nint main(void) { WYVUInteger s = N.length; for (WYVByte c in N) s += 1; if (N[0] == 104) s += 100; if ([N isEqualToString:@"héy"]) s += 1000; WYVLog(@"%zu", s); return 0; }\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1108\n", out)
+
+def widening():
+    """A value gets a wider type without a cast, as in C and with the results of C."""
+    rc, out = run(WYVEC, "run", HERE / "tests/widening.wyv"); expect(rc == 0 and out == '3.00000000000000000 0.00000000000000000 3.50000000000000000 1.10000002384185791 1.21000003814697266 1.000000 -2.000000\n14 5000000007 7\n11.00000023841857910 1 0 1\n14.00000000000000000 5000000007 0.400000 2.000000\n3 198 99.000000 1\n1.000000 2.000000 9\n3 4 9\n3.000000 0.33333333333333331 5.000000 0.000000 3.000000 20000000000\n1.000000 4.500000\n', out)
+    rc, out = run(sys.executable, HERE / "tests/widening.py", WYVEC, 1, 200); expect(rc == 0, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "f.wyv"
+        for body, says in [("float g = a;", "`a` is int, but float"), ("float g = d;", "`d` is double"), ("int g = l;", "`l` is WYVInt64"), ("int g = u;", "but int is needed"), ("u = u + a;", "`a` is int"), ("if (u > a) a = 1;", "`a` is int"), ("int g = 1.5;", "not int"), ("a += 1.5;", "not int"),
+                           ("double g = b;", "`b` is BOOL"), ("double g = l;", "`l` is WYVInt64"), ("float g = 16777217;", "no `float` is exactly 16777217"), ("WYVByte g = c + 1;", "`(WYVByte)(…)`"), ("xs[a - 9] = 1;", None), ('WYVLog(@"%d", xs[a]);', None)]:
+            f.write_text("int main(void) { int a = 7; WYVUInteger u = 3; double d = 2.5; WYVInt64 l = 9; int xs[4]; BOOL b = YES; WYVByte c = 65; " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "run", f); expect((rc == 1 and says in out) if says else rc not in (0, 1), f"{body}: {rc} {out}")
 
 def formats():
     """Widths, flags and hexadecimal numbers in formats, against C's `printf`."""
@@ -1858,7 +1869,7 @@ SYNTAX = {
     "a case without switch": "case 1: return 0;",
     "switch on a double": "double x = 0.0; switch (x) { case 1: break; }",
     "in no array": "int n = 3; for (int x in n) { }",
-    "in an array of another type": XS + " for (double x in xs) { }",
+    "in an array of another type": XS + " for (BOOL x in xs) { }",
     "in: adding": XS + " for (int x in xs) { [xs addObject:x]; }",
     "in: removing": XS + " for (int x in xs) { [xs removeLastObject]; }",
     "in: sorting": XS + " for (int x in xs) { [xs sort]; }",
@@ -1957,7 +1968,7 @@ for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'empty
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
-         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
+         "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
          "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)

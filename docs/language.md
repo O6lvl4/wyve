@@ -155,7 +155,11 @@ in hexadecimal or as `'a'`.
 
 - `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInteger`. As in C,
   `==` binds tighter than `&`.
-- Types change only by a cast: `(int)`, `(WYVUInteger)`, `(float)` and so on.
+- A value gets a wider type by itself where every value of the first is one of the second: a `WYVByte` as an
+  `int`, an `int` as a `WYVInt64` or a `double`, a `float` as a `double`. As in C it is worked out in its own
+  type first, so `double d = 7 / 2;` is 3. All else takes a cast, `(int)x`, which stops the program if the value
+  does not fit.
+- A subscript can be an `int`, and stops the program if it is negative.
 - `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
