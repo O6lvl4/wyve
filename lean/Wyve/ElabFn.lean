@@ -103,6 +103,7 @@ partial def SStmt.subst (cs : List (String × SExpr)) : SStmt → SStmt
 /-- `[text length]` and `[xs count]`, as `text.length`, unless what they are sent to is a struct or
     an interface, which may have methods of that name. -/
 partial def SExpr.lengths (not : List String) : SExpr → SExpr
+  | .send (.string b) "length" [] => .int b.length
   | .call x s [] => if (s == "length" || s == "count") && x != "self" && !not.contains x then .var (manyOf x) else .call x s []
   | .index a i => .index a (i.lengths not)
   | .bin op a b => .bin op (a.lengths not) (b.lengths not)
@@ -1099,6 +1100,35 @@ def FCtx.fresh (c : FCtx) (x : String) : E Unit :=
 
 def closing (pools : Nat) : List GS := (List.range pools).reverse.map .close
 
+/-- A statement with a call where its parts are used more than once, as in `Ball b = balls[[T f]];`: the
+    call goes first, into a variable of its own. An assignment works out its right side first, as
+    clang does, unless it is a struct. -/
+def FCtx.takenApart (c : FCtx) (s : SStmt) : Option (List SStmt) :=
+  let runs (e : SExpr) : Bool := !(e.pull c.temp 0).1.isEmpty
+  let isRecord (a : String) : Bool := (c.record? a).isSome
+  let (x, y) := (s!".one{c.vars.length}", s!".two{c.vars.length}")
+  match s with
+  | .assign a i add e l =>
+    if isRecord a then if runs i then some [.decl .u64 x i l, .assign a (.var x) add e l] else none
+    else if !(runs i || add && e.hasCall) then none
+    else match (c.arrays.find? (·.name == a)).bind (·.ty.elem) with
+      | some t => some [.decl t x (e.fit t) l, .decl .u64 y i l, .assign a (.var y) add (.var x) l]
+      | none => none
+  | .record type b [.index a i] list l => if isRecord a && runs i then some [.decl .u64 x i l, .record type b [.index a (.var x)] list l] else none
+  | .setVar b add (.index a i) l => if isRecord a && runs i then some [.decl .u64 x i l, .setVar b add (.index a (.var x)) l] else none
+  | .ret (some (.index a i)) l => if isRecord a && runs i then some [.decl .u64 x i l, .ret (some (.index a (.var x))) l] else none
+  | .record "WYVString" b [.call z s [i, n]] list l =>
+    if (s == "substringFrom:length:" || s == "stringWithBytes:length:") && (i.hasCall || n.hasCall) then
+      if s == "substringFrom:length:" then some [.decl .u64 x i l, .decl .u64 y n l, .record "WYVString" b [.call z s [.var x, .var y]] list l]
+      else if i.hasCall then none else some [.decl .u64 y n l, .record "WYVString" b [.call z s [i, .var y]] list l]
+    else none
+  | .loop iv lo sub hi b l =>
+    -- worked out again for each round, as it says
+    if !hi.hasCall then none else
+    let left : SExpr := if sub = 0 then .var iv else .bin .add (.var iv) (.int sub)
+    some [.ite (.bool true) [.decl .u64 iv (.int lo) l, .while (.cmp .lt left hi) b [.setVar iv false (.bin .add (.var iv) (.int 1)) l] l] [] l]
+  | _ => none
+
 /-- The arguments' own calls first, then the call itself. -/
 def pulledCall (temp : String) : SExpr → List (String × SExpr) × SExpr
   | .call i s args => let (cs, args, _) := pullAll temp args 0; (cs, .call i s args)
@@ -1520,6 +1550,7 @@ partial def FCtx.addAll (c : FCtx) (x type : String) (level : Nat) (y : SExpr) :
 partial def FCtx.stmts (c : FCtx) : List SStmt → E GS
   | [] => .ok .skip
   | s :: ss => do
+    if let some first := c.takenApart s then return ← c.stmts (first ++ ss)
     let (a, c') ← c.stmt s
     let a := if c.marks then marked s.line a else a
     if ss.isEmpty then return a
