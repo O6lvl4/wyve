@@ -16,6 +16,11 @@ def prelude : String := "
 - (WYVUInt64)indexOfString:(WYVString)part;
 - (int)compare:(WYVString)other;
 - (WYVUInt64)firstEight;
+- (WYVString)substringToIndex:(WYVUInt64)end;
+- (WYVString)substringFromIndex:(WYVUInt64)start;
+- (WYVString)stringByTrimmingWhitespace;
+- (WYVUInt64)spaces;
+- (double)longDoubleValue;
 - (int)intValue;
 - (double)doubleValue;
 - (WYVString)stringByAppendingString:(WYVString)other;
@@ -143,6 +148,26 @@ def prelude : String := "
 }
 
 // -1, 0 or 1, by bytes
+- (WYVString)substringToIndex:(WYVUInt64)end { return [WYVString stringWithBytes:self.bytes length:end]; }
+- (WYVString)substringFromIndex:(WYVUInt64)start { return [WYVString stringWithBytes:self.bytes + start length:self.length - start]; }
+
+// how many spaces, tabs and line breaks it starts with
+- (WYVUInt64)spaces
+{
+    WYVUInt64 i = 0;
+    while (i < self.length && (self[i] == ' ' || self[i] >= 9 && self[i] <= 13)) { i++; }
+    return i;
+}
+
+// without those at both ends
+- (WYVString)stringByTrimmingWhitespace
+{
+    WYVUInt64 start = [self spaces];
+    WYVUInt64 end = self.length;
+    while (end > start && (self[end - 1] == ' ' || self[end - 1] >= 9 && self[end - 1] <= 13)) { end--; }
+    return [WYVString stringWithBytes:self.bytes + start length:end - start];
+}
+
 // the first eight bytes, or what there is and then zeros, as a number: if those of two strings
 // differ, they are in the order of the strings
 - (WYVUInt64)firstEight
@@ -180,10 +205,37 @@ def prelude : String := "
 // The number at the start, the nearest there is, as in C; 0 if there is none.
 - (double)doubleValue
 {
-    WYVUInt64 limbs[140];
-    WYVUInt64 i = 0;
+    WYVUInt64 i = [self spaces];
     BOOL minus = NO;
-    if (self.length > 0 && (self[0] == '-' || self[0] == '+')) { minus = self[0] == '-'; i = 1; }
+    if (i < self.length && (self[i] == '-' || self[i] == '+')) { minus = self[i] == '-'; i += 1; }
+    // up to 15 digits and no exponent, as nearly all are: then both parts are exact, and it is rounded once
+    WYVUInt64 whole = 0;
+    WYVUInt64 digits = 0;
+    double ten = 1.0;
+    while (i < self.length && self[i] >= '0' && self[i] <= '9') {
+        if (digits < 16) { whole = whole * 10 + ((WYVUInt64)self[i] - 48); }
+        digits += 1;
+        i += 1;
+    }
+    if (i < self.length && self[i] == '.') {
+        i += 1;
+        while (i < self.length && self[i] >= '0' && self[i] <= '9') {
+            if (digits < 16) { whole = whole * 10 + ((WYVUInt64)self[i] - 48); ten = ten * 10.0; }
+            digits += 1;
+            i += 1;
+        }
+    }
+    if (digits > 15 || i < self.length && (self[i] == 'e' || self[i] == 'E')) { return [self longDoubleValue]; }
+    double r = (double)whole / ten;
+    return minus ? -r : r;
+}
+
+- (double)longDoubleValue
+{
+    WYVUInt64 limbs[140];
+    WYVUInt64 i = [self spaces];
+    BOOL minus = NO;
+    if (i < self.length && (self[i] == '-' || self[i] == '+')) { minus = self[i] == '-'; i += 1; }
     // `whole` times 10 to the `up`, over 10 to the `down`; `digits` counts from the first that is not 0
     WYVUInt64 whole = 0;
     WYVUInt64 digits = 0;
@@ -241,12 +293,12 @@ def prelude : String := "
 // The number at the start; 0 if there is none. One too large for an `int` traps.
 - (int)intValue
 {
-    WYVUInt64 i = 0;
+    WYVUInt64 i = [self spaces];
     int value = 0;
     BOOL minus = NO;
-    if (self.length > 0 && (self[0] == '-' || self[0] == '+')) {
-        if (self[0] == '-') { minus = YES; }
-        i = 1;
+    if (i < self.length && (self[i] == '-' || self[i] == '+')) {
+        if (self[i] == '-') { minus = YES; }
+        i += 1;
     }
     while (i < self.length && self[i] >= '0' && self[i] <= '9') {
         int digit = (int)self[i] - '0';
