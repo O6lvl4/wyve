@@ -255,9 +255,7 @@ def elabModule (m : Module) : E VerifiedProg := do
       | err line s!"@implementation {iface} has no @interface" "WVN001"
     -- the prelude does not see the program's constants
     -- and a file sees its own and those of what it imports
-    let here := line / fileLines
-    let seen := here :: (m.sees[here]?.getD [])
-    let consts := if preludeNames.contains iface then [] else m.consts.filter fun c => seen.contains ((m.constsIn.lookup c.1).getD 0)
+    let consts := if preludeNames.contains iface then [] else (m.constsOf[line / fileLines]?).getD m.consts
     for (d, body) in defs do
       let body := body.map (·.subst consts)
       for p in d.params do
@@ -279,9 +277,9 @@ def elabModule (m : Module) : E VerifiedProg := do
           effect := s.contracts.effect, vectorize := s.contracts.vectorize, bounds := s.contracts.bounds,
           limits := s.contracts.limits, airborne := s.contracts.airborne, body := ← body.mapM (elabStmt s.params), line := d.line }
       out := out ++ [(symbol, .kernel k)]
-  let own := (out.map (·.1)).filter fun x => !preludeNames.any fun n => x.startsWith (n ++ "_")
+  let own := (out.map (·.1)).filter fun x => !x.contains '$' && !preludeNames.any fun n => x.startsWith (n ++ "_")
   if own.isEmpty then err 1 "no kernels"
-  -- of the prelude, what is used
+  -- of the prelude and of other packages, what is used
   let used := out.reach out.length own
   let kept : Prog := out.filter fun d => used.contains d.1
   if h : kept.verify = true then return ⟨kept, h⟩

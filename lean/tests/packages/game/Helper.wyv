@@ -1,0 +1,6 @@
+@interface Helper
++ (int)twice:(int)x;
+@end
+@implementation Helper
++ (int)twice:(int)x { return x * 2; }
+@end

@@ -678,8 +678,9 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
 
 /-- Build the deliverables into `out` and record what is known about them. -/
-def evidence (file : String) (files : Array Source) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
+def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir : String) : IO Bool := do
   let ks := kernels p
+  let files := fs.files
   IO.FS.createDirAll out
   -- Stale evidence must not survive a failed run.
   if ← (out / "evidence.json").pathExists then IO.FS.removeFile (out / "evidence.json")
@@ -729,7 +730,7 @@ def evidence (file : String) (files : Array Source) (out : System.FilePath) (p :
         Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
           ("claims", json (claims i))]).toArray),
       ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "assumed", "open", "failed"].map fun st => (st, count st)))]
-    IO.FS.writeFile (out / "evidence.json") (places files doc.pretty ++ "\n")
+    IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
 
@@ -843,7 +844,7 @@ def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : 
 
 def dispatch (cmd file : String) (opt : Option String) : IO UInt32 := do
   let (files, wrong) ← load file
-  let read : Except Diag Module := match wrong with | some d => .error d | none => join files
+  let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
     for d in ds do IO.eprint (d.renderIn files file)

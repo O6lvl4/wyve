@@ -1,0 +1,4 @@
+@package Game from:@"github.com/you/game"
+@requires Physics at:@"../physics"
+@requires Maps at:@"../maps"
+@end

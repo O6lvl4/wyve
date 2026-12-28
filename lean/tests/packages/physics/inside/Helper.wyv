@@ -1,0 +1,7 @@
+// In a folder further down: other packages cannot see it.
+@interface Helper
++ (int)twice:(int)x;
+@end
+@implementation Helper
++ (int)twice:(int)x { return x + x + 1; }
+@end

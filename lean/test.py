@@ -564,6 +564,76 @@ def scan_catches(what, a, b):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / "tests/scan.c", d / "w.ll"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+def packages():
+    """Three packages that use the same names for different things."""
+    f = HERE / "tests/packages/game/main.wyv"
+    for env in ({}, PIECES):
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, **env})
+        expect((p.returncode, p.stdout) == (0, "0.5 3.0 3 8\nmaps on physics 8 9\n"), p.stdout + p.stderr)
+    oracle(f)
+    _, ir = run(WYVEC, "build", f)
+    expect("World_step" in ir and "World_scale" not in ir, "what is not used is in the program")
+    with tempfile.TemporaryDirectory() as d:
+        rc, out = run(WYVEC, "evidence", f, "-o", d); expect(rc == 0, out)
+        text = (Path(d) / "evidence.json").read_text(); expect("$" not in text and "Package.wyv" in text, text[:2000])
+def wrong_packages():
+    def unit(name, one="one", body="return 1;"): return f"@interface {name}\n+ (int){one};\n@end\n@implementation {name}\n+ (int){one} {{ {body} }}\n@end\n"
+    def needs(name, *others): return f"@package {name}\n" + "".join(f'@requires {o} at:@"../{o.lower()}"\n' for o in others) + "@end\n"
+    base = {"a/Package.wyv": needs("A", "B", "C"), "b/Package.wyv": needs("B"), "c/Package.wyv": needs("C"),
+            "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Bee one];"), "b/b.wyv": unit("Bee"), "c/c.wyv": unit("Cee")}
+    both = "@import B;\n@import C;\n"
+    cases = [  # what is different, the message, the place
+        ({}, None, None),
+        ({"a/main.wyv": "@import D;\n" + unit("Mine")}, "does not require `D`", "main.wyv:1"),
+        ({"a/main.wyv": "@import B\n" + unit("Mine")}, "expected `;`", "main.wyv:2"),
+        ({"a/main.wyv": "@import B;\n@import B;\n" + unit("Mine")}, "imported twice", "main.wyv:2"),
+        ({"a/main.wyv": "@import A;\n" + unit("Mine")}, "part of `A` itself", "main.wyv:1"),
+        ({"a/main.wyv": unit("Mine") + "@import B;\n"}, "before everything else", "main.wyv:7"),
+        ({"a/main.wyv": '#import "../b/b.wyv"\n' + unit("Mine")}, "belongs to the package `B`", "main.wyv:1"),
+        ({"a/main.wyv": '#import "Package.wyv"\n' + unit("Mine")}, "not a part of the program", "main.wyv:1"),
+        ({"a/main.wyv": unit("Mine", body="return [Bee one];"), "a/x.wyv": ""}, "Bee", "main.wyv:5"),
+        ({"a/Package.wyv": None}, "needs a `Package.wyv`", "main.wyv:1"),
+        ({"a/Package.wyv": "@requires B\n"}, "starts with `@package`", "Package.wyv:1"),
+        ({"a/Package.wyv": needs("A", "B", "B")}, "required twice", "Package.wyv:3"),
+        ({"a/Package.wyv": needs("A", "B").replace("@end\n", "")}, "expected `@requires` or `@end`", "Package.wyv:3"),
+        ({"a/Package.wyv": needs("WYVString", "B")}, "the language's own", "Package.wyv:1"),
+        ({"b/Package.wyv": None}, "has no `Package.wyv`", "a/Package.wyv:2"),
+        ({"b/Package.wyv": needs("Bees")}, "calls itself `Bees`", "a/Package.wyv:2"),
+        ({"b/b.wyv": None}, "has no `.wyv` files", "a/Package.wyv:2"),
+        ({"b/b.wyv": unit("Bee", body="return x;")}, "x", "b.wyv:5"),
+        ({"b/b.wyv": unit("Bee") + "int main(void) { return 0; }\n"}, "is a program", "b.wyv:7"),
+        # a circle, of two and of three
+        ({"b/Package.wyv": needs("B", "A"), "b/b.wyv": "@import A;\n" + unit("Bee")}, "cannot import each other", ".wyv:1"),
+        ({"b/Package.wyv": needs("B", "C"), "b/b.wyv": "@import C;\n" + unit("Bee"), "c/Package.wyv": needs("C", "A"), "c/c.wyv": "@import A;\n" + unit("Cee")}, "cannot import each other", ".wyv:1"),
+        # the same name in two packages: fine until it is used, unless it gets another
+        ({"a/main.wyv": both + unit("Mine"), "c/c.wyv": unit("Bee")}, None, None),
+        ({"a/main.wyv": both + unit("Mine", body="return [Bee one];"), "c/c.wyv": unit("Bee")}, "`Bee` is both in the package `B` and in the package `C`", "main.wyv:7"),
+        ({"a/main.wyv": "@import B;\n@import C (Bee as Sea);\n" + unit("Mine", body="return [Bee one] + [Sea one];"), "c/c.wyv": unit("Bee")}, None, None),
+        ({"a/main.wyv": "@import B;\n@import C (Bee as Sea);\n" + unit("Mine")}, "`C` has no `Bee`", "main.wyv:2"),
+        # one's own name wins, whatever a package adds
+        ({"a/main.wyv": "@import B;\n" + unit("Bee", body="return 2;")}, None, None),
+        # what lies in a folder further down is not to be seen from outside, nor what a package imports
+        ({"b/in/d.wyv": unit("Dee"), "b/b.wyv": '#import "in/d.wyv"\n' + unit("Bee"), "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Dee one];")}, "`Dee` is in the package `B`", "main.wyv:6"),
+        ({"b/Package.wyv": needs("B", "C"), "b/b.wyv": "@import C;\n" + unit("Bee"), "a/main.wyv": "@import B;\n" + unit("Mine", body="return [Cee one];")}, "`Cee` is in the package `C`", "main.wyv:6"),
+        # two different packages of one name, each asked for by another
+        ({"b/Package.wyv": needs("B").replace("@end", '@requires X at:@"../x1"\n@end'), "b/b.wyv": "@import X;\n" + unit("Bee", body="return [Ex one];"),
+          "c/Package.wyv": needs("C").replace("@end", '@requires X at:@"../x2"\n@end'), "c/c.wyv": "@import X;\n" + unit("Cee", body="return [Ex one];"),
+          "x1/Package.wyv": needs("X"), "x1/x.wyv": unit("Ex"), "x2/Package.wyv": needs("X"), "x2/x.wyv": unit("Ex", body="return 2;"),
+          "a/main.wyv": both + unit("Mine", body="return [Bee one] * 10 + [Cee one];") + "int main(void) { return [Mine one]; }\n"}, 12, None),
+        ({"a/Package.wyv": needs("A", "C").replace("@end", '@requires B 1.4 from:@"x"\n@end')}, "fetching a package", "Package.wyv:3"),
+    ]
+    for change, message, place in cases:
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (base | change).items():
+                if text is not None: (Path(d) / n).parent.mkdir(parents=True, exist_ok=True); (Path(d) / n).write_text(text)
+                else: (Path(d) / n).parent.mkdir(parents=True, exist_ok=True)
+            main = Path(d) / "a/main.wyv"
+            if isinstance(message, int):
+                p = subprocess.run([str(WYVEC), "run", str(main)], capture_output=True, text=True, timeout=60)
+                expect(p.returncode == message, f"{p.returncode}\n{p.stdout}{p.stderr}"); continue
+            rc, out = run(WYVEC, "check", main)
+            if message is None: expect(rc == 0, f"{change}\n{out}")
+            else: expect(rc in (1, 3) and message in out and place in out and "⟦" not in out and "$" not in out, f"{change}\nwanted {message!r} at {place}\n{out}")
 GAME = "moved 3\n0: 0.50\n1: 1.00\n2: 1.50\n3 below 100\n"
 def several_files():
     f = HERE / "tests/import/game.wyv"
@@ -892,7 +962,7 @@ for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = la
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
 for name in ["everyday", "types", "structs", "methods", "strings", "flags", "output", "pools", "scan"]: tests[f"in pieces: {name}.wyv"] = lambda name=name: in_pieces(name)
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages}
 for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
