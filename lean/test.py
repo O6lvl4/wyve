@@ -479,7 +479,7 @@ ARITH_SABOTAGE = [
 ]
 CALL_SABOTAGE = [
   ("no length check on a call", re.compile(r"(%\.g\S+) = icmp ugt i64 .*"), r"\1 = icmp ugt i64 0, 1"),
-  ("wrong callee", "call i32 @R_isEven_", "call i32 @R_isOdd_"),
+  ("wrong callee", "call i32 @R_isEven_(", "call i32 @R_isOdd_("),
   ("result dropped", re.compile(r"store i32 (%\.v\d+), ptr"), "store i32 0, ptr"),
   ("arguments swapped", re.compile(r"(call void @R_quicksort_count_from_to_\(ptr %\S+, i64 [^,]+), i64 ([^,]+), i64 ([^)]+)\)"),
    r"\1, i64 \3, i64 \2)"),

@@ -9,12 +9,29 @@ Wyve only does that where a kernel asks for it. What is lost today stands in deb
 ratio it must not get worse than. A case that is not there may not be lost. One that is there
 and is won has to be taken out, so the list only gets shorter.
 """
-import json, os, pathlib, platform, subprocess, sys, tempfile
+import json, os, pathlib, platform, statistics, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 WYVEC = os.environ.get("WYVEC", str(ROOT / "lean/.lake/build/bin/wyvec"))
 CC = os.environ.get("CC", "clang")
+
+
+MACHINE = "-march=native" if platform.machine() == "x86_64" else "-mcpu=native"
+
+
+def builds(out):
+    """How long it takes to make a library of eleven programs, from C and from Wyve, in turns."""
+    env = {**os.environ, "WYVE_CACHE": "", "WYVE_CPU": "native"}
+    how = ([CC, "-O3", MACHINE, "-shared", ROOT / "bench/blood/c.c", "-o", out / "c.so"],
+           [WYVEC, "lib", ROOT / "bench/blood/work.wyv", "-o", out / ("w.dylib" if platform.system() == "Darwin" else "w.so")])
+    took = ([], [])
+    for _ in range(9):
+        for command, times in zip(how, took):
+            start = time.perf_counter()
+            subprocess.run(command, check=True, env=env, capture_output=True)
+            times.append((time.perf_counter() - start) * 1e6)
+    return "building 11 programs", *map(statistics.median, took)
 
 
 def build(out):
@@ -24,7 +41,7 @@ def build(out):
         subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True)
     for source in (HERE / "rival.c", ROOT / "bench/blood/c.c"):
         objects.append(str(out / (source.stem + "_c.o")))
-        subprocess.run([CC, "-O3", "-march=native" if platform.machine() == "x86_64" else "-mcpu=native", "-ffp-contract=off", "-c", source, "-o", objects[-1]], check=True)
+        subprocess.run([CC, "-O3", MACHINE, "-ffp-contract=off", "-c", source, "-o", objects[-1]], check=True)
     subprocess.run([CC, "-O2", "-w", HERE / "main.c", *objects, "-lm", "-lpthread", "-o", out / "race"], check=True)
     return out / "race"
 
@@ -47,6 +64,12 @@ def main():
     best, wrong = {}, set()
     with tempfile.TemporaryDirectory() as d:
         race = build(pathlib.Path(d))
+        for go in range(3):
+            name, c, wyve = builds(pathlib.Path(d))
+            if name not in best or wyve / c < best[name][1] / best[name][0]:
+                best[name] = (c, wyve)
+            if judge(best[name][1] / best[name][0], debts.get(name), slack) in ("won", "paid"):
+                break
         again = []
         for go in range(3):
             for line in subprocess.run([race, *again], check=True, capture_output=True, text=True).stdout.splitlines():
@@ -56,7 +79,7 @@ def main():
                     wrong.add(name)
                 if name not in best or wyve / c < best[name][1] / best[name][0]:
                     best[name] = (c, wyve)
-            again = [n for n, (c, w) in best.items() if judge(w / c, debts.get(n), slack) in ("lost", "owed")]
+            again = [n for n, (c, w) in best.items() if n != "building 11 programs" and judge(w / c, debts.get(n), slack) in ("lost", "owed")]
             if not again:
                 break
     print(f"{'microseconds':32}{'C':>11}{'Wyve':>11}{'Wyve/C':>9}")
