@@ -1,6 +1,9 @@
 // Arrays that grow.
 
-@interface Item : WYVStruct { WYVByte tag; WYVInt64 weight; float x; }
+@interface Item : WYVStruct
+@property WYVByte tag;
+@property WYVInt64 weight;
+@property float x;
 - (WYVInt64)double;
 - (void)push:(float)by;
 @end

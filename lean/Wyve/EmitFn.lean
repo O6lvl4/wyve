@@ -80,9 +80,10 @@ def product (d a b : String) : List String :=
    s!"{d} = select i1 {d}.o, i64 -1, i64 {d}.l"]
 
 /-- A struct as LLVM lays it out, which is as C does. -/
-def Record.text (r : Record) : String := "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
+def Record.text (r : Record) : String := if let some (_, size) := r.layout then s!"[{size} x i8]" else "{ " ++ ", ".intercalate (r.fields.map (·.2.stored)) ++ " }"
 
 def Record.bytes (r : Record) : Nat :=
+  if let some (_, size) := r.layout then size else
   let up (n k : Nat) := (n + k - 1) / k * k
   let ts := r.fields.map (·.2.bytes)
   up (ts.foldl (fun n k => up n k + k) 0) (ts.foldl max 1)
@@ -106,7 +107,9 @@ def Fn.fetch (f : Fn) (arr len tag : String) : List String × String × String :
 def Fn.address (f : Fn) (elem arr start i : String) : String :=
   match f.home arr with
   | none => s!"getelementptr inbounds {elem}, ptr {start}, i64 {i}"
-  | some (r, k) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+  | some (r, k) => match r.layout with
+    | none => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i32 {k}"
+    | some (os, _) => s!"getelementptr inbounds {r.text}, ptr {start}, i64 {i}, i64 {os.getD k 0}"
 
 def indexing (f : Fn) (elem arr len i tag : String) : List String :=
   let (code, start, len) := f.fetch arr len tag
@@ -180,6 +183,18 @@ def Fn.aloneText (f : Fn) (x : String) : String :=
   let names := match f.home x with | some (r, _) => r.names | none => [x]
   if names.all f.alone then "true" else "false"
 
+/-- `rebits`. Only the first four are ever asked for. -/
+def rebitting (a b : GTy) (d v tag : String) : List String :=
+  let number (t int nan : String) := [s!"%.q{tag} = fcmp oeq {t} {v}, {v}", s!"%.b{tag} = bitcast {t} {v} to {int}",
+    s!"%.s{tag} = select i1 %.q{tag}, {int} %.b{tag}, {int} {nan}"]
+  match a, b with
+  | .f64, .u64 => number "double" "i64" "9221120237041090560" ++ [s!"{d} = add i64 %.s{tag}, 0"]
+  | .f32, .u64 => number "float" "i32" "2143289344" ++ [s!"{d} = zext i32 %.s{tag} to i64"]
+  | .u64, .f64 => [s!"{d} = bitcast i64 {v} to double"]
+  | .u64, .f32 => [s!"%.o{tag} = icmp ugt i64 {v}, 4294967295"] ++ guard s!"%.o{tag}" tag ++
+      [s!"%.s{tag} = trunc i64 {v} to i32", s!"{d} = bitcast i32 %.s{tag} to float"]
+  | _, _ => guard "true" tag ++ [s!"{d} = freeze {b.text} poison"]
+
 def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   let r (n : Nat) := s!"%.r{l}.{n}"
   let tag := s!"{l}.{j}"
@@ -194,6 +209,7 @@ def GI.text (f : Fn) (l j : Nat) (i : GI) : List String :=
   | .fma d a b c =>
     [s!"{r d} = call float @llvm.fma.f32(float {a.text l}, float {b.text l}, float {c.text l})"]
   | .conv a b d v => converting a b (r d) (v.text l) tag
+  | .bits a b d v => rebitting a b (r d) (v.text l) tag
   | .cmp t c d a b =>
     let (ins, cond) := if t.isFloat then ("fcmp", (if c = .ne then "u" else "o") ++ c.name)
       else ("icmp", c.order (if t = .i32 || t = .i64 then "s" else "u"))
@@ -1113,7 +1129,7 @@ def emit (file : String) (p : VerifiedProg) (sme : Bool := false) : String :=
 
 def GE.weight : {t : GTy} → GE t → Nat
   | _, .bin _ _ a b | _, .cmp _ _ a b => a.weight + b.weight + 3
-  | _, .neg _ a | _, .conv _ _ a => a.weight + 2
+  | _, .neg _ a | _, .conv _ _ a | _, .bits _ _ a => a.weight + 2
   | _, .fma a b c => a.weight + b.weight + c.weight + 1
   | _, .load _ _ _ i => i.weight + 5
   | _, _ => 1

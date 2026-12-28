@@ -1,0 +1,206 @@
+// What the parser makes of a file: from each token on, the expression that begins there and the
+// token after it, or the mistake.
+//
+//   $ wyvec exe trees.wyv -o trees
+//   $ ./trees file.wyv
+//   $ ./trees --count file.wyv        only how many nodes
+#import "lexer.wyv"
+#import "parser.wyv"
+
+@interface Tree
++ (void)token:(WYVUInt64)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
++ (void)selector:(WYVUInt64)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
++ (void)parts:(WYVUInt64)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)node:(WYVUInt64)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings;
++ (void)found:(WYVUInt64)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
++ (void)named:(int)what;
++ (void)sign:(int)sign;
++ (void)fault:(Parser)p of:(WYVString)text tokens:(WYVArray<Token> *)tokens;
+@end
+
+@implementation Tree
+
++ (void)token:(WYVUInt64)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens
+{
+    WYVString word = [Parser word:at in:text of:tokens];
+    WYVPrint(@"%@", word);
+}
+
++ (void)selector:(WYVUInt64)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens
+{
+    WYVPrint(@" ");
+    WYVUInt64 at = parts;
+    while (at != 0) {
+        [Tree token:nodes[at].token of:text tokens:tokens];
+        if (nodes[at].first != 0) { WYVPrint(@":"); }
+        at = nodes[at].next;
+    }
+}
+
++ (void)parts:(WYVUInt64)parts in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
+{
+    WYVUInt64 at = parts;
+    while (at != 0) {
+        if (nodes[at].first != 0) { WYVPrint(@" "); [Tree node:nodes[at].first in:nodes of:text tokens:tokens strings:strings]; }
+        at = nodes[at].next;
+    }
+}
+
++ (void)node:(WYVUInt64)at in:(WYVArray<Node> *)nodes of:(WYVString)text tokens:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings
+{
+    Node node = nodes[at];
+    switch (node.kind) {
+        case NodeInteger: WYVPrint(@"%zu", tokens[node.token].value); return;
+        case NodeFloat: WYVPrint(@"f%zu", tokens[node.token].value); return;
+        case NodeDouble: WYVPrint(@"d%zu", tokens[node.token].value); return;
+        case NodeText: {
+            Token token = tokens[node.token];
+            WYVPrint(@"(text");
+            for (WYVUInt64 i = token.start; i < token.start + token.length; i++) { WYVPrint(@" %zu", (WYVUInt64)strings[i]); }
+        }
+        break;
+        case NodeTruth: [Tree token:node.token of:text tokens:tokens]; return;
+        case NodeName:
+            [Tree token:node.token of:text tokens:tokens];
+            if (node.other != NO_TOKEN) { WYVPrint(@"."); [Tree token:node.other of:text tokens:tokens]; }
+            return;
+        case NodeIndex:
+            WYVPrint(@"(at ");
+            [Tree token:node.token of:text tokens:tokens];
+            if (node.other != NO_TOKEN) { WYVPrint(@"."); [Tree token:node.other of:text tokens:tokens]; }
+            break;
+        case NodeBinary: WYVPrint(@"("); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeFlip: WYVPrint(@"(^"); break;
+        case NodeNegative: WYVPrint(@"(neg"); break;
+        case NodeNot: WYVPrint(@"(!"); break;
+        case NodeChoice: WYVPrint(@"(?"); break;
+        case NodeFuse: WYVPrint(@"(fma"); break;
+        case NodeCast: WYVPrint(@"(cast "); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeCall: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
+        case NodeRun: WYVPrint(@"(run "); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeMake: WYVPrint(@"(make "); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeArray: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; WYVPrint(@" alloc:"); break;
+        case NodeSend: WYVPrint(@"(send"); [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
+        case NodeField: WYVPrint(@"(send ."); [Tree token:node.token of:text tokens:tokens]; break;
+        case NodeBlock: {
+            WYVPrint(@"(block %zu %zu", tokens[node.token].line, node.third);
+            WYVUInt64 part = node.second;
+            while (part != 0) {
+                WYVPrint(@" "); [Tree token:nodes[part].token of:text tokens:tokens];
+                WYVPrint(@" "); [Tree token:nodes[part].other of:text tokens:tokens];
+                part = nodes[part].next;
+            }
+            WYVPrint(@")");
+            return;
+        }
+        default: WYVPrint(@"(nothing"); break;
+    }
+    if (node.first != 0) { WYVPrint(@" "); [Tree node:node.first in:nodes of:text tokens:tokens strings:strings]; }
+    if (node.kind == NodeFlip) { WYVPrint(@" (neg 1)"); }
+    if (node.kind == NodeCall || node.kind == NodeRun || node.kind == NodeMake || node.kind == NodeSend) {
+        [Tree parts:node.second in:nodes of:text tokens:tokens strings:strings];
+    }
+    else if (node.second != 0) { WYVPrint(@" "); [Tree node:node.second in:nodes of:text tokens:tokens strings:strings]; }
+    if (node.third != 0) { WYVPrint(@" "); [Tree node:node.third in:nodes of:text tokens:tokens strings:strings]; }
+    WYVPrint(@")");
+}
+
+// The token that came instead of what was expected.
++ (void)found:(WYVUInt64)at of:(WYVString)text tokens:(WYVArray<Token> *)tokens
+{
+    if (at >= tokens.count) { WYVLog(@", found end of file"); return; }
+    WYVString word = [Parser word:at in:text of:tokens];
+    switch (tokens[at].kind) {
+        case KindDirective: WYVLog(@", found `@%@`", word); break;
+        case KindInteger: WYVLog(@", found `%zu`", tokens[at].value); break;
+        case KindFloat: WYVLog(@", found float literal"); break;
+        case KindDouble: WYVLog(@", found double literal"); break;
+        case KindString: WYVLog(@", found a string"); break;
+        case KindImport: WYVLog(@", found `#import`"); break;
+        case KindEnd: WYVLog(@", found end of file"); break;
+        default: WYVLog(@", found `%@`", word);
+    }
+}
+
++ (void)named:(int)what
+{
+    switch (what) {
+        case NamedExpression: WYVPrint(@"expected an expression"); break;
+        case NamedReceiver: WYVPrint(@"expected an interface or a struct"); break;
+        case NamedFieldName: WYVPrint(@"expected a field name"); break;
+        case NamedField: WYVPrint(@"expected a field"); break;
+        default: WYVPrint(@"expected a name for what the block gets");
+    }
+}
+
++ (void)sign:(int)sign
+{
+    WYVPrint(@"%c", (WYVByte)(sign % 256));
+    if (sign > 255) { WYVPrint(@"%c", (WYVByte)(sign / 256)); }
+}
+
++ (void)fault:(Parser)p of:(WYVString)text tokens:(WYVArray<Token> *)tokens
+{
+    WYVString word = [Parser word:p.found in:text of:tokens];
+    WYVPrint(@"error %zu ", p.line);
+    switch (p.fault) {
+        case FaultSign: WYVPrint(@"expected `"); [Tree sign:p.what]; WYVPrint(@"`"); [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultReserved: WYVPrint(@"`%@` is reserved; ", word); [Tree named:p.what]; WYVLog(@""); break;
+        case FaultName: [Tree named:p.what]; [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultLabel: WYVPrint(@"expected a selector label"); [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultExpression: WYVPrint(@"expected an expression"); [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultType: WYVPrint(@"expected a type"); [Tree found:p.found of:text tokens:tokens]; break;
+        case FaultHolds: WYVLog(@"expected what the array holds"); break;
+        case FaultForeign:
+            WYVPrint(@"`%@` differs between machines in C; write ", word);
+            switch (p.what) {
+                case 1: WYVLog(@"`WYVByte`, 0 to 255"); break;
+                case 2: WYVLog(@"`WYVInt64`, 64 bits everywhere"); break;
+                case 3: WYVLog(@"`int`"); break;
+                default: WYVLog(@"`WYVUInt64`");
+            }
+            break;
+        case FaultLength: WYVLog(@"expected `[WYVArray<%@> arrayWithLength:n]`", word); break;
+        case FaultAlloc:
+            WYVPrint(@"nothing is allocated by itself here: a pool holds arrays, and `[WYVArray<");
+            if (word.length == 0) { WYVPrint(@"int"); } else { WYVPrint(@"%@", word); }
+            WYVLog(@"> arrayWithLength:n]` makes one");
+            break;
+        case FaultTruth: if (p.what == 1) { WYVLog(@"write `YES` for `true`"); } else { WYVLog(@"write `NO` for `false`"); } break;
+        case FaultSlice: WYVLog(@"a slice is not implemented in the Lean core yet"); break;
+        case FaultArray: WYVLog(@"give this array a name first: `WYVArray<int> *xs = @[…];`"); break;
+        case FaultDictionary: WYVLog(@"give this dictionary a name first: `WYVDictionary<int> *d = @{…};`"); break;
+        default: WYVLog(@"?");
+    }
+}
+
+@end
+
+int main(void)
+{
+    WYVUInt64 count = [WYVProcessInfo argumentCount];
+    if (count < 2) { WYVLog(@"usage: trees [--count] <file.wyv>"); return 2; }
+    WYVString path = [WYVProcessInfo argumentAtIndex:count - 1];
+    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
+    WYVString text = [WYVString stringWithContentsOfFile:path];
+
+    WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
+    WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
+    if (![Lexer read:text into:tokens strings:strings]) { WYVLog(@"not read"); return 1; }
+    WYVMutableArray<Node> *nodes = [WYVMutableArray<Node> array];
+    WYVUInt64 all = 0;
+    for (WYVUInt64 start = 0; start < tokens.count; start++) {
+        [nodes removeAllObjects];
+        [Parser add:NodeNone token:NO_TOKEN first:0 second:0 to:nodes];
+        Parser p = [Parser startAt:start in:text of:tokens];
+        WYVUInt64 root = [p expressionIn:text of:tokens to:nodes];
+        all += nodes.count - 1;
+        if (count > 2) { continue; }
+        WYVPrint(@"%zu ", start);
+        if (p.fault != FaultNone) { [Tree fault:p of:text tokens:tokens]; continue; }
+        [Tree node:root in:nodes of:text tokens:tokens strings:strings];
+        WYVLog(@" %zu", p.at);
+    }
+    if (count > 2) { WYVLog(@"%zu tokens, %zu nodes", tokens.count, all); }
+    return 0;
+}

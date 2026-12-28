@@ -1,11 +1,10 @@
 // Methods: `self` is one struct, wherever it is, and which method runs is
 // settled when this is compiled.
 
-@interface Ball : WYVStruct {
-    float x;
-    float speed;
-    int hits;
-}
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
+@property int hits;
 - (void)moveBy:(float)dt;
 - (void)bounce;
 - (float)energy;
@@ -13,10 +12,9 @@
 - (int)isFasterThan:(const Ball *)others at:(WYVUInt64)i count:(WYVUInt64)n;
 @end
 
-@interface Counter : WYVStruct {
-    WYVInt64 total;
-    int steps;
-}
+@interface Counter : WYVStruct
+@property WYVInt64 total;
+@property int steps;
 - (WYVInt64)add:(int)amount;
 - (WYVInt64)total;
 - (void)reset;

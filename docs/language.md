@@ -143,6 +143,9 @@ in hexadecimal or as `'a'`.
 - `+ - * / %`, comparisons, `&& || !`, and `& | ^ ~ << >>` on `int` and `WYVUInt64`. As in C,
   `==` binds tighter than `&`.
 - Types change only by a cast: `(int)`, `(WYVUInt64)`, `(float)` and so on.
+- `[WYVBits ofDouble:x]` and `ofFloat:` give the bits of a number as a `WYVUInt64`, and `toDouble:` and
+  `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
+  `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
 - `test ? a : b` works out only the side it takes.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
@@ -229,6 +232,20 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
 
+One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
+either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
+
+```objc
++ (int)sum:(WYVArray<int> *)xs
+{
+    int sum = 0;
+    for (int x in xs) { sum += x; }             // xs[i] and xs.count too; writing to it is an error
+    return sum;
+}
+```
+
+For C this is `int T_sum_(const int *xs, size_t count)`.
+
 A `WYVArray<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
@@ -287,10 +304,9 @@ in every run, so somebody who chooses the keys can make it slow.
 ## Structs and methods
 
 ```objc
-@interface Ball : WYVStruct {
-    float x;
-    float speed;
-}
+@interface Ball : WYVStruct
+@property float x;
+@property float speed;
 - (void)moveBy:(float)dt;
 @end
 
@@ -299,12 +315,20 @@ in every run, so somebody who chooses the keys can make it slow.
 @end
 ```
 
-A struct is a value, laid out as in C. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
+A struct that has methods is an `@interface` with `WYVStruct` after the colon, and its fields are
+properties. `nonatomic`, `assign` and `readwrite` may be written and change nothing; `readonly` is not
+there yet. Data without methods can be written as in C:
+
+```objc
+typedef struct { float x, y; } Point;
+```
+
+Either way a struct is a value, laid out as in C, and has no `*` where Objective-C's objects have one. `Ball b = {0.0f, 1.0f};` and `Ball b = balls[i];` make
 copies. Methods are called as `[b moveBy:dt]` or `[balls[i] moveBy:dt]`. There is no
 inheritance and no lookup at run time. In a `+` method, `[self f]` calls another `+` method of the
 same interface.
 
-`@layout(columns)` before the `@interface` turns an array of structs into one array per field,
+`@layout(columns)` before the `@interface` or `typedef` turns an array of structs into one array per field,
 in memory and for C. Nothing else in the source changes. In columns, `balls.x` can be passed
 as a `float *`, and a kernel can work on the `float` fields. The default is `@layout(rows)`.
 
@@ -321,6 +345,19 @@ balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
 ```
 
 A returned struct travels in registers as far as there are enough. C cannot call such a function.
+
+A struct can be inside another. In memory it lies there as in C:
+
+```objc
+typedef struct { Ball ball; int score; } Player;
+
+Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+[p.ball moveBy:0.1f];
+players[i].ball.x += 1.0f;
+players[i].ball = p.ball;
+```
+
+What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
 
 ## Blocks
 
