@@ -24,10 +24,9 @@ A compiler in Wyve keeps to what the release before it can compile.
 
 ## What the language lacked
 
-Nothing stood in the way for good. What was missed, the most annoying first:
+Nothing stood in the way for good. The most annoying thing is mended since: `isSymbol:` and
+`isSymbol:with:` clashed, as only the first label counted. What is still missed:
 
-- **Methods are told apart by their first label only.** `isSymbol:` and `isSymbol:with:` clash, as C
-  sees one name for both.
 - **An array that grows cannot be passed as `const`.** `Show token:` only reads it, and cannot say so.
 - **The bits of a `double` cannot be seen.** `Bits` works them out by halving and doubling. A compiler
   needs them for every literal.
