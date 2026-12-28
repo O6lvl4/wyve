@@ -1,5 +1,6 @@
-import Wyve.Parse
-/-! What the parser in Lean makes of each file, in the words of trees.wyv. For compare_trees.py. A second argument asks for `statements` or a `module`. -/
+import Wyve.Load
+/-! What the parser in Lean makes of each file, in the words of show.wyv. For compare_trees.py and compare_files.py. A second argument asks for `statements`,
+    a `module`, or the `program` that the file and all it imports are. -/
 namespace Wyve
 
 def typeName (t : GTy) : String := ((typeNames.find? (·.2 == t)).map (·.1)).getD "?"
@@ -101,6 +102,14 @@ open Wyve in
 def main (args : List String) : IO Unit := do
   let what := args[1]?.getD ""
   for file in (← IO.FS.lines args.head!) do
+    if what == "program" then
+      let (fs, wrong) ← load file
+      let read : Except Diag Module := match wrong with | some d => .error d | none => fs.parsed
+      let said := match read with
+        | .ok m => m.dump
+        | .error d => s!"error {d.line} {d.msg}{String.join (d.notes.map (" | " ++ ·))}"
+      IO.FS.writeFile (file ++ ".lean") (said ++ "\n")
+      continue
     let text ← IO.FS.readFile file
     let mut out := #[]
     match tokensOf text 1 with
