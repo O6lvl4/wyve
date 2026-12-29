@@ -342,6 +342,21 @@ A row can hold numbers, structs or strings. All rows lie in one piece of memory,
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
 Methods can take such an array, but not return one yet, and a block cannot see one from outside.
 
+Where the rows are to change as well, both are a `WYVMutableArray`:
+
+```objc
+WYVMutableArray<WYVMutableArray<int> *> *next = [WYVMutableArray array];
+for (int i = 0; i < n; i++) { [next addObject:[WYVMutableArray array]]; }
+[next[a] addObject:b];
+next[a][0] = c;
+WYVMutableArray<int> *row = next[a];                 // the same row, and no copy
+[row addObject:d];
+```
+
+A row whose room is used up moves to the end of the memory, with room for twice as many; its old place is free again when the pool closes. While
+`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet.
+`[xs mutableCopy]` makes an array of its own from any other.
+
 ## Dictionaries
 
 ```objc
