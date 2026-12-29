@@ -6,7 +6,7 @@
 typedef uint64_t U; typedef int64_t I; typedef const uint8_t* P;
 __attribute__((noinline)) I c_sum(P s,U n){I sum=0,v=0;for(U i=0;i<n;i++)if(s[i]==','){sum+=v;v=0;}else v=v*10+s[i]-48;return sum+v;}
 I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);
-static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"many_0",w0},{"many_24",w1},{"many_8",w2},{"under_0",w3},{"under_24",w4}};enum{K=6};
+static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"many_0",w0},{"many_24",w1},{"many_1",w2},{"many_2",w3},{"under_1",w4}};enum{K=6};
 static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e9+q.tv_nsec;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static uint8_t t[1<<20];
