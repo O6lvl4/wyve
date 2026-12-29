@@ -37,8 +37,14 @@ F or_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (((I)((
 F eight_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 36)) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE }}}}}}} } else ONEC } ADD(sum, v); return sum; }
 F four_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 36)) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE }}} } else ONEC } ADD(sum, v); return sum; }
 F ask_n8(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (n - i >= 8 && SMALL(v, 36)) { ONE ONE ONE ONE ONE ONE ONE ONE  } else ONEC } ADD(sum, v); return sum; }
+#define FREE { B c = s[i]; if (c == 44) { sum = (I)((U)sum + v); v = 0; } else FAST(v, c); i++; }
+#define NEST(X) X if (i < n) { X if (i < n) { X if (i < n) { X if (i < n) { X if (i < n) { X if (i < n) { X if (i < n) { X } } } } } } }
+// as the pass would write it: what is asked about in one number
+#define QUESTION ((((I)((U)v + (1ull << 36)) >> 37) | ((I)((U)sum + (1ull << 61)) >> 62)) == 0)
+F free8(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (n - i >= 8) { if (QUESTION) { NEST(FREE) } else ONEC } else ONEC } ADD(sum, v); return sum; }
+F keep8(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (n - i >= 8) { if (SMALL(v, 36)) { NEST(ONE) } else ONEC } else ONEC } ADD(sum, v); return sum; }
 I before(const B*, U); I after(const B*, U); I r_sum(const B*, U);
-#define V(X) X(plain) X(eight) X(before) X(after) X(r_sum)
+#define V(X) X(plain) X(keep8) X(free8) X(before) X(after) X(r_sum)
 #define NM(f) {#f, f},
 static struct { const char* n; I (*f)(const B*, U); } v[] = {V(NM)};
 static double t0(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }

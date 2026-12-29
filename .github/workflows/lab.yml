@@ -14,5 +14,4 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1; rustc --version
           clang -O2 -march=native -w -c before.ll -o before.o; clang -O2 -march=native -w -c after.ll -o after.o
           rustc --edition 2021 -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib -A warnings r.rs -o r.a
-          clang -O3 -march=native m.c before.o after.o r.a -lm -lpthread -ldl -o m && ./m
-          for f in after r_sum plain; do echo "ASM $f"; objdump -d --no-show-raw-insn m | awk -v f="<$f>:" '$2==f{p=1;next} /^$/{p=0} p' | cut -f2- | head -90; done
+          for o in -O2 -O3; do echo "sum -- with $o"; clang $o -march=native -w -c before.ll -o before.o; clang $o -march=native -w -c after.ll -o after.o; clang $o -march=native m.c before.o after.o r.a -lm -lpthread -ldl -o m && ./m; done
