@@ -3,7 +3,7 @@
 copies of them with something changed.
 
     compare_stages.py texts CORPUS FOLDER STAGE HOME [copies of each] [seed]
-    compare_stages.py check FOLDER      after `stages FOLDER/list STAGE`"""
+    compare_stages.py check FOLDER      after `stages FOLDER/list STAGE MACHINE`"""
 import collections, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -51,7 +51,7 @@ if sys.argv[1] == "texts":
             if (f.parent / "Package.wyv").exists(): break
             g.write_text((gently if k % 4 else changed)(r, text)); starts.append(g)
     r.shuffle(starts); (folder / "list").write_text("".join(f"{f}\n" for f in starts))
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("WYVE_", "XDG_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("WYVE_", "XDG_")) or k == "WYVE_SCAN"}
     env.update(HOME=str(home), ELAN_HOME=os.environ.get("ELAN_HOME", os.path.expanduser("~/.elan")))
     running = []
     for k in range(PARTS):

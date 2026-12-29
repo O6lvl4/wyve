@@ -966,7 +966,12 @@ pub fn has_block(body: &[Stmt]) -> bool {
         Expr::Block(_, _, _) => true,
         Expr::Call(x, _, _) => x.starts_with("^"),
         _ => false,
-    })
+    }) || keeps_block(body)
+}
+
+/// Is a variable for one declared?
+fn keeps_block(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Record(t, _, _, _, _) if t.starts_with("^")) || s.bodies().iter().any(|b| keeps_block(b)))
 }
 
 /// The same, or `[xs sort]`?

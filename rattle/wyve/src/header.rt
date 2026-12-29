@@ -94,6 +94,7 @@ fn seen(d: &Def) -> Option<Seen> {
         Def::Kernel(k) => {
             let mut notes = notes_of(&|x| String::from(x), &k.bounds, &k.params);
             notes.extend(k.limits.iter().map(|(n, most)| format!("`{}` may be at most {most}.", c_ident(n))));
+            notes.extend(k.aligns.iter().map(|(x, n)| format!("`{}` has to begin at a multiple of {n} bytes, or the call traps.", c_ident(x))));
             Some(Seen {
                 symbol: k.symbol.clone(), title: format!("{} {}", k.iface, k.selector), ret: None, gives: None, records: Vec::new(),
                 params: k.params.iter().map(|p| (c_ident(&p.name), c_type(&p.ty), Some(p.ty.clone()))).collect(), notes, limits: k.limits.clone(),
