@@ -12,5 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo
-          for n in 0 1 2; do clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c w$n.ll -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
+          for n in $(cut -d" " -f1 names); do clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c w$n.ll -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
           clang -O3 -march=native -w m.c w?.o -o m -lm && ./m
