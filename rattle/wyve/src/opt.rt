@@ -858,6 +858,16 @@ fn is_slow(s: &Code) -> bool {
     }
 }
 
+/// `s` with the steps of `i` as they were before `loose` found that they cannot overflow.
+fn counted_up(s: &Code, i: &str) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(counted_up(a, i), counted_up(b, i)),
+        Code::If(c, a, b) => branch(c.clone(), counted_up(a, i), counted_up(b, i)),
+        Code::Set(WORD, x, Val::Bin(t, Op::Wrap, a, k)) if x == i => Code::Set(WORD, x.clone(), Val::Bin(*t, Op::Add, a.clone(), k.clone())),
+        s => s.clone(),
+    }
+}
+
 /// `while (i < h) b` that only notes whether an `int` did not fit, and stops the program after the loop if so.
 ///
 /// `b` only sets variables, and how often it goes round does not hang on them. So nobody can tell whether it stopped at
@@ -865,7 +875,7 @@ fn is_slow(s: &Code) -> bool {
 /// rest too, and lists of 12 bytes took 2.3 times as long as in C.
 fn late(c: &Val, b: &Code) -> Option<Code> {
     let (i, h) = below_of(c)?;
-    let (least, _) = moves(b, i)?;
+    let (least, _) = moves(&counted_up(b, i), i)?;
     if !is_flat(b) || !is_slow(b) || least <= 0 || !rests(b, h) {
         return None;
     }
