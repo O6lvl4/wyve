@@ -14,7 +14,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 9] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 11] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -22,6 +22,8 @@ pub const LIBRARY: [(&str, &str, &[&str]); 9] = [
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
+    ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
+    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
     ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
     ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
     ("Paths.wyv", include_str!("sources/library/Paths.wyv"),

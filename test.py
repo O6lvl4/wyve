@@ -3290,6 +3290,16 @@ def alone():
 ALONE = [('Result<Range> *r = [s rangeOfString:@"b"]; if (r.ok) { Log(@"%zu", r.value.location); }', "1\n"), ('Log(@"%d", [s parseInteger].ok);', "0\n"), ('Log(@"%.1f", [[s parseDouble] valueOr:2.5]);', "2.5\n"),
          ('Log(@"%@", [[String stringWithContentsOfFile:@"/none"] valueOr:@"-"]);', "-\n"), ('Log(@"%@", [[Environment valueForName:@"NO SUCH NAME"] valueOr:@"-"]);', "-\n")]
 tests["one result alone"] = alone
+def letters():
+    rc, out = run(WYVEC, "run", HERE / "tests/letters.wyv"); expect(rc == 0 and out == (HERE / "tests/letters.txt").read_text(), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for body, message in (('[s stringByAppendingFormat:s]', "must be a literal"), ('[s stringByAppendingFormat:@"%d"]', ""), ('[s stringByAppendingFormat:@"%d", s]', "")):
+            f.write_text('int main(void) { @autoreleasepool { String *s = @"a"; Log(@"%@", ' + body + "); } return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and message in out, f"{body}: {out}")
+        for pad, start in (("", 0), ("x", 1)):   # nothing to pad with
+            f.write_text(f'int main(void) {{ @autoreleasepool {{ Log(@"%@", [@"a" stringByPaddingToLength:3 withString:@"{pad}" startingAtIndex:{start}]); }} return 0; }}\n'); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and "a" not in out.split(), f"{pad!r}: {rc} {out}")
+tests["letters"] = letters
+tests["oracle: letters.wyv"] = lambda: oracle(HERE / "tests/letters.wyv")
 def dots():
     """A method called by a dot does what it does in brackets, and a dot is no way around asking a result."""
     rc, out = run(WYVEC, "run", HERE / "tests/dots.wyv"); lines = [l.split("|") for l in out.splitlines()]

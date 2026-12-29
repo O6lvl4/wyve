@@ -1409,6 +1409,23 @@ impl Parser {
             let made = format::filled(line, f.line, &format, args)?;
             return self.field_of(made);
         }
+        // `[s stringByAppendingFormat:@"…", …]` appends what `stringWithFormat:` makes
+        if first == "stringByAppendingFormat" {
+            self.expect(":")?;
+            let f = self.next();
+            let format = match f.kind {
+                Kind::Text(b) => b,
+                _ => return fail(f.line, String::from("the format of `stringByAppendingFormat:` must be a literal, as it is read by the compiler; for a string, `stringByAppendingString:`")),
+            };
+            let args = if self.took(",") { self.exprs()? } else { Vec::new() };
+            self.expect("]")?;
+            let more = vec![format::filled(line, f.line, &format, args)?];
+            let selector = String::from("stringByAppendingString:");
+            return self.field_of(match to {
+                Some(to) => Expr::Send(boxed(to), selector, more),
+                None => Expr::Call(head, selector, more),
+            });
+        }
         let mut selector = first;
         let mut args = Vec::new();
         if self.is("]") {
