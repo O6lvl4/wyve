@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:   # with `catches`, too
 
 permissions:
   contents: read
@@ -43,9 +44,7 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  # test.py holds the emitted code to its meaning. Each part has a machine of its own. Whether it
-  # would notice code that is broken, the proofs in Lean, and whether
-  # both compilers do the same, are looked at in lean.yml.
+  # test.py holds the emitted code to its meaning. Each part has a machine of its own.
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
     needs: rattle
@@ -64,6 +63,21 @@ jobs:
           name: rattle-bin
       - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
       - run: python3 lean/test.py quick ${{ matrix.part }}
+
+  # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
+  #   gh workflow run ci.yml --ref BRANCH
+  catches:
+    needs: rattle
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
+      - run: python3 lean/test.py catches
 
   # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,

@@ -24,8 +24,7 @@ The scripts take every `.wyv` file here, and random texts made of pieces that ar
 `compare_trees.py` has both parsers read an expression, then statements, and then all to the end of the file, from
 every token on, wherever that is: most places are no beginning of one, which tries the messages. They need a built `wyvec` and Lean.
 
-`.github/workflows/selfhost.yml` runs all four when `Parse.lean`, `Load.lean`, `Constants.lean` or something here changes. Where the two
-differ it leaves a warning on the pull request and passes: the grammar may change in Lean first, and here afterwards.
+CI does not run them: new grammar goes into `rattle/` only, so the ones in Lean stay as they are.
 
 Ten megabytes of Wyve, 2.5 million tokens, take the lexer 45 ms on an M4 Pro, reading the file included.
 The one in Lean takes about 475 ms for the same tokens. It builds a list and a string for each, though;

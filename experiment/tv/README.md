@@ -57,8 +57,7 @@ So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a
 
 ## In CI
 
-`.github/workflows/tv.yml` runs this on Arm Linux, when `experiment/tv` or the part of `wyvec` that
-prints IR changes, or when started by hand. LLVM's nightly packages have no fixed versions, so building the
+`.github/workflows/tv.yml` runs this on Arm Linux when started by hand, with the `wyvec` in Rattle. LLVM's nightly packages have no fixed versions, so building the
 image can fail one day for reasons that are not Wyve's. Raise `llvm-24` and the two commits in the
 Dockerfile together then.
 
