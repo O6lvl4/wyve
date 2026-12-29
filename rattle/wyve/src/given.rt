@@ -396,7 +396,7 @@ fn is_copied(ty: &str, names: &Names, y: &str) -> bool {
 }
 
 /// Everything in `e` put into `out`.
-fn filled(kind: &str, of: &str, e: &Expr, out: &str, line: u64) -> Vec<Stmt> {
+pub fn filled(kind: &str, of: &str, e: &Expr, out: &str, line: u64) -> Vec<Stmt> {
     if let Expr::Cond(c, a, b) = e {
         return vec![Stmt::If((**c).clone(), filled(kind, of, a, out, line), filled(kind, of, b, out, line), line)];
     }

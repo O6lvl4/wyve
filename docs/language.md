@@ -830,6 +830,9 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
 kept in a variable: not in a struct, an array or a dictionary yet.
 
+There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
+passed on: pass the array.
+
 ## Strings and output
 
 `@"…"` is a `String *`, which may also be written without the `*`: UTF-8, never changed and never copied. `name.length` counts bytes and
@@ -945,12 +948,14 @@ int main(void)
 | `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
 | `[File isReadableFileAtPath:path]` | Whether it can be read |
 | `[File fileExistsAtPath:path]` | Whether there is a file or a folder |
+| `[File contentsOfDirectoryAtPath:path]` | A `Result<Array<String *> *> *` with the names in a folder, in the order of their bytes and without `.` and `..`, or `NotReadable` |
 | `[File removeItemAtPath:path]` | `NO` if it is not gone. A folder has to be empty |
 | `[File createDirectoryAtPath:path]` | `NO` if it was there already, or if the folder that it is to be in is not |
 | `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
 | `[Input readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |
 | `[Input readToEnd]` | All that is left |
 | `[ProcessInfo argumentCount]`, `[ProcessInfo argumentAtIndex:i]` | The first is the program itself |
+| `[ProcessInfo arguments]` | All of them, as an `Array<String *> *` |
 | `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
 
 What was printed is written before a file is touched or input is read. In a function that is

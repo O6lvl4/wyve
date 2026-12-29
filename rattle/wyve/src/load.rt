@@ -11,7 +11,7 @@ use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::maps;
 use crate::results;
-use crate::sources::{LIBRARY, LIBRARY_RESULTS};
+use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
 use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
@@ -749,6 +749,17 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        for (of, method, place) in LIBRARY_PLACES.iter().filter(|p| !own.iter().any(|w| w == p.0 || w == p.2)) {
+            for f in self.files.iter_mut() {
+                // `[File contentsOfDirectoryAtPath:…]` and `ProcessInfo.arguments`
+                for i in 0..f.tokens.len() {
+                    let is_it = |k: usize| f.tokens.get(k).map_or(false, |t| t.is_word(method));
+                    if f.tokens[i].is_word(of) && (is_it(i + 1) || is_symbol(&f.tokens, i + 1, ".") && is_it(i + 2)) {
+                        f.tokens[i].kind = Kind::Word(String::from(*place));
+                    }
+                }
+            }
+        }
         let results = self.with_results(&own)?;
         let mut k = 0;
         while k < self.files.len() {

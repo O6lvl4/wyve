@@ -408,6 +408,8 @@ impl<'a> Elements<'a> {
                 Stmt::Pointer(t, x, _, _) if !t.contains(' ') => Some((x, format!("[{}", t))),
                 Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x, format!("{{{}", &t["dictionary ".len()..]))),
                 Stmt::Growing(t, x, _, _) if !t.contains(' ') && t != "fixed" && t != "frozen" => Some((x, format!("[+{}", t))),
+                // from here on it does not change
+                Stmt::Growing(t, x, _, _) if t == "fixed" || t == "frozen" => lookup(&names, x).and_then(|t| t.strip_prefix("[+")).map(|t| (x, format!("[{t}"))),
                 Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
                 _ => None,
             };

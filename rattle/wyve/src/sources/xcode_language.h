@@ -269,6 +269,7 @@ __attribute__((objc_root_class)) @interface Struct
 + (BOOL)fileExistsAtPath:(String *)path;
 + (BOOL)removeItemAtPath:(String *)path;
 + (BOOL)createDirectoryAtPath:(String *)path;
++ (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path;
 @end
 @interface Environment : Struct
 + (Result<String *> *)valueForName:(String *)name;
@@ -279,6 +280,7 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface ProcessInfo : Struct
 + (UInteger)argumentCount;
++ (Array<String *> *)arguments;
 + (String *)argumentAtIndex:(UInteger)index;
 @end
 @interface Bits : Struct

@@ -3324,12 +3324,46 @@ MUTABLES = [("m = [MutableString string];", 1, "setString:"), ('m = @"x";', 1, "
             ("m[0] = 'z'; for (Byte c in m) { Print(@\"%c.\", c); } Log(@\"%c\", m[2]);", 0, "z.b.c.c\n"),
             ('MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[m] = 3; Log(@"%d %@", d[@"abc"], m.length > 9 ? m : @"-");', 0, "3 -\n")]
 tests["strings that change"] = mutables
+def listings():
+    """Results with an array in them."""
+    top = (HERE / "tests/listed.wyv").read_text()
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + "int main(void) { @autoreleasepool { " + LISTINGS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(LISTINGS, pool.map(one, range(len(LISTINGS)))): expect(rc == want and (says in out if rc else out == says) and "WYV" not in out and "$" not in out, f"{body}: {rc} {out[:400]}")
+WORDS = 'Result<Array<String *> *> *r = [T words:@"b a c"]; '; UP_TO = "Result<Array<int> *> *r = [T upTo:4]; "
+LISTINGS = [(WORDS + 'if (!r.ok) { return 1; } for (String *w in r.value) { Print(@"%@ ", w); } Log(@"%zu %@ %@", r.value.count, r.value[1], r.value[1].uppercaseString);', 0, "b a c 3 a A\n"),
+            ('Result<Array<String *> *> *r = [T words:@""]; Log(@"%d %d", r.ok, r.error == NotFound); switch (r.error) { case NotFound: Log(@"nf"); break; default: break; }', 0, "0 1\nnf\n"),
+            (UP_TO + 'if (r.ok) { int s = 0; for (int x in r.value) { s += x; } Log(@"%d %d %zu", s, r.value.lastObject, r.value.count); } Result<Array<int> *> *q = [T upTo:-1]; Log(@"%d", q.error);', 0, "14 9 4\n3\n"),
+            ('Result<MutableArray<P> *> *r = [T people:3]; if (r.ok) { [r.value addObject:(P){9, @"x"}]; r.value[0].k = 7; for (P p in r.value) { Print(@"%d %@,", p.k, p.name); } Log(@"%@", r.value[2].name); }', 0, "7 p0,1 p1,2 p2,9 x,p2\n"),
+            ('for (String *s in @[@"", @"one", @"a b c"]) { Result<Array<String *> *> *r = [T again:s]; if (r.ok) { Log(@"%@", [r.value componentsJoinedByString:@"-"]); } else { Log(@"none"); } }', 0, "none\nonly-one\na-b-c\n"),
+            ('auto r = [T words:@"x y"]; if (r.ok) { Log(@"%zu", r.value.count); }', 0, "2\n"),
+            (WORDS + 'Result<Array<String *> *> *q = [T words:@"z"]; if (r.ok && q.ok) { Log(@"%@%@", r.value[0], q.value[0]); }', 0, "bz\n"),
+            (WORDS + 'if (r.ok) { MutableArray<String *> *m = [r.value mutableCopy]; [m sort]; Log(@"%@%@", m[0], r.value[0]); }', 0, "ab\n"),
+            ('int (^f)(int) = ^int(int x) { Result<Array<int> *> *r = [T upTo:x]; if (!r.ok) { return -1; } return r.value[x - 1]; }; Log(@"%d %d", f(4), f(-4));', 0, "9 -1\n"),
+            ('for (int i = 0; i < 3; i++) { @autoreleasepool { Result<Array<int> *> *r = [T upTo:i]; if (r.ok) { Print(@"%zu", r.value.count); } } } Log(@"");', 0, "012\n"),
+            (WORDS + 'Log(@"%zu", r.value.count);', 1, "may have no value"), (WORDS + "for (String *s in r.value) { }", 1, "may have no value"), ('[T words:@"a"];', 1, "nobody looks at"),
+            (UP_TO + "r.value[0] = 3;", 1, "may have no value"), (UP_TO + "if (r.ok) { r.value[0] = 3; }", 1, "does not change"), (UP_TO + "if (r.ok) { [r.value addObject:3]; }", 1, "`r.value` does not change"),
+            ('Result<Array<int> *> *r = [T words:@"a"]; if (r.ok) { }', 1, "`Result<Array<String *> *>`"), ('Log(@"%d", [T words:@"a"].ok);', UNSUPPORTED, "a variable of its own"), (WORDS + 'r = [T words:@"a"];', UNSUPPORTED, "a variable of its own")]
+tests["arrays in results"] = listings
+def folders():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); exe = d / "p"; rc, out = run(WYVEC, "exe", HERE / "tests/folders.wyv", "-o", exe); expect(rc == 0, out)
+        for name in ("some/sub", "none", "many"): (d / name).mkdir(parents=True)
+        some = ["b", ".h", "..x", "...", "a b", "é", "x" * 255]; many = [f"name-{i}" for i in range(3000)]
+        for n in some: (d / "some" / n).write_text("")
+        for n in many: (d / "many" / n).write_text("")
+        some = sorted([*some, "sub"], key=str.encode); size = lambda names: f"{len(names)} {sum(len(n.encode()) for n in names)}\n"
+        p = subprocess.run([str(exe), "some", "none", "many", "some/b", "nowhere", ""], capture_output=True, text=True, cwd=d, timeout=60)
+        expect(p.returncode == 0 and p.stdout == "[p some none many b nowhere  ] 7 some\n" + "".join(n + "," for n in some) + size(some) + "0 0\n" + size(many) + "no 1\n" * 3, (p.stdout, p.stderr))
+tests["folders and arguments"] = folders
 tests["oracle: mutable.wyv"] = lambda: oracle(HERE / "tests/mutable.wyv")
 tests["oracle: letters.wyv"] = lambda: oracle(HERE / "tests/letters.wyv")
 def dots():
     """A method called by a dot does what it does in brackets, and a dot is no way around asking a result."""
     rc, out = run(WYVEC, "run", HERE / "tests/dots.wyv"); lines = [l.split("|") for l in out.splitlines()]
-    expect(rc == 0 and len(lines) == 20 and all(len(l) == 2 and l[0] == l[1] for l in lines), out)
+    expect(rc == 0 and len(lines) == 22 and all(len(l) == 2 and l[0] == l[1] for l in lines), out)
     with tempfile.TemporaryDirectory() as d:
         for k, (body, message) in enumerate(NO_DOTS):
             f = Path(d) / f"{k}.wyv"; f.write_text('int main(void) { @autoreleasepool { String *s = @"1"; ' + body + " } return 0; }\n")

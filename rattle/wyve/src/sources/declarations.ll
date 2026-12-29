@@ -176,6 +176,12 @@ declare i32 @access(ptr, i32)
 declare i32 @remove(ptr)
 ;;;; @mkdir
 declare i32 @mkdir(ptr, i32)
+;;;; @opendir
+declare ptr @opendir(ptr)
+;;;; @readdir
+declare ptr @readdir(ptr)
+;;;; @closedir
+declare i32 @closedir(ptr)
 ;;;; @getenv
 declare ptr @getenv(ptr)
 ;;;; @strlen

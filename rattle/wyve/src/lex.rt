@@ -709,7 +709,7 @@ pub fn is_language_name(name: &str) -> bool {
 
 /// Without the names that the compiler gives to what a call returns: see `given.rt`.
 fn unhidden(text: &str) -> String {
-    let mut text = text.replace(INTO, "");
+    let mut text = text.replace(INTO, "").replace("$value", ".value");
     for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
         while let Some(i) = text.find(name) {
             let rest = &text[i + name.len()..];
@@ -738,7 +738,11 @@ pub fn as_written(text: &str) -> String {
     let mut plain = String::from(parts.next().unwrap_or(""));
     for p in parts {
         let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(p.len());
-        plain.push_str(&format!("Result<{}>{}", &p[..end], &p[end..]));
+        let of = match p[..end].split_once("Array_") {
+            Some((how @ ("" | "Mutable"), t)) => format!("{how}Array<{t}{}> *", if t == "String" { " *" } else { "" }),
+            _ => String::from(&p[..end]),
+        };
+        plain.push_str(&format!("Result<{}>{}", of, &p[end..]));
     }
     unhidden(&plain).replace(PACKAGE, "")
 }

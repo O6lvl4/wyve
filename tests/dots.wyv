@@ -6,6 +6,7 @@
 - (int)count;
 - (String *)shown;
 - (Ball)next;
+- (Array<String *> *)parts;
 + (int)seven;
 + (Ball)first;
 @end
@@ -14,6 +15,7 @@
 - (int)count { return self.twice + 1; }
 - (String *)shown { return self.name.uppercaseString; }
 - (Ball)next { return (Ball){self.k + 1, self.name}; }
+- (Array<String *> *)parts { MutableArray<String *> *all = [MutableArray array]; for (int i = 0; i < self.k; i++) { [all addObject:[String stringWithFormat:@"%@%d", self.name, i]]; } return all; }
 + (int)seven { return 7; }
 + (Ball)first { return (Ball){1, @"one"}; }
 @end
@@ -52,6 +54,8 @@ int main(void)
         Log(@"%d|%d", f(@"4"), 7);
         [balls sortUsingComparator:^(Ball x, Ball y) { return y.twice - x.twice; }];
         Log(@"%d|%d", balls[0].k, 3);
+        Log(@"%zu %@ %@|%zu %@ %@", b.next.parts.count, b.next.parts[1], b.parts[0].uppercaseString, [[b next] parts].count, [[b next] parts][1], [[b parts][0] uppercaseString]);
+        Log(@"%d|%d", ProcessInfo.arguments.count == [ProcessInfo argumentCount], YES);
         Result<Integer> *n = @"12".parseInteger;
         if (n.ok) { Log(@"%d|%d", n.value, 12); }
         Log(@"%d|%d", @"x".parseInteger.ok, [@"x" parseInteger].ok);

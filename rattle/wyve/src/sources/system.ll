@@ -130,6 +130,60 @@ none:
   ret i64 -1
 }
 
+;;;; Wyve$System_folder_into_count_
+
+define weak_odr i64 @Wyve$System_folder_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {
+  %path = alloca [4096 x i8]
+  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+  %dir = call ptr @opendir(ptr %path)
+  %there = icmp ne ptr %dir, null
+  br i1 %there, label %next, label %none
+next:
+  %at = phi i64 [ 0, %copy ], [ %at, %named ], [ %at, %dotted ], [ %to, %take ], [ %to, %put ]
+  %entry = call ptr @readdir(ptr %dir)
+  %last = icmp eq ptr %entry, null
+  br i1 %last, label %done, label %named
+named:
+  %name = getelementptr i8, ptr %entry, i64 NAME_AT
+  %n = call i64 @strlen(ptr %name)
+  %first = load i8, ptr %name
+  %dot = icmp eq i8 %first, 46
+  %one = icmp eq i64 %n, 1
+  %here = and i1 %dot, %one
+  br i1 %here, label %next, label %dotted
+dotted:
+  %from1 = getelementptr i8, ptr %name, i64 1
+  %second = load i8, ptr %from1
+  %dot2 = icmp eq i8 %second, 46
+  %two = icmp eq i64 %n, 2
+  %dots = and i1 %dot, %dot2
+  %above = and i1 %dots, %two
+  br i1 %above, label %next, label %take
+take:
+  %room = add i64 %n, 1
+  %to = add i64 %at, %room
+  %fits = icmp ule i64 %to, %count
+  br i1 %fits, label %put, label %next
+put:
+  %into.at = getelementptr i8, ptr %into, i64 %at
+  call void @llvm.memcpy.p0.p0.i64(ptr %into.at, ptr %name, i64 %room, i1 false)
+  br label %next
+done:
+  %closed = call i32 @closedir(ptr %dir)
+  ret i64 %at
+none:
+  ret i64 -1
+}
+
 ;;;; Wyve$System_environment_into_count_
 
 define weak_odr i64 @Wyve$System_environment_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {

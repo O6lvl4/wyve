@@ -1,0 +1,236 @@
+//! `Result<Array<String *> *> *`: a result with an array in it. As with other arrays that are returned (`given.rt`), who calls
+//! gives an array that is empty, and the method fills it. What comes back is only whether there is one, so `names.value` is the
+//! array of the caller, by a name that no program can write.
+
+use crate::given::{filled, INTO};
+use crate::conform::renamed_all;
+use crate::program::*;
+use crate::results::RESULT;
+use crate::tree::*;
+use crate::walk::*;
+
+/// The array that a method fills
+const OUT: &str = "list$";
+
+/// A method with such a result: its name, the struct of the result, what the array holds, and whether it can change.
+pub type Listing = (String, String, String, bool);
+
+fn array_of(x: &str) -> String {
+    format!("{x}$value")
+}
+
+struct Listed<'a> {
+    kinds: &'a [Listing],
+    methods: &'a [Listing],
+}
+
+fn no_name<T>(line: u64) -> E<T> {
+    unsupported(line, String::from("a result with an array that has no name: give it to a variable of its own first"))
+}
+
+impl<'a> Listed<'a> {
+    fn target(&self, e: &Expr) -> Option<&'a Listing> {
+        match e {
+            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.methods.iter().find(|m| m.0 == *s),
+            _ => None,
+        }
+    }
+
+    fn kind(&self, ty: &str) -> Option<&'a Listing> {
+        self.kinds.iter().find(|k| k.1 == ty)
+    }
+
+    /// The call, which puts what there is into `x`.
+    fn filling(&self, e: &Expr, x: &str) -> Expr {
+        let mut e = e.clone();
+        if let Expr::Call(_, s, args) | Expr::Send(_, s, args) = &mut e {
+            s.push_str(INTO);
+            args.push(Expr::Var(String::from(x)));
+        }
+        e
+    }
+
+    /// None of these has such a call in it.
+    fn no_calls(&self, es: &[&Expr], line: u64) -> E<()> {
+        if es.iter().any(|e| e.any(&|e| self.target(e).is_some())) { no_name(line) } else { Ok(()) }
+    }
+
+    /// `e` as a result that has its array in `x`: what is done before, and the struct.
+    fn put(&self, k: &Listing, e: &Expr, x: &str, line: u64, out: &mut Vec<Stmt>) -> E<Expr> {
+        match e {
+            Expr::Call(ty, s, all) if s == "#make" && *ty == k.1 => {
+                if let [_, value] = all.as_slice() {
+                    self.no_calls(&[value], line)?;
+                    out.append(&mut filled("array", &k.2, value, x, line));
+                    return Ok(Expr::Call(ty.clone(), s.clone(), vec![Expr::Int(0)]));
+                }
+                Ok(e.clone())
+            }
+            Expr::Var(y) if !y.contains('.') => {
+                out.append(&mut filled("array", &k.2, &Expr::Var(array_of(y)), x, line));
+                Ok(e.clone())
+            }
+            e if self.target(e).map_or(false, |t| t.1 == k.1) => {
+                self.no_calls(&e.parts(), line)?;
+                Ok(self.filling(e, x))
+            }
+            e => match self.target(e) {
+                Some(t) => wrong(line, format!("what `{}` returns is a `{}`, and not a `{}`", t.0, t.1, k.1)),
+                None => no_name(line),
+            },
+        }
+    }
+
+    fn stmts(&self, gives: Option<&Listing>, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        for (i, s) in body.iter().enumerate() {
+            let line = s.line();
+            match (s, gives) {
+                (Stmt::Record(ty, x, es, _, _), _) => {
+                    let kind = match es.as_slice() {
+                        [e] => self.kind(ty).or(if ty == "#auto" { self.target(e).and_then(|t| self.kind(&t.1)) } else { None }),
+                        _ => self.kind(ty),
+                    };
+                    let list = array_of(x);
+                    // the second time it is done already
+                    let is_done = out.iter().any(|s| matches!(s, Stmt::Growing(_, y, _, _) if *y == list));
+                    if let Some(k) = kind.filter(|_| !is_done) {
+                        out.push(Stmt::Growing(k.2.clone(), list.clone(), Expr::Int(8), line));
+                        // `= [Result value:xs]` comes as the values of the fields
+                        let made;
+                        let e = match es.as_slice() {
+                            [e] if !matches!(e, Expr::Int(_) | Expr::Var(_)) || self.target(e).is_some() => e,
+                            all => {
+                                made = Expr::Call(k.1.clone(), String::from("#make"), all.to_vec());
+                                if matches!(all, [Expr::Var(_)]) { &all[0] } else { &made }
+                            }
+                        };
+                        let e = self.put(k, e, &list, line, &mut out)?;
+                        out.push(Stmt::Record(k.1.clone(), x.clone(), vec![e], false, line));
+                        if !k.3 {
+                            let how = if k.2 == "Wyve$String" || k.2.starts_with('[') { "frozen" } else { "fixed" };
+                            out.push(Stmt::Growing(String::from(how), list.clone(), Expr::Int(0), line));
+                        }
+                        let (own, each) = (format!("{x}.value"), format!(".each.{x}.value."));
+                        let name = |y: &str| match (y.strip_prefix(own.as_str()), y.strip_prefix(each.as_str())) {
+                            (Some(rest), _) if rest.is_empty() || rest.starts_with('.') => format!("{list}{rest}"),
+                            (_, Some(rest)) => format!(".each.{list}.{rest}"),
+                            _ => String::from(y),
+                        };
+                        out.append(&mut self.stmts(gives, &looped(&name, &renamed_all(&name, &body[i + 1..])))?);
+                        return Ok(out);
+                    }
+                }
+                (Stmt::Set(_, _, e, _), _) if self.target(e).is_some() => return no_name(line),
+                (Stmt::Return(Some(e), _), Some(k)) => {
+                    if let Expr::Cond(c, a, b) = e {
+                        self.no_calls(&[&**c], line)?;
+                        let one = |e: &Expr| self.stmts(gives, &[Stmt::Return(Some(e.clone()), line)]);
+                        out.push(Stmt::If((**c).clone(), one(a)?, one(b)?, line));
+                        continue;
+                    }
+                    let e = self.put(k, e, OUT, line, &mut out)?;
+                    out.push(Stmt::Return(Some(e), line));
+                    continue;
+                }
+                _ => {}
+            }
+            self.no_calls(&s.exprs(), line)?;
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.stmts(gives, b)?);
+            }
+            out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+        }
+        Ok(out)
+    }
+}
+
+/// With the counters of loops by their new names.
+fn looped(name: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
+    let one = |s: &Stmt| match s.with(&|e| e.clone(), &|b| looped(name, b)) {
+        Stmt::Loop(i, a, b, hi, body, l) => Stmt::Loop(name(&i), a, b, hi, body, l),
+        Stmt::Declare(t, x, e, l) => Stmt::Declare(t, name(&x), e, l),
+        s => s,
+    };
+    body.iter().map(one).collect()
+}
+
+fn changed(kinds: &[Listing], s: &mut Sig) {
+    let k = match &s.gives {
+        Gives::Struct(n) if !s.selector.ends_with(INTO) => kinds.iter().find(|k| k.1 == *n),
+        _ => None,
+    };
+    if let Some(k) = k {
+        s.selector.push_str(INTO);
+        s.params.push(Param { name: String::from(OUT), ty: Type::Record(format!("growing {}", k.2), true, false), noalias: false });
+    }
+}
+
+impl Program {
+    /// The program without arrays in results. This is done twice, as the bodies of blocks are read later.
+    pub fn listed_results(mut self) -> E<Program> {
+        // what the array holds is said by the one method of the struct, which nobody can call
+        for (n, sigs, _) in self.ifaces.iter_mut().filter(|i| i.0.starts_with(RESULT)) {
+            if let Some(i) = sigs.iter().position(|s| s.selector == "list:" || s.selector == "listThatChanges:") {
+                let s = sigs.remove(i);
+                if let Some(Type::Record(t, _, _)) = s.params.first().map(|p| &p.ty) {
+                    let of = String::from(t.strip_prefix("growing ").unwrap_or(t));
+                    self.listings.push((String::new(), n.clone(), of, s.selector != "list:"));
+                }
+            }
+        }
+        if self.listings.is_empty() {
+            return Ok(self);
+        }
+        let kinds: Vec<Listing> = self.listings.iter().filter(|k| k.0.is_empty()).cloned().collect();
+        let mut methods: Vec<Listing> = self.listings.iter().filter(|k| !k.0.is_empty()).cloned().collect();
+        let mut others: Vec<(String, u64)> = Vec::new();
+        let sigs = self.ifaces.iter().chain(self.extensions.iter()).flat_map(|i| i.1.iter()).chain(self.impls.iter().flat_map(|i| i.1.iter().map(|d| &d.0)));
+        for s in sigs {
+            let kind = match &s.gives {
+                Gives::Struct(n) if !s.selector.ends_with(INTO) => kinds.iter().find(|k| k.1 == *n),
+                _ => None,
+            };
+            match kind {
+                Some(k) if !methods.iter().any(|m| m.0 == s.selector && m.1 == k.1) => methods.push((s.selector.clone(), k.1.clone(), k.2.clone(), k.3)),
+                Some(_) => {}
+                None => others.push((s.selector.clone(), s.line)),
+            }
+        }
+        for m in methods.iter() {
+            let twice = methods.iter().filter(|o| o.0 == m.0).count() > 1;
+            if let Some(o) = others.iter().find(|o| o.0 == m.0 || twice) {
+                return unsupported(o.1, format!("two methods `{}`, one of which returns a result with an array and one something else", m.0));
+            }
+        }
+        let l = Listed { kinds: &kinds, methods: &methods };
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (s, b) in defs.iter() {
+                if let Some(p) = s.params.iter().find(|p| matches!(&p.ty, Type::Record(n, _, _) if l.kind(n).is_some())) {
+                    return unsupported(s.line, format!("a parameter that is a result with an array, like `{}`: pass the array", p.name));
+                }
+                let gives = match &s.gives {
+                    Gives::Struct(n) if !s.selector.ends_with(INTO) => l.kind(n),
+                    _ => None,
+                };
+                let b = l.stmts(gives, b)?;
+                let mut s = s.clone();
+                changed(&kinds, &mut s);
+                new.push((s, b));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        for i in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in i.1.iter_mut() {
+                changed(&kinds, s);
+            }
+        }
+        self.listings = kinds;
+        self.listings.extend(methods);
+        Ok(self)
+    }
+}
