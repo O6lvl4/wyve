@@ -2,6 +2,7 @@
 //! the next (from `Main.lean`).
 
 use wyve::emit;
+use wyve::lex::as_written;
 use wyve::load::{is_prelude, Files};
 use wyve::opt::{best, opt_marked};
 use wyve::parse::line_text;
@@ -167,13 +168,13 @@ pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Opti
         }
         if !r.aside || only.is_some() {
             for f in stays.iter() {
-                println!("{}", files.fill(&format!("  stays  {}", told(*f))));
+                println!("{}", files.fill(&as_written(&format!("  stays  {}", told(*f)))));
             }
         }
         // all of them only when asked for one function
         if only.is_some() {
             for f in r.fates.iter().filter(|f| f.left == 0) {
-                println!("{}", files.fill(&format!("  gone   {}", told(f))));
+                println!("{}", files.fill(&as_written(&format!("  gone   {}", told(f)))));
             }
         }
         for p in r.promises.iter() {

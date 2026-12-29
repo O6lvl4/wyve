@@ -580,10 +580,10 @@ fn compare(dir: &Folder, first: &str, second: &str, first_name: &str) -> S<i32> 
     };
     let (worse, better) = compared(&old, &new);
     for b in better.iter() {
-        println!("{}", files.fill(&format!("better  {b}")));
+        println!("{}", files.fill(&wyve::lex::as_written(&format!("better  {b}"))));
     }
     for w in worse.iter() {
-        println!("{}", files.fill(&format!("WORSE   {w}")));
+        println!("{}", files.fill(&wyve::lex::as_written(&format!("WORSE   {w}"))));
     }
     for n in new.iter().filter(|n| !old.iter().any(|o| o.name == n.name)) {
         let what = if n.proven { String::from("a kernel, with everything proven") } else { format!("{} left of {}", plural(n.stays().len(), "check"), n.fates.len()) };

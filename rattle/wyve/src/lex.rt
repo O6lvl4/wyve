@@ -554,7 +554,7 @@ fn plainer(tokens: Vec<Token>) -> Vec<Token> {
                 here = n.clone();
             }
         }
-        if ["_Nonnull", "_Nullable", "__nonnull", "__nullable", "WYV_ASSUME_NONNULL_BEGIN", "WYV_ASSUME_NONNULL_END"].contains(&n.as_str()) {
+        if ["_Nonnull", "_Nullable", "__nonnull", "__nullable"].contains(&n.as_str()) {
             continue;
         }
         let opened = symbol(behind(1), "(");
@@ -571,19 +571,102 @@ fn plainer(tokens: Vec<Token>) -> Vec<Token> {
     out
 }
 
-/// The tokens of a text whose first line has the number `line`, with an `End` after them.
-pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
+/// The language's own words, and what the compiler calls them. No program can have a type of its own by one of these.
+const CORE_WORDS: [(&str, &str); 14] = [
+    ("String", "WYVString"), ("Array", "WYVArray"), ("MutableArray", "WYVMutableArray"), ("Dictionary", "WYVDictionary"),
+    ("MutableDictionary", "WYVMutableDictionary"), ("Integer", "WYVInteger"), ("UInteger", "WYVUInteger"), ("Int32", "WYVInt32"),
+    ("Int64", "WYVInt64"), ("UInt64", "WYVUInt64"), ("Byte", "WYVByte"), ("Struct", "WYVStruct"), ("Log", "WYVLog"), ("Print", "WYVPrint"),
+];
+
+/// Interfaces that come with the language. A type of the program by the same name goes before them.
+const HELPER_WORDS: [(&str, &str); 5] = [
+    ("File", "WYVFile"), ("Input", "WYVInput"), ("ProcessInfo", "WYVProcessInfo"), ("Bits", "WYVBits"), ("Math", "WYVMath"),
+];
+
+/// What a program calls that which the compiler calls `word`.
+fn as_program(word: &str) -> Option<&'static str> {
+    CORE_WORDS.iter().chain(HELPER_WORDS.iter()).find(|w| w.1 == word).map(|w| w.0)
+}
+
+/// Is it the language's own name, by either of the two?
+pub fn is_language_name(name: &str) -> bool {
+    CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| w.0 == name || w.1 == name)
+}
+
+/// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
+/// `WYVArray_int` and `WYVPool`, keeps its name.
+pub fn as_written(text: &str) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            out.push_str(as_program(&word).unwrap_or(&word));
+            word = String::new();
+            out.push(c);
+        }
+    }
+    out.push_str(as_program(&word).unwrap_or(&word));
+    out
+}
+
+/// The tokens of a text whose first line has the number `line`, with an `End` after them, as they are written.
+pub fn raw_tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
     let mut lexer = Lexer { text: text.chars().collect(), at: 0, line, tokens: Vec::new() };
     while let Some(c) = lexer.peek(0) {
         lexer.step(c)?;
     }
     lexer.push(Kind::End);
-    for t in lexer.tokens.iter_mut() {
+    Ok(lexer.tokens)
+}
+
+/// With other words for a type made one, and without what says nothing.
+fn settled(mut tokens: Vec<Token>) -> Vec<Token> {
+    for t in tokens.iter_mut() {
         if let Kind::Word(word) = &mut t.kind {
             if let Some(other) = other_name(word) {
                 *word = String::from(other);
             }
         }
     }
-    Ok(without_stars(plainer(lexer.tokens)))
+    without_stars(plainer(tokens))
+}
+
+/// Those of the compiler's own text, where the names are the compiler's.
+pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
+    Ok(settled(raw_tokens(text, line)?))
+}
+
+/// Those of a program, whose names are made the compiler's. `own` are the types that the program has itself.
+pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistake> {
+    let mut out: Vec<Token> = Vec::new();
+    for (i, t) in ts.iter().enumerate() {
+        let n = match &t.kind {
+            Kind::Word(n) => n.as_str(),
+            _ => {
+                out.push(t.clone());
+                continue;
+            }
+        };
+        // a field and a label are no type, whatever they are called
+        if (i > 0 && ts[i - 1].is_symbol(".")) || ts.get(i + 1).map_or(false, |a| a.is_symbol(":")) {
+            out.push(t.clone());
+            continue;
+        }
+        if let Some(new) = as_program(n) {
+            return Err(mistake(t.line, format!("the language's names have no `WYV` before them now: write `{new}`")));
+        }
+        if n == "WYV_ASSUME_NONNULL_BEGIN" || n == "WYV_ASSUME_NONNULL_END" {
+            return Err(mistake(t.line, String::from("no name can be `nil` here, so nothing has to say so: take this line out")));
+        }
+        if n == "WYV_ENUM" {
+            return Err(mistake(t.line, String::from("an enumeration is written `typedef enum : int { NameFirst, NameSecond = 5 } Name;`")));
+        }
+        let core = CORE_WORDS.iter().find(|w| w.0 == n);
+        let word = core.or(HELPER_WORDS.iter().find(|w| w.0 == n && !own.iter().any(|o| o == n)));
+        let kind = word.map_or(t.kind.clone(), |w| Kind::Word(String::from(w.1)));
+        out.push(Token { kind, line: t.line });
+    }
+    Ok(settled(out))
 }
