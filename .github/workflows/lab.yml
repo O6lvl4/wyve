@@ -14,5 +14,5 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
           f="-O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -shared -fPIC"
           clang $f w.ll -o now.so; clang $f wi.ll -o inline.so; clang $f wk.ll -o keep.so
-          clang $f -mllvm -align-loops=64 w.ll -o line.so; clang $f -mllvm -align-loops=64 wi.ll -o both.so
+          clang $f -falign-loops=64 w.ll -o line.so; clang $f -falign-loops=64 wi.ll -o both.so
           clang -O3 -march=native -w m.c -o m -ldl && ./m ./now.so ./inline.so ./keep.so ./line.so ./both.so
