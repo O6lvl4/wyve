@@ -13,6 +13,8 @@ enum Look {
     Each(usize),
     /// If so many are left: the same, but only once
     Once(usize),
+    /// The first 128, by one question, and where the first that passes is without another one
+    Four,
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
     /// Of 160 or more: pass over the first 32, then over 128 at a time from where the first array is in line with the
@@ -28,9 +30,10 @@ enum Look {
 /// it took up to 1.3 times as long as `memcmp`, and with 32 at a time up to 1.6 times.
 const LINED: [Look; 3] = [Look::Lined, Look::Over(32), Look::Last(32)];
 
-/// The same for the order of 288 or more, without masked loads: most that differ do so early, so the first 128 have a
-/// question for each 32. With masked loads all of this is put in place where strings are compared, and got slower there.
-const LINED_ORDER: [Look; 7] = [Look::Once(32), Look::Once(32), Look::Once(32), Look::Once(32), Look::Lined, Look::Over(32), Look::Last(32)];
+/// The same for the order of 288 or more, without masked loads. Most that differ do so early, but who knows in which 32: with a
+/// question for each of the first four, strings that differ somewhere in the first 97 took 1.1 times as long as with
+/// `memcmp`. With masked loads all of this is put in place where strings are compared, and got slower there.
+const LINED_ORDER: [Look; 4] = [Look::Four, Look::Lined, Look::Over(32), Look::Last(32)];
 
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
 /// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
@@ -301,6 +304,33 @@ impl<'a> Text<'a> {
         self.line(format!("ret i64 %{l}.straight"));
     }
 
+    /// The bits of 128 are two numbers of 64. Which of them has the first is chosen, not asked. Only for x86.
+    fn four(&mut self, l: &str, at: &str, next: &str) {
+        self.line(format!("{l}:"));
+        for (half, x, y) in [("lo", "a", "b"), ("hi", "c", "d")] {
+            for (i, x) in [x, y].iter().enumerate() {
+                let from = if half == "lo" { 32 * i } else { 64 + 32 * i };
+                self.line(format!("%{l}{x}.at = add i64 {at}, {from}"));
+                self.vector(&format!("{l}{x}"), &format!("%{l}{x}.at"), 32);
+                self.line(format!("%{l}{x}.bits = bitcast <32 x i1> %{l}{x}.hit to i32"));
+                self.line(format!("%{l}{x}.m = zext i32 %{l}{x}.bits to i64"));
+            }
+            self.line(format!("%{l}{y}.up = shl i64 %{l}{y}.m, 32"));
+            self.line(format!("%{l}.{half} = or i64 %{l}{x}.m, %{l}{y}.up"));
+        }
+        self.line(format!("%{l}.both = or i64 %{l}.lo, %{l}.hi"));
+        self.line(format!("%{l}.any = icmp ne i64 %{l}.both, 0"));
+        self.line(format!("%{l}.k = add i64 {at}, 128"));
+        self.if_any(l, next);
+        self.line(format!("%{l}.soon = icmp ne i64 %{l}.lo, 0"));
+        self.line(format!("%{l}.m = select i1 %{l}.soon, i64 %{l}.lo, i64 %{l}.hi, !unpredictable !{{}}"));
+        self.line(format!("%{l}.base = select i1 %{l}.soon, i64 0, i64 64, !unpredictable !{{}}"));
+        self.zeros(l);
+        self.line(format!("%{l}.first = add i64 %{l}.base, %{l}.zeros"));
+        self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        self.line(String::from("br label %.here"));
+    }
+
     /// On x86, up to 64 may go another way than what is longer.
     fn is_apart(&self) -> bool {
         self.far && (self.on.x86 || self.on.masked)
@@ -531,6 +561,10 @@ impl<'a> Text<'a> {
                 }
                 self.end_loop(l, w, next);
                 (k, out)
+            }
+            Look::Four => {
+                self.four(l, at, next);
+                (k, String::from(l))
             }
             Look::Lined => {
                 self.lined(l, at, next);
