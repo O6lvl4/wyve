@@ -3,6 +3,7 @@
 
 use std::ffi::{c_char, c_int};
 use std::fs;
+use wyve::available::{had_by, is_known};
 use wyve::opt::Asking;
 
 unsafe extern "C" {
@@ -223,6 +224,22 @@ impl Cpu {
         }
     }
 
+    /// What it has, by the names of `@available`.
+    fn names(&self) -> Vec<String> {
+        let name = match (self.vendor.as_str(), self.family, self.model) {
+            ("AuthenticAMD", 25, _) => if self.masks() { "znver4" } else { "znver3" },
+            ("AuthenticAMD", 26, _) => "znver5",
+            ("GenuineIntel", 6, 106 | 108) => "icelake_server",
+            ("GenuineIntel", 6, 143) => "sapphirerapids",
+            ("GenuineIntel", 6, 207) => "emeraldrapids",
+            ("GenuineIntel", 6, 173 | 174) => "graniterapids",
+            _ => "",
+        };
+        let mut out = had_by(name);
+        out.extend(self.flags.iter().filter(|f| is_known(f)).cloned());
+        out
+    }
+
     fn masks(&self) -> bool {
         ["avx512bw", "avx512vl", "bmi2"].iter().all(|f| self.flags.iter().any(|g| g == f))
     }
@@ -250,6 +267,43 @@ impl Cpu {
             _ => Asking::Small,
         }
     }
+}
+
+/// What holds for the CPU that is compiled for: without `WYVE_CPU` only its architecture. `WYVE_AVAILABLE` says something else,
+/// for tests. This may start a program, so it is only asked if the source asks.
+pub fn cpu_present() -> Vec<String> {
+    let once = |all: Vec<String>| {
+        let mut out: Vec<String> = Vec::new();
+        for x in all {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+        out
+    };
+    if let Ok(l) = std::env::var("WYVE_AVAILABLE") {
+        return once(l.split(',').flat_map(|n| had_by(n)).collect());
+    }
+    let x86 = is_x86();
+    let mut all = vec![String::from(if x86 { "x86_64" } else { "arm64" })];
+    let name = match std::env::var("WYVE_CPU") {
+        Ok(name) => name,
+        Err(_) => return all,
+    };
+    if name != "native" {
+        all.extend(had_by(&name.replace("-", "_")));
+    } else if is_mac() {
+        let brand = output("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).ok().flatten().map_or(String::new(), |o| o.out);
+        let words: Vec<String> = brand.trim().to_lowercase().split(' ').take(2).map(|w| String::from(w)).collect();
+        all.extend(had_by(&words.join("_")));
+    } else if x86 {
+        all.extend(Cpu::here(true).names());
+    } else {
+        let about = fs::read_to_string("/proc/cpuinfo").unwrap_or(String::new());
+        let features = about.split("\nFeatures").nth(1).unwrap_or("").split('\n').next().unwrap_or("");
+        all.extend(features.split(' ').filter(|f| *f == "sme" || *f == "sme2").map(|f| String::from(f)));
+    }
+    once(all)
 }
 
 fn is_there(path: &str) -> bool {

@@ -418,6 +418,8 @@ structure Module where
   parts : List (String × String × String) := []
   /-- the fields that are strings: in which struct, and which. `Module.settle` moves them here from `parts`. -/
   texts : List (String × String) := []
+  /-- the fields that are arrays: in which struct, which, and of what. As those. -/
+  lists : List (String × String × String) := []
   /-- of the structs that have some inside: where each field starts, and the size -/
   layouts : List (String × List Nat × Nat) := []
   /-- the properties that are `readonly`: of which struct, and which. See `Own.lean` -/
@@ -938,6 +940,15 @@ def parseFieldLine : P (List (String × GTy × Option String)) := do
   if ← isSym "*" then unsup t.line "a pointer in a struct"
   let ty ← match (← next).kind with
     | .ident n =>
+      if n == growingName || n == dictionaryName || n == constantName then unsup t.line s!"a `{n}` in a struct"
+      -- see `Texts.lean`, too
+      if n == arrayName then
+        let of_ ← parseHolds
+        if of_ == "WYVString" || of_.startsWith "[" then unsup t.line "an array of strings or arrays in a struct"
+        expect "*"
+        let names ← commaList (ident "a field name")
+        expect ";"
+        return names.map (·, GTy.u64, some s!"[{of_}]")
       -- see `Texts.lean`
       if n == "WYVString" then pure (GTy.u64, some n)
       -- not a type of the language: a struct, if there is one of that name
@@ -973,7 +984,7 @@ def parseProperty : P (List (String × GTy × Option String) × Bool) := do
       | k => failAt a.line s!"expected an attribute of the property, found {k.show}"
     expect ")"
     if let some (line, n) := held then
-      unless (← peek).kind == .ident "WYVString" do failAt line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
+      unless (← peek).kind == .ident "WYVString" || (← peek).kind == .ident arrayName do failAt line s!"`{n}` has no meaning here: a struct is a value, so nothing is retained, copied or locked"
   return (← parseFieldLine, locked)
 
 /-- `.x`, or `.x.y`, if there is one. -/
@@ -1180,7 +1191,9 @@ partial def parseUnary : P SExpr := do
         discard next
         let i ← parseExpr
         expect "]"
-        return .send (.index y e) "#character:" [i]
+        let inside ← parseField ""
+        let there : SExpr := .send (.index y e) "#character:" [i]
+        return if inside.isEmpty then there else .send there inside []
       return .index y e
     let y ← parseField x
     -- a character of a string in a struct
@@ -1188,7 +1201,7 @@ partial def parseUnary : P SExpr := do
       discard next
       let e ← parseExpr
       expect "]"
-      return .index y e
+      return .index (← parseField y) e
     return .var y
   -- a row of an array of arrays; anywhere else `Rows.lean` asks for a name
   | .sym "@[" => discard next; return .call "#list" "" (← parseListed "]" parseExpr)
@@ -1315,6 +1328,14 @@ partial def parseChange (line : Nat) : P SStmt := do
       pure (some (← parseMore ix))
     else pure none
   let n ← parseField n
+  -- `p.xs[i] = …`; whether that can be is known once the types are
+  let (n, ix) ← if n.contains '.' && (← isSym "[") then do
+      if ix.isSome then failAt line s!"what is in `{n}` of an element does not change: give it a new one"
+      discard next
+      let i ← parseExpr
+      expect "]"
+      pure (← parseField n, some i)
+    else pure (n, ix)
   let set (add : Bool) (e : SExpr) : SStmt := match ix with | some i => .assign n i add e line | none => .setVar n add e line
   let now : SExpr := match ix with | some i => .index n i | none => .var n
   let t ← next

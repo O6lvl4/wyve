@@ -125,7 +125,7 @@ impl Program {
         let declared = self.ifaces.iter().chain(self.extensions.iter()).any(|i| i.1.iter().any(|s| takes_boxes(s)));
         let used = self.impls.iter().any(|i| i.1.iter().any(|d| takes_boxes(&d.0) || makes_boxes(&d.1)));
         // a method that can make an array longer returns a string in one, too: see `texts.rt`
-        let has_strings = self.parts.iter().any(|p| p.2 == "WYVString");
+        let has_strings = self.parts.iter().any(|p| p.2 == "WYVString" || p.2.starts_with("["));
         let grows = |p: &Param| ["^", "growing ", "dictionary "].iter().any(|k| type_of(p).starts_with(k));
         let returned = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.gives == Gives::String && (has_strings || d.0.params.iter().any(|p| grows(p)))));
         if (declared || used || returned) && self.fields(BOX).is_none() {
@@ -192,6 +192,7 @@ impl Program {
                 (Some(Expr::Call(n, s, es)), Some(inner)) if n == BRACES && s == "#make" => make(inner, self.filled(inner, es)),
                 (Some(e), _) => e.clone(),
                 (None, Some("WYVString")) => Expr::Text(Vec::new()),
+                (None, Some(list)) if list.starts_with("[") => Expr::Int(0),
                 (None, Some(inner)) => make(inner, self.filled(inner, &[])),
                 (None, None) => blank_of(*t),
             });

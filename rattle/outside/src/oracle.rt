@@ -2,8 +2,11 @@
 //! of `Fn.lean` and `Core.lean`). Every value here is a cell of 64 bits, with zeros where a type has fewer.
 
 use wyve::elab::factors;
+use wyve::emit;
 use wyve::header::{c_name, c_type, home};
 use wyve::load::is_prelude;
+use wyve::opt::best;
+use wyve::program::Program;
 use wyve::sources;
 use crate::system::*;
 use wyve::tree::*;
@@ -1294,6 +1297,46 @@ pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
     for (file, f) in files.iter().zip(failed.into_iter()) {
         ok = ok && f.is_none() && t.runs > 0;
         println!("{}", f.unwrap_or(format!("oracle {file}: bit-exact ({})", t.text())));
+    }
+    Ok(ok)
+}
+
+/// Each version of a program with `@available` next to what it means, on any machine. Fails too if there is a method that the
+/// oracle cannot call.
+pub fn every_cpu(m: &Program, file: &str, on: emit::Machine) -> S<bool> {
+    let dir = Folder::new()?;
+    let checked = |m: Program| m.checked().map_err(|ms| ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "));
+    let base = checked(m.clone().on(&[]))?;
+    let (t, driver) = expectations(&dir, &base, 4)?;
+    let mut ok = true;
+    for (cpu, has) in m.cpus() {
+        let p = checked(m.clone().on(&has))?;
+        let (ll, obj, exe) = (dir.file("cpu.ll"), dir.file("cpu.o"), dir.file("cpu"));
+        said(fs::write(ll.as_str(), emit::emit(file, &p, best(&p, on.asking), on)), &ll)?;
+        let mut failed = Vec::new();
+        for opt in LEVELS {
+            clang(&words(&[opt, "-c", "-Wno-override-module", "-o", &obj, &ll]))?;
+            clang(&words(&["-o", &exe, &driver, &obj, "-lm"]))?;
+            let r = output(&exe, &[])?.ok_or(format!("cannot run {exe}"))?;
+            print!("{}", r.out);
+            if r.code != 0 {
+                failed.push(opt);
+            }
+        }
+        let how = if failed.is_empty() { String::from("bit-exact at -O0, -O2 and -O3") } else { format!("FAILED at {}", failed.join(", ")) };
+        println!("oracle, as on {cpu}: {how} ({})", t.text());
+        ok = ok && failed.is_empty();
+    }
+    for (n, d, _) in m.askers().iter() {
+        let called = match lookup(&base, &symbol_of(n, d.method, &d.selector)) {
+            Some(Def::Fun(f)) => f.hands.is_empty() && f.also.is_empty() && !is_outside(&base, f),
+            Some(Def::Kernel(_)) => true,
+            _ => false,
+        };
+        if !called {
+            println!("oracle: `{}` of {n} differs with the CPU and cannot be called from here, so it is NOT compared", d.selector);
+            ok = false;
+        }
     }
     Ok(ok)
 }

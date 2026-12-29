@@ -9,7 +9,7 @@ use wyve::header;
 use wyve::lex::Mistake;
 use wyve::load::{exists, file_name, file_stem, join, parent, Files, Stop};
 use wyve::opt::best;
-use outside::oracle::{levels, others, words};
+use outside::oracle::{every_cpu, levels, others, words};
 use wyve::packages::MANIFEST;
 use outside::peak::peak;
 use wyve::program::Program;
@@ -64,7 +64,14 @@ fn improved(p: &Prog) -> Prog {
 
 fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
     match files.join() {
-        Ok(j) => Ok(Program { x86: is_x86(), masked: Cpu::here(is_x86()).is_masked(), ..Program::of(j) }),
+        Ok(j) => {
+            let mut p = Program { x86: is_x86(), masked: Cpu::here(is_x86()).is_masked(), ..Program::of(j) };
+            // what the CPU has that is compiled for, if `@available` asks
+            if !p.askers().is_empty() {
+                p.here = cpu_present();
+            }
+            Ok(p)
+        }
         Err(m) => Err(vec![m]),
     }
 }
@@ -443,6 +450,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             let functions = prog.iter().filter(|d| matches!(&d.1, Def::Fun(_))).count();
             print!("ok: {kernels} kernel(s), contracts verified");
             println!("{}", if functions > 0 { format!("; {functions} function(s), checked as they run") } else { String::new() });
+            let tested: Vec<String> = module.askers().iter().filter(|a| a.2.iter().any(|q| q.tested)).map(|a| format!("`{}`", a.1.selector)).collect();
+            if !tested.is_empty() {
+                println!("note: {} may differ with the CPU, which is not proven: `wyvec oracle` compares", tested.join(", "));
+            }
             Ok(0)
         }
         ("build", to) => write(to, whole()),
@@ -469,7 +480,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         },
         ("why", only) => why(&module, &files, file, machine(), only),
         ("xcode", Some(to)) => xcode(to, &files, &prog, &header::declared(&prog, module)),
-        ("oracle", None) => levels(&prog, &whole()).map(|ok| if ok { 0 } else { 1 }),
+        ("oracle", None) => {
+            let same = module.askers().is_empty() || every_cpu(&module, file, machine())?;
+            levels(&prog, &whole()).map(|ok| if ok && same { 0 } else { 1 })
+        }
         ("oracle", Some(all)) => others(&prog, &all.split('\n').collect::<Vec<&str>>()).map(|ok| if ok { 0 } else { 1 }),
         ("evidence", Some(to)) => {
             let ir = whole();

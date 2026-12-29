@@ -29,6 +29,8 @@ structure Shape where
   field : String → Field
   /-- does the method of the struct write to `self`? -/
   changing : String → String → Bool
+  /-- is this field an array? -/
+  isList : String → Bool := fun _ => false
 
 /-- That there is nothing at the end of this path. -/
 def Shape.lacks (s : Shape) (path : String) : String :=
@@ -270,6 +272,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
     | none => match ds.inside a with
       | some (d, s, changes, f) => do
         unless changes do err l s!"`{d}` does not change; make it a `{dictionaryName}`"
+        if s.isList f then err l s!"giving an array to a `{s.type}` in a dictionary" (unsupported := true) (notes := ["take it out, change it, and put it back"])
         return [← putStruct d s ("." ++ f) (s.field f) i add e l]
       | none => return [.assign a i add e l]
   | .setVar x add e l => return [.setVar x add (← e.tables ds l) l]

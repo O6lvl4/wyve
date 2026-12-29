@@ -115,12 +115,12 @@ const ROW_OPS: &str = "a row has `row[j]` and `row.count`, can be gone through w
 const NO_ROW: &str = "a row is an array: its name, a row of another, `@[…]`, or a call that returns one";
 
 /// `many` elements of `items`, from `start` on, as an argument: see the calls in `elab.rt`.
-fn part_of(items: &str, start: Expr, many: Expr) -> Expr {
+pub fn part_of(items: &str, start: Expr, many: Expr) -> Expr {
     both(Op::Add, named(String::from(items)), both(Op::Wrap, start, many))
 }
 
 /// Is it there to be worked out, and not to do something? Then it may be written twice.
-fn is_pure(e: &Expr) -> bool {
+pub fn is_pure(e: &Expr) -> bool {
     !e.any(&|e| matches!(e, Expr::Call(..) | Expr::Send(..) | Expr::Block(..)))
 }
 
@@ -595,6 +595,14 @@ fn with_row(rs: &Rows, s: &Stmt) -> Option<Stmt> {
     }
 }
 
+/// What is put into a field. It may be an array, and `texts.rt` gives an `@[…]` its name.
+fn in_struct(rs: &Rows, line: u64, v: &Expr) -> E<Expr> {
+    match v {
+        Expr::Call(list, _, _) if list == "#list" => try_parts(v, &mut |e| expr(rs, line, e)),
+        v => expr(rs, line, v),
+    }
+}
+
 fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
     let mut rs = rs.clone();
     let mut out = Vec::new();
@@ -789,7 +797,8 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
                     Expr::Call(at, _, _) if at == AT => try_parts(i, &mut |e| expr(&rs, l, e))?,
                     i => expr(&rs, l, i)?,
                 };
-                out.push(Stmt::Assign(a.clone(), i, *add, expr(&rs, l, v)?, l));
+                let v = if a.contains('.') && !has_several(&i) { in_struct(&rs, l, v)? } else { expr(&rs, l, v)? };
+                out.push(Stmt::Assign(a.clone(), i, *add, v, l));
                 continue;
             }
             Stmt::Loop(i, lo, sub, hi, b, _) => {
@@ -808,6 +817,10 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
                 continue;
             }
             Stmt::Set(x, _, _, _) if at(&rs, x).is_some() => return wrong(l, format!("`{x}` stays what it is: give the other array a name of its own")),
+            Stmt::Set(x, add, v, _) if x.contains('.') => {
+                out.push(Stmt::Set(x.clone(), *add, in_struct(&rs, l, v)?, l));
+                continue;
+            }
             _ => {}
         }
         let mut es = Vec::new();
