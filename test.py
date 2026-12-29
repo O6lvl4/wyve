@@ -3159,10 +3159,10 @@ def foundation():
         f.write_text("@interface T\n+ (String *)cut:(String *)s;\n@end\n@implementation T\n+ (String *)cut:(String *)s { return [s substringWithRange:MakeRange(0, 1)]; }\n@end\n")
         rc, out = run(WYVEC, "header", f, "-o", Path(d) / "a.h"); made = (Path(d) / "a.h").read_text(); expect(rc == 0 and "T_cut_" in made and "ubstring" not in made and "Range" not in made, made)
         rc, out = run(WYVEC, "why", f); expect(rc == 0 and "T cut:" in out and "substringWithRange" not in out, out)
-def outside():
+def system_calls():
     """What is asked of the system besides reading and writing, and that it is said of a program that it can."""
     with tempfile.TemporaryDirectory() as d:
-        d = Path(d); exe = d / "p"; rc, out = run(WYVEC, "exe", HERE / "tests/outside.wyv", "-o", exe); expect(rc == 0, out)
+        d = Path(d); exe = d / "p"; rc, out = run(WYVEC, "exe", HERE / "tests/system.wyv", "-o", exe); expect(rc == 0, out)
         for size in (255, 256, 257, 100000):
             at = d / str(size); at.mkdir(); (at / "here").write_text("")
             env = {k: v for k, v in os.environ.items() if k != "NONE"} | {"SHORT": "abz", "EMPTY": "", "LONG": "a" * (size - 1) + "z"}
@@ -3171,7 +3171,7 @@ def outside():
             expect([x.name for x in at.iterdir()] == ["here"], size)
         (d / "f").mkdir(); t = Fetching(d / "f"); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1, also='if ([File removeItemAtPath:@"x"]) { return 2; } if ([Environment valueForName:@"x"].ok) { return 3; } ')})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it can remove files, read the environment, and do nothing else" in out, out)
-tests["files, folders, environment"] = outside
+tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
