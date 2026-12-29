@@ -69,7 +69,7 @@ fn is_small(t: Number) -> bool {
     matches!(t, Number::Byte | Number::Bool)
 }
 
-/// How a value crosses a call: C leaves widening a `WYVByte` or a `BOOL` to whoever passes it, and to whoever returns it.
+/// How a value crosses a call: C leaves widening a `Wyve$Byte` or a `BOOL` to whoever passes it, and to whoever returns it.
 fn passed(t: Number) -> String {
     if is_small(t) { format!("{} zeroext", text_of(t)) } else { String::from(text_of(t)) }
 }
@@ -445,7 +445,7 @@ impl<'a> Text<'a> {
             }
         };
         self.line(format!("%.b{tag} = bitcast {t} {v} to {int}"));
-        if self.f.iface == "WYVMath" {
+        if self.f.iface == "Wyve$Math" {
             // a NaN comes out as one there, whatever its bits are used for on the way, and asking takes time on it
             self.line(format!("%.s{tag} = add {int} %.b{tag}, 0"));
         } else {
@@ -1201,10 +1201,10 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 /// Apple's, for strings of nearly any length: all that the caller has in registers waits in memory meanwhile.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "WYVString__isEqualToString_" | "WYVString__compare_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVString__orderOfFew_" | "WYVBytes_manySame_and_count_"
-        | "WYVBytes_nearDifferenceOf_and_count_" => "alwaysinline ",
-        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
-        s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
+        "Wyve$String__isEqualToString_" | "Wyve$String__compare_" | "Wyve$String__orderBefore_" | "Wyve$String__orderShort_" | "Wyve$String__orderOfFew_" | "Wyve$Bytes_manySame_and_count_"
+        | "Wyve$Bytes_nearDifferenceOf_and_count_" => "alwaysinline ",
+        "Wyve$String__orderUneven_" | "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "noinline ",
+        s if s.starts_with("Wyve$Math_") => math_in_place(&s["Wyve$Math_".len()..]),
         _ => "",
     }
 }
@@ -1225,7 +1225,7 @@ fn math_in_place(name: &str) -> &'static str {
 /// strings, would keep all in memory and load it again for each string, whether it comes to the call or not.
 fn keeping(symbol: &str) -> &'static str {
     match symbol {
-        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "preserve_mostcc ",
+        "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "preserve_mostcc ",
         _ => "",
     }
 }
@@ -1236,9 +1236,9 @@ fn keeping(symbol: &str) -> &'static str {
 /// trusted, and tested.
 fn whole_load(symbol: &str) -> Option<(u64, bool)> {
     match symbol {
-        "WYVString__eight" => Some((8, false)),
-        "WYVString__eightInOrder" => Some((8, true)),
-        "WYVString__fourInOrder" => Some((4, true)),
+        "Wyve$String__eight" => Some((8, false)),
+        "Wyve$String__eightInOrder" => Some((8, true)),
+        "Wyve$String__fourInOrder" => Some((4, true)),
         _ => None,
     }
 }
@@ -1312,12 +1312,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     };
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints
     // may be asked for by C as well.
-    let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
+    let shared = if f.iface == "Wyve$Output" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
     s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
         if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
             Some(_) => "\"target-features\"=\"+sme\" ",
             // a constant made in five steps, where it is needed once, takes longer than one that is read
-            None if f.iface == "WYVMath" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
+            None if f.iface == "Wyve$Math" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
             None => "",
         },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
@@ -1330,12 +1330,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         }
         return (s, told.marks);
     }
-    if on.x86 && f.symbol == "WYVBytes_manySame_and_count_" {
+    if on.x86 && f.symbol == "Wyve$Bytes_manySame_and_count_" {
         s.push_str(&emit_scan::many_same(on));
         s.push_str("}\n");
         return (s, told.marks);
     }
-    if on.masked && f.symbol == "WYVString__orderOfFew_" {
+    if on.masked && f.symbol == "Wyve$String__orderOfFew_" {
         s.push_str(&few_text());
         return (s, told.marks);
     }
@@ -1417,7 +1417,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         }
         if let (Some(said), Some(last)) = (said_of(b), t.out.last_mut()) {
             last.push_str(said);
-        } else if let (true, Some(last)) = ((f.iface == "WYVMath" || matches!(f.symbol.as_str(), "WYVString__orderShort_" | "WYVString__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
+        } else if let (true, Some(last)) = ((f.iface == "Wyve$Math" || matches!(f.symbol.as_str(), "Wyve$String__orderShort_" | "Wyve$String__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
             last.push_str(", !unpredictable !{}");
         }
     }

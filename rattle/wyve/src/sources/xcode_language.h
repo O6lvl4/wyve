@@ -158,11 +158,23 @@ __attribute__((objc_root_class)) @interface Struct
 - (double)doubleValue;
 - (String *)substringFrom:(UInteger)start length:(UInteger)length;
 - (String *)stringByAppendingString:(String *)other;
+- (id)mutableCopy;
 + (String *)stringWithFormat:(String *)format, ...;
 - (BOOL)writeToFile:(String *)path;
 - (BOOL)appendToFile:(String *)path;
 @end
 @interface NSConstantString : String { char *bytes; unsigned int count; }
+@end
+@interface CharacterSet : Struct
++ (CharacterSet *)whitespaceCharacterSet;
++ (CharacterSet *)newlineCharacterSet;
++ (CharacterSet *)whitespaceAndNewlineCharacterSet;
++ (CharacterSet *)decimalDigitCharacterSet;
++ (CharacterSet *)letterCharacterSet;
++ (CharacterSet *)alphanumericCharacterSet;
++ (CharacterSet *)characterSetWithCharactersInString:(String *)characters;
+- (CharacterSet *)invertedSet;
+- (BOOL)characterIsMember:(Byte)c;
 @end
 @interface Result<T> : Struct
 @property(readonly) BOOL ok;
@@ -174,9 +186,27 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface String (Search)
 - (Result<Range> *)rangeOfString:(String *)part;
+- (String *)capitalizedString;
+- (ComparisonResult)caseInsensitiveCompare:(String *)other;
+- (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start;
+- (String *)stringByAppendingFormat:(String *)format, ...;
+- (String *)stringByTrimmingCharactersInSet:(CharacterSet *)set;
 + (Result<String *> *)stringWithContentsOfFile:(String *)path;
 - (Result<Integer> *)parseInteger;
 - (Result<double> *)parseDouble;
+@end
+@interface MutableString : String
++ (instancetype)string;
++ (instancetype)stringWithCapacity:(UInteger)capacity;
++ (instancetype)stringWithString:(String *)other;
+- (instancetype)initWithCapacity:(UInteger)capacity;
+- (instancetype)initWithString:(String *)other;
+- (void)appendString:(String *)other;
+- (void)appendFormat:(String *)format, ...;
+- (void)insertString:(String *)other atIndex:(UInteger)index;
+- (void)deleteCharactersInRange:(Range)range;
+- (void)replaceCharactersInRange:(Range)range withString:(String *)other;
+- (void)setString:(String *)other;
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;

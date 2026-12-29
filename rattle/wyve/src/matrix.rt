@@ -10,7 +10,7 @@ fn uv(x: &str) -> Val {
     var(Number::UInt64, x)
 }
 
-/// `for (WYVUInteger iv = 0; iv < hi; iv++) b`
+/// `for (Wyve$UInteger iv = 0; iv < hi; iv++) b`
 fn count(iv: &str, hi: &str, b: Code) -> Code {
     let step = set(iv, bin(Op::Add, uv(iv), u64_of(1)));
     seq(set(iv, u64_of(0)), Code::While(cmp(Number::UInt64, Op::Lt, uv(iv), uv(hi)), Box::new(seq(b, step))))

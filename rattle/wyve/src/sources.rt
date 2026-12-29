@@ -14,7 +14,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 9] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 12] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -22,6 +22,9 @@ pub const LIBRARY: [(&str, &str, &[&str]); 9] = [
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
+    ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
+    ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
+    ("Mutable.wyv", include_str!("sources/library/Mutable.wyv"), &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),
     ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
     ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
     ("Paths.wyv", include_str!("sources/library/Paths.wyv"),
@@ -67,11 +70,11 @@ pub fn by_text(ty: &str) -> String {
 pub fn sort_for(ty: &str) -> String {
     let (first, second) = match ty {
         "int" => (include_str!("sources/sort_int_1.wyv"), include_str!("sources/sort_int_2.wyv")),
-        "WYVUInt64" => (include_str!("sources/sort_WYVUInt64_1.wyv"), include_str!("sources/sort_WYVUInt64_2.wyv")),
+        "Wyve$UInt64" => (include_str!("sources/sort_UInt64_1.wyv"), include_str!("sources/sort_UInt64_2.wyv")),
         "float" => (include_str!("sources/sort_float_1.wyv"), include_str!("sources/sort_float_2.wyv")),
         "double" => (include_str!("sources/sort_double_1.wyv"), include_str!("sources/sort_double_2.wyv")),
-        "WYVByte" => (include_str!("sources/sort_WYVByte_1.wyv"), include_str!("sources/sort_WYVByte_2.wyv")),
-        "WYVInt64" => (include_str!("sources/sort_WYVInt64_1.wyv"), include_str!("sources/sort_WYVInt64_2.wyv")),
+        "Wyve$Byte" => (include_str!("sources/sort_Byte_1.wyv"), include_str!("sources/sort_Byte_2.wyv")),
+        "Wyve$Int64" => (include_str!("sources/sort_Int64_1.wyv"), include_str!("sources/sort_Int64_2.wyv")),
         _ => (include_str!("sources/sort_BOOL_1.wyv"), include_str!("sources/sort_BOOL_2.wyv")),
     };
     format!("{first}{second}")

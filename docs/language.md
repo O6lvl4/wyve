@@ -147,6 +147,9 @@ These names are the language's, and no type of a program can have one; nor `Stru
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
 with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
 
+What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
+they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
+
 `UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
 address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
 a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
@@ -866,9 +869,31 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
+`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well.
+
+`[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
+
+A `CharacterSet` is a struct: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
+`newlineCharacterSet`, `decimalDigitCharacterSet`, `letterCharacterSet`, `alphanumericCharacterSet`, `characterSetWithCharactersInString:` and `invertedSet`. It is a set
+of bytes: the ones that are not ASCII are all in it, or none is.
 
 A method without arguments can be called by a dot, as in Objective-C: `s.uppercaseString.length`, `p.name.lastPathComponent`,
 `balls[i].speed`, `Clock.now`. If a struct has a field of that name, it is the field.
+
+A `MutableString` changes:
+
+```objc
+MutableString *text = [MutableString string];               // or [name mutableCopy], or stringWithString:
+[text appendString:name];
+[text appendFormat:@": %d", n];
+[text insertString:@"> " atIndex:0];
+[text deleteCharactersInRange:MakeRange(0, 2)];
+Log(@"%@ has %zu bytes", text, text.length);
+```
+
+There are also `replaceCharactersInRange:withString:` and `setString:`. It goes wherever a string is wanted. That string has the bytes of this
+moment: `String *before = text;` stays as it is when `text` changes, where Objective-C needs a `copy` for that. A method can take a
+`MutableString *` and change it. It cannot return one yet, nor can a struct have one.
 
 `longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
 number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a

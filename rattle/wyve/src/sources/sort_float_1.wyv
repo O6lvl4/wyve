@@ -1,120 +1,120 @@
-@interface WYVSort
+@interface Wyve$Sort
 @bounds(xs: n)
-+ (void)float:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)float:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (void)floatFew:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatFew:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (void)floatTen:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatTen:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n, to: n)
-+ (void)floatJoin:(const float *)xs to:(float *)to count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatJoin:(const float *)xs to:(float *)to count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n, to: n)
-+ (void)floatPlain:(const float *)xs to:(float *)to count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatPlain:(const float *)xs to:(float *)to count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(left: h, right: h, tail: h, low: h, high: h)
-+ (WYVUInteger)floatMeet:(const float *)left right:(const float *)right tail:(const float *)tail low:(float *)low high:(float *)high count:(WYVUInteger)h by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatMeet:(const float *)left right:(const float *)right tail:(const float *)tail low:(float *)low high:(float *)high count:(Wyve$UInteger)h by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (BOOL)floatFalls:(const float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (BOOL)floatFalls:(const float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (void)floatSmall:(float *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(float, float))order;
++ (void)floatSmall:(float *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(float, float))order;
 @bounds(from: n, to: n)
-+ (void)floatMove:(const float *)from to:(float *)to count:(WYVUInteger)n;
++ (void)floatMove:(const float *)from to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n)
-+ (WYVUInteger)floatMiddle:(const float *)xs count:(WYVUInteger)n a:(WYVUInteger)a b:(WYVUInteger)b c:(WYVUInteger)c by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatMiddle:(const float *)xs count:(Wyve$UInteger)n a:(Wyve$UInteger)a b:(Wyve$UInteger)b c:(Wyve$UInteger)c by:(int (^)(float, float))order;
 @bounds(xs: n, ys: n)
-+ (void)floatMirror:(float *)xs with:(float *)ys count:(WYVUInteger)n;
++ (void)floatMirror:(float *)xs with:(float *)ys count:(Wyve$UInteger)n;
 @bounds(xs: n)
-+ (WYVUInteger)floatRun:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatRun:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n, ys: n)
-+ (WYVUInteger)floatOn:(const float *)xs next:(const float *)ys count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatOn:(const float *)xs next:(const float *)ys count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n, ys: n)
-+ (int)floatTurns:(const float *)xs next:(const float *)ys count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (int)floatTurns:(const float *)xs next:(const float *)ys count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n, other: room)
-+ (void)floatMerge:(float *)xs other:(float *)other room:(WYVUInteger)room count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(float, float))order;
++ (void)floatMerge:(float *)xs other:(float *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (BOOL)floatNearly:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (BOOL)floatNearly:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (BOOL)floatNudged:(float *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(float, float))order;
++ (BOOL)floatNudged:(float *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (BOOL)floatLifted:(float *)xs count:(WYVUInteger)n loose:(WYVUInteger)most by:(int (^)(float, float))order;
++ (BOOL)floatLifted:(float *)xs count:(Wyve$UInteger)n loose:(Wyve$UInteger)most by:(int (^)(float, float))order;
 @bounds(xs: n, places: m, at: m)
-+ (void)floatPutBack:(float *)xs count:(WYVUInteger)n places:(const WYVUInteger *)places at:(WYVUInteger *)at loose:(WYVUInteger)m by:(int (^)(float, float))order;
++ (void)floatPutBack:(float *)xs count:(Wyve$UInteger)n places:(const Wyve$UInteger *)places at:(Wyve$UInteger *)at loose:(Wyve$UInteger)m by:(int (^)(float, float))order;
 @bounds(xs: m, at: m, other: m)
-+ (void)floatLine:(WYVUInteger *)at with:(WYVUInteger *)other of:(const float *)xs loose:(WYVUInteger)m by:(int (^)(float, float))order;
++ (void)floatLine:(Wyve$UInteger *)at with:(Wyve$UInteger *)other of:(const float *)xs loose:(Wyve$UInteger)m by:(int (^)(float, float))order;
 @bounds(xs: n, other: mid)
-+ (void)floatZip:(float *)xs with:(float *)other count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(float, float))order;
++ (void)floatZip:(float *)xs with:(float *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(float, float))order;
 @bounds(xs: n, other: room)
-+ (void)floatHalves:(float *)xs other:(float *)other room:(WYVUInteger)room count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatHalves:(float *)xs other:(float *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 
 @bounds(xs: n)
-+ (void)floatSome:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatSome:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (void)floatMany:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatMany:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(from: n, xs: n, other: n)
-+ (void)floatPart:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n rounds:(int)rounds here:(BOOL)here least:(float)least known:(BOOL)known by:(int (^)(float, float))order;
++ (void)floatPart:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n rounds:(int)rounds here:(BOOL)here least:(float)least known:(BOOL)known by:(int (^)(float, float))order;
 @bounds(from: n, xs: n, other: n)
-+ (WYVUInteger)floatLess:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n than:(float)pivot by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatLess:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n than:(float)pivot by:(int (^)(float, float))order;
 @bounds(from: n, xs: n, other: n)
-+ (WYVUInteger)floatMost:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n than:(float)pivot by:(int (^)(float, float))order;
++ (Wyve$UInteger)floatMost:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n than:(float)pivot by:(int (^)(float, float))order;
 
 @bounds(xs: n, to: n)
-+ (void)floatFixed:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(from: n, xs: n, other: n)
-+ (void)floatInto:(const float *)from to:(float *)xs via:(float *)other count:(WYVUInteger)n by:(int (^)(float, float))order;
++ (void)floatInto:(const float *)from to:(float *)xs via:(float *)other count:(Wyve$UInteger)n by:(int (^)(float, float))order;
 @bounds(xs: n)
-+ (void)floatHalved:(float *)xs count:(WYVUInteger)n;
++ (void)floatHalved:(float *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n)
-+ (void)floatHalvedMore:(float *)xs count:(WYVUInteger)n;
++ (void)floatHalvedMore:(float *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed1:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed1:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed2:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed2:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed3:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed3:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed4:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed4:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed5:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed5:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed6:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed6:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed7:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed7:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed8:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed8:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed9:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed9:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed10:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed10:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed11:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed11:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed12:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed12:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed13:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed13:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed14:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed14:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed15:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed15:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 @bounds(xs: n, to: n)
-+ (void)floatFixed16:(const float *)xs to:(float *)to count:(WYVUInteger)n;
++ (void)floatFixed16:(const float *)xs to:(float *)to count:(Wyve$UInteger)n;
 
 @bounds(xs: n)
-+ (void)float:(float *)xs count:(WYVUInteger)n;
++ (void)float:(float *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n)
-+ (void)floatDown:(float *)xs count:(WYVUInteger)n;
++ (void)floatDown:(float *)xs count:(Wyve$UInteger)n;
 @bounds(xs: n)
-+ (void)floatDownFew:(float *)xs count:(WYVUInteger)n;
++ (void)floatDownFew:(float *)xs count:(Wyve$UInteger)n;
 @end
-@implementation WYVSort
-+ (void)float:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
+@implementation Wyve$Sort
++ (void)float:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     if (n < 2) { return; }
     
-    WYVUInteger run = [WYVSort floatRun:xs count:n by:order];
+    Wyve$UInteger run = [Wyve$Sort floatRun:xs count:n by:order];
     if (run == n) { return; }
     if (n > 24 && n <= 64 && run < n / 4) {
         // eight pairs of neighbours tell whether it is nearly in order
-        WYVUInteger step = (n - 1) / 8;
-        WYVUInteger turned = 0;
-        for (WYVUInteger k = 0; k < 8; k++) {
+        Wyve$UInteger step = (n - 1) / 8;
+        Wyve$UInteger turned = 0;
+        for (Wyve$UInteger k = 0; k < 8; k++) {
             float x = xs[k * step];
             float y = xs[k * step + 1];
             int which = order(y, x);
@@ -124,44 +124,44 @@
     }
     if (n <= 256 && run >= (n <= 24 ? 4 : n / 4)) {
         if (run == n) { run = 1; }
-        BOOL done = [WYVSort floatNudged:xs count:n done:run by:order];
+        BOOL done = [Wyve$Sort floatNudged:xs count:n done:run by:order];
         if (done) { return; }
     }
     
-    if (n <= 10) { [WYVSort floatTen:xs count:n by:order]; return; }
-    if (n <= 24) { [WYVSort floatFew:xs count:n by:order]; return; }
-    if (n <= 64) { [WYVSort floatSome:xs count:n by:order]; return; }
-    BOOL near = [WYVSort floatNearly:xs count:n by:order];
-    if (!near) { [WYVSort floatMany:xs count:n by:order]; }
+    if (n <= 10) { [Wyve$Sort floatTen:xs count:n by:order]; return; }
+    if (n <= 24) { [Wyve$Sort floatFew:xs count:n by:order]; return; }
+    if (n <= 64) { [Wyve$Sort floatSome:xs count:n by:order]; return; }
+    BOOL near = [Wyve$Sort floatNearly:xs count:n by:order];
+    if (!near) { [Wyve$Sort floatMany:xs count:n by:order]; }
 }
-+ (void)floatFew:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatFew:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     float other[24];
-    [WYVSort floatInto:xs to:xs via:other count:n by:order];
+    [Wyve$Sort floatInto:xs to:xs via:other count:n by:order];
 }
-+ (void)floatTen:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatTen:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     float other[10];
-    [WYVSort floatInto:xs to:xs via:other count:n by:order];
+    [Wyve$Sort floatInto:xs to:xs via:other count:n by:order];
 }
 // two halves in order, the right one with one more if n is odd
-+ (void)floatJoin:(const float *)xs to:(float *)to count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatJoin:(const float *)xs to:(float *)to count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
-    WYVUInteger h = n / 2;
-    WYVUInteger odd = n - h - h;
-    WYVUInteger r = [WYVSort floatMeet:xs right:xs + h tail:xs + (h + odd) low:to high:to + (h + odd) count:h by:order];
+    Wyve$UInteger h = n / 2;
+    Wyve$UInteger odd = n - h - h;
+    Wyve$UInteger r = [Wyve$Sort floatMeet:xs right:xs + h tail:xs + (h + odd) low:to high:to + (h + odd) count:h by:order];
     if (r <= h) { if (odd == 0) { return; } float x = xs[h + r]; to[h] = x; return; }
-    WYVUInteger t = r - h - 1;
+    Wyve$UInteger t = r - h - 1;
     if (odd == 1 && t <= h) { float x = xs[h - t]; to[h] = x; return; }
     // the order contradicts itself, and the two ends met in the wrong place
-    [WYVSort floatPlain:xs to:to count:n by:order];
+    [Wyve$Sort floatPlain:xs to:to count:n by:order];
 }
-+ (void)floatPlain:(const float *)xs to:(float *)to count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatPlain:(const float *)xs to:(float *)to count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
-    WYVUInteger h = n / 2;
-    WYVUInteger a = 0;
-    WYVUInteger b = h;
-    for (WYVUInteger k = 0; k < n; k++) {
+    Wyve$UInteger h = n / 2;
+    Wyve$UInteger a = 0;
+    Wyve$UInteger b = h;
+    for (Wyve$UInteger k = 0; k < n; k++) {
         BOOL left = b >= n;
         if (a < h && b < n) {
             float x = xs[a];
@@ -174,11 +174,11 @@
 }
 // r of the least h are from the right, and s of the greatest h from the left. If they fit, that is
 // r, or h + 1 + r if the one between them is on the left
-+ (WYVUInteger)floatMeet:(const float *)left right:(const float *)right tail:(const float *)tail low:(float *)low high:(float *)high count:(WYVUInteger)h by:(int (^)(float, float))order
++ (Wyve$UInteger)floatMeet:(const float *)left right:(const float *)right tail:(const float *)tail low:(float *)low high:(float *)high count:(Wyve$UInteger)h by:(int (^)(float, float))order
 {
-    WYVUInteger r = 0;
-    WYVUInteger s = 0;
-    for (WYVUInteger k = 0; k < h; k++) {
+    Wyve$UInteger r = 0;
+    Wyve$UInteger s = 0;
+    for (Wyve$UInteger k = 0; k < h; k++) {
         float x = left[k - r];
         float y = right[r];
         int front = order(y, x);
@@ -199,12 +199,12 @@
     return h + h + 2;
 }
 // Does each come before the one ahead of it?
-+ (BOOL)floatFalls:(const float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (BOOL)floatFalls:(const float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
-    WYVUInteger i = 1;
+    Wyve$UInteger i = 1;
     while (n - i >= 16) {
         int stays = 0;
-        for (WYVUInteger k = 0; k < 16; k += 1) {
+        for (Wyve$UInteger k = 0; k < 16; k += 1) {
             float x = xs[i + k];
             float y = xs[i + k - 1];
             int which = order(x, y);
@@ -222,15 +222,15 @@
     }
     return YES;
 }
-+ (void)floatSmall:(float *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(float, float))order
++ (void)floatSmall:(float *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(float, float))order
 {
-    for (WYVUInteger i = done; i < n; i += 1) {
+    for (Wyve$UInteger i = done; i < n; i += 1) {
         float x = xs[i];
         float before = xs[i - 1];
         int turned = order(before, x);
         if (turned <= 0) { continue; }
         xs[i] = before;
-        WYVUInteger j = i - 1;
+        Wyve$UInteger j = i - 1;
         while (j > 0) {
             float y = xs[j - 1];
             int which = order(y, x);
@@ -241,8 +241,8 @@
         xs[j] = x;
     }
 }
-+ (void)floatMove:(const float *)from to:(float *)to count:(WYVUInteger)n { for (WYVUInteger i = 0; i < n; i++) { float x = from[i]; to[i] = x; } }
-+ (WYVUInteger)floatMiddle:(const float *)xs count:(WYVUInteger)n a:(WYVUInteger)a b:(WYVUInteger)b c:(WYVUInteger)c by:(int (^)(float, float))order
++ (void)floatMove:(const float *)from to:(float *)to count:(Wyve$UInteger)n { for (Wyve$UInteger i = 0; i < n; i++) { float x = from[i]; to[i] = x; } }
++ (Wyve$UInteger)floatMiddle:(const float *)xs count:(Wyve$UInteger)n a:(Wyve$UInteger)a b:(Wyve$UInteger)b c:(Wyve$UInteger)c by:(int (^)(float, float))order
 {
     float x = xs[a];
     float y = xs[b];
@@ -256,39 +256,39 @@
     return b;
 }
 // how many are in order from the start; if all are the other way round, they are turned
-+ (void)floatMirror:(float *)xs with:(float *)ys count:(WYVUInteger)n
++ (void)floatMirror:(float *)xs with:(float *)ys count:(Wyve$UInteger)n
 {
-    for (WYVUInteger k = 0; k < n; k += 1) { float x = xs[k]; float y = ys[n - 1 - k]; xs[k] = y; ys[n - 1 - k] = x; }
+    for (Wyve$UInteger k = 0; k < n; k += 1) { float x = xs[k]; float y = ys[n - 1 - k]; xs[k] = y; ys[n - 1 - k] = x; }
 }
-+ (WYVUInteger)floatRun:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (Wyve$UInteger)floatRun:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     float a = xs[0];
     float b = xs[1];
     int first = order(b, a);
-    WYVUInteger i = 2;
+    Wyve$UInteger i = 2;
     float last = b;
     if (first < 0) {
         // it returns at once: with a `break`, LLVM would let each round wait for the comparison before
-        WYVUInteger some = n < 8 ? n : 8;
+        Wyve$UInteger some = n < 8 ? n : 8;
         while (i < some) { float x = xs[i]; int which = order(x, last); if (which >= 0) { return 1; } last = x; i += 1; }
         if (n > 8) {
-            BOOL falls = [WYVSort floatFalls:xs + 7 count:n - 7 by:order];
+            BOOL falls = [Wyve$Sort floatFalls:xs + 7 count:n - 7 by:order];
             if (!falls) { return 1; }
         }
-        for (WYVUInteger k = 0; k < n / 2; k++) { float x = xs[k]; float y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
+        for (Wyve$UInteger k = 0; k < n / 2; k++) { float x = xs[k]; float y = xs[n - 1 - k]; xs[k] = y; xs[n - 1 - k] = x; }
         return n;
     }
-    WYVUInteger near = n < 16 ? n : 16;
+    Wyve$UInteger near = n < 16 ? n : 16;
     while (i < near) { float x = xs[i]; int which = order(x, last); if (which < 0) { return i; } last = x; i += 1; }
     if (i == n) { return n; }
-    return i + [WYVSort floatOn:xs + (i - 1) next:xs + i count:n - i by:order];
+    return i + [Wyve$Sort floatOn:xs + (i - 1) next:xs + i count:n - i by:order];
 }
 // how many more follow in order: 32 at a time, with no branch for each
-+ (WYVUInteger)floatOn:(const float *)xs next:(const float *)ys count:(WYVUInteger)n by:(int (^)(float, float))order
++ (Wyve$UInteger)floatOn:(const float *)xs next:(const float *)ys count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
-    WYVUInteger i = 0;
+    Wyve$UInteger i = 0;
     while (n - i >= 32) {
-        int turns = [WYVSort floatTurns:xs + i next:ys + i count:32 by:order];
+        int turns = [Wyve$Sort floatTurns:xs + i next:ys + i count:32 by:order];
         if (turns != 0) { return i; }
         i += 32;
     }
@@ -301,10 +301,10 @@
     }
     return n;
 }
-+ (int)floatTurns:(const float *)xs next:(const float *)ys count:(WYVUInteger)n by:(int (^)(float, float))order
++ (int)floatTurns:(const float *)xs next:(const float *)ys count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     int turns = 0;
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (Wyve$UInteger i = 0; i < n; i++) {
         float x = xs[i];
         float y = ys[i];
         int which = order(y, x);
@@ -312,14 +312,14 @@
     }
     return turns;
 }
-+ (void)floatMerge:(float *)xs other:(float *)other room:(WYVUInteger)room count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(float, float))order
++ (void)floatMerge:(float *)xs other:(float *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(float, float))order
 {
     // what is in its place at both ends stays there
     float first = xs[mid];
-    WYVUInteger from = 0;
-    WYVUInteger till = mid;
+    Wyve$UInteger from = 0;
+    Wyve$UInteger till = mid;
     while (from < till) {
-        WYVUInteger k = from + (till - from) / 2;
+        Wyve$UInteger k = from + (till - from) / 2;
         float x = xs[k];
         int which = order(x, first);
         from = which <= 0 ? k + 1 : from;
@@ -327,23 +327,23 @@
     }
     if (from >= mid) { return; }
     float last = xs[mid - 1];
-    WYVUInteger end = mid;
+    Wyve$UInteger end = mid;
     till = n;
     while (end < till) {
-        WYVUInteger k = end + (till - end) / 2;
+        Wyve$UInteger k = end + (till - end) / 2;
         float x = xs[k];
         int which = order(last, x);
         end = which > 0 ? k + 1 : end;
         till = which > 0 ? till : k;
     }
-    [WYVSort floatZip:xs + from with:other count:end - from mid:mid - from by:order];
+    [Wyve$Sort floatZip:xs + from with:other count:end - from mid:mid - from by:order];
 }
-+ (BOOL)floatNearly:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (BOOL)floatNearly:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     // a look at pairs of neighbours: is it nearly in order?
-    WYVUInteger step = (n - 1) / 32;
-    WYVUInteger turned = 0;
-    for (WYVUInteger k = 0; k < 32; k++) {
+    Wyve$UInteger step = (n - 1) / 32;
+    Wyve$UInteger turned = 0;
+    for (Wyve$UInteger k = 0; k < 32; k++) {
         float x = xs[k * step];
         float y = xs[k * step + 1];
         int which = order(y, x);
@@ -351,16 +351,16 @@
     }
     if (turned >= 4) { return NO; }
     BOOL done = NO;
-    if (n <= 256) { done = [WYVSort floatNudged:xs count:n done:1 by:order]; }
-    if (!done) { done = [WYVSort floatLifted:xs count:n loose:n / 8 + 2 by:order]; }
+    if (n <= 256) { done = [Wyve$Sort floatNudged:xs count:n done:1 by:order]; }
+    if (!done) { done = [Wyve$Sort floatLifted:xs count:n loose:n / 8 + 2 by:order]; }
     // short runs one after the other look the same from close by, and are not
     return done;
 }
 // Puts one after the other into its place, as long as that costs little.
-+ (BOOL)floatNudged:(float *)xs count:(WYVUInteger)n done:(WYVUInteger)done by:(int (^)(float, float))order
++ (BOOL)floatNudged:(float *)xs count:(Wyve$UInteger)n done:(Wyve$UInteger)done by:(int (^)(float, float))order
 {
-    WYVUInteger work = 0;
-    for (WYVUInteger i = done; i < n; i += 1) {
+    Wyve$UInteger work = 0;
+    for (Wyve$UInteger i = done; i < n; i += 1) {
         // only what is compared is read, unless it has to move
         float x = xs[i];
         float last = xs[i - 1];
@@ -368,7 +368,7 @@
         if (turned <= 0) { continue; }
         if (work > n * 2) { return NO; }
         xs[i] = last;
-        WYVUInteger j = i - 1;
+        Wyve$UInteger j = i - 1;
         while (j > 0) {
             float y = xs[j - 1];
             int which = order(y, x);
@@ -383,22 +383,22 @@
 }
 // Lifts out what is out of order, sorts only that, and puts it back between the
 // rest. Changes nothing, and says NO, if more than `most` are out of order.
-+ (BOOL)floatLifted:(float *)xs count:(WYVUInteger)n loose:(WYVUInteger)most by:(int (^)(float, float))order
++ (BOOL)floatLifted:(float *)xs count:(Wyve$UInteger)n loose:(Wyve$UInteger)most by:(int (^)(float, float))order
 {
-    WYVUInteger places[most];
-    WYVUInteger at[most];
-    WYVUInteger m = 0;
-    WYVUInteger work = 0;
-    WYVUInteger last = 0;
+    Wyve$UInteger places[most];
+    Wyve$UInteger at[most];
+    Wyve$UInteger m = 0;
+    Wyve$UInteger work = 0;
+    Wyve$UInteger last = 0;
     BOOL any = YES;
     float top = xs[0];
-    for (WYVUInteger i = 1; i < n; i += 1) {
+    for (Wyve$UInteger i = 1; i < n; i += 1) {
         float x = xs[i];
         int which = order(top, x);
         if (which <= 0 || !any) { top = x; last = i; any = YES; continue; }
         // both go: the one before, which may be the wrong one, and this one
         if (m + 2 > most) { return NO; }
-        WYVUInteger p = m;
+        Wyve$UInteger p = m;
         while (p > 0) {
             if (places[p - 1] < last) { break; }
             places[p] = places[p - 1]; p -= 1; work += 1;
@@ -418,32 +418,32 @@
         if (any) { top = xs[last]; }
     }
     if (m == 0) { return YES; }
-    for (WYVUInteger j = 0; j < m; j += 1) { at[j] = j; }
-    [WYVSort floatPutBack:xs count:n places:places at:at loose:m by:order];
+    for (Wyve$UInteger j = 0; j < m; j += 1) { at[j] = j; }
+    [Wyve$Sort floatPutBack:xs count:n places:places at:at loose:m by:order];
     return YES;
 }
-+ (void)floatPutBack:(float *)xs count:(WYVUInteger)n places:(const WYVUInteger *)places at:(WYVUInteger *)at loose:(WYVUInteger)m by:(int (^)(float, float))order
++ (void)floatPutBack:(float *)xs count:(Wyve$UInteger)n places:(const Wyve$UInteger *)places at:(Wyve$UInteger *)at loose:(Wyve$UInteger)m by:(int (^)(float, float))order
 {
     float loose[m];
-    WYVUInteger other[m];
-    for (WYVUInteger j = 0; j < m; j += 1) { float x = xs[places[j]]; loose[j] = x; }
-    [WYVSort floatLine:at with:other of:loose loose:m by:order];
+    Wyve$UInteger other[m];
+    for (Wyve$UInteger j = 0; j < m; j += 1) { float x = xs[places[j]]; loose[j] = x; }
+    [Wyve$Sort floatLine:at with:other of:loose loose:m by:order];
     // those that stay move together, to the front
-    WYVUInteger k = places[0];
-    for (WYVUInteger j = 0; j < m; j += 1) {
-        WYVUInteger end = j + 1 < m ? places[j + 1] : n;
-        for (WYVUInteger i = places[j] + 1; i < end; i += 1) {
+    Wyve$UInteger k = places[0];
+    for (Wyve$UInteger j = 0; j < m; j += 1) {
+        Wyve$UInteger end = j + 1 < m ? places[j + 1] : n;
+        for (Wyve$UInteger i = places[j] + 1; i < end; i += 1) {
             float x = xs[i];
             xs[k] = x; k += 1;
         }
     }
     // and from the back, everything goes where it belongs
-    WYVUInteger put = n;
-    for (WYVUInteger j = m; j > 0; j -= 1) {
-        WYVUInteger which = at[j - 1];
+    Wyve$UInteger put = n;
+    for (Wyve$UInteger j = m; j > 0; j -= 1) {
+        Wyve$UInteger which = at[j - 1];
         float x = loose[which];
         // how many of those that stayed came before it: equals keep their order
-        WYVUInteger earlier = places[which] - which;
+        Wyve$UInteger earlier = places[which] - which;
         while (k > 0) {
             float y = xs[k - 1];
             int turned = order(y, x);
@@ -457,18 +457,18 @@
     }
 }
 // Sorts places by what stands there: merging, from pieces of one upwards.
-+ (void)floatLine:(WYVUInteger *)at with:(WYVUInteger *)other of:(const float *)xs loose:(WYVUInteger)m by:(int (^)(float, float))order
++ (void)floatLine:(Wyve$UInteger *)at with:(Wyve$UInteger *)other of:(const float *)xs loose:(Wyve$UInteger)m by:(int (^)(float, float))order
 {
-    for (WYVUInteger wide = 1; wide < m; wide = wide * 2) {
-        for (WYVUInteger start = 0; start < m; start += wide * 2) {
-            WYVUInteger mid = start + wide < m ? start + wide : m;
-            WYVUInteger end = mid + wide < m ? mid + wide : m;
-            WYVUInteger a = start;
-            WYVUInteger b = mid;
-            WYVUInteger k = start;
+    for (Wyve$UInteger wide = 1; wide < m; wide = wide * 2) {
+        for (Wyve$UInteger start = 0; start < m; start += wide * 2) {
+            Wyve$UInteger mid = start + wide < m ? start + wide : m;
+            Wyve$UInteger end = mid + wide < m ? mid + wide : m;
+            Wyve$UInteger a = start;
+            Wyve$UInteger b = mid;
+            Wyve$UInteger k = start;
             while (a < mid && b < end) {
-                WYVUInteger p = at[a];
-                WYVUInteger q = at[b];
+                Wyve$UInteger p = at[a];
+                Wyve$UInteger q = at[b];
                 float x = xs[p];
                 float y = xs[q];
                 int which = order(x, y);
@@ -481,16 +481,16 @@
             while (a < mid) { other[k] = at[a]; a += 1; k += 1; }
             while (b < end) { other[k] = at[b]; b += 1; k += 1; }
         }
-        for (WYVUInteger i = 0; i < m; i += 1) { at[i] = other[i]; }
+        for (Wyve$UInteger i = 0; i < m; i += 1) { at[i] = other[i]; }
     }
 }
-+ (void)floatZip:(float *)xs with:(float *)other count:(WYVUInteger)n mid:(WYVUInteger)mid by:(int (^)(float, float))order
++ (void)floatZip:(float *)xs with:(float *)other count:(Wyve$UInteger)n mid:(Wyve$UInteger)mid by:(int (^)(float, float))order
 {
     if (mid == 0 || mid >= n) { return; }
-    [WYVSort floatMove:xs to:other count:mid];
-    WYVUInteger a = 0;
-    WYVUInteger b = mid;
-    WYVUInteger k = 0;
+    [Wyve$Sort floatMove:xs to:other count:mid];
+    Wyve$UInteger a = 0;
+    Wyve$UInteger b = mid;
+    Wyve$UInteger k = 0;
     float x = other[0];
     float y = xs[mid];
     while (YES) {
@@ -505,77 +505,77 @@
             y = xs[b];
         }
     }
-    [WYVSort floatMove:other + a to:xs + k count:mid - a];
+    [Wyve$Sort floatMove:other + a to:xs + k count:mid - a];
 }
-+ (void)floatHalves:(float *)xs other:(float *)other room:(WYVUInteger)room count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatHalves:(float *)xs other:(float *)other room:(Wyve$UInteger)room count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
-    if (n <= 128) { [WYVSort floatSmall:xs count:n done:1 by:order]; return; }
-    [WYVSort floatHalves:xs other:other room:room count:n / 2 by:order];
-    [WYVSort floatHalves:xs + n / 2 other:other room:room count:n - n / 2 by:order];
+    if (n <= 128) { [Wyve$Sort floatSmall:xs count:n done:1 by:order]; return; }
+    [Wyve$Sort floatHalves:xs other:other room:room count:n / 2 by:order];
+    [Wyve$Sort floatHalves:xs + n / 2 other:other room:room count:n - n / 2 by:order];
     float x = xs[n / 2 - 1];
     float y = xs[n / 2];
     int which = order(x, y);
-    if (which > 0) { [WYVSort floatMerge:xs other:other room:room count:n mid:n / 2 by:order]; }
+    if (which > 0) { [Wyve$Sort floatMerge:xs other:other room:room count:n mid:n / 2 by:order]; }
 }
 
-+ (void)floatSome:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatSome:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     float other[64];
     float x = xs[0];
-    [WYVSort floatPart:xs to:xs other:other count:n rounds:16 here:YES least:x known:NO by:order];
+    [Wyve$Sort floatPart:xs to:xs other:other count:n rounds:16 here:YES least:x known:NO by:order];
 }
-+ (void)floatMany:(float *)xs count:(WYVUInteger)n by:(int (^)(float, float))order
++ (void)floatMany:(float *)xs count:(Wyve$UInteger)n by:(int (^)(float, float))order
 {
     float other[n];
     int rounds = 16;
-    WYVUInteger rest = n;
+    Wyve$UInteger rest = n;
     while (rest > 1) { rest = rest / 2; rounds += 1; }
     float x = xs[0];
-    [WYVSort floatPart:xs to:xs other:other count:n rounds:rounds here:YES least:x known:NO by:order];
+    [Wyve$Sort floatPart:xs to:xs other:other count:n rounds:rounds here:YES least:x known:NO by:order];
 }
 // what is in `from`, which is xs or other, in order to xs
-+ (void)floatPart:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n rounds:(int)rounds here:(BOOL)here least:(float)least known:(BOOL)known by:(int (^)(float, float))order
++ (void)floatPart:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n rounds:(int)rounds here:(BOOL)here least:(float)least known:(BOOL)known by:(int (^)(float, float))order
 {
-    if (n <= 32) { [WYVSort floatInto:from to:xs via:other count:n by:order]; return; }
+    if (n <= 32) { [Wyve$Sort floatInto:from to:xs via:other count:n by:order]; return; }
     // bad luck, or bad intent: from here on in halves, which is never slow
     if (rounds == 0) {
-        if (!here) { [WYVSort floatMove:from to:xs count:n]; }
-        [WYVSort floatHalves:xs other:other room:n count:n by:order];
+        if (!here) { [Wyve$Sort floatMove:from to:xs count:n]; }
+        [Wyve$Sort floatHalves:xs other:other room:n count:n by:order];
         return;
     }
-    WYVUInteger e = n / 8;
-    WYVUInteger m = [WYVSort floatMiddle:from count:n a:e b:e * 4 c:e * 7 by:order];
+    Wyve$UInteger e = n / 8;
+    Wyve$UInteger m = [Wyve$Sort floatMiddle:from count:n a:e b:e * 4 c:e * 7 by:order];
     if (n > 128) {
-        WYVUInteger p = [WYVSort floatMiddle:from count:n a:e / 2 b:e * 2 c:e * 3 by:order];
-        WYVUInteger q = [WYVSort floatMiddle:from count:n a:e * 5 b:e * 6 c:n - 1 by:order];
-        m = [WYVSort floatMiddle:from count:n a:p b:m c:q by:order];
+        Wyve$UInteger p = [Wyve$Sort floatMiddle:from count:n a:e / 2 b:e * 2 c:e * 3 by:order];
+        Wyve$UInteger q = [Wyve$Sort floatMiddle:from count:n a:e * 5 b:e * 6 c:n - 1 by:order];
+        m = [Wyve$Sort floatMiddle:from count:n a:p b:m c:q by:order];
     }
     float pivot = from[m];
     // nothing here is less than `least`. If the pivot is equal to it, so is all that is not greater
     if (known) {
         int above = order(least, pivot);
         if (above >= 0) {
-            WYVUInteger t = [WYVSort floatMost:from to:xs other:other count:n than:pivot by:order];
-            [WYVSort floatPart:other to:xs + t other:other count:n - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+            Wyve$UInteger t = [Wyve$Sort floatMost:from to:xs other:other count:n than:pivot by:order];
+            [Wyve$Sort floatPart:other to:xs + t other:other count:n - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
             return;
         }
     }
-    WYVUInteger l = [WYVSort floatLess:from to:xs other:other count:n than:pivot by:order];
-    WYVUInteger g = n - l;
+    Wyve$UInteger l = [Wyve$Sort floatLess:from to:xs other:other count:n than:pivot by:order];
+    Wyve$UInteger g = n - l;
     if (l < n / 16) {
         // few are less than the pivot: perhaps many are equal to it, and those are done
-        WYVUInteger t = [WYVSort floatMost:other to:xs + l other:other count:g than:pivot by:order];
-        [WYVSort floatPart:other to:xs + (l + t) other:other count:g - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
-        [WYVSort floatPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
+        Wyve$UInteger t = [Wyve$Sort floatMost:other to:xs + l other:other count:g than:pivot by:order];
+        [Wyve$Sort floatPart:other to:xs + (l + t) other:other count:g - t rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+        [Wyve$Sort floatPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
         return;
     }
-    [WYVSort floatPart:other to:xs + l other:other count:g rounds:rounds - 1 here:NO least:pivot known:YES by:order];
-    [WYVSort floatPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
+    [Wyve$Sort floatPart:other to:xs + l other:other count:g rounds:rounds - 1 here:NO least:pivot known:YES by:order];
+    [Wyve$Sort floatPart:xs to:xs other:other count:l rounds:rounds - 1 here:YES least:least known:known by:order];
 }
-+ (WYVUInteger)floatLess:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n than:(float)pivot by:(int (^)(float, float))order
++ (Wyve$UInteger)floatLess:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n than:(float)pivot by:(int (^)(float, float))order
 {
-    WYVUInteger l = 0;
-    for (WYVUInteger i = 0; i < n; i++) {
+    Wyve$UInteger l = 0;
+    for (Wyve$UInteger i = 0; i < n; i++) {
         float x = from[i];
         int which = order(x, pivot);
         xs[l] = x;
@@ -584,10 +584,10 @@
     }
     return l;
 }
-+ (WYVUInteger)floatMost:(const float *)from to:(float *)xs other:(float *)other count:(WYVUInteger)n than:(float)pivot by:(int (^)(float, float))order
++ (Wyve$UInteger)floatMost:(const float *)from to:(float *)xs other:(float *)other count:(Wyve$UInteger)n than:(float)pivot by:(int (^)(float, float))order
 {
-    WYVUInteger l = 0;
-    for (WYVUInteger i = 0; i < n; i++) {
+    Wyve$UInteger l = 0;
+    for (Wyve$UInteger i = 0; i < n; i++) {
         float x = from[i];
         int which = order(x, pivot);
         xs[l] = x;
@@ -597,32 +597,32 @@
     return l;
 }
 
-+ (void)floatFixed:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
-    if (n == 1) { [WYVSort floatFixed1:xs to:to count:1]; return; }
-    if (n == 2) { [WYVSort floatFixed2:xs to:to count:2]; return; }
-    if (n == 3) { [WYVSort floatFixed3:xs to:to count:3]; return; }
-    if (n == 4) { [WYVSort floatFixed4:xs to:to count:4]; return; }
-    if (n == 5) { [WYVSort floatFixed5:xs to:to count:5]; return; }
-    if (n == 6) { [WYVSort floatFixed6:xs to:to count:6]; return; }
-    if (n == 7) { [WYVSort floatFixed7:xs to:to count:7]; return; }
-    if (n == 8) { [WYVSort floatFixed8:xs to:to count:8]; return; }
-    if (n == 9) { [WYVSort floatFixed9:xs to:to count:9]; return; }
-    if (n == 10) { [WYVSort floatFixed10:xs to:to count:10]; return; }
-    if (n == 11) { [WYVSort floatFixed11:xs to:to count:11]; return; }
-    if (n == 12) { [WYVSort floatFixed12:xs to:to count:12]; return; }
-    if (n == 13) { [WYVSort floatFixed13:xs to:to count:13]; return; }
-    if (n == 14) { [WYVSort floatFixed14:xs to:to count:14]; return; }
-    if (n == 15) { [WYVSort floatFixed15:xs to:to count:15]; return; }
-    if (n == 16) { [WYVSort floatFixed16:xs to:to count:16]; return; }
+    if (n == 1) { [Wyve$Sort floatFixed1:xs to:to count:1]; return; }
+    if (n == 2) { [Wyve$Sort floatFixed2:xs to:to count:2]; return; }
+    if (n == 3) { [Wyve$Sort floatFixed3:xs to:to count:3]; return; }
+    if (n == 4) { [Wyve$Sort floatFixed4:xs to:to count:4]; return; }
+    if (n == 5) { [Wyve$Sort floatFixed5:xs to:to count:5]; return; }
+    if (n == 6) { [Wyve$Sort floatFixed6:xs to:to count:6]; return; }
+    if (n == 7) { [Wyve$Sort floatFixed7:xs to:to count:7]; return; }
+    if (n == 8) { [Wyve$Sort floatFixed8:xs to:to count:8]; return; }
+    if (n == 9) { [Wyve$Sort floatFixed9:xs to:to count:9]; return; }
+    if (n == 10) { [Wyve$Sort floatFixed10:xs to:to count:10]; return; }
+    if (n == 11) { [Wyve$Sort floatFixed11:xs to:to count:11]; return; }
+    if (n == 12) { [Wyve$Sort floatFixed12:xs to:to count:12]; return; }
+    if (n == 13) { [Wyve$Sort floatFixed13:xs to:to count:13]; return; }
+    if (n == 14) { [Wyve$Sort floatFixed14:xs to:to count:14]; return; }
+    if (n == 15) { [Wyve$Sort floatFixed15:xs to:to count:15]; return; }
+    if (n == 16) { [Wyve$Sort floatFixed16:xs to:to count:16]; return; }
 }
-+ (void)floatFixed1:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed1:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 1) { return; }
     float v0 = xs[0];
     to[0] = v0;
 }
-+ (void)floatFixed2:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed2:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 2) { return; }
     float v0 = xs[0];
@@ -631,7 +631,7 @@
     to[0] = v0;
     to[1] = v1;
 }
-+ (void)floatFixed3:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed3:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 3) { return; }
     float v0 = xs[0];
@@ -646,7 +646,7 @@
     to[1] = v1;
     to[2] = v2;
 }
-+ (void)floatFixed4:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed4:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 4) { return; }
     float v0 = xs[0];
@@ -665,7 +665,7 @@
     to[2] = v2;
     to[3] = v3;
 }
-+ (void)floatFixed5:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed5:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 5) { return; }
     float v0 = xs[0];
@@ -691,7 +691,7 @@
     to[3] = v3;
     to[4] = v4;
 }
-+ (void)floatFixed6:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed6:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 6) { return; }
     float v0 = xs[0];
@@ -723,7 +723,7 @@
     to[4] = v4;
     to[5] = v5;
 }
-+ (void)floatFixed7:(const float *)xs to:(float *)to count:(WYVUInteger)n
++ (void)floatFixed7:(const float *)xs to:(float *)to count:(Wyve$UInteger)n
 {
     if (n != 7) { return; }
     float v0 = xs[0];

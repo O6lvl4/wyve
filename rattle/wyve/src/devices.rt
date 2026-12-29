@@ -1,7 +1,7 @@
 //! Devices: an interface on `Device` lives at an address, and its properties are the registers there.
 //!
 //! In Objective-C `uart.data = c` is a message to `uart`. Here it is one too, and what it does is one access of the
-//! register: never left out, never done twice, and never moved past another one. Each becomes a call to `WYVDevice`,
+//! register: never left out, never done twice, and never moved past another one. Each becomes a call to `Wyve$Registers`,
 //! which the compiler treats like a question to the system. What is left of the device is a struct with its address.
 //!
 //! An interface on `Shared` is the same thing in memory: there is one of it, its properties are atomic, and it is how a
@@ -75,7 +75,7 @@ fn place(x: &str, r: &Register) -> Expr {
 }
 
 fn ask(shared: bool, selector: String, args: Vec<Expr>) -> Expr {
-    Expr::Call(String::from(if shared { "WYVShared" } else { "WYVDevice" }), selector, args)
+    Expr::Call(String::from(if shared { "Wyve$Memory" } else { "Wyve$Registers" }), selector, args)
 }
 
 fn read(x: &str, r: &Register, shared: bool) -> Expr {
@@ -206,7 +206,7 @@ impl Around<'_> {
         if leaves(false, body) {
             return unsupported(l, String::from("leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`"));
         }
-        if any_expr(body, &|e| matches!(e, Expr::Call(p, s, _) if p == "WYVProcessor" && s == "waitForInterrupt")) {
+        if any_expr(body, &|e| matches!(e, Expr::Call(p, s, _) if p == "Wyve$Processor" && s == "waitForInterrupt")) {
             return wrong(l, String::from("this would wait for ever: inside of `@synchronized` no interrupt is seen to"));
         }
         let was = format!(".held{}", held.len());
@@ -356,7 +356,7 @@ impl Program {
             }
         }
         for (t, f, of) in self.parts.iter() {
-            if let Some(d) = ds.iter().find(|d| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == d.0)) {
+            if let Some(d) = ds.iter().find(|d| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').any(|w| w == d.0)) {
                 let line = self.iface(t).map_or(1, |i| i.2);
                 return unsupported(line, format!("`{f}`, a device in a struct: `{}`", d.0));
             }

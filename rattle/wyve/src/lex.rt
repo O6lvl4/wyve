@@ -1,7 +1,8 @@
 //! The lexer, down to the words and lines of its messages.
 
-use crate::number::literal_bits;
+use crate::conform::ADDED_TO_STRINGS;
 use crate::given::INTO;
+use crate::number::literal_bits;
 use crate::results::RESULT;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -138,6 +139,8 @@ fn escape(c: char) -> Option<u8> {
 }
 
 struct Lexer {
+    /// Is it the compiler's own text, in which names have a `$`?
+    inside: bool,
     text: Vec<char>,
     at: usize,
     line: u64,
@@ -159,7 +162,7 @@ impl Lexer {
     fn word(&mut self) -> String {
         let mut word = String::new();
         while let Some(c) = self.peek(0) {
-            if !is_word_char(c) {
+            if !(is_word_char(c) || self.inside && c == '$') {
                 break;
             }
             word.push(c);
@@ -568,7 +571,7 @@ impl Lexer {
             let word = self.word();
             if word == "usize" {
                 // what it was called before the language's own names all began with `WYV`
-                return self.wrong(String::from("write `WYVUInteger` for `usize`"));
+                return self.wrong(String::from("write `Wyve$UInteger` for `usize`"));
             }
             self.push(Kind::Word(word));
             return Ok(());
@@ -600,9 +603,9 @@ impl Lexer {
 /// Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C.
 fn other_name(word: &str) -> Option<&'static str> {
     match word {
-        "WYVUInteger" => Some("WYVUInt64"),
-        "WYVInteger" => Some("WYVInt64"),
-        "WYVInt32" => Some("int"),
+        "Wyve$UInteger" => Some("Wyve$UInt64"),
+        "Wyve$Integer" => Some("Wyve$Int64"),
+        "Wyve$Int32" => Some("int"),
         _ => None,
     }
 }
@@ -623,14 +626,14 @@ impl Token {
     }
 }
 
-/// `WYVString *s` means the same as `WYVString s`, so the `*` after that name goes, and
-/// `WYVString *const s` becomes `const WYVString s`.
+/// `Wyve$String *s` means the same as `Wyve$String s`, so the `*` after that name goes, and
+/// `Wyve$String *const s` becomes `const Wyve$String s`.
 fn without_stars(tokens: Vec<Token>) -> Vec<Token> {
     let mut kept: Vec<Token> = Vec::new();
     let mut starred = false;
     for t in tokens {
         let after = match kept.last() {
-            Some(last) => last.is_word("WYVString"),
+            Some(last) => last.is_word("Wyve$String"),
             None => false,
         };
         if after && !starred && t.is_symbol("*") {
@@ -685,27 +688,22 @@ fn plainer(tokens: Vec<Token>) -> Vec<Token> {
     out
 }
 
-/// The language's own words, and what the compiler calls them. No program can have a type of its own by one of these.
-const CORE_WORDS: [(&str, &str); 14] = [
-    ("String", "WYVString"), ("Array", "WYVArray"), ("MutableArray", "WYVMutableArray"), ("Dictionary", "WYVDictionary"),
-    ("MutableDictionary", "WYVMutableDictionary"), ("Integer", "WYVInteger"), ("UInteger", "WYVUInteger"), ("Int32", "WYVInt32"),
-    ("Int64", "WYVInt64"), ("UInt64", "WYVUInt64"), ("Byte", "WYVByte"), ("Struct", "WYVStruct"), ("Log", "WYVLog"), ("Print", "WYVPrint"),
+/// What comes with the language is a package by this name: `String` is `Wyve$String` to the compiler, as the `World` of `Physics` is
+/// `Physics$World`. No program can write a `$`, so what is not in one of the two lists below is out of reach.
+pub const PACKAGE: &str = "Wyve$";
+
+/// The words of that package that every program has. None can have a type of its own by one of these.
+const CORE_WORDS: [&str; 14] = [
+    "String", "Array", "MutableArray", "Dictionary", "MutableDictionary", "Integer", "UInteger", "Int32", "Int64", "UInt64", "Byte", "Struct",
+    "Log", "Print",
 ];
 
 /// Interfaces that come with the language. A type of the program by the same name goes before them.
-const HELPER_WORDS: [(&str, &str); 8] = [
-    ("File", "WYVFile"), ("Input", "WYVInput"), ("ProcessInfo", "WYVProcessInfo"), ("Bits", "WYVBits"), ("Math", "WYVMath"),
-    ("Device", "WYVDevice"), ("Shared", "WYVShared"), ("Processor", "WYVProcessor"),
-];
+const HELPER_WORDS: [&str; 9] = ["File", "Input", "ProcessInfo", "Bits", "Math", "Device", "Shared", "Processor", "MutableString"];
 
-/// What a program calls that which the compiler calls `word`.
-fn as_program(word: &str) -> Option<&'static str> {
-    CORE_WORDS.iter().chain(HELPER_WORDS.iter()).find(|w| w.1 == word).map(|w| w.0)
-}
-
-/// Is it the language's own name, by either of the two?
+/// Is it the language's own name, or that of its package?
 pub fn is_language_name(name: &str) -> bool {
-    CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| w.0 == name || w.1 == name)
+    CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| *w == name) || PACKAGE.strip_suffix('$') == Some(name)
 }
 
 /// Without the names that the compiler gives to what a call returns: see `given.rt`.
@@ -725,38 +723,30 @@ fn unhidden(text: &str) -> String {
     text
 }
 
-/// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
-/// `WYVArray_int` and `WYVPool`, keeps its name.
+/// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
-    if text.contains(RESULT) {
-        // `WYVResult_String` was written `Result<String *> *`
-        let mut parts = text.split(RESULT);
-        let mut plain = String::from(parts.next().unwrap_or(""));
-        for p in parts {
-            let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(p.len());
-            plain.push_str(&format!("Result<{}>{}", &p[..end], &p[end..]));
-        }
-        return as_written(&plain);
+    // `Wyve$Result_String` was written `Result<String *> *`
+    let mut parts = text.split(RESULT);
+    let mut plain = String::from(parts.next().unwrap_or(""));
+    for p in parts {
+        let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(p.len());
+        plain.push_str(&format!("Result<{}>{}", &p[..end], &p[end..]));
     }
-    let text = &unhidden(text);
-    let mut out = String::new();
-    let mut word = String::new();
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' {
-            word.push(c);
-        } else {
-            out.push_str(as_program(&word).unwrap_or(&word));
-            word = String::new();
-            out.push(c);
-        }
-    }
-    out.push_str(as_program(&word).unwrap_or(&word));
-    out
+    unhidden(&plain).replace(PACKAGE, "")
 }
 
 /// The tokens of a text whose first line has the number `line`, with an `End` after them, as they are written.
 pub fn raw_tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
-    let mut lexer = Lexer { text: text.chars().collect(), at: 0, line, tokens: Vec::new() };
+    lexed(false, text, line)
+}
+
+/// Those of a text that comes with the compiler.
+pub fn own_tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
+    lexed(true, text, line)
+}
+
+fn lexed(inside: bool, text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
+    let mut lexer = Lexer { inside, text: text.chars().collect(), at: 0, line, tokens: Vec::new() };
     while let Some(c) = lexer.peek(0) {
         lexer.step(c)?;
     }
@@ -783,7 +773,7 @@ fn with_one_name(mut tokens: Vec<Token>) -> Vec<Token> {
 /// Those of the compiler's own text, where the names are the compiler's, and which has none of the words that `plainer`
 /// looks for: it is read at each start, so that would be felt.
 pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
-    Ok(without_stars(with_one_name(raw_tokens(text, line)?)))
+    Ok(without_stars(with_one_name(own_tokens(text, line)?)))
 }
 
 /// Those of a program, whose names are made the compiler's. `own` are the types that the program has itself.
@@ -802,8 +792,12 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
             out.push(t.clone());
             continue;
         }
-        if let Some(new) = as_program(n) {
+        if let Some(new) = n.strip_prefix("WYV").filter(|w| CORE_WORDS.contains(w) || HELPER_WORDS.contains(w)) {
             return Err(mistake(t.line, format!("the language's names have no `WYV` before them now: write `{new}`")));
+        }
+        // the program's own `main`, and what it adds to strings, which C sees by these names
+        if n == "WYVProgram" || n == ADDED_TO_STRINGS {
+            return Err(mistake(t.line, format!("`{n}` is the language's own")));
         }
         if n == "WYV_ASSUME_NONNULL_BEGIN" || n == "WYV_ASSUME_NONNULL_END" {
             return Err(mistake(t.line, String::from("no name can be `nil` here, so nothing has to say so: take this line out")));
@@ -811,13 +805,8 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
         if n == "WYV_ENUM" {
             return Err(mistake(t.line, String::from("an enumeration is written `typedef enum : int { NameFirst, NameSecond = 5 } Name;`")));
         }
-        let core = CORE_WORDS.iter().find(|w| w.0 == n);
-        let word = core.or(HELPER_WORDS.iter().find(|w| w.0 == n && !own.iter().any(|o| o == n)));
-        // what these are made of is the compiler's own business
-        if word.is_some() && (n == "Device" || n == "Shared") && i > 0 && ts[i - 1].is_symbol("[") {
-            return Err(mistake(t.line, format!("`{n}` is what others are built on: `@interface Name : {n}`, and then a message to `Name`")));
-        }
-        let kind = word.map_or(t.kind.clone(), |w| Kind::Word(String::from(w.1)));
+        let known = CORE_WORDS.contains(&n) || HELPER_WORDS.contains(&n) && !own.iter().any(|o| o == n);
+        let kind = if known { Kind::Word(format!("{PACKAGE}{n}")) } else { t.kind.clone() };
         out.push(Token { kind, line: t.line });
     }
     Ok(settled(out))

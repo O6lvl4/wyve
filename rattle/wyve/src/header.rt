@@ -1,8 +1,8 @@
 //! What other languages see of a module: a C header, which Swift reads as well.
 
 use crate::given::INTO;
-use crate::load::is_prelude;
 use crate::program::Program;
+use crate::results::RESULT;
 use crate::tree::*;
 use crate::typed::*;
 
@@ -36,7 +36,7 @@ const C_WORDS: [&str; 56] = [
 ];
 
 fn clean(x: &str) -> String {
-    x.replace(".", "_").replace("$", "_")
+    x.replace(RESULT, "WYVResult_").replace(".", "_").replace("$", "_")
 }
 
 /// `text.bytes` is a name in the IR, but not in C.
@@ -124,9 +124,9 @@ fn seen(d: &Def) -> Option<Seen> {
     }
 }
 
-/// Is it the module's own: not of the language or of other packages, nor `main`?
+/// Is it the module's own: not of the language or of other packages, nor `main`, nor what is added to strings?
 fn is_ours(symbol: &str) -> bool {
-    !symbol.contains('$') && !symbol.split_once('_').map_or(false, |(n, _)| n == "WYVProgram" || is_prelude(n))
+    !symbol.contains('$') && !["WYVProgram_", "WYVString_1added_"].iter().any(|n| symbol.starts_with(n))
 }
 
 /// Without the methods that are not in an `@interface`: those are for their own file. `m` is the program as it was read.
