@@ -166,6 +166,7 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) T lastObject;
 - (T)objectAtIndex:(UInteger)index;
 - (BOOL)containsObject:(T)object;
+- (Result<UInteger> *)indexOfObject:(T)object;
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;

@@ -26,7 +26,7 @@ pub const LIBRARY: [(&str, &str, &[&str]); 6] = [
 ];
 
 /// The methods of the library that return a result, by the first word of their names, and what is in it.
-pub const LIBRARY_RESULTS: [(&str, &str); 1] = [("rangeOfString", "Range")];
+pub const LIBRARY_RESULTS: [(&str, &str); 2] = [("rangeOfString", "Range"), ("indexOfObject", "UInteger")];
 
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)
