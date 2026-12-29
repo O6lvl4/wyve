@@ -168,7 +168,9 @@ def preludeText : String := "
     if (n <= 128) { return [WYVBytes differenceOf:a and:b count:n] == n; }
     BOOL differ = NO;
     for (WYVUInteger i = 0; i < 128; i++) { if (a[i] != b[i]) { differ = YES; } }
-    if (differ) { return NO; }
+    // This is `NO`: nothing in memory is that long. Were it written so, LLVM would make jumps of what the caller does
+    // with the answer, for the short ones too, and which of them are the same is not foreseen.
+    if (differ) { return n > 4611686018427387904; }
     return [WYVBytes restSame:a + 128 and:b + 128 count:n - 128];
 }
 
@@ -1091,7 +1093,7 @@ def shortFirst : String := "    if (n <= 32) {
     Arm has one instruction that gathers the flag. -/
 def gathered (text : String) : String :=
   [("BOOL differ = NO;", "WYVByte other = 0;"), ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (WYVByte)(other | (a[i] ^ b[i])); }"),
-   ("if (differ) { return NO; }", "if (other != 0) { return NO; }"), ("return !differ;", "return other == 0;")].foldl (fun t (a, b) => t.replace a b) text
+   ("if (differ)", "if (other != 0)"), ("!differ;", "other == 0;")].foldl (fun t (a, b) => t.replace a b) text
 
 /-- Whether up to 32 bytes are the same, by masked loads: no question about the length. -/
 def shortSame : String := "    if (n != other.length) { return NO; }\n    if (n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }\n"
