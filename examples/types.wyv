@@ -1,4 +1,4 @@
-// The number types, and going from one to another, which is always written out.
+// The number types, and going from one to another: by itself where every value fits, with a cast where one may not.
 //
 //   $ wyvec run types.wyv
 
@@ -36,9 +36,14 @@ int main(void)
     [Numbers round:f into:whole count:3];
     WYVLog(@"%d %d %d", whole[0], whole[1], whole[2]);
 
-    WYVInt64 big = (WYVInt64)2147483647 + 1;        // an `int` ends there
+    int most = 2147483647;
+    WYVInt64 big = most;                // an `int` always fits
+    big++;                              // and there it would have ended
+    int back = (int)(big - 1);          // this may not, so it takes a cast, which checks
+    double half = back / 2.0;
     WYVByte byte = 'A';
     BOOL even = big % 2 == 0;
     WYVLog(@"%d %c %d", big, byte, even);
+    WYVLog(@"%d %.1f", back, half);
     return 0;
 }
