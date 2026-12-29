@@ -35,8 +35,15 @@ NI I pos(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&EX((U)v<(1
 #define BOTH EX(((U)(v+(1ll<<36))>>37|(U)(sum+(1ll<<61))>>62)==0)
 NI I bothl(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&BOTH){EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
 NI I both16(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&BOTH){EIGHTQ if(!EX(SMALL(v)))break;EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
+// not negative and below 2^31, asked once in eight, the place once in sixteen
+#define POS(v) EX((U)(v)<(1ull<<31))
+NI I pos16(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&POS(v)){EIGHT if(!POS(v))break;EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
+// and the sum below 2^61, once in sixteen: no check is left
+NI I pos16b(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&POS(v)&&EX((U)sum<(1ull<<61))){EIGHTQ if(!POS(v))break;EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
+// the sum asked about in eight
+NI I posb(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&POS(v)&&EX((U)sum<(1ull<<61))){EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
 typedef struct{const char*n;I(*f)(P,U);}F;
-static F v[]={{"c",c_sum},{"wyve",Work_sumOf_},{"last",last},{"l32",l32},{"pos",pos},{"bothl",bothl},{"both16",both16}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
+static F v[]={{"c",c_sum},{"wyve",Work_sumOf_},{"last",last},{"pos",pos},{"both16",both16},{"posb",posb},{"pos16",pos16},{"pos16b",pos16b}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
 static uint8_t t[N];static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e6+q.tv_nsec/1e3;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static void race(const char*w){static double d[K][R];I want=c_sum(t,N);for(int r=0;r<R;r++)for(int j=0;j<K;j++){int k=(j+r)%K;double x=now();I g=v[k].f(t,N);d[k][r]=now()-x;if(g!=want){printf("WRONG %s\n",v[k].n);exit(1);}}
