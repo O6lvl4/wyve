@@ -1923,6 +1923,23 @@ def grids():
             f.write_text(in_main("int n = 2, v[3], g[2][3]; " + body)); rc, out = run(WYVEC, "run", f)
             expect((rc == 1 and says in out) if says else rc not in (0, 1), f"{body}: {rc} {out}")
 
+ROWS = "2:7,8, 3:1,8,9, 2:7,8, 0: 2:3,4, 3:0,1,2, 6 58058\n5 8 4 8\n7 8 100 198 4\n3 6 5 100\na|bc|d|x|yz|bc 2 xyz abcd\n4 6 p q 7\n3.0 101 9\n"
+IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[n - 2][0];", None), ("[rows addObject:xs]; n = rows[0][2];", None), ("WYVArray<int> *row = rows[0]; n = row[n + 1];", None), ("rows[1] = xs;", None),
+    ("[rows removeAllObjects]; n = rows[0][0];", None), ("rows[0][0] = 3;", "does not change"), ("n = rows[0];", "cannot be used like this"), ("n = rows;", "cannot be used like this"), ("[rows addObject:3];", "a row is an array"),
+    ("[rows addObject:rows[0][0]];", "a row is an array"), ("[rows addObject:@[1.5]];", "is not int"), ("[rows sort];", "there is no `sort`"), ("n = rows[0][0][0];", "two subscripts at most"),
+    ("for (WYVArray<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"), ("@autoreleasepool { [rows addObject:xs]; }", "`rows` can only grow in the pool"),
+    ("WYVArray<WYVArray<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("WYVArray<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; };", "inside of a block"),
+    ("WYVMutableArray<WYVMutableArray<int> *> *m = [WYVMutableArray array];", "can grow themselves"), ("WYVArray<WYVArray<WYVArray<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
+    ("n = [T raw:rows[0] n:2];", "takes no row"), ("WYVMutableDictionary<WYVString *, WYVArray<int> *> *d = [WYVMutableDictionary dictionary];", "a dictionary of arrays")]
+def rows():
+    rc, out = run(WYVEC, "run", HERE / "tests/rows.wyv"); expect(rc == 0 and out == ROWS, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        head = "@interface T\n@bounds(p: n) + (int)raw:(const int *)p n:(WYVUInteger)n;\n@end\n@implementation T\n+ (int)raw:(const int *)p n:(WYVUInteger)n { return p[0]; }\n@end\n"
+        for body, says in IN_ROWS:
+            f.write_text(in_main("int n = 1; WYVMutableArray<int> *xs = [@[7, 8] mutableCopy]; WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array]; [rows addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
+            expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2288,7 +2305,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests |= {"grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
+tests |= {"rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields

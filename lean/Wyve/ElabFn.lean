@@ -413,7 +413,7 @@ def walkedBy (counter : String) : Option String :=
     or through something it is a part of: the loop might not end. -/
 def FCtx.still (c : FCtx) (x : String) : E Unit :=
   match c.walked.find? fun w => w == x || w.startsWith (x ++ ".") || x.startsWith (w ++ ".") with
-  | some w => err c.line s!"`{w}` cannot change while `for (… in {w})` goes through it" (notes := ["collect the changes, and make them after the loop"])
+  | some w => let w := (w.splitOn "$").headD w; err c.line s!"`{w}` cannot change while `for (… in {w})` goes through it" (notes := ["collect the changes, and make them after the loop"])
   | none => .ok ()
 
 /-- How many elements the growing array `x` has room for. -/
@@ -891,11 +891,18 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
     | none =>
       if d.sig.reads.contains p then
         -- one that is only read: with how much is in it
+        -- a row of an array of arrays
+        if let .bin .add (.var y) (.bit .wadd start many) := a then
+          whole := whole ++ [.bin .add (.var y) start, many]
+          shape := shape.drop 2
+          continue
         let some y := (match a with | .var y | .bin .add (.var y) (.int 0) => some y | _ => none)
           | err c.line s!"`{(p.splitOn ".").head!}` of `{selector}` needs an array, by its name"
         whole := whole ++ [.var y, .var (manyOf y)]
         shape := shape.drop 2
       else
+        if a matches .bin .add (.var _) (.bit .wadd _ _) then
+          err c.line s!"`{(p.splitOn ".").head!}` of `{selector}` takes no row of an array of arrays: make it a `{arrayName}<…> *`, which knows its `count`"
         whole := whole ++ [a]
         shape := shape.tail
     | some (x, type) =>
@@ -907,7 +914,7 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       let said (t : String) := if t == boxName then "WYVString *" else t
       unless own == type do err c.line s!"`{(y.splitOn "$").head!}` holds `{said own}`, and {shown} is of `{said type}`"
       if c.pools != level then
-        err c.line s!"`{(y.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+        err c.line s!"`{(((y.splitOn ".").head!).splitOn "$").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
           (notes := ["`{selector}` could make it grow"])
       if takes.any fun t => t.2 == countName y then err c.line s!"`{(y.splitOn ".").head!}` is passed twice, and `{selector}` could grow either"
       whole := whole ++ [a, .bit .wadd a (.int 0), .var (countName y)]
@@ -1825,7 +1832,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
 partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : E GS := do
   if c.pools != level then
     -- of a dictionary, an array of its own is meant
-    err c.line s!"`{(x.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+    err c.line s!"`{(((x.splitOn ".").head!).splitOn "$").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
       (notes := ["collect what is to be added, and add it after the inner @autoreleasepool"])
   let (count, room) := (GE.var .u64 (countName x), c.room x)
   -- the elements' parts: the array, a variable for the new value
@@ -1848,7 +1855,7 @@ partial def FCtx.addTo (c : FCtx) (x type : String) (level : Nat) (e : SExpr) : 
 /-- `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string. -/
 partial def FCtx.addAll (c : FCtx) (x type : String) (level : Nat) (y : SExpr) : E GS := do
   if c.pools != level then
-    err c.line s!"`{(x.splitOn ".").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
+    err c.line s!"`{(((x.splitOn ".").head!).splitOn "$").head!}` can only grow in the pool it is from, and another is open here" (unsupported := true)
   let some t := typeNames.lookup type | err c.line (unsupported := true) s!"adding many `{type}` at once"
   let (from', many) ← match c.view y, y with
     | some v, _ => pure (match v.start with | none => SExpr.var v.bytes | some s => .bin .add (.var v.bytes) s, v.length)

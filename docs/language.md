@@ -327,6 +327,21 @@ A string that was taken out, `WYVString *first = names[0];`, stays as it is when
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
 strings for long does so in an `@autoreleasepool` of its own. `[WYVString stringWithBytes:bytes length:n]` is a copy.
 
+Arrays can hold arrays:
+
+```objc
+WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array];
+[rows addObject:@[1, 2, 3]];
+[rows addObject:xs];                                 // a copy of xs, as it is now
+int last = rows[0][2];                               // both subscripts are checked
+for (WYVArray<int> *row in rows) { sum += [Table sum:row]; }
+rows[1] = @[4];                                      // a row can be replaced, but not changed
+```
+
+A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `WYVArray<int> *row = rows[i];` costs
+nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
+Methods can take such an array, but not return one yet, and a block cannot see one from outside.
+
 ## Dictionaries
 
 ```objc
