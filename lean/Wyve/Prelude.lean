@@ -1051,13 +1051,22 @@ def longOrder (least : String) : String := s!"    if (n {least}) \{
             return above - below;
         }"
 
+/-- Up to 32 bytes, by masked loads. They come first, and leave before anything is asked that is about longer ones:
+    a jump more on this way was felt. -/
+def shortFirst : String := "    if (n <= 32) {
+        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];
+        if (i < n) { return self[i] < other[i] ? -1 : 1; }
+        return 0;
+    }
+"
+
 /-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length;
     on other x86 for 8 to 32. -/
 def prelude : String :=
   let long := "    if (n > 16) {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];"
   match near with
   | .steps => if x86 then (preludeText.replace (oneWay "> 16") (oneWay ">= 8")).replace long ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" ++ longOrder "> 32") else preludeText
-  | .masked => (if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText).replace long (longOrder ">= 0")
+  | .masked => (if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText).replace long (shortFirst ++ longOrder "> 32")
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=

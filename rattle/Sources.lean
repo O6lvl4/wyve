@@ -30,7 +30,7 @@ def main (args : List String) : IO Unit := do
     write s!"sort_{t}_1" ("\n".intercalate (lines.take (lines.length / 2)) ++ "\n")
     write s!"sort_{t}_2" ("\n".intercalate (lines.drop (lines.length / 2)))
   write "prelude" preludeText
-  write "long_order_from_0" (longOrder ">= 0"); write "long_order_from_33" (longOrder "> 32")
+  write "long_order" (longOrder "> 32"); write "short_first" shortFirst
   -- what the masked way has instead
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   unless (preludeText.splitOn ("    if (n > 16" ++ look)).length == 2 do throw (.userError "near")
