@@ -7,6 +7,7 @@ use crate::emit_sme::{Sme, Which};
 use crate::emit_vec;
 use crate::flow::{blocks_of, Block, End, Given, Instr, Line, Opnd};
 use crate::load::is_prelude;
+use crate::opt::Asking;
 use crate::matrix;
 use crate::sources;
 use crate::tell::{shown_name, tell_all};
@@ -913,6 +914,7 @@ pub struct Machine {
     pub x86: bool,
     /// Does it load only the bytes that it is told to, as fast as any?
     pub masked: bool,
+    pub asking: Asking,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -951,13 +953,23 @@ fn is_scattered(t: &Text, blocks: &[Block], p: usize, q: usize) -> bool {
     straight && simple && !stored.is_empty() && stored.iter().all(|a| some(a))
 }
 
-/// Does it end with the question of `opt::brief`, whether a number is small? Nearly all are.
-fn asks_small(b: &Block) -> bool {
+/// Does it end with the question whether a number, or several, are from 0 to 2^n?
+fn asks_under(b: &Block, n: u64) -> bool {
     const L: Number = Number::Int64;
     match (&b.end, b.code.as_slice()) {
-        (End::Branch(_, _, _), [.., Instr::Bin(L, Op::Shr, _, _, Opnd::Lit(L, 48)), Instr::Cmp(L, Op::Eq, _, _, Opnd::Lit(L, 0))]) => true,
+        (End::Branch(_, _, _), [.., Instr::Bin(L, Op::Shr, _, _, Opnd::Lit(L, k)), Instr::Cmp(L, Op::Eq, _, _, Opnd::Lit(L, 0))]) => *k == n,
         _ => false,
     }
+}
+
+/// Is it that of `opt::brief`? Nearly all are.
+fn asks_small(b: &Block) -> bool {
+    asks_under(b, 48)
+}
+
+/// Or that of `opt::calmly`, before several rounds?
+fn asks_many(b: &Block) -> bool {
+    asks_under(b, 31)
 }
 
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
@@ -969,7 +981,7 @@ struct Told {
 /// How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before
 /// it. Each loop starts at a multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their
 /// first round: the way to it would be longer.
-fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
+fn told_of(t: &Text, blocks: &[Block], md: usize, x86: bool) -> Told {
     let mut loops: Vec<(usize, usize)> = Vec::new();
     let mut scattered = Vec::new();
     for q in 0..blocks.len() {
@@ -996,7 +1008,8 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
         }
         // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one
         // is so short
-        if blocks[l.0..l.1 + 1].iter().any(asks_small) {
+        let inside = &blocks[l.0..l.1 + 1];
+        if inside.iter().any(asks_small) && !inside.iter().any(asks_many) {
             refs.push_str(&format!(", !{}", knobs + 3));
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
@@ -1006,7 +1019,9 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
         told.ends.push((b.label, format!(", !prof !{}", knobs + 4)));
     }
     if !told.ends.is_empty() {
-        for m in ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
+        let align = if x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
+        told.marks.push(format!("!{{!\"llvm.loop.align\", i32 {align}}}"));
+        for m in ["!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
             "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
             told.marks.push(String::from(m));
         }
@@ -1062,7 +1077,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     let blocks = blocks_of(f);
     let top = blocks.iter().map(|b| b.label).max().unwrap_or(0) + 1;
     let told = match md {
-        Some(md) => told_of(&t, &blocks, md),
+        Some(md) => told_of(&t, &blocks, md, on.x86),
         None => Told { ends: Vec::new(), marks: Vec::new() },
     };
     let unit = if on.sme { sme_of(f) } else { None };

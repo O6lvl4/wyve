@@ -58,7 +58,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
         format!("`why` could not mark this program (a bug in wyvec): {}", all.join("; "))
     };
     let prog = m.clone().checked().map_err(marked)?;
-    let all = opt_marked(&m.clone().elab(true).map_err(marked)?);
+    let all = opt_marked(&m.clone().elab(true).map_err(marked)?, on.asking);
     let prints = emit::prints(&prog);
     let part = |own: Prog| emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
     let mut plain = all.clone();
@@ -68,7 +68,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
             f.body = unmarked(&f.body);
         }
     }
-    if emit::emit_part(file, &part(plain), on) != emit::emit(file, &prog, best(&prog), on) {
+    if emit::emit_part(file, &part(plain), on) != emit::emit(file, &prog, best(&prog, on.asking), on) {
         return Err(String::from("the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"));
     }
     let (text, checks) = separate(&emit::emit_part(file, &part(all), on));
