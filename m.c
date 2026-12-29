@@ -22,8 +22,17 @@ NI I nest(P s,U n){I sum=0,v=0;U i=0;while(i<n){while(n-i>=8&&__builtin_expect(S
 NI I last(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&__builtin_expect(SMALL(v),1)){EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
 // the sum asked about too: no check is left in the eight
 NI I both(P s,U n){I sum=0,v=0;U i=0;while(i<n){while(n-i>=8&&__builtin_expect(((U)(v+(1ll<<36))>>37|(U)(sum+(1ll<<61))>>62)==0,1)){EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
+#define S32(v) ((U)((v)+(1ll<<31))<(1ull<<32))
+#define EX(x) __builtin_expect(x,1)
+// a narrower question, which is a move and a comparison
+NI I l32(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&EX(S32(v))){EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
+// the place asked about once in sixteen
+NI I l16(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&EX(SMALL(v))){EIGHT if(!EX(SMALL(v)))break;EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
+NI I l3216(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&EX(S32(v))){EIGHT if(!EX(S32(v)))break;EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
+// below 2^31 and not negative: one comparison
+NI I pos(P s,U n){I sum=0,v=0;U i=0,e=n<8?0:n-7;while(i<n){while(i<e&&EX((U)v<(1ull<<31))){EIGHT}if(i<n)SLOW}ADD(sum,v);return sum;}
 typedef struct{const char*n;I(*f)(P,U);}F;
-static F v[]={{"c",c_sum},{"wyve",Work_sumOf_},{"now_",now_},{"nest",nest},{"last",last},{"both",both}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
+static F v[]={{"c",c_sum},{"wyve",Work_sumOf_},{"nest",nest},{"last",last},{"l32",l32},{"l16",l16},{"l3216",l3216},{"pos",pos}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
 static uint8_t t[N];static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e6+q.tv_nsec/1e3;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static void race(const char*w){static double d[K][R];I want=c_sum(t,N);for(int r=0;r<R;r++)for(int j=0;j<K;j++){int k=(j+r)%K;double x=now();I g=v[k].f(t,N);d[k][r]=now()-x;if(g!=want){printf("WRONG %s\n",v[k].n);exit(1);}}
