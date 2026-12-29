@@ -9,13 +9,15 @@ use crate::constants::{given_in, Constants};
 use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
+use crate::results;
+use crate::sources::{LIBRARY, LIBRARY_RESULTS};
 use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 18] = [
+pub const PRELUDE_NAMES: [&str; 19] = [
     "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVFind", "WYVCopy", "WYVOrder", "WYVFile",
-    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat",
+    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat", "WYVDevice",
 ];
 
 pub fn is_prelude(n: &str) -> bool {
@@ -272,6 +274,71 @@ fn interfaces_of(ts: &[Token]) -> Vec<(String, u64)> {
             }
             i += 1;
         }
+        i += 1;
+    }
+    out
+}
+
+/// Where the files of the library are said to be.
+const LIBRARY_FOLDER: &str = "<wyvec>/";
+
+/// The types, constants and methods that are declared in it: of a method the first word of its name.
+fn declared(ts: &[Token]) -> Vec<String> {
+    let mut out: Vec<String> = interfaces_of(ts).into_iter().map(|x| x.0).collect();
+    out.extend(enums_of(ts).into_iter().map(|x| x.0));
+    out.extend(aliases_of(ts).into_iter().map(|x| x.0));
+    for i in 0..ts.len() {
+        // `- (Type)name`
+        if (is_symbol(ts, i, "-") || is_symbol(ts, i, "+")) && is_symbol(ts, i + 1, "(") {
+            let mut j = i + 2;
+            while j < ts.len() && !ts[j].is_symbol(")") {
+                j += 1;
+            }
+            if let (Some(n), true) = (word(ts, j + 1), is_symbol(ts, j + 2, ":") || is_symbol(ts, j + 2, ";") || is_symbol(ts, j + 2, "{")) {
+                out.push(n.clone());
+            }
+        }
+        // `Type NAME = …`, and the names of an enumeration
+        if let (Some(n), true) = (word(ts, i), is_symbol(ts, i + 1, "=")) {
+            out.push(n.clone());
+        }
+    }
+    out
+}
+
+/// `MakeRange(a, b)` is `(Range){a, b}`.
+fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
+    if !ts.iter().any(|t| t.is_word("MakeRange")) {
+        return ts;
+    }
+    let mut out: Vec<Token> = Vec::new();
+    // how deep each that is open lies, and how deep it is now
+    let mut open: Vec<usize> = Vec::new();
+    let mut deep = 0;
+    let mut i = 0;
+    while i < ts.len() {
+        let line = ts[i].line;
+        let one = |s: &'static str| Token { kind: Kind::Symbol(s), line };
+        if ts[i].is_word("MakeRange") && is_symbol(&ts, i + 1, "(") {
+            out.extend([one("("), Token { kind: Kind::Word(String::from("Range")), line }, one(")"), one("{")]);
+            open.push(deep);
+            deep += 1;
+            i += 2;
+            continue;
+        }
+        if ts[i].is_symbol("(") {
+            deep += 1;
+        }
+        if ts[i].is_symbol(")") && deep > 0 {
+            deep -= 1;
+            if open.last() == Some(&deep) {
+                open.pop();
+                out.push(one("}"));
+                i += 1;
+                continue;
+            }
+        }
+        out.push(ts[i].clone());
         i += 1;
     }
     out
@@ -617,6 +684,81 @@ impl Files {
         Ok(())
     }
 
+    /// One more file with the structs of all results, which sees the types of all others: its number, if there are any.
+    fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
+        let mut found = Vec::new();
+        let count = self.files.len();
+        let mut users = Vec::new();
+        for k in 0..count {
+            let mut is_user = false;
+            for (method, of, star) in LIBRARY_RESULTS.iter() {
+                if !own.iter().any(|w| w == method) && self.files[k].tokens.iter().any(|t| t.is_word(method)) {
+                    is_user = true;
+                    if !found.iter().any(|f: &(String, bool)| f.0 == *of) {
+                        found.push((String::from(*of), *star));
+                    }
+                }
+            }
+            if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
+                is_user = true;
+                let ts = std::mem::take(&mut self.files[k].tokens);
+                self.files[k].tokens = results::spelled(ts, &mut found)?;
+            }
+            if is_user {
+                users.push(k);
+            }
+        }
+        if found.is_empty() {
+            return Ok(None);
+        }
+        let text = results::source(&found);
+        let shown = format!("{LIBRARY_FOLDER}Results.wyv");
+        let tokens = raw_tokens(&text, (count as u64) * FILE_LINES + 1)?;
+        self.files.push(Source {
+            shown: shown.clone(), real: shown, text, package: None, sees: (0..count).collect(), packages: Vec::new(), tokens,
+        });
+        for k in users {
+            self.files[k].sees.push(count);
+        }
+        Ok(Some(count))
+    }
+
+    /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
+    fn with_library(&mut self) -> L<()> {
+        let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        let results = if own.iter().any(|w| w == "Result") { None } else { self.with_results(&own)? };
+        let mut k = 0;
+        while k < self.files.len() {
+            for (name, text, words) in LIBRARY.iter() {
+                let shown = format!("{LIBRARY_FOLDER}{name}");
+                let is_used = self.files[k].tokens.iter().any(|t| match &t.kind {
+                    Kind::Word(w) => words.contains(&w.as_str()) && !own.contains(w),
+                    _ => false,
+                });
+                if !is_used || self.files[k].shown == shown {
+                    continue;
+                }
+                let j = match self.files.iter().position(|f| f.real == shown) {
+                    Some(j) => j,
+                    None => {
+                        let j = self.files.len();
+                        self.files.push(Source {
+                            shown: shown.clone(), real: shown, text: String::from(*text), package: None,
+                            sees: results.into_iter().collect(), packages: Vec::new(),
+                            tokens: results::spelled(raw_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
+                        });
+                        j
+                    }
+                };
+                self.files[k].sees.push(j);
+            }
+            let ts = std::mem::take(&mut self.files[k].tokens);
+            self.files[k].tokens = if own.iter().any(|w| w == "MakeRange") { ts } else { with_ranges(ts) };
+            k += 1;
+        }
+        Ok(())
+    }
+
     /// Reads `file` and all it imports, each once. What was read stays known also when something is wrong.
     pub fn load(&mut self, file: &str) -> L<()> {
         let real = real_path(file)?;
@@ -641,6 +783,7 @@ impl Files {
             }
             k += 1;
         }
+        self.with_library()?;
         // only now is it known which types a file sees
         let types: Vec<Vec<(String, ())>> = self.files.iter().map(|f| {
             let mut all: Vec<(String, ())> = interfaces_of(&f.tokens).into_iter().map(|x| (x.0, ())).collect();
@@ -972,6 +1115,11 @@ impl Files {
             out.push_str(rest);
         }
         out
+    }
+
+    /// Is this line in a file of the library?
+    pub fn is_library(&self, line: u64) -> bool {
+        self.files.get((line / FILE_LINES) as usize).map_or(false, |f| f.real.starts_with(LIBRARY_FOLDER))
     }
 
     fn place(&self, place: &str) -> String {

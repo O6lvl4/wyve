@@ -42,5 +42,13 @@ int main(void) {
     [m removeObjectAtIndex:m.count - 1];
     [m sort];
     Log(@"%@", [m componentsJoinedByString:@","]);
+    Result<UInteger> *at = [m indexOfObject:@"s4"];
+    if (!at.ok) { return 1; }
+    auto first = [u indexOfObject:2];
+    Log(@"%lu %lu %lu %@", at.value, first.ok ? first.value : 9, [[a indexOfObject:-3] valueOr:7], [n indexOfObject:@"a"].ok ? @"yes" : @"no");
+    switch ([m indexOfObject:@"nobody"].error) {
+        case NotFound: Log(@"none %lu", [[ps[0].xs indexOfObject:ps[0].xs.lastObject] valueOr:9]); break;
+        default: Log(@"?");
+    }
     return 0;
 }

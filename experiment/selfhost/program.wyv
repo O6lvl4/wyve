@@ -111,7 +111,9 @@ const int DEEPEST = 16;
     [files addObject:(SourceFile){path, 0, 0, 0, 0}];
     for (UInteger k = 0; k < files.count; k++) {
         String *here = files[k].path;
-        String *text = [String stringWithContentsOfFile:here];
+        Result<String *> *file = [String stringWithContentsOfFile:here];
+        if (!file.ok) { [self fail:TroubleNoFile line:0 about:here other:here]; return; }
+        String *text = file.value;
         UInteger base = bytes.count;
         for (Byte c in text) [bytes addObject:c];
         UInteger at = tokens.count;

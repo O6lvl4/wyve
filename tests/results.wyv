@@ -1,0 +1,77 @@
+// `Result<T> *`: a value, or why there is none.
+typedef struct { int x; int y; } Point;
+@interface T
++ (Result<String *> *)cityIn:(String *)line;
++ (Result<int> *)half:(int)n;
++ (Result<Range> *)find:(String *)part in:(String *)s;
++ (Result<Point> *)point:(BOOL)there;
++ (int)twice:(int)n;
+@end
+@implementation T
++ (Result<String *> *)cityIn:(String *)line
+{
+    if (line.length == 0) { return [Result error:NotFound]; }
+    return [Result value:[line uppercaseString]];
+}
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<Range> *)find:(String *)part in:(String *)s
+{
+    UInteger i = [s indexOfString:part];
+    if (i == s.length) { return [Result error:NotFound]; }
+    return [Result value:MakeRange(i, part.length)];
+}
++ (Result<Point> *)point:(BOOL)there
+{
+    Point p = {1, 2};
+    if (there) { return [Result value:p]; }
+    return [Result error:NotReadable];
+}
++ (int)twice:(int)n
+{
+    Result<int> *h = [T half:n];
+    if (!h.ok) { return -1; }
+    return h.value * 4;
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Result<String *> *city = [T cityIn:@"tokyo"];
+        if (city.ok) { Log(@"%@ %zu", city.value, city.value.length); }
+        city = [T cityIn:@""];
+        if (city.ok && city.value.length > 3) { Log(@"no"); } else { Log(@"none %d", city.error == NotFound); }
+        Log(@"%@", [[T cityIn:@""] valueOr:@"Osaka"]);
+        Log(@"%@", [city valueOr:@"Kyoto"]);
+        Log(@"%d %d", [T twice:8], [T twice:3]);
+        auto r = [T find:@"b" in:@"abc"];
+        if (r.error) { return 1; }
+        Log(@"%zu %zu", r.value.location, r.value.length);
+        for (int i = 0; i < 4; i++) {
+            Result<int> *h = [T half:i];
+            if (!h.ok) { continue; }
+            Log(@"half of %d is %d", i, h.value);
+        }
+        Result<Point> *p = [T point:YES];
+        Log(@"%d", p.ok ? p.value.y : 0);
+        Result<Point> *q = [T point:NO];
+        switch (q.error) {
+            case NotFound: Log(@"not found"); break;
+            case NotReadable: Log(@"not readable"); break;
+            case NotANumber: Log(@"no number"); break;
+        }
+        Result<Range> *w = [@"Hello, World" rangeOfString:@"World"];
+        if (w.ok) { Log(@"%@", [@"Hello, World" substringWithRange:w.value]); }
+        Log(@"%d %d", [@"a" rangeOfString:@"b"].ok, [@"a" rangeOfString:@""].error == NotFound);
+    }
+    @autoreleasepool {
+        for (String *s in @[@"42", @" -7\n", @"+0", @"", @"-", @"12abc", @"1 2", @"9223372036854775807", @"-9223372036854775808", @"9223372036854775808", @"-9223372036854775809", @"1.5"]) {
+            Result<Integer> *n = [s parseInteger];
+            if (n.ok) { Log(@"%d", n.value); } else { Log(@"no %d", n.error == NotANumber); }
+        }
+        for (String *s in @[@"2.5", @" -1e3 ", @".5", @"5.", @"1e-2", @"", @".", @"-", @"1e", @"1e+", @"2.5x", @"1.2.3", @"nan", @"inf", @"1e999", @"-0"]) {
+            Result<double> *x = [s parseDouble];
+            if (x.ok) { Log(@"%.3f", x.value); } else { Log(@"no %d", x.error == NotANumber); }
+        }
+    }
+    return 0;
+}

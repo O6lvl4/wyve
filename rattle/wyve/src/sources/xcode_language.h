@@ -69,9 +69,14 @@ typedef unsigned char Byte;
 typedef int64_t Int64;
 typedef uint64_t UInt64;
 typedef int Int32;
+typedef unsigned int UInt32;
 typedef Int64 Integer;
 typedef UInt64 UInteger;
 typedef bool BOOL;
+typedef struct { UInteger location; UInteger length; } Range;
+static inline Range MakeRange(UInteger location, UInteger length) { return (Range){location, length}; }
+typedef enum : int { NotFound = 1, NotReadable, NotANumber } Error;
+typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
 #define auto __auto_type
@@ -95,6 +100,7 @@ typedef bool BOOL;
 #define product(...) WYV_CONTRACT
 #define scan(...) WYV_CONTRACT
 #define fp(...) WYV_CONTRACT
+#define offset(...) WYV_CONTRACT
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -103,6 +109,11 @@ __attribute__((objc_root_class)) @interface Struct
 + (instancetype)alloc;
 + (instancetype)new;
 - (instancetype)init;
+@end
+/// Lives at an address: its properties are the registers there, and each use of one is one access.
+@interface Device : Struct
+/// The device of this type at an address
++ (instancetype)at:(unsigned long long)address;
 @end
 @class Array<T>, MutableArray<T>;
 @interface String : Struct
@@ -115,6 +126,17 @@ __attribute__((objc_root_class)) @interface Struct
 - (BOOL)containsString:(String *)part;
 - (Byte)characterAtIndex:(UInteger)index;
 - (String *)uppercaseString;
+- (String *)substringWithRange:(Range)range;
+- (String *)stringByReplacingCharactersInRange:(Range)range withString:(String *)other;
+- (Int64)longLongValue;
+- (Integer)integerValue;
+- (float)floatValue;
+- (BOOL)boolValue;
+- (String *)lastPathComponent;
+- (String *)pathExtension;
+- (String *)stringByAppendingPathComponent:(String *)part;
+- (String *)stringByDeletingPathExtension;
+- (String *)stringByDeletingLastPathComponent;
 - (String *)lowercaseString;
 - (String *)stringByReplacingOccurrencesOfString:(String *)part withString:(String *)other;
 - (int)compare:(String *)other;
@@ -128,11 +150,24 @@ __attribute__((objc_root_class)) @interface Struct
 - (String *)substringFrom:(UInteger)start length:(UInteger)length;
 - (String *)stringByAppendingString:(String *)other;
 + (String *)stringWithFormat:(String *)format, ...;
-+ (String *)stringWithContentsOfFile:(String *)path;
 - (BOOL)writeToFile:(String *)path;
 - (BOOL)appendToFile:(String *)path;
 @end
 @interface NSConstantString : String { char *bytes; unsigned int count; }
+@end
+@interface Result<T> : Struct
+@property(readonly) BOOL ok;
+@property(readonly) Error error;
+@property(readonly) T value;
++ (Result<T> *)value:(T)value;
++ (Result<T> *)error:(Error)error;
+- (T)valueOr:(T)other;
+@end
+@interface String (Search)
+- (Result<Range> *)rangeOfString:(String *)part;
++ (Result<String *> *)stringWithContentsOfFile:(String *)path;
+- (Result<Integer> *)parseInteger;
+- (Result<double> *)parseDouble;
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
@@ -140,6 +175,7 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) T lastObject;
 - (T)objectAtIndex:(UInteger)index;
 - (BOOL)containsObject:(T)object;
+- (Result<UInteger> *)indexOfObject:(T)object;
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;

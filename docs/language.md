@@ -292,6 +292,7 @@ These do what they do in Objective-C, on arrays of numbers, structs and strings,
 [found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
 found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found containsObject:4];
+[[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 ```
@@ -619,6 +620,45 @@ it is a copy if `take:` changes `player`.
 
 An array of strings or of arrays and a dictionary cannot be properties yet.
 
+## Devices
+
+An interface on `Device` lives at an address, and its properties are the registers there:
+
+```objc
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+- (void)put:(Byte)letter;
+@end
+
+@implementation UART
+- (void)put:(Byte)letter
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+@end
+
+UART *uart = [UART at:0x09000000];
+[uart put:65];
+```
+
+In Objective-C to use a property is to send a message. Here that message goes to the device: each use of a register is
+one access of it, which is never left out, never done twice, and stays in its order among the others. There is no
+pointer and no `volatile` to write.
+
+- A register is a `Byte`, a `UInt32` or a `UInt64`. They follow each other as in a struct of C; `@offset` says how many bytes
+  from the start the next one is. Two in the same place are refused, and so is one that is not at a multiple of its size.
+- A `UInt32` is read as a `UInteger`. A value that is too large for the register stops the program.
+- A `readonly` register is one that the device takes no value for, so no method can write it either.
+- `at:` is the only way to a device, and **nothing can check the address**. Of a package, `wyvec add` says if it
+  can reach any address.
+- A device cannot be in a struct, an array or a block yet.
+
+`wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
+need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
+
 ## Blocks
 
 ```objc
@@ -660,6 +700,34 @@ function, `-` methods cannot take blocks, and arrays of strings cannot be sorted
 
 There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
+
+## Results
+
+What can fail returns a `Result<T> *`: a value, or an `Error` that says why there is none.
+
+```objc
++ (Result<String *> *)cityIn:(String *)line
+{
+    if (line.length == 0) { return [Result error:NotFound]; }
+    return [Result value:line];
+}
+
+Result<String *> *city = [Table cityIn:line];
+if (!city.ok) { return; }
+Log(@"%@", city.value);                                     // there is one here
+
+if (city.ok && city.value.length > 3) { … }
+String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
+```
+
+- `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
+  the variable got another result it has to be asked again.
+- A result that nobody looks at is an error too.
+- `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
+  compile.
+
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
+kept in a variable: not in a struct, an array or a dictionary yet.
 
 ## Strings and output
 
@@ -717,22 +785,38 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
 
+`longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
+number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a
+[`Result`](#results), which is `NotANumber` for `12abc`, for an empty string, and for a number that does not fit.
+
+`Range` is a struct with a `location` and a `length`, and `MakeRange(7, 5)` makes one, for `[s substringWithRange:r]` and
+`[s stringByReplacingCharactersInRange:r withString:t]`. What `compare:` gives can be compared with `OrderedAscending`, `OrderedSame` and
+`OrderedDescending`, and kept in a `ComparisonResult`.
+
+What can fail returns a [`Result`](#results). `[s rangeOfString:@"World"]` is one with a `Range`.
+
+A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppendingPathComponent:`, `stringByDeletingPathExtension` and
+`stringByDeletingLastPathComponent` do what they do in Foundation, but that `a//b` stays as it is.
+
+All of these are written in Wyve ([`library/`](../rattle/wyve/src/sources/library/)). A program has them without an `#import`, and
+one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
+
 ## Files, input and arguments
 
 ```objc
 int main(void)
 {
     String *path = [ProcessInfo argumentAtIndex:1];
-    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 1; }
-    String *text = [String stringWithContentsOfFile:path];
-    if (![text writeToFile:@"copy.txt"]) { return 1; }
+    Result<String *> *file = [String stringWithContentsOfFile:path];
+    if (!file.ok) { Log(@"cannot read %@", path); return 1; }
+    if (![file.value writeToFile:@"copy.txt"]) { return 1; }
     return 0;
 }
 ```
 
 | | |
 |---|---|
-| `[String stringWithContentsOfFile:path]` | The whole file, in the open pool. The program ends with a message if it cannot be read |
+| `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
 | `[File isReadableFileAtPath:path]` | Whether it can |
 | `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
 | `[Input readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |

@@ -51,7 +51,7 @@ def program(seed):
 
     for _ in range(60):
         name, xs, one = r.choice([("a", a, lambda: number(a)), ("ps", ps, struct), ("n", n, text), ("h.xs", h, lambda: number(a))])
-        op = r.choice(["add", "add", "insert", "insert", "remove", "replace", "assign", "find", "show", "loop", "cut"])
+        op = r.choice(["add", "add", "insert", "insert", "remove", "replace", "assign", "find", "place", "show", "loop", "cut"])
         i = r.randrange(len(xs) + 1); at = f"{name}.count" if i == len(xs) and name != "h.xs" else str(i)
         if op == "add": e, v = one(); out.append(f"    [{name} addObject:{e}];"); xs.append(v)
         elif op == "insert": e, v = one(); out.append(f"    [{name} insertObject:{e} atIndex:{at}];"); xs.insert(i, v)
@@ -68,6 +68,8 @@ def program(seed):
             want.append(str(xs[i])); xs.insert(0, xs.pop(i))
         elif op == "find" and name != "ps":
             e, v = one(); say("%d", f"[{name} containsObject:{e}]", str(int(v in xs)))
+        elif op == "place" and name != "ps":
+            e, v = one(); say("%lu", f"[[{name} indexOfObject:{e}] valueOr:99]", str(xs.index(v) if v in xs else 99))
         elif op == "show":
             if name == "ps":
                 out.append('    for (P p in ps) { Print(@"%d %@ %lu %d;", p.k, p.name, p.xs.count, [p.xs containsObject:3]); }\n    Log(@"");')
