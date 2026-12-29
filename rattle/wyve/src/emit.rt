@@ -1159,9 +1159,22 @@ fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
         "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
-        // each is a table once it is compiled
-        s if s.starts_with("WYVMath_table") => "alwaysinline ",
+        s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
         _ => "",
+    }
+}
+
+/// The same for `sin(x)` and its like. In place they go on vectors with the loop that they are in, or at least find what
+/// they need in its registers. What is seldom needed, or long, stays outside.
+fn math_in_place(name: &str) -> &'static str {
+    if name.starts_with("table") {
+        "alwaysinline "
+    } else if name.starts_with("far") || name.starts_with("odd") {
+        "noinline "
+    } else if name.starts_with("pow") && name != "power_" || name.starts_with("atan2") {
+        ""
+    } else {
+        "inlinehint "
     }
 }
 

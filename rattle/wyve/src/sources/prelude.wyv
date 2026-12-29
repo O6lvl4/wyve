@@ -98,11 +98,12 @@
 + (float)sinf:(float)x;
 + (float)cosf:(float)x;
 + (float)tanf:(float)x;
-+ (float)atanf:(float)x;
 + (float)logf:(float)x;
++ (float)atanf:(float)x;
++ (float)atan2f:(float)y x:(float)x;
 + (float)tanhf:(float)x;
 + (float)powf:(float)x to:(float)y;
-+ (float)atan2f:(float)y x:(float)x;
++ (float)plainPowf:(double)x to:(double)y;
 + (double)tableNear:(WYVUInt64)i;
 + (double)tableLog:(WYVUInt64)i;
 + (double)tableLogRest:(WYVUInt64)i;
@@ -397,12 +398,22 @@
     double a = fabs(x);
     BOOL far = a > 0x1.3504f333f9de6p1;
     BOOL mid = a > 0x1.a827999fcef34p-2;
-    double u = far ? -1.0 : (mid ? a - 1.0 : a);
-    double d = far ? a : (mid ? a + 1.0 : 1.0);
-    double ul = far ? 0.0 : (mid ? (-1.0 - u) + a : 0.0);
-    double dl = far ? 0.0 : (mid ? (a > 1.0 ? (a - d) + 1.0 : (1.0 - d) + a) : 0.0);
-    double b = far ? 0x1.921fb54442d18p0 : (mid ? 0x1.921fb54442d18p-1 : 0.0);
-    double bl = far ? 0x1.1a62633145c07p-54 : (mid ? 0x1.1a62633145c07p-55 : 0.0);
+    double less = a - 1.0;
+    double more = a + 1.0;
+    double lessl = (-1.0 - less) + a;
+    double morel = (MAX(a, 1.0) - more) + MIN(a, 1.0);
+    double u = mid ? less : a;
+    double d = mid ? more : 1.0;
+    double ul = mid ? lessl : 0.0;
+    double dl = mid ? morel : 0.0;
+    double b = mid ? 0x1.921fb54442d18p-1 : 0.0;
+    double bl = mid ? 0x1.1a62633145c07p-55 : 0.0;
+    u = far ? -1.0 : u;
+    d = far ? a : d;
+    ul = far ? 0.0 : ul;
+    dl = far ? 0.0 : dl;
+    b = far ? 0x1.921fb54442d18p0 : b;
+    bl = far ? 0x1.1a62633145c07p-54 : bl;
     double i = 1.0 / d;
     double r = u * i;
     double l = (fma(-r, d, u) + (ul - r * dl)) * i;
@@ -572,42 +583,149 @@
 
 + (float)sinf:(float)x
 {
-    return (float)[WYVMath sin:x];
+    double y = x;
+    if (fabs(y) > 1073741824.0) { return (float)[WYVMath farSin:y by:0]; }
+    double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
+    double r = fma(-n, 0x1.1a62633145c07p-54, fma(-n, 0x1.921fb54442d18p0, y));
+    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    double z = r * r;
+    double w = z * z;
+    double s = fma(z * r, fma(fma(z, 0x1.6cd83982cc1dp-19, -0x1.a00f9d28ad11p-13), w, fma(z, 0x1.11110895b61c5p-7, -0x1.5555554cb9315p-3)), r);
+    double c = fma(w, fma(fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), w, fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
+    float v = (float)[WYVMath turned:(q & 1) == 0 ? s : c by:q];
+    return x == 0.0f ? x : v;
 }
 
 + (float)cosf:(float)x
 {
-    return (float)[WYVMath cos:x];
+    double y = x;
+    if (fabs(y) > 1073741824.0) { return (float)[WYVMath farSin:y by:1]; }
+    double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
+    double r = fma(-n, 0x1.1a62633145c07p-54, fma(-n, 0x1.921fb54442d18p0, y));
+    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    double z = r * r;
+    double w = z * z;
+    double s = fma(z * r, fma(fma(z, 0x1.6cd83982cc1dp-19, -0x1.a00f9d28ad11p-13), w, fma(z, 0x1.11110895b61c5p-7, -0x1.5555554cb9315p-3)), r);
+    double c = fma(w, fma(fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), w, fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
+    q = q + 1;
+    float v = (float)[WYVMath turned:(q & 1) == 0 ? s : c by:q];
+    return v;
 }
 
 + (float)tanf:(float)x
 {
-    return (float)[WYVMath tan:x];
-}
-
-+ (float)atanf:(float)x
-{
-    return (float)[WYVMath atan:x];
+    double y = x;
+    if (fabs(y) > 1073741824.0) { return (float)[WYVMath farTan:y]; }
+    double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
+    double r = fma(-n, 0x1.1a62633145c07p-54, fma(-n, 0x1.921fb54442d18p0, y));
+    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    double z = r * r;
+    double w = z * z;
+    double s = fma(z * r, fma(fma(z, 0x1.6cd83982cc1dp-19, -0x1.a00f9d28ad11p-13), w, fma(z, 0x1.11110895b61c5p-7, -0x1.5555554cb9315p-3)), r);
+    double c = fma(w, fma(fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), w, fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
+    BOOL odd = (q & 1) == 1;
+    float v = (float)((odd ? -c : s) / (odd ? s : c));
+    return x == 0.0f ? x : v;
 }
 
 + (float)logf:(float)x
 {
-    return (float)[WYVMath log:x];
+    double y = x;
+    WYVUInt64 b = ([WYVBits ofDouble:y] & 0x7FFFFFFFFFFFFFFF) + 0x95F6200000000;
+    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6A09E00000000];
+    double f = m - 1.0;
+    double s = f / (2.0 + f);
+    double z = s * s;
+    double g = fma(s * z, fma(fma(z, 0x1.e2f7df38f80abp-3, 0x1.2438ce174dea9p-2), z * z, fma(z, 0x1.999a7aaf43c97p-2, 0x1.555554fd8920fp-1)), s + s);
+    g = fma(k, 0x1.62e42fefa39efp-1, g);
+    float v = x < (1.0f / 0.0f) ? (float)g : x;
+    float out = x == 0.0f ? -1.0f / 0.0f : 0.0f / 0.0f;
+    return x > 0.0f ? v : out;
 }
 
-+ (float)tanhf:(float)x
++ (float)atanf:(float)x
 {
-    return (float)[WYVMath tanh:x];
-}
-
-+ (float)powf:(float)x to:(float)y
-{
-    return (float)[WYVMath pow:x to:y];
+    double a = fabs((double)x);
+    BOOL far = a > 0x1.3504f333f9de6p1;
+    BOOL mid = a > 0x1.a827999fcef34p-2;
+    double less = a - 1.0;
+    double more = a + 1.0;
+    double u = mid ? less : a;
+    double d = mid ? more : 1.0;
+    double b = mid ? 0x1.921fb54442d18p-1 : 0.0;
+    u = far ? -1.0 : u;
+    d = far ? a : d;
+    b = far ? 0x1.921fb54442d18p0 : b;
+    double r = u / d;
+    double z = r * r;
+    double w = z * z;
+    double p = fma(fma(fma(z, 0x1.84f562fd7fed1p-5, -0x1.5b45541f1c8f1p-4), w, fma(z, 0x1.c467fe408765ap-4, -0x1.247f065971805p-3)), w, fma(z, 0x1.99991a4703a94p-3, -0x1.555554c8973fcp-2));
+    double v = b + fma(r * z, p, r);
+    return (float)[WYVBits toDouble:[WYVBits ofDouble:v] | ([WYVBits ofDouble:(double)x] & 0x8000000000000000)];
 }
 
 + (float)atan2f:(float)y x:(float)x
 {
-    return (float)[WYVMath atan2:y x:x];
+    if (x != x || y != y || y == 0.0f || fabs(x) == 1.0f / 0.0f || fabs(y) == 1.0f / 0.0f) { return (float)[WYVMath atan2:y x:x]; }
+    double ay = fabs((double)y);
+    double ax = fabs((double)x);
+    BOOL steep = ay > ax;
+    double n = MIN(ay, ax);
+    double m = MAX(ay, ax);
+    BOOL mid = n > 0x1.a827999fcef34p-2 * m;
+    double less = n - m;
+    double more = n + m;
+    double r = (mid ? less : n) / (mid ? more : m);
+    double z = r * r;
+    double w = z * z;
+    double p = fma(fma(fma(z, 0x1.84f562fd7fed1p-5, -0x1.5b45541f1c8f1p-4), w, fma(z, 0x1.c467fe408765ap-4, -0x1.247f065971805p-3)), w, fma(z, 0x1.99991a4703a94p-3, -0x1.555554c8973fcp-2));
+    double v = fma(r * z, p, r) + (mid ? 0x1.921fb54442d18p-1 : 0.0);
+    double back = 0x1.921fb54442d18p0 - v;
+    v = steep ? back : v;
+    double left = 0x1.921fb54442d18p1 - v;
+    v = x < 0.0f ? left : v;
+    return (float)[WYVBits toDouble:[WYVBits ofDouble:v] | ([WYVBits ofDouble:(double)y] & 0x8000000000000000)];
+}
+
++ (float)tanhf:(float)x
+{
+    double a = fabs((double)x);
+    double c = a > 10.0 ? 20.0 : a + a;
+    double k = floor(fma(c, 0x1.71547652b82fep0, 0.5));
+    double r = fma(-k, 0x1.62e42fefa39efp-1, c);
+    double z = r * r;
+    double p = z * fma(fma(fma(r, 0x1.a17dd62b87c12p-13, 0x1.6d432997b04a3p-10), z, fma(r, 0x1.1110ab8cb219fp-7, 0x1.5554e9010c73ep-5)), z, fma(r, 0x1.555555742506p-3, 0x1.0000000b92d7fp-1));
+    double e = [WYVMath power:k];
+    double u = fma(e, r + p, e - 1.0);
+    double v = u / (u + 2.0);
+    return (float)[WYVBits toDouble:[WYVBits ofDouble:v] | ([WYVBits ofDouble:(double)x] & 0x8000000000000000)];
+}
+
++ (float)powf:(float)x to:(float)y
+{
+    if (!(x > 0.0f) || !(x < 1.0f / 0.0f) || !(fabs(y) < 1.0f / 0.0f)) { return (float)[WYVMath oddPow:x to:y]; }
+    return [WYVMath plainPowf:x to:y];
+}
+
++ (float)plainPowf:(double)x to:(double)y
+{
+    WYVUInt64 b = ([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x95F6200000000;
+    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6A09E00000000];
+    double f = m - 1.0;
+    double s = f / (2.0 + f);
+    double z = s * s;
+    double g = fma(s * z, fma(fma(z, 0x1.e2f7df38f80abp-3, 0x1.2438ce174dea9p-2), z * z, fma(z, 0x1.999a7aaf43c97p-2, 0x1.555554fd8920fp-1)), s + s);
+    g = fma(k, 0x1.62e42fefa39efp-1, g);
+    double h = y * g;
+    double c = h < -200.0 ? -200.0 : h;
+    c = c > 200.0 ? 200.0 : c;
+    k = floor(fma(c, 0x1.71547652b82fep0, 0.5));
+    double r = fma(-k, 0x1.62e42fefa39efp-1, c);
+    z = r * r;
+    double p = z * fma(fma(fma(r, 0x1.a17dd62b87c12p-13, 0x1.6d432997b04a3p-10), z, fma(r, 0x1.1110ab8cb219fp-7, 0x1.5554e9010c73ep-5)), z, fma(r, 0x1.555555742506p-3, 0x1.0000000b92d7fp-1));
+    return (float)((1.0 + (r + p)) * [WYVMath power:k]);
 }
 
 + (double)tableNear:(WYVUInt64)i
