@@ -21,7 +21,7 @@ use wyve::walk::lookup;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
-const VERSION: &str = "0.3.0";
+const VERSION: &str = "0.4.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 15] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> [--debug] -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
@@ -435,6 +435,11 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     }).map(|d| d.0.as_str()).collect();
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
+    }
+    if ["run", "lib", "exe"].contains(&cmd) {
+        if let Some(note) = slower_clang() {
+            eprintln!("note: {note}");
+        }
     }
     let whole = || emit::emit(file, &prog, improved(&prog), machine());
     let write = |to: Option<&str>, text: String| match to {

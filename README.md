@@ -122,7 +122,8 @@ How to build it is in [`rattle/`](rattle/README.md).
 
 `run`, `exe` and `lib` cut a large file in pieces and compile them at the same time. Pieces are
 kept in `~/.cache/wyve`, and used again for the very same text, compiler and flags. `WYVE_CACHE`
-names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only.
+names another place, or none if it is empty. `WYVE_CPU=native` compiles for this machine only; use clang
+20 or later for speed.
 
 From C, a method is a plain function: `Mix_add_scaledBy_to_count_(input, gain, output, n)`. `wyvec header` writes its
 declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which editors can read.
