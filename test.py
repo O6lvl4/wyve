@@ -2255,6 +2255,25 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def foreign():
+    """Functions of C: what may be declared, and that a program can call the system by itself."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"
+        lib = lambda body: "@interface POSIX : CLibrary\n" + body + "\n@end\n"
+        write = '@symbol("write")\n@bounds(bytes: count)\n+ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;'
+        f.write_text(lib(write) + "int main(void) { Byte xs[] = {72, 105, 10}; return [POSIX file:1 write:xs count:3] == 3 ? 0 : 1; }\n")
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\n"), p.stdout + p.stderr)
+        # wyvec's own printing calls the same function of C
+        f.write_text(lib(write) + 'int main(void) { Byte xs[] = {72, 105, 10}; [POSIX file:1 write:xs count:3]; Log(@"and"); return 0; }\n')
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\nand\n"), p.stdout + p.stderr)
+        for body, note in [("+ (int)f;", "which function of C is"), ('@symbol("f")\n+ (void)f:(const int *)xs count:(UInteger)n;', "how long has `xs` to be?"), ('@symbol("f")\n- (int)f;', "has no `self`"),
+                           ('@symbol("f")\n+ (int)f:(String *)s;', "other than a number"), ('@symbol("f")\n+ (String *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
+                           ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads(xs))\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
+                           ('@symbol(f)\n+ (int)f;', "takes the name of a function"), ("@property int x;", "has no properties")]:
+            f.write_text(lib(body) + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{body}: {out}")
+        f.write_text(lib('@symbol("getpid")\n+ (int)f;') + "@implementation POSIX\n+ (int)f { return 1; }\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "up to C" in out, out)
+        f.write_text('@interface A\n@symbol("getpid")\n+ (int)f;\n@end\n@implementation A\n+ (int)f { return 1; }\n@end\n'); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "on `CLibrary`" in out, out)
+
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
     f = HERE / "tests/hints.wyv"
@@ -3106,7 +3125,7 @@ for k, (code, how) in {"property": ("@interface P : Struct\n@property (nonatomic
     INLINE["struct: " + k] = (code + T_USES, how, None)
 INLINE["nested: in itself"] = ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\nint main(void) { return 0; }\n", REFUSED, None)
 INLINE["returning: no such type"] = ("@interface T\n+ (Bal)b;\n@end\n@implementation T\n+ (Bal)b { return 1; }\n@end\n", REFUSED, None)
-for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'sort: reads itself'] else UNSUPPORTED if k == "sort: strings" else REFUSED, None)
+for k, v in BLOCKS.items(): INLINE["block: " + k] = (v, OK if k in ['ok', 'kept', 'empty', 'value: element', 'value: past', 'sort: reads itself', 'sort: strings'] else REFUSED, None)
 INLINE["syntax: switches in a case"] = (in_main("int a = 1; switch (a) { case 1: switch (a + 1) { case 2: do { do { a = 5; } while (NO); } while (NO); return 0; default: return 8; } default: a = 2; }"), OK, None)
 INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: while (x < 3) { x++; if (x == 2) { break; } } break; default: x = 9; }"), OK, None)
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
@@ -3135,6 +3154,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
+tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
@@ -3538,6 +3558,67 @@ def giving_by_chance(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
 
+MAPS = '@interface Q : Struct\n@property int x;\n@property double t;\n@end\n@implementation Q\n@end\n@interface P : Struct\n@property int k;\n@property (nonatomic, copy) MutableDictionary<int> *n;\n@property MutableDictionary<String *, String *> *s;\n@property MutableDictionary<Q> *q;\n@property Dictionary<double> *f;\n- (void)win:(String *)who;\n- (int)total;\n@end\n@implementation P\n- (void)win:(String *)who { self.n[who] += 1; }\n- (int)total { int t = 0; for (int v in self.n.allValues) { t += v; } return t; }\n@end\nint main(void) { P p = [P new]; MutableArray<P> *ps = [MutableArray array]; UInteger i = 0; '
+WITH_MAPS = [
+    ('p.n[@"a"] = 3; p.n[@"b"] += 2; p.n[@"a"] -= 1; Log(@"%d %d %d %lu", p.n[@"a"], p.n[@"b"], p.n[@"z"], p.n.count);', '2 2 0 2'),
+    ('[p win:@"x"]; [p win:@"x"]; [p win:@"y"]; Log(@"%d %d", [p total], p.n[@"x"]);', '3 2'),
+    ('p.n[@"a"] = 1; P r = p; r.n[@"a"] = 9; r.n[@"b"] = 1; Log(@"%d %lu %d %lu", p.n[@"a"], p.n.count, r.n[@"a"], r.n.count);', '1 1 9 2'),
+    ('[ps addObject:p]; [ps addObject:p]; ps[i].n[@"a"] = 4; ps[1].n[@"a"] += 5; [ps[1] win:@"a"]; Log(@"%d %d %lu", ps[0].n[@"a"], ps[i + 1].n[@"a"], ps[0].n.count);', '4 6 1'),
+    ('p.s[@"a"] = @"one"; p.s[@"b"] = [String stringWithFormat:@"%d", 5]; Log(@"%@ %@ [%@] %lu %lu", p.s[@"a"], p.s[@"b"], p.s[@"c"], p.s.count, p.s[@"a"].length);', 'one 5 [] 2 3'),
+    ('Q a = {4, 0.5}; p.q[@"a"] = a; p.q[@"a"].x += 2; p.q[@"b"].t = 2.5; Log(@"%d %.1f %.1f %lu", p.q[@"a"].x, p.q[@"a"].t, p.q[@"b"].t, p.q.count); Q b = p.q[@"a"]; Log(@"%d", b.x);', '6 0.5 2.5 2\n6'),
+    ('p.n[@"a"] = 1; p.n[@"b"] = 2; p.n[@"c"] = 3; [p.n removeObjectForKey:@"b"]; [p.n removeObjectForKey:@"zz"]; for (String *k in p.n.allKeys) { Print(@"%@%d ", k, p.n[k]); } Log(@"%lu %d", p.n.count, [p.n containsKey:@"b"]);', 'a1 c3 2 0'),
+    ('p.n[@"a"] = 1; [p.n removeAllObjects]; Log(@"%lu", p.n.count); p.n[@"q"] = 7; Log(@"%lu %d", p.n.count, p.n[@"q"]);', '0\n1 7'),
+    ('MutableDictionary<int> *d = [@{@"a": 1, @"b": 2} mutableCopy]; p.n = d; d[@"a"] = 50; Log(@"%d %lu", p.n[@"a"], p.n.count); MutableDictionary<int> *e = [p.n mutableCopy]; e[@"c"] = 3; Log(@"%lu %lu %d", e.count, p.n.count, e[@"b"]);', '1 2\n3 2 2'),
+    ('p.f = @{@"a": 1.5}; Log(@"%.1f %lu", p.f[@"a"], p.f.count);', '1.5 1'),
+    ('Dictionary<double> *d = @{@"a": 1.5}; p.f = d; Log(@"%.1f %lu", p.f[@"a"], p.f.count);', '1.5 1'),
+    ('p.f[@"a"] = 2.0;', '!does not change'),
+    ('[p.f removeObjectForKey:@"a"];', '!does not change'),
+    ('[p.n setObject:4 forKey:@"a"]; Log(@"%d %@", [p.n objectForKey:@"a"], [p.n keyAtIndex:0]);', '4 a'),
+    ('P r = p; r.n[@"a"] = 2; p.n = r.n; r.n[@"a"] = 3; Log(@"%d %d", p.n[@"a"], r.n[@"a"]);', '2 3'),
+    ('for (int j = 0; j < 200; j++) { @autoreleasepool { p.n[[String stringWithFormat:@"key%d", j % 60]] += j; } } Log(@"%lu %d %d", p.n.count, p.n[@"key7"], p.n[@"key59"]);', '60 388 357'),
+    ('p.n[@"a"] = 1; Log(@"%@ %d", [p.n.allKeys componentsJoinedByString:@"+"], [p.n.allValues containsObject:1]);', 'a 1'),
+    ('[p.n frob];', '!there is no `frob`'),
+    ('p.n[@""] = 4; p.n[@"é"] = 5; Log(@"%d %d %lu", p.n[@""], p.n[@"é"], p.n.count);', '4 5 2'),
+    ('p.n = [MutableDictionary dictionary]; p.n[@"a"] = 1; p.n = [MutableDictionary dictionary]; Log(@"%lu", p.n.count);', '0'),
+    ('p.n[@"a"] = 1; @autoreleasepool { P r = p; r.n[@"b"] = 4; p = r; } Log(@"%d %lu", p.n[@"b"], p.n.count);', '4 2'),
+    ('if (p.n[@"a"] == 0 && p.n.count == 0) { Log(@"empty"); }', 'empty'),
+    ('p.n[@"b"] = 1; p.n[@"a"] = 2; [ps addObject:p]; for (P x in ps) { for (String *k in x.n.allKeys) { Print(@"%@=%d ", k, x.n[k]); } } Log(@"");', 'b=1 a=2 '),
+    ('for (int j = 0; j < 500; j++) { p.s[[String stringWithFormat:@"k%d", j % 7]] = [String stringWithFormat:@"value %d", j * 7919]; } Log(@"%@ %@ %lu", p.s[@"k0"], p.s[@"k2"], p.s.count); [p.s removeObjectForKey:@"k0"]; p.s[@"k2"] = p.s[@"k3"]; p.s[@"k3"] = @""; Log(@"%@|%@|%@", p.s[@"k0"], p.s[@"k2"], p.s[@"k3"]);', 'value 3935743 value 3951581 7\n|value 3904067|'),
+    ('p.s = @{@"a": @"x", @"b": p.s[@"q"]}; P r = p; r.s[@"a"] = @"changed"; Log(@"%@ %@ %@", p.s[@"a"], r.s[@"a"], [p.s.allValues componentsJoinedByString:@"/"]);', 'x changed x/'),
+    ('p.n[@"a"] = 4; p.n = @{@"b": p.n[@"a"] + 1}; Log(@"%d %d", p.n[@"a"], p.n[@"b"]);', '0 5'),
+    ('p.n[@"a"] = @"x";', '!'),
+    ('p.n[3] = 4;', '!'),
+    ('p.n = 3;', '!'),
+    ('[p takes:p.n];', '!as an argument'),
+    ('Log(@"%d", @{@"a": 1});', '!give this dictionary a name first'),
+]
+MAP_SAYS = "Ann 3 Bob 1 total 4\nAnn 9 Bob 1 total 10\nAnn=red Bob=blue\n2 1\n0.50 1\n"
+def maps(k):
+    """A dictionary as a property: what each use gives, and what is refused. `!` begins what an error says."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_MAPS[j], Path(d) / f"m{j}.wyv"; f.write_text(MAPS + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "WYV", "kValues", "Results.wyv", "__into"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_MAPS), CHANCE_PARTS)))
+
+def maps_whole():
+    rc, out = run(WYVEC, "run", HERE / "tests/maps.wyv"); expect(rc == 0 and out == MAP_SAYS, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for text, want in [("@interface Q : Struct\n@property String *t;\n@end\n@interface P : Struct\n@property MutableDictionary<Q> *q;\n@end\n", "which has strings, arrays or structs itself"),
+                           ("@interface P : Struct\n@property (strong) MutableDictionary<int> *q;\n@end\n", "would be one dictionary in two structs"),
+                           ("@interface P : Struct\n@property MutableDictionary<int> q;\n@end\n", "is written `MutableDictionary<int> *`")]:
+            f.write_text(text + in_main("P p = [P new];")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and want in out and "Wyve$" not in out, out)
+
+def maps_by_chance(k):
+    sys.path.insert(0, str(HERE / "tests")); from random_maps import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, 40, CHANCE_PARTS)))
+tests |= {"dictionaries as properties": maps_whole, "oracle: maps.wyv": lambda: oracle(HERE / "tests/maps.wyv")}
 PARTS_SAYS = "3 4 10 3\n3 6 44\n19 33310 6\n116 3100310 8\n3 4 30 BCD CDJ BC\n"
 def parts():
     rc, out = run(WYVEC, "run", HERE / "tests/parts.wyv"); expect(rc == 0 and out == PARTS_SAYS, out)
@@ -3583,6 +3664,8 @@ for s in COLUMN_SABOTAGE:
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)
+    tests[f"dictionaries as properties, uses {k}"] = lambda k=k: maps(k)
+    tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"returned arrays, by chance {k}"] = lambda k=k: giving_by_chance(k)
     tests[f"methods of dictionaries, by chance {k}"] = lambda k=k: keys_by_chance(k)
     tests[f"arrays that grow as properties, by chance {k}"] = lambda k=k: movable_by_chance(k)
@@ -3634,7 +3717,7 @@ SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 20, "string varia
         "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
         "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 12, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
 SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
-for t, n in [("methods of dictionaries, by chance", 40), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
+for t, n in [("methods of dictionaries, by chance", 40), ("methods of arrays, by chance", 25), ("arrays that grow as properties, by chance", 20), ("arrays as properties, uses", 20), ("returned arrays, uses", 15), ("dictionaries as properties, uses", 25), ("dictionaries as properties, by chance", 30), ("returned arrays, by chance", 15), ("arrays as properties, given by methods", 15)]:
     SECONDS.update({f"{t} {k}": n for k in range(CHANCE_PARTS)})
 tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
 for asked_part in [a for a in words_given if "/" in a]:

@@ -639,7 +639,23 @@ An array that is given to the property goes where the old one was, if there is r
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
 it is a copy if `take:` changes `player`.
 
-An array of strings or of arrays and a dictionary cannot be properties yet.
+So can a dictionary, of numbers, strings, or structs that have only numbers:
+
+```objc
+@property MutableDictionary<int> *wins;        // empty at first
+@property Dictionary<String *> *colours;       // only gets another as a whole
+
+player.wins[@"Ann"] += 1;
+players[i].wins[@"Bob"] = 3;
+for (String *who in player.wins.allKeys) { … }
+player.colours = @{@"Ann": @"red"};
+Player other = player;                         // has a dictionary of its own
+```
+
+It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
+`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+
+An array of strings or of arrays cannot be a property yet.
 
 ## Devices
 
@@ -743,6 +759,36 @@ the program.
 
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
+
+## Functions of C
+
+An interface on `CLibrary` is a set of functions that C has, and the only way to call one:
+
+```objc
+@interface POSIX : CLibrary
+@symbol("getpid")
++ (int)processID;
+
+@symbol("write")
+@bounds(bytes: count)
++ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@end
+
+[POSIX file:1 write:bytes count:n];
+```
+
+- `@symbol` is the name in C. The parameters stand in C's order, with labels of your own.
+- There is no `@implementation`: what the function does is up to C.
+- It takes and returns numbers and `BOOL`, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
+  and it is not called with less.
+- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
+  bits on macOS and Linux.
+
+**Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
+`@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,
+`wyvec add` says which functions of C it can call.
+
+What `Log` printed is kept until there is more of it or the program ends, so what C prints meanwhile can come out before it.
 
 ## Blocks
 

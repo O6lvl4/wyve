@@ -27,6 +27,7 @@ pub mod later;
 pub mod lex;
 pub mod listed;
 pub mod load;
+pub mod maps;
 pub mod matrix;
 pub mod number;
 pub mod mutable;

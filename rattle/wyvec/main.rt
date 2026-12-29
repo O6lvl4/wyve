@@ -446,7 +446,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     let goals: Vec<&str> = prog.iter().filter(|d| match &d.1 {
         Def::Kernel(k) => k.peak.is_some(),
         Def::Fun(f) => f.peak.is_some(),
-        Def::Sys(_) => false,
+        Def::Sys(_) | Def::C(_) => false,
     }).map(|d| d.0.as_str()).collect();
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));

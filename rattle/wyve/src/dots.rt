@@ -207,6 +207,44 @@ impl Program {
         if found.2 { found.0.expr() } else { e }
     }
 
+    /// `for (String *s in t.names)`, where `names` is a method: what it returns gets a name first.
+    fn gone_through(&self, env: &Holds, s: &Stmt) -> Option<Vec<Stmt>> {
+        let Stmt::Loop(i, lo, sub, _, body, line) = s else { return None };
+        let (a, x) = i.strip_prefix(".each.")?.rsplit_once('.')?;
+        if !a.contains('.') {
+            return None;
+        }
+        let (r, _, calls) = self.path(env, a, None);
+        if !calls {
+            return None;
+        }
+        let these = format!("these${x}");
+        let to = format!(".each.{these}.{x}");
+        let first = body.first()?;
+        let ty = match first {
+            Stmt::Declare(t, _, _, _) => String::from(t.name()),
+            Stmt::Record(t, _, _, _, _) if t == TEXT => format!("mutable {TEXT}"),
+            Stmt::Record(t, _, _, _, _) if !t.starts_with('#') => t.clone(),
+            Stmt::Pointer(t, _, _, _) => match t.strip_prefix("mutable ") {
+                Some(t) => format!("[+{t}]"),
+                None => format!("[{t}]"),
+            },
+            _ => return None,
+        };
+        let place = || vec![Expr::Var(to.clone())];
+        let one = match first.exprs().first()? {
+            Expr::Call(_, at, _) => Expr::Call(these.clone(), at.clone(), place()),
+            Expr::Index(_, _) => Expr::Index(these.clone(), Box::new(Expr::Var(to.clone()))),
+            _ => return None,
+        };
+        let mut body = body.clone();
+        body[0] = first.rebuilt(vec![one], Vec::new());
+        Some(vec![
+            Stmt::Pointer(ty, these.clone(), r.expr(), *line),
+            Stmt::Loop(to, *lo, *sub, Expr::Var(many_of(&these)), body, *line),
+        ])
+    }
+
     fn undotted_in(&self, env: &Holds, body: &[Stmt]) -> Vec<Stmt> {
         let mut env = env.clone();
         let mut out = Vec::new();
@@ -222,6 +260,12 @@ impl Program {
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
                 _ => None,
             };
+            if let Some(mut all) = self.gone_through(&env, s) {
+                let round = all.pop().unwrap();
+                all.push(round.with(&|e| mapped(&|e| self.undotted(&env, e), e), &|b| self.undotted_in(&env, b)));
+                out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), s.line()));
+                continue;
+            }
             out.push(s.with(&|e| mapped(&|e| self.undotted(&env, e), e), &|b| self.undotted_in(&env, b)));
             if let Some(h) = here {
                 env.insert(0, h);

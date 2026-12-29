@@ -573,6 +573,8 @@ impl<'a> Runner<'a> {
                 return Ok(Some(Given::Nothing));
             }
             Some(Def::Sys(op)) => return self.ask(*op, all, m).map(|g| Some(g)),
+            // what C does has no meaning here, and what calls it is not run: see `is_outside`
+            Some(Def::C(_)) => return Err(Trap),
         };
         let mut fr = Frame {
             args: Args { names: f.params.iter().map(|p| p.name.as_str()).collect(), all }, vars: HashMap::new(), sizes: HashMap::new(),
@@ -1276,7 +1278,11 @@ impl Tally {
 
 /// Does it reach something that asks the system for more than to print?
 fn is_outside(p: &Prog, f: &Fun) -> bool {
-    wyve::whole::reach(p, vec![f.symbol.clone()]).iter().any(|g| matches!(lookup(p, g), Some(Def::Sys(op)) if *op != Sys::Print))
+    wyve::whole::reach(p, vec![f.symbol.clone()]).iter().any(|g| match lookup(p, g) {
+        Some(Def::Sys(op)) => *op != Sys::Print,
+        Some(Def::C(_)) => true,
+        _ => false,
+    })
 }
 
 /// How many cases are worked out at the same time.
