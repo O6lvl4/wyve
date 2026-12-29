@@ -9,7 +9,7 @@ use crate::tree::*;
 use crate::walk::*;
 
 /// What the struct of `Result<T> *` is called: this and the `T`.
-pub const RESULT: &str = "WYVResult_";
+pub const RESULT: &str = "Wyve$Result_";
 pub const ERRORS: [&str; 3] = ["NotFound", "NotReadable", "NotANumber"];
 
 fn sym(s: &'static str, line: u64) -> Token {
@@ -381,7 +381,7 @@ impl Program {
         methods.extend(self.extensions.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))));
         methods.extend(self.impls.iter().flat_map(|i| i.1.iter().map(|d| (i.0.clone(), d.0.selector.clone(), gives(&d.0)))));
         // it is made for each type of element that is asked for, and only later
-        methods.push((String::from("WYVFind"), String::from("indexOfObject:"), true));
+        methods.push((String::from("Wyve$Find"), String::from("indexOfObject:"), true));
         let r = Results { methods };
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {

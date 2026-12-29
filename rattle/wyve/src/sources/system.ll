@@ -1,6 +1,6 @@
-;;;; WYVSystem_openToRead_
+;;;; Wyve$System_openToRead_
 
-define weak_odr i64 @WYVSystem_openToRead_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_openToRead_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -19,9 +19,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_create_
+;;;; Wyve$System_create_
 
-define weak_odr i64 @WYVSystem_create_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_create_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -40,9 +40,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_openToAppend_
+;;;; Wyve$System_openToAppend_
 
-define weak_odr i64 @WYVSystem_openToAppend_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_openToAppend_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -67,9 +67,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_exists_
+;;;; Wyve$System_exists_
 
-define weak_odr i64 @WYVSystem_exists_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_exists_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -88,9 +88,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_remove_
+;;;; Wyve$System_remove_
 
-define weak_odr i64 @WYVSystem_remove_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_remove_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -109,9 +109,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_makeFolder_
+;;;; Wyve$System_makeFolder_
 
-define weak_odr i64 @WYVSystem_makeFolder_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_makeFolder_(ptr %text.bytes, i64 %text.length) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -130,9 +130,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_environment_into_count_
+;;;; Wyve$System_environment_into_count_
 
-define weak_odr i64 @WYVSystem_environment_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {
+define weak_odr i64 @Wyve$System_environment_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {
   %path = alloca [4096 x i8]
   %short = icmp ult i64 %text.length, 4096
   br i1 %short, label %look, label %none
@@ -157,9 +157,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_read_into_count_
+;;;; Wyve$System_read_into_count_
 
-define weak_odr i64 @WYVSystem_read_into_count_(i64 %file, ptr %into, i64 %count) nounwind noinline {
+define weak_odr i64 @Wyve$System_read_into_count_(i64 %file, ptr %into, i64 %count) nounwind noinline {
   %some = icmp ult i64 %count, 1073741824
   %n = select i1 %some, i64 %count, i64 1073741824
   %fd = trunc i64 %file to i32
@@ -167,18 +167,18 @@ define weak_odr i64 @WYVSystem_read_into_count_(i64 %file, ptr %into, i64 %count
   ret i64 %r
 }
 
-;;;; WYVSystem_input_count_
+;;;; Wyve$System_input_count_
 
-define weak_odr i64 @WYVSystem_input_count_(ptr %into, i64 %count) nounwind noinline {
+define weak_odr i64 @Wyve$System_input_count_(ptr %into, i64 %count) nounwind noinline {
   %some = icmp ult i64 %count, 1073741824
   %n = select i1 %some, i64 %count, i64 1073741824
   %r = call i64 @read(i32 0, ptr %into, i64 %n)
   ret i64 %r
 }
 
-;;;; WYVSystem_write_from_
+;;;; Wyve$System_write_from_
 
-define weak_odr i64 @WYVSystem_write_from_(i64 %file, ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr i64 @Wyve$System_write_from_(i64 %file, ptr %text.bytes, i64 %text.length) nounwind noinline {
 entry:
   %fd = trunc i64 %file to i32
   br label %next
@@ -203,9 +203,9 @@ bad:
   ret i64 -1
 }
 
-;;;; WYVSystem_complain_
+;;;; Wyve$System_complain_
 
-define weak_odr void @WYVSystem_complain_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+define weak_odr void @Wyve$System_complain_(ptr %text.bytes, i64 %text.length) nounwind noinline {
 entry:
   br label %next
 next:
@@ -229,9 +229,9 @@ bad:
   ret void
 }
 
-;;;; WYVSystem_leftIn_
+;;;; Wyve$System_leftIn_
 
-define weak_odr i64 @WYVSystem_leftIn_(i64 %file) nounwind noinline {
+define weak_odr i64 @Wyve$System_leftIn_(i64 %file) nounwind noinline {
   %fd = trunc i64 %file to i32
   %here = call i64 @lseek(i32 %fd, i64 0, i32 1)
   %seeks = icmp sge i64 %here, 0
@@ -245,25 +245,25 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_close_
+;;;; Wyve$System_close_
 
-define weak_odr i64 @WYVSystem_close_(i64 %file) nounwind noinline {
+define weak_odr i64 @Wyve$System_close_(i64 %file) nounwind noinline {
   %fd = trunc i64 %file to i32
   %c = call i32 @close(i32 %fd)
   %r = sext i32 %c to i64
   ret i64 %r
 }
 
-;;;; WYVSystem_argumentCount
+;;;; Wyve$System_argumentCount
 
-define weak_odr i64 @WYVSystem_argumentCount() nounwind noinline {
+define weak_odr i64 @Wyve$System_argumentCount() nounwind noinline {
   %argc = load i64, ptr @wyve_argc
   ret i64 %argc
 }
 
-;;;; WYVSystem_argumentLength_
+;;;; Wyve$System_argumentLength_
 
-define weak_odr i64 @WYVSystem_argumentLength_(i64 %index) nounwind noinline {
+define weak_odr i64 @Wyve$System_argumentLength_(i64 %index) nounwind noinline {
   %argc = load i64, ptr @wyve_argc
   %there = icmp ult i64 %index, %argc
   br i1 %there, label %look, label %none
@@ -277,9 +277,9 @@ none:
   ret i64 -1
 }
 
-;;;; WYVSystem_argument_into_count_
+;;;; Wyve$System_argument_into_count_
 
-define weak_odr i64 @WYVSystem_argument_into_count_(i64 %index, ptr %into, i64 %count) nounwind noinline {
+define weak_odr i64 @Wyve$System_argument_into_count_(i64 %index, ptr %into, i64 %count) nounwind noinline {
   %argc = load i64, ptr @wyve_argc
   %there = icmp ult i64 %index, %argc
   br i1 %there, label %look, label %none

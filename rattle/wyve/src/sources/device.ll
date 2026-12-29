@@ -1,15 +1,15 @@
-;;;; WYVDevice_read8_
+;;;; Wyve$Registers_read8_
 
-define weak_odr i64 @WYVDevice_read8_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Registers_read8_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load volatile i8, ptr %p, align 1
   %r = zext i8 %v to i64
   ret i64 %r
 }
 
-;;;; WYVDevice_write8_to_
+;;;; Wyve$Registers_write8_to_
 
-define weak_odr void @WYVDevice_write8_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Registers_write8_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 255
   br i1 %large, label %trap, label %fine
 fine:
@@ -22,18 +22,18 @@ trap:
   unreachable
 }
 
-;;;; WYVDevice_read32_
+;;;; Wyve$Registers_read32_
 
-define weak_odr i64 @WYVDevice_read32_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Registers_read32_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load volatile i32, ptr %p, align 4
   %r = zext i32 %v to i64
   ret i64 %r
 }
 
-;;;; WYVDevice_write32_to_
+;;;; Wyve$Registers_write32_to_
 
-define weak_odr void @WYVDevice_write32_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Registers_write32_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 4294967295
   br i1 %large, label %trap, label %fine
 fine:
@@ -46,17 +46,17 @@ trap:
   unreachable
 }
 
-;;;; WYVDevice_read64_
+;;;; Wyve$Registers_read64_
 
-define weak_odr i64 @WYVDevice_read64_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Registers_read64_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load volatile i64, ptr %p, align 8
   ret i64 %v
 }
 
-;;;; WYVDevice_write64_to_
+;;;; Wyve$Registers_write64_to_
 
-define weak_odr void @WYVDevice_write64_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Registers_write64_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   store volatile i64 %value, ptr %p, align 8
   ret void

@@ -8,11 +8,11 @@ pub enum Number { Int, UInt64, Float, Double, Byte, Int64, Bool }
 
 pub const NUMBERS: [(&str, Number); 7] = [
     ("int", Number::Int),
-    ("WYVUInt64", Number::UInt64),
+    ("Wyve$UInt64", Number::UInt64),
     ("float", Number::Float),
     ("double", Number::Double),
-    ("WYVByte", Number::Byte),
-    ("WYVInt64", Number::Int64),
+    ("Wyve$Byte", Number::Byte),
+    ("Wyve$Int64", Number::Int64),
     ("BOOL", Number::Bool),
 ];
 
@@ -109,12 +109,12 @@ pub fn hint_of(e: &Expr) -> Option<(MathOp, &Expr)> {
     }
 }
 
-/// The same for `sin(x)` and its like, which are methods of `WYVMath` for a `double` and for a `float`.
+/// The same for `sin(x)` and its like, which are methods of `Wyve$Math` for a `double` and for a `float`.
 pub const LIB: &str = "#lib";
 
 /// Is a call of this no call, but worked out in place?
 pub fn is_worked(iface: &str) -> bool {
-    iface == "WYVBits" || iface == MATH
+    iface == "Wyve$Bits" || iface == MATH
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -167,7 +167,7 @@ impl Piece {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Stmt {
-    /// `WYVLog(@"…", …);`, its format taken apart
+    /// `Wyve$Log(@"…", …);`, its format taken apart
     Log(Vec<(Piece, Expr)>, u64),
     /// The array, the index, whether it is `+=`, and the value
     Assign(String, Expr, bool, Expr, u64),

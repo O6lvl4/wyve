@@ -20,7 +20,7 @@ pub struct Parser {
 }
 
 const KEYWORDS: [&str; 23] = [
-    "auto", "for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "WYVUInt64", "int",
+    "auto", "for", "return", "const", "void", "float", "double", "char", "long", "Wyve$Byte", "Wyve$Int64", "Wyve$UInt64", "int",
     "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
 
@@ -93,11 +93,11 @@ fn is_keyword(n: &str) -> bool {
 /// C's names for types whose size or sign C leaves open, and what to write instead.
 fn not_here(n: &str) -> Option<&'static str> {
     match n {
-        "char" => Some("`WYVByte`, 0 to 255"),
-        "long" => Some("`WYVInt64`, 64 bits everywhere"),
+        "char" => Some("`Wyve$Byte`, 0 to 255"),
+        "long" => Some("`Wyve$Int64`, 64 bits everywhere"),
         "short" => Some("`int`"),
-        "unsigned" => Some("`WYVUInteger`"),
-        "size_t" => Some("`WYVUInteger`"),
+        "unsigned" => Some("`Wyve$UInteger`"),
+        "size_t" => Some("`Wyve$UInteger`"),
         _ => None,
     }
 }
@@ -725,15 +725,15 @@ impl Parser {
 
     // Types and signatures
 
-    /// In `WYVDictionary<WYVString *, int> *` the first, which is always the same and may be left out.
+    /// In `Wyve$Dictionary<Wyve$String *, int> *` the first, which is always the same and may be left out.
     fn key_type(&mut self) {
-        if self.word_at(0, "WYVString") && self.symbol_at(1, ",") {
+        if self.word_at(0, "Wyve$String") && self.symbol_at(1, ",") {
             self.skip();
             self.skip();
         }
     }
 
-    /// `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: `rows.rt`.
+    /// `Wyve$Array<int> *` between the `<` and `>` of an array is `[int]`: `rows.rt`.
     fn row_type(&mut self, keys: bool) -> P<Option<String>> {
         let l = self.line();
         let n = match self.peek().kind {
@@ -741,8 +741,8 @@ impl Parser {
             _ => return Ok(None),
         };
         match n.as_str() {
-            "WYVMutableDictionary" | "WYVDictionary" => return unsupported(l, "an array of dictionaries"),
-            "WYVArray" | "WYVMutableArray" => {}
+            "Wyve$MutableDictionary" | "Wyve$Dictionary" => return unsupported(l, "an array of dictionaries"),
+            "Wyve$Array" | "Wyve$MutableArray" => {}
             _ => return Ok(None),
         }
         self.skip();
@@ -760,8 +760,8 @@ impl Parser {
         }
         self.expect(">")?;
         self.expect("*")?;
-        let changes = n == "WYVMutableArray";
-        if changes && ty == "WYVString" {
+        let changes = n == "Wyve$MutableArray";
+        if changes && ty == "Wyve$String" {
             return unsupported(l, "an array of arrays of strings that can grow themselves");
         }
         if keys {
@@ -879,29 +879,29 @@ impl Parser {
         if n == "void" && self.is("(") {
             return self.block_type(&n, false);
         }
-        if n == "WYVMutableArray" || n == "WYVMutableDictionary" {
+        if n == "Wyve$MutableArray" || n == "Wyve$MutableDictionary" {
             if is_const {
                 return unsupported(line, &format!("a `const` `{}`", n));
             }
-            let held = self.held(n == "WYVMutableDictionary")?;
+            let held = self.held(n == "Wyve$MutableDictionary")?;
             self.expect("*")?;
-            let what = if n == "WYVMutableArray" { "growing" } else { "dictionary" };
+            let what = if n == "Wyve$MutableArray" { "growing" } else { "dictionary" };
             return Ok(Type::Record(format!("{} {}", what, held), true, false));
         }
-        if n == "WYVMutableString" {
+        if n == "Wyve$MutableString" {
             self.expect("*")?;
             return Ok(Type::Record(format!("growing {LETTERS}"), true, false));
         }
-        if n == "WYVArray" {
+        if n == "Wyve$Array" {
             if is_const {
-                return fail(line, String::from("a `WYVArray` is only read as it is: leave out the `const`"));
+                return fail(line, String::from("a `Wyve$Array` is only read as it is: leave out the `const`"));
             }
             let held = self.held(false)?;
             self.expect("*")?;
             return Ok(Type::Record(format!("reading {}", held), true, true));
         }
-        if n == "WYVDictionary" {
-            return unsupported(line, "a `WYVDictionary` as a parameter; `WYVMutableDictionary` can be one. This");
+        if n == "Wyve$Dictionary" {
+            return unsupported(line, "a `Wyve$Dictionary` as a parameter; `Wyve$MutableDictionary` can be one. This");
         }
         if may_be_struct(&n) {
             // a struct, if it is anything; that is settled once the whole file is read
@@ -961,19 +961,19 @@ impl Parser {
             Kind::Word(n) => {
                 if n == "void" {
                     Gives::Nothing
-                } else if n == "WYVString" {
+                } else if n == "Wyve$String" {
                     Gives::String
-                } else if n == "WYVArray" || n == "WYVMutableArray" {
+                } else if n == "Wyve$Array" || n == "Wyve$MutableArray" {
                     let held = self.holds()?;
                     self.expect("*")?;
                     match Number::named(&held) {
-                        Some(ty) if n == "WYVArray" => Gives::Array(ty),
-                        _ => Gives::Held(String::from(if n == "WYVArray" { "reading" } else { "growing" }), held),
+                        Some(ty) if n == "Wyve$Array" => Gives::Array(ty),
+                        _ => Gives::Held(String::from(if n == "Wyve$Array" { "reading" } else { "growing" }), held),
                     }
-                } else if n == "WYVDictionary" || n == "WYVMutableDictionary" {
+                } else if n == "Wyve$Dictionary" || n == "Wyve$MutableDictionary" {
                     let held = self.holds_by(true)?;
                     self.expect("*")?;
-                    Gives::Held(String::from(if n == "WYVDictionary" { "keys" } else { "dictionary" }), held)
+                    Gives::Held(String::from(if n == "Wyve$Dictionary" { "keys" } else { "dictionary" }), held)
                 } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && self.is(")") {
                     Gives::Struct(n)
                 } else {
@@ -1031,22 +1031,22 @@ impl Parser {
         }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
-                if n == "WYVMutableDictionary" || n == "WYVDictionary" || n == "WYVMutableString" {
+                if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" {
                     return unsupported(line, &format!("a `{}` in a struct", n));
                 }
                 // see `texts.rt`, too
-                if n == "WYVArray" || n == "WYVMutableArray" {
+                if n == "Wyve$Array" || n == "Wyve$MutableArray" {
                     let of = self.holds()?;
-                    if of == "WYVString" || of.starts_with("[") {
+                    if of == "Wyve$String" || of.starts_with("[") {
                         return unsupported(line, "an array of strings or arrays in a struct");
                     }
                     self.expect("*")?;
                     let names = self.names("a field name")?;
                     self.expect(";")?;
-                    let of = format!("[{}{}]", if n == "WYVArray" { "" } else { "+" }, of);
+                    let of = format!("[{}{}]", if n == "Wyve$Array" { "" } else { "+" }, of);
                     return Ok(names.into_iter().map(|x| (x, Number::UInt64, Some(of.clone()))).collect());
                 }
-                if n == "WYVString" {
+                if n == "Wyve$String" {
                     (Number::UInt64, Some(n))
                 } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) {
                     (Number::Byte, Some(n))
@@ -1097,10 +1097,10 @@ impl Parser {
             }
             self.expect(")")?;
             if let Some((wrong, _)) = held {
-                if strong && self.is_word("WYVMutableArray") {
+                if strong && self.is_word("Wyve$MutableArray") {
                     return fail(wrong.line, String::from("`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own"));
                 }
-                if !["WYVString", "WYVArray", "WYVMutableArray"].iter().any(|t| self.is_word(t)) {
+                if !["Wyve$String", "Wyve$Array", "Wyve$MutableArray"].iter().any(|t| self.is_word(t)) {
                     return Err(wrong);
                 }
             }
@@ -1257,7 +1257,7 @@ impl Parser {
                     self.skip();
                     Ok(Expr::Call(String::from("#list"), String::new(), self.listed_exprs("]")?))
                 }
-                "@{" => fail(line, String::from("give this dictionary a name first: `WYVDictionary<int> *d = @{…};`")),
+                "@{" => fail(line, String::from("give this dictionary a name first: `Wyve$Dictionary<int> *d = @{…};`")),
                 "^" => self.block_expr(line),
                 _ => fail(line, format!("expected an expression, found `{}`", s)),
             },
@@ -1398,26 +1398,26 @@ impl Parser {
             }
             // `[[a trimmed] intValue]`
             Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
-            Kind::Word(n) if n == "WYVArray" => {
+            Kind::Word(n) if n == "Wyve$Array" => {
                 self.skip();
-                let no = "an `WYVArray` does not change, so nothing could fill one of zeros: write";
+                let no = "an `Wyve$Array` does not change, so nothing could fill one of zeros: write";
                 if self.peek().is_word("arrayWithLength") {
-                    return fail(line, format!("{no} `[WYVMutableArray arrayWithLength:n]`"));
+                    return fail(line, format!("{no} `[Wyve$MutableArray arrayWithLength:n]`"));
                 }
                 let ty = self.holds()?;
-                let how = format!("`[WYVMutableArray<{}> arrayWithLength:n]`", ty);
+                let how = format!("`[Wyve$MutableArray<{}> arrayWithLength:n]`", ty);
                 let l = self.peek();
                 return fail(l.line, if l.is_word("arrayWithLength") { format!("{no} {how}") } else { format!("expected `@[…]`, or {how}") });
             }
-            // `[WYVMutableArray<int> array]`, as a row
-            Kind::Word(n) if n == "WYVMutableArray" => {
+            // `[Wyve$MutableArray<int> array]`, as a row
+            Kind::Word(n) if n == "Wyve$MutableArray" => {
                 self.skip();
                 let ty = if self.is("<") { Some(self.holds()?) } else { None };
                 let l = self.peek();
                 if l.is_word("arrayWithLength") {
                     let ty = match ty {
                         Some(ty) => ty,
-                        None => return fail(l.line, String::from("an array of what? `[WYVMutableArray<int> arrayWithLength:n]` says it")),
+                        None => return fail(l.line, String::from("an array of what? `[Wyve$MutableArray<int> arrayWithLength:n]` says it")),
                     };
                     self.skip();
                     self.expect(":")?;
@@ -1449,14 +1449,14 @@ impl Parser {
             if Number::named(of).is_none() {
                 return fail(line, format!("`[{} alloc]` goes with an `init`: `[[{} alloc] init]`", of, of));
             }
-            return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[WYVMutableArray<{}> arrayWithLength:n]` makes one", of));
+            return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[Wyve$MutableArray<{}> arrayWithLength:n]` makes one", of));
         }
-        if first == "stringWithFormat" && (head == "WYVString" || head == "WYVMutableString") {
+        if first == "stringWithFormat" && (head == "Wyve$String" || head == "Wyve$MutableString") {
             self.expect(":")?;
             let f = self.next();
             let format = match f.kind {
                 Kind::Text(b) => b,
-                _ => return fail(f.line, String::from("the format of `stringWithFormat:` must be a literal, as it is read by the compiler; for a string, `[WYVString stringWithFormat:@\"%@\", name]`")),
+                _ => return fail(f.line, String::from("the format of `stringWithFormat:` must be a literal, as it is read by the compiler; for a string, `[Wyve$String stringWithFormat:@\"%@\", name]`")),
             };
             let args = if self.took(",") { self.exprs()? } else { Vec::new() };
             self.expect("]")?;
@@ -1591,7 +1591,7 @@ impl Parser {
         let count = es.len() as u64;
         let (ty, x) = (String::from(ty), String::from(x));
         let mut out = Vec::new();
-        if changes || ty == "WYVString" || ty.starts_with("[") {
+        if changes || ty == "Wyve$String" || ty.starts_with("[") {
             out.push(Stmt::Growing(ty, x.clone(), Expr::Int(if count > 8 { count } else { 8 }), line));
             for e in es {
                 out.push(Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), line));
@@ -1864,7 +1864,7 @@ impl Parser {
             let mut body = if self.is("@[") {
                 self.made(&ty, &xs, false, line)?
             } else {
-                let of = if ty == "WYVString" { String::from("mutable WYVString") } else { ty };
+                let of = if ty == "Wyve$String" { String::from("mutable Wyve$String") } else { ty };
                 vec![Stmt::Pointer(of, xs.clone(), self.expr()?, line)]
             };
             // the same again, with the name in place of the array
@@ -1909,8 +1909,8 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
-        // `for (WYVArray<int> *row in rows)`
-        if ty == "WYVArray" || ty == "WYVMutableArray" {
+        // `for (Wyve$Array<int> *row in rows)`
+        if ty == "Wyve$Array" || ty == "Wyve$MutableArray" {
             let kind = ty;
             self.skip();
             let ty = self.holds()?;
@@ -1924,7 +1924,7 @@ impl Parser {
             let mut before = Vec::new();
             let a = if self.is("[") {
                 let a = format!("these${x}");
-                let own = if kind == "WYVMutableArray" { "+" } else { "" };
+                let own = if kind == "Wyve$MutableArray" { "+" } else { "" };
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
                 a
             } else {
@@ -1932,7 +1932,7 @@ impl Parser {
             };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
-            let ty = if kind == "WYVMutableArray" { format!("mutable {ty}") } else { ty };
+            let ty = if kind == "Wyve$MutableArray" { format!("mutable {ty}") } else { ty };
             let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
             body.append(&mut self.body()?);
             let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line);
@@ -1963,7 +1963,7 @@ impl Parser {
                 Some(t) => Stmt::Declare(t, x, element, line),
                 None if is_auto(&ty) => Stmt::Record(String::from("#auto"), x, vec![element], false, line),
                 None => {
-                    let e = if ty == "WYVString" { Expr::Call(a.clone(), String::from("#at:"), vec![var(&i)]) } else { element };
+                    let e = if ty == "Wyve$String" { Expr::Call(a.clone(), String::from("#at:"), vec![var(&i)]) } else { element };
                     Stmt::Record(ty, x, vec![e], false, line)
                 }
             }];
@@ -2135,7 +2135,7 @@ impl Parser {
         Ok(block(out, line))
     }
 
-    /// What follows `WYVLog` or `WYVPrint`. The first ends the line.
+    /// What follows `Wyve$Log` or `Wyve$Print`. The first ends the line.
     fn log(&mut self, name: &str, line: u64) -> P<Stmt> {
         self.expect("(")?;
         let t = self.next();
@@ -2146,7 +2146,7 @@ impl Parser {
         let args = if self.took(",") { self.exprs()? } else { Vec::new() };
         self.expect(")")?;
         self.expect(";")?;
-        if name == "WYVLog" {
+        if name == "Wyve$Log" {
             format.push(10);
         }
         let parts = format::split(t.line, &format)?;
@@ -2167,7 +2167,7 @@ impl Parser {
         self.expect("*")?;
         let x = self.name("a name for the array")?;
         if !self.took("=") {
-            return fail(line, format!("`{}` needs an array to name: `[WYVMutableArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
+            return fail(line, format!("`{}` needs an array to name: `[Wyve$MutableArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
         }
         let e = self.expr()?;
         let made = match &e {
@@ -2289,7 +2289,7 @@ impl Parser {
                         self.expect(";")?;
                         return Ok(out);
                     }
-                    if ty == "WYVString" {
+                    if ty == "Wyve$String" {
                         self.took("*");
                     }
                     continue;
@@ -2322,7 +2322,7 @@ impl Parser {
                 if self.is(";") || self.is(",") {
                     out.push(match value {
                         Some(t) => Stmt::Declare(t, x, blank_of(t), line),
-                        None if ty == "WYVString" => Stmt::Record(String::from(ty), x, vec![Expr::Text(Vec::new())], false, line),
+                        None if ty == "Wyve$String" => Stmt::Record(String::from(ty), x, vec![Expr::Text(Vec::new())], false, line),
                         None => Stmt::Record(String::from(ty), x, Vec::new(), true, line),
                     });
                 } else if !self.took("=") {
@@ -2343,8 +2343,8 @@ impl Parser {
                 self.expect(";")?;
                 return Ok(out);
             }
-            // `WYVString *a = …, *b = …;`: the first `*` is passed over by then
-            if ty == "WYVString" {
+            // `Wyve$String *a = …, *b = …;`: the first `*` is passed over by then
+            if ty == "Wyve$String" {
                 self.took("*");
             }
         }
@@ -2549,9 +2549,9 @@ impl Parser {
                     all.push(Stmt::Return(Some(var("made$")), line));
                     return Ok(vec![block(all, line)]);
                 }
-                // `return [WYVMutableArray array];`
+                // `return [Wyve$MutableArray array];`
                 if let Gives::Held(kind, ty) = self.gives.clone() {
-                    let empty = self.word_at(1, "WYVMutableArray") && self.word_at(2, "array") || self.word_at(1, "WYVMutableDictionary") && self.word_at(2, "dictionary");
+                    let empty = self.word_at(1, "Wyve$MutableArray") && self.word_at(2, "array") || self.word_at(1, "Wyve$MutableDictionary") && self.word_at(2, "dictionary");
                     if self.is("[") && empty && self.symbol_at(3, "]") && self.symbol_at(4, ";") {
                         self.at += 5;
                         let of = if kind == "dictionary" || kind == "keys" { format!("dictionary {ty}") } else { ty };
@@ -2626,11 +2626,11 @@ impl Parser {
             return self.variables(n, Some(ty), line);
         }
         match n {
-            "WYVLog" | "WYVPrint" => {
+            "Wyve$Log" | "Wyve$Print" => {
                 self.skip();
                 return Ok(vec![self.log(n, line)?]);
             }
-            "WYVArray" => {
+            "Wyve$Array" => {
                 self.skip();
                 let ty = self.holds()?;
                 if self.is("*") && self.symbol_at(2, "=") && self.symbol_at(3, "@[") {
@@ -2645,34 +2645,34 @@ impl Parser {
                 let s = self.pointer(&ty, line)?;
                 // a row, and an array of strings, are looked after by the passes for those
                 let fixed = match &s {
-                    Stmt::Pointer(_, x, _, l) if ty != "WYVString" && !ty.starts_with("[") => Some(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), *l)),
+                    Stmt::Pointer(_, x, _, l) if ty != "Wyve$String" && !ty.starts_with("[") => Some(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), *l)),
                     _ => None,
                 };
                 let mut all = vec![s];
                 all.extend(fixed);
                 return Ok(all);
             }
-            "WYVDictionary" => {
+            "Wyve$Dictionary" => {
                 self.skip();
                 let ty = self.holds_by(true)?;
                 self.expect("*")?;
                 let x = self.name("a name for the dictionary")?;
                 self.expect("=")?;
-                if self.is("[") && !self.word_at(1, "WYVDictionary") && !self.word_at(1, "WYVMutableDictionary") {
+                if self.is("[") && !self.word_at(1, "Wyve$Dictionary") && !self.word_at(1, "Wyve$MutableDictionary") {
                     let e = self.expr()?;
                     self.expect(";")?;
                     return Ok(vec![Stmt::Pointer(format!("keys {ty}"), x, e, line)]);
                 }
                 if !self.is("@{") {
-                    return fail(line, String::from("a `WYVDictionary` does not change once it is made, by `@{@\"key\": value}`; there also is `WYVMutableDictionary`"));
+                    return fail(line, String::from("a `Wyve$Dictionary` does not change once it is made, by `@{@\"key\": value}`; there also is `Wyve$MutableDictionary`"));
                 }
                 let made = self.made_keys(&ty, &x, false, line)?;
                 self.expect(";")?;
                 return Ok(made);
             }
-            "WYVMutableArray" => return self.growing(line),
-            "WYVMutableString" if self.symbol_at(1, "*") => return self.letters(line),
-            "WYVMutableDictionary" => return self.dictionary(line),
+            "Wyve$MutableArray" => return self.growing(line),
+            "Wyve$MutableString" if self.symbol_at(1, "*") => return self.letters(line),
+            "Wyve$MutableDictionary" => return self.dictionary(line),
             _ => {}
         }
         let is_c = n == "NSLog" || n == "printf";
@@ -2682,7 +2682,7 @@ impl Parser {
             return Ok(vec![Stmt::Do(e, line)]);
         }
         if is_c {
-            return fail(line, format!("there is no `{}` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line", n));
+            return fail(line, format!("there is no `{}` here; write `Wyve$Log(@\"…\", …)`, or `Wyve$Print` to stay on the line", n));
         }
         if not_here(n).is_some() {
             type_named(line, n, "type")?;
@@ -2713,14 +2713,14 @@ impl Parser {
         Ok(all)
     }
 
-    /// `WYVMutableArray<int> *x = …;`
+    /// `Wyve$MutableArray<int> *x = …;`
     fn growing(&mut self, line: u64) -> P<Vec<Stmt>> {
         self.skip();
         let ty = self.holds()?;
         self.expect("*")?;
         let x = self.name("a name for the array")?;
         if self.is(";") {
-            return fail(line, format!("`{}` needs an array: `= [WYVMutableArray array]`", x));
+            return fail(line, format!("`{}` needs an array: `= [Wyve$MutableArray array]`", x));
         }
         self.expect("=")?;
         if self.is("@[") {
@@ -2732,18 +2732,18 @@ impl Parser {
             return Ok(made);
         }
         // `= rows[i]`, or `= [xs mutableCopy]`
-        let made = self.is("[") && (self.word_at(1, "WYVMutableArray") || self.symbol_at(1, "[") && self.word_at(2, "WYVMutableArray"));
+        let made = self.is("[") && (self.word_at(1, "Wyve$MutableArray") || self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableArray"));
         if !made && (!ty.starts_with("[") || self.is("[")) {
             let e = self.expr()?;
             self.expect(";")?;
             return Ok(vec![Stmt::Pointer(format!("mutable {ty}"), x, e, line)]);
         }
         self.expect("[")?;
-        let how = format!("`[WYVMutableArray<{}> array]` or `arrayWithCapacity:n`", ty);
-        // `[[WYVMutableArray alloc] init]` is `[WYVMutableArray array]`
+        let how = format!("`[Wyve$MutableArray<{}> array]` or `arrayWithCapacity:n`", ty);
+        // `[[Wyve$MutableArray alloc] init]` is `[Wyve$MutableArray array]`
         let twice = self.took("[");
         let m = self.next();
-        if !m.is_word("WYVMutableArray") {
+        if !m.is_word("Wyve$MutableArray") {
             return fail(m.line, format!("`{}` needs {}", x, how));
         }
         let other = if self.is("<") { self.holds()? } else { ty.clone() };
@@ -2763,7 +2763,7 @@ impl Parser {
             self.expect(":")?;
             self.expr()?
         } else if l == (if twice { "initWithLength" } else { "arrayWithLength" }) {
-            if ty == "WYVString" || ty.starts_with("[") {
+            if ty == "Wyve$String" || ty.starts_with("[") {
                 return unsupported(line, &format!("an array of `{}` that starts with a length", ty));
             }
             self.expect(":")?;
@@ -2786,14 +2786,14 @@ impl Parser {
             return fail(line, how);
         }
         self.skip();
-        let by_format = self.is("[") && self.word_at(1, "WYVMutableString") && self.word_at(2, "stringWithFormat");
+        let by_format = self.is("[") && self.word_at(1, "Wyve$MutableString") && self.word_at(2, "stringWithFormat");
         let e = self.expr()?;
         self.expect(";")?;
-        let is_own = |t: &Expr| matches!(t, Expr::Call(n, made, _) if n == "WYVMutableString" && made == "#make");
+        let is_own = |t: &Expr| matches!(t, Expr::Call(n, made, _) if n == "Wyve$MutableString" && made == "#make");
         let mut room = Expr::Int(16);
         let first = match e {
             e if by_format => Some(e),
-            Expr::Call(n, s, mut all) if n == "WYVMutableString" => match (s.as_str(), all.pop()) {
+            Expr::Call(n, s, mut all) if n == "Wyve$MutableString" => match (s.as_str(), all.pop()) {
                 ("string" | "new", None) => None,
                 ("stringWithCapacity:", Some(n)) => {
                     room = n;
@@ -2822,7 +2822,7 @@ impl Parser {
         Ok(out)
     }
 
-    /// `WYVMutableDictionary<int> *x = …;`
+    /// `Wyve$MutableDictionary<int> *x = …;`
     fn dictionary(&mut self, line: u64) -> P<Vec<Stmt>> {
         self.skip();
         let ty = self.holds_by(true)?;
@@ -2838,7 +2838,7 @@ impl Parser {
             return Ok(made);
         }
         // from a call that returns one
-        if self.is("[") && !self.word_at(1, "WYVMutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "WYVMutableDictionary")) {
+        if self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
             let e = self.expr()?;
             self.expect(";")?;
             return Ok(vec![Stmt::Pointer(format!("dictionary {ty}"), x, e, line)]);
@@ -2846,7 +2846,7 @@ impl Parser {
         self.expect("[")?;
         let twice = self.took("[");
         let m = self.next();
-        let same = m.is_word("WYVMutableDictionary") && (!self.is("<") || self.holds_by(true)? == ty);
+        let same = m.is_word("Wyve$MutableDictionary") && (!self.is("<") || self.holds_by(true)? == ty);
         let mut made = same;
         if same {
             let how = self.name("`dictionary`")?;
@@ -2858,7 +2858,7 @@ impl Parser {
             };
         }
         if !made {
-            return fail(m.line, format!("`{}` needs `[WYVMutableDictionary<{}> dictionary]`", x, ty));
+            return fail(m.line, format!("`{}` needs `[Wyve$MutableDictionary<{}> dictionary]`", x, ty));
         }
         self.expect("]")?;
         self.expect(";")?;
@@ -2902,11 +2902,11 @@ impl Parser {
                 if found.is_some() {
                     break;
                 }
-                if n == "WYVString" {
+                if n == "Wyve$String" {
                     found = Some(None);
                 } else {
                     if may_be_struct(&n) && !is_other_bool(&n) {
-                        return fail(at, format!("a constant is a number, a `BOOL` or a `WYVString`, and `{}` is none of these", n));
+                        return fail(at, format!("a constant is a number, a `BOOL` or a `Wyve$String`, and `{}` is none of these", n));
                     }
                     found = Some(Some(type_named(at, &n, "constant of type")?));
                 }
@@ -3064,7 +3064,7 @@ impl Parser {
                     self.expect(";")?;
                     return Ok(true);
                 }
-                let starts = (Number::named(&n).is_some() || n == "WYVString") && !(self.word_at(1, "main") || self.symbol_at(1, "("));
+                let starts = (Number::named(&n).is_some() || n == "Wyve$String") && !(self.word_at(1, "main") || self.symbol_at(1, "("));
                 if n == "const" || n == "static" || starts {
                     self.constants(m)?;
                     return Ok(true);
@@ -3268,13 +3268,13 @@ impl Parser {
             return with_other(line, format!("duplicate @interface {}", n), other);
         }
         let is_struct = self.took(":");
-        for (base, shared) in [("WYVDevice", false), ("WYVShared", true)] {
+        for (base, shared) in [("Wyve$Device", false), ("Wyve$Shared", true)] {
             if is_struct && self.is_word(base) {
                 self.skip();
                 return self.device(m, n, line, shared);
             }
         }
-        if is_struct && self.is_word("WYVCLibrary") {
+        if is_struct && self.is_word("Wyve$CLibrary") {
             self.skip();
             let (sigs, fields, _, _) = self.iface(m)?;
             if !fields.is_empty() {
@@ -3287,9 +3287,9 @@ impl Parser {
             return Ok(());
         }
         if is_struct {
-            let base = self.name("`WYVStruct`")?;
-            if base != "WYVStruct" {
-                return fail(line, format!("`{}` cannot be built on: there is no inheritance, only `WYVStruct` for a struct", base));
+            let base = self.name("`Wyve$Struct`")?;
+            if base != "Wyve$Struct" {
+                return fail(line, format!("`{}` cannot be built on: there is no inheritance, only `Wyve$Struct` for a struct", base));
             }
             if self.is("{") {
                 return fail(line, format!("the fields of `{}` are properties: `@property float x;` for each, or `typedef struct {{ float x; }} {};` if it has no methods", n, n));
@@ -3298,7 +3298,7 @@ impl Parser {
         let (sigs, fields, locked, strong) = self.iface(m)?;
         not_of_c(&sigs)?;
         if !is_struct && !fields.is_empty() {
-            return fail(line, format!("only a struct has properties: `@interface {} : WYVStruct`", n));
+            return fail(line, format!("only a struct has properties: `@interface {} : Wyve$Struct`", n));
         }
         for f in locked {
             m.readonly.push((n.clone(), f));
@@ -3448,7 +3448,7 @@ impl Parser {
     }
 }
 
-/// The variable of `WYVUInteger x = lo;` and `x++`, and its start.
+/// The variable of `Wyve$UInteger x = lo;` and `x++`, and its start.
 fn counts_up(start: &[Stmt], step: &[Stmt]) -> Option<(String, u64)> {
     if start.len() != 1 || step.len() != 1 {
         return None;

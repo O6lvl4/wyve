@@ -1,4 +1,4 @@
-//! Formats, as in `WYVLog(@"%d", n)`, taken apart.
+//! Formats, as in `Wyve$Log(@"%d", n)`, taken apart.
 
 use crate::lex::{mistake, Mistake};
 use crate::tree::{Expr, Piece};
@@ -119,7 +119,7 @@ pub fn split(line: u64, text: &[u8]) -> Result<Vec<Part>, Mistake> {
                         shown.push(c as char);
                         k += 1;
                     }
-                    return Err(mistake(line, format!("unknown `%{}` in a format; there are `%@` for a string, `%d`, `%zu` for a `WYVUInteger`, `%x`, `%f`, `%.2f`, `%c` for a `WYVByte`, and `%%`", shown)));
+                    return Err(mistake(line, format!("unknown `%{}` in a format; there are `%@` for a string, `%d`, `%zu` for a `Wyve$UInteger`, `%x`, `%f`, `%.2f`, `%c` for a `Wyve$Byte`, and `%%`", shown)));
                 }
                 at = i + 1;
                 Piece::String
@@ -193,7 +193,7 @@ impl Piece {
     }
 }
 
-/// What a function of `WYVFormat` makes, as the start of its name: `s_x3a20_u` is `%@: %zu`.
+/// What a function of `Wyve$Format` makes, as the start of its name: `s_x3a20_u` is `%@: %zu`.
 fn key(parts: &[Part]) -> String {
     let mut s = String::new();
     for p in parts.iter() {
@@ -251,10 +251,10 @@ pub fn filled(line: u64, at: u64, format: &[u8], args: Vec<Expr>) -> Result<Expr
     for _ in 1..values.len() {
         selector.push_str("and:");
     }
-    Ok(Expr::Call(String::from("WYVFormat"), selector, values))
+    Ok(Expr::Call(String::from("Wyve$Format"), selector, values))
 }
 
-// The functions of `WYVFormat`: each that a program calls is written here, in Wyve
+// The functions of `Wyve$Format`: each that a program calls is written here, in Wyve
 
 /// The number that a text starts with, and what comes after it.
 fn leading(s: &str) -> (u64, &str) {
@@ -291,7 +291,7 @@ fn parts_of(key: &str) -> Vec<Part> {
     key.split('_').map(one).collect()
 }
 
-/// The pieces of the format that a function of `WYVFormat` is for.
+/// The pieces of the format that a function of `Wyve$Format` is for.
 pub fn pieces_of(selector: &str) -> Vec<Piece> {
     let key = selector.split(':').next().unwrap_or("");
     parts_of(key).into_iter().filter_map(|p| p.err()).collect()
@@ -306,7 +306,7 @@ impl Piece {
         }
     }
 
-    /// The flags as `WYVOutput pad:` has them: 16 is for what has no sign, whatever it begins with.
+    /// The flags as `Wyve$Output pad:` has them: 16 is for what has no sign, whatever it begins with.
     pub fn flags(&self) -> u64 {
         match self {
             Piece::Wide(_, _, f) => match self.plain() {
@@ -330,10 +330,10 @@ impl Piece {
     /// Where the text of a number starts, in the array `to`.
     fn spelled(&self, to: &str, i: usize) -> String {
         match self.plain() {
-            Piece::Size => format!("[WYVOutput spell:{} size:24 digits:p{} minus:NO]", to, i),
-            Piece::Integer => format!("[WYVOutput spell:{} size:24 integer:p{}]", to, i),
-            Piece::Real(n) => format!("[WYVOutput spell:{} size:360 number:p{} places:{}]", to, i, n),
-            Piece::Hex(up) => format!("[WYVOutput spell:{} size:24 hex:p{} upper:{}]", to, i, if *up { "YES" } else { "NO" }),
+            Piece::Size => format!("[Wyve$Output spell:{} size:24 digits:p{} minus:NO]", to, i),
+            Piece::Integer => format!("[Wyve$Output spell:{} size:24 integer:p{}]", to, i),
+            Piece::Real(n) => format!("[Wyve$Output spell:{} size:360 number:p{} places:{}]", to, i, n),
+            Piece::Hex(up) => format!("[Wyve$Output spell:{} size:24 hex:p{} upper:{}]", to, i, if *up { "YES" } else { "NO" }),
             _ => String::from("0"),
         }
     }
@@ -351,35 +351,35 @@ fn written(selector: &str) -> (String, String) {
     let mut params: Vec<String> = Vec::new();
     for (i, (l, p)) in selector.split(':').filter(|l| !l.is_empty()).zip(values.iter()).enumerate() {
         let ty = match p.plain() {
-            Piece::String => "WYVString",
-            Piece::Size | Piece::Hex(_) => "WYVUInt64",
-            Piece::Integer => "WYVInt64",
-            Piece::Byte => "WYVByte",
+            Piece::String => "Wyve$String",
+            Piece::Size | Piece::Hex(_) => "Wyve$UInt64",
+            Piece::Integer => "Wyve$Int64",
+            Piece::Byte => "Wyve$Byte",
             _ => "double",
         };
         params.push(format!("{}:({})p{}", l, ty, i));
     }
-    let head = format!("+ (WYVString *){}", params.join(" "));
+    let head = format!("+ (Wyve$String *){}", params.join(" "));
     let mut lines: Vec<String> = Vec::new();
     if parts.len() == 1 && matches!(values.first(), Some(Piece::Size | Piece::Integer)) {
         // a number alone is made where it stays
-        lines.push(String::from("WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:24];"));
-        lines.push(format!("WYVUInteger at = {};", values[0].spelled("text", 0)));
-        lines.push(String::from("return [WYVString stringWithBytes:text + at length:24 - at];"));
+        lines.push(String::from("Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:24];"));
+        lines.push(format!("Wyve$UInteger at = {};", values[0].spelled("text", 0)));
+        lines.push(String::from("return [Wyve$String stringWithBytes:text + at length:24 - at];"));
     } else {
         let is_number = |p: &Piece| !matches!(p, Piece::String | Piece::Byte);
         let mut spelled: Vec<String> = Vec::new();
         let mut sizes: Vec<String> = Vec::new();
         for (i, p) in values.iter().enumerate() {
             if is_number(p) {
-                lines.push(format!("WYVByte n{}[{}];", i, p.room()));
+                lines.push(format!("Wyve$Byte n{}[{}];", i, p.room()));
                 let first = if *p.plain() == Piece::Byte { format!("n{}[0] = p{}; ", i, i) } else { String::new() };
                 let start = p.spelled(&format!("n{}", i), i);
-                spelled.push(format!("{}WYVUInteger a{} = {}; WYVString *s{} = [WYVString stringWithBytes:n{} + a{} length:{} - a{}];", first, i, start, i, i, i, p.room(), i));
+                spelled.push(format!("{}Wyve$UInteger a{} = {}; Wyve$String *s{} = [Wyve$String stringWithBytes:n{} + a{} length:{} - a{}];", first, i, start, i, i, i, p.room(), i));
             }
             match p {
                 Piece::Byte => {}
-                Piece::Wide(_, w, _) => sizes.push(format!("[WYVOutput widthOf:s{} width:{} flags:{}]", i, w, p.flags())),
+                Piece::Wide(_, w, _) => sizes.push(format!("[Wyve$Output widthOf:s{} width:{} flags:{}]", i, w, p.flags())),
                 p => sizes.push(format!("{}{}.length", if is_number(p) { "s" } else { "p" }, i)),
             }
         }
@@ -401,17 +401,17 @@ fn written(selector: &str) -> (String, String) {
                     puts.push(format!("text[at] = p{}; at += 1;", i));
                 }
                 Err(q) => puts.push(match q {
-                    Piece::Wide(_, w, _) => format!("at += [WYVOutput pad:s{} to:text + at room:text.length - at width:{} flags:{}];", i, w, q.flags()),
-                    q => format!("at += [WYVOutput put:{}{} to:text + at room:text.length - at];", if is_number(q) { "s" } else { "p" }, i),
+                    Piece::Wide(_, w, _) => format!("at += [Wyve$Output pad:s{} to:text + at room:text.length - at width:{} flags:{}];", i, w, q.flags()),
+                    q => format!("at += [Wyve$Output put:{}{} to:text + at room:text.length - at];", if is_number(q) { "s" } else { "p" }, i),
                 }),
             }
             i += 1;
         }
         sizes.push(fixed.to_string());
-        lines.push(format!("WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:{}];", sizes.join(" + ")));
-        lines.push(String::from("WYVUInteger at = 0;"));
+        lines.push(format!("Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:{}];", sizes.join(" + ")));
+        lines.push(String::from("Wyve$UInteger at = 0;"));
         lines.append(&mut puts);
-        lines.push(String::from("return [WYVString stringWithBytes:text length:at];"));
+        lines.push(String::from("return [Wyve$String stringWithBytes:text length:at];"));
     }
     (format!("{};", head), format!("{}\n{{\n{}\n}}", head, lines.join("\n")))
 }
@@ -424,5 +424,5 @@ pub fn source(selectors: &[String]) -> String {
     let all: Vec<(String, String)> = selectors.iter().map(|s| written(s)).collect();
     let heads: Vec<&str> = all.iter().map(|f| f.0.as_str()).collect();
     let bodies: Vec<&str> = all.iter().map(|f| f.1.as_str()).collect();
-    format!("@interface WYVFormat\n{}\n@end\n@implementation WYVFormat\n{}\n@end\n", heads.join("\n"), bodies.join("\n"))
+    format!("@interface Wyve$Format\n{}\n@end\n@implementation Wyve$Format\n{}\n@end\n", heads.join("\n"), bodies.join("\n"))
 }

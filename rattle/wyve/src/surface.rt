@@ -51,7 +51,7 @@ fn boxed_expr(ds: &[String], e: &Expr) -> Expr {
 }
 
 fn boxed_type(t: &str) -> String {
-    String::from(if t == "dictionary WYVString" { BOXES } else { t })
+    String::from(if t == "dictionary Wyve$String" { BOXES } else { t })
 }
 
 /// Statements one after the other: a dictionary is there from where it is declared on.
@@ -128,13 +128,13 @@ impl Program {
         let declared = self.ifaces.iter().chain(self.extensions.iter()).any(|i| i.1.iter().any(|s| takes_boxes(s)));
         let used = self.impls.iter().any(|i| i.1.iter().any(|d| takes_boxes(&d.0) || makes_boxes(&d.1)));
         // a method that can make an array longer returns a string in one, too: see `texts.rt`
-        let has_strings = self.parts.iter().any(|p| p.2 == "WYVString" || p.2.starts_with("["));
+        let has_strings = self.parts.iter().any(|p| p.2 == "Wyve$String" || p.2.starts_with("["));
         let grows = |p: &Param| ["^", "growing ", "dictionary "].iter().any(|k| type_of(p).starts_with(k));
         let returned = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.gives == Gives::String && (has_strings || d.0.params.iter().any(|p| grows(p)))));
         for (name, needed) in [(BOX, declared || used), (GIVEN, returned || declared || used)] {
             if needed && self.fields(name).is_none() {
                 self.structs.push((String::from(name), vec![(String::from(BOX_FIELD), Number::UInt64)]));
-                self.parts.push((String::from(name), String::from(BOX_FIELD), String::from("WYVString")));
+                self.parts.push((String::from(name), String::from(BOX_FIELD), String::from("Wyve$String")));
                 self.ifaces.push((String::from(name), Vec::new(), 1));
             }
         }
@@ -144,7 +144,7 @@ impl Program {
 
 // Structs
 
-/// What the names in reach hold: the name of a struct, or `WYVString`. An array goes by what is in it.
+/// What the names in reach hold: the name of a struct, or `Wyve$String`. An array goes by what is in it.
 pub type Holds = Vec<(String, String)>;
 
 /// With `f` of every expression, those inside of it first.
@@ -196,7 +196,7 @@ impl Program {
             out.push(match (e, inside) {
                 (Some(Expr::Call(n, s, es)), Some(inner)) if n == BRACES && s == "#make" => make(inner, self.filled(inner, es)),
                 (Some(e), _) => e.clone(),
-                (None, Some("WYVString")) => Expr::Text(Vec::new()),
+                (None, Some("Wyve$String")) => Expr::Text(Vec::new()),
                 (None, Some(list)) if list.starts_with("[") => Expr::Int(0),
                 (None, Some(inner)) => make(inner, self.filled(inner, &[])),
                 (None, None) => blank_of(*t),
@@ -276,13 +276,13 @@ impl Program {
     }
 
     fn is_held(&self, t: &str) -> bool {
-        t == "WYVString" || self.fields(t).is_some()
+        t == "Wyve$String" || self.fields(t).is_some()
     }
 
     /// What `auto` stands for if `e` is a string or a struct. The types of numbers are only known later.
     fn type_of_made(&self, env: &Holds, e: &Expr) -> Option<String> {
         let known = match e {
-            Expr::Text(_) => Some(String::from("WYVString")),
+            Expr::Text(_) => Some(String::from("Wyve$String")),
             Expr::Var(y) | Expr::Index(y, _) => lookup(env, y).cloned(),
             Expr::Send(to, s, _) => match &**to {
                 Expr::Call(t, made, _) if made == "#make" && s.starts_with("init") => Some(t.clone()),
@@ -293,7 +293,7 @@ impl Program {
                 let held = lookup(env, t);
                 let mut all = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *t || Some(&i.0) == held).flat_map(|i| i.1.iter());
                 all.find(|g| g.selector == *s).and_then(|g| match &g.gives {
-                    Gives::String => Some(String::from("WYVString")),
+                    Gives::String => Some(String::from("Wyve$String")),
                     Gives::Struct(n) => Some(n.clone()),
                     _ => None,
                 })
@@ -368,7 +368,7 @@ impl Program {
         let choose = |c: &Expr, a: Stmt, b: Stmt, l: u64| Stmt::If(c.clone(), vec![a], vec![b], l);
         match &s {
             Stmt::Record(t, x, es, false, l) => if let [Expr::Cond(c, a, b)] = es.as_slice() {
-                let is_text = t == "WYVString";
+                let is_text = t == "Wyve$String";
                 out.push(Stmt::Record(t.clone(), x.clone(), if is_text { vec![Expr::Text(Vec::new())] } else { self.filled(t, &[]) }, !is_text, *l));
                 let mut inner = env.clone();
                 inner.insert(0, (x.clone(), t.clone()));
@@ -409,7 +409,7 @@ impl Program {
                 for (k, (p, e)) in ps.iter().enumerate() {
                     if p.takes_string() && matches!(e, Expr::Cond(..)) {
                         let x = format!(".said{k}");
-                        first.push(Stmt::Record(String::from("WYVString"), x.clone(), vec![e.clone()], false, *l));
+                        first.push(Stmt::Record(String::from("Wyve$String"), x.clone(), vec![e.clone()], false, *l));
                         said.push((p.clone(), Expr::Var(x)));
                     } else {
                         said.push((p.clone(), e.clone()));
@@ -460,11 +460,11 @@ impl Program {
     }
 }
 
-/// `[WYVArray<int> arrayWithLength:n]` and `@[1, 2]` have a `count` like any array. One of strings has only that.
+/// `[Wyve$Array<int> arrayWithLength:n]` and `@[1, 2]` have a `count` like any array. One of strings has only that.
 fn pointers(body: &[Stmt], out: &mut Vec<String>) {
     for s in body.iter() {
         if let Stmt::Pointer(t, x, _, _) = s {
-            if !t.ends_with("WYVString") {
+            if !t.ends_with("Wyve$String") {
                 out.push(x.clone());
             }
         }
