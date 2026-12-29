@@ -41,13 +41,20 @@ def braces(r, depth):
     one = lambda: r.choice([lambda: expression(r, r.randint(0, 1)), lambda: braces(r, depth - 1) if depth > 0 else "{}", lambda: f".{r.choice(['x', 'y', 'int', 'for'][: 2 if r.random() < .9 else 4])} = {braces(r, depth - 1) if depth > 0 and r.random() < .3 else expression(r, 0)}"])()
     return "{" + ", ".join(one() for _ in range(r.randint(0, 3))) + r.choice(["", "", ","]) + "}"
 
+def in_array(r, kind):
+    """The type of an array in an array, and what is close to it."""
+    if r.random() < .8: return f"WYVArray<{kind}> *"
+    return r.choice([f"WYVArray<{kind}>", f"WYVMutableArray<{kind}> *", f"WYVDictionary<{kind}> *", f"WYVMutableDictionary<WYVString *, {kind}> *", f"WYVArray<WYVArray<{kind}> *> *", "WYVArray<long> *", "WYVArray<3> *", "WYVArray *", "WYVArray", f"Ball<{kind}> *"])
+
 def statement(r, depth):
     e = lambda d=1: expression(r, r.randint(0, d))
     name = lambda: r.choice(WORDS) if r.random() < .04 else r.choice(["x", "y", "i", "xs", "d"])
     many = lambda n=3: " ".join(statement(r, depth - 1) for _ in range(r.randint(0, n)))
     body = lambda: statement(r, depth - 1) if r.random() < .4 else "{ " + many() + " }"
     change = lambda: r.choice([f"{name()}++", f"--{name()}", f"{name()} {r.choice(['=', '+=', '-=', '*=', '%=', '<<=', '>>=', '&=', '^=', '=='])} {e()}", f"{name()}[{e()}]{r.choice(['', '.' + name()])} {r.choice(['= ' + e(), '+= ' + e(), '++', '|= ' + e()])}", f"i = i + 1", "i++", "[a b]", "f(x)"])
-    kind = r.choice(["int", "float", "WYVString", "Ball", name()]); listed = lambda: ", ".join(e() for _ in range(r.randint(0, 3))) + r.choice(["", "", ","])
+    kind = r.choice(["int", "float", "WYVString", "Ball", name()])
+    if r.random() < .25: kind = in_array(r, kind)
+    listed = lambda: ", ".join(e() for _ in range(r.randint(0, 3))) + r.choice(["", "", ","])
     pairs = lambda: ", ".join(f'{r.choice([chr(64) + chr(34) + r.choice("abc") + chr(34), e()])}: {e()}' for _ in range(r.randint(0, 3))) + r.choice(["", ","])
     def log():
         t, more = format_of(r, e)
@@ -85,10 +92,10 @@ def module(r):
     word = lambda: r.choice(["int", "int", "float", "WYVUInt64", "BOOL", "Ball", "WYVString"]) if not odd(.06) else r.choice([*WORDS, "WYVDictionary", "_Bool"])
     some = lambda f, a, b, s=", ": s.join(f() for _ in range(r.randint(a, b)))
     block = lambda: f"{r.choice(['void', 'int', word()])} (^{'x' if odd() else ''})({r.choice(['void', '', some(lambda: word() + r.choice(['', ' a', ' b', ' *' if odd(.1) else '']), 0, 3)])})"
-    type = lambda: r.choice([word, word, lambda: "nonnull " + word() + " *", lambda: "nullable WYVString *", lambda: word() + " * _Nullable", lambda: word() + " *", lambda: "const " + word() + r.choice([" *", " *", ""]), block, lambda: r.choice(["", "", "const "]) + f"{r.choice(['WYVArray', 'WYVMutableArray', 'WYVMutableDictionary'])}<{r.choice(['', '', '', 'WYVString *, ', 'WYVString, '])}{word()}>{'' if odd() else ' *'}"])()
+    type = lambda: r.choice([word, word, lambda: f"{r.choice(['WYVArray', 'WYVMutableArray', 'WYVMutableDictionary'])}<{in_array(r, word())}> *", lambda: "nonnull " + word() + " *", lambda: "nullable WYVString *", lambda: word() + " * _Nullable", lambda: word() + " *", lambda: "const " + word() + r.choice([" *", " *", ""]), block, lambda: r.choice(["", "", "const "]) + f"{r.choice(['WYVArray', 'WYVMutableArray', 'WYVMutableDictionary'])}<{r.choice(['', '', '', 'WYVString *, ', 'WYVString, '])}{word()}>{'' if odd() else ' *'}"])()
     param = lambda: f"({'@noalias ' if odd(.2) else ''}{'@other ' if odd(.01) else ''}{type()}){name()}"
     def signature():
-        ret = r.choice(["void", "int", "instancetype", "id", "nonnull instancetype", "WYVString * _Nonnull", word(), word() + " *", f"WYVArray<{word()}> *"])
+        ret = r.choice(["void", "int", "instancetype", "id", "nonnull instancetype", "WYVString * _Nonnull", word(), word() + " *", f"WYVArray<{word()}> *", f"WYVArray<{in_array(r, word())}> *"])
         return f"{r.choice('++-')} ({ret}){r.choice(['f', 'go', 'sum', 'in', 'for', 'init', 'initWithX'])}" + (":" + param() + "".join(f" {r.choice(['with', 'of', ''])}:{param()}" for _ in range(r.randint(0, 2))) if r.random() < .7 else "")
     def contract():
         n = lambda: str(r.choice([1, 2, 4, 8, 16, 1024] if not odd(.1) else [0, 3, 9, 64, 101, 2048, 67108864, 67108865]))
@@ -132,6 +139,14 @@ SELDOM = [
     "for (WYVUInteger i; i < n; i++) x++; for (WYVUInteger i, j; i < n; i++) x++; }", "do x++; while (a + 1); do x++; while (a << 1); do x++; while (a == 1); do x++; while (a ? b : c); do x++; while (-1); }",
     "@interface T\n@scan(require, near)\n+ (void)f:(int *)x;\n@scan(require)\n+ (void)g:(int *)x;\n@end", "@interface T\n@scan(require, for)\n+ (void)h;\n@end", "@interface T\n@scan(require, 3)\n+ (void)h;\n@end", "@outer(require, near) + (void)f;",
     "const WYVInt32 a = 1, b = 2; const Ball Ball = 1; const Ball Ball; }", "x = a++ * b; x = a * b++; x = a + b++; x = -a--; x = (++a); x = f(a++); x = a & &b; }",
+    "for (int i = 0; i + 18446744073709551613 < n; i++) x++; for (int i = 0; i + 1099511627777 < n; i++) x++; for (int i = 1099511627777; i < n; i++) x++; }",
+    "for (WYVArray<int> *row in rows) { x++; } for (WYVArray<WYVString *> *row in rows) x++; }", "for (WYVArray<int> *row in rows) for (int x in row) x++; for (int x in rows[i]) x++; for (Ball b in rows[i + 1]) x++; }", "for (WYVString *s in rows[i]) x++; }",
+    "for (WYVString s in rows[i]) x++; for (int x in rows[i][j]) x++; }", "for (int 3 in rows[i]) x++; }", "for (int for in rows[i]) x++; }", "for (int x in rows[) x++; }", "for (WYVArray<int> *row of rows) x++; }", "for (WYVArray<int> *for in rows) x++; }",
+    "for (WYVArray<int> row in rows) x++; }", "for (WYVArray<int> *row in rows[1]) x++; }", "for (WYVArray<int> *row in a.rows) x++; }", "for (WYVArray<WYVArray<int> *> *row in rows) x++; }", "for (WYVArray x in @[1]) x++; }", "for (WYVArray x in rows[1]) x++; }",
+    "WYVArray<WYVArray<int> *> *a = @[@[1, 2], @[], xs,]; WYVMutableArray<WYVArray<Ball> *> *b = [@[@[c]] mutableCopy]; rows[1] = @[4]; x = @[1, @[2]][0]; [rows addObject:@[1, 2,]]; }",
+    "WYVMutableArray<WYVArray<int> *> *a = [WYVMutableArray<WYVArray<int> *> array]; WYVMutableArray<WYVArray<int> *> *b = [WYVMutableArray<WYVArray<float> *> array]; }", "WYVMutableArray<WYVArray<int> *> *a = [WYVMutableArray<int> array]; }",
+    "WYVArray<WYVArray<int> *> *a = [WYVArray<WYVArray<int> *> arrayWithLength:3]; WYVArray<WYVArray<int> *> *b = c; WYVArray<WYVArray<int> *> *d; }", "x = [WYVArray<WYVArray<int> *> make:3]; }", "WYVMutableDictionary<WYVString *, WYVArray<int> *> *d = [WYVMutableDictionary dictionary]; }",
+    "@interface T\n+ (WYVArray<WYVArray<int> *> *)f;\n@end", "@interface T\n+ (int)f:(WYVArray<WYVArray<int> *> *)a with:(WYVMutableArray<WYVArray<WYVString> *> *)b;\n@end", "@interface T\n+ (int)f:(WYVMutableDictionary<WYVArray<int> *> *)a;\n@end",
 ]
 
 def main():

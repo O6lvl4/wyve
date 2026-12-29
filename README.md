@@ -165,8 +165,9 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 - [Benchmarks](bench/README.md)
 
 [`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has small
-programs to run, such as `matmul` and `csvsum`, and kernels such as `saxpy`. Three wait for what the
-language does not have yet: `align`, `reduce` and `sigmoid`. More of what is meant to come is in
+programs to run, and kernels such as `saxpy`. For a first look from Objective-C, take
+[`account`](examples/account.wyv) (objects), [`route`](examples/route.wyv) (arrays and a dictionary) and
+[`life`](examples/life.wyv) (a board and a block). What is meant to come is in
 [`examples/planned/`](examples/planned/README.md).
 Every file in [`examples/invalid/`](examples/invalid/) must be refused.
 

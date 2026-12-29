@@ -95,6 +95,7 @@
         case NodeAt: WYVPrint(@"(call #at "); break;
         case NodeGrid: WYVPrint(@"(call #grid "); break;
         case NodeBraces: WYVPrint(@"(make #braces"); break;
+        case NodeList: WYVPrint(@"(call #list "); break;
         case NodeGiven: WYVPrint(@"(make #field "); [Tree token:node.token of:text tokens:tokens]; break;
         case NodeArray: WYVPrint(@"(call "); [Tree token:node.token of:text tokens:tokens]; WYVPrint(@" alloc:"); break;
         case NodeSend: WYVPrint(@"(send"); [Tree selector:node.second in:nodes of:text tokens:tokens]; break;
@@ -115,7 +116,7 @@
         default: WYVPrint(@"(nothing"); break;
     }
     if (node.first != 0) { WYVPrint(@" "); [Tree node:node.first in:nodes of:text tokens:tokens strings:strings]; }
-    if (node.kind == NodeCall || node.kind == NodeRun || node.kind == NodeMake || node.kind == NodeBraces || node.kind == NodeAt || node.kind == NodeGrid || node.kind == NodeSend) {
+    if (node.kind == NodeCall || node.kind == NodeRun || node.kind == NodeMake || node.kind == NodeBraces || node.kind == NodeList || node.kind == NodeAt || node.kind == NodeGrid || node.kind == NodeSend) {
         [Tree parts:node.second in:nodes of:text tokens:tokens strings:strings];
     }
     else if (node.second != 0) { WYVPrint(@" "); [Tree node:node.second in:nodes of:text tokens:tokens strings:strings]; }
@@ -402,6 +403,11 @@
         case MissingVectorize: WYVPrint(@"@vectorize(%@)", word); break;
         case MissingRequire: WYVPrint(@"@vectorize without `require`"); break;
         case MissingArguments: WYVPrint(@"arguments of `main`"); break;
+        case MissingGrowingRows: WYVPrint(@"an array of arrays that can grow themselves"); break;
+        case MissingTables: WYVPrint(@"an array of dictionaries"); break;
+        case MissingDeeper: WYVPrint(@"an array of arrays of arrays"); break;
+        case MissingListed: WYVPrint(@"a dictionary of arrays"); break;
+        case MissingReturnRows: WYVPrint(@"a method that returns an array of arrays (it can take one to put them in)"); break;
         default: WYVPrint(@"?");
     }
 }
@@ -597,7 +603,6 @@
             break;
         case FaultTruth: if (p.what == 1) { WYVLog(@"write `YES` for `true`"); } else { WYVLog(@"write `NO` for `false`"); } break;
         case FaultSlice: WYVLog(@"a slice is not implemented in the Lean core yet"); break;
-        case FaultArray: WYVLog(@"give this array a name first: `WYVArray<int> *xs = @[…];`"); break;
         case FaultDictionary: WYVLog(@"give this dictionary a name first: `WYVDictionary<int> *d = @{…};`"); break;
         case FaultNotYet: WYVLog(@"`%@` is not there yet", word); break;
         case FaultCopy: WYVLog(@"expected `[@[…] mutableCopy]`"); break;
@@ -686,6 +691,8 @@
         case FaultConst: WYVLog(@"after `const` comes a variable with its type"); break;
         case FaultStatic: WYVLog(@"a `static` variable that changes is not there: pass what is to be kept"); break;
         case FaultBool: WYVLog(@"write `BOOL` for `%@`", word); break;
+        case FaultRowHeld: WYVLog(@"expected what the arrays hold"); break;
+        case FaultLoopRows: WYVLog(@"for the rows of an array, write `for (WYVArray<%@> *%@ in …)`", other, word); break;
         case FaultHeld: WYVLog(@"expected what it holds"); break;
         case FaultReadOnly: WYVLog(@"a `WYVArray` is only read as it is: leave out the `const`"); break;
         case FaultNoalias: WYVLog(@"@noalias applies to pointers only"); break;

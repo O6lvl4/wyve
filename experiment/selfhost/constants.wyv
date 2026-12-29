@@ -1,0 +1,592 @@
+// What constants come to, in Wyve: `const int BYTES = 4 * WORDS;`. It follows lean/Wyve/Constants.lean, and the
+// last part of `Files.join` in lean/Wyve/Load.lean. Lean works with whole numbers of any size. Here one is a sign
+// and 64 bits, and what does not fit those is noticed before it is worked out.
+#import "lexer.wyv"
+#import "parser.wyv"
+#import "program.wyv"
+
+typedef WYV_ENUM(int, Worth) { WorthNone, WorthWhole, WorthTruth, WorthFloat, WorthDouble, WorthText };
+
+// A value. `size` is a number without its sign, 1 for `YES`, the bits of a `float` or a `double`, or the token of a text.
+typedef struct {
+    int kind;
+    BOOL negative;
+    WYVUInt64 size;
+} Settled;
+
+typedef WYV_ENUM(int, Doubt) {
+    DoubtNone, DoubtItself, DoubtText, DoubtNoConstant, DoubtFurther, DoubtOther, DoubtNegative, DoubtFit, DoubtZero, DoubtShift,
+    DoubtFloat, DoubtDouble, DoubtUnknown, DoubtBoth
+};
+
+// Which place of the machine's bits a type has, by its number in `Word`.
+typedef WYV_ENUM(int, Basic) { TypeNone, TypeInt, TypeUInt64, TypeFloat, TypeDouble, TypeByte, TypeInt64, TypeBool };
+
+const WYVUInt64 MOST = 0xFFFFFFFFFFFFFFFF;
+const WYVUInt64 HALF = 0x8000000000000000;
+
+// What went wrong. `of` is the constant, `about` another node or a token, `type` the type and `value` the number that the message has in it.
+@interface Constants : WYVStruct
+@property Doubt doubt;
+@property WYVUInteger line;
+@property WYVUInteger of;
+@property WYVUInteger about;
+@property int type;
+@property Settled value;
++ (WYVString *)nameOf:(int)type;
++ (int)bitsOf:(int)type;
++ (int)typeOfConstant:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
++ (Settled)settled:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes;
+- (void)settle:(WYVUInteger)module files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen in:(WYVString *)text raw:(WYVArray<Token> *)raw
+            of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes;
+@end
+
+@implementation Constants
+
+- (void)doubt:(Doubt)doubt of:(WYVUInteger)constant about:(WYVUInteger)about type:(int)type value:(Settled)value nodes:(WYVArray<Node> *)nodes
+{
+    if (self.doubt != DoubtNone) return;
+    self.doubt = doubt;
+    self.of = constant;
+    self.line = nodes[constant].line;
+    self.about = about;
+    self.type = type;
+    self.value = value;
+}
+
+- (Settled)no:(Doubt)doubt of:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    Settled none = {0};
+    [self doubt:doubt of:constant about:0 type:0 value:none nodes:nodes];
+    return none;
+}
+
+// MARK: Types
+
++ (WYVString *)nameOf:(int)type
+{
+    switch (type) {
+        case TypeInt: return @"int";
+        case TypeUInt64: return @"WYVUInt64";
+        case TypeFloat: return @"float";
+        case TypeDouble: return @"double";
+        case TypeByte: return @"WYVByte";
+        case TypeInt64: return @"WYVInt64";
+        case TypeBool: return @"BOOL";
+        default: return @"WYVString";
+    }
+}
+
++ (BOOL)isWhole:(int)type { return type == TypeInt || type == TypeInt64 || type == TypeUInt64 || type == TypeByte; }
+
++ (int)bitsOf:(int)type { return type == TypeByte ? 8 : type == TypeInt ? 32 : 64; }
+
+// Every value of the first is one of the second, too.
++ (BOOL)does:(int)type widenTo:(int)other
+{
+    if (type == TypeByte) return other == TypeInt || other == TypeInt64 || other == TypeUInt64 || other == TypeFloat || other == TypeDouble;
+    if (type == TypeInt) return other == TypeInt64 || other == TypeDouble;
+    return type == TypeFloat && other == TypeDouble;
+}
+
+// The type in which two values meet; a whole number that is written out is of any, TypeNone.
++ (int)common:(int)a with:(int)b
+{
+    if (a == TypeNone) return b;
+    if (b == TypeNone) return a;
+    return [Constants does:a widenTo:b] ? b : a;
+}
+
+// The same for `+` and the like, which make an `int` of bytes.
++ (int)worked:(int)a with:(int)b
+{
+    int type = [Constants common:a with:b];
+    return type == TypeByte ? TypeInt : type;
+}
+
++ (BOOL)compares:(WYVUInteger)sign
+{
+    return sign == '<' || sign == '>' || sign == '=' * 257 || sign == '!' + '=' * 256 || sign == '<' + '=' * 256 || sign == '>' + '=' * 256;
+}
++ (BOOL)joins:(WYVUInteger)sign { return sign == '&' * 257 || sign == '|' * 257; }
++ (BOOL)shifts:(WYVUInteger)sign { return sign == '<' * 257 || sign == '>' * 257; }
+
+// The type of a constant; none for a string. A name of an enumeration has no token for it.
++ (int)typeOfConstant:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    if (nodes[constant].other == NO_TOKEN) return TypeInt;
+    return [Word typeOf:[Parser word:nodes[constant].other in:text of:tokens]];
+}
+
+// What an expression says of its own type.
++ (int)typeOf:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    Node node = nodes[at];
+    switch (node.kind) {
+        case NodeFloat: return TypeFloat;
+        case NodeDouble: return TypeDouble;
+        case NodeTruth: case NodeNot: return TypeBool;
+        case NodeCast: return [Word typeOf:[Parser word:node.token in:text of:tokens]];
+        case NodeName: return node.third == 0 ? TypeNone : [Constants typeOfConstant:node.third in:text of:tokens nodes:nodes];
+        case NodeNegative: return [Constants typeOf:node.first in:text of:tokens nodes:nodes];
+        case NodeChoice: {
+            int yes = [Constants typeOf:node.second in:text of:tokens nodes:nodes];
+            return [Constants common:yes with:[Constants typeOf:node.third in:text of:tokens nodes:nodes]];
+        }
+        case NodeBinary: {
+            if ([Constants compares:node.other] || [Constants joins:node.other]) return TypeBool;
+            int a = [Constants typeOf:node.first in:text of:tokens nodes:nodes];
+            int b = [Constants typeOf:node.second in:text of:tokens nodes:nodes];
+            if ([Constants shifts:node.other]) return [Constants worked:a != TypeNone ? a : b with:TypeNone];
+            return [Constants worked:a with:b];
+        }
+        default: return TypeNone;
+    }
+}
+
++ (BOOL)isNumber:(WYVUInteger)at nodes:(WYVArray<Node> *)nodes { return nodes[at].kind == NodeInteger || nodes[at].kind == NodeNumber; }
+
++ (WYVUInt64)number:(WYVUInteger)at of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    return nodes[at].kind == NodeNumber ? nodes[at].other : tokens[nodes[at].token].value;
+}
+
+// Is there nothing but whole numbers that are written out in it? 1 if they are all below 2^31, 2 if not, 0 if there is more.
++ (int)plain:(WYVUInteger)at of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    if ([Constants isNumber:at nodes:nodes]) return [Constants number:at of:tokens nodes:nodes] < 0x80000000 ? 1 : 2;
+    Node node = nodes[at];
+    if (node.kind == NodeNegative) return [Constants plain:node.first of:tokens nodes:nodes];
+    if (node.kind != NodeBinary || [Constants compares:node.other] || [Constants joins:node.other]) return 0;
+    int a = [Constants plain:node.first of:tokens nodes:nodes];
+    int b = [Constants plain:node.second of:tokens nodes:nodes];
+    if (a == 0 || b == 0) return 0;
+    return a > b ? a : b;
+}
+
+// The type that C works in where there is something to work out between such numbers, as in `1 / 2`.
++ (int)written:(WYVUInteger)at of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    if ([Constants isNumber:at nodes:nodes]) return TypeNone;
+    if (nodes[at].kind == NodeNegative && [Constants isNumber:nodes[at].first nodes:nodes]) return TypeNone;
+    switch ([Constants plain:at of:tokens nodes:nodes]) { case 1: return TypeInt; case 2: return TypeInt64; default: return TypeNone; }
+}
+
+// MARK: Whole numbers
+
++ (Settled)whole:(BOOL)negative size:(WYVUInt64)size { return (Settled){WorthWhole, negative && size > 0, size}; }
+
+- (Settled)tooLarge:(BOOL)negative as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    if (![Constants isWhole:type]) return [self no:DoubtOther of:constant nodes:nodes];
+    Settled none = {0};
+    BOOL below = negative && (type == TypeUInt64 || type == TypeByte);
+    [self doubt:below ? DoubtNegative : DoubtFit of:constant about:0 type:type value:none nodes:nodes];
+    return none;
+}
+
+// `n`, if that is a value of the type.
+- (Settled)fit:(Settled)n as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    WYVUInt64 most = MOST;
+    switch (type) {
+        case TypeInt: most = n.negative ? 0x80000000 : 0x7FFFFFFF; break;
+        case TypeInt64: most = n.negative ? HALF : HALF - 1; break;
+        case TypeByte: most = n.negative ? 0 : 255; break;
+        case TypeUInt64: most = n.negative ? 0 : MOST; break;
+        default: return [self no:DoubtOther of:constant nodes:nodes];
+    }
+    return n.size > most ? [self tooLarge:n.negative as:type for:constant nodes:nodes] : n;
+}
+
+// The same, and where a `float` or a `double` is needed the number has to be one exactly.
+- (Settled)plain:(Settled)n as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    if (type != TypeFloat && type != TypeDouble) return [self fit:n as:type for:constant nodes:nodes];
+    BOOL exact = n.size < HALF;
+    if (exact && type == TypeFloat) {
+        float x = (float)n.size;
+        exact = (WYVUInt64)x == n.size;
+        if (exact) return (Settled){WorthFloat, NO, [WYVBits ofFloat:n.negative ? -x : x]};
+    }
+    else if (exact) {
+        double x = (double)n.size;
+        exact = (WYVUInt64)x == n.size;
+        if (exact) return (Settled){WorthDouble, NO, [WYVBits ofDouble:n.negative ? -x : x]};
+    }
+    [self doubt:type == TypeFloat ? DoubtFloat : DoubtDouble of:constant about:0 type:type value:n nodes:nodes];
+    return (Settled){0};
+}
+
+- (Settled)sum:(Settled)a and:(Settled)b as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    Settled sum = {0};
+    if (a.negative == b.negative) {
+        if (a.size > MOST - b.size) return [self tooLarge:a.negative as:type for:constant nodes:nodes];
+        sum = [Constants whole:a.negative size:a.size + b.size];
+    }
+    else if (a.size >= b.size) sum = [Constants whole:a.negative size:a.size - b.size];
+    else sum = [Constants whole:b.negative size:b.size - a.size];
+    return [self fit:sum as:type for:constant nodes:nodes];
+}
+
+- (Settled)product:(Settled)a and:(Settled)b as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    BOOL negative = a.negative != b.negative;
+    if (a.size > 0 && b.size > MOST / a.size) return [self tooLarge:negative as:type for:constant nodes:nodes];
+    return [self fit:[Constants whole:negative size:a.size * b.size] as:type for:constant nodes:nodes];
+}
+
+// `/` and `%`. For the rest the quotient has to fit as well.
+- (Settled)quotient:(Settled)a by:(Settled)b rest:(BOOL)rest as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    if (b.size == 0) return [self no:DoubtZero of:constant nodes:nodes];
+    Settled whole = [self fit:[Constants whole:a.negative != b.negative size:a.size / b.size] as:type for:constant nodes:nodes];
+    return rest ? [self fit:[Constants whole:a.negative size:a.size % b.size] as:type for:constant nodes:nodes] : whole;
+}
+
+- (Settled)shift:(Settled)a by:(Settled)b left:(BOOL)left as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    WYVUInt64 bits = (WYVUInt64)[Constants bitsOf:type];
+    if (b.negative || b.size >= bits) {
+        [self doubt:DoubtShift of:constant about:0 type:type value:b nodes:nodes];
+        return (Settled){0};
+    }
+    if (left) {
+        if (b.size > 0 && a.size >> (64 - b.size) != 0) return [self tooLarge:a.negative as:type for:constant nodes:nodes];
+        WYVUInt64 times = (WYVUInt64)1 << b.size;
+        return [self fit:[Constants whole:a.negative size:a.size * times] as:type for:constant nodes:nodes];
+    }
+    // to the right it goes down, below 0 as well
+    WYVUInt64 less = a.negative ? ((a.size - 1) >> b.size) + 1 : a.size >> b.size;
+    return [self fit:[Constants whole:a.negative size:less] as:type for:constant nodes:nodes];
+}
+
+// The number as the machine keeps it, in as many bits as `most` has.
++ (WYVUInt64)bits:(Settled)n most:(WYVUInt64)most { return n.negative ? most - (n.size - 1) : n.size; }
+
+- (Settled)mix:(Settled)a and:(Settled)b by:(WYVUInteger)sign as:(int)type for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    WYVUInt64 most = MOST >> (WYVUInt64)(64 - [Constants bitsOf:type]);
+    WYVUInt64 x = [Constants bits:a most:most];
+    WYVUInt64 y = [Constants bits:b most:most];
+    WYVUInt64 r = sign == '&' ? x & y : sign == '|' ? x | y : x ^ y;
+    BOOL negative = (type == TypeInt || type == TypeInt64) && r > most / 2;
+    return [self fit:[Constants whole:negative size:negative ? most - r + 1 : r] as:type for:constant nodes:nodes];
+}
+
+// MARK: Expressions
+
++ (Settled)truth:(BOOL)yes { return (Settled){WorthTruth, NO, yes ? 1 : 0}; }
+
+// What is known of a constant that has been worked out.
++ (Settled)settled:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    WYVUInteger what = nodes[constant].second;
+    if (what < 2) return (Settled){0};
+    return (Settled){(int)((what - 2) / 2), what % 2 == 1, nodes[constant].third};
+}
+
+// The value of a constant. `second` of its node is 0 before, 1 while it is being worked out, and says what `third` is then.
+- (Settled)valueOf:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    if (nodes[constant].second > 1) return [Constants settled:constant nodes:nodes];
+    if (nodes[constant].second == 1) return [self no:DoubtItself of:constant nodes:nodes];
+    nodes[constant].second = 1;
+    int type = [Constants typeOfConstant:constant in:text of:tokens nodes:nodes];
+    WYVUInteger value = nodes[constant].first;
+    Settled v = {0};
+    if (type != TypeNone) v = [self work:value as:type for:constant in:text of:tokens nodes:nodes];
+    else if (nodes[value].kind == NodeText) v = (Settled){WorthText, NO, nodes[value].token};
+    else if (nodes[value].kind == NodeName || nodes[value].kind == NodeHidden) v = [self named:value as:TypeNone for:constant in:text of:tokens nodes:nodes];
+    else v = [self no:DoubtText of:constant nodes:nodes];
+    if (self.doubt != DoubtNone) return v;
+    nodes[constant].second = 2 + (WYVUInteger)v.kind * 2 + (v.negative ? 1 : 0);
+    nodes[constant].third = v.size;
+    return v;
+}
+
+// The value of the constant that the node `at` names, for another one.
+- (Settled)named:(WYVUInteger)at as:(int)type for:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    Settled none = {0};
+    WYVUInteger other = nodes[at].kind == NodeName ? nodes[at].third : 0;
+    if (other == 0) { [self doubt:DoubtNoConstant of:constant about:at type:0 value:none nodes:nodes]; return none; }
+    if (other == constant) return [self no:DoubtItself of:constant nodes:nodes];
+    if (other > constant && nodes[other].line >> 32 == nodes[constant].line >> 32) { [self doubt:DoubtFurther of:constant about:at type:0 value:none nodes:nodes]; return none; }
+    Settled v = [self valueOf:other in:text of:tokens nodes:nodes];
+    if ([Constants typeOfConstant:other in:text of:tokens nodes:nodes] == type || (v.kind == WorthWhole && [Constants isWhole:type])) return v;
+    return [self no:DoubtOther of:constant nodes:nodes];
+}
+
+// As a number with a point, or as something to compare.
+- (Settled)join:(Settled)a and:(Settled)b by:(WYVUInteger)sign for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    if (a.kind == WorthFloat && b.kind == WorthFloat) {
+        float x = [WYVBits toFloat:a.size];
+        float y = [WYVBits toFloat:b.size];
+        switch ((int)sign) {
+            case '+': x = x + y; break;
+            case '-': x = x - y; break;
+            case '*': x = x * y; break;
+            default: x = x / y;
+        }
+        return (Settled){WorthFloat, NO, [WYVBits ofFloat:x]};
+    }
+    if (a.kind == WorthDouble && b.kind == WorthDouble) {
+        double x = [WYVBits toDouble:a.size];
+        double y = [WYVBits toDouble:b.size];
+        switch ((int)sign) {
+            case '+': x = x + y; break;
+            case '-': x = x - y; break;
+            case '*': x = x * y; break;
+            default: x = x / y;
+        }
+        return (Settled){WorthDouble, NO, [WYVBits ofDouble:x]};
+    }
+    return [self no:DoubtOther of:constant nodes:nodes];
+}
+
+- (Settled)compare:(Settled)a with:(Settled)b by:(WYVUInteger)sign for:(WYVUInteger)constant nodes:(WYVArray<Node> *)nodes
+{
+    BOOL less = NO, same = NO, more = NO;
+    if (a.kind != b.kind || a.kind == WorthNone || a.kind == WorthText) return [self no:DoubtOther of:constant nodes:nodes];
+    if (a.kind == WorthFloat) {
+        float x = [WYVBits toFloat:a.size];
+        float y = [WYVBits toFloat:b.size];
+        less = x < y; same = x == y; more = x > y;
+    }
+    else if (a.kind == WorthDouble) {
+        double x = [WYVBits toDouble:a.size];
+        double y = [WYVBits toDouble:b.size];
+        less = x < y; same = x == y; more = x > y;
+    }
+    else {
+        same = a.negative == b.negative && a.size == b.size;
+        if (a.kind == WorthTruth && sign != '=' * 257 && sign != '!' + '=' * 256) return [self no:DoubtOther of:constant nodes:nodes];
+        less = a.negative != b.negative ? a.negative : a.negative ? a.size > b.size : a.size < b.size;
+        more = !less && !same;
+    }
+    switch ((int)sign) {
+        case '<': return [Constants truth:less];
+        case '>': return [Constants truth:more];
+        case '<' + '=' * 256: return [Constants truth:less || same];
+        case '>' + '=' * 256: return [Constants truth:more || same];
+        case '=' * 257: return [Constants truth:same];
+        default: return [Constants truth:!same];
+    }
+}
+
+- (BOOL)asks:(WYVUInteger)at for:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    Settled v = [self work:at as:TypeBool for:constant in:text of:tokens nodes:nodes];
+    if (v.kind != WorthTruth) [self no:DoubtOther of:constant nodes:nodes];
+    return v.size == 1;
+}
+
+- (Settled)wholeOf:(WYVUInteger)at as:(int)type for:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    Settled v = [self work:at as:type for:constant in:text of:tokens nodes:nodes];
+    return v.kind == WorthWhole ? v : [self no:DoubtOther of:constant nodes:nodes];
+}
+
+- (Settled)binary:(Node)node as:(int)type for:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    WYVUInteger sign = node.other;
+    if ([Constants compares:sign]) {
+        if (type != TypeBool) return [self no:DoubtOther of:constant nodes:nodes];
+        int first = [Constants typeOf:node.first in:text of:tokens nodes:nodes];
+        int both = [Constants common:first with:[Constants typeOf:node.second in:text of:tokens nodes:nodes]];
+        if (both == TypeNone) both = TypeInt;
+        Settled a = [self work:node.first as:both for:constant in:text of:tokens nodes:nodes];
+        Settled b = [self work:node.second as:both for:constant in:text of:tokens nodes:nodes];
+        return [self compare:a with:b by:sign for:constant nodes:nodes];
+    }
+    if ([Constants joins:sign]) {
+        if (type != TypeBool) return [self no:DoubtOther of:constant nodes:nodes];
+        BOOL a = [self asks:node.first for:constant in:text of:tokens nodes:nodes];
+        BOOL b = [self asks:node.second for:constant in:text of:tokens nodes:nodes];
+        return [Constants truth:sign == '&' * 257 ? a && b : a || b];
+    }
+    BOOL shifts = [Constants shifts:sign];
+    BOOL bits = sign == '&' || sign == '|' || sign == '^';
+    if (shifts || bits || sign == '%') {
+        if (![Constants isWhole:type] && sign != '%') return [self no:DoubtOther of:constant nodes:nodes];
+        Settled a = [self wholeOf:node.first as:type for:constant in:text of:tokens nodes:nodes];
+        // `~a` is `a ^ -1`, also where there is no -1
+        Node other = nodes[node.second];
+        BOOL all = bits && other.kind == NodeNegative && [Constants isNumber:other.first nodes:nodes] && [Constants number:other.first of:tokens nodes:nodes] == 1;
+        Settled b = {WorthWhole, YES, 1};
+        if (!all) b = [self wholeOf:node.second as:type for:constant in:text of:tokens nodes:nodes];
+        if (self.doubt != DoubtNone) return b;
+        if (shifts) return [self shift:a by:b left:sign == '<' * 257 as:type for:constant nodes:nodes];
+        if (bits) return [self mix:a and:b by:sign as:type for:constant nodes:nodes];
+        return [self quotient:a by:b rest:YES as:type for:constant nodes:nodes];
+    }
+    Settled a = [self work:node.first as:type for:constant in:text of:tokens nodes:nodes];
+    Settled b = [self work:node.second as:type for:constant in:text of:tokens nodes:nodes];
+    if (self.doubt != DoubtNone) return b;
+    if (a.kind != WorthWhole || b.kind != WorthWhole) return [self join:a and:b by:sign for:constant nodes:nodes];
+    switch ((int)sign) {
+        case '+': return [self sum:a and:b as:type for:constant nodes:nodes];
+        case '-': return [self sum:a and:[Constants whole:!b.negative size:b.size] as:type for:constant nodes:nodes];
+        case '*': return [self product:a and:b as:type for:constant nodes:nodes];
+        default: return [self quotient:a by:b rest:NO as:type for:constant nodes:nodes];
+    }
+}
+
+// The value of an expression in a constant, as a value of the type.
+- (Settled)work:(WYVUInteger)at as:(int)type for:(WYVUInteger)constant in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    if (self.doubt != DoubtNone) return (Settled){0};
+    Node node = nodes[at];
+    if (type == TypeFloat || type == TypeDouble) {
+        // worked out in its own type first, and then made wider
+        int own = [Constants typeOf:at in:text of:tokens nodes:nodes];
+        if (own == TypeNone) own = [Constants written:at of:tokens nodes:nodes];
+        if (own != TypeNone && own != type) {
+            if (![Constants isWhole:own] && ![Constants does:own widenTo:type]) return [self no:DoubtOther of:constant nodes:nodes];
+            Settled v = [self work:at as:own for:constant in:text of:tokens nodes:nodes];
+            if (v.kind == WorthWhole) return [self plain:v as:type for:constant nodes:nodes];
+            if (v.kind != WorthFloat) return [self no:DoubtOther of:constant nodes:nodes];
+            double wide = (double)[WYVBits toFloat:v.size];
+            return (Settled){WorthDouble, NO, [WYVBits ofDouble:wide]};
+        }
+    }
+    switch (node.kind) {
+        case NodeInteger: case NodeNumber:
+            return [self plain:[Constants whole:NO size:[Constants number:at of:tokens nodes:nodes]] as:type for:constant nodes:nodes];
+        case NodeFloat: return type == TypeFloat ? (Settled){WorthFloat, NO, tokens[node.token].value} : [self no:DoubtOther of:constant nodes:nodes];
+        case NodeDouble: return type == TypeDouble ? (Settled){WorthDouble, NO, tokens[node.token].value} : [self no:DoubtOther of:constant nodes:nodes];
+        case NodeTruth: return type == TypeBool ? [Constants truth:node.other == 1] : [self no:DoubtOther of:constant nodes:nodes];
+        case NodeName: case NodeHidden: {
+            Settled v = [self named:at as:type for:constant in:text of:tokens nodes:nodes];
+            return v.kind == WorthWhole ? [self fit:v as:type for:constant nodes:nodes] : v;
+        }
+        case NodeNegative: {
+            if ([Constants isNumber:node.first nodes:nodes]) return [self plain:[Constants whole:YES size:[Constants number:node.first of:tokens nodes:nodes]] as:type for:constant nodes:nodes];
+            Settled v = [self work:node.first as:type for:constant in:text of:tokens nodes:nodes];
+            if (v.kind == WorthWhole) return [self fit:[Constants whole:!v.negative size:v.size] as:type for:constant nodes:nodes];
+            if (v.kind == WorthFloat) return (Settled){WorthFloat, NO, [WYVBits ofFloat:-[WYVBits toFloat:v.size]]};
+            if (v.kind == WorthDouble) return (Settled){WorthDouble, NO, [WYVBits ofDouble:-[WYVBits toDouble:v.size]]};
+            return [self no:DoubtOther of:constant nodes:nodes];
+        }
+        case NodeBinary: return [self binary:node as:type for:constant in:text of:tokens nodes:nodes];
+        case NodeNot: {
+            if (type != TypeBool) return [self no:DoubtOther of:constant nodes:nodes];
+            BOOL yes = [self asks:node.first for:constant in:text of:tokens nodes:nodes];
+            return [Constants truth:!yes];
+        }
+        case NodeChoice: {
+            Settled yes = [self work:node.second as:type for:constant in:text of:tokens nodes:nodes];
+            Settled no = [self work:node.third as:type for:constant in:text of:tokens nodes:nodes];
+            BOOL first = [self asks:node.first for:constant in:text of:tokens nodes:nodes];
+            return first ? yes : no;
+        }
+        case NodeCast: {
+            if ([Word typeOf:[Parser word:node.token in:text of:tokens]] != type) return [self no:DoubtOther of:constant nodes:nodes];
+            // between whole numbers the value has to fit
+            int from = [Constants typeOf:node.first in:text of:tokens nodes:nodes];
+            if (![Constants isWhole:from]) return [self work:node.first as:type for:constant in:text of:tokens nodes:nodes];
+            if (![Constants isWhole:type]) return [self no:DoubtOther of:constant nodes:nodes];
+            Settled v = [self wholeOf:node.first as:from for:constant in:text of:tokens nodes:nodes];
+            return [self fit:v as:type for:constant nodes:nodes];
+        }
+        default: return [self no:DoubtUnknown of:constant nodes:nodes];
+    }
+}
+
+// MARK: Names
+
+// How near file `other` is to file `k`: 0 is the same, then come those it imports, in their order. NO_TOKEN if it does not see it.
++ (WYVUInteger)from:(WYVUInteger)k to:(WYVUInteger)other files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen
+{
+    if (k == other) return 0;
+    for (WYVUInteger i = 0; i < files[k].seen; i++) if (seen[files[k].firstSeen + i] == other) return i + 1;
+    return NO_TOKEN;
+}
+
+// The nearest constant that file `k` sees by a name, of a list of those that have it. Not the one of file `but`.
++ (WYVUInteger)nearest:(WYVUInteger)list from:(WYVUInteger)k but:(WYVUInteger)but files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen nodes:(WYVArray<Node> *)nodes
+{
+    WYVUInteger best = 0;
+    WYVUInteger far = NO_TOKEN;
+    for (WYVUInteger at = list; at != 0; at = nodes[at].second) {
+        WYVUInteger file = nodes[at].line >> 32;
+        WYVUInteger way = file == but ? NO_TOKEN : [Constants from:k to:file files:files seen:seen];
+        if (way < far) { far = way; best = at; }
+    }
+    return best;
+}
+
+// Notes in each name in an expression which constant it is.
++ (void)link:(WYVUInteger)at from:(WYVUInteger)k by:(WYVMutableDictionary<WYVUInteger> *)names files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen
+          in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    if (at == 0) return;
+    Node node = nodes[at];
+    switch (node.kind) {
+        case NodeName:
+            // `a.b` is no constant
+            if (node.other == NO_TOKEN) nodes[at].third = [Constants nearest:names[[Parser word:node.token in:text of:tokens]] from:k but:NO_TOKEN files:files seen:seen nodes:nodes];
+            return;
+        case NodeNegative: case NodeNot: case NodeCast: case NodeBinary: case NodeChoice:
+            [Constants link:node.first from:k by:names files:files seen:seen in:text of:tokens nodes:nodes];
+            [Constants link:node.second from:k by:names files:files seen:seen in:text of:tokens nodes:nodes];
+            [Constants link:node.third from:k by:names files:files seen:seen in:text of:tokens nodes:nodes];
+            return;
+        default: return;
+    }
+}
+
+// Works out all constants of a module of these files. A name that a file uses must not be in two that it sees.
+- (void)settle:(WYVUInteger)module files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen in:(WYVString *)text raw:(WYVArray<Token> *)raw
+            of:(WYVArray<Token> *)tokens nodes:(WYVMutableArray<Node> *)nodes
+{
+    WYVMutableDictionary<WYVUInteger> *names = [WYVMutableDictionary<WYVUInteger> dictionary];
+    WYVUInteger first = nodes[module].third;
+    // `second` leads to another constant of the same name, until all names are linked
+    BOOL twice = NO;
+    for (WYVUInteger at = first; at != 0; at = nodes[at].next) {
+        WYVString *name = [Parser word:nodes[at].token in:text of:tokens];
+        nodes[at].second = names[name];
+        if (names[name] != 0) twice = YES;
+        names[name] = at;
+    }
+    for (WYVUInteger at = first; at != 0; at = nodes[at].next) {
+        [Constants link:nodes[at].first from:nodes[at].line >> 32 by:names files:files seen:seen in:text of:tokens nodes:nodes];
+    }
+    Constants both = {0};
+    if (twice) [both clashIn:first by:names files:files seen:seen in:text raw:raw of:tokens nodes:nodes];
+    for (WYVUInteger at = first; at != 0; at = nodes[at].next) nodes[at].second = 0;
+    for (WYVUInteger at = first; at != 0 && self.doubt == DoubtNone; at = nodes[at].next) [self valueOf:at in:text of:tokens nodes:nodes];
+    if (self.doubt == DoubtNone) self = both;
+}
+
+// Is a name that a file uses in two files that it sees?
+- (void)clashIn:(WYVUInteger)first by:(WYVMutableDictionary<WYVUInteger> *)names files:(WYVArray<File> *)files seen:(WYVArray<WYVUInteger> *)seen
+             in:(WYVString *)text raw:(WYVArray<Token> *)raw of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    Settled none = {0};
+    for (WYVUInteger k = 0; k < files.count; k++) {
+        for (WYVUInteger way = 0; way <= files[k].seen; way++) {
+            WYVUInteger file = way == 0 ? k : seen[files[k].firstSeen + way - 1];
+            for (WYVUInteger at = first; at != 0; at = nodes[at].next) {
+                if (nodes[at].line >> 32 != file) continue;
+                WYVString *name = [Parser word:nodes[at].token in:text of:tokens];
+                WYVUInteger list = names[name];
+                if (nodes[list].second == 0) continue;
+                WYVUInteger other = [Constants nearest:list from:k but:file files:files seen:seen nodes:nodes];
+                if (other == 0) continue;
+                for (WYVUInteger i = files[k].first; i < files[k].end; i++) {
+                    if (raw[i].kind != KindWord || ![name isEqualToString:[Parser word:i in:text of:raw]]) continue;
+                    [self doubt:DoubtBoth of:at about:other type:0 value:none nodes:nodes];
+                    self.line = raw[i].line;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+@end
