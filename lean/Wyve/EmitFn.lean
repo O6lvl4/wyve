@@ -488,7 +488,7 @@ def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
 
 /-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
     eight times the work it turns out to be, and so would call them. -/
-def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_", "WYVString__orderShort_"]
+def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_", "WYVString__orderShort_", "WYVBytes_manySame_and_count_"]
 
 /-- Never put in place: what is seldom needed, and would make its caller save registers each time. -/
 def neverInPlace : List String := ["WYVString__orderUneven_", "WYVBytes_same_and_count_", "WYVBytes_restSame_and_count_"]
