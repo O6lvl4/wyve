@@ -20,7 +20,7 @@ ADDS- (BOOL)containsKey:(TYPE)key;
 KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n - 1; }
 - (UInteger)find:(TYPE)key {
     if (self.kEnds.count == 0) { return 0; }
-    return [WYVTable find:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
+    return [Wyve$Table find:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
 }
 // The number of the key, which is there from now on. As in every dictionary, number 0 is none.
 - (UInteger)place:(TYPE)key {
@@ -52,7 +52,7 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
     if (first == 1) { for (UInteger i = 0; i < self.kSlots.count; i++) { self.kSlots[i] = 0; } }
     for (UInteger j = first; j <= k; j++) {
         UInteger v = self.kEnds[j];
-        UInteger at = [WYVTable hash:[String stringWithBytes:self.kBytes + (v >> 28) length:v & 268435455]] & last;
+        UInteger at = [Wyve$Table hash:[String stringWithBytes:self.kBytes + (v >> 28) length:v & 268435455]] & last;
         while (self.kSlots[at] != 0) { at = (at + 1) & last; }
         self.kSlots[at] = j;
     }

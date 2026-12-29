@@ -147,6 +147,9 @@ These names are the language's, and no type of a program can have one; nor `Stru
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
 with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
 
+What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
+they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
+
 `UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
 address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
 a cast. Where an address has 32 bits they would be two types, so code that is to run there as well
@@ -636,7 +639,23 @@ An array that is given to the property goes where the old one was, if there is r
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
 it is a copy if `take:` changes `player`.
 
-An array of strings or of arrays and a dictionary cannot be properties yet.
+So can a dictionary, of numbers, strings, or structs that have only numbers:
+
+```objc
+@property MutableDictionary<int> *wins;        // empty at first
+@property Dictionary<String *> *colours;       // only gets another as a whole
+
+player.wins[@"Ann"] += 1;
+players[i].wins[@"Bob"] = 3;
+for (String *who in player.wins.allKeys) { … }
+player.colours = @{@"Ann": @"red"};
+Player other = player;                         // has a dictionary of its own
+```
+
+It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
+`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+
+An array of strings or of arrays cannot be a property yet.
 
 ## Devices
 

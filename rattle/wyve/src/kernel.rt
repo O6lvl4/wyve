@@ -60,7 +60,7 @@ impl<'a> Scope<'a> {
             Expr::Text(_) => wrong(line, String::from("expected a float, found a string")),
             Expr::Double(_) => wrong(line, String::from("this literal is a `double`; write `1.0f` for a `float`")),
             Expr::Int(n) => wrong(line, format!("expected a float, found integer literal `{}`", n)),
-            Expr::Var(x) if self.is_iv(x) => wrong(line, format!("expected a float, but `{}` is `WYVUInteger`", x)),
+            Expr::Var(x) if self.is_iv(x) => wrong(line, format!("expected a float, but `{}` is `Wyve$UInteger`", x)),
             Expr::Var(x) => match self.ty(x) {
                 Some(Type::Value(Number::Float)) => Ok(Term::Var(x.clone())),
                 Some(_) => wrong(line, format!("`{}` is not a float", x)),
@@ -116,7 +116,7 @@ pub fn elab_step(params: &[Param], s: &Stmt) -> E<Step> {
         Expr::Int(n) => Bound::Lit(n.saturating_sub(sub)),
         Expr::Var(x) => match c.ty(x) {
             Some(Type::Value(Number::UInt64)) => Bound::Param(x.clone(), sub),
-            Some(_) => return wrong(line, format!("loop bound `{}` is not `WYVUInteger`", x)),
+            Some(_) => return wrong(line, format!("loop bound `{}` is not `Wyve$UInteger`", x)),
             None => return wrong(line, format!("`{}` is not defined", x)),
         },
         _ => return unsupported(line, String::from("a computed loop bound is not implemented yet")),

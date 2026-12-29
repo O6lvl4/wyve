@@ -50,12 +50,12 @@ fn new_one(kind: &str, of: &str, x: &str, line: u64) -> Stmt {
 }
 
 fn shown(kind: &str, of: &str) -> String {
-    let star = if of == "WYVString" { " *" } else { "" };
+    let star = if of == "Wyve$String" { " *" } else { "" };
     match (kind, of.strip_prefix('[').map(|t| t.trim_end_matches(']'))) {
-        ("dictionary", _) => format!("WYVMutableDictionary<{of}{star}> *"),
+        ("dictionary", _) => format!("Wyve$MutableDictionary<{of}{star}> *"),
         (_, Some(t)) => match t.strip_prefix('+') {
-            Some(t) => format!("array of `WYVMutableArray<{t}> *`"),
-            None => format!("array of `WYVArray<{t}> *`"),
+            Some(t) => format!("array of `Wyve$MutableArray<{t}> *`"),
+            None => format!("array of `Wyve$Array<{t}> *`"),
         },
         _ => format!("array of `{of}{star}`"),
     }
@@ -101,7 +101,7 @@ impl<'a> Given<'a> {
     /// The struct or string that this is, if that is plain to see.
     fn type_at(&self, names: &Names, e: &Expr) -> Option<String> {
         match e {
-            Expr::Text(_) => Some(String::from("WYVString")),
+            Expr::Text(_) => Some(String::from("Wyve$String")),
             // of an element of an array
             Expr::Index(x, _) => {
                 let mut parts = x.split('.');
@@ -140,7 +140,7 @@ impl<'a> Given<'a> {
         };
         let mut all = list.iter().filter(|g| g.1 == *s);
         match ty {
-            Some(ty) => all.find(|g| g.0 == ty || (ty == "WYVString" && g.0 == "WYVString_added")),
+            Some(ty) => all.find(|g| g.0 == ty || (ty == "Wyve$String" && g.0 == "WYVString_added")),
             // what it is called on is not known here: if every method of that name gives the same, it is that
             None => {
                 let first = all.next()?;
@@ -198,7 +198,7 @@ impl<'a> Given<'a> {
                 let x = format!("given${}", self.count);
                 first.push(match self.gives(names, &new) {
                     Some(Gives::Value(t)) => Stmt::Declare(t, x.clone(), new, line),
-                    Some(Gives::String) => Stmt::Record(String::from("WYVString"), x.clone(), vec![new], false, line),
+                    Some(Gives::String) => Stmt::Record(String::from("Wyve$String"), x.clone(), vec![new], false, line),
                     Some(Gives::Struct(n)) => Stmt::Record(n, x.clone(), vec![new], false, line),
                     _ => Stmt::Record(String::from("#auto"), x.clone(), vec![new], false, line),
                 });
@@ -242,7 +242,7 @@ impl<'a> Given<'a> {
         if is_split(e) {
             self.count += 1;
             let x = format!("given${}", self.count);
-            first.push(Stmt::Pointer(String::from("mutable WYVString"), x.clone(), new, line));
+            first.push(Stmt::Pointer(String::from("mutable Wyve$String"), x.clone(), new, line));
             return Ok(var(&x));
         }
         if let Some(g) = self.target(names, e) {
@@ -296,7 +296,7 @@ impl<'a> Given<'a> {
         out.push(self.filling(g, &whole.rebuilt(es), x, line));
         if if auto { is_fixed } else { !changes } {
             // see `Parser::made`
-            let how = if given == "dictionary" || g.3 == "WYVString" || g.3.starts_with('[') { "frozen" } else { "fixed" };
+            let how = if given == "dictionary" || g.3 == "Wyve$String" || g.3.starts_with('[') { "frozen" } else { "fixed" };
             out.push(Stmt::Growing(String::from(how), String::from(x), Expr::Int(0), line));
         }
         Ok(true)
@@ -333,7 +333,7 @@ impl<'a> Given<'a> {
             if !done {
                 if let Stmt::Pointer(ty, x, _, _) = s {
                     if ty.starts_with("dictionary ") || ty.starts_with("keys ") {
-                        return wrong(line, format!("`{x}` needs {}, or a call that returns a dictionary", if ty.starts_with("keys ") { "`@{@\"key\": value}`" } else { "`[WYVMutableDictionary dictionary]`" }));
+                        return wrong(line, format!("`{x}` needs {}, or a call that returns a dictionary", if ty.starts_with("keys ") { "`@{@\"key\": value}`" } else { "`[Wyve$MutableDictionary dictionary]`" }));
                     }
                 }
                 let again = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
@@ -389,8 +389,8 @@ fn is_copied(ty: &str, names: &Names, y: &str) -> bool {
     let of = lookup(names, y).map(|t| t.trim_start_matches('['));
     match ty.split_once(' ') {
         Some(("dictionary" | "keys", t)) => of == Some(&format!("dictionary {t}")[..]) || of == Some(&format!("keys {t}")[..]),
-        Some(("mutable", "WYVString")) => of == Some("WYVString"),
-        None => ty == "WYVString" && of == Some("WYVString"),
+        Some(("mutable", "Wyve$String")) => of == Some("Wyve$String"),
+        None => ty == "Wyve$String" && of == Some("Wyve$String"),
         _ => false,
     }
 }
@@ -418,9 +418,9 @@ fn filled(kind: &str, of: &str, e: &Expr, out: &str, line: u64) -> Vec<Stmt> {
     let add = |e: Expr| Stmt::Do(Expr::Call(String::from(out), String::from("addObject:"), vec![e]), line);
     let (count, one) = if kind == "dictionary" {
         // the strings of one are looked after where they are read by their key
-        let value = if of == "WYVString" { Expr::Index(from.clone(), Box::new(ask("keyAtIndex:"))) } else { ask("valueAtIndex:") };
+        let value = if of == "Wyve$String" { Expr::Index(from.clone(), Box::new(ask("keyAtIndex:"))) } else { ask("valueAtIndex:") };
         (format!("{from}.count"), Stmt::Assign(String::from(out), ask("keyAtIndex:"), false, value, line))
-    } else if of == "WYVString" {
+    } else if of == "Wyve$String" {
         (many_of(&from), add(ask("#at:")))
     } else if of.starts_with('[') || Number::named(of).is_none() {
         (many_of(&from), add(Expr::Index(from.clone(), Box::new(k()))))
@@ -626,7 +626,7 @@ impl Program {
                     _ => None,
                 }).collect();
                 if d.method {
-                    names.push((String::from("self"), if n == "WYVString_added" { String::from("WYVString") } else { n.clone() }));
+                    names.push((String::from("self"), if n == "WYVString_added" { String::from("Wyve$String") } else { n.clone() }));
                 }
                 let b = g.stmts(&names, &b)?;
                 new.push((d, b));

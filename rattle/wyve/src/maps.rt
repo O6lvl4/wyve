@@ -11,9 +11,9 @@ use crate::tree::*;
 use crate::walk::*;
 
 /// What the struct is called, before the type of its values.
-pub const MAP: &str = "WYVMap_";
+pub const MAP: &str = "Wyve$Map_";
 /// The same for a `Dictionary`, which only gets another as a whole.
-pub const KEPT: &str = "WYVKeptMap_";
+pub const KEPT: &str = "Wyve$KeptMap_";
 /// `@{…}` where a property gets it: keys and values, one after the other
 pub const KEYS: &str = "#keys";
 /// Before the type of what an array holds
@@ -196,7 +196,7 @@ impl<'a> Maps<'a> {
     /// What a dictionary of this type has for values, by the compiler's name.
     fn held_in(&self, ty: &str) -> String {
         if ty.ends_with("_String") {
-            return String::from("WYVString");
+            return String::from("Wyve$String");
         }
         self.program.part(ty, "kValues").map_or(String::new(), |t| String::from(t.trim_start_matches("[+").trim_end_matches(']')))
     }
@@ -223,11 +223,11 @@ impl<'a> Maps<'a> {
         }
         let e = e.rebuilt(es);
         if matches!(&e, Expr::Call(k, _, _) if k == KEYS) {
-            return wrong(line, String::from("give this dictionary a name first: `WYVDictionary<int> *d = @{…};`"));
+            return wrong(line, String::from("give this dictionary a name first: `Wyve$Dictionary<int> *d = @{…};`"));
         }
         if let Expr::Call(_, _, args) | Expr::Send(_, _, args) = &e {
             if args.iter().any(|a| self.whole(env, a).is_some()) {
-                return unsupported(line, String::from("a dictionary of a struct as an argument: give the method a copy, `WYVMutableDictionary<…> *d = [… mutableCopy];`"));
+                return unsupported(line, String::from("a dictionary of a struct as an argument: give the method a copy, `Wyve$MutableDictionary<…> *d = [… mutableCopy];`"));
             }
         }
         Ok(match &e {
@@ -285,7 +285,7 @@ impl<'a> Maps<'a> {
     /// `d[key] = e`, `d[key] += e`, or `d[key].x = e`.
     fn put(&mut self, to: Expr, ty: &str, rest: &str, key: Expr, add: bool, e: Expr, line: u64) -> E<Vec<Stmt>> {
         if ty.starts_with(KEPT) {
-            return wrong(line, String::from("this dictionary does not change; make the property a `WYVMutableDictionary`"));
+            return wrong(line, String::from("this dictionary does not change; make the property a `Wyve$MutableDictionary`"));
         }
         if rest.is_empty() && !add {
             return Ok(vec![Stmt::Do(self.message(to, "put:forKey:", vec![e, key]), line)]);
@@ -295,7 +295,7 @@ impl<'a> Maps<'a> {
         }
         self.count += 1;
         let (k, one) = (format!("key${}", self.count), format!("one${}", self.count));
-        let mut all = vec![Stmt::Record(String::from("WYVString"), k.clone(), vec![key], false, line)];
+        let mut all = vec![Stmt::Record(String::from("Wyve$String"), k.clone(), vec![key], false, line)];
         let was = self.message(to.clone(), "at:", vec![var(&k)]);
         let of = self.held_in(ty);
         all.push(match Number::named(&of) {
@@ -344,7 +344,7 @@ impl<'a> Maps<'a> {
                     };
                     if let Some((t, f)) = to {
                         if t.starts_with(KEPT) && ["setObject:forKey:", "removeObjectForKey:", "removeAllObjects"].contains(&f.as_str()) {
-                            return wrong(line, String::from("this dictionary does not change; make the property a `WYVMutableDictionary`"));
+                            return wrong(line, String::from("this dictionary does not change; make the property a `Wyve$MutableDictionary`"));
                         }
                     }
                 }
@@ -365,7 +365,7 @@ impl<'a> Maps<'a> {
                         }
                         Expr::Var(d) => d.clone(),
                         Expr::Call(d, f, _) if (f == "mutableCopy" || f == "copy") && lookup(&env, d).is_some() => d.clone(),
-                        Expr::Call(d, f, _) if d == "WYVMutableDictionary" && (f == "dictionary" || f == "new") => {
+                        Expr::Call(d, f, _) if d == "Wyve$MutableDictionary" && (f == "dictionary" || f == "new") => {
                             out.push(Stmt::Do(self.message(var(x), "clear", Vec::new()), line));
                             continue;
                         }

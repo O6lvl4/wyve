@@ -1,29 +1,29 @@
 
 // `sin(x)` and its like. This is read if a program has one of them.
-@interface WYVMath
+@interface Wyve$Math
 + (float)exp:(float)x;
 + (float)expOne:(float)x;
 + (float)oddExp:(float)x;
 + (double)power:(double)k;
-+ (double)turned:(double)x by:(WYVUInt64)q;
-+ (WYVUInt64)beyond:(double)x;
-+ (WYVUInt64)beyondf:(double)x;
++ (double)turned:(double)x by:(Wyve$UInt64)q;
++ (Wyve$UInt64)beyond:(double)x;
++ (Wyve$UInt64)beyondf:(double)x;
 + (double)sin:(double)x;
 + (double)sinNear:(double)x;
 + (double)cos:(double)x;
 + (double)cosNear:(double)x;
 + (double)nearSin:(double)x by:(double)more;
-+ (double)sinOf:(double)r and:(double)t by:(WYVUInt64)q;
++ (double)sinOf:(double)r and:(double)t by:(Wyve$UInt64)q;
 + (double)tan:(double)x;
 + (double)tanNear:(double)x;
-+ (double)tanOf:(double)r and:(double)t by:(WYVUInt64)q;
-+ (double)farSin:(double)x by:(WYVUInt64)more;
++ (double)tanOf:(double)r and:(double)t by:(Wyve$UInt64)q;
++ (double)farSin:(double)x by:(Wyve$UInt64)more;
 + (double)farTan:(double)x;
 + (double)expd:(double)x;
 + (double)expdOne:(double)x;
 + (double)oddExpd:(double)x;
 + (double)log:(double)x;
-+ (WYVUInt64)logBeyond:(double)x;
++ (Wyve$UInt64)logBeyond:(double)x;
 + (double)logNear:(double)x;
 + (double)plainLog:(double)x less:(double)few;
 + (double)oddLog:(double)x;
@@ -35,7 +35,7 @@
 + (double)tanhOne:(double)x;
 + (double)oddTanh:(double)x;
 + (double)pow:(double)x to:(double)y;
-+ (WYVUInt64)powBeyond:(double)x to:(double)y;
++ (Wyve$UInt64)powBeyond:(double)x to:(double)y;
 + (double)powNear:(double)x to:(double)y;
 + (double)oddPlainPow:(double)x to:(double)y less:(double)few;
 + (double)oddPower:(double)e and:(double)rest;
@@ -43,7 +43,7 @@
 + (float)sinf:(float)x;
 + (float)oddSinf:(float)x;
 + (float)sinfNear:(float)x;
-+ (float)turnf:(double)y by:(WYVUInt64)more;
++ (float)turnf:(double)y by:(Wyve$UInt64)more;
 + (float)cosf:(float)x;
 + (float)cosfNear:(float)x;
 + (float)tanf:(float)x;
@@ -53,17 +53,17 @@
 + (float)atan2f:(float)y x:(float)x;
 + (float)tanhf:(float)x;
 + (float)powf:(float)x to:(float)y;
-+ (WYVUInt64)powfBeyond:(double)x to:(double)y;
++ (Wyve$UInt64)powfBeyond:(double)x to:(double)y;
 + (float)powfNear:(float)x to:(double)y;
-+ (double)tableNear:(WYVUInt64)i;
-+ (double)tableLog:(WYVUInt64)i;
-+ (double)tableLogRest:(WYVUInt64)i;
-+ (WYVUInt64)tablePower:(WYVUInt64)i;
-+ (double)tablePowerRest:(WYVUInt64)i;
-+ (WYVUInt64)tableTurns:(WYVUInt64)i;
++ (double)tableNear:(Wyve$UInt64)i;
++ (double)tableLog:(Wyve$UInt64)i;
++ (double)tableLogRest:(Wyve$UInt64)i;
++ (Wyve$UInt64)tablePower:(Wyve$UInt64)i;
++ (double)tablePowerRest:(Wyve$UInt64)i;
++ (Wyve$UInt64)tableTurns:(Wyve$UInt64)i;
 @end
 
-@implementation WYVMath
+@implementation Wyve$Math
 
 // the same steps as in a kernel (exp.ll)
 + (float)exp:(float)x
@@ -75,9 +75,9 @@
     float z = r * r;
     float p = fma(z, 0.00138146142f, fma(r, 0.00836872352f, 0.0416683874f));
     p = fma(z * z, p, fma(z, fma(r, 0.166665204f, 0.499999938f), r));
-    WYVUInt64 n = [WYVBits ofFloat:s];
-    float a = [WYVBits toFloat:(((n >> 1) + 127) & 255) << 23];
-    float b = [WYVBits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
+    Wyve$UInt64 n = [Wyve$Bits ofFloat:s];
+    float a = [Wyve$Bits toFloat:(((n >> 1) + 127) & 255) << 23];
+    float b = [Wyve$Bits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
     // (p + 1) * a, rounded as the sum is
     float v = fma(p, a, a) * b;
     // past these all are too large, or 0
@@ -89,7 +89,7 @@
 {
     // the same number, for where no loop is around: what is too large or too small has a way of its own, and the power of 2
     // is one factor
-    if (!(fabs(x) < 87.0f)) { return [WYVMath oddExp:x]; }
+    if (!(fabs(x) < 87.0f)) { return [Wyve$Math oddExp:x]; }
     // `k` steps of ln 2, in the lowest bits of `s`, and the power of 2 in two halves, which both are a `float`
     float s = fma(x, 1.44269502f, 12582912.0f);
     float k = s - 12582912.0f;
@@ -97,13 +97,13 @@
     float z = r * r;
     float p = fma(z, 0.00138146142f, fma(r, 0.00836872352f, 0.0416683874f));
     p = fma(z * z, p, fma(z, fma(r, 0.166665204f, 0.499999938f), r));
-    float a = [WYVBits toFloat:(([WYVBits ofFloat:s] + 127) & 255) << 23];
+    float a = [Wyve$Bits toFloat:(([Wyve$Bits ofFloat:s] + 127) & 255) << 23];
     return fma(p, a, a);
 }
 
 + (float)oddExp:(float)x
 {
-    return [WYVMath exp:x];
+    return [Wyve$Math exp:x];
 }
 
 // The rest is for `double`s, without a branch for what is usual, so that a loop with it can go on vectors, and right to one
@@ -113,52 +113,52 @@
 + (double)power:(double)k
 {
     // 2^k, for a whole k from -1022 to 1023
-    return [WYVBits toDouble:[WYVBits ofDouble:k + 6755399441056767.0] << 52];
+    return [Wyve$Bits toDouble:[Wyve$Bits ofDouble:k + 6755399441056767.0] << 52];
 }
 
-+ (double)turned:(double)x by:(WYVUInt64)q
++ (double)turned:(double)x by:(Wyve$UInt64)q
 {
     // with the other sign for a quarter turn of 2 or 3
     return (q & 2) == 0 ? x : -x;
 }
 
-+ (WYVUInt64)beyond:(double)x
++ (Wyve$UInt64)beyond:(double)x
 {
     // is this an angle for which the short way is not enough? For what is no angle at all it is
-    WYVUInt64 large = fabs(x) > 1073741824.0 ? 1 : 0;
-    WYVUInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
+    Wyve$UInt64 large = fabs(x) > 1073741824.0 ? 1 : 0;
+    Wyve$UInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
     return large & plain;
 }
 
-+ (WYVUInt64)beyondf:(double)x
++ (Wyve$UInt64)beyondf:(double)x
 {
     // the same for a `float`
-    WYVUInt64 large = fabs(x) > 16777216.0 ? 1 : 0;
-    WYVUInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
+    Wyve$UInt64 large = fabs(x) > 16777216.0 ? 1 : 0;
+    Wyve$UInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
     return large & plain;
 }
 
 + (double)sin:(double)x
 {
-    if (fabs(x) > 1073741824.0) { return [WYVMath farSin:x by:0]; }
-    return [WYVMath sinNear:x];
+    if (fabs(x) > 1073741824.0) { return [Wyve$Math farSin:x by:0]; }
+    return [Wyve$Math sinNear:x];
 }
 
 + (double)sinNear:(double)x
 {
-    double v = [WYVMath nearSin:x by:0.0];
+    double v = [Wyve$Math nearSin:x by:0.0];
     return x == 0.0 ? x : v;
 }
 
 + (double)cos:(double)x
 {
-    if (fabs(x) > 1073741824.0) { return [WYVMath farSin:x by:1]; }
-    return [WYVMath cosNear:x];
+    if (fabs(x) > 1073741824.0) { return [Wyve$Math farSin:x by:1]; }
+    return [Wyve$Math cosNear:x];
 }
 
 + (double)cosNear:(double)x
 {
-    return [WYVMath nearSin:x by:1.0];
+    return [Wyve$Math nearSin:x by:1.0];
 }
 
 + (double)nearSin:(double)x by:(double)more
@@ -170,11 +170,11 @@
     double r = a - h;
     double t = ((a - r) - h) - fma(n, -0x1.f1976b7ed8fbcp-110, fma(n, 0x1.1a62633145c07p-54, -h));
     // so many quarters more, added where nothing can go over
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0 + more];
-    return [WYVMath sinOf:r and:t by:q];
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:n + 6755399441055744.0 + more];
+    return [Wyve$Math sinOf:r and:t by:q];
 }
 
-+ (double)sinOf:(double)r and:(double)t by:(WYVUInt64)q
++ (double)sinOf:(double)r and:(double)t by:(Wyve$UInt64)q
 {
     double z = r * r;
     double w = z * z;
@@ -186,13 +186,13 @@
     double one = 1.0 - half;
     p = fma(z * r, p, t * one);
     c = fma(w, c, ((1.0 - one) - half) - r * t);
-    return [WYVMath turned:(q & 1) == 0 ? r + p : one + c by:q];
+    return [Wyve$Math turned:(q & 1) == 0 ? r + p : one + c by:q];
 }
 
 + (double)tan:(double)x
 {
-    if (fabs(x) > 1073741824.0) { return [WYVMath farTan:x]; }
-    return [WYVMath tanNear:x];
+    if (fabs(x) > 1073741824.0) { return [Wyve$Math farTan:x]; }
+    return [Wyve$Math tanNear:x];
 }
 
 + (double)tanNear:(double)x
@@ -203,12 +203,12 @@
     double h = n * 0x1.1a62633145c07p-54;
     double r = a - h;
     double t = ((a - r) - h) - fma(n, -0x1.f1976b7ed8fbcp-110, fma(n, 0x1.1a62633145c07p-54, -h));
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
-    double v = [WYVMath tanOf:r and:t by:q];
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:n + 6755399441055744.0];
+    double v = [Wyve$Math tanOf:r and:t by:q];
     return x == 0.0 ? x : v;
 }
 
-+ (double)tanOf:(double)r and:(double)t by:(WYVUInt64)q
++ (double)tanOf:(double)r and:(double)t by:(Wyve$UInt64)q
 {
     double z = r * r;
     double w = z * z;
@@ -235,40 +235,40 @@
     return fma(fma(-v, d, u) + (ul - v * dl), i, v);
 }
 
-+ (double)farSin:(double)x by:(WYVUInt64)more
++ (double)farSin:(double)x by:(Wyve$UInt64)more
 {
     // `x` is `m * 2^e`, and only those bits of 2/pi count that make no whole turns with it: 192 of them
-    WYVUInt64 b = [WYVBits ofDouble:x];
-    WYVUInt64 e = (b >> 52) & 2047;
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:x];
+    Wyve$UInt64 e = (b >> 52) & 2047;
     if (e == 2047) { return (0.0 / 0.0); }
-    WYVUInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
-    WYVUInt64 from = e - 1045;
-    WYVUInt64 k = from >> 5;
-    WYVUInt64 by = from & 31;
-    WYVUInt64 low = m & 0xFFFFFFFF;
-    WYVUInt64 high = m >> 32;
+    Wyve$UInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
+    Wyve$UInt64 from = e - 1045;
+    Wyve$UInt64 k = from >> 5;
+    Wyve$UInt64 by = from & 31;
+    Wyve$UInt64 low = m & 0xFFFFFFFF;
+    Wyve$UInt64 high = m >> 32;
     // times 2/pi, from the end, 32 bits at a time
-    WYVUInt64 carry = 0;
-    WYVUInt64 f0 = 0;
-    WYVUInt64 f1 = 0;
-    WYVUInt64 f2 = 0;
-    WYVUInt64 f3 = 0;
-    WYVUInt64 last = 0;
+    Wyve$UInt64 carry = 0;
+    Wyve$UInt64 f0 = 0;
+    Wyve$UInt64 f1 = 0;
+    Wyve$UInt64 f2 = 0;
+    Wyve$UInt64 f3 = 0;
+    Wyve$UInt64 last = 0;
     for (int j = 5; j >= 0; j--) {
-        WYVUInt64 at = k + (WYVUInt64)j;
-        WYVUInt64 word = (((([WYVMath tableTurns:at] << 32) | [WYVMath tableTurns:at + 1]) << by) >> 32) & 0xFFFFFFFF;
-        WYVUInt64 sum = word * low + (carry & 0xFFFFFFFF);
-        WYVUInt64 other = last * high + (sum & 0xFFFFFFFF);
+        Wyve$UInt64 at = k + (Wyve$UInt64)j;
+        Wyve$UInt64 word = (((([Wyve$Math tableTurns:at] << 32) | [Wyve$Math tableTurns:at + 1]) << by) >> 32) & 0xFFFFFFFF;
+        Wyve$UInt64 sum = word * low + (carry & 0xFFFFFFFF);
+        Wyve$UInt64 other = last * high + (sum & 0xFFFFFFFF);
         carry = (sum >> 32) + (carry >> 32) + (other >> 32);
         last = word;
-        WYVUInt64 out = other & 0xFFFFFFFF;
+        Wyve$UInt64 out = other & 0xFFFFFFFF;
         if (j == 3) { f3 = out; }
         if (j == 2) { f2 = out; }
         if (j == 1) { f1 = out; }
         if (j == 0) { f0 = out; }
     }
     // two bits of quarter turns, and then the part of one: from a half on it is what is missing to the next
-    WYVUInt64 q = f0 >> 30;
+    Wyve$UInt64 q = f0 >> 30;
     f0 = f0 & 0x3FFFFFFF;
     BOOL up = f0 >= 0x20000000;
     if (up) {
@@ -292,43 +292,43 @@
     // a turn the other way for what is below 0
     if ((b >> 63) == 1) { up = !up; q = 4 - q; }
     if (up) { g = -g; t = -t; }
-    return [WYVMath sinOf:g and:t by:q + more];
+    return [Wyve$Math sinOf:g and:t by:q + more];
 }
 
 + (double)farTan:(double)x
 {
     // `x` is `m * 2^e`, and only those bits of 2/pi count that make no whole turns with it: 192 of them
-    WYVUInt64 b = [WYVBits ofDouble:x];
-    WYVUInt64 e = (b >> 52) & 2047;
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:x];
+    Wyve$UInt64 e = (b >> 52) & 2047;
     if (e == 2047) { return (0.0 / 0.0); }
-    WYVUInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
-    WYVUInt64 from = e - 1045;
-    WYVUInt64 k = from >> 5;
-    WYVUInt64 by = from & 31;
-    WYVUInt64 low = m & 0xFFFFFFFF;
-    WYVUInt64 high = m >> 32;
+    Wyve$UInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
+    Wyve$UInt64 from = e - 1045;
+    Wyve$UInt64 k = from >> 5;
+    Wyve$UInt64 by = from & 31;
+    Wyve$UInt64 low = m & 0xFFFFFFFF;
+    Wyve$UInt64 high = m >> 32;
     // times 2/pi, from the end, 32 bits at a time
-    WYVUInt64 carry = 0;
-    WYVUInt64 f0 = 0;
-    WYVUInt64 f1 = 0;
-    WYVUInt64 f2 = 0;
-    WYVUInt64 f3 = 0;
-    WYVUInt64 last = 0;
+    Wyve$UInt64 carry = 0;
+    Wyve$UInt64 f0 = 0;
+    Wyve$UInt64 f1 = 0;
+    Wyve$UInt64 f2 = 0;
+    Wyve$UInt64 f3 = 0;
+    Wyve$UInt64 last = 0;
     for (int j = 5; j >= 0; j--) {
-        WYVUInt64 at = k + (WYVUInt64)j;
-        WYVUInt64 word = (((([WYVMath tableTurns:at] << 32) | [WYVMath tableTurns:at + 1]) << by) >> 32) & 0xFFFFFFFF;
-        WYVUInt64 sum = word * low + (carry & 0xFFFFFFFF);
-        WYVUInt64 other = last * high + (sum & 0xFFFFFFFF);
+        Wyve$UInt64 at = k + (Wyve$UInt64)j;
+        Wyve$UInt64 word = (((([Wyve$Math tableTurns:at] << 32) | [Wyve$Math tableTurns:at + 1]) << by) >> 32) & 0xFFFFFFFF;
+        Wyve$UInt64 sum = word * low + (carry & 0xFFFFFFFF);
+        Wyve$UInt64 other = last * high + (sum & 0xFFFFFFFF);
         carry = (sum >> 32) + (carry >> 32) + (other >> 32);
         last = word;
-        WYVUInt64 out = other & 0xFFFFFFFF;
+        Wyve$UInt64 out = other & 0xFFFFFFFF;
         if (j == 3) { f3 = out; }
         if (j == 2) { f2 = out; }
         if (j == 1) { f1 = out; }
         if (j == 0) { f0 = out; }
     }
     // two bits of quarter turns, and then the part of one: from a half on it is what is missing to the next
-    WYVUInt64 q = f0 >> 30;
+    Wyve$UInt64 q = f0 >> 30;
     f0 = f0 & 0x3FFFFFFF;
     BOOL up = f0 >= 0x20000000;
     if (up) {
@@ -352,7 +352,7 @@
     // a turn the other way for what is below 0
     if ((b >> 63) == 1) { up = !up; q = 4 - q; }
     if (up) { g = -g; t = -t; }
-    return [WYVMath tanOf:g and:t by:q];
+    return [Wyve$Math tanOf:g and:t by:q];
 }
 
 + (double)expd:(double)x
@@ -360,14 +360,14 @@
     // x is n steps of ln(2) / 128, and the rest `d`: see the end of `powNear`
     double q = fma(x, 0x1.71547652b82fep7, 6755399441186688.0);
     double n = q - 6755399441186688.0;
-    WYVUInt64 b = [WYVBits ofDouble:q];
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:q];
     double d = fma(-n, 0x1.62e42fefa39efp-8, x) - n * 0x1.abc9e3b39803fp-63;
     double w = d * d;
-    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [WYVMath tablePowerRest:b & 127] + d);
+    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:b & 127] + d);
     // the power of 2 in two halves, which both are a `double` where the whole is too large or too small for one
-    WYVUInt64 k = ((b >> 7) + 1023) & 4095;
-    double v = [WYVBits toDouble:(((k + 1) >> 1) << 52) | [WYVMath tablePower:b & 127]];
-    v = fma(v, p, v) * [WYVBits toDouble:(k >> 1) << 52];
+    Wyve$UInt64 k = ((b >> 7) + 1023) & 4095;
+    double v = [Wyve$Bits toDouble:(((k + 1) >> 1) << 52) | [Wyve$Math tablePower:b & 127]];
+    v = fma(v, p, v) * [Wyve$Bits toDouble:(k >> 1) << 52];
     // past these all are too large, or 0
     double past = x > 0.0 ? 1.0 / 0.0 : 0.0;
     return x > 709.79 || x < -746.0 ? past : v;
@@ -376,51 +376,51 @@
 + (double)expdOne:(double)x
 {
     // as `expOne`
-    if (!(fabs(x) < 700.0)) { return [WYVMath oddExpd:x]; }
+    if (!(fabs(x) < 700.0)) { return [Wyve$Math oddExpd:x]; }
     // x is n steps of ln(2) / 128, and the rest `d`: see the end of `powNear`
     double q = fma(x, 0x1.71547652b82fep7, 6755399441186688.0);
     double n = q - 6755399441186688.0;
-    WYVUInt64 b = [WYVBits ofDouble:q];
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:q];
     double d = fma(-n, 0x1.62e42fefa39efp-8, x) - n * 0x1.abc9e3b39803fp-63;
     double w = d * d;
-    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [WYVMath tablePowerRest:b & 127] + d);
-    double v = [WYVBits toDouble:((b >> 7) << 52) | [WYVMath tablePower:b & 127]];
+    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:b & 127] + d);
+    double v = [Wyve$Bits toDouble:((b >> 7) << 52) | [Wyve$Math tablePower:b & 127]];
     return fma(v, p, v);
 }
 
 + (double)oddExpd:(double)x
 {
-    return [WYVMath expd:x];
+    return [Wyve$Math expd:x];
 }
 
 + (double)log:(double)x
 {
-    if ([WYVMath logBeyond:x] != 0) { return [WYVMath oddLog:x]; }
-    return [WYVMath logNear:x];
+    if ([Wyve$Math logBeyond:x] != 0) { return [Wyve$Math oddLog:x]; }
+    return [Wyve$Math logNear:x];
 }
 
-+ (WYVUInt64)logBeyond:(double)x
++ (Wyve$UInt64)logBeyond:(double)x
 {
-    WYVUInt64 low = x < 0x1p-1022 ? 1 : 0;
-    WYVUInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
+    Wyve$UInt64 low = x < 0x1p-1022 ? 1 : 0;
+    Wyve$UInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
     return low | plain;
 }
 
 + (double)logNear:(double)x
 {
-    return [WYVMath plainLog:x less:0.0];
+    return [Wyve$Math plainLog:x less:0.0];
 }
 
 + (double)plainLog:(double)x less:(double)few
 {
     // see `powNear`
-    WYVUInt64 b = ([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
-    WYVUInt64 j = (b >> 45) & 127;
-    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
-    double r = fma([WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [WYVMath tableNear:j], -1.0);
-    double t = fma(k, 0x1.62e42fefa38p-1, [WYVMath tableLog:j]);
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
+    Wyve$UInt64 j = (b >> 45) & 127;
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
+    double r = fma([Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
+    double t = fma(k, 0x1.62e42fefa38p-1, [Wyve$Math tableLog:j]);
     double h = t + r;
-    double l = ((t - h) + r) + fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]);
+    double l = ((t - h) + r) + fma(k, 0x1.ef35793c7673p-45, [Wyve$Math tableLogRest:j]);
     double z = r * r;
     double p = fma(z * z, fma(z, -0x1.000306aea1af2p-3, fma(r, 0x1.2492491f07bc3p-3, -0x1.555555521020ap-3)), fma(z, fma(r, 0x1.99999999999c8p-3, -0x1.0000000000007p-2), fma(r, 0x1.5555555555555p-2, -0.5)));
     return h + fma(z, p, l);
@@ -430,7 +430,7 @@
 {
     if (x == 0.0) { return -1.0 / 0.0; }
     if (!(x > 0.0)) { return 0.0 / 0.0; }
-    return x < 1.0 / 0.0 ? [WYVMath plainLog:x * 0x1p54 less:54.0] : x;
+    return x < 1.0 / 0.0 ? [Wyve$Math plainLog:x * 0x1p54 less:54.0] : x;
 }
 
 + (double)atan:(double)x
@@ -502,7 +502,7 @@
     p = fma(p, w * w, fma(fma(z, 0x1.c71c70e7a2bc8p-4, -0x1.24924922b121ap-3), w, fma(z, 0x1.99999999958ebp-3, -0x1.555555555553dp-2)));
     p = fma(r * z, p, fma(-z, l, l));
     // so many eighths of a turn, and then on or back
-    BOOL left = ([WYVBits ofDouble:x] >> 63) == 1;
+    BOOL left = ([Wyve$Bits ofDouble:x] >> 63) == 1;
     double k = mid ? 1.0 : 0.0;
     k = steep ? 2.0 - k : k;
     k = left ? 4.0 - k : k;
@@ -521,7 +521,7 @@
     // the same number, for where no loop is around: nothing here has to be made larger or smaller first
     double ay = fabs(y);
     double ax = fabs(x);
-    if (!(MAX(ay, ax) < 0x1p500) || !(MIN(ay, ax) > 0x1p-400)) { return [WYVMath oddAtan2:y x:x]; }
+    if (!(MAX(ay, ax) < 0x1p500) || !(MIN(ay, ax) > 0x1p-400)) { return [Wyve$Math oddAtan2:y x:x]; }
     BOOL steep = ay > ax;
     double n = steep ? ax : ay;
     double m = steep ? ay : ax;
@@ -539,7 +539,7 @@
     p = fma(p, w * w, fma(fma(z, 0x1.c71c70e7a2bc8p-4, -0x1.24924922b121ap-3), w, fma(z, 0x1.99999999958ebp-3, -0x1.555555555553dp-2)));
     p = fma(r * z, p, fma(-z, l, l));
     // so many eighths of a turn, and then on or back
-    BOOL left = ([WYVBits ofDouble:x] >> 63) == 1;
+    BOOL left = ([Wyve$Bits ofDouble:x] >> 63) == 1;
     double k = mid ? 1.0 : 0.0;
     k = steep ? 2.0 - k : k;
     k = left ? 4.0 - k : k;
@@ -555,7 +555,7 @@
 
 + (double)oddAtan2:(double)y x:(double)x
 {
-    return [WYVMath atan2:y x:x];
+    return [Wyve$Math atan2:y x:x];
 }
 
 + (double)tanh:(double)x
@@ -577,7 +577,7 @@
     // e = exp(2a) - 1 in two parts, and then e / (e + 2)
     double g = r + p;
     double gl = (r - g) + p;
-    double e = [WYVMath power:k];
+    double e = [Wyve$Math power:k];
     double u = fma(e, g, e - 1.0);
     double ul = ((e - 1.0 - u) + e * g) + e * gl;
     double d = u + 2.0;
@@ -594,7 +594,7 @@
 {
     // the same number, for where no loop is around
     double a = fabs(x);
-    if (!(a <= 20.0)) { return [WYVMath oddTanh:x]; }
+    if (!(a <= 20.0)) { return [Wyve$Math oddTanh:x]; }
     double y = a + a;
     double k = floor(fma(a, 0x1.71547652b82fep1, 0.5));
     double s = fma(-k, 0x1.62e42fefa39efp-1, y);
@@ -611,7 +611,7 @@
     // e = exp(2a) - 1 in two parts, and then e / (e + 2)
     double g = r + p;
     double gl = (r - g) + p;
-    double e = [WYVMath power:k];
+    double e = [Wyve$Math power:k];
     double u = fma(e, g, e - 1.0);
     double ul = ((e - 1.0 - u) + e * g) + e * gl;
     double d = u + 2.0;
@@ -625,24 +625,24 @@
 
 + (double)oddTanh:(double)x
 {
-    return [WYVMath tanh:x];
+    return [Wyve$Math tanh:x];
 }
 
 + (double)pow:(double)x to:(double)y
 {
     // what is no plain number, and what comes out too large or too small, goes the long way
-    if ([WYVMath powBeyond:x to:y] != 0) { return [WYVMath oddPow:x to:y]; }
-    return [WYVMath powNear:x to:y];
+    if ([Wyve$Math powBeyond:x to:y] != 0) { return [Wyve$Math oddPow:x to:y]; }
+    return [Wyve$Math powNear:x to:y];
 }
 
-+ (WYVUInt64)powBeyond:(double)x to:(double)y
++ (Wyve$UInt64)powBeyond:(double)x to:(double)y
 {
     // y * log(x) is less than this, as log(x) is close to k * log(2)
-    double k = [WYVBits toDouble:((([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000) >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double k = [Wyve$Bits toDouble:((([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000) >> 52) | 0x4330000000000000] - 4503599627371519.0;
     double most = fabs(y) * fma(fabs(k), 0.7, 0.36);
-    WYVUInt64 large = most < 690.0 ? 0 : 1;
-    WYVUInt64 low = x < 0x1p-1022 ? 1 : 0;
-    WYVUInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
+    Wyve$UInt64 large = most < 690.0 ? 0 : 1;
+    Wyve$UInt64 low = x < 0x1p-1022 ? 1 : 0;
+    Wyve$UInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
     return large | low | plain;
 }
 
@@ -650,16 +650,16 @@
 {
     // `oddPlainPow`, where that asks nothing
     // x = m * 2^k, and m is close to 1 once it is multiplied by one of 128 numbers whose logarithms are known
-    WYVUInt64 b = ([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
-    WYVUInt64 j = (b >> 45) & 127;
-    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
-    double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
+    Wyve$UInt64 j = (b >> 45) & 127;
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double m = [Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
     // (nothing is rounded here: those numbers have eight or nine bits)
-    double r = fma(m, [WYVMath tableNear:j], -1.0);
+    double r = fma(m, [Wyve$Math tableNear:j], -1.0);
     // the logarithm in two parts
-    double t = fma(k, 0x1.62e42fefa38p-1, [WYVMath tableLog:j]);
+    double t = fma(k, 0x1.62e42fefa38p-1, [Wyve$Math tableLog:j]);
     double h = t + r;
-    double l = fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r);
+    double l = fma(k, 0x1.ef35793c7673p-45, [Wyve$Math tableLogRest:j]) + ((t - h) + r);
     double o = -0.5 * r;
     double s = r * o;
     double g = h + s;
@@ -674,28 +674,28 @@
     // (y is multiplied first, as that has not to wait for the logarithm)
     double q = fma(y * 0x1.71547652b82fep7, h, 6755399441186688.0);
     double n = q - 6755399441186688.0;
-    WYVUInt64 b2 = [WYVBits ofDouble:q];
-    WYVUInt64 i = b2 & 127;
+    Wyve$UInt64 b2 = [Wyve$Bits ofDouble:q];
+    Wyve$UInt64 i = b2 & 127;
     double d = (fma(-n, 0x1.62e42fefa39efp-8, e) - n * 0x1.abc9e3b39803fp-63) + el;
     double w = d * d;
-    double v = [WYVBits toDouble:((b2 >> 7) << 52) | [WYVMath tablePower:i]];
-    p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [WYVMath tablePowerRest:i] + d);
+    double v = [Wyve$Bits toDouble:((b2 >> 7) << 52) | [Wyve$Math tablePower:i]];
+    p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:i] + d);
     return fma(v, p, v);
 }
 
 + (double)oddPlainPow:(double)x to:(double)y less:(double)few
 {
     // x = m * 2^k, and m is close to 1 once it is multiplied by one of 128 numbers whose logarithms are known
-    WYVUInt64 b = ([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
-    WYVUInt64 j = (b >> 45) & 127;
-    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
-    double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000;
+    Wyve$UInt64 j = (b >> 45) & 127;
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
+    double m = [Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
     // (nothing is rounded here: those numbers have eight or nine bits)
-    double r = fma(m, [WYVMath tableNear:j], -1.0);
+    double r = fma(m, [Wyve$Math tableNear:j], -1.0);
     // the logarithm in two parts
-    double t = fma(k, 0x1.62e42fefa38p-1, [WYVMath tableLog:j]);
+    double t = fma(k, 0x1.62e42fefa38p-1, [Wyve$Math tableLog:j]);
     double h = t + r;
-    double l = fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r);
+    double l = fma(k, 0x1.ef35793c7673p-45, [Wyve$Math tableLogRest:j]) + ((t - h) + r);
     double o = -0.5 * r;
     double s = r * o;
     double g = h + s;
@@ -707,15 +707,15 @@
     // times y, and then the power of e, with 128 steps from one power of 2 to the next
     double e = y * h;
     double el = fma(y, h, -e) + y * l;
-    if (!(fabs(e) < 700.0)) { return [WYVMath oddPower:e and:el]; }
+    if (!(fabs(e) < 700.0)) { return [Wyve$Math oddPower:e and:el]; }
     double q = fma(e, 0x1.71547652b82fep7, 6755399441186688.0);
     double n = q - 6755399441186688.0;
-    WYVUInt64 b2 = [WYVBits ofDouble:q];
-    WYVUInt64 i = b2 & 127;
+    Wyve$UInt64 b2 = [Wyve$Bits ofDouble:q];
+    Wyve$UInt64 i = b2 & 127;
     double d = (fma(-n, 0x1.62e42fefa39efp-8, e) - n * 0x1.abc9e3b39803fp-63) + el;
     double w = d * d;
-    double v = [WYVBits toDouble:((b2 >> 7) << 52) | [WYVMath tablePower:i]];
-    p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [WYVMath tablePowerRest:i] + d);
+    double v = [Wyve$Bits toDouble:((b2 >> 7) << 52) | [Wyve$Math tablePower:i]];
+    p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:i] + d);
     return fma(v, p, v);
 }
 
@@ -726,15 +726,15 @@
     c = c > 1100.0 ? 1100.0 : c;
     double el = c == e ? rest : 0.0;
     double n = floor(fma(c, 0x1.71547652b82fep7, 0.5));
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441186688.0];
-    WYVUInt64 i = q & 127;
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:n + 6755399441186688.0];
+    Wyve$UInt64 i = q & 127;
     double d = (fma(-n, 0x1.62e42fefa39efp-8, c) - n * 0x1.abc9e3b39803fp-63) + el;
     double w = d * d;
-    double v = [WYVBits toDouble:0x3FF0000000000000 | [WYVMath tablePower:i]];
-    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [WYVMath tablePowerRest:i] + d);
+    double v = [Wyve$Bits toDouble:0x3FF0000000000000 | [Wyve$Math tablePower:i]];
+    double p = fma(w, fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2)), [Wyve$Math tablePowerRest:i] + d);
     double whole = floor(n * 0.0078125);
     double half = floor(whole * 0.5);
-    return fma(v, p, v) * [WYVMath power:half] * [WYVMath power:whole - half];
+    return fma(v, p, v) * [Wyve$Math power:half] * [Wyve$Math power:whole - half];
 }
 
 + (double)oddPow:(double)x to:(double)y
@@ -757,11 +757,11 @@
     } else if (x < 0.0 && !whole) {
         return (0.0 / 0.0);
     } else if (a < 0x1p-1022) {
-        v = [WYVMath oddPlainPow:a * 0x1p52 to:y less:52.0];
+        v = [Wyve$Math oddPlainPow:a * 0x1p52 to:y less:52.0];
     } else {
-        v = [WYVMath oddPlainPow:a to:y less:0.0];
+        v = [Wyve$Math oddPlainPow:a to:y less:0.0];
     }
-    BOOL minus = ([WYVBits ofDouble:x] >> 63) == 1;
+    BOOL minus = ([Wyve$Bits ofDouble:x] >> 63) == 1;
     return odd && minus ? -v : v;
 }
 
@@ -769,29 +769,29 @@
 {
     // -0 is its own sine, and only here is that asked
     double y = fabs((double)x);
-    if (!(y <= 16777216.0) || y == 0.0) { return [WYVMath oddSinf:x]; }
-    return [WYVMath turnf:x by:0];
+    if (!(y <= 16777216.0) || y == 0.0) { return [Wyve$Math oddSinf:x]; }
+    return [Wyve$Math turnf:x by:0];
 }
 
 + (float)oddSinf:(float)x
 {
-    return x == 0.0f ? x : (float)[WYVMath farSin:x by:0];
+    return x == 0.0f ? x : (float)[Wyve$Math farSin:x by:0];
 }
 
 + (float)sinfNear:(float)x
 {
-    float v = [WYVMath turnf:x by:0];
+    float v = [Wyve$Math turnf:x by:0];
     return x == 0.0f ? x : v;
 }
 
-+ (float)turnf:(double)y by:(WYVUInt64)more
++ (float)turnf:(double)y by:(Wyve$UInt64)more
 {
     // to the nearest quarter turn; up to 2^24 the second part of that is too small for more than the last sum
     double m = fma(y, 0x1.45f306dc9c883p-1, 6755399441055744.0);
     double n = m - 6755399441055744.0;
     double r = fma(-n, 0x1.921fb54442d18p0, y);
     double rest = r - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:m] + more;
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:m] + more;
     // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: both parts are there before it is known which
     BOOL odd = (q & 1) == 1;
     BOOL minus = (q & 2) == 2;
@@ -810,20 +810,20 @@
 + (float)cosf:(float)x
 {
     double y = x;
-    if (fabs(y) > 16777216.0) { return (float)[WYVMath farSin:y by:1]; }
-    return [WYVMath cosfNear:x];
+    if (fabs(y) > 16777216.0) { return (float)[Wyve$Math farSin:y by:1]; }
+    return [Wyve$Math cosfNear:x];
 }
 
 + (float)cosfNear:(float)x
 {
-    return [WYVMath turnf:x by:1];
+    return [Wyve$Math turnf:x by:1];
 }
 
 + (float)tanf:(float)x
 {
     double y = x;
-    if (fabs(y) > 16777216.0) { return (float)[WYVMath farTan:y]; }
-    return [WYVMath tanfNear:x];
+    if (fabs(y) > 16777216.0) { return (float)[Wyve$Math farTan:y]; }
+    return [Wyve$Math tanfNear:x];
 }
 
 + (float)tanfNear:(float)x
@@ -831,7 +831,7 @@
     double y = x;
     double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
     double r = fma(-n, 0x1.921fb54442d18p0, y) - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    Wyve$UInt64 q = [Wyve$Bits ofDouble:n + 6755399441055744.0];
     double z = r * r;
     double w = z * z;
     double o = z * r;
@@ -845,9 +845,9 @@
 + (float)logf:(float)x
 {
     double y = x;
-    WYVUInt64 b = ([WYVBits ofDouble:y] & 0x7FFFFFFFFFFFFFFF) + 0x95F6200000000;
-    double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
-    double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6A09E00000000];
+    Wyve$UInt64 b = ([Wyve$Bits ofDouble:y] & 0x7FFFFFFFFFFFFFFF) + 0x95F6200000000;
+    double k = [Wyve$Bits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double m = [Wyve$Bits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6A09E00000000];
     double f = m - 1.0;
     double s = f / (2.0 + f);
     double z = s * s;
@@ -881,7 +881,7 @@
 
 + (float)atan2f:(float)y x:(float)x
 {
-    if (x != x || y != y || y == 0.0f || fabs(x) == 1.0f / 0.0f || fabs(y) == 1.0f / 0.0f) { return (float)[WYVMath atan2:y x:x]; }
+    if (x != x || y != y || y == 0.0f || fabs(x) == 1.0f / 0.0f || fabs(y) == 1.0f / 0.0f) { return (float)[Wyve$Math atan2:y x:x]; }
     double ay = fabs((double)y);
     double ax = fabs((double)x);
     BOOL steep = ay > ax;
@@ -910,7 +910,7 @@
     double r = fma(-k, 0x1.62e42fefa39efp-1, c);
     double z = r * r;
     double p = z * fma(fma(fma(r, 0x1.a17dd62b87c12p-13, 0x1.6d432997b04a3p-10), z, fma(r, 0x1.1110ab8cb219fp-7, 0x1.5554e9010c73ep-5)), z, fma(r, 0x1.555555742506p-3, 0x1.0000000b92d7fp-1));
-    double e = [WYVMath power:k];
+    double e = [Wyve$Math power:k];
     double u = fma(e, r + p, e - 1.0);
     double v = u / (u + 2.0);
     return (float)copysign(v, (double)x);
@@ -918,41 +918,41 @@
 
 + (float)powf:(float)x to:(float)y
 {
-    if ([WYVMath powfBeyond:x to:y] != 0) { return (float)[WYVMath oddPow:x to:y]; }
-    return [WYVMath powfNear:x to:y];
+    if ([Wyve$Math powfBeyond:x to:y] != 0) { return (float)[Wyve$Math oddPow:x to:y]; }
+    return [Wyve$Math powfNear:x to:y];
 }
 
-+ (WYVUInt64)powfBeyond:(double)x to:(double)y
++ (Wyve$UInt64)powfBeyond:(double)x to:(double)y
 {
     // y * log(x) is less than this, as log(x) is close to k * log(2)
-    double k = [WYVBits toDouble:((([WYVBits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000) >> 52) | 0x4330000000000000] - 4503599627371519.0;
+    double k = [Wyve$Bits toDouble:((([Wyve$Bits ofDouble:x] & 0x7FFFFFFFFFFFFFFF) + 0x96AAB00000000) >> 52) | 0x4330000000000000] - 4503599627371519.0;
     double most = fabs(y) * fma(fabs(k), 0.7, 0.36);
-    WYVUInt64 large = most < 86.0 ? 0 : 1;
-    WYVUInt64 low = x < 0x1p-126 ? 1 : 0;
-    WYVUInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
+    Wyve$UInt64 large = most < 86.0 ? 0 : 1;
+    Wyve$UInt64 low = x < 0x1p-126 ? 1 : 0;
+    Wyve$UInt64 plain = x < 1.0 / 0.0 ? 0 : 1;
     return large | low | plain;
 }
 
 + (float)powfNear:(float)x to:(double)y
 {
     // as `powNear`, with one part of each, and from the bits of the `float`, which are there before those of a `double`
-    WYVUInt64 b = ([WYVBits ofFloat:x] & 0x7FFFFFFF) + 0x4B5558;
-    WYVUInt64 j = (b >> 16) & 127;
-    double k = [WYVBits toDouble:(b >> 23) | 0x4330000000000000] - 4503599627370623.0;
-    double r = fma([WYVBits toDouble:((b & 0x7FFFFF) << 29) + 0x3FE6955500000000], [WYVMath tableNear:j], -1.0);
-    double h = fma(k, 0x1.62e42fefa39efp-1, [WYVMath tableLog:j]) + r;
+    Wyve$UInt64 b = ([Wyve$Bits ofFloat:x] & 0x7FFFFFFF) + 0x4B5558;
+    Wyve$UInt64 j = (b >> 16) & 127;
+    double k = [Wyve$Bits toDouble:(b >> 23) | 0x4330000000000000] - 4503599627370623.0;
+    double r = fma([Wyve$Bits toDouble:((b & 0x7FFFFF) << 29) + 0x3FE6955500000000], [Wyve$Math tableNear:j], -1.0);
+    double h = fma(k, 0x1.62e42fefa39efp-1, [Wyve$Math tableLog:j]) + r;
     double z = r * r;
     h = fma(z, fma(z, fma(r, 0.2, -0.25), fma(r, 0x1.5555555555555p-2, -0.5)), h);
     double e = y * h;
     double q = fma(y * 0x1.71547652b82fep7, h, 6755399441186688.0);
     double d = fma(6755399441186688.0 - q, 0x1.62e42fefa39efp-8, e);
-    WYVUInt64 a = [WYVBits ofDouble:q];
-    double v = [WYVBits toDouble:((a >> 7) << 52) | [WYVMath tablePower:a & 127]];
+    Wyve$UInt64 a = [Wyve$Bits ofDouble:q];
+    double v = [Wyve$Bits toDouble:((a >> 7) << 52) | [Wyve$Math tablePower:a & 127]];
     // exp(d) - 1 for a `d` below 0.0028, to 1 part in 10^9
     return (float)fma(v * d, fma(d, 0.5, 1.00000091639), v);
 }
 
-+ (double)tableNear:(WYVUInt64)i
++ (double)tableNear:(Wyve$UInt64)i
 {
     const double all[] = {
         0x1.6ap0, 0x1.68p0, 0x1.66p0, 0x1.64p0, 0x1.62p0, 0x1.6p0, 0x1.5ep0, 0x1.5cp0, 0x1.5ap0, 0x1.58p0, 0x1.56p0,
@@ -971,7 +971,7 @@
     };
     return all[i];
 }
-+ (double)tableLog:(WYVUInt64)i
++ (double)tableLog:(Wyve$UInt64)i
 {
     const double all[] = {
         -0x1.62c82f2b9cp-2, -0x1.5d1bdbf581p-2, -0x1.5767717456p-2, -0x1.51aad872ep-2, -0x1.4be5f95778p-2,
@@ -1002,7 +1002,7 @@
     };
     return all[i];
 }
-+ (double)tableLogRest:(WYVUInt64)i
++ (double)tableLogRest:(Wyve$UInt64)i
 {
     const double all[] = {
         -0x1.e54bdbd7c8a98p-44, 0x1.8d6bdc9c7c238p-44, 0x1.64ead9524d7cap-44, 0x1.f4bd8db0a7cc1p-44,
@@ -1040,10 +1040,10 @@
     };
     return all[i];
 }
-+ (WYVUInt64)tablePower:(WYVUInt64)i
++ (Wyve$UInt64)tablePower:(Wyve$UInt64)i
 {
     // the digits of 2^(i/128) after the 1
-    const WYVUInt64 all[] = {
+    const Wyve$UInt64 all[] = {
         0, 0x163DA9FB3335, 0x2C9A3E778061, 0x4315E86E7F85, 0x59B0D3158574, 0x706B29DDF6DE, 0x874518759BC8,
         0x9E3ECAC6F383, 0xB5586CF9890F, 0xCC922B7247F7, 0xE3EC32D3D1A2, 0xFB66AFFED31B, 0x11301D0125B51,
         0x12ABDC06C31CC, 0x1429AAEA92DE0, 0x15A98C8A58E51, 0x172B83C7D517B, 0x18AF9388C8DEA, 0x1A35BEB6FCB75,
@@ -1069,7 +1069,7 @@
     };
     return all[i];
 }
-+ (double)tablePowerRest:(WYVUInt64)i
++ (double)tablePowerRest:(Wyve$UInt64)i
 {
     const double all[] = {
         0.0, 0x1.b3b4f1a88bf6dp-54, -0x1.160139cd8dc5dp-56, -0x1.05e7a108766d1p-54, 0x1.cd2523567f613p-55,
@@ -1107,9 +1107,9 @@
     };
     return all[i];
 }
-+ (WYVUInt64)tableTurns:(WYVUInt64)i
++ (Wyve$UInt64)tableTurns:(Wyve$UInt64)i
 {
-    const WYVUInt64 all[] = {
+    const Wyve$UInt64 all[] = {
         0, 0xa2f9836e, 0x4e441529, 0xfc2757d1, 0xf534ddc0, 0xdb629599, 0x3c439041, 0xfe5163ab, 0xdebbc561,
         0xb7246e3a, 0x424dd2e0, 0x6492eea, 0x9d1921c, 0xfe1deb1c, 0xb129a73e, 0xe88235f5, 0x2ebb4484, 0xe99c7026,
         0xb45f7e41, 0x3991d639, 0x835339f4, 0x9c845f8b, 0xbdf9283b, 0x1ff897ff, 0xde05980f, 0xef2f118b, 0x5a0a6d1f,
