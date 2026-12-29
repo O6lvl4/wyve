@@ -435,6 +435,11 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
+    if ["run", "lib", "exe"].contains(&cmd) {
+        if let Some(note) = slower_clang() {
+            eprintln!("note: {note}");
+        }
+    }
     let whole = || emit::emit(file, &prog, improved(&prog), machine());
     let write = |to: Option<&str>, text: String| match to {
         Some(to) => said(fs::write(to, text), to).map(|_| 0),
