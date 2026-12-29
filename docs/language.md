@@ -817,11 +817,15 @@ int main(void)
 | | |
 |---|---|
 | `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
-| `[File isReadableFileAtPath:path]` | Whether it can |
+| `[File isReadableFileAtPath:path]` | Whether it can be read |
+| `[File fileExistsAtPath:path]` | Whether there is a file or a folder |
+| `[File removeItemAtPath:path]` | `NO` if it is not gone. A folder has to be empty |
+| `[File createDirectoryAtPath:path]` | `NO` if it was there already, or if the folder that it is to be in is not |
 | `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
 | `[Input readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |
 | `[Input readToEnd]` | All that is left |
 | `[ProcessInfo argumentCount]`, `[ProcessInfo argumentAtIndex:i]` | The first is the program itself |
+| `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.

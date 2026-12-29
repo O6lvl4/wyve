@@ -48,6 +48,11 @@
 + (WYVInt64)close:(WYVInt64)file;
 @bounds(into: count)
 + (WYVInt64)input:(WYVByte *)into count:(WYVUInteger)count;
++ (WYVInt64)exists:(WYVString *)text;
++ (WYVInt64)remove:(WYVString *)text;
++ (WYVInt64)makeFolder:(WYVString *)text;
+@bounds(into: count)
++ (WYVInt64)environment:(WYVString *)text into:(WYVByte *)into count:(WYVUInteger)count;
 + (WYVInt64)argumentCount;
 + (WYVInt64)argumentLength:(WYVUInteger)index;
 @bounds(into: count)
@@ -66,6 +71,9 @@
 
 @interface WYVFile
 + (BOOL)isReadableFileAtPath:(WYVString *)path;
++ (BOOL)fileExistsAtPath:(WYVString *)path;
++ (BOOL)removeItemAtPath:(WYVString *)path;
++ (BOOL)createDirectoryAtPath:(WYVString *)path;
 + (void)cannot:(WYVString *)what path:(WYVString *)path;
 @end
 
@@ -600,6 +608,15 @@
     [WYVSystem close:file];
     return got >= 0;
 }
+
+// A file or a folder.
++ (BOOL)fileExistsAtPath:(WYVString *)path { return [WYVSystem exists:path] == 0; }
+
+// NO if it is not gone: a folder has to be empty.
++ (BOOL)removeItemAtPath:(WYVString *)path { return [WYVSystem remove:path] == 0; }
+
+// NO if there is one already, or if what it is to be in is not there.
++ (BOOL)createDirectoryAtPath:(WYVString *)path { return [WYVSystem makeFolder:path] == 0; }
 
 // Say so on standard error, and end the program.
 + (void)cannot:(WYVString *)what path:(WYVString *)path
