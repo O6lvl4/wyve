@@ -564,6 +564,10 @@ As a struct is a value, each has an array of its own: a copy of the struct copie
 there, as in `for (Player p in players)`. It has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`; for `sort`, or for
 a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
 
+An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it
+likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
+it is a copy if `take:` changes `player`.
+
 An array of strings or of arrays and a dictionary cannot be properties yet.
 
 ## Blocks
