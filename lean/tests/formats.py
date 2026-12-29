@@ -3,20 +3,20 @@ import random, subprocess, sys, tempfile
 from pathlib import Path
 wyvec, r, n = sys.argv[1], random.Random(int(sys.argv[2])), int(sys.argv[3])
 W, C = [], []
-KINDS = [("int", ["d", "i", "x", "X"], "int", lambda v: v), ("WYVInt64", ["ld", "lld", "li", "lx", "llX"], "long long", lambda v: v), ("WYVUInt64", ["zu", "lu", "llu", "zx", "lX"], "unsigned long long", lambda v: v), ("WYVByte", ["c"], "unsigned char", lambda v: v), ("double", ["f", ".0f", ".2f", ".7f", ".20f"], "double", lambda v: v)]
+KINDS = [("int", ["d", "i", "x", "X"], "int", lambda v: v), ("Int64", ["ld", "lld", "li", "lx", "llX"], "long long", lambda v: v), ("UInt64", ["zu", "lu", "llu", "zx", "lX"], "unsigned long long", lambda v: v), ("Byte", ["c"], "unsigned char", lambda v: v), ("double", ["f", ".0f", ".2f", ".7f", ".20f"], "double", lambda v: v)]
 for i in range(n):
     t, ks, c, _ = r.choice(KINDS); k = r.choice(ks); left = r.random() < .3
     flags = "".join(f for f in r.sample("-0+ ", 4) if r.random() < .35); size = r.choice(["", "1", "2", "5", "12", "30"]); f = f"%{flags}{size}{k}"
     if t == "int": v = r.choice([0, 1, -1, 7, -42, 2**31 - 1, -2**31 + 1, r.randrange(-10**6, 10**6)])
-    elif t == "WYVInt64": v = r.choice([0, -1, 2**63 - 1, -2**63 + 1, r.randrange(-10**15, 10**15)])
-    elif t == "WYVUInt64": v = r.choice([0, 9, 10, 2**64 - 1, r.randrange(2**60)])
-    elif t == "WYVByte": v = r.randrange(33, 126)
+    elif t == "Int64": v = r.choice([0, -1, 2**63 - 1, -2**63 + 1, r.randrange(-10**15, 10**15)])
+    elif t == "UInt64": v = r.choice([0, 9, 10, 2**64 - 1, r.randrange(2**60)])
+    elif t == "Byte": v = r.randrange(33, 126)
     else: v = r.choice(["0.0", "-0.0", "0.5", "-2.5", "1e22", "1e300", "-1e308 * 10.0", "1e308 * 10.0", "0.0 / 0.0", f"{r.uniform(-1e4, 1e4)!r}", f"{r.uniform(-1, 1)!r}"])
     # C leaves these open, and here they are as on macOS
     if sys.platform != "darwin" and (v == "0.0 / 0.0" or k == "c"): f = f"%{size}{k}"
-    vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'WYVUInteger' else 'll' if t == 'WYVInt64' else ''}"
+    vw, vc = str(v), str(v) if t == "double" else f"{v}{'ull' if t == 'UInteger' else 'll' if t == 'Int64' else ''}"
     # every other one as a string first
-    W.append(f"    {{ {t} v = {vw}; WYVLog(@\"[{f}]\", v); }}" if i % 2 else f"    @autoreleasepool {{ {t} v = {vw}; WYVLog(@\"%@\", [WYVString stringWithFormat:@\"[{f}]\", v]); }}"); C.append(f"    {{ {c} v = {vc if v != '0.0 / 0.0' else '__builtin_nan(\"\")'}; printf(\"[{f.replace('zx', 'llx').replace('zu', 'llu').replace('lu', 'llu').replace('llllu', 'llu').replace('lllu', 'llu')}]\\n\", v); }}")
+    W.append(f"    {{ {t} v = {vw}; Log(@\"[{f}]\", v); }}" if i % 2 else f"    @autoreleasepool {{ {t} v = {vw}; Log(@\"%@\", [String stringWithFormat:@\"[{f}]\", v]); }}"); C.append(f"    {{ {c} v = {vc if v != '0.0 / 0.0' else '__builtin_nan(\"\")'}; printf(\"[{f.replace('zx', 'llx').replace('zu', 'llu').replace('lu', 'llu').replace('llllu', 'llu').replace('lllu', 'llu')}]\\n\", v); }}")
 parts = [W[i:i + 40] for i in range(0, n, 40)]
 with tempfile.TemporaryDirectory() as d:
     d = Path(d); names = [f"+ (void)p{i}" for i in range(len(parts))]

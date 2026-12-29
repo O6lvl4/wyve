@@ -1249,7 +1249,7 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
       let same := mine.filter fun c => c.line == line && c.what == what
       let ids := (same.map (·.id)).eraseDups
       { line := line.toNat?.getD 0, what, copies := ids.length, left := (ids.filter left.contains).length : Fate }
-    let shown (iface selector : String) := s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{iface} {selector}]"
+    let shown (iface selector : String) : String := if iface == programName then "int main(void)" else s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{if iface == addedToStrings then "String" else iface} {selector}]"
     match d with
     | .kernel k => some { name := shown k.1.iface k.1.selector, kind := "kernel", proven := true, fates := [], vectors
                           demands := (if k.1.vectorize.isSome then ["@vectorize"] else []) ++ (if k.1.airborne then ["@profile(airborne)"] else []) ++
@@ -1282,9 +1282,9 @@ def why (dir : System.FilePath) (m : Module) (files : Files) (file : String) (sm
     if r.proven then IO.println s!"{r.name}: a kernel. Nothing is checked as it runs: every access is proven, or refused{loops}"
     else IO.println s!"{r.name}: a {r.kind}. {plural r.fates.length "check"} written, {gone.length} shown to be idle and gone, {stays.length} left{loops}"
     if r.aside then IO.println "  the checks are those of the plain loops, which run only when the call does not fit the fast way"
-    if !r.aside || only.isSome then for f in stays do IO.println (files.fill s!"  stays  {f.said}")
+    if !r.aside || only.isSome then for f in stays do IO.println (files.fill (asWritten s!"  stays  {f.said}"))
     -- all of them only when asked for one function
-    if only.isSome then for f in gone do IO.println (files.fill s!"  gone   {f.said}")
+    if only.isSome then for f in gone do IO.println (files.fill (asWritten s!"  gone   {f.said}"))
     for p in r.promises do IO.println s!"  the caller sees to it that {p}"
   return 0
 
@@ -1349,8 +1349,8 @@ def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (
     | do IO.eprintln s!"wyvec: {firstName} does not compile, so there is nothing to compare with"
          return 2
   let (worse, better) := compared old new
-  for b in better do IO.println (files.fill s!"better  {b}")
-  for w in worse do IO.println (files.fill s!"WORSE   {w}")
+  for b in better do IO.println (files.fill (asWritten s!"better  {b}"))
+  for w in worse do IO.println (files.fill (asWritten s!"WORSE   {w}"))
   for n in new do
     if !old.any (·.name == n.name) then IO.println s!"new     {n.name}: {if n.proven then "a kernel, with everything proven" else s!"{plural n.stays.length "check"} left of {n.fates.length}"}"
   for o in old do

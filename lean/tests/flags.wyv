@@ -2,7 +2,7 @@
 
 const BOOL LOUD = NO;
 
-@interface Light : WYVStruct
+@interface Light : Struct
 @property BOOL on;
 @property int level;
 @property BOOL broken;
@@ -21,12 +21,12 @@ const BOOL LOUD = NO;
 + (BOOL)same:(BOOL)a as:(BOOL)b;
 + (int)choose:(BOOL)first from:(int)a or:(int)b;
 @bounds(seen: n)
-+ (WYVUInteger)markMultiplesOf:(WYVUInteger)step in:(BOOL *)seen count:(WYVUInteger)n;
++ (UInteger)markMultiplesOf:(UInteger)step in:(BOOL *)seen count:(UInteger)n;
 @bounds(seen: n)
-+ (BOOL)all:(const BOOL *)seen count:(WYVUInteger)n;
++ (BOOL)all:(const BOOL *)seen count:(UInteger)n;
 @bounds(lights: n)
-+ (WYVUInteger)pressAll:(Light *)lights count:(WYVUInteger)n;
-+ (WYVUInteger)distinctBelow:(WYVUInteger)n step:(WYVUInteger)step;
++ (UInteger)pressAll:(Light *)lights count:(UInteger)n;
++ (UInteger)distinctBelow:(UInteger)n step:(UInteger)step;
 @end
 
 @implementation Flags
@@ -50,10 +50,10 @@ const BOOL LOUD = NO;
     return b;
 }
 
-+ (WYVUInteger)markMultiplesOf:(WYVUInteger)step in:(BOOL *)seen count:(WYVUInteger)n
++ (UInteger)markMultiplesOf:(UInteger)step in:(BOOL *)seen count:(UInteger)n
 {
-    WYVUInteger marked = 0;
-    WYVUInteger i = 0;
+    UInteger marked = 0;
+    UInteger i = 0;
     while (i < n && step > 0) {
         BOOL before = seen[i];
         seen[i] = YES;
@@ -63,18 +63,18 @@ const BOOL LOUD = NO;
     return marked;
 }
 
-+ (BOOL)all:(const BOOL *)seen count:(WYVUInteger)n
++ (BOOL)all:(const BOOL *)seen count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         if (!seen[i]) { return NO; }
     }
     return YES;
 }
 
-+ (WYVUInteger)pressAll:(Light *)lights count:(WYVUInteger)n
++ (UInteger)pressAll:(Light *)lights count:(UInteger)n
 {
-    WYVUInteger lit = 0;
-    for (WYVUInteger i = 0; i < n; i++) {
+    UInteger lit = 0;
+    for (UInteger i = 0; i < n; i++) {
         [lights[i] press];
         if ([lights[i] isLit]) { lit += 1; }
         lights[i].broken = lights[i].level < 0;
@@ -82,10 +82,10 @@ const BOOL LOUD = NO;
     return lit;
 }
 
-+ (WYVUInteger)distinctBelow:(WYVUInteger)n step:(WYVUInteger)step
++ (UInteger)distinctBelow:(UInteger)n step:(UInteger)step
 {
     BOOL seen[n];
-    WYVUInteger marked = [Flags markMultiplesOf:step in:seen count:n];
+    UInteger marked = [Flags markMultiplesOf:step in:seen count:n];
     if ([Flags all:seen count:n]) { return n; }
     return marked;
 }

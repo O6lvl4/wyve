@@ -15,17 +15,17 @@
 @effect(reads(x))
 @vectorize(manual, width: 8)
 + (float)sum:(@noalias const float *)x
-       count:(WYVUInteger)n;
+       count:(UInteger)n;
 
 @end
 
 @implementation Reduce
 
 + (float)sum:(@noalias const float *)x
-       count:(WYVUInteger)n
+       count:(UInteger)n
 {
     float acc = 0.0f;
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         acc += x[i];
     }
     return acc;

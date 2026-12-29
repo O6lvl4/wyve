@@ -3,7 +3,7 @@
 
 const int SEVEN = 7;
 
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property int x;
 @property float speed;
 - (int)count;
@@ -13,12 +13,12 @@ const int SEVEN = 7;
 + (int)twice:(int)n;
 + (int)fourTimes:(int)n;
 + (int)down:(int)n;
-+ (WYVArray<int> *)primesUpTo:(int)n;
++ (Array<int> *)primesUpTo:(int)n;
 + (int)daysIn:(int)month;
-+ (int)valueOf:(WYVString *)digits;
++ (int)valueOf:(String *)digits;
 @bounds(xs: n)
-+ (int)last:(const int *)xs count:(WYVUInteger)n;
-+ (int)spaces:(WYVString *)text;
++ (int)last:(const int *)xs count:(UInteger)n;
++ (int)spaces:(String *)text;
 @end
 
 @implementation Ball
@@ -38,9 +38,9 @@ const int SEVEN = 7;
     return rest + 1;
 }
 
-+ (WYVArray<int> *)primesUpTo:(int)n
++ (Array<int> *)primesUpTo:(int)n
 {
-    WYVMutableArray<int> *found = [@[2, 3, 5, SEVEN,] mutableCopy];
+    MutableArray<int> *found = [@[2, 3, 5, SEVEN,] mutableCopy];
     for (int k = 9; k <= n; k += 2) {
         BOOL prime = YES;
         for (int p in found) { if (k % p == 0) { prime = NO; break; } }
@@ -51,26 +51,26 @@ const int SEVEN = 7;
 
 + (int)daysIn:(int)month
 {
-    WYVArray<int> *days = @[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    return month < 1 || month > 12 ? 0 : days[(WYVUInteger)(month - 1)];
+    Array<int> *days = @[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return month < 1 || month > 12 ? 0 : days[(UInteger)(month - 1)];
 }
 
-+ (int)valueOf:(WYVString *)digits
++ (int)valueOf:(String *)digits
 {
-    WYVDictionary<int> *names = @{@"one": 1, @"two": [self twice:1], @"three": SEVEN - 4};
+    Dictionary<int> *names = @{@"one": 1, @"two": [self twice:1], @"three": SEVEN - 4};
     return names[digits];
 }
 
-+ (int)last:(const int *)xs count:(WYVUInteger)n
++ (int)last:(const int *)xs count:(UInteger)n
 {
     if ([xs count] == 0) { return -1; }
     return xs[[xs count] - 1];
 }
 
-+ (int)spaces:(WYVString *)text
++ (int)spaces:(String *)text
 {
     int found = 0;
-    for (WYVUInteger i = 0; i < [text length]; i++) { if (text[i] == ' ') { found++; } }
+    for (UInteger i = 0; i < [text length]; i++) { if (text[i] == ' ') { found++; } }
     return found;
 }
 
@@ -78,31 +78,31 @@ const int SEVEN = 7;
 
 int main(void)
 {
-    WYVArray<WYVString *> *cities = @[@"Tokyo", @"Osaka", @"京都"];
-    for (WYVString *city in cities) { WYVPrint(@"%@ ", city); }
-    WYVLog(@"%zu", [cities count]);
-    WYVMutableArray<WYVString *> *more = [@[@"b", @"a"] mutableCopy];
+    Array<String *> *cities = @[@"Tokyo", @"Osaka", @"京都"];
+    for (String *city in cities) { Print(@"%@ ", city); }
+    Log(@"%zu", [cities count]);
+    MutableArray<String *> *more = [@[@"b", @"a"] mutableCopy];
     [more addObject:cities[0]];
     [more sort];
-    WYVLog(@"%@ %zu", [more componentsJoinedByString:@","], more.count);
-    WYVMutableDictionary<double> *prices = [@{@"tea": 1.5, @"rice": 3.25} mutableCopy];
+    Log(@"%@ %zu", [more componentsJoinedByString:@","], more.count);
+    MutableDictionary<double> *prices = [@{@"tea": 1.5, @"rice": 3.25} mutableCopy];
     prices[@"tea"] += 1.0;
     prices[@"milk"] = 2.0;
-    for (WYVString *what in prices) { WYVPrint(@"%@=%.2f ", what, prices[what]); }
-    WYVLog(@"%zu", [prices count]);
+    for (String *what in prices) { Print(@"%@=%.2f ", what, prices[what]); }
+    Log(@"%zu", [prices count]);
     Ball b = {3, 1.5f};
-    WYVArray<Ball> *balls = @[b, b];
-    WYVArray<int> *none = @[];
-    WYVMutableDictionary<int> *empty = [@{} mutableCopy];
+    Array<Ball> *balls = @[b, b];
+    Array<int> *none = @[];
+    MutableDictionary<int> *empty = [@{} mutableCopy];
     int sum = 0;
     for (int x in @[1, 2, 3]) { for (int y in @[10, 20]) { sum += x * y; } }
-    for (WYVString *s in @[@"ab", @"c"]) { sum += (int)[s length] * 1000; }
+    for (String *s in @[@"ab", @"c"]) { sum += (int)[s length] * 1000; }
     int tens = [b count];
-    WYVLog(@"%d %d %d %zu %zu %zu", sum, tens, balls[1].x, [balls count], [none count], [empty count]);
-    WYVArray<int> *primes = [Make primesUpTo:50];
-    for (int p in primes) { WYVPrint(@"%d ", p); }
-    WYVLog(@"%d %d %d", [Make fourTimes:3], [Make down:5], [Make daysIn:2]);
-    WYVLog(@"%d %d %d", [Make valueOf:@"two"], [Make valueOf:@"three"], [Make valueOf:@"six"]);
-    WYVLog(@"%d %d", [Make last:primes count:[primes count]], [Make spaces:@"a b  c"]);
+    Log(@"%d %d %d %zu %zu %zu", sum, tens, balls[1].x, [balls count], [none count], [empty count]);
+    Array<int> *primes = [Make primesUpTo:50];
+    for (int p in primes) { Print(@"%d ", p); }
+    Log(@"%d %d %d", [Make fourTimes:3], [Make down:5], [Make daysIn:2]);
+    Log(@"%d %d %d", [Make valueOf:@"two"], [Make valueOf:@"three"], [Make valueOf:@"six"]);
+    Log(@"%d %d", [Make last:primes count:[primes count]], [Make spaces:@"a b  c"]);
     return 0;
 }

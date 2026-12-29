@@ -2,13 +2,13 @@
 #import "Ball.wyv"
 #import "parts/Table.wyv"
 
-const WYVUInteger COUNT = 3;
+const UInteger COUNT = 3;
 
 int main(void)
 {
     @autoreleasepool {
-        WYVArray<Ball> *balls = [WYVArray<Ball> arrayWithLength:COUNT];
-        for (WYVUInteger i = 0; i < COUNT; i++) { balls[i].speed = (float)(i + 1); }
+        Array<Ball> *balls = [Array<Ball> arrayWithLength:COUNT];
+        for (UInteger i = 0; i < COUNT; i++) { balls[i].speed = (float)(i + 1); }
         [Balls move:balls count:balls.length by:0.5f];
         [Table show:balls count:balls.length];
     }

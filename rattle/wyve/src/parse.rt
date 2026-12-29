@@ -2589,7 +2589,7 @@ impl Parser {
 
     /// What comes after `typedef`.
     fn typedef(&mut self, m: &mut Module, line: u64) -> P<()> {
-        let how = "`typedef WYV_ENUM(int, Name) { NameFirst, NameSecond = 5 };`";
+        let how = "`typedef enum : int { NameFirst, NameSecond = 5 } Name;`";
         let t = self.next();
         let n = match t.kind {
             Kind::Word(n) => n,
@@ -2624,18 +2624,7 @@ impl Parser {
                 self.skip();
                 self.expect(";")
             }
-            "WYV_ENUM" => {
-                self.expect("(")?;
-                if !self.next().is_word("int") {
-                    return fail(line, format!("an enumeration is of `int`: {}", how));
-                }
-                self.expect(",")?;
-                self.skip();
-                self.expect(")")?;
-                self.enumeration(m, line)?;
-                self.expect(";")
-            }
-            "NS_ENUM" => fail(line, format!("write `WYV_ENUM` for `NS_ENUM`: {}", how)),
+            "NS_ENUM" => fail(line, format!("there is no `NS_ENUM`: write {}", how)),
             _ => {
                 // another name for a type, which is gone by now where it is used
                 if not_here(&n).is_some() || is_other_bool(&n) {

@@ -1,7 +1,9 @@
 //! `wyvec why` and `wyvec diff`: which checks stay in what clang makes of a program, and what changed from one version to
 //! the next (from `Main.lean`).
 
+use wyve::conform::ADDED_TO_STRINGS;
 use wyve::emit;
+use wyve::lex::as_written;
 use wyve::load::{is_prelude, Files};
 use wyve::opt::{best, opt_marked};
 use wyve::parse::line_text;
@@ -86,7 +88,12 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
             continue;
         }
         let vectors = kept.get(symbol).map_or(0, |k| k.1);
-        let name = format!("{}[{iface} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" });
+        let name = if iface == "WYVProgram" {
+            String::from("int main(void)")
+        } else {
+            let whose = if iface == ADDED_TO_STRINGS { "String" } else { iface.as_str() };
+            format!("{}[{whose} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" })
+        };
         let mut demands = Vec::new();
         match d {
             Def::Kernel(k) => {
@@ -167,13 +174,13 @@ pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Opti
         }
         if !r.aside || only.is_some() {
             for f in stays.iter() {
-                println!("{}", files.fill(&format!("  stays  {}", told(*f))));
+                println!("{}", files.fill(&as_written(&format!("  stays  {}", told(*f)))));
             }
         }
         // all of them only when asked for one function
         if only.is_some() {
             for f in r.fates.iter().filter(|f| f.left == 0) {
-                println!("{}", files.fill(&format!("  gone   {}", told(f))));
+                println!("{}", files.fill(&as_written(&format!("  gone   {}", told(f)))));
             }
         }
         for p in r.promises.iter() {

@@ -10,7 +10,7 @@
 @vectorize(require, width: 4)
 + (void)blur:(@noalias const float *)src
          dst:(@noalias float *)dst
-       count:(WYVUInteger)n;
+       count:(UInteger)n;
 
 @profile(airborne)
 @effect(reads(src), writes(dst))
@@ -18,7 +18,7 @@
 @limit(n: 256)
 + (void)copy:(@noalias const float *)src
          dst:(@noalias float *)dst
-       count:(WYVUInteger)n;
+       count:(UInteger)n;
 
 @end
 
@@ -26,18 +26,18 @@
 
 + (void)blur:(@noalias const float *)src
          dst:(@noalias float *)dst
-       count:(WYVUInteger)n
+       count:(UInteger)n
 {
-    for (WYVUInteger i = 1; i + 1 < n; i++) {
+    for (UInteger i = 1; i + 1 < n; i++) {
         dst[i] = (src[i - 1] + src[i] + src[i + 1]) * (1.0f / 3.0f);
     }
 }
 
 + (void)copy:(@noalias const float *)src
          dst:(@noalias float *)dst
-       count:(WYVUInteger)n
+       count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         dst[i] = src[i];
     }
 }

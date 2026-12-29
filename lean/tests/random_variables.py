@@ -25,9 +25,9 @@ def program(seed):
         for _ in range(steps):
             k = r.randrange(13)
             if k <= 1 or not mine:
-                (t, f), x = text(vals, arrs), new(); do(f"WYVString {x} = {t};", lambda e, x=x, f=f: e.__setitem__(x, f(e))); vals.append(x); mine.append(x)
+                (t, f), x = text(vals, arrs), new(); do(f"String {x} = {t};", lambda e, x=x, f=f: e.__setitem__(x, f(e))); vals.append(x); mine.append(x)
             elif k <= 5: (t, f), x = text(vals, arrs), r.choice(mine); do(f"{x} = {t};", lambda e, x=x, f=f: e.__setitem__(x, f(e)))
-            elif k == 6: (t, f), a = text(vals, arrs), new("a"); do(f"WYVMutableArray<WYVString> *{a} = [WYVMutableArray<WYVString> array]; [{a} addObject:{t}];", lambda e, a=a, f=f: e.__setitem__(a, [f(e)])); arrs.append(a); own.append(a)
+            elif k == 6: (t, f), a = text(vals, arrs), new("a"); do(f"MutableArray<String> *{a} = [MutableArray<String> array]; [{a} addObject:{t}];", lambda e, a=a, f=f: e.__setitem__(a, [f(e)])); arrs.append(a); own.append(a)
             elif k == 7 and own: (t, f), a = text(vals, arrs), r.choice(own); do(f"[{a} addObject:{t}];", lambda e, a=a, f=f: e[a].append(f(e)))
             elif k == 8 and depth < 3:
                 x, n = r.choice(vals), r.randrange(5)
@@ -41,21 +41,21 @@ def program(seed):
                 c, b = block(ind + "    ", vals, [], arrs, [], depth + 1, r.randrange(1, 5)); code.extend([ind + "@autoreleasepool {", *c, ind + "}"]); acts.append(lambda e, b=b: [a(e) for a in b])
             elif k == 11 and arrs:
                 a, x = r.choice(arrs), new(); y = r.choice(mine)
-                code.append(f"{ind}for (WYVString {x} in {a}) {{ if ({x}.length % 2 == 0) {{ {y} = {x}; }} }}")
+                code.append(f"{ind}for (String {x} in {a}) {{ if ({x}.length % 2 == 0) {{ {y} = {x}; }} }}")
                 acts.append(lambda e, a=a, y=y: [e.__setitem__(y, s) for s in list(e[a]) if len(s) % 2 == 0])
-            else: x = r.choice(vals); do(f'WYVLog(@"{x} %@", {x});', lambda e, x=x: e["out"].append(f"{x} {e[x]}"))
-        for x in vals: do(f'WYVLog(@"%@ %zu", {x}, {x}.length);', lambda e, x=x: e["out"].append(f"{e[x]} {len(e[x])}"))
+            else: x = r.choice(vals); do(f'Log(@"{x} %@", {x});', lambda e, x=x: e["out"].append(f"{x} {e[x]}"))
+        for x in vals: do(f'Log(@"%@ %zu", {x}, {x}.length);', lambda e, x=x: e["out"].append(f"{e[x]} {len(e[x])}"))
         return code, acts
     code, acts = block("    ", [], [], [], [], 0, r.randrange(5, 22))
     e = {"out": []}
     for a in acts: a(e)
     head = """@interface T
-+ (WYVString)same:(WYVString)s;
-+ (WYVString)pick:(WYVString)s or:(WYVString)t;
++ (String)same:(String)s;
++ (String)pick:(String)s or:(String)t;
 @end
 @implementation T
-+ (WYVString)same:(WYVString)s { WYVString a = @""; for (int i = 0; i < 3; i++) { a = i == 1 ? 1 == 1 : NO; } return a; }
-+ (WYVString)pick:(WYVString)s or:(WYVString)t { WYVString a = t; if (s.length > 3) { a = s; } return a; }
++ (String)same:(String)s { String a = @""; for (int i = 0; i < 3; i++) { a = i == 1 ? 1 == 1 : NO; } return a; }
++ (String)pick:(String)s or:(String)t { String a = t; if (s.length > 3) { a = s; } return a; }
 @end
 """.replace("a = i == 1 ? 1 == 1 : NO;", "if (i == 1) { a = s; }")
     return head + "int main(void)\n{\n" + "\n".join(code) + "\n    return 0;\n}\n", "".join(l + "\n" for l in e["out"])

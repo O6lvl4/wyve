@@ -1,39 +1,39 @@
 // Structs inside structs. Tested by `nested` in test.py, and against nested.c.
-@interface Point : WYVStruct
+@interface Point : Struct
 @property float x, y;
 - (float)norm;
 - (void)by:(float)k;
 + (Point)x:(float)x y:(float)y;
 @end
 // 16 bytes, of which the last 3 are between this and what comes next
-typedef struct { double d; int k; WYVByte b; } Tail;
-@interface Ball : WYVStruct
-@property WYVByte tag;
+typedef struct { double d; int k; Byte b; } Tail;
+@interface Ball : Struct
+@property Byte tag;
 @property Point at;
 @property Point speed;
 @property int hits;
 - (void)step:(float)t;
 - (Point)ahead:(float)t;
 @end
-@interface Team : WYVStruct
-@property WYVByte n;
+@interface Team : Struct
+@property Byte n;
 @property Tail first;
 @property Ball a, b;
 @property Tail last;
-@property WYVByte end;
+@property Byte end;
 - (void)swap;
 @end
 @interface N
 @bounds(balls: n)
-+ (void)step:(Ball *)balls count:(WYVUInteger)n by:(float)t;
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)t;
 @bounds(balls: n)
-+ (void)scale:(Ball *)balls count:(WYVUInteger)n by:(float)k;
++ (void)scale:(Ball *)balls count:(UInteger)n by:(float)k;
 @bounds(balls: n)
-+ (float)length:(const Ball *)balls count:(WYVUInteger)n;
++ (float)length:(const Ball *)balls count:(UInteger)n;
 @bounds(teams: n)
-+ (void)turn:(Team *)teams count:(WYVUInteger)n;
++ (void)turn:(Team *)teams count:(UInteger)n;
 @bounds(teams: n)
-+ (int)hits:(const Team *)teams count:(WYVUInteger)n;
++ (int)hits:(const Team *)teams count:(UInteger)n;
 + (float)far:(Ball)b;
 + (Ball)ball:(int)k;
 @end
@@ -50,24 +50,24 @@ typedef struct { double d; int k; WYVByte b; } Tail;
 - (void)swap { Ball c = self.a; self.a = self.b; self.b = c; self.first.k += 1; self.last.d += self.first.d; }
 @end
 @implementation N
-+ (void)step:(Ball *)balls count:(WYVUInteger)n by:(float)t { for (WYVUInteger i = 0; i < n; i++) { [balls[i] step:t]; } }
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)t { for (UInteger i = 0; i < n; i++) { [balls[i] step:t]; } }
 // a method of what lies inside
-+ (void)scale:(Ball *)balls count:(WYVUInteger)n by:(float)k
++ (void)scale:(Ball *)balls count:(UInteger)n by:(float)k
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         [balls[i].speed by:k];
         if ([balls[i].at norm] > 100.0f) { balls[i].at = balls[i].speed; }
     }
 }
-+ (float)length:(const Ball *)balls count:(WYVUInteger)n
++ (float)length:(const Ball *)balls count:(UInteger)n
 {
     float sum = 0.0f;
-    for (WYVUInteger i = 0; i < n; i++) { Point p = balls[i].at; sum += p.x * 0.5f + [N far:balls[i]] + [[balls[i] ahead:2.0f] norm]; }
+    for (UInteger i = 0; i < n; i++) { Point p = balls[i].at; sum += p.x * 0.5f + [N far:balls[i]] + [[balls[i] ahead:2.0f] norm]; }
     return sum;
 }
-+ (void)turn:(Team *)teams count:(WYVUInteger)n
++ (void)turn:(Team *)teams count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         [teams[i] swap];
         [teams[i].a step:0.5f];
         [teams[i].b.at by:2.0f];
@@ -75,10 +75,10 @@ typedef struct { double d; int k; WYVByte b; } Tail;
         teams[i].b.speed = (Point){teams[i].a.at.y, 1.0f};
     }
 }
-+ (int)hits:(const Team *)teams count:(WYVUInteger)n
++ (int)hits:(const Team *)teams count:(UInteger)n
 {
     int sum = 0;
-    for (WYVUInteger i = 0; i < n; i++) { Team t = teams[i]; sum = (sum + (t.a.hits & 0xff) + (t.b.hits & 0xff) * 3 + (t.first.k & 0xff) + (int)t.last.b) & 0xffffff; }
+    for (UInteger i = 0; i < n; i++) { Team t = teams[i]; sum = (sum + (t.a.hits & 0xff) + (t.b.hits & 0xff) * 3 + (t.first.k & 0xff) + (int)t.last.b) & 0xffffff; }
     return sum;
 }
 + (float)far:(Ball)b { Point p = b.speed; [p by:2.0f]; return p.x + b.at.y; }
@@ -90,18 +90,18 @@ int main(void)
     [b step:2.0f];
     [b.speed by:4.0f];
     b.at.y = 9.0f;
-    WYVLog(@"%.2f %.2f %.2f %.2f %d", b.at.x, b.at.y, b.speed.x, b.speed.y, b.hits);
-    WYVLog(@"%.2f %d %.1f", [N ball:3].speed.y, [N ball:4].hits, [[N ball:5].at norm]);
+    Log(@"%.2f %.2f %.2f %.2f %d", b.at.x, b.at.y, b.speed.x, b.speed.y, b.hits);
+    Log(@"%.2f %d %.1f", [N ball:3].speed.y, [N ball:4].hits, [[N ball:5].at norm]);
     Point far = [N ball:6].at;
     @autoreleasepool {
-        WYVMutableArray<Ball> *all = [WYVMutableArray<Ball> array];
+        MutableArray<Ball> *all = [MutableArray<Ball> array];
         for (int i = 0; i < 5; i++) { [all addObject:[N ball:4 - i]]; }
         [all sortUsingComparator:^(Ball p, Ball q) { return p.at.x < q.at.x ? -1 : p.at.x > q.at.x ? 1 : 0; }];
-        for (Ball q in all) { WYVPrint(@"%.0f/%.0f ", q.at.x, q.speed.y); }
+        for (Ball q in all) { Print(@"%.0f/%.0f ", q.at.x, q.speed.y); }
         [all sortUsingComparator:^(Ball p, Ball q) { return q.hits < p.hits ? -1 : q.hits > p.hits ? 1 : 0; }];
-        for (Ball q in all) { WYVPrint(@"%d ", q.hits); }
+        for (Ball q in all) { Print(@"%d ", q.hits); }
         all[1].speed.x = far.x;
-        WYVLog(@"%.0f", all[1].speed.x);
+        Log(@"%.0f", all[1].speed.x);
     }
     return 0;
 }

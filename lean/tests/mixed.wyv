@@ -9,14 +9,14 @@
           x:(@noalias const float *)x
           y:(@noalias float *)y
           z:(@noalias float *)z
-      count:(WYVUInteger)n;
+      count:(UInteger)n;
 
 @effect(reads(x), writes(z))
 + (void)odd:(float)v0
      entry:(float)entry
           x:(const float *)x
           z:(@noalias float *)z
-      count:(WYVUInteger)n;
+      count:(UInteger)n;
 
 @end
 
@@ -26,13 +26,13 @@
           x:(@noalias const float *)x
           y:(@noalias float *)y
           z:(@noalias float *)z
-      count:(WYVUInteger)n
+      count:(UInteger)n
 {
-    for (WYVUInteger i = 1; i < n; i++) {
+    for (UInteger i = 1; i < n; i++) {
         y[i] = (a - x[i - 1]) * x[i + 2] + y[i] / 3.0f;
         z[i + 1] = -y[i] - 0.1f * x[3];
     }
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] += z[i] * x[i] + a;
     }
 }
@@ -41,10 +41,10 @@
      entry:(float)entry
           x:(const float *)x
           z:(@noalias float *)z
-      count:(WYVUInteger)n
+      count:(UInteger)n
 {
     z[2] = x[0] * v0 - entry;
-    for (WYVUInteger i = 0; i < 5; i++) {
+    for (UInteger i = 0; i < 5; i++) {
         z[i] = x[i] / entry - 1.5e-3f;
     }
 }

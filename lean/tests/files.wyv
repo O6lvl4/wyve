@@ -1,26 +1,26 @@
 // Files, standard input and the program's arguments. Tested by `files` in test.py.
 
 @interface Text
-+ (WYVUInteger)lines:(WYVString *)text;
-+ (int)copy:(WYVString *)from to:(WYVString *)to;
++ (UInteger)lines:(String *)text;
++ (int)copy:(String *)from to:(String *)to;
 + (int)numbers;
 @end
 
 @implementation Text
 
-+ (WYVUInteger)lines:(WYVString *)text
++ (UInteger)lines:(String *)text
 {
-    WYVUInteger n = 0;
-    for (WYVUInteger i = 0; i < text.length; i++) { if (text[i] == '\n') { n += 1; } }
+    UInteger n = 0;
+    for (UInteger i = 0; i < text.length; i++) { if (text[i] == '\n') { n += 1; } }
     return n;
 }
 
-+ (int)copy:(WYVString *)from to:(WYVString *)to
++ (int)copy:(String *)from to:(String *)to
 {
-    if (![WYVFile isReadableFileAtPath:from]) { WYVLog(@"cannot read %@", from); return 1; }
-    WYVString *text = [WYVString stringWithContentsOfFile:from];
-    WYVLog(@"%zu bytes, %zu lines", text.length, [Text lines:text]);
-    if (![text writeToFile:to]) { WYVLog(@"cannot write %@", to); return 2; }
+    if (![File isReadableFileAtPath:from]) { Log(@"cannot read %@", from); return 1; }
+    String *text = [String stringWithContentsOfFile:from];
+    Log(@"%zu bytes, %zu lines", text.length, [Text lines:text]);
+    if (![text writeToFile:to]) { Log(@"cannot write %@", to); return 2; }
     return 0;
 }
 
@@ -30,10 +30,10 @@
     int sum = 0;
     while (YES) {
         @autoreleasepool {
-            WYVString *line = [WYVInput readLine];
+            String *line = [Input readLine];
             if (line.length == 0) { break; }
             sum += [line intValue];
-            WYVLog(@"%d", sum);
+            Log(@"%d", sum);
         }
     }
     return 0;
@@ -43,31 +43,31 @@
 
 int main(void)
 {
-    WYVUInteger n = [WYVProcessInfo argumentCount];
-    if (n == 1) { WYVLog(@"what?"); return 9; }
-    WYVString *what = [WYVProcessInfo argumentAtIndex:1];
+    UInteger n = [ProcessInfo argumentCount];
+    if (n == 1) { Log(@"what?"); return 9; }
+    String *what = [ProcessInfo argumentAtIndex:1];
     if ([what isEqualToString:@"copy"]) {
-        return [Text copy:[WYVProcessInfo argumentAtIndex:2] to:[WYVProcessInfo argumentAtIndex:3]];
+        return [Text copy:[ProcessInfo argumentAtIndex:2] to:[ProcessInfo argumentAtIndex:3]];
     }
     if ([what isEqualToString:@"numbers"]) { return [Text numbers]; }
     if ([what isEqualToString:@"append"]) {
-        WYVPrint(@"one ");
-        BOOL ok = [[WYVProcessInfo argumentAtIndex:3] appendToFile:[WYVProcessInfo argumentAtIndex:2]];
-        WYVLog(@"two");
+        Print(@"one ");
+        BOOL ok = [[ProcessInfo argumentAtIndex:3] appendToFile:[ProcessInfo argumentAtIndex:2]];
+        Log(@"two");
         if (ok) { return 0; }
         return 3;
     }
     if ([what isEqualToString:@"input"]) {
-        WYVString *first = [WYVInput readLine];
-        WYVString *rest = [WYVInput readToEnd];
-        WYVString *more = [WYVInput readToEnd];
-        WYVPrint(@"%zu|%@|%zu", first.length, rest, more.length);
+        String *first = [Input readLine];
+        String *rest = [Input readToEnd];
+        String *more = [Input readToEnd];
+        Print(@"%zu|%@|%zu", first.length, rest, more.length);
         return 0;
     }
     if ([what isEqualToString:@"open"]) {
-        WYVLog(@"%@", [WYVString stringWithContentsOfFile:[WYVProcessInfo argumentAtIndex:2]]);
+        Log(@"%@", [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:2]]);
         return 0;
     }
-    for (WYVUInteger i = 1; i < n; i++) { WYVPrint(@"[%@]", [WYVProcessInfo argumentAtIndex:i]); }
+    for (UInteger i = 1; i < n; i++) { Print(@"[%@]", [ProcessInfo argumentAtIndex:i]); }
     return 0;
 }

@@ -2,22 +2,22 @@
 @interface Exp
 @bounds(x: n, y: n)
 @vectorize(require)
-+ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n;
++ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n;
 @bounds(x: n, y: n)
 @vectorize(require)
-+ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(WYVUInteger)n;
++ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(UInteger)n;
 + (float)one:(float)x;
 + (float)twice:(float)x plus:(int)n;
 @end
 
 @implementation Exp
-+ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n
++ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { y[i] = exp(x[i]); }
+    for (UInteger i = 0; i < n; i++) { y[i] = exp(x[i]); }
 }
-+ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(WYVUInteger)n
++ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         float d = x[i] * s;
         float e = -d * d;
         y[i] = exp(e) * 2.0f + e;
@@ -29,6 +29,6 @@
 
 int main(void)
 {
-    WYVLog(@"%.4f %.4f %.4f", exp(0.0f), exp(1.0f), exp(-2.5f));
+    Log(@"%.4f %.4f %.4f", exp(0.0f), exp(1.0f), exp(-2.5f));
     return 0;
 }

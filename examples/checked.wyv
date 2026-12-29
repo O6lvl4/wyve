@@ -6,14 +6,14 @@
 
 @interface Safe
 @bounds(x: n)
-+ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n;
++ (int)meanOfSquares:(const int *)x count:(UInteger)n;
 @end
 
 @implementation Safe
-+ (int)meanOfSquares:(const int *)x count:(WYVUInteger)n
++ (int)meanOfSquares:(const int *)x count:(UInteger)n
 {
     int sum = 0;
-    for (WYVUInteger i = 0; i < n; i++) { sum += x[i] * x[i]; }       // stops if this does not fit an `int`
+    for (UInteger i = 0; i < n; i++) { sum += x[i] * x[i]; }       // stops if this does not fit an `int`
     return sum / (int)n;                                            // stops if `n` is 0
 }
 @end
@@ -21,8 +21,8 @@
 int main(void)
 {
     int x[4] = {1, 2, 3, 4};
-    WYVLog(@"%d", [Safe meanOfSquares:x count:4]);
+    Log(@"%d", [Safe meanOfSquares:x count:4]);
     x[0] = 50000;
-    WYVLog(@"%d", [Safe meanOfSquares:x count:4]);                  // 50000 * 50000 does not fit
+    Log(@"%d", [Safe meanOfSquares:x count:4]);                  // 50000 * 50000 does not fit
     return 0;
 }

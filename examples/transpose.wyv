@@ -4,15 +4,15 @@
 
 @interface Matrix
 @bounds(a: rows * columns, b: columns * rows)
-+ (void)transpose:(const float *)a into:(@noalias float *)b rows:(WYVUInteger)rows columns:(WYVUInteger)columns;
++ (void)transpose:(const float *)a into:(@noalias float *)b rows:(UInteger)rows columns:(UInteger)columns;
 @end
 
 @implementation Matrix
 
-+ (void)transpose:(const float *)a into:(@noalias float *)b rows:(WYVUInteger)rows columns:(WYVUInteger)columns
++ (void)transpose:(const float *)a into:(@noalias float *)b rows:(UInteger)rows columns:(UInteger)columns
 {
-    for (WYVUInteger i = 0; i < rows; i++) {
-        for (WYVUInteger j = 0; j < columns; j++) { b[j * rows + i] = a[i * columns + j]; }
+    for (UInteger i = 0; i < rows; i++) {
+        for (UInteger j = 0; j < columns; j++) { b[j * rows + i] = a[i * columns + j]; }
     }
 }
 
@@ -23,6 +23,6 @@ int main(void)
     float a[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
     float b[6];
     [Matrix transpose:a into:b rows:2 columns:3];
-    for (WYVUInteger i = 0; i < 3; i++) { WYVLog(@"%.0f %.0f", b[i * 2], b[i * 2 + 1]); }
+    for (UInteger i = 0; i < 3; i++) { Log(@"%.0f %.0f", b[i * 2], b[i * 2 + 1]); }
     return 0;
 }

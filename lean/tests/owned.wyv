@@ -1,15 +1,15 @@
 // `_x` in a method is the property `x` of `self`, and a `readonly` property changes by that name only.
 typedef struct { int a; int b; } Pair;
 
-@interface Account : WYVStruct
+@interface Account : Struct
 @property (nonatomic, readonly) int balance;
-@property (readonly, copy) WYVString *owner;
+@property (readonly, copy) String *owner;
 @property (readonly) Pair last;
 @property int limit;
 - (BOOL)take:(int)amount;
-- (void)rename:(WYVString *)name;
+- (void)rename:(String *)name;
 - (int)sum;
-- (WYVUInteger)letters;
+- (UInteger)letters;
 @end
 
 @implementation Account
@@ -21,9 +21,9 @@ typedef struct { int a; int b; } Pair;
     _last.a = amount;
     return YES;
 }
-- (void)rename:(WYVString *)name { if (name.length > 0) { _owner = name; } }
+- (void)rename:(String *)name { if (name.length > 0) { _owner = name; } }
 - (int)sum { int _limit = 1000; return _balance + self.limit + _limit; }
-- (WYVUInteger)letters { WYVUInteger n = 0; for (WYVByte c in _owner) { if (c != ' ') { n++; } } return n + [_owner length] * 100; }
+- (UInteger)letters { UInteger n = 0; for (Byte c in _owner) { if (c != ' ') { n++; } } return n + [_owner length] * 100; }
 @end
 
 int main(void)
@@ -35,14 +35,14 @@ int main(void)
     [a rename:@"b c"];
     a.limit = 7;
     a.limit++;
-    WYVMutableArray<Account> *all = [WYVMutableArray<Account> array];
+    MutableArray<Account> *all = [MutableArray<Account> array];
     [all addObject:a];
     [all[0] take:-15];
     all[0].limit = 1;
     Account b = all[0];
-    WYVLog(@"%d %d %d %@ %d %d %d", first, second, a.balance, a.owner, a.last.a, [a sum], a.limit);
-    WYVLog(@"%d %d %d %d %zu", b.balance, b.last.a, b.last.b, b.limit, [b letters]);
+    Log(@"%d %d %d %@ %d %d %d", first, second, a.balance, a.owner, a.last.a, [a sum], a.limit);
+    Log(@"%d %d %d %d %zu", b.balance, b.last.a, b.last.b, b.limit, [b letters]);
     b = a;
-    WYVLog(@"%d", b.balance);
+    Log(@"%d", b.balance);
     return 0;
 }

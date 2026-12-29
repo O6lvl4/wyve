@@ -1,4 +1,4 @@
-// The numbers `WYVLog` prints, against `printf`: every digit, including how halves round.
+// The numbers `Log` prints, against `printf`: every digit, including how halves round.
 #include <fcntl.h>
 #include <math.h>
 #include <stdint.h>

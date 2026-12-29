@@ -4,22 +4,22 @@
 
 @interface Numbers
 @bounds(x: n, y: n)
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n;
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(UInteger)n;
 @bounds(x: n, y: n)
-+ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n;
++ (void)round:(const float *)x into:(@noalias int *)y count:(UInteger)n;
 @end
 
 @implementation Numbers
 
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(WYVUInteger)n
++ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { y[i] += a * x[i]; }
+    for (UInteger i = 0; i < n; i++) { y[i] += a * x[i]; }
 }
 
 // for numbers that are not below 0; one that does not fit an `int` stops the program
-+ (void)round:(const float *)x into:(@noalias int *)y count:(WYVUInteger)n
++ (void)round:(const float *)x into:(@noalias int *)y count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
+    for (UInteger i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
 }
 
 @end
@@ -29,21 +29,21 @@ int main(void)
     double x[2] = {1.0, 2.0};           // 64 bits; `1.0f` is a `float`, of 32
     double y[2] = {0.5, 0.25};
     [Numbers add:x times:3.0 to:y count:2];
-    WYVLog(@"%.2f %.2f", y[0], y[1]);
+    Log(@"%.2f %.2f", y[0], y[1]);
 
     float f[3] = {0.4f, 1.5f, 2.6f};
     int whole[3];
     [Numbers round:f into:whole count:3];
-    WYVLog(@"%d %d %d", whole[0], whole[1], whole[2]);
+    Log(@"%d %d %d", whole[0], whole[1], whole[2]);
 
     int most = 2147483647;
-    WYVInt64 big = most;                // an `int` always fits
+    Int64 big = most;                // an `int` always fits
     big++;                              // and there it would have ended
     int back = (int)(big - 1);          // this may not, so it takes a cast, which checks
     double half = back / 2.0;
-    WYVByte byte = 'A';
+    Byte byte = 'A';
     BOOL even = big % 2 == 0;
-    WYVLog(@"%d %c %d", big, byte, even);
-    WYVLog(@"%d %.1f", back, half);
+    Log(@"%d %c %d", big, byte, even);
+    Log(@"%d %.1f", back, half);
     return 0;
 }

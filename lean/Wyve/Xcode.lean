@@ -151,12 +151,12 @@ def languageHeader : String :=
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-typedef unsigned char WYVByte;
-typedef int64_t WYVInt64;
-typedef uint64_t WYVUInt64;
-typedef int WYVInt32;
-typedef WYVInt64 WYVInteger;
-typedef WYVUInt64 WYVUInteger;
+typedef unsigned char Byte;
+typedef int64_t Int64;
+typedef uint64_t UInt64;
+typedef int Int32;
+typedef Int64 Integer;
+typedef UInt64 UInteger;
 typedef bool BOOL;
 #define YES ((BOOL)1)
 #define NO ((BOOL)0)
@@ -175,54 +175,76 @@ typedef bool BOOL;
 #define transpose(...) WYV_CONTRACT
 #define product(...) WYV_CONTRACT
 #define scan(...) WYV_CONTRACT
-#define layout(...) class WYVStruct;
+#define fp(...) WYV_CONTRACT
+#define layout(...) class Struct;
 
-__attribute__((objc_root_class)) @interface WYVStruct
+__attribute__((objc_root_class)) @interface Struct
 @end
-@interface WYVString : WYVStruct
-@property(readonly) WYVUInteger length;
-- (BOOL)isEqualToString:(WYVString *)other;
-- (BOOL)hasPrefix:(WYVString *)start;
-- (BOOL)hasSuffix:(WYVString *)end;
-- (WYVUInteger)indexOf:(WYVByte)byte;
-- (WYVUInteger)indexOfString:(WYVString *)part;
-- (int)compare:(WYVString *)other;
+@interface String : Struct
+@property(readonly) UInteger length;
+- (BOOL)isEqualToString:(String *)other;
+- (BOOL)hasPrefix:(String *)start;
+- (BOOL)hasSuffix:(String *)end;
+- (UInteger)indexOf:(Byte)byte;
+- (UInteger)indexOfString:(String *)part;
+- (int)compare:(String *)other;
 - (int)intValue;
 - (double)doubleValue;
-- (WYVString *)substringFrom:(WYVUInteger)start length:(WYVUInteger)length;
-- (WYVString *)stringByAppendingString:(WYVString *)other;
-+ (WYVString *)stringWithFormat:(WYVString *)format, ...;
-+ (WYVString *)stringWithContentsOfFile:(WYVString *)path;
-- (BOOL)writeToFile:(WYVString *)path;
-- (BOOL)appendToFile:(WYVString *)path;
+- (String *)substringFrom:(UInteger)start length:(UInteger)length;
+- (String *)stringByAppendingString:(String *)other;
++ (String *)stringWithFormat:(String *)format, ...;
++ (String *)stringWithContentsOfFile:(String *)path;
+- (BOOL)writeToFile:(String *)path;
+- (BOOL)appendToFile:(String *)path;
 @end
-@interface NSConstantString : WYVString { char *bytes; unsigned int count; }
+@interface NSConstantString : String { char *bytes; unsigned int count; }
 @end
-@interface WYVArray<T> : WYVStruct
-@property(readonly) WYVUInteger length;
-+ (WYVArray<T> *)arrayWithLength:(WYVUInteger)length;
+@interface Array<T> : Struct
+@property(readonly) UInteger length;
++ (Array<T> *)arrayWithLength:(UInteger)length;
 @end
-@interface WYVMutableArray<T> : WYVArray<T>
-@property(readonly) WYVUInteger count;
-+ (WYVMutableArray<T> *)array;
-+ (WYVMutableArray<T> *)arrayWithCapacity:(WYVUInteger)capacity;
+@interface MutableArray<T> : Array<T>
+@property(readonly) UInteger count;
++ (MutableArray<T> *)array;
++ (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 - (void)addObject:(T)object;
 - (void)removeLastObject;
 - (void)removeAllObjects;
 @end
-@interface WYVFile : WYVStruct
-+ (BOOL)isReadableFileAtPath:(WYVString *)path;
+@interface Dictionary<K, V> : Struct
+@property(readonly) UInteger count;
+- (BOOL)containsKey:(K)key;
+- (K)keyAtIndex:(UInteger)index;
+- (V)valueAtIndex:(UInteger)index;
+- (Array<UInt64> *)indexesSortedByKey;
+- (Array<UInt64> *)indexesSortedByValue;
 @end
-@interface WYVInput : WYVStruct
-+ (WYVString *)readToEnd;
-+ (WYVString *)readLine;
+@interface MutableDictionary<K, V> : Dictionary<K, V>
++ (instancetype)dictionary;
+- (void)removeAllObjects;
 @end
-@interface WYVProcessInfo : WYVStruct
-+ (WYVUInteger)argumentCount;
-+ (WYVString *)argumentAtIndex:(WYVUInteger)index;
+@interface File : Struct
++ (BOOL)isReadableFileAtPath:(String *)path;
 @end
-void WYVLog(id format, ...);
-void WYVPrint(id format, ...);
+@interface Input : Struct
++ (String *)readToEnd;
++ (String *)readLine;
+@end
+@interface ProcessInfo : Struct
++ (UInteger)argumentCount;
++ (String *)argumentAtIndex:(UInteger)index;
+@end
+@interface Bits : Struct
++ (UInt64)ofDouble:(double)x;
++ (UInt64)ofFloat:(float)x;
++ (double)toDouble:(UInt64)bits;
++ (float)toFloat:(UInt64)bits;
+@end
+@interface Math : Struct
++ (float)exp:(float)x;
+@end
+void Log(id format, ...);
+void Print(id format, ...);
 float fma(float a, float b, float c);
 
 

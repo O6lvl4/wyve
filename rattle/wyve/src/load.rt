@@ -6,7 +6,7 @@
 //! compile, the interface `World` of `Physics` is called `Physics$World`, so names in two packages never meet.
 
 use crate::constants::Constants;
-use crate::lex::{mistake, tokens, Kind, Mistake, Token, FILE_LINES};
+use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::tree::*;
@@ -306,13 +306,6 @@ fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < ts.len() {
-        if ts[i].is_word("WYV_ENUM") && is_symbol(ts, i + 1, "(") && word(ts, i + 2).is_some() && is_symbol(ts, i + 3, ",") {
-            if let Some(n) = word(ts, i + 4) {
-                out.push((n.clone(), ts[i + 4].line));
-                i += 5;
-                continue;
-            }
-        }
         if ts[i].is_word("typedef") && is_word(ts, i + 1, "enum") {
             if let Some(j) = after_brace(ts, i + 2) {
                 out.push((word(ts, j).unwrap().clone(), ts[j].line));
@@ -334,7 +327,7 @@ fn aliases_of(ts: &[Token]) -> Vec<Alias> {
     while i < ts.len() {
         let named = if ts[i].is_word("typedef") { word(ts, i + 1) } else { None };
         if let Some(t) = named {
-            if t != "struct" && t != "enum" && t != "WYV_ENUM" {
+            if t != "struct" && t != "enum" {
                 if let Some(n) = word(ts, i + 2) {
                     out.push((n.clone(), vec![ts[i + 1].clone()], ts[i + 2].line));
                 } else if is_symbol(ts, i + 2, "(") && is_symbol(ts, i + 3, "^") {
@@ -357,7 +350,7 @@ fn aliases_of(ts: &[Token]) -> Vec<Alias> {
 }
 
 fn is_struct_word(n: &str) -> bool {
-    n == "struct" || n == "enum" || n == "WYV_ENUM"
+    n == "struct" || n == "enum"
 }
 
 /// Does the token between these two name an interface or a struct, going by its place?
@@ -430,7 +423,7 @@ impl Files {
         let j = self.add(&join(shown, MANIFEST), &join(real, MANIFEST), None)?;
         let line = (j as u64) * FILE_LINES + 1;
         let m = read_manifest(&self.files[j].text, line)?;
-        if is_prelude(&m.name) {
+        if is_language_name(&m.name) {
             return wrong(line, format!("`{}` is the language's own name", m.name));
         }
         let same = self.packages.iter().filter(|p| p.name == m.name).count();
@@ -586,7 +579,7 @@ impl Files {
 
     /// The imports file `k` starts with.
     fn imports(&mut self, k: usize) -> L<()> {
-        let mut p = Parser::new(tokens(&self.files[k].text, (k as u64) * FILE_LINES + 1)?);
+        let mut p = Parser::new(raw_tokens(&self.files[k].text, (k as u64) * FILE_LINES + 1)?);
         let mut sees: Vec<usize> = Vec::new();
         let mut packages: Vec<Import> = Vec::new();
         loop {
@@ -647,6 +640,17 @@ impl Files {
                 self.imports(k)?;
             }
             k += 1;
+        }
+        // only now is it known which types a file sees
+        let types: Vec<Vec<(String, ())>> = self.files.iter().map(|f| {
+            let mut all: Vec<(String, ())> = interfaces_of(&f.tokens).into_iter().map(|x| (x.0, ())).collect();
+            all.extend(enums_of(&f.tokens).into_iter().map(|x| (x.0, ())));
+            all.extend(aliases_of(&f.tokens).into_iter().map(|x| (x.0, ())));
+            all
+        }).collect();
+        for k in 0..self.files.len() {
+            let own: Vec<String> = self.view(k, &types).into_iter().map(|s| s.name).collect();
+            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens)?;
         }
         // packages in a circle could not be told apart from one package
         let mut edges: Vec<(usize, usize, u64)> = Vec::new();
@@ -929,7 +933,7 @@ impl Files {
         if let Some(d) = &self.store {
             text = text.replace(&format!("{}/", d), "");
         }
-        text = text.replace("WYVString_added", "WYVString");
+        text = text.replace("WYVString_added", "String");
         for p in self.packages.iter() {
             text = text.replace(&format!("{}$", p.unique), "");
         }
@@ -964,14 +968,16 @@ impl Files {
     /// The mistake as it is said to the user, or in the way that clang does.
     pub fn rendered(&self, m: &Mistake, file: &str, clang: bool) -> String {
         let code = m.code;
+        let message = as_written(&m.message);
+        let notes: Vec<String> = m.notes.iter().map(|n| as_written(n)).collect();
         let k = (m.line / FILE_LINES) as usize;
         let shown = if k > 0 && k < self.files.len() { self.files[k].shown.as_str() } else { file };
         let line = m.line % FILE_LINES;
         let mut s;
         if clang {
             let code = code.map_or(String::new(), |c| format!(" [{}]", c));
-            s = format!("{}:{}: error: {}{}{}\n", shown, line, if m.unsupported { "unsupported: " } else { "" }, m.message, code);
-            for n in m.notes.iter() {
+            s = format!("{}:{}: error: {}{}{}\n", shown, line, if m.unsupported { "unsupported: " } else { "" }, message, code);
+            for n in notes.iter() {
                 s.push_str(&format!("{}:{}: note: {}\n", shown, line, n));
             }
         } else {
@@ -980,8 +986,8 @@ impl Files {
                 Some(c) => format!("error[{}]", c),
                 None => String::from("error"),
             };
-            s = format!("{}: {}\n  --> {}:{}\n", kind, m.message, shown, line);
-            for n in m.notes.iter() {
+            s = format!("{}: {}\n  --> {}:{}\n", kind, message, shown, line);
+            for n in notes.iter() {
                 s.push_str(&format!("note: {}\n", n));
             }
         }

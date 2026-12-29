@@ -1,35 +1,35 @@
-typedef struct { WYVString *name; int score; } Player;
+typedef struct { String *name; int score; } Player;
 @interface N
-+ (void)read:(WYVString *)text into:(WYVMutableArray<Player> *)ps;
-+ (WYVInt64)check:(WYVArray<Player> *)ps;
-+ (WYVInt64)build:(WYVString *)text;
-+ (WYVInt64)sort:(WYVString *)text;
++ (void)read:(String *)text into:(MutableArray<Player> *)ps;
++ (Int64)check:(Array<Player> *)ps;
++ (Int64)build:(String *)text;
++ (Int64)sort:(String *)text;
 @end
 @implementation N
-+ (void)read:(WYVString *)text into:(WYVMutableArray<Player> *)ps
++ (void)read:(String *)text into:(MutableArray<Player> *)ps
 {
-    WYVUInteger start = 0;
-    for (WYVUInteger i = 0; i < text.length; i++) {
+    UInteger start = 0;
+    for (UInteger i = 0; i < text.length; i++) {
         if (text[i] == ';') { [ps addObject:(Player){[text substringFrom:start length:i - start], (int)(i - start)}]; start = i + 1; }
     }
 }
-+ (WYVInt64)check:(WYVArray<Player> *)ps
++ (Int64)check:(Array<Player> *)ps
 {
-    WYVInt64 sum = 0;
-    for (WYVUInteger i = 0; i < ps.count; i++) { sum = (sum * 31 + (WYVInt64)ps[i].score + (WYVInt64)ps[i].name[0]) % 1000003; }
+    Int64 sum = 0;
+    for (UInteger i = 0; i < ps.count; i++) { sum = (sum * 31 + (Int64)ps[i].score + (Int64)ps[i].name[0]) % 1000003; }
     return sum;
 }
-+ (WYVInt64)build:(WYVString *)text
++ (Int64)build:(String *)text
 {
-    WYVInt64 sum = 0;
-    @autoreleasepool { WYVMutableArray<Player> *ps = [WYVMutableArray<Player> array]; [N read:text into:ps]; sum = [N check:ps]; }
+    Int64 sum = 0;
+    @autoreleasepool { MutableArray<Player> *ps = [MutableArray<Player> array]; [N read:text into:ps]; sum = [N check:ps]; }
     return sum;
 }
-+ (WYVInt64)sort:(WYVString *)text
++ (Int64)sort:(String *)text
 {
-    WYVInt64 sum = 0;
+    Int64 sum = 0;
     @autoreleasepool {
-        WYVMutableArray<Player> *ps = [WYVMutableArray<Player> array]; [N read:text into:ps];
+        MutableArray<Player> *ps = [MutableArray<Player> array]; [N read:text into:ps];
         [ps sortUsingComparator:^(Player a, Player b) { return [a.name compare:b.name]; }];
         sum = [N check:ps];
     }

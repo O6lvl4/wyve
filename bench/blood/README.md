@@ -55,7 +55,7 @@ or `provide { Arena }`, and C `calloc` and `malloc`:
 | 20,000 joins of 1000-byte strings | 811 | 482 | 626 | |
 | 20,000 numbers to strings, `stringWithFormat:` and `"$n"` | 278 | **69 to 74** | 77 to 81 | |
 
-Arrays that grow one element at a time (`grow.c`): `WYVMutableArray`, `Vec`, and `realloc` in
+Arrays that grow one element at a time (`grow.c`): `MutableArray`, `Vec`, and `realloc` in
 C. Microseconds, the best of seven runs, and how the medians of each run compare:
 
 | | C | Wyve | Blood | Blood's time over Wyve's |
@@ -81,7 +81,7 @@ A million lines of two numbers and a word, written to a file (`lines/`, millisec
 | | |
 |---|---|
 | C, `printf` | 96 |
-| Wyve, `WYVLog` | **12.6** |
+| Wyve, `Log` | **12.6** |
 | Blood, `Stdio.write_out` for each line, which asks the system every time | 1096 |
 | Blood, collecting them in a `Bytes` by hand | 13.9 |
 
