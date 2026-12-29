@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <immintrin.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,7 +39,7 @@ static inline V fours(P a, U n) { U e = n - 4;
   __m128i l = _mm_setr_epi32(l4(a), l4(a + AT(1)), l4(a + AT(2)), l4(a + AT(3))), h = _mm_setr_epi32(l4(a + AT(4)), l4(a + AT(5)), l4(a + AT(6)), l4(a + e)); return _mm256_set_m128i(h, l); }
 NI int o_fours(P a, P b, U n) { if (n - 4 > 28) return 0;
   V x = fours(a, n), y = fours(b, n); unsigned d = ~_mm256_movemask_epi8(_mm256_cmpeq_epi8(x, y)); if (!d) return 0;
-  unsigned i = __builtin_ctz(d); U k = i / 4, at = AT(k) + i % 4; return a[at] < b[at] ? -1 : 1; }
+  unsigned i = __builtin_ctz(d); U e = n - 4, k = i / 4, at = AT(k) + i % 4; return a[at] < b[at] ? -1 : 1; }
 // by sixteens: 16 to 32 with two, less with an eight or a four twice, the length asked in the order of how many there are
 NI int o_two(P a, P b, U n) {
   if (n >= 16) { if (n > 32) return 0; __m128i d0 = _mm_cmpeq_epi8(_mm_loadu_si128((void*)a), _mm_loadu_si128((void*)b)), d1 = _mm_cmpeq_epi8(_mm_loadu_si128((void*)(a + n - 16)), _mm_loadu_si128((void*)(b + n - 16)));
