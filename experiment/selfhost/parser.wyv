@@ -258,7 +258,8 @@ const WYVUInteger TEAM_MOST = 8;
 
 + (WYVString *)word:(WYVUInteger)at in:(WYVString *)text of:(WYVArray<Token> *)tokens
 {
-    if ([Parser isRow:at]) return [WYVString stringWithFormat:@"[%@]", [text substringFrom:tokens[at - ROW].start length:tokens[at - ROW].length]];
+    // a loop keeps a number where others have a token, and that can be any
+    if ([Parser isRow:at] && at - ROW < tokens.count) return [WYVString stringWithFormat:@"[%@]", [text substringFrom:tokens[at - ROW].start length:tokens[at - ROW].length]];
     if (at >= tokens.count) { return [text substringFrom:0 length:0]; }
     WYVString *word = [text substringFrom:tokens[at].start length:tokens[at].length];
     return [Letter meaningOf:word];
