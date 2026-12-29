@@ -1,4 +1,4 @@
-//! `@fp(reassoc)`: a loop that adds up numbers may do so in another order (`Reassoc.lean`). Which one is not left to LLVM,
+//! `@fp(reassoc)`: a loop that adds up numbers may do so in another order. Which one is not left to LLVM,
 //! or the result would depend on the machine. With `L` lanes, the width times the interleaving,
 //!
 //!     for (i = 0; i < n; i++) { sum += e(i); }

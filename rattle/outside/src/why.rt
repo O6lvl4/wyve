@@ -1,5 +1,5 @@
 //! `wyvec why` and `wyvec diff`: which checks stay in what clang makes of a program, and what changed from one version to
-//! the next (from `Main.lean`).
+//! the next.
 
 use wyve::conform::ADDED_TO_STRINGS;
 use wyve::emit;

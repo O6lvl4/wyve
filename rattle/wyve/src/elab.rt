@@ -1,5 +1,5 @@
-//! From surface syntax to functions: types, scopes, calls, and the length each access is checked against
-//! (`ElabFn.lean`). As with kernels, `verify` has the last word.
+//! From surface syntax to functions: types, scopes, calls, and the length each access is checked against.
+//! As with kernels, `verify` has the last word.
 
 use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, widens, worked, written, Settled};

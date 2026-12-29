@@ -1,5 +1,4 @@
-//! The oracle: LLVM's machine code against the meaning of the program, bit for bit (from `Main.lean`; the meaning is that
-//! of `Fn.lean` and `Core.lean`). Every value here is a cell of 64 bits, with zeros where a type has fewer.
+//! The oracle: LLVM's machine code against the meaning of the program, bit for bit. Every value here is a cell of 64 bits, with zeros where a type has fewer.
 
 use wyve::elab::factors;
 use wyve::emit;

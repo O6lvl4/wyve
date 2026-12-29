@@ -1,6 +1,6 @@
 // loop-var-mutation.wyv — MUST NOT COMPILE.
 //
-// Every schedule contract — @vectorize, @parallel, @tile — and the Lean
+// Every schedule contract — @vectorize, @parallel, @tile — and the
 // proofs behind them assume the loop's induction variable marches
 // monotonically from 0 to the bound. Assigning to it (`i = 0`) breaks that:
 // the loop never terminates, and the proof of bitwise-exactness rests on a

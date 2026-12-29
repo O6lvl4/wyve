@@ -1,4 +1,4 @@
-//! Functions as they are checked and made faster (`Fn.lean`): every value has its type, and every access the
+//! Functions as they are checked and made faster: every value has its type, and every access the
 //! length it is checked against.
 
 use crate::tree::{Accel, Goal, Number, Op, Param, Record, Type};
@@ -418,7 +418,7 @@ pub struct Idx {
     pub off: i128,
 }
 
-/// The float expressions of a kernel (`Core.lean`). A literal is its bits.
+/// The float expressions of a kernel. A literal is its bits.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Term {
     Lit(u32),

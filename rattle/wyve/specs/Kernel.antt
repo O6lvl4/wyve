@@ -1,4 +1,4 @@
--- Kernels: what an expression reads (`Expr.loads` of `lean/Wyve/Core.lean`).
+-- Kernels: what an expression reads.
 from Rattle.wyve.types use typed-Term as Term, typed-Idx as Idx, typed-Put as Put, typed-Step as Step, typed-Bound as Bound, tree-Param as Param
 use Rattle.wyve.types as types
 from std.List use List, [], ◌++◌, ◌∷◌
@@ -21,7 +21,7 @@ loads (types.typed-Term.Fma a b c) = loads a ++ (loads b ++ loads c)
 abbrev pub Named : Name → List Name → Type 0
 Named x names = (i : ℕ) × (get_elem? names i ≡ Some x)
 
--- The assignment writes only what `writes` names, and reads only what `reads` names (`effectOk` of `Verify.lean`).
+-- The assignment writes only what `writes` names, and reads only what `reads` names.
 abbrev pub Keeps : List Name → List Name → Put → Type 0
 Keeps reads writes p =
   Named p.arr writes × ((i : ℕ) (l : Name × Idx) → get_elem? (loads p.rhs) i ≡ Some l → Named l.0 reads)
@@ -47,7 +47,7 @@ Declared lens x n =
 abbrev pub touches : Put → List (Name × Idx)
 touches p = loads p.rhs ++ [ (p.arr , p.idx) ]
 
--- `x[i + off]` for `lo ≤ i < n - s` stays inside a buffer of `n` (`accessOk` of `Verify.lean`).
+-- `x[i + off]` for `lo ≤ i < n - s` stays inside a buffer of `n`.
 abbrev pub Inside : List (Name × Name) → Bool → ℕ → Bound → Name × Idx → Type 0
 Inside lens strict lo hi t =
   ((n : Name) → Declared lens t.0 n →
@@ -68,7 +68,7 @@ StepInside lens strict (types.typed-Step.Loop _ lo hi body _) = PutsInside lens 
 abbrev pub StepsInside : List (Name × Name) → Bool → List Step → Type 0
 StepsInside lens strict steps = (i : ℕ) (s : Step) → get_elem? steps i ≡ Some s → StepInside lens strict s
 
--- ---- What a loop has to keep to, to be vectorized (`legalBody` and `separated` of `Verify.lean`)
+-- ---- What a loop has to keep to, to be vectorized
 
 abbrev pub Unshared : List Param → Name → Type 0
 Unshared params x = (i : ℕ) × (q : Param) × (get_elem? params i ≡ Some q) × (q.name ≡ x) × (q.noalias ≡ true)

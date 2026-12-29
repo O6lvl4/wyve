@@ -778,8 +778,7 @@ def early_clang():
 
 
 def starts_at_once():
-    """A program that imports anything of `Lean` starts all of Lean each time: 15 ms, and 120 MB on disk."""
-    size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB: does it import `Lean`?")
+    size = os.path.getsize(WYVEC); expect(size < 40e6, f"wyvec is {size / 1e6:.0f} MB")
 
 
 def few_fields():
@@ -1317,7 +1316,7 @@ def evidence(airborne):
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
 def says_version_and_what_it_needs():
-    rc, out = run(WYVEC, "--version"); expect(rc == 0 and re.fullmatch(r"wyvec \d+\.\d+\.\d+( \(Lean .*\))?\n", out), out)
+    rc, out = run(WYVEC, "--version"); expect(rc == 0 and re.fullmatch(r"wyvec \d+\.\d+\.\d+\n", out), out)
     rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": "no-such-clang"})
     expect(rc == 1 and "cannot run `no-such-clang`" in out and "xcode-select --install" in out, out)
     with tempfile.TemporaryDirectory() as d:

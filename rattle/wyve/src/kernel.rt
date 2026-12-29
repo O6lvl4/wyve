@@ -1,4 +1,4 @@
-//! Kernels: plain loops over floats, each checked by `verify` (`Verify.lean`, and the first half of `Elab.lean`). The
+//! Kernels: plain loops over floats, each checked by `verify`. The
 //! diagnostics here explain a refusal; they do not decide it.
 
 use crate::lex::{mistake, Mistake};
@@ -39,7 +39,7 @@ impl<'a> Scope<'a> {
         };
         match found {
             Some(i) => Ok(i),
-            None => unsupported(self.line, String::from("a subscript other than `i`, `i ± c` or a constant is not implemented in the Lean core yet")),
+            None => unsupported(self.line, String::from("a subscript other than `i`, `i ± c` or a constant is not implemented yet")),
         }
     }
 
@@ -119,7 +119,7 @@ pub fn elab_step(params: &[Param], s: &Stmt) -> E<Step> {
             Some(_) => return wrong(line, format!("loop bound `{}` is not `WYVUInteger`", x)),
             None => return wrong(line, format!("`{}` is not defined", x)),
         },
-        _ => return unsupported(line, String::from("a computed loop bound is not implemented in the Lean core yet")),
+        _ => return unsupported(line, String::from("a computed loop bound is not implemented yet")),
     };
     let mut puts = Vec::new();
     for s in body.iter() {

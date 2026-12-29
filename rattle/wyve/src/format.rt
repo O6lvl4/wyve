@@ -254,7 +254,7 @@ pub fn filled(line: u64, at: u64, format: &[u8], args: Vec<Expr>) -> Result<Expr
     Ok(Expr::Call(String::from("WYVFormat"), selector, values))
 }
 
-// The functions of `WYVFormat` (`Format.lean`): each that a program calls is written here, in Wyve
+// The functions of `WYVFormat`: each that a program calls is written here, in Wyve
 
 /// The number that a text starts with, and what comes after it.
 fn leading(s: &str) -> (u64, &str) {

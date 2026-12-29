@@ -1,5 +1,4 @@
-//! The parts of the compiler that are written in Wyve themselves. `Sources.lean` wrote the files from the
-//! compiler in Lean; `TYPE` in them is for the type at hand.
+//! The parts of the compiler that are written in Wyve themselves, in `sources/`. `TYPE` in them is for the type at hand.
 
 use crate::tree::Number;
 

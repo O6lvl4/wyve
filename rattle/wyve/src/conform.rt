@@ -1,5 +1,4 @@
-//! What Objective-C lets one leave out or write another way, put as the rest of the compiler wants it
-//! (`Own.lean`, `Conform.lean`, and `settle` of `Elab.lean`).
+//! What Objective-C lets one leave out or write another way, put as the rest of the compiler wants it.
 
 use crate::lex::{Kind, Token, FILE_LINES};
 use crate::load::is_prelude;

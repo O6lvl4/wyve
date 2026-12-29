@@ -1,4 +1,4 @@
-//! What other languages see of a module: a C header, which Swift reads as well (`Header.lean`).
+//! What other languages see of a module: a C header, which Swift reads as well.
 
 use crate::load::is_prelude;
 use crate::program::Program;

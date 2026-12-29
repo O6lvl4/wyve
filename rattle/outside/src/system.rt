@@ -196,7 +196,7 @@ pub fn is_x86() -> bool {
     about[if is_mac() { 1024 } else { 260 }..].starts_with(b"x86_64")
 }
 
-/// What Linux says about this machine, if it is the one that is compiled for (`Cpu.lean`). What is computed never differs with
+/// What Linux says about this machine, if it is the one that is compiled for. What is computed never differs with
 /// it, only which way is taken. One that was not measured gets what is good everywhere.
 pub struct Cpu {
     vendor: String,

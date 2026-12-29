@@ -12,9 +12,7 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The compiler was written twice. `wyvec` is in [Rattle](rattle/README.md). `wyvec-lean`, the one before it, is in Lean 4: there
-the checker that runs is the one that is proven. The two are held to give the same output, on every change:
-[two compilers](#two-compilers).
+The compiler is written in [Rattle](rattle/README.md). Part of it is proven: [what is, and what is not](#what-is-proven-and-what-is-not).
 
 ```objc
 @interface Mix
@@ -100,17 +98,7 @@ $ ./wyvec-macos-arm64/wyvec --version
 The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
 at first.
 
-Beside `wyvec` lies `wyvec-lean`, the compiler in Lean. It takes the same commands.
-
-To build that one, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan). How the one in
-Rattle is built is in [`rattle/`](rattle/README.md).
-
-```console
-$ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
-$ lake build                                     # builds wyvec and checks every proof
-$ .lake/build/bin/wyvec run tests/hello.wyv      # a whole program
-$ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample data
-```
+How to build it is in [`rattle/`](rattle/README.md).
 
 | Command | Does |
 |---|---|
@@ -124,7 +112,7 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec add address` | Adds a package to `Package.wyv` |
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
-| `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
+| `wyvec oracle f.wyv` | Compares the machine code with the meaning of the source, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
 | `wyvec why f.wyv [function]` | Shows which run-time checks LLVM removed and which stay, and what the caller has to see to |
 | `wyvec diff f.wyv [commit or other.wyv]` | Compares that with an earlier version, and fails if something got worse |
@@ -139,48 +127,30 @@ declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which 
 
 ## What is proven, and what is not
 
-Proven in Lean, for all inputs:
-
-- Vectorizing an accepted loop gives exactly the scalar result, floats included.
-- The control-flow graph handed to the printer returns or traps exactly when the source does,
-  with the same result.
-- A function never touches memory that is not live. For a kernel, that needs `@bounds`.
-- Memory that a contract does not list under `writes(…)` is not modified.
-
-These theorems are about the compiler in Lean, `wyvec-lean`. For `wyvec` itself less is proven so far: [two compilers](#two-compilers).
-
-Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
-from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
-is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
-
-## Two compilers
-
-| | [`lean/`](lean/) | [`rattle/`](rattle/README.md) |
-|---|---|---|
-| Written in | Lean 4 | Rattle |
-| In a release | `wyvec-lean`, the backward-compatible one | `wyvec` |
-| Proven | everything in the list above | part of it, for kernels |
-
-Proven for the one in Rattle, about the meaning of the source:
+Proven, about the meaning of the source and for all inputs:
 
 - An accepted kernel with `@effect` writes only what `writes(…)` names, and what it writes depends
   only on what `reads(…)` names.
 - An accepted kernel with `@bounds` touches only live memory, if its caller passes buffers that long.
-- Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, if its caller
-  keeps the `restrict` promise.
+- Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, floats included,
+  if its caller keeps the `restrict` promise.
 - The library that holds the compiler has no undefined behavior, whatever source it is given. This is
   about Rattle's intermediate representation, and does not cover the part that calls C.
 
-Its control-flow graph for functions is not proven. That both compilers do the same is tested, not
-proven. Nothing is proven about the code generator that makes `wyvec` for Arm, on the Mac and on Linux.
-[rattle/README.md](rattle/README.md) says how it is built and compared.
+Not proven, but tested: everything about functions, among it that they never leave live memory; the
+lowering of kernels and functions; and the optimizer.
+
+Trusted: Rattle, the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
+from other languages keeping the contracts. `wyvec oracle` compares the machine code with the
+meaning of the source on test data, which is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
 
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
 refuses by name. Not there yet: Windows.
 
-An earlier compiler, in Racket, was removed after `c3ee6be`. It had
+Two earlier compilers are in the history. The one in Lean 4 had more proven of it: functions, the lowering and the
+optimizer as well. It was removed after `4a84ae1`. The one in Racket was removed after `c3ee6be`. It had
 contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
@@ -189,7 +159,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
-- [The compiler in Rattle](rattle/README.md): what is proven of it, and how it is held to the one in Lean
+- [The compiler](rattle/README.md): how it is built, and what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)

@@ -3,6 +3,4 @@ target/
 *.ll
 *.o
 .DS_Store
-.lake/
-proofs/.lake/
 __pycache__/

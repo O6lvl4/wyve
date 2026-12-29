@@ -1,4 +1,4 @@
-//! An Xcode project around a `.wyv` file (`Xcode.lean`): a command-line tool that is the program itself, or a bit of
+//! An Xcode project around a `.wyv` file: a command-line tool that is the program itself, or a bit of
 //! Swift that calls the functions. Only text is made here.
 
 use crate::header::{c_ident, Seen};

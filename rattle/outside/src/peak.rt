@@ -1,4 +1,4 @@
-//! `wyvec peak`: how fast could it be on this machine, and how fast is it? (`Peak.lean`, and `peak` of `Main.lean`.) The
+//! `wyvec peak`: how fast could it be on this machine, and how fast is it? The
 //! ceiling is measured, not looked up: a loop with the kernel's own mix of vector instructions, but nothing that depends
 //! on anything, run from the first-level cache.
 

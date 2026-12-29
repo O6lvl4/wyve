@@ -1,4 +1,4 @@
-//! What LLVM cannot find out by itself, found here and told to it (`Opt.lean`): which of two counters stays behind
+//! What LLVM cannot find out by itself, found here and told to it: which of two counters stays behind
 //! the other, that a sum of small numbers or a count in a loop cannot overflow, and that nothing overflows in a branch
 //! while the numbers are small.
 

@@ -1,4 +1,4 @@
-// Trees and mistakes in words, as DumpTrees.lean has them.
+// Trees and mistakes in words.
 #import "lexer.wyv"
 #import "parser.wyv"
 
@@ -149,7 +149,7 @@
     return nodes[piece].token == PieceString && nodes[nodes[piece].first].kind == NodeText;
 }
 
-// The call that a `stringWithFormat:` becomes in Lean, whose name says what it is made of: `s_x3a20_u:and:`
+// The call that a `stringWithFormat:` becomes, whose name says what it is made of: `s_x3a20_u:and:`
 // for `%@: %zu`. A string that is written out is part of the format.
 + (void)format:(UInteger)pieces in:(Array<Node> *)nodes of:(String *)text tokens:(Array<Token> *)tokens strings:(Array<Byte> *)strings
 {
@@ -511,7 +511,7 @@
     Print(@")");
 }
 
-// All interfaces, then what else there is, kind after kind, as the module in Lean has them.
+// All interfaces, then what else there is, kind after kind, in one order.
 + (void)module:(UInteger)module in:(Array<Node> *)nodes of:(String *)text tokens:(Array<Token> *)tokens strings:(Array<Byte> *)strings
 {
     for (int pass = 0; pass < 5; pass++) for (UInteger at = nodes[module].first; at != 0; at = nodes[at].next) {
@@ -602,7 +602,7 @@
             Log(@"> arrayWithLength:n]` makes one");
             break;
         case FaultTruth: if (p.what == 1) { Log(@"write `YES` for `true`"); } else { Log(@"write `NO` for `false`"); } break;
-        case FaultSlice: Log(@"a slice is not implemented in the Lean core yet"); break;
+        case FaultSlice: Log(@"a slice is not implemented yet"); break;
         case FaultDictionary: Log(@"give this dictionary a name first: `WYVDictionary<int> *d = @{…};`"); break;
         case FaultNotYet: Log(@"`%@` is not there yet", word); break;
         case FaultCopy: Log(@"expected `[@[…] mutableCopy]`"); break;
@@ -684,7 +684,7 @@
         case FaultKeys: Log(@"`%@` needs `[WYVMutableDictionary<%@> dictionary]`", word, other); break;
         case FaultPrint: Log(@"there is no `%@` here; write `WYVLog(@\"…\", …)`, or `WYVPrint` to stay on the line", word); break;
         case FaultElse: Log(@"an `else` without an `if`"); break;
-        case FaultKeyword: Log(@"a `%@` statement is not implemented in the Lean core yet", word); break;
+        case FaultKeyword: Log(@"a `%@` statement is not implemented yet", word); break;
         case FaultStatement: Print(@"expected a statement"); [Tree found:p.found of:text tokens:tokens]; break;
         case FaultRoom: Log(@"`%@` has room for %zu, and this gives %zu", word, p.other, p.more); break;
         case FaultNoLength: Log(@"`%@` needs a length, `%@[4]`, or what is in it", word, word); break;
@@ -743,7 +743,7 @@
         case FaultNoFields: if (p.what == 1) Log(@"the struct `%@` has no properties", word); else Log(@"the struct `%@` has no fields", word); break;
         case FaultEnumType: Print(@"an enumeration is of `int`"); if (p.what == 1) Print(@": `typedef enum : int { NameFirst, NameSecond = 5 } Name;`"); Log(@""); break;
         case FaultImport: if (p.what == 1) Log(@"an `@import` goes before everything else in a file"); else Log(@"an `#import` goes before everything else in a file"); break;
-        case FaultMissing: [Tree missing:p.what word:word]; Log(@" is not implemented in the Lean core yet"); break;
+        case FaultMissing: [Tree missing:p.what word:word]; Log(@" is not implemented yet"); break;
         case FaultNumber:
             switch (p.what) {
                 case NumberWidth: Print(@"expected a number after `width:`"); break;

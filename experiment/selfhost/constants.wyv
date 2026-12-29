@@ -1,5 +1,5 @@
-// What constants come to, in Wyve: `const int BYTES = 4 * WORDS;`. It follows lean/Wyve/Constants.lean, and the
-// last part of `Files.join` in lean/Wyve/Load.lean. Lean works with whole numbers of any size. Here one is a sign
+// What constants come to, in Wyve: `const int BYTES = 4 * WORDS;`. It follows rattle/wyve/src/constants.rt, and the
+// last part of `Files.join` in rattle/wyve/src/load.rt. Here one is a sign
 // and 64 bits, and what does not fit those is noticed before it is worked out.
 #import "lexer.wyv"
 #import "parser.wyv"
