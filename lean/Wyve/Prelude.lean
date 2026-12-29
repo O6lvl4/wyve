@@ -145,20 +145,18 @@ def preludeText : String := "
     if (n > 32) {
         // Where they differ is not asked, for all up to 128 and for the first 128 of longer ones, as most that differ
         // do so early: no processor foresees it. No loop is left of these.
-        WYVByte other = 0;
+        BOOL differ = NO;
         if (n > 128) {
-            for (WYVUInteger i = 0; i < 128; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-            if (other != 0) { return NO; }
+            for (WYVUInteger i = 0; i < 128; i++) { if (a[i] != b[i]) { differ = YES; } }
+            if (differ) { return NO; }
             return [WYVBytes restSame:a + 128 and:b + 128 count:n - 128];
         }
         if (n > 64) {
-            for (WYVUInteger i = 0; i < 64; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-            for (WYVUInteger i = n - 64; i < n; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-            return other == 0;
+            for (WYVUInteger i = 0; i < 64; i++) { if (((a[i] ^ b[i]) | (a[n - 64 + i] ^ b[n - 64 + i])) != 0) { differ = YES; } }
+            return !differ;
         }
-        for (WYVUInteger i = 0; i < 32; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-        for (WYVUInteger i = n - 32; i < n; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-        return other == 0;
+        for (WYVUInteger i = 0; i < 32; i++) { if (((a[i] ^ b[i]) | (a[n - 32 + i] ^ b[n - 32 + i])) != 0) { differ = YES; } }
+        return !differ;
     }
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
     return YES;
