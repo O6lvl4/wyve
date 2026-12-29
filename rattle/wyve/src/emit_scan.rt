@@ -438,8 +438,9 @@ impl<'a> Text<'a> {
         let n = &u.n;
         // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
         let start = self.width().max(32);
-        // or, if those before are known to be the same, back among them: then none is looked at just to get in line
-        let seen = self.after || at != "0";
+        // or, if those before are known to be the same, back among them: then none is looked at just to get in line. With
+        // vectors of 32 on x86 lengths in no order took as long either way, and 1000 bytes 1.06 times as long
+        let seen = self.after || (at != "0" && self.on.masked);
         self.line(format!("{l}:"));
         if !seen {
             self.differ(&format!("{l}a"), at, start);
