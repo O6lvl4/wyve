@@ -15,7 +15,9 @@ What is lost today stands in `debts.json`, with how far behind it is. That list 
 
 C is `clang -O3` for this very processor, with `-ffp-contract=off`: turning `a * b + c` into one
 rounding gives other results, and Wyve does it only where it is asked for. The cases named
-`mixed` have no pattern that the processor could learn, as in sorting; the others repeat.
+`mixed` have no pattern that the processor could learn, as in sorting; the others repeat. Those that
+repeat are marked `~`: they are there to read, and nothing is lost by them. What was won there was
+often lost where nothing repeats, and that is how programs are.
 
 Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
 it with `--report`: its machines are shared and differ from run to run, so there only a wrong result
