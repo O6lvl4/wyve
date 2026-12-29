@@ -2,6 +2,7 @@
 //! the other, that a sum of small numbers or a count in a loop cannot overflow, and that nothing overflows in a branch
 //! while the numbers are small.
 
+use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, Ranges};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{Number, Op};
 use crate::typed::*;
@@ -404,26 +405,47 @@ fn times_of(x: &str, k: u128) -> Option<Val> {
     None
 }
 
-/// `e` without its checks, if it is a sum of this kind of one of `l`, which are below 2^48.
-fn lighter(e: &Val, l: &[String]) -> Option<Val> {
-    let (x, k, d) = linear(e)?;
-    let most = k.saturating_mul(1 << 48).saturating_add(d);
-    if !l.contains(x) || most >= 1 << 64 {
-        return None;
+/// With that in place of a product: LLVM counts one as work that is better not done for nothing.
+fn cheap(e: &Val) -> Val {
+    match e {
+        Val::Bin(t, op, a, b) => {
+            let (a, b) = (cheap(a), cheap(b));
+            let less = match (*t, *op, &a, &b) {
+                (WORD, Op::WrapMul, Val::Lit(_, k), Val::Var(_, x)) | (WORD, Op::WrapMul, Val::Var(_, x), Val::Lit(_, k)) => times_of(x, *k as u128),
+                _ => None,
+            };
+            less.unwrap_or(Val::Bin(*t, *op, Box::new(a), Box::new(b)))
+        }
+        e => e.clone(),
     }
-    Some(bin(Op::Wrap, times_of(x, k)?, u64_of(d as u64)))
 }
 
-fn light(s: &Code, l: &[String]) -> Code {
+fn cheap_code(s: &Code) -> Code {
     match s {
-        Code::Seq(a, b) => {
-            let left: Vec<String> = l.iter().filter(|x| rests(a, x)).cloned().collect();
-            seq(light(a, l), light(b, &left))
-        }
-        Code::If(c, a, b) => branch(c.clone(), light(a, l), light(b, l)),
-        Code::Set(WORD, x, e) => set(x, lighter(e, l).unwrap_or(e.clone())),
+        Code::Seq(a, b) => seq(cheap_code(a), cheap_code(b)),
+        Code::If(c, a, b) => branch(c.clone(), cheap_code(a), cheap_code(b)),
+        Code::Set(t, x, e) => Code::Set(*t, x.clone(), cheap(e)),
         s => s.clone(),
     }
+}
+
+/// `b` without the checks that are idle with what is known, which is then what is known after it.
+fn freed(b: &Code, known: &mut Ranges) -> Code {
+    cheap_code(&bare_code(b, known))
+}
+
+/// How many rounds are taken at once.
+const ROUNDS: usize = 8;
+
+/// So many rounds of `while (c) b` like this, or fewer if it ends before.
+fn turns(c: &Val, b: &Code, known: Ranges) -> Code {
+    let mut known = known;
+    let mut all: Vec<Code> = (1..ROUNDS).map(|_| freed(b, &mut known)).collect();
+    let mut turn = freed(b, &mut known);
+    while let Some(s) = all.pop() {
+        turn = seq(s, branch(c.clone(), turn, Code::Skip));
+    }
+    turn
 }
 
 /// What is worked out from what, where there is a check to get rid of, each once.
@@ -486,41 +508,13 @@ fn small(b: &Code) -> Option<Vec<String>> {
 
 /// The body of a loop, with that asked first.
 fn easy(b: Code) -> Code {
-    match small(&b) {
-        Some(l) => branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 48)), light(&b, &l), b),
-        None => b,
-    }
-}
-
-/// The most that `e` can be, or its negative, if those in `l` are at most `most`, or their negatives; it is known to
-/// fit then.
-fn span(l: &[String], most: u64, e: &Val) -> Option<u64> {
-    const L: Number = Number::Int64;
-    let n = match e {
-        Val::Var(L, x) => return if l.contains(x) { Some(most) } else { None },
-        Val::Lit(L, c) => (*c as i64).unsigned_abs() as u128,
-        Val::Conv(Number::Byte, L, a) if matches!(&**a, Val::Var(_, _)) => 255,
-        Val::Bin(L, Op::Add | Op::Sub, a, b) => span(l, most, a)? as u128 + span(l, most, b)? as u128,
-        Val::Bin(L, Op::Mul, a, b) => span(l, most, a)? as u128 * span(l, most, b)? as u128,
-        _ => return None,
-    };
-    if n < 1 << 63 { Some(n as u64) } else { None }
-}
-
-/// The same without the checks.
-fn wrapped(e: &Val) -> Val {
-    match e {
-        Val::Bin(Number::Int64, op, a, b) => {
-            let op = match op {
-                Op::Add => Op::Wrap,
-                Op::Sub => Op::WrapSub,
-                Op::Mul => Op::WrapMul,
-                _ => return e.clone(),
-            };
-            long(op, wrapped(a), wrapped(b))
+    if let Some(l) = small(&b) {
+        let quick = freed(&b, &mut all_in(WORD, &l, (0, (1 << 48) - 1)));
+        if sums_of(&quick).is_empty() {
+            return branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 48)), quick, b);
         }
-        e => e.clone(),
     }
+    b
 }
 
 /// How many checks there are to get rid of, and in which variables.
@@ -543,13 +537,14 @@ fn brief(x: &String, e: &Val) -> Code {
     let whole = Code::Set(Number::Int64, x.clone(), e.clone());
     let mut vars = Vec::new();
     let n = checks(e, &mut vars);
-    match vars.as_slice() {
-        [y] if n >= 2 && span(&vars, 1 << 48, e).is_some() => {
+    if let ([y], true) = (vars.as_slice(), n >= 2 && !is_clear(e)) {
+        let quick = bare(e, &all_in(Number::Int64, &vars, (0, (1 << 48) - 1)));
+        if is_clear(&quick) {
             let high = long(Op::Shr, var(Number::Int64, y), Val::Lit(Number::Int64, 48));
-            branch(cmp(Number::Int64, Op::Eq, high, Val::Lit(Number::Int64, 0)), Code::Set(Number::Int64, x.clone(), wrapped(e)), whole)
+            return branch(cmp(Number::Int64, Op::Eq, high, Val::Lit(Number::Int64, 0)), Code::Set(Number::Int64, x.clone(), quick), whole);
         }
-        _ => whole,
     }
+    whole
 }
 
 /// With `marks`, of a copy for `wyvec why`: a loop with lines in it would not be known.
@@ -579,86 +574,6 @@ fn opt(s: &Code, f: &Facts, marks: bool) -> Code {
             split(c.clone(), told(body, &all, &useful(&still, b, &all)))
         }
         s => s.clone(),
-    }
-}
-
-/// The most that a sum can be, if those in `l` are at most `b`.
-fn most(e: &Val, l: &[String], b: u128) -> Option<u128> {
-    match e {
-        Val::Var(WORD, x) => if l.contains(x) { Some(b) } else { None },
-        Val::Lit(WORD, c) => Some(*c as u128),
-        Val::Bin(WORD, Op::Add, x, y) => {
-            let x = most(x, l, b)?;
-            Some(x.saturating_add(most(y, l, b)?))
-        }
-        Val::Bin(WORD, Op::Mul, x, y) => {
-            let x = most(x, l, b)?;
-            Some(x.saturating_mul(most(y, l, b)?))
-        }
-        Val::Bin(WORD, op, x, _) if matches!(op, Op::Sub | Op::Div | Op::Rem | Op::Shr) => most(x, l, b),
-        _ => None,
-    }
-}
-
-/// The most that any in `l` can be after `s`, if they were at most `b`.
-fn reach(s: &Code, l: &[String], b: u128) -> Option<u128> {
-    match s {
-        Code::Skip | Code::Assume(_, _) => Some(b),
-        Code::Seq(x, y) => reach(y, l, reach(x, l, b)?),
-        Code::If(_, x, y) => {
-            let x = reach(x, l, b)?;
-            Some(x.max(reach(y, l, b)?))
-        }
-        Code::Set(WORD, x, e) if l.contains(x) => Some(most(e, l, b)?.max(b)),
-        Code::Set(_, _, _) => Some(b),
-        _ => None,
-    }
-}
-
-/// How many rounds are taken at once.
-const ROUNDS: usize = 8;
-
-/// Do they stay below 2^48 at the start of each of so many rounds?
-fn fits(s: &Code, l: &[String]) -> bool {
-    let mut b: u128 = 1 << 32;
-    for k in 0..ROUNDS {
-        if b >= 1 << 48 {
-            return false;
-        }
-        if k + 1 < ROUNDS {
-            match reach(s, l, b) {
-                Some(next) => b = next,
-                None => return false,
-            }
-        }
-    }
-    true
-}
-
-/// `s` without the checks, and the most that any in `l` can be after it, if they were at most `b`, or their negatives.
-///
-/// This is `small` for numbers with a sign, and for the end of the loop. In `if (c == ',') { sum += v; v = 0; }
-/// else { v = v * 10 + c - 48; }` one question for eight rounds tells that nothing about `v` can overflow, and one that
-/// eight rounds are left: LLVM then drops the test of `i` in each of them, and the bounds of `s[i]`.
-fn calm(s: &Code, l: &[String], b: u64) -> Option<(Code, u64)> {
-    match s {
-        Code::Skip | Code::Assume(_, _) => Some((s.clone(), b)),
-        Code::Seq(x, y) => {
-            let (x, b) = calm(x, l, b)?;
-            let (y, b) = calm(y, l, b)?;
-            Some((seq(x, y), b))
-        }
-        Code::If(c, x, y) => {
-            let (x, m) = calm(x, l, b)?;
-            let (y, n) = calm(y, l, b)?;
-            Some((branch(c.clone(), x, y), m.max(n)))
-        }
-        Code::Set(Number::Int64, x, e) if l.contains(x) => {
-            let m = span(l, b, e)?;
-            Some((Code::Set(Number::Int64, x.clone(), wrapped(e)), m.max(b)))
-        }
-        Code::Set(_, _, _) => Some((s.clone(), b)),
-        _ => None,
     }
 }
 
@@ -698,41 +613,34 @@ fn tame_of(l: &[String]) -> Val {
 }
 
 /// Eight rounds of `while (i < h) b` if they are and there are as many left, or else one.
+///
+/// This is `small` for numbers with a sign, and for the end of the loop. In `if (c == ',') { sum += v; v = 0; }
+/// else { v = v * 10 + c - 48; }` one question for eight rounds tells that nothing about `v` can overflow, and one that
+/// eight rounds are left: LLVM then drops the test of `i` in each of them, and the bounds of `s[i]`.
 fn calmly(c: &Val, b: &Code) -> Option<Code> {
     let (i, h) = below_of(c)?;
     let mut l = Vec::new();
     signed(b, &mut l);
-    if l.is_empty() || l.len() > 3 {
+    if l.is_empty() || l.len() > 3 || !is_flat(b) {
         return None;
     }
-    let mut most = 1 << 36;
-    let mut all = Vec::new();
-    for _ in 0..ROUNDS {
-        let (s, next) = calm(b, &l, most)?;
-        all.push(s);
-        most = next;
-    }
-    let mut turn = all.pop()?;
-    while let Some(s) = all.pop() {
-        turn = seq(s, branch(c.clone(), turn, Code::Skip));
+    let turn = turns(c, b, all_in(Number::Int64, &l, (-(1 << 36), (1 << 36) - 1)));
+    if !is_clear_on(&turn, &l) {
+        return None;
     }
     let left = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(h), uv(i)), u64_of(ROUNDS as u64));
     Some(branch(left, branch(tame_of(&l), turn, b.clone()), b.clone()))
 }
 
-/// So many rounds of `while (c) b`, or fewer if it ends before.
+/// Eight rounds of the innermost loops at once, where small numbers are worth asking for.
 fn rounds(s: &Code) -> Code {
     match s {
         Code::Seq(a, b) => seq(rounds(a), rounds(b)),
         Code::If(c, a, b) => branch(c.clone(), rounds(a), rounds(b)),
         Code::While(c, b) => {
             if let Some(l) = small(b) {
-                if fits(b, &l) {
-                    let quick = light(b, &l);
-                    let mut turn = quick.clone();
-                    for _ in 1..ROUNDS {
-                        turn = seq(quick.clone(), branch(c.clone(), turn, Code::Skip));
-                    }
+                let turn = turns(c, b, all_in(WORD, &l, (0, (1 << 32) - 1)));
+                if sums_of(&turn).is_empty() {
                     return repeat(c.clone(), branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 32)), turn, easy((**b).clone())));
                 }
             }
