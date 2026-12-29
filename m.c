@@ -28,9 +28,18 @@ IN int q128f(P a,P b,U n){int d=0;for(U i=0;i<128;i++)if(a[i]!=b[i])d=1;if(d)ret
 IN int q64f(P a,P b,U n){int d=0;for(U i=0;i<64;i++)if(a[i]!=b[i])d=1;if(d)return 0;return four(a+32,b+32,n-32);}
 IN int q64qf(P a,P b,U n){int d=0;for(U i=0;i<64;i++)if(a[i]!=b[i])d=1;if(d)return 0;d=0;for(U i=64;i<128;i++)if(a[i]!=b[i])d=1;if(d)return 0;return four(a+96,b+96,n-96);}
 IN int q32f(P a,P b,U n){for(U k=0;k<128;k+=32)if(d32(a+k,b+k))return 0;return four(a+96,b+96,n-96);}
+
+// the same without lining up
+NI int fouru(P a,P b,U n){U k=0,e=n-128;while(k<e){__m256i x=_mm256_or_si256(_mm256_xor_si256(v32(a+k),v32(b+k)),_mm256_xor_si256(v32(a+k+32),v32(b+k+32))),y=_mm256_or_si256(_mm256_xor_si256(v32(a+k+64),v32(b+k+64)),_mm256_xor_si256(v32(a+k+96),v32(b+k+96)));x=_mm256_or_si256(x,y);if(!_mm256_testz_si256(x,x))return 0;k+=128;}
+ return (d32(a+e,b+e)|d32(a+e+32,b+e+32)|d32(a+e+64,b+e+64)|d32(a+e+96,b+e+96))==0;}
+IN int q32u(P a,P b,U n){for(U k=0;k<128;k+=32)if(d32(a+k,b+k))return 0;return fouru(a+128,b+128,n-128);}
+// what can be written in Wyve; n > 256
+#define SRC(name,W) NI int src##W(P a,P b,U n){U k=0,e=n-W;while(k<e){int d=0;for(U i=0;i<W;i++)if(a[k+i]!=b[k+i])d=1;if(d)return 0;k+=W;}int d=0;for(U i=0;i<W;i++)if(a[e+i]!=b[e+i])d=1;return !d;}\
+IN int name(P a,P b,U n){for(U k=0;k<128;k+=32){int d=0;for(U i=0;i<32;i++)if(a[k+i]!=b[k+i])d=1;if(d)return 0;}return src##W(a+128,b+128,n-128);}
+SRC(s128,128) SRC(s64,64) SRC(s256,256)
 IN int e_lib(P a,P b,U n){return memcmp(a,b,n)==0;} IN int o_lib(P a,P b,U n){int d=memcmp(a,b,n);return(d>0)-(d<0);}
 #define LOOP(f) NI I r_##f(P a,U an,P b,U bn,const U*s,const U*l,U n){I t=0;for(U i=0;i<n;i++){U f0=s[i];if(f0>an||l[i]>an-f0||f0>bn||l[i]>bn-f0)__builtin_trap();if(__builtin_add_overflow(t,(I)f(a+f0,b+f0,l[i]),&t))__builtin_trap();}return t;}
-#define E(X) X(e_lib) X(q128) X(q64) X(q64q) X(q32q) X(q128f) X(q64f) X(q64qf) X(q32f)
+#define E(X) X(e_lib) X(q128) X(q32f) X(q32u) X(s128) X(s64) X(s256)
 E(LOOP)
 #define NM(f) {#f,r_##f},
 static uint8_t A[8192],B[8192];static U s[65536],l[65536];
