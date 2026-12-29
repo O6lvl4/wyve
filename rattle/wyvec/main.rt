@@ -54,7 +54,7 @@ fn has_sme() -> bool {
 fn machine() -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking() }
+    emit::Machine { sme: has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking(), scatter: cpu.scatter(x86) }
 }
 
 /// What is compiled for this machine.
