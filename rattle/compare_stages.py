@@ -3,7 +3,9 @@
 copies of them with something changed.
 
     compare_stages.py texts CORPUS FOLDER STAGE HOME [copies of each] [seed]
-    compare_stages.py check FOLDER      after `stages FOLDER/list STAGE MACHINE`"""
+    compare_stages.py check FOLDER      after `stages FOLDER/list STAGE MACHINE`
+
+STAGES_LEAN may say where Stages.lean is as a program, which is ten times as fast (linux/stages.sh)."""
 import collections, os, random, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -56,7 +58,8 @@ if sys.argv[1] == "texts":
     running = []
     for k in range(PARTS):
         (folder / f"list{k}").write_text("".join(f"{f}\n" for f in starts[k::PARTS]))
-        running.append(subprocess.Popen(["lake", "env", "lean", "--run", ROOT / "rattle/Stages.lean", folder / f"list{k}", stage], cwd=ROOT / "lean", env=env))
+        program = [os.environ["STAGES_LEAN"]] if "STAGES_LEAN" in os.environ else ["lake", "env", "lean", "--run", ROOT / "rattle/Stages.lean"]
+        running.append(subprocess.Popen([*program, folder / f"list{k}", stage], cwd=ROOT / "lean", env=env))
     assert not any([p.wait() for p in running]); print(len(starts), "programs")
 else:
     folder = Path(sys.argv[2]).resolve(); bad = fine = 0; kinds = collections.Counter()

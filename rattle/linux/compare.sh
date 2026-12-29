@@ -13,10 +13,12 @@ part() { # NAME COMMAND..
   local name=$1 start=$SECONDS; shift
   if "$@" > "$out/$name.log" 2>&1; then local how=ok; else local how="NOT OK ($?)"; fi
   echo "$name: $how, $((SECONDS - start)) s: $(grep -E 'passed|differ|programs|files,' "$out/$name.log" | tail -1)" | tee -a "$out/summary"
+  grep '^longest: ' "$out/$name.log"
   [ "$how" = ok ]
 }
 
-part lean bash -c "cd '$root/lean' && lake build" || exit 1
+part lean bash -c "cd '$root/lean' && lake build && '$here/linux/stages.sh' '$out'" || exit 1
+export STAGES_LEAN=$out/stages-lean
 lean=$root/lean/.lake/build/bin/wyvec
 [ -x "$out/bin/wyvec" ] || part official "$here/linux/build.sh" "$official/build/rattle" "$official/library" "$out/bin" wyvec stages tokens trees files settle || exit 1
 own=$out/bin/wyvec
@@ -24,8 +26,11 @@ own=$out/bin/wyvec
 # one stage at a time, on whole programs and on damaged copies of them. The IR differs with the machine: once more for one
 # that is quick to load only some bytes
 stage() { # STAGE SEED [masked]
-  python3 "$here/compare_stages.py" texts "$out/corpus" "$out/stage-$1" "$1" "$out/home" "${COPIES:-6}" "$2" &&
-    env -i PATH="$PATH" HOME="$out/home" "$out/bin/stages" "$out/stage-$1/list" "$1" "$(uname -m)${3:-}" && python3 "$here/compare_stages.py" check "$out/stage-$1"
+  local list running=() bad=0
+  python3 "$here/compare_stages.py" texts "$out/corpus" "$out/stage-$1" "$1" "$out/home" "${COPIES:-6}" "$2" || return
+  for list in "$out/stage-$1"/list?; do env -i PATH="$PATH" HOME="$out/home" "$out/bin/stages" "$list" "$1" "$(uname -m)${3:-}" & running+=($!); done
+  for list in "${running[@]}"; do wait "$list" || bad=1; done
+  [ $bad = 0 ] && python3 "$here/compare_stages.py" check "$out/stage-$1"
 }
 part corpus python3 "$here/corpus.py" "$out/corpus"
 seed=${SEED:-11}
