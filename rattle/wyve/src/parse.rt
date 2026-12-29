@@ -13,14 +13,46 @@ pub struct Parser {
     pub changed: Vec<(usize, Token)>,
 }
 
-const KEYWORDS: [&str; 26] = [
+const KEYWORDS: [&str; 22] = [
     "for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "WYVUInt64", "int",
-    "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "in", "out", "inout", "oneway",
-    "bycopy",
+    "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
 
+/// The values of a struct inside another, in braces, and one by its name: `Surface.lean`, here `surface.rt`.
+pub const BRACES: &str = "#braces";
+pub const NAMED_FIELD: &str = "#field ";
+/// In `a ? #same : b` what `a` was
+pub const THE_SAME: &str = "#same";
+
+/// `while (1)` is `while (YES)`. What else is a number is told from its type, once that is known.
+fn asked(e: Expr) -> Expr {
+    match e {
+        Expr::Int(n) => Expr::Bool(n != 0),
+        e => e,
+    }
+}
+
+/// What a variable is at first if nothing is said. In C that is anything; here it is always this.
+fn blank_of(t: Number) -> Expr {
+    match t {
+        Number::Float => Expr::Float(0),
+        Number::Double => Expr::Double(0),
+        Number::Bool => Expr::Bool(false),
+        _ => Expr::Int(0),
+    }
+}
+
+/// Can it be worked out twice?
+fn is_simple(e: &Expr) -> bool {
+    match e {
+        Expr::Int(_) | Expr::Var(_) => true,
+        Expr::Binary(Op::Add | Op::Sub | Op::Mul | Op::Div, a, b) => is_simple(a) && is_simple(b),
+        _ => false,
+    }
+}
+
 fn is_keyword(n: &str) -> bool {
-    n == "byref" || KEYWORDS.iter().any(|k| *k == n)
+    KEYWORDS.iter().any(|k| *k == n)
 }
 
 /// C's names for types whose size or sign C leaves open, and what to write instead.
@@ -501,6 +533,15 @@ impl Parser {
                 "vectorize" => c.vectorize = Some(self.vectorize(line)?),
                 "bounds" => c.bounds = self.pairs(line, &name, false)?.0,
                 "limit" => c.limits = self.pairs(line, &name, true)?.1,
+                "fp" => {
+                    self.expect("(")?;
+                    let what = self.name("`reassoc`")?;
+                    if what != "reassoc" {
+                        return unsupported(line, &format!("@fp({})", what));
+                    }
+                    self.expect(")")?;
+                    c.reassoc = true;
+                }
                 "peak" => {
                     self.expect("(")?;
                     let percent = self.number("a percentage")?;
@@ -551,13 +592,20 @@ impl Parser {
                         }
                         c.threads = n;
                     }
+                    let near = name == "scan" && self.took(",");
+                    if near {
+                        let a = self.name("`near`")?;
+                        if a != "near" {
+                            return fail(line, format!("unknown argument `{}` of @scan (expected `near`)", a));
+                        }
+                    }
                     self.expect(")")?;
                     if c.accel.is_some() {
                         return fail(line, String::from("@outer, @transpose, @product and @scan exclude each other"));
                     }
                     c.accel = Some(match name.as_str() {
                         "outer" => Accel::Outer,
-                        "scan" => Accel::Scan,
+                        "scan" => if near { Accel::Near } else { Accel::Scan },
                         "product" => Accel::Product,
                         _ => Accel::Transpose,
                     });
@@ -569,9 +617,20 @@ impl Parser {
 
     // Types and signatures
 
+    /// In `WYVDictionary<WYVString *, int> *` the first, which is always the same and may be left out.
+    fn key_type(&mut self) {
+        if self.word_at(0, "WYVString") && self.symbol_at(1, ",") {
+            self.skip();
+            self.skip();
+        }
+    }
+
     /// What stands between `<` and `>` after the name of a container.
-    fn held(&mut self) -> P<String> {
+    fn held(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
+        if keys {
+            self.key_type();
+        }
         let t = self.next();
         match t.kind {
             Kind::Word(n) => {
@@ -584,7 +643,14 @@ impl Parser {
 
     /// `<int>`, after the name of a kind of array.
     fn holds(&mut self) -> P<String> {
+        self.holds_by(false)
+    }
+
+    fn holds_by(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
+        if keys {
+            self.key_type();
+        }
         let t = self.next();
         match t.kind {
             Kind::Word(n) => {
@@ -665,7 +731,7 @@ impl Parser {
             if is_const {
                 return unsupported(line, &format!("a `const` `{}`", n));
             }
-            let held = self.held()?;
+            let held = self.held(n == "WYVMutableDictionary")?;
             self.expect("*")?;
             let what = if n == "WYVMutableArray" { "growing" } else { "dictionary" };
             return Ok(Type::Record(format!("{} {}", what, held), true, false));
@@ -674,7 +740,7 @@ impl Parser {
             if is_const {
                 return fail(line, String::from("a `WYVArray` is only read as it is: leave out the `const`"));
             }
-            let held = self.held()?;
+            let held = self.held(false)?;
             self.expect("*")?;
             return Ok(Type::Record(format!("reading {}", held), true, true));
         }
@@ -696,16 +762,25 @@ impl Parser {
         Ok(Type::Value(number))
     }
 
-    /// A parameter, and whether it is a value that is `const`.
-    fn param(&mut self) -> P<(Param, bool)> {
+    /// A parameter, whether it is a value that is `const`, and what `@align` says, or 0.
+    fn param(&mut self) -> P<(Param, bool, u64)> {
         self.expect("(")?;
         let mut noalias = false;
+        let mut align = 0;
         while let Kind::At(n) = self.peek().kind {
             let t = self.next();
-            if n != "noalias" {
-                return unsupported(t.line, &format!("parameter qualifier `@{}`", n));
+            match n.as_str() {
+                "noalias" => noalias = true,
+                "align" => {
+                    self.expect("(")?;
+                    align = self.number("a number of bytes")?;
+                    self.expect(")")?;
+                    if !(4..=4096).contains(&align) || !align.is_power_of_two() {
+                        return fail(t.line, String::from("@align takes a power of two, from 4 to 4096"));
+                    }
+                }
+                _ => return unsupported(t.line, &format!("parameter qualifier `@{}`", n)),
             }
-            noalias = true;
         }
         let t = self.peek();
         let ty = self.ty()?;
@@ -719,12 +794,16 @@ impl Parser {
         if noalias && !is_pointer {
             return fail(t.line, String::from("@noalias applies to pointers only"));
         }
+        if align > 0 && ty.elem().is_none() {
+            return fail(t.line, String::from("@align applies to arrays only"));
+        }
         let name = self.name("a parameter name")?;
-        Ok((Param { name, ty, noalias }, fixed))
+        Ok((Param { name, ty, noalias }, fixed, align))
     }
 
     /// `+ (void)label:(type)name …`, after its contracts.
     fn sig(&mut self, contracts: Contracts) -> P<Sig> {
+        let mut contracts = contracts;
         let line = self.line();
         let method = self.took("-");
         if !method {
@@ -762,7 +841,10 @@ impl Parser {
             loop {
                 self.expect(":")?;
                 selector.push(':');
-                let (p, is_fixed) = self.param()?;
+                let (p, is_fixed, align) = self.param()?;
+                if align > 0 {
+                    contracts.aligns.push((p.name.clone(), align));
+                }
                 names.push(p.name.clone());
                 if is_fixed {
                     fixed.push(p.name.clone());
@@ -832,7 +914,7 @@ impl Parser {
                                     held = Some(wrong);
                                 }
                             }
-                            "nonatomic" | "assign" | "readwrite" => {}
+                            "nonatomic" | "assign" | "readwrite" | "nonnull" | "nullable" => {}
                             "readonly" => locked = true,
                             _ => return Err(wrong),
                         }
@@ -867,10 +949,35 @@ impl Parser {
         if !self.took("?") {
             return Ok(c);
         }
-        let a = self.expr()?;
+        // `a ?: b` is `a ? a : b`, but works `a` out once
+        let a = if self.is(":") { var(THE_SAME) } else { self.expr()? };
         self.expect(":")?;
         let b = self.expr()?;
         Ok(Expr::Cond(boxed(c), boxed(a), boxed(b)))
+    }
+
+    /// What a struct is made of, up to the `}`: values in their order, `.x = 1` for one by its name, and braces for a
+    /// struct inside.
+    fn braces(&mut self) -> P<Vec<Expr>> {
+        let mut all = Vec::new();
+        while self.listed("}", all.len())? {
+            all.push(if self.is("{") {
+                self.inner_braces()?
+            } else if self.took(".") {
+                let f = self.name("a field name")?;
+                self.expect("=")?;
+                let e = if self.is("{") { self.inner_braces()? } else { self.expr()? };
+                Expr::Call(format!("{NAMED_FIELD}{f}"), String::from("#make"), vec![e])
+            } else {
+                self.expr()?
+            });
+        }
+        Ok(all)
+    }
+
+    fn inner_braces(&mut self) -> P<Expr> {
+        self.skip();
+        Ok(Expr::Call(String::from(BRACES), String::from("#make"), self.braces()?))
     }
 
     fn operand(&mut self, level: u32) -> P<Expr> {
@@ -879,6 +986,9 @@ impl Parser {
 
     fn level(&mut self, level: u32) -> P<Expr> {
         let mut a = self.operand(level)?;
+        if level == 9 && (self.is("++") || self.is("--")) {
+            return self.step_inside();
+        }
         loop {
             let op = match self.ahead(0) {
                 Some(t) => match &t.kind {
@@ -897,7 +1007,21 @@ impl Parser {
         }
     }
 
+    fn step_inside(&self) -> P<Expr> {
+        let t = self.peek();
+        fail(t.line, format!("{} inside of an expression: give it a line of its own, so that it is plain what comes first", t.kind.shown()))
+    }
+
     fn unary(&mut self) -> P<Expr> {
+        if self.is("++") || self.is("--") {
+            return self.step_inside();
+        }
+        if self.is("&") {
+            return fail(self.line(), String::from("nothing here has an address that can be taken with `&`: a method returns what it makes, a struct if that is more than one value"));
+        }
+        if self.is_word("sizeof") {
+            return fail(self.line(), String::from("there is no `sizeof`: nothing here is counted in bytes, and an array knows its `count`"));
+        }
         if self.took("-") {
             return Ok(Expr::Neg(boxed(self.unary()?)));
         }
@@ -999,9 +1123,7 @@ impl Parser {
             let ty = self.label()?;
             self.skip();
             self.skip();
-            let es = self.exprs()?;
-            self.expect("}")?;
-            return Ok(Expr::Call(ty, String::from("#make"), es));
+            return Ok(Expr::Call(ty, String::from("#make"), self.braces()?));
         }
         self.skip();
         let t = self.peek();
@@ -1055,10 +1177,26 @@ impl Parser {
         let mut to: Option<Expr> = None;
         let mut head = String::new();
         let t = self.peek();
+        let makes = self.is("[") && self.some_word_at(1) && self.word_at(2, "alloc") && self.symbol_at(3, "]");
         match t.kind {
             Kind::Text(b) => {
                 self.skip();
                 to = Some(Expr::Text(b));
+            }
+            // `[[Ball alloc] initWithX:3]`: a struct of zeros, which the method then fills
+            Kind::Symbol(_) if makes => {
+                self.skip();
+                let ty = match self.next().kind {
+                    Kind::Word(n) => n,
+                    _ => String::new(),
+                };
+                self.skip();
+                self.skip();
+                let t = self.peek();
+                if !matches!(&t.kind, Kind::Word(f) if f.starts_with("init")) {
+                    return fail(t.line, format!("after `[{} alloc]` comes an `init`", ty));
+                }
+                to = Some(Expr::Call(ty, String::from("#make"), Vec::new()));
             }
             // `[[a trimmed] intValue]`
             Kind::Symbol(s) if s == "[" || s == "(" => to = Some(self.unary()?),
@@ -1093,6 +1231,9 @@ impl Parser {
         let first = self.label()?;
         if first == "alloc" {
             let of = if head.is_empty() { "int" } else { head.as_str() };
+            if Number::named(of).is_none() {
+                return fail(line, format!("`[{} alloc]` goes with an `init`: `[[{} alloc] init]`", of, of));
+            }
             return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[WYVArray<{}> arrayWithLength:n]` makes one", of));
         }
         if first == "stringWithFormat" && head == "WYVString" {
@@ -1126,6 +1267,9 @@ impl Parser {
             }
             self.expect("]")?;
         }
+        if head == "super" && selector != "init" {
+            return fail(line, String::from("there is no inheritance, so all that `super` has is `init`"));
+        }
         let made = match to {
             Some(to) => Expr::Send(boxed(to), selector, args),
             None => Expr::Call(head, selector, args),
@@ -1147,6 +1291,9 @@ impl Parser {
     fn cond(&mut self) -> P<Expr> {
         self.expect("(")?;
         let c = self.expr()?;
+        if self.is("=") {
+            return fail(self.line(), String::from("`=` gives a variable a value; `==` compares"));
+        }
         self.expect(")")?;
         Ok(c)
     }
@@ -1252,6 +1399,30 @@ impl Parser {
     }
 
     /// A statement that changes a variable, or an element of an array, up to its `;`.
+    fn chained(&mut self, line: u64) -> P<(Vec<Stmt>, Expr)> {
+        let to = self.expr()?;
+        if !self.took("=") {
+            return Ok((Vec::new(), to));
+        }
+        match &to {
+            Expr::Var(x) => {
+                let (mut first, e) = self.chained(line)?;
+                first.push(Stmt::Set(x.clone(), false, e, line));
+                Ok((first, to))
+            }
+            Expr::Index(a, i) => {
+                if !is_simple(i) {
+                    return fail(line, String::from("this subscript would be worked out twice: put it in a variable first"));
+                }
+                let (mut first, e) = self.chained(line)?;
+                first.push(Stmt::Assign(a.clone(), (**i).clone(), false, e, line));
+                Ok((first, to))
+            }
+            _ => fail(line, String::from("only a variable, a field or an element can be given a value")),
+        }
+    }
+
+    /// A statement that changes a variable, or an element of an array, up to its `;`.
     fn change(&mut self, line: u64) -> P<Stmt> {
         if self.is("++") || self.is("--") {
             let op = if self.is("++") { Op::Add } else { Op::Sub };
@@ -1280,8 +1451,13 @@ impl Parser {
             _ => String::new(),
         };
         let mut add = false;
+        let mut first = Vec::new();
         let value = match sign.as_str() {
-            "=" => self.expr()?,
+            "=" => {
+                let (before, e) = self.chained(line)?;
+                first = before;
+                e
+            }
             "+=" => {
                 add = true;
                 self.expr()?
@@ -1306,10 +1482,15 @@ impl Parser {
                 binary(op, now, self.expr()?)
             }
         };
-        Ok(match index {
+        let set = match index {
             Some(i) => Stmt::Assign(n, i, add, value, line),
             None => Stmt::Set(n, add, value, line),
-        })
+        };
+        if first.is_empty() {
+            return Ok(set);
+        }
+        first.push(set);
+        Ok(block(first, line))
     }
 
     /// What a `for` does before it starts, or after each round.
@@ -1403,7 +1584,7 @@ impl Parser {
             self.expect(";")?;
             s
         };
-        let test = if self.is(";") { Expr::Bool(true) } else { self.expr()? };
+        let test = if self.is(";") { Expr::Bool(true) } else { asked(self.expr()?) };
         self.expect(";")?;
         let step = if self.is(")") { Vec::new() } else { self.steps(line)? };
         self.expect(")")?;
@@ -1588,6 +1769,14 @@ impl Parser {
             return fail(line, format!("`{}` needs an array to name: `[WYVArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
         }
         let e = self.expr()?;
+        let made = match &e {
+            Expr::Send(to, _, _) => matches!(&**to, Expr::Call(t, s, _) if t == ty && s == "#make"),
+            Expr::Call(t, s, args) => t == ty && s == "new" && args.is_empty(),
+            _ => false,
+        };
+        if made && Number::named(ty).is_none() {
+            return fail(line, format!("`{x}` is the `{ty}` itself, and not where one is: write `{ty} {x} = …`"));
+        }
         self.expect(";")?;
         Ok(Stmt::Pointer(String::from(ty), x, e, line))
     }
@@ -1667,24 +1856,33 @@ impl Parser {
                     out.push(Stmt::Assign(x.clone(), Expr::Int(i as u64), false, e, line));
                 }
             } else {
-                if !self.took("=") {
-                    return fail(line, format!("`{}` needs an initial value", x));
+                if self.is(";") || self.is(",") {
+                    out.push(match value {
+                        Some(t) => Stmt::Declare(t, x, blank_of(t), line),
+                        None if ty == "WYVString" => Stmt::Record(String::from(ty), x, vec![Expr::Text(Vec::new())], false, line),
+                        None => Stmt::Record(String::from(ty), x, Vec::new(), true, line),
+                    });
+                } else if !self.took("=") {
+                    return fail(line, format!("expected `=`, `,` or `;` after `{}`", x));
+                } else if value.is_none() && self.took("{") {
+                    let es = self.braces()?;
+                    out.push(Stmt::Record(String::from(ty), x, es, true, line));
+                } else {
+                    let (mut first, e) = self.chained(line)?;
+                    out.append(&mut first);
+                    out.push(match value {
+                        Some(t) => Stmt::Declare(t, x, e, line),
+                        None => Stmt::Record(String::from(ty), x, vec![e], false, line),
+                    });
                 }
-                out.push(match value {
-                    Some(t) => Stmt::Declare(t, x, self.expr()?, line),
-                    None => {
-                        let list = self.took("{");
-                        let es = if list { self.exprs()? } else { vec![self.expr()?] };
-                        if list {
-                            self.expect("}")?;
-                        }
-                        Stmt::Record(String::from(ty), x, es, list, line)
-                    }
-                });
             }
             if !self.took(",") {
                 self.expect(";")?;
                 return Ok(out);
+            }
+            // `WYVString *a = …, *b = …;`: the first `*` is passed over by then
+            if ty == "WYVString" {
+                self.took("*");
             }
         }
     }
@@ -1694,9 +1892,7 @@ impl Parser {
         if !self.took("{") {
             return self.expr();
         }
-        let es = self.exprs()?;
-        self.expect("}")?;
-        Ok(Expr::Call(String::from(ty), String::from("#make"), es))
+        Ok(Expr::Call(String::from(ty), String::from("#make"), self.braces()?))
     }
 
     /// One statement. It may become several, or none.
@@ -1732,6 +1928,9 @@ impl Parser {
                 let body = self.stmts()?;
                 Ok(vec![Stmt::Pool(body, line)])
             }
+            Kind::At(n) if ["try", "throw", "catch", "finally"].contains(&n.as_str()) => {
+                fail(line, String::from("there are no exceptions: a method returns what went wrong, and what must not happen stops the program"))
+            }
             Kind::Word(n) => self.word_stmt(&n, line),
             k => fail(line, format!("expected a statement, found {}", k.shown())),
         }
@@ -1751,7 +1950,12 @@ impl Parser {
                 if !self.next().is_word("while") {
                     return fail(line, String::from("after `do { … }` comes `while (…);`"));
                 }
-                let c = self.cond()?;
+                let c = asked(self.cond()?);
+                // it is kept in a `BOOL`, and may be a number
+                let c = match c {
+                    Expr::Binary(Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or, _, _) | Expr::Not(_) | Expr::Bool(_) => c,
+                    c => Expr::Cond(boxed(c), boxed(Expr::Bool(true)), boxed(Expr::Bool(false))),
+                };
                 self.expect(";")?;
                 let step = vec![Stmt::Set(again.clone(), false, c, line)];
                 let start = Stmt::Declare(Number::Bool, again.clone(), Expr::Bool(true), line);
@@ -1763,18 +1967,38 @@ impl Parser {
             }
             "if" => {
                 self.skip();
-                let c = self.cond()?;
+                // `if (self = [super init])`, also with one more pair of brackets
+                let twice = self.symbol_at(1, "(") as usize;
+                let sets = self.is("(") && self.word_at(1 + twice, "self") && self.symbol_at(2 + twice, "=");
+                let mut first = Vec::new();
+                let c = if sets {
+                    for _ in 0..1 + twice {
+                        self.skip();
+                    }
+                    first.push(self.change(line)?);
+                    for _ in 0..1 + twice {
+                        self.expect(")")?;
+                    }
+                    var("self")
+                } else {
+                    asked(self.cond()?)
+                };
                 let a = self.body()?;
                 let mut b = Vec::new();
                 if self.is_word("else") {
                     self.skip();
                     b = self.body()?;
                 }
-                return Ok(vec![Stmt::If(c, a, b, line)]);
+                let s = Stmt::If(c, a, b, line);
+                if sets {
+                    first.push(s);
+                    return Ok(vec![block(first, line)]);
+                }
+                return Ok(vec![s]);
             }
             "while" => {
                 self.skip();
-                let c = self.cond()?;
+                let c = asked(self.cond()?);
                 let body = self.body()?;
                 return Ok(vec![Stmt::While(c, body, Vec::new(), line)]);
             }
@@ -1786,7 +2010,16 @@ impl Parser {
             // `const int x = 1;`: declared like any other, and then nothing changes it
             "const" => {
                 self.skip();
+                let from = self.at;
                 let mut s = self.stmt()?;
+                for one in s.iter() {
+                    if let Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) = one {
+                        let named = self.tokens[from..].iter().position(|t| t.is_word(x));
+                        if named.and_then(|k| self.tokens.get(from + k + 1)).map_or(false, |t| !t.is_symbol("=")) {
+                            return fail(line, format!("`{x}` is `const`, and needs a value: nothing can give it one later"));
+                        }
+                    }
+                }
                 let mut names = Vec::new();
                 let mut grows = false;
                 for one in s.iter() {
@@ -1851,7 +2084,7 @@ impl Parser {
             }
             "WYVDictionary" => {
                 self.skip();
-                let ty = self.holds()?;
+                let ty = self.holds_by(true)?;
                 self.expect("*")?;
                 let x = self.name("a name for the dictionary")?;
                 self.expect("=")?;
@@ -1881,6 +2114,9 @@ impl Parser {
         if n == "else" {
             return fail(line, String::from("an `else` without an `if`"));
         }
+        if n == "goto" {
+            return fail(line, String::from("there is no `goto`: `break`, `continue` and `return` leave what they are in"));
+        }
         if is_keyword(n) {
             return unsupported(line, &format!("a `{}` statement", n));
         }
@@ -1903,6 +2139,9 @@ impl Parser {
         let ty = self.holds()?;
         self.expect("*")?;
         let x = self.name("a name for the array")?;
+        if self.is(";") {
+            return fail(line, format!("`{}` needs an array: `= [WYVMutableArray array]`", x));
+        }
         self.expect("=")?;
         if self.is("@[") {
             return fail(line, format!("`{}` can change, and `@[…]` cannot: write `[@[…] mutableCopy]`", x));
@@ -1919,18 +2158,26 @@ impl Parser {
         }
         self.expect("[")?;
         let how = format!("`[WYVMutableArray<{}> array]` or `arrayWithCapacity:n`", ty);
+        // `[[WYVMutableArray alloc] init]` is `[WYVMutableArray array]`
+        let twice = self.took("[");
         let m = self.next();
         if !m.is_word("WYVMutableArray") {
             return fail(m.line, format!("`{}` needs {}", x, how));
         }
-        let other = self.holds()?;
+        let other = if self.is("<") { self.holds()? } else { ty.clone() };
         if other != ty {
             return fail(m.line, format!("`{}` holds `{}`, and this makes an array of `{}`", x, ty, other));
         }
+        if twice {
+            if self.name(&how)? != "alloc" {
+                return fail(m.line, format!("expected {}", how));
+            }
+            self.expect("]")?;
+        }
         let l = self.name(&how)?;
-        let room = if l == "array" {
+        let room = if l == (if twice { "init" } else { "array" }) || !twice && l == "new" {
             Expr::Int(8)
-        } else if l == "arrayWithCapacity" {
+        } else if l == (if twice { "initWithCapacity" } else { "arrayWithCapacity" }) {
             self.expect(":")?;
             self.expr()?
         } else {
@@ -1944,7 +2191,7 @@ impl Parser {
     /// `WYVMutableDictionary<int> *x = …;`
     fn dictionary(&mut self, line: u64) -> P<Vec<Stmt>> {
         self.skip();
-        let ty = self.holds()?;
+        let ty = self.holds_by(true)?;
         self.expect("*")?;
         let x = self.name("a name for the dictionary")?;
         self.expect("=")?;
@@ -1957,11 +2204,20 @@ impl Parser {
             return Ok(made);
         }
         self.expect("[")?;
+        let twice = self.took("[");
         let m = self.next();
-        // all of it is read before any of it is found wrong
-        let other = self.holds()?;
-        let made = self.name("`dictionary`")?;
-        if !m.is_word("WYVMutableDictionary") || other != ty || made != "dictionary" {
+        let same = m.is_word("WYVMutableDictionary") && (!self.is("<") || self.holds_by(true)? == ty);
+        let mut made = same;
+        if same {
+            let how = self.name("`dictionary`")?;
+            made = if twice && how == "alloc" {
+                self.expect("]")?;
+                self.name("`init`")? == "init"
+            } else {
+                !twice && (how == "dictionary" || how == "new")
+            };
+        }
+        if !made {
             return fail(m.line, format!("`{}` needs `[WYVMutableDictionary<{}> dictionary]`", x, ty));
         }
         self.expect("]")?;
@@ -2235,6 +2491,10 @@ impl Parser {
                     self.skip();
                     return Ok(all);
                 }
+                if n == "synthesize" {
+                    self.synthesize(m, iface, t.line)?;
+                    continue;
+                }
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
             let s = self.sig(Contracts::none())?;
@@ -2245,6 +2505,31 @@ impl Parser {
             let body = self.stmts()?;
             all.push((s, body));
         }
+    }
+
+    /// `@synthesize x = _x;` says what is so anyway.
+    fn synthesize(&mut self, m: &Module, iface: &str, line: u64) -> P<()> {
+        self.skip();
+        let mut all = Vec::new();
+        loop {
+            let x = self.name("a property")?;
+            let own = if self.took("=") { Some(self.name("a name")?) } else { None };
+            all.push((x, own));
+            if !self.took(",") {
+                break;
+            }
+        }
+        for (x, own) in all.iter() {
+            if own.as_ref().map_or(false, |o| *o != format!("_{x}")) {
+                return fail(line, format!("the methods of `{iface}` know `{x}` as `_{x}`, and by no other name"));
+            }
+            if let Some(s) = m.structs.iter().find(|s| s.0 == iface) {
+                if !s.1.iter().any(|f| f.0 == *x) {
+                    return fail(line, format!("`{iface}` has no property `{x}`"));
+                }
+            }
+        }
+        self.expect(";")
     }
 
     pub fn module(&mut self) -> P<Module> {
@@ -2277,6 +2562,9 @@ impl Parser {
                 Kind::Word(n) if n == "int" => self.main(m, line)?,
                 Kind::Import(_) => return fail(line, String::from("an `#import` goes before everything else in a file")),
                 Kind::At(n) if n == "import" => return fail(line, String::from("an `@import` goes before everything else in a file")),
+                Kind::At(n) if n == "protocol" => return fail(line, String::from("there is no `@protocol`: which method a call runs is known when compiling, so there is nothing for it to say")),
+                Kind::Word(n) if n == "extern" => return fail(line, String::from("there is no `extern`: what another file has comes with `#import \"file.wyv\"`")),
+                Kind::Word(n) if n == "struct" => return fail(line, String::from("a struct is written `typedef struct { … } Name;`, and then goes by its name alone")),
                 k => return fail(line, format!("expected @interface, @implementation or a constant, found {}", k.shown())),
             }
         }

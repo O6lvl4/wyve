@@ -145,11 +145,15 @@ fn contracts(k: &Contracts) -> String {
     if k.airborne {
         s.push_str(" (airborne)");
     }
+    if k.reassoc {
+        s.push_str(" (reassoc)");
+    }
     match k.accel {
         Some(Accel::Outer) => s.push_str(" (outer 1)"),
         Some(Accel::Transpose) => s.push_str(" (transpose 1)"),
         Some(Accel::Product) => s.push_str(&format!(" (product {})", k.threads)),
         Some(Accel::Scan) => s.push_str(" (scan 1)"),
+        Some(Accel::Near) => s.push_str(" (scan 2)"),
         None => {}
     }
     if let Some(g) = &k.peak {
@@ -168,7 +172,8 @@ fn sig(s: &Sig) -> String {
     };
     let mut out = format!(" ({} {} {} {}", s.line, if s.method { "-" } else { "+" }, s.selector, gives);
     for p in s.params.iter() {
-        out.push_str(&format!(" ({} {} {} {})", p.name, ty(&p.ty), bit(p.noalias), bit(s.fixed.contains(&p.name))));
+        let align = s.contracts.aligns.iter().find(|a| a.0 == p.name).map_or(String::new(), |a| format!(" align {}", a.1));
+        out.push_str(&format!(" ({} {} {} {}{})", p.name, ty(&p.ty), bit(p.noalias), bit(s.fixed.contains(&p.name)), align));
     }
     out.push_str(&contracts(&s.contracts));
     out.push(')');
@@ -384,6 +389,7 @@ pub fn fun(f: &Fun) -> String {
         Some(Accel::Transpose) => "transpose",
         Some(Accel::Product) => "product",
         Some(Accel::Scan) => "scan",
+        Some(Accel::Near) => "near",
         None => "-",
     }, f.threads, goal(&f.peak)));
     for b in f.bufs.iter() {

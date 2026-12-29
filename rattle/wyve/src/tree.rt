@@ -133,7 +133,7 @@ pub struct Param {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Accel { Outer, Transpose, Product, Scan }
+pub enum Accel { Outer, Transpose, Product, Scan, Near }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Goal {
@@ -150,10 +150,14 @@ pub struct Contracts {
     pub vectorize: Option<(Option<u64>, Option<u64>)>,
     pub bounds: Vec<(String, String)>,
     pub limits: Vec<(String, u64)>,
+    /// The pointers with `@align(64)`, which stands with the parameter
+    pub aligns: Vec<(String, u64)>,
     pub airborne: bool,
     pub accel: Option<Accel>,
     pub threads: u64,
     pub peak: Option<Goal>,
+    /// `@fp(reassoc)`
+    pub reassoc: bool,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -161,8 +165,8 @@ pub struct Contracts {
 impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
-            effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, seen: Vec::new(),
+            effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
+            accel: None, threads: 1, peak: None, reassoc: false, seen: Vec::new(),
         }
     }
 }

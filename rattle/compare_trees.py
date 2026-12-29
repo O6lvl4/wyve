@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiment/selfhost"))
-from compare_trees import PIECES, expression, module, statement
+from compare_trees import PIECES, SELDOM, expression, module, statement
 
 folder, KINDS, PARTS = Path(sys.argv[2]).resolve(), ("expressions", "statements", "module"), 2
 
@@ -18,7 +18,7 @@ def cut(r, t):
 
 if sys.argv[1] == "texts":
     n, r = int(sys.argv[3]) if len(sys.argv) > 3 else 3000, random.Random(int(sys.argv[4]) if len(sys.argv) > 4 else 1)
-    texts = [f.read_text() for top in ("lean/tests", "examples", "bench", "experiment") for f in sorted((ROOT / top).rglob("*.wyv"))]
+    texts = [f.read_text() for top in ("lean/tests", "examples", "bench", "experiment") for f in sorted((ROOT / top).rglob("*.wyv"))] + SELDOM
     files = len(texts)
     for i in range(n):
         t = expression(r, r.randint(1, 5)) if i % 3 else " ".join(r.choice(PIECES) for _ in range(r.randint(1, 14)))
