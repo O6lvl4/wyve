@@ -664,10 +664,28 @@ def typeNamed (t : Tok) (n : String) (what : String) : P GTy :=
 def parseKeyType : P Unit := do
   if let ⟨.ident "WYVString", _⟩ :: ⟨.sym ",", _⟩ :: _ := (← get : List Tok) then discard next; discard next
 
+/-- `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: see `Rows.lean`. -/
+def parseRowType : P (Option String) := do
+  let ⟨.ident n, l⟩ :: ⟨.sym "<", _⟩ :: ts := (← get : List Tok) | return none
+  if n == growingName then unsup l "an array of arrays that can grow themselves"
+  if n == dictionaryName || n == constantName then unsup l "an array of dictionaries"
+  unless n == arrayName do return none
+  set ts
+  let t ← next
+  let .ident ty := t.kind | failAt t.line "expected what the arrays hold"
+  if (← isSym "<") then unsup l "an array of arrays of arrays"
+  if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
+  expect ">"; expect "*"
+  return some s!"[{ty}]"
+
 /-- What stands between `<` and `>` after the name of a container. -/
 def parseHeld (keys : Bool := false) : P String := do
   expect "<"
   if keys then parseKeyType
+  if let some ty ← parseRowType then
+    if keys then unsup (← peek).line "a dictionary of arrays"
+    expect ">"
+    return ty
   let t ← next
   let .ident ty := t.kind | failAt t.line "expected what it holds"
   expect ">"
@@ -763,6 +781,10 @@ partial def parseParts : P (List (String × Param × Bool × Nat)) := do
 def parseHolds (keys : Bool := false) : P String := do
   expect "<"
   if keys then parseKeyType
+  if let some ty ← parseRowType then
+    if keys then unsup (← peek).line "a dictionary of arrays"
+    expect ">"
+    return ty
   let t ← next
   let .ident ty := t.kind | failAt t.line "expected what the array holds"
   if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
@@ -780,7 +802,9 @@ def parseSig (contracts : Contracts) : P Sig := do
     | .ident "void" => pure (none, none, false, none)
     | .ident "WYVString" => pure (none, some GTy.u8, true, none)
     | .ident "WYVArray" => do
-      let ty ← typeNamed t (← parseHolds) "element type"
+      let held ← parseHolds
+      if held.startsWith "[" then unsup t.line "a method that returns an array of arrays (it can take one to put them in)"
+      let ty ← typeNamed t held "element type"
       expect "*"
       pure (none, some ty, false, none)
     | .ident n => do
@@ -1126,7 +1150,8 @@ partial def parseUnary : P SExpr := do
       expect "]"
       return .index y e
     return .var y
-  | .sym "@[" => failAt t.line s!"give this array a name first: `{arrayName}<int> *xs = @[…];`"
+  -- a row of an array of arrays; anywhere else `Rows.lean` asks for a name
+  | .sym "@[" => discard next; return .call "#list" "" (← parseListed "]" parseExpr)
   | .sym "@{" => failAt t.line s!"give this dictionary a name first: `{constantName}<int> *d = @\{…};`"
   -- `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said
   | .sym "^" =>
@@ -1192,7 +1217,7 @@ def parseMade (type x : String) (changes : Bool) (line : Nat) : P (List SStmt) :
     unless (← ident "`mutableCopy`") == "mutableCopy" do failAt line "expected `[@[…] mutableCopy]`"
     expect "]"
   let add := es.map fun e => SStmt.expr (.call x "addObject:" [e]) line
-  if changes || type == "WYVString" then
+  if changes || type == "WYVString" || type.startsWith "[" then
     return .growing type x (.int (max 8 es.length)) line :: add ++ if changes then [] else [.growing "frozen" x (.int 0) line]
   return .pointer type x (.call type "alloc:" [.int es.length]) line ::
     es.zipIdx.map fun (e, i) => .assign x (.int i) false e line
@@ -1328,9 +1353,29 @@ partial def parseFor (line : Nat) : P SStmt := do
       else pure [SStmt.pointer (if type == "WYVString" then "mutable WYVString" else type) xs (← parseExpr) line]
     modify fun ts => open_ :: head ++ ⟨.ident xs, line⟩ :: ts
     return .ite (.bool true) (made ++ [← parseFor line]) [] line
+  -- `for (int x in rows[i])`
+  if let open_ :: ⟨.ident type, l⟩ :: x :: ⟨.ident "in", l'⟩ :: a@⟨.ident _, _⟩ :: b@⟨.sym "[", _⟩ :: ts := (← get : List Tok) then
+    let .ident name := x.kind | failAt x.line "expected a loop variable"
+    set (a :: b :: ts)
+    let xs := s!".these-{name}"
+    let made := SStmt.pointer type xs (← parseExpr) line
+    modify fun ts => open_ :: ⟨.ident type, l⟩ :: x :: ⟨.ident "in", l'⟩ :: ⟨.ident xs, line⟩ :: ts
+    return .ite (.bool true) [made, ← parseFor line] [] line
   expect "("
   let ty ← peek
   let type := match ty.kind with | .ident n => n | _ => ""
+  -- `for (WYVArray<int> *row in rows)`
+  if type == arrayName then
+    discard next
+    let ty ← parseHolds
+    expect "*"
+    let x ← ident "a loop variable"
+    unless (← peek).kind == .ident "in" do failAt line s!"for the rows of an array, write `for ({arrayName}<{ty}> *{x} in …)`"
+    discard next
+    let a ← ident "an array"
+    expect ")"
+    let i := s!".each.{a}.{x}"
+    return .loop i 0 0 (.var (manyOf a)) (.pointer ty x (.index a (.var i)) line :: (← parseBody)) line
   let value := typeNames.lookup type
   if (notHere.lookup type).isSome then discard <| typeNamed ty type "type"
   -- `for (Ball b in balls)`

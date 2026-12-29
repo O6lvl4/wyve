@@ -99,6 +99,10 @@ partial def passTables (ds : Dictionaries) (line : Nat) (a : SExpr) : E (List SE
       -- one that does not change can only be read, and `+ 0` keeps it from being taken for one that can grow
       return ["keys", "ends"].map fun p => if changes then .var (part x p) else .bin .add (.var (part x p)) (.int 0)
     | none => return [← a.tables ds line]
+  -- a row of strings: see `Rows.lean`. Before the first string there is one that is none
+  | .bin .add (.var x) (.bit .wadd start many) => match ds.lookup x with
+    | some (.strings _) => return [.bin .add (.var (part x "keys")) (.int 0), .bin .add (.var (part x "ends")) (.bit .wadd (← start.tables ds line) (.bin .add (← many.tables ds line) (.int 1)))]
+    | _ => return [← a.tables ds line]
   | _ => return [← a.tables ds line]
 
 partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
