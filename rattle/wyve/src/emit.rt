@@ -432,6 +432,11 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// What a pool keeps, each array of structs once: its number, its name, and the bytes of an element.
+    fn kept(&self, xs: &Kept) -> Vec<(usize, String, u64)> {
+        xs.iter().filter(|x| self.is_first(&x.0)).enumerate().map(|(i, (x, t))| (i, self.base(x), self.element_bytes(x, *t))).collect()
+    }
+
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
         self.line(format!("store ptr {start}, ptr %.ptr.{x}"));
         self.line(format!("store i64 {len}, ptr %.len.{x}"));
@@ -552,13 +557,35 @@ impl<'a> Text<'a> {
                 self.line(format!("%.d{tag} = call ptr @wyve_pool_stretch(ptr %.f{tag}, i64 %.g{tag}, i64 %.y{tag}, i1 {alone})"));
                 self.put_array(&base, &format!("%.d{tag}"), &format!("%.n{tag}"));
             }
-            Instr::Open(k) => {
+            Instr::Open(k, kept) => {
+                for (_, base, _) in self.kept(kept) {
+                    for (what, ty) in [("ptr", "ptr"), ("len", "i64")] {
+                        self.line(format!("%.{what}{tag}.{base} = load {ty}, ptr %.{what}.{base}"));
+                        self.line(format!("store {ty} %.{what}{tag}.{base}, ptr %.{what}.{k}.{base}"));
+                    }
+                }
                 self.line(format!("%.d{tag} = call {{ptr, ptr}} @wyve_pool_open()"));
                 self.line(format!("store {{ptr, ptr}} %.d{tag}, ptr %.mark.{k}"));
             }
-            Instr::Close(k) => {
+            Instr::Close(k, kept) => {
+                // what has grown since the pool opened may lie in it: a copy goes aside, and then to the pool outside
+                let kept = self.kept(kept);
+                for (i, base, bytes) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("%.p{v} = load ptr, ptr %.ptr.{base}"));
+                    self.line(format!("%.n{v} = load i64, ptr %.len.{base}"));
+                    self.line(format!("%.q{v} = load ptr, ptr %.ptr.{k}.{base}"));
+                    self.line(format!("%.m{v} = load i64, ptr %.len.{k}.{base}"));
+                    self.line(format!("%.b{v} = mul i64 %.n{v}, {bytes}"));
+                    self.line(format!("%.a{v} = call ptr @wyve_pool_aside(ptr %.p{v}, i64 %.n{v}, ptr %.q{v}, i64 %.m{v}, i64 %.b{v})"));
+                }
                 self.line(format!("%.d{tag} = load {{ptr, ptr}}, ptr %.mark.{k}"));
                 self.line(format!("call void @wyve_pool_close({{ptr, ptr}} %.d{tag})"));
+                for (i, base, _) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("%.o{v} = call ptr @wyve_pool_settle(ptr %.a{v}, ptr %.p{v}, i64 %.b{v})"));
+                    self.line(format!("store ptr %.o{v}, ptr %.ptr.{base}"));
+                }
                 let mut gone: Vec<String> = Vec::new();
                 for (x, _, level) in self.binds.iter() {
                     let base = self.base(x);
@@ -889,7 +916,7 @@ fn locals_of(c: &Code) -> Vec<(Number, String)> {
 /// How deep its pools go.
 fn pools_of(c: &Code) -> usize {
     let mut most = 0;
-    c.each(&mut |c| if let Code::Open(k) = c {
+    c.each(&mut |c| if let Code::Open(k, _) = c {
         most = most.max(*k + 1);
     });
     most
@@ -949,7 +976,7 @@ fn is_scattered(t: &Text, blocks: &[Block], p: usize, q: usize) -> bool {
         _ => false,
     });
     let simple = round.iter().all(|x| x.code.iter().all(|i| !matches!(i, Instr::Alloc(_, _, _, _) | Instr::Grow(_, _, _, _)
-        | Instr::Join(_, _, _, _, _, _) | Instr::Lit(_, _, _) | Instr::Name(_, _, _, _, _) | Instr::Open(_) | Instr::Close(_))));
+        | Instr::Join(_, _, _, _, _, _) | Instr::Lit(_, _, _) | Instr::Name(_, _, _, _, _) | Instr::Open(_, _) | Instr::Close(_, _))));
     let mut stored: Vec<&String> = Vec::new();
     for x in round.iter() {
         for i in x.code.iter() {
@@ -1163,6 +1190,17 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     }
     for k in 0..pools_of(&f.body) {
         s.push_str(&format!("  %.mark.{k} = alloca {{ptr, ptr}}\n"));
+        let mut held: Vec<String> = Vec::new();
+        f.body.each(&mut |c| if let Code::Open(l, xs) = c {
+            if *l == k {
+                held.extend(t.kept(xs).into_iter().map(|x| x.1));
+            }
+        });
+        held.sort();
+        held.dedup();
+        for x in held.iter() {
+            s.push_str(&format!("  %.ptr.{k}.{x} = alloca ptr\n  %.len.{k}.{x} = alloca i64\n"));
+        }
     }
     let backs = t.calls.iter().map(|c| c.takes.iter().filter(|x| t.is_first(&x.0.0)).count()).max().unwrap_or(0);
     for j in 0..backs {
@@ -1536,6 +1574,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         more.push(String::from(text));
     };
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
+        let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), names.contains("wyve_pool_stretch"));
         add(sources::POOL, &mut names, &mut more);
         if raw {
@@ -1543,6 +1582,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
         if moves {
             add(sources::POOL_MOVE, &mut names, &mut more);
+        }
+        if keeps {
+            add(sources::POOL_KEEP, &mut names, &mut more);
         }
     }
     if names.iter().any(|n| n.starts_with("wyve_team_")) {

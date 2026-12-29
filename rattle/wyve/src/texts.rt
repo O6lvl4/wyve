@@ -750,7 +750,7 @@ impl<'a> Texts<'a> {
     /// The text `h`, to put a string into.
     fn longer(&mut self, h: &str) -> E<Expr> {
         let caller = self.caller();
-        if h == self.level_text(self.level) {
+        if !h.starts_with(&format!("{}.", caller)) {
             if h == caller && one_text(&self.own.0) {
                 return self.refuse("a sort that makes strings (a bug in wyvec)");
             }
@@ -758,14 +758,11 @@ impl<'a> Texts<'a> {
             return Ok(var(h));
         }
         // a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
-        if self.level == 0 && !self.does_grow(&self.own) {
-            self.uses(&caller);
-            return Ok(var(&caller));
+        if self.does_grow(&self.own) {
+            return self.refuse("a new string for a parameter (a bug in wyvec)");
         }
-        self.cannot(
-            String::from("a new string for a struct or a dictionary from outside this @autoreleasepool"),
-            Some("its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"),
-        )
+        self.uses(&caller);
+        Ok(var(&caller))
     }
 
     fn home(&self, x: &str) -> String {

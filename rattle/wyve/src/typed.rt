@@ -102,9 +102,14 @@ pub enum Code {
     Grow(usize, Number, String, String),
     /// What the optimizer found out: the variable `a` is at most `b`
     Assume(String, String),
-    Open(usize),
-    Close(usize),
+    /// A pool opens. The arrays are those of `Close`
+    Open(usize, Kept),
+    /// It closes. The arrays are from outside it; one that has grown since it opened moves out
+    Close(usize, Kept),
 }
+
+/// Arrays that live longer than a pool in which they may grow, each with what it holds.
+pub type Kept = Vec<(String, Number)>;
 
 pub fn seq(a: Code, b: Code) -> Code {
     Code::Seq(Box::new(a), Box::new(b))
@@ -206,6 +211,33 @@ impl Code {
             }
             Code::While(_, b) => b.each(f),
             _ => {}
+        }
+    }
+
+    /// The same, and whatever grows in the pool `k` and is from outside it is kept when that closes.
+    pub fn keeping(self, k: usize) -> Code {
+        let mut kept: Kept = Vec::new();
+        let mut add = |x: &String, t: Number, level: usize| if level <= k && !kept.iter().any(|y| y.0 == *x) {
+            kept.push((x.clone(), t));
+        };
+        self.each(&mut |c| match c {
+            Code::Grow(l, t, x, _) => add(x, *t, *l),
+            Code::Call(c) => for ((x, t, l), _) in c.takes.iter() {
+                add(x, *t, *l);
+            },
+            _ => {}
+        });
+        if kept.is_empty() { self } else { self.kept(k, &kept) }
+    }
+
+    fn kept(self, k: usize, xs: &Kept) -> Code {
+        match self {
+            Code::Seq(a, b) => Code::Seq(Box::new(a.kept(k, xs)), Box::new(b.kept(k, xs))),
+            Code::If(q, a, b) => Code::If(q, Box::new(a.kept(k, xs)), Box::new(b.kept(k, xs))),
+            Code::While(q, b) => Code::While(q, Box::new(b.kept(k, xs))),
+            Code::Open(l, _) if l == k => Code::Open(l, xs.clone()),
+            Code::Close(l, _) if l == k => Code::Close(l, xs.clone()),
+            c => c,
         }
     }
 
