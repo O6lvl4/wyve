@@ -1022,6 +1022,41 @@ fn asks_many(b: &Block) -> bool {
     asks_under(b, 31) || asks_under(b, 23)
 }
 
+/// Is what `o` holds read from somewhere, and not worked out here?
+fn is_read(code: &[Instr], o: &Opnd) -> bool {
+    let read = |k: usize| code.iter().any(|i| match i {
+        Instr::Get(_, d, _) | Instr::Load(_, d, _, _, _) => *d == k,
+        _ => false,
+    });
+    match o {
+        Opnd::Reg(_, k) => read(*k) || code.iter().any(|i| match i {
+            Instr::Conv(_, _, d, Opnd::Reg(_, from)) => *d == *k && read(*from),
+            _ => false,
+        }),
+        Opnd::Lit(_, _) => false,
+    }
+}
+
+/// `if (c == ',')`: that something is the very number that is asked for is rare, and LLVM would take both ways for as
+/// likely. Then the digits of a list jumped over what a comma does, each of them: up to 1.4 times the time on lists of
+/// 12 bytes. Not so for what is worked out, as `n % 2 == 1`, nor for 0. `Some(true)` if it is rare, `Some(false)` for
+/// `!=`.
+fn asks_rare(b: &Block) -> Option<bool> {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Cmp(t, op, d, a, Opnd::Lit(_, k)))) => {
+            if d != c || *k == 0 || *t == Number::Bool || !is_read(&b.code, a) {
+                return None;
+            }
+            match op {
+                Op::Eq => Some(true),
+                Op::Ne => Some(false),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
 struct Told {
     ends: Vec<(usize, String)>,
@@ -1068,13 +1103,21 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     for b in blocks.iter().filter(|b| asks_small(b)) {
         told.ends.push((b.label, format!(", !prof !{}", knobs + 4)));
     }
+    if !is_prelude(&t.f.iface) {
+        for b in blocks.iter() {
+            if let Some(rare) = asks_rare(b) {
+                told.ends.push((b.label, format!(", !prof !{}", knobs + if rare { 5 } else { 6 })));
+            }
+        }
+    }
     if !told.ends.is_empty() {
         let align = if on.x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
         told.marks.push(format!("!{{!\"llvm.loop.align\", i32 {align}}}"));
         let beside = if on.scatter == Scatter::Four { 4 } else { 1 };
         told.marks.push(String::from("!{!\"llvm.loop.vectorize.width\", i32 1}"));
         told.marks.push(format!("!{{!\"llvm.loop.interleave.count\", i32 {beside}}}"));
-        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
+        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}",
+            "!{!\"branch_weights\", i32 1, i32 8}", "!{!\"branch_weights\", i32 8, i32 1}"] {
             told.marks.push(String::from(m));
         }
     }
