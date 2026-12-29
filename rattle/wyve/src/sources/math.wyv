@@ -63,7 +63,7 @@
     float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
     float z = r * r;
     float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z, fma(z, p, fma(r, 0.166665196f, 0.49999997f)), r);
+    p = fma(z * z, p, fma(z, fma(r, 0.166665196f, 0.49999997f), r));
     WYVUInt64 n = [WYVBits ofFloat:s];
     float a = [WYVBits toFloat:(((n >> 1) + 127) & 255) << 23];
     float b = [WYVBits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
@@ -317,21 +317,17 @@
 
 + (double)expd:(double)x
 {
-    double k = floor(fma(x, 0x1.71547652b82fep0, 0.5));
-    double s = fma(-k, 0x1.62e42fefa39efp-1, x);
-    double l = k * 0x1.abc9e3b39803fp-56;
-    double r = s - l;
-    double c = (s - r) - l;
-    double z = r * r;
-    double w = z * z;
-    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(r, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
-                   fma(z, fma(r, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(r, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
-    p = fma(w, p, fma(z, fma(r, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(r, 0x1.5555555555557p-3, 0.5)));
-    p = fma(z, p, c);
-    double v = 1.0 + r;
-    double half = floor(k * 0.5);
-    double first = [WYVMath power:half];
-    v = fma(((1.0 - v) + r) + p, first, v * first) * [WYVMath power:k - half];
+    // x is n steps of ln(2) / 128, and the rest `d`: see the end of `powNear`
+    double q = fma(x, 0x1.71547652b82fep7, 6755399441186688.0);
+    double n = q - 6755399441186688.0;
+    WYVUInt64 b = [WYVBits ofDouble:q];
+    double d = fma(-n, 0x1.62e42fefa39efp-8, x) - n * 0x1.abc9e3b39803fp-63;
+    double w = d * d;
+    double p = ([WYVMath tablePowerRest:b & 127] + d) + w * fma(fma(0x1.111115c2f8786p-7, d, 0x1.55555acf8df9ap-5), w, fma(0x1.5555555555494p-3, d, 0x1.fffffffffff57p-2));
+    // the power of 2 in two halves, which both are a `double` where the whole is too large or too small for one
+    WYVUInt64 k = ((b >> 7) + 1023) & 4095;
+    double v = [WYVBits toDouble:(((k + 1) >> 1) << 52) | [WYVMath tablePower:b & 127]];
+    v = fma(v, p, v) * [WYVBits toDouble:(k >> 1) << 52];
     // past these all are too large, or 0
     double past = x > 0.0 ? 1.0 / 0.0 : 0.0;
     return x > 709.79 || x < -746.0 ? past : v;

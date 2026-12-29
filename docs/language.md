@@ -181,7 +181,7 @@ in hexadecimal or as `'a'`.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
   `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
   the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
-  number there is to a `float` (`exp` of a `float`: 1.5 units). Loops that only fill arrays with them go on vectors; for `sin`, `cos`, `tan`, `log` and `pow` the arrays that are filled have to be
+  number there is to a `float` (`exp` of a `float`: 1.7 units). Loops that only fill arrays with them go on vectors; for `sin`, `cos`, `tan`, `log` and `pow` the arrays that are filled have to be
   `restrict`, or made by the function.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.

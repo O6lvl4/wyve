@@ -9,9 +9,7 @@
     "atan2, one after another": 1.12,
     "atan2, one after another / Rust": 1.11,
     "sinf, one after another": 1.27,
-    "sinf, one after another / Rust": 1.26,
-    "expf, one after another": 1.11,
-    "expf, one after another / Rust": 1.1
+    "sinf, one after another / Rust": 1.26
   },
   "Linux-x86_64": {
     "building 11 programs": 1.16,
