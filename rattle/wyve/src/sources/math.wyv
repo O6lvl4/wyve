@@ -566,12 +566,13 @@
     double s = fma(-k, 0x1.62e42fefa39efp-1, y);
     double l = k * 0x1.abc9e3b39803fp-56;
     double r = s - l;
-    double c = (s - r) - l;
-    double z = r * r;
+    // (the polynomial starts from `s`, which is there sooner, and what that makes of `l` comes off here)
+    double c = fma(-s, l, (s - r) - l);
+    double z = s * s;
     double w = z * z;
-    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(r, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
-                   fma(z, fma(r, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(r, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
-    p = fma(w, p, fma(z, fma(r, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(r, 0x1.5555555555557p-3, 0.5)));
+    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(s, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
+                   fma(z, fma(s, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(s, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
+    p = fma(w, p, fma(z, fma(s, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(s, 0x1.5555555555557p-3, 0.5)));
     p = fma(z, p, c);
     // e = exp(2a) - 1 in two parts, and then e / (e + 2)
     double g = r + p;
@@ -599,12 +600,13 @@
     double s = fma(-k, 0x1.62e42fefa39efp-1, y);
     double l = k * 0x1.abc9e3b39803fp-56;
     double r = s - l;
-    double c = (s - r) - l;
-    double z = r * r;
+    // (the polynomial starts from `s`, which is there sooner, and what that makes of `l` comes off here)
+    double c = fma(-s, l, (s - r) - l);
+    double z = s * s;
     double w = z * z;
-    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(r, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
-                   fma(z, fma(r, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(r, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
-    p = fma(w, p, fma(z, fma(r, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(r, 0x1.5555555555557p-3, 0.5)));
+    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(s, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
+                   fma(z, fma(s, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(s, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
+    p = fma(w, p, fma(z, fma(s, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(s, 0x1.5555555555557p-3, 0.5)));
     p = fma(z, p, c);
     // e = exp(2a) - 1 in two parts, and then e / (e + 2)
     double g = r + p;
