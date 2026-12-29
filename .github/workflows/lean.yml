@@ -1,0 +1,126 @@
+name: lean
+# The compiler in Lean, its proofs, and the one in Rattle held against it. It takes a quarter of an hour, so it is not
+# part of ci.yml: it runs on the machine of whoever changes lean/, or here when asked for:
+#   gh workflow run lean.yml --ref BRANCH
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # `lake build` checks the proofs, once for all the parts below. It begins with what the last run
+  # on develop built: Lake goes by the hashes of the sources, and builds what differs. A release is built
+  # from nothing (release.yml).
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: lean/.lake
+          key: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/**/*.lean', 'lean/lake*') }}
+          restore-keys: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/develop' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: lean/.lake
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: tar -C lean -cf - .lake | zstd -q -T0 -3 -o lake.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lake
+          path: lake.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  # test.py holds the emitted code to the proven semantics; mutate.py weakens the checker, one change
+  # at a time, and wants the proofs to break. Each part has a machine of its own.
+  # Linux only: development happens on a Mac, where all of it runs anyway.
+  part:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [test.py 1/2, test.py 2/2, mutate.py 1/5, mutate.py 2/5, mutate.py 3/5, mutate.py 4/5, mutate.py 5/5]
+    name: ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - run: python3 lean/${{ matrix.run }}
+
+  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle for three machines.
+  rattle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rattle/linux/get.sh "$RUNNER_TEMP/rattle"
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec stages tokens trees files settle
+          mkdir bin; for p in wyvec stages tokens trees files settle; do cp out/$p bin/; done
+          for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
+          bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rattle-bin
+          path: bin.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  # It is held to the compiler in Lean stage by stage, on the programs of this repository and
+  # on damaged copies of them, others each time.
+  rattle-part:
+    needs: [build, rattle]
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, asking, commands evidence, more]
+    name: rattle, ${{ matrix.parts }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - env:
+          PARTS: ${{ matrix.parts }}
+          COPIES: 2
+          SMALL: 1   # without what takes more memory than there is here
+          SEED: ${{ github.run_number }}
+        run: |
+          tar -xzf bin.tar.gz
+          out=$RUNNER_TEMP/compare; mkdir "$out"; mv bin "$out/"; rattle/linux/compare.sh none "$out" || { tail -n 40 "$out"/*.log; exit 1; }
