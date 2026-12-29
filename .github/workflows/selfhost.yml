@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4   # kept by ci.yml
+      - uses: actions/cache/restore@v4   # kept by lean.yml
         with:
           path: lean/.lake
           key: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/**/*.lean', 'lean/lake*') }}
