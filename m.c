@@ -5,8 +5,8 @@
 #include <time.h>
 typedef uint64_t U; typedef int64_t I; typedef const uint8_t* P;
 __attribute__((noinline)) I c_sum(P s,U n){I sum=0,v=0;for(U i=0;i<n;i++)if(s[i]==','){sum+=v;v=0;}else v=v*10+s[i]-48;return sum+v;}
-I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);I w5(P,U);I w6(P,U);I w7(P,U);I w8(P,U);
-static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"small_-",w0},{"small_few8",w1},{"small_few8_no8",w2},{"small_few12_no8",w3},{"many_-",w4},{"many_few8",w5},{"many_few8_no8",w6},{"many_few12_no8",w7},{"many_few8_no8_24",w8}};enum{K=10};
+I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);
+static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"before",w0},{"small",w1},{"under",w2},{"many",w3}};enum{K=5};
 static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e9+q.tv_nsec;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static uint8_t t[1<<20];
