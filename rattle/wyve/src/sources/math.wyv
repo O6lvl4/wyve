@@ -43,7 +43,8 @@
 + (float)sinf:(float)x;
 + (float)oddSinf:(float)x;
 + (float)sinfNear:(float)x;
-+ (float)turnf:(double)y by:(double)more;
++ (float)turnf:(double)y by:(WYVUInt64)more;
++ (double)tableSine:(WYVUInt64)i;
 + (float)cosf:(float)x;
 + (float)cosfNear:(float)x;
 + (float)tanf:(float)x;
@@ -772,7 +773,7 @@
     // -0 is its own sine, and only here is that asked
     double y = fabs((double)x);
     if (!(y <= 16777216.0) || y == 0.0) { return [WYVMath oddSinf:x]; }
-    return [WYVMath turnf:x by:0.0];
+    return [WYVMath turnf:x by:0];
 }
 
 + (float)oddSinf:(float)x
@@ -782,33 +783,60 @@
 
 + (float)sinfNear:(float)x
 {
-    float v = [WYVMath turnf:x by:0.0];
+    float v = [WYVMath turnf:x by:0];
     return x == 0.0f ? x : v;
 }
 
-+ (float)turnf:(double)y by:(double)more
++ (float)turnf:(double)y by:(WYVUInt64)more
 {
-    // to the nearest quarter turn; up to 2^24 the second part of that is too small for more than the last sum
-    double m = fma(y, 0x1.45f306dc9c883p-1, 6755399441055744.0);
+    // y is n steps of pi / 64, and the rest `r`; up to 2^24 the second part of a step is too small for more than one sum
+    double m = fma(y, 0x1.45f306dc9c883p4, 6755399441055744.0);
     double n = m - 6755399441055744.0;
-    double r = fma(-n, 0x1.921fb54442d18p0, y);
-    double rest = r - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:m + more];
-    // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: which one is known before `z` is
-    BOOL odd = (q & 1) == 1;
-    BOOL minus = (q & 2) == 2;
-    double a = odd ? -0x1.242abda3efc26p-22 : 0x1.6cd83982cc1dp-19;
-    double b = odd ? 0x1.a0111fb3cd921p-16 : -0x1.a00f9d28ad11p-13;
-    double c = odd ? -0x1.6c16b8981f9b3p-10 : 0x1.11110895b61c5p-7;
-    double d = odd ? 0x1.5555554f4da6p-5 : -0x1.5555554cb9315p-3;
+    double r = fma(-n, 0x1.921fb54442d18p-5, y);
+    double rest = r - n * 0x1.1a62633145c07p-59;
+    // sin(a + r) = sin(a) * cos(r) + cos(a) * sin(r), and a cosine is the sine of a quarter turn more
+    WYVUInt64 i = [WYVBits ofDouble:m] + more;
+    double s = [WYVMath tableSine:i & 127];
+    double c = [WYVMath tableSine:(i + 32) & 127];
     double z = r * r;
-    double w = z * z;
-    double part = fma(w, fma(z, a, b), fma(z, c, d));
-    double first = odd ? w : z * r;
-    double last = odd ? fma(z, -0.5, 1.0) : rest;
-    first = minus ? -first : first;
-    last = minus ? -last : last;
-    return (float)fma(first, part, last);
+    return (float)fma(c * rest, fma(z, -0x1.5552b39e7b5f6p-3, 0x1.000000067e69bp0), fma(s, z * -0x1.fff96bae368c4p-2, s));
+}
+
++ (double)tableSine:(WYVUInt64)i
+{
+    // sin(i * pi / 64), times the 1 that `turnf` leaves out of its cosine of the rest
+    const double all[] = {
+        0.0, 0x1.91f65f041eabdp-5, 0x1.917a6bb5e05b7p-4, 0x1.2c8106df5eceap-3, 0x1.8f8b83b9ef2aap-3,
+        0x1.f19f97a24e9adp-3, 0x1.294062e3ed122p-2, 0x1.58f9a74fc1bcdp-2, 0x1.87de2a5e7db17p-2, 0x1.b5d1009033ed4p-2,
+        0x1.e2b5d371211abp-2, 0x1.07387989d75d7p-1, 0x1.1c73b391e194p-1, 0x1.30ff7fc46b43ap-1, 0x1.44cf3246454d6p-1,
+        0x1.57d6933de7c3cp-1, 0x1.6a09e65c78f99p-1, 0x1.7b5df21aa38f3p-1, 0x1.8bc806a4c4cafp-1, 0x1.9b3e04722e4aep-1,
+        0x1.a9b662836a7bbp-1, 0x1.b7283443aa233p-1, 0x1.c38b2f09ba8ecp-1, 0x1.ced7af351f73bp-1, 0x1.d906bce42926cp-1,
+        0x1.e21210401f569p-1, 0x1.e9f4155cd9c92p-1, 0x1.f0a7efa96390ep-1, 0x1.f6297cef899ccp-1, 0x1.fa7557e07b436p-1,
+        0x1.fd88da2cea4bep-1, 0x1.ff621e275fcfcp-1, 0x1.ffffffefc3f65p-1, 0x1.ff621e275fcfcp-1, 0x1.fd88da2cea4bep-1,
+        0x1.fa7557e07b436p-1, 0x1.f6297cef899ccp-1, 0x1.f0a7efa96390ep-1, 0x1.e9f4155cd9c92p-1, 0x1.e21210401f569p-1,
+        0x1.d906bce42926cp-1, 0x1.ced7af351f73bp-1, 0x1.c38b2f09ba8ecp-1, 0x1.b7283443aa233p-1, 0x1.a9b662836a7bbp-1,
+        0x1.9b3e04722e4aep-1, 0x1.8bc806a4c4cafp-1, 0x1.7b5df21aa38f3p-1, 0x1.6a09e65c78f99p-1, 0x1.57d6933de7c3cp-1,
+        0x1.44cf3246454d6p-1, 0x1.30ff7fc46b43ap-1, 0x1.1c73b391e194p-1, 0x1.07387989d75d7p-1, 0x1.e2b5d371211abp-2,
+        0x1.b5d1009033ed4p-2, 0x1.87de2a5e7db17p-2, 0x1.58f9a74fc1bcdp-2, 0x1.294062e3ed122p-2, 0x1.f19f97a24e9adp-3,
+        0x1.8f8b83b9ef2aap-3, 0x1.2c8106df5eceap-3, 0x1.917a6bb5e05b7p-4, 0x1.91f65f041eabdp-5, 0.0,
+        -0x1.91f65f041eabdp-5, -0x1.917a6bb5e05b7p-4, -0x1.2c8106df5eceap-3, -0x1.8f8b83b9ef2aap-3,
+        -0x1.f19f97a24e9adp-3, -0x1.294062e3ed122p-2, -0x1.58f9a74fc1bcdp-2, -0x1.87de2a5e7db17p-2,
+        -0x1.b5d1009033ed4p-2, -0x1.e2b5d371211abp-2, -0x1.07387989d75d7p-1, -0x1.1c73b391e194p-1,
+        -0x1.30ff7fc46b43ap-1, -0x1.44cf3246454d6p-1, -0x1.57d6933de7c3cp-1, -0x1.6a09e65c78f99p-1,
+        -0x1.7b5df21aa38f3p-1, -0x1.8bc806a4c4cafp-1, -0x1.9b3e04722e4aep-1, -0x1.a9b662836a7bbp-1,
+        -0x1.b7283443aa233p-1, -0x1.c38b2f09ba8ecp-1, -0x1.ced7af351f73bp-1, -0x1.d906bce42926cp-1,
+        -0x1.e21210401f569p-1, -0x1.e9f4155cd9c92p-1, -0x1.f0a7efa96390ep-1, -0x1.f6297cef899ccp-1,
+        -0x1.fa7557e07b436p-1, -0x1.fd88da2cea4bep-1, -0x1.ff621e275fcfcp-1, -0x1.ffffffefc3f65p-1,
+        -0x1.ff621e275fcfcp-1, -0x1.fd88da2cea4bep-1, -0x1.fa7557e07b436p-1, -0x1.f6297cef899ccp-1,
+        -0x1.f0a7efa96390ep-1, -0x1.e9f4155cd9c92p-1, -0x1.e21210401f569p-1, -0x1.d906bce42926cp-1,
+        -0x1.ced7af351f73bp-1, -0x1.c38b2f09ba8ecp-1, -0x1.b7283443aa233p-1, -0x1.a9b662836a7bbp-1,
+        -0x1.9b3e04722e4aep-1, -0x1.8bc806a4c4cafp-1, -0x1.7b5df21aa38f3p-1, -0x1.6a09e65c78f99p-1,
+        -0x1.57d6933de7c3cp-1, -0x1.44cf3246454d6p-1, -0x1.30ff7fc46b43ap-1, -0x1.1c73b391e194p-1,
+        -0x1.07387989d75d7p-1, -0x1.e2b5d371211abp-2, -0x1.b5d1009033ed4p-2, -0x1.87de2a5e7db17p-2,
+        -0x1.58f9a74fc1bcdp-2, -0x1.294062e3ed122p-2, -0x1.f19f97a24e9adp-3, -0x1.8f8b83b9ef2aap-3,
+        -0x1.2c8106df5eceap-3, -0x1.917a6bb5e05b7p-4, -0x1.91f65f041eabdp-5,
+    };
+    return all[i];
 }
 
 + (float)cosf:(float)x
@@ -820,7 +848,7 @@
 
 + (float)cosfNear:(float)x
 {
-    return [WYVMath turnf:x by:1.0];
+    return [WYVMath turnf:x by:32];
 }
 
 + (float)tanf:(float)x

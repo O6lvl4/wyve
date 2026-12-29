@@ -100,3 +100,13 @@ for i in range(N):
     v=mpf(2)**(mpf(i)/128); h=float(v); s.append(f'{{0x{b(h)-(i<<45):x},0x{b(float((v-mpf(h))/v)):x}}}')
 print('static const U ET[128][2]={'+',\n'.join(s)+'};')
 hh=log(2)/128; L1=rnd(hh,45+7) ; print(f'#define LNH {float(hh).hex()}\n#define LNL {float(hh-mpf(float(hh))).hex()}\n#define INVL {float(1/hh).hex()}')
+
+print("== the table of sinf and cosf: sin(a + r) for a step `a` of pi / 64")
+from mpmath import chebyfit
+D=pi/128*(1+mpf(2)**-30)
+one,k=chebyfit(lambda z:cos(sqrt(z)),[mpf(10)**-40,D*D],2)[::-1]
+s0,s1=chebyfit(lambda z:sin(sqrt(z))/sqrt(z),[mpf(10)**-40,D*D],2)[::-1]
+print('cosine 1,',float(k/one).hex(),'and sine',float(s0/one).hex(),float(s1/one).hex())
+print('steps',float(64/pi).hex(),float(pi/64).hex(),float(pi/64-mpf(float(pi/64))).hex())
+print(', '.join((0.0 if i%64==0 else float(one*sin(pi*i/64))).hex() for i in range(128)))
+print('and the end of powf: e^d - 1 = d * (1 + (log(2)/256)^2 / 8 + d / 2)',float(1+(log(2)/256)**2/8).hex())
