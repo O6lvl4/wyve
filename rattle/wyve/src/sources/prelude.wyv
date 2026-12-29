@@ -135,7 +135,8 @@
 // Are they the same? One length for both, so that nothing is asked twice.
 + (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
-    // Where they differ is not asked for all up to 128: no processor foresees it. No loop is left of these.
+    // Where they differ is not asked, for all up to 128 and for the first 128 of longer ones, as most that differ
+    // do so early: no processor foresees it. No loop is left of these.
     if (n > 64) {
         BOOL differ = NO;
         if (n > 128) { return [WYVBytes manySame:a and:b count:n]; }
@@ -151,18 +152,20 @@
 + (BOOL)manySame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     if (n <= 128) { return [WYVBytes differenceOf:a and:b count:n] == n; }
-    // Most that differ do so early, so there is a question for each 32 of the first 128.
-    for (WYVUInteger k = 0; k < 128; k += 32) {
-        BOOL differ = NO;
-        for (WYVUInteger i = k; i < k + 32; i++) { if (a[i] != b[i]) { differ = YES; } }
-        // This is `NO`: nothing in memory is that long. Were it written so, LLVM would make jumps of what the caller
-        // does with the answer, for the short ones too, and which of them are the same is not foreseen.
-        if (differ) { return n > 4611686018427387904; }
+    BOOL differ = NO;
+    for (WYVUInteger i = 0; i < 128; i++) { if (a[i] != b[i]) { differ = YES; } }
+    // This is `NO`: nothing in memory is that long. Were it written so, LLVM would make jumps of what the caller does
+    // with the answer, for the short ones too, and which of them are the same is not foreseen.
+    if (differ) { return n > 4611686018427387904; }
+    if (n <= 256) {
+        for (WYVUInteger i = n - 128; i < n; i++) { if (a[i] != b[i]) { differ = YES; } }
+        return !differ;
     }
-    return [WYVBytes restSame:a + 128 and:b + 128 count:n - 128];
+    // 32 of them once more: so many are passed over where the scan gets in line with the cache
+    return [WYVBytes restSame:a + 96 and:b + 96 count:n - 96];
 }
 
-// What comes after the first 128 bytes.
+// What comes after the first 96 bytes, with more than 160 left.
 + (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     return [WYVBytes nearDifferenceOf:a and:b count:n] == n;
