@@ -2483,8 +2483,9 @@ def replaced():
                 + loop + ' Log(@"%d %d", sum, [p run]); return 0; }\n')
             rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REPLACED[k], out))
             p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
+            # on Linux this counts what Python had when it started the program; each new place would come to 160 MB and more
             most = used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
-            expect(status == 0 and out == "2000000 2000000\n" and most < 24, (REPLACED[k], status, out, f"{most:.0f} MB"))
+            expect(status == 0 and out == "2000000 2000000\n" and most < 100, (REPLACED[k], status, out, f"{most:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(REPLACED))))
 
 def starred():
