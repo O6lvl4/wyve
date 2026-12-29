@@ -432,9 +432,19 @@ impl<'a> Text<'a> {
         }
     }
 
-    /// What a pool keeps, each array of structs once: its number, its name, and the bytes of an element.
-    fn kept(&self, xs: &Kept) -> Vec<(usize, String, u64)> {
-        xs.iter().filter(|x| self.is_first(&x.0)).enumerate().map(|(i, (x, t))| (i, self.base(x), self.element_bytes(x, *t))).collect()
+    /// What a pool keeps, each array of structs once: its number, its name, the bytes of an element, and whether no
+    /// other name leads to it.
+    fn kept(&self, xs: &Kept) -> Vec<(usize, String, u64, bool)> {
+        xs.iter().filter(|x| self.is_first(&x.0)).enumerate()
+            .map(|(i, (x, t))| (i, self.base(x), self.element_bytes(x, *t), self.is_whole_alone(x))).collect()
+    }
+
+    /// The fields of a struct lie together: a second name for one is a second name for all.
+    fn is_whole_alone(&self, x: &str) -> bool {
+        match self.home(x) {
+            Some((r, _)) => r.names().iter().all(|n| self.is_alone(n)),
+            None => self.is_alone(x),
+        }
     }
 
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
@@ -548,17 +558,13 @@ impl<'a> Text<'a> {
                 self.line(format!("%.w{tag} = icmp eq ptr %.f{tag}, null"));
                 self.guard(&format!("%.w{tag}"), &format!("{tag}w"));
                 self.overflowing("u", "mul", "i64", &format!("%.y{tag}"), &format!("%.n{tag}"), &format!("{bytes}"), &format!("{tag}y"));
-                // the fields of a struct lie together: a second name for one is a second name for all
-                let alone = match self.home(x) {
-                    Some((r, _)) => r.names().iter().all(|n| self.is_alone(n)),
-                    None => self.is_alone(x),
-                };
+                let alone = self.is_whole_alone(x);
                 self.line(format!("%.g{tag} = mul i64 %.h{tag}, {bytes}"));
                 self.line(format!("%.d{tag} = call ptr @wyve_pool_stretch(ptr %.f{tag}, i64 %.g{tag}, i64 %.y{tag}, i1 {alone})"));
                 self.put_array(&base, &format!("%.d{tag}"), &format!("%.n{tag}"));
             }
             Instr::Open(k, kept) => {
-                for (_, base, _) in self.kept(kept) {
+                for (_, base, _, _) in self.kept(kept) {
                     for (what, ty) in [("ptr", "ptr"), ("len", "i64")] {
                         self.line(format!("%.{what}{tag}.{base} = load {ty}, ptr %.{what}.{base}"));
                         self.line(format!("store {ty} %.{what}{tag}.{base}, ptr %.{what}.{k}.{base}"));
@@ -570,20 +576,25 @@ impl<'a> Text<'a> {
             Instr::Close(k, kept) => {
                 // what has grown since the pool opened may lie in it: a copy goes aside, and then to the pool outside
                 let kept = self.kept(kept);
-                for (i, base, bytes) in kept.iter() {
+                for (i, base, bytes, _) in kept.iter() {
                     let v = format!("{tag}.{i}");
                     self.line(format!("%.p{v} = load ptr, ptr %.ptr.{base}"));
                     self.line(format!("%.n{v} = load i64, ptr %.len.{base}"));
                     self.line(format!("%.q{v} = load ptr, ptr %.ptr.{k}.{base}"));
                     self.line(format!("%.m{v} = load i64, ptr %.len.{k}.{base}"));
                     self.line(format!("%.b{v} = mul i64 %.n{v}, {bytes}"));
-                    self.line(format!("%.a{v} = call ptr @wyve_pool_aside(ptr %.p{v}, i64 %.n{v}, ptr %.q{v}, i64 %.m{v}, i64 %.b{v})"));
+                    self.line(format!("%.a{v} = call ptr @wyve_pool_aside(ptr %.p{v}, ptr %.q{v}, i64 %.b{v})"));
                 }
                 self.line(format!("%.d{tag} = load {{ptr, ptr}}, ptr %.mark.{k}"));
                 self.line(format!("call void @wyve_pool_close({{ptr, ptr}} %.d{tag})"));
-                for (i, base, _) in kept.iter() {
+                for (i, _, _, _) in kept.iter() {
                     let v = format!("{tag}.{i}");
-                    self.line(format!("%.o{v} = call ptr @wyve_pool_settle(ptr %.a{v}, ptr %.p{v}, i64 %.b{v})"));
+                    self.line(format!("call void @wyve_pool_hold(ptr %.p{v}, i64 %.n{v}, ptr %.q{v}, i64 %.m{v}, i64 %.b{v})"));
+                }
+                for (i, base, bytes, alone) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("%.h{v} = mul i64 %.m{v}, {bytes}"));
+                    self.line(format!("%.o{v} = call ptr @wyve_pool_settle(ptr %.a{v}, ptr %.p{v}, i64 %.b{v}, ptr %.q{v}, i64 %.h{v}, i1 {alone})"));
                     self.line(format!("store ptr %.o{v}, ptr %.ptr.{base}"));
                 }
                 let mut gone: Vec<String> = Vec::new();
@@ -1575,7 +1586,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     };
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
-        let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), names.contains("wyve_pool_stretch"));
+        let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
         add(sources::POOL, &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);

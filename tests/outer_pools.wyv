@@ -1,0 +1,178 @@
+// Arrays, strings of structs and dictionaries that grow in an `@autoreleasepool` inside the one they are from.
+typedef struct { int k; double d; } I;
+@interface P : Struct
+@property String *name;
+@property MutableArray<int> *xs;
+@property Array<int> *ys;
+@property int n;
+@end
+@interface T
++ (int)sum:(Array<int> *)xs;
++ (void)fill:(MutableArray<int> *)xs to:(int)n;
++ (void)deep:(MutableArray<int> *)xs;
++ (int)early:(MutableArray<int> *)xs at:(int)n;
++ (void)rename:(MutableArray<P> *)ps;
++ (void)case0;
++ (void)case1;
++ (void)case2;
++ (void)case3;
++ (void)case4;
++ (void)case5;
++ (void)case6;
++ (void)case7;
++ (void)case8;
++ (void)case9;
++ (void)case10;
++ (void)case11;
++ (void)case12;
++ (void)case13;
++ (void)case14;
++ (void)case15;
++ (void)case16;
++ (void)case17;
++ (void)case18;
++ (void)case19;
++ (void)case20;
+@end
+@interface P ()
+- (void)grow:(int)n;
+@end
+@implementation P
+- (void)grow:(int)n { for (int i = 0; i < n; i++) { @autoreleasepool { [self.xs addObject:i]; self.name = [String stringWithFormat:@"p%d", i]; } } }
+@end
+@implementation T
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (void)fill:(MutableArray<int> *)xs to:(int)n { @autoreleasepool { for (int i = 0; i < n; i++) { [xs addObject:i]; } } }
++ (void)deep:(MutableArray<int> *)xs { @autoreleasepool { MutableArray<int> *t = [MutableArray array]; [t addObject:5]; @autoreleasepool { [xs addObject:1]; @autoreleasepool { [t addObject:6]; [xs addObjectsFromArray:t]; } } [xs addObject:t[1]]; } }
++ (int)early:(MutableArray<int> *)xs at:(int)n { @autoreleasepool { for (int i = 0; i < 100; i++) { @autoreleasepool { [xs addObject:i]; if (i == n) { return xs[i] + 1; } } } } return 0; }
++ (void)rename:(MutableArray<P> *)ps { @autoreleasepool { for (UInteger i = 0; i < ps.count; i++) { ps[i].name = [String stringWithFormat:@"%@-%zu", ps[i].name, i]; } } }
++ (void)case0 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { [xs addObject:1]; } Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case1 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 100; i++) { @autoreleasepool { [xs addObject:i]; } } Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case2 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { for (int i = 0; i < 100; i++) { [xs addObject:i]; [ys addObject:i * 2]; } } [xs addObject:1]; Log(@"%d %d", [T sum:xs], [T sum:ys]);
+}
++ (void)case3 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { @autoreleasepool { [xs addObject:3]; } [xs addObject:4]; } [xs addObject:5]; Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case4 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    [T fill:xs to:50]; [T fill:xs to:50]; Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case5 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    [T deep:xs]; [T deep:xs]; Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case6 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    int r = [T early:xs at:20]; Log(@"%d %zu %d", r, xs.count, [T sum:xs]);
+}
++ (void)case7 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { [T fill:xs to:9]; [ys addObjectsFromArray:xs]; } Log(@"%zu %d", ys.count, [T sum:ys]);
+}
++ (void)case8 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 9; i++) { @autoreleasepool { [is addObject:(I){i, 0.5}]; } } Log(@"%zu %d %.1f", is.count, is[8].k, is[8].d);
+}
++ (void)case9 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { p.name = @"b"; } Log(@"%@", p.name);
+}
++ (void)case10 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { p.name = [String stringWithFormat:@"n%d", 7]; [p.xs addObject:4]; } Log(@"%@ %zu %d", p.name, p.xs.count, p.xs[0]);
+}
++ (void)case11 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    [p grow:30]; Log(@"%@ %zu %d", p.name, p.xs.count, [T sum:p.xs]);
+}
++ (void)case12 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { p.ys = @[1, 2, 3]; P q = p; q.name = @"x"; q.ys = @[9]; [ps addObject:q]; [ps addObject:p]; } Log(@"%zu %@ %d %d", ps.count, ps[0].name, [T sum:ps[0].ys], [T sum:ps[1].ys]);
+}
++ (void)case13 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    [ps addObject:p]; [ps addObject:p]; [T rename:ps]; [T rename:ps]; Log(@"%@ %@", ps[0].name, ps[1].name);
+}
++ (void)case14 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { d[@"a"] = 1; d[[String stringWithFormat:@"k%d", 5]] = 2; } Log(@"%zu %d", d.count, d[@"k5"]);
+}
++ (void)case15 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 200; i++) { @autoreleasepool { d[[String stringWithFormat:@"k%d", i % 50]] += 1; } } Log(@"%zu %d", d.count, d[@"k49"]);
+}
++ (void)case16 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 60; i++) { @autoreleasepool { e[[String stringWithFormat:@"k%d", i]] = [String stringWithFormat:@"v%d", i]; } } Log(@"%zu %@ %@", e.count, e[@"k0"], e[@"k59"]);
+}
++ (void)case17 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    p.name = @"o"; s = p.name; @autoreleasepool { p.name = @"other"; } Log(@"%@ %@", s, p.name);
+}
++ (void)case18 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 5; i++) { @autoreleasepool { [xs addObject:i]; if (i == 2) { break; } } } Log(@"%zu", xs.count);
+}
++ (void)case19 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    for (int i = 0; i < 5; i++) { @autoreleasepool { if (i == 2) { continue; } [xs addObject:i]; } } Log(@"%zu %d", xs.count, [T sum:xs]);
+}
++ (void)case20 {
+    MutableArray<int> *xs = [MutableArray array]; MutableArray<int> *ys = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; MutableArray<P> *ps = [MutableArray array];
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; P p = [P new]; String *s = @"start";
+    @autoreleasepool { [xs addObject:1]; [xs addObject:2]; [xs removeLastObject]; } @autoreleasepool { [xs addObject:3]; } Log(@"%zu %d", xs.count, xs[1]);
+}
+@end
+int main(void) {
+    [T case0];
+    [T case1];
+    [T case2];
+    [T case3];
+    [T case4];
+    [T case5];
+    [T case6];
+    [T case7];
+    [T case8];
+    [T case9];
+    [T case10];
+    [T case11];
+    [T case12];
+    [T case13];
+    [T case14];
+    [T case15];
+    [T case16];
+    [T case17];
+    [T case18];
+    [T case19];
+    [T case20];
+    return 0;
+}
