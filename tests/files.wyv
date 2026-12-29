@@ -17,8 +17,10 @@
 
 + (int)copy:(String *)from to:(String *)to
 {
-    if (![File isReadableFileAtPath:from]) { Log(@"cannot read %@", from); return 1; }
-    String *text = [String stringWithContentsOfFile:from];
+    Result<String *> *file = [String stringWithContentsOfFile:from];
+    if (file.ok != [File isReadableFileAtPath:from]) { return 4; }
+    if (!file.ok) { Log(@"cannot read %@", from); return 1; }
+    String *text = file.value;
     Log(@"%zu bytes, %zu lines", text.length, [Text lines:text]);
     if (![text writeToFile:to]) { Log(@"cannot write %@", to); return 2; }
     return 0;
@@ -65,7 +67,9 @@ int main(void)
         return 0;
     }
     if ([what isEqualToString:@"open"]) {
-        Log(@"%@", [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:2]]);
+        Result<String *> *file = [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:2]];
+        if (file.error == NotReadable) { return 5; }
+        Log(@"%@", [file valueOr:@"?"]);
         return 0;
     }
     for (UInteger i = 1; i < n; i++) { Print(@"[%@]", [ProcessInfo argumentAtIndex:i]); }

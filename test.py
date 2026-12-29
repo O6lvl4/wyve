@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end tests for wyvec: the one in build/, or that of the variable WYVEC. Run from anywhere."""
-import concurrent.futures, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
+import concurrent.futures, hashlib, json, math, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -965,7 +965,7 @@ def fetching_tells():
     with tempfile.TemporaryDirectory() as d:
         t = Fetching(d); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1)})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it only computes" in out and "NEW" not in out, out)
-        t.publish(A, "v1.1.0", {"a.wyv": unit("Alpha", 1, also='String s = [String stringWithContentsOfFile:@"x"]; if ([s writeToFile:@"y"]) { return 2; } ')})
+        t.publish(A, "v1.1.0", {"a.wyv": unit("Alpha", 1, also='String s = [[String stringWithContentsOfFile:@"x"] valueOr:@""]; if ([s writeToFile:@"y"]) { return 2; } ')})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read files, write files, and do nothing else" in out and "NEW: 1.0.0 could not write files" in out, out)
         t.publish(A, "v1.2.0", {"a.wyv": unit("Alpha", 1, also="String s = [Input readLine]; if (s.length > [ProcessInfo argumentCount]) { return 2; } ")})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it can read standard input, see the program's arguments, and" in out, out)
@@ -1706,7 +1706,7 @@ def files():
             (d / "folder").mkdir(exist_ok=True); (d / "secret").exists() or (d / "secret").write_text("x"); (d / "secret").chmod(0)
             for bad in ("none", "folder", "", "x" * 5000) + (("secret",) if os.getuid() else ()):
                 rc, out, _ = go("copy", bad, "out"); expect(rc == 1 and out.startswith(b"cannot read"), (bad[:9], rc, out))
-                rc, out, err = go("open", bad); expect(rc not in (0, 1) and err.startswith(b"wyve: cannot read") and out == b"", (bad[:9], rc, out, err))
+                rc, out, err = go("open", bad); expect(rc == 5 and err == b"" and out == b"", (bad[:9], rc, out, err))
             rc, out, _ = go("copy", "in", "folder"); expect(rc == 2 and out.endswith(b"cannot write folder\n"), out)
             # what was printed is in the file before what is written there by name
             (d / "log").write_bytes(b"")
@@ -1849,7 +1849,7 @@ SORT_NAMES = """typedef struct { int n; String name; } P;
 int main(void)
 {
     @autoreleasepool {
-        String text = [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:1]];
+        String text = [[String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:1]] valueOr:@""];
         MutableArray<P> *ps = [MutableArray<P> array];
         UInteger start = 0;
         for (UInteger i = 0; i < text.length; i++) {
@@ -3070,6 +3070,15 @@ RESULT_BEFORE = '''@interface T
 - (Result<int> *)half:(int)n { return [T half:n]; }
 @end
 '''
+# numbers that a text is, as Python reads them; one that does not fit is none
+def parsed(read, fits, show, texts):
+    def one(t):
+        try: n = read(t)
+        except ValueError: return "no 1"
+        return show(n) if fits(n) and "n" not in t.strip() else "no 1"
+    return "".join(one(t) + "\n" for t in texts)
+RESULTS += parsed(int, lambda n: -2**63 <= n < 2**63, str, ["42", " -7\n", "+0", "", "-", "12abc", "1 2", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "1.5"])
+RESULTS += parsed(float, math.isfinite, lambda x: f"{x:.3f}", ["2.5", " -1e3 ", ".5", "5.", "1e-2", "", ".", "-", "1e", "1e+", "2.5x", "1.2.3", "nan", "inf", "1e999", "-0"])
 # each reads a value without having asked, drops a result, or forgets a reason
 RESULT_WRONG = [
     'Result<int> *h = [T half:3]; return h.value;',
@@ -3119,6 +3128,9 @@ RESULT_WRONG = [
     'Result<int> *h = [T half:3]; return h.value + (h.ok ? 1 : 0);',
     'Result<int> *h = [T half:3]; if (!(h.ok && YES)) { return 0; } if (!h.ok || h.value) {} h = [T half:1]; return h.value;',
     'Result<int> *h; return h.value;',
+    'String *s = [String stringWithContentsOfFile:@"a"]; return 0;',
+    '[String stringWithContentsOfFile:@"a"]; return 0;',
+    'return (int)[@"1" parseInteger].value;',
     'Result<int> *h = [T half:3]; { Result<int> *h2 = h; if (h2.ok) { return h.value; } }',
 ]
 RESULT_RIGHT = [
