@@ -2255,6 +2255,25 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def foreign():
+    """Functions of C: what may be declared, and that a program can call the system by itself."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.wyv"
+        lib = lambda body: "@interface POSIX : CLibrary\n" + body + "\n@end\n"
+        write = '@symbol("write")\n@bounds(bytes: count)\n+ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;'
+        f.write_text(lib(write) + "int main(void) { Byte xs[] = {72, 105, 10}; return [POSIX file:1 write:xs count:3] == 3 ? 0 : 1; }\n")
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\n"), p.stdout + p.stderr)
+        # wyvec's own printing calls the same function of C
+        f.write_text(lib(write) + 'int main(void) { Byte xs[] = {72, 105, 10}; [POSIX file:1 write:xs count:3]; Log(@"and"); return 0; }\n')
+        p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\nand\n"), p.stdout + p.stderr)
+        for body, note in [("+ (int)f;", "which function of C is"), ('@symbol("f")\n+ (void)f:(const int *)xs count:(UInteger)n;', "how long has `xs` to be?"), ('@symbol("f")\n- (int)f;', "has no `self`"),
+                           ('@symbol("f")\n+ (int)f:(String *)s;', "other than a number"), ('@symbol("f")\n+ (String *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
+                           ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads(xs))\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
+                           ('@symbol(f)\n+ (int)f;', "takes the name of a function"), ("@property int x;", "has no properties")]:
+            f.write_text(lib(body) + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{body}: {out}")
+        f.write_text(lib('@symbol("getpid")\n+ (int)f;') + "@implementation POSIX\n+ (int)f { return 1; }\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "up to C" in out, out)
+        f.write_text('@interface A\n@symbol("getpid")\n+ (int)f;\n@end\n@implementation A\n+ (int)f { return 1; }\n@end\n'); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "on `CLibrary`" in out, out)
+
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
     f = HERE / "tests/hints.wyv"
@@ -3135,6 +3154,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
+tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}

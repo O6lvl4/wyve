@@ -640,10 +640,24 @@ impl Sys {
     }
 }
 
+/// A function of C, as a method of a `CLibrary` declares it. What it does is up to C: nothing here can check it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Foreign {
+    pub iface: String,
+    pub selector: String,
+    /// The name that C knows it by
+    pub name: String,
+    pub params: Vec<Param>,
+    pub ret: Option<Number>,
+    pub bounds: Vec<(String, String)>,
+    pub line: u64,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Def {
     Fun(Fun),
     Kernel(Kernel),
+    C(Foreign),
     /// Ask the system for something: the one way out of the program
     Sys(Sys),
 }

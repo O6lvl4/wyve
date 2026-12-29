@@ -322,7 +322,26 @@ impl Lexer {
         if word.is_empty() {
             return self.wrong(String::from("expected directive name after `@`"));
         }
+        let named = word == "symbol" && self.peek(0) == Some('(') && self.peek(1) == Some('"');
         self.push(Kind::At(word));
+        if named {
+            // the name of a function of C, which is no string: `@symbol("write")`
+            self.at += 2;
+            let mut name = String::new();
+            while let Some(c) = self.peek(0) {
+                if c == '"' || c == '\n' {
+                    break;
+                }
+                name.push(c);
+                self.at += 1;
+            }
+            if self.peek(0) != Some('"') {
+                return self.wrong(String::from("this name does not end on its line"));
+            }
+            self.at += 1;
+            self.push(Kind::Symbol("("));
+            self.push(Kind::Text(name.into_bytes()));
+        }
         Ok(())
     }
 
@@ -699,7 +718,7 @@ const CORE_WORDS: [&str; 14] = [
 ];
 
 /// Interfaces that come with the language. A type of the program by the same name goes before them.
-const HELPER_WORDS: [&str; 9] = ["File", "Input", "ProcessInfo", "Bits", "Math", "Device", "Shared", "Processor", "MutableString"];
+const HELPER_WORDS: [&str; 10] = ["File", "Input", "ProcessInfo", "Bits", "Math", "Device", "Shared", "Processor", "MutableString", "CLibrary"];
 
 /// Is it the language's own name, or that of its package?
 pub fn is_language_name(name: &str) -> bool {

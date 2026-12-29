@@ -413,6 +413,21 @@ impl Program {
                     out.push((op.0.symbol(), Def::Sys(op.0)));
                     continue;
                 }
+                if let Some(name) = &s.contracts.symbol {
+                    if let Some(j) = m.impls.iter().find(|j| j.0 == *iface) {
+                        return wrong(j.2, format!("what `{}` does is up to C, so it has no @implementation", iface));
+                    }
+                    let ret = match s.gives {
+                        Gives::Value(t) => Some(t),
+                        _ => None,
+                    };
+                    let f = Foreign {
+                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
+                        bounds: s.contracts.bounds.clone(), line: s.line,
+                    };
+                    out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
+                    continue;
+                }
                 if !m.impls.iter().any(|j| j.0 == *iface && j.1.iter().any(|d| d.0.is_same(s))) {
                     return wrong(s.line, format!("kernel `{}` is declared in @interface {} but never implemented", s.selector, iface));
                 }

@@ -151,6 +151,39 @@ fn type_named(line: u64, n: &str, what: &str) -> P<Number> {
     unsupported(line, &format!("{} `{}`", what, n))
 }
 
+/// May a method be a function of C? What C gets is numbers, and arrays with their lengths.
+fn of_c(s: &Sig) -> P<()> {
+    let k = &s.contracts;
+    if k.symbol.is_none() {
+        return fail(s.line, format!("which function of C is `{}`? Say it above, as `@symbol(\"write\")`", s.selector));
+    }
+    if s.method {
+        return fail(s.line, format!("a function of C has no `self`: write `{}` with `+`", s.selector));
+    }
+    if let Some(c) = k.seen.iter().find(|c| *c != "symbol" && *c != "bounds") {
+        return fail(s.line, format!("@{} is about what a method does, and nobody here can check what C does", c));
+    }
+    for p in s.params.iter() {
+        match &p.ty {
+            Type::Value(_) => {}
+            Type::Pointer(_, _) if k.bounds.iter().any(|b| b.0 == p.name) => {}
+            Type::Pointer(_, _) => return fail(s.line, format!("how long has `{0}` to be? C does not say, so it is said here: `@bounds({0}: count)`", p.name)),
+            Type::Record(_, _, _) => return unsupported(s.line, &format!("passing `{}` to C, other than a number or an array of numbers,", p.name)),
+        }
+    }
+    match s.gives {
+        Gives::Nothing | Gives::Value(_) => Ok(()),
+        _ => unsupported(s.line, "to get anything but a number from C"),
+    }
+}
+
+fn not_of_c(sigs: &[Sig]) -> P<()> {
+    match sigs.iter().find(|s| s.contracts.symbol.is_some()) {
+        Some(s) => fail(s.line, String::from("@symbol is for the functions of C, in an `@interface` on `CLibrary`")),
+        None => Ok(()),
+    }
+}
+
 fn has_twice(names: &[String]) -> bool {
     for i in 0..names.len() {
         if names[..i].contains(&names[i]) {
@@ -587,6 +620,22 @@ impl Parser {
                     }
                     self.expect(":")?;
                     c.interrupt = Some((number, self.number("where the device is that sends it")?));
+                    self.expect(")")?;
+                }
+                "symbol" => {
+                    self.expect("(")?;
+                    let name = match self.next().kind {
+                        Kind::Text(n) => String::from_utf8(n).unwrap_or_default(),
+                        _ => return fail(line, String::from("@symbol takes the name of a function of C: `@symbol(\"write\")`")),
+                    };
+                    let bytes = name.as_bytes();
+                    if bytes.is_empty() || bytes[0].is_ascii_digit() || !bytes.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+                        return fail(line, format!("`{}` is no name of a function of C", name));
+                    }
+                    if name == "main" || name.starts_with("wyve_") {
+                        return fail(line, format!("`{}` belongs to the program itself", name));
+                    }
+                    c.symbol = Some(name);
                     self.expect(")")?;
                 }
                 "fp" => {
@@ -3152,7 +3201,7 @@ impl Parser {
                 Kind::Import(_) => return fail(line, String::from("an `#import` goes before everything else in a file")),
                 Kind::At(n) if n == "import" => return fail(line, String::from("an `@import` goes before everything else in a file")),
                 Kind::At(n) if n == "protocol" => return fail(line, String::from("there is no `@protocol`: which method a call runs is known when compiling, so there is nothing for it to say")),
-                Kind::Word(n) if n == "extern" => return fail(line, String::from("there is no `extern`: what another file has comes with `#import \"file.wyv\"`")),
+                Kind::Word(n) if n == "extern" => return fail(line, String::from("there is no `extern`: what another file has comes with `#import \"file.wyv\"`, and a function of C is a method of an `@interface` on `CLibrary`")),
                 Kind::Word(n) if n == "struct" => return fail(line, String::from("a struct is written `typedef struct { … } Name;`, and then goes by its name alone")),
                 k => return fail(line, format!("expected @interface, @implementation or a constant, found {}", k.shown())),
             }
@@ -3208,6 +3257,7 @@ impl Parser {
             if !fields.is_empty() {
                 return fail(line, format!("the properties of `{}` belong in the first @interface, as they say how large it is", n));
             }
+            not_of_c(&sigs)?;
             for s in sigs.iter_mut() {
                 s.is_private = !category;
             }
@@ -3224,6 +3274,18 @@ impl Parser {
                 return self.device(m, n, line, shared);
             }
         }
+        if is_struct && self.is_word("Wyve$CLibrary") {
+            self.skip();
+            let (sigs, fields, _, _) = self.iface(m)?;
+            if !fields.is_empty() {
+                return fail(line, format!("a `CLibrary` has no properties: `{}` is a set of functions", n));
+            }
+            for s in sigs.iter() {
+                of_c(s)?;
+            }
+            m.ifaces.push((n, sigs, line));
+            return Ok(());
+        }
         if is_struct {
             let base = self.name("`Wyve$Struct`")?;
             if base != "Wyve$Struct" {
@@ -3234,6 +3296,7 @@ impl Parser {
             }
         }
         let (sigs, fields, locked, strong) = self.iface(m)?;
+        not_of_c(&sigs)?;
         if !is_struct && !fields.is_empty() {
             return fail(line, format!("only a struct has properties: `@interface {} : Wyve$Struct`", n));
         }
