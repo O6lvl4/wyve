@@ -1,7 +1,7 @@
 # wyvec in Rattle
 
-The compiler of `lean/`, written again in [Rattle](https://github.com/anthropics/rattle). It is an experiment beside the
-compiler in Lean, which is still the one that is released.
+The compiler of `lean/`, written again in [Rattle](https://github.com/anthropics/rattle). This is the `wyvec` that is
+released. The compiler in Lean goes along as `wyvec-lean`, for those who need what is proven of it.
 
 **What the code it writes means is not proven here.** The theorems in `lean/Wyve/Proofs` are about the compiler in Lean.
 That both do the same is tested, not proven, and `wyvec evidence` says so: what is `proven` there is `open` here.

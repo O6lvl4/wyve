@@ -7,6 +7,7 @@ use crate::flatten::{filled_of, place_of, room_of};
 use crate::format::pieces_of;
 use crate::lex::{mistake, Mistake, FILE_LINES};
 use crate::matrix;
+use crate::parse::ZEROS;
 use crate::program::{Fields, E};
 use crate::surface::{mapped_all, BOX};
 use crate::texts::pointer;
@@ -748,6 +749,13 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// An array that this function made or got from a call, and that does not change.
+    fn is_own_array(&self, x: &str) -> bool {
+        let inside = format!("{}.", x);
+        self.fixed.iter().any(|f| f == x) && !self.is_param(x)
+            && self.arrays.iter().any(|p| (p.name == x || p.name.starts_with(&inside)) && lookup(&self.levels, &p.name).is_some())
+    }
+
     /// The length `arr` is checked against, once its use is allowed.
     fn array(&self, arr: &str, t: Number, write: bool) -> E<String> {
         let p = match self.array_named(arr) {
@@ -763,6 +771,10 @@ impl<'a> Ctx<'a> {
         };
         if e != t {
             return self.err(format!("`{}` holds {}, not {}", arr, shown(e), shown(t)));
+        }
+        let whole = head_of(arr);
+        if write && p.ty.is_const() && self.is_own_array(&whole) {
+            return self.err(format!("`{}` is an `WYVArray`, which does not change: make it a `WYVMutableArray<…>`", whole.split('$').next().unwrap_or("")));
         }
         if write && p.ty.is_const() {
             return self.err(format!("cannot write through `const` pointer `{}`", arr));
@@ -1259,7 +1271,12 @@ impl<'a> Ctx<'a> {
                 return self.err(format!("`{}` does not point at what `{}` expects", x, p.name));
             }
             if q.ty.is_const() && !p.ty.is_const() {
-                return self.err(format!("`{}` is `const`, but `{}` may write through `{}`", x, selector, p.name));
+                let whole = head_of(&x);
+                return self.err(if self.is_own_array(&whole) {
+                    format!("`{}` is an `WYVArray`, which does not change, and `{}` may write through `{}`: make it a `WYVMutableArray<…>`", whole, selector, p.name)
+                } else {
+                    format!("`{}` is `const`, but `{}` may write through `{}`", x, selector, p.name)
+                });
             }
             if let Some(n) = lookup(&sig.contracts.aligns, &p.name) {
                 return self.err_code("WVN051", format!("`{}` of `{}` is @align({}), but `{}` carries no @align", p.name, selector, n, x));
@@ -2418,7 +2435,7 @@ impl<'a> Ctx<'a> {
             _ => {}
         }
         if !is_call(e) {
-            return c.err(format!("an array gets its name from `[WYVArray<{}> arrayWithLength:n]` or from a call that returns one", ty));
+            return c.err(format!("an array gets its name from `[WYVMutableArray<{}> arrayWithLength:n]` or from a call that returns one", ty));
         }
         let t = match elem {
             Some(t) => t,
@@ -2655,7 +2672,11 @@ impl<'a> Ctx<'a> {
                         None => return c.err(format!("`{}` is not an array", x)),
                     };
                     if p.ty.is_const() {
-                        return c.err(format!("`{}` is `const`, so it cannot be sorted", x));
+                        return c.err(if c.is_own_array(x) {
+                            format!("`{}` is an `WYVArray`, which does not change: make it a `WYVMutableArray<…>`, or take a sorted copy", x)
+                        } else {
+                            format!("`{}` is `const`, so it cannot be sorted", x)
+                        });
                     }
                     let n = if lookup(&c.levels, x).is_some() { length_name(x) } else {
                         match lookup(&c.lens, x) {
@@ -2735,7 +2756,7 @@ impl<'a> Ctx<'a> {
         }
         let (x, start) = match pointer(e) {
             Some(p) => p,
-            None => return c.err(String::from("an array is needed here: its name, that plus an offset, or `[WYVArray<…> arrayWithLength:n]`")),
+            None => return c.err(String::from("an array is needed here: its name, that plus an offset, or `[WYVMutableArray<…> arrayWithLength:n]`")),
         };
         let p = match c.array_named(&x) {
             Some(p) => p,
@@ -2744,7 +2765,8 @@ impl<'a> Ctx<'a> {
         if p.ty.elem() != Some(t) {
             return c.err(format!("`{}` does not hold {}", x, shown(t)));
         }
-        if p.ty.is_const() {
+        // one of its own has no other name once this returns
+        if p.ty.is_const() && !c.is_own_array(&x) {
             return c.err(format!("`{}` is `const`, and what is returned may be written to", x));
         }
         if c.records.iter().any(|r| r.names().contains(&x)) {
@@ -2860,11 +2882,15 @@ impl<'a> Ctx<'a> {
                 Ok((Code::Skip, c))
             }
             Stmt::Growing(ty, x, room, line) => {
+                let (room, full) = match room {
+                    Expr::Call(zeros, _, n) if zeros == ZEROS && n.len() == 1 => (&n[0], true),
+                    _ => (room, false),
+                };
                 let made = Expr::Call(ty.clone(), String::from("alloc:"), vec![room.clone()]);
                 let (code, mut c) = self.array_new(ty, x, &made, *line)?;
                 c.growing.insert(0, (x.clone(), ty.clone(), c.pools));
                 c.add_var(count_name(x), Number::UInt64, false);
-                Ok((seq(code, set(&count_name(x), u64_of(0))), c))
+                Ok((seq(code, set(&count_name(x), if full { uv(&length_name(x)) } else { u64_of(0) })), c))
             }
             Stmt::Pool(b, line) => {
                 let mut c = self.at(*line);

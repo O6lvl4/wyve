@@ -573,7 +573,13 @@ impl Rewriting {
         if used.iter().any(|x| x == "self") {
             return unsupported(line, String::from("`self` in a block: put what it needs of it in a variable first"));
         }
-        let around: Vec<&Capture> = env.iter().filter(|c| used.contains(&c.0) && !own.contains(&c.0)).collect();
+        // what was said last of a name is what it is
+        let mut around: Vec<&Capture> = Vec::new();
+        for c in env.iter() {
+            if used.contains(&c.0) && !own.contains(&c.0) && !around.iter().any(|a| a.0 == c.0) {
+                around.push(c);
+            }
+        }
         let mut changed = Vec::new();
         sets(&body, &mut changed);
         if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
@@ -946,7 +952,12 @@ impl Rewriting {
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
                 Stmt::Pointer(t, x, _, _) if t == "WYVString" || t == "mutable WYVString" => Some((x, Held::Growing(String::from("WYVString")))),
                 Stmt::Pointer(t, x, _, _) => Some((x, array(t))),
-                Stmt::Growing(t, x, _, _) if t != "frozen" && t != "fixed" => {
+                // a block may read it
+                Stmt::Growing(t, x, _, _) if t == "fixed" => match lookup(&env, x) {
+                    Some(Held::Array(t, _)) => Some((x, Held::Array(t.clone(), true))),
+                    _ => None,
+                },
+                Stmt::Growing(t, x, _, _) if t != "frozen" => {
                     let is_table = t.starts_with("dictionary ");
                     Some((x, if is_table { Held::Value(Type::Record(t.clone(), true, false)) } else { Held::Growing(t.clone()) }))
                 }

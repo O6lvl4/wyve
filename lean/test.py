@@ -142,7 +142,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "width 3":           (src(loop("x[i] = s;"), "@vectorize(require, width: 3)"), REFUSED, None),
   "typo contract":     (src(loop("x[i] = s;"), "@vectorise(require)"), UNSUPPORTED, None),
     "passing: another type":  (grown("[T add:d];", "MutableArray<int> *d = [MutableArray<int> array];"), REFUSED, None),
-"passing: fixed length":  (grown("[T add:d];", "Array<double> *d = [Array<double> arrayWithLength:3];"), REFUSED, None),
+"passing: fixed length":  (grown("[T add:d];", "Array<double> *d = @[1.0, 2.0];"), REFUSED, None),
 "passing: a part":        (grown("[T add:xs + 1];"), REFUSED, None),
 "passing: twice":         (grown("[T both:xs and:xs];"), REFUSED, None),
 "passing: another pool":  (grown("@autoreleasepool { [T add:xs]; }"), UNSUPPORTED, None),
@@ -333,7 +333,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "string: name taken":   (text("String n = @\"x\";"), REFUSED, None),
   "string: pointer":      (text("return;", more="+ (void)h:(String **)t;\n"), REFUSED, None),
   "string: effect":       (text("b[0] = s[0];", contracts="@effect(writes(b))"), OK, None),
-  "pool: ok":           (text("@autoreleasepool { Array<int> *x = [Array<int> arrayWithLength:n]; if (x.length > 0) { x[0] = 1; } }"), OK, None),
+  "pool: ok":           (text("@autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; if (x.count > 0) { x[0] = 1; } }"), OK, None),
     "growing: ok": (text("MutableArray<int> *x = [MutableArray<int> array]; [x addObject:1]; if (x.count == 1) { x[0] = 2; }"), OK, None),
     "growing: in another pool": (text("MutableArray<int> *x = [MutableArray<int> array]; @autoreleasepool { [x addObject:1]; }"), UNSUPPORTED, None),
     "growing: length": (text("MutableArray<int> *x = [MutableArray<int> array]; UInteger k = x.length;"), REFUSED, None),
@@ -341,27 +341,27 @@ INLINE = {  # name: (source, exit code, WVN code)
     "growing: no such message": (text("MutableArray<int> *x = [MutableArray<int> array]; [x insertObject:1];"), REFUSED, None),
     "growing: wrong type": (text("MutableArray<int> *x = [MutableArray<int> array]; [x addObject:1.5f];"), REFUSED, None),
     "growing: gone outside": (text("@autoreleasepool { MutableArray<int> *x = [MutableArray<int> array]; } [x addObject:1];"), REFUSED, None),
-  "pool: gone outside": (text("@autoreleasepool { Array<int> *x = [Array<int> arrayWithLength:n]; } x[0] = 1;"), REFUSED, None),
-  "pool: returned from inside": (text("return;", more="+ (int *)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(UInteger)n { @autoreleasepool { Array<int> *x = [Array<int> arrayWithLength:n]; return x; } }"), REFUSED, None),
+  "pool: gone outside": (text("@autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; } x[0] = 1;"), REFUSED, None),
+  "pool: returned from inside": (text("return;", more="+ (int *)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(UInteger)n { @autoreleasepool { MutableArray<int> *x = [MutableArray arrayWithLength:n]; return x; } }"), REFUSED, None),
   "pool: string returned from inside": (text("return;", more="+ (String)h:(String)s;\n").replace("@implementation T", "@implementation T\n+ (String)h:(String)s { @autoreleasepool { return [s stringByAppendingString:s]; } }"), REFUSED, None),
   "return: a buffer":   (text("return;", more="+ (int *)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(UInteger)n { int x[n]; return x; }"), REFUSED, None),
   "return: a string in a buffer": (text("return;", more="+ (String)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (String)h:(UInteger)n { Byte x[n]; return [String stringWithBytes:x length:n]; }"), REFUSED, None),
   "return: a buffer by way of a call": (text("return;", more="+ (String)i:(String)s;\n+ (String)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (String)i:(String)s { return s; }\n+ (String)h:(UInteger)n { Byte x[n]; String a = [String stringWithBytes:x length:n]; String b = [T i:a]; return b; }"), REFUSED, None),
   "return: const":      (text("return;", more="@bounds(x: n) + (int *)h:(const int *)x count:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(const int *)x count:(UInteger)n { return x; }"), REFUSED, None),
-  "return: other type": (text("return;", more="+ (int *)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(UInteger)n { Array<float> *x = [Array<float> arrayWithLength:n]; return x; }"), REFUSED, None),
+  "return: other type": (text("return;", more="+ (int *)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (int *)h:(UInteger)n { MutableArray<float> *x = [MutableArray arrayWithLength:n]; return x; }"), REFUSED, None),
   "return: not every path": (text("return;", more="+ (String)h:(UInteger)n;\n").replace("@implementation T", "@implementation T\n+ (String)h:(UInteger)n { if (n > 1) { return @\"x\"; } }"), REFUSED, None),
-  "alloc: other type":  (text("Array<int> *x = [Array<float> arrayWithLength:n];"), REFUSED, None),
+  "alloc: other type":  (text("MutableArray<int> *x = [MutableArray<float> arrayWithLength:n];"), REFUSED, None),
   "alloc: as before":   (text("Array<int> *x = [int alloc:n];"), REFUSED, None),
   "alloc: and init":    (text("Array<int> *x = [[int alloc] initWithLength:n];"), REFUSED, None),
   "array: wrong label": (text("Array<int> *x = [Array<int> arrayWithCapacity:n];"), REFUSED, None),
-  "array: named as int *": (text("int *x = [Array<int> arrayWithLength:n];"), OK, None),
+  "array: named as int *": (text("int *x = [MutableArray<int> arrayWithLength:n];"), OK, None),
   "alloc: no array":    (text("int *x = n;"), REFUSED, None),
-  "alloc: effect":      (text("Array<int> *x = [Array<int> arrayWithLength:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
+  "alloc: effect":      (text("MutableArray<int> *x = [MutableArray arrayWithLength:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
   "alloc: write to a string": (text("String a = [s stringByAppendingString:s]; a[0] = 1;"), REFUSED, None),
-  "alloc: noalias, once shared": (text("Array<int> *x = [Array<int> arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
+  "alloc: noalias, once shared": (text("MutableArray<int> *x = [MutableArray arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
       more="@bounds(x: n) + (int *)h:(int *)x count:(UInteger)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(UInteger)n;\n").replace("@implementation T",
       "@implementation T\n+ (int *)h:(int *)x count:(UInteger)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(UInteger)n { return; }"), REFUSED, "WVN050"),
-  "alloc: one name, two types": (text("if (n > 1) { Array<int> *x = [Array<int> arrayWithLength:n]; } else { Array<float> *x = [Array<float> arrayWithLength:n]; }"), REFUSED, None),
+  "alloc: one name, two types": (text("if (n > 1) { MutableArray<int> *x = [MutableArray arrayWithLength:n]; } else { MutableArray<float> *x = [MutableArray arrayWithLength:n]; }"), REFUSED, None),
   "format: ok":         (text("String a = [String stringWithFormat:@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1]; [T g:a];"), OK, None),
   "format: too few":    (text("String a = [String stringWithFormat:@\"%d %d\", 1];"), REFUSED, None),
   "format: too many":   (text("String a = [String stringWithFormat:@\"x\", 1];"), REFUSED, None),
@@ -2071,6 +2071,21 @@ def rows_at():
             f.write_text(in_main('MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); ' + body + ' Print(@"end");'))
             rc, out = run(WYVEC, "run", f); expect((rc == 0) == (said == "aend") and out.startswith(said) and ("end" in out) == (rc == 0), f"{body}: {rc} {out}")
 
+def fixed():
+    rc, out = run(WYVEC, "run", HERE / "tests/fixed.wyv"); expect(rc == 0 and out == "3 7 4\n4 7 1 20\n3 0 4 9\n1 2\n", out)
+    said = "is an `Array`, which does not change"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for body, want in [("x[0] = 3;", said), ("x[0] += 3;", said), ("x[0]++;", said), ("[x sort];", said), ("[T put:x count:2];", said), ("[x addObject:1];", ""),
+                           ("void (^g)(void) = ^{ x[0] = 2; }; g();", "`const`"), ("Array<int> *y = [T two]; y[0] = 1;", said),
+                           ("Array<B> *y = @[[B new]]; y[0].k = 1;", said), ("Array<B> *y = @[[B new]]; B b = [B new]; y[0] = b;", said),
+                           ("Array<int> *y = [Array arrayWithLength:2];", "nothing could fill"), ("Array<int> *y = [Array<int> arrayWithLength:2];", "nothing could fill"),
+                           ("int *y = [MutableArray arrayWithLength:2];", "an array of what?"), ("MutableArray<String *> *y = [MutableArray arrayWithLength:2];", "starts with a length")]:
+            f.write_text("@interface B : Struct\n@property int k;\n@end\n@interface T\n+ (Array<int> *)two;\n@bounds(p: n)\n+ (void)put:(int *)p count:(UInteger)n;\n@end\n"
+                         "@implementation T\n+ (Array<int> *)two { return [T two]; }\n+ (void)put:(int *)p count:(UInteger)n { }\n@end\n"
+                         "int main(void) { Array<int> *x = @[1, 2]; " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and want in out and "WYV" not in out, f"{body}: {rc} {out}")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2144,7 +2159,7 @@ IN = """typedef struct { A a; int n; } B;
 + (void)all:(A *)xs count:(UInteger)n { }
 + (void)look:(const B *)bs count:(UInteger)n { INNER }
 @end
-int main(void) { Array<B> *bs = [Array<B> arrayWithLength:3]; MAIN return 0; }
+int main(void) { MutableArray<B> *bs = [MutableArray arrayWithLength:3]; MAIN return 0; }
 """
 
 BOX = """@interface B : Struct
@@ -2167,7 +2182,7 @@ BOX = """@interface B : Struct
 RETURNED = [("return [T b:8].k;", "8\n"), ("return [[[T b:5] next] next].k;", "7\n"), ("float x = [[T b:5] next].x * 1.0f; return (int)x;", "6\n"),
     ("return [T b:3].k > 2 ? [T b:3].k : 0;", "3\n"), ("if ([T b:3].k == 3 && [[T b:3] half] == 1.5f) { return 1; } return 0;", "1\n"),
     ("B b = [T b:0]; while ([b next].k < 5) { b = [b next]; } return b.k;", "4\n"),
-    ("Array<B> *bs = [Array<B> arrayWithLength:3]; bs[1] = [T b:9]; return bs[1].k;", "9\n"),
+    ("MutableArray<B> *bs = [MutableArray arrayWithLength:3]; bs[1] = [T b:9]; return bs[1].k;", "9\n"),
     ("MutableArray<B> *bs = [MutableArray<B> array]; [bs addObject:[T b:5]]; [bs addObject:(B){1.0f, 2}]; return bs[0].k;", "5\n"),
     ("Array<B> *bs = @[[T b:4], (B){1.0f, 2}]; return bs[0].k + bs[1].k;", "6\n"),
     ('Log(@"%.1f %d", [T b:2].x, [T b:3].k); return 0;', "2.0 3\n0\n")]
@@ -2382,9 +2397,9 @@ BLOCKS = {
     "value: changes": with_block("",of="b.k = 1; return 1;"),
     "value: changed by method": with_block("",of="[b zero]; return 1;"),
     "value: another": with_block("int n = [T of:3];"),
-    "value: array": with_block("Array<B> *bs = [Array<B> arrayWithLength:2]; int n = [T of:bs];"),
+    "value: array": with_block("MutableArray<B> *bs = [MutableArray arrayWithLength:2]; int n = [T of:bs];"),
     "value: element": with_block('B b = {4, 1.0f}; Array<B> *bs = @[b, b]; int n = [T of:bs[1]]; Log(@"%d", n);'),
-    "value: past": with_block('Array<B> *bs = [Array<B> arrayWithLength:2]; int n = [T of:bs[2]];'),
+    "value: past": with_block('MutableArray<B> *bs = [MutableArray arrayWithLength:2]; int n = [T of:bs[2]];'),
     "sort: bool": with_block(THREE + "[xs sortUsingComparator:^(int a, int b) { return a < b; }];"),
     "sort: type": with_block(THREE + "[xs sortUsingComparator:^(float a, float b) { return 0; }];"),
     "sort: strings": with_block('MutableArray<String> *ws = [@[@"b", @"a"] mutableCopy]; [ws sortUsingComparator:^(String a, String b) { return [a compare:b]; }];'),
@@ -2443,6 +2458,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
 tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}

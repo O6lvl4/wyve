@@ -160,6 +160,7 @@ jobs:
       - env:
           PARTS: ${{ matrix.parts }}
           COPIES: 2
+          SMALL: 1   # without what takes more memory than there is here
           SEED: ${{ github.run_number }}
         run: |
           tar -xzf bin.tar.gz

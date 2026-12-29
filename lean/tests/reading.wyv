@@ -63,7 +63,7 @@ int main(void)
     Log(@"%d", [Read sum:grows]);
     for (int i = 1; i <= 9; i++) { [grows addObject:i]; }
     Array<int> *fixed = @[10, 20, 30];
-    Array<int> *zeros = [Array<int> arrayWithLength:4];
+    MutableArray<int> *zeros = [MutableArray arrayWithLength:4];
     zeros[3] = 7;
     plain[0] = 5; plain[1] = 6;
     Log(@"%d %d %d %d", [Read sum:grows], [Read sum:fixed], [Read sum:zeros], [Read sum:plain]);
