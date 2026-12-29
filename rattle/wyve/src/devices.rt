@@ -3,6 +3,9 @@
 //! In Objective-C `uart.data = c` is a message to `uart`. Here it is one too, and what it does is one access of the
 //! register: never left out, never done twice, and never moved past another one. Each becomes a call to `WYVDevice`,
 //! which the compiler treats like a question to the system. What is left of the device is a struct with its address.
+//!
+//! An interface on `Shared` is the same thing in memory: there is one of it, its properties are atomic, and it is how a
+//! method that an interrupt calls and the rest of a program tell each other something.
 
 use crate::conform::struct_in;
 use crate::program::*;
@@ -15,13 +18,41 @@ pub const PLACE: &str = "$at";
 /// A register: its name, how many bits it has, and how many bytes from the start of the device it is.
 pub type Register = (String, u64, u64);
 
-pub type Device = (String, Vec<Register>);
+pub type Device = (String, Place);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Place {
+    pub registers: Vec<Register>,
+    /// If it is a `Shared`
+    pub shared: bool,
+    /// Where it starts among all that is shared, which `driven` finds
+    pub start: u64,
+}
+
+/// How many bytes all that is shared may have, as in `shared.ll`.
+const SHARED: u64 = 4096;
+
+impl Place {
+    fn size(&self) -> u64 {
+        self.registers.iter().map(|r| r.2 + r.1 / 8).max().unwrap_or(0)
+    }
+}
+
+/// A method that an interrupt calls: the number of that, where the device is that sends it, and the method.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Interrupt {
+    pub number: u64,
+    pub at: u64,
+    pub iface: String,
+    pub selector: String,
+    pub line: u64,
+}
 
 /// The device and the register in `uart.data`, for the variables in `env`.
-fn register<'a>(ds: &'a [Device], env: &[(String, String)], path: &str) -> Option<(String, &'a Register)> {
+fn register<'a>(ds: &'a [Device], env: &[(String, String)], path: &str) -> Option<(String, &'a Register, bool)> {
     let (x, f) = path.split_once('.')?;
     let d = lookup(ds, lookup(env, x)?)?;
-    Some((String::from(x), d.iter().find(|r| r.0 == f)?))
+    Some((String::from(x), d.registers.iter().find(|r| r.0 == f)?, d.shared))
 }
 
 fn place(x: &str, r: &Register) -> Expr {
@@ -29,36 +60,63 @@ fn place(x: &str, r: &Register) -> Expr {
     if r.2 == 0 { start } else { Expr::Binary(Op::Add, Box::new(start), Box::new(Expr::Int(r.2))) }
 }
 
-fn ask(selector: String, args: Vec<Expr>) -> Expr {
-    Expr::Call(String::from("WYVDevice"), selector, args)
+fn ask(shared: bool, selector: String, args: Vec<Expr>) -> Expr {
+    Expr::Call(String::from(if shared { "WYVShared" } else { "WYVDevice" }), selector, args)
 }
 
-fn read(x: &str, r: &Register) -> Expr {
-    let e = ask(format!("read{}:", r.1), vec![place(x, r)]);
+fn read(x: &str, r: &Register, shared: bool) -> Expr {
+    let e = ask(shared, format!("read{}:", r.1), vec![place(x, r)]);
     if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e }
 }
 
 fn in_expr(ds: &[Device], env: &[(String, String)], e: &Expr) -> Expr {
     match e {
         Expr::Var(p) => match register(ds, env, p) {
-            Some((x, r)) => read(&x, r),
+            Some((x, r, shared)) => read(&x, r, shared),
             None => e.clone(),
         },
-        Expr::Call(t, s, all) if s == "at:" && all.len() == 1 && lookup(ds, t).is_some() && lookup(env, t).is_none() => {
+        Expr::Call(t, s, all) if s == "shared" && all.is_empty() && lookup(ds, t).map_or(false, |d| d.shared) && lookup(env, t).is_none() => {
+            let start = lookup(ds, t).map_or(0, |d| d.start);
+            let all = ask(true, String::from("place"), Vec::new());
+            let here = if start == 0 { all } else { Expr::Binary(Op::Add, Box::new(all), Box::new(Expr::Int(start))) };
+            Expr::Call(t.clone(), String::from("#make"), vec![here])
+        }
+        Expr::Call(t, s, all) if s == "at:" && all.len() == 1 && lookup(ds, t).map_or(false, |d| !d.shared) && lookup(env, t).is_none() => {
             Expr::Call(t.clone(), String::from("#make"), vec![in_expr(ds, env, &all[0])])
         }
         // `[uart flags]`
         Expr::Call(x, s, all) if all.is_empty() => match register(ds, env, &format!("{x}.{s}")) {
-            Some((x, r)) => read(&x, r),
+            Some((x, r, shared)) => read(&x, r, shared),
             None => e.clone(),
         },
         e => e.with_parts(&|a| in_expr(ds, env, a)),
     }
 }
 
-/// What makes a device in another way than by `at:`.
-fn is_made(ds: &[Device], e: &Expr) -> bool {
-    matches!(e, Expr::Call(t, s, _) if lookup(ds, t).is_some() && ["new", "alloc", "#make"].contains(&s.as_str()))
+/// The device that is made in another way than by `at:`, or `shared`.
+fn made(ds: &[Device], e: &Expr) -> Option<String> {
+    match e {
+        Expr::Call(t, s, _) if lookup(ds, t).is_some() && ["new", "alloc", "#make"].contains(&s.as_str()) => Some(t.clone()),
+        e => e.parts().iter().find_map(|a| made(ds, a)),
+    }
+}
+
+/// `x + e` as the value of `x`, and `x - e`: the two that are one step for a processor, with what they ask for.
+fn one_step(p: &str, add: bool, e: &Expr) -> Option<(&'static str, &'static str, Expr)> {
+    match e {
+        e if add => Some(("add", "to", e.clone())),
+        Expr::Binary(Op::Add, a, b) if **a == Expr::Var(String::from(p)) => Some(("add", "to", (**b).clone())),
+        Expr::Binary(Op::Sub, a, b) if **a == Expr::Var(String::from(p)) => Some(("subtract", "from", (**b).clone())),
+        _ => None,
+    }
+}
+
+/// The type of `x` in `x.f`, or `p` itself.
+fn owner<'a>(env: &'a [(String, String)], p: &'a str) -> &'a str {
+    match p.split_once('.').and_then(|x| lookup(env, x.0)) {
+        Some(t) => t.as_str(),
+        None => p,
+    }
 }
 
 fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)], body: &[Stmt]) -> E<Vec<Stmt>> {
@@ -66,9 +124,38 @@ fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)],
     let mut out = Vec::new();
     for s in body.iter() {
         let l = s.line();
-        let braces = matches!(s, Stmt::Record(t, _, _, true, _) if lookup(ds, t).is_some());
-        if braces || s.exprs().iter().any(|e| e.any(&|e| is_made(ds, e))) {
-            return wrong(l, String::from("a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`"));
+        let braces = match s {
+            Stmt::Record(t, _, _, true, _) if lookup(ds, t).is_some() => Some(t.clone()),
+            _ => None,
+        };
+        if let Some(t) = braces.or_else(|| s.exprs().iter().find_map(|e| made(ds, e))) {
+            return wrong(l, if lookup(ds, &t).map_or(false, |d| d.shared) {
+                format!("there is one `{t}` for the whole program: `[{t} shared]`")
+            } else {
+                String::from("a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`")
+            });
+        }
+        // what is shared changes in one step, or an interrupt could come between reading and writing
+        if let Stmt::Set(p, add, e, _) = s {
+            if let Some((x, r, true)) = register(ds, &env, p) {
+                let (verb, to, e) = match one_step(p, *add, e) {
+                    Some(step) => step,
+                    None => ("write", "to", e.clone()),
+                };
+                let again = |e: &Expr| match e {
+                    Expr::Var(q) => q == p,
+                    Expr::Call(y, f, all) => all.is_empty() && format!("{y}.{f}") == *p,
+                    _ => false,
+                };
+                if e.any(&again) {
+                    let mut m = crate::lex::mistake(l, format!("`{}` of `{}` is read and then written here, and an interrupt could change it in between", r.0, owner(&env, p)));
+                    m.notes.push(String::from("`+=`, `-=`, `++` and `--` are one step each"));
+                    return Err(vec![m]);
+                }
+                let e = Expr::Cast(Number::UInt64, Box::new(in_expr(ds, &env, &e)));
+                out.push(Stmt::Do(ask(true, format!("{verb}{}:{to}:", r.1), vec![e, place(&x, r)]), l));
+                continue;
+            }
         }
         if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Block(_, b, _) if b.iter().any(|t| env.iter().any(|v| lookup(ds, &v.1).is_some() && t.is_word(&v.0)))))) {
             return unsupported(l, String::from("a device in a block"));
@@ -98,14 +185,14 @@ fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)],
         }
         out.push(match s {
             Stmt::Set(p, add, e, l) => match register(ds, &env, &p) {
-                Some((x, r)) => {
+                Some((x, r, _)) => {
                     if let Some(d) = lookup(&env, &x) {
                         if locked.iter().any(|k| k.0 == *d && k.1 == r.0) {
                             return wrong(l, format!("`{}` of `{d}` is `readonly`: the device takes no value there", r.0));
                         }
                     }
-                    let e = if add { Expr::Binary(Op::Add, Box::new(read(&x, r)), Box::new(e)) } else { e };
-                    Stmt::Do(ask(format!("write{}:to:", r.1), vec![Expr::Cast(Number::UInt64, Box::new(e)), place(&x, r)]), l)
+                    let e = if add { Expr::Binary(Op::Add, Box::new(read(&x, r, false)), Box::new(e)) } else { e };
+                    Stmt::Do(ask(false, format!("write{}:to:", r.1), vec![Expr::Cast(Number::UInt64, Box::new(e)), place(&x, r)]), l)
                 }
                 None => Stmt::Set(p, add, e, l),
             },
@@ -141,7 +228,17 @@ impl Program {
         if self.devices.is_empty() {
             return Ok(self);
         }
-        let ds = std::mem::take(&mut self.devices);
+        let mut ds = std::mem::take(&mut self.devices);
+        let mut start = 0;
+        for (n, d) in ds.iter_mut() {
+            if d.shared {
+                d.start = start;
+                start += (d.size() + 7) / 8 * 8;
+                if start > SHARED {
+                    return unsupported(self.iface(n).map_or(1, |i| i.2), format!("more than {SHARED} bytes in all that is `Shared`"));
+                }
+            }
+        }
         for (t, f, of) in self.parts.iter() {
             if let Some(d) = ds.iter().find(|d| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == d.0)) {
                 let line = self.iface(t).map_or(1, |i| i.2);
@@ -162,10 +259,10 @@ impl Program {
                 let mut b = b.clone();
                 if d.method {
                     env.push((String::from("self"), n.clone()));
-                    if let Some(regs) = lookup(&ds, n) {
+                    if let Some(place) = lookup(&ds, n) {
                         let mut own: Vec<String> = d.params.iter().map(|p| p.name.clone()).collect();
                         declares(&b, &mut own);
-                        b = plain_self(regs, &own, &b);
+                        b = plain_self(&place.registers, &own, &b);
                     }
                 }
                 let mut d = d.clone();
