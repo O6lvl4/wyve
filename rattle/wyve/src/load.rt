@@ -357,7 +357,7 @@ fn is_struct_word(n: &str) -> bool {
 fn names_type(before: Option<&Token>, after: Option<&Token>) -> bool {
     let starts = match before {
         Some(t) => match &t.kind {
-            Kind::Symbol(s) => matches!(s.as_str(), "[" | "(" | ";" | "{" | "}"),
+            Kind::Symbol(s) => matches!(*s, "[" | "(" | ";" | "{" | "}"),
             _ => false,
         },
         None => false,

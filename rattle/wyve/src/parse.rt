@@ -1173,7 +1173,7 @@ impl Parser {
                 Ok(Expr::Bool(n == "YES"))
             }
             Kind::Word(_) => self.named(line),
-            Kind::Symbol(s) => match s.as_str() {
+            Kind::Symbol(s) => match &s[..] {
                 "[" => self.message(line),
                 "(" => self.bracketed(),
                 // a row of an array of arrays; anywhere else `rows.rt` asks for a name
@@ -1443,7 +1443,7 @@ impl Parser {
         let mut i = self.at;
         while i < self.tokens.len() {
             if let Kind::Symbol(s) = &self.tokens[i].kind {
-                match s.as_str() {
+                match *s {
                     "@[" | "@{" | "[" | "{" => depth += 1,
                     "]" | "}" => {
                         if depth > 0 {
@@ -1610,11 +1610,11 @@ impl Parser {
         };
         let sign = match self.next().kind {
             Kind::Symbol(s) => s,
-            _ => String::new(),
+            _ => "",
         };
         let mut add = false;
         let mut first = Vec::new();
-        let value = match sign.as_str() {
+        let value = match sign {
             "=" => {
                 let (before, e) = self.chained(line)?;
                 first = before;
@@ -2240,7 +2240,7 @@ impl Parser {
         let t = self.peek();
         let line = t.line;
         match t.kind {
-            Kind::Symbol(s) => match s.as_str() {
+            Kind::Symbol(s) => match &s[..] {
                 ";" => {
                     self.skip();
                     Ok(Vec::new())

@@ -22,7 +22,7 @@ fn renamed(f: &dyn Fn(&str) -> String, e: &Expr) -> Expr {
                     let parts: Vec<&str> = new.split('.').collect();
                     if parts.len() == 2 {
                         out.push(Token { kind: Kind::Word(String::from(parts[0])), line: t.line });
-                        out.push(Token { kind: Kind::Symbol(String::from(".")), line: t.line });
+                        out.push(Token { kind: Kind::Symbol("."), line: t.line });
                         out.push(Token { kind: Kind::Word(String::from(parts[1])), line: t.line });
                         continue;
                     }
