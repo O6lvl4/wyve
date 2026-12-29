@@ -3171,6 +3171,16 @@ def outside():
             expect([x.name for x in at.iterdir()] == ["here"], size)
         (d / "f").mkdir(); t = Fetching(d / "f"); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1, also='if ([File removeItemAtPath:@"x"]) { return 2; } if ([Environment valueForName:@"x"].ok) { return 3; } ')})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it can remove files, read the environment, and do nothing else" in out, out)
+def alone():
+    """Each method of the library that gives a result, in a program that uses no other."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text('int main(void) { @autoreleasepool { String *s = @"abc"; ' + ALONE[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want), (rc, out) in zip(ALONE, pool.map(one, range(len(ALONE)))): expect(rc == 0 and out == want, f"{body}: {out[:300]}")
+ALONE = [('Result<Range> *r = [s rangeOfString:@"b"]; if (r.ok) { Log(@"%zu", r.value.location); }', "1\n"), ('Log(@"%d", [s parseInteger].ok);', "0\n"), ('Log(@"%.1f", [[s parseDouble] valueOr:2.5]);', "2.5\n"),
+         ('Log(@"%@", [[String stringWithContentsOfFile:@"/none"] valueOr:@"-"]);', "-\n"), ('Log(@"%@", [[Environment valueForName:@"NO SUCH NAME"] valueOr:@"-"]);', "-\n")]
+tests["one result alone"] = alone
 tests["files, folders, environment"] = outside
 tests["foundation"] = foundation
 tests["results"] = results
