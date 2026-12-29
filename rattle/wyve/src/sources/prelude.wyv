@@ -143,11 +143,6 @@
         for (WYVUInteger i = n - 64; i < n; i++) { if (a[i] != b[i]) { differ = YES; } }
         return !differ;
     }
-    if (n > 32) {
-        WYVString *x = [WYVString stringWithBytes:a length:n];
-        WYVString *y = [WYVString stringWithBytes:b length:n];
-        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
-    }
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
     return YES;
 }
@@ -215,6 +210,7 @@
     // them are there. x86 does this from 8 bytes on: it is slow to find out that it took the wrong one of two ways
     if (n > 16) {
         if (n > 32) {
+            if (n <= 64) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight]) | ([[self substringFromIndex:n - 32] eight] ^ [[other substringFromIndex:n - 32] eight]) | ([[self substringFromIndex:n - 24] eight] ^ [[other substringFromIndex:n - 24] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
             if (n > 128) { return [WYVBytes manySame:self.bytes and:other.bytes count:n]; }
             return [WYVBytes same:self.bytes and:other.bytes count:n];
         }
