@@ -33,7 +33,7 @@ def packaged(r, d, lock):
         far = [a for a in FETCHED if r.random() < (.12 if p == "Game" else .02)]
         lines = [f'@requires {q} at:@"{r.choice(["../", "./../"]) if r.random() < .98 else ""}{q.lower()}"' for q in needs]
         lines += [f'@requires {FETCHED[a]} {r.choice(["1.0.0", "1.2.0", "1.1.9", "1.3.0", "2.0.0"][: 3 if r.random() < .8 else 5])} from:@"{a}"' for a in far]
-        name = p if r.random() < .98 else r.choice(["Sound", "WYVString", "Other"])
+        name = p if r.random() < .98 else r.choice(["Sound", "String", "WYVString", "Other"])
         (home / "Package.wyv").write_text(f"@package {name}\n" + "\n".join(lines) + "\n@end\n")
         if far and r.random() < .95:
             (home / "Package.lock").write_text("".join(f"{a} 1.2.0 sha256:{lock[a] if r.random() < .93 else '0' * 64}\n" for a in far if r.random() < .95) + ("odd\n" if r.random() < .05 else ""))
