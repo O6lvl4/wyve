@@ -12,10 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
-          k=s; if grep -q avx512bw /proc/cpuinfo; then k=m; fi
           for i in 0 1 2 3; do
-            clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c $k$i.ll -o w$i.o
-            objcopy --redefine-sym Race_equal_and_starts_lengths_count_=e$i --redefine-sym Race_order_and_starts_lengths_count_=o$i w$i.o
-            objcopy --keep-global-symbol e$i --keep-global-symbol o$i w$i.o
+            clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c m$i.ll -o w$i.o
+            objcopy --redefine-sym Work_sumOf_=w$i w$i.o; objcopy --keep-global-symbol w$i w$i.o
           done
           clang -O3 -march=native -w m.c w?.o -o m -lm && ./m
