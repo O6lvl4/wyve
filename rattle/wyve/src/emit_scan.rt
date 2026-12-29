@@ -29,10 +29,6 @@ enum Look {
 /// it took up to 1.3 times as long as `memcmp`, and with 32 at a time up to 1.6 times.
 const LINED: [Look; 3] = [Look::Lined, Look::Over(32), Look::Last(32)];
 
-/// The same for the order of 288 or more, and with masked loads.
-const LINED_ORDER: [Look; 7] = [Look::Once(32), Look::Once(32), Look::Once(32), Look::Once(32), Look::Lined, Look::Over(32), Look::Last(32)];
-const LINED_FAR: [Look; 5] = [Look::Once(64), Look::Once(64), Look::Lined, Look::Over(64), Look::Last(64)];
-
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
 /// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
 /// too, which are used if `far`.
@@ -307,14 +303,10 @@ impl<'a> Text<'a> {
         self.far && (self.on.x86 || self.on.masked)
     }
 
-    /// Is it for x86, and does it look for where two arrays differ? Then a long one can go in line with the cache.
-    fn can_line(&self) -> bool {
-        self.on.x86 && !self.wide && self.is_differ() && self.u.tests.iter().all(|t| matches!(t.rhs, Against::Array(_)))
-    }
-
     /// Has it the stages of `LINED`?
     fn is_lined(&self) -> bool {
-        self.can_line() && !self.far
+        let arrays = self.u.tests.iter().all(|t| matches!(t.rhs, Against::Array(_)));
+        self.on.x86 && !self.wide && !self.far && self.is_differ() && arrays
     }
 
     /// `%{l}.any`: whether the two arrays differ in the `w` (32 or 128) from `at` on, with one question for all.
@@ -379,13 +371,6 @@ impl<'a> Text<'a> {
             let n = self.u.n.clone();
             self.line(format!("%.lined = icmp uge i64 %{n}, 160"));
             self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
-        } else if self.is_apart() && self.can_line() {
-            let n = self.u.n.clone();
-            self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
-            self.line(String::from("br i1 %.most, label %.longer, label %.s0"));
-            self.line(String::from(".longer:"));
-            self.line(format!("%.lined = icmp uge i64 %{n}, 288"));
-            self.line(format!("br i1 %.lined, label %.l0, label %{}0", if self.on.masked { ".h" } else { ".f" }));
         } else if self.is_apart() {
             let n = self.u.n.clone();
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
@@ -399,12 +384,7 @@ impl<'a> Text<'a> {
     fn many(&mut self) {
         if self.is_apart() {
             self.straight(".s0");
-            let (name, pred) = (if self.on.masked { ".h" } else { ".f" }, if self.can_line() { ".longer" } else { ".many" });
-            self.way(name, pred, 65);
-            if self.can_line() {
-                // the first 128 as before, as most that differ do so early
-                self.stages(".l", pred, if self.on.masked { &LINED_FAR } else { &LINED_ORDER });
-            }
+            self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
         } else {
             self.way(".f", ".many", 33);
         }
