@@ -230,6 +230,9 @@ pub enum Gives {
     Array(Number),
     String,
     Struct(String),
+    /// An array or a dictionary that is filled by the method: `growing`, `reading`, `dictionary` or `keys`, and what it holds.
+    /// See `given.rt`.
+    Held(String, String),
 }
 
 #[derive(Clone, PartialEq, Debug)]

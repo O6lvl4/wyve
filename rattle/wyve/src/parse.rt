@@ -13,6 +13,8 @@ pub struct Parser {
     pub at: usize,
     /// The tokens that were written over, with what they were: a parse can be undone.
     pub changed: Vec<(usize, Token)>,
+    /// What the method whose body is read returns
+    pub gives: Gives,
 }
 
 const KEYWORDS: [&str; 23] = [
@@ -292,7 +294,7 @@ fn test_of(x: &str, labels: &[Expr]) -> Expr {
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Parser {
-        Parser { tokens, at: 0, changed: Vec::new() }
+        Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing }
     }
 
     fn overwrite(&mut self, at: usize, token: Token) {
@@ -891,14 +893,17 @@ impl Parser {
                     Gives::Nothing
                 } else if n == "WYVString" {
                     Gives::String
-                } else if n == "WYVArray" {
+                } else if n == "WYVArray" || n == "WYVMutableArray" {
                     let held = self.holds()?;
-                    if held.starts_with("[") {
-                        return unsupported(t.line, "a method that returns an array of arrays (it can take one to put them in)");
-                    }
-                    let ty = type_named(t.line, &held, "element type")?;
                     self.expect("*")?;
-                    Gives::Array(ty)
+                    match Number::named(&held) {
+                        Some(ty) if n == "WYVArray" => Gives::Array(ty),
+                        _ => Gives::Held(String::from(if n == "WYVArray" { "reading" } else { "growing" }), held),
+                    }
+                } else if n == "WYVDictionary" || n == "WYVMutableDictionary" {
+                    let held = self.holds_by(true)?;
+                    self.expect("*")?;
+                    Gives::Held(String::from(if n == "WYVDictionary" { "keys" } else { "dictionary" }), held)
                 } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && self.is(")") {
                     Gives::Struct(n)
                 } else {
@@ -1421,9 +1426,19 @@ impl Parser {
     fn field_of(&mut self, made: Expr) -> P<Expr> {
         if self.is(".") {
             let field = self.field(String::new())?;
-            return Ok(Expr::Send(boxed(made), field, Vec::new()));
+            return self.place_of(Expr::Send(boxed(made), field, Vec::new()));
         }
-        Ok(made)
+        self.place_of(made)
+    }
+
+    /// An element of what is returned.
+    fn place_of(&mut self, made: Expr) -> P<Expr> {
+        if !self.took("[") {
+            return Ok(made);
+        }
+        let i = self.expr()?;
+        self.expect("]")?;
+        self.field_of(Expr::Send(boxed(made), String::from("#character:"), vec![i]))
     }
 
     // Statements
@@ -1818,13 +1833,27 @@ impl Parser {
                 return fail(line, format!("for the rows of an array, write `for ({kind}<{ty}> *{x} in …)`"));
             }
             self.skip();
-            let a = self.name("an array")?;
+            // `for (… in [T f])` gives it a name
+            let mut before = Vec::new();
+            let a = if self.is("[") {
+                let a = format!(".these-{x}");
+                let own = if kind == "WYVMutableArray" { "+" } else { "" };
+                before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
+                a
+            } else {
+                self.name("an array")?
+            };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
             let ty = if kind == "WYVMutableArray" { format!("mutable {ty}") } else { ty };
             let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
             body.append(&mut self.body()?);
-            return Ok(Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line));
+            let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line);
+            if before.is_empty() {
+                return Ok(round);
+            }
+            before.push(round);
+            return Ok(block(before, line));
         }
         let value = Number::named(&ty);
         if not_here(&ty).is_some() {
@@ -2402,6 +2431,28 @@ impl Parser {
             }
             "return" => {
                 self.skip();
+                // `return @[…];` gives it a name first
+                let copies = self.is("[");
+                if self.is("@[") || copies && self.symbol_at(1, "@[") || self.is("@{") || copies && self.symbol_at(1, "@{") {
+                    let keys = self.is("@{") || self.symbol_at(1, "@{");
+                    let made = match self.gives.clone() {
+                        Gives::Held(kind, ty) if keys == (kind == "dictionary" || kind == "keys") => {
+                            // one that is not said to change can still be made as one that does
+                            let mut made = if keys { self.made_keys(&ty, "made$", copies, line)? } else { self.made(&ty, "made$", copies, line)? };
+                            if may_be_struct(&ty) {
+                                // structs are added one by one
+                                made = made.into_iter().filter(|s| !matches!(s, Stmt::Growing(t, _, _, _) if t == "frozen")).collect();
+                            }
+                            made
+                        }
+                        Gives::Array(t) if !keys => self.made(t.name(), "made$", copies, line)?,
+                        _ => return fail(line, format!("this function does not return {}", if keys { "a dictionary" } else { "an array" })),
+                    };
+                    self.expect(";")?;
+                    let mut all = made;
+                    all.push(Stmt::Return(Some(var("made$")), line));
+                    return Ok(vec![block(all, line)]);
+                }
                 let e = if self.is(";") { None } else { Some(self.expr()?) };
                 self.expect(";")?;
                 return Ok(vec![Stmt::Return(e, line)]);
@@ -2501,6 +2552,11 @@ impl Parser {
                 self.expect("*")?;
                 let x = self.name("a name for the dictionary")?;
                 self.expect("=")?;
+                if self.is("[") && !self.word_at(1, "WYVDictionary") && !self.word_at(1, "WYVMutableDictionary") {
+                    let e = self.expr()?;
+                    self.expect(";")?;
+                    return Ok(vec![Stmt::Pointer(format!("keys {ty}"), x, e, line)]);
+                }
                 if !self.is("@{") {
                     return fail(line, String::from("a `WYVDictionary` does not change once it is made, by `@{@\"key\": value}`; there also is `WYVMutableDictionary`"));
                 }
@@ -2570,7 +2626,7 @@ impl Parser {
         }
         // `= rows[i]`, or `= [xs mutableCopy]`
         let made = self.is("[") && (self.word_at(1, "WYVMutableArray") || self.symbol_at(1, "[") && self.word_at(2, "WYVMutableArray"));
-        if !made && !ty.starts_with("[") {
+        if !made && (!ty.starts_with("[") || self.is("[")) {
             let e = self.expr()?;
             self.expect(";")?;
             return Ok(vec![Stmt::Pointer(format!("mutable {ty}"), x, e, line)]);
@@ -2627,6 +2683,12 @@ impl Parser {
             let made = self.made_keys(&ty, &x, true, line)?;
             self.expect(";")?;
             return Ok(made);
+        }
+        // from a call that returns one
+        if self.is("[") && !self.word_at(1, "WYVMutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "WYVMutableDictionary")) {
+            let e = self.expr()?;
+            self.expect(";")?;
+            return Ok(vec![Stmt::Pointer(format!("dictionary {ty}"), x, e, line)]);
         }
         self.expect("[")?;
         let twice = self.took("[");
@@ -2915,6 +2977,7 @@ impl Parser {
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
             let s = self.sig(Contracts::none())?;
+            self.gives = s.gives.clone();
             let body = self.body_of(iface, s.method)?;
             all.push((s, body));
         }

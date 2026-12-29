@@ -17,7 +17,7 @@ const CHANGES: [&str; 9] = [
     "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:",
 ];
 
-fn var(x: &str) -> Expr {
+pub fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))
 }
 
