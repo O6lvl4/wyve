@@ -440,9 +440,14 @@ impl<'a> Text<'a> {
                 return self.line(format!("{d} = freeze {} poison", text_of(b)));
             }
         };
-        self.line(format!("%.q{tag} = fcmp oeq {t} {v}, {v}"));
         self.line(format!("%.b{tag} = bitcast {t} {v} to {int}"));
-        self.line(format!("%.s{tag} = select i1 %.q{tag}, {int} %.b{tag}, {int} {nan}"));
+        if self.f.iface == "WYVMath" {
+            // a NaN comes out as one there, whatever its bits are used for on the way, and asking takes time on it
+            self.line(format!("%.s{tag} = add {int} %.b{tag}, 0"));
+        } else {
+            self.line(format!("%.q{tag} = fcmp oeq {t} {v}, {v}"));
+            self.line(format!("%.s{tag} = select i1 %.q{tag}, {int} %.b{tag}, {int} {nan}"));
+        }
         self.line(if int == "i64" { format!("{d} = add i64 %.s{tag}, 0") } else { format!("{d} = zext i32 %.s{tag} to i64") });
     }
 
