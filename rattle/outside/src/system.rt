@@ -256,6 +256,12 @@ impl Cpu {
         self.masks()
     }
 
+    /// Does a vector of 64 bytes take less than two of 32? One of family 25 makes two of it: there comparing 1000 bytes that
+    /// are the same took 1.06 times as long with them (9V74), and 0.81 times on a Xeon 6975P.
+    pub fn is_full(&self) -> bool {
+        self.vendor != "AuthenticAMD" || self.family != 25
+    }
+
     /// `WYVE_ASK` has another one taken, for tests. Measured on EPYC 7763 (family 25, model 1), 9V74 (25, 17) and 9V45
     /// (26), and on Xeon 8370C (6, 106), 8573C (6, 207), and 6973P and 6975P (6, 173).
     pub fn asking(&self) -> Asking {

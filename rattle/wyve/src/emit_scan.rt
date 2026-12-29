@@ -322,24 +322,40 @@ impl<'a> Text<'a> {
         self.can_line() && self.far && self.on.x86 && !self.on.masked
     }
 
-    /// Does the order on Arm hand the rest over after 256? Most that differ do so before that. The rest goes 128 at a time, in
-    /// a function of its own, as the order of short ones got slower with it beside them.
+    /// Does the order hand the rest over after 256? Most that differ do so before that. The rest goes 128 at a time, in a
+    /// function of its own, as the order of short ones got slower with it beside them. On x86 without masked loads
+    /// `LINED_ORDER` is as good.
     fn hands_over(&self) -> bool {
-        self.can_line() && self.far && !self.on.x86 && self.u.tests.len() == 1
+        self.can_line() && self.far && (!self.on.x86 || self.on.masked) && self.u.tests.len() == 1
     }
 
-    /// `%{l}.any`: whether the two arrays differ in the `w` (32 or 128) from `at` on, with one question for all.
+    /// The loop of the first 256 then, and how many it takes at once.
+    fn first_loop(&self) -> (&'static str, usize) {
+        if self.on.masked { (".h0", 64) } else { (".f0", 32) }
+    }
+
+    /// How many bytes the vectors have with which a long one goes: as many as those that most have, or 64 where these are
+    /// there and take less than two of 32.
+    fn width(&self) -> usize {
+        match (self.on.x86, self.on.masked && self.on.full) {
+            (true, true) => 64,
+            (true, false) => 32,
+            _ => 16,
+        }
+    }
+
+    /// `%{l}.any`: whether the two arrays differ in the `w` (up to 128) from `at` on, with one question for all.
     fn differ(&mut self, l: &str, at: &str, w: usize) {
         let u = self.u;
-        // what is gathered in, as large as the vectors that most have
-        let (v, wide) = if self.on.x86 { ("<32 x i8>", 32) } else { ("<16 x i8>", 16) };
+        let wide = self.width();
+        let v = format!("<{wide} x i8>");
         let mut all = String::new();
         for t in u.tests.iter() {
             if let Against::Array(b) = &t.rhs {
-                for i in 0..if self.on.x86 { w / 32 } else { w / 16 } {
+                for i in 0..w / wide {
                     self.line(format!("%{l}.at{i} = add i64 {at}, {}", wide * i));
-                    self.load(l, &format!("{i}a"), v, &t.arr, &format!("%{l}.at{i}"));
-                    self.load(l, &format!("{i}b"), v, b, &format!("%{l}.at{i}"));
+                    self.load(l, &format!("{i}a"), &v, &t.arr, &format!("%{l}.at{i}"));
+                    self.load(l, &format!("{i}b"), &v, b, &format!("%{l}.at{i}"));
                     self.line(format!("%{l}.x{i} = xor {v} %{l}.v{i}a, %{l}.v{i}b"));
                     all = if i == 0 {
                         format!("%{l}.x0")
@@ -358,16 +374,18 @@ impl<'a> Text<'a> {
     fn lined(&mut self, l: &str, at: &str, next: &str) {
         let u = self.u;
         let n = &u.n;
+        // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
+        let start = self.width().max(32);
         self.line(format!("{l}:"));
-        self.differ(&format!("{l}a"), at, 32);
+        self.differ(&format!("{l}a"), at, start);
         self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
         self.line(format!("{l}.go:"));
         for t in u.tests.iter() {
             self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
         }
         self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
-        self.line(format!("%{l}.past = and i64 %{l}.place, 31"));
-        self.line(format!("%{l}.end = add i64 {at}, 32"));
+        self.line(format!("%{l}.past = and i64 %{l}.place, {}", start - 1));
+        self.line(format!("%{l}.end = add i64 {at}, {start}"));
         self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
         self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
         self.line(format!("br label %{l}.loop"));
@@ -405,21 +423,34 @@ impl<'a> Text<'a> {
         } else if self.is_apart() {
             let n = self.u.n.clone();
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
-            self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
+            if self.hands_over() {
+                self.line(String::from("br i1 %.most, label %.longer, label %.s0"));
+                self.line(String::from(".longer:"));
+                self.until();
+                self.line(String::from("br label %.h0"));
+            } else {
+                self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
+            }
         } else {
             if self.hands_over() {
-                let n = self.u.n.clone();
-                self.line(format!("%.far = icmp uge i64 %{n}, 512"));
-                self.line(format!("%.until = select i1 %.far, i64 288, i64 %{n}"));
+                self.until();
             }
             self.line(String::from("br label %.f0"));
         }
     }
 
+    /// Where the first loop ends: a round before that it stops by itself.
+    fn until(&mut self) {
+        let n = self.u.n.clone();
+        let (_, w) = self.first_loop();
+        self.line(format!("%.far = icmp uge i64 %{n}, 512"));
+        self.line(format!("%.until = select i1 %.far, i64 {}, i64 %{n}", 256 + w));
+    }
+
     /// Past the first 256 of 512 or more.
     fn over(&mut self, next: &str) {
         let u = self.u;
-        self.line(String::from(".f0.out:"));
+        self.line(format!("{}.out:", self.first_loop().0));
         self.line(format!("br i1 %.far, label %.over, label %{next}"));
         self.line(String::from(".over:"));
         for t in u.tests.iter() {
@@ -441,7 +472,7 @@ impl<'a> Text<'a> {
     fn many(&mut self) {
         if self.is_apart() {
             self.straight(".s0");
-            let from = if self.is_lined_order() { ".longer" } else { ".many" };
+            let from = if self.is_lined_order() || self.hands_over() { ".longer" } else { ".many" };
             self.way(if self.on.masked { ".h" } else { ".f" }, from, 65);
             if self.is_lined_order() {
                 self.stages(".l", from, &LINED_ORDER);
@@ -458,7 +489,7 @@ impl<'a> Text<'a> {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
         self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
-        let n = if l == ".f0" && self.hands_over() { String::from(".until") } else { n };
+        let n = if self.hands_over() && l == self.first_loop().0 { String::from(".until") } else { n };
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
         self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
@@ -470,7 +501,7 @@ impl<'a> Text<'a> {
         self.line(format!("{l}.on:"));
         self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
         self.line(format!("br label %{l}"));
-        if l == ".f0" && self.hands_over() {
+        if self.hands_over() && l == self.first_loop().0 {
             return self.over(next);
         }
         self.line(format!("{l}.out:"));
