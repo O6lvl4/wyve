@@ -30,8 +30,8 @@ pub enum Instr {
     Join(usize, String, String, String, String, String),
     Grow(usize, Number, String, String),
     Assume(String, String),
-    Open(usize),
-    Close(usize),
+    Open(usize, Kept),
+    Close(usize, Kept),
     Name(usize, Number, String, String, String),
 }
 
@@ -191,8 +191,8 @@ impl Blocks {
             Code::Join(l, x, a, an, b, bn) => line.code.push(Instr::Join(*l, x.clone(), a.clone(), an.clone(), b.clone(), bn.clone())),
             Code::Grow(l, t, x, n) => line.code.push(Instr::Grow(*l, *t, x.clone(), n.clone())),
             Code::Assume(a, b) => line.code.push(Instr::Assume(a.clone(), b.clone())),
-            Code::Open(l) => line.code.push(Instr::Open(*l)),
-            Code::Close(l) => line.code.push(Instr::Close(*l)),
+            Code::Open(l, xs) => line.code.push(Instr::Open(*l, xs.clone())),
+            Code::Close(l, xs) => line.code.push(Instr::Close(*l, xs.clone())),
         }
         self.out.push(Block { label: s, code: line.code, end });
     }

@@ -1124,10 +1124,6 @@ impl<'a> Ctx<'a> {
         Ok((Code::Set(t, String::from(x), self.expr(t, &cast(t, e))?), inner))
     }
 
-    fn closed_here<T>(&self, y: &str, notes: Vec<String>) -> E<T> {
-        self.cannot_note(format!("`{}` can only grow in the pool it is from, and another is open here", before_dollar(&head_of(y))), notes)
-    }
-
     fn call(&self, dst: Option<(Number, String)>, iface: &str, selector: &str, args: &[Expr], method: bool) -> E<Code> {
         let d = self.callee(iface, method, selector)?;
         let sig = &d.sig;
@@ -1198,9 +1194,6 @@ impl<'a> Ctx<'a> {
                 // by the names that the program has for them
                 let said = |t: &String| if t == BOX { String::from("WYVString *") } else { t.clone() };
                 return self.err(format!("`{}` holds `{}`, and {} is of `{}`", before_dollar(y), said(own), what, said(ty)));
-            }
-            if self.pools != level {
-                return self.closed_here(y, vec![String::from("`{selector}` could make it grow")]);
             }
             let count = count_name(y);
             if takes.iter().any(|t| t.1 == count) {
@@ -2119,7 +2112,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn closing(&self) -> Vec<Code> {
-        (0..self.pools).rev().map(|k| Code::Close(k)).collect()
+        (0..self.pools).rev().map(|k| Code::Close(k, Vec::new())).collect()
     }
 
     /// A statement with a call where its parts are used more than once, as in `Ball b = balls[[T f]];`: the call
@@ -2896,7 +2889,8 @@ impl<'a> Ctx<'a> {
                 let mut c = self.at(*line);
                 c.pools += 1;
                 let code = c.stmts(b)?;
-                Ok((seq(Code::Open(self.pools), seq(code, Code::Close(self.pools))), self.clone()))
+                let code = seq(Code::Open(self.pools, Vec::new()), seq(code, Code::Close(self.pools, Vec::new())));
+                Ok((code.keeping(self.pools), self.clone()))
             }
             Stmt::Records(_, x, _, line) | Stmt::Buffer(_, x, _, line) => {
                 self.at(*line).err(format!("buffer `{}` must be declared before the other statements of its function", x))
@@ -2968,12 +2962,9 @@ impl<'a> Ctx<'a> {
     }
 
     /// `[x addObject:e]`. If there is no room, twice as much is taken from the pool, and what is in the array
-    /// moves there. The room it had is free again when the pool closes.
+    /// moves there. The room it had is free again when the pool closes. In a pool inside its own it grows there, and
+    /// moves out when that closes: see `Code::keeping`.
     fn add_to(&self, x: &str, ty: &str, level: usize, e: &Expr) -> E<Code> {
-        if self.pools != level {
-            // of a dictionary, an array of its own is meant
-            return self.closed_here(x, vec![String::from("collect what is to be added, and add it after the inner @autoreleasepool")]);
-        }
         let count = count_name(x);
         let length = length_name(x);
         let room = self.room(x);
@@ -3003,7 +2994,7 @@ impl<'a> Ctx<'a> {
         let mut grow = vec![set(&length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)))];
         let mut put = Vec::new();
         for (a, v, t) in parts.iter() {
-            grow.push(Code::Grow(self.pools, *t, a.clone(), length.clone()));
+            grow.push(Code::Grow(level, *t, a.clone(), length.clone()));
             put.push(Code::Store(*t, a.clone(), size_name(a), uv(&count), var(*t, v)));
         }
         let put = all_then(put, Code::Skip);
@@ -3014,9 +3005,6 @@ impl<'a> Ctx<'a> {
 
     /// `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string.
     fn add_all(&self, x: &str, ty: &str, level: usize, y: &Expr) -> E<Code> {
-        if self.pools != level {
-            return self.closed_here(x, Vec::new());
-        }
         let t = match Number::named(ty) {
             Some(t) => t,
             None => return self.cannot(format!("adding many `{}` at once", ty)),
@@ -3038,7 +3026,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(set(&length, bin(Op::Add, room.clone(), uv(".all"))), Code::Grow(self.pools, t, String::from(x), length.clone()));
+        let more = seq(set(&length, bin(Op::Add, room.clone(), uv(".all"))), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),

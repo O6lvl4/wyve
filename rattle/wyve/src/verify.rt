@@ -105,6 +105,10 @@ impl Used {
                 self.whole(x);
                 self.touches.push((x.clone(), *t));
             }
+            Code::Open(_, xs) | Code::Close(_, xs) => for (x, t) in xs.iter() {
+                self.whole(x);
+                self.touches.push((x.clone(), *t));
+            },
             Code::Lit(_, x, _) => self.constants.push(x.clone()),
             Code::Assume(_, _) => self.frank = false,
             _ => {}

@@ -59,6 +59,7 @@ pub fn sort_for(ty: &str) -> String {
 pub const POOL: &str = include_str!("sources/pool.ll");
 pub const POOL_RAW: &str = include_str!("sources/pool_raw.ll");
 pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
+pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
 pub const EXP: &str = include_str!("sources/exp.ll");

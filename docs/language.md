@@ -267,8 +267,18 @@ return found;                                   // to the caller as `Array<int> 
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
 `removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
-`found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
-from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
+`found[i]` reads and writes, and traps from `count` on.
+
+It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
+also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
+
+```objc
+for (String *line in lines) {
+    @autoreleasepool {                          // what is made for a line is freed after it
+        [found addObject:[Words countIn:line]];
+    }
+}
+```
 
 A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
 
@@ -401,8 +411,8 @@ if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 
 The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
-single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
-the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
+single key cannot be removed yet. Like an array that grows, a dictionary takes new keys in an
+`@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
 [`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
@@ -515,8 +525,7 @@ The characters are copied when a string is put into a struct, so it does not mat
 where they came from. They stay in the `@autoreleasepool` that the struct or the array was made in,
 until it ends: also those of names that were replaced, or of elements that were removed. So a loop
 that keeps giving a struct new strings needs more and more memory; make the struct in a pool inside
-the loop instead. In a pool inside, a struct from outside can be read and copied, but not be given a
-new string.
+the loop instead. A struct from outside of a pool can be given a string there; it stays as long as the struct.
 
 The field takes 8 bytes, whatever the length. To copy a struct within a pool copies that, and no characters.
 A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
