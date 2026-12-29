@@ -398,6 +398,40 @@ fn run(dir: &Folder, file: &str, prog: &Prog, ir: &dyn Fn() -> String, waiting: 
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
+/// Only for a measurement
+fn time_stages(files: &Files) {
+    let now = || std::time::SystemTime::now();
+    let since = |t: std::time::SystemTime| now().duration_since(t).map_or(0, |d| d.as_micros() as u64);
+    for _ in 0..3 {
+        let t = now();
+        let ts = wyve::lex::tokens(wyve::sources::PRELUDE, 1);
+        let lexed = since(t);
+        let count = ts.as_ref().map_or(0, |t| t.len());
+        let t = now();
+        let m = wyve::blocks::parsed(wyve::sources::PRELUDE);
+        let both = since(t);
+        let t = now();
+        let q = program_of(files);
+        let read = since(t);
+        if let Ok(q) = q {
+            let t = now();
+            let c = q.clone();
+            let cloned = since(t);
+            let t = now();
+            let f = c.flat();
+            let flat = since(t);
+            let t = now();
+            let e = q.elab(Marks::None);
+            let elab = since(t);
+            let (v, checked) = match e {
+                Ok(p) => { let t = now(); let v = wyve::verify::verify(&p); (v, since(t)) }
+                Err(_) => (false, 0),
+            };
+            eprintln!("us: tokens {lexed} ({count}), tokens and parse {both} {}, read {read}, clone {cloned}, flat {flat} {}, flat and elab {elab}, verify {checked} {v}", m.is_ok(), f.is_ok());
+        }
+    }
+}
+
 fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> {
     let mut files = Files::none();
     let read = match files.load(file) {
@@ -417,6 +451,9 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many)?,
         _ => Early::none(),
     };
+    if setting("WYVE_TIME").is_some() {
+        time_stages(&files);
+    }
     let read = read.and_then(|_| program_of(&files));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
