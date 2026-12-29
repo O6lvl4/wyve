@@ -17,7 +17,7 @@ pub enum Asking {
     Small,
     /// Eight, if they are from 0 to 2^31: one comparison
     Under,
-    /// `Small` for a short loop. In one that starts with 48 or more to go, as many at once if they are from 0 to 2^23, also
+    /// `Small` for a short loop. In one that starts with 80 or more to go, 48 at once if they are from 0 to 2^23, also
     /// after every twelve, and what they are added to is from 0 to 2^61: no check is left in them.
     Many,
 }
@@ -466,6 +466,9 @@ fn turns(n: usize, c: &Val, b: &Code, known: &mut Ranges) -> Code {
     chain(c, all, last)
 }
 
+/// With how many to go a loop counts as long. From 48 to 64 bytes a list of numbers took 1.1 times the time of the short
+/// way.
+const START: usize = 80;
 /// How many are taken at once in a long loop, and after how many it asks again.
 const LONG: usize = 48;
 const AGAIN: usize = 12;
@@ -738,8 +741,9 @@ fn longer(how: Asking, c: &Val, b: &Code) -> Option<(Val, Code)> {
     }
     let mut l = Vec::new();
     signed(b, &mut l);
-    let many = left(i, h, LONG);
+    let start = left(i, h, START);
     if how == Asking::Many {
+        let many = left(i, h, LONG);
         let mut m = Vec::new();
         totals(b, &l, &mut m);
         let mut known = all_in(L, &l, SHORT);
@@ -749,11 +753,11 @@ fn longer(how: Asking, c: &Val, b: &Code) -> Option<(Val, Code)> {
             let last = branch(under_of(&l, 23), turns(AGAIN, c, b, &mut all_in(L, &l, SHORT)), b.clone());
             let large = branch(tame_of(&l), turns(ROUNDS, c, b, &mut all_in(L, &l, Asking::Small.span())), b.clone());
             let inside = branch(under_of(&l, 23), branch(under_of(&m, 61), long, b.clone()), large);
-            return Some((many.clone(), branch(many, inside, last)));
+            return Some((start, branch(many, inside, last)));
         }
     }
     let turn = turns(ROUNDS, c, b, &mut all_in(L, &l, how.span()));
-    Some((many, branch(left(i, h, ROUNDS), branch(how.eight(&l), turn, b.clone()), b.clone())))
+    Some((start, branch(left(i, h, ROUNDS), branch(how.eight(&l), turn, b.clone()), b.clone())))
 }
 
 /// The most rounds in a row that need no check if they start from `known`, from eight to 24.
