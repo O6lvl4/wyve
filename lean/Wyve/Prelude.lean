@@ -142,11 +142,19 @@ def preludeText : String := "
 {
     WYVString *x = [WYVString stringWithBytes:a length:n];
     WYVString *y = [WYVString stringWithBytes:b length:n];
-    if (n > 64) {
-        // most long ones that differ do so early
+    if (n > 128) {
+        // Most long ones that differ do so early. Where in the first 128 is not asked: no processor foresees it.
         if ((([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight])
-            | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])) != 0) { return NO; }
-        return [WYVBytes nearDifferenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
+            | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])
+            | ([[x substringFromIndex:64] eight] ^ [[y substringFromIndex:64] eight]) | ([[x substringFromIndex:72] eight] ^ [[y substringFromIndex:72] eight]) | ([[x substringFromIndex:80] eight] ^ [[y substringFromIndex:80] eight]) | ([[x substringFromIndex:88] eight] ^ [[y substringFromIndex:88] eight])
+            | ([[x substringFromIndex:96] eight] ^ [[y substringFromIndex:96] eight]) | ([[x substringFromIndex:104] eight] ^ [[y substringFromIndex:104] eight]) | ([[x substringFromIndex:112] eight] ^ [[y substringFromIndex:112] eight]) | ([[x substringFromIndex:120] eight] ^ [[y substringFromIndex:120] eight])) != 0) { return NO; }
+        return [WYVBytes nearDifferenceOf:a + 128 and:b + 128 count:n - 128] == n - 128;
+    }
+    if (n > 64) {
+        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight])
+            | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])
+            | ([[x substringFromIndex:n - 64] eight] ^ [[y substringFromIndex:n - 64] eight]) | ([[x substringFromIndex:n - 56] eight] ^ [[y substringFromIndex:n - 56] eight]) | ([[x substringFromIndex:n - 48] eight] ^ [[y substringFromIndex:n - 48] eight]) | ([[x substringFromIndex:n - 40] eight] ^ [[y substringFromIndex:n - 40] eight])
+            | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
     }
     if (n > 32) {
         return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
