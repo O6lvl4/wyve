@@ -11,7 +11,7 @@
 @end
 
 @implementation Made
-+ (Ball)ball:(int)x { return [[Ball alloc] initWithX:x weight:0.5]; }
++ (Ball)ball:(int)x { return (Ball){x, 0.5f}; }
 + (String *)name { return @"wyve"; }
 + (Int64)big { return 5000000000; }
 @end
