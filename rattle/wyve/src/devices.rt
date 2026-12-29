@@ -1,0 +1,186 @@
+//! Devices: an interface on `Device` lives at an address, and its properties are the registers there.
+//!
+//! In Objective-C `uart.data = c` is a message to `uart`. Here it is one too, and what it does is one access of the
+//! register: never left out, never done twice, and never moved past another one. Each becomes a call to `WYVDevice`,
+//! which the compiler treats like a question to the system. What is left of the device is a struct with its address.
+
+use crate::conform::struct_in;
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// The one field of a device, by a name that no program can write.
+pub const PLACE: &str = "$at";
+
+/// A register: its name, how many bits it has, and how many bytes from the start of the device it is.
+pub type Register = (String, u64, u64);
+
+pub type Device = (String, Vec<Register>);
+
+/// The device and the register in `uart.data`, for the variables in `env`.
+fn register<'a>(ds: &'a [Device], env: &[(String, String)], path: &str) -> Option<(String, &'a Register)> {
+    let (x, f) = path.split_once('.')?;
+    let d = lookup(ds, lookup(env, x)?)?;
+    Some((String::from(x), d.iter().find(|r| r.0 == f)?))
+}
+
+fn place(x: &str, r: &Register) -> Expr {
+    let start = Expr::Var(format!("{x}.{PLACE}"));
+    if r.2 == 0 { start } else { Expr::Binary(Op::Add, Box::new(start), Box::new(Expr::Int(r.2))) }
+}
+
+fn ask(selector: String, args: Vec<Expr>) -> Expr {
+    Expr::Call(String::from("WYVDevice"), selector, args)
+}
+
+fn read(x: &str, r: &Register) -> Expr {
+    let e = ask(format!("read{}:", r.1), vec![place(x, r)]);
+    if r.1 == 8 { Expr::Cast(Number::Byte, Box::new(e)) } else { e }
+}
+
+fn in_expr(ds: &[Device], env: &[(String, String)], e: &Expr) -> Expr {
+    match e {
+        Expr::Var(p) => match register(ds, env, p) {
+            Some((x, r)) => read(&x, r),
+            None => e.clone(),
+        },
+        Expr::Call(t, s, all) if s == "at:" && all.len() == 1 && lookup(ds, t).is_some() && lookup(env, t).is_none() => {
+            Expr::Call(t.clone(), String::from("#make"), vec![in_expr(ds, env, &all[0])])
+        }
+        // `[uart flags]`
+        Expr::Call(x, s, all) if all.is_empty() => match register(ds, env, &format!("{x}.{s}")) {
+            Some((x, r)) => read(&x, r),
+            None => e.clone(),
+        },
+        e => e.with_parts(&|a| in_expr(ds, env, a)),
+    }
+}
+
+/// What makes a device in another way than by `at:`.
+fn is_made(ds: &[Device], e: &Expr) -> bool {
+    matches!(e, Expr::Call(t, s, _) if lookup(ds, t).is_some() && ["new", "alloc", "#make"].contains(&s.as_str()))
+}
+
+fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)], body: &[Stmt]) -> E<Vec<Stmt>> {
+    let mut env = env.to_vec();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let l = s.line();
+        let braces = matches!(s, Stmt::Record(t, _, _, true, _) if lookup(ds, t).is_some());
+        if braces || s.exprs().iter().any(|e| e.any(&|e| is_made(ds, e))) {
+            return wrong(l, String::from("a device is where the machine has it: say so with `at:`, as in `[UART at:0x09000000]`"));
+        }
+        if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Block(_, b, _) if b.iter().any(|t| env.iter().any(|v| lookup(ds, &v.1).is_some() && t.is_word(&v.0)))))) {
+            return unsupported(l, String::from("a device in a block"));
+        }
+        let es = s.exprs().into_iter().map(|e| in_expr(ds, &env, e)).collect();
+        let mut inside = env.clone();
+        if let Stmt::Loop(i, _, _, _, _, _) = s {
+            inside.insert(0, (i.clone(), String::new()));
+        }
+        let mut bodies = Vec::new();
+        for b in s.bodies() {
+            bodies.push(in_body(ds, locked, &inside, b)?);
+        }
+        let s = match s.rebuilt(es, bodies) {
+            // `UART *uart` is one device, and no array of them
+            Stmt::Pointer(t, x, e, l) if lookup(ds, &t).is_some() => Stmt::Record(t, x, vec![e], false, l),
+            s => s,
+        };
+        match &s {
+            Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
+                if t != "frozen" && t != "fixed" {
+                    env.insert(0, (x.clone(), struct_in(t)));
+                }
+            }
+            Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => env.insert(0, (x.clone(), String::new())),
+            _ => {}
+        }
+        out.push(match s {
+            Stmt::Set(p, add, e, l) => match register(ds, &env, &p) {
+                Some((x, r)) => {
+                    if let Some(d) = lookup(&env, &x) {
+                        if locked.iter().any(|k| k.0 == *d && k.1 == r.0) {
+                            return wrong(l, format!("`{}` of `{d}` is `readonly`: the device takes no value there", r.0));
+                        }
+                    }
+                    let e = if add { Expr::Binary(Op::Add, Box::new(read(&x, r)), Box::new(e)) } else { e };
+                    Stmt::Do(ask(format!("write{}:to:", r.1), vec![Expr::Cast(Number::UInt64, Box::new(e)), place(&x, r)]), l)
+                }
+                None => Stmt::Set(p, add, e, l),
+            },
+            s => s,
+        });
+    }
+    Ok(out)
+}
+
+/// `(UART *)uart` is one device, and no array of them.
+fn one_each(ds: &[Device], s: &mut Sig) {
+    for p in s.params.iter_mut() {
+        if let Type::Record(t, many, _) = &mut p.ty {
+            if lookup(ds, t).is_some() {
+                *many = false;
+            }
+        }
+    }
+}
+
+/// `_data` is `self.data` in a method of the device.
+fn plain_self(regs: &[Register], own: &[String], body: &[Stmt]) -> Vec<Stmt> {
+    let f = |x: &str| match x.strip_prefix("_") {
+        Some(r) if !own.iter().any(|o| o == x) && regs.iter().any(|q| q.0 == r) => format!("self.{r}"),
+        _ => String::from(x),
+    };
+    crate::conform::renamed_all(&f, body)
+}
+
+impl Program {
+    /// Without devices: `readonly` is seen to here, as after this no register is a property any more.
+    pub fn driven(mut self) -> E<Program> {
+        if self.devices.is_empty() {
+            return Ok(self);
+        }
+        let ds = std::mem::take(&mut self.devices);
+        for (t, f, of) in self.parts.iter() {
+            if let Some(d) = ds.iter().find(|d| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == d.0)) {
+                let line = self.iface(t).map_or(1, |i| i.2);
+                return unsupported(line, format!("`{f}`, a device in a struct: `{}`", d.0));
+            }
+        }
+        let mut impls = Vec::new();
+        for (n, defs, l) in self.impls.iter() {
+            let mut out = Vec::new();
+            for (d, b) in defs.iter() {
+                let mut env: Vec<(String, String)> = Vec::new();
+                for p in d.params.iter() {
+                    env.push((p.name.clone(), match &p.ty {
+                        Type::Record(t, _, _) => struct_in(t),
+                        _ => String::new(),
+                    }));
+                }
+                let mut b = b.clone();
+                if d.method {
+                    env.push((String::from("self"), n.clone()));
+                    if let Some(regs) = lookup(&ds, n) {
+                        let mut own: Vec<String> = d.params.iter().map(|p| p.name.clone()).collect();
+                        declares(&b, &mut own);
+                        b = plain_self(regs, &own, &b);
+                    }
+                }
+                let mut d = d.clone();
+                one_each(&ds, &mut d);
+                out.push((d, in_body(&ds, &self.readonly, &env, &b)?));
+            }
+            impls.push((n.clone(), out, *l));
+        }
+        self.impls = impls;
+        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in sigs.iter_mut() {
+                one_each(&ds, s);
+            }
+        }
+        self.readonly.retain(|r| lookup(&ds, &r.0).is_none());
+        Ok(self)
+    }
+}

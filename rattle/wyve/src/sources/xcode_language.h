@@ -69,6 +69,7 @@ typedef unsigned char Byte;
 typedef int64_t Int64;
 typedef uint64_t UInt64;
 typedef int Int32;
+typedef unsigned int UInt32;
 typedef Int64 Integer;
 typedef UInt64 UInteger;
 typedef bool BOOL;
@@ -99,6 +100,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define product(...) WYV_CONTRACT
 #define scan(...) WYV_CONTRACT
 #define fp(...) WYV_CONTRACT
+#define offset(...) WYV_CONTRACT
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -107,6 +109,11 @@ __attribute__((objc_root_class)) @interface Struct
 + (instancetype)alloc;
 + (instancetype)new;
 - (instancetype)init;
+@end
+/// Lives at an address: its properties are the registers there, and each use of one is one access.
+@interface Device : Struct
+/// The device of this type at an address
++ (instancetype)at:(unsigned long long)address;
 @end
 @class Array<T>, MutableArray<T>;
 @interface String : Struct

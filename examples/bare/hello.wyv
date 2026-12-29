@@ -1,0 +1,36 @@
+// Runs without an operating system: README.md says how.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)put:(Byte)letter;
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)put:(Byte)letter
+{
+    // wait as long as there is no room for another one
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        [self put:text[i]];
+    }
+}
+
+@end
+
+int main(void)
+{
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"hello from Wyve, and no system below\n"];
+    return 0;
+}

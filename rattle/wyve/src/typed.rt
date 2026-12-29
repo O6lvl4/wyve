@@ -506,14 +506,16 @@ pub struct Kernel {
     pub aligns: Vec<(String, u64)>,
 }
 
-/// What a program can ask of the system. There is no other way out of it.
+/// What a program can ask of the system, or of a device. There is no other way out of it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
+    /// A register of so many bits
+    DeviceRead(u64), DeviceWrite(u64),
 }
 
 /// Where each is declared in the prelude.
-pub const SYSTEM: [(Sys, &str, &str); 13] = [
+pub const SYSTEM: [(Sys, &str, &str); 19] = [
     (Sys::Print, "WYVOutput", "print:"),
     (Sys::Complain, "WYVSystem", "complain:"),
     (Sys::OpenToRead, "WYVSystem", "openToRead:"),
@@ -527,6 +529,12 @@ pub const SYSTEM: [(Sys, &str, &str); 13] = [
     (Sys::ArgumentCount, "WYVSystem", "argumentCount"),
     (Sys::ArgumentLength, "WYVSystem", "argumentLength:"),
     (Sys::Argument, "WYVSystem", "argument:into:count:"),
+    (Sys::DeviceRead(8), "WYVDevice", "read8:"),
+    (Sys::DeviceRead(32), "WYVDevice", "read32:"),
+    (Sys::DeviceRead(64), "WYVDevice", "read64:"),
+    (Sys::DeviceWrite(8), "WYVDevice", "write8:to:"),
+    (Sys::DeviceWrite(32), "WYVDevice", "write32:to:"),
+    (Sys::DeviceWrite(64), "WYVDevice", "write64:to:"),
 ];
 
 impl Sys {
@@ -553,12 +561,22 @@ impl Sys {
         match self {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
+            Sys::DeviceRead(_) => &[("address", Number::UInt64)],
+            Sys::DeviceWrite(_) => &[("value", Number::UInt64), ("address", Number::UInt64)],
             _ => &[],
         }
     }
 
     pub fn ret(self) -> Option<Number> {
-        if matches!(self, Sys::Print | Sys::Complain) { None } else { Some(Number::Int64) }
+        match self {
+            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) => None,
+            Sys::DeviceRead(_) => Some(Number::UInt64),
+            _ => Some(Number::Int64),
+        }
+    }
+
+    pub fn is_device(self) -> bool {
+        matches!(self, Sys::DeviceRead(_) | Sys::DeviceWrite(_))
     }
 
     pub fn params(self) -> Vec<Param> {
