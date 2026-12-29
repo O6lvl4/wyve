@@ -1718,6 +1718,29 @@ impl Parser {
     /// What follows `for`. Counting up from a literal to something is a loop that a kernel can have; any
     /// other is a `while` with a step.
     fn for_loop(&mut self, line: u64) -> P<Stmt> {
+        // `for (const int x in xs)`: nothing changes it once it has its value
+        if self.is("(") && self.word_at(1, "const") && self.word_at(4, "in") {
+            let name = match self.ahead(3) {
+                Some(Token { kind: Kind::Word(x), .. }) => x.clone(),
+                _ => return fail(line, String::from("expected a loop variable")),
+            };
+            let open = self.tokens[self.at].clone();
+            self.overwrite(self.at + 1, open);
+            self.at += 1;
+            return match self.for_loop(line)? {
+                Stmt::Loop(i, lo, sub, hi, body, l) => {
+                    let mut all = Vec::new();
+                    for (k, one) in body.into_iter().enumerate() {
+                        all.push(one);
+                        if k == 0 {
+                            all.push(Stmt::Growing(String::from("fixed"), name.clone(), Expr::Int(0), line));
+                        }
+                    }
+                    Ok(Stmt::Loop(i, lo, sub, hi, all, l))
+                }
+                _ => fail(line, format!("give the array a name first: then `for (const … {name} in …)` goes over it")),
+            };
+        }
         // `for (int x in @[1, 2])` gives the array a name, and so does `for (int x in [T f])`
         if self.some_word_at(1) && self.word_at(3, "in") && (self.symbol_at(4, "@[") || self.symbol_at(4, "[")) {
             let head: Vec<Token> = self.tokens[self.at..self.at + 4].to_vec();
@@ -2378,11 +2401,19 @@ impl Parser {
             }
             "auto" | "__auto_type" => {
                 self.skip();
+                let is_const = self.is_word("const");
+                if is_const {
+                    self.skip();
+                }
                 let x = self.name("a variable name")?;
                 self.expect("=")?;
                 let e = self.expr()?;
                 self.expect(";")?;
-                return Ok(vec![Stmt::Record(String::from("#auto"), x, vec![e], false, line)]);
+                let mut s = vec![Stmt::Record(String::from("#auto"), x.clone(), vec![e], false, line)];
+                if is_const {
+                    s.push(Stmt::Growing(String::from("fixed"), x, Expr::Int(0), line));
+                }
+                return Ok(s);
             }
             _ => {}
         }

@@ -30,12 +30,17 @@ int main(void)
     int xs[3] = {4, 5, 6};
     auto sum = 0;
     for (auto x in xs) { sum += x; }
+    for (const auto x in xs) { sum += x; }
+    for (const int x in xs) { sum -= x; }
+    auto const last = xs[2];
+    sum += last - 6;
     for (auto i = 0; i < 3; i++) { sum += xs[i] * i; }
     Log(@"%d", sum);
 
     Ball balls[2] = {[Made ball:1], [Made ball:2]};
     for (auto b in balls) { Log(@"%d", b.x); }
     Array<String *> *names = @[@"a", @"bc"];
+    for (const auto s in names) { Log(@"%@", s); }
     for (auto s in names) { Log(@"%@ %zu", s, s.length); }
     return 0;
 }
