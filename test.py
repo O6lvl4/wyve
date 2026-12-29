@@ -1913,8 +1913,8 @@ int main(void) { static float x[4096], y[4096]; double worst = 0;
         kernel = lambda body: "@interface T\n@vectorize(require)\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;\n@end\n@implementation T\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { " + body + " } }\n@end\n"
         for code, want in [(kernel("float e = x[i]; float d = e * e; y[i] = d + e;"), None), (kernel("float e = 2.0f; y[i] = x[i]; y[i] += e;"), None),
                            (kernel("float e = x[i]; y[i] = 1.0f; y[i] = e;"), "apply to kernels"), (kernel("float e = x[i]; e = 1.0f; y[i] = e;"), "apply to kernels"),
-                           (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "calling `tanh`"),
-                           ("int main(void) { double d = exp(1.0); return 0; }\n", "error")]:
+                           (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "apply to kernels"), (kernel("y[i] = cosh(x[i]);"), "calling `cosh`"),
+                           ("int main(void) { double d = exp(1.0); Log(@\"%.4f %.3f\", d, pow(2, 0.5)); return 0; }\n", None)]:
             (d / "b.wyv").write_text(code); rc, out = run(WYVEC, "check", d / "b.wyv"); expect((rc == 0) if want is None else (rc != 0 and want in out), code + out)
 
 def in_lanes():
@@ -2992,6 +2992,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
 tests["starts at once"] = starts_at_once
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}

@@ -84,9 +84,12 @@ impl Later {
         })?;
         // `blocks.rt` does this for a program, whose blocks can have such names
         let body = mapped_all(&|e| match e {
-            Expr::Call(x, s, args) => match x.strip_prefix("^").and_then(MathOp::named) {
-                Some(f) => Expr::Call(String::from(MATH), String::from(f.name()), args),
-                None => Expr::Call(x, s, args),
+            Expr::Call(x, s, args) => match (x.strip_prefix("^").and_then(MathOp::named), args.as_slice()) {
+                (Some(f), _) => Expr::Call(String::from(MATH), String::from(f.name()), args),
+                (None, [a, b]) if x == "^MIN" || x == "^MAX" => {
+                    Expr::Binary(if x == "^MIN" { Op::Min } else { Op::Max }, Box::new(a.clone()), Box::new(b.clone()))
+                }
+                _ => Expr::Call(x, s, args),
             },
             e => e,
         }, &body);
