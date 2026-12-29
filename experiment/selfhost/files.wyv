@@ -3,13 +3,17 @@
 //   $ wyvec exe files.wyv -o files
 //   $ ./files main.wyv
 //   $ ./files --count main.wyv        only how much there is
+//   $ ./files --constants main.wyv    what each constant comes to
 #import "lexer.wyv"
 #import "parser.wyv"
 #import "show.wyv"
 #import "program.wyv"
+#import "constants.wyv"
 
 @interface Report
 + (void)trouble:(Program)program;
++ (void)doubt:(Constants)found files:(WYVArray<File> *)files in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes;
++ (void)constants:(WYVUInteger)first in:(WYVString *)text of:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes;
 @end
 
 @implementation Report
@@ -33,12 +37,64 @@
     }
 }
 
++ (void)doubt:(Constants)found files:(WYVArray<File> *)files in:(WYVString *)text of:(WYVArray<Token> *)tokens nodes:(WYVArray<Node> *)nodes
+{
+    WYVString *name = [Parser word:nodes[found.of].token in:text of:tokens];
+    WYVString *type = [Constants nameOf:[Constants typeOfConstant:found.of in:text of:tokens nodes:nodes]];
+    WYVString *minus = found.value.negative ? @"-" : @"";
+    WYVPrint(@"error %zu ", found.line);
+    switch (found.doubt) {
+        case DoubtItself: WYVLog(@"`%@` needs its own value", name); break;
+        case DoubtText: WYVLog(@"`%@` is a `WYVString`: it needs a text, `@\"…\"`, or another constant", name); break;
+        case DoubtNoConstant:
+            WYVPrint(@"`%@` needs a value that is known when compiling, and `", name);
+            [Tree name:found.about in:nodes of:text tokens:tokens];
+            WYVLog(@"` is no constant");
+            break;
+        case DoubtFurther: WYVLog(@"`%@` needs `%@`, which is declared further down", name, [Parser word:nodes[found.about].token in:text of:tokens]); break;
+        case DoubtOther: WYVLog(@"`%@` is a `%@`, and this is not one", name, type); break;
+        case DoubtNegative: WYVLog(@"`%@` cannot be negative", name); break;
+        case DoubtFit: WYVLog(@"`%@` does not fit `%@`", name, [Constants nameOf:found.type]); break;
+        case DoubtZero: WYVLog(@"division by zero"); break;
+        case DoubtShift: WYVLog(@"a shift by %@%zu, in a type of %d bits", minus, found.value.size, [Constants bitsOf:found.type]); break;
+        case DoubtFloat: case DoubtDouble: WYVLog(@"`%@` would be %@%zu, which no `%@` is exactly", name, minus, found.value.size, [Constants nameOf:found.type]); break;
+        case DoubtUnknown: WYVLog(@"`%@` needs a value that is known when compiling", name); break;
+        case DoubtBoth: {
+            WYVString *one = files[nodes[found.of].line >> 32].path;
+            WYVString *two = files[nodes[found.about].line >> 32].path;
+            WYVLog(@"`%@` is both in %@ and in %@ | `@import Package (NAME as OTHER);` gives one of them another name in this file", name, one, two);
+            break;
+        }
+        default: WYVLog(@"?");
+    }
+}
+
++ (void)constants:(WYVUInteger)first in:(WYVString *)text of:(WYVArray<Token> *)tokens strings:(WYVArray<WYVByte> *)strings nodes:(WYVArray<Node> *)nodes
+{
+    for (WYVUInteger at = first; at != 0; at = nodes[at].next) {
+        Settled v = [Constants settled:at nodes:nodes];
+        WYVPrint(@"(%@ ", [Parser word:nodes[at].token in:text of:tokens]);
+        switch (v.kind) {
+            case WorthWhole: if (v.negative) WYVPrint(@"(neg %zu)", v.size); else WYVPrint(@"%zu", v.size); break;
+            case WorthTruth: if (v.size == 1) WYVPrint(@"YES"); else WYVPrint(@"NO"); break;
+            case WorthFloat: WYVPrint(@"f%zu", v.size); break;
+            case WorthDouble: WYVPrint(@"d%zu", v.size); break;
+            default:
+                WYVPrint(@"(text");
+                for (WYVUInteger i = 0; i < tokens[v.size].length; i++) WYVPrint(@" %zu", (WYVUInteger)strings[tokens[v.size].start + i]);
+                WYVPrint(@")");
+        }
+        WYVPrint(@")");
+    }
+    WYVLog(@"");
+}
+
 @end
 
 int main(void)
 {
     WYVUInteger count = [WYVProcessInfo argumentCount];
-    if (count < 2) { WYVLog(@"usage: files [--count] <file.wyv>"); return 2; }
+    if (count < 2) { WYVLog(@"usage: files [--count | --constants] <file.wyv>"); return 2; }
     WYVString *path = [WYVProcessInfo argumentAtIndex:count - 1];
     if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
 
@@ -63,6 +119,13 @@ int main(void)
     Parser p = [program parse:files seen:seen in:text raw:raw to:tokens strings:strings nodes:nodes];
     if (program.trouble == TroubleParser) { [Tree fault:p of:text tokens:tokens strings:strings]; return 1; }
     if (program.trouble != TroubleNone) { [Report trouble:program]; return 1; }
+    if ([[WYVProcessInfo argumentAtIndex:1] isEqualToString:@"--constants"]) {
+        Constants found = {0};
+        [found settle:1 files:files seen:seen in:text raw:raw of:tokens nodes:nodes];
+        if (found.doubt != DoubtNone) { [Report doubt:found files:files in:text of:tokens nodes:nodes]; return 1; }
+        [Report constants:nodes[1].third in:text of:tokens strings:strings nodes:nodes];
+        return 0;
+    }
     if (count > 2) { WYVLog(@"%zu files, %zu tokens, %zu nodes", files.count, tokens.count, nodes.count - 1); return 0; }
     [Tree module:1 in:nodes of:text tokens:tokens strings:strings];
     WYVLog(@"");

@@ -102,11 +102,11 @@ open Wyve in
 def main (args : List String) : IO Unit := do
   let what := args[1]?.getD ""
   for file in (← IO.FS.lines args.head!) do
-    if what == "program" then
+    if what == "program" || what == "constants" then
       let (fs, wrong) ← load file
-      let read : Except Diag Module := match wrong with | some d => .error d | none => fs.parsed
+      let read : Except Diag Module := match wrong with | some d => .error d | none => if what == "program" then fs.parsed else fs.join
       let said := match read with
-        | .ok m => m.dump
+        | .ok m => if what == "program" then m.dump else String.join (m.consts.map fun (n, e) => s!"({n} {e.dump})")
         | .error d => s!"error {d.line} {d.msg}{String.join (d.notes.map (" | " ++ ·))}"
       IO.FS.writeFile (file ++ ".lean") (said ++ "\n")
       continue
