@@ -136,7 +136,7 @@
     [ends addObject:placed];
 }
 
-// a string in a struct, an array or a dictionary, as a number: see `Texts.lean`
+// a string in a struct, an array or a dictionary, as a number: see texts.rt
 + (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
 {
     WYVUInteger n = s.length;

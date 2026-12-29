@@ -1,4 +1,4 @@
-//! What the parser makes: the surface syntax of `Parse.lean`.
+//! What the parser makes: the surface syntax.
 
 use crate::lex::Token;
 

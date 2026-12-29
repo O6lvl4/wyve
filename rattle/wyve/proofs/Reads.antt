@@ -1,4 +1,4 @@
--- Nothing beyond what `reads(…)` leads to influences the result (`effect_reads` in Lean): start from two memories that
+-- Nothing beyond what `reads(…)` leads to influences the result: start from two memories that
 -- agree there, and afterwards every element is either the same in both, or still what it was in each.
 mod Reads where
 from Rattle.wyve.specs.Kernel use AllKeep, Name, Named, StepsKeep, loads, puts

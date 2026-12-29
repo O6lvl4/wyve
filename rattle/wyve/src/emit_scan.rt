@@ -1,5 +1,4 @@
-//! The stages of a scan as LLVM IR, on vectors of a fixed size, which any CPU has or LLVM makes do without
-//! (`EmitScan.lean`).
+//! The stages of a scan as LLVM IR, on vectors of a fixed size, which any CPU has or LLVM makes do without.
 
 use crate::emit::{lines_of, Machine};
 use crate::matrix::{Against, Scan};

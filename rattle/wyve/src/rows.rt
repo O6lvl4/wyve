@@ -1,4 +1,4 @@
-//! Arrays of arrays (`Rows.lean`). `WYVMutableArray<WYVArray<int> *> *rows` is rewritten to four arrays that grow, before
+//! Arrays of arrays. `WYVMutableArray<WYVArray<int> *> *rows` is rewritten to four arrays that grow, before
 //! anything else looks at a function: `rows$items`, what is in all rows, one after the other; `rows$starts`, where row `i`
 //! begins in there; `rows$counts`, how many it has; and `rows$rooms`, for how many there is room. A row is copied when it is
 //! added. `WYVArray<int> *row = rows[i];` is no copy: `row` stands for that part of `rows$items`.

@@ -1,5 +1,4 @@
-//! The bits of the number nearest to a decimal literal, worked out in whole numbers (`nearestBits` in
-//! `Parse.lean`).
+//! The bits of the number nearest to a decimal literal, worked out in whole numbers.
 
 /// A whole number of any size: its digits to the base 2^32, the lowest first, without zeros at the end.
 #[derive(Clone)]

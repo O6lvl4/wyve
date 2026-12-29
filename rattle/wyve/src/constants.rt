@@ -1,4 +1,4 @@
-//! What constants come to (`Constants.lean`): `const int BYTES = 4 * WORDS;`. After this each is a literal.
+//! What constants come to: `const int BYTES = 4 * WORDS;`. After this each is a literal.
 //! As everywhere, a result has to fit its type, and types change only by a cast.
 
 use crate::lex::FILE_LINES;

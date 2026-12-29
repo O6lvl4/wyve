@@ -1,4 +1,4 @@
-//! `wyvec why`: which run-time checks a function has, and what becomes of them (`Tell.lean`). A second copy of the
+//! `wyvec why`: which run-time checks a function has, and what becomes of them. A second copy of the
 //! program is made in which every statement carries its line, as a statement that does nothing, and next to each
 //! instruction its check is put into words.
 

@@ -45,7 +45,7 @@ started late. Each has to be refused at one length at least.
   Like the originals, sums and products commute and are not associative, and `fma(a, b, c)` is not
   `a * b + c`. So a sum done in another order is noticed, and so is an `fma` split in two. What is
   checked is which values are loaded, combined and stored, not how the machine rounds. It is an
-  argument, not a theorem: nothing in Lean backs the exchange yet. Where `clang` rewrites
+  argument, not a theorem: no theorem backs the exchange yet. Where `clang` rewrites
   arithmetic in a way these stand-ins do not follow, a correct program is refused.
 - **`@noalias` is assumed**, by giving each pointer an array of its own. Alive2 does not take
   `noalias` on parameters.

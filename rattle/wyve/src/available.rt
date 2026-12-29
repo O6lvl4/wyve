@@ -1,5 +1,4 @@
-//! `if (@available(znver4, avx512f)) { … } else { … }`: another way for some CPUs (`Available.lean`, and the names in
-//! `Cpu.lean`).
+//! `if (@available(znver4, avx512f)) { … } else { … }`: another way for some CPUs.
 //!
 //! Objective-C asks this way for the version of the system. There, what is done may differ with it. Here it may not: a program
 //! means what it does where no `@available` holds. A way for a CPU has to do the same, or it is refused. With `tested` among the

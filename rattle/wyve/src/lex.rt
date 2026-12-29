@@ -1,4 +1,4 @@
-//! The lexer (`lex` in `Parse.lean`), down to the words and lines of its messages.
+//! The lexer, down to the words and lines of its messages.
 
 use crate::number::literal_bits;
 

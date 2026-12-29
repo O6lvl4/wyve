@@ -3,8 +3,7 @@ name: release
 # looks at it, writes what is new and publishes it. Without a tag, by hand or when this file
 # changes, it builds and tries the same binaries and leaves them with the run.
 #
-# `wyvec` is the compiler written in Rattle (rattle/), and `wyvec-lean` the one in Lean that came before it. The first is
-# built on Linux for all three systems, by the Rattle of wyve-lang/rattle.
+# It is built on Linux for all three systems, by the Rattle of wyve-lang/rattle (rattle/README.md).
 on:
   push:
     tags: ["v*"]
@@ -43,60 +42,47 @@ jobs:
           - { os: ubuntu-22.04, name: linux-x86_64 }       # an older glibc, for more systems
           - { os: ubuntu-22.04-arm, name: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "15.0"   # what Lean's own libraries are built for
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: rattle
-      - uses: leanprover/lean-action@v1   # checks every proof on the way
-        with:
-          lake-package-directory: lean
-          build: true
-          test: false
-          lint: false
-          use-github-cache: false
       - name: the tag is the version
         if: github.ref_type == 'tag'
         run: |
           tar -xf rattle.tar
-          for w in lean/.lake/build/bin/wyvec bin/${{ matrix.name }}/wyvec; do
-            said="v$($w --version | cut -d' ' -f2)"
-            [ "$said" = "$GITHUB_REF_NAME" ] || { echo "$w says $said, the tag $GITHUB_REF_NAME"; exit 1; }
-          done
+          said="v$(bin/${{ matrix.name }}/wyvec --version | cut -d' ' -f2)"
+          [ "$said" = "$GITHUB_REF_NAME" ] || { echo "it says $said, the tag $GITHUB_REF_NAME"; exit 1; }
       - name: pack
         run: |
           dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
           tar -xf rattle.tar
-          cp "bin/${{ matrix.name }}/wyvec" README.md "$dir"; cp lean/.lake/build/bin/wyvec "$dir/wyvec-lean"
+          cp "bin/${{ matrix.name }}/wyvec" README.md "$dir"
           if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
-          # Lean's runtime, GMP, libuv and more are inside `wyvec-lean`, and Rattle's library in `wyvec`: their licences go along
-          lean=$(cd lean && lean --print-prefix); mkdir -p "$dir/licenses/lean"; cp "$lean/LICENSE" "$lean/LICENSES" "$dir/licenses/lean"; cp -r bin/notices "$dir/licenses/rattle"
-          strip "$dir/wyvec-lean"
-          if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - "$dir/wyvec-lean"; codesign -v "$dir/wyvec"; fi   # strip breaks the signature
+          # Rattle's library is inside: its licences go along
+          mkdir "$dir/licenses"; cp -r bin/notices "$dir/licenses/rattle"
+          if [ "$RUNNER_OS" = macOS ]; then codesign -v "$dir/wyvec"; fi
           tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
-      - name: try what was packed, away from Lean and the sources
+      - name: try what was packed, away from the sources
         run: |
           try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
           cp tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
           cat > try.sh <<'END'
           set -e
           clang --version | head -1
-          for w in "./$1/wyvec" "./$1/wyvec-lean"; do
+          w="./$1/wyvec"
           "$w" --version
           "$w" run hello.wyv > out.txt || [ $? -eq 3 ]   # the program itself returns 3
           cat out.txt; grep -q "168 primes below 1000" out.txt
           "$w" run saxpy.wyv; "$w" oracle saxpy.wyv; "$w" lib strings.wyv -o strings.o
           printf 'name,amount\nann,1.5\nbob,2\nann,3\n' > t.csv   # files, arguments, dictionaries, sorting
           "$w" exe csvsum.wyv -o csvsum; ./csvsum t.csv name amount | tee sums.txt; head -1 sums.txt | grep ann | grep -q 4.5
-          done
           END
           if [ "$RUNNER_OS" = macOS ]; then
-            rm -rf ~/.elan; otool -L wyvec-*/wyvec wyvec-*/wyvec-lean; bash try.sh "wyvec-${{ matrix.name }}"
+            otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
           else   # a system with nothing but the clang of its own
-            ldd wyvec-*/wyvec wyvec-*/wyvec-lean || true
+            ldd wyvec-*/wyvec || true
             docker run --rm -v "$try:/try" -w /try ubuntu:24.04 bash -c \
               "apt-get update -qq && apt-get install -y -qq clang >/dev/null 2>&1 && bash try.sh wyvec-${{ matrix.name }}"
           fi

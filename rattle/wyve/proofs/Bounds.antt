@@ -1,5 +1,5 @@
 -- A verified kernel touches only live memory, for any lengths and contents, if the caller passes buffers as long as
--- `@bounds` says (`bounds_safe` in Lean). `@profile(airborne)` leaves no array without a length (`airborne_lengths`).
+-- `@bounds` says. `@profile(airborne)` leaves no array without a length (`airborne_lengths`).
 mod Bounds where
 from Rattle.wyve.specs.Kernel use Declared, Inside, Name, PutsInside, StepInside, StepsInside, touches
 from Rattle.wyve.specs.Memory use BodySafe, Env, Fits, Ops, RoundsSafe, StepSafe, Valid, index, limit, place
