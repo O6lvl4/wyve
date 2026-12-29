@@ -349,7 +349,7 @@ impl Results {
                 Stmt::Record(ty, x, from, _, _) => {
                     k.all.retain(|y| y != x);
                     k.drop(x);
-                    let same = ty == "#same" && from.first().map_or(false, |e| self.makes(e, false) || matches!(e, Expr::Var(y) if before.all.contains(y)));
+                    let same = (ty == "#same" || ty == "#auto") && from.first().map_or(false, |e| self.makes(e, false) || matches!(e, Expr::Var(y) if before.all.contains(y)));
                     if ty.starts_with(RESULT) || same {
                         k.all.push(x.clone());
                     }
@@ -380,6 +380,8 @@ impl Program {
         let mut methods: Vec<(String, String, bool)> = self.ifaces.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))).collect();
         methods.extend(self.extensions.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))));
         methods.extend(self.impls.iter().flat_map(|i| i.1.iter().map(|d| (i.0.clone(), d.0.selector.clone(), gives(&d.0)))));
+        // it is made for each type of element that is asked for, and only later
+        methods.push((String::from("WYVFind"), String::from("indexOfObject:"), true));
         let r = Results { methods };
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
