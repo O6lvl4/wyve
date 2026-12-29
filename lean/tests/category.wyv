@@ -1,7 +1,7 @@
 // Categories: more methods for a type, in an @interface and an @implementation of their own.
 typedef struct { int x; int y; } Spot;
 
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property int at;
 @property (readonly) int moves;
 - (void)step;
@@ -16,15 +16,15 @@ typedef struct { int x; int y; } Spot;
 - (int)sum;
 @end
 
-@interface WYVString (Words)
-- (WYVUInteger)words;
+@interface String (Words)
+- (UInteger)words;
 - (BOOL)isPalindrome;
-- (WYVString *)twice;
-- (WYVString *)firstWord;
-+ (WYVString *)stringWithYes:(BOOL)yes;
+- (String *)twice;
+- (String *)firstWord;
++ (String *)stringWithYes:(BOOL)yes;
 @end
 
-const WYVByte GAP = ' ';
+const Byte GAP = ' ';
 
 @implementation Ball
 - (void)step { _at += 1; _moves += 1; }
@@ -39,23 +39,23 @@ const WYVByte GAP = ' ';
 - (int)sum { return _x + self.y; }
 @end
 
-@implementation WYVString (Words)
-- (WYVUInteger)words
+@implementation String (Words)
+- (UInteger)words
 {
-    WYVUInteger n = 0;
+    UInteger n = 0;
     BOOL inside = NO;
-    for (WYVByte c in self) { if (c == GAP) { inside = NO; } else if (!inside) { inside = YES; n++; } }
+    for (Byte c in self) { if (c == GAP) { inside = NO; } else if (!inside) { inside = YES; n++; } }
     return n;
 }
 - (BOOL)isPalindrome
 {
-    WYVUInteger n = self.length;
-    for (WYVUInteger i = 0; i < n / 2; i++) { if (self[i] != self[n - 1 - i]) { return NO; } }
+    UInteger n = self.length;
+    for (UInteger i = 0; i < n / 2; i++) { if (self[i] != self[n - 1 - i]) { return NO; } }
     return YES;
 }
-- (WYVString *)twice { return [self stringByAppendingString:self]; }
-- (WYVString *)firstWord { return [self substringToIndex:[self indexOf:GAP]]; }
-+ (WYVString *)stringWithYes:(BOOL)yes { if (yes) { return @"yes"; } return @"no"; }
+- (String *)twice { return [self stringByAppendingString:self]; }
+- (String *)firstWord { return [self substringToIndex:[self indexOf:GAP]]; }
++ (String *)stringWithYes:(BOOL)yes { if (yes) { return @"yes"; } return @"no"; }
 @end
 
 int main(void)
@@ -63,12 +63,12 @@ int main(void)
     Ball b = [Ball ballAt:5];
     [b stepBy:3];
     Spot s = {3, 4};
-    WYVLog(@"%d %d %d", b.at, b.moves, [s sum]);
-    WYVString *t = @"never odd or even";
-    WYVLog(@"%zu %d %d", [t words], [t isPalindrome], [@"level" isPalindrome]);
-    WYVString *u = [t firstWord];
-    WYVString *v = [u twice];
-    WYVString *w = [WYVString stringWithYes:[v hasPrefix:u]];
-    WYVLog(@"%@ %@ %@ %zu", u, v, w, [v words]);
+    Log(@"%d %d %d", b.at, b.moves, [s sum]);
+    String *t = @"never odd or even";
+    Log(@"%zu %d %d", [t words], [t isPalindrome], [@"level" isPalindrome]);
+    String *u = [t firstWord];
+    String *v = [u twice];
+    String *w = [String stringWithYes:[v hasPrefix:u]];
+    Log(@"%@ %@ %@ %zu", u, v, w, [v words]);
     return 0;
 }

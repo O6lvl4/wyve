@@ -4,20 +4,20 @@
 
 @interface Nibbles
 @bounds(bytes: n)
-+ (void)pack:(WYVArray<int> *)values into:(@noalias WYVByte *)bytes count:(WYVUInteger)n;
-+ (int)value:(WYVUInteger)i of:(WYVArray<WYVByte> *)bytes;
++ (void)pack:(Array<int> *)values into:(@noalias Byte *)bytes count:(UInteger)n;
++ (int)value:(UInteger)i of:(Array<Byte> *)bytes;
 @end
 
 @implementation Nibbles
 
-+ (void)pack:(WYVArray<int> *)values into:(@noalias WYVByte *)bytes count:(WYVUInteger)n
++ (void)pack:(Array<int> *)values into:(@noalias Byte *)bytes count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
-        bytes[i] = (WYVByte)((values[2 * i] & 15) | (values[2 * i + 1] & 15) << 4);
+    for (UInteger i = 0; i < n; i++) {
+        bytes[i] = (Byte)((values[2 * i] & 15) | (values[2 * i + 1] & 15) << 4);
     }
 }
 
-+ (int)value:(WYVUInteger)i of:(WYVArray<WYVByte> *)bytes
++ (int)value:(UInteger)i of:(Array<Byte> *)bytes
 {
     int both = (int)bytes[i / 2];
     return i % 2 == 0 ? both & 15 : both >> 4;
@@ -27,11 +27,11 @@
 
 int main(void)
 {
-    WYVArray<int> *values = @[3, 14, 0, 15];
-    WYVArray<WYVByte> *bytes = [WYVArray<WYVByte> arrayWithLength:2];
+    Array<int> *values = @[3, 14, 0, 15];
+    Array<Byte> *bytes = [Array<Byte> arrayWithLength:2];
     [Nibbles pack:values into:bytes count:2];
-    WYVLog(@"%d %d", (int)bytes[0], (int)bytes[1]);
-    for (WYVUInteger i = 0; i < 4; i++) { WYVPrint(@"%d ", [Nibbles value:i of:bytes]); }
-    WYVLog(@"");
+    Log(@"%d %d", (int)bytes[0], (int)bytes[1]);
+    for (UInteger i = 0; i < 4; i++) { Print(@"%d ", [Nibbles value:i of:bytes]); }
+    Log(@"");
     return 0;
 }

@@ -2,9 +2,9 @@
 
 @interface Own
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInteger)n;
++ (void)sort:(int *)xs count:(UInteger)n;
 @end
 
 @implementation Own
-+ (void)sort:(int *)xs count:(WYVUInteger)n { [xs sort]; }
++ (void)sort:(int *)xs count:(UInteger)n { [xs sort]; }
 @end

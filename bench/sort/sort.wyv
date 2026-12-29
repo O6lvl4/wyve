@@ -1,28 +1,28 @@
 // Sorting, structs by a block and numbers, for main.cpp to race against the standard sorts of C++, Rust and Blood.
 typedef struct { float x; float speed; int hits; } Ball;
-typedef struct { double a; WYVInt64 id; float c, d, e, f; int k, g; } Row;
+typedef struct { double a; Int64 id; float c, d, e, f; int k, g; } Row;
 @interface S
 @bounds(rows: n)
-+ (void)rows:(Row *)rows count:(WYVUInteger)n;
++ (void)rows:(Row *)rows count:(UInteger)n;
 @bounds(xs: n)
-+ (void)digits:(int *)xs count:(WYVUInteger)n;
++ (void)digits:(int *)xs count:(UInteger)n;
 @bounds(balls: n)
-+ (void)order:(Ball *)balls count:(WYVUInteger)n;
++ (void)order:(Ball *)balls count:(UInteger)n;
 @bounds(xs: n)
-+ (void)ints:(int *)xs count:(WYVUInteger)n;
++ (void)ints:(int *)xs count:(UInteger)n;
 @bounds(xs: n)
-+ (void)doubles:(double *)xs count:(WYVUInteger)n;
++ (void)doubles:(double *)xs count:(UInteger)n;
 @end
 @implementation S
-+ (void)rows:(Row *)rows count:(WYVUInteger)n { [rows sortUsingComparator:^(Row a, Row b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : 0; }]; }
-+ (void)digits:(int *)xs count:(WYVUInteger)n { [xs sortUsingComparator:^(int a, int b) { return a % 10 < b % 10 ? -1 : a % 10 > b % 10 ? 1 : 0; }]; }
-+ (void)order:(Ball *)balls count:(WYVUInteger)n
++ (void)rows:(Row *)rows count:(UInteger)n { [rows sortUsingComparator:^(Row a, Row b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : 0; }]; }
++ (void)digits:(int *)xs count:(UInteger)n { [xs sortUsingComparator:^(int a, int b) { return a % 10 < b % 10 ? -1 : a % 10 > b % 10 ? 1 : 0; }]; }
++ (void)order:(Ball *)balls count:(UInteger)n
 {
     [balls sortUsingComparator:^(Ball a, Ball b) {
         if (a.speed != b.speed) { return a.speed < b.speed ? -1 : 1; }
         return a.hits < b.hits ? -1 : a.hits > b.hits ? 1 : 0;
     }];
 }
-+ (void)ints:(int *)xs count:(WYVUInteger)n { [xs sort]; }
-+ (void)doubles:(double *)xs count:(WYVUInteger)n { [xs sort]; }
++ (void)ints:(int *)xs count:(UInteger)n { [xs sort]; }
++ (void)doubles:(double *)xs count:(UInteger)n { [xs sort]; }
 @end

@@ -22,16 +22,16 @@ The checker is written in Lean 4, and the checker that runs is the one that is p
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(WYVUInteger)n;
+      count:(UInteger)n;
 @end
 
 @implementation Mix
 + (void)add:(@noalias const float *)input
    scaledBy:(float)gain
          to:(@noalias float *)output
-      count:(WYVUInteger)n
+      count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         output[i] = gain * input[i] + output[i];
     }
 }
@@ -41,10 +41,10 @@ int main(void)
 {
     float voice[4];
     float master[4];
-    for (WYVUInteger i = 0; i < 4; i++) { voice[i] = 1.0f; }
+    for (UInteger i = 0; i < 4; i++) { voice[i] = 1.0f; }
 
     [Mix add:voice scaledBy:0.5f to:master count:4];
-    WYVLog(@"master[3] = %.2f", master[3]);
+    Log(@"master[3] = %.2f", master[3]);
     return 0;
 }
 ```

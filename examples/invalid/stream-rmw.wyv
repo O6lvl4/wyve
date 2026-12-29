@@ -16,7 +16,7 @@
 + (void)saxpy:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInteger)n;
+        count:(UInteger)n;
 
 @end
 
@@ -25,9 +25,9 @@
 + (void)saxpy:(float)a
             x:(@noalias const float *)x
             y:(@noalias float *)y
-        count:(WYVUInteger)n
+        count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];
     }
 }

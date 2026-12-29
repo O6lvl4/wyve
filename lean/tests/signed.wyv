@@ -1,22 +1,22 @@
 // Numbers with a sign that may or may not overflow: one question instead of a check for each step.
 
 @interface Signed
-+ (WYVInt64)digit:(WYVByte)c after:(WYVInt64)v;
-+ (WYVInt64)twice:(WYVInt64)v less:(WYVByte)c;
-+ (WYVInt64)square:(WYVInt64)v;
++ (Int64)digit:(Byte)c after:(Int64)v;
++ (Int64)twice:(Int64)v less:(Byte)c;
++ (Int64)square:(Int64)v;
 @bounds(s: n)
-+ (WYVInt64)sum:(const WYVByte *)s count:(WYVUInteger)n from:(WYVInt64)start;
++ (Int64)sum:(const Byte *)s count:(UInteger)n from:(Int64)start;
 @end
 
 @implementation Signed
-+ (WYVInt64)digit:(WYVByte)c after:(WYVInt64)v { WYVInt64 r = 0; r = v * 10 + (WYVInt64)c - 48; return r; }
-+ (WYVInt64)twice:(WYVInt64)v less:(WYVByte)c { WYVInt64 r = 0; r = v * 2 - (WYVInt64)c * 3; return r; }
++ (Int64)digit:(Byte)c after:(Int64)v { Int64 r = 0; r = v * 10 + (Int64)c - 48; return r; }
++ (Int64)twice:(Int64)v less:(Byte)c { Int64 r = 0; r = v * 2 - (Int64)c * 3; return r; }
 // too large for the question to help: it keeps its checks
-+ (WYVInt64)square:(WYVInt64)v { WYVInt64 r = 0; r = v * v + 1; return r; }
-+ (WYVInt64)sum:(const WYVByte *)s count:(WYVUInteger)n from:(WYVInt64)start
++ (Int64)square:(Int64)v { Int64 r = 0; r = v * v + 1; return r; }
++ (Int64)sum:(const Byte *)s count:(UInteger)n from:(Int64)start
 {
-    WYVInt64 v = start;
-    for (WYVUInteger i = 0; i < n; i++) { v = v * 10 + (WYVInt64)s[i] - 48; }
+    Int64 v = start;
+    for (UInteger i = 0; i < n; i++) { v = v * 10 + (Int64)s[i] - 48; }
     return v;
 }
 @end

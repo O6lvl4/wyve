@@ -1,9 +1,9 @@
 @interface Compare
-+ (BOOL)same:(WYVString *)a as:(WYVString *)b;
-+ (int)order:(WYVString *)a to:(WYVString *)b;
++ (BOOL)same:(String *)a as:(String *)b;
++ (int)order:(String *)a to:(String *)b;
 @end
 
 @implementation Compare
-+ (BOOL)same:(WYVString *)a as:(WYVString *)b { return [a isEqualToString:b]; }
-+ (int)order:(WYVString *)a to:(WYVString *)b { return [a compare:b]; }
++ (BOOL)same:(String *)a as:(String *)b { return [a isEqualToString:b]; }
++ (int)order:(String *)a to:(String *)b { return [a compare:b]; }
 @end

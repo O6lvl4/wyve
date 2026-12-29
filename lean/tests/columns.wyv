@@ -2,7 +2,7 @@
 // same, and a loop over one field becomes a kernel.
 
 @layout(columns)
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property float x, y;
 @property float vx, vy;
 @property int hits;
@@ -13,20 +13,20 @@
 @effect(reads(balls), writes(balls))
 @bounds(balls: n)
 @vectorize(require, width: 4)
-+ (void)drift:(@noalias Ball *)balls count:(WYVUInteger)n by:(float)dt;
++ (void)drift:(@noalias Ball *)balls count:(UInteger)n by:(float)dt;
 
 @bounds(balls: n)
-+ (void)step:(@noalias Ball *)balls count:(WYVUInteger)n by:(float)dt;
++ (void)step:(@noalias Ball *)balls count:(UInteger)n by:(float)dt;
 
 @bounds(balls: n)
-+ (void)push:(@noalias Ball *)balls count:(WYVUInteger)n from:(WYVUInteger)k;
++ (void)push:(@noalias Ball *)balls count:(UInteger)n from:(UInteger)k;
 @end
 
 @interface Row
 @effect(reads(xs, ys), writes(ys))
 @bounds(xs: n, ys: n)
 @vectorize(require)
-+ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(WYVUInteger)n;
++ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(UInteger)n;
 @end
 
 @implementation Ball
@@ -35,28 +35,28 @@
 
 @implementation Sky
 
-+ (void)drift:(@noalias Ball *)balls count:(WYVUInteger)n by:(float)dt
++ (void)drift:(@noalias Ball *)balls count:(UInteger)n by:(float)dt
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         balls[i].x += balls[i].vx * dt;
         balls[i].y += balls[i].vy * dt;
     }
 }
 
-+ (void)step:(@noalias Ball *)balls count:(WYVUInteger)n by:(float)dt
++ (void)step:(@noalias Ball *)balls count:(UInteger)n by:(float)dt
 {
     [Sky drift:balls count:n by:dt];
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         balls[i].hits = balls[i].hits & 0xffff;
         if (balls[i].x > 1.0f || balls[i].x < -1.0f) { [balls[i] bounce]; }
     }
 }
 
 // One field, and part of it, goes to a kernel for plain floats.
-+ (void)push:(@noalias Ball *)balls count:(WYVUInteger)n from:(WYVUInteger)k
++ (void)push:(@noalias Ball *)balls count:(UInteger)n from:(UInteger)k
 {
     Ball before[n];
-    for (WYVUInteger i = 0; i < n; i++) { before[i] = balls[i]; }
+    for (UInteger i = 0; i < n; i++) { before[i] = balls[i]; }
     [Row add:0.5f times:before.vx + k to:balls.x + k count:n - k];
     [Row add:0.25f times:before.y to:balls.vy count:n];
 }
@@ -64,8 +64,8 @@
 @end
 
 @implementation Row
-+ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(WYVUInteger)n
++ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { ys[i] += a * xs[i]; }
+    for (UInteger i = 0; i < n; i++) { ys[i] += a * xs[i]; }
 }
 @end

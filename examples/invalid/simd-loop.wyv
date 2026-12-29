@@ -13,7 +13,7 @@
 @simd
 + (void)f:(@noalias const float *)x
          y:(@noalias float *)y
-     count:(WYVUInteger)n;
+     count:(UInteger)n;
 
 @end
 
@@ -21,9 +21,9 @@
 
 + (void)f:(@noalias const float *)x
          y:(@noalias float *)y
-     count:(WYVUInteger)n
+     count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = x[i];
     }
 }

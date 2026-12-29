@@ -1,6 +1,6 @@
 // A whole program: `wyvec run tests/hello.wyv`.
 
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property float x;
 @property float speed;
 - (void)moveBy:(float)dt;
@@ -11,29 +11,29 @@
 @end
 
 @interface Game
-+ (void)greet:(WYVString *)name times:(WYVUInteger)n;
-+ (WYVUInteger)countPrimesBelow:(WYVUInteger)n;
++ (void)greet:(String *)name times:(UInteger)n;
++ (UInteger)countPrimesBelow:(UInteger)n;
 + (int)announce:(int)value;
 @end
 
 @implementation Game
 
-+ (void)greet:(WYVString *)name times:(WYVUInteger)n
++ (void)greet:(String *)name times:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
-        WYVPrint(@"%zu:", i);
+    for (UInteger i = 0; i < n; i++) {
+        Print(@"%zu:", i);
     }
-    WYVLog(@" こんにちは、%@。100%% Wyve", name);
+    Log(@" こんにちは、%@。100%% Wyve", name);
 }
 
-+ (WYVUInteger)countPrimesBelow:(WYVUInteger)n
++ (UInteger)countPrimesBelow:(UInteger)n
 {
     BOOL composite[n];
-    WYVUInteger count = 0;
-    for (WYVUInteger i = 2; i < n; i++) {
+    UInteger count = 0;
+    for (UInteger i = 2; i < n; i++) {
         if (!composite[i]) {
             count += 1;
-            WYVUInteger j = i * i;
+            UInteger j = i * i;
             while (j < n) { composite[j] = YES; j += i; }
         }
     }
@@ -43,7 +43,7 @@
 // Prints and returns, to show what runs first.
 + (int)announce:(int)value
 {
-    WYVLog(@"announcing %d", value);
+    Log(@"announcing %d", value);
     return value * 2;
 }
 
@@ -51,20 +51,20 @@
 
 int main(void)
 {
-    WYVLog(@"Hello, world!");
+    Log(@"Hello, world!");
     [Game greet:@"波" times:3];
-    WYVLog(@"%zu primes below %d", [Game countPrimesBelow:1000], 1000);
-    WYVLog(@"twice is %d", [Game announce:21]);
+    Log(@"%zu primes below %d", [Game countPrimesBelow:1000], 1000);
+    Log(@"twice is %d", [Game announce:21]);
 
     Ball ball = {0.5f, 2.0f};
-    for (WYVUInteger step = 0; step < 3; step++) {
+    for (UInteger step = 0; step < 3; step++) {
         [ball moveBy:0.25f];
-        WYVLog(@"step %zu: x = %.3f", step, ball.x);
+        Log(@"step %zu: x = %.3f", step, ball.x);
     }
-    WYVByte grade = 'A';
-    WYVLog(@"grade %c, %d, %f", grade, -7, 2.5);
+    Byte grade = 'A';
+    Log(@"grade %c, %d, %f", grade, -7, 2.5);
     BOOL fast = ball.x > 1.5f && ball.speed == 2.0f;
-    if (fast) { WYVLog(@"fast: %d, slow: %d", fast, !fast); }
-    WYVLog(@"");
+    if (fast) { Log(@"fast: %d, slow: %d", fast, !fast); }
+    Log(@"");
     return 3;
 }

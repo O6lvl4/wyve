@@ -3,8 +3,8 @@
 //   $ wyvec exe csvsum.wyv -o csvsum
 //   $ ./csvsum sales.csv region amount
 
-@interface Group : WYVStruct
-@property WYVString *name;
+@interface Group : Struct
+@property String *name;
 @property double sum;
 @property int rows;
 - (void)add:(double)value;
@@ -15,32 +15,32 @@
 @end
 
 // Which column to group by, and which to add up.
-typedef struct { WYVUInteger group, value; } Columns;
+typedef struct { UInteger group, value; } Columns;
 
 @interface Csv
-+ (WYVString *)firstLine:(WYVString *)text;
-+ (WYVString *)withoutReturn:(WYVString *)line;
-+ (WYVUInteger)endOfField:(WYVString *)line from:(WYVUInteger)at;
-+ (WYVString *)field:(WYVUInteger)k of:(WYVString *)line;
-+ (WYVUInteger)column:(WYVString *)name of:(WYVString *)line;
-+ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<WYVString *, Group> *)groups;
++ (String *)firstLine:(String *)text;
++ (String *)withoutReturn:(String *)line;
++ (UInteger)endOfField:(String *)line from:(UInteger)at;
++ (String *)field:(UInteger)k of:(String *)line;
++ (UInteger)column:(String *)name of:(String *)line;
++ (void)add:(String *)text columns:(Columns)columns to:(MutableDictionary<String *, Group> *)groups;
 @end
 
 @implementation Csv
 
-+ (WYVString *)firstLine:(WYVString *)text { return [text substringToIndex:[text indexOf:'\n']]; }
++ (String *)firstLine:(String *)text { return [text substringToIndex:[text indexOf:'\n']]; }
 
 // A file from Windows has one before each line break.
-+ (WYVString *)withoutReturn:(WYVString *)line
++ (String *)withoutReturn:(String *)line
 {
     if ([line hasSuffix:@"\r"]) { return [line substringToIndex:line.length - 1]; }
     return line;
 }
 
 // Where the comma is, or the end of the line. One between quotes does not count.
-+ (WYVUInteger)endOfField:(WYVString *)line from:(WYVUInteger)at
++ (UInteger)endOfField:(String *)line from:(UInteger)at
 {
-    WYVUInteger i = at;
+    UInteger i = at;
     BOOL quoted;
     while (i < line.length && (quoted || line[i] != ',')) {
         if (line[i] == '"') { quoted = !quoted; }
@@ -50,38 +50,38 @@ typedef struct { WYVUInteger group, value; } Columns;
 }
 
 // Field `k`, without the quotes around it; empty if the line has fewer.
-+ (WYVString *)field:(WYVUInteger)k of:(WYVString *)line
++ (String *)field:(UInteger)k of:(String *)line
 {
-    WYVUInteger at = 0;
-    for (WYVUInteger i = 0; i < k; i++) {
-        WYVUInteger end = [Csv endOfField:line from:at];
+    UInteger at = 0;
+    for (UInteger i = 0; i < k; i++) {
+        UInteger end = [Csv endOfField:line from:at];
         if (end == line.length) { return @""; }
         at = end + 1;
     }
-    WYVUInteger end = [Csv endOfField:line from:at];
+    UInteger end = [Csv endOfField:line from:at];
     if (end - at >= 2 && line[at] == '"' && line[end - 1] == '"') { at++; end--; }
     return [line substringFrom:at length:end - at];
 }
 
 // Which field of the first line has this name.
-+ (WYVUInteger)column:(WYVString *)name of:(WYVString *)line
++ (UInteger)column:(String *)name of:(String *)line
 {
-    for (WYVUInteger k = 0; k < line.length + 1; k++) {
+    for (UInteger k = 0; k < line.length + 1; k++) {
         if ([[Csv field:k of:line] isEqualToString:name]) { return k; }
     }
     return line.length + 1;
 }
 
 // Every line but the first.
-+ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<WYVString *, Group> *)groups
++ (void)add:(String *)text columns:(Columns)columns to:(MutableDictionary<String *, Group> *)groups
 {
-    WYVUInteger at = [Csv firstLine:text].length + 1;
+    UInteger at = [Csv firstLine:text].length + 1;
     while (at < text.length) {
-        WYVString *whole = [Csv firstLine:[text substringFromIndex:at]];
+        String *whole = [Csv firstLine:[text substringFromIndex:at]];
         at += whole.length + 1;
-        WYVString *line = [Csv withoutReturn:whole];
+        String *line = [Csv withoutReturn:whole];
         if (line.length == 0) { continue; }
-        WYVString *name = [Csv field:columns.group of:line];
+        String *name = [Csv field:columns.group of:line];
         [groups[name] add:[[Csv field:columns.value of:line] doubleValue]];
     }
 }
@@ -90,31 +90,31 @@ typedef struct { WYVUInteger group, value; } Columns;
 
 int main(void)
 {
-    if ([WYVProcessInfo argumentCount] != 4) {
-        WYVLog(@"usage: csvsum <file> <column to group by> <column to add up>");
+    if ([ProcessInfo argumentCount] != 4) {
+        Log(@"usage: csvsum <file> <column to group by> <column to add up>");
         return 2;
     }
-    WYVString *path = [WYVProcessInfo argumentAtIndex:1];
-    WYVString *group = [WYVProcessInfo argumentAtIndex:2];
-    WYVString *value = [WYVProcessInfo argumentAtIndex:3];
-    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 1; }
-    WYVString *text = [WYVString stringWithContentsOfFile:path];
+    String *path = [ProcessInfo argumentAtIndex:1];
+    String *group = [ProcessInfo argumentAtIndex:2];
+    String *value = [ProcessInfo argumentAtIndex:3];
+    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 1; }
+    String *text = [String stringWithContentsOfFile:path];
 
-    WYVString *head = [Csv withoutReturn:[Csv firstLine:text]];
+    String *head = [Csv withoutReturn:[Csv firstLine:text]];
     Columns columns = {[Csv column:group of:head], [Csv column:value of:head]};
-    if (columns.group > head.length) { WYVLog(@"there is no column %@", group); return 1; }
-    if (columns.value > head.length) { WYVLog(@"there is no column %@", value); return 1; }
+    if (columns.group > head.length) { Log(@"there is no column %@", group); return 1; }
+    if (columns.value > head.length) { Log(@"there is no column %@", value); return 1; }
 
-    WYVMutableDictionary<WYVString *, Group> *groups = [WYVMutableDictionary dictionary];
+    MutableDictionary<String *, Group> *groups = [MutableDictionary dictionary];
     [Csv add:text columns:columns to:groups];
 
-    WYVMutableArray<Group> *order = [WYVMutableArray array];
-    for (WYVString *name in groups) {
+    MutableArray<Group> *order = [MutableArray array];
+    for (String *name in groups) {
         Group g = groups[name];
         g.name = name;
         [order addObject:g];
     }
     [order sortUsingComparator:^(Group a, Group b) { return a.sum > b.sum ? -1 : a.sum < b.sum ? 1 : 0; }];
-    for (Group g in order) { WYVLog(@"%@: %.2f in %d rows", g.name, g.sum, g.rows); }
+    for (Group g in order) { Log(@"%@: %.2f in %d rows", g.name, g.sum, g.rows); }
     return 0;
 }

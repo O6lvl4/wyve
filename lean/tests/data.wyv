@@ -1,66 +1,66 @@
 // Dictionaries, sorting and numbers in text. Tested by `data` in test.py, against Python.
 
 @interface Data
-+ (double)number:(WYVString *)text;
++ (double)number:(String *)text;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInteger)n;
-+ (int)words:(WYVString *)text;
++ (void)sort:(int *)xs count:(UInteger)n;
++ (int)words:(String *)text;
 + (int)kinds;
-+ (WYVInt64)grown:(WYVUInteger)n;
++ (Int64)grown:(UInteger)n;
 @end
 
 @implementation Data
 
-+ (double)number:(WYVString *)text { return [text doubleValue]; }
++ (double)number:(String *)text { return [text doubleValue]; }
 
-+ (void)sort:(int *)xs count:(WYVUInteger)n { [xs sort]; }
++ (void)sort:(int *)xs count:(UInteger)n { [xs sort]; }
 
 // How often each word is there: by word, then from the least often to the most.
-+ (int)words:(WYVString *)text
++ (int)words:(String *)text
 {
-    WYVMutableDictionary<int> *seen = [WYVMutableDictionary<int> dictionary];
-    WYVUInteger at = 0;
+    MutableDictionary<int> *seen = [MutableDictionary<int> dictionary];
+    UInteger at = 0;
     while (at < text.length) {
-        WYVString *rest = [text substringFrom:at length:text.length - at];
-        WYVUInteger end = [rest indexOf:' '];
-        WYVString *word = [rest substringFrom:0 length:end];
+        String *rest = [text substringFrom:at length:text.length - at];
+        UInteger end = [rest indexOf:' '];
+        String *word = [rest substringFrom:0 length:end];
         seen[word] += 1;
         at += end + 1;
     }
-    WYVArray<WYVUInteger> *names = [seen indexesSortedByKey];
-    for (WYVUInteger i = 0; i < names.length; i++) { WYVPrint(@"%@=%d ", [seen keyAtIndex:names[i]], [seen valueAtIndex:names[i]]); }
-    WYVLog(@"");
-    WYVArray<WYVUInteger> *often = [seen indexesSortedByValue];
-    for (WYVUInteger i = 0; i < often.length; i++) { WYVPrint(@"%@ ", [seen keyAtIndex:often[i]]); }
-    WYVLog(@"");
+    Array<UInteger> *names = [seen indexesSortedByKey];
+    for (UInteger i = 0; i < names.length; i++) { Print(@"%@=%d ", [seen keyAtIndex:names[i]], [seen valueAtIndex:names[i]]); }
+    Log(@"");
+    Array<UInteger> *often = [seen indexesSortedByValue];
+    for (UInteger i = 0; i < often.length; i++) { Print(@"%@ ", [seen keyAtIndex:often[i]]); }
+    Log(@"");
     return seen[@"the"];
 }
 
 + (int)kinds
 {
-    WYVMutableDictionary<double> *d = [WYVMutableDictionary<double> dictionary];
-    WYVMutableDictionary<BOOL> *b = [WYVMutableDictionary<BOOL> dictionary];
-    WYVMutableDictionary<WYVByte> *c = [WYVMutableDictionary<WYVByte> dictionary];
-    WYVMutableDictionary<WYVInt64> *n = [WYVMutableDictionary<WYVInt64> dictionary];
+    MutableDictionary<double> *d = [MutableDictionary<double> dictionary];
+    MutableDictionary<BOOL> *b = [MutableDictionary<BOOL> dictionary];
+    MutableDictionary<Byte> *c = [MutableDictionary<Byte> dictionary];
+    MutableDictionary<Int64> *n = [MutableDictionary<Int64> dictionary];
     d[@"a"] = 1.5; d[@"a"] += d[@"a"]; d[@"b"] -= d[@"a"] * 2.0;
     b[@"on"] = YES; c[@"c"] = 'x'; n[@""] = -5; n[@"n"] = n[@""] * 3;
-    if (b[@"on"] && !b[@"off"] && [n containsKey:@""] && ![n containsKey:@"m"]) { WYVLog(@"%f %f %f %c %d", d[@"a"], d[@"b"], d[@"c"], c[@"c"], n[@"n"]); }
+    if (b[@"on"] && !b[@"off"] && [n containsKey:@""] && ![n containsKey:@"m"]) { Log(@"%f %f %f %c %d", d[@"a"], d[@"b"], d[@"c"], c[@"c"], n[@"n"]); }
     int left = 5;
     while (d.count > 0 && left > 0) { left--; if (left == 2) { [d removeAllObjects]; } }
     d[@"b"] += 1.0;
-    WYVLog(@"%zu %f %f %d", d.count, d[@"a"], d[@"b"], left);
+    Log(@"%zu %f %f %d", d.count, d[@"a"], d[@"b"], left);
     return (int)n.count;
 }
 
-+ (WYVInt64)grown:(WYVUInteger)n
++ (Int64)grown:(UInteger)n
 {
-    WYVMutableArray<WYVInt64> *xs = [WYVMutableArray<WYVInt64> array];
-    WYVUInt64 x = 1;
-    for (WYVUInteger i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; [xs addObject:(WYVInt64)(x % 1000) - 500]; }
+    MutableArray<Int64> *xs = [MutableArray<Int64> array];
+    UInt64 x = 1;
+    for (UInteger i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; [xs addObject:(Int64)(x % 1000) - 500]; }
     [xs sort];
-    for (WYVUInteger i = 0; i + 1 < xs.count; i++) { if (xs[i] > xs[i + 1]) { return -1; } }
-    WYVInt64 sum = 0;
-    for (WYVUInteger i = 0; i < xs.count; i++) { sum += xs[i]; }
+    for (UInteger i = 0; i + 1 < xs.count; i++) { if (xs[i] > xs[i + 1]) { return -1; } }
+    Int64 sum = 0;
+    for (UInteger i = 0; i < xs.count; i++) { sum += xs[i]; }
     return sum;
 }
 

@@ -1,87 +1,87 @@
 // Methods that can make an array longer, and return a string.
-typedef struct { int n; WYVString *name; } Entry;
+typedef struct { int n; String *name; } Entry;
 
 @interface T
-+ (WYVString *)nameOf:(WYVString *)key in:(WYVMutableDictionary<WYVString *> *)d;
-+ (WYVString *)again:(WYVString *)key in:(WYVMutableDictionary<WYVString *> *)d;
-+ (WYVString *)add:(int)n to:(WYVMutableArray<int> *)xs;
-+ (WYVString *)last:(WYVMutableArray<WYVString *> *)names;
-+ (WYVString *)plain:(WYVMutableDictionary<WYVString *> *)d;
-+ (WYVString *)each:(int)n do:(int (^)(WYVString *w))f;
++ (String *)nameOf:(String *)key in:(MutableDictionary<String *> *)d;
++ (String *)again:(String *)key in:(MutableDictionary<String *> *)d;
++ (String *)add:(int)n to:(MutableArray<int> *)xs;
++ (String *)last:(MutableArray<String *> *)names;
++ (String *)plain:(MutableDictionary<String *> *)d;
++ (String *)each:(int)n do:(int (^)(String *w))f;
 @end
 
-@interface Counter : WYVStruct
+@interface Counter : Struct
 @property int hits;
-@property WYVString *last;
-- (WYVString *)see:(WYVString *)word in:(WYVMutableDictionary<int> *)seen;
-- (WYVString *)rename:(WYVString *)name;
+@property String *last;
+- (String *)see:(String *)word in:(MutableDictionary<int> *)seen;
+- (String *)rename:(String *)name;
 @end
 
-@interface WYVString (Known)
-- (WYVString *)knownIn:(WYVMutableDictionary<int> *)seen;
+@interface String (Known)
+- (String *)knownIn:(MutableDictionary<int> *)seen;
 @end
 
-@implementation WYVString (Known)
-- (WYVString *)knownIn:(WYVMutableDictionary<int> *)seen { seen[self]++; return seen[self] > 1 ? self : @"first"; }
+@implementation String (Known)
+- (String *)knownIn:(MutableDictionary<int> *)seen { seen[self]++; return seen[self] > 1 ? self : @"first"; }
 @end
 
 @implementation T
-+ (WYVString *)nameOf:(WYVString *)key in:(WYVMutableDictionary<WYVString *> *)d
++ (String *)nameOf:(String *)key in:(MutableDictionary<String *> *)d
 {
     if ([d containsKey:key]) return d[key];
     d[key] = @"new";
     return key.length > 3 ? @"none" : [key stringByAppendingString:@"?"];
 }
-+ (WYVString *)again:(WYVString *)key in:(WYVMutableDictionary<WYVString *> *)d { return [self nameOf:key in:d]; }
-+ (WYVString *)add:(int)n to:(WYVMutableArray<int> *)xs
++ (String *)again:(String *)key in:(MutableDictionary<String *> *)d { return [self nameOf:key in:d]; }
++ (String *)add:(int)n to:(MutableArray<int> *)xs
 {
     for (int i = 0; i < n; i++) [xs addObject:i * i];
     if (n == 0) return @"";
-    WYVString *s = [WYVString stringWithFormat:@"%d added", n];
+    String *s = [String stringWithFormat:@"%d added", n];
     return s;
 }
-+ (WYVString *)last:(WYVMutableArray<WYVString *> *)names { WYVString *s = [names[names.count - 1] stringByAppendingString:@"/"]; [names removeLastObject]; [names addObject:@"z"]; return [s substringFromIndex:3]; }
-+ (WYVString *)plain:(WYVMutableDictionary<WYVString *> *)d { return @"p"; }
-+ (WYVString *)each:(int)n do:(int (^)(WYVString *w))f { WYVString *s = @"."; for (int i = 0; i < n; i++) if (f(s)) s = [s stringByAppendingString:@"."]; return s; }
++ (String *)last:(MutableArray<String *> *)names { String *s = [names[names.count - 1] stringByAppendingString:@"/"]; [names removeLastObject]; [names addObject:@"z"]; return [s substringFromIndex:3]; }
++ (String *)plain:(MutableDictionary<String *> *)d { return @"p"; }
++ (String *)each:(int)n do:(int (^)(String *w))f { String *s = @"."; for (int i = 0; i < n; i++) if (f(s)) s = [s stringByAppendingString:@"."]; return s; }
 @end
 
 @implementation Counter
-- (WYVString *)see:(WYVString *)word in:(WYVMutableDictionary<int> *)seen { self.hits++; seen[word]++; self.last = word; return [WYVString stringWithFormat:@"%@ %d of %d", word, seen[word], self.hits]; }
-- (WYVString *)rename:(WYVString *)name { WYVString *old = self.last; self.last = [name stringByAppendingString:@"!"]; return old; }
+- (String *)see:(String *)word in:(MutableDictionary<int> *)seen { self.hits++; seen[word]++; self.last = word; return [String stringWithFormat:@"%@ %d of %d", word, seen[word], self.hits]; }
+- (String *)rename:(String *)name { String *old = self.last; self.last = [name stringByAppendingString:@"!"]; return old; }
 @end
 
 int main(void)
 {
-    WYVMutableDictionary<WYVString *> *d = [WYVMutableDictionary dictionary];
+    MutableDictionary<String *> *d = [MutableDictionary dictionary];
     d[@"a"] = @"one";
-    WYVLog(@"%@ %@ %@ %zu", [T nameOf:@"a" in:d], [T nameOf:@"b" in:d], [T again:@"long" in:d], d.count);
-    WYVString *x = [T nameOf:@"b" in:d];
+    Log(@"%@ %@ %@ %zu", [T nameOf:@"a" in:d], [T nameOf:@"b" in:d], [T again:@"long" in:d], d.count);
+    String *x = [T nameOf:@"b" in:d];
     d[x] = [T again:x in:d];
     d[@"a"] = [[T nameOf:@"a" in:d] stringByAppendingString:[T nameOf:x in:d]];
-    WYVLog(@"%@ %@ %zu %d", x, d[@"a"], [T nameOf:@"a" in:d].length, [[T nameOf:@"a" in:d] isEqualToString:d[@"a"]]);
+    Log(@"%@ %@ %zu %d", x, d[@"a"], [T nameOf:@"a" in:d].length, [[T nameOf:@"a" in:d] isEqualToString:d[@"a"]]);
     [T nameOf:@"unused" in:d];
-    if ([[T nameOf:@"unused" in:d] isEqualToString:@"new"] && [T plain:d].length == 1) WYVLog(@"%zu %c", d.count, x[0]);
+    if ([[T nameOf:@"unused" in:d] isEqualToString:@"new"] && [T plain:d].length == 1) Log(@"%zu %c", d.count, x[0]);
     x = [T plain:d];
     x = d.count > 2 ? [T nameOf:@"a" in:d] : x;
-    WYVLog(@"%@", x);
+    Log(@"%@", x);
 
-    WYVMutableArray<int> *xs = [WYVMutableArray array];
-    WYVLog(@"%@ [%@] %zu", [T add:20 to:xs], [T add:0 to:xs], xs.count);
-    WYVMutableArray<WYVString *> *names = [WYVMutableArray array];
+    MutableArray<int> *xs = [MutableArray array];
+    Log(@"%@ [%@] %zu", [T add:20 to:xs], [T add:0 to:xs], xs.count);
+    MutableArray<String *> *names = [MutableArray array];
     [names addObject:@"first"]; [names addObject:@"second"]; [names addObject:[T last:names]];
-    WYVLog(@"%@", [names componentsJoinedByString:@","]);
+    Log(@"%@", [names componentsJoinedByString:@","]);
 
-    WYVMutableDictionary<int> *seen = [WYVMutableDictionary dictionary];
+    MutableDictionary<int> *seen = [MutableDictionary dictionary];
     Counter c;
-    WYVString *said = [c see:@"x" in:seen];
+    String *said = [c see:@"x" in:seen];
     said = [said stringByAppendingString:[c see:@"x" in:seen]];
-    WYVLog(@"%@ %d %@", said, c.hits, c.last);
-    WYVString *old = [c rename:@"y"];
-    WYVLog(@"%@ %@ %@ %@", old, c.last, [c rename:@"w"], c.last);
-    WYVLog(@"%@ %@ %@ %zu", [@"k" knownIn:seen], [old knownIn:seen], [c.last knownIn:seen], [old knownIn:seen].length);
+    Log(@"%@ %d %@", said, c.hits, c.last);
+    String *old = [c rename:@"y"];
+    Log(@"%@ %@ %@ %@", old, c.last, [c rename:@"w"], c.last);
+    Log(@"%@ %@ %@ %zu", [@"k" knownIn:seen], [old knownIn:seen], [c.last knownIn:seen], [old knownIn:seen].length);
     Entry e = {1, [c see:@"q" in:seen]};
-    WYVLog(@"%@", e.name);
+    Log(@"%@", e.name);
 
-    WYVLog(@"%@ %zu", [T each:3 do:^(WYVString *w) { d[w] = @"b"; return w.length < 3 ? 1 : 0; }], d.count);
+    Log(@"%@ %zu", [T each:3 do:^(String *w) { d[w] = @"b"; return w.length < 3 ? 1 : 0; }], d.count);
     return 0;
 }

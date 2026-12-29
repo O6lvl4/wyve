@@ -3,55 +3,55 @@
 
 @interface Fast
 @bounds(xs: n)
-+ (WYVInt64)sum:(const int *)xs count:(WYVUInteger)n from:(WYVInt64)start;
++ (Int64)sum:(const int *)xs count:(UInteger)n from:(Int64)start;
 @bounds(xs: n)
-+ (WYVInt64)sumBytes:(const WYVByte *)xs count:(WYVUInteger)n from:(WYVInt64)start;
++ (Int64)sumBytes:(const Byte *)xs count:(UInteger)n from:(Int64)start;
 @bounds(xs: n)
-+ (WYVInt64)sumScaled:(const int *)xs count:(WYVUInteger)n by:(int)k;
++ (Int64)sumScaled:(const int *)xs count:(UInteger)n by:(int)k;
 @bounds(xs: n)
-+ (WYVUInteger)partition:(int *)xs count:(WYVUInteger)n around:(int)pivot;
++ (UInteger)partition:(int *)xs count:(UInteger)n around:(int)pivot;
 @bounds(xs: n)
-+ (WYVUInteger)squeeze:(int *)xs count:(WYVUInteger)n;
++ (UInteger)squeeze:(int *)xs count:(UInteger)n;
 @bounds(xs: n)
-+ (int)drift:(const int *)xs count:(WYVUInteger)n;
++ (int)drift:(const int *)xs count:(UInteger)n;
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInteger)n;
++ (void)sort:(int *)xs count:(UInteger)n;
 @bounds(xs: n)
-+ (void)quick:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
-+ (WYVUInteger)primesBelow:(WYVUInteger)n;
++ (void)quick:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
++ (UInteger)primesBelow:(UInteger)n;
 @bounds(marks: n)
-+ (WYVUInteger)sieve:(int *)marks count:(WYVUInteger)n from:(WYVUInteger)first;
++ (UInteger)sieve:(int *)marks count:(UInteger)n from:(UInteger)first;
 @end
 
 @implementation Fast
 
-+ (WYVInt64)sum:(const int *)xs count:(WYVUInteger)n from:(WYVInt64)start
++ (Int64)sum:(const int *)xs count:(UInteger)n from:(Int64)start
 {
-    WYVInt64 sum = start;
-    for (WYVUInteger i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    Int64 sum = start;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)xs[i]; }
     return sum;
 }
 
-+ (WYVInt64)sumBytes:(const WYVByte *)xs count:(WYVUInteger)n from:(WYVInt64)start
++ (Int64)sumBytes:(const Byte *)xs count:(UInteger)n from:(Int64)start
 {
-    WYVInt64 sum = start;
-    for (WYVUInteger i = 0; i < n; i++) { sum += (WYVInt64)xs[i]; }
+    Int64 sum = start;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)xs[i]; }
     return sum;
 }
 
 // The product may overflow an `int`, and still traps.
-+ (WYVInt64)sumScaled:(const int *)xs count:(WYVUInteger)n by:(int)k
++ (Int64)sumScaled:(const int *)xs count:(UInteger)n by:(int)k
 {
-    WYVInt64 sum = 0;
-    for (WYVUInteger i = 0; i < n; i++) { sum += (WYVInt64)(xs[i] * k); }
+    Int64 sum = 0;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)(xs[i] * k); }
     return sum;
 }
 
 // `at` never passes `i`.
-+ (WYVUInteger)partition:(int *)xs count:(WYVUInteger)n around:(int)pivot
++ (UInteger)partition:(int *)xs count:(UInteger)n around:(int)pivot
 {
-    WYVUInteger at = 0;
-    for (WYVUInteger i = 0; i < n; i++) {
+    UInteger at = 0;
+    for (UInteger i = 0; i < n; i++) {
         int v = xs[i];
         xs[i] = xs[at];
         xs[at] = v;
@@ -60,10 +60,10 @@
     return at;
 }
 
-+ (WYVUInteger)squeeze:(int *)xs count:(WYVUInteger)n
++ (UInteger)squeeze:(int *)xs count:(UInteger)n
 {
-    WYVUInteger from = 0;
-    WYVUInteger to = from;
+    UInteger from = 0;
+    UInteger to = from;
     while (from < n) {
         if (xs[from] != 0) { xs[to] = xs[from]; to += 1; }
         from += 1;
@@ -72,10 +72,10 @@
 }
 
 // Here `ahead` does pass `i`, and in the end the array.
-+ (int)drift:(const int *)xs count:(WYVUInteger)n
++ (int)drift:(const int *)xs count:(UInteger)n
 {
-    WYVUInteger i = 0;
-    WYVUInteger ahead = i;
+    UInteger i = 0;
+    UInteger ahead = i;
     int last = 0;
     while (i < n) {
         last = xs[ahead];
@@ -85,18 +85,18 @@
     return last;
 }
 
-+ (void)sort:(int *)xs count:(WYVUInteger)n
++ (void)sort:(int *)xs count:(UInteger)n
 {
     if (n > 1) { [Fast quick:xs count:n from:0 to:n - 1]; }
 }
 
-+ (void)quick:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
++ (void)quick:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
 {
     if (lo >= hi) { return; }
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    WYVUInteger at = lo;
-    WYVUInteger i = lo;
+    UInteger at = lo;
+    UInteger i = lo;
     while (i < hi) {
         int v = xs[i];
         xs[i] = xs[at];
@@ -111,14 +111,14 @@
 }
 
 // Once `i * i` has passed `n`, only the count is left to do.
-+ (WYVUInteger)primesBelow:(WYVUInteger)n
++ (UInteger)primesBelow:(UInteger)n
 {
     BOOL composite[n];
-    WYVUInteger count = 0;
-    for (WYVUInteger i = 2; i < n; i++) {
+    UInteger count = 0;
+    for (UInteger i = 2; i < n; i++) {
         if (!composite[i]) {
             count += 1;
-            WYVUInteger j = i * i;
+            UInteger j = i * i;
             while (j < n) { composite[j] = YES; j += i; }
         }
     }
@@ -126,11 +126,11 @@
 }
 
 // The same with something after the `if`, and with a use for `last` behind the loop.
-+ (WYVUInteger)sieve:(int *)marks count:(WYVUInteger)n from:(WYVUInteger)first
++ (UInteger)sieve:(int *)marks count:(UInteger)n from:(UInteger)first
 {
-    WYVUInteger last = 0;
-    WYVUInteger seen = 0;
-    for (WYVUInteger i = first; i < n; i++) {
+    UInteger last = 0;
+    UInteger seen = 0;
+    for (UInteger i = first; i < n; i++) {
         if (marks[i] == 0) {
             seen += i;
             last = i * i;
