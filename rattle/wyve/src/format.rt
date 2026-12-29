@@ -363,7 +363,7 @@ fn written(selector: &str) -> (String, String) {
     let mut lines: Vec<String> = Vec::new();
     if parts.len() == 1 && matches!(values.first(), Some(Piece::Size | Piece::Integer)) {
         // a number alone is made where it stays
-        lines.push(String::from("WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:24];"));
+        lines.push(String::from("WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:24];"));
         lines.push(format!("WYVUInteger at = {};", values[0].spelled("text", 0)));
         lines.push(String::from("return [WYVString stringWithBytes:text + at length:24 - at];"));
     } else {
@@ -408,7 +408,7 @@ fn written(selector: &str) -> (String, String) {
             i += 1;
         }
         sizes.push(fixed.to_string());
-        lines.push(format!("WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:{}];", sizes.join(" + ")));
+        lines.push(format!("WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:{}];", sizes.join(" + ")));
         lines.push(String::from("WYVUInteger at = 0;"));
         lines.append(&mut puts);
         lines.push(String::from("return [WYVString stringWithBytes:text length:at];"));
