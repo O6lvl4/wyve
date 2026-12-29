@@ -57,7 +57,12 @@ fn to(stage: &str, p: Program, on: emit::Machine) -> Result<String, Vec<Mistake>
     Ok(format!("{}\nsorts {}", show::program(&p), sorts.join(" ")))
 }
 
+/// Long programs are deep trees: as much stack as `wyvec` has.
 fn main() {
+    std::thread::join_with_stack(1 << 30, all, || ());
+}
+
+fn all() {
     let list = std::env::args().nth(1).expect("usage: stages LIST STAGE");
     let stage = std::env::args().nth(2).expect("usage: stages LIST STAGE");
     let machine = std::env::args().nth(3).unwrap_or(String::new());

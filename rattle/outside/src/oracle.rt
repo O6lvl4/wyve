@@ -1129,6 +1129,28 @@ fn is_outside(p: &Prog, f: &Fun) -> bool {
     wyve::whole::reach(p, vec![f.symbol.clone()]).iter().any(|g| matches!(lookup(p, g), Some(Def::Sys(op)) if *op != Sys::Print))
 }
 
+/// How many cases are worked out at the same time.
+const WORKERS: usize = 8;
+
+/// Each function with the number of the case, and whether the pointers overlap
+type Job<'a> = (&'a Fun, u64, bool);
+
+/// The cases of functions, in their order. The meaning of a program is worked out by recursion, so each thread has as much
+/// stack as the first.
+fn function_cases(p: &Prog, jobs: &[Job], prints: bool) -> Vec<Option<(String, bool)>> {
+    let many = WORKERS.min(jobs.len()).max(1);
+    let share = |k: usize| -> Vec<(usize, Option<(String, bool)>)> {
+        jobs.iter().enumerate().skip(k).step_by(many).map(|(i, (f, c, shared))| (i, function_case(p, f, *c, *shared, prints))).collect()
+    };
+    let share = &share;
+    let mut done: Vec<(usize, Option<(String, bool)>)> = std::thread::scope(|s| {
+        let running: Vec<_> = (0..many).map(|k| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, move || share(k)).unwrap()).collect();
+        running.into_iter().flat_map(|r| r.join().unwrap()).collect()
+    });
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
 /// Work out what the semantics expects of every case, as a C object that checks it. It gives up after `patience`
 /// mismatches.
 fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
@@ -1149,6 +1171,7 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
             }
         }
     }
+    let mut jobs: Vec<Job> = Vec::new();
     for (_, d) in p.iter() {
         let f = match d {
             Def::Fun(f) => f,
@@ -1167,15 +1190,18 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
         // without parameters there is but one way to call it
         for c in 0..if f.params.is_empty() { 1 } else { CASES } {
             for shared in ways.iter() {
-                match function_case(p, f, c, *shared, prints) {
-                    Some((s, traps)) => {
-                        cases.push(s);
-                        t.runs += 1;
-                        t.traps += traps as usize;
-                    }
-                    None => t.unfinished += 1,
-                }
+                jobs.push((f, c, *shared));
             }
+        }
+    }
+    for r in function_cases(p, &jobs, prints).into_iter() {
+        match r {
+            Some((s, traps)) => {
+                cases.push(s);
+                t.runs += 1;
+                t.traps += traps as usize;
+            }
+            None => t.unfinished += 1,
         }
     }
     let mut s = String::from(sources::ORACLE);
