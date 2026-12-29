@@ -1000,6 +1000,8 @@ pub struct Machine {
     pub x86: bool,
     /// Does it load only the bytes that it is told to, as fast as any?
     pub masked: bool,
+    /// Does a vector of 64 bytes take less than two of 32?
+    pub full: bool,
     pub asking: Asking,
     pub scatter: Scatter,
 }

@@ -334,10 +334,10 @@ impl<'a> Text<'a> {
         if self.on.masked { (".h0", 64) } else { (".f0", 32) }
     }
 
-    /// How many bytes the vectors have with which a long one goes: as many as those that most have, and all if there are
-    /// masked loads.
+    /// How many bytes the vectors have with which a long one goes: as many as those that most have, or 64 where these are
+    /// there and take less than two of 32.
     fn width(&self) -> usize {
-        match (self.on.x86, self.on.masked) {
+        match (self.on.x86, self.on.masked && self.on.full) {
             (true, true) => 64,
             (true, false) => 32,
             _ => 16,

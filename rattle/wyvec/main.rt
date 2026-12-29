@@ -62,7 +62,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking(), scatter: cpu.scatter(x86) }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(), scatter: cpu.scatter(x86) }
 }
 
 /// Has it something that a matrix unit could do?
