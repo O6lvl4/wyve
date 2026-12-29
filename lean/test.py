@@ -712,6 +712,15 @@ def early_clang():
         lib.unlink(); src.write_text(good); (d / "slow").write_text("#!/bin/sh\nsleep 1\nexec clang \"$@\"\n"); (d / "slow").chmod(0o755)
         p = subprocess.Popen([WYVEC, "lib", src, "-o", lib], env={**os.environ, "WYVE_CLANG": str(d / "slow")}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.004); p.kill(); p.wait(); time.sleep(2.5); expect(not lib.exists(), "a library of nothing")
+        # clang is asked how it calls the linker, and not to do it; if it does not say, it links, and nothing changes
+        real = os.environ.get("WYVE_CLANG", "clang")
+        for how, script in (("asked", f'echo "$*" >> {d}/log'), ("silent", 'for a in "$@"; do [ "$a" = "-###" ] && exit 1; done')):
+            (d / how).mkdir(); (d / how / "clang").write_text(f'#!/bin/sh\n{script}\nexec {real} "$@"\n'); (d / how / "clang").chmod(0o755)
+            for out in ("a.o", "a.dylib"):
+                p = subprocess.run([WYVEC, "lib", src, "-o", out], cwd=d / how, capture_output=True, text=True, env={**os.environ, "WYVE_CACHE": "", "WYVE_CLANG": str(d / how / "clang")}); expect(p.returncode == 0, p.stderr)
+        for out in ("a.o", "a.dylib"): expect((d / "asked" / out).read_bytes() == (d / "silent" / out).read_bytes(), f"{out} by the linker itself")
+        log = (d / "log").read_text().splitlines(); links = [l for l in log if " -c " not in f" {l} "]
+        expect(len(links) == 2 and all("-###" in l for l in links), links)
         # without the early ones, all in one piece
         code, out = run(WYVEC, "build", src, "-o", d / "a.ll"); expect(code == 0, out)
         subprocess.run(["clang", "-w", "-shared", d / "a.ll", "-o", lib, "-lm"], check=True); expect(names() == first, f"{names()} {first}")
