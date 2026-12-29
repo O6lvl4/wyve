@@ -77,7 +77,7 @@ fn kernel_claims(k: &Kernel) -> Vec<Claim> {
     for p in touched.iter().filter(|p| lookup(&k.bounds, p).is_none()) {
         out.push(claim(format!("every access to `{p}` is within its buffer"), "open", "no @bounds contract"));
     }
-    // only what `@noalias` promises. Without it, overlap is allowed and has a defined result.
+    // only what `restrict` promises. Without it, overlap is allowed and has a defined result.
     let alone = |x: &String| k.params.iter().any(|p| p.name == *x && p.noalias);
     for w in written.iter() {
         for q in touched.iter().filter(|q| *q != w && (alone(w) || alone(*q)) && !(written.contains(*q) && *q < w)) {
@@ -180,7 +180,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     out.extend(f.params.iter().filter(|p| p.noalias).map(|p| caller(format!("nothing written is reached both through `{}` and another pointer", p.name))));
     if calls {
         out.push(say("every buffer passed on is as long as the callee expects", "checked", "traps at run time"));
-        out.push(say("no two pointers passed on break a callee's @noalias", "open", "checked by the compiler, not proven"));
+        out.push(say("no two pointers passed on break a callee's `restrict`", "open", "checked by the compiler, not proven"));
         out.push(say("the stack is deep enough for every call", "open", "not shown"));
     }
     if f.symbol == "WYVProgram_main" {
@@ -220,7 +220,7 @@ fn validated(all: &Option<Json>, symbol: &str) -> Vec<Claim> {
     };
     let mut out = Vec::new();
     for (verdict, status, says) in [
-        ("correct", "validated", "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and @noalias is assumed"),
+        ("correct", "validated", "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and `restrict` is assumed"),
         ("refused", "failed", "kernels.o was found to differ from the IR"),
         ("undecided", "open", "the checkers did not decide whether kernels.o does what the IR says"),
     ] {

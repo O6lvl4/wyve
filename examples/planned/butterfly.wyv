@@ -4,7 +4,7 @@
 // lane arithmetic and scalar broadcast. A twiddled radix-2 butterfly is
 // `out_lo = in_lo + w*in_hi; out_hi = in_lo - w*in_hi`, a whole vector at a
 // time. The scalar twiddle `w` multiplies a vector — wyvec broadcasts it
-// (insertelement + splat shuffle, → vbroadcastss). @effect, @noalias, and
+// (insertelement + splat shuffle, → vbroadcastss). @effect, restrict, and
 // every vector width are still checked.
 //
 // shuffle + lane arithmetic + broadcast are the three moving parts of an
@@ -16,16 +16,16 @@
 @effect(reads(a), writes(b))
 @simd
 + (void)bfly:(float)w
-           a:(@noalias const float *)a
-           b:(@noalias float *)b;
+           a:(const float *restrict)a
+           b:(float *restrict)b;
 
 @end
 
 @implementation Butterfly
 
 + (void)bfly:(float)w
-           a:(@noalias const float *)a
-           b:(@noalias float *)b
+           a:(const float *restrict)a
+           b:(float *restrict)b
 {
     float4 lo = a[0 : 4];
     float4 hi = a[4 : 4];

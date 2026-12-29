@@ -15,7 +15,7 @@
 @bounds(x: rows * columns, sums: rows)
 @fp(reassoc)
 @vectorize(require, width: 2, interleave: 1)
-+ (void)rowSums:(const float *)x into:(@noalias float *)sums rows:(UInteger)rows columns:(UInteger)columns;
++ (void)rowSums:(const float *)x into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns;
 @end
 
 @implementation Lanes
@@ -39,7 +39,7 @@
     if (n > 3) { for (UInteger i = 0; i < n; i++) { q += x[i]; } }
     return s / q;
 }
-+ (void)rowSums:(const float *)x into:(@noalias float *)sums rows:(UInteger)rows columns:(UInteger)columns
++ (void)rowSums:(const float *)x into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns
 {
     for (UInteger r = 0; r < rows; r++) {
         float s = 0.0f;

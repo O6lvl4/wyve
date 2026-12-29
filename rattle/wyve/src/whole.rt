@@ -437,7 +437,7 @@ impl Program {
                     return coded("WVN001", d.line, format!("kernel `{}` has no contract surface: no matching declaration in @interface {}", d.selector, iface), Vec::new());
                 }
             };
-            if s.params != d.params || s.gives != d.gives || s.method != d.method || s.contracts.aligns != d.contracts.aligns {
+            if s.params != d.params || s.gives != d.gives || s.method != d.method {
                 return coded("WVN002", d.line, format!("signature of `{}` does not match its declaration in @interface {}", d.selector, iface),
                     vec![format!("declared at {}", line_text(s.line))]);
             }

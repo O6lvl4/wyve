@@ -14,11 +14,11 @@ For kernels:
 
 | Theorem | Says |
 |---|---|
-| `verified_vectorize_exact` | If the caller keeps its `@noalias` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
+| `verified_vectorize_exact` | If the caller keeps its `restrict` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
 | `effect_writes` | Memory that no pointer in `writes(…)` leads to is never modified |
 | `effect_reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
 | `bounds_safe` | With `@bounds`, no access falls outside live memory |
-| `airborne_apart` | With all lengths declared, `@noalias` asks only that the slices do not meet. They may be parts of one allocation |
+| `airborne_apart` | With all lengths declared, `restrict` asks only that the slices do not meet. They may be parts of one allocation |
 | `loop_limited` | With `@limit(n: K)`, a loop has a fixed ceiling on its iterations |
 | `lowerKernel_correct` | The control-flow graph halts, without undefined arithmetic, in the memory the source specifies |
 
@@ -34,15 +34,15 @@ For functions:
 | `grow_keeps` | An array that grew holds what it held and then zeros, is as long as asked, and changed nothing else in memory |
 | `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
 | `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
-| `product_correct` | If the caller keeps `@bounds` and `@noalias`, a whole matrix product on the matrix unit, or on vectors where there is none, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
+| `product_correct` | If the caller keeps `@bounds` and `restrict`, a whole matrix product on the matrix unit, or on vectors where there is none, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
 | `product_parts` | Shares of the rows that leave none out, done one after the other in any order, each with copies of its own, give what the whole does |
-| `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `@noalias`, a block on the matrix unit ends up exactly as the loops would leave it |
+| `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `restrict`, a block on the matrix unit ends up exactly as the loops would leave it |
 | `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
 | `layout_irrelevant` | A program means the same however its structs are laid out |
 | `take_keeps`, in `call_behaves` | An array that a function could grow comes back as a live one: new, or part of one that was passed, and never a buffer of the call that ended |
 | `ask_keeps`, `ask_some` | Whatever the system answers when it is asked to print, read, write or open something, it changes no memory but the array it is given to fill. The theorems about programs hold for any answers, and say that the same is asked in the same order |
 
-Pointers may overlap. A kernel without `@noalias` still has one defined result.
+Pointers may overlap. A kernel without `restrict` still has one defined result.
 
 ## Trusted
 
@@ -74,7 +74,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   room and nothing else leads to it, which `Fn.alone` decides and nothing proves.
 - That `[x addObject:]` and `x[i]` on such an array become the right statements of the core
   (`addTo` and `inside` in `ElabFn.lean`). Whatever they become cannot leave the memory.
-- Callers in other languages: `@noalias` is true, `@bounds` and `@limit` are kept, and every
+- Callers in other languages: `restrict` is true, `@bounds` and `@limit` are kept, and every
   `UInt64` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
 - The machine's stack, which the model does not limit. If memory for a buffer runs out, the
   program traps.
@@ -82,7 +82,7 @@ Pointers may overlap. A kernel without `@noalias` still has one defined result.
   never ends.
 
 NaN payloads and the floating-point environment are not modelled. That a call keeps its
-callee's `@noalias` (WVN050) is checked, but not proven.
+callee's `restrict` (WVN050) is checked, but not proven.
 
 ## `oracle`: testing what is trusted
 

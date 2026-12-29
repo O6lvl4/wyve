@@ -277,7 +277,7 @@ def TransFn.turn (k : TransFn) (vs : List ArgV) (m : Mem Cell) : Turn :=
   { H := (argSize k.fn.names vs k.u.rows).toNat, K := (argSize k.fn.names vs k.u.cols).toNat,
     a := env.ptr k.u.a, b := env.ptr k.u.out, m }
 
-/-- What `@noalias` on the output promises. -/
+/-- What `restrict` on the output promises. -/
 def Turn.Apart (B : Turn) : Prop :=
   ∀ i p p' i', i < B.H → p < B.K → p' < B.K → i' < B.H → B.atA i p ≠ B.atB p' i'
 

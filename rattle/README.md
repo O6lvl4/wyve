@@ -21,7 +21,7 @@ What `prove.py` checks, of Rattle's intermediate representation and not of the m
   `bounds_safe` in Lean).
 
 - `Kernel::verify` says yes to a kernel with `@vectorize` only if its loops may be vectorized: cut into blocks in any way,
-  of any widths, a loop gives the same memory bit for bit, for any caller that keeps its `@noalias` promise
+  of any widths, a loop gives the same memory bit for bit, for any caller that keeps its `restrict` promise
   (`verified-vectorize-exact` in `wyve/proofs/Vectorize.antt`).
 
 These are about the meaning of the source (`wyve/specs/Memory.antt`). That the LLVM IR does the same is not proven.

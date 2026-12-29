@@ -642,13 +642,13 @@ called from another language there are no arguments.
 
 ## Contracts
 
-Contracts go before a declaration in the `@interface`, except `@noalias` and `@align`, which mark a
-parameter, and `@layout`, which goes before a struct.
+Contracts go before a declaration in the `@interface`, except `restrict`, which is part of a
+parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before a struct.
 
 | Contract | On | Says |
 |---|---|---|
-| `@noalias` | both | No other pointer here overlaps this one |
-| `@align(64)` | kernel | This array begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
+| `restrict` | both | No other pointer here overlaps this one. In C that is a promise nobody looks at; here the calls are checked |
+| `@align(x: 64)` | kernel | `x` begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |

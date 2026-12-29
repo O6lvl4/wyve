@@ -20,17 +20,17 @@
 
 @effect(reads(x, w), writes(y))
 @simd
-+ (void)run:(@noalias const float *)x
-          w:(@noalias const float *)w
-          y:(@noalias float *)y;
++ (void)run:(const float *restrict)x
+          w:(const float *restrict)w
+          y:(float *restrict)y;
 
 @end
 
 @implementation Fft
 
-+ (void)run:(@noalias const float *)x
-          w:(@noalias const float *)w
-          y:(@noalias float *)y
++ (void)run:(const float *restrict)x
+          w:(const float *restrict)w
+          y:(float *restrict)y
 {
     float8 v = x[0 : 8];
     float4 a = shuffle(v, v, 0, 1, 4, 5);     // x0, x1
@@ -59,15 +59,15 @@
 @interface Dft
 
 @effect(reads(x), writes(y))
-+ (void)run:(@noalias const float *)x
-          y:(@noalias float *)y;
++ (void)run:(const float *restrict)x
+          y:(float *restrict)y;
 
 @end
 
 @implementation Dft
 
-+ (void)run:(@noalias const float *)x
-          y:(@noalias float *)y
++ (void)run:(const float *restrict)x
+          y:(float *restrict)y
 {
     // E = x0 ± x2, O = x1 ± x3  (complex, SoA)
     float e0r = x[0] + x[2];

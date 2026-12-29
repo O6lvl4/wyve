@@ -770,30 +770,23 @@ def parseType : P Ty := do
     return .value ty
   | k => failAt t.line s!"expected a type, found {k.show}"
 
-def parseParam : P (Param × Bool × Nat) := do
+def parseParam : P (Param × Bool) := do
   expect "("
-  let mut noalias := false
-  let mut align := 0
-  while (match (← peek).kind with | .at _ => true | _ => false) do
-    let t ← next
-    match t.kind with
-    | .at "noalias" => noalias := true
-    | .at "align" =>
-      expect "("
-      align ← nat "a number of bytes"
-      expect ")"
-      unless [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096].contains align do failAt t.line "@align takes a power of two, from 4 to 4096"
-    | .at n => unsup t.line s!"parameter qualifier `@{n}`"
-    | _ => pure ()
   let t ← peek
+  match t.kind with
+  | .at "noalias" => failAt t.line "write `restrict` for `@noalias`, after the `*` as in C: `(float *restrict)x`"
+  | .at "align" => failAt t.line "`@align` goes before the method, as `@bounds` does: `@align(x: 64)`"
+  | .at n => unsup t.line s!"parameter qualifier `@{n}`"
+  | _ => pure ()
   let ty ← parseType
+  let noalias := (← peek).kind == .ident "restrict"
+  if noalias then discard next
   let isFixed := t.kind == .ident "const" && ty.elem.isNone && !(ty matches .record ..)
   expect ")"
-  if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "@noalias applies to pointers only"
-  if align > 0 && ty.elem.isNone then failAt t.line "@align applies to arrays only"
-  return (⟨← ident "a parameter name", ty, noalias⟩, isFixed, align)
+  if noalias && !(ty.elem.isSome || ty matches .record _ true _) then failAt t.line "`restrict` applies to pointers only"
+  return (⟨← ident "a parameter name", ty, noalias⟩, isFixed)
 
-partial def parseParts : P (List (String × Param × Bool × Nat)) := do
+partial def parseParts : P (List (String × Param × Bool)) := do
   match (← peek).kind with
   | .ident _ | .sym ":" =>
     -- as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
@@ -853,9 +846,12 @@ def parseSig (contracts : Contracts) : P Sig := do
   let params := parts.map (·.2.1)
   if (params.map (·.name)).eraseDups.length != params.length then
     failAt line "duplicate parameter name"
+  for (x, n) in contracts.aligns do
+    unless [4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096].contains n do failAt line "@align takes a power of two, from 4 to 4096"
+    unless params.any fun p => p.name == x && p.ty.elem.isSome do failAt line s!"@align applies to arrays only, and `{x}` is no parameter that is one"
   return { method, selector := if parts.isEmpty then name else String.join (parts.map (·.1 ++ ":")), first, params, ret, gives, givesString, givesStruct, line
-           contracts := { contracts with aligns := parts.filterMap fun (_, p, _, align) => if align > 0 then some (p.name, align) else none }
-           fixed := parts.filterMap fun (_, p, isFixed, _) => if isFixed then some p.name else none }
+           contracts
+           fixed := parts.filterMap fun (_, p, isFixed) => if isFixed then some p.name else none }
 
 /-- `n`, or `m * n` for a matrix. -/
 def parseLength : P String := do
@@ -874,6 +870,7 @@ partial def parseContracts (c : Contracts) : P Contracts := do
   | "effect" => parseContracts { c with effect := some (← parseEffect t.line) }
   | "vectorize" => parseContracts { c with vectorize := some (← parseVectorize t.line) }
   | "bounds" => parseContracts { c with bounds := ← parsePairs t.line name parseLength }
+  | "align" => parseContracts { c with aligns := ← parsePairs t.line name (nat "a number of bytes") }
   | "limit" => parseContracts { c with limits := ← parsePairs t.line name (nat "a number") }
   | "fp" => do
     expect "("
