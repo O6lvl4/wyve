@@ -136,6 +136,10 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
+@property(readonly) T firstObject;
+@property(readonly) T lastObject;
+- (T)objectAtIndex:(UInteger)index;
+- (BOOL)containsObject:(T)object;
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;
@@ -148,6 +152,11 @@ __attribute__((objc_root_class)) @interface Struct
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
+- (void)insertObject:(T)object atIndex:(UInteger)index;
+- (void)removeObjectAtIndex:(UInteger)index;
+- (void)replaceObjectAtIndex:(UInteger)index withObject:(T)object;
+- (void)removeObject:(T)object;
+- (void)exchangeObjectAtIndex:(UInteger)first withObjectAtIndex:(UInteger)second;
 - (void)addObjectsFromArray:(Array<T> *)others;
 - (void)sort;
 - (void)sortUsingComparator:(id)comparator;
@@ -158,6 +167,9 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) UInteger count;
 - (BOOL)containsKey:(K)key;
 - (V)objectForKeyedSubscript:(K)key;
+- (V)objectForKey:(K)key;
+@property(readonly) Array<K> *allKeys;
+@property(readonly) Array<V> *allValues;
 - (K)keyAtIndex:(UInteger)index;
 - (V)valueAtIndex:(UInteger)index;
 - (Array<UInt64> *)indexesSortedByKey;
@@ -166,6 +178,8 @@ __attribute__((objc_root_class)) @interface Struct
 @interface MutableDictionary<K, V> : Dictionary<K, V>
 + (instancetype)dictionary;
 - (void)setObject:(V)value forKeyedSubscript:(K)key;
+- (void)setObject:(V)value forKey:(K)key;
+- (void)removeObjectForKey:(K)key;
 - (void)removeAllObjects;
 @end
 // what `@[…]` and `@{…}` are

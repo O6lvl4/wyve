@@ -4,6 +4,8 @@
 @bounds(keys: used, ends: count, slots: room)
 + (WYVUInteger)find:(WYVString *)key keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(const WYVUInteger *)slots room:(WYVUInteger)room;
 @bounds(keys: used, ends: count, slots: room)
++ (WYVUInteger)drop:(WYVString *)key keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room;
+@bounds(keys: used, ends: count, slots: room)
 + (void)note:(WYVUInteger)k from:(WYVUInteger)first keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room;
 @bounds(keys: used, ends: count)
 + (WYVString *)keyAt:(WYVUInteger)i keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count;
@@ -76,6 +78,29 @@
 }
 
 // Give the keys from `first` to `k` a slot. If these are all, the slots are new.
+// Takes a key out of the slots, and gives its number, or 0. The keys after it get the numbers before theirs.
++ (WYVUInteger)drop:(WYVString *)key keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room
+{
+    WYVUInteger last = room - 1;
+    WYVUInteger k = [WYVTable find:key keys:keys used:used ends:ends count:count slots:slots room:room];
+    if (k == 0) { return 0; }
+    WYVUInteger hole = [WYVTable hash:key] & last;
+    while (slots[hole] != k) { hole = (hole + 1) & last; }
+    // what comes after the hole moves into it, unless a search for it begins after the hole
+    WYVUInteger at = (hole + 1) & last;
+    while (slots[at] != 0) {
+        WYVUInteger v = ends[slots[at]];
+        WYVUInteger home = [WYVTable hash:[WYVString stringWithBytes:keys + (v >> 28) length:v & 268435455]] & last;
+        if (((at + room - home) & last) >= ((at + room - hole) & last)) {
+            slots[hole] = slots[at];
+            hole = at;
+        }
+        at = (at + 1) & last;
+    }
+    slots[hole] = 0;
+    for (WYVUInteger i = 0; i < room; i++) { slots[i] = slots[i] > k ? slots[i] - 1 : slots[i]; }
+    return k;
+}
 + (void)note:(WYVUInteger)k from:(WYVUInteger)first keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room
 {
     WYVUInteger from = first;

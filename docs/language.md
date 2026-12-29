@@ -270,6 +270,20 @@ return found;                                   // to the caller as `Array<int> 
 `removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
 `found[i]` reads and writes, and traps from `count` on.
 
+These do what they do in Objective-C, on arrays of numbers, structs and strings, also where one is a property:
+
+```objc
+[found insertObject:3 atIndex:0];               // what is there moves up
+[found removeObjectAtIndex:1];                  // what comes after moves down
+[found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
+found.firstObject; found.lastObject; [found objectAtIndex:0];
+[found containsObject:4];
+[found removeObject:4];                         // all that are equal
+[found exchangeObjectAtIndex:0 withObjectAtIndex:1];
+```
+
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
+
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
 
@@ -411,8 +425,19 @@ if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
 The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
-order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
-single key cannot be removed yet. Like an array that grows, a dictionary takes new keys in an
+order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
+`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. The others keep their order, so it takes longer
+the more keys there are.
+
+`d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
+the keys are from, which `for (String *key in d)` cannot:
+
+```objc
+Array<String *> *names = d.allKeys;
+for (String *key in d.allKeys) { if (d[key] == 0) { [d removeObjectForKey:key]; } }
+```
+
+`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. Like an array that grows, a dictionary takes new keys in an
 `@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
@@ -571,7 +596,7 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`; for `sort`, or for
+there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
 a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it

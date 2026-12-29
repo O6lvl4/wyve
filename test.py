@@ -1481,7 +1481,7 @@ def reading():
         ints, names = "+ (void)f:(Array<int> *)xs", "+ (void)f:(Array<String> *)xs"
         for sig, body, main, said in [
             (ints, "xs[0] = 1;", "", "cannot write"), (ints, "xs[0] += 1;", "", "cannot write"),
-            (ints, "[xs addObject:1];", "", "`xs` is only read here"), (ints, "[xs removeLastObject];", "", "`xs` is only read here"),
+            (ints, "[xs addObject:1];", "", "`xs` is only read here"), (ints, "[xs removeLastObject];", "", "`xs` is only read here"), (ints, "[xs removeObjectAtIndex:0];", "", "`xs` is only read here"),
             (ints, "[xs sort];", "", "cannot be sorted"), (ints, "[T grow:xs];", "", "needs a `MutableArray<int>`"),
             (names, '[xs addObject:@"a"];', "", "does not change"), (names, "[xs sort];", "", "does not change"), (names, "[T names:xs];", "", "needs an array that can grow"),
             (ints, "", "[T f:3];", "needs an array, by its name"), (ints, "", "Array<float> *a = @[1.0f]; [T f:a];", "does not point at"),
@@ -2857,7 +2857,7 @@ SYNTAX = {
     "in: setting a key": "MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; for (String k in d) { d[k] = 1; }",
     "cut strings, adding": CUT + ' [ws addObject:@"c"];',
     "cut strings, sorting": CUT + " [ws sort];",
-    "setting a string": WS + ' ws[0] = @"c";',
+    "adding to a string": WS + ' ws[0] += @"c";',
     "a number among strings": WS + " [ws addObject:1];",
     "joining numbers": XS + ' String s = [xs componentsJoinedByString:@","];',
     "adding from another type": XS + " MutableArray<double> *ds = [MutableArray<double> array]; [xs addObjectsFromArray:ds];",
@@ -2975,6 +2975,48 @@ tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
+LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n'
+IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),
+            ("[n insertObject:@\"b\" atIndex:2];", None), ("n[1] = @\"b\";", None), ("[a removeAllObjects]; Log(@\"%d\", a.lastObject);", None), ("[a removeAllObjects]; Log(@\"%d\", a.firstObject);", None),
+            ("Log(@\"%d\", [a objectAtIndex:2]);", None), ("Array<int> *b = @[1]; [b removeObjectAtIndex:0];", "`b` does not change; make it a `MutableArray<int>`"),
+            ("Array<String *> *b = @[@\"x\"]; b[0] = @\"y\";", "`b` does not change; make it a `MutableArray<String *>`"), ("n[0] += @\"y\";", "a string has no `+`"),
+            ("for (int x in a) { [a insertObject:x atIndex:0]; }", "cannot change while"), ("P p; Log(@\"%d\", [ps containsObject:p]);", "looking for a `P`"), ("Log(@\"%lu\", [a indexOfObject:1]);", "`indexOfObject:`: `containsObject:` says")]
+def lists():
+    """Putting in, taking out and looking for elements, against lists in Python; a place past the end stops the program."""
+    rc, out = run(WYVEC, "run", HERE / "tests/lists.wyv"); expect(rc == 0 and out == LISTS, out)
+    sys.path.insert(0, str(HERE / "tests")); from random_lists import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            (body, want), f = IN_LISTS[k], Path(d) / f"a{k}.wyv"
+            f.write_text("typedef struct { int k; } P;\nint main(void) { MutableArray<int> *a = [@[3, 1] mutableCopy]; MutableArray<String *> *n = [MutableArray array]; [n addObject:@\"a\"]; MutableArray<P> *ps = [MutableArray array]; " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "run", f); expect(rc != 0 and (want or "run-time checks") in out and "WYV" not in out, f"{body}: {rc} {out[:400]}")
+        def random_one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_LISTS)))); list(pool.map(random_one, range(40)))
+
+KEYS = 'c 3\nd 4\ne 9\nc,d,e 3 9 3\nc+d+e 0\nleft 9\ntwo 1\n2 two\nend,Paris,end\n1 Paris\n3 2 2\n'
+IN_KEYS = [("for (String *k in d) { [d removeObjectForKey:k]; }", "cannot change while"), ("[f removeObjectForKey:@\"a\"];", "`f` does not change; make it a `MutableDictionary`"),
+           ("[f setObject:1 forKey:@\"a\"];", "`f` does not change"), ("Array<int> *k = d.allKeys;", "this gives an array of `String *`, and `k` is one of `int`"),
+           ("MutableArray<String *> *k = d.allKeys;", "`k` can change, so it needs an array of its own"), ("Array<String *> *k = f.allKeys; [k addObject:@\"b\"];", "`k` does not change"),
+           ("Array<int> *v = d.allValues; v[0] = 3;", "`v` is an `Array`, which does not change")]
+def keys():
+    """Dictionaries that keys are taken out of, against those of Python: what is there, and in which order."""
+    rc, out = run(WYVEC, "run", HERE / "tests/keys.wyv"); expect(rc == 0 and out == KEYS, out)
+    rc, out = run(WYVEC, "run", HERE / "tests/lasts.wyv"); expect(rc == 0 and out == "3 5 8 1\n3 9 0\n2 1\n", out)
+    sys.path.insert(0, str(HERE / "tests")); from random_dictionaries import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            (body, want), f = IN_KEYS[k], Path(d) / f"a{k}.wyv"
+            f.write_text("int main(void) { MutableDictionary<int> *d = [@{@\"a\": 1} mutableCopy]; Dictionary<int> *f = @{@\"a\": 1}; " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "run", f); expect(rc != 0 and want in out and "WYV" not in out, f"{body}: {rc} {out[:400]}")
+        def random_one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_KEYS)))); list(pool.map(random_one, range(40)))
+
+tests |= {"methods of dictionaries": keys, "oracle: keys.wyv": lambda: oracle(HERE / "tests/keys.wyv"), "oracle: lasts.wyv": lambda: oracle(HERE / "tests/lasts.wyv")}
+tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}

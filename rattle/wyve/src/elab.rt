@@ -2658,7 +2658,7 @@ impl<'a> Ctx<'a> {
                         c.call(None, "WYVSort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
                     }
                     ("removeLastObject", []) => set(&count, bin(Op::Sub, uv(&count), u64_of(1))),
-                    _ => return c.err(format!("an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
+                    _ => return c.err(format!("an array has `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
                 };
                 return Ok((code, c));
             }
