@@ -292,6 +292,7 @@ These do what they do in Objective-C, on arrays of numbers, structs and strings,
 [found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
 found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found containsObject:4];
+[[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 ```
@@ -618,6 +619,45 @@ likes, and needs no more memory than for the longest one. What a method is passe
 it is a copy if `take:` changes `player`.
 
 An array of strings or of arrays and a dictionary cannot be properties yet.
+
+## Devices
+
+An interface on `Device` lives at an address, and its properties are the registers there:
+
+```objc
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+- (void)put:(Byte)letter;
+@end
+
+@implementation UART
+- (void)put:(Byte)letter
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = letter;
+}
+@end
+
+UART *uart = [UART at:0x09000000];
+[uart put:65];
+```
+
+In Objective-C to use a property is to send a message. Here that message goes to the device: each use of a register is
+one access of it, which is never left out, never done twice, and stays in its order among the others. There is no
+pointer and no `volatile` to write.
+
+- A register is a `Byte`, a `UInt32` or a `UInt64`. They follow each other as in a struct of C; `@offset` says how many bytes
+  from the start the next one is. Two in the same place are refused, and so is one that is not at a multiple of its size.
+- A `UInt32` is read as a `UInteger`. A value that is too large for the register stops the program.
+- A `readonly` register is one that the device takes no value for, so no method can write it either.
+- `at:` is the only way to a device, and **nothing can check the address**. Of a package, `wyvec add` says if it
+  can reach any address.
+- A device cannot be in a struct, an array or a block yet.
+
+`wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
+need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
 ## Blocks
 

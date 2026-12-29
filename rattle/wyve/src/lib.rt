@@ -6,6 +6,7 @@ pub mod blocks;
 pub mod conform;
 pub mod constants;
 pub mod debug;
+pub mod devices;
 pub mod elab;
 pub mod elements;
 pub mod emit;
