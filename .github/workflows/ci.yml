@@ -61,8 +61,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: rattle-bin
-      - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
-      - run: python3 lean/test.py quick ${{ matrix.part }}
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: python3 test.py quick ${{ matrix.part }}
 
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
@@ -76,8 +76,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: rattle-bin
-      - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
-      - run: python3 lean/test.py catches
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: python3 test.py catches
 
   # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: rattle-bin
-      - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: python3 bench/race/race.py --report
 
   # One name for all of them. It is that of the time when they were in Lean, as passed.py looks for it.

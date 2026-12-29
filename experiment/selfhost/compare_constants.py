@@ -77,7 +77,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d).resolve(); starts = []
         subprocess.run([WYVEC, "exe", HERE / "files.wyv", "-o", d / "files"], check=True)
-        for f in sorted(p for top in ("lean/tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")):
+        for f in sorted(p for top in ("tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")):
             if "packages" in f.parts: continue
             # what Lean writes goes beside a file, so those of the repository are reached from here
             starts.append(d / f"own{len(starts)}.wyv"); starts[-1].write_text(f'#import "{Path(*[".."] * (len(d.parts) - 1)) / f.relative_to("/")}"\n')

@@ -30,13 +30,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: lean
-          build: true
-          test: false
-          lint: false
-          use-github-cache: false
       - run: |
           grep -m1 'model name' /proc/cpuinfo
           grep -qm1 avx512bw /proc/cpuinfo && echo "with masked loads" || echo "without masked loads"

@@ -49,16 +49,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: wyvec-arm
-      - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz -C lean/.lake/build/bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz -C build
       - run: clang --version
       - name: clang's output is right, and damaged output is refused
         run: |
-          for f in lean/tests/airborne.wyv examples/saxpy.wyv examples/stencil.wyv experiment/tv/arith.wyv; do
+          for f in tests/airborne.wyv examples/saxpy.wyv examples/stencil.wyv experiment/tv/arith.wyv; do
             echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 || exit 1
           done
       - name: evidence takes the result in
         run: |
-          wyvec=lean/.lake/build/bin/wyvec
-          $wyvec evidence lean/tests/airborne.wyv -o out
+          wyvec=build/wyvec
+          $wyvec evidence tests/airborne.wyv -o out
           python3 experiment/tv/tv.py out
-          $wyvec evidence lean/tests/airborne.wyv -o out | tee /dev/stderr | grep -q " 2 validated"
+          $wyvec evidence tests/airborne.wyv -o out | tee /dev/stderr | grep -q " 2 validated"

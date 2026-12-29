@@ -44,7 +44,7 @@ These are about the meaning of the source (`wyve/specs/Memory.antt`). That the L
 - `compare_stages.py`: the stages, on the programs of this repository and on damaged copies of them.
 - `compare_commands.py`: what each command says, writes and returns, and what the programs built with `exe` do.
 - `compare_evidence.py`: the claims, the IR and the object of `wyvec evidence`.
-- `lean/test.py`, with this `wyvec` in the place of the other.
+- `test.py`, with this `wyvec` in the place of the other.
 
 On Linux on x86-64, `linux/compare.sh` builds all of it with the official Rattle (commit 3237c149) and runs these. On a Mac
 it is built with an unofficial port, xymoxy/rattle v0.1.4, as the official one is for Linux only.
