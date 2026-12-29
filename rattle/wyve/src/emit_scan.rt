@@ -316,8 +316,9 @@ impl<'a> Text<'a> {
         self.can_line() && self.on.x86 && !self.far
     }
 
-    /// Or those of `LINED_ORDER`? On Arm both the order and what comes after the first bytes of equal ones have them: 128
-    /// at a time took 0.6 times as long as `memcmp` on Apple's, and 32 at a time as long as it.
+    /// Or those of `LINED_ORDER`? On Arm what comes after the first bytes of equal ones has them: 128 at a time took
+    /// 0.6 times as long as `memcmp` on Apple's, and 32 at a time as long as it. Not so the order: its short ones took up
+    /// to 1.6 times as long with this beside them.
     fn is_lined_order(&self) -> bool {
         self.can_line() && if self.on.x86 { self.far && !self.on.masked } else { !self.far }
     }
