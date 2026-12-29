@@ -822,7 +822,7 @@ impl Rewriting {
                 return Ok(Expr::Binary(op, Box::new(a), Box::new(b)));
             }
             if lookup(env, f).is_none() && f == "__builtin_expect" {
-                let how = match args.as_slice() {
+                let how = match args {
                     [_, Expr::Bool(true) | Expr::Int(1)] => MathOp::Mostly,
                     [_, Expr::Bool(false) | Expr::Int(0)] => MathOp::Seldom,
                     _ => return wrong(line, String::from("`__builtin_expect` takes a condition, and `YES` or `NO` for what it mostly is")),
