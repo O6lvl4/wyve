@@ -117,6 +117,7 @@ fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
 pub fn system(prints: bool) -> Vec<(&'static str, &'static str)> {
     let mut all = list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") });
     all.extend(list(include_str!("sources/device.ll")));
+    all.extend(list(include_str!("sources/shared.ll")));
     all
 }
 

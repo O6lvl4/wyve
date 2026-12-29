@@ -69,6 +69,29 @@
 + (void)write64:(WYVUInt64)value to:(WYVUInt64)address;
 @end
 
+// The same for what is `Shared`, each in one step.
+@interface WYVShared
++ (WYVUInt64)place;
++ (WYVUInt64)hold;
++ (void)release:(WYVUInt64)value;
++ (WYVUInt64)read8:(WYVUInt64)address;
++ (void)write8:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)add8:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)subtract8:(WYVUInt64)value from:(WYVUInt64)address;
++ (WYVUInt64)read32:(WYVUInt64)address;
++ (void)write32:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)add32:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)subtract32:(WYVUInt64)value from:(WYVUInt64)address;
++ (WYVUInt64)read64:(WYVUInt64)address;
++ (void)write64:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)add64:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)subtract64:(WYVUInt64)value from:(WYVUInt64)address;
+@end
+
+@interface WYVProcessor
++ (void)waitForInterrupt;
+@end
+
 @interface WYVFile
 + (BOOL)isReadableFileAtPath:(WYVString *)path;
 + (BOOL)fileExistsAtPath:(WYVString *)path;

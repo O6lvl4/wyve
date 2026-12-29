@@ -1,0 +1,59 @@
+// Methods that return arrays of strings, of structs and of arrays, and dictionaries.
+@interface Point : Struct
+@property int x;
+@property String *name;
+- (Array<String *> *)words;
+@end
+
+@interface Words
++ (Array<String *> *)longer:(UInteger)n in:(Array<String *> *)words;
++ (MutableArray<Point> *)points:(int)n;
++ (MutableDictionary<int> *)lengths:(Array<String *> *)words;
++ (Array<Array<int> *> *)rows:(int)n;
+@end
+
+@implementation Point
+- (Array<String *> *)words { return @[self.name, [String stringWithFormat:@"%d", self.x]]; }
+@end
+
+@implementation Words
++ (Array<String *> *)longer:(UInteger)n in:(Array<String *> *)words {
+    MutableArray<String *> *found = [MutableArray array];
+    for (String *w in words) { if (w.length > n) { [found addObject:w]; } }
+    return found;
+}
++ (MutableArray<Point> *)points:(int)n {
+    if (n == 0) { return [MutableArray array]; }
+    MutableArray<Point> *all = [self points:n - 1];
+    [all addObject:(Point){n, [String stringWithFormat:@"x%d", n]}];
+    return all;
+}
++ (MutableDictionary<int> *)lengths:(Array<String *> *)words {
+    MutableDictionary<int> *d = [MutableDictionary dictionary];
+    for (String *w in words) { d[w] = (int)w.length; }
+    return d;
+}
++ (Array<Array<int> *> *)rows:(int)n {
+    MutableArray<Array<int> *> *all = [MutableArray array];
+    for (int i = 0; i < n; i++) { [all addObject:@[i, i * 2]]; }
+    return all;
+}
+@end
+
+int main(void) {
+    Array<String *> *words = [@"a,bb,ccc" componentsSeparatedByString:@","];
+    int sum = 0;
+    auto lengths = [Words lengths:words];
+    for (String *w in words) { sum += lengths[w]; }
+    Log(@"%d %@", sum, [[Words longer:0 in:words] componentsJoinedByString:@","]);
+    MutableArray<Point> *points = [Words points:3];
+    Print(@"%lu", points.count);
+    for (Point p in points) { Print(@" %@", p.name); }
+    Log(@"");
+    Log(@"%@ %lu %@", [[Words longer:1 in:words] lastObject], [Words points:3].count, [Words longer:1 in:words][0]);
+    Array<Array<int> *> *rows = [Words rows:2];
+    Log(@"%lu %d:%d", rows.count, rows[1][0], rows[1][1]);
+    points[0].x = 4;
+    Log(@"%@ of %lu", [points[0] words][1], [points[0] words].count);
+    return 0;
+}

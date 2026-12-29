@@ -3035,7 +3035,7 @@ impl<'a> Ctx<'a> {
                     Gives::Struct(n) => format!("a `{}`", n),
                     Gives::Value(_) => String::from("a value"),
                     Gives::String => String::from("a string"),
-                    Gives::Array(_) => String::from("an array"),
+                    Gives::Array(_) | Gives::Held(_, _) => String::from("an array"),
                 };
                 self.at(*line).err(format!("this function returns {}", what))
             }

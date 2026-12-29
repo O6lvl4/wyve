@@ -1,6 +1,7 @@
 //! The lexer, down to the words and lines of its messages.
 
 use crate::number::literal_bits;
+use crate::given::INTO;
 use crate::results::RESULT;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -692,9 +693,10 @@ const CORE_WORDS: [(&str, &str); 14] = [
 ];
 
 /// Interfaces that come with the language. A type of the program by the same name goes before them.
-const HELPER_WORDS: [(&str, &str); 7] = [
+const HELPER_WORDS: [(&str, &str); 9] = [
     ("File", "WYVFile"), ("Input", "WYVInput"), ("ProcessInfo", "WYVProcessInfo"), ("Bits", "WYVBits"), ("Math", "WYVMath"),
-    ("Device", "WYVDevice"), ("MutableString", "WYVMutableString"),
+    ("Device", "WYVDevice"), ("Shared", "WYVShared"), ("Processor", "WYVProcessor"),
+    ("MutableString", "WYVMutableString"),
 ];
 
 /// What a program calls that which the compiler calls `word`.
@@ -705,6 +707,23 @@ fn as_program(word: &str) -> Option<&'static str> {
 /// Is it the language's own name, by either of the two?
 pub fn is_language_name(name: &str) -> bool {
     CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| w.0 == name || w.1 == name)
+}
+
+/// Without the names that the compiler gives to what a call returns: see `given.rt`.
+fn unhidden(text: &str) -> String {
+    let mut text = text.replace(INTO, "");
+    for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
+        while let Some(i) = text.find(name) {
+            let rest = &text[i + name.len()..];
+            let rest = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let before = &text[..i];
+            text = match (before.strip_suffix('`'), rest.strip_prefix('`')) {
+                (Some(b), Some(r)) => format!("{b}{said}{r}"),
+                _ => format!("{before}{said}{rest}"),
+            };
+        }
+    }
+    text
 }
 
 /// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
@@ -720,6 +739,7 @@ pub fn as_written(text: &str) -> String {
         }
         return as_written(&plain);
     }
+    let text = &unhidden(text);
     let mut out = String::new();
     let mut word = String::new();
     for c in text.chars() {
@@ -794,6 +814,10 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
         }
         let core = CORE_WORDS.iter().find(|w| w.0 == n);
         let word = core.or(HELPER_WORDS.iter().find(|w| w.0 == n && !own.iter().any(|o| o == n)));
+        // what these are made of is the compiler's own business
+        if word.is_some() && (n == "Device" || n == "Shared") && i > 0 && ts[i - 1].is_symbol("[") {
+            return Err(mistake(t.line, format!("`{n}` is what others are built on: `@interface Name : {n}`, and then a message to `Name`")));
+        }
         let kind = word.map_or(t.kind.clone(), |w| Kind::Word(String::from(w.1)));
         out.push(Token { kind, line: t.line });
     }
