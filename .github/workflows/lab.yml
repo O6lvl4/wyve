@@ -10,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: grep -m1 'model name' /proc/cpuinfo; for a in "" "-falign-loops=64" "-mllvm -align-all-nofallthru-blocks=5"; do echo "way $a"; clang -O3 -march=native -w $a m.c w.ll -o m && ./m; done
+      - run: grep -m1 'model name' /proc/cpuinfo; for a in "" "-falign-loops=64"; do echo "way $a"; clang -O3 -march=native -w $a m.c w.ll -o m && ./m; done
