@@ -136,7 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: [test.py 1/2, test.py 2/2, settled unblocked tabled texted lexer settle loader, flat checked, best, text, text-masked, asking, commands evidence, more]
+        parts: [test.py 1/2, test.py 2/2, settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, asking, commands evidence, more]
     name: rattle, ${{ matrix.parts }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
