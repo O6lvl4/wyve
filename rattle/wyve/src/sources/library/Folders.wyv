@@ -1,0 +1,26 @@
+// `[File contentsOfDirectoryAtPath:]`: what is in a folder, but for `.` and `..`, in the order of the bytes.
+@interface Folders
++ (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path;
+@end
+@implementation Folders
++ (Result<Array<String *> *> *)contentsOfDirectoryAtPath:(String *)path
+{
+    MutableArray<String *> *names = [MutableArray array];
+    UInteger room = 4096;
+    while (YES) {
+        // each name with a 0 behind it
+        Byte *all = [MutableArray<Byte> arrayWithLength:room];
+        Int64 size = [WYVSystem folder:path into:all count:room];
+        if (size < 0) { return [Result error:NotReadable]; }
+        // a folder can grow between two looks at it
+        if ((UInteger)size > room) { room = (UInteger)size * 2; continue; }
+        UInteger start = 0;
+        for (UInteger i = 0; i < (UInteger)size; i++) {
+            if (all[i] == 0) { [names addObject:[String stringWithBytes:all + start length:i - start]]; start = i + 1; }
+        }
+        break;
+    }
+    [names sort];
+    return [Result value:names];
+}
+@end

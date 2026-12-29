@@ -510,7 +510,7 @@ pub struct Kernel {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
-    Exists, Remove, MakeFolder, Environment,
+    Exists, Remove, MakeFolder, Environment, Folder,
     /// A register of so many bits
     DeviceRead(u64), DeviceWrite(u64),
     /// Where all is that is shared, and one step with some of it
@@ -538,6 +538,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Remove, "WYVSystem", "remove:"),
     (Sys::MakeFolder, "WYVSystem", "makeFolder:"),
     (Sys::Environment, "WYVSystem", "environment:into:count:"),
+    (Sys::Folder, "WYVSystem", "folder:into:count:"),
     (Sys::DeviceRead(8), "WYVDevice", "read8:"),
     (Sys::DeviceRead(32), "WYVDevice", "read32:"),
     (Sys::DeviceRead(64), "WYVDevice", "read64:"),
@@ -576,13 +577,13 @@ impl Sys {
     pub fn takes(self) -> bool {
         matches!(
             self,
-            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment
+            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment | Sys::Folder
         )
     }
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {

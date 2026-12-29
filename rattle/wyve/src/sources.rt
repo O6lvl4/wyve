@@ -14,13 +14,15 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 12] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 14] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
         &["Range", "MakeRange", "substringWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
     ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
+    ("Folders.wyv", include_str!("sources/library/Folders.wyv"), &["Folders"]),
+    ("Arguments.wyv", include_str!("sources/library/Arguments.wyv"), &["Arguments"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
     ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
     ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
@@ -32,9 +34,12 @@ pub const LIBRARY: [(&str, &str, &[&str]); 12] = [
 ];
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
-pub const LIBRARY_RESULTS: [(&str, &str, bool); 6] =
+pub const LIBRARY_RESULTS: [(&str, &str, bool); 7] =
     [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false),
-     ("valueForName", "String", true), ("indexOfObject", "UInteger", false)];
+     ("valueForName", "String", true), ("contentsOfDirectoryAtPath", "Array_String", true), ("indexOfObject", "UInteger", false)];
+
+/// Methods of the language's interfaces that are in the library, by another one there.
+pub const LIBRARY_PLACES: [(&str, &str, &str); 2] = [("File", "contentsOfDirectoryAtPath", "Folders"), ("ProcessInfo", "arguments", "Arguments")];
 
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)

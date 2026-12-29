@@ -52,6 +52,8 @@
 + (WYVInt64)remove:(WYVString *)text;
 + (WYVInt64)makeFolder:(WYVString *)text;
 @bounds(into: count)
++ (WYVInt64)folder:(WYVString *)text into:(WYVByte *)into count:(WYVUInteger)count;
+@bounds(into: count)
 + (WYVInt64)environment:(WYVString *)text into:(WYVByte *)into count:(WYVUInteger)count;
 + (WYVInt64)argumentCount;
 + (WYVInt64)argumentLength:(WYVUInteger)index;
