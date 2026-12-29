@@ -576,7 +576,9 @@ int main(int argc, char **argv) {
     IS(off <= 1.0, "%s(%a, %a) is %.3f units off", names[f], x, y, off);
   }
   // every machine gives these
-  static const uint64_t same[2][9] = {{0}, {0}};
+  static const uint64_t same[2][9] = {
+    {0x922B1B6D17F97227, 0x464FBF8BDF3988DB, 0xE1645A26FFB8BB15, 0x22B2F83923C65FB6, 0xF9E47401297912E5, 0xD94A66467559CC69, 0xF6EB70613F42012E, 0x8B552789FB28ACB8, 0x1DC79A724F8B9151},
+    {0x006F194F9EB1F501, 0x6D4F72263EB1F501, 0x93FC99119EB1F501, 0xD1BBA6095EB1F501, 0x142C0305FEB1F501, 0x0DAB94C05EB1F501, 0x520448921EB1F501, 0x546D057BFEB1F501, 0x24CEE21DDEB1F501}};
   for (int s = 0; s < 2; s++) for (int f = 0; f < 9; f++) {
     uint64_t h = 1; seed = f;
     for (int t = 0; t < 200000; t++) { double x = number(t), y = number(any() & 3); double v = s ? (double)atf(f, (float)x, (float)y) : at(f, x, y); h = (h ^ bits(v)) * 0x100000001B3; }

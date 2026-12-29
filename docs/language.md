@@ -168,7 +168,8 @@ in hexadecimal or as `'a'`.
 - `[Bits ofDouble:x]` and `ofFloat:` give the bits of a number as a `UInt64`, and `toDouble:` and
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
-- `fma(a, b, c)` is `a * b + c`, rounded once.
+- `fma(a, b, c)` is `a * b + c`, rounded once, of `float`s or `double`s.
+- `0x1.8p1` is 3: a number by its bits, as in C.
 - `sqrt(x)`, `floor(x)`, `ceil(x)`, `trunc(x)`, `round(x)` and `fabs(x)` are as in C, and give a `float` for a `float`
   and else a `double`. `round` goes away from 0 at a half. `sqrtf(x)` and its like are there for a `float`, too. A loop
   with them goes on vectors, and they give the same on every machine.
@@ -176,8 +177,10 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
-- `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
-  machine: it is worked out here, not by the system. A loop with it goes on vectors.
+- `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
+  `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
+  the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
+  number there is to a `float` (`exp` of a `float`: 1.5 units). Loops with `exp`, `log`, `atan` and `tanh` go on vectors.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `auto x = e;` has the type of `e`, as in C23, and `const auto x = e;` does not change. So do `for (auto x in xs)` and
@@ -195,6 +198,8 @@ in hexadecimal or as `'a'`.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a;` is 0 at first, `BOOL b;` is `NO`, `String *s;` is empty, and so is each field of `Ball b;`. In C such a variable
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
+- `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
+  made or filled when the function runs.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
