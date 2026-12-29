@@ -31,7 +31,6 @@
 - (int)intValue;
 - (double)doubleValue;
 - (WYVString *)stringByAppendingString:(WYVString *)other;
-+ (WYVString *)stringWithContentsOfFile:(WYVString *)path;
 - (BOOL)writeToFile:(WYVString *)path;
 - (BOOL)appendToFile:(WYVString *)path;
 @end
@@ -67,8 +66,6 @@
 
 @interface WYVFile
 + (BOOL)isReadableFileAtPath:(WYVString *)path;
-@bounds(had: used)
-+ (WYVString *)restOf:(WYVInt64)file after:(const WYVByte *)had used:(WYVUInteger)used room:(WYVUInteger)room;
 + (void)cannot:(WYVString *)what path:(WYVString *)path;
 @end
 
@@ -570,21 +567,6 @@
     return value;
 }
 
-// The whole file. It ends the program if that cannot be read: see `isReadableFileAtPath:`.
-+ (WYVString *)stringWithContentsOfFile:(WYVString *)path
-{
-    WYVByte *none = [WYVMutableArray<WYVByte> arrayWithLength:0];
-    WYVInt64 file = [WYVSystem openToRead:path];
-    if (file < 0) { [WYVFile cannot:@"read" path:path]; }
-    // room for all of it, and for one byte more, so that the end shows
-    WYVUInteger room = 65536;
-    WYVInt64 left = [WYVSystem leftIn:file];
-    if (left > 0 && left < 0x10000000000) { room = (WYVUInteger)left + 1; }
-    WYVString *all = [WYVFile restOf:file after:none used:0 room:room];
-    [WYVSystem close:file];
-    return all;
-}
-
 // NO if not all of it could be written.
 - (BOOL)writeToFile:(WYVString *)path
 {
@@ -606,7 +588,6 @@
 
 @end
 
-// Reading goes on in twice the room when it is full, by a call for the rest.
 @implementation WYVFile
 
 + (BOOL)isReadableFileAtPath:(WYVString *)path
@@ -618,20 +599,6 @@
     WYVInt64 got = [WYVSystem read:file into:one count:1];
     [WYVSystem close:file];
     return got >= 0;
-}
-
-+ (WYVString *)restOf:(WYVInt64)file after:(const WYVByte *)had used:(WYVUInteger)used room:(WYVUInteger)room
-{
-    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:room];
-    for (WYVUInteger i = 0; i < used; i++) { all[i] = had[i]; }
-    WYVUInteger n = used;
-    while (n < room) {
-        WYVInt64 got = [WYVSystem read:file into:all + n count:room - n];
-        if (got < 0) { [WYVFile cannot:@"read" path:@"to its end"]; }
-        if (got == 0) { return [WYVString stringWithBytes:all length:n]; }
-        n += (WYVUInteger)got;
-    }
-    return [WYVFile restOf:file after:all used:n room:room * 2];
 }
 
 // Say so on standard error, and end the program.
@@ -648,6 +615,7 @@
 
 @end
 
+// Reading goes on in twice the room when it is full, by a call for the rest.
 @implementation WYVInput
 
 + (WYVString *)readToEnd
