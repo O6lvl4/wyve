@@ -32,10 +32,10 @@ pub struct Tables<'a> {
 }
 
 const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `names[i] = …`, `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
-const VALUES_OPS: &str = "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`";
-const STRUCTS_OPS: &str = "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
+const VALUES_OPS: &str = "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`";
+const STRUCTS_OPS: &str = "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:`, `removeAllObjects` and `indexesSortedByKey`";
 
-const BOXES_OPS: &str = "a dictionary of strings has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
+const BOXES_OPS: &str = "a dictionary of strings has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:`, `removeAllObjects` and `indexesSortedByKey`";
 
 fn structs_ops(ty: &str) -> &'static str {
     if ty == BOX { BOXES_OPS } else { STRUCTS_OPS }
@@ -508,6 +508,29 @@ impl<'a> Tables<'a> {
         }
     }
 
+    /// `[d removeObjectForKey:key];`: what came after it moves down, as the keys are in the order in which they came.
+    fn remove(&self, d: &str, key: Expr, line: u64) -> Stmt {
+        let (keys, ends, slots) = (part(d, "keys"), part(d, "ends"), part(d, "slots"));
+        let values = match self.lookup(d) {
+            Some(Table::Structs(_, _)) => structs_of(d),
+            _ => part(d, "values"),
+        };
+        let mut find = vec![var(".k")];
+        find.append(&mut counted(&[&keys, &ends, &slots]));
+        let to = |n: u64| bin(Op::Add, bin(Op::Add, var(".at"), var(".j")), Expr::Int(n));
+        let down = |a: &str| Stmt::Assign(String::from(a), to(0), false, index(a, to(1)), line);
+        let each = |a: &str| Stmt::Loop(String::from(".j"), 0, 0, var(".left"), vec![down(a)], line);
+        let gone = |a: &str| call(a, "removeLastObject", Vec::new(), line);
+        block(vec![
+            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![key], false, line),
+            declare(".at", table("drop:keys:used:ends:count:slots:room:", find), line),
+            Stmt::If(bin(Op::Ne, var(".at"), Expr::Int(0)), vec![
+                declare(".left", bin(Op::Sub, bin(Op::Sub, many(&ends), Expr::Int(1)), var(".at")), line),
+                each(&ends), each(&values), gone(&ends), gone(&values),
+            ], Vec::new(), line),
+        ], line)
+    }
+
     fn remove_all(&self, d: &str, line: u64) -> E<Vec<Stmt>> {
         let gone = |a: &str| call(a, "removeAllObjects", Vec::new(), line);
         let (ends, slots) = (part(d, "ends"), part(d, "slots"));
@@ -557,11 +580,17 @@ impl<'a> Tables<'a> {
             }
             Expr::Call(d, s, args) => {
                 let changes = match self.lookup(d) {
+                    Some(Table::Values(_, c) | Table::Structs(_, c)) if s == "removeObjectForKey:" && args.len() == 1 => {
+                        if !*c {
+                            return frozen(d, DICTIONARY, line);
+                        }
+                        return Ok(vec![self.remove(d, self.expr(line, &args[0])?, line)]);
+                    }
                     Some(Table::Strings(c)) => *c,
                     _ => return plain(),
                 };
                 let (keys, ends) = (part(d, "keys"), part(d, "ends"));
-                if !changes && matches!(s.as_str(), "addObject:" | "removeLastObject" | "sort" | "insertObject:atIndex:" | "removeObjectAtIndex:" | "replaceObjectAtIndex:withObject:") {
+                if !changes && matches!(s.as_str(), "addObject:" | "removeLastObject" | "sort" | "insertObject:atIndex:" | "removeObjectAtIndex:" | "replaceObjectAtIndex:withObject:" | "removeObject:" | "exchangeObjectAtIndex:withObjectAtIndex:") {
                     return frozen(d, STRINGS, line);
                 }
                 match (s.as_str(), args.len()) {
@@ -575,6 +604,17 @@ impl<'a> Tables<'a> {
                     }
                     ("replaceObjectAtIndex:withObject:", 2) => {
                         Ok(vec![block(placed(d, self.expr(line, &args[1])?, self.expr(line, &args[0])?, line), line)])
+                    }
+                    ("exchangeObjectAtIndex:withObjectAtIndex:", 2) => {
+                        let place = |x: &str, i: Expr| declare(x, bin(Op::Add, i, Expr::Int(1)), line);
+                        let set = |i: Expr, e: Expr| Stmt::Assign(ends.clone(), i, false, e, line);
+                        Ok(vec![block(vec![
+                            place(".at", self.expr(line, &args[0])?),
+                            place(".to", self.expr(line, &args[1])?),
+                            declare(".one", index(&ends, var(".at")), line),
+                            set(var(".at"), index(&ends, var(".to"))),
+                            set(var(".to"), var(".one")),
+                        ], line)])
                     }
                     // The number of string `i` is in `ends[i + 1]`: those after it move. `.left` stops the program if the
                     // place is past the end.

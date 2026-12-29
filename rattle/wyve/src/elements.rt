@@ -3,16 +3,18 @@
 
 use crate::blocks::parsed;
 use crate::program::*;
+use crate::surface::BOX;
 use crate::tree::*;
 use crate::walk::*;
 
-/// The variables, and what they hold: a struct, or an array of what follows `[`, with `+` if that can grow.
+/// The variables, and what they hold: a struct, an array of what follows `[`, with `+` if that can grow, or a dictionary of what
+/// follows `{`.
 type Names = Vec<(String, String)>;
 
 const FIND: &str = "WYVFind";
-const CHANGES: [&str; 7] = [
+const CHANGES: [&str; 9] = [
     "addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:",
-    "replaceObjectAtIndex:withObject:",
+    "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:",
 ];
 
 fn var(x: &str) -> Expr {
@@ -23,10 +25,17 @@ fn both(op: Op, a: Expr, b: Expr) -> Expr {
     Expr::Binary(op, Box::new(a), Box::new(b))
 }
 
+/// The place of the last of `many`: it stops the program if there is none.
+fn last(many: Expr) -> Expr {
+    both(Op::Sub, many, Expr::Int(1))
+}
+
 struct Elements<'a> {
     program: &'a Program,
     /// The types that something is looked for in arrays of
     asked: Vec<String>,
+    /// How many copies have been made for loops
+    copies: u64,
     /// The parameters of the function
     passed: Vec<String>,
 }
@@ -38,6 +47,7 @@ fn held(ty: &Type) -> Option<String> {
         Type::Record(n, pointer, _) => match n.split_once(' ') {
             Some(("growing", t)) => Some(format!("[+{}", t)),
             Some(("reading", t)) => Some(format!("[{}", t)),
+            Some(("dictionary", t)) => Some(format!("{{{}", t)),
             Some(_) => None,
             None if *pointer => Some(format!("[{}", n)),
             None => Some(n.clone()),
@@ -80,9 +90,50 @@ impl<'a> Elements<'a> {
         Some((String::from(of.trim_start_matches('+')), of.starts_with('+')))
     }
 
+    /// `d.allKeys`, `d.allValues`, or `[d allKeys]`: the dictionary, what the array is of, and the method that gives one of them.
+    fn all_of(&self, names: &Names, e: &Expr) -> Option<(String, String, &'static str)> {
+        let (d, f) = match e {
+            Expr::Var(x) => x.rsplit_once('.')?,
+            Expr::Call(x, f, args) if args.is_empty() => (x.as_str(), f.as_str()),
+            _ => return None,
+        };
+        let ty = lookup(names, d)?.strip_prefix("{")?;
+        let ty = if ty == BOX { "WYVString" } else { ty };
+        match f {
+            "allKeys" => Some((String::from(d), String::from("WYVString"), "keyAtIndex:")),
+            "allValues" => Some((String::from(d), String::from(ty), "valueAtIndex:")),
+            _ => None,
+        }
+    }
+
+    /// `x` as an array of all of them.
+    fn gathered(&self, x: &str, all: &(String, String, &'static str), changes: bool, line: u64) -> Vec<Stmt> {
+        let (d, ty, one) = all;
+        let count = || var(&format!("{}.count", d));
+        let add = Expr::Call(String::from(x), String::from("addObject:"), vec![Expr::Call(d.clone(), String::from(*one), vec![var(".nth")])]);
+        // as `@[…]` is made: see `Parser::made`
+        if !changes && ty != "WYVString" {
+            let place = Expr::Call(ty.clone(), String::from("alloc:"), vec![count()]);
+            let put = Stmt::Assign(String::from(x), var(".nth"), false, Expr::Call(d.clone(), String::from(*one), vec![var(".nth")]), line);
+            return vec![
+                Stmt::Pointer(ty.clone(), String::from(x), place, line),
+                Stmt::Loop(String::from(".nth"), 0, 0, count(), vec![put], line),
+                Stmt::Growing(String::from("fixed"), String::from(x), Expr::Int(0), line),
+            ];
+        }
+        let mut out = vec![
+            Stmt::Growing(ty.clone(), String::from(x), count(), line),
+            Stmt::Loop(String::from(".nth"), 0, 0, count(), vec![Stmt::Do(add, line)], line),
+        ];
+        if !changes {
+            out.push(Stmt::Growing(String::from("frozen"), String::from(x), Expr::Int(0), line));
+        }
+        out
+    }
+
     fn many(&self, a: &Expr) -> Expr {
         match a {
-            Expr::Var(x) => var(&format!("{}.count", x)),
+            Expr::Var(x) => var(&many_of(x)),
             a => Expr::Send(Box::new(a.clone()), String::from("count"), Vec::new()),
         }
     }
@@ -94,21 +145,43 @@ impl<'a> Elements<'a> {
         }
     }
 
+    /// `ps[i].items.lastObject`
+    fn ending(&self, names: &Names, e: Expr) -> Expr {
+        if let Expr::Index(x, i) = &e {
+            for (f, first) in [(".firstObject", true), (".lastObject", false)] {
+                if let Some(a) = x.strip_suffix(f) {
+                    let inner = Expr::Index(String::from(a), i.clone());
+                    if self.of_array(names, &inner).is_some() {
+                        return self.at(&inner, if first { Expr::Int(0) } else { last(self.many(&inner)) });
+                    }
+                }
+            }
+        }
+        e
+    }
+
     fn expr(&mut self, names: &Names, line: u64, e: &Expr) -> E<Expr> {
         let mut es = Vec::new();
         for a in e.parts() {
             es.push(self.expr(names, line, a)?);
         }
         let e = e.rebuilt(es);
-        let last = |c: Expr| both(Op::Sub, c, Expr::Int(1));
+        if let Expr::Index(_, _) = &e {
+            return Ok(self.ending(names, e));
+        }
         if let Expr::Var(x) = &e {
+            if let Some(all) = x.strip_suffix(".count").or(x.strip_suffix(".length")) {
+                if let Some((d, _, _)) = self.all_of(names, &var(all)) {
+                    return Ok(var(&format!("{}.count", d)));
+                }
+            }
             // `xs.lastObject.speed` is a field of an element
             for (f, first) in [(".firstObject", true), (".lastObject", false)] {
                 if let Some((a, more)) = x.split_once(f) {
                     let whole = var(a);
                     if (more.is_empty() || more.starts_with('.')) && self.of_array(names, &whole).is_some() {
                         let i = if first { Expr::Int(0) } else { last(self.many(&whole)) };
-                        return Ok(Expr::Index(format!("{}{}", a, more), Box::new(i)));
+                        return Ok(self.ending(names, Expr::Index(format!("{}{}", a, more), Box::new(i))));
                     }
                 }
             }
@@ -119,6 +192,18 @@ impl<'a> Elements<'a> {
             Expr::Send(to, s, args) => ((**to).clone(), s.as_str(), args),
             _ => return Ok(e),
         };
+        if let Expr::Index(a, i) = &to {
+            // `[xs lastObject].speed`
+            let known = lookup(names, a).is_some_and(|t| t.starts_with('[') || t.starts_with('{'));
+            if known && s.starts_with('.') && args.is_empty() {
+                return Ok(Expr::Index(format!("{}{}", a, s), i.clone()));
+            }
+        }
+        if let (Expr::Var(d), "objectForKey:", [k]) = (&to, s, args.as_slice()) {
+            if lookup(names, d).is_some_and(|t| t.starts_with('{')) {
+                return Ok(Expr::Index(d.clone(), Box::new(k.clone())));
+            }
+        }
         let of = match self.of_array(names, &to) {
             Some((of, _)) => of,
             None => return Ok(e),
@@ -147,8 +232,12 @@ impl<'a> Elements<'a> {
             Expr::Call(x, s, args) => (x, s.as_str(), args),
             _ => return Ok(None),
         };
+        if s == "setObject:forKey:" && lookup(names, x).is_some_and(|t| t.starts_with('{')) {
+            let (v, k) = (self.expr(names, line, &args[0])?, self.expr(names, line, &args[1])?);
+            return Ok(Some(Stmt::Assign(x.clone(), k, false, v, line)));
+        }
         let of = match self.of_array(names, &var(x)) {
-            Some((of, true)) if of != "WYVString" => of,
+            Some((of, true)) if of != "WYVString" || s == "removeObject:" => of,
             Some((of, false)) if of != "WYVString" && !x.contains('.') && CHANGES.contains(&s) => {
                 if self.passed.contains(x) {
                     return wrong(line, format!("`{}` is only read here: to change it, take a `WYVMutableArray`", x));
@@ -169,7 +258,7 @@ impl<'a> Elements<'a> {
             None => Stmt::Record(of.clone(), String::from(".one"), vec![e], false, line),
         };
         let count = || var(&format!("{}.count", x));
-        let (at, left, k) = (|| var(".at"), || var(".left"), || var(".k"));
+        let (at, left, k) = (|| var(".at"), || var(".left"), || var(".nth"));
         let one = || Expr::Int(1);
         // `.left` stops the program if the place is past the end
         let out = match (s, all.as_slice()) {
@@ -178,7 +267,7 @@ impl<'a> Elements<'a> {
                 vec![
                     place(".at", i.clone()),
                     place(".left", both(Op::Sub, both(Op::Sub, count(), one()), at())),
-                    Stmt::Loop(String::from(".k"), 0, 0, left(), vec![set(here(), element(both(Op::Add, here(), one())))], line),
+                    Stmt::Loop(String::from(".nth"), 0, 0, left(), vec![set(here(), element(both(Op::Add, here(), one())))], line),
                     Stmt::Do(Expr::Call(x.clone(), String::from("removeLastObject"), Vec::new()), line),
                 ]
             }
@@ -189,10 +278,37 @@ impl<'a> Elements<'a> {
                     place(".at", i.clone()),
                     place(".left", both(Op::Sub, count(), at())),
                     Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![var(".one")]), line),
-                    Stmt::Loop(String::from(".k"), 0, 0, left(), vec![set(here(), element(both(Op::Sub, here(), one())))], line),
+                    Stmt::Loop(String::from(".nth"), 0, 0, left(), vec![set(here(), element(both(Op::Sub, here(), one())))], line),
                     set(at(), var(".one")),
                 ]
             }
+            // all that are equal, from the end
+            ("removeObject:", [e]) => {
+                let same = match Number::named(&of) {
+                    Some(_) => both(Op::Eq, element(var(".i")), var(".one")),
+                    None if of == "WYVString" => {
+                        Expr::Send(Box::new(Expr::Call(x.clone(), String::from("#at:"), vec![var(".i")])), String::from("isEqualToString:"), vec![var(".one")])
+                    }
+                    None => return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of)),
+                };
+                let gone = Expr::Call(x.clone(), String::from("removeObjectAtIndex:"), vec![var(".i")]);
+                let gone = self.change(names, line, &gone)?.unwrap_or(Stmt::Do(gone, line));
+                vec![
+                    named(e.clone()),
+                    place(".all", count()),
+                    Stmt::Loop(String::from(".n"), 0, 0, var(".all"), vec![
+                        place(".i", both(Op::Sub, both(Op::Sub, var(".all"), one()), var(".n"))),
+                        Stmt::If(same, vec![gone], Vec::new(), line),
+                    ], line),
+                ]
+            }
+            ("exchangeObjectAtIndex:withObjectAtIndex:", [i, j]) => vec![
+                place(".at", i.clone()),
+                place(".to", j.clone()),
+                named(element(at())),
+                set(at(), element(var(".to"))),
+                set(var(".to"), var(".one")),
+            ],
             ("replaceObjectAtIndex:withObject:", [i, e]) => return Ok(Some(set(i.clone(), e.clone()))),
             _ => return Ok(None),
         };
@@ -210,6 +326,53 @@ impl<'a> Elements<'a> {
                     continue;
                 }
             }
+            if let Stmt::Pointer(ty, x, e, _) = s {
+                let (bare, changes) = match ty.strip_prefix("mutable ") {
+                    Some(t) => (t, true),
+                    None => (ty.as_str(), false),
+                };
+                let (from, copied) = match e {
+                    Expr::Call(d, f, _) if f == "mutableCopy" || f == "copy" => (var(d), true),
+                    Expr::Send(d, f, _) if f == "mutableCopy" || f == "copy" => ((**d).clone(), true),
+                    e => (e.clone(), false),
+                };
+                if let Some(all) = self.all_of(&names, &from) {
+                    let held = |t: &str| if t == "WYVString" { String::from("WYVString *") } else { String::from(t) };
+                    if all.1 != bare {
+                        return wrong(line, format!("this gives an array of `{}`, and `{}` is one of `{}`", held(&all.1), x, held(bare)));
+                    }
+                    if changes && !copied && !x.starts_with('.') {
+                        return wrong(line, format!("`{}` can change, so it needs an array of its own: `[… mutableCopy]`", x));
+                    }
+                    out.append(&mut self.gathered(x, &all, changes, line));
+                    names.insert(0, (x.clone(), format!("[{}{}", if changes { "+" } else { "" }, bare)));
+                    continue;
+                }
+            }
+            if let Stmt::Loop(i, a, b, n, body, _) = s {
+                // `for (… in d.allKeys)` goes through them as they are at first, so the dictionary may change in it
+                let whole = i.strip_prefix(".each.").and_then(|r| r.rsplit_once('.'));
+                if let Some((whole, one)) = whole {
+                    if let (Some(all), Expr::Var(_)) = (self.all_of(&names, &var(whole)), n) {
+                        self.copies += 1;
+                        let copy = format!(".all{}", self.copies);
+                        let to = format!(".each.{}.{}", copy, one);
+                        let mut body = body.clone();
+                        if let Some(first) = body.first_mut() {
+                            let i = || var(&to);
+                            let e = if all.1 == "WYVString" { Expr::Call(copy.clone(), String::from("#at:"), vec![i()]) } else { Expr::Index(copy.clone(), Box::new(i())) };
+                            *first = first.rebuilt(vec![e], Vec::new());
+                        }
+                        let mut made = self.gathered(&copy, &all, false, line);
+                        let mut inner = names.clone();
+                        inner.insert(0, (copy.clone(), format!("[{}", all.1)));
+                        let round = Stmt::Loop(to, *a, *b, var(&format!("{}.#", copy)), body, line);
+                        made.append(&mut self.stmts(inner, &[round])?);
+                        out.push(Stmt::If(Expr::Bool(true), made, Vec::new(), line));
+                        continue;
+                    }
+                }
+            }
             let mut es = Vec::new();
             for e in s.exprs() {
                 es.push(self.expr(&names, line, e)?);
@@ -224,6 +387,7 @@ impl<'a> Elements<'a> {
                 Stmt::Records(t, x, _, _) => Some((x, format!("[{}", t))),
                 Stmt::Pointer(t, x, _, _) if t == "mutable WYVString" => Some((x, String::from("[+WYVString"))),
                 Stmt::Pointer(t, x, _, _) if !t.contains(' ') => Some((x, format!("[{}", t))),
+                Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x, format!("{{{}", &t["dictionary ".len()..]))),
                 Stmt::Growing(t, x, _, _) if !t.contains(' ') && t != "fixed" && t != "frozen" => Some((x, format!("[+{}", t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
                 _ => None,
@@ -258,7 +422,7 @@ fn source(types: &[String]) -> String {
 impl Program {
     pub fn elements(mut self) -> E<Program> {
         let mut all = Vec::new();
-        let mut asked = Elements { program: &self, asked: Vec::new(), passed: Vec::new() };
+        let mut asked = Elements { program: &self, asked: Vec::new(), copies: 0, passed: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut out = Vec::new();
             for (d, b) in defs.iter() {
