@@ -23,7 +23,7 @@
     for (WYVUInteger i = 0; i < n; i++) { v = v * 10 + (WYVInt64)s[i] - 48; }
     return v;
 }
-// on x86, eight rounds are asked about at once, and there is no jump on what `c` is
+// eight rounds are asked about at once, while as many are left; the total keeps its check
 + (WYVInt64)list:(const WYVByte *)s count:(WYVUInteger)n from:(WYVInt64)start onto:(WYVInt64)total
 {
     WYVInt64 sum = total;

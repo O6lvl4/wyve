@@ -147,7 +147,7 @@ MUTANTS = [  # (what, file, from, to)
   ("calm: larger than asked for", "Wyve/Opt.lean", "(liftOf L) (.i64 37)", "(liftOf L) (.i64 38)"),
   ("calm: a sum grows less", "Wyve/Opt.lean", "(.set .i64 x e.wrap, max B m)", "(.set .i64 x e.wrap, B)"),
   ("calm: one is not asked about", "Wyve/Opt.lean", "| x :: xs => .bin .i64 .or (.bin .i64 .wadd (.var .i64 x) (.i64 0x1000000000)) (liftOf xs)", "| _ :: xs => liftOf xs"),
-  ("calm: the first is set in both branches", "Wyve/Opt.lean", "(.set .i64 y e) .skip) (.ite", "(.set .i64 y e) (.set .i64 y e)) (.ite"),
+  ("calm: more rounds than asked for", "Wyve/Opt.lean", "(b.calmTurn L c 7 (2 ^ 36))", "(b.calmTurn L c 7 (2 ^ 35))"),
   ("calm: the end is not looked for", "Wyve/Opt.lean", "fun t => .seq q (.ite c t .skip)", "fun t => .seq q t"),
   ("signed: taken for a sum", "Wyve/Opt.lean", ".bin .i64 .wsub a.wrap b.wrap", ".bin .i64 .wadd a.wrap b.wrap"),
   ("small: one is not asked about", "Wyve/Opt.lean", "| x :: xs => .bin .u64 .or (.var .u64 x) (orOf xs)", "| _ :: xs => orOf xs"),

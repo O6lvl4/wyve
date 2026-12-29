@@ -1,4 +1,3 @@
-import Wyve.Scan
 import Wyve.Flow
 /-
   What LLVM cannot find out by itself, found here and told to it. Four things:
@@ -376,17 +375,11 @@ def GS.turn (L : List String) (c : GE .bool) (b : GS) : Nat → GS
   | 0 => b.light L
   | j + 1 => .seq (b.light L) (.ite c (b.turn L c j) .skip)
 
-/-! The same for numbers with a sign, and without the jump. In `if (c == ',') { sum += v; v = 0; } else
-{ v = v * 10 + c - 48; }` no processor foresees where a number ends. Once nothing there can overflow, LLVM
-can work out both and pick, and does if each branch sets one variable: so the first of several goes into an
-`if` of its own. Only x86 gains by it: on Arm the jump is the faster of the two. -/
-
-/-- `if (c) { x = e; … } else …`, one variable after the other, if `c` is about a byte: it stays as it is. -/
-def GS.fork (c : GE .bool) (a b : GS) : GS :=
-  match c, a with
-  | .cmp .u8 op (.var _ x) (.u8 k), .seq (.set .i64 y e) r =>
-    .seq (.ite (.cmp .u8 op (.var .u8 x) (.u8 k)) (.set .i64 y e) .skip) (.ite (.cmp .u8 op (.var .u8 x) (.u8 k)) r b)
-  | _, _ => .ite c a b
+/-! The same for numbers with a sign, and for the end of the loop. In `if (c == ',') { sum += v; v = 0; }
+else { v = v * 10 + c - 48; }` one question for eight rounds tells that nothing about `v` can overflow, and
+one that eight rounds are left: LLVM then drops the test of `i` in each of them, and the bounds of `s[i]`.
+The jump on `c` stays. To work out both branches and pick is twice as fast where no processor foresees
+the commas, and three times as slow where it does, as each round then waits for the one before. -/
 
 /-- `st` without the checks, and the most that any in `L` can be after it, if they were at most `B`. -/
 def GS.calm (L : List String) (B : Nat) : GS → Option (GS × Nat)
@@ -396,7 +389,7 @@ def GS.calm (L : List String) (B : Nat) : GS → Option (GS × Nat)
     | some (a', B1) => (b.calm L B1).map fun (b', B2) => (.seq a' b', B2)
     | none => none
   | .ite c a b => match a.calm L B, b.calm L B with
-    | some (a', x), some (b', y) => some (GS.fork c a' b', max x y)
+    | some (a', x), some (b', y) => some (.ite c a' b', max x y)
     | _, _ => none
   | .set .i64 x e => if x ∈ L then (e.span L B).map fun m => (.set .i64 x e.wrap, max B m) else some (.set .i64 x e, B)
   | .set t x e => some (.set t x e, B)
@@ -409,21 +402,11 @@ def GS.calmTurn (L : List String) (c : GE .bool) (b : GS) : Nat → Nat → Opti
     | some (q, B') => (b.calmTurn L c j B').map fun t => .seq q (.ite c t .skip)
     | none => none
 
-/-- The variables with a sign that `st` sets, and whether a branch has several checks in a row. -/
+/-- The variables that get a value by several checks in a row, and those that it is made of. -/
 def GS.signed : GS → List String
   | .seq a b | .ite _ a b => a.signed ++ b.signed
-  | .set .i64 x _ => [x]
+  | .set .i64 x e => if 2 ≤ e.checks then x :: e.signedVars else []
   | _ => []
-
-def GS.heavy : GS → Bool
-  | .seq a b | .ite _ a b => a.heavy || b.heavy
-  | .set .i64 _ e => decide (2 ≤ e.checks)
-  | _ => false
-
-def GS.strained : GS → Bool
-  | .seq a b => a.strained || b.strained
-  | .ite _ a b => a.heavy || b.heavy
-  | _ => false
 
 def liftOf : List String → GE .i64
   | [] => .i64 0
@@ -433,10 +416,15 @@ def liftOf : List String → GE .i64
 /-- Are they all from -2^36 to 2^36? -/
 def tameOf (L : List String) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (liftOf L) (.i64 37)) (.i64 0)
 
-/-- Eight rounds of `while (c) b` for when they are. -/
+/-- Eight rounds of `while (i < h) b` if they are and there are as many left, or else one. -/
 def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
   let L := b.signed.eraseDups
-  if x86 && b.strained && L.length ≤ 3 then b.calmTurn L c 7 (2 ^ 36) else none
+  match c with
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 then
+      (b.calmTurn L c 7 (2 ^ 36)).map fun t =>
+        .ite (.cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 8)) (.ite (tameOf L) t b) b
+    else none
+  | _ => none
 
 def GS.rounds : GS → GS
   | .seq a b => .seq a.rounds b.rounds
@@ -446,7 +434,7 @@ def GS.rounds : GS → GS
     if b.plain && b.forks && b.binds.isEmpty && (b.light L).binds.isEmpty && L.length ≤ 3 && b.fits L 7 (2 ^ 32) then
       .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) (b.turn L c 7) b.easy)
     else match b.calmly c with
-      | some t => .while c (.ite (tameOf b.signed.eraseDups) t b.easy)
+      | some b' => .while c b'
       | none => .while c b.rounds.easy
   | st => st
 
