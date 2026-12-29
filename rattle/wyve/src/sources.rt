@@ -14,12 +14,13 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 8] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 9] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
         &["Range", "MakeRange", "substringWithRange", "stringByReplacingCharactersInRange"]),
     ("Search.wyv", include_str!("sources/library/Search.wyv"), &["rangeOfString"]),
+    ("Environment.wyv", include_str!("sources/library/Environment.wyv"), &["Environment"]),
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
     ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
     ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
@@ -28,9 +29,9 @@ pub const LIBRARY: [(&str, &str, &[&str]); 8] = [
 ];
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
-pub const LIBRARY_RESULTS: [(&str, &str, bool); 5] =
+pub const LIBRARY_RESULTS: [(&str, &str, bool); 6] =
     [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false),
-        ("indexOfObject", "UInteger", false)];
+     ("valueForName", "String", true), ("indexOfObject", "UInteger", false)];
 
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)
@@ -113,6 +114,7 @@ fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
 pub fn system(prints: bool) -> Vec<(&'static str, &'static str)> {
     let mut all = list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") });
     all.extend(list(include_str!("sources/device.ll")));
+    all.extend(list(include_str!("sources/shared.ll")));
     all
 }
 
