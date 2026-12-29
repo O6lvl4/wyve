@@ -50,7 +50,7 @@ typedef U(*W)(const B*,const B*,const U*,const U*,U);
 #define P(w) r_##w,
 #define N(w) #w,
 static W ws[]={ALL(P)}; static const char*ns[]={ALL(N)};
-enum{K=8,CNT=100};
+enum{K=7,CNT=100};
 static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
 static B a_[8192+64],b_[8192+64];
 int main(void){
