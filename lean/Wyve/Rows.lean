@@ -333,7 +333,9 @@ partial def Rows.stmts (rs : Rows) : List SStmt → E (List SStmt)
         let (a, n) := (x ++ "$from", x ++ "$many")
         next ((x, .view bare items (.var a) (.var n) none) :: rs) (first ++ [.decl .u64 a start l, .decl .u64 n many l])
       let other : E (List SStmt) := do
-        if !mutable || t == "mutable WYVString" then return ← next (rs.filter (·.1 != x)) [.pointer t x (← e l v) l]
+        -- an array in a struct is seen to in `Texts.lean`
+        let inStruct : Bool := match v with | .var y | .index y _ => y.contains '.' && (rs.at? y).isNone | _ => false
+        if inStruct || !mutable || t == "mutable WYVString" then return ← next (rs.filter (·.1 != x)) [.pointer t x (← e l v) l]
         let copied := match v with | .call _ "mutableCopy" [] | .send _ "mutableCopy" [] => true | _ => false
         unless copied do err l s!"`{x}` can change, so it needs an array of its own: `[{growingName} array]`, or `[… mutableCopy]` for a copy of another"
         next (rs.filter (·.1 != x)) [.growing bare x (.int 8) l, block (← rs.copy l bare x v) l]

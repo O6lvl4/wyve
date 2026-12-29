@@ -22,7 +22,16 @@ import Wyve.Rows
 namespace Wyve
 
 /-- A struct with nothing but an array of `type`. -/
-def listName (type : String) : String := s!"$list-{type}"
+def listName (type : String) (changes : Bool := false) : String := if changes then s!"$room-{type}" else s!"$list-{type}"
+
+/-- What a statement can do to an array that is a property. -/
+def mutators : List String := ["addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects"]
+/-- `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it. -/
+def changeName : String := "#change"
+/-- A struct that is only read while the copy of it is there, so that both can have one array. -/
+def lentName : String := "#lent"
+/-- And one that needs its own, whatever it looks like. -/
+def ownName : String := "#own"
 
 /-- What a function has under a name that is a struct or an array of them. -/
 inductive Kind | value | array | growing
@@ -46,6 +55,8 @@ structure Texts where
   texts : List (String × String)
   /-- the fields at hand are no strings but arrays of this -/
   elem : Option String := none
+  /-- and these arrays can change: each has a place of its own in the text, with room for more -/
+  changes : Bool := false
   sigs : List (Method × Sig)
   /-- the methods that write to `self`, and those that take a `.chars` -/
   changing : List (String × String)
@@ -61,7 +72,7 @@ structure Texts where
 abbrev X := StateT (List String) E
 
 /-- What the names of the texts begin with. -/
-def Texts.base (t : Texts) : String := match t.elem with | none => ".chars" | some e => ".items_" ++ e
+def Texts.base (t : Texts) : String := match t.elem with | none => ".chars" | some e => (if t.changes then ".rooms_" else ".items_") ++ e
 def Texts.callerText (t : Texts) : String := t.base
 def Texts.levelText (t : Texts) (n : Nat) : String := if n == 0 then t.callerText else s!"{t.base}{n}"
 def Texts.paramText (t : Texts) (x : String) : String := s!"{t.base}.{x}"
@@ -162,7 +173,9 @@ def Texts.params (t : Texts) (m : Method) (s : Sig) : List (String × Holder) :=
 
 /-- The text that a parameter is with. -/
 def Texts.homeOf (t : Texts) (m : Method) (x : String) (h : Holder) : String :=
-  if Texts.oneText m.1 then t.paramText "all" else if t.grows.contains m && h.param == some true then t.callerText else t.paramText x
+  if Texts.oneText m.1 then t.paramText "all" else
+    -- a struct that is only read may be one of those that are changed, and then its arrays get to where theirs do
+    if t.grows.contains m && (h.param == some true || t.elem.isSome && (h.kind != .value || x == "self")) then t.callerText else t.paramText x
 
 /-- The texts a method takes in addition. -/
 def Texts.extra (t : Texts) (m : Method) (s : Sig) : List String :=
@@ -177,8 +190,11 @@ inductive Flow | from_ (to x : String) | fresh (to : String) (level : Nat)
 mutual
 /-- Where the strings of a struct come from; `none`: they are new. -/
 partial def Texts.origins (t : Texts) (e : SExpr) : List (Option String) := match e with
+  | .call "#lent" _ [e] => { t with changes := false }.origins e
+  | .call "#own" _ _ => [none]
   | .var x | .index x _ => match t.at? x with
-    | some (h, _, .struct _) | some (h, _, .text) => [some h]
+    -- of arrays that change there is a copy, wherever they come from
+    | some (h, _, .struct _) | some (h, _, .text) => [if t.changes then none else some h]
     | _ => [none]
   | .call n "#make" es => t.originsMade n es
   | .send to s _ => if s.startsWith "." then t.origins to else [none]
@@ -287,10 +303,13 @@ def Texts.longer (t : Texts) (h : String) : X SExpr := do
   refuseX t.line "a new string for a struct or a dictionary from outside this @autoreleasepool" (unsupported := true)
     (notes := ["its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"])
 
+/-- The text `h`, to write to something in it. A method that was passed it takes one that can be changed. -/
+def Texts.written! (t : Texts) (h : String) : X Unit := if h.startsWith (t.base ++ ".") then useText t.callerText else useText h
+
 def Texts.home (t : Texts) (x : String) : String := (t.homes.lookup x).getD (t.levelText t.level)
 
 /-- Where the array with the number `v` begins, and how much is in it. -/
-def startOf (v : SExpr) : SExpr := .bit .shr v (.int 28)
+def startOf (v : SExpr) (changes : Bool := false) : SExpr := if changes then .bit .shl (.bit .shr v (.int 33)) (.int 2) else .bit .shr v (.int 28)
 def lengthOfText (v : SExpr) : SExpr := .bit .and v (.int (2 ^ 28 - 1))
 
 /-- Where the array with the number `v` begins, and how much is in it. One with a name of its own has both in variables, so that a
@@ -299,9 +318,9 @@ def Texts.view (t : Texts) (v : SExpr) : SExpr × SExpr := match v with
   | .var y =>
     let own := (y.splitOn ".").headD y
     match t.elem, t.holders.lookup own with
-    | some e, some h => if h.type == listName e && h.param.isNone then (.var (own ++ "$from"), .var (own ++ "$many")) else (startOf v, lengthOfText v)
-    | _, _ => (startOf v, lengthOfText v)
-  | _ => (startOf v, lengthOfText v)
+    | some e, some h => if h.type == listName e t.changes && h.param.isNone then (.var (own ++ "$from"), .var (own ++ "$many")) else (startOf v t.changes, lengthOfText v)
+    | _, _ => (startOf v t.changes, lengthOfText v)
+  | _ => (startOf v t.changes, lengthOfText v)
 
 def Texts.stringIn (t : Texts) (h : String) (v : SExpr) : X SExpr := do
   useText h
@@ -321,6 +340,8 @@ def Texts.item (t : Texts) (h field : String) (v i : SExpr) : X SExpr := do
     | _, _ => false
   return .index (if field.isEmpty then h else s!"{h}.{field}") (.bin .add start (← if known then pure i else Wyve.within t.line many i))
 
+def Texts.isAlias (t : Texts) (x : String) : Bool := t.elem.any fun e => (t.holders.lookup (headOf x)).any (·.type == listName e t.changes)
+
 /-- Is it an array in a struct? -/
 def Texts.isList (t : Texts) (e : SExpr) : Bool := t.elem.isSome && match e with
   | .var y => (t.at? y).any fun (_, d, g) => g matches .text && d.kind == .value
@@ -330,6 +351,28 @@ def Texts.isList (t : Texts) (e : SExpr) : Bool := t.elem.isSome && match e with
 
 /-- Why the array `x`, or something in it, is not changed. -/
 def Texts.fixed (_ : Texts) (x : String) : String := s!"`{((x.splitOn "$").headD x)}` is an `{arrayName}`, which does not change: give the property a new one"
+
+/-- An array with nothing in it. -/
+def SExpr.isNewArray : SExpr → Bool
+  | .call "WYVMutableArray" f _ => f == "array" || f == "new" || f == "arrayWithCapacity:"
+  | .send (.call "WYVMutableArray" "#make" _) f _ => f == "init" || f == "initWithCapacity:"
+  | _ => false
+
+/-- What `[p.xs mutableCopy]` is a copy of: to put it anywhere makes one. -/
+def Texts.uncopied (t : Texts) (e : SExpr) : SExpr := match e with
+  | .call x f [] => if (f == "mutableCopy" || f == "copy") && t.isList (.var x) then .var x else e
+  | .send x f [] => if (f == "mutableCopy" || f == "copy") && t.isList x then x else e
+  | e => e
+
+/-- What puts something into the text. -/
+def Texts.lists (t : Texts) : String := if t.changes then "WYVRooms" else "WYVLists"
+
+/-- Is it a struct that stays where it is, so that a copy of it needs arrays of its own? -/
+partial def Texts.kept (t : Texts) (e : SExpr) : Bool := t.changes && !Texts.oneText t.own.1 && match e with
+  | .var x => !x.startsWith "m$"
+  | .index .. => true
+  | .send to s [] => s.startsWith "." && t.kept to
+  | _ => false
 
 /-- `p.xs` of `p.xs.speed`. -/
 def pathTo (x field : String) : String := (x.dropEnd (field.length + 1)).toString
@@ -434,24 +477,29 @@ partial def Texts.fields (t : Texts) (type : String) (es : List SExpr) (want : S
     | .text => t.put e want
     | .struct s => do
       let (e', h) ← t.made e want
-      if h != want && t.has s then
+      if (h != want || t.kept e) && t.has s then
         refuseX t.line s!"the `{s}` in this has its characters elsewhere: put it in a variable first, and give that its strings" (unsupported := true)
       return e'
     | _ => t.expr e
 
 /-- The number for a string, in the text `want`. -/
 partial def Texts.put (t : Texts) (e : SExpr) (want : String) : X SExpr := do
+  let (e, shared) : SExpr × Bool := match e with | .call "#lent" _ [e] => (e, true) | e => (t.uncopied e, !t.changes)
   let raw : Option (String × SExpr) := match e with
     | .var x => match t.at? x with | some (h, d, .text) => if d.kind == .value then some (t.home h, e) else none | _ => none
     | .index a _ => match t.at? a with | some (h, d, .text) => if d.kind == .value then none else some (t.home h, e) | _ => none
     | _ => none
-  if let some (h, v) := raw then if h == want then
+  if let some (h, v) := raw then if h == want && shared then
     return ← match v with | .index a i => return .index a (← t.expr i) | v => pure v
   if let some of_ := t.elem then
     if e matches .int 0 | .cast _ (.int 0) | .call "#list" _ [] then return .int 0
+    if e.isNewArray then return .int 0
+    if e matches .var "nil" then refuseX t.line "there is no `nil`: an array that is a property is always there, and `@[]` empties it"
     if e matches .call "#list" _ _ then refuseX t.line s!"give this array a name first: `{arrayName}<{of_}> *xs = @[…];`"
-    if e matches .call _ "#make" _ | .int _ | .neg _ | .float _ | .double _ | .bool _ | .string _ | .cmp .. | .logic .. | .not _ | .bin .. | .cast .. then refuseX t.line s!"an `{arrayName}<{of_}> *` is needed here"
-    return .call "WYVLists" s!"put{of_}:into:" [← t.expr e, ← t.longer want]
+    -- a part of the text for another kind of array
+    let isPart : Bool := e matches .bin .add (.var _) (.bit .wadd _ _)
+    if !isPart && (e matches .call _ "#make" _ | .int _ | .neg _ | .float _ | .double _ | .bool _ | .string _ | .cmp .. | .logic .. | .not _ | .bin .. | .cast ..) then refuseX t.line s!"an `{arrayName}<{of_}> *` is needed here"
+    return .call t.lists s!"put{of_}:into:" [← t.expr e, ← t.longer want]
   if e matches .int _ | .neg _ | .float _ | .double _ | .bool _ | .cmp .. | .logic .. | .not _ | .bin .. | .cast .. then refuseX t.line "a string is needed here"
   if e matches .string [] then return .int 0
   if t.boxed e then
@@ -521,27 +569,49 @@ end
 
 /-- The string `v` of the text `h`, in the text `want`. -/
 def Texts.moved (t : Texts) (h : String) (v : SExpr) (want : String) : X SExpr := do
-  let to := match t.elem with | none => ("WYVTable", "put:into:") | some e => ("WYVLists", s!"put{e}:into:")
+  let to := match t.elem with | none => ("WYVTable", "put:into:") | some e => (t.lists, s!"put{e}:into:")
   return .call to.1 to.2 [← t.stringIn h v, ← t.longer want]
 
 /-- The strings of the variable `x` from the text `h`, in the text `want`. -/
-def Texts.move (t : Texts) (x type h want : String) (line : Nat) : X (List SStmt) := do
-  if h == want || !t.has type then return []
+def Texts.move (t : Texts) (x type h want : String) (line : Nat) (own : Bool := false) : X (List SStmt) := do
+  if (h == want && !own) || !t.has type then return []
   (t.within type).mapM fun f => do
     let v := s!"{x}.{f}"
     return .setVar v false ((← t.moved h (.var v) want)) line
 
+/-- A struct on its way into another place. It is there once, so that its arrays can go along. -/
+def Texts.onItsWay (t : Texts) : String := match t.elem with | none => ".m" | some e => s!"m${if t.changes then "rooms" else "items"}_{e}"
+
 /-- `use` with the struct `e`, whose strings are then in the text `want`. -/
 def Texts.with (t : Texts) (type : String) (e : SExpr) (want : String) (line : Nat) (use : SExpr → SStmt) : X (List SStmt) := do
+  let own := t.kept e
   let (e, h) ← t.made e want
-  if h == want || !t.has type then return [use e]
-  return [block (.record type ".m" [e] false line :: (← t.move ".m" type h want line) ++ [use (.var ".m")]) line]
+  if (h == want && !own) || !t.has type then return [use e]
+  let m := t.onItsWay
+  return [block (.record type m [e] false line :: (← t.move m type h want line own) ++ [use (.var m)]) line]
+
+def Texts.cannot (t : Texts) (x f : String) : String :=
+  if !t.changes then t.fixed x else s!"an array that is a property has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`, and `{x}[i] = …`; there is no `{f}`: take a copy, `[… mutableCopy]`, change that, and put it back"
+
+/-- The number of the array with the number `v` after `[xs f as]`. -/
+def Texts.changed (t : Texts) (v text : SExpr) (f : String) (as : List SExpr) : X SExpr := do
+  let of_ := t.holding
+  match f, as with
+  | "addObject:", [e] => return .call "WYVRooms" s!"add{of_}:to:into:" [← t.expr e, v, text]
+  | "addObjectsFromArray:", [xs] =>
+    if xs matches .call "#list" .. then refuseX t.line s!"give this array a name first: `{arrayName}<{of_}> *xs = @[…];`"
+    return .call "WYVRooms" s!"all{of_}:to:into:" [← t.expr xs, v, text]
+  | "removeLastObject", [] => return .call "WYVRooms" "less:" [v]
+  | "removeAllObjects", [] => return .bit .shl (.bit .shr v (.int 28)) (.int 28)
+  | _, _ => refuseX t.line (t.cannot "xs" f)
 
 def Texts.madeName (t : Texts) : String := s!".made{t.level}-{t.holding}"
 
 /-- An array without a name gets one, `.made`, before it is put into a struct. -/
 def Texts.unnamed (t : Texts) (e : SExpr) (line : Nat) : X (Option (List SStmt)) := do
   let some of_ := t.elem | return none
+  let e := t.uncopied e
+  if e.isNewArray || t.isList e then return none
   match e with
   | .call "#list" _ [] => return none
   | .call "#list" _ es =>
@@ -558,16 +628,40 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
   | .record type x es list l =>
     if (t.structs.lookup type).isNone then return [.record type x (← es.mapM t.expr) list l]
     let want := t.home x
-    if t.elem.any (type == listName ·) then
+    if t.elem.any (type == listName · t.changes) then
       let [e] := es | return [s]
       let number : SExpr := match e with | .call _ "#make" [e] => e | .var y => .var s!"{y}.{boxField}" | e => .send e ("." ++ boxField) []
       let whole ← t.put number want
       let v := s!"{x}.{boxField}"
-      return [.record type x [.call type "#make" [whole]] false l, .decl .u64 (x ++ "$from") (startOf (.var v)) l, .decl .u64 (x ++ "$many") (lengthOfText (.var v)) l]
+      return [.record type x [.call type "#make" [whole]] false l, .decl .u64 (x ++ "$from") (startOf (.var v) t.changes) l, .decl .u64 (x ++ "$many") (lengthOfText (.var v)) l]
     if list then return [.record type x (← t.fields type es want) true l]
     let [e] := es | return [s]
+    let (e, own) : SExpr × Bool := match e with | .call "#lent" _ [e] => (e, false) | .call "#own" _ [e] => (e, true) | e => (e, t.kept e)
     let (e, h) ← t.made e want
-    return .record type x [e] false l :: (← t.move x type h want l)
+    return .record type x [e] false l :: (← t.move x type h want l own)
+  | .setVar x _ (.call "#change" f as) l => do
+    if !t.isList (.var x) then return [s]
+    if (t.holders.lookup (headOf x)).any fun h => h.param == some false then refuseX l s!"`{headOf x}` was passed by its value, and does not change: use a variable of your own"
+    return [.setVar x false (← t.changed (.var x) (← t.longer (t.home (headOf x))) f as) l]
+  | .assign a i _ (.call "#change" f as) l => do
+    if !t.isList (.index a i) then return [s]
+    let i ← t.expr i
+    let at_ : SExpr := if i.isPure then i else .var ".place"
+    let set : SStmt := .assign a at_ false (← t.changed (.index a at_) (← t.longer (t.home (headOf a))) f as) l
+    return if i.isPure then [set] else [block [.decl .u64 ".place" (wide i) l, set] l]
+  | .assign a (.call "#inside" _ [i, j]) add e l => do
+    let (h, field) ← match t.at? a with
+      | some (h, _, .text) => pure (h, "")
+      | some (h, _, .item f) => pure (h, f)
+      | _ => return [s]
+    if t.elem.isNone then refuseX l "a string does not change"
+    if !t.changes then refuseX l (t.fixed a)
+    let whole := if field.isEmpty then a else pathTo a field
+    let i ← t.expr i
+    unless i.isPure do refuseX l "a call in the first subscript: put its result in a variable first" (unsupported := true)
+    t.written! (t.home h)
+    let .index a j ← t.item (t.home h) field (.index whole i) (← t.expr j) | refuseX l "no such element"
+    return [.assign a j add (← t.expr e) l]
   | .setVar x add e l => match t.at? x with
     | some (h, _, .struct type) => if add then return [s] else t.with type e (t.home h) l (.setVar x false · l)
     | some (h, _, .text) =>
@@ -579,9 +673,20 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
     | _ => return [.setVar x add (← t.expr e) l]
   | .assign a i add e l =>
     if t.elem.isSome then if let some (_, d, .text) := t.at? a then
-      if d.kind == .value then refuseX l (t.fixed a)
+      if d.kind == .value then
+        if !t.changes then refuseX l (t.fixed a)
+        if t.isAlias a then refuseX l s!"`{(a.splitOn "$").headD a}` is an `{arrayName}`, which does not change: make it a `{growingName}<…>`"
+        if d.param == some false then refuseX l s!"`{headOf a}` was passed by its value, and does not change: use a variable of your own"
+        t.written! (t.home (headOf a))
+        let .index a i ← t.item (t.home (headOf a)) "" (.var a) (← t.expr i) | refuseX l "no such element"
+        return [.assign a i add (← t.expr e) l]
       if let some first ← t.unnamed e l then return ← t.stmt (block (first ++ [.assign a i add (.var t.madeName) l]) l)
       if add then refuseX l "an array has no `+`"
+    if t.changes then if let some (h, d, .item f) := t.at? a then if d.kind == .value then
+      if d.param == some false then refuseX l s!"`{h}` was passed by its value, and does not change: use a variable of your own"
+      t.written! (t.home h)
+      let .index a i ← t.item (t.home h) f (.var (pathTo a f)) (← t.expr i) | refuseX l "no such element"
+      return [.assign a i add (← t.expr e) l]
     let i ← t.expr i
     match t.at? a with
     | some (h, d, .struct type) => if add || d.kind == .value then return [s] else t.with type e (t.home h) l (.assign a i false · l)
@@ -598,7 +703,7 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
     | _ => return [.expr (.call x "addObject:" [← t.expr e]) l]
   | .expr (.call x "addObjectsFromArray:" [.var y]) l => match t.at? x, t.at? y with
     | some (h, _, .struct type), some (g, _, .struct _) =>
-      if t.home h == t.home g || !t.has type then return [s]
+      if (t.home h == t.home g && !t.changes) || !t.has type then return [s]
       return [.loop ".j" 0 0 (.var (manyOf y)) (← t.with type (.index y (.var ".j")) (t.home h) l fun e => .expr (.call x "addObject:" [e]) l) l]
     | _, _ => return [.expr (.call x "addObjectsFromArray:" [← t.expr (.var y)]) l]
   | .ret (some e) l =>
@@ -615,18 +720,23 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
         | _ => .expr (.call out "addObjectsFromArray:" [all]) l
       return [block [.growing t.holding out (.int 8) l, copy, .ret (some (.var out)) l] l]
     match t.typeOf e with
-    | some type => t.with type e t.callerText l fun e => .ret (some e) l
+    | some type =>
+      -- a variable is gone after this, and leaves its arrays to the caller
+      if let .var x := e then if t.changes && !x.contains '.' && (t.holders.lookup x).any fun h => h.param.isNone && h.kind == .value then
+        let (e, h) ← t.made e t.callerText
+        if h == t.callerText then return [.ret (some e) l]
+      t.with type e t.callerText l fun e => .ret (some e) l
     | none => return [.ret (some (← t.expr e)) l]
   | .decl ty x e l => return [.decl ty x (← t.expr e) l]
   | .ite c a b l => return [.ite (← t.expr c) (← t.stmts a) (← t.stmts b) l]
   | .while c b u l => return [.while (← t.expr c) (← t.stmts b) (← t.stmts u) l]
   | .loop iv lo sub hi b l => return [.loop iv lo sub (← t.expr hi) (← t.stmts b) l]
   | .expr (.call x s as) l =>
-    if t.isList (.var x) then refuseX l (t.fixed x)
+    if t.isList (.var x) then refuseX l (t.cannot x s)
     let e : SExpr := .call x s as
     return [.expr (← if t.boxed e then return (← t.made e (t.levelText t.level)).1 else t.expr e) l]
   | .expr (.send to s as) l =>
-    if t.isList to then refuseX l (t.fixed (match to with | .index a _ => a | _ => "it"))
+    if t.isList to then refuseX l (t.cannot (match to with | .index a _ => a | _ => "it") s)
     let e : SExpr := .send to s as
     return [.expr (← if t.boxed e then return (← t.made e (t.levelText t.level)).1 else t.expr e) l]
   | .expr e l => return [.expr (← if t.boxed e then return (← t.made e (t.levelText t.level)).1 else t.expr e) l]
@@ -646,7 +756,70 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
 partial def Texts.stmts (t : Texts) (b : List SStmt) : X (List SStmt) := return (← b.mapM t.stmt).flatten
 end
 
-def Texts.isAlias (t : Texts) (x : String) : Bool := t.elem.any fun e => (t.holders.lookup (headOf x)).any (·.type == listName e)
+/-- Does it return `x`, or a part of it? -/
+partial def SStmt.returns (x : String) : SStmt → Bool
+  | .ret (some (.var y)) _ => headOf y == x
+  | .ite _ a b _ => a.any (·.returns x) || b.any (·.returns x)
+  | .while _ b u _ => b.any (·.returns x) || u.any (·.returns x)
+  | .pool b _ | .loop _ _ _ _ b _ => b.any (·.returns x)
+  | _ => false
+
+/-- Is `path` in the struct `p` given another array, or `p` another struct? To change what is in it is neither. -/
+partial def SStmt.replaces' (p path : String) : SStmt → Bool
+  | .setVar y _ (.call "#change" _ _) _ => y == p
+  | .setVar y _ _ _ => y == path || path.startsWith (y ++ ".")
+  | .record _ y _ _ _ | .decl _ y _ _ => y == p
+  | .ite _ a b _ => a.any (·.replaces' p path) || b.any (·.replaces' p path)
+  | .while _ b u _ => b.any (·.replaces' p path) || u.any (·.replaces' p path)
+  | .pool b _ | .loop _ _ _ _ b _ => b.any (·.replaces' p path)
+  | _ => false
+
+/-- Are the arrays in `p`, a struct or an array of them, neither changed nor passed to what may change them in `b`? -/
+def Texts.quiet (t : Texts) (p : String) (b : List SStmt) : Bool :=
+  let me (x : String) : String := if headOf x == p then "self" ++ (x.drop p.length).toString else x
+  let sent : SExpr → SExpr
+    | .call x f as => if headOf x == "self" then .send (.index "self" (.int 0)) f as else .call x f as
+    | .send (.index a i) f as => if headOf a == "self" then .send (.index "self" i) f as else .send (.index a i) f as
+    | e => e
+  let rec touches : Nat → SStmt → Bool
+    | 0, _ => true
+    | n + 1, s => match s with
+      | .setVar x _ (.call "#change" _ _) _ | .setVar x _ _ _ => headOf x == p && !(match t.at? x with | some (_, _, .other) => true | _ => false)
+      | .assign a _ _ _ _ => headOf a == p && !(match t.at? a with | some (_, _, .other) => true | _ => false)
+      | .ite _ a b _ => a.any (touches n) || b.any (touches n)
+      | .while _ b u _ => b.any (touches n) || u.any (touches n)
+      | .pool b _ | .loop _ _ _ _ b _ => b.any (touches n)
+      | .expr (.call x f _) _ => x == p && f.contains ':' || x == p && mutators.contains f
+      | _ => false
+  -- numbers in it may change, which the look for methods below would take for more
+  let rec calls : Nat → SStmt → SStmt
+    | 0, s => s
+    | n + 1, s => match s with
+      | .setVar _ add e l => .expr (if add then e else e) l
+      | .assign _ i _ e l => .log [(.text, i), (.text, e)] l
+      | .ite c a b l => .ite c (a.map (calls n)) (b.map (calls n)) l
+      | .while c b u l => .while c (b.map (calls n)) (u.map (calls n)) l
+      | .pool b l => .pool (b.map (calls n)) l
+      | .loop i lo k hi b l => .loop i lo k hi (b.map (calls n)) l
+      | s => s
+  !b.any fun s => touches 64 s || s.hasBlock || s.declares.contains p || s.growsIt p ||
+    ((calls 64 (s.renamed me)).mapped sent).changesSelf fun f => t.changing.any (·.2 == f)
+
+/-- Is the struct `p` the same all the time in `b`? -/
+def Texts.stays (t : Texts) (p : String) (b : List SStmt) : Bool :=
+  let me (x : String) : String := if headOf x == p then "self" ++ (x.drop p.length).toString else x
+  -- a message to `p`, or to a struct in it, as one to `self`
+  let sent : SExpr → SExpr | .call x f as => if headOf x == "self" then .send (.index "self" (.int 0)) f as else .call x f as | e => e
+  !b.any fun s => s.hasBlock || s.sets.contains p || s.declares.contains p || s.growsIt p ||
+    ((s.renamed me).mapped sent).changesSelf fun f => t.changing.any (·.2 == f)
+
+/-- The same, where `p` may have another name: what a method is passed may be in something else that it is passed. -/
+def Texts.unchanged (t : Texts) (p : String) (b : List SStmt) : Bool :=
+  let mine (x : String) : Bool := ((t.holders.lookup x).bind (·.param)).isSome
+  t.quiet p b && (!mine p || t.holders.all fun (x, h) => x == p || !mine x || !t.has h.type || t.quiet x b)
+def Texts.sameIn (t : Texts) (p : String) (b : List SStmt) : Bool :=
+  let mine (x : String) : Bool := ((t.holders.lookup x).bind (·.param)).isSome
+  t.stays p b && (!mine p || t.holders.all fun (x, h) => x == p || !mine x || !t.has h.type || t.stays x b && !b.any (·.replaces x))
 
 /-- The arrays in structs whose length is asked for whenever `e` is worked out. -/
 partial def Texts.asked (t : Texts) : SExpr → List String
@@ -657,19 +830,11 @@ partial def Texts.asked (t : Texts) : SExpr → List String
   | .cast _ a => t.asked a
   | _ => []
 
-/-- Is the struct `p` the same all the time in `b`? -/
-def Texts.stays (t : Texts) (p : String) (b : List SStmt) : Bool :=
-  let me (x : String) : String := if headOf x == p then "self" ++ (x.drop p.length).toString else x
-  -- a message to `p`, or to a struct in it, as one to `self`
-  let sent : SExpr → SExpr | .call x f as => if headOf x == "self" then .send (.index "self" (.int 0)) f as else .call x f as | e => e
-  !b.any fun s => s.hasBlock || s.sets.contains p || s.declares.contains p || s.growsIt p ||
-    ((s.renamed me).mapped sent).changesSelf fun f => t.changing.any (·.2 == f)
-
 /-- A name for the array `x` in a struct: what declares it, and `x` as that. -/
 def Texts.naming (t : Texts) (x : String) (line : Nat) : Texts × SStmt × (String → String) :=
   let own := x.replace "." "$" ++ "$list" ++ toString t.holders.length
-  let type := listName t.holding
-  ({ t with holders := (own, { type, kind := .value, level := 0 }) :: t.holders }, .record type own [.call type "#make" [.var x]] false line,
+  let type := listName t.holding t.changes
+  ({ t with holders := (own, { type, kind := .value, level := 0 }) :: t.holders }, .record type own [.call type "#make" [.call lentName "" [.var x]]] false line,
     fun y => if y == x || y.startsWith (x ++ ".") then own ++ "." ++ boxField ++ (y.drop x.length).toString else y)
 
 /-- `WYVArray<int> *xs = p.xs;` copies nothing: `xs` is a struct with that one field, and its number the same. -/
@@ -684,22 +849,34 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
         | .loop i lo k hi b l => .loop i lo k hi (t.aliased depth b).2 l
         | .while c b u l => .while c (t.aliased depth b).2 (t.aliased depth u).2 l
         | s => s
-      match (t.asked test).find? fun x => t.stays (headOf x) b with
+      match (t.asked test).find? fun x => t.sameIn (headOf x) b with
       | none => next (inside t s)
       | some x =>
         let (t', named, rename) := t.naming x s.line
         let (t'', ss) := t'.aliased depth ss
         (t'', block [named, inside t' (s.renamed rename)] s.line :: ss)
     match s with
+    -- two structs with one array, as long as neither is changed
+    | .record type x [e] false l =>
+      let from_ : Option String := match e with | .var y => some (headOf y) | .index a i => if i.isPure then some (headOf a) else none | _ => none
+      if t.changes && t.has type && from_.any (fun y => t.unchanged y ss) && t.unchanged x ss && !ss.any (·.returns x) then
+        next (.record type x [.call lentName "" [e]] false l)
+      else next s
     | .pointer type x e l =>
-      if some type != t.elem || !t.isList e then next s else
+      if some type != t.elem || !t.isList e then next s
+      else if t.changes && !(match e with | .var y => t.unchanged (headOf y) ss | .index a i => i.isPure && t.unchanged (headOf a) ss | _ => false) then
+        -- it may change while `xs` is there, which does not
+        let kept (s : SStmt) : Bool := match s with | .growing "fixed" y _ _ => y != x | _ => true
+        let (t', ss) := t.aliased depth (ss.filter kept)
+        (t', .growing type x (.int 8) l :: .expr (.call x "addObjectsFromArray:" [e]) l :: .growing "fixed" x (.int 0) l :: ss)
+      else
       let own := x.replace "." "$" ++ "$list" ++ toString t.holders.length
       let rename (y : String) : String := if y == x then own ++ "." ++ boxField else if y.startsWith (x ++ ".") then own ++ "." ++ boxField ++ (y.drop x.length).toString else y
       let kept (s : SStmt) : Bool := match s with | .growing "fixed" y _ _ => y != x | _ => true
       let ss := (ss.filter kept).map (·.renamed rename)
-      let t := { t with holders := (own, { type := listName type, kind := .value, level := 0 }) :: t.holders }
+      let t := { t with holders := (own, { type := listName type t.changes, kind := .value, level := 0 }) :: t.holders }
       let (t', ss) := t.aliased depth ss
-      (t', .record (listName type) own [.call (listName type) "#make" [e]] false l :: ss)
+      (t', .record (listName type t.changes) own [.call (listName type t.changes) "#make" [.call lentName "" [e]]] false l :: ss)
     | .ite c a b l => next (.ite c (sub a) (sub b) l)
     | .loop i 0 0 hi (first :: b) l =>
       let whole : Option String := match walkedBy i, hi with | some _, .var h => some (noLength h) | _, _ => none
@@ -713,6 +890,12 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
           let known (s : SStmt) : SStmt := s.subst [(i, .var i')]
           .loop i' 0 0 (hi.renamed rename) (known (first.renamed rename) :: (inner.aliased depth b).2.map known) l
         if t.isAlias x then next (round (headOf x) id t) else
+        if t.changes && !t.unchanged (headOf x) (first :: b) then
+          -- what it goes through is what was there when it began
+          let own := x.replace "." "$" ++ "$now" ++ toString t.holders.length
+          let rename (y : String) : String := if y == x || y.startsWith (x ++ ".") then own ++ (y.drop x.length).toString else y
+          next (block [.growing t.holding own (.int 8) l, .expr (.call own "addObjectsFromArray:" [.var x]) l,
+            .loop s!".each.{own}.{last}" 0 0 (hi.renamed rename) ((first.renamed rename :: (t.aliased depth b).2).map (·.subst [(i, .var s!".each.{own}.{last}")])) l] l) else
         -- as in Objective-C, `for (… in p.xs)` asks for `p.xs` once
         let (t', named, rename) := t.naming x l
         let (t'', ss) := t'.aliased depth ss
@@ -726,6 +909,12 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
 def Texts.function (t : Texts) (m : Method) (s : Sig) (body : List SStmt) : E (List SStmt × Bool) := do
   let t := { t with own := m, line := s.line }
   let params := t.params m s
+  -- what was passed by its value stays what it was, also if the one it came from is changed in here
+  let body := if !t.changes || !(t.changing.contains (m.1, m.2.2) && m.2.1 || params.any fun (_, h) => h.kind != .value && h.param == some true && t.has h.type) then body else
+    let mine := if Texts.oneText m.1 then [] else params.filter fun (x, h) => h.kind == .value && x != "self" && t.has h.type
+    let mark := "$own_" ++ t.holding
+    let name (x : String) : String := match mine.find? fun (y, _) => headOf x == y with | some (y, _) => y ++ mark ++ (x.drop y.length).toString | none => x
+    mine.map (fun (x, h) => SStmt.record h.type (x ++ mark) [.call ownName "" [.var x]] false s.line) ++ body.map (·.renamed name)
   let body := if t.elem.isNone then body else (({ t with holders := params ++ body.flatMap (t.declared 0) } : Texts).aliased 64 body).2
   let t := { t with holders := params ++ body.flatMap (t.declared 0) }
   let t := { t with homes := params.map fun (x, h) => (x, t.homeOf m x h) }
@@ -781,6 +970,8 @@ def Module.shape (m : Module) (changing : List (String × String)) (type : Strin
 /-- The module without strings in structs, or without the arrays of `elem` in them. -/
 def Module.texted (m : Module) (elem : Option String := none) : E Module := do
   let fields := match elem with | none => m.texts | some e => (m.lists.filter (·.2.2 == e)).map fun (n, f, _) => (n, f)
+  let changes := elem.any (·.startsWith "+")
+  let elem := elem.map fun e => (e.dropPrefix "+").toString
   if fields.isEmpty then return m
   let changing := m.changing
   let growing (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "growing " | _ => false
@@ -789,7 +980,7 @@ def Module.texted (m : Module) (elem : Option String := none) : E Module := do
     -- only once: what the arrays do to a method is seen when the strings are at hand
     if elem.isNone && s.givesString && (growing s || grows.contains (n, s.method, s.selector)) then { s with givesString := false, gives := none, givesStruct := some boxName } else s
   let sigs (grows : List Method) := m.ifaces.flatMap fun ((n, sigs, _) : String × List Sig × Nat) => sigs.map fun s => ((n, s.method, s.selector), box grows n s)
-  let t : Texts := { structs := m.structs, parts := m.parts, texts := fields, elem, sigs := sigs [], changing, grows := [] }
+  let t : Texts := { structs := m.structs, parts := m.parts, texts := fields, elem, changes, sigs := sigs [], changing, grows := [] }
   let mut grows : List Method := []
   for _ in List.range ((sigs []).length + 1) do
     let mut more := grows
@@ -810,13 +1001,115 @@ def Module.texted (m : Module) (elem : Option String := none) : E Module := do
 /-- The module without arrays in structs. A field `WYVArray<int> *xs` is a number as that of a string is, and what lies in the text is `int`. -/
 def Module.listed (m : Module) : E Module := do
   let types := (m.lists.map (·.2.2)).eraseDups
-  let m := { m with structs := m.structs ++ types.map fun t => (listName t, [(boxField, .u64)])
-                    lists := m.lists ++ types.map fun t => (listName t, boxField, t)
-                    ifaces := m.ifaces ++ types.map fun t => (listName t, [], 1) }
+  let name (t : String) : String := listName (t.dropPrefix "+").toString (t.startsWith "+")
+  let m := { m with structs := m.structs ++ types.map fun t => (name t, [(boxField, .u64)])
+                    lists := m.lists ++ types.map fun t => (name t, boxField, t)
+                    ifaces := m.ifaces ++ types.map fun t => (name t, [], 1) }
   types.foldlM (fun m t => m.texted (some t)) m
 
+/-- With `[p.xs addObject:e]` and the like as something that gives `p.xs` a value, and `WYVMutableArray<int> *xs = p.xs;` as `p.xs` by
+    another name, before anyone asks which methods change `self`. -/
+partial def SStmt.mutated (fields : List String) : List SStmt → E (List SStmt)
+  | [] => return []
+  | s :: ss => do
+    let go := SStmt.mutated fields
+    let isField (x : String) : Bool := x.contains '.' && fields.contains (((x.splitOn ".").getLast?).getD "")
+    let next (s : SStmt) : E (List SStmt) := return s :: (← go ss)
+    match s with
+    | .pointer type x e l =>
+      if !type.startsWith "mutable " then next s else
+      match e with
+      | .var y =>
+        if !isField y then next s else
+        let p := headOf y
+        if ss.any (·.replaces' p y) then err l s!"`{x}` is `{y}` by another name, and that is given another array further down: write `{y}`, or take a copy, `[{y} mutableCopy]`"
+        let rename (z : String) : String := if z == x || z.startsWith (x ++ ".") then y ++ (z.drop x.length).toString else z
+        go (ss.map (·.renamed rename))
+      | .index y _ => if isField y then err l s!"another name for an array in an element of `{headOf y}`: write it out, or take a copy with `mutableCopy`" (unsupported := true) else next s
+      | _ => next s
+    | .expr (.call x f as) l => next (if isField x && mutators.contains f then .setVar x false (.call changeName f as) l else s)
+    | .expr (.send (.index a i) f as) l => next (if isField a && mutators.contains f then .assign a i false (.call changeName f as) l else s)
+    | .ite c a b l => next (.ite c (← go a) (← go b) l)
+    | .while c b u l => next (.while c (← go b) (← go u) l)
+    | .pool b l => next (.pool (← go b) l)
+    | .loop i lo k hi b l => next (.loop i lo k hi (← go b) l)
+    | s => next s
+
+def Module.mutated (m : Module) : E Module := do
+  let fields := (m.lists.filter (·.2.2.startsWith "+")).map (·.2.1)
+  if fields.isEmpty then return m
+  return { m with impls := ← m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
+    return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do return (d, ← SStmt.mutated fields b), l) }
+
+/-- The same for arrays that change. The number of one is where its place begins, by fours, in 31 bits; how much room it has, `2 << k`, as
+    `k` in 5, where 0 is none; and how much is in it, up to 2^27, in 28. One without room left gets a place with twice as much at the end of the text. -/
+def roomsSource (types : List String) : String :=
+  let add (t : String) := s!"+ (WYVUInteger)add{t}:({t})one to:(WYVUInteger)v into:(WYVMutableArray<{t}> *)text"
+  let more (t : String) := s!"+ (WYVUInteger)more{t}:({t})one to:(WYVUInteger)v into:(WYVMutableArray<{t}> *)text"
+  let all (t : String) := s!"+ (WYVUInteger)all{t}:(WYVArray<{t}> *)xs to:(WYVUInteger)v into:(WYVMutableArray<{t}> *)text"
+  let put (t : String) := s!"+ (WYVUInteger)put{t}:(WYVArray<{t}> *)xs into:(WYVMutableArray<{t}> *)text"
+  "\n@interface WYVRooms\n+ (WYVUInteger)less:(WYVUInteger)v;\n" ++ String.join (types.map fun t => add t ++ ";\n" ++ more t ++ ";\n" ++ all t ++ ";\n" ++ put t ++ ";\n") ++ "@end
+@implementation WYVRooms
++ (WYVUInteger)less:(WYVUInteger)v
+{
+    // stops a program that takes something out of an empty one
+    WYVUInteger left = (v & 268435455) - 1;
+    return ((v >> 28) << 28) | left;
+}
+" ++ String.join (types.map fun t => add t ++ "
+{
+    WYVUInteger n = v & 268435455;
+    WYVUInteger k = (v >> 28) & 31;
+    // with no room at all this is 2, and the place that begins at 0 may be another's
+    if (k > 0 && n < ((WYVUInteger)2 << k)) { text[((v >> 33) << 2) + n] = one; return v + 1; }
+    return [WYVRooms more" ++ t ++ ":one to:v into:text];
+}
+" ++ more t ++ "
+{
+    WYVUInteger n = v & 268435455;
+    WYVUInteger k = (v >> 28) & 31;
+    WYVUInteger start = (v >> 33) << 2;
+    WYVUInteger wanted = (WYVUInteger)2 << (k + 1);
+    // these stop a program with an array, or a text, that is too long
+    WYVUInteger a = 134217728 - wanted;
+    WYVUInteger b = 8589934588 - text.count;
+    // the last one can stay where it is
+    if (k == 0 || start + n != text.count) {
+        WYVUInteger to = text.count;
+        for (WYVUInteger i = 0; i < n; i++) { " ++ t ++ " moved = text[start + i]; [text addObject:moved]; }
+        start = to;
+    }
+    for (WYVUInteger i = n; i < wanted; i++) { [text addObject:one]; }
+    return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
+}
+" ++ all t ++ "
+{
+    WYVUInteger now = v;
+    for (" ++ t ++ " one in xs) { now = [WYVRooms add" ++ t ++ ":one to:now into:text]; }
+    return now;
+}
+" ++ put t ++ "
+{
+    WYVUInteger n = xs.count;
+    if (n == 0) { return 0; }
+    WYVUInteger a = 134217728 - n;
+    WYVUInteger k = 1;
+    while (((WYVUInteger)2 << k) < n) { k += 1; }
+    WYVUInteger to = text.count;
+    WYVUInteger b = 8589934588 - to;
+    " ++ t ++ " last = xs[n - 1];
+    for (" ++ t ++ " one in xs) { [text addObject:one]; }
+    WYVUInteger wanted = (WYVUInteger)2 << k;
+    for (WYVUInteger i = n; i < wanted; i++) { [text addObject:last]; }
+    return ((to >> 2) << 33) | (k << 28) | n;
+}
+") ++ "@end\n"
+
 /-- What puts an array into such a text. As for a string, the program stops if there is too much. -/
-def listsSource (types : List String) : String :=
+def listsSource (all : List String) : String :=
+  let rooms := (all.filter (·.startsWith "+")).map fun t => (t.dropPrefix "+").toString
+  let types := all.filter (!·.startsWith "+")
+  (if rooms.isEmpty then "" else roomsSource rooms) ++
   if types.isEmpty then "" else
   let sig (t : String) := s!"+ (WYVUInteger)put{t}:(WYVArray<{t}> *)xs into:(WYVMutableArray<{t}> *)text"
   "\n@interface WYVLists\n" ++ String.join (types.map (sig · ++ ";\n")) ++ "@end\n@implementation WYVLists\n" ++ String.join (types.map fun t => sig t ++ "

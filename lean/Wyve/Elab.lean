@@ -253,6 +253,7 @@ def Module.settle (m : Module) : E Module := do
   let lists := lists.map fun (n, f, t) => (n, f, ((t.drop 1).dropEnd 1).toString)
   for (n, f, t) in lists do
     let line := ((m.ifaces.lookup n).map (·.2)).getD 1
+    let t := (t.dropPrefix "+").toString
     if (typeNames.lookup t).isNone then
       if (m.structs.lookup t).isNone then err line s!"`{t}` is not a type"
       -- the elements would have a text, or an array, of their own
@@ -324,6 +325,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let (m, sorts) ← m.unblock
   -- the bodies of blocks are read only now
   let m := (← (← m.rowed).boxed.gridded).surfaced written
+  let m ← m.mutated
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
