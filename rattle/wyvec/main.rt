@@ -58,7 +58,7 @@ fn machine() -> emit::Machine {
 
 fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
     match files.join() {
-        Ok(j) => Ok(Program { masked: is_masked(is_x86()), ..Program::of(j) }),
+        Ok(j) => Ok(Program { x86: is_x86(), masked: is_masked(is_x86()), ..Program::of(j) }),
         Err(m) => Err(vec![m]),
     }
 }
