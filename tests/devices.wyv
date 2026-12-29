@@ -1,0 +1,57 @@
+// Registers: each use is one access, in the order written. Only built, for a machine without a system.
+@interface Port : Device
+@property UInt32 data;
+@property Byte mode;
+@offset(0x10)
+@property UInt64 wide;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+- (void)twice:(UInteger)value;
+@end
+
+@implementation Port
+- (void)twice:(UInteger)value
+{
+    self.data = value;
+    _data = value;
+}
+@end
+
+@interface Work
++ (UInteger)use:(Port *)port;
++ (void)drop:(Port *)port;
++ (void)add:(Port *)port;
++ (void)small:(Port *)port;
++ (void)send:(Port *)port value:(UInteger)value;
+@end
+
+@implementation Work
++ (UInteger)use:(Port *)port
+{
+    UInteger a = port.flags;
+    UInteger b = [port flags];
+    return a + b;
+}
+
++ (void)drop:(Port *)port
+{
+    UInteger unused = port.flags;
+}
+
++ (void)add:(Port *)port { port.data += 1; }
+
++ (void)small:(Port *)port
+{
+    port.mode = 7;
+    port.wide = 5000000000;
+}
+
++ (void)send:(Port *)port value:(UInteger)value { [port twice:value]; }
+@end
+
+int main(void)
+{
+    Port *port = [Port at:0x09000000];
+    [Work send:port value:65];
+    return 0;
+}

@@ -32,8 +32,8 @@ fn last(many: Expr) -> Expr {
 
 struct Elements<'a> {
     program: &'a Program,
-    /// The types that something is looked for in arrays of
-    asked: Vec<String>,
+    /// The types that something is looked for in arrays of, and whether the place is asked for
+    asked: Vec<(String, bool)>,
     /// How many copies have been made for loops
     copies: u64,
     /// The parameters of the function
@@ -204,6 +204,9 @@ impl<'a> Elements<'a> {
                 return Ok(Expr::Index(d.clone(), Box::new(k.clone())));
             }
         }
+        if let (Some(_), "indexOfObject:", Expr::Var(all)) = (self.all_of(names, &to), s, &to) {
+            return unsupported(line, format!("looking for a place in `{}`: give it a name first, `WYVArray<…> *all = {};`", all, all));
+        }
         // of the keys of a dictionary there need not be a copy for these
         if let (Some((d, _, "keyAtIndex:")), [v]) = (self.all_of(names, &to), args.as_slice()) {
             match s {
@@ -220,15 +223,16 @@ impl<'a> Elements<'a> {
             ("objectAtIndex:", [i]) => self.at(&to, i.clone()),
             ("firstObject", []) => self.at(&to, Expr::Int(0)),
             ("lastObject", []) => self.at(&to, last(self.many(&to))),
-            ("indexOfObject:", [_]) => return unsupported(line, String::from("`indexOfObject:`: `containsObject:` says if there is one")),
-            ("containsObject:", [v]) => {
+            ("containsObject:" | "indexOfObject:", [v]) => {
                 if Number::named(&of).is_none() && of != "WYVString" {
                     return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of));
                 }
-                if !self.asked.contains(&of) {
-                    self.asked.push(of.clone());
+                let place = s == "indexOfObject:";
+                let ask = (of.clone(), place);
+                if !self.asked.contains(&ask) {
+                    self.asked.push(ask);
                 }
-                Expr::Call(String::from(FIND), format!("{}:contains:", of), vec![to, v.clone()])
+                Expr::Call(String::from(FIND), format!("{}:{}:", of, if place { "placeOf" } else { "contains" }), vec![to, v.clone()])
             }
             _ => e,
         })
@@ -389,6 +393,13 @@ impl<'a> Elements<'a> {
             for b in s.bodies() {
                 bodies.push(self.stmts(names.clone(), b)?);
             }
+            let s = &match (s, es.first()) {
+                // `auto at = [xs indexOfObject:e];`
+                (Stmt::Record(t, x, _, list, line), Some(Expr::Call(i, m, _))) if t == "#auto" && i == FIND && m.ends_with(":placeOf:") => {
+                    Stmt::Record(String::from("WYVResult_UInteger"), x.clone(), Vec::new(), *list, *line)
+                }
+                _ => s.clone(),
+            };
             out.push(s.rebuilt(es, bodies));
             let here = match s {
                 Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, t.clone())),
@@ -409,10 +420,11 @@ impl<'a> Elements<'a> {
 }
 
 /// The functions that look for something, one for each type.
-fn source(types: &[String]) -> String {
-    let sig = |t: &String| {
+fn source(types: &[(String, bool)]) -> String {
+    let sig = |(t, place): &(String, bool)| {
         let held = if t == "WYVString" { "WYVString *" } else { t.as_str() };
-        format!("+ (BOOL){}:(WYVArray<{}> *)xs contains:({})one", t, held, held)
+        let (gives, label) = if *place { ("WYVResult_UInteger", "placeOf") } else { ("BOOL", "contains") };
+        format!("+ ({}){}:(WYVArray<{}> *)xs {}:({})one", gives, t, held, label, held)
     };
     let mut s = format!("@interface {}\n", FIND);
     for t in types.iter() {
@@ -420,8 +432,10 @@ fn source(types: &[String]) -> String {
     }
     s.push_str(&format!("@end\n@implementation {}\n", FIND));
     for t in types.iter() {
-        let same = if t == "WYVString" { "[xs[i] isEqualToString:one]" } else { "xs[i] == one" };
-        s.push_str(&format!("{}\n{{\n    for (WYVUInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return YES; }} }}\n    return NO;\n}}\n", sig(t), same));
+        let same = if t.0 == "WYVString" { "[xs[i] isEqualToString:one]" } else { "xs[i] == one" };
+        // a result is its error, of which `NotFound` is the first, and the value
+        let (found, none) = if t.1 { ("(WYVResult_UInteger){0, i}", "(WYVResult_UInteger){1}") } else { ("YES", "NO") };
+        s.push_str(&format!("{}\n{{\n    for (WYVUInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return {}; }} }}\n    return {};\n}}\n", sig(t), same, found, none));
     }
     s.push_str("@end\n");
     s
