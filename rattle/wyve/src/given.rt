@@ -10,8 +10,8 @@ use crate::walk::*;
 
 /// What a parameter for it is called where no variable of the method is what it returns.
 const OUT: &str = "given$";
-/// What the selector ends with that takes it.
-const INTO: &str = "$into:";
+/// What the selector ends with that takes it. No message shows it: see `lex::as_written`.
+pub const INTO: &str = "__into:";
 
 /// A method that returns one: whose, its name, how it is held, and what is in it.
 pub type Giving = (String, String, String, String);
@@ -230,7 +230,7 @@ impl<'a> Given<'a> {
         if !auto && (given != kind || g.3 != of) {
             return wrong(line, format!("`{}` returns {} {}, and `{x}` is {} {}", g.1, article(given), shown(given, &g.3), article(kind), shown(kind, of)));
         }
-        if changes && is_fixed && whole == e && !x.starts_with('.') {
+        if changes && is_fixed && whole == e && !x.starts_with("these$") {
             return wrong(line, format!("`{x}` can change, so it needs {} of its own: `[… mutableCopy]`", article(kind) + " " + kind));
         }
         let mut es = Vec::new();
@@ -269,6 +269,9 @@ impl<'a> Given<'a> {
                 }
                 Stmt::Pointer(ty, x, e, _) => self.declared(&names, ty, x, e, line, &mut out)?,
                 Stmt::Record(ty, x, es, _, _) if ty == "#auto" && es.len() == 1 => self.declared(&names, ty, x, &es[0], line, &mut out)?,
+                Stmt::Set(x, _, e, _) if !x.contains('.') && self.target(&names, e).is_some() => {
+                    return wrong(line, format!("`{x}` stays the array that it is: give what this returns a name of its own"));
+                }
                 Stmt::Do(e, _) if self.target(&names, e).is_some() => return wrong(line, String::from("nobody looks at what this returns")),
                 _ => false,
             };

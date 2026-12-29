@@ -1773,7 +1773,7 @@ impl Parser {
                 return fail(line, format!("here the type has to be written: `for (int {name} in …)`"));
             }
             // no loop inside it has a variable of the same name
-            let xs = format!(".these-{}", name);
+            let xs = format!("these${}", name);
             let mut body = if self.is("@[") {
                 self.made(&ty, &xs, false, line)?
             } else {
@@ -1805,7 +1805,7 @@ impl Parser {
                 return fail(line, format!("here the type has to be written: `for (int {name} in …)`"));
             }
             self.at += 4;
-            let xs = format!(".these-{}", name);
+            let xs = format!("these${}", name);
             let made = Stmt::Pointer(ty, xs.clone(), self.expr()?, line);
             self.at -= 5;
             let start = self.at;
@@ -1836,7 +1836,7 @@ impl Parser {
             // `for (… in [T f])` gives it a name
             let mut before = Vec::new();
             let a = if self.is("[") {
-                let a = format!(".these-{x}");
+                let a = format!("these${x}");
                 let own = if kind == "WYVMutableArray" { "+" } else { "" };
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
                 a
@@ -2452,6 +2452,16 @@ impl Parser {
                     let mut all = made;
                     all.push(Stmt::Return(Some(var("made$")), line));
                     return Ok(vec![block(all, line)]);
+                }
+                // `return [WYVMutableArray array];`
+                if let Gives::Held(kind, ty) = self.gives.clone() {
+                    let empty = self.word_at(1, "WYVMutableArray") && self.word_at(2, "array") || self.word_at(1, "WYVMutableDictionary") && self.word_at(2, "dictionary");
+                    if self.is("[") && empty && self.symbol_at(3, "]") && self.symbol_at(4, ";") {
+                        self.at += 5;
+                        let of = if kind == "dictionary" || kind == "keys" { format!("dictionary {ty}") } else { ty };
+                        let made = Stmt::Growing(of, String::from("made$"), Expr::Int(0), line);
+                        return Ok(vec![block(vec![made, Stmt::Return(Some(var("made$")), line)], line)]);
+                    }
                 }
                 let e = if self.is(";") { None } else { Some(self.expr()?) };
                 self.expect(";")?;

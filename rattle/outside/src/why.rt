@@ -95,7 +95,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
             String::from("int main(void)")
         } else {
             let whose = if iface == ADDED_TO_STRINGS { "String" } else { iface.as_str() };
-            format!("{}[{whose} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" })
+            format!("{}[{whose} {}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" }, as_written(selector))
         };
         let mut demands = Vec::new();
         match d {

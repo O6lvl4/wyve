@@ -1,6 +1,7 @@
 //! The lexer, down to the words and lines of its messages.
 
 use crate::number::literal_bits;
+use crate::given::INTO;
 use crate::results::RESULT;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -706,6 +707,23 @@ pub fn is_language_name(name: &str) -> bool {
     CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| w.0 == name || w.1 == name)
 }
 
+/// Without the names that the compiler gives to what a call returns: see `given.rt`.
+fn unhidden(text: &str) -> String {
+    let mut text = text.replace(INTO, "");
+    for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
+        while let Some(i) = text.find(name) {
+            let rest = &text[i + name.len()..];
+            let rest = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let before = &text[..i];
+            text = match (before.strip_suffix('`'), rest.strip_prefix('`')) {
+                (Some(b), Some(r)) => format!("{b}{said}{r}"),
+                _ => format!("{before}{said}{rest}"),
+            };
+        }
+    }
+    text
+}
+
 /// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
 /// `WYVArray_int` and `WYVPool`, keeps its name.
 pub fn as_written(text: &str) -> String {
@@ -719,6 +737,7 @@ pub fn as_written(text: &str) -> String {
         }
         return as_written(&plain);
     }
+    let text = &unhidden(text);
     let mut out = String::new();
     let mut word = String::new();
     for c in text.chars() {
