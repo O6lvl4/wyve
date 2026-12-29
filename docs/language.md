@@ -693,6 +693,25 @@ zeros, and its properties are `atomic`: a `Byte`, a `UInt32` or a `UInt64`. `+=`
 they are not in Objective-C. What reads a property and then writes it, as in `ticks.count = ticks.count * 2`, is refused. Two
 statements are two steps: an interrupt can come between them.
 
+Where several values only make sense together, they are `nonatomic`, and `@synchronized` keeps interrupts waiting:
+
+```objc
+@interface Ball : Shared
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+@synchronized (ball) {
+    x = ball.x;
+    y = ball.y;
+}
+```
+
+In Objective-C `nonatomic` is a promise to be careful. Here a `nonatomic` property of a `Shared` is refused anywhere but inside of
+`@synchronized` on it, and in the method that an interrupt calls, as no other one comes until that is done. This is also why nothing
+else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. This is for one processor:
+interrupts wait, other processors would not.
+
 `[Processor waitForInterrupt]` sleeps until there was one. It can return earlier, so it belongs in a loop that asks for what it
 waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
 

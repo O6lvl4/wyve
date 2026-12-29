@@ -6,6 +6,21 @@ define weak_odr i64 @WYVShared_place() nounwind alwaysinline {
   ret i64 ptrtoint (ptr @wyve_shared to i64)
 }
 
+;;;; WYVShared_hold
+
+; the memory is named so that nothing is moved out of what is between the two
+define weak_odr i64 @WYVShared_hold() nounwind alwaysinline {
+  %was = call i64 asm sideeffect "mrs $0, daif\0Amsr daifset, #2", "=r,~{memory}"()
+  ret i64 %was
+}
+
+;;;; WYVShared_release_
+
+define weak_odr void @WYVShared_release_(i64 %value) nounwind alwaysinline {
+  call void asm sideeffect "msr daif, $0", "r,~{memory}"(i64 %value)
+  ret void
+}
+
 ;;;; WYVProcessor_waitForInterrupt
 
 declare void @llvm.aarch64.hint(i32)
