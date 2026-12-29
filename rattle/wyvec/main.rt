@@ -24,8 +24,8 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.4.0";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 15] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> [--debug] -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 16] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> [--debug] -o <program>\n       wyvec build <file.wyv> --bare -o <out.ll>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -478,6 +478,16 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
+        ("bare", Some(to)) => {
+            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, ..machine_for(false) };
+            let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), prints: false, args: false, main: has_main };
+            let text = emit::emit_part(file, &q, plain);
+            let needs = system_needs(&prog, &text);
+            for n in needs.iter() {
+                eprintln!("error: with `--bare` there is no system, and this program {n}");
+            }
+            if needs.is_empty() { write(Some(to), text) } else { Ok(1) }
+        }
         ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
         ("exe" | "debug", Some(_)) if !has_main => {
             eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
@@ -521,6 +531,32 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             Ok(if some && missed.is_empty() { 0 } else { 1 })
         }
     }
+}
+
+/// What the program, whose IR is `text`, needs a system for.
+fn system_needs(prog: &Prog, text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (_, d) in prog.iter() {
+        if let Def::Sys(op) = d {
+            if !op.is_device() {
+                let what = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
+                out.push(if *op == Sys::Print { String::from("prints") } else { format!("asks it for `{what}`") });
+            }
+        }
+    }
+    if text.contains("@wyve_pool_") {
+        out.push(String::from("takes memory from a pool: a string or an array is made as it runs"));
+    }
+    if text.contains("@wyve_team_") {
+        out.push(String::from("starts threads"));
+    }
+    if out.is_empty() {
+        for l in text.lines().filter(|l| l.starts_with("declare ") && !l.contains("@llvm.")) {
+            let name = l.split('@').nth(1).and_then(|n| n.split('(').next()).unwrap_or("");
+            out.push(format!("calls `{name}` of C's library"));
+        }
+    }
+    out
 }
 
 /// The IR of a program for a debugger: nothing is optimized, and each instruction carries its line.
@@ -729,9 +765,10 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program", "bare"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
+        ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),
         [c, f, "-o", o] if ["build", "header", "xcode", "exe", "lib", "evidence"].contains(c) => (*c, *f, Some(*o)),

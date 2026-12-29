@@ -692,8 +692,9 @@ const CORE_WORDS: [(&str, &str); 14] = [
 ];
 
 /// Interfaces that come with the language. A type of the program by the same name goes before them.
-const HELPER_WORDS: [(&str, &str); 5] = [
+const HELPER_WORDS: [(&str, &str); 6] = [
     ("File", "WYVFile"), ("Input", "WYVInput"), ("ProcessInfo", "WYVProcessInfo"), ("Bits", "WYVBits"), ("Math", "WYVMath"),
+    ("Device", "WYVDevice"),
 ];
 
 /// What a program calls that which the compiler calls `word`.

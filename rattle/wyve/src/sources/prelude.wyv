@@ -59,6 +59,16 @@
 + (WYVInt64)argument:(WYVUInteger)index into:(WYVByte *)into count:(WYVUInteger)count;
 @end
 
+// The registers of devices, one access for each call: see `devices.rt`.
+@interface WYVDevice
++ (WYVUInt64)read8:(WYVUInt64)address;
++ (WYVUInt64)read32:(WYVUInt64)address;
++ (WYVUInt64)read64:(WYVUInt64)address;
++ (void)write8:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)write32:(WYVUInt64)value to:(WYVUInt64)address;
++ (void)write64:(WYVUInt64)value to:(WYVUInt64)address;
+@end
+
 @interface WYVFile
 + (BOOL)isReadableFileAtPath:(WYVString *)path;
 + (BOOL)fileExistsAtPath:(WYVString *)path;
