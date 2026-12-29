@@ -50,7 +50,7 @@ def packaged(r, d, lock):
 if sys.argv[1] == "texts":
     home, n, r = Path(sys.argv[3]).resolve(), int(sys.argv[4]) if len(sys.argv) > 4 else 4000, random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 1)
     lock = fetched(home / ".cache/wyve/packages"); starts = []
-    for top in ("lean/tests", "examples", "bench", "experiment"):
+    for top in ("tests", "examples", "bench", "experiment"):
         shutil.copytree(ROOT / top, folder / "own" / top, ignore=lambda d, fs: [f for f in fs if not (f.endswith((".wyv", ".lock")) or os.path.isdir(os.path.join(d, f)))])
     starts += [f for f in sorted((folder / "own").rglob("*.wyv")) if f.name != "Package.wyv"]
     for i in range(n): starts.append(program(r, folder / f"p{i}") if i % 2 else packaged(r, folder / f"p{i}", lock))

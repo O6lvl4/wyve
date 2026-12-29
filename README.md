@@ -194,7 +194,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 
-[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has small
+[`tests/`](tests/) has the larger programs. [`examples/`](examples/) has small
 programs to run, and kernels such as `saxpy`. For a first look from Objective-C, take
 [`account`](examples/account.wyv) (objects), [`route`](examples/route.wyv) (arrays and a dictionary) and
 [`life`](examples/life.wyv) (a board and a block). What is meant to come is in

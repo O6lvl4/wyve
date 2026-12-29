@@ -62,7 +62,7 @@ commands() { # NAME [more]
 tests() {
   rm -rf "$out/suite-$1"; mkdir "$out/suite-$1"
   (cd "$root" && tar cf - --exclude=.lake --exclude=.git .) | tar xf - -C "$out/suite-$1"
-  install -D "$2" "$out/suite-$1/lean/.lake/build/bin/wyvec"; python3 "$out/suite-$1/lean/test.py"
+  install -D "$2" "$out/suite-$1/lean/.lake/build/bin/wyvec"; python3 "$out/suite-$1/test.py"
 }
 ! wanted tests || { part tests-lean tests lean "$lean"; part tests-rattle tests rattle "$own"; }
 ! grep -q "NOT OK" "$out/summary"

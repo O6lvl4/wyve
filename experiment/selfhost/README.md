@@ -16,7 +16,7 @@ $ wyvec exe experiment/selfhost/tokens.wyv -o tokens && ./tokens examples/saxpy.
 $ wyvec exe experiment/selfhost/trees.wyv -o trees && ./trees examples/saxpy.wyv
 $ python3 experiment/selfhost/compare.py 3000
 $ python3 experiment/selfhost/compare_trees.py 12000
-$ wyvec exe experiment/selfhost/files.wyv -o files && ./files --constants lean/tests/outside.wyv
+$ wyvec exe experiment/selfhost/files.wyv -o files && ./files --constants tests/outside.wyv
 $ python3 experiment/selfhost/compare_constants.py 3000
 ```
 
