@@ -3148,8 +3148,9 @@ impl<'a> Ctx<'a> {
         let single = types.contains(&Some(Number::Float)) && args.iter().zip(types.iter()).all(|(a, t)| *t == Some(Number::Float) || matches!(a, Expr::Int(_)));
         let first = match (name.as_str(), single) {
             // the first there was, which a kernel has too
-            ("exp", true) => String::from("exp"),
-            ("exp", false) => String::from("expd"),
+            ("exp", true) => String::from(if part == "flat" { "exp" } else { "expOne" }),
+            ("exp", false) => String::from(if part == "flat" { "expd" } else { "expdOne" }),
+            ("atan2", false) => String::from(if part == "flat" { "atan2" } else { "atan2One" }),
             (n, true) => format!("{}f", n),
             (n, false) => String::from(n),
         };
@@ -3229,6 +3230,16 @@ impl<'a> Ctx<'a> {
             all.extend_from_slice(&body[1..]);
             return self.stmts(&all);
         }
+        // `exp` and `atan2` have a way without a branch for loops that fill arrays, and one that is shorter by itself
+        let has_both = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && (f == "exp" || f == "atan2"));
+        let flat;
+        let s = match s {
+            Stmt::Loop(_, _, _, _, body, _) if body.iter().all(|s| matches!(s, Stmt::Assign(_, _, _, _, _))) && any_expr(body, &has_both) => {
+                flat = s.with(&|e| e.clone(), &|b| mapped_all(&|e| if has_both(&e) { named(e, "flat ") } else { e }, b));
+                &flat
+            }
+            s => s,
+        };
         // the statements inside know more, and come here themselves
         let settled;
         let s = if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Call(i, _, _) if i == LIB))) {
