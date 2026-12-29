@@ -1193,7 +1193,9 @@ def devices():
         rc, out = built(clock); expect(rc == 0, out); ir = (d / "t.ll").read_text()
         expect(re.search(r"i32 34, label %n34\n", ir) and re.search(r"n34:\n.*\n  store i64 151060480", ir) and ir.count("atomicrmw add") == 1, ir)
         need = ["qemu-system-aarch64", "ld.lld", "clang"]
-        if not all(shutil.which(t) for t in need): return
+        lacks = [t for t in need if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
         def boots(ll):
             rc, out = run("clang", "--target=aarch64-none-elf", "-mstrict-align", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", EX / "bare/virt.ld", EX / "bare/start.S", ll, "-o", d / "t.elf")
             expect(rc == 0, out)
@@ -3356,6 +3358,8 @@ for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
 words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+# `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
+if "boots" in words_given: tests = {"devices": devices}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
