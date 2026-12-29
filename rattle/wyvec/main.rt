@@ -2,6 +2,7 @@
 //! `wyvec check|build|run|exe|lib|header …`.
 
 use std::fs;
+use wyve::debug::with_lines;
 use wyve::emit;
 use outside::evidence::evidence;
 use outside::fetch;
@@ -22,8 +23,8 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.4.0";
 const MAIN: &str = "WYVProgram_main";
-const COMMANDS: [&str; 13] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const COMMANDS: [&str; 15] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program"];
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> [--debug] -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -467,15 +468,23 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine()))
         }
+        ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
+        ("exe" | "debug", Some(_)) if !has_main => {
+            eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
+            waiting.cancel();
+            Ok(1)
+        }
+        // on a Mac, clang then puts what the debugger reads beside the program, in `.dSYM`
+        ("debug", Some(to)) => {
+            let dir = Folder::new()?;
+            let ll = dir.file("d.ll");
+            said(fs::write(ll.as_str(), debugged(file, &files, &module, &prog)?), &ll)?;
+            clang(&words(&["-O0", "-g", "-Wno-override-module", "-o", to, &ll, "-lm"])).map(|_| 0)
+        }
         ("header", to) => write(to, header::header(file, &header::declared(&prog, module))),
         ("talk", _) => {
             let dir = Folder::new()?;
             Ok(if talk(&dir, &prog, &whole())? { 0 } else { 1 })
-        }
-        ("exe", Some(_)) if !has_main => {
-            eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
-            waiting.cancel();
-            Ok(1)
         }
         ("exe" | "lib" | "run", to) => match (&dir, cmd, to) {
             (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &mut waiting).map(|_| 0),
@@ -502,6 +511,22 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             Ok(if some && missed.is_empty() { 0 } else { 1 })
         }
     }
+}
+
+/// The IR of a program for a debugger: nothing is optimized, and each instruction carries its line.
+fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<String> {
+    let mut all = module.clone().elab(true).map_err(|ms| {
+        format!("this program could not be marked for a debugger (a bug in wyvec): {}", ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "))
+    })?;
+    for (_, d) in all.iter_mut() {
+        if let Def::Fun(f) = d {
+            f.marked = true;
+        }
+    }
+    let main = lookup(prog, MAIN).is_some();
+    let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
+    let ir = emit::emit_part(file, &q, emit::Machine { sme: false, ..machine() });
+    Ok(with_lines(&ir, &q.own, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
 
 /// `path` as seen from the folder `base`; both are absolute, without links.
@@ -694,9 +719,11 @@ fn command_line() {
         ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
-        [c, f] if !["evidence", "exe", "lib", "xcode", "program"].contains(c) => (*c, *f, None),
+        [c, f] if !["evidence", "exe", "lib", "xcode", "program", "debug", "debug-program"].contains(c) => (*c, *f, None),
         ["why", f, only] => ("why", *f, Some(*only)),
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
+        ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
+        ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),
         [c, f, "-o", o] if ["build", "header", "xcode", "exe", "lib", "evidence"].contains(c) => (*c, *f, Some(*o)),
         ["oracle", f, "--ir", _, ..] => ("oracle", *f, Some(others_ir.as_str())),
         _ => ("", "", None),

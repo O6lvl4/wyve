@@ -106,6 +106,7 @@ How to build it is in [`rattle/`](rattle/README.md).
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
 | `wyvec exe f.wyv -o f` | Makes an executable |
+| `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
@@ -163,6 +164,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [The compiler](rattle/README.md): how it is built, and what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
+- [Debugging](docs/debugging.md): breakpoints and variables in LLDB and Xcode
 - [Other editors](docs/editors.md): completion, definitions and renaming through clangd
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)

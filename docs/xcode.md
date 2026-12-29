@@ -32,7 +32,10 @@ Xcode shows no errors while you type. They come with a build.
 So new syntax has to be something clang can parse as Objective-C. A test has clang read the examples
 and the tests, and fails on a syntax error.
 
-Not there yet: breakpoints in `.wyv` files.
+## Breakpoints
+
+In the Debug configuration, which ⌘R uses, the debugger stops in `.wyv` files and shows variables: [Debugging](debugging.md).
+Nothing is optimized there, so measure times in Release. A project made by an older `wyvec` has to be made again for this.
 
 To use Wyve in a project of your own, copy the build phase "Compile Wyve" from one made like this,
 link the object it makes, and set `WYVEC`, `ENABLE_USER_SCRIPT_SANDBOXING = NO` and, for Swift, `SWIFT_OBJC_BRIDGING_HEADER`.
