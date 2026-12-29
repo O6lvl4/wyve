@@ -2660,7 +2660,9 @@ if len(sys.argv) > 1:
     tests = {n: t for n, t in tests.items() if n in chosen}
 
 failed = 0
-with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as pool:
+# a machine of GitHub's has nothing else to do; on one that somebody works at some of it is left
+cpus = os.cpu_count() or 2
+with concurrent.futures.ThreadPoolExecutor(cpus if os.environ.get("CI") else max(2, cpus - 4)) as pool:
     for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
         try: fut.result()
         except Exception as e:

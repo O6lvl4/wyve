@@ -1,20 +1,12 @@
 name: tv
 # Holds clang's output for a few kernels against wyvec's IR: experiment/tv/README.md.
-# Apart from ci.yml, and only when it matters: it builds a large image, from packages
+# Apart from ci.yml, and only when asked for: it builds a large image, from packages
 # whose versions cannot be fixed.
 on:
   workflow_dispatch:
-  push:   # an image kept by a run on the default branch is there for every pull request
+  push:   # an image kept by a run on the default branch is there for every branch
     branches: [develop]
     paths: [.github/workflows/tv.yml, experiment/tv/Dockerfile]
-  pull_request:
-    paths:
-      - .github/workflows/tv.yml
-      - experiment/tv/**
-      - lean/Main.lean
-      - lean/Wyve/Emit.lean
-      - lean/Wyve/Lower.lean
-      - lean/Wyve/Cfg.lean
 
 permissions:
   contents: read
