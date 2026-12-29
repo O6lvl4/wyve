@@ -1,7 +1,7 @@
 //! Functions as basic blocks. Every statement gets its own block; locals stay in named slots and
 //! registers never outlive a block, so there are no phis to get wrong. LLVM's own passes tidy this up.
 
-use crate::tree::{Number, Op};
+use crate::tree::{Fun, Number, Op};
 use crate::typed::*;
 
 /// What an instruction works on.
@@ -11,7 +11,7 @@ pub enum Opnd {
     Lit(Number, u64),
 }
 
-/// `Bin`, `Conv`, `Load` and `Store` trap by themselves when their check fails.
+/// `Bin`, `Math`, `Conv`, `Load` and `Store` trap by themselves when their check fails.
 #[derive(Clone, Debug)]
 pub enum Instr {
     Get(Number, usize, String),
@@ -20,6 +20,7 @@ pub enum Instr {
     Bin(Number, Op, usize, Opnd, Opnd),
     Neg(Number, usize, Opnd),
     Fma(usize, Opnd, Opnd, Opnd),
+    Math(Number, Fun, usize, Opnd),
     Conv(Number, Number, usize, Opnd),
     Bits(Number, Number, usize, Opnd),
     Cmp(Number, Op, usize, Opnd, Opnd),
@@ -93,6 +94,10 @@ impl Line {
             Val::Neg(t, a) => {
                 let a = self.value(a);
                 self.put(*t, &|d| Instr::Neg(*t, d, a.clone()))
+            }
+            Val::Math(t, f, a) => {
+                let a = self.value(a);
+                self.put(*t, &|d| Instr::Math(*t, *f, d, a.clone()))
             }
             Val::Conv(a, b, e) => {
                 let v = self.value(e);

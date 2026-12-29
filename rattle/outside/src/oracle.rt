@@ -141,7 +141,32 @@ fn whole(t: Number, v: u64) -> R<i128> {
     }
 }
 
+/// `sqrt(x)` and its like.
+fn math(t: Number, f: Fun, v: u64) -> R<u64> {
+    let of = |x: f64| match f {
+        Fun::Sqrt => x.sqrt(),
+        Fun::Floor => x.floor(),
+        Fun::Ceil => x.ceil(),
+        Fun::Trunc => x.trunc(),
+        Fun::Round => x.round(),
+        _ => x.abs(),
+    };
+    match t {
+        // the root of a `float`, worked out as a `double` and rounded again, is the right one
+        Number::Float => Ok(of_float(of(float(v) as f64) as f32)),
+        Number::Double => Ok(of_double(of(double(v)))),
+        _ => {
+            let n = whole(t, v)?;
+            fits(t, if n < 0 { -n } else { n })
+        }
+    }
+}
+
 fn arith(t: Number, op: Op, a: u64, b: u64) -> R<u64> {
+    if matches!(op, Op::Min | Op::Max) {
+        let is_less = compare(t, Op::Lt, a, b);
+        return Ok(if is_less == (op == Op::Min) { a } else { b });
+    }
     match t {
         Number::Float => {
             let (a, b) = (float(a), float(b));
@@ -382,6 +407,7 @@ impl<'a> Frame<'a> {
                 let b = self.eval(m, b)?;
                 Ok(of_float(fma(float(a), float(b), float(self.eval(m, c)?))))
             }
+            Val::Math(t, f, a) => math(*t, *f, self.eval(m, a)?),
             Val::Cmp(t, op, a, b) => {
                 let a = self.eval(m, a)?;
                 Ok(compare(*t, *op, a, self.eval(m, b)?) as u64)

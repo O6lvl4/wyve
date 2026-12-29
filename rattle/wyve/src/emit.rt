@@ -142,6 +142,8 @@ fn name_of(op: Op) -> &'static str {
         Op::Ge => "ge",
         Op::Eq => "eq",
         Op::Ne => "ne",
+        Op::Min => "min",
+        Op::Max => "max",
     }
 }
 
@@ -307,6 +309,16 @@ impl<'a> Text<'a> {
         let ty = text_of(t);
         let name = name_of(op);
         let sign = if t == Number::UInt64 { "u" } else { "s" };
+        if matches!(op, Op::Min | Op::Max) {
+            if !is_float(t) {
+                let sign = if is_signed(t) { "s" } else { "u" };
+                return self.line(format!("{d} = call {ty} @llvm.{sign}{name}.{ty}({ty} {a}, {ty} {b})"));
+            }
+            // as in Foundation: `a < b ? a : b`, and `a < b ? b : a`
+            let (yes, no) = if op == Op::Min { (a, b) } else { (b, a) };
+            self.line(format!("%.o{tag} = fcmp olt {ty} {a}, {b}"));
+            return self.line(format!("{d} = select i1 %.o{tag}, {ty} {yes}, {ty} {no}"));
+        }
         if is_float(t) {
             return self.line(format!("{d} = f{name} {ty} {a}, {b}"));
         }
@@ -332,6 +344,19 @@ impl<'a> Text<'a> {
             }
             _ => self.line(format!("{d} = {name} {ty} {a}, {b}")),
         }
+    }
+
+    /// `sqrt(x)` and its like. The least whole number has no `abs`.
+    fn worked(&mut self, t: Number, f: Fun, d: &str, a: &str, tag: &str) {
+        let ty = text_of(t);
+        let name = f.name();
+        if f == Fun::Abs {
+            let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
+            self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
+            self.guard(&format!("%.o{tag}"), tag);
+            return self.line(format!("{d} = call {ty} @llvm.abs.{ty}({ty} {a}, i1 true)"));
+        }
+        self.line(format!("{d} = call {ty} @llvm.{name}.{}({ty} {a})", if t == Number::Float { "f32" } else { "f64" }));
     }
 
     /// The test that a value fits, then LLVM's instruction, which is only defined if it does.
@@ -469,6 +494,7 @@ impl<'a> Text<'a> {
             Instr::Fma(d, a, b, c) => {
                 self.line(format!("{} = call float @llvm.fma.f32(float {}, float {}, float {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
             }
+            Instr::Math(t, f, d, a) => self.worked(*t, *f, &r(d), &opnd(l, a), tag),
             Instr::Conv(a, b, d, v) => self.converting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Bits(a, b, d, v) => self.rebitting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Cmp(t, c, d, a, b) => {
@@ -1515,7 +1541,7 @@ fn declaration(text: &str) -> String {
 fn weight(e: &Val) -> usize {
     let own = match e {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
-        Val::Neg(_, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
+        Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
         _ => 1,
     };

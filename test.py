@@ -667,6 +667,26 @@ def as_in_c(name, env={}):
         rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll", env=env); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
+def math_names():
+    """What a program says with `sqrt`, `MIN` and `M_PI`, what it is refused, and where it stops."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); f = d / "a.wyv"
+        def of(body, top=""):
+            f.write_text(top + "int main(void) { " + body + " return 0; }\n"); return run(WYVEC, "run", f)
+        for body, want in [('Log(@"%.6f %.2f", M_PI, sqrt(2));', "3.141593 1.41"), ('auto x = MAX(2, 7); Log(@"%d %d", x, INT_MIN);', "7 -2147483648"),
+                           ('Integer n = IntegerMax; UInteger u = UIntegerMax; Log(@"%ld %lu", n, u);', "9223372036854775807 18446744073709551615"),
+                           ('double d = INFINITY; Log(@"%d", d > DBL_MAX);', "1"), ('int x = -3; Log(@"%d %d", abs(x), MIN(abs(x), 2));', "3 2"),
+                           ('int (^MAX)(int, int) = ^(int a, int b) { return a - b; }; Log(@"%d", MAX(5, 3));', "2"),
+                           ('int M_E = 4; Log(@"%d", M_E);', "4")]:
+            rc, out = of(body); expect(rc == 0 and out.strip() == want, f"{body}: {out}")
+        rc, out = of('Log(@"%.1f %.1f", M_PI, HALF);', "const double M_PI = 3.0;\nconst double HALF = M_PI / 2;\n"); expect(rc == 0 and out.strip() == "3.0 1.5", out)
+        for body, want in [("double d = 1.5; int x = abs(d);", "`fabs`"), ("UInteger n = 3; UInteger m = abs(n);", "never below 0"), ("int x = max(1, 2);", "write `MAX`"),
+                           ("double d = sqrt(1.0, 2.0);", "takes one number"), ("int x = MIN(1);", "takes two numbers"), ("int x = sqrt(4.0);", "not an `int`"),
+                           ("BOOL b = MAX(YES, NO);", "no order"), ("double d = 2.0; float x = sqrt(d);", "not a `float`")]:
+            rc, out = of(body); expect(rc != 0 and want in out, f"{body}: {out}")
+        for x in "INT_MIN", "INT64_MIN":
+            t = "int" if x == "INT_MIN" else "Int64"
+            rc, out = of(f"{t} x = {x}; x += (int)[ProcessInfo argumentCount] - 1; {t} y = abs(x);"); expect(rc != 0 and "error:" not in out, out)
 def put_into_itself():
     ir = run(WYVEC, "build", HERE / "bench/blood/work.wyv")[1]
     body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
@@ -2973,6 +2993,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
 tests["starts at once"] = starts_at_once
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n'

@@ -4,7 +4,7 @@
 
 use crate::elab::shown;
 use crate::flow::{Instr, Opnd};
-use crate::tree::{Number, Op};
+use crate::tree::{Fun, Number, Op};
 use crate::typed::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -82,7 +82,10 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
         }
         Instr::Bin(t, op, d, a, b) => {
             let sign = op.sign().trim_start_matches('?');
-            let whole = format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b)));
+            let whole = match op {
+                Op::Min | Op::Max => format!("{}({}, {})", sign, operand(k, a), operand(k, b)),
+                _ => format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b))),
+            };
             let s = shorter(&whole);
             k.push((*d, whole));
             if matches!(t, Number::Float | Number::Double) {
@@ -100,6 +103,12 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             let v = format!("-{}", inner(&operand(k, a)));
             k.push((*d, v));
             None
+        }
+        Instr::Math(t, f, d, a) => {
+            let v = format!("{}({})", f.name(), operand(k, a));
+            let s = shorter(&v);
+            k.push((*d, v));
+            if *f == Fun::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
         }
         Instr::Fma(d, _, _, _) => {
             k.push((*d, String::from("fma(…)")));
