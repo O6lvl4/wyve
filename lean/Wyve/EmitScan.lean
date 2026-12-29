@@ -128,14 +128,18 @@ def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look �
     asked here have to be those of `scanCode`: a length on the wrong side of one gets the stages of others. -/
 def Scan.text (u : Scan) (wide : Bool) : String :=
   let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide x86 n)
-  let fours := !wide && x86
-  let lines := (if fours then [s!"%.over = sub i64 %{u.n}, 8", "%.usual = icmp ule i64 %.over, 24", "br i1 %.usual, label %.g0, label %.other"] ++ way ".g" ".entry" 8 ++ [".other:"] else []) ++
+  let few := [".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"]
+  let lines := (if !wide && x86 then
+      -- fewer than 8 become a very large number here, so one question tells 8 to 32 from all others
+      [s!"%.over = sub i64 %{u.n}, 8", "%.usual = icmp ule i64 %.over, 24", "br i1 %.usual, label %.g0, label %.other",
+       ".other:", s!"%.many = icmp ugt i64 %{u.n}, 32", "br i1 %.many, label %.f0, label %.few"] ++ few ++
+      way ".g" ".entry" 8 ++ way ".f" ".other" 33 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0
+    else
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
      ".more:", s!"%.one = icmp ule i64 %{u.n}, 32", "br i1 %.one, label %.a0, label %.many", ".many:"] ++
     (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 128", "br i1 %.wide, label %.e0, label %.f0"] else ["br label %.f0"]) ++
-    [".short:", s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few",
-     ".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
-    way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++
+    [".short:", s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few"] ++ few ++
+    way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0) ++
     [".none:", s!"ret i64 %{u.n}"]
   -- That what was found is before the end, as `scan_correct` has it, is told to LLVM, so nobody has to ask
   -- again: here, where all the ways have met, as it does not put together what it knows of each.
@@ -144,6 +148,7 @@ def Scan.text (u : Scan) (wide : Bool) : String :=
     s!"%.inside = icmp ult i64 %.r, %{u.n}", "call void @llvm.assume(i1 %.inside)", "ret i64 %.r"]
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
+/-- `umin` and `usub.sat` are those of the matrix unit: see `smeIntrinsics`. -/
 def scanIntrinsics : List (String × String) :=
   [("@llvm.cttz.i64", "declare i64 @llvm.cttz.i64(i64, i1 immarg)")]
 
