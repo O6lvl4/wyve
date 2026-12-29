@@ -1,0 +1,174 @@
+//! `@fp(reassoc)`: a loop that adds up numbers may do so in another order (`Reassoc.lean`). Which one is not left to LLVM,
+//! or the result would depend on the machine. With `L` lanes, the width times the interleaving,
+//!
+//!     for (i = 0; i < n; i++) { sum += e(i); }
+//!
+//! is, before anything else looks at the function,
+//!
+//!     T lane[L];                                  // zeros
+//!     at = 0;
+//!     while (n - at >= L) { for (j = 0; j < L; j++) { lane[j] += e(at + j); } at += L; }
+//!     for (h = L / 2; h > 0; h /= 2) { for (j = 0; j < h; j++) { lane[j] += lane[j + h]; } }
+//!     sum += lane[0];
+//!     for (i = at; i < n; i++) { sum += e(i); }
+
+use crate::elab::has_call;
+use crate::grid::both;
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// As many lanes as `@vectorize` asks for, or 64: four vectors of 16.
+fn lanes_of(k: &Contracts) -> u64 {
+    let (width, interleave) = k.vectorize.unwrap_or((None, None));
+    width.unwrap_or(16).saturating_mul(interleave.unwrap_or(4))
+}
+
+/// `sum += e;`: the sum, what is added, and where
+struct Sum<'a> {
+    name: &'a str,
+    value: &'a Expr,
+    line: u64,
+}
+
+/// `sum += e;` for some sums, none of which is used in what is added.
+fn sums_of<'a>(iv: &str, body: &'a [Stmt]) -> Option<Vec<Sum<'a>>> {
+    let mut sums: Vec<Sum> = Vec::new();
+    for s in body.iter() {
+        match s {
+            Stmt::Set(x, true, e, l) => sums.push(Sum { name: x, value: e, line: *l }),
+            _ => return None,
+        }
+    }
+    let is_sum = |x: &str| sums.iter().filter(|s| s.name == x).count();
+    if sums.is_empty() || sums.iter().any(|s| is_sum(s.name) > 1) || is_sum(iv) > 0 {
+        return None;
+    }
+    for s in sums.iter() {
+        let mut used = Vec::new();
+        s.value.uses(&mut used);
+        if has_call(s.value) || s.value.any(&|e| matches!(e, Expr::Block(..))) || used.iter().any(|x| is_sum(x) > 0) {
+            return None;
+        }
+    }
+    Some(sums)
+}
+
+/// The loop in lanes. `k` numbers it, so that no name is there twice.
+fn in_lanes(lanes: u64, k: u64, iv: &str, hi: &Expr, sums: &[(Sum, Number)], line: u64) -> Vec<Stmt> {
+    let (at, j) = (format!(".at{k}"), format!(".j{k}"));
+    let var = |x: &str| Expr::Var(String::from(x));
+    let lane = |x: &str| format!(".lane{k}.{x}");
+    let index = |x: &str, i: Expr| Expr::Index(lane(x), Box::new(i));
+    let with = |e: &Expr, i: Expr| subst(e, &[(String::from(iv), i)]);
+    let mut out: Vec<Stmt> = sums.iter().map(|(s, t)| Stmt::Buffer(*t, lane(s.name), Expr::Int(lanes), s.line)).collect();
+    out.push(Stmt::Declare(Number::UInt64, at.clone(), Expr::Int(0), line));
+    let there = |s: &Sum| with(s.value, both(Op::Add, var(&at), var(&j)));
+    let round = sums.iter().map(|(s, _)| Stmt::Assign(lane(s.name), var(&j), true, there(s), s.line)).collect();
+    out.push(Stmt::While(
+        both(Op::Ge, both(Op::Sub, hi.clone(), var(&at)), Expr::Int(lanes)),
+        vec![Stmt::Loop(j.clone(), 0, 0, Expr::Int(lanes), round, line), Stmt::Set(at.clone(), true, Expr::Int(lanes), line)],
+        Vec::new(),
+        line,
+    ));
+    let mut h = lanes;
+    while h > 1 {
+        h /= 2;
+        for (s, _) in sums.iter() {
+            if h <= 2 {
+                for n in 0..h {
+                    out.push(Stmt::Assign(lane(s.name), Expr::Int(n), true, index(s.name, Expr::Int(n + h)), s.line));
+                }
+            } else {
+                let add = Stmt::Assign(lane(s.name), var(&j), true, index(s.name, both(Op::Add, var(&j), Expr::Int(h))), s.line);
+                out.push(Stmt::Loop(j.clone(), 0, 0, Expr::Int(h), vec![add], s.line));
+            }
+        }
+    }
+    out.extend(sums.iter().map(|(s, _)| Stmt::Set(String::from(s.name), true, index(s.name, Expr::Int(0)), s.line)));
+    let rest = sums.iter().map(|(s, _)| Stmt::Set(String::from(s.name), true, with(s.value, var(&at)), s.line)).collect();
+    out.push(Stmt::While(both(Op::Lt, var(&at), hi.clone()), rest, vec![Stmt::Set(at.clone(), true, Expr::Int(1), line)], line));
+    out
+}
+
+/// Every loop in it that only adds up. `count` counts them.
+fn lanes_in(lanes: u64, env: &[(String, Number)], body: &[Stmt], count: &mut u64) -> E<Vec<Stmt>> {
+    let mut env = env.to_vec();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        match s {
+            Stmt::Loop(iv, lo, less, hi, inner, l) => match sums_of(iv, inner) {
+                None => {
+                    let inner = lanes_in(lanes, &env, inner, count)?;
+                    out.push(Stmt::Loop(iv.clone(), *lo, *less, hi.clone(), inner, *l));
+                }
+                Some(sums) => {
+                    let many = sums.len();
+                    let typed: Vec<(Sum, Number)> = sums.into_iter().filter_map(|s| match lookup(&env, s.name) {
+                        Some(t) if matches!(t, Number::Float | Number::Double) => Some((s, *t)),
+                        _ => None,
+                    }).collect();
+                    if typed.len() != many {
+                        out.push(s.clone());
+                        continue;
+                    }
+                    if *lo != 0 || *less != 0 {
+                        return unsupported(*l, String::from("with @fp(reassoc), a loop that does not go from 0 to `i < n`"));
+                    }
+                    out.append(&mut in_lanes(lanes, *count, iv, hi, &typed, *l));
+                    *count += 1;
+                }
+            },
+            Stmt::If(c, a, b, l) => {
+                let a = lanes_in(lanes, &env, a, count)?;
+                out.push(Stmt::If(c.clone(), a, lanes_in(lanes, &env, b, count)?, *l));
+            }
+            Stmt::While(c, b, step, l) => out.push(Stmt::While(c.clone(), lanes_in(lanes, &env, b, count)?, step.clone(), *l)),
+            Stmt::Pool(b, l) => out.push(Stmt::Pool(lanes_in(lanes, &env, b, count)?, *l)),
+            s => {
+                if let Stmt::Declare(t, x, _, _) = s {
+                    env.insert(0, (x.clone(), *t));
+                }
+                out.push(s.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+impl Program {
+    /// The program with its sums in lanes.
+    pub fn reassociated(mut self) -> E<Program> {
+        if !self.ifaces.iter().any(|i| i.1.iter().any(|s| s.contracts.reassoc)) {
+            return Ok(self);
+        }
+        for (n, defs, _) in self.impls.iter_mut() {
+            let sigs = self.ifaces.iter().find(|i| i.0 == *n).map(|i| &i.1);
+            for (d, b) in defs.iter_mut() {
+                let s = match sigs.and_then(|all| all.iter().find(|s| s.is_same(d) && s.contracts.reassoc)) {
+                    Some(s) => s,
+                    None => continue,
+                };
+                let lanes = lanes_of(&s.contracts);
+                if lanes > 1024 {
+                    return wrong(s.line, format!("@fp(reassoc) with {lanes} lanes, which is the width times the interleaving: at most 1024"));
+                }
+                let env: Vec<(String, Number)> = d.params.iter().filter_map(|p| p.ty.scalar().map(|t| (p.name.clone(), t))).collect();
+                let mut count = 0;
+                *b = lanes_in(lanes, &env, b, &mut count)?;
+                if count == 0 {
+                    return wrong(d.line, format!("@fp(reassoc) is for a loop that only adds up, `for (…) {{ sum += …; }}`, and `{}` has none", d.selector));
+                }
+            }
+        }
+        // `@vectorize` has said how many lanes, and that is all there is to it here
+        for (_, sigs, _) in self.ifaces.iter_mut() {
+            for s in sigs.iter_mut() {
+                if s.contracts.reassoc {
+                    s.contracts.vectorize = None;
+                }
+            }
+        }
+        Ok(self)
+    }
+}

@@ -99,8 +99,11 @@ def flatOf (m : Module) : E Module := do
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
-  let m ← (← (← m.owned).conform).settle
+  let m := (← m.rowed).boxed
+  let written := m
+  let m ← (← (← (← ((← m.gridded).surfaced m).owned).conform).reassociated).settle
   let (m, sorts) ← m.unblock
+  let m := (← (← m.rowed).boxed.gridded).surfaced written
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
@@ -151,7 +154,7 @@ def flatStage (m : Module) : String :=
   m.stage ++ String.join (m.ifaces.flatMap fun (n, sigs, _) => sigs.map (one n)) ++ String.join (m.impls.flatMap fun (n, defs, _) => defs.map fun d => one n d.1)
 
 def numberOf (t : Option GTy) : String := (t.map typeName).getD "-"
-def IOp.signOf : IOp → String | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .rem => "%" | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>" | .wadd => "?"
+def IOp.signOf : IOp → String | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .rem => "%" | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>" | .wadd => "?+" | .wsub => "?-" | .wmul => "?*"
 
 partial def GE.dump : {t : GTy} → GE t → String
   | t, .var _ x => s!"{x}:{typeName t}"
@@ -216,7 +219,7 @@ def Fn.dump (f : Fn) : String :=
 
 def Idx.dump (i : Idx) : String := (if i.iv then "i+" else "") ++ toString i.off
 partial def Expr.dump : Expr → String
-  | .lit b => s!"{b}" | .var x => x | .load a i => s!"{a}[{i.dump}]"
+  | .exp a => s!"(exp {a.dump})" | .lit b => s!"{b}" | .var x => x | .load a i => s!"{a}[{i.dump}]"
   | .bin op a b => s!"({BinOp.dump op} {a.dump} {b.dump})" | .neg a => s!"(neg {a.dump})" | .fma a b c => s!"(fma {a.dump} {b.dump} {c.dump})"
 def Assign.dump (a : Assign) : String := s!" ({a.line} {a.arr}[{a.idx.dump}] {a.rhs.dump})"
 def Kernel.dump (k : Kernel) : String :=
@@ -239,9 +242,12 @@ def stageOf (stage : String) (m : Module) : E String := do
     return emit "FILE" p false ++ bar ++ emit "FILE" p true ++ String.join pieces ++ bar ++ text ++ String.join (checks.map fun c => s!"{c.id} {c.symbol} {c.line} {c.what}\n")
   if stage == "best" then return s!"{(← elabModule m).1.best.dump}\n{(← elabProg m true).best.dump}"
   if stage == "checked" then return s!"{(← elabModule m).1.dump}\n{(← elabProg m true).dump}"
-  let m ← (← (← m.owned).conform).settle
+  let m := (← m.rowed).boxed
+  let written := m
+  let m ← (← (← (← ((← m.gridded).surfaced m).owned).conform).reassociated).settle
   if stage == "settled" then return m.stage
   let (m, sorts) ← m.unblock
+  let m := (← (← m.rowed).boxed.gridded).surfaced written
   if stage != "unblocked" then
     let names := m.ifaces.map (·.1)
     let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>

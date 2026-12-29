@@ -45,11 +45,10 @@ fn to(stage: &str, p: Program) -> Result<String, Vec<Mistake>> {
         let own = show::prog(&best(&p.clone().checked()?));
         return Ok(format!("{}\n{}", own, show::prog(&best(&p.elab(true)?))));
     }
-    let p = p.owned()?.conform()?.settle()?;
     if stage == "settled" {
-        return Ok(show::program(&p));
+        return Ok(show::program(&p.settled()?.0));
     }
-    let (p, sorts) = p.unblock()?;
+    let (p, sorts) = p.unfolded()?;
     if stage != "unblocked" {
         let (p, tables) = p.measured().tabled()?;
         let p = if stage == "tabled" { p } else { p.texted()? };

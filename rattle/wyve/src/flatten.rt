@@ -293,6 +293,21 @@ impl Program {
         Ok(())
     }
 
+    /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
+    /// program with the names and fields that were written.
+    pub fn settled(self) -> E<(Program, Program)> {
+        let p = self.rowed()?.boxed();
+        let written = p.clone();
+        Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
+    }
+
+    /// And without blocks. Their bodies are read only then.
+    pub fn unfolded(self) -> E<(Program, Vec<String>)> {
+        let (p, written) = self.settled()?;
+        let (p, sorts) = p.unblock()?;
+        Ok((p.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+    }
+
     /// From what was read to what is checked.
     pub fn flat(self) -> E<Program> {
         for (n, _, line) in self.ifaces.iter() {
@@ -301,7 +316,7 @@ impl Program {
                 return wrong(*line, format!("`{}` is the language's own", n));
             }
         }
-        let (p, sorts) = self.owned()?.conform()?.settle()?.unblock()?;
+        let (p, sorts) = self.unfolded()?;
         let (p, tables) = p.measured().tabled()?;
         let mut p = p.texted()?;
         p.with_prelude(tables, &sorts)?;

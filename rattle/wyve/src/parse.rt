@@ -51,7 +51,7 @@ fn asked(e: Expr) -> Expr {
 }
 
 /// What a variable is at first if nothing is said. In C that is anything; here it is always this.
-fn blank_of(t: Number) -> Expr {
+pub fn blank_of(t: Number) -> Expr {
     match t {
         Number::Float => Expr::Float(0),
         Number::Double => Expr::Double(0),

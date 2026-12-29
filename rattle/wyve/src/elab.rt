@@ -361,15 +361,6 @@ fn one_of(ty: &str) -> String {
     format!(".one.{}", ty)
 }
 
-/// What the loop with this counter walks through, if it is a `for (… in …)`.
-fn walked_by(counter: &str) -> Option<String> {
-    let rest = counter.strip_prefix(".each.")?;
-    Some(match rest.rfind('.') {
-        Some(i) => String::from(&rest[..i]),
-        None => String::new(),
-    })
-}
-
 /// A struct's array, or a `.n.` of one, that waits for a method.
 fn waiting(there: &str, f: &str) -> (String, String) {
     let x = format!("{}.{}", there, f);

@@ -99,6 +99,16 @@ pub enum Piece {
     Wide(Box<Piece>, u64, u64),
 }
 
+impl Piece {
+    pub fn takes_string(&self) -> bool {
+        match self {
+            Piece::String => true,
+            Piece::Wide(p, _, _) => p.takes_string(),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Stmt {
     /// `WYVLog(@"…", …);`, its format taken apart

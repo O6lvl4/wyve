@@ -40,7 +40,7 @@ fn renamed(f: &dyn Fn(&str) -> String, e: &Expr) -> Expr {
     }
 }
 
-fn renamed_all(f: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
+pub fn renamed_all(f: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
     let one = |s: &Stmt| match s.with(&|e| renamed(f, e), &|b| renamed_all(f, b)) {
         Stmt::Assign(a, i, add, e, l) => Stmt::Assign(f(&a), i, add, e, l),
         Stmt::Set(x, add, e, l) => Stmt::Set(f(&x), add, e, l),
@@ -50,7 +50,7 @@ fn renamed_all(f: &dyn Fn(&str) -> String, body: &[Stmt]) -> Vec<Stmt> {
 }
 
 /// The struct in `growing Ball`, `reading Ball` or `Ball`.
-fn struct_in(ty: &str) -> String {
+pub fn struct_in(ty: &str) -> String {
     String::from(ty.rsplit(' ').next().unwrap_or(ty))
 }
 
@@ -354,6 +354,9 @@ fn rename_params(s: &mut Sig, d: &Sig) {
         *n = factors.join("*");
     }
     for (x, _) in s.contracts.limits.iter_mut() {
+        *x = new(x);
+    }
+    for (x, _) in s.contracts.aligns.iter_mut() {
         *x = new(x);
     }
 }
