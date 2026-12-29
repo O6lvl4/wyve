@@ -393,7 +393,7 @@ impl Program {
             }
         }
         p.impls = with_selves(&p.impls);
-        let changing = changing_in(&p.impls);
+        let changing = changing_in(&p.impls, &p.parts);
         let changes = |n: &str, s: &Sig| s.method && changing.iter().any(|c| c.0 == n && c.1 == s.selector);
         for (n, sigs, _) in p.ifaces.iter_mut() {
             for s in sigs.iter_mut() {
