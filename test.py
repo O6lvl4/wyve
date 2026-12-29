@@ -2268,7 +2268,7 @@ def foreign():
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\nand\n"), p.stdout + p.stderr)
         for body, note in [("+ (int)f;", "which function of C is"), ('@symbol("f")\n+ (void)f:(const int *)xs count:(UInteger)n;', "how long has `xs` to be?"), ('@symbol("f")\n- (int)f;', "has no `self`"),
                            ('@symbol("f")\n+ (int)f:(String *)s;', "other than a number"), ('@symbol("f")\n+ (String *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
-                           ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads: xs)\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
+                           ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads(xs))\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
                            ('@symbol(f)\n+ (int)f;', "takes the name of a function"), ("@property int x;", "has no properties")]:
             f.write_text(lib(body) + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{body}: {out}")
         f.write_text(lib('@symbol("getpid")\n+ (int)f;') + "@implementation POSIX\n+ (int)f { return 1; }\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "up to C" in out, out)
