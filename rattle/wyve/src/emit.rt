@@ -1008,6 +1008,8 @@ pub struct Machine {
     pub full: bool,
     pub asking: Asking,
     pub scatter: Scatter,
+    /// Is it a Mac? The entries of a folder are laid out another way there.
+    pub mac: bool,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -1784,7 +1786,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     let asked: Vec<&str> = sources::system(q.prints).into_iter().filter(|s| names.contains(s.0)).map(|s| s.1).collect();
     for t in asked.into_iter() {
-        add(t, &mut names, &mut more);
+        add(&t.replace("NAME_AT", if on.mac { "21" } else { "19" }), &mut names, &mut more);
     }
     if names.contains("wyve_argc") || (q.main && q.args) {
         more.push(String::from(sources::ARGUMENTS));

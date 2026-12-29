@@ -52,6 +52,8 @@
 + (Wyve$Int64)remove:(Wyve$String *)text;
 + (Wyve$Int64)makeFolder:(Wyve$String *)text;
 @bounds(into: count)
++ (Wyve$Int64)folder:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
+@bounds(into: count)
 + (Wyve$Int64)environment:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 + (Wyve$Int64)argumentCount;
 + (Wyve$Int64)argumentLength:(Wyve$UInteger)index;

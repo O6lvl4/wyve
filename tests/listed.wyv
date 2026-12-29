@@ -1,0 +1,36 @@
+// Results with an array in them: what each of `listings` in test.py begins with.
+typedef struct { int k; String *name; } P;
+@interface T
++ (Result<Array<String *> *> *)words:(String *)s;
++ (Result<Array<int> *> *)upTo:(int)n;
++ (Result<MutableArray<P> *> *)people:(int)n;
++ (Result<Array<String *> *> *)again:(String *)s;
+@end
+@implementation T
++ (Result<Array<String *> *> *)words:(String *)s
+{
+    if (s.length == 0) { return [Result error:NotFound]; }
+    Array<String *> *parts = [s componentsSeparatedByString:@" "];
+    return [Result value:parts];
+}
++ (Result<Array<int> *> *)upTo:(int)n
+{
+    MutableArray<int> *xs = [MutableArray array];
+    for (int i = 0; i < n; i++) { [xs addObject:i * i]; }
+    return n < 0 ? [Result error:NotANumber] : [Result value:xs];
+}
++ (Result<MutableArray<P> *> *)people:(int)n
+{
+    MutableArray<P> *ps = [MutableArray array];
+    for (int i = 0; i < n; i++) { [ps addObject:(P){i, [String stringWithFormat:@"p%d", i]}]; }
+    if (ps.count > 0) { return [Result value:ps]; }
+    return [Result error:NotReadable];
+}
++ (Result<Array<String *> *> *)again:(String *)s
+{
+    Result<Array<String *> *> *r = [T words:s];
+    if (!r.ok) { return r; }
+    if (r.value.count == 1) { return [T words:@"only one"]; }
+    return [Result value:r.value];
+}
+@end

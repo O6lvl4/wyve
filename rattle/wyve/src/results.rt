@@ -55,6 +55,28 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, bool)>) -> P<Vec<Token>>
                 Some(n) => n.clone(),
                 None => return Err(mistake(line, String::from("expected a type after `Result<`"))),
             };
+            // `Result<Array<String *> *> *`
+            if (name == "Array" || name == "MutableArray") && is(&ts, i + 3, "<") {
+                let of = word(ts.get(i + 4)).cloned();
+                let star = is(&ts, i + 5, "*");
+                let end = if star { i + 6 } else { i + 5 };
+                let ends = is(&ts, end, ">") && is(&ts, end + 1, "*") && is(&ts, end + 2, ">") && is(&ts, end + 3, "*");
+                if let (Some(of), true) = (of, ends) {
+                    let name = format!("{name}_{of}");
+                    if !found.iter().any(|f| f.0 == name) {
+                        found.push((name.clone(), star));
+                    }
+                    let made = format!("{RESULT}{name}");
+                    if i >= 2 && is(&ts, i - 1, "(") && (is(&ts, i - 2, "-") || is(&ts, i - 2, "+")) {
+                        returned = made.clone();
+                    } else {
+                        declared = made.clone();
+                    }
+                    out.push(Token { kind: Kind::Word(made), line });
+                    i = end + 4;
+                    continue;
+                }
+            }
             let star = is(&ts, i + 3, "*");
             let end = if star { i + 4 } else { i + 3 };
             if is(&ts, i + 3, "<") {
@@ -121,6 +143,13 @@ pub fn source(found: &[(String, bool)]) -> String {
     for (name, star) in found.iter() {
         let ty = if *star { format!("{name} *") } else { format!("{name} ") };
         let of = format!("{RESULT}{name}");
+        let list = name.strip_prefix("Array_").map(|t| (t, "list")).or(name.strip_prefix("MutableArray_").map(|t| (t, "listThatChanges")));
+        if let Some((t, how)) = list {
+            // see `listed.rt`
+            let ty = if *star { format!("{t} *") } else { String::from(t) };
+            out.push_str(&format!("@interface {of} : Struct\n@property int error;\n- (void){how}:(MutableArray<{ty}> *)list;\n@end\n@implementation {of}\n@end\n"));
+            continue;
+        }
         out.push_str(&format!("@interface {of} : Struct\n@property int error;\n@property {ty}value;\n- ({ty})valueOr:({ty})other;\n@end\n"));
         out.push_str(&format!("@implementation {of}\n- ({ty})valueOr:({ty})other\n{{\n    if (self.error == 0) {{ return self.value; }}\n    return other;\n}}\n@end\n"));
     }
@@ -340,6 +369,12 @@ impl Results {
                 Stmt::Set(x, _, _, _) | Stmt::Assign(x, _, _, _, _) => {
                     let head = head_of(x);
                     if k.all.contains(&head) {
+                        // an element of the array in it
+                        if matches!(s, Stmt::Assign(_, _, _, _, _)) && x[head.len()..].starts_with(".value") {
+                            self.read(&k, x, line)?;
+                            out.push(s.rebuilt(es, new));
+                            continue;
+                        }
                         if *x != head {
                             return wrong(line, format!("a result does not change: give `{head}` another one"));
                         }
