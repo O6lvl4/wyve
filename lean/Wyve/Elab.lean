@@ -13,6 +13,7 @@ import Wyve.Reassoc
 import Wyve.Exp
 import Wyve.Format
 import Wyve.Texts
+import Wyve.Available
 /-
   From surface syntax to verified kernels. The diagnostics here explain a
   refusal; they do not decide it. `verify` decides, and a kernel it rejects
@@ -315,6 +316,7 @@ def placedFirst (structs : List (String × Fields)) (consts : List String) (s : 
 
 /-- The program of a module, before the check. With `marks`, a copy for `why` that would not pass it. -/
 def elabProg (m : Module) (marks : Bool := false) : E Prog := do
+  let m := m.on m.here
   for (n, _, line) in m.ifaces do
     if preludeNames.contains n || (n == programName && !m.impls.any fun (n', defs, _) => n' == n && defs.any (·.1.selector == "main")) then
       err line s!"`{n}` is the language's own"
@@ -454,7 +456,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let used := out.reach out.length own
   return out.filter fun d => used.contains d.1
 
-def elabModule (m : Module) : E VerifiedProg := do
+def elabOne (m : Module) : E VerifiedProg := do
   let kept ← elabProg m
   if h : kept.verify = true then return ⟨kept, h⟩
   let bad := kept.filter fun d => match d.2 with | .fn f => !f.verify kept | .kernel _ | .sys _ => false
@@ -466,6 +468,29 @@ def elabModule (m : Module) : E VerifiedProg := do
   else .error <| bad.map fun (_, d) =>
     { line := d.line, unsupported := true, msg := "a call here is to a kernel that cannot be called yet",
       notes := ["a callable kernel has @bounds on every array, and takes no other `WYVUInteger`"] }
+
+/-- The program for the CPU that `m.here` says, after a look at those for all others. -/
+def elabModule (m : Module) : E VerifiedProg := do
+  let asking := m.asking
+  if asking.isEmpty then return ← elabOne m
+  let base ← elabOne { m.on [] with here := [] }
+  for (cpu, has) in m.cpus m.here do
+    let other ← match elabOne { m.on has with here := [] } with
+      | .ok p => pure p
+      | .error ds => .error (ds.map fun d => { d with notes := d.notes ++ [s!"this is so where the CPU is {cpu}"] })
+    let bad := asking.filterMap fun ((n, d, qs) : String × Sig × List Query) =>
+      match qs.find? fun q => !q.tested && q.holds has with
+      | none => none
+      | some q =>
+        let symbol := symbolOf n d.method d.selector
+        match base.1.lookup symbol, other.1.lookup symbol with
+        | some a, some b => if a.alike b then none else some q
+        | _, _ => some q
+    if let q :: _ := bad then
+      .error [{ code := "WVN091", line := q.line, msg := s!"wyvec cannot show that this does the same on {cpu} as on other CPUs",
+                notes := ["a program may not mean something else on another CPU",
+                          s!"`{({ q with tested := true } : Query).shown}` lets it through, and `wyvec oracle` then compares the results"] }]
+  elabOne { m.on m.here with here := [] }
 
 def compile (src : String) : E VerifiedProg :=
   match parse src with

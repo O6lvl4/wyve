@@ -475,10 +475,10 @@ def GBlock.asksSmall (b : GBlock) : Bool :=
   | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 48
   | _, _ => false
 
-/-- Or with that of `GS.calmly`, whether numbers are from 0 to 2^31, before several rounds? -/
+/-- Or with that of `GS.calmly`, whether numbers are from 0 to 2^31 or 2^23, before several rounds? -/
 def GBlock.asksMany (b : GBlock) : Bool :=
   match b.term, b.code.reverse with
-  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 31
+  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && (n == 31 || n == 23)
   | _, _ => false
 
 /-- The loops with that question in them, by the block that jumps back. LLVM does not make several rounds of
@@ -529,8 +529,8 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   let knobs := md.getD 0 + loops.length
   let twoRounds := askingLoops blocks loops
   let marks := if loops.isEmpty && !(md.isSome && blocks.any (·.asksSmall)) then [] else
-    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}{if twoRounds.contains l then s!", !{knobs + 3}" else ""}}") ++
-      [s!"!\{!\"llvm.loop.align\", i32 {if x86 && blocks.any (·.asksMany) then 64 else 32}}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
+    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l && scatter != .free then s!", !{knobs + 1}, !{knobs + 2}" else ""}{if twoRounds.contains l then s!", !{knobs + 3}" else ""}}") ++
+      [s!"!\{!\"llvm.loop.align\", i32 {if x86 && blocks.any (·.asksMany) then 64 else 32}}", "!{!\"llvm.loop.vectorize.width\", i32 1}", s!"!\{!\"llvm.loop.interleave.count\", i32 {if scatter = .four then 4 else 1}}",
        "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
