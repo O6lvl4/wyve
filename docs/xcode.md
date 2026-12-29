@@ -29,6 +29,9 @@ What is not Objective-C it reads less well:
 
 Xcode shows no errors while you type. They come with a build.
 
+So new syntax has to be something clang can parse as Objective-C. A test has clang read the examples
+and the tests, and fails on a syntax error. The one exception today is `@noalias` with `@align`.
+
 Not there yet: breakpoints in `.wyv` files.
 
 To use Wyve in a project of your own, copy the build phase "Compile Wyve" from one made like this,
