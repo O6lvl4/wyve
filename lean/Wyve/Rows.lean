@@ -409,7 +409,9 @@ partial def Rows.stmts (rs : Rows) : List SStmt → E (List SStmt)
       | some _ => err l "no such array"
       | none => match i with
         | .call "#at" n is => next rs [.assign a (.call "#at" n (← is.mapM (e l))) add (← e l v) l]
-        | i => next rs [.assign a (← e l i) add (← e l v) l]
+        | i =>
+          if let .call "#list" t es := v then if a.contains '.' then return ← next rs [.assign a (← e l i) add (.call "#list" t (← es.mapM (e l))) l]
+          next rs [.assign a (← e l i) add (← e l v) l]
     | .loop i lo k hi b l =>
       -- the array that must not change in there, by the name it has now
       let i' := match walkedBy i with
@@ -419,7 +421,8 @@ partial def Rows.stmts (rs : Rows) : List SStmt → E (List SStmt)
       next rs [.loop i' lo k (← e l hi) (← Rows.stmts (rs.filter (·.1 != i)) b) l]
     | .setVar x add v l =>
       if (rs.at? x).isSome then err l s!"`{x}` stays what it is: give the other array a name of its own"
-      next rs [.setVar x add (← e l v) l]
+      let v ← match v with | .call "#list" t es => if x.contains '.' then return ← next rs [.setVar x add (.call "#list" t (← es.mapM (e l))) l] else e l v | v => e l v
+      next rs [.setVar x add v l]
     | .log ps l => next rs [.log (← ps.mapM fun (p, x) => return (p, ← e l x)) l]
     | .decl t x v l => next (rs.filter (·.1 != x)) [.decl t x (← e l v) l]
     | .ite c a b l => next rs [.ite (← e l c) (← Rows.stmts rs a) (← Rows.stmts rs b) l]
