@@ -387,6 +387,11 @@ impl<'a> Texts<'a> {
         self.sigs.iter().find(|m| m.0 .0 == n && m.0 .1 == method && m.0 .2 == s).map(|m| &m.1)
     }
 
+    /// Where `[i s]` is, if `i` is an interface: a program adds methods to `WYVString` in one of its own.
+    fn place_of<'b>(&self, i: &'b str, s: &str) -> &'b str {
+        if i == "WYVString" && self.sig_of(ADDED_TO_STRINGS, false, s).is_some() { ADDED_TO_STRINGS } else { i }
+    }
+
     fn does_grow(&self, m: &Method) -> bool {
         self.grows.contains(m)
     }
@@ -411,7 +416,7 @@ impl<'a> Texts<'a> {
                 Some((_, _, Got::Struct(n))) => given(self.sig_of(&n, true, s)),
                 Some((_, _, Got::Text)) => given(self.sig_of(ADDED_TO_STRINGS, true, s)),
                 Some(_) => None,
-                None => given(self.sig_of(i, false, s).or(self.sig_of(ADDED_TO_STRINGS, true, s))),
+                None => given(self.sig_of(self.place_of(i, s), false, s).or(self.sig_of(ADDED_TO_STRINGS, true, s))),
             },
             Expr::Send(to, s, _) => {
                 let n = match self.type_of(to) {
@@ -441,7 +446,7 @@ impl<'a> Texts<'a> {
                 Some((_, _, Got::Struct(n))) => to(&n, true, s, Some(var(i))),
                 Some((_, _, Got::Text)) => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
                 Some(_) => None,
-                None => match to(i, false, s, None) {
+                None => match to(self.place_of(i, s), false, s, None) {
                     Some(t) => Some(t),
                     None => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
                 },

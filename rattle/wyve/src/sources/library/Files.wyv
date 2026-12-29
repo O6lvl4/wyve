@@ -1,0 +1,35 @@
+// The whole of a file, in the pool that is open where this is called.
+@interface String (Files)
++ (Result<String *> *)stringWithContentsOfFile:(String *)path;
+@bounds(had: used)
++ (Result<String *> *)restOfFile:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room;
+@end
+@implementation String (Files)
++ (Result<String *> *)stringWithContentsOfFile:(String *)path
+{
+    Int64 file = [WYVSystem openToRead:path];
+    if (file < 0) { return [Result error:NotReadable]; }
+    // room for all of it, and for one byte more, so that the end shows
+    UInteger room = 65536;
+    Int64 left = [WYVSystem leftIn:file];
+    if (left > 0 && left < 0x10000000000) { room = (UInteger)left + 1; }
+    Byte *none = [MutableArray<Byte> arrayWithLength:0];
+    Result<String *> *all = [String restOfFile:file after:none used:0 room:room];
+    [WYVSystem close:file];
+    return all;
+}
+// Reading goes on in twice the room when it is full, by a call for the rest. A folder can be opened, and not read.
++ (Result<String *> *)restOfFile:(Int64)file after:(const Byte *)had used:(UInteger)used room:(UInteger)room
+{
+    Byte *all = [MutableArray<Byte> arrayWithLength:room];
+    for (UInteger i = 0; i < used; i++) { all[i] = had[i]; }
+    UInteger n = used;
+    while (n < room) {
+        Int64 got = [WYVSystem read:file into:all + n count:room - n];
+        if (got < 0) { return [Result error:NotReadable]; }
+        if (got == 0) { return [Result value:[String stringWithBytes:all length:n]]; }
+        n += (UInteger)got;
+    }
+    return [String restOfFile:file after:all used:n room:room * 2];
+}
+@end

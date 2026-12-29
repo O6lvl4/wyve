@@ -10,8 +10,9 @@ int main(void)
     UInteger count = [ProcessInfo argumentCount];
     if (count < 2) { Log(@"usage: tokens [--count] <file.wyv>"); return 2; }
     String *path = [ProcessInfo argumentAtIndex:count - 1];
-    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 2; }
-    String *text = [String stringWithContentsOfFile:path];
+    Result<String *> *file = [String stringWithContentsOfFile:path];
+    if (!file.ok) { Log(@"cannot read %@", path); return 2; }
+    String *text = file.value;
 
     MutableArray<Token> *tokens = [MutableArray<Token> array];
     MutableArray<Byte> *strings = [MutableArray<Byte> array];

@@ -745,7 +745,9 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
 
-`longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does.
+`longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
+number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a
+[`Result`](#results), which is `NotANumber` for `12abc`, for an empty string, and for a number that does not fit.
 
 `Range` is a struct with a `location` and a `length`, and `MakeRange(7, 5)` makes one, for `[s substringWithRange:r]` and
 `[s stringByReplacingCharactersInRange:r withString:t]`. What `compare:` gives can be compared with `OrderedAscending`, `OrderedSame` and
@@ -765,16 +767,16 @@ one that does not use them does not have them. If it declares a type or a method
 int main(void)
 {
     String *path = [ProcessInfo argumentAtIndex:1];
-    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 1; }
-    String *text = [String stringWithContentsOfFile:path];
-    if (![text writeToFile:@"copy.txt"]) { return 1; }
+    Result<String *> *file = [String stringWithContentsOfFile:path];
+    if (!file.ok) { Log(@"cannot read %@", path); return 1; }
+    if (![file.value writeToFile:@"copy.txt"]) { return 1; }
     return 0;
 }
 ```
 
 | | |
 |---|---|
-| `[String stringWithContentsOfFile:path]` | The whole file, in the open pool. The program ends with a message if it cannot be read |
+| `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
 | `[File isReadableFileAtPath:path]` | Whether it can |
 | `[text writeToFile:path]`, `[text appendToFile:path]` | `NO` if not all of it could be written |
 | `[Input readLine]` | The next line with its line break, or an empty string at the end. Takes one byte at a time, so that nothing is lost to other readers: use `readToEnd` for much input |

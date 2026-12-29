@@ -143,7 +143,6 @@ __attribute__((objc_root_class)) @interface Struct
 - (String *)substringFrom:(UInteger)start length:(UInteger)length;
 - (String *)stringByAppendingString:(String *)other;
 + (String *)stringWithFormat:(String *)format, ...;
-+ (String *)stringWithContentsOfFile:(String *)path;
 - (BOOL)writeToFile:(String *)path;
 - (BOOL)appendToFile:(String *)path;
 @end
@@ -159,6 +158,9 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface String (Search)
 - (Result<Range> *)rangeOfString:(String *)part;
++ (Result<String *> *)stringWithContentsOfFile:(String *)path;
+- (Result<Integer> *)parseInteger;
+- (Result<double> *)parseDouble;
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
