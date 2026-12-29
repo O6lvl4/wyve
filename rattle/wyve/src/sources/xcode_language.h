@@ -228,6 +228,8 @@ double atan(double x);
 float atanf(float x);
 double tanh(double x);
 float tanhf(float x);
+double copysign(double x, double y);
+float copysignf(float x, float y);
 double pow(double x, double y);
 float powf(float x, float y);
 double atan2(double y, double x);

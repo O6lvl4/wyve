@@ -36,6 +36,10 @@ declare double @llvm.round.f64(double)
 declare float @llvm.fabs.f32(float)
 ;;;; @llvm.fabs.f64
 declare double @llvm.fabs.f64(double)
+;;;; @llvm.copysign.f32
+declare float @llvm.copysign.f32(float, float)
+;;;; @llvm.copysign.f64
+declare double @llvm.copysign.f64(double, double)
 ;;;; @llvm.abs.i32
 declare i32 @llvm.abs.i32(i32, i1 immarg)
 ;;;; @llvm.abs.i64

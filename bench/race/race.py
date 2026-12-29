@@ -62,7 +62,7 @@ def builds(out):
 
 def build(out):
     objects = []
-    for source in (HERE / "race.wyv", ROOT / "bench/blood/work.wyv", ROOT / "tests/product.wyv"):
+    for source in (HERE / "race.wyv", HERE / "numbers.wyv", ROOT / "bench/blood/work.wyv", ROOT / "tests/product.wyv"):
         objects.append(str(out / (source.stem + ".o")))
         # for this very processor, as C is
         subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True, env={**os.environ, "WYVE_CPU": "native"})

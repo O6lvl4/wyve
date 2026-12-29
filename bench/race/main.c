@@ -22,6 +22,11 @@ I r_sum(const uint8_t*, U), r_fib(int32_t), r_total(const int32_t*, U), r_order(
 void b_scale(float, const float*, U, float*, U), b_move(Ball*, U, float), b_sort(int32_t*, U), b_multiply(const float*, U, const float*, U, float*, U, U);
 U b_primes(U), b_find(const uint8_t*, U, const uint8_t*, U), b_collatz(U), b_hash(const uint8_t*, U), b_equal(const char*, U, const char*, U, const U*, U, const U*, U);
 I b_sum(const uint8_t*, U), b_fib(int32_t), b_total(const int32_t*, U), b_order(const char*, U, const char*, U, const U*, U, const U*, U);
+// what numbers.wyv, rival.c and rival.rs have for each function: of an array, and one after the other
+#define EACH_NUMBER(X) X(sin, double, -100, 100) X(cos, double, -100, 100) X(tan, double, -100, 100) X(exp, double, -50, 50) X(log, double, 0.001, 100) X(atan, double, -10, 10) X(tanh, double, -5, 5) X(pow, double, 0.001, 100) X(atan2, double, -10, 10) X(sinf, float, -100, 100) X(expf, float, -50, 50) X(powf, float, 0.001, 100)
+#define DECLARE(f, t, lo, hi) void c_##f(const t*, const t*, t*, U), r_##f(const t*, const t*, t*, U), Numbers_##f##_and_into_count_(const t*, const t*, t*, U); \
+  t c_##f##_chain(const t*, const t*, U), r_##f##_chain(const t*, const t*, U), Numbers_##f##Chain_and_count_(const t*, const t*, U);
+EACH_NUMBER(DECLARE)
 #ifdef RUST
 #define R_(e) e; return 1
 #else
@@ -56,8 +61,17 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   "sum lists of 12 bytes", "sum lists of 25 bytes", "sum lists of 60 bytes",
   // the numbers of 1 to 6 digits, without a pattern
   "sum lists of 12 bytes, mixed", "sum lists of 25 bytes, mixed", "sum lists of 60 bytes, mixed",
-  "equal, 1000 bytes, all the same", "order, 1000 bytes, all the same"};
-enum { LISTS = 35, SAME = 41 };
+  "equal, 1000 bytes, all the same", "order, 1000 bytes, all the same",
+#define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
+  EACH_NUMBER(NAMES)};
+enum { LISTS = 35, SAME = 41, NUMBERS = 43 };
+#define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
+enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) };
+static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
+#define ARRAYS_double na, nb
+#define ARRAYS_float fa, fb
+#define OUT_double nc
+#define OUT_float fc
 static const U sizes[] = {12, 25, 60};
 #define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(list + i, size); *out = r = h
 static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
@@ -65,8 +79,16 @@ static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
   if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
-  if (t >= SAME) { n = L; srand(7); for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = 1000; } }
+#define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < N; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
+  EACH_NUMBER(FILL)
+  if (t >= SAME && t < NUMBERS) { n = L; srand(7); for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = 1000; } }
 }
+#ifdef RUST
+#define RUST_CHAIN(f, t) case RS: last = r_##f##_chain(ARRAYS_##t, N); break;
+#else
+#define RUST_CHAIN(f, t)
+#endif
+static I near(double x) { char s[32]; snprintf(s, sizeof s, "%.4e", x); I h = 0; for (char* p = s; *p; p++) h = h * 31 + *p; return h; }
 static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const uint8_t*)"12345678,9"; const char *a = left, *b = right; const U *s = starts, *l = lengths;
 #define V *out = r =
   switch (t) {
@@ -83,11 +105,18 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
   case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
     U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
+  // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
+#define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0) \
+  case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
+  EACH_NUMBER(RUN)
   case SAME: case SAME + 1: b = left; // on to the next
   default:
     if (t == SAME || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
     else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
-static I result(int t, I r) { switch (t) { case 0: return floats(y, N); case 1: { I h = 0; for (int i = 0; i < N; i++) h += (I)(balls[i].x * 16); return h; }
+static I result(int t, I r) { switch (t) {
+#define SEEN(f, t, lo, hi) case AT_##f: { I h = 0; for (int i = 0; i < N; i += 7) h = h * 31 + near(OUT_##t[i]); return h; }
+  EACH_NUMBER(SEEN)
+  case 0: return floats(y, N); case 1: { I h = 0; for (int i = 0; i < N; i++) h += (I)(balls[i].x * 16); return h; }
   case 3: { I h = 0; for (int i = 0; i < 20000; i++) h = h * 31 + xs[i]; return h; } case 10: { I h = 0; for (int i = 0; i < M * M; i++) h = h * 31 + (I)C[i]; return h; } default: return r; } }
 int main(int argc, char** argv) {
   srand(1);

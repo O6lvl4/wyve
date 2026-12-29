@@ -210,6 +210,23 @@ fn fit(e: &Expr, t: Number) -> Expr {
     }
 }
 
+/// The calls that are so, those inside of others first.
+fn calls_in(e: &Expr, is_so: &dyn Fn(&Expr) -> bool, out: &mut Vec<Expr>) {
+    for a in e.parts() {
+        calls_in(a, is_so, out);
+    }
+    if is_so(e) {
+        out.push(e.clone());
+    }
+}
+
+fn named(e: Expr, how: &str) -> Expr {
+    match e {
+        Expr::Call(i, f, args) => Expr::Call(i, format!("{}{}", how, f), args),
+        e => e,
+    }
+}
+
 type Pulled = Vec<(String, Expr)>;
 
 /// What a call may change is read out of `e`, in which no calls are left, and gets names of its own: elements
@@ -737,7 +754,7 @@ impl<'a> Ctx<'a> {
             Expr::Binary(op, a, b) => match op {
                 Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
                 Op::Wrap => self.ty_of(a),
-                Op::Min | Op::Max => common(self.ty_of(a), self.ty_of(b)),
+                Op::Min | Op::Max | Op::Like => common(self.ty_of(a), self.ty_of(b)),
                 // as in C, how far it is shifted does not matter
                 Op::Shl | Op::Shr => worked(self.ty_of(a).or(self.ty_of(b)), None),
                 _ => worked(self.ty_of(a), self.ty_of(b)),
@@ -1060,6 +1077,11 @@ impl<'a> Ctx<'a> {
                 return Ok(Val::Cmp(t, op, self.boxed(t, a)?, self.boxed(t, b)?));
             }
             Op::And | Op::Or => return self.not_one(t),
+            Op::Like => {
+                if !is_float(t) {
+                    return self.err(String::from("`copysign` takes `float`s or `double`s"));
+                }
+            }
             Op::Min | Op::Max => {
                 if t == Number::Bool {
                     return self.err(format!("`YES` and `NO` have no order, so there is no `{}` of them", op.sign()));
@@ -3118,6 +3140,11 @@ impl<'a> Ctx<'a> {
             e => return e,
         };
         let types: Vec<Option<Number>> = args.iter().map(|a| self.ty_of(a)).collect();
+        // a loop of `sin` in two: see `at_once`
+        let (part, name) = match name.split_once(' ') {
+            Some((part, name)) => (part, String::from(name)),
+            None => ("", name.clone()),
+        };
         let single = types.contains(&Some(Number::Float)) && args.iter().zip(types.iter()).all(|(a, t)| *t == Some(Number::Float) || matches!(a, Expr::Int(_)));
         let first = match (name.as_str(), single) {
             // the first there was, which a kernel has too
@@ -3125,6 +3152,14 @@ impl<'a> Ctx<'a> {
             ("exp", false) => String::from("expd"),
             (n, true) => format!("{}f", n),
             (n, false) => String::from(n),
+        };
+        // the logarithm of a `float` has only one way, and an angle is one, whichever function it goes to
+        let first = match (part, first.as_str()) {
+            ("beyond", "logf") => return ei(0),
+            ("beyond", "log" | "pow" | "powf") => format!("{}Beyond", first),
+            ("beyond", _) => String::from("beyond"),
+            ("near", f) if f != "logf" => format!("{}Near", f),
+            _ => first,
         };
         let rest = match name.as_str() {
             "pow" => "to:",
@@ -3134,11 +3169,66 @@ impl<'a> Ctx<'a> {
         Expr::Call(String::from("WYVMath"), format!("{}:{}", first, rest), args)
     }
 
+    /// A loop with `sin`, `cos` or `tan`, which take a way of their own for an angle above 2^30, or with `log` or `pow`, which
+    /// do for what is not above 0 or comes out too large. That would keep it off vectors, and is rare: first all go the
+    /// short way, and if one was beyond it, the whole loop runs again as it is written. So it may do nothing but fill arrays that nothing else leads to, and that it does not read.
+    fn at_once(&self, s: &Stmt) -> Option<Vec<Stmt>> {
+        const FLAG: &str = ".beyond";
+        let is_turn = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["sin", "cos", "tan", "log", "pow"].contains(&f.as_str()));
+        let (body, line) = match s {
+            Stmt::Loop(_, _, _, _, body, line) if any_expr(body, &is_turn) => (body, *line),
+            _ => return None,
+        };
+        let mut filled = Vec::new();
+        for s in body.iter() {
+            match s {
+                Stmt::Assign(a, _, false, _, _) if self.array_named(a).map_or(false, |p| p.noalias) => filled.push(a.clone()),
+                _ => return None,
+            }
+        }
+        let reads = |e: &Expr| match e {
+            Expr::Index(a, _) => filled.contains(a) || self.array_named(a).is_none(),
+            // what else a call may do is not known here
+            Expr::Call(i, _, _) => i != LIB && !is_worked(i),
+            Expr::Send(_, _, _) | Expr::Not(_) | Expr::Cond(_, _, _) | Expr::Binary(Op::And | Op::Or, _, _) => true,
+            _ => false,
+        };
+        if any_expr(body, &reads) {
+            return None;
+        }
+        let near = |e: Expr| if is_turn(&e) { named(e, "near ") } else { e };
+        let mut quick = Vec::new();
+        for s in body.iter() {
+            let mut calls = Vec::new();
+            for e in s.exprs() {
+                calls_in(e, &is_turn, &mut calls);
+            }
+            for a in calls {
+                // what is inside of it goes the short way
+                let a = named(a.with_parts(&|a| mapped(&near, a)), "beyond ");
+                quick.push(Stmt::Set(String::from(FLAG), false, eb(Op::BitOr, ev(FLAG), a), line));
+            }
+            quick.push(s.with(&|e| mapped(&near, e), &|b| b.to_vec()));
+        }
+        let quick = match s {
+            Stmt::Loop(i, lo, sub, hi, _, l) => Stmt::Loop(i.clone(), *lo, *sub, hi.clone(), quick, *l),
+            _ => return None,
+        };
+        let whole = |e: Expr| if is_turn(&e) { named(e, "whole ") } else { e };
+        let again = Stmt::If(eb(Op::Ne, ev(FLAG), ei(0)), vec![s.with(&|e| e.clone(), &|b| mapped_all(&whole, b))], Vec::new(), line);
+        Some(vec![Stmt::If(Expr::Bool(true), vec![Stmt::Declare(Number::UInt64, String::from(FLAG), ei(0), line), quick, again], Vec::new(), line)])
+    }
+
     fn stmts(&self, body: &[Stmt]) -> E<Code> {
         let s = match body.first() {
             Some(s) => s,
             None => return Ok(Code::Skip),
         };
+        if let (Marks::None, Some(all)) = (&self.marks, self.at_once(s)) {
+            let mut all = all;
+            all.extend_from_slice(&body[1..]);
+            return self.stmts(&all);
+        }
         // the statements inside know more, and come here themselves
         let settled;
         let s = if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Call(i, _, _) if i == LIB))) {

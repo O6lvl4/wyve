@@ -1,0 +1,174 @@
+// The functions of numbers: of an array, and each of a number that the last result is a part of.
+@interface Numbers
+@bounds(x: n, y: n, out: n)
++ (void)sin:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)sinChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)cos:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)cosChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)tan:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)tanChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)exp:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)expChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)log:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)logChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)atan:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)atanChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)tanh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)tanhChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)pow:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)powChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)atan2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)atan2Chain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)sinf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (float)sinfChain:(const float *)x and:(const float *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)expf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (float)expfChain:(const float *)x and:(const float *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)powf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (float)powfChain:(const float *)x and:(const float *)y count:(UInteger)n;
+@end
+
+@implementation Numbers
++ (void)sin:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = sin(x[i]); }
+}
++ (double)sinChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = sin(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)cos:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = cos(x[i]); }
+}
++ (double)cosChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = cos(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)tan:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = tan(x[i]); }
+}
++ (double)tanChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = tan(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)exp:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = exp(x[i]); }
+}
++ (double)expChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = exp(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)log:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = log(x[i]); }
+}
++ (double)logChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = log(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)atan:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = atan(x[i]); }
+}
++ (double)atanChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = atan(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)tanh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = tanh(x[i]); }
+}
++ (double)tanhChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = tanh(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)pow:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = pow(x[i], y[i]); }
+}
++ (double)powChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = pow(x[i] + last * 1e-30, y[i]); }
+    return last;
+}
++ (void)atan2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = atan2(x[i], y[i]); }
+}
++ (double)atan2Chain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = atan2(x[i] + last * 1e-30, y[i]); }
+    return last;
+}
++ (void)sinf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = sin(x[i]); }
+}
++ (float)sinfChain:(const float *)x and:(const float *)y count:(UInteger)n
+{
+    float last = 0;
+    for (UInteger i = 0; i < n; i++) { last = sin(x[i] + last * 1e-30f); }
+    return last;
+}
++ (void)expf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = exp(x[i]); }
+}
++ (float)expfChain:(const float *)x and:(const float *)y count:(UInteger)n
+{
+    float last = 0;
+    for (UInteger i = 0; i < n; i++) { last = exp(x[i] + last * 1e-30f); }
+    return last;
+}
++ (void)powf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = pow(x[i], y[i]); }
+}
++ (float)powfChain:(const float *)x and:(const float *)y count:(UInteger)n
+{
+    float last = 0;
+    for (UInteger i = 0; i < n; i++) { last = pow(x[i] + last * 1e-30f, y[i]); }
+    return last;
+}
+@end

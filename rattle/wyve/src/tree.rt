@@ -53,6 +53,8 @@ pub enum Op { Add, Sub, Mul, Div, Rem, Lt, Le, Gt, Ge, Eq, Ne, BitAnd, BitOr, Bi
     /// `MIN(a, b)` and `MAX(a, b)`
     Min,
     Max,
+    /// `copysign(a, b)`: `a` with the sign of `b`
+    Like,
 }
 
 impl Op {
@@ -62,7 +64,7 @@ impl Op {
             Op::Lt => "<", Op::Le => "<=", Op::Gt => ">", Op::Ge => ">=", Op::Eq => "==", Op::Ne => "!=",
             Op::BitAnd => "&", Op::BitOr => "|", Op::BitXor => "^", Op::Shl => "<<", Op::Shr => ">>",
             Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*",
-            Op::Min => "MIN", Op::Max => "MAX",
+            Op::Min => "MIN", Op::Max => "MAX", Op::Like => "copysign",
         }
     }
 }

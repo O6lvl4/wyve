@@ -1,4 +1,5 @@
 // The same as race.wyv, in C, without any check. The other rivals are in ../blood/c.c.
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 uint64_t c_equal(const char* a, const char* b, const uint64_t* starts, const uint64_t* lengths, uint64_t n) {
@@ -11,3 +12,19 @@ int64_t c_order(const char* a, const char* b, const uint64_t* starts, const uint
   for (uint64_t i = 0; i < n; i++) { int d = memcmp(a + starts[i], b + starts[i], lengths[i]); sum += (d > 0) - (d < 0); }
   return sum;
 }
+// numbers.wyv, with the system's library
+#define ONE(f, t, e, small) \
+  void c_##f(const t* x, const t* y, t* restrict out, uint64_t n) { for (uint64_t i = 0; i < n; i++) { t a = x[i]; out[i] = e; } } \
+  t c_##f##_chain(const t* x, const t* y, uint64_t n) { t last = 0; for (uint64_t i = 0; i < n; i++) { t a = x[i] + last * small; last = e; } return last; }
+ONE(sin, double, sin(a), 1e-30)
+ONE(cos, double, cos(a), 1e-30)
+ONE(tan, double, tan(a), 1e-30)
+ONE(exp, double, exp(a), 1e-30)
+ONE(log, double, log(a), 1e-30)
+ONE(atan, double, atan(a), 1e-30)
+ONE(tanh, double, tanh(a), 1e-30)
+ONE(pow, double, pow(a, y[i]), 1e-30)
+ONE(atan2, double, atan2(a, y[i]), 1e-30)
+ONE(sinf, float, sinf(a), 1e-30f)
+ONE(expf, float, expf(a), 1e-30f)
+ONE(powf, float, powf(a, y[i]), 1e-30f)

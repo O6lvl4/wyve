@@ -5,7 +5,9 @@
 #include <string.h>
 double Library_sin_(double), Library_cos_(double), Library_tan_(double), Library_exp_(double), Library_log_(double), Library_atan_(double), Library_tanh_(double), Library_pow_to_(double, double), Library_atan2_x_(double, double), Library_fma_times_plus_(double, double, double);
 float Library_sinf_(float), Library_cosf_(float), Library_tanf_(float), Library_expf_(float), Library_logf_(float), Library_atanf_(float), Library_tanhf_(float), Library_powf_to_(float, float), Library_atan2f_x_(float, float), Library_fmaf_times_plus_(float, float, float);
-double Library_row_(size_t);
+double Library_row_(size_t), Library_copysign_like_(double, double); float Library_copysignf_like_(float, float);
+void Library_powers_to_into_count_(const double *, const double *, double *, size_t), Library_powersf_to_into_count_(const float *, const float *, float *, size_t);
+void Library_turns_into_and_count_(const double *, double *, double *, size_t), Library_turnsf_into_count_(const float *, float *, size_t), Library_turnsIn_count_(double *, size_t);
 void Library_all_into_count_(const double *, double *, size_t);
 // which function, and x, y, and the exact result as a double and what that lacks: from 1400 bits
 static const struct { int f; uint64_t v[4]; } exact[] = {
@@ -577,8 +579,8 @@ int main(int argc, char **argv) {
   }
   // every machine gives these
   static const uint64_t same[2][9] = {
-    {0x922B1B6D17F97227, 0x464FBF8BDF3988DB, 0xE1645A26FFB8BB15, 0x22B2F83923C65FB6, 0xF9E47401297912E5, 0xD94A66467559CC69, 0xF6EB70613F42012E, 0x8B552789FB28ACB8, 0x1DC79A724F8B9151},
-    {0x006F194F9EB1F501, 0x6D4F72263EB1F501, 0x93FC99119EB1F501, 0xD1BBA6095EB1F501, 0x142C0305FEB1F501, 0x0DAB94C05EB1F501, 0x520448921EB1F501, 0x546D057BFEB1F501, 0x24CEE21DDEB1F501}};
+    {0x922B1B6D17F97227, 0x464FBF8BDF3988DB, 0xE1645A26FFB8BB15, 0xEE57FD2D008E00D5, 0x8C605DD8157783C1, 0x8A7293C725676D09, 0x8E58B04207E7E521, 0x8B552789FB28ACB8, 0x8952FE10E680EEB2},
+    {0x006F194F9EB1F501, 0x6D4F72263EB1F501, 0x93FC99119EB1F501, 0xDE6704BC1EB1F501, 0x142C0305FEB1F501, 0x0DAB94C05EB1F501, 0x520448921EB1F501, 0x07A02EB7BEB1F501, 0x24CEE21DDEB1F501}};
   for (int s = 0; s < 2; s++) for (int f = 0; f < 9; f++) {
     uint64_t h = 1; seed = f;
     for (int t = 0; t < 200000; t++) { double x = number(t), y = number(any() & 3); double v = s ? (double)atf(f, (float)x, (float)y) : at(f, x, y); h = (h ^ bits(v)) * 0x100000001B3; }
@@ -604,5 +606,28 @@ int main(int argc, char **argv) {
   double xs[103], ys[103]; for (int i = 0; i < 103; i++) xs[i] = number(1) * 40;
   Library_all_into_count_(xs, ys, 103);
   for (int i = 0; i < 103; i++) IS(bits(ys[i]) == bits(Library_exp_(xs[i]) + Library_atan_(xs[i]) + Library_log_(fabs(xs[i])) + Library_tanh_(xs[i])), "in a loop: %a", xs[i]);
+  for (int go = 0; go < 60; go++) {
+    // every third with an angle that needs the long way, or with what is none
+    double a[70], b[70], c[70]; float f[70], g[70]; int n = go + 5;
+    for (int i = 0; i < n; i++) f[i] = a[i] = number(1) * 30;
+    if (go % 3) { int i = any() % n; f[i] = a[i] = go % 2 ? 0x1p31 * (1 + any() % 1000) : (double[]){inf, NAN, -0.0, 1e30, -1e22}[any() % 5]; }
+    Library_turns_into_and_count_(a, b, c, n); Library_turnsf_into_count_(f, g, n);
+    for (int i = 0; i < n; i++) {
+      IS(bits(b[i]) == bits(Library_sin_(a[i]) * 2.0 + Library_tan_(Library_cos_(a[i]))) && bits(c[i]) == bits(Library_cos_(a[i] + 1.0)), "turns of %a", a[i]);
+      IS(bits(g[i]) == bits(Library_sinf_(f[i]) + Library_tanf_(f[i]) * Library_cosf_(f[i])), "turnsf of %a", f[i]);
+      b[i] = Library_sin_(a[i]);
+    }
+    for (int i = 0; i < n; i++) { f[i] = a[i] = fabs(number(1)); g[i] = b[i] = number(1); }
+    if (go % 4) { int i = any() % n; f[i] = a[i] = (double[]){0, -2, inf, 5e-324, NAN, 1e200}[any() % 6]; i = any() % n; g[i] = b[i] = (double[]){0, 1e6, -inf, 2, 1000}[any() % 5]; }
+    float h[70]; Library_powers_to_into_count_(a, b, c, n); Library_powersf_to_into_count_(f, g, h, n);
+    for (int i = 0; i < n; i++) {
+      IS(bits(c[i]) == bits(Library_pow_to_(a[i], b[i]) + Library_log_(a[i])), "powers of %a and %a", a[i], b[i]);
+      IS(bits(h[i]) == bits(Library_powf_to_(f[i], g[i]) + Library_logf_(f[i])), "powersf of %a and %a", f[i], g[i]);
+    }
+    for (int i = 0; i < n; i++) b[i] = Library_sin_(a[i] = number(1) * 30);
+    Library_turnsIn_count_(a, n);
+    for (int i = 0; i < n; i++) IS(bits(a[i]) == bits(b[i]), "turnsIn, %d", i);
+  }
+  for (int t = 0; t < 1000; t++) { double a = number(t), b = number(any() & 3); IS(bits(Library_copysign_like_(a, b)) == bits(copysign(a, b)) && bits(Library_copysignf_like_(a, b)) == bits(copysignf(a, b)), "copysign(%a, %a)", a, b); }
   return bad != 0;
 }
