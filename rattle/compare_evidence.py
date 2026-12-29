@@ -39,11 +39,11 @@ def differ(a, b):
     return None
 
 lean, rattle, tree = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), Path(sys.argv[3]).resolve()
-files = sorted(str(f.relative_to(tree)) for d in ["examples", "lean/tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
+files = sorted(str(f.relative_to(tree)) for d in ["examples", "tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
 def timed(j):
     start = time.time(); r = record(j[0], tree, j[1]); return time.time() - start, r
 # a few take minutes, as their `main` runs in the model: those first, and with both compilers at once
-slow = ["lean/tests/sorting.wyv", "lean/tests/named.wyv", "bench/blood/alloc.wyv", "lean/tests/forms.wyv", "bench/sort/sort.wyv"]
+slow = ["tests/sorting.wyv", "tests/named.wyv", "bench/blood/alloc.wyv", "tests/forms.wyv", "bench/sort/sort.wyv"]
 jobs = sorted([(w, f) for f in files for w in (lean, rattle)], key=lambda j: slow.index(j[1]) if j[1] in slow else len(slow))
 bad = fine = 0
 done, first = {}, [j for j in jobs if j[1] in slow]

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end tests for wyvec. Run from anywhere after `lake build`."""
+"""End-to-end tests for wyvec: the one in build/, or that of the variable WYVEC. Run from anywhere."""
 import concurrent.futures, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-EX = HERE.parent / "examples"
-WYVEC = HERE / ".lake/build/bin/wyvec"
+EX = HERE / "examples"
+WYVEC = Path(os.environ.get("WYVEC", HERE / "build/wyvec")).resolve()
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
@@ -668,7 +668,7 @@ def as_in_c(name, env={}):
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def put_into_itself():
-    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    ir = run(WYVEC, "build", HERE / "bench/blood/work.wyv")[1]
     body = lambda name: ir.split(f"@{name}(i32 %n)", 1)[1].split("\n}\n")[0]
     copies = ["Work_fibonacci_" + x for x in ["", ".again", *([".again2", ".again3"] if X86 else []), ""]]
     own = body(copies[0]); expect(own.count(f"call i64 @{copies[1]}(") == 2 and "@Work_fibonacci_(" not in own, own)
@@ -678,7 +678,7 @@ def put_into_itself():
 
 
 def asked_once():
-    ir = run(WYVEC, "build", HERE.parent / "bench/blood/work.wyv")[1]
+    ir = run(WYVEC, "build", HERE / "bench/blood/work.wyv")[1]
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
@@ -738,7 +738,7 @@ def available():
         expect(rc == 1 and "NOT compared" in out, out)
 def structs_by_cpu():
     """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
-    src, seen = EX.parent / "bench/blood/work.wyv", {}
+    src, seen = HERE / "bench/blood/work.wyv", {}
     for way in "four", "one", "free":
         rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
         body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
@@ -751,7 +751,7 @@ def structs_by_cpu():
 
 def early_clang():
     """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
-    good = (EX.parent / "bench/blood/work.wyv").read_text()
+    good = (HERE / "bench/blood/work.wyv").read_text()
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); src, lib = d / "a.wyv", d / "a.dylib"
         src.write_text(good); code, out = run(WYVEC, "lib", src, "-o", lib); expect(code == 0, out)
@@ -2051,7 +2051,7 @@ def forms_cost():
         ll, opt = Path(d) / "f.ll", Path(d) / "o.ll"
         rc, out = run(WYVEC, "build", HERE / "tests/forms.wyv", "-o", ll); expect(rc == 0, out)
         # as `wyvec` has it compiled
-        level = re.findall(r'"([^"]+)"', re.search(r"def level : Array String := #\[(.*?)\]", (HERE / "Main.lean").read_text()).group(1))
+        level = re.findall(r'"([^"]+)"', re.search(r"const LEVEL: .*? = \[(.*?)\];", (HERE / "rattle/wyvec/main.rt").read_text()).group(1))
         rc, out = run(os.environ.get("WYVE_CLANG", "clang"), *level, "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll); expect(rc == 0, out)
         made = {n: b for n, b in re.findall(r'^define [^\n]*@"?F_(\w+?)_(?:count_)?"?\(.*?\{\n(.*?)^\}', opt.read_text(), re.S | re.M)}
     names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 9 and all("plain" + n in made for n in names), sorted(made))
@@ -2105,10 +2105,10 @@ def names():
         f.write_text("@interface String\n@end\n" + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1, out)
         # the script that moves older sources over
         f.write_text('WYV_ASSUME_NONNULL_BEGIN\ntypedef WYV_ENUM(int, Color) { Red, Green };\nint main(void) { WYVByte q = \'"\'; WYVString *s = @"WYVString \\" WYVByte"; WYVLog(@"%@ %d %d", s, (int)q, Green); return 0; }\n')
-        rc, out = run(sys.executable, HERE.parent / "tools/drop_prefix.py", f); expect(rc == 0, out)
+        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 0, out)
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == 'WYVString " WYVByte 34 1\n', f.read_text() + out)
         both = "@interface File\n@end\n" + in_main('BOOL b = [WYVFile isReadableFileAtPath:@"a"];'); f.write_text(both)
-        rc, out = run(sys.executable, HERE.parent / "tools/drop_prefix.py", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
+        rc, out = run(sys.executable, HERE / "tools/drop_prefix.py", f); expect(rc == 1 and "called File" in out and f.read_text() == both, out)
 
 TOTALS = '2147483648 2147483648 258 0\n2305843011361177599 2305843011361177599 -2305843009213693693 2305843009213693951\n2305843011361177600 2305843011361177600 -2305843009213693694 2305843009213693952\n-2305843007066210304 -2305843007066210304 2305843009213694210 -2305843009213693952\n-2305843007066210305 -2305843007066210305 2305843009213694211 -2305843009213693953\n9223372036854775805 9223372036854775805 -9223372034707291899 9223372034707292157\n-9223372032559808513 -9223372032559808513 9223372034707292419 -9223372034707292161\n23622320127 17\n'
 # one more than there is room for, at the first element and at the last
@@ -2578,7 +2578,7 @@ def why():
 
 def why_knows():
     """What `why` marks goes through every pass that the program does: these need the ones after the first."""
-    for f in [EX.parent / "bench/blood/work.wyv"] + [HERE / f"tests/{n}.wyv" for n in ("counting", "everyday", "functions", "grammar", "signed", "small", "syntax")]:
+    for f in [HERE / "bench/blood/work.wyv"] + [HERE / f"tests/{n}.wyv" for n in ("counting", "everyday", "functions", "grammar", "signed", "small", "syntax")]:
         rc, out = run(WYVEC, "why", f); expect(rc == 0 and " checks written" in out, f"{f}: {out}")
 
 def why_agrees():

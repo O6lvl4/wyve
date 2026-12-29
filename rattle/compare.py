@@ -15,7 +15,7 @@ folder = Path(sys.argv[2]).resolve()
 if sys.argv[1] == "texts":
     n, r = int(sys.argv[3]) if len(sys.argv) > 3 else 6000, random.Random(int(sys.argv[4]) if len(sys.argv) > 4 else 1)
     folder.mkdir(parents=True, exist_ok=True)
-    texts = [f.read_bytes() for top in ("lean/tests", "examples", "bench", "experiment") for f in sorted((ROOT / top).rglob("*.wyv"))]
+    texts = [f.read_bytes() for top in ("tests", "examples", "bench", "experiment") for f in sorted((ROOT / top).rglob("*.wyv"))]
     print(len(texts), "files and", n, "random texts")
     for i in range(n):
         texts.append(("".join(r.choice(PIECES) + r.choice(["", "", " "]) for _ in range(r.randint(1, 9))) if i % 3 else " ".join(number(r) for _ in range(20))).encode())

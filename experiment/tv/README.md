@@ -7,8 +7,8 @@ against the IR that `wyvec` gave it.
 ```console
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
 $ python3 experiment/tv/tv.py examples/saxpy.wyv
-$ python3 experiment/tv/tv.py lean/tests/airborne.wyv --n 1,17,67 --broken
-$ wyvec evidence lean/tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
+$ python3 experiment/tv/tv.py tests/airborne.wyv --n 1,17,67 --broken
+$ wyvec evidence tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
 ```
 
 The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
@@ -64,6 +64,6 @@ Dockerfile together then.
 ## Covered so far
 
 Kernels with one `WYVUInteger` parameter that use `+`, `-`, `*`, `fma` and division of literals:
-`saxpy`, `stencil`, `lean/tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
+`saxpy`, `stencil`, `tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
 refused by name, such as division of variables or a constant that `clang` loads from memory. One
 lap alone would not do for `stencil`: clang carries the last value of one lap over to the next.
