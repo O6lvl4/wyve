@@ -690,12 +690,14 @@ impl Rewriting {
                 },
                 _ => return needs(),
             };
-            let passed = matches!(a, Expr::Var(_));
+            // two that began as one variable, at different times, stay apart
             let mut with = Vec::new();
-            for (c, h) in captures {
+            let mut begun: Vec<String> = Vec::new();
+            for (i, (c, h)) in captures.into_iter().enumerate() {
                 brought.append(&mut args_of(&h, &c));
-                let stem = if passed { c.split('$').next().unwrap_or("") } else { c.as_str() };
-                let new = format!("{}${}", stem, k);
+                let first = String::from(c.split('$').next().unwrap_or(""));
+                let new = if begun.contains(&first) { format!("{}${}$again{}", first, k, i) } else { format!("{}${}", first, k) };
+                begun.push(first);
                 with.push((h, new));
             }
             blocks.push((p.name.clone(), ran, with));
@@ -762,7 +764,7 @@ impl Rewriting {
 
     fn expr(&mut self, place: &Place, env: &Scope, line: u64, e: &Expr) -> E<Expr> {
         match e {
-            Expr::Block(_, _, _) => wrong(line, String::from("a block can only be written where it is passed: it cannot be kept or returned")),
+            Expr::Block(_, _, _) => wrong(line, String::from("a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array")),
             Expr::Send(x, s, args) => {
                 if args.iter().any(is_block) {
                     return unsupported(line, String::from("a `-` method that takes a block"));
@@ -783,7 +785,13 @@ impl Rewriting {
 
     fn call(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
         if let Some(f) = x.strip_prefix("^") {
-            let known = ["max", "min", "abs", "exp", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"];
+            if f == "exp" && lookup(env, f).is_none() {
+                if args.len() != 1 {
+                    return wrong(line, format!("`exp` takes one number, not {}", args.len()));
+                }
+                return Ok(Expr::Send(Box::new(self.expr(place, env, line, &args[0])?), String::from("^exp"), Vec::new()));
+            }
+            let known = ["max", "min", "abs", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"];
             let ran = match lookup(env, f) {
                 None if known.iter().any(|k| *k == f) => {
                     return unsupported(line, format!("calling `{}` is not implemented in the Lean core yet", f))
@@ -862,11 +870,61 @@ impl Rewriting {
         self.version(place, env, line, "WYVOrder", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
     }
 
+    /// `int (^more)(int) = …;` gives the block a name. As in Objective-C it keeps what the numbers, strings
+    /// and structs around it are now: these are the copies.
+    fn named_block(&mut self, place: &Place, env: &mut Scope, (ret, types): (String, Vec<String>), x: &str, e: &Expr, l: u64) -> E<Vec<Stmt>> {
+        if lookup(env, x).is_some() {
+            return wrong(l, format!("`{}` is already defined", x));
+        }
+        let mut copies = Vec::new();
+        match e {
+            Expr::Block(ps, toks, bl) => {
+                let (mut ran, captures) = self.block_as(place, env, &ret, &types, ps, toks, *bl)?;
+                let mut kept: Scope = Vec::new();
+                for (c, h) in captures {
+                    let own = format!("{}${}", c, x);
+                    let copy = match &h {
+                        Held::Value(Type::Record(t, false, _)) => Some(Stmt::Record(t.clone(), own.clone(), vec![Expr::Var(c.clone())], false, l)),
+                        Held::Value(Type::Value(t)) => Some(Stmt::Declare(*t, own.clone(), Expr::Var(c.clone()), l)),
+                        _ => None,
+                    };
+                    let name = if copy.is_some() { own } else { c };
+                    copies.extend(copy);
+                    ran.more.append(&mut args_of(&h, &name));
+                    kept.push((name, h));
+                }
+                kept.insert(0, (String::from(x), Held::Block(ran)));
+                kept.append(env);
+                *env = kept;
+            }
+            Expr::Var(y) => match lookup(env, y) {
+                Some(Held::Block(ran)) => {
+                    let same = Held::Block(ran.clone());
+                    env.insert(0, (String::from(x), same));
+                }
+                _ => return wrong(l, format!("`{}` needs a block, `^(…) {{ … }}`", x)),
+            },
+            _ => return wrong(l, format!("`{}` needs a block, `^(…) {{ … }}`", x)),
+        }
+        Ok(copies)
+    }
+
     fn stmts(&mut self, place: &Place, env: Scope, body: &[Stmt]) -> E<Vec<Stmt>> {
         let mut env = env;
         let mut out = Vec::new();
         for s in body.iter() {
             let l = s.line();
+            if let Stmt::Record(t, x, es, _, _) = s {
+                if let (Some(ty), [e]) = (block_type(&Type::Record(t.clone(), false, false)), es.as_slice()) {
+                    out.append(&mut self.named_block(place, &mut env, ty, x, e, l)?);
+                    continue;
+                }
+            }
+            if let Stmt::Set(x, _, _, _) = s {
+                if let Some(Held::Block(_)) = lookup(&env, x) {
+                    return wrong(l, format!("`{}` keeps the block that it has: which one a call runs is known when compiling", x));
+                }
+            }
             let mut es = Vec::new();
             for e in s.exprs() {
                 es.push(self.expr(place, &env, l, e)?);
@@ -883,7 +941,7 @@ impl Rewriting {
             let array = |t: &String| Held::Array(t.clone(), false);
             let here = match s {
                 Stmt::Declare(t, x, _, _) => Some((x, Held::Value(Type::Value(*t)))),
-                Stmt::Record(t, x, _, _, _) if t != "#same" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
                 Stmt::Records(t, x, _, _) => Some((x, array(t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
                 Stmt::Pointer(t, x, _, _) if t == "WYVString" || t == "mutable WYVString" => Some((x, Held::Growing(String::from("WYVString")))),
