@@ -1,4 +1,4 @@
-"""The numbers in `WYVMath` (rattle/wyve/src/sources/prelude.wyv): the polynomials that are the closest to each function on its
+"""The numbers in `WYVMath` (rattle/wyve/src/sources/math.wyv): the polynomials that are the closest to each function on its
 range, by the exchange method of Remez, and the tables of `pow`. Needs `mpmath`. Prints them; nothing reads this when building."""
 from mpmath import mp, mpf, matrix, lu_solve, cos, pi, sin, exp, log, atan, tan
 mp.prec=200

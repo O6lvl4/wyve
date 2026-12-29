@@ -1914,6 +1914,7 @@ int main(void) { static float x[4096], y[4096]; double worst = 0;
         for code, want in [(kernel("float e = x[i]; float d = e * e; y[i] = d + e;"), None), (kernel("float e = 2.0f; y[i] = x[i]; y[i] += e;"), None),
                            (kernel("float e = x[i]; y[i] = 1.0f; y[i] = e;"), "apply to kernels"), (kernel("float e = x[i]; e = 1.0f; y[i] = e;"), "apply to kernels"),
                            (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "apply to kernels"), (kernel("y[i] = cosh(x[i]);"), "calling `cosh`"),
+                           ("int main(void) { double (^f)(double) = ^(double x) { return sin(x) * 2.0; }; Log(@\"%.3f %.3f\", f(1.0), [Math exp:1.0f]); return 0; }\n", None),
                            ("int main(void) { double d = exp(1.0); Log(@\"%.4f %.3f\", d, pow(2, 0.5)); return 0; }\n", None)]:
             (d / "b.wyv").write_text(code); rc, out = run(WYVEC, "check", d / "b.wyv"); expect((rc == 0) if want is None else (rc != 0 and want in out), code + out)
 
@@ -2169,8 +2170,8 @@ def clang_reads():
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
 def late_prelude():
-    """The bodies of prelude.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
-    text = (HERE / "rattle/wyve/src/sources/prelude.wyv").read_text()
+    """The bodies of prelude.wyv and math.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
+    text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math"))
     whole = re.findall(r"(?m)^[-+] \(.*\n\{\n(?:.*\n)*?\}$", text); one = re.findall(r"(?m)^[-+] \([^;\n]*\{.*\}$", text)
     heads = re.findall(r"(?m)^[-+] \([^;\n]*$", text); expect(len(heads) == len(whole) > 50, f"{len(heads)} methods, but {len(whole)} bodies")
     bad = [b.split("\n")[0] for b in whole + one if re.search(r"\bself(\.\w+|\[[^\]]*\])*\s*([-+*/|&^]|<<|>>)?=[^=]", b)]; expect(not bad, bad)
