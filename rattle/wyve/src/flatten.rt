@@ -288,9 +288,11 @@ impl Program {
         } else {
             None
         };
-        if let Some(first) = first {
-            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
-            text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
+        let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
+        match first {
+            Some(first) => text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER)),
+            // long ones have a function of their own on Arm: beside the short ones it made those slower
+            None => text = text.replace(long, &format!("    if (n >= 288) {{ return [WYVBytes longOrder:self.bytes and:other.bytes count:n]; }}\n{long}")),
         }
         let (outline, cut) = outlined(&text);
         let whole = std::mem::replace(&mut text, String::new());
