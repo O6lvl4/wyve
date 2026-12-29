@@ -19,7 +19,7 @@ int main(){
   I e[]={0,1ll<<23,1ll<<31,1ll<<36,1ll<<48,1ll<<61,INT64_MAX},v0[700];int m=0;
   for(int q=0;q<7;q++)for(int s=-1;s<=1;s+=2)for(int d=-2;d<=2;d++)v0[m++]=(I)((U)e[q]*s+d);
   long bad=0,n=0,traps=0;srand(7);
-  for(int a=0;a<m;a++)for(int b=0;b<m;b++)for(int len=0;len<=110;len+=len<18||(len>44&&len<62)||len>92?1:5)for(int kind=0;kind<4;kind++){
+  for(int a=0;a<m;a++)for(int b=0;b<m;b++)for(int len=0;len<=110;len+=len<18||(len>44&&len<62)||(len>76&&len<86)||len>92?1:5)for(int kind=0;kind<4;kind++){
     uint8_t*s=malloc(len?len:1);
     for(int i=0;i<len;i++)s[i]=kind==0?128:kind==1?(rand()%3?128+rand()%10:9):kind==2?(i%8==7?0:255):rand()&255;
     I w=0;volatile I x=0;volatile int trapped=0;int t=slow(s,len,v0[a],v0[b],&w);
