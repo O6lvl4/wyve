@@ -371,6 +371,8 @@ INLINE = {  # name: (source, exit code, WVN code)
   "format: string as %zu": (text("String a = [String stringWithFormat:@\"%zu\", s];"), REFUSED, None),
   "format: unknown":    (text("String a = [String stringWithFormat:@\"%s\", s];"), REFUSED, None),
   "format: no literal": (text("String a = [String stringWithFormat:s];"), REFUSED, None),
+  "inside: a call": ("int main(void) { return (int)[WYVSystem close:3]; }", REFUSED, None),
+  "inside: in a block": ("int main(void) { MutableArray<int> *a = [MutableArray<int> array]; [a sortUsingComparator:^(int x, int y) { return [WYVSystem close:3] > 0; }]; return 0; }", REFUSED, None),
   "format: the language's own": ("@interface WYVFormat\n@end\n" + text("return;"), REFUSED, None),
   "return: a literal's join": (text("return;", more="+ (String)h:(String)s;\n").replace("@implementation T", "@implementation T\n+ (String)h:(String)s { String x = @\"x\"; return [x stringByAppendingString:s]; }"), OK, None),
   "log: ok":            (text("Log(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
