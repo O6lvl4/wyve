@@ -19,6 +19,7 @@ use crate::lex::mistake;
 use crate::program::*;
 use crate::selves::{changing_in, selves_in};
 use crate::tables::{block, none_of};
+use crate::surface::{BOX, BOX_FIELD};
 use crate::tree::*;
 use crate::walk::*;
 
@@ -286,11 +287,16 @@ impl<'a> Texts<'a> {
             Expr::Call(n, s, _) if s == "#make" => Some(n.clone()),
             Expr::Call(i, s, _) => match self.at(i) {
                 Some((_, _, Got::Struct(n))) => given(self.sig_of(&n, true, s)),
+                Some((_, _, Got::Text)) => given(self.sig_of(ADDED_TO_STRINGS, true, s)),
                 Some(_) => None,
-                None => given(self.sig_of(i, false, s)),
+                None => given(self.sig_of(i, false, s).or(self.sig_of(ADDED_TO_STRINGS, true, s))),
             },
             Expr::Send(to, s, _) => {
-                let n = self.type_of(to)?;
+                let n = match self.type_of(to) {
+                    Some(n) => n,
+                    // one that the program has added to strings
+                    None => return given(self.sig_of(ADDED_TO_STRINGS, true, s)),
+                };
                 match s.strip_prefix(".") {
                     Some(f) => match self.shapes.walk(&n, &path_of(f)) {
                         Got::Struct(n) => Some(n),
@@ -311,11 +317,32 @@ impl<'a> Texts<'a> {
         match e {
             Expr::Call(i, s, _) => match self.at(i) {
                 Some((_, _, Got::Struct(n))) => to(&n, true, s, Some(var(i))),
+                Some((_, _, Got::Text)) => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
                 Some(_) => None,
-                None => to(i, false, s, None),
+                None => match to(i, false, s, None) {
+                    Some(t) => Some(t),
+                    None => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
+                },
             },
-            Expr::Send(x, s, _) => to(&self.type_of(x)?, true, s, Some((**x).clone())),
+            Expr::Send(x, s, _) => {
+                let n = self.type_of(x).unwrap_or(String::from(ADDED_TO_STRINGS));
+                to(&n, true, s, Some((**x).clone()))
+            }
             _ => None,
+        }
+    }
+
+    /// Does the method return its string in a struct of its own? One that can make an array longer hands that
+    /// back, and a string cannot come along as such. The number that a struct has for it can.
+    fn boxes(&self, m: &Method) -> bool {
+        self.sig_of(&m.0, m.1, &m.2).map_or(false, gives_box)
+    }
+
+    /// Is it a call whose string comes in a struct?
+    fn boxed(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Call(_, _, _) | Expr::Send(_, _, _) => self.target(e).map_or(false, |t| gives_box(&t.sig)),
+            _ => false,
         }
     }
 
@@ -629,7 +656,7 @@ impl<'a> Texts<'a> {
             return Ok(var(CALLER));
         }
         self.cannot(
-            String::from("a new string for a struct from outside this @autoreleasepool"),
+            String::from("a new string for a struct or a dictionary from outside this @autoreleasepool"),
             Some("its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"),
         )
     }
@@ -667,6 +694,9 @@ impl<'a> Texts<'a> {
 
     /// An expression that is no struct.
     fn expr(&mut self, e: &Expr) -> E<Expr> {
+        if self.boxed(e) {
+            return self.expr(&send(e.clone(), &in_box(), Vec::new()));
+        }
         match e {
             Expr::Var(x) => Ok(match self.at(x) {
                 Some((h, _, Got::Text)) => {
@@ -704,6 +734,13 @@ impl<'a> Texts<'a> {
                 Ok(Expr::Call(i.clone(), s.clone(), self.exprs(args)?))
             }
             Expr::Send(to, s, args) => {
+                if self.boxed(to) && !s.starts_with(in_box().as_str()) {
+                    return self.expr(&if s.starts_with('.') {
+                        Expr::Send(to.clone(), format!("{}{}", in_box(), s), args.clone())
+                    } else {
+                        send(send((**to).clone(), &in_box(), Vec::new()), s, args.clone())
+                    });
+                }
                 if let Expr::Index(a, _) = &**to {
                     if let Some((_, _, Got::Text)) = self.at(a) {
                         return self.message(to, s, args);
@@ -833,6 +870,15 @@ impl<'a> Texts<'a> {
         if *e == Expr::Text(Vec::new()) {
             return Ok(Expr::Int(0));
         }
+        if self.boxed(e) {
+            let (e, h) = self.made(e, want)?;
+            let v = send(e, &in_box(), Vec::new());
+            if h == want {
+                return Ok(v);
+            }
+            let text = self.string_in(&h, v);
+            return Ok(table("put:into:", vec![text, self.longer(want)?]));
+        }
         let text = self.expr(e)?;
         Ok(table("put:into:", vec![text, self.longer(want)?]))
     }
@@ -928,6 +974,8 @@ impl<'a> Texts<'a> {
         }
         Ok((match (e, me) {
             (Expr::Send(_, _, _), Some(to)) => send(to, &t.method.2, out),
+            // to a string in a struct, which is an expression by now
+            (Expr::Call(i, s, _), Some(to)) if matches!(self.at(i), Some((_, _, Got::Text))) => send(to, s, out),
             (Expr::Call(i, s, _), _) => Expr::Call(i.clone(), s.clone(), out),
             (e, _) => e.clone(),
         }, result))
@@ -1043,7 +1091,19 @@ impl<'a> Texts<'a> {
                     return Ok(vec![Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![self.expr(&args[0])?]), l)]);
                 }
             }
+            Stmt::Do(e, _) if self.boxed(e) => return Ok(vec![Stmt::Do(self.made_here(e)?, l)]),
             Stmt::Return(Some(e), _) => {
+                let boxed = self.boxed(e);
+                let boxes = self.boxes(&self.own);
+                if !boxes && boxed {
+                    return Ok(vec![Stmt::Return(Some(self.expr(e)?), l)]);
+                }
+                let made = if boxes && !boxed {
+                    Expr::Call(String::from(BOX), String::from("#make"), vec![e.clone()])
+                } else {
+                    e.clone()
+                };
+                let e = &made;
                 if let Some(ty) = self.type_of(e) {
                     return self.with(&ty, e, CALLER, l, &|e| Stmt::Return(Some(e), l));
                 }
@@ -1079,6 +1139,27 @@ impl<'a> Texts<'a> {
         }
         Ok(out)
     }
+}
+
+fn gives_box(s: &Sig) -> bool {
+    matches!(&s.gives, Gives::Struct(n) if n == BOX)
+}
+
+/// The way to the string in such a struct
+fn in_box() -> String {
+    format!(".{}", BOX_FIELD)
+}
+
+/// With the string that it gives in a struct, if the function can make an array longer.
+fn in_a_box(grows: &[Method], n: &str, s: &Sig) -> Sig {
+    let mut out = s.clone();
+    if s.gives == Gives::String {
+        let growing = s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")));
+        if growing || grows.contains(&(String::from(n), s.method, s.selector.clone())) {
+            out.gives = Gives::Struct(String::from(BOX));
+        }
+    }
+    out
 }
 
 /// Of a function at hand.
@@ -1161,13 +1242,18 @@ impl Program {
         }
         let shapes = Shapes::of(&self);
         let method = |n: &String, s: &Sig| (n.clone(), s.method, s.selector.clone());
-        let mut sigs: Vec<(Method, Sig)> = Vec::new();
-        for (n, all, _) in self.ifaces.iter() {
-            for s in all.iter() {
-                sigs.push((method(n, s), s.clone()));
+        // those that make a text longer are only known in the end
+        let sigs_with = |grows: &[Method]| {
+            let mut sigs: Vec<(Method, Sig)> = Vec::new();
+            for (n, all, _) in self.ifaces.iter() {
+                for s in all.iter() {
+                    sigs.push((method(n, s), in_a_box(grows, n, s)));
+                }
             }
-        }
+            sigs
+        };
         let mut grows: Vec<Method> = Vec::new();
+        let mut sigs = sigs_with(&grows);
         for _ in 0..sigs.len() + 1 {
             let mut more = grows.clone();
             for (n, defs, _) in self.impls.iter() {
@@ -1183,18 +1269,19 @@ impl Program {
                 break;
             }
             grows = more;
+            sigs = sigs_with(&grows);
         }
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let mut t = at_hand(&shapes, &sigs, &grows, method(n, d), d.line);
-                let sig = t.sig(d)?;
+                let sig = t.sig(&in_a_box(&grows, n, d))?;
                 *b = t.function(d, b)?.0;
                 *d = sig;
             }
         }
         for (n, all, _) in self.ifaces.iter_mut() {
             for s in all.iter_mut() {
-                *s = at_hand(&shapes, &sigs, &grows, method(n, s), s.line).sig(s)?;
+                *s = at_hand(&shapes, &sigs, &grows, method(n, s), s.line).sig(&in_a_box(&grows, n, s))?;
             }
         }
         Ok(self)
