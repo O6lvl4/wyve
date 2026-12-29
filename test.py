@@ -2139,10 +2139,11 @@ def clang_reads():
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
 IN_AUTO = [("const auto x = 3; x = 4;", "`x` is `const`"), ("auto x;", "expected"), ("auto q = gone;", "type of `q` is not clear"), ("int auto = 3;", "expected a variable name"),
-    ("for (auto x in @[@1, @2]) { }", "the type has to be written")]
+    ("for (auto x in @[@1, @2]) { }", "the type has to be written"), ("auto const x = 3; x = 4;", "`x` is `const`"),
+    ("int v[2] = {1, 2}; for (const int x in v) { x = 3; }", "`x` is `const`"), ("int v[2] = {1, 2}; for (const auto x in v) { x += 3; }", "`x` is `const`")]
 def autos():
     """`auto` as in C23: in a declaration, with `const`, and in both kinds of loops."""
-    rc, out = run(WYVEC, "run", HERE / "tests/auto.wyv"); expect(rc == 0 and out == "3 0.5 5000000001 10 0.50 wyve\n32\n1\n2\na 1\nbc 2\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/auto.wyv"); expect(rc == 0 and out == "3 0.5 5000000001 10 0.50 wyve\n32\n1\n2\na\nbc\na 1\nbc 2\n", out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
         for body, says in IN_AUTO:
