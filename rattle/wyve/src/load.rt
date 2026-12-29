@@ -6,7 +6,7 @@
 //! compile, the interface `World` of `Physics` is called `Physics$World`, so names in two packages never meet.
 
 use crate::constants::{given_in, Constants};
-use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
+use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES, PACKAGE};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
@@ -17,8 +17,8 @@ use std::collections::HashMap;
 use std::fs;
 
 pub const PRELUDE_NAMES: [&str; 21] = [
-    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVFind", "WYVCopy", "WYVOrder", "WYVFile",
-    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat", "WYVDevice", "WYVShared", "WYVProcessor",
+    "Wyve$String", "Wyve$Bytes", "Wyve$Output", "Wyve$System", "Wyve$Table", "Wyve$Sort", "Wyve$Lists", "Wyve$Rooms", "Wyve$Names", "Wyve$Find", "Wyve$Copy", "Wyve$Order", "Wyve$File",
+    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Processor",
 ];
 
 pub fn is_prelude(n: &str) -> bool {
@@ -704,7 +704,7 @@ impl Files {
             for (_, text, words) in LIBRARY.iter() {
                 let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
                 if is_used && text.contains("Result<") {
-                    results::spelled(raw_tokens(text, 1)?, &mut found)?;
+                    results::spelled(own_tokens(text, 1)?, &mut found)?;
                 }
             }
             if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
@@ -721,7 +721,7 @@ impl Files {
         }
         let text = results::source(&found);
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
-        let tokens = raw_tokens(&text, (count as u64) * FILE_LINES + 1)?;
+        let tokens = own_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
             shown: shown.clone(), real: shown, text, package: None, sees: (0..count).collect(), packages: Vec::new(), tokens,
         });
@@ -770,7 +770,7 @@ impl Files {
                         self.files.push(Source {
                             shown: shown.clone(), real: shown, text: String::from(*text), package: None,
                             sees: results.into_iter().collect(), packages: Vec::new(),
-                            tokens: results::spelled(raw_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
+                            tokens: results::spelled(own_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
                         });
                         j
                     }
@@ -818,11 +818,7 @@ impl Files {
         }).collect();
         for k in 0..self.files.len() {
             let own: Vec<String> = self.view(k, &types).into_iter().map(|s| s.name).collect();
-            let ts = program_tokens(&own, &self.files[k].tokens)?;
-            if !self.files[k].real.starts_with(LIBRARY_FOLDER) {
-                only_public(&self.files[k].tokens)?;
-            }
-            self.files[k].tokens = ts;
+            self.files[k].tokens = program_tokens(&own, &self.files[k].tokens)?;
         }
         // packages in a circle could not be told apart from one package
         let mut edges: Vec<(usize, usize, u64)> = Vec::new();
@@ -1127,6 +1123,7 @@ impl Files {
             text = text.replace(&format!("{}/", d), "");
         }
         text = text.replace("WYVString_added", "String");
+        text = text.replace(PACKAGE, "");
         for p in self.packages.iter() {
             text = text.replace(&format!("{}$", p.unique), "");
         }
@@ -1191,21 +1188,6 @@ impl Files {
         }
         self.fill(&s)
     }
-}
-
-/// What the language is made of inside has names that begin with `WYV`, and would let a program do what it cannot say
-/// otherwise: `[WYVSystem close:3]`. None of them is for a program.
-fn only_public(ts: &[Token]) -> P<()> {
-    for t in ts.iter() {
-        if let Kind::Word(n) = &t.kind {
-            let inside = n.strip_prefix("WYV").map_or(false, |r| r.starts_with(|c: char| c.is_ascii_uppercase()));
-            // `Result<T>` has such a name by now
-            if inside && !n.starts_with(results::RESULT) {
-                return fail(t.line, format!("`{n}` begins with `WYV`, as the compiler's own names do: a program needs another one"));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// The mistake with a name for its file, which nothing more is known of.

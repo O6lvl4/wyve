@@ -108,7 +108,7 @@ impl<'a> Listed<'a> {
                         let e = self.put(k, e, &list, line, &mut out)?;
                         out.push(Stmt::Record(k.1.clone(), x.clone(), vec![e], false, line));
                         if !k.3 {
-                            let how = if k.2 == "WYVString" || k.2.starts_with('[') { "frozen" } else { "fixed" };
+                            let how = if k.2 == "Wyve$String" || k.2.starts_with('[') { "frozen" } else { "fixed" };
                             out.push(Stmt::Growing(String::from(how), list.clone(), Expr::Int(0), line));
                         }
                         let (own, each) = (format!("{x}.value"), format!(".each.{x}.value."));

@@ -373,7 +373,12 @@ INLINE = {  # name: (source, exit code, WVN code)
   "format: no literal": (text("String a = [String stringWithFormat:s];"), REFUSED, None),
   "inside: a call": ("int main(void) { return (int)[WYVSystem close:3]; }", REFUSED, None),
   "inside: in a block": ("int main(void) { MutableArray<int> *a = [MutableArray<int> array]; [a sortUsingComparator:^(int x, int y) { return [WYVSystem close:3] > 0; }]; return 0; }", REFUSED, None),
-  "format: the language's own": ("@interface WYVFormat\n@end\n" + text("return;"), REFUSED, None),
+  "inside: by its name": ("int main(void) { return (int)[System close:3]; }", REFUSED, None),
+  "inside: by its whole name": ("int main(void) { return (int)[Wyve$System close:3]; }", REFUSED, None),
+  "inside: a register": ("int main(void) { [Device write32:1 to:5]; return 0; }", REFUSED, None),
+  "names: of one's own": ("@interface WYVKit\n+ (int)f;\n@end\n@implementation WYVKit\n+ (int)f { int WYVLength = 3; return WYVLength; }\n@end\nint main(void) { return [WYVKit f]; }", OK, None),
+  "names: like one inside": ("@interface System\n+ (int)close:(int)x;\n@end\n@implementation System\n+ (int)close:(int)x { return x; }\n@end\n@interface Sort\n+ (int)f;\n@end\n@implementation Sort\n+ (int)f { return 1; }\n@end\nint main(void) { Log(@\"%d\", [System close:3]); return [Sort f]; }", OK, None),
+  "format: a name of one's own": ("@interface WYVFormat\n@end\n" + text("return;"), OK, None),
   "return: a literal's join": (text("return;", more="+ (String)h:(String)s;\n").replace("@implementation T", "@implementation T\n+ (String)h:(String)s { String x = @\"x\"; return [x stringByAppendingString:s]; }"), OK, None),
   "log: ok":            (text("Log(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
   "log: too few":       (text("Log(@\"%d %d\", 1);"), REFUSED, None),
@@ -389,7 +394,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "log: no literal":    (text("Log(s);"), REFUSED, None),
   "log: effect":        (text("Log(@\"x\");", contracts="@effect(reads(b))"), REFUSED, None),
   "log: NSLog":         (text("NSLog(@\"x\");"), REFUSED, None),
-  "log: the language's own": ("@interface WYVOutput\n@end\n" + text("return;"), REFUSED, None),
+  "log: a name of one's own": ("@interface WYVOutput\n@end\n" + text("return;"), OK, None),
   "log: a constant named like the prelude's own": ("const UInteger at = 3;\nconst UInteger value = 5;\n" + text("Log(@\"%zu\", at + value);"), OK, None),
   "main: alone":        ("int main(void) { Log(@\"x\"); }", OK, None),
   "main: two":          ("int main(void) { return 0; }\nint main(void) { return 0; }", REFUSED, None),
@@ -530,7 +535,7 @@ COLUMN_SABOTAGE = [
 ]
 STRING_SABOTAGE = [
   ("string: other text", "\\E6\\B3\\A2", "\\E6\\B3\\A3"),
-  ("string: part starts elsewhere", re.compile(r"(call i32 @WYVString__intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
+  ("string: part starts elsewhere", re.compile(r"(call i32 @Wyve\$String__intValue\(ptr) %\.a\S+,"), r"\1 %list.bytes,"),
   ("string: end of a part not checked", re.compile(r"(%\.o\S+ = icmp ult i64 \S+), \S+"), r"\1, 0"),
 ]
 # Judged by `scan.c`, which tries every length and place.
@@ -854,6 +859,8 @@ def wrong_packages():
         ({"a/main.wyv": "@import B\n" + unit("Mine")}, "expected `;`", "main.wyv:2"),
         ({"a/main.wyv": "@import B;\n@import B;\n" + unit("Mine")}, "imported twice", "main.wyv:2"),
         ({"a/main.wyv": "@import A;\n" + unit("Mine")}, "part of `A` itself", "main.wyv:1"),
+        # its names would be those of the language's own package
+        ({"b/Package.wyv": needs("Wyve")}, "`Wyve` is the language's own name", "Package.wyv:1"),
         ({"a/main.wyv": unit("Mine") + "@import B;\n"}, "before everything else", "main.wyv:7"),
         ({"a/main.wyv": '#import "../b/b.wyv"\n' + unit("Mine")}, "belongs to the package `B`", "main.wyv:1"),
         ({"a/main.wyv": '#import "Package.wyv"\n' + unit("Mine")}, "not a part of the program", "main.wyv:1"),
@@ -1194,7 +1201,7 @@ def devices():
                 (up, "ticks.count = ticks.count * 2;", "read and then written"), (up, "ticks.count = [ticks count] + 1;", "read and then written"),
                 (up, "ticks.count += ticks.count;", "read and then written"), (up, 'Log(@"x");', "this program prints"), ("(atomic)", "(nonatomic)", "`count` is `nonatomic`"),
                 ("[clock start];", "[clock start]; [clock clockDidFire];", "is for interrupt 34 to call"), ("[clock start];", "[[Clock at:0x09010000] clockDidFire];", "is for interrupt 34 to call"),
-                ("[clock start];", "[Device write32:1 to:5];", "what others are built on"), ("[clock start];", "[Shared release:0];", "what others are built on"),
+                ("[clock start];", "[Device write32:1 to:5];", "no kernel or function `write32:to:`"), ("[clock start];", "[Shared release:0];", "no kernel or function `release:`"),
                 ("Ticks *ticks = [Ticks shared];", "Ticks ticks = {1};", "one `Ticks` for the whole program"), ("clockDidFire", "clockDidFire:(int)x", "without arguments"),
                 ("- (void)start;", "@interrupt(34, at: 1)\n- (void)start;", "already calls"), ("@interface UART : Device", "@interface Z\n@interrupt(3, at: 4)\n+ (void)z;\n@end\n@implementation Z\n+ (void)z { }\n@end\n@interface UART : Device", "@interface of a `Device`")]:
             expect(old in clock, old); rc, out = built(clock.replace(old, new)); expect(rc == REFUSED and words in out, (words, out))
@@ -1847,7 +1854,7 @@ def blocks():
 
     # a count that runs behind the index of a loop over structs is told to LLVM, which drops its checks
     ll = run(WYVEC, "build", HERE / "tests/blocks.wyv")[1]
-    part = next(f for f in ll.split("\ndefine ") if "@WYVOrder_BallMost_" in f.split("(")[0])
+    part = next(f for f in ll.split("\ndefine ") if "@Wyve$Order_BallMost_" in f.split("(")[0])
     expect("call void @llvm.assume(" in part, "nothing is said about the count")
     # what compares one whole number of each is sorted by that; anything else is not
     with tempfile.TemporaryDirectory() as d:

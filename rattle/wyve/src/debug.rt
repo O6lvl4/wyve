@@ -128,7 +128,7 @@ impl<'a> Book<'a> {
     fn is_text(&self, ty: &str, path: &str) -> bool {
         let (field, rest) = path.split_once('.').unwrap_or((path, ""));
         match self.parts.iter().find(|p| p.0 == ty && p.1 == field) {
-            Some(p) if rest.is_empty() => p.2 == "WYVString",
+            Some(p) if rest.is_empty() => p.2 == "Wyve$String",
             Some(p) => self.is_text(&p.2, rest),
             None => false,
         }

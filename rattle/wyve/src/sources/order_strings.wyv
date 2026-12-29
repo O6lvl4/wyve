@@ -1,18 +1,18 @@
-@interface WYVOrder
-+ (void)strings:(WYVMutableArray<WYVString *> *)names by:(int (^)(WYVString *, WYVString *))order;
+@interface Wyve$Order
++ (void)strings:(Wyve$MutableArray<Wyve$String *> *)names by:(int (^)(Wyve$String *, Wyve$String *))order;
 @end
-@implementation WYVOrder
+@implementation Wyve$Order
 // The numbers of the strings are put in order, those of two that are the same by where they were, and then the strings.
-+ (void)strings:(WYVMutableArray<WYVString *> *)names by:(int (^)(WYVString *, WYVString *))order
++ (void)strings:(Wyve$MutableArray<Wyve$String *> *)names by:(int (^)(Wyve$String *, Wyve$String *))order
 {
     @autoreleasepool {
-        WYVMutableArray<WYVString *> *old = [WYVMutableArray array];
-        for (WYVUInteger i = 0; i < names.count; i++) { [old addObject:names[i]]; }
-        WYVMutableArray<int> *numbers = [WYVMutableArray array];
+        Wyve$MutableArray<Wyve$String *> *old = [Wyve$MutableArray array];
+        for (Wyve$UInteger i = 0; i < names.count; i++) { [old addObject:names[i]]; }
+        Wyve$MutableArray<int> *numbers = [Wyve$MutableArray array];
         for (int i = 0; i < (int)old.count; i++) { [numbers addObject:i]; }
-        [numbers sortUsingComparator:^(int a, int b) { int c = order(old[(WYVUInteger)a], old[(WYVUInteger)b]); return c != 0 ? c : a - b; }];
+        [numbers sortUsingComparator:^(int a, int b) { int c = order(old[(Wyve$UInteger)a], old[(Wyve$UInteger)b]); return c != 0 ? c : a - b; }];
         [names removeAllObjects];
-        for (WYVUInteger i = 0; i < numbers.count; i++) { [names addObject:old[(WYVUInteger)numbers[i]]]; }
+        for (Wyve$UInteger i = 0; i < numbers.count; i++) { [names addObject:old[(Wyve$UInteger)numbers[i]]]; }
     }
 }
 @end

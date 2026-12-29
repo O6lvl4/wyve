@@ -102,7 +102,7 @@ fn uv(x: &str) -> Val {
 /// The type as messages name it.
 pub fn shown(t: Number) -> &'static str {
     match t {
-        Number::UInt64 => "WYVUInteger",
+        Number::UInt64 => "Wyve$UInteger",
         t => t.name(),
     }
 }
@@ -607,7 +607,7 @@ impl<'a> Ctx<'a> {
         let find = |iface: &str| self.callees.iter().find(|d| d.sig.selector == selector && d.sig.method == method && d.iface == iface);
         match find(iface) {
             Some(d) => Some(d),
-            None if iface == "WYVString" => find("WYVString_added"),
+            None if iface == "Wyve$String" => find("WYVString_added"),
             None => None,
         }
     }
@@ -632,11 +632,11 @@ impl<'a> Ctx<'a> {
         if selector == "#character:" {
             return self.err(format!("`{}` is no string, so it has no `[…]` of its own", iface));
         }
-        if iface == "WYVBits" {
-            return self.err(format!("what `{}` of WYVBits gives goes unused here", selector));
+        if iface == "Wyve$Bits" {
+            return self.err(format!("what `{}` of Wyve$Bits gives goes unused here", selector));
         }
         if self.sig.flat.reads.iter().any(|x| x == iface) {
-            return self.err(format!("`{}` is only read here: to change it, take a `WYVMutableArray`", iface));
+            return self.err(format!("`{}` is only read here: to change it, take a `Wyve$MutableArray`", iface));
         }
         if self.callees.iter().any(|d| d.iface == iface && d.sig.selector == selector) {
             return self.err(if method {
@@ -693,7 +693,7 @@ impl<'a> Ctx<'a> {
     /// The struct in the variable or array `x`, or `x` itself: the interface it names.
     fn type_of(&self, x: &str) -> String {
         if self.string(x).is_some() {
-            return String::from("WYVString");
+            return String::from("Wyve$String");
         }
         match self.value(x).or(self.record(x)) {
             Some(r) => r.ty,
@@ -733,7 +733,7 @@ impl<'a> Ctx<'a> {
     fn sent_to(&self, to: &Expr, s: &str) -> Option<Number> {
         gives_number(match to {
             Expr::Index(a, _) => self.sig_of(&self.type_of(a), true, s)?,
-            Expr::Text(_) => self.sig_of("WYVString", true, s)?,
+            Expr::Text(_) => self.sig_of("Wyve$String", true, s)?,
             to => self.sig_of(&self.struct_of(to)?, true, s)?,
         })
     }
@@ -765,7 +765,7 @@ impl<'a> Ctx<'a> {
                 common(a, self.ty_of(b)).or(Some(Number::Int))
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
-            Expr::Call(i, s, _) if i == "WYVBits" => bits_op(s).map(|o| o.1),
+            Expr::Call(i, s, _) if i == "Wyve$Bits" => bits_op(s).map(|o| o.1),
             Expr::Call(_, _, _) if hint_of(e).is_some() => Some(Number::Bool),
             Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
                 (true, t) => worked(t, None).unwrap_or(Number::Int),
@@ -805,7 +805,7 @@ impl<'a> Ctx<'a> {
         }
         let whole = head_of(arr);
         if write && p.ty.is_const() && self.is_own_array(&whole) {
-            return self.err(format!("`{}` is an `WYVArray`, which does not change: make it a `WYVMutableArray<…>`", whole.split('$').next().unwrap_or("")));
+            return self.err(format!("`{}` is an `Wyve$Array`, which does not change: make it a `Wyve$MutableArray<…>`", whole.split('$').next().unwrap_or("")));
         }
         if write && p.ty.is_const() {
             return self.err(format!("cannot write through `const` pointer `{}`", arr));
@@ -915,7 +915,7 @@ impl<'a> Ctx<'a> {
             Expr::Int(n) => self.whole(t, false, *n),
             Expr::Neg(a) => {
                 if let (Number::UInt64, Expr::Int(n)) = (t, &**a) {
-                    return self.err(format!("`-{}` does not fit `WYVUInteger`, which is never below 0", n));
+                    return self.err(format!("`-{}` does not fit `Wyve$UInteger`, which is never below 0", n));
                 }
                 if !matches!(t, Number::Int | Number::Int64 | Number::Float | Number::Double) {
                     return self.not_one(t);
@@ -958,10 +958,10 @@ impl<'a> Ctx<'a> {
                     None => self.expr(t, a),
                 }
             }
-            Expr::Call(i, s, args) if i == "WYVBits" => {
+            Expr::Call(i, s, args) if i == "Wyve$Bits" => {
                 let (from, to) = match bits_op(s) {
                     Some(o) if args.len() == 1 => o,
-                    _ => return self.err(format!("no `{}` in WYVBits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`", s)),
+                    _ => return self.err(format!("no `{}` in Wyve$Bits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`", s)),
                 };
                 if to != t {
                     return self.err(format!("`{}` gives {}, but {} is needed here", s, shown(to), shown(t)));
@@ -989,7 +989,7 @@ impl<'a> Ctx<'a> {
         if f == MathOp::Abs {
             match own {
                 Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
-                Some(Number::UInt64) => return self.err(String::from("a `WYVUInteger` is never below 0, so it needs no `abs`")),
+                Some(Number::UInt64) => return self.err(String::from("a `Wyve$UInteger` is never below 0, so it needs no `abs`")),
                 Some(Number::Bool) => return self.err(String::from("a `BOOL` has no `abs`")),
                 _ => {}
             }
@@ -1041,7 +1041,7 @@ impl<'a> Ctx<'a> {
         if let Some(v) = self.string(a) {
             if t != Number::Byte {
                 let more = if t == Number::Int { format!("; cast it, `(int){}[…]`", a) } else { String::new() };
-                return self.err(format!("`{}` holds WYVByte, not {}{}", a, shown(t), more));
+                return self.err(format!("`{}` holds Wyve$Byte, not {}{}", a, shown(t), more));
             }
             let i = match &v.start {
                 None => i,
@@ -1058,7 +1058,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn binary(&self, t: Number, op: Op, a: &Expr, b: &Expr) -> E<Val> {
-        let byte = if t == Number::Byte { ": this is an `int`, and `(WYVByte)(…)` around it makes a byte of it" } else { "" };
+        let byte = if t == Number::Byte { ": this is an `int`, and `(Wyve$Byte)(…)` around it makes a byte of it" } else { "" };
         match op {
             Op::Add | Op::Sub | Op::Mul | Op::Div => {
                 if !has_bits(t) && !is_float(t) {
@@ -1125,9 +1125,9 @@ impl<'a> Ctx<'a> {
         let has = self.ty_of(e);
         let (types, needs): (&[Number], &str) = match piece.plain() {
             Piece::String | Piece::Text => (&[], "a string: a name, or `@\"…\"`"),
-            Piece::Integer => (&[Number::Int, Number::Int64, Number::Bool], "an `int` or a `WYVInt64`"),
-            Piece::Size => (&[Number::UInt64], "a `WYVUInteger`"),
-            Piece::Byte => (&[Number::Byte], "a `WYVByte`"),
+            Piece::Integer => (&[Number::Int, Number::Int64, Number::Bool], "an `int` or a `Wyve$Int64`"),
+            Piece::Size => (&[Number::UInt64], "a `Wyve$UInteger`"),
+            Piece::Byte => (&[Number::Byte], "a `Wyve$Byte`"),
             Piece::Real(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
             Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::Byte], "a whole number"),
             Piece::Wide(_, _, _) => (&[], ""),
@@ -1201,7 +1201,7 @@ impl<'a> Ctx<'a> {
             _ => None,
         };
         if let Some(x) = first {
-            if iface == "WYVOrder" || iface == "WYVSort" {
+            if iface == "Wyve$Order" || iface == "Wyve$Sort" {
                 self.still(x)?;
             }
         }
@@ -1242,7 +1242,7 @@ impl<'a> Ctx<'a> {
                 }
                 None => {
                     if row_of(a).is_some() {
-                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `WYVArray<…> *`, which knows its `count`", head_of(p), selector));
+                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `Wyve$Array<…> *`, which knows its `count`", head_of(p), selector));
                     }
                     whole.push(a.clone());
                     at += 1;
@@ -1256,12 +1256,12 @@ impl<'a> Ctx<'a> {
             };
             let (own, level) = match self.growing.iter().find(|g| g.0 == *y) {
                 Some(g) => (&g.1, g.2),
-                None => return self.err(format!("{} needs a `WYVMutableArray<{}>`, and `{}` is none", what, ty, y)),
+                None => return self.err(format!("{} needs a `Wyve$MutableArray<{}>`, and `{}` is none", what, ty, y)),
             };
             self.still(y)?;
             if own != ty {
                 // by the names that the program has for them
-                let said = |t: &String| if t == BOX { String::from("WYVString *") } else { t.clone() };
+                let said = |t: &String| if t == BOX { String::from("Wyve$String *") } else { t.clone() };
                 return self.err(format!("`{}` holds `{}`, and {} is of `{}`", before_dollar(y), said(own), what, said(ty)));
             }
             let count = count_name(y);
@@ -1289,7 +1289,7 @@ impl<'a> Ctx<'a> {
         if let Some(x) = first {
             // an array of strings comes as one that can change, as it is filled again
             let itself = if selector.starts_with("strings") { 1 } else { 0 };
-            if iface == "WYVOrder" && takes.iter().filter(|t| t.1 == count_name(x)).count() > itself {
+            if iface == "Wyve$Order" && takes.iter().filter(|t| t.1 == count_name(x)).count() > itself {
                 return self.err(format!("`{}` cannot change while it is sorted", x));
             }
         }
@@ -1337,7 +1337,7 @@ impl<'a> Ctx<'a> {
             if q.ty.is_const() && !p.ty.is_const() {
                 let whole = head_of(&x);
                 return self.err(if self.is_own_array(&whole) {
-                    format!("`{}` is an `WYVArray`, which does not change, and `{}` may write through `{}`: make it a `WYVMutableArray<…>`", whole, selector, p.name)
+                    format!("`{}` is an `Wyve$Array`, which does not change, and `{}` may write through `{}`: make it a `Wyve$MutableArray<…>`", whole, selector, p.name)
                 } else {
                     format!("`{}` is `const`, but `{}` may write through `{}`", x, selector, p.name)
                 });
@@ -1557,7 +1557,7 @@ impl<'a> Ctx<'a> {
             all
         };
         match e {
-            Expr::Call(f, s, args) if f == "WYVFormat" => {
+            Expr::Call(f, s, args) if f == "Wyve$Format" => {
                 let mut c = self.clone();
                 let mut sets = Vec::new();
                 let mut given = Vec::new();
@@ -1573,7 +1573,7 @@ impl<'a> Ctx<'a> {
                     sets.push(code);
                     given.push(Expr::Var(x));
                 }
-                sets.push(c.call(dst, "WYVFormat", s, &given, false)?);
+                sets.push(c.call(dst, "Wyve$Format", s, &given, false)?);
                 Ok(all_then(sets, Code::Skip))
             }
             Expr::Send(to, s, args) => match &**to {
@@ -1587,7 +1587,7 @@ impl<'a> Ctx<'a> {
                     }
                     self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), (**i).clone()), args), true)
                 }
-                Expr::Text(_) => self.call(dst, "WYVString", s, &on((**to).clone(), args), true),
+                Expr::Text(_) => self.call(dst, "Wyve$String", s, &on((**to).clone(), args), true),
                 // the result of a call, by now in a variable
                 Expr::Var(x) => {
                     if self.value(x).is_some() {
@@ -1596,13 +1596,13 @@ impl<'a> Ctx<'a> {
                     if self.string(x).is_none() {
                         return self.err(format!("`{}` is sent to something that is neither a struct nor a string", s));
                     }
-                    self.call(dst, "WYVString", s, &on(ev(x), args), true)
+                    self.call(dst, "Wyve$String", s, &on(ev(x), args), true)
                 }
                 _ => self.err(String::from("expected a call")),
             },
             Expr::Call(x, s, args) => {
                 if self.string(x).is_some() {
-                    return self.call(dst, "WYVString", s, &on(ev(x), args), true);
+                    return self.call(dst, "Wyve$String", s, &on(ev(x), args), true);
                 }
                 let r = match self.value(x) {
                     Some(r) => r,
@@ -1646,7 +1646,7 @@ impl<'a> Ctx<'a> {
             Expr::Call(x, s, _) => return self.callee(&self.type_of(x), self.is_value(x), s),
             Expr::Send(to, s, _) => match &**to {
                 Expr::Index(x, _) | Expr::Var(x) => return self.callee(&self.type_of(x), true, s),
-                Expr::Text(_) => return self.callee("WYVString", true, s),
+                Expr::Text(_) => return self.callee("Wyve$String", true, s),
                 _ => {}
             },
             _ => {}
@@ -1866,7 +1866,7 @@ impl<'a> Ctx<'a> {
             }
             Expr::Binary(op, a, b) if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne) => {
                 let (a, b) = (self.fitted(a), self.fitted(b));
-                // an `int` and a `WYVUInteger`: two steps, see `run_pulled`
+                // an `int` and a `Wyve$UInteger`: two steps, see `run_pulled`
                 if let (Some(s), Some(t), Some(c)) = (self.ty_of(&a), self.ty_of(&b), COMPARED.iter().find(|c| c.1 == *op)) {
                     if signed_beside(s, t) || signed_beside(t, s) {
                         return Expr::Call(String::from("#mixed"), String::from(c.0), vec![a, b]);
@@ -1909,14 +1909,14 @@ impl<'a> Ctx<'a> {
         if args.len() != 2 {
             return Ok(None);
         }
-        if matches!(e, Expr::Call(y, _, _) if y == "WYVString") && s == "stringWithBytes:length:" {
+        if matches!(e, Expr::Call(y, _, _) if y == "Wyve$String") && s == "stringWithBytes:length:" {
             let n = &args[1];
             let (bytes, off) = match pointer(&args[0]) {
                 Some(p) => p,
-                None => return self.err(String::from("what `stringWithBytes:length:` needs is an array of `WYVByte`")),
+                None => return self.err(String::from("what `stringWithBytes:length:` needs is an array of `Wyve$Byte`")),
             };
             if self.array_named(&bytes).map_or(true, |p| p.ty.elem() != Some(Number::Byte)) {
-                return self.err(format!("`{}` is not an array of `WYVByte`", bytes));
+                return self.err(format!("`{}` is not an array of `Wyve$Byte`", bytes));
             }
             if has_call(n) || off.as_ref().map_or(false, |e| has_call(e)) {
                 return self.cannot(String::from("a call in the bounds of a string: put its result in a variable first"));
@@ -1995,7 +1995,7 @@ impl<'a> Ctx<'a> {
             match e {
                 Expr::Call(i, tag, es) if i == "#mixed" && es.len() == 2 => {
                     // both are worked out, the left one first. Then they are compared as the numbers they are: what is
-                    // below 0 is less than all that a `WYVUInteger` can be, and what is not can be made one
+                    // below 0 is less than all that a `Wyve$UInteger` can be, and what is not can be made one
                     let (op, turned) = match COMPARED.iter().find(|c| c.0 == tag) {
                         Some(c) => (c.1, c.2),
                         None => return self.err(String::from("no such comparison")),
@@ -2228,7 +2228,7 @@ impl<'a> Ctx<'a> {
                     let (a, i) = of_struct(&es[0])?;
                     return Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
                 }
-                if ty != "WYVString" {
+                if ty != "Wyve$String" {
                     return None;
                 }
                 match &es[0] {
@@ -2267,7 +2267,7 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// `for (int i = 0; i < n; i++)` with a `WYVUInteger` that counts in the place of `i`. An `int` that counts is
+    /// `for (int i = 0; i < n; i++)` with a `Wyve$UInteger` that counts in the place of `i`. An `int` that counts is
     /// asked in each round if it still fits, which keeps the loop off vectors. Here that is known before the loop: it
     /// ends at 2^31 at the latest, and where the `int` would have grown past what it can be, the program stops as it
     /// would have. Not if `i` changes inside, or if what it runs to may.
@@ -2407,7 +2407,7 @@ impl<'a> Ctx<'a> {
             out.strings.insert(0, (String::from(x), View { bytes: own, start: Some(Expr::Var(start)), length: Expr::Var(length) }));
             return Ok((seq(first, then), out));
         }
-        let refuse = String::from("a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`");
+        let refuse = String::from("a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[Wyve$String stringWithBytes:array length:n]`");
         if es.len() != 1 {
             return c.err(refuse);
         }
@@ -2480,8 +2480,8 @@ impl<'a> Ctx<'a> {
                 return Ok((seq(size, all_then(all, Code::Skip)), out));
             }
             Expr::Call(t, s, args) if s == "join:and:" && args.len() == 2 => if let (Expr::Var(p), Expr::Var(q)) = (&args[0], &args[1]) {
-                if t != ty || t != "WYVByte" {
-                    return c.err(String::from("only strings can be joined, to an array of `WYVByte`"));
+                if t != ty || t != "Wyve$Byte" {
+                    return c.err(String::from("only strings can be joined, to an array of `Wyve$Byte`"));
                 }
                 let part = |p: &String| {
                     let v = match c.string(p) {
@@ -2503,7 +2503,7 @@ impl<'a> Ctx<'a> {
             _ => {}
         }
         if !is_call(e) {
-            return c.err(format!("an array gets its name from `[WYVMutableArray<{}> arrayWithLength:n]` or from a call that returns one", ty));
+            return c.err(format!("an array gets its name from `[Wyve$MutableArray<{}> arrayWithLength:n]` or from a call that returns one", ty));
         }
         let t = match elem {
             Some(t) => t,
@@ -2624,7 +2624,7 @@ impl<'a> Ctx<'a> {
     fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
         let c = self.at(line);
         if c.string(a).is_some() {
-            return c.err(String::from("a string does not change; write to an array of `WYVByte`"));
+            return c.err(String::from("a string does not change; write to an array of `Wyve$Byte`"));
         }
         if let Some(r) = c.record(a) {
             if add {
@@ -2676,7 +2676,7 @@ impl<'a> Ctx<'a> {
                     if *p == Piece::String {
                         c.wants(p, e)?;
                     }
-                    prints.push(c.call(None, "WYVOutput", "print:", &[e.clone()], false)?);
+                    prints.push(c.call(None, "Wyve$Output", "print:", &[e.clone()], false)?);
                     continue;
                 }
                 let x = format!(".p{}", i);
@@ -2702,7 +2702,7 @@ impl<'a> Ctx<'a> {
                     args.push(ei(*w));
                     args.push(ei(p.flags()));
                 }
-                prints.push(c.call(None, "WYVOutput", &s, &args, false)?);
+                prints.push(c.call(None, "Wyve$Output", &s, &args, false)?);
             }
             sets.extend(prints);
             Ok(all_then(sets, Code::Skip))
@@ -2725,7 +2725,7 @@ impl<'a> Ctx<'a> {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
                         }
-                        c.call(None, "WYVSort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
+                        c.call(None, "Wyve$Sort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
                     }
                     ("removeLastObject", []) => set(&count, bin(Op::Sub, uv(&count), u64_of(1))),
                     _ => return c.err(format!("an array has `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
@@ -2741,7 +2741,7 @@ impl<'a> Ctx<'a> {
                     };
                     if p.ty.is_const() {
                         return c.err(if c.is_own_array(x) {
-                            format!("`{}` is an `WYVArray`, which does not change: make it a `WYVMutableArray<…>`, or take a sorted copy", x)
+                            format!("`{}` is an `Wyve$Array`, which does not change: make it a `Wyve$MutableArray<…>`, or take a sorted copy", x)
                         } else {
                             format!("`{}` is `const`, so it cannot be sorted", x)
                         });
@@ -2756,7 +2756,7 @@ impl<'a> Ctx<'a> {
                         return c.cannot(String::from("sorting an array whose length is a product"));
                     }
                     let n = if n.starts_with(".n.") { many_of(x) } else { n };
-                    let code = c.call(None, "WYVSort", &format!("{}:count:", t.name()), &[ev(x), Expr::Var(n)], false)?;
+                    let code = c.call(None, "Wyve$Sort", &format!("{}:count:", t.name()), &[ev(x), Expr::Var(n)], false)?;
                     return Ok((code, c));
                 }
             }
@@ -2824,7 +2824,7 @@ impl<'a> Ctx<'a> {
         }
         let (x, start) = match pointer(e) {
             Some(p) => p,
-            None => return c.err(String::from("an array is needed here: its name, that plus an offset, or `[WYVMutableArray<…> arrayWithLength:n]`")),
+            None => return c.err(String::from("an array is needed here: its name, that plus an offset, or `[Wyve$MutableArray<…> arrayWithLength:n]`")),
         };
         let p = match c.array_named(&x) {
             Some(p) => p,
@@ -2948,7 +2948,7 @@ impl<'a> Ctx<'a> {
                     None => c.err(format!("the type of `{}` is not clear here: write it", x)),
                 }
             }
-            Stmt::Record(ty, x, es, list, line) if ty == "WYVString" => self.string_named(x, es, *list, *line),
+            Stmt::Record(ty, x, es, list, line) if ty == "Wyve$String" => self.string_named(x, es, *list, *line),
             Stmt::Record(ty, x, es, list, line) => self.struct_new(ty, x, es, *list, *line),
             Stmt::Pointer(ty, x, e, line) => self.array_new(ty, x, e, *line),
             // a `const` variable, once it has its value
@@ -3129,7 +3129,7 @@ impl<'a> Ctx<'a> {
             set(".all", bin(Op::Add, uv(&count), uv(".many"))),
             branch(cmp(Number::UInt64, Op::Gt, uv(".all"), room), more, Code::Skip),
             set(&count, uv(".all")),
-            inner.call(None, "WYVCopy", &format!("{}:to:count:", word(t)), &[from, eb(Op::Add, ev(x), ev(".was")), ev(".many")], false)?,
+            inner.call(None, "Wyve$Copy", &format!("{}:to:count:", word(t)), &[from, eb(Op::Add, ev(x), ev(".was")), ev(".many")], false)?,
         ];
         Ok(all_then(all, Code::Skip))
     }
@@ -3183,7 +3183,7 @@ impl<'a> Ctx<'a> {
             "atan2" => "x:",
             _ => "",
         };
-        Expr::Call(String::from("WYVMath"), format!("{}:{}", first, rest), args)
+        Expr::Call(String::from("Wyve$Math"), format!("{}:{}", first, rest), args)
     }
 
     /// A loop with `sin`, `cos` or `tan`, which take a way of their own for an angle above 2^30, or with `log` or `pow`, which
@@ -3587,8 +3587,8 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 "  c[i * columns + j] = sum;",
             ]),
             Some(Accel::Scan | Accel::Near | Accel::Order) => refused(line, "scan required, but these are not the loops of one", &[
-                "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
-                "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
+                "@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:",
+                "  for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
                 "  return n;",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[

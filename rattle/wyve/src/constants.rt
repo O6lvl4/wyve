@@ -193,7 +193,7 @@ enum State {
 pub fn type_written(t: Option<Number>) -> &'static str {
     match t {
         Some(t) => t.name(),
-        None => "WYVString",
+        None => "Wyve$String",
     }
 }
 
@@ -283,7 +283,7 @@ impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
             (Some(t), e) => self.work(k, t, e)?,
             (None, Expr::Text(b)) => Settled::Text(b.clone()),
             (None, Expr::Var(x)) => self.named(k, None, x)?,
-            _ => return self.wrong(k, "is a `WYVString`: it needs a text, `@\"…\"`, or another constant"),
+            _ => return self.wrong(k, "is a `Wyve$String`: it needs a text, `@\"…\"`, or another constant"),
         };
         self.states[k] = State::Yes(v.clone());
         Ok(v)
