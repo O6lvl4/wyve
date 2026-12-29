@@ -7,6 +7,7 @@
 + (double)power:(double)k;
 + (double)turned:(double)x by:(WYVUInt64)q;
 + (WYVUInt64)beyond:(double)x;
++ (WYVUInt64)beyondf:(double)x;
 + (double)sin:(double)x;
 + (double)sinNear:(double)x;
 + (double)cos:(double)x;
@@ -31,6 +32,8 @@
 + (double)atan2One:(double)y x:(double)x;
 + (double)oddAtan2:(double)y x:(double)x;
 + (double)tanh:(double)x;
++ (double)tanhOne:(double)x;
++ (double)oddTanh:(double)x;
 + (double)pow:(double)x to:(double)y;
 + (WYVUInt64)powBeyond:(double)x to:(double)y;
 + (double)powNear:(double)x to:(double)y;
@@ -40,7 +43,7 @@
 + (float)sinf:(float)x;
 + (float)oddSinf:(float)x;
 + (float)sinfNear:(float)x;
-+ (float)sinfPlain:(float)x;
++ (float)turnf:(double)y by:(double)more;
 + (float)cosf:(float)x;
 + (float)cosfNear:(float)x;
 + (float)tanf:(float)x;
@@ -123,6 +126,14 @@
 {
     // is this an angle for which the short way is not enough? For what is no angle at all it is
     WYVUInt64 large = fabs(x) > 1073741824.0 ? 1 : 0;
+    WYVUInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
+    return large & plain;
+}
+
++ (WYVUInt64)beyondf:(double)x
+{
+    // the same for a `float`
+    WYVUInt64 large = fabs(x) > 16777216.0 ? 1 : 0;
     WYVUInt64 plain = fabs(x) < 1.0 / 0.0 ? 1 : 0;
     return large & plain;
 }
@@ -551,7 +562,7 @@
 {
     double a = fabs(x);
     double y = a + a;
-    double k = floor(fma(y, 0x1.71547652b82fep0, 0.5));
+    double k = floor(fma(a, 0x1.71547652b82fep1, 0.5));
     double s = fma(-k, 0x1.62e42fefa39efp-1, y);
     double l = k * 0x1.abc9e3b39803fp-56;
     double r = s - l;
@@ -566,7 +577,7 @@
     double g = r + p;
     double gl = (r - g) + p;
     double e = [WYVMath power:k];
-    double u = e - 1.0 + e * g;
+    double u = fma(e, g, e - 1.0);
     double ul = ((e - 1.0 - u) + e * g) + e * gl;
     double d = u + 2.0;
     double back = d - u;
@@ -576,6 +587,43 @@
     v = fma(fma(-v, d, u) + (ul - v * dl), i, v);
     v = a > 20.0 ? 1.0 : v;
     return copysign(v, x);
+}
+
++ (double)tanhOne:(double)x
+{
+    // the same number, for where no loop is around
+    double a = fabs(x);
+    if (!(a <= 20.0)) { return [WYVMath oddTanh:x]; }
+    double y = a + a;
+    double k = floor(fma(a, 0x1.71547652b82fep1, 0.5));
+    double s = fma(-k, 0x1.62e42fefa39efp-1, y);
+    double l = k * 0x1.abc9e3b39803fp-56;
+    double r = s - l;
+    double c = (s - r) - l;
+    double z = r * r;
+    double w = z * z;
+    double p = fma(w, fma(z, 0x1.1f8b4b233e912p-29, fma(r, 0x1.af4dea2b0662ap-26, 0x1.27e4ccce00c64p-22)),
+                   fma(z, fma(r, 0x1.71de02313675ep-19, 0x1.a01a01acfb134p-16), fma(r, 0x1.a01a01abe8228p-13, 0x1.6c16c16c151fap-10)));
+    p = fma(w, p, fma(z, fma(r, 0x1.11111111100dbp-7, 0x1.5555555555558p-5), fma(r, 0x1.5555555555557p-3, 0.5)));
+    p = fma(z, p, c);
+    // e = exp(2a) - 1 in two parts, and then e / (e + 2)
+    double g = r + p;
+    double gl = (r - g) + p;
+    double e = [WYVMath power:k];
+    double u = fma(e, g, e - 1.0);
+    double ul = ((e - 1.0 - u) + e * g) + e * gl;
+    double d = u + 2.0;
+    double back = d - u;
+    double dl = ((u - (d - back)) + (2.0 - back)) + ul;
+    double i = 1.0 / d;
+    double v = u / d;
+    v = fma(fma(-v, d, u) + (ul - v * dl), i, v);
+    return copysign(v, x);
+}
+
++ (double)oddTanh:(double)x
+{
+    return [WYVMath tanh:x];
 }
 
 + (double)pow:(double)x to:(double)y
@@ -722,8 +770,8 @@
 {
     // -0 is its own sine, and only here is that asked
     double y = fabs((double)x);
-    if (!(y <= 1073741824.0) || y == 0.0) { return [WYVMath oddSinf:x]; }
-    return [WYVMath sinfPlain:x];
+    if (!(y <= 16777216.0) || y == 0.0) { return [WYVMath oddSinf:x]; }
+    return [WYVMath turnf:x by:0.0];
 }
 
 + (float)oddSinf:(float)x
@@ -733,50 +781,51 @@
 
 + (float)sinfNear:(float)x
 {
-    float v = [WYVMath sinfPlain:x];
+    float v = [WYVMath turnf:x by:0.0];
     return x == 0.0f ? x : v;
 }
 
-+ (float)sinfPlain:(float)x
++ (float)turnf:(double)y by:(double)more
 {
-    double y = x;
-    double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
-    double r = fma(-n, 0x1.921fb54442d18p0, y) - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    // to the nearest quarter turn; up to 2^24 the second part of that is too small for more than the last sum
+    double m = fma(y, 0x1.45f306dc9c883p-1, 6755399441055744.0);
+    double n = m - 6755399441055744.0;
+    double r = fma(-n, 0x1.921fb54442d18p0, y);
+    double rest = r - n * 0x1.1a62633145c07p-54;
+    WYVUInt64 q = [WYVBits ofDouble:m + more];
+    // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: which one is known before `z` is
+    BOOL odd = (q & 1) == 1;
+    BOOL minus = (q & 2) == 2;
+    double a = odd ? -0x1.242abda3efc26p-22 : 0x1.6cd83982cc1dp-19;
+    double b = odd ? 0x1.a0111fb3cd921p-16 : -0x1.a00f9d28ad11p-13;
+    double c = odd ? -0x1.6c16b8981f9b3p-10 : 0x1.11110895b61c5p-7;
+    double d = odd ? 0x1.5555554f4da6p-5 : -0x1.5555554cb9315p-3;
     double z = r * r;
     double w = z * z;
-    double o = z * r;
-    double s = fma(o * z, fma(w, 0x1.6cd83982cc1dp-19, fma(z, -0x1.a00f9d28ad11p-13, 0x1.11110895b61c5p-7)), fma(o, -0x1.5555554cb9315p-3, r));
-    double c = fma(w, fma(w, fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
-    return (float)[WYVMath turned:(q & 1) == 0 ? s : c by:q];
+    double part = fma(w, fma(z, a, b), fma(z, c, d));
+    double first = odd ? w : z * r;
+    double last = odd ? fma(z, -0.5, 1.0) : rest;
+    first = minus ? -first : first;
+    last = minus ? -last : last;
+    return (float)fma(first, part, last);
 }
 
 + (float)cosf:(float)x
 {
     double y = x;
-    if (fabs(y) > 1073741824.0) { return (float)[WYVMath farSin:y by:1]; }
+    if (fabs(y) > 16777216.0) { return (float)[WYVMath farSin:y by:1]; }
     return [WYVMath cosfNear:x];
 }
 
 + (float)cosfNear:(float)x
 {
-    double y = x;
-    double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
-    double r = fma(-n, 0x1.921fb54442d18p0, y) - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055745.0];
-    double z = r * r;
-    double w = z * z;
-    double o = z * r;
-    double s = fma(o * z, fma(w, 0x1.6cd83982cc1dp-19, fma(z, -0x1.a00f9d28ad11p-13, 0x1.11110895b61c5p-7)), fma(o, -0x1.5555554cb9315p-3, r));
-    double c = fma(w, fma(w, fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
-    float v = (float)[WYVMath turned:(q & 1) == 0 ? s : c by:q];
-    return v;
+    return [WYVMath turnf:x by:1.0];
 }
 
 + (float)tanf:(float)x
 {
     double y = x;
-    if (fabs(y) > 1073741824.0) { return (float)[WYVMath farTan:y]; }
+    if (fabs(y) > 16777216.0) { return (float)[WYVMath farTan:y]; }
     return [WYVMath tanfNear:x];
 }
 

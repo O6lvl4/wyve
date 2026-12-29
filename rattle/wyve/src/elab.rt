@@ -3150,7 +3150,7 @@ impl<'a> Ctx<'a> {
             // the first there was, which a kernel has too
             ("exp", true) => String::from(if part == "flat" { "exp" } else { "expOne" }),
             ("exp", false) => String::from(if part == "flat" { "expd" } else { "expdOne" }),
-            ("atan2", false) => String::from(if part == "flat" { "atan2" } else { "atan2One" }),
+            ("atan2" | "tanh", false) => format!("{}{}", name, if part == "flat" { "" } else { "One" }),
             (n, true) => format!("{}f", n),
             (n, false) => String::from(n),
         };
@@ -3158,7 +3158,7 @@ impl<'a> Ctx<'a> {
         let first = match (part, first.as_str()) {
             ("beyond", "logf") => return ei(0),
             ("beyond", "log" | "pow" | "powf") => format!("{}Beyond", first),
-            ("beyond", _) => String::from("beyond"),
+            ("beyond", _) => String::from(if single { "beyondf" } else { "beyond" }),
             ("near", f) if f != "logf" => format!("{}Near", f),
             _ => first,
         };
@@ -3230,8 +3230,8 @@ impl<'a> Ctx<'a> {
             all.extend_from_slice(&body[1..]);
             return self.stmts(&all);
         }
-        // `exp` and `atan2` have a way without a branch for loops that fill arrays, and one that is shorter by itself
-        let has_both = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && (f == "exp" || f == "atan2"));
+        // `exp`, `atan2` and `tanh` have a way without a branch for loops that fill arrays, and one that is shorter by itself
+        let has_both = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["exp", "atan2", "tanh"].contains(&f.as_str()));
         let flat;
         let s = match s {
             Stmt::Loop(_, _, _, _, body, _) if body.iter().all(|s| matches!(s, Stmt::Assign(_, _, _, _, _))) && any_expr(body, &has_both) => {
