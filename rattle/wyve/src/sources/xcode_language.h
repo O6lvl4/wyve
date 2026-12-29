@@ -108,6 +108,11 @@ __attribute__((objc_root_class)) @interface Struct
 - (BOOL)hasSuffix:(String *)end;
 - (UInteger)indexOf:(Byte)byte;
 - (UInteger)indexOfString:(String *)part;
+- (BOOL)containsString:(String *)part;
+- (Byte)characterAtIndex:(UInteger)index;
+- (String *)uppercaseString;
+- (String *)lowercaseString;
+- (String *)stringByReplacingOccurrencesOfString:(String *)part withString:(String *)other;
 - (int)compare:(String *)other;
 - (int)intValue;
 - (double)doubleValue;

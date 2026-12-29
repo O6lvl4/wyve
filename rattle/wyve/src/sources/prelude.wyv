@@ -20,6 +20,11 @@
 - (WYVString *)substringToIndex:(WYVUInteger)end;
 - (WYVString *)substringFromIndex:(WYVUInteger)start;
 - (WYVString *)stringByTrimmingWhitespace;
+- (BOOL)containsString:(WYVString *)part;
+- (WYVByte)characterAtIndex:(WYVUInteger)index;
+- (WYVString *)uppercaseString;
+- (WYVString *)lowercaseString;
+- (WYVString *)stringByReplacingOccurrencesOfString:(WYVString *)part withString:(WYVString *)other;
 - (WYVUInteger)spaces;
 - (double)longDoubleValue;
 - (int)intValue;
@@ -270,6 +275,51 @@
 // -1, 0 or 1, by bytes
 - (WYVString *)substringToIndex:(WYVUInteger)end { return [WYVString stringWithBytes:self.bytes length:end]; }
 - (WYVString *)substringFromIndex:(WYVUInteger)start { return [WYVString stringWithBytes:self.bytes + start length:self.length - start]; }
+
+- (BOOL)containsString:(WYVString *)part { return part.length == 0 || [self indexOfString:part] < self.length; }
+- (WYVByte)characterAtIndex:(WYVUInteger)index { return self[index]; }
+// the letters of ASCII; every other byte stays what it is
+- (WYVString *)uppercaseString
+{
+    WYVByte *to = [WYVMutableArray<WYVByte> arrayWithLength:self.length];
+    for (WYVUInteger i = 0; i < self.length; i++) { WYVByte c = self[i]; to[i] = (WYVByte)(c >= 'a' && c <= 'z' ? c - 32 : c); }
+    return [WYVString stringWithBytes:to length:self.length];
+}
+- (WYVString *)lowercaseString
+{
+    WYVByte *to = [WYVMutableArray<WYVByte> arrayWithLength:self.length];
+    for (WYVUInteger i = 0; i < self.length; i++) { WYVByte c = self[i]; to[i] = (WYVByte)(c >= 'A' && c <= 'Z' ? c + 32 : c); }
+    return [WYVString stringWithBytes:to length:self.length];
+}
+// from the start, and not again in what it put there; "" is nowhere
+- (WYVString *)stringByReplacingOccurrencesOfString:(WYVString *)part withString:(WYVString *)other
+{
+    WYVUInteger many = 0;
+    WYVUInteger at = 0;
+    while (part.length > 0 && at < self.length) {
+        WYVString *rest = [self substringFromIndex:at];
+        WYVUInteger next = [rest indexOfString:part];
+        if (next == rest.length) { break; }
+        many += 1;
+        at += next + part.length;
+    }
+    WYVUInteger size = self.length - many * part.length + many * other.length;
+    WYVByte *to = [WYVMutableArray<WYVByte> arrayWithLength:size];
+    WYVUInteger put = 0;
+    at = 0;
+    for (WYVUInteger k = 0; k < many; k++) {
+        WYVString *rest = [self substringFromIndex:at];
+        WYVUInteger next = [rest indexOfString:part];
+        for (WYVUInteger i = 0; i < next; i++) { to[put + i] = rest[i]; }
+        put += next;
+        for (WYVUInteger i = 0; i < other.length; i++) { to[put + i] = other[i]; }
+        put += other.length;
+        at += next + part.length;
+    }
+    WYVString *rest = [self substringFromIndex:at];
+    for (WYVUInteger i = 0; i < rest.length; i++) { to[put + i] = rest[i]; }
+    return [WYVString stringWithBytes:to length:size];
+}
 
 // how many spaces, tabs and line breaks it starts with
 - (WYVUInteger)spaces

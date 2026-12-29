@@ -2529,6 +2529,19 @@ def outer_pools():
             f.write_text(in_main("MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { " + body + " }")); rc, ir = run(WYVEC, "build", f)
             expect(rc == 0 and ("wyve_pool_aside" in ir) == moves, (body, rc, len(ir)))
 
+TEXTS = "1 0 1 0\nTHE CAT AND THE OTHER CAT, é the cat and the other cat, é\nTc\n[The dog and the other dog, é]\n[The  and the other , é]\n[aaaaaa]\n[The cat and the other cat, é] [] []\nann__lee ANN__LEE 1\n"
+def texts():
+    rc, out = run(WYVEC, "run", HERE / "tests/texts.wyv"); expect(rc == 0 and out == TEXTS, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(in_main('String *s = @"abc"; Log(@"%c", [s characterAtIndex:s.length]);')); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1), out)
+        # against Python, by chance
+        import random; r = random.Random(7); lines, want = [], []
+        for _ in range(60):
+            s, a, b = ("".join(r.choice("abAB ") for _ in range(r.randint(lo, hi))) for lo, hi in ((0, 40), (1, 3), (0, 4)))
+            lines.append(f'Log(@"%@|%@|%@|%d", [@"{s}" stringByReplacingOccurrencesOfString:@"{a}" withString:@"{b}"], [@"{s}" uppercaseString], [@"{s}" lowercaseString], [@"{s}" containsString:@"{a}"]);')
+            want.append(f"{s.replace(a, b)}|{s.upper()}|{s.lower()}|{int(a in s)}")
+        f.write_text(in_main(" ".join(lines))); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "\n".join(want) + "\n", out[:600])
+
 OWNED_STRINGS = "hello world world hello world changed\nchanged nged\nchanged\nchanged\n7 zz\n\nr0\nr1\nr2 4 111\n"
 def owned_strings():
     """A string as a property: the same is printed whether each struct has its own, or copies of the struct share it."""
@@ -2941,7 +2954,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests |= {"strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
+tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}

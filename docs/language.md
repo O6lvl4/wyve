@@ -673,6 +673,11 @@ called from other languages, output is written at once. A function that prints c
 pointer and a length. `[a stringByAppendingString:b]` makes a new one, in the open pool. `substringFrom:length:`, `substringToIndex:`, `substringFromIndex:` and `stringByTrimmingWhitespace` give a part of a string, and copy nothing. `[text intValue]` and `[text doubleValue]` read the number at the start, after any spaces, or give 0; the second is
 the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](../rattle/wyve/src/sources/prelude.wyv).
 
+`containsString:`, `indexOfString:`, `hasPrefix:` and `hasSuffix:` look for a string, and "" is in every one.
+`stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
+`uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
+and not a character of Unicode.
+
 ## Files, input and arguments
 
 ```objc
