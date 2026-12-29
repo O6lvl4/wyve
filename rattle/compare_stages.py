@@ -51,7 +51,7 @@ if sys.argv[1] == "texts":
             if (f.parent / "Package.wyv").exists(): break
             g.write_text((gently if k % 4 else changed)(r, text)); starts.append(g)
     r.shuffle(starts); (folder / "list").write_text("".join(f"{f}\n" for f in starts))
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("WYVE_", "XDG_")) or k == "WYVE_SCAN"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("WYVE_", "XDG_")) or k in ("WYVE_SCAN", "WYVE_ASK")}
     env.update(HOME=str(home), ELAN_HOME=os.environ.get("ELAN_HOME", os.path.expanduser("~/.elan")))
     running = []
     for k in range(PARTS):
