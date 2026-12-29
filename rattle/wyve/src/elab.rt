@@ -210,13 +210,13 @@ fn fit(e: &Expr, t: Number) -> Expr {
     }
 }
 
-/// The angles of the calls that are so, those inside of others first.
-fn angles_in(e: &Expr, is_turn: &dyn Fn(&Expr) -> bool, out: &mut Vec<Expr>) {
+/// The calls that are so, those inside of others first.
+fn calls_in(e: &Expr, is_so: &dyn Fn(&Expr) -> bool, out: &mut Vec<Expr>) {
     for a in e.parts() {
-        angles_in(a, is_turn, out);
+        calls_in(a, is_so, out);
     }
-    if let (true, Expr::Call(_, _, args)) = (is_turn(e), e) {
-        out.extend_from_slice(args);
+    if is_so(e) {
+        out.push(e.clone());
     }
 }
 
@@ -3141,17 +3141,10 @@ impl<'a> Ctx<'a> {
         };
         let types: Vec<Option<Number>> = args.iter().map(|a| self.ty_of(a)).collect();
         // a loop of `sin` in two: see `at_once`
-        let near = name.strip_prefix("near ").or(name.strip_prefix("beyond "));
-        if let Some(of) = near {
-            let first = if name.starts_with("near ") { of } else { "beyond" };
-            let double = types.first() != Some(&Some(Number::Float));
-            return Expr::Call(String::from("WYVMath"), format!("{}{}:", first, match (first, double) {
-                ("beyond", _) => "",
-                (_, true) => "Near",
-                _ => "fNear",
-            }), args);
-        }
-        let name = String::from(name.strip_prefix("whole ").unwrap_or(&name));
+        let (part, name) = match name.split_once(' ') {
+            Some((part, name)) => (part, String::from(name)),
+            None => ("", name.clone()),
+        };
         let single = types.contains(&Some(Number::Float)) && args.iter().zip(types.iter()).all(|(a, t)| *t == Some(Number::Float) || matches!(a, Expr::Int(_)));
         let first = match (name.as_str(), single) {
             // the first there was, which a kernel has too
@@ -3159,6 +3152,14 @@ impl<'a> Ctx<'a> {
             ("exp", false) => String::from("expd"),
             (n, true) => format!("{}f", n),
             (n, false) => String::from(n),
+        };
+        // the logarithm of a `float` has only one way, and an angle is one, whichever function it goes to
+        let first = match (part, first.as_str()) {
+            ("beyond", "logf") => return ei(0),
+            ("beyond", "log" | "pow" | "powf") => format!("{}Beyond", first),
+            ("beyond", _) => String::from("beyond"),
+            ("near", f) if f != "logf" => format!("{}Near", f),
+            _ => first,
         };
         let rest = match name.as_str() {
             "pow" => "to:",
@@ -3168,12 +3169,12 @@ impl<'a> Ctx<'a> {
         Expr::Call(String::from("WYVMath"), format!("{}:{}", first, rest), args)
     }
 
-    /// A loop with `sin`, `cos` or `tan`, which take a way of their own for an angle above 2^30, and so would keep it off
-    /// vectors. Such angles are rare: first all go the short way, and if one was beyond it, the whole loop runs again as
-    /// it is written. So it may do nothing but fill arrays that nothing else leads to, and that it does not read.
+    /// A loop with `sin`, `cos` or `tan`, which take a way of their own for an angle above 2^30, or with `log` or `pow`, which
+    /// do for what is not above 0 or comes out too large. That would keep it off vectors, and is rare: first all go the
+    /// short way, and if one was beyond it, the whole loop runs again as it is written. So it may do nothing but fill arrays that nothing else leads to, and that it does not read.
     fn at_once(&self, s: &Stmt) -> Option<Vec<Stmt>> {
         const FLAG: &str = ".beyond";
-        let is_turn = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["sin", "cos", "tan"].contains(&f.as_str()));
+        let is_turn = |e: &Expr| matches!(e, Expr::Call(i, f, _) if i == LIB && ["sin", "cos", "tan", "log", "pow"].contains(&f.as_str()));
         let (body, line) = match s {
             Stmt::Loop(_, _, _, _, body, line) if any_expr(body, &is_turn) => (body, *line),
             _ => return None,
@@ -3198,13 +3199,14 @@ impl<'a> Ctx<'a> {
         let near = |e: Expr| if is_turn(&e) { named(e, "near ") } else { e };
         let mut quick = Vec::new();
         for s in body.iter() {
-            let mut angles = Vec::new();
+            let mut calls = Vec::new();
             for e in s.exprs() {
-                angles_in(e, &is_turn, &mut angles);
+                calls_in(e, &is_turn, &mut calls);
             }
-            for a in angles {
-                let a = mapped(&near, &a);
-                quick.push(Stmt::Set(String::from(FLAG), false, Expr::Binary(Op::BitOr, Box::new(ev(FLAG)), Box::new(Expr::Call(String::from(LIB), String::from("beyond sin"), vec![a]))), line));
+            for a in calls {
+                // what is inside of it goes the short way
+                let a = named(a.with_parts(&|a| mapped(&near, a)), "beyond ");
+                quick.push(Stmt::Set(String::from(FLAG), false, eb(Op::BitOr, ev(FLAG), a), line));
             }
             quick.push(s.with(&|e| mapped(&near, e), &|b| b.to_vec()));
         }

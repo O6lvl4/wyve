@@ -28,6 +28,10 @@
 + (void)turns:(const double *)xs into:(double *restrict)ys and:(double *restrict)zs count:(UInteger)n;
 @bounds(xs: n, ys: n)
 + (void)turnsf:(const float *)xs into:(float *restrict)ys count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)powers:(const double *)xs to:(const double *)ys into:(double *restrict)zs count:(UInteger)n;
+@bounds(xs: n, ys: n, zs: n)
++ (void)powersf:(const float *)xs to:(const float *)ys into:(float *restrict)zs count:(UInteger)n;
 @bounds(xs: n)
 + (void)turnsIn:(double *)xs count:(UInteger)n;
 + (double)row:(UInteger)i;
@@ -69,6 +73,14 @@
 + (void)turnsf:(const float *)xs into:(float *restrict)ys count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { ys[i] = sin(xs[i]) + tan(xs[i]) * cos(xs[i]); }
+}
++ (void)powers:(const double *)xs to:(const double *)ys into:(double *restrict)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = pow(xs[i], ys[i]) + log(xs[i]); }
+}
++ (void)powersf:(const float *)xs to:(const float *)ys into:(float *restrict)zs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { zs[i] = pow(xs[i], ys[i]) + log(xs[i]); }
 }
 // this reads what it fills, so it does not
 + (void)turnsIn:(double *)xs count:(UInteger)n

@@ -6,6 +6,7 @@
 double Library_sin_(double), Library_cos_(double), Library_tan_(double), Library_exp_(double), Library_log_(double), Library_atan_(double), Library_tanh_(double), Library_pow_to_(double, double), Library_atan2_x_(double, double), Library_fma_times_plus_(double, double, double);
 float Library_sinf_(float), Library_cosf_(float), Library_tanf_(float), Library_expf_(float), Library_logf_(float), Library_atanf_(float), Library_tanhf_(float), Library_powf_to_(float, float), Library_atan2f_x_(float, float), Library_fmaf_times_plus_(float, float, float);
 double Library_row_(size_t), Library_copysign_like_(double, double); float Library_copysignf_like_(float, float);
+void Library_powers_to_into_count_(const double *, const double *, double *, size_t), Library_powersf_to_into_count_(const float *, const float *, float *, size_t);
 void Library_turns_into_and_count_(const double *, double *, double *, size_t), Library_turnsf_into_count_(const float *, float *, size_t), Library_turnsIn_count_(double *, size_t);
 void Library_all_into_count_(const double *, double *, size_t);
 // which function, and x, y, and the exact result as a double and what that lacks: from 1400 bits
@@ -616,6 +617,14 @@ int main(int argc, char **argv) {
       IS(bits(g[i]) == bits(Library_sinf_(f[i]) + Library_tanf_(f[i]) * Library_cosf_(f[i])), "turnsf of %a", f[i]);
       b[i] = Library_sin_(a[i]);
     }
+    for (int i = 0; i < n; i++) { f[i] = a[i] = fabs(number(1)); g[i] = b[i] = number(1); }
+    if (go % 4) { int i = any() % n; f[i] = a[i] = (double[]){0, -2, inf, 5e-324, NAN, 1e200}[any() % 6]; i = any() % n; g[i] = b[i] = (double[]){0, 1e6, -inf, 2, 1000}[any() % 5]; }
+    float h[70]; Library_powers_to_into_count_(a, b, c, n); Library_powersf_to_into_count_(f, g, h, n);
+    for (int i = 0; i < n; i++) {
+      IS(bits(c[i]) == bits(Library_pow_to_(a[i], b[i]) + Library_log_(a[i])), "powers of %a and %a", a[i], b[i]);
+      IS(bits(h[i]) == bits(Library_powf_to_(f[i], g[i]) + Library_logf_(f[i])), "powersf of %a and %a", f[i], g[i]);
+    }
+    for (int i = 0; i < n; i++) b[i] = Library_sin_(a[i] = number(1) * 30);
     Library_turnsIn_count_(a, n);
     for (int i = 0; i < n; i++) IS(bits(a[i]) == bits(b[i]), "turnsIn, %d", i);
   }
