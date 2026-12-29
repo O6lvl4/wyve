@@ -10,6 +10,9 @@ on:
       after:
         description: The commit or branch with the change
         required: true
+      scan:
+        description: "`steps` for the way of a CPU without masked loads, also where there are some"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -22,6 +25,7 @@ jobs:
     env:
       BEFORE: ${{ inputs.before }}
       AFTER: ${{ inputs.after }}
+      WYVE_SCAN: ${{ inputs.scan }}
     steps:
       - uses: actions/checkout@v4
         with:
