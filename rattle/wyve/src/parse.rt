@@ -2,6 +2,7 @@
 
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
+use crate::devices::{Register, PLACE};
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
@@ -3124,6 +3125,10 @@ impl Parser {
             return with_other(line, format!("duplicate @interface {}", n), other);
         }
         let is_struct = self.took(":");
+        if is_struct && self.is_word("WYVDevice") {
+            self.skip();
+            return self.device(m, n, line);
+        }
         if is_struct {
             let base = self.name("`WYVStruct`")?;
             if base != "WYVStruct" {
@@ -3144,6 +3149,64 @@ impl Parser {
         if is_struct {
             with_struct(m, &n, fields, line, "properties")?;
         }
+        m.ifaces.push((n, sigs, line));
+        Ok(())
+    }
+
+    /// `@interface UART : Device`: where each register is, in front of the methods.
+    fn device(&mut self, m: &mut Module, n: String, line: u64) -> P<()> {
+        let mut regs: Vec<Register> = Vec::new();
+        let mut at = 0;
+        loop {
+            let t = self.peek();
+            let moved = t.kind == Kind::At(String::from("offset"));
+            if moved {
+                self.skip();
+                self.expect("(")?;
+                at = self.number("how many bytes from the start of the device")?;
+                self.expect(")")?;
+            }
+            if self.peek().kind != Kind::At(String::from("property")) {
+                if moved {
+                    return fail(t.line, String::from("@offset goes before the @property of a register"));
+                }
+                break;
+            }
+            let (fields, locked, _) = self.property()?;
+            for (f, ty, of) in fields {
+                let bits = match (ty, of.as_ref().map(|s| s.as_str())) {
+                    (Number::Byte, None) => 8,
+                    (_, Some("UInt32")) => 32,
+                    (Number::UInt64, None) => 64,
+                    _ => return fail(t.line, format!("the register `{f}` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits")),
+                };
+                let size = bits / 8;
+                if moved && at % size != 0 {
+                    return fail(t.line, format!("`{f}` has {size} bytes, so it is at a multiple of that, and {at} is none"));
+                }
+                at = (at + size - 1) / size * size;
+                if let Some(r) = regs.iter().find(|r| at < r.2 + r.1 / 8 && r.2 < at + size) {
+                    return fail(t.line, format!("`{f}` is where `{}` is", r.0));
+                }
+                if regs.iter().any(|r| r.0 == f) {
+                    return fail(t.line, format!("duplicate register in `{n}`"));
+                }
+                if locked {
+                    m.readonly.push((n.clone(), f.clone()));
+                }
+                regs.push((f, bits, at));
+                at += size;
+            }
+        }
+        if regs.is_empty() {
+            return fail(line, format!("the device `{n}` has no registers: `@property UInt32 data;`"));
+        }
+        let (sigs, fields, _, _) = self.iface(m)?;
+        if !fields.is_empty() {
+            return fail(line, format!("the registers of `{n}` go before its methods"));
+        }
+        with_struct(m, &n, vec![(String::from(PLACE), Number::UInt64, None)], line, "registers")?;
+        m.devices.push((n.clone(), regs));
         m.ifaces.push((n, sigs, line));
         Ok(())
     }

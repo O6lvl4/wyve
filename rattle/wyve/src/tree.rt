@@ -1,5 +1,6 @@
 //! What the parser makes: the surface syntax.
 
+use crate::devices::Device;
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -329,13 +330,15 @@ pub struct Module {
     pub shared: Vec<(String, String)>,
     /// The structs with `@layout(columns)`
     pub columnar: Vec<String>,
+    /// The interfaces on `Device`, with their registers
+    pub devices: Vec<Device>,
 }
 
 impl Module {
     pub fn empty() -> Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(),
-            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(),
+            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(),
         }
     }
 }

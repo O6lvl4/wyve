@@ -111,7 +111,9 @@ fn list(text: &'static str) -> Vec<(&'static str, &'static str)> {
 
 /// What the system is asked with, by the symbol.
 pub fn system(prints: bool) -> Vec<(&'static str, &'static str)> {
-    list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") })
+    let mut all = list(if prints { include_str!("sources/system_prints.ll") } else { include_str!("sources/system.ll") });
+    all.extend(list(include_str!("sources/device.ll")));
+    all
 }
 
 pub fn declarations() -> Vec<(&'static str, &'static str)> {
