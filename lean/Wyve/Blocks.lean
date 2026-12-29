@@ -240,6 +240,12 @@ abbrev B := StateT Rewriting (Except (List Diag))
 
 def refuse {α} (line : Nat) (msg : String) (unsupported := false) : B α := throw [{ msg, line, unsupported }]
 
+/-- What the captures of the `k`th block are called where they are passed on. Two that began as one variable, at different
+    times, stay apart. -/
+def called (k : Nat) (cs : List Capture) : List (Capture × String) :=
+  let first (c : Capture) := (c.name.splitOn "$").headD c.name
+  cs.zipIdx.map fun (c, i) => (c, s!"{first c}${k}{if (cs.take i).any (first · == first c) then s!"$again{i}" else ""}")
+
 mutual
 /-- The function that a block becomes, in the interface and the @implementation around it. -/
 partial def blockAs (place : Nat) (iface first : String) (env : Scope) (ret : String) (types : List String)
@@ -308,13 +314,13 @@ partial def versionFor (place : Nat) (iface first : String) (env : Scope) (line 
       match a with
       | .block ps toks l =>
         let (h, captures) ← blockAs place iface first env ret types ps toks l
-        blocks := blocks ++ [(p.name, h, captures.map fun c => (c, s!"{c.name}${k}"))]
+        blocks := blocks ++ [(p.name, h, called k captures)]
         brought := brought ++ captures.flatMap fun c => c.args c.name
       | .var f =>
         let some (.block fi fs n more) := env.lookup f | refuse line s!"`{p.name}` of `{s}` needs a block, `^(…) \{ … }`"
         -- passed on: what it brings has names here already
         let captures := more.filterMap fun e => match e with | .var y => (env.lookup y).map fun h => (⟨y, h⟩ : Capture) | _ => none
-        blocks := blocks ++ [(p.name, .block fi fs n [], captures.map fun c => (c, s!"{(c.name.splitOn "$").headD c.name}${k}"))]
+        blocks := blocks ++ [(p.name, .block fi fs n [], called k captures)]
         brought := brought ++ captures.flatMap fun c => c.args c.name
       | _ => refuse line s!"`{p.name}` of `{s}` needs a block, `^(…) \{ … }`"
   let which := "_".intercalate (blocks.map fun (_, h, _) => match h with | .block i f _ _ => s!"{i}_{f}" | _ => "")
@@ -353,7 +359,7 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
   | .cast t a => return .cast t (← go a)
   | .fma a b c => return .fma (← go a) (← go b) (← go c)
   | .cond a b c => return .cond (← go a) (← go b) (← go c)
-  | .block .. => refuse line "a block can only be written where it is passed: it cannot be kept or returned"
+  | .block .. => refuse line "a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array"
   | .send x s as =>
     if as.any (· matches .block ..) then refuse line "a `-` method that takes a block" (unsupported := true)
     return .send (← go x) s (← as.mapM go)
@@ -408,7 +414,35 @@ partial def exprB (place : Nat) (iface first : String) (env : Scope) (line : Nat
 
 partial def stmtsB (place : Nat) (iface first : String) (env : Scope) : List SStmt → B (List SStmt)
   | [] => return []
-  | s :: rest => do
+  | .record type x [e] list l :: rest => do
+    let some (ret, types) := blockType (.record type false false) | stmtB place iface first env (.record type x [e] list l) rest
+    if (env.lookup x).isSome then refuse l s!"`{x}` is already defined"
+    match e with
+    | .block ps toks bl =>
+      let (h, captures) ← blockAs place iface first env ret types ps toks bl
+      let .block i f n _ := h | refuse l "no such block"
+      -- as in Objective-C it keeps what the numbers, strings and structs around it are now
+      let kept := captures.map fun c =>
+        let own := s!"{c.name}${x}"
+        match c.held with
+        | .value (.record t false _) => (own, c.held, [SStmt.record t own [.var c.name] false l])
+        | .value t => match (match t with | .usize => some GTy.u64 | t => t.scalar) with
+          | some t => (own, c.held, [SStmt.decl t own (.var c.name) l])
+          | none => (c.name, c.held, [])
+        | h => (c.name, h, [])
+      let more := (captures.zip kept).flatMap fun (c, own, _, _) => c.args own
+      let rest ← stmtsB place iface first ((x, .block i f n more) :: kept.map (fun (y, h, _) => (y, h)) ++ env) rest
+      return kept.flatMap (·.2.2) ++ rest
+    | .var y =>
+      let some h@(.block ..) := env.lookup y | refuse l s!"`{x}` needs a block, `^(…) \{ … }`"
+      stmtsB place iface first ((x, h) :: env) rest
+    | _ => refuse l s!"`{x}` needs a block, `^(…) \{ … }`"
+  | .setVar x add e l :: rest => do
+    if (env.lookup x) matches some (.block ..) then refuse l s!"`{x}` keeps the block that it has: which one a call runs is known when compiling"
+    stmtB place iface first env (.setVar x add e l) rest
+  | s :: rest => stmtB place iface first env s rest
+
+partial def stmtB (place : Nat) (iface first : String) (env : Scope) (s : SStmt) (rest : List SStmt) : B (List SStmt) := do
     let go (l : Nat) := exprB place iface first env l
     let sub (more : Scope) := stmtsB place iface first (more ++ env)
     let s' ← match s with
@@ -430,7 +464,7 @@ partial def stmtsB (place : Nat) (iface first : String) (env : Scope) : List SSt
       | .loop i lo k hi b l => pure (.loop i lo k (← go l hi) (← sub [(i, .value .usize)] b) l)
     let here : Scope := match s with
       | .decl t x _ _ => [(x, .value (.value t))]
-      | .record t x _ _ _ => if t == "#same" then [] else [(x, .value (.record t false false))]
+      | .record t x _ _ _ => if t == "#same" || t == "#auto" then [] else [(x, .value (.record t false false))]
       | .records t x _ _ => [(x, .array t false)]
       | .buffer t x _ _ => [(x, .array (nameOf t) false)]
       | .pointer t x _ _ => if t == "mutable WYVString" || t == "WYVString" then [(x, .growing "WYVString")] else [(x, .array t false)]

@@ -7,9 +7,9 @@ decision and not an accident. What is not here and does not work as in Objective
 
 Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
 `assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
-`static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
+`static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments and in variables, `int xs[2][3]`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
 subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
-`@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b = 0`, `#import "…"`, `#pragma mark`.
+`@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b += 1`, `#import "…"`, `#pragma mark`.
 
 ## Another name
 
@@ -32,6 +32,8 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | `int a;` is 0, and `WYVString *s;` is empty | In C a local variable without a value holds anything |
 | `-1 < u` is `YES` for a `WYVUInteger u` | C makes a very large number of the -1 first |
 | A category cannot replace a method that is there | Objective-C runs either of the two |
+| A variable keeps the block that it is given first, and no method returns one | Which block a call runs is known when compiling, so it costs nothing |
+| No properties of a class | They would be variables outside of methods |
 | `i++` is a statement, not a value | So that it is plain what comes first |
 | No `&x`, `*p`, `sizeof` or `goto` | A method returns what it makes, a struct if that is more than one value |
 | No `@try` | A method returns what went wrong. What must not happen stops the program |
@@ -42,5 +44,4 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 ## Not there yet
 
 Arrays of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
-`int xs[2][3]`, a block in a variable, class properties, `for (;;)`
-with `i++` in its condition, `a = b += 1`.
+a row of `int xs[2][3]` by itself, or all of it in a block.

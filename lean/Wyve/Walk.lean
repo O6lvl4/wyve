@@ -85,7 +85,7 @@ partial def SStmt.hasBlock : SStmt → Bool
   | .ite c a b _ => c.hasBlock || a.any (·.hasBlock) || b.any (·.hasBlock)
   | .while c b s _ => c.hasBlock || b.any (·.hasBlock) || s.any (·.hasBlock)
   | .ret e _ => e.any (·.hasBlock)
-  | .record _ _ es _ _ => es.any (·.hasBlock)
+  | .record t _ es _ _ => t.startsWith "^" || es.any (·.hasBlock)
   | .pool b _ => b.any (·.hasBlock)
   | .loop _ _ _ hi b _ => hi.hasBlock || b.any (·.hasBlock)
   | .leave .. => false

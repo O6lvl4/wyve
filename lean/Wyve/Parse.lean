@@ -934,6 +934,16 @@ partial def parseField (a : String) : P String := do
 def theSame := "#same"
 
 mutual
+/-- What follows `xs[i]`: more subscripts, if it has more than one length. See `Grid.lean`. -/
+partial def parseMore (i : SExpr) : P SExpr := do
+  unless ← isSym "[" do return i
+  discard next
+  let j ← parseExpr
+  expect "]"
+  match i with
+  | .call "#at" n is => parseMore (.call "#at" n (is ++ [j]))
+  | i => parseMore (.call "#at" "" [i, j])
+
 /-- What a struct is made of, up to the `}`: values in their order, `.x = 1` for one by its name, and braces for a
     struct inside. `Surface.lean` makes one value for each field of it. -/
 partial def parseBraces : P (List SExpr) := parseListed "}" do
@@ -1035,6 +1045,7 @@ partial def parseUnary : P SExpr := do
         expect "["
         let i ← parseExpr
         expect "]"
+        let i ← parseMore i
         pure (some (.index (← parseField head) i))
       else pure literal
     -- `[ball energy]`, or `[ball moveBy:dt]`
@@ -1099,6 +1110,7 @@ partial def parseUnary : P SExpr := do
       let e ← parseExpr
       if ← isSym ":" then unsup t.line "a slice"
       expect "]"
+      let e ← parseMore e
       let y ← parseField x
       if y != x then if ← isSym "[" then
         discard next
@@ -1209,14 +1221,16 @@ def assigning : List (String × (SExpr → SExpr → SExpr)) :=
 /-- What comes after a `=`: `b = c = 3` sets those that are named, the last one first, and is what `b` is then. -/
 partial def parseChained (line : Nat) : P (List SStmt × SExpr) := do
   let to ← parseExpr
-  unless ← isSym "=" do return ([], to)
-  let rec simple : SExpr → Bool | .int _ | .var _ => true | .bin _ a b => simple a && simple b | _ => false
+  let .sym how := (← peek).kind | return ([], to)
+  unless how == "=" || how == "+=" || (assigning.lookup how).isSome do return ([], to)
+  let rec simple : SExpr → Bool | .int _ | .var _ => true | .bin _ a b => simple a && simple b | .call "#at" _ [a, b] => simple a && simple b | _ => false
   discard next
+  let work (e : SExpr) : SExpr := match assigning.lookup how with | some make => make to e | none => e
   match to with
-  | .var x => let (first, e) ← parseChained line; return (first ++ [.setVar x false e line], to)
+  | .var x => let (first, e) ← parseChained line; return (first ++ [.setVar x (how == "+=") (work e) line], to)
   | .index a i =>
     unless simple i do failAt line "this subscript would be worked out twice: put it in a variable first"
-    let (first, e) ← parseChained line; return (first ++ [.assign a i false e line], to)
+    let (first, e) ← parseChained line; return (first ++ [.assign a i (how == "+=") (work e) line], to)
   | _ => failAt line "only a variable, a field or an element can be given a value"
 
 /-- A statement that changes a variable, or an element of an array, up to its `;`. -/
@@ -1232,7 +1246,7 @@ partial def parseChange (line : Nat) : P SStmt := do
       let ix ← parseExpr
       if ← isSym ":" then unsup line "a slice"
       expect "]"
-      pure (some ix)
+      pure (some (← parseMore ix))
     else pure none
   let n ← parseField n
   let set (add : Bool) (e : SExpr) : SStmt := match ix with | some i => .assign n i add e line | none => .setVar n add e line
@@ -1482,6 +1496,25 @@ partial def parseBody : P (List SStmt) := do
     failAt t.line "a variable that is declared here is gone at once: put `{ … }` around what uses it"
   return s
 
+/-- The rows of `x`, up to the `}`, and how many: `inner` are the lengths inside of each, `at_` where this is. -/
+partial def parseRows (type : String) (value : Bool) (x : String) (line : Nat) (inner at_ : List SExpr) : P (List SStmt × Nat) := do
+  let mut out : List SStmt := []
+  let mut n := 0
+  repeat
+    if ← isSym "}" then break
+    let here := at_ ++ [SExpr.int n]
+    if inner.isEmpty then
+      let e ← if value then parseExpr else parseElement type
+      out := out ++ [.assign x (.call "#at" "" here) false e line]
+    else
+      unless ← isSym "{" do failAt (← peek).line s!"put each row of `{x}` in braces of its own"
+      discard next
+      out := out ++ (← parseRows type value x line (inner.drop 1) here).1
+    n := n + 1
+    if ← isSym "," then discard next else break
+  expect "}"
+  return (out, n)
+
 /-- What follows the type of a variable: names, each with what it is at first, or an array of so many. -/
 partial def parseNames (type : String) (value : Option GTy) (line : Nat) : P (List SStmt) := do
   if ← isSym "*" then failAt line "declare each array by itself"
@@ -1491,6 +1524,21 @@ partial def parseNames (type : String) (value : Option GTy) (line : Nat) : P (Li
       let at_ ← peek
       let len ← if ← isSym "]" then pure none else some <$> parseExpr
       expect "]"
+      let mut inner : List SExpr := []
+      while ← isSym "[" do
+        discard next
+        inner := inner ++ [← parseExpr]
+        expect "]"
+      if !inner.isEmpty then
+        let (set, rows) ← if ← isSym "=" then do
+            discard next; expect "{"
+            -- `{0}` says that all of it is zero, which it is
+            if let ⟨.int 0, _⟩ :: ts@(⟨.sym "}", _⟩ :: _) := ← get then set (ts.drop 1); pure ([], 0)
+            else parseRows type value.isSome x line inner []
+          else pure ([], 0)
+        if len.isNone && rows == 0 then failAt line s!"`{x}` needs all of its lengths, or what is in it"
+        let all := SExpr.call "#grid" "" (len.getD (.int rows) :: inner)
+        return ← rest ((match value with | some t => SStmt.buffer t x all line | none => .records type x all line) :: set)
       let es ← if ← isSym "=" then do
           discard next; expect "{"
           some <$> parseListed "}" (if value.isSome then parseExpr else parseElement type)
@@ -1580,8 +1628,29 @@ partial def parseStmt : P (List SStmt) := do
         let e ← parseExpr
         expect ";"
         pure (.ret (some e) t.line)
+    | .ident "__auto_type" => do
+      discard next
+      let x ← ident "a variable name"
+      expect "="
+      let e ← parseExpr
+      expect ";"
+      pure (.record "#auto" x [e] false t.line)
     | .ident n => do
       let saved ← get
+      -- `int (^add)(int, int) = ^(int a, int b) { … };`, or with the name last, as a `typedef` leaves it
+      if let _ :: open_@⟨.sym "(", _⟩ :: hat@⟨.sym "^", _⟩ :: ⟨k, l⟩ :: ts := saved then
+        let name : Option String := match k with | .ident x => some x | _ => none
+        if name.isSome || k == .sym ")" then
+          set (open_ :: hat :: if name.isSome then ts else ⟨k, l⟩ :: ts)
+          let ty ← parseBlockType n
+          let x ← match name with | some x => pure x | none => ident "a name for the block"
+          let .record type _ _ := ty | failAt t.line "expected the type of a block"
+          unless ← isSym "=" do failAt t.line s!"`{x}` needs its block here: `= ^(…) \{ … }`"
+          discard next
+          let e ← parseExpr
+          unless e matches .block .. | .var _ do failAt t.line s!"`{x}` needs a block, `^(…) \{ … }`"
+          expect ";"
+          return [.record type x [e] false t.line]
       if let some ty := typeNames.lookup n then
         discard next
         if ← isSym "*" then return [(← parsePointer n t.line)]
@@ -1677,9 +1746,10 @@ partial def parseStmt : P (List SStmt) := do
       if ← isSym "*" then return [(← parsePointer n t.line)]
       if (← peek).kind matches .ident _ then return ← parseNames n none t.line
       set saved
-      let e ← parseChange t.line
+      -- `a = 1, b = 2;` are two statements
+      let all ← commaList (parseChange t.line)
       expect ";"
-      pure e
+      return all
     | .sym "++" | .sym "--" => do
       let e ← parseChange t.line
       expect ";"
