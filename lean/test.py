@@ -1011,12 +1011,14 @@ def products_in_pieces():
 def headers_agree():
     """What a header declares is what was compiled: clang's own idea of each declaration, against the IR."""
     clean = lambda s: [p.split()[0] for p in s.split(",") if p.strip()]   # the types, without what LLVM is told of them
-    clang, seen = os.environ.get("WYVE_CLANG", "clang"), 0
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        for f in sorted((HERE / "tests").glob("*.wyv")):
-            rc, ir = run(WYVEC, "build", f)
-            if rc: continue
+    clang = os.environ.get("WYVE_CLANG", "clang")
+    def one(f):
+        """How many it looked at in this file."""
+        rc, ir = run(WYVEC, "build", f)
+        if rc: return 0
+        seen = 0
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
             rc, out = run(WYVEC, "header", f, "-o", d / "h.h"); expect(rc == 0, f"{f.name}: {out}")
             names = [n for n in re.findall(r"^(?!typedef)\S.*?[ *](\w+)\(.*\);$", (d / "h.h").read_text(), re.M) if not n.startswith("wyve_pool")]
             (d / "h.c").write_text('#include "h.h"\n' + "".join(f"void *use{i} = (void *){n};\n" for i, n in enumerate(names)))
@@ -1024,6 +1026,8 @@ def headers_agree():
             made = {m[1]: clean(m[2]) for m in re.finditer(r'^define .*?@"?([\w$]+)"?\((.*?)\) ', ir, re.M)}
             for m in re.finditer(r"^declare (.*?) @(\w+)\((.*?)\)", c, re.M):
                 expect(made.get(m[2]) == clean(m[3]), f"{f.name}: {m[2]}({clean(m[3])}) is {made.get(m[2])}"); seen += 1
+        return seen
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: seen = sum(pool.map(one, sorted((HERE / "tests").glob("*.wyv"))))
     expect(seen > 100, seen)
 
 def headers():
@@ -2673,26 +2677,26 @@ for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
 # only those.
-asked = sys.argv[1:]
+words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
-if "quick" in asked: tests = {n: t for n, t in tests.items() if not catches(n)}
-if "catches" in asked: tests = {n: t for n, t in tests.items() if catches(n)}
+if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
-LONG = {"sorting.wyv: as in C": 50, "arrays as properties": 48, "string variables": 34, "oracle: strings.wyv": 34, "headers agree": 33, "oracle: nested.wyv": 33,
-        "in pieces: sorting.wyv": 30, "small numbers with a sign": 29, "oracle: blocks.wyv": 27, "nested": 27, "formats": 22, "data": 21, "oracle: product.wyv": 20,
-        "oracle: literals.wyv": 19, "packages": 18, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 14,
+SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 52, "string variables": 26, "oracle: strings.wyv": 26, "headers agree": 40, "oracle: nested.wyv": 26,
+        "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "nested": 18, "formats": 43, "data": 21, "oracle: product.wyv": 20,
+        "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 35,
         "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
         "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 12, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
-LONG.update({f"strings in structs, {what} {k}": 12 for what in ("by chance", "uses") for k in range(NAMED_PARTS)})
-tests = {n: tests[n] for n in sorted(tests, key=lambda n: -LONG.get(n, 0))}
-for asked_part in [a for a in asked if "/" in a]:
+SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
+tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
+for asked_part in [a for a in words_given if "/" in a]:
     part, of = map(int, asked_part.split("/"))
     # those that break one source stay together, as they share its expectations
     caught = [n for n in tests if n.startswith("oracle catches")]
     parts = [[] for _ in range(of)]; sums = [0] * of
     for group in [caught] + [[n] for n in tests if n not in caught]:
-        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(LONG.get(n, 1.5) for n in group)
+        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
     tests = {n: tests[n] for n in tests if n in parts[part - 1]}
 
 took = {}
