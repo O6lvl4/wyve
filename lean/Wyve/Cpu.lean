@@ -24,8 +24,8 @@ inductive Asking where
   | small
   /-- eight, if they are from 0 to 2^31: one comparison -/
   | under
-  /-- forty-eight, if they are from 0 to 2^23, also after every twelve, and what they are added to is from 0 to
-      2^61. No check is left in them. With fewer to go, or for larger numbers, as `small`. -/
+  /-- `small` for a short loop. In one that starts with 48 or more to go, as many at once if they are from 0 to
+      2^23, also after every twelve, and what they are added to is from 0 to 2^61: no check is left in them. -/
   | many
   deriving DecidableEq, Repr, Inhabited
 

@@ -682,9 +682,10 @@ def asked_once():
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
-    # numbers with a sign: eight rounds, one with a question of its own, and the same again for the last seven
+    # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
+    # the last seven, and one for short lists, where eight stand twice
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (1, 10, 2), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 28, 4), body)
 
 
 def signed_once():
@@ -735,6 +736,17 @@ def available():
         # a method that the oracle cannot call is not passed over in silence
         rc, out = says("@interface P : Struct\n@property int a;\n@property int b;\n@end\n@interface A\n+ (P)f:(int)x;\n@end\n@implementation A\n+ (P)f:(int)x\n{\n    P p = {x, 1};\n    if (@available(znver4, tested)) { p.b = 1; }\n    return p;\n}\n@end\n", "oracle")
         expect(rc == 1 and "NOT compared" in out, out)
+def structs_by_cpu():
+    """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
+    src, seen = EX.parent / "bench/blood/work.wyv", {}
+    for way in "four", "one", "free":
+        rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
+        body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
+        loop = re.search(r"!llvm.loop !(\d+)", body)[1]; marks = re.findall(r"!(\d+)", re.search(rf"^!{loop} = distinct (.*)", ir, re.M)[1])[1:]
+        seen[way] = (body, [re.search(rf"^!{m} = (.*)", ir, re.M)[1] for m in marks])
+    expect(seen["four"][0] == seen["one"][0] == seen["free"][0], "the code differs")
+    said = {k: ["interleave.count\", i32 4" in " ".join(v[1]), "interleave.count\", i32 1" in " ".join(v[1])] for k, v in seen.items()}
+    expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
 
 
 def early_clang():
@@ -2640,6 +2652,7 @@ tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "test
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available
+tests["structs by CPU"] = structs_by_cpu
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
