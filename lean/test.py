@@ -2712,11 +2712,20 @@ if len(sys.argv) > 1:
     chosen = set(others[part - 1::of]) | (set(caught) if part == of else set())
     tests = {n: t for n, t in tests.items() if n in chosen}
 
+took = {}
+def timed(name, t):
+    start = time.monotonic()
+    try: t()
+    finally: took[name] = time.monotonic() - start
+
 failed = 0
-with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 4)) as pool:
-    for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
+# a machine of GitHub's has nothing else to do; on one that somebody works at some of it is left
+cpus = os.cpu_count() or 2
+with concurrent.futures.ThreadPoolExecutor(cpus if os.environ.get("CI") else max(2, cpus - 4)) as pool:
+    for name, fut in [(n, pool.submit(timed, n, t)) for n, t in tests.items()]:
         try: fut.result()
         except Exception as e:
             failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
+print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:12]))
 print(f"{len(tests) - failed}/{len(tests)} passed")
 sys.exit(failed != 0)
