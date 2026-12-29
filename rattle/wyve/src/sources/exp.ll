@@ -14,8 +14,9 @@ define internal float @wyve_expf(float %x) nounwind alwaysinline {
   %q0 = call float @llvm.fma.f32(float %r, float 0x3F8123BD40000000, float 0x3FA555C5E0000000)
   %q1 = call float @llvm.fma.f32(float %r, float 0x3FC5554900000000, float 0x3FDFFFFFE0000000)
   %q2 = call float @llvm.fma.f32(float %z, float 0x3F56B0B1A0000000, float %q0)
-  %q3 = call float @llvm.fma.f32(float %z, float %q2, float %q1)
-  %q4 = call float @llvm.fma.f32(float %z, float %q3, float %r)
+  %q3 = call float @llvm.fma.f32(float %z, float %q1, float %r)
+  %w = fmul float %z, %z
+  %q4 = call float @llvm.fma.f32(float %w, float %q2, float %q3)
   %p0 = fadd float %q4, 0x3FF0000000000000
   %bits = bitcast float %t to i32
   %n = sub i32 %bits, 1262485504

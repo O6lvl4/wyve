@@ -835,7 +835,7 @@ fn exp(x: f32) -> f32 {
     let r = fma(k, c(0xB5BF_BE8E), fma(k, c(0xBF31_7200), y));
     let z = r * r;
     let p = fma(z, c(0x3AB5_858D), fma(r, c(0x3C09_1DEA), c(0x3D2A_AE2F)));
-    let p = fma(z, fma(z, p, fma(r, c(0x3E2A_AA48), c(0x3EFF_FFFF))), r) + c(0x3F80_0000);
+    let p = fma(z * z, p, fma(z, fma(r, c(0x3E2A_AA48), c(0x3EFF_FFFF)), r)) + c(0x3F80_0000);
     let n = t.to_bits().wrapping_sub(0x4B40_0000) as i32;
     let h = n >> 1;
     let power = |n: i32| c((n.wrapping_add(127) as u32).wrapping_mul(1 << 23));
