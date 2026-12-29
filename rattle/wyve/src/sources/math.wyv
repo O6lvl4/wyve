@@ -43,7 +43,7 @@
 + (float)sinf:(float)x;
 + (float)oddSinf:(float)x;
 + (float)sinfNear:(float)x;
-+ (float)turnf:(double)y by:(double)more;
++ (float)turnf:(double)y by:(WYVUInt64)more;
 + (float)cosf:(float)x;
 + (float)cosfNear:(float)x;
 + (float)tanf:(float)x;
@@ -772,7 +772,7 @@
     // -0 is its own sine, and only here is that asked
     double y = fabs((double)x);
     if (!(y <= 16777216.0) || y == 0.0) { return [WYVMath oddSinf:x]; }
-    return [WYVMath turnf:x by:0.0];
+    return [WYVMath turnf:x by:0];
 }
 
 + (float)oddSinf:(float)x
@@ -782,28 +782,26 @@
 
 + (float)sinfNear:(float)x
 {
-    float v = [WYVMath turnf:x by:0.0];
+    float v = [WYVMath turnf:x by:0];
     return x == 0.0f ? x : v;
 }
 
-+ (float)turnf:(double)y by:(double)more
++ (float)turnf:(double)y by:(WYVUInt64)more
 {
     // to the nearest quarter turn; up to 2^24 the second part of that is too small for more than the last sum
     double m = fma(y, 0x1.45f306dc9c883p-1, 6755399441055744.0);
     double n = m - 6755399441055744.0;
     double r = fma(-n, 0x1.921fb54442d18p0, y);
     double rest = r - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:m + more];
-    // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: which one is known before `z` is
+    WYVUInt64 q = [WYVBits ofDouble:m] + more;
+    // a sine is rest + z * r * part, and a cosine 1 - z / 2 + z * z * part: both parts are there before it is known which
     BOOL odd = (q & 1) == 1;
     BOOL minus = (q & 2) == 2;
-    double a = odd ? -0x1.242abda3efc26p-22 : 0x1.6cd83982cc1dp-19;
-    double b = odd ? 0x1.a0111fb3cd921p-16 : -0x1.a00f9d28ad11p-13;
-    double c = odd ? -0x1.6c16b8981f9b3p-10 : 0x1.11110895b61c5p-7;
-    double d = odd ? 0x1.5555554f4da6p-5 : -0x1.5555554cb9315p-3;
     double z = r * r;
     double w = z * z;
-    double part = fma(w, fma(z, a, b), fma(z, c, d));
+    double sine = fma(w, fma(z, 0x1.6cd83982cc1dp-19, -0x1.a00f9d28ad11p-13), fma(z, 0x1.11110895b61c5p-7, -0x1.5555554cb9315p-3));
+    double cosine = fma(w, fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5));
+    double part = odd ? cosine : sine;
     double first = odd ? w : z * r;
     double last = odd ? fma(z, -0.5, 1.0) : rest;
     first = minus ? -first : first;
@@ -820,7 +818,7 @@
 
 + (float)cosfNear:(float)x
 {
-    return [WYVMath turnf:x by:1.0];
+    return [WYVMath turnf:x by:1];
 }
 
 + (float)tanf:(float)x
