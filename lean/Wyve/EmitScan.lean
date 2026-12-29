@@ -47,8 +47,9 @@ def maskOf (l m hit : String) : List String :=
    s!"%{l}.{m} = bitcast <8 x i8> %{l}.{m}.cut to i64"]
 
 /-- Go on at `on` if none of the `w` passes. If one does, the block `{l}.found` works out where, `%{l}.r`,
-    and goes to `.here`. -/
-def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
+    and goes to `.here`. `differ`: the test is whether two differ. A vector says first where they do not, and
+    to turn that around before the jump would have it wait. -/
+def foundIn (l at_ : String) (w : Nat) (on : String) (differ : Bool := false) : List String :=
   let leave := ["br label %.here"]
   if oneBit && w > 1 then
     [s!"%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}", s!"%{l}.any = icmp ne i{w} %{l}.bits, 0",
@@ -62,6 +63,11 @@ def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
      s!"%{l}.base = select i1 %{l}.none0, i64 16, i64 0", s!"%{l}.m = xor i64 %{l}.others, -1", s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)",
      s!"%{l}.in = lshr i64 %{l}.zeros, 2", s!"%{l}.first = add i64 %{l}.base, %{l}.in", s!"%{l}.r = add i64 {at_}, %{l}.first"] ++ leave
   else
+  if w = 16 && differ then
+    [s!"%{l}.same = xor <16 x i1> %{l}.hit, splat (i1 true)"] ++ maskOf l "e" "same" ++
+    [s!"%{l}.any = icmp ne i64 %{l}.e, -1", s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.m = xor i64 %{l}.e, -1",
+     s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.first = lshr i64 %{l}.zeros, 2", s!"%{l}.r = add i64 {at_}, %{l}.first"] ++ leave
+  else
   let (mask, bits) := if w = 16 then (maskOf l "m" "hit", 2) else
     ([s!"%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"] ++
      (if w = 4 then [s!"%{l}.b = bitcast <4 x i8> %{l}.wide to i32", s!"%{l}.m = zext i32 %{l}.b to i64"] else [s!"%{l}.m = bitcast <8 x i8> %{l}.wide to i64"]), 3)
@@ -69,6 +75,13 @@ def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
   [s!"%{l}.any = icmp ne i64 %{l}.m, 0", s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:",
    s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.first = lshr i64 %{l}.zeros, {bits}",
    s!"%{l}.r = add i64 {at_}, %{l}.first"] ++ leave
+
+/-- The same for 32, with a question for each half: where the first that passes mostly comes soon, a jump that is
+    foreseen costs less than to work out in which half it is. Only for a CPU that has no single bits. -/
+def foundInHalves (l at_ on : String) (differ : Bool) : List String :=
+  let half (x : String) (from' : Nat) := s!"%{l}{x}.hit = shufflevector <32 x i1> %{l}.hit, <32 x i1> poison, <16 x i32> <{", ".intercalate ((List.range 16).map fun j => s!"i32 {from' + j}")}>"
+  [half "a" 0, half "b" 16] ++ foundIn (l ++ "a") at_ 16 s!"{l}.second" differ ++
+  [s!"{l}.second:", s!"%{l}.at = add i64 {at_}, 16"] ++ foundIn (l ++ "b") s!"%{l}.at" 16 on differ
 
 /-- `.masked`: what the mask leaves out is not loaded, whatever lies there. There are at most 32, so a shift
     of 64 bits always has a meaning. -/
@@ -85,23 +98,26 @@ def Scan.masked (u : Scan) (l next : String) : List String :=
   [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.any = icmp ne i32 %{l}.bits, 0", s!"br i1 %{l}.any, label %{l}.found, label %{next}",
    s!"{l}.found:", s!"%{l}.m = zext i32 %{l}.bits to i64", s!"%{l}.r = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", "br label %.here"]
 
+/-- Does it look for where two differ, and nothing else? -/
+def Scan.differ (u : Scan) : Bool := match u.tests with | [t] => t.op == .ne | _ => false
+
 /-- One stage: it starts at `at_`, coming from the block `pred`, and leaves for `next`.
-    The block and the place it leaves from. -/
-def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List String × String × String
+    The block and the place it leaves from. `soon`: what passes is likely to be near the start. -/
+def Scan.stage (u : Scan) (soon : Bool) (l : String) (at_ pred next : String) : Look → List String × String × String
   | .skim w =>
     (looping w
       (anyOf l w ++ [s!"br i1 %{l}.any, label %{l}.out, label %{l}.on"]), s!"%{l}.k", s!"{l}.out")
-  | .each w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on"), s!"%{l}.k", s!"{l}.out")
-  | .over w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on") "ugt", s!"%{l}.k", s!"{l}.out")
+  | .each w => (looping w (foundIn l s!"%{l}.k" w s!"{l}.on" u.differ), s!"%{l}.k", s!"{l}.out")
+  | .over w => (looping w (if soon && w = 32 && !oneBit then foundInHalves l s!"%{l}.k" s!"{l}.on" u.differ else foundIn l s!"%{l}.k" w s!"{l}.on" u.differ) "ugt", s!"%{l}.k", s!"{l}.out")
   | .once w =>
     -- what is left is known where this is used, so LLVM drops the question
     ([s!"{l}:", s!"%{l}.left = sub i64 %{u.n}, {at_}", s!"%{l}.fits = icmp uge i64 %{l}.left, {w}",
-      s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" ++
+      s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" u.differ ++
       [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
        s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
   | .masked => (u.masked l next, s!"%{u.n}", l)
   | .last w =>
-    ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next, s!"%{u.n}", l)
+    ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next u.differ, s!"%{u.n}", l)
 where
   looping (w : Nat) (rest : List String) (fits : String := "uge") : List String :=
     [s!"{l}:", s!"%{l}.k = phi i64 [ {at_}, %{pred} ], [ %{l}.k2, %{l}.on ]", s!"%{l}.left = sub i64 %{u.n}, %{l}.k",
@@ -109,18 +125,18 @@ where
     u.vector l s!"%{l}.k" w ++ rest ++
     [s!"{l}.on:", s!"%{l}.k2 = add i64 %{l}.k, {w}", s!"br label %{l}", s!"{l}.out:", s!"br label %{next}"]
 
-def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look → List String
+def Scan.stages (u : Scan) (soon : Bool) (name pred : String) : Nat → String → List Look → List String
   | _, _, [] => []
   | i, at_, s :: ss =>
     let l := s!"{name}{i}"
     let next := if ss.isEmpty then ".none" else s!"{name}{i + 1}"
-    let (code, k, out) := u.stage l at_ pred next s
-    code ++ u.stages name out (i + 1) k ss
+    let (code, k, out) := u.stage soon l at_ pred next s
+    code ++ u.stages soon name out (i + 1) k ss
 
 /-- The body of the function: `scanCode`, for one length of each kind that it tells apart. The questions
     asked here have to be those of `scanCode`: a length on the wrong side of one gets the stages of others. -/
 def Scan.text (u : Scan) (wide : Bool) : String :=
-  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide near n)
+  let way (name pred : String) (n : Nat) := u.stages (!wide) name pred 0 "0" (scanCode wide near n)
   let few := [".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"]
   let lines := (if !wide && near = .masked then
       [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.f0"] ++ way ".g" ".entry" 8 ++ way ".f" ".entry" 33

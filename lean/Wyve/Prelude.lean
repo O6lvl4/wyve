@@ -178,15 +178,16 @@ def preludeText : String := "
 {
     WYVUInteger n = self.length;
     if (n != other.length) { return NO; }
-    // as numbers that overlap: no loop, and no branch on where they differ or on which length up to 32 it is.
-    // The two in the middle are the first and the last eight of the `most` bytes at the end and at the start:
-    // said like this, LLVM sees that all of them are there
-    if (n >= 8) {
+    // as numbers that overlap: no loop, and no branch on where they differ. The two in the middle are the first
+    // and the last eight of the `most` bytes at the end and at the start: said like this, LLVM sees that all of
+    // them are there. x86 does this from 8 bytes on: it is slow to find out that it took the wrong one of two ways
+    if (n > 16) {
         if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
         WYVUInteger last = n - 8;
         WYVUInteger most = last < 8 ? 8 : last;
         return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - most] eight] ^ [[other substringFromIndex:n - most] eight]) | ([[[self substringToIndex:most] substringFromIndex:most - 8] eight] ^ [[[other substringToIndex:most] substringFromIndex:most - 8] eight]) | ([[self substringFromIndex:last] eight] ^ [[other substringFromIndex:last] eight])) == 0;
     }
+    if (n >= 8) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
     if (n >= 4) { return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0; }
     return [WYVBytes same:self.bytes and:other.bytes count:n];
 }
@@ -996,9 +997,12 @@ def preludeText : String := "
 @end
 "
 
-/-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length.
-    Whether two are the same stays as it is: there the numbers are faster, unless lengths come in no order. -/
+/-- Where x86 goes one way for all of 8 to 32 bytes to tell whether two are the same. -/
+def oneWay (least : String) : String := s!"    if (n {least}) \{\n        if (n > 32)"
+
+/-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length. -/
 def prelude : String :=
+  let preludeText := if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   match near with
   | .steps => preludeText

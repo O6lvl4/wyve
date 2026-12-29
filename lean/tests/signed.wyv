@@ -6,6 +6,10 @@
 + (Int64)square:(Int64)v;
 @bounds(s: n)
 + (Int64)sum:(const Byte *)s count:(UInteger)n from:(Int64)start;
+@bounds(s: n)
++ (Int64)list:(const Byte *)s count:(UInteger)n from:(Int64)start onto:(Int64)total;
+@bounds(s: n)
++ (Int64)both:(const Byte *)s count:(UInteger)n from:(Int64)x and:(Int64)y;
 @end
 
 @implementation Signed
@@ -18,5 +22,27 @@
     Int64 v = start;
     for (UInteger i = 0; i < n; i++) { v = v * 10 + (Int64)s[i] - 48; }
     return v;
+}
+// eight rounds are asked about at once, while as many are left; the total keeps its check
++ (Int64)list:(const Byte *)s count:(UInteger)n from:(Int64)start onto:(Int64)total
+{
+    Int64 sum = total;
+    Int64 v = start;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c < 128) { sum += v; v = 0; } else { v = v * 10 + (Int64)c - 48; }
+    }
+    return sum - v;
+}
+// the second assignment needs what the first one made
++ (Int64)both:(const Byte *)s count:(UInteger)n from:(Int64)x and:(Int64)y
+{
+    Int64 a = x;
+    Int64 b = y;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c > 100) { a = a * 3 - b + 7; b = b - a; a = a - 1; } else { b = a * 9 + (Int64)c; }
+    }
+    return a - b;
 }
 @end

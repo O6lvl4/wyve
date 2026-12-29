@@ -682,6 +682,9 @@ def asked_once():
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
+    # numbers with a sign: eight rounds, one with a question of its own, and the same again for the last seven
+    body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (1, 10, 2), body)
 
 
 def signed_once():
@@ -709,6 +712,15 @@ def early_clang():
         lib.unlink(); src.write_text(good); (d / "slow").write_text("#!/bin/sh\nsleep 1\nexec clang \"$@\"\n"); (d / "slow").chmod(0o755)
         p = subprocess.Popen([WYVEC, "lib", src, "-o", lib], env={**os.environ, "WYVE_CLANG": str(d / "slow")}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.004); p.kill(); p.wait(); time.sleep(2.5); expect(not lib.exists(), "a library of nothing")
+        # clang is asked how it calls the linker, and not to do it; if it does not say, it links, and nothing changes
+        real = os.environ.get("WYVE_CLANG", "clang")
+        for how, script in (("asked", f'echo "$*" >> {d}/log'), ("silent", 'for a in "$@"; do [ "$a" = "-###" ] && exit 1; done')):
+            (d / how).mkdir(); (d / how / "clang").write_text(f'#!/bin/sh\n{script}\nexec {real} "$@"\n'); (d / how / "clang").chmod(0o755)
+            for out in ("a.o", "a.dylib"):
+                p = subprocess.run([WYVEC, "lib", src, "-o", out], cwd=d / how, capture_output=True, text=True, env={**os.environ, "WYVE_CACHE": "", "WYVE_CLANG": str(d / how / "clang")}); expect(p.returncode == 0, p.stderr)
+        for out in ("a.o", "a.dylib"): expect((d / "asked" / out).read_bytes() == (d / "silent" / out).read_bytes(), f"{out} by the linker itself")
+        log = (d / "log").read_text().splitlines(); links = [l for l in log if " -c " not in f" {l} "]
+        expect(len(links) == 2 and all("-###" in l for l in links), links)
         # without the early ones, all in one piece
         code, out = run(WYVEC, "build", src, "-o", d / "a.ll"); expect(code == 0, out)
         subprocess.run(["clang", "-w", "-shared", d / "a.ll", "-o", lib, "-lm"], check=True); expect(names() == first, f"{names()} {first}")
@@ -2164,6 +2176,11 @@ def why():
     expect(rc == 0 and "Helper.wyv: `x * 2` fits `int`" in out, out)
     rc, out = run(WYVEC, "why", HERE / "tests/find.wyv", "nosuch"); expect(rc == 1 and "there is +[Mix indexOf:in:count:]" in out, out)
 
+def why_knows():
+    """What `why` marks goes through every pass that the program does: these need the ones after the first."""
+    for f in [EX.parent / "bench/blood/work.wyv"] + [HERE / f"tests/{n}.wyv" for n in ("counting", "everyday", "functions", "grammar", "signed", "small", "syntax")]:
+        rc, out = run(WYVEC, "why", f); expect(rc == 0 and " checks written" in out, f"{f}: {out}")
+
 def why_agrees():
     """The checks that `why` calls gone are not in the object file: a function with none left has no trap."""
     with tempfile.TemporaryDirectory() as d:
@@ -2376,7 +2393,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:

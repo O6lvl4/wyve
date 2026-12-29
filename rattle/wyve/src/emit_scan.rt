@@ -145,6 +145,12 @@ impl<'a> Text<'a> {
         self.line(format!("{l}.found:"));
     }
 
+    /// Does it look for where two differ, and nothing else? A vector says first where they do not, and to turn that
+    /// around before the jump would have it wait.
+    fn is_differ(&self) -> bool {
+        self.u.tests.len() == 1 && self.u.tests.iter().all(|t| t.op == Op::Ne)
+    }
+
     /// Go on at `on` if none of the `w` passes. If one does, the block `{l}.found` works out where, `%{l}.r`, and goes
     /// to `.here`.
     fn found(&mut self, l: &str, at: &str, w: usize, on: &str) {
@@ -171,6 +177,15 @@ impl<'a> Text<'a> {
             self.line(format!("%{l}.in = lshr i64 %{l}.zeros, 2"));
             self.line(format!("%{l}.first = add i64 %{l}.base, %{l}.in"));
             self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        } else if w == 16 && self.is_differ() {
+            self.line(format!("%{l}.same = xor <16 x i1> %{l}.hit, splat (i1 true)"));
+            self.mask_of(l, "e", "same");
+            self.line(format!("%{l}.any = icmp ne i64 %{l}.e, -1"));
+            self.if_any(l, on);
+            self.line(format!("%{l}.m = xor i64 %{l}.e, -1"));
+            self.zeros(l);
+            self.line(format!("%{l}.first = lshr i64 %{l}.zeros, 2"));
+            self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
         } else {
             let bits = if w == 16 {
                 self.mask_of(l, "m", "hit");
@@ -192,6 +207,19 @@ impl<'a> Text<'a> {
             self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
         }
         self.line(String::from("br label %.here"));
+    }
+
+    /// The same for 32, with a question for each half: where the first that passes mostly comes soon, a jump that is
+    /// foreseen costs less than to work out in which half it is. Only for a CPU that has no single bits.
+    fn found_in_halves(&mut self, l: &str, at: &str, on: &str) {
+        for (x, from) in [("a", 0), ("b", 16)] {
+            let places: Vec<String> = (0..16).map(|j| format!("i32 {}", from + j)).collect();
+            self.line(format!("%{l}{x}.hit = shufflevector <32 x i1> %{l}.hit, <32 x i1> poison, <16 x i32> <{}>", places.join(", ")));
+        }
+        self.found(&format!("{l}a"), at, 16, &format!("{l}.second"));
+        self.line(format!("{l}.second:"));
+        self.line(format!("%{l}.at = add i64 {at}, 16"));
+        self.found(&format!("{l}b"), &format!("%{l}.at"), 16, on);
     }
 
     /// What the mask leaves out is not loaded, whatever lies there. There are at most 32, so a shift of 64 bits always
@@ -260,7 +288,11 @@ impl<'a> Text<'a> {
             }
             Look::Each(w) | Look::Over(w) => {
                 self.start_loop(l, at, pred, w, if matches!(look, Look::Over(_)) { "ugt" } else { "uge" });
-                self.found(l, &k, w, &format!("{l}.on"));
+                if matches!(look, Look::Over(32)) && !self.wide && !self.on.x86 {
+                    self.found_in_halves(l, &k, &format!("{l}.on"));
+                } else {
+                    self.found(l, &k, w, &format!("{l}.on"));
+                }
                 self.end_loop(l, w, next);
                 (k, out)
             }
