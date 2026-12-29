@@ -1,6 +1,6 @@
 # What a reference costs
 
-Three programs that need references, each written once and compiled with eight ways to refer to an object. [`DESIGN.md`](DESIGN.md) says what for.
+Three programs that need references, each written once and compiled with twelve ways to refer to an object. [`DESIGN.md`](DESIGN.md) says what for.
 
 | | Owns | Sees |
 |---|---|---|
@@ -59,8 +59,35 @@ through a small tree fails. With a million objects only `tree-walk` is within 1.
 
 Other programs ran on the machine meanwhile, more of them in the runs with a million objects (load 6 to 15, of 14 cores). The least of 7 runs counts, of 3 for a million.
 
-Ideas for `weak`: ask for the number only once where nothing is freed in between; and keep the number apart from objects that nothing refers to weakly, which the
-compiler can tell by class. `list.c` has no `weak` at all, and could do without the 8 bytes if it were not for the count.
+## Making `weak` cheaper
+
+Tried afterwards, in runs of their own (the least of 4, and of 3 for a million objects; load 6 to 9), so compare within this table only. The list has no `weak`, and is left out.
+
+| | C, plain pointers | By number (7) | Counted (8) | **Inverse (9)** | Inverse, no needless header (10) | Inverse, the table owns, too (11) |
+|---|---|---|---|---|---|---|
+| tree-find, 1,000 | 7.30 ns | 0.97x | 1.00x | **1.00x** | 0.95x |  |
+| tree-walk, 1,000 | 1.50 ns | 1.43x | 0.99x | **1.07x** | 1.05x |  |
+| tree-churn, 1,000 | 23.23 ns | 1.10x | 1.14x | **1.14x** | 1.06x |  |
+| lru-get, 1,000 | 4.85 ns | 1.18x | 1.80x | **1.16x** | 1.09x | 1.08x |
+| tree-find, 100,000 | 86.52 ns | 1.03x | 1.04x | **1.04x** | 1.00x |  |
+| tree-walk, 100,000 | 11.86 ns | 1.06x | 1.02x | **1.06x** | 0.97x |  |
+| tree-churn, 100,000 | 170.18 ns | 1.05x | 1.10x | **1.03x** | 1.05x |  |
+| lru-get, 100,000 | 20.40 ns | 1.31x | 1.55x | **1.33x** | 1.32x | 1.23x |
+| tree-find, 1,000,000 | 178.51 ns | 1.15x | | **1.38x** | 0.96x |  |
+| tree-walk, 1,000,000 | 66.31 ns | 0.96x | | **1.00x** | 0.92x |  |
+| tree-churn, 1,000,000 | 462.33 ns | 1.14x | | **1.11x** | 0.94x |  |
+| lru-get, 1,000,000 | 43.38 ns | 1.50x | | **1.51x** | 1.54x | 1.33x |
+
+- **An inverse needs no check.** `parent` is the other end of `left` and `right`. If the compiler keeps it so, and sets it to `nil` when an object leaves its owner, reading it is
+  reading a pointer. The walk through a small tree goes from 1.43x to 1.07x, and changing the tree costs about what it did.
+- **Without the 8 bytes** (10) the tree is at 0.92x to 1.06x at all sizes. This needs classes whose objects have one owner each, which the compiler has to work out.
+- **The cache is only half better.** What is left there is its table, which is no inverse of anything. If the table owns the objects as well, a look counts and compares nothing, only coming
+  and going counts: 1.08x with 1,000 objects, but 1.23x and 1.33x with more. Where the rest comes from we have not found out.
+- **Counting weak references** (8), so that reading one only asks whether the object is alive, makes the cache slower: 1.80x. It writes too many of them.
+- **Asking for the number only once** where nothing is freed in between, an earlier idea, has nothing to gain here: the machine code asks once already.
+
+How far to trust it: for the tree 9 and 11 are the same program, and came out up to 0.09x apart with up to 100,000 objects. With a million it is 0.11x, and
+for the list, where 7, 9 and 11 are the same, from 0.59x to 1.08x. So take the rows with a million objects as a hint at most.
 
 ## What this does not show
 

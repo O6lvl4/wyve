@@ -51,6 +51,18 @@ may free anything.
 number it had, in 8 bytes. If they differ, the object is gone. No table of weak references, as Objective-C has, and nothing
 to clear when an object goes. A place whose number is used up, after a million times, is not taken again until the pool closes.
 
+Where a weak reference is the **other end of an owning one**, as `parent` is of `left` and `right`, there is no need to compare. One says so once,
+in a form that clang reads:
+
+```objc
+@property (nonatomic, strong, nullable) Node *left, *right;
+@property (nonatomic, weak, nullable) Node *parent __attribute__((annotate("inverse: left, right")));
+```
+
+Then `parent` is no longer written by hand. `n.left = x;` sets `x.parent` to `n`, and when `x` leaves `n.left`, or `n` is freed, `x.parent` becomes `nil`
+if it still says `n`. So it says `n` only while `n` has `x` in one of these properties, which means that `n` is there: reading it is reading a pointer. Core Data
+has inverse relationships of this kind. The spelling is open, and so is whether the compiler can find such pairs by itself.
+
 **3. The pool below.** An object belongs to the innermost `@autoreleasepool` it was made in, as arrays do. When the pool closes all of
 it goes, circles too. A pool belongs to one thread, so counts need no atomic instructions.
 
@@ -79,7 +91,7 @@ left is an error with its line. `wyvec why` lists what is left anywhere. Its nam
 | `Node *old = n.next; n.next = old.next;` then use `old` | `old` left `n.next`, so the variable has it now. `n` belongs to the caller | one test when `old` ends: am I the last? If so its `next` moves, if not it is counted |
 | Use `n` after `[list removeFirst]` | `removeFirst` frees a `Node` out of `head`, where `n` is from | one up, one down |
 | Use `n` after `[log add:n.value]` | `add:` frees no `Node` | none |
-| Climb from a leaf to the root by `parent` | Each step compares a number. Nothing is freed | none |
+| Climb from a leaf to the root by `parent` | Each step compares a number, or nothing if `parent` is an inverse | none |
 | A cache: a table and a list, both `strong` | Two owners | up and down when it enters and leaves, none when it is found |
 | A cache whose table is `weak` | One owner | none; a comparison for each look |
 | Go through a list and call a block that may remove | The block is known when compiling, and it frees a `Node` | one up and down for each step |
@@ -97,7 +109,7 @@ not be there at first.
 The theorem to aim for: a program with the idle counting taken out does the same as one that counts everything, and neither touches an
 object that is gone. Three steps:
 
-1. A model in which everything is counted, and `weak` compares numbers: no access after a free, whatever the program does.
+1. A model in which everything is counted, and `weak` compares numbers or is an inverse: no access after a free, whatever the program does.
 2. Each way to take a pair out keeps that: borrowing, handing on, and nothing freed in between.
 3. What a method may free is worked out by the compiler; the checker that is proven only has to confirm it.
 
@@ -128,5 +140,7 @@ like this we have not looked into.
 - **A long list** must not be freed by a call for each object, or it runs out of stack.
 - **Memory goes back to its class**, for the next object of the same kind, and to the system when the pool closes.
 - **Fields that vary in size.** An object that keeps an array or a string (#142) needs them freed with it. That would settle #176, too.
+- **No number, no count.** A class that nothing refers to by number, and whose objects have one owner each, needs neither of the two, which saves 8 bytes an object. The
+  first is plain from the types. The second has to be worked out from every place that stores one.
 - **`Ball` as an object.** Can one class be both, or does its first line decide?
 - **C.** What does an object look like from there, and who keeps it?

@@ -1,5 +1,8 @@
 // A list: each object owns the next.
 #define FIELDS STRONG next;
+#define UNTIE(o) do { } while (0)
+#define DROP(o) do { } while (0)
+#define WATCHED 0
 #include "refs.h"
 
 static STRONG head;

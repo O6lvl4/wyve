@@ -9,8 +9,16 @@
 //   6  the same in 8 bytes: 44 bits of the pointer, whose last three are 0, and 20 of the number
 //   7  as 6, and an object may have several owners, which are counted. A variable is only counted where something
 //      is freed while it is in use: what a compiler could leave of the counting (Perceus)
+//   8  as 7, but weak references are plain pointers and counted, too. A freed object keeps its place until the last
+//      of them is gone, so reading one only asks whether the object still has an owner
+//   9  as 7, but a BACK reference, which is the other end of an owning one (`parent` of `left` and `right`), is a plain
+//      pointer that is never compared: taking an object from its owner sets it to nil
+//  10  as 9, where the compiler knows that each object has one owner, so that nothing is counted; and objects that no
+//      WEAK refers to have no number either
+//  11  as 9, and the table of `lru.c` owns its objects, too, instead of being weak. The other programs have no such choice
 //
-// STRONG and WEAK are what an object keeps, LOCAL is what a variable of a function has.
+// STRONG, WEAK and BACK are what an object keeps, LOCAL is what a variable of a function has. A program says with
+// UNTIE(o) which field is BACK, with DROP(o) which are weak in all, and with WATCHED whether it has any WEAK.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,10 +27,12 @@
 #include <time.h>
 
 #ifndef WAY
-#error "say which with -DWAY=0 to 7"
+#error "say which with -DWAY=0 to 11"
 #endif
 
-#define NUMBERED (WAY >= 2)
+#define NUMBERED (WAY >= 2 && (WAY != 10 || WATCHED))
+#define COUNTED (WAY >= 7 && WAY != 10)
+#define TIED (WAY >= 9)
 typedef struct Object Object;
 
 #if WAY == 2
@@ -33,16 +43,23 @@ typedef uint64_t STRONG, WEAK; typedef Object *LOCAL;
 typedef struct { Object *at; uint64_t number; } STRONG; typedef STRONG WEAK, LOCAL;
 #elif WAY == 5
 typedef Object *STRONG, *LOCAL; typedef struct { Object *at; uint64_t number; } WEAK;
+#elif WAY == 8 || (WAY == 10 && !WATCHED)
+typedef Object *STRONG, *LOCAL, *WEAK;
 #elif WAY >= 6
 typedef Object *STRONG, *LOCAL; typedef uint64_t WEAK;
 #else
 typedef Object *STRONG, *WEAK, *LOCAL;
 #endif
+#if TIED
+typedef Object *BACK;
+#else
+typedef WEAK BACK;
+#endif
 
 struct Object {
 #if NUMBERED
-    uint32_t number;      // one more each time the place is freed
-    uint32_t owners;      // only counted by way 7
+    uint32_t number;      // one more each time the place is freed; in way 8 how many weak references there are
+    uint32_t owners;      // only counted by ways 7, 8, 9 and 11
 #endif
 #ifdef PAD
     uint64_t room;        // with plain pointers: what the size alone costs
@@ -71,7 +88,7 @@ static inline Object *take(void) {
 #else
     if (gone) {
         Object *o = (Object *)(base + gone); gone = o->key;
-#if WAY == 7
+#if COUNTED
         o->owners = 1;
 #endif
         return o;
@@ -79,20 +96,25 @@ static inline Object *take(void) {
     Object *o = (Object *)(base + used); used += sizeof(Object);
     if (used > ROOM) dead();
 #if NUMBERED
-    o->number = 1; o->owners = 1;
+    o->number = WAY != 8; o->owners = 1;
 #endif
     return o;
 #endif
 }
+static inline void unsee(WEAK w);
 // One owner less.
 static inline void give(Object *o) {
-#if WAY == 7
+#if COUNTED
     if (--o->owners) return;
+#endif
+#if WAY == 8
+    DROP(o);
+    if (o->number) return;
 #endif
 #if WAY == 0
     free(o);
 #else
-#if NUMBERED
+#if NUMBERED && WAY != 8
     if (++o->number == LAST) return;
 #endif
     o->key = gone; gone = (uint64_t)((char *)o - base);
@@ -142,7 +164,17 @@ static inline LOCAL owned(STRONG s) { return s; }
 static inline LOCAL seen(WEAK w) { if (w.at && __builtin_expect(w.at->number != w.number, 0)) dead(); return w.at; }
 static inline STRONG own(LOCAL l) { return l; }
 static inline WEAK see(LOCAL l) { return (WEAK){l, l ? l->number : 0}; }
-#elif WAY >= 6
+#elif WAY == 8
+#define NIL 0
+static inline int is(LOCAL l) { return l != 0; }
+static inline int same(LOCAL a, LOCAL b) { return a == b; }
+static inline Object *at(LOCAL l) { return l; }
+static inline LOCAL named(Object *o) { return o; }
+static inline LOCAL owned(STRONG s) { return s; }
+static inline LOCAL seen(WEAK w) { if (w && __builtin_expect(!w->owners, 0)) dead(); return w; }
+static inline STRONG own(LOCAL l) { return l; }
+static inline WEAK see(LOCAL l) { return l; }
+#elif WAY >= 6 && NUMBERED
 #define NIL 0
 static inline int is(LOCAL l) { return l != 0; }
 static inline int same(LOCAL a, LOCAL b) { return a == b; }
@@ -164,21 +196,49 @@ static inline STRONG own(LOCAL l) { return l; }
 static inline WEAK see(LOCAL l) { return l; }
 #endif
 
+// Writes a weak reference. FIRST is for a field that has none yet.
+#if WAY == 8
+static inline void unsee(WEAK w) { if (w && !--w->number && !w->owners) { w->key = gone; gone = (uint64_t)((char *)w - base); } }
+#define FIRST(to, w) do { WEAK w_ = (w); if (w_) w_->number++; (to) = w_; } while (0)
+#define SET(to, w) do { WEAK w_ = (w), old_ = (to); if (w_) w_->number++; (to) = w_; unsee(old_); } while (0)
+#else
+#define FIRST(to, w) ((to) = (w))
+#define SET(to, w) ((to) = (w))
+#endif
+#if TIED
+static inline LOCAL back(BACK b) { return b; }
+static inline BACK tie(LOCAL l) { return l; }
+#else
+static inline LOCAL back(BACK b) { return seen(b); }
+static inline BACK tie(LOCAL l) { return see(l); }
+#endif
+
 // An owner that is taken out leaves nil, and one that is written over has what it owned freed. With plain
 // pointers both are the duty of whoever writes the program.
-static inline STRONG moved(STRONG *from) { STRONG s = *from; if (NUMBERED) *from = own(NIL); return s; }
-static inline void keep(STRONG *to, STRONG s) { if (NUMBERED && __builtin_expect(is(owned(*to)), 0)) give(at(owned(*to))); *to = s; }
+static inline STRONG moved(STRONG *from) {
+    STRONG s = *from;
+    if (WAY >= 2) *from = own(NIL);
+#if TIED
+    if (s) UNTIE(s);
+#endif
+    return s;
+}
+static inline void keep(STRONG *to, STRONG s) { if (WAY >= 2 && __builtin_expect(is(owned(*to)), 0)) give(at(owned(*to))); *to = s; }
 
 // A variable is asked again after something was freed. Where every use is compared, there is no need to.
 #if WAY == 3 || WAY == 5 || WAY == 6
 #define NOTE(l) uint32_t noted = (l)->number
 #define STILL(l) do { if (__builtin_expect((l)->number != noted, 0)) dead(); } while (0)
-#elif WAY == 7
+#elif COUNTED
 #define NOTE(l) Object *held_ = (l); held_->owners++
 #define STILL(l) give(held_)
 #else
 #define NOTE(l) do { } while (0)
 #define STILL(l) do { } while (0)
+#endif
+
+#ifdef PLACES       // says how many places were ever taken, to see that freed ones are taken again
+__attribute__((destructor)) static void places(void) { fprintf(stderr, "%llu places\n", (unsigned long long)((used - 64) / sizeof(Object))); }
 #endif
 
 static uint64_t luck = 88172645463325252ull;
