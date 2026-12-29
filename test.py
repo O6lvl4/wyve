@@ -2255,6 +2255,27 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def said_otherwise():
+    """One meaning in several words is one loop: what is fast must not hang on how it is spelled."""
+    ways = {
+        "first": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)c - 48; }",
+        "twice": "if (text[i] == ',') { sum += value; value = 0; } else { value = value * 10 + (Int64)text[i] - 48; }",
+        "turned": "Byte c = text[i]; if (c != ',') { value = value * 10 + (Int64)c - 48; } else { sum += value; value = 0; }",
+        "inner": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { value = value * 10 + ((Int64)c - 48); }",
+        "digit": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; } else { int digit = c - 48; value = value * 10 + (Int64)digit; }",
+        "goesOn": "Byte c = text[i]; if (c == ',') { sum += value; value = 0; continue; } value = value * 10 + (Int64)c - 48;",
+        "ahead": "Byte c = text[i]; if (c == ',') { sum = sum + value; value = 0; continue; } else { } value = 10 * value + (Int64)c - 48;",
+    }
+    sig = lambda w: f"@bounds(text: n)\n+ (Int64){w}:(const Byte *)text count:(UInteger)n;\n"
+    body = lambda w: f"+ (Int64){w}:(const Byte *)text count:(UInteger)n\n{{ Int64 sum = 0; Int64 value = 0; for (UInteger i = 0; i < n; i++) {{ {ways[w]} }} return sum + value; }}\n"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "s.wyv"; f.write_text("@interface S\n" + "".join(map(sig, ways)) + "@end\n@implementation S\n" + "".join(map(body, ways)) + "@end\n")
+        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
+        size = {w: len(re.findall(r"^\.L", re.search(rf"^define[^\n]*@S_{w}_count_\(.*?^}}", ir, re.M | re.S)[0], re.M)) for w in ways}
+        # eight rounds at once are many blocks; one after the other they are about ten
+        expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2 and w != "ahead"]; expect(not slow, f"one round at a time: {slow}, {size}")
+        oracle(f)
+
 def foreign():
     """Functions of C: what may be declared, and that a program can call the system by itself."""
     with tempfile.TemporaryDirectory() as d:
@@ -3154,6 +3175,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
+tests["said otherwise"] = said_otherwise
 tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

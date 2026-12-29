@@ -560,8 +560,8 @@ fn easy(b: Code) -> Code {
 /// How many checks there are to get rid of, and in which variables.
 fn checks(e: &Val, vars: &mut Vec<String>) -> usize {
     match e {
-        Val::Bin(Number::Int64, _, a, b) => checks(a, vars) + checks(b, vars) + 1,
-        Val::Var(Number::Int64, x) => {
+        Val::Bin(Number::Int64 | Number::Int, _, a, b) => checks(a, vars) + checks(b, vars) + 1,
+        Val::Var(Number::Int64 | Number::Int, x) => {
             if !vars.contains(x) {
                 vars.push(x.clone());
             }
@@ -573,15 +573,18 @@ fn checks(e: &Val, vars: &mut Vec<String>) -> usize {
 
 /// `v = v * 10 + c - 48`: three checks, one after the other, in what the next round waits for. One question about `v`
 /// does for all three. It is asked for each assignment, so the rest of the loop may be anything.
-fn brief(x: &String, e: &Val) -> Code {
-    let whole = Code::Set(Number::Int64, x.clone(), e.clone());
+///
+/// An `int` is asked whether it is below 2^27, so that ten times that fits.
+fn brief(t: Number, x: &String, e: &Val) -> Code {
+    let most = if t == Number::Int { 27 } else { 48 };
+    let whole = Code::Set(t, x.clone(), e.clone());
     let mut vars = Vec::new();
     let n = checks(e, &mut vars);
     if let ([y], true) = (vars.as_slice(), n >= 2 && !is_clear(e)) {
-        let quick = bare(e, &all_in(Number::Int64, &vars, (0, (1 << 48) - 1)));
+        let quick = bare(e, &all_in(t, &vars, (0, (1 << most) - 1)));
         if is_clear(&quick) {
-            let high = long(Op::Shr, var(Number::Int64, y), Val::Lit(Number::Int64, 48));
-            return branch(cmp(Number::Int64, Op::Eq, high, Val::Lit(Number::Int64, 0)), Code::Set(Number::Int64, x.clone(), quick), whole);
+            let high = Val::Bin(t, Op::Shr, Box::new(var(t, y)), Box::new(Val::Lit(t, most)));
+            return branch(cmp(t, Op::Eq, high, Val::Lit(t, 0)), Code::Set(t, x.clone(), quick), whole);
         }
     }
     whole
@@ -824,7 +827,7 @@ fn briefs(s: &Code) -> Code {
         Code::Seq(a, b) => seq(briefs(a), briefs(b)),
         Code::If(c, a, b) => branch(c.clone(), briefs(a), briefs(b)),
         Code::While(c, b) => repeat(c.clone(), briefs(b)),
-        Code::Set(Number::Int64, x, e) => brief(x, e),
+        Code::Set(t, x, e) if *t == Number::Int64 || *t == Number::Int => brief(*t, x, e),
         s => s.clone(),
     }
 }
