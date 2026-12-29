@@ -4,7 +4,7 @@
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::tell::{last_mark, mark, unmarked};
-use crate::tree::{Number, Op};
+use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 
 const WORD: Number = Number::UInt64;
@@ -825,7 +825,8 @@ fn round(e: &Val) -> Val {
 fn noted(s: &Code) -> Code {
     match s {
         Code::Seq(a, b) => seq(noted(a), noted(b)),
-        Code::If(c, a, b) => branch(c.clone(), noted(a), noted(b)),
+        // no jump on what is not foreseen: see `late`
+        Code::If(c, a, b) => branch(Val::Math(Number::Bool, MathOp::Unforeseen, Box::new(c.clone())), noted(a), noted(b)),
         Code::Set(Number::Int, x, e) => {
             let mut fits = Vec::new();
             // in 64 bits it must not overflow itself, whatever the numbers are
@@ -868,11 +869,14 @@ fn counted_up(s: &Code, i: &str) -> Code {
     }
 }
 
+/// With how many to go a loop is not for `late`. There the processor has seen enough to foresee some of the jumps.
+const FEW: usize = 120;
+
 /// `while (i < h) b` that only notes whether an `int` did not fit, and stops the program after the loop if so.
 ///
 /// `b` only sets variables, and how often it goes round does not hang on them. So nobody can tell whether it stopped at
-/// once: what comes in between is lost, or it stops for another reason. With a jump for each check LLVM made jumps of the
-/// rest too, and lists of 12 bytes took 2.3 times as long as in C.
+/// once: what comes in between is lost, or it stops for another reason. Without the jumps of the checks LLVM can do
+/// without the others, too. With them lists of 12 bytes took 2.3 times as long as in C.
 fn late(c: &Val, b: &Code) -> Option<Code> {
     let (i, h) = below_of(c)?;
     let (least, _) = moves(&counted_up(b, i), i)?;
@@ -904,10 +908,11 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
                 }
             }
             let Some(few) = calmly(how, c, b) else {
-                if let Some(s) = late(c, b) {
-                    return s;
-                }
-                return repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
+                let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
+                return match (late(c, b), below_of(c)) {
+                    (Some(few), Some((i, h))) => branch(left(i, h, FEW), all, few),
+                    _ => all,
+                };
             };
             let few = repeat(c.clone(), few);
             let few = match free(c, b, known) {

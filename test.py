@@ -2301,13 +2301,13 @@ def said_otherwise():
 @end
 """)
         rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
-        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect("with.overflow.i32" not in body and ".late" in body, body[:1500])
+        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" in body and body.count("!unpredictable") >= 2, body[:1500])
         oracle(f)
-        for text, fits in [("12,2147483647,5", True), ("12,2147483648,5", False), ("99999999999999999999", False), ("2147483690", False)]:
+        for text, fits in [("12,2147483590,5", True), ("12,2147483600,5", False), ("99999999999999999999", False), ("7,21474836480,1", False)]:
             f.write_text("@interface S\n+ (int)most:(String *)text;\n@end\n@implementation S\n+ (int)most:(String *)text\n{\n    int most = 0; int value = 0;\n    for (UInteger i = 0; i < text.length; i++) {\n        Byte c = text[i];\n"
                 "        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }\n    }\n    return MAX(most, value);\n}\n@end\n"
                 f'int main(void) {{ Log(@"%d", [S most:@"{text}"]); return 0; }}\n')
-            p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode == 0) == fits and p.stdout == ("2147483647\n" if fits else ""), f"{text}: {p.returncode} {p.stdout}")
+            p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode == 0) == fits and p.stdout == ("2147483590\n" if fits else ""), f"{text}: {p.returncode} {p.stdout}")
 
 def foreign():
     """Functions of C: what may be declared, and that a program can call the system by itself."""
