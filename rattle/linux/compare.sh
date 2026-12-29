@@ -29,8 +29,11 @@ stage() { # STAGE SEED [masked]
 }
 part corpus python3 "$here/corpus.py" "$out/corpus"
 seed=${SEED:-11}
+export WYVE_SCAN=steps
 for s in settled unblocked tabled texted flat checked best text; do ! wanted "$s" || part "stage-$s" stage $s $seed; seed=$((seed + 1)); done
-if wanted text-masked; then export WYVE_SCAN=masked; part stage-text-masked stage text $seed -masked; unset WYVE_SCAN; fi
+export WYVE_SCAN=masked
+! wanted text-masked || part stage-text-masked stage text $seed -masked
+unset WYVE_SCAN
 lexer() { python3 "$here/compare.py" texts "$out/lex" && "$out/bin/tokens" "$out/lex/list" && python3 "$here/compare.py" check "$out/lex"; }
 settle() { python3 "$here/compare_settle.py" texts "$out/settle" && "$out/bin/settle" "$out/settle/list" && python3 "$here/compare_settle.py" check "$out/settle"; }
 loader() { python3 "$here/compare_files.py" texts "$out/files" "$out/home" 2000 && env HOME="$out/home" "$out/bin/files" "$out/files/list" && python3 "$here/compare_files.py" check "$out/files"; }
