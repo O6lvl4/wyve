@@ -86,7 +86,7 @@ def foundInHalves (l at_ on : String) (differ : Bool) : List String :=
 
 /-- `.masked`: what the mask leaves out is not loaded, whatever lies there. There are at most 32, so a shift
     of 64 bits always has a meaning. -/
-def Scan.masked (u : Scan) (l next : String) : List String :=
+def Scan.masked (u : Scan) (l : String) : List String :=
   let load (x arr : String) := s!"%{l}.v{x} = call <32 x i8> @llvm.masked.load.v32i8.p0(ptr %{arr}, i32 1, <32 x i1> %{l}.k, <32 x i8> zeroinitializer)"
   let all (x scalar : String) := [s!"%{l}.s{x} = insertelement <32 x i8> poison, i8 {scalar}, i64 0",
      s!"%{l}.v{x} = shufflevector <32 x i8> %{l}.s{x}, <32 x i8> poison, <32 x i32> zeroinitializer"]
@@ -96,8 +96,9 @@ def Scan.masked (u : Scan) (l next : String) : List String :=
     (match t.rhs with | .arr x => [load s!"{i}b" x] | .var x => all s!"{i}b" s!"%{x}" | .byte c => all s!"{i}b" s!"{c.toNat}") ++
     [s!"%{l}.t{i} = icmp {t.op.unsigned} <32 x i8> %{l}.v{i}a, %{l}.v{i}b",
      s!"%{l}.h{i} = and <32 x i1> %{l}.{if i = 0 then "k" else s!"h{i - 1}"}, %{l}.t{i}"]).flatten ++
-  [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.any = icmp ne i32 %{l}.bits, 0", s!"br i1 %{l}.any, label %{l}.found, label %{next}",
-   s!"{l}.found:", s!"%{l}.m = zext i32 %{l}.bits to i64", s!"%{l}.r = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", "br label %.here"]
+  -- a bit at the length, after all of those: it is what is found if nothing passes, so there is no jump on that
+  [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.those = zext i32 %{l}.bits to i64", s!"%{l}.end = shl i64 1, %{u.n}",
+   s!"%{l}.m = or i64 %{l}.those, %{l}.end", s!"%{l}.straight = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"ret i64 %{l}.straight"]
 
 /-- For 33 to 64 elements, `.over 32` looks at the first 32 and `.last 32` at the last. Here both are put in
     one number of 64 bits, and there is no jump on whether something passes, or where: with lengths and
@@ -128,7 +129,7 @@ def Scan.stage (u : Scan) (soon : Bool) (l : String) (at_ pred next : String) : 
       s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" u.differ ++
       [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
        s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
-  | .masked => (u.masked l next, s!"%{u.n}", l)
+  | .masked => (u.masked l, s!"%{u.n}", l)
   | .last w =>
     ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next u.differ, s!"%{u.n}", l)
 where

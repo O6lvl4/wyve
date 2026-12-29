@@ -1082,6 +1082,9 @@ def gathered (text : String) : String :=
   [("BOOL differ = NO;", "WYVByte other = 0;"), ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (WYVByte)(other | (a[i] ^ b[i])); }"),
    ("if (differ) { return NO; }", "if (other != 0) { return NO; }"), ("return !differ;", "return other == 0;")].foldl (fun t (a, b) => t.replace a b) text
 
+/-- Whether up to 32 bytes are the same, by masked loads: no question about the length. -/
+def shortSame : String := "    if (n != other.length) { return NO; }\n    if (n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }\n"
+
 /-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length;
     on other x86 for 8 to 32. -/
 def prelude : String :=
@@ -1089,7 +1092,7 @@ def prelude : String :=
   let text := if x86 then gathered preludeText else preludeText
   match near with
   | .steps => if x86 then (text.replace (oneWay "> 16") (oneWay ">= 8")).replace long ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" ++ longOrder "> 32") else text
-  | .masked => (if x86 then text.replace (oneWay "> 16") (oneWay ">= 8") else text).replace long (shortFirst ++ longOrder "> 32")
+  | .masked => (if x86 then text.replace "    if (n != other.length) { return NO; }\n" shortSame else text).replace long (shortFirst ++ longOrder "> 32")
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=
