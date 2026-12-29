@@ -1154,6 +1154,44 @@ def debugger():
         # the check that fails stops on its line, and the way back is known
         expect(re.search(r"frame #1: .*\+\[Work pick:from:\] at debugged.wyv:31\n.*frame #2: .*main at debugged.wyv:52", out), out)
 
+def devices():
+    """Registers, and programs without a system: their machine code, and one of them in QEMU where there is one."""
+    hello = (EX / "bare/hello.wyv").read_text()
+    head, rest = hello[:hello.index("int main")], "UART *uart = [UART at:0x09000000];\n"
+    main = lambda body: head + "int main(void)\n{\n" + body + "\nreturn 0;\n}\n"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        def built(text):
+            (d / "t.wyv").write_text(text); return run(WYVEC, "build", d / "t.wyv", "--bare", "-o", d / "t.ll")
+        for text, words in [
+                (main("UART uart = {5};"), "say so with `at:`"), (main("UART uart = [UART new];"), "say so with `at:`"),
+                (main(rest + "uart.flags = 1;"), "the device takes no value there"), (hello.replace("self.data = letter", "_flags = letter"), "the device takes no value there"),
+                (hello.replace("0x18", "0x19"), "at a multiple"), (hello.replace("0x18", "0x00"), "`flags` is where `data` is"),
+                (hello.replace("UInt32 data", "int data"), "other types say nothing of its bits"),
+                (head + "@interface P : Struct\n@property UART port;\n@end\n" + "int main(void) { return 0; }", "a device in a struct"),
+                (main(rest + 'Log(@"hi");'), "this program prints"), (main(rest + '[uart print:[@"a" stringByAppendingString:@"b"]];'), "memory from a pool")]:
+            rc, out = built(text); expect(rc in (REFUSED, UNSUPPORTED) and words in out, (words, out))
+        # a type of the program's own goes before the language's
+        rc, out = built("@interface Device : Struct\n@property int x;\n@end\nint main(void) { Device d = {3}; return d.x; }"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "build", HERE / "tests/devices.wyv", "--bare", "-o", d / "d.ll"); expect(rc == 0, out)
+        ir = (d / "d.ll").read_text(); expect(not [l for l in ir.splitlines() if l.startswith("declare") and "@llvm." not in l], ir)
+        rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "--target=aarch64-none-elf", "-O2", "-S", "-Wno-override-module", d / "d.ll", "-o", d / "d.s"); expect(rc == 0, out)
+        code = (d / "d.s").read_text()
+        # the address of the device comes in x0 or is loaded from there, so what is left are the registers' accesses
+        for f, reads, writes in [("use_", 2, 0), ("drop_", 1, 0), ("add_", 1, 1), ("small_", 0, 2), ("send_value_", 0, 2)]:
+            body = code.split(f"\nWork_{f}:")[1].split(".Lfunc_end")[0]
+            got = tuple(len(re.findall(rf"(?m)^\s+{op}b?\s+(?:w|x)\w+, \[", body)) for op in ("ldr", "str"))
+            expect(got in ((reads, writes), (reads + 1, writes)), (f, got, body))
+        need = ["qemu-system-aarch64", "ld.lld", "clang"]
+        if not all(shutil.which(t) for t in need): return
+        def boots(ll):
+            rc, out = run("clang", "--target=aarch64-none-elf", "-mstrict-align", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", EX / "bare/virt.ld", EX / "bare/start.S", ll, "-o", d / "t.elf")
+            expect(rc == 0, out)
+            return run("timeout", "20", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-nographic", "-nic", "none", "-semihosting", "-kernel", d / "t.elf")
+        rc, out = built(hello); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, "hello from Wyve, and no system below\n"), got)
+        rc, out = built(main(rest + "int xs[3] = {1, 2, 3};\nUInteger i = uart.flags + 3;\nreturn xs[i];")); expect(rc == 0, out)
+        got = boots(d / "t.ll"); expect(got[0] == 133, got)
+
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
     with tempfile.TemporaryDirectory() as d:
@@ -3281,7 +3319,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})

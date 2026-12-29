@@ -104,6 +104,7 @@ How to build it is in [`rattle/`](rattle/README.md).
 |---|---|
 | `wyvec check f.wyv` | Checks the contracts |
 | `wyvec build f.wyv -o f.ll` | Writes LLVM IR |
+| `wyvec build f.wyv --bare -o f.ll` | The same for a machine without an operating system: [an example](examples/bare/README.md) |
 | `wyvec run f.wyv` | Runs the program, or its kernels on sample data |
 | `wyvec exe f.wyv -o f` | Makes an executable |
 | `wyvec exe f.wyv --debug -o f` | The same for a debugger, and slower: [Debugging](docs/debugging.md) |
