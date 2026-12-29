@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! `wyvec check|build|run|exe|lib|header …`, as `lean/Main.lean` has it.
+//! `wyvec check|build|run|exe|lib|header …`.
 
 use std::fs;
 use wyve::emit;

@@ -1,4 +1,4 @@
-//! The last word on functions (`Fn.lean`): every access is checked against the length the caller vouches for,
+//! The last word on functions: every access is checked against the length the caller vouches for,
 //! `@effect` names every array touched, every call is allowed, and every array is used as what it holds.
 
 use crate::tree::*;

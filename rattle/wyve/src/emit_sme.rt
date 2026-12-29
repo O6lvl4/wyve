@@ -1,5 +1,4 @@
-//! The programs of the matrix unit, spelled as LLVM IR (`EmitSme.lean`, with the programs of `Outer.lean`,
-//! `Transpose.lean` and `Product.lean`). Every construct has one spelling.
+//! The programs of the matrix unit, spelled as LLVM IR. Every construct has one spelling.
 
 use crate::emit::lines_of;
 use crate::matrix::{Outer, Product, Trans, LEFT, RIGHT};

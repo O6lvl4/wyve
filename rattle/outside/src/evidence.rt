@@ -1,7 +1,7 @@
-//! `wyvec evidence`: the IR, the object, and what is known of them (from `Main.lean`).
+//! `wyvec evidence`: the IR, the object, and what is known of them.
 //!
-//! What Lean has proven, it has proven of the compiler that is written in Lean. This one does the same as far as it was
-//! compared, but nothing is proven of it, so what is `proven` there is `open` here, and says why.
+//! What `prove.py` proves of the check of a kernel ends where the kernel is lowered, so nothing here is called proven: what
+//! ought to be a theorem is `open`.
 
 use wyve::flow::{blocks_of, Instr};
 use wyve::json::{number, object, read, text, Json};
@@ -30,9 +30,9 @@ fn say(what: &str, status: &'static str, by: &str) -> Claim {
     claim(String::from(what), status, by)
 }
 
-/// A theorem about the compiler in Lean.
-fn theorem(what: String, name: &str) -> Claim {
-    claim(what, "open", &format!("proven of the compiler in Lean (Wyve.{name}), and not of this one in Rattle"))
+/// What the compiler is built to see to, and no theorem says of what comes out.
+fn theorem(what: String) -> Claim {
+    claim(what, "open", "what the compiler is built to do: tested, not proven")
 }
 
 fn goal(g: &Option<Goal>, out: &mut Vec<Claim>) {
@@ -65,13 +65,13 @@ fn kernel_claims(k: &Kernel) -> Vec<Claim> {
     goal(&k.peak, &mut out);
     match &k.effect {
         Some((reads, writes)) => {
-            out.push(theorem(format!("writes nothing but {}", writes.join(", ")), "effect_writes"));
-            out.push(theorem(format!("results depend on no array but {}", reads.join(", ")), "effect_reads"));
+            out.push(theorem(format!("writes nothing but {}", writes.join(", "))));
+            out.push(theorem(format!("results depend on no array but {}", reads.join(", "))));
         }
         None => out.push(say("which arrays are read and written", "open", "no @effect contract")),
     }
     for (p, n) in k.bounds.iter() {
-        out.push(theorem(format!("every access to `{p}` is inside live memory, within its {n} elements"), "bounds_safe"));
+        out.push(theorem(format!("every access to `{p}` is inside live memory, within its {n} elements")));
         out.push(caller(format!("`{p}` points at `{n}` or more elements of live memory")));
     }
     for p in touched.iter().filter(|p| lookup(&k.bounds, p).is_none()) {
@@ -90,15 +90,15 @@ fn kernel_claims(k: &Kernel) -> Vec<Claim> {
         if let Step::Loop(iv, lo, hi, _, line) = s {
             let at = line_text(*line);
             out.push(match k.max_iters(*lo, hi) {
-                Some(c) => theorem(format!("the loop over `{iv}` at {at} runs at most {c} times"), "loop_limited"),
+                Some(c) => theorem(format!("the loop over `{iv}` at {at} runs at most {c} times")),
                 None => claim(format!("a ceiling on the loop over `{iv}` at {at}"), "open", "no @limit contract"),
             });
         }
     }
     if k.vectorize.is_some() {
-        out.push(theorem(String::from("vectorizing at any width leaves every result bit unchanged"), "verified_vectorize_exact"));
+        out.push(theorem(String::from("vectorizing at any width leaves every result bit unchanged")));
     }
-    out.push(theorem(String::from("the lowered control-flow graph halts, without undefined arithmetic, in the memory the source specifies"), "lowerKernel_correct"));
+    out.push(theorem(String::from("the lowered control-flow graph halts, without undefined arithmetic, in the memory the source specifies")));
     for p in k.params.iter().filter(|p| p.ty == Type::Value(Number::UInt64) && !lookup(&k.limits, &p.name).map_or(false, |l| *l < 1 << 62)) {
         out.push(caller(format!("`{}` is below 2^62", p.name)));
     }
@@ -119,30 +119,26 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     f.body.each(&mut |c| loops = loops || matches!(c, Code::While(_, _)));
     let calls = !f.body.calls().is_empty();
     let mut out = vec![
-        theorem(String::from("the lowered blocks return, trap or run on exactly when the source does, with the same result"), "best_correct"),
-        theorem(String::from("no access leaves live memory, whatever the arguments"), "program_safe"),
+        theorem(String::from("the lowered blocks return, trap or run on exactly when the source does, with the same result")),
+        theorem(String::from("no access leaves live memory, whatever the arguments")),
     ];
     match f.accel {
         None => {}
         Some(Accel::Scan | Accel::Near | Accel::Order) => {
-            out.push(theorem(String::from("many bytes at a time, it reads only live memory and returns what the loop would"), "scan_correct"));
-            out.push(say("the vectors' IR spells the stages proven", "open", "trusted: emit_scan.rt"));
+            out.push(theorem(String::from("many bytes at a time, it reads only live memory and returns what the loop would")));
+            out.push(say("the vectors' IR spells the stages meant", "open", "trusted: emit_scan.rt"));
         }
         Some(Accel::Product) if !sme => {
-            out.push(theorem(String::from("on vectors of four, matrices of any size give the memory the loops would"), "product_correct"));
-            out.push(say("the vectors' IR spells the program proven", "open", "trusted: emit_vec.rt"));
+            out.push(theorem(String::from("on vectors of four, matrices of any size give the memory the loops would")));
+            out.push(say("the vectors' IR spells the program meant", "open", "trusted: emit_vec.rt"));
         }
         Some(_) if !sme => out.push(say("runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine")),
         Some(a) => {
             let what = if a == Accel::Product { "on the matrix unit, matrices of any size give the memory the loops would" } else { "on the matrix unit, a block that fits it leaves the memory the loops would" };
-            out.push(theorem(String::from(what), match a {
-                Accel::Outer => "outer_correct",
-                Accel::Product => "product_correct",
-                _ => "transpose_correct",
-            }));
-            out.push(say("the matrix unit's IR spells the program proven", "open", "trusted: emit_sme.rt"));
+            out.push(theorem(String::from(what)));
+            out.push(say("the matrix unit's IR spells the program meant", "open", "trusted: emit_sme.rt"));
             if f.threads >= 2 {
-                out.push(theorem(format!("done in {} shares of the rows, one after the other in any order, it gives the same", f.threads), "product_parts"));
+                out.push(theorem(format!("done in {} shares of the rows, one after the other in any order, it gives the same", f.threads)));
                 out.push(say("threads that write apart from what the others touch do at once what they would do one after the other", "open", "trusted: team.ll, the memory model"));
             }
         }
@@ -150,17 +146,17 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     goal(&f.peak, &mut out);
     if !f.bufs.is_empty() {
         let names: Vec<&str> = f.bufs.iter().map(|b| b.name.as_str()).collect();
-        out.push(theorem(format!("its buffers ({}) are never used after it returns", names.join(", ")), "program_safe"));
+        out.push(theorem(format!("its buffers ({}) are never used after it returns", names.join(", "))));
         out.push(if poolless {
-            theorem(String::from("its buffers are freed on return"), "program_frees")
+            theorem(String::from("its buffers are freed on return"))
         } else {
-            say("its buffers are freed on return", "open", "proven only for programs without pools and string constants")
+            say("its buffers are freed on return", "open", "with pools and string constants, when the pool closes")
         });
         out.push(say("there is memory for its buffers", "checked", "traps at run time"));
     }
     if !f.body.binds().is_empty() {
-        out.push(theorem(String::from("no array or string is used after the pool it lives in closes"), "program_safe"));
-        out.push(theorem(String::from("a pool that closes ends everything allocated since it was opened"), "pool_frees"));
+        out.push(theorem(String::from("no array or string is used after the pool it lives in closes")));
+        out.push(theorem(String::from("a pool that closes ends everything allocated since it was opened")));
         out.push(say("the memory behind pools behaves as the model says", "open", "trusted: pool.ll"));
     }
     if index > 0 {
@@ -171,7 +167,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     }
     match &f.effect {
         Some((_, ws)) => {
-            out.push(theorem(format!("writes nothing but {}", ws.join(", ")), "program_writes"));
+            out.push(theorem(format!("writes nothing but {}", ws.join(", "))));
             out.push(say("reads only what @effect names", "open", "checked by the compiler, not proven"));
         }
         None => out.push(say("which arrays are read and written", "open", "no @effect contract")),

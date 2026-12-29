@@ -1,4 +1,4 @@
-//! The program for a matrix product once more, for a CPU without a matrix unit (`EmitVec.lean`): on vectors of four
+//! The program for a matrix product once more, for a CPU without a matrix unit: on vectors of four
 //! floats, which any CPU has or LLVM makes do without. Only the spelling differs from that in `emit_sme.rt`.
 //!
 //! Row `r` of the four tiles is one vector of 16 floats, `%.za{r}`. LLVM keeps the four of them in registers, as a

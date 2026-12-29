@@ -1,4 +1,4 @@
-//! `int xs[2][3]` is one array of 6, as it is in C (`Grid.lean`). `xs[i][j]` is the element `i * 3 + j` of it, and `j` is
+//! `int xs[2][3]` is one array of 6, as it is in C. `xs[i][j]` is the element `i * 3 + j` of it, and `j` is
 //! checked by itself: the check of the whole would let `xs[0][4]` through. The parser writes `#grid` and `#at` for them.
 
 use crate::lex::mistake;

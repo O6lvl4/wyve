@@ -1,5 +1,4 @@
-// The lexer of Wyve, in Wyve. It follows `lex` in lean/Wyve/Parse.lean, message for message:
-// compare.py holds the two against each other.
+// The lexer of Wyve, in Wyve. It follows `lex` in rattle/wyve/src/lex.rt, message for message:
 
 typedef enum : int {
     KindDirective, KindWord, KindInteger, KindFloat, KindDouble, KindString, KindImport, KindSymbol, KindEnd, KindWrong

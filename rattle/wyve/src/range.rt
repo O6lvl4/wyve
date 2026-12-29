@@ -1,4 +1,4 @@
-//! What each whole number can be, and the checks that this makes idle (`Range.lean`).
+//! What each whole number can be, and the checks that this makes idle.
 //!
 //! A table gives variables the least and the most that they can be. `bare` works through a statement with it: an
 //! operation whose result always fits loses its check, one at a time, and an assignment changes the table. There is

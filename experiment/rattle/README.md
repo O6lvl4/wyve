@@ -14,7 +14,7 @@ names none, no two do. It also ends, and never panics.
 - It is the theorem of a library. No verdict on a whole program was made, which Rattle's threat model asks for
   before a library's contract is relied on.
 - That the arguments given to it are the ones in the `.wyv` file is not proven. Nor is anything about the check
-  in Lean, which is only compared with this one.
+  in `wyvec`, which is only compared with this one.
 - It was made with an unofficial port of Rattle to macOS, v0.1.4 of
   [xymoxy/rattle](https://github.com/xymoxy/rattle). Rattle itself is a research preview that
   is not security audited and has known holes. Run it in a sandbox.

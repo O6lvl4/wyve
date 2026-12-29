@@ -1,4 +1,4 @@
-//! What is written down about packages (`Packages.lean`): `Package.wyv`, `Package.lock`, versions, and the
+//! What is written down about packages: `Package.wyv`, `Package.lock`, versions, and the
 //! hash of a package's files.
 
 use crate::lex::{tokens, Kind, Mistake};

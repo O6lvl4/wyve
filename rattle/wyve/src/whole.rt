@@ -1,4 +1,4 @@
-//! A whole program, from what `flat` gives to what is checked (`elabProg` and `elabModule` of `Elab.lean`).
+//! A whole program, from what `flat` gives to what is checked.
 
 use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Shared};
 use crate::flatten::first_at;

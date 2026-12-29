@@ -1,5 +1,5 @@
 // The files of a program, in Wyve: what a file imports, and what a name in it stands for. It follows
-// `loadAll` and `Files.parsed` in lean/Wyve/Load.lean, for programs without packages.
+// `loadAll` and `Files.parsed` in rattle/wyve/src/load.rt, for programs without packages.
 #import "lexer.wyv"
 #import "parser.wyv"
 

@@ -1,4 +1,4 @@
-//! Programs of several files and packages (`Load.lean`).
+//! Programs of several files and packages.
 //!
 //! `#import "Ball.wyv"` brings in another file of the same package, `@import Physics;` a package that
 //! `Package.wyv` names. All files together are one program. What a file may use of the others is up to its

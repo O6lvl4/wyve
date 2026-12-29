@@ -1,4 +1,4 @@
-//! Strings in structs (`Texts.lean`). A field `WYVString name` is one number: where its characters are in an
+//! Strings in structs. A field `WYVString name` is one number: where its characters are in an
 //! array of characters, the *text*, times 2^28, plus how many there are. So 0 is the empty string, and a copy
 //! of a struct that stays with the same text is a copy of numbers. A text only gets longer, which keeps every
 //! such number good for as long as the text is there. After this nothing knows about such fields:

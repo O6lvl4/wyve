@@ -1,4 +1,4 @@
-//! The parser (`Parse.lean`), down to the words and lines of its messages.
+//! The parser, down to the words and lines of its messages.
 
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
@@ -19,7 +19,7 @@ const KEYWORDS: [&str; 22] = [
     "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
 
-/// The values of a struct inside another, in braces, and one by its name: `Surface.lean`, here `surface.rt`.
+/// The values of a struct inside another, in braces, and one by its name: `surface.rt`.
 pub const BRACES: &str = "#braces";
 pub const NAMED_FIELD: &str = "#field ";
 /// In `a ? #same : b` what `a` was
@@ -28,7 +28,7 @@ pub const THE_SAME: &str = "#same";
 /// The room of an array that starts with so many zeros in it.
 pub const ZEROS: &str = "#zeros";
 
-/// Several subscripts, and several lengths: `Grid.lean`, here `grid.rt`.
+/// Several subscripts, and several lengths: `grid.rt`.
 pub const AT: &str = "#at";
 /// The subscripts of `ps[i].xs[j]`, where it is changed
 pub const INSIDE: &str = "#inside";
@@ -106,7 +106,7 @@ pub fn fail<T>(line: u64, message: String) -> P<T> {
 }
 
 fn unsupported<T>(line: u64, what: &str) -> P<T> {
-    let mut m = mistake(line, format!("{} is not implemented in the Lean core yet", what));
+    let mut m = mistake(line, format!("{} is not implemented yet", what));
     m.unsupported = true;
     Err(m)
 }
@@ -659,7 +659,7 @@ impl Parser {
         }
     }
 
-    /// `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: `Rows.lean`, here `rows.rt`.
+    /// `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: `rows.rt`.
     fn row_type(&mut self, keys: bool) -> P<Option<String>> {
         let l = self.line();
         let n = match self.peek().kind {

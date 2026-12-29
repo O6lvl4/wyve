@@ -1,4 +1,4 @@
-//! Methods (`ElabFn.lean`): `- (void)moveBy:(float)dt` is a function whose first parameter is `self`, an array
+//! Methods: `- (void)moveBy:(float)dt` is a function whose first parameter is `self`, an array
 //! of one, so `self.x` in it is `self[0].x`.
 
 use crate::tree::*;
