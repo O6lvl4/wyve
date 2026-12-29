@@ -1,0 +1,80 @@
+// `rows[i][j]` in a loop to `rows[i].count`: the row is looked up once if it stays the same row, and each time if it may not.
+@interface At
++ (int)sum:(Array<Array<int> *> *)rows;
++ (int)drop:(MutableArray<Array<int> *> *)rows;
++ (int)passed:(MutableArray<Array<int> *> *)rows;
++ (int)grown:(MutableArray<MutableArray<int> *> *)rows;
+@end
+
+@implementation At
++ (int)sum:(Array<Array<int> *> *)rows
+{
+    int s = 0;
+    for (int i = 0; i < rows.count; i++) for (int j = 0; j < rows[i].count; j++) s = s * 3 % 1000 + rows[i][j];
+    return s;
+}
+// the last row goes while the loop reads row 0
++ (int)drop:(MutableArray<Array<int> *> *)rows
+{
+    int s = 0;
+    UInteger i = 0;
+    for (UInteger j = 0; j < rows[i].count; j++) { s = s * 10 + rows[i][j]; if (rows.count > 1) { [rows removeLastObject]; } }
+    return s;
+}
++ (int)passed:(MutableArray<Array<int> *> *)rows
+{
+    int s = 0;
+    UInteger i = 0;
+    for (UInteger j = 0; j < rows[i].count; j++) { s = s * 10 + rows[i][j]; if (j == 0) { rows[0] = @[7, 8, 9, 1]; } }
+    return s;
+}
++ (int)grown:(MutableArray<MutableArray<int> *> *)rows
+{
+    int s = 0;
+    for (UInteger i = 0; i < rows.count; i++) {
+        for (UInteger j = 0; j < rows[i].count; j++) { if (rows[i].count < 6) { [rows[i] addObject:rows[i][j] + 1]; } rows[i][j] += 1; s += rows[i][j]; }
+    }
+    return s;
+}
+@end
+
+int main(void)
+{
+    MutableArray<Array<int> *> *rows = [MutableArray array];
+    [rows addObject:@[1, 2, 3]];
+    [rows addObject:@[]];
+    [rows addObject:@[4, 5]];
+    Log(@"%d", [At sum:rows]);
+    int s = 0;
+    // `i` changes inside
+    UInteger i = 0;
+    for (UInteger j = 0; j < rows[i].count; j++) { s = s * 10 + rows[i][j]; if (j == 0) { i = 2; } }
+    Log(@"%d", s);
+    // another row for the one that is read, and one more behind it
+    s = 0; i = 0;
+    for (UInteger j = 0; j < rows[i].count; j++) { s = s * 10 + rows[i][j]; if (j == 1) { rows[i] = @[6, 6, 8, 9]; } }
+    Log(@"%d", s);
+    s = 0;
+    for (UInteger j = 0; j < rows[i].count; j++) { s = s * 10 + rows[i][j]; if (rows.count < 9) { [rows addObject:@[1, 1, 1, 1, 1]]; } }
+    Log(@"%d %zu", s, rows.count);
+    // with `while`, `break`, `continue`, and other rows and counts beside it
+    s = 0;
+    UInteger j = 0;
+    while (j + 1 < rows[i].count) { j += 1; if (rows[i][j] == 6) { continue; } s += rows[i][j] * rows[2][0]; if (rows[i].count > 3) { break; } }
+    Log(@"%d %zu", s, j);
+    // the row of the loop outside, deeper inside
+    s = 0;
+    for (int a = 0; a < 3; a++) { for (int b = 0; b < rows[a].count; b++) { for (int k = 0; k < rows[a].count; k++) { s += rows[a][k] - rows[a][b] * k; } } }
+    Log(@"%d", s);
+    Log(@"%d", [At passed:rows]);
+    Log(@"%d %zu", [At drop:rows], rows.count);
+    MutableArray<MutableArray<int> *> *own = [MutableArray array];
+    [own addObject:[@[1, 2] mutableCopy]];
+    [own addObject:[@[5] mutableCopy]];
+    Log(@"%d %zu %zu", [At grown:own], own[0].count, own[1].count);
+    MutableArray<Array<String *> *> *words = [MutableArray array];
+    [words addObject:@[@"a", @"bc"]];
+    for (UInteger k = 0; k < words[0].count; k++) { Print(@"%@ ", words[0][k]); }
+    Print(@"\n");
+    return 0;
+}

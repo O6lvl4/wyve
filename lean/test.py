@@ -1964,7 +1964,7 @@ def rows():
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
 # forms that are worse than what they stand for, and the issue that says so
-BEHIND = {"RowsAt": 219}
+BEHIND = {}
 def forms_cost():
     """What Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost. This looks at what LLVM has made of the two."""
     with tempfile.TemporaryDirectory() as d:
@@ -2045,6 +2045,17 @@ def totals():
         for name, xs, start in OVER:
             f.write_text(source + in_main(f'Array<{"Byte" if "Bytes" in name else "int"}> *xs = @{xs}; Int64 s = {start}; Log(@"%ld", [Totals {name}:xs from:s]);'))
             rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and "stopped" in out, f"{name} {xs} {start}: {rc} {out}")
+
+ROWS_AT = '179\n15\n1289\n6689 7\n32 2\n-49\n6891\n7891 3\n72 6 6\na bc \n'
+def rows_at():
+    rc, out = run(WYVEC, "run", HERE / "tests/rowsat.wyv"); expect(rc == 0 and out == ROWS_AT, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        # the program stops where it would without a name for the row, and only there
+        for body, said in [("for (UInteger j = 0; j < rows[i].count; j++) { s += rows[i][j]; }", "a"), ("for (UInteger j = 5; j < rows[i].count; j++) { }", "a"),
+                           ('for (UInteger j = 0; j <= rows[0].count; j++) { Print(@"%d", rows[0][j]); }', "a12"), ("UInteger n = 0; while (n > 0 && n < rows[i].count) { n++; }", "aend")]:
+            f.write_text(in_main('MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:@[1, 2]]; int s = 0; UInteger i = 1; Print(@"a"); ' + body + ' Print(@"end");'))
+            rc, out = run(WYVEC, "run", f); expect((rc == 0) == (said == "aend") and out.startswith(said) and ("end" in out) == (rc == 0), f"{body}: {rc} {out}")
 
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
@@ -2413,7 +2424,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests |= {"totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
+tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
 tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
