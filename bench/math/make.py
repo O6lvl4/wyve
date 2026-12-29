@@ -100,3 +100,8 @@ for i in range(N):
     v=mpf(2)**(mpf(i)/128); h=float(v); s.append(f'{{0x{b(h)-(i<<45):x},0x{b(float((v-mpf(h))/v)):x}}}')
 print('static const U ET[128][2]={'+',\n'.join(s)+'};')
 hh=log(2)/128; L1=rnd(hh,45+7) ; print(f'#define LNH {float(hh).hex()}\n#define LNL {float(hh-mpf(float(hh))).hex()}\n#define INVL {float(1/hh).hex()}')
+
+print("== expf: e^r - 1 - r = r^2 * (these), off by a part of e^r")
+G=lambda r:((exp(r)-1-r)/r**2) if abs(r)>mpf(10)**-20 else mpf(1)/2
+H=log(2)/2*mpf('1.0002')
+c,e=remez(G,lambda r:r*r/exp(r)+mpf(2)**-20,4,-H,H); print(['%.9g'%float(x) for x in c],'2^%.1f'%float(log(e,2)))
