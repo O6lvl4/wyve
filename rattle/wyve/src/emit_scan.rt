@@ -306,41 +306,47 @@ impl<'a> Text<'a> {
         self.far && (self.on.x86 || self.on.masked)
     }
 
-    /// Is it for x86, and looks for where two arrays differ? Then a long one can go in line with the cache.
+    /// Does it look for where two arrays differ? Then a long one can go in line with the cache.
     fn can_line(&self) -> bool {
-        self.on.x86 && !self.wide && self.is_differ() && self.u.tests.iter().all(|t| matches!(t.rhs, Against::Array(_)))
+        !self.wide && self.is_differ() && self.u.tests.iter().all(|t| matches!(t.rhs, Against::Array(_)))
     }
 
-    /// Has it the stages of `LINED`?
+    /// Has it the stages of `LINED`? On Apple's 128 at a time took 0.6 times as long as `memcmp`, and 32 at a time as long as
+    /// it.
     fn is_lined(&self) -> bool {
         self.can_line() && !self.far
     }
 
-    /// Or those of `LINED_ORDER`?
+    /// Or those of `LINED_ORDER`? On Arm the order of short ones took up to 1.6 times as long with this beside them.
     fn is_lined_order(&self) -> bool {
-        self.can_line() && self.far && !self.on.masked
+        self.can_line() && self.far && self.on.x86 && !self.on.masked
     }
 
     /// `%{l}.any`: whether the two arrays differ in the `w` (32 or 128) from `at` on, with one question for all.
     fn differ(&mut self, l: &str, at: &str, w: usize) {
         let u = self.u;
+        // what is gathered in, as large as the vectors that most have
+        let (v, wide) = if self.on.x86 { ("<32 x i8>", 32) } else { ("<16 x i8>", 16) };
+        let mut all = String::new();
         for t in u.tests.iter() {
             if let Against::Array(b) = &t.rhs {
-                for i in 0..w / 32 {
-                    self.line(format!("%{l}.at{i} = add i64 {at}, {}", 32 * i));
-                    self.load(l, &format!("{i}a"), "<32 x i8>", &t.arr, &format!("%{l}.at{i}"));
-                    self.load(l, &format!("{i}b"), "<32 x i8>", b, &format!("%{l}.at{i}"));
-                    self.line(format!("%{l}.x{i} = xor <32 x i8> %{l}.v{i}a, %{l}.v{i}b"));
+                for i in 0..if self.on.x86 { w / 32 } else { w / 16 } {
+                    self.line(format!("%{l}.at{i} = add i64 {at}, {}", wide * i));
+                    self.load(l, &format!("{i}a"), v, &t.arr, &format!("%{l}.at{i}"));
+                    self.load(l, &format!("{i}b"), v, b, &format!("%{l}.at{i}"));
+                    self.line(format!("%{l}.x{i} = xor {v} %{l}.v{i}a, %{l}.v{i}b"));
+                    all = if i == 0 {
+                        format!("%{l}.x0")
+                    } else {
+                        self.line(format!("%{l}.o{i} = or {v} {all}, %{l}.x{i}"));
+                        format!("%{l}.o{i}")
+                    };
                 }
             }
         }
-        let mut all = format!("%{l}.x0");
-        for i in 1..w / 32 {
-            self.line(format!("%{l}.o{i} = or <32 x i8> {all}, %{l}.x{i}"));
-            all = format!("%{l}.o{i}");
-        }
-        self.line(format!("%{l}.all = bitcast <32 x i8> {all} to i256"));
-        self.line(format!("%{l}.any = icmp ne i256 %{l}.all, 0"));
+        let bits = 8 * wide;
+        self.line(format!("%{l}.all = bitcast {v} {all} to i{bits}"));
+        self.line(format!("%{l}.any = icmp ne i{bits} %{l}.all, 0"));
     }
 
     fn lined(&mut self, l: &str, at: &str, next: &str) {

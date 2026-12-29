@@ -114,7 +114,7 @@
 // the same for two that mostly differ soon
 @bounds(a: n, b: n) @scan(require, near)
 + (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
-// the same for the order of more than 32 bytes on x86
+// the same for the order
 @bounds(a: n, b: n) @scan(require, order)
 + (WYVUInteger)orderDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
@@ -343,7 +343,7 @@
     if (n != other.length) { return 0; }
     // the long ones first: for them every question on the way counts, as the first bytes mostly decide
     if (n > 16) {
-        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];
+        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
         if (i < n) { return self[i] < other[i] ? -1 : 1; }
         return 0;
     }

@@ -288,7 +288,7 @@ impl Program {
             None
         };
         if let Some(first) = first {
-            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];";
+            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
             text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
         }
         text.push_str(&format::source(&used));
