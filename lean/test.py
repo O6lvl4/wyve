@@ -2150,6 +2150,11 @@ def why():
     expect(rc == 0 and "Helper.wyv: `x * 2` fits `int`" in out, out)
     rc, out = run(WYVEC, "why", HERE / "tests/find.wyv", "nosuch"); expect(rc == 1 and "there is +[Mix indexOf:in:count:]" in out, out)
 
+def why_knows():
+    """What `why` marks goes through every pass that the program does: these need the ones after the first."""
+    for f in [EX.parent / "bench/blood/work.wyv"] + [HERE / f"tests/{n}.wyv" for n in ("counting", "everyday", "functions", "grammar", "signed", "small", "syntax")]:
+        rc, out = run(WYVEC, "why", f); expect(rc == 0 and " checks written" in out, f"{f}: {out}")
+
 def why_agrees():
     """The checks that `why` calls gone are not in the object file: a function with none left has no trap."""
     with tempfile.TemporaryDirectory() as d:
@@ -2362,7 +2367,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
