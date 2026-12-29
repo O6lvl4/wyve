@@ -1094,6 +1094,19 @@ fn asks_rare(b: &Block) -> Option<bool> {
     }
 }
 
+/// `c ? a : b`, or an `if` that goes on either way. In `sinf(x)` and its like that depends on the number, half of the time
+/// one and half of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
+fn is_choice(b: &Block, blocks: &[Block]) -> bool {
+    let next = |l: usize| blocks.iter().find(|x| x.label == l).and_then(|x| match x.end {
+        End::Jump(to) => Some(to),
+        _ => None,
+    });
+    match b.end {
+        End::Branch(_, yes, no) => next(yes).is_some() && next(yes) == next(no),
+        _ => false,
+    }
+}
+
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
 struct Told {
     ends: Vec<(usize, String)>,
@@ -1350,6 +1363,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         t.block(b);
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
+        }
+        if let (true, Some(last)) = (f.iface == "WYVMath" && is_choice(b, &blocks), t.out.last_mut()) {
+            last.push_str(", !unpredictable !{}");
         }
     }
     s.push_str(&lines_of(&t.out));
