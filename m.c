@@ -27,7 +27,14 @@ F unpr(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v,
 F zero(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_zero S_zero S_zero S_zero S_zero S_zero S_zero S_zero } else ONEC } ADD(sum, v); return sum; }
 #define S_mask { B c = s[i]; U k = (U)0 - (c == 44); U w = (U)v * 10 + c - 48; sum = (I)((U)sum + (v & k)); v = w & ~k; i++; }
 F mask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_mask S_mask S_mask S_mask S_mask S_mask S_mask S_mask } else ONEC } ADD(sum, v); return sum; }
-#define V(X) X(plain) X(now) X(eight) X(both) X(pick) X(unpr) X(zero) X(mask)
+#define S_split { B c = s[i]; if (c == 44) sum = (I)((U)sum + v); if (c == 44) v = 0; else FAST(v, c); i++; }
+F split(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_split S_split S_split S_split S_split S_split S_split S_split } else ONEC } ADD(sum, v); return sum; }
+F split_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61)) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split }}}}}}} } else ONEC } ADD(sum, v); return sum; }
+F split_one(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 48) && SMALL(sum, 61)) { S_split } else ONEC } ADD(sum, v); return sum; }
+#define S_un { B c = s[i]; if (__builtin_unpredictable(c == 44)) sum = (I)((U)sum + v); if (__builtin_unpredictable(c == 44)) v = 0; else FAST(v, c); i++; }
+F un_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61)) { S_un if (i < n) { S_un if (i < n) { S_un if (i < n) { S_un if (i < n) { S_un if (i < n) { S_un if (i < n) { S_un if (i < n) { S_un }}}}}}} } else ONEC } ADD(sum, v); return sum; }
+F or_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (((I)(((U)v + (1ull << 36)) | ((U)sum + (1ull << 36))) >> 37) == 0) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split if (i < n) { S_split }}}}}}} } else ONEC } ADD(sum, v); return sum; }
+#define V(X) X(plain) X(now) X(both) X(split) X(split_ask) X(or_ask) X(un_ask)
 #define NM(f) {#f, f},
 static struct { const char* n; I (*f)(const B*, U); } v[] = {V(NM)};
 static double t0(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
