@@ -652,9 +652,8 @@ impl Parser {
             _ => return Ok(None),
         };
         match n.as_str() {
-            "WYVMutableArray" => return unsupported(l, "an array of arrays that can grow themselves"),
             "WYVMutableDictionary" | "WYVDictionary" => return unsupported(l, "an array of dictionaries"),
-            "WYVArray" => {}
+            "WYVArray" | "WYVMutableArray" => {}
             _ => return Ok(None),
         }
         self.skip();
@@ -672,11 +671,15 @@ impl Parser {
         }
         self.expect(">")?;
         self.expect("*")?;
+        let changes = n == "WYVMutableArray";
+        if changes && ty == "WYVString" {
+            return unsupported(l, "an array of arrays of strings that can grow themselves");
+        }
         if keys {
             return unsupported(self.line(), "a dictionary of arrays");
         }
         self.expect(">")?;
-        Ok(Some(format!("[{ty}]")))
+        Ok(Some(format!("[{}{ty}]", if changes { "+" } else { "" })))
     }
 
     /// What stands between `<` and `>` after the name of a container.
@@ -1280,7 +1283,7 @@ impl Parser {
                 to = Some(Expr::Call(ty, String::from("#make"), Vec::new()));
             }
             // `[[a trimmed] intValue]`
-            Kind::Symbol(s) if s == "[" || s == "(" => to = Some(self.unary()?),
+            Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
             Kind::Word(n) if n == "WYVArray" => {
                 self.skip();
                 let ty = self.holds()?;
@@ -1293,6 +1296,14 @@ impl Parser {
                 let n = self.expr()?;
                 self.expect("]")?;
                 return Ok(Expr::Call(ty, String::from("alloc:"), vec![n]));
+            }
+            // `[WYVMutableArray<int> array]`, as a row
+            Kind::Word(n) if n == "WYVMutableArray" => {
+                self.skip();
+                if self.is("<") {
+                    self.holds()?;
+                }
+                head = n;
             }
             Kind::Word(n) if Number::named(&n).is_some() => {
                 self.skip();
@@ -1656,18 +1667,20 @@ impl Parser {
             _ => String::new(),
         };
         // `for (WYVArray<int> *row in rows)`
-        if ty == "WYVArray" {
+        if ty == "WYVArray" || ty == "WYVMutableArray" {
+            let kind = ty;
             self.skip();
             let ty = self.holds()?;
             self.expect("*")?;
             let x = self.name("a loop variable")?;
             if !self.is_word("in") {
-                return fail(line, format!("for the rows of an array, write `for (WYVArray<{ty}> *{x} in …)`"));
+                return fail(line, format!("for the rows of an array, write `for ({kind}<{ty}> *{x} in …)`"));
             }
             self.skip();
             let a = self.name("an array")?;
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
+            let ty = if kind == "WYVMutableArray" { format!("mutable {ty}") } else { ty };
             let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
             body.append(&mut self.body()?);
             return Ok(Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line));
@@ -2383,10 +2396,12 @@ impl Parser {
             self.expect(";")?;
             return Ok(made);
         }
-        if ty == "WYVString" && self.ahead(1).is_some() && !self.word_at(1, "WYVMutableArray") {
+        // `= rows[i]`, or `= [xs mutableCopy]`
+        let made = self.is("[") && (self.word_at(1, "WYVMutableArray") || self.symbol_at(1, "[") && self.word_at(2, "WYVMutableArray"));
+        if !made && !ty.starts_with("[") {
             let e = self.expr()?;
             self.expect(";")?;
-            return Ok(vec![Stmt::Pointer(String::from("mutable WYVString"), x, e, line)]);
+            return Ok(vec![Stmt::Pointer(format!("mutable {ty}"), x, e, line)]);
         }
         self.expect("[")?;
         let how = format!("`[WYVMutableArray<{}> array]` or `arrayWithCapacity:n`", ty);

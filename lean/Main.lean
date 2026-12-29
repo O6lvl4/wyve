@@ -1171,7 +1171,8 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
     | .error ds => throw <| .userError s!"`why` could not mark this program (a bug in wyvec): {"; ".intercalate (ds.map (·.msg))}"
   let prog ← some' (elabModule m)
   let told ← some' (elabProg m true)
-  let all : Prog := told.map fun d => (d.1, d.2.optMarked)
+  -- the passes after the first keep marks as they are
+  let all : Prog := Prog.rounds (told.map fun d => (d.1, d.2.optMarked))
   let part (own : Prog) : Part := { own, prints := prog.1.prints }
   if emitPart file (part (all.map fun d => (d.1, d.2.unmarked))) sme != emit file prog sme then
     throw <| .userError "the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"

@@ -667,16 +667,16 @@ def parseKeyType : P Unit := do
 /-- `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: see `Rows.lean`. -/
 def parseRowType : P (Option String) := do
   let ⟨.ident n, l⟩ :: ⟨.sym "<", _⟩ :: ts := (← get : List Tok) | return none
-  if n == growingName then unsup l "an array of arrays that can grow themselves"
   if n == dictionaryName || n == constantName then unsup l "an array of dictionaries"
-  unless n == arrayName do return none
+  unless n == arrayName || n == growingName do return none
   set ts
   let t ← next
   let .ident ty := t.kind | failAt t.line "expected what the arrays hold"
   if (← isSym "<") then unsup l "an array of arrays of arrays"
   if (notHere.lookup ty).isSome then discard <| typeNamed t ty "type"
   expect ">"; expect "*"
-  return some s!"[{ty}]"
+  if n == growingName && ty == "WYVString" then unsup l "an array of arrays of strings that can grow themselves"
+  return some (if n == growingName then s!"[+{ty}]" else s!"[{ty}]")
 
 /-- What stands between `<` and `>` after the name of a container. -/
 def parseHeld (keys : Bool := false) : P String := do
@@ -1048,7 +1048,7 @@ partial def parseUnary : P SExpr := do
       else match (← peek).kind with
       | .string b => discard next; pure (some (SExpr.string b))
       -- `[[a trimmed] intValue]`
-      | .sym "[" => some <$> parseUnary
+      | .sym "[" | .sym "@[" => some <$> parseUnary
       | .sym "(" => some <$> parseUnary
       | _ => pure none
     let head ← if literal.isSome then pure "" else match (← peek).kind with
@@ -1063,6 +1063,9 @@ partial def parseUnary : P SExpr := do
         let n ← parseExpr
         expect "]"
         return .call ty "alloc:" [n]
+      -- `[WYVMutableArray<int> array]`, as a row
+      | .ident "WYVMutableArray" => discard next; if ← isSym "<" then discard <| parseHolds (keys := false)
+                                    pure growingName
       | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else parseField (← ident "an interface or a struct")
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
@@ -1365,17 +1368,17 @@ partial def parseFor (line : Nat) : P SStmt := do
   let ty ← peek
   let type := match ty.kind with | .ident n => n | _ => ""
   -- `for (WYVArray<int> *row in rows)`
-  if type == arrayName then
+  if type == arrayName || type == growingName then
     discard next
     let ty ← parseHolds
     expect "*"
     let x ← ident "a loop variable"
-    unless (← peek).kind == .ident "in" do failAt line s!"for the rows of an array, write `for ({arrayName}<{ty}> *{x} in …)`"
+    unless (← peek).kind == .ident "in" do failAt line s!"for the rows of an array, write `for ({type}<{ty}> *{x} in …)`"
     discard next
     let a ← ident "an array"
     expect ")"
     let i := s!".each.{a}.{x}"
-    return .loop i 0 0 (.var (manyOf a)) (.pointer ty x (.index a (.var i)) line :: (← parseBody)) line
+    return .loop i 0 0 (.var (manyOf a)) (.pointer (if type == growingName then "mutable " ++ ty else ty) x (.index a (.var i)) line :: (← parseBody)) line
   let value := typeNames.lookup type
   if (notHere.lookup type).isSome then discard <| typeNamed ty type "type"
   -- `for (Ball b in balls)`
@@ -1735,10 +1738,14 @@ partial def parseStmt : P (List SStmt) := do
           let made ← parseMade ty x true t.line
           expect ";"
           return made
-        if ty == "WYVString" && (← get)[1]?.any (·.kind != .ident growingName) then
+        -- `= rows[i]`, or `= [xs mutableCopy]`
+        let made := match (← get : List Tok) with
+          | ⟨.sym "[", _⟩ :: ⟨.ident n, _⟩ :: _ | ⟨.sym "[", _⟩ :: ⟨.sym "[", _⟩ :: ⟨.ident n, _⟩ :: _ => n == growingName
+          | _ => false
+        if !made && !ty.startsWith "[" then
           let e ← parseExpr
           expect ";"
-          return [.pointer "mutable WYVString" x e t.line]
+          return [.pointer ("mutable " ++ ty) x e t.line]
         expect "["
         let how := s!"`[{growingName}<{ty}> array]` or `arrayWithCapacity:n`"
         -- `[[WYVMutableArray alloc] init]` is `[WYVMutableArray array]`

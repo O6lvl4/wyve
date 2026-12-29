@@ -33,7 +33,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 | `int a;` is 0, and `WYVString *s;` is empty | In C a local variable without a value holds anything |
 | `-1 < u` is `YES` for a `WYVUInteger u` | C makes a very large number of the -1 first |
 | A category cannot replace a method that is there | Objective-C runs either of the two |
-| `[rows addObject:row]` copies the row | Whatever is put in an array is a copy: numbers, structs, strings and arrays. In Objective-C both would be the same array |
+| `[rows addObject:row]` copies the row. Then `rows[0]` is that copy, and a `WYVMutableArray<int> *r = rows[0];` is the same as `rows[0]` | Whatever is put in an array is a copy: numbers, structs, strings and arrays. In Objective-C both would be the same array |
 | A variable keeps the block that it is given first, and no method returns one | Which block a call runs is known when compiling, so it costs nothing |
 | No properties of a class | They would be variables outside of methods |
 | `i++` is a statement, not a value | So that it is plain what comes first |
@@ -45,5 +45,5 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 
 ## Not there yet
 
-Arrays of arrays that can grow themselves, `WYVMutableArray<WYVMutableArray<int> *> *`, dictionaries of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
+Arrays of arrays of strings where the inner ones change, arrays of arrays of arrays, dictionaries of arrays, a dictionary that a method only reads, an array from a method that can make another longer,
 a row of `int xs[2][3]` by itself, or all of it in a block.
