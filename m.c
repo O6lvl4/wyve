@@ -17,16 +17,17 @@ F now(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n; i++) { B c = s[i
 F eight(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { ONE ONE ONE ONE ONE ONE ONE ONE } else ONEC } ADD(sum, v); return sum; }
 // the digit first, kept apart from the rest by a barrier: two steps from one value to the next, not three
 #define TWO { U d = (U)s[i] - 48; __asm__("" : "+r"(d)); if (d == (U)-4) { ADD(sum, v); v = 0; } else v = (I)((U)v * 10 + d); i++; }
-F eight_two(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { TWO TWO TWO TWO TWO TWO TWO TWO } else ONEC } ADD(sum, v); return sum; }
-// 10 v + c - 48 as 2 (5 v - 24) + c: does LLVM keep it?
-#define LEA { B c = s[i]; if (c == 44) { ADD(sum, v); v = 0; } else v = (I)(((U)v * 5 - 24) * 2 + c); i++; }
-F eight_lea(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { LEA LEA LEA LEA LEA LEA LEA LEA } else ONEC } ADD(sum, v); return sum; }
-// the total asked about in the same question
-#define FREE { B c = s[i]; if (c == 44) { sum = (I)((U)sum + v); v = 0; } else FAST(v, c); i++; }
-F eight_free(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { FREE FREE FREE FREE FREE FREE FREE FREE } else ONEC } ADD(sum, v); return sum; }
-#define TWOF { U d = (U)s[i] - 48; __asm__("" : "+r"(d)); if (d == (U)-4) { sum = (I)((U)sum + v); v = 0; } else v = (I)((U)v * 10 + d); i++; }
-F eight_both(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { TWOF TWOF TWOF TWOF TWOF TWOF TWOF TWOF } else ONEC } ADD(sum, v); return sum; }
-#define V(X) X(plain) X(now) X(eight) X(eight_two) X(eight_lea) X(eight_free) X(eight_both)
+#define S_both { U d = (U)s[i] - 48; __asm__("" : "+r"(d)); if (d == (U)-4) { sum = (I)((U)sum + v); v = 0; } else v = (I)((U)v * 10 + d); i++; }
+F both(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_both S_both S_both S_both S_both S_both S_both S_both } else ONEC } ADD(sum, v); return sum; }
+#define S_pick { B c = s[i]; int k = c == 44; U a = (U)sum + v, w = (U)v * 10 + c - 48; sum = k ? a : sum; v = k ? 0 : w; i++; }
+F pick(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_pick S_pick S_pick S_pick S_pick S_pick S_pick S_pick } else ONEC } ADD(sum, v); return sum; }
+#define S_unpr { B c = s[i]; U a = (U)sum + v, w = (U)v * 10 + c - 48; if (__builtin_unpredictable(c == 44)) { sum = a; v = 0; } else { v = w; } i++; }
+F unpr(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_unpr S_unpr S_unpr S_unpr S_unpr S_unpr S_unpr S_unpr } else ONEC } ADD(sum, v); return sum; }
+#define S_zero { B c = s[i]; int k = c == 44; U w = (U)v * 10 + c - 48; sum = (I)((U)sum + (k ? v : 0)); v = k ? 0 : w; i++; }
+F zero(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_zero S_zero S_zero S_zero S_zero S_zero S_zero S_zero } else ONEC } ADD(sum, v); return sum; }
+#define S_mask { B c = s[i]; U k = (U)0 - (c == 44); U w = (U)v * 10 + c - 48; sum = (I)((U)sum + (v & k)); v = w & ~k; i++; }
+F mask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { S_mask S_mask S_mask S_mask S_mask S_mask S_mask S_mask } else ONEC } ADD(sum, v); return sum; }
+#define V(X) X(plain) X(now) X(eight) X(both) X(pick) X(unpr) X(zero) X(mask)
 #define NM(f) {#f, f},
 static struct { const char* n; I (*f)(const B*, U); } v[] = {V(NM)};
 static double t0(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
