@@ -297,6 +297,28 @@ fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))
 }
 
+/// `n` bytes of an array in a struct, or of `that + i`, as where they are and how many. More than there are stops the program.
+fn bytes_in(from: &Expr, n: &Expr) -> Option<Vec<Expr>> {
+    let whole = |e: &Expr| match e {
+        Expr::Binary(Op::Add, h, at) => match (&**h, &**at) {
+            (Expr::Var(_), Expr::Binary(Op::Wrap, start, many)) => Some(((**h).clone(), (**start).clone(), (**many).clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (h, start, left) = match whole(from) {
+        Some(all) => all,
+        None => match from {
+            Expr::Binary(Op::Add, a, i) => {
+                let (h, start, many) = whole(a)?;
+                (h, both(Op::Add, start, (**i).clone()), both(Op::Sub, many, (**i).clone()))
+            }
+            _ => return None,
+        },
+    };
+    Some(vec![both(Op::Add, h, start), both(Op::Sub, left.clone(), both(Op::Sub, left, n.clone()))])
+}
+
 fn table(s: &str, args: Vec<Expr>) -> Expr {
     Expr::Call(String::from("Wyve$Table"), String::from(s), args)
 }
@@ -1029,7 +1051,16 @@ impl<'a> Texts<'a> {
                 if s == "#make" || self.target(e).is_some() {
                     return self.made_here(e);
                 }
-                Ok(Expr::Call(i.clone(), s.clone(), self.exprs(args)?))
+                let mut args = self.exprs(args)?;
+                if self.of_lists() && s == "stringWithBytes:length:" && args.len() == 2 {
+                    if let Some(two) = bytes_in(&args[0], &args[1]) {
+                        if !is_pure(&args[0]) {
+                            return self.cannot(String::from("a call in where the bytes begin: put its result in a variable first"), None);
+                        }
+                        args = two;
+                    }
+                }
+                Ok(Expr::Call(i.clone(), s.clone(), args))
             }
             Expr::Send(to, s, args) => {
                 if self.boxed(to) && !s.starts_with(in_box().as_str()) {
@@ -1538,7 +1569,9 @@ impl<'a> Texts<'a> {
         Ok(Some(match s {
             Stmt::Set(x, _, Expr::Call(how, f, all), _) if how == CHANGE => {
                 if !self.is_list(&var(x)) {
-                    return Ok(Some(vec![s.clone()]));
+                    // an array of another type; what is put in may still be asked of one of this
+                    let all = self.exprs(all)?;
+                    return Ok(Some(vec![Stmt::Set(x.clone(), false, Expr::Call(how.clone(), f.clone(), all), l)]));
                 }
                 let h = head_of(x);
                 self.expect_own(&h)?;
@@ -1546,7 +1579,8 @@ impl<'a> Texts<'a> {
             }
             Stmt::Assign(a, i, _, Expr::Call(how, f, all), _) if how == CHANGE => {
                 if !self.is_list(&index(a, i.clone())) {
-                    return Ok(Some(vec![s.clone()]));
+                    let (i, all) = (self.expr(i)?, self.exprs(all)?);
+                    return Ok(Some(vec![Stmt::Assign(a.clone(), i, false, Expr::Call(how.clone(), f.clone(), all), l)]));
                 }
                 let i = self.expr(i)?;
                 let is_plain = is_pure(&i);
@@ -1956,7 +1990,7 @@ impl<'a> Texts<'a> {
             Expr::Call(x, f, all) if head_of(&x) == "self" => send(index("self", Expr::Int(0)), &f, all),
             e => e,
         };
-        let changes = |f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
+        let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
         !changes_self(&changes, &mapped_all(&to_self, &renamed_all(&me, b)))
     }
 
@@ -1976,7 +2010,7 @@ impl<'a> Texts<'a> {
             },
             e => e,
         };
-        let changes = |f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
+        let changes = |_: &str, f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
         // numbers in it may change, which the look for methods would take for more
         !changes_self(&changes, &mapped_all(&to_self, &only_calls(&renamed_all(&me, b))))
     }
@@ -2490,7 +2524,7 @@ pub fn with_selves(impls: &[(String, Vec<Def>, u64)]) -> Vec<(String, Vec<Def>, 
 impl Program {
     /// The methods that write to `self`.
     pub fn changing(&self) -> Vec<(String, String)> {
-        changing_in(&with_selves(&self.impls))
+        changing_in(&with_selves(&self.impls), &self.parts)
     }
 
     /// The program without strings in structs.
