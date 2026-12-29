@@ -1105,26 +1105,29 @@ def debugger():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d).resolve(); shutil.copy(source, d); f = d / "debugged.wyv"
         rc, out = run(WYVEC, "exe", f, "--debug", "-o", d / "p"); expect(rc == 0, out)
-        rc, out = run(d / "p"); expect(rc != 0 and out == "4.5 11 4.0\n", (rc, out))
+        rc, out = run(d / "p"); expect(rc != 0 and out == "4.5 11 4.0\nyvwyvewyve\n", (rc, out))
         rc, ir = run(WYVEC, "build", f, "--program"); expect("!dbg" not in ir and "DILocation" not in ir, "lines without --debug")
         # programs and kernels of all kinds, each as without it
-        for name in ["life", "route", "account", "csvsum"]:
-            rc, out = run(WYVEC, "exe", EX / f"{name}.wyv", "--debug", "-o", d / "q"); expect(rc == 0, out)
-            rc, out = run(WYVEC, "exe", EX / f"{name}.wyv", "-o", d / "r"); expect(rc == 0, out)
+        for name in [*(EX / f"{n}.wyv" for n in ["life", "route", "account", "csvsum"]), HERE / "tests/variables.wyv", HERE / "tests/written.wyv"]:
+            rc, out = run(WYVEC, "exe", name, "--debug", "-o", d / "q"); expect(rc == 0, out)
+            rc, out = run(WYVEC, "exe", name, "-o", d / "r"); expect(rc == 0, out)
             expect(run(d / "q") == run(d / "r"), name)
         for name in ["saxpy", "align", "stencil", "matmul", "transpose"]:
             rc, out = run(WYVEC, "build", EX / f"{name}.wyv", "--program", "--debug", "-o", d / "k.ll"); expect(rc == 0, out)
             rc, out = run(os.environ.get("CC", "clang"), "-O0", "-Wno-override-module", "-c", d / "k.ll", "-o", d / "k.o"); expect(rc == 0 and "invalid debug info" not in out, out)
         if sys.platform != "darwin" or run("xcrun", "-f", "lldb")[0] != 0: return
-        asks = ["b debugged.wyv:10", "b debugged.wyv:22", "b debugged.wyv:29", "run", "p self.x", "p d", "c", "c", "p x[i]", "breakpoint disable 2", "c", "c", "p total", "p i",
-                "breakpoint disable 3", "c", "bt", "up", "p k"]
+        asks = ["b debugged.wyv:10", "b debugged.wyv:22", "b debugged.wyv:29", "b debugged.wyv:47", "b debugged.wyv:50", "run", "p self.x", "p d", "c", "c", "p x[i]", "frame variable x", "breakpoint disable 2", "c", "c", "p total", "p i",
+                "breakpoint disable 3", "c", "frame variable b xs whole part", "breakpoint disable 4", "c", "p part", "c", "bt", "up", "p k", "frame variable xs"]
         # after the check has failed, LLDB would wait for more from the keyboard
         (d / "asks").write_text("\n".join([*asks, "quit"]) + "\n")
         out = subprocess.run(["xcrun", "lldb", "-b", "-s", d / "asks", d / "p"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout
         said = re.findall(r"^\(lldb\) p (.*)\n\(.*\) (.*)$", out, re.M)
-        expect(said == [("self.x", "4.5"), ("d", "1.5"), ("x[i]", "2"), ("total", "0"), ("i", "1"), ("k", "5")], out)
+        expect(said == [("self.x", "4.5"), ("d", "1.5"), ("x[i]", "2"), ("total", "0"), ("i", "1"), ("part", '"yvwyvewyve"'), ("k", "5")], out)
+        # as many elements as there are, a string without what lies behind it, and structs by their names
+        for shown in ["(float[]) x = ([0] = 0, [1] = 2, [2] = 0)", "(Ball) b = (x = 4.5, hits = 1)", "(int[]) xs = ([0] = 7)", '(char[]) whole = "wyve"', '(char[]) part = "yv"']:
+            expect(shown in out, (shown, out))
         # the check that fails stops on its line, and the way back is known
-        expect(re.search(r"frame #1: .*\+\[Work pick:from:\] at debugged.wyv:31\n.*frame #2: .*main at debugged.wyv:45", out), out)
+        expect(re.search(r"frame #1: .*\+\[Work pick:from:\] at debugged.wyv:31\n.*frame #2: .*main at debugged.wyv:52", out), out)
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""

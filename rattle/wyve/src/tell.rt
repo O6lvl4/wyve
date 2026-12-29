@@ -183,7 +183,7 @@ pub fn starts(ir: &str) -> BTreeMap<String, String> {
                 continue;
             }
             let t = l.trim();
-            if let Some(line) = t.strip_prefix("; @") {
+            if let Some(line) = t.strip_prefix("; @").filter(|l| !l.starts_with("=") && !l.starts_with(":")) {
                 now = String::from(line);
             } else if t.starts_with("br ") && !now.is_empty() {
                 for x in l.split("label %.").skip(1) {

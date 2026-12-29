@@ -42,6 +42,13 @@ int main(void) {
     MutableArray<int> *xs = [MutableArray array];
     [xs addObject:7];
     Log(@"%.1f %d %.1f", b.x, [Work pick:0 from:xs], y[1]);
-    Log(@"%d", [Work pick:5 from:xs]);
+    String *whole = @"wyve";
+    String *part = [whole substringFrom:1 length:2];
+    for (int k = 0; k < 2; k++) {
+        part = [part stringByAppendingString:whole];
+    }
+    Log(@"%@", part);
+    part = whole;
+    Log(@"%@ %d", part, [Work pick:5 from:xs]);
     return 0;
 }

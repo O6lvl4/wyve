@@ -1,6 +1,6 @@
 //! A whole program, from what `flat` gives to what is checked.
 
-use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Shared};
+use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Marks, Shared};
 use crate::flatten::first_at;
 use crate::kernel::elab_step;
 use crate::lex::{mistake, Mistake, FILE_LINES};
@@ -389,7 +389,7 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
 
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
-    pub fn elab(self, marks: bool) -> E<Prog> {
+    pub fn elab(self, marks: Marks) -> E<Prog> {
         let here = self.here.clone();
         let (m, mine) = self.on(&here).flat()?;
         let mut callees = Vec::new();
@@ -508,7 +508,7 @@ impl Program {
 
     /// From what was read to a program that may be compiled.
     pub fn checked_here(self) -> E<Prog> {
-        let p = self.elab(false)?;
+        let p = self.elab(Marks::None)?;
         if verify(&p) {
             return Ok(p);
         }

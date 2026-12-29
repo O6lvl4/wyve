@@ -3,6 +3,7 @@
 
 use std::fs;
 use wyve::debug::with_lines;
+use wyve::elab::Marks;
 use wyve::emit;
 use outside::evidence::evidence;
 use outside::fetch;
@@ -515,7 +516,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
 
 /// The IR of a program for a debugger: nothing is optimized, and each instruction carries its line.
 fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<String> {
-    let mut all = module.clone().elab(true).map_err(|ms| {
+    let mut all = module.clone().elab(Marks::Names).map_err(|ms| {
         format!("this program could not be marked for a debugger (a bug in wyvec): {}", ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "))
     })?;
     for (_, d) in all.iter_mut() {
@@ -526,7 +527,7 @@ fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<Strin
     let main = lookup(prog, MAIN).is_some();
     let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
     let ir = emit::emit_part(file, &q, emit::Machine { sme: false, ..machine() });
-    Ok(with_lines(&ir, &q.own, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
+    Ok(with_lines(&ir, &q.own, &module.parts, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
 
 /// `path` as seen from the folder `base`; both are absolute, without links.

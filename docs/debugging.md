@@ -19,8 +19,8 @@ Without `--debug` nothing changes in what is compiled.
 
 What it shows otherwise than Wyve has it:
 
-- An array is a pointer to its first element, and how much is in it is a variable of its own, `xs.count`.
-- A string has `bytes` and `length`. The bytes end at `length`, though the debugger may show more. Of a string that is a
-  literal, there may be only the length, and a string within a struct is a number.
+- An array shows what is in it, and a string its characters. Of a string these are a copy, made when the variable gets its
+  value: up to 1024, and none after a character 0.
+- A string within a struct shows its length, and not its characters: give it a name, `String *name = b.name;`, to see them.
 - A variable is there from the start of its method, and 0 until it gets its value.
 - Methods with `@outer`, `@product`, `@transpose` or `@scan`, and the language's own, have no lines.
