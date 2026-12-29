@@ -27,6 +27,7 @@ pub mod lex;
 pub mod load;
 pub mod matrix;
 pub mod number;
+pub mod mutable;
 pub mod opt;
 pub mod packages;
 pub mod parse;

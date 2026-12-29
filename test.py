@@ -3299,6 +3299,25 @@ def letters():
         for pad, start in (("", 0), ("x", 1)):   # nothing to pad with
             f.write_text(f'int main(void) {{ @autoreleasepool {{ Log(@"%@", [@"a" stringByPaddingToLength:3 withString:@"{pad}" startingAtIndex:{start}]); }} return 0; }}\n'); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and "a" not in out.split(), f"{pad!r}: {rc} {out}")
 tests["letters"] = letters
+def mutables():
+    rc, out = run(WYVEC, "run", HERE / "tests/mutable.wyv"); expect(rc == 0 and out == (HERE / "tests/mutable.txt").read_text(), out)
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text("int main(void) { @autoreleasepool { MutableString *m = [@\"abc\" mutableCopy]; " + MUTABLES[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(MUTABLES, pool.map(one, range(len(MUTABLES)))): expect((rc == want if want is not None else rc not in (0, 1)) and says in out and "bad" not in out, f"{body}: {rc} {out[:300]}")
+        # a type of the program goes before it
+        f = Path(d) / "own.wyv"; f.write_text('typedef struct { int k; } MutableString;\nint main(void) { MutableString m = {3}; Log(@"%d", m.k); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "3\n", out)
+# what follows, how it ends (None: it is stopped), and what is said
+MUTABLES = [("m = [MutableString string];", 1, "setString:"), ('m = @"x";', 1, "setString:"), ('MutableString *n = @"x";', 1, "needs a string of its own"), ("[m explode];", 1, "explode"),
+            ('[m deleteCharactersInRange:MakeRange(2, 2)]; Log(@"bad");', None, ""), ('[m insertString:@"x" atIndex:4]; Log(@"bad");', None, ""),
+            ('UInteger n = 0; [m deleteCharactersInRange:MakeRange(1, ~n)]; Log(@"bad");', None, ""), ('String *s = @"a"; [s appendString:@"b"];', 1, "appendString:"), ('[m appendFormat:@"%d", @"x"];', 1, "needs an"),
+            # what was made of it stays as it was
+            ('String *s = m; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:m]; [m appendString:xs[0]]; Log(@"%@ %@ %@", s, xs[0], m);', 0, "abc abc abcabc\n"),
+            ("m[0] = 'z'; for (Byte c in m) { Print(@\"%c.\", c); } Log(@\"%c\", m[2]);", 0, "z.b.c.c\n"),
+            ('MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[m] = 3; Log(@"%d %@", d[@"abc"], m.length > 9 ? m : @"-");', 0, "3 -\n")]
+tests["strings that change"] = mutables
+tests["oracle: mutable.wyv"] = lambda: oracle(HERE / "tests/mutable.wyv")
 tests["oracle: letters.wyv"] = lambda: oracle(HERE / "tests/letters.wyv")
 def dots():
     """A method called by a dot does what it does in brackets, and a dot is no way around asking a result."""
