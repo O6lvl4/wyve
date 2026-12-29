@@ -416,10 +416,31 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// Does the first round go on by less, so that the others are in line with the cache, where the first array is? A
+    /// vector of 64 bytes always lies in two lines otherwise. To work it out in each round has each wait for the one
+    /// before, and took twice as long.
+    fn is_stepped(&self, w: usize) -> bool {
+        w == 64 && self.far && self.can_line()
+    }
+
     fn start_loop(&mut self, l: &str, at: &str, pred: &str, w: usize, fits: &str) {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
-        self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
+        let mut from = String::from(pred);
+        if self.is_stepped(w) {
+            let u = self.u;
+            for t in u.tests.iter() {
+                self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
+            }
+            self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
+            self.line(format!("%{l}.past = and i64 %{l}.place, 63"));
+            self.line(format!("%{l}.first = sub i64 64, %{l}.past"));
+            self.line(format!("br label %{l}.loop"));
+            self.line(format!("{l}.loop:"));
+            self.line(format!("%{l}.step = phi i64 [ %{l}.first, %{l} ], [ 64, %{l}.on ]"));
+            from = String::from(l);
+        }
+        self.line(format!("%{l}.k = phi i64 [ {at}, %{from} ], [ %{l}.k2, %{l}.on ]"));
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
         self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
@@ -429,21 +450,12 @@ impl<'a> Text<'a> {
 
     fn end_loop(&mut self, l: &str, w: usize, next: &str) {
         self.line(format!("{l}.on:"));
-        if w == 64 && self.far && self.can_line() {
-            // from the second round on in line with the cache, where the first array is: a vector of 64 bytes lies in two
-            // lines otherwise, always. The round after the first sees some once more
-            let u = self.u;
-            for t in u.tests.iter() {
-                self.line(format!("%{l}.place = ptrtoint ptr %{} to i64", t.arr));
-            }
-            self.line(format!("%{l}.after = add i64 %{l}.k, {w}"));
-            self.line(format!("%{l}.there = add i64 %{l}.place, %{l}.after"));
-            self.line(format!("%{l}.past = and i64 %{l}.there, 63"));
-            self.line(format!("%{l}.k2 = sub i64 %{l}.after, %{l}.past"));
+        if self.is_stepped(w) {
+            self.line(format!("%{l}.k2 = add i64 %{l}.k, %{l}.step"));
         } else {
             self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
         }
-        self.line(format!("br label %{l}"));
+        self.line(if self.is_stepped(w) { format!("br label %{l}.loop") } else { format!("br label %{l}") });
         self.line(format!("{l}.out:"));
         self.line(format!("br label %{next}"));
     }
