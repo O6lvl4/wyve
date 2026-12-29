@@ -236,6 +236,12 @@ fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
 }
 
 fn arith(t: Number, op: Op, a: u64, b: u64) -> R<u64> {
+    if op == Op::Like {
+        return match t {
+            Number::Float => Ok(of_float(if float(b).is_sign_negative() { -float(a).abs() } else { float(a).abs() })),
+            _ => Ok(of_double(if double(b).is_sign_negative() { -double(a).abs() } else { double(a).abs() })),
+        };
+    }
     if matches!(op, Op::Min | Op::Max) {
         let is_less = compare(t, Op::Lt, a, b);
         return Ok(if is_less == (op == Op::Min) { a } else { b });
@@ -827,10 +833,9 @@ fn exp(x: f32) -> f32 {
     let t = fma(y, c(0x3FB8_AA3B), c(0x4B40_0000));
     let k = t - c(0x4B40_0000);
     let r = fma(k, c(0xB5BF_BE8E), fma(k, c(0xBF31_7200), y));
-    let mut p = fma(r, c(0x3AB5_858D), c(0x3C09_1DEA));
-    for b in [0x3D2A_AE2F, 0x3E2A_AA48, 0x3EFF_FFFF, 0x3F80_0000, 0x3F80_0000] {
-        p = fma(p, r, c(b));
-    }
+    let z = r * r;
+    let p = fma(z, c(0x3AB5_858D), fma(r, c(0x3C09_1DEA), c(0x3D2A_AE2F)));
+    let p = fma(z, fma(z, p, fma(r, c(0x3E2A_AA48), c(0x3EFF_FFFF))), r) + c(0x3F80_0000);
     let n = t.to_bits().wrapping_sub(0x4B40_0000) as i32;
     let h = n >> 1;
     let power = |n: i32| c((n.wrapping_add(127) as u32).wrapping_mul(1 << 23));

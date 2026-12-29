@@ -173,6 +173,7 @@ in hexadecimal or as `'a'`.
 - `sqrt(x)`, `floor(x)`, `ceil(x)`, `trunc(x)`, `round(x)` and `fabs(x)` are as in C, and give a `float` for a `float`
   and else a `double`. `round` goes away from 0 at a half. `sqrtf(x)` and its like are there for a `float`, too. A loop
   with them goes on vectors, and they give the same on every machine.
+- `copysign(a, b)` is `a` with the sign of `b`.
 - `MIN(a, b)`, `MAX(a, b)` and `abs(x)` work each side out once. `abs` takes a whole number, and stops the program for the
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
@@ -180,7 +181,8 @@ in hexadecimal or as `'a'`.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
   `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
   the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
-  number there is to a `float` (`exp` of a `float`: 1.5 units). Loops with `exp`, `log`, `atan` and `tanh` go on vectors.
+  number there is to a `float` (`exp` of a `float`: 1.5 units). Loops that only fill arrays with them go on vectors; for `sin`, `cos` and `tan` the arrays that are filled have to be
+  `restrict`, or made by the function.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `auto x = e;` has the type of `e`, as in C23, and `const auto x = e;` does not change. So do `for (auto x in xs)` and

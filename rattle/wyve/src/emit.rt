@@ -144,6 +144,7 @@ fn name_of(op: Op) -> &'static str {
         Op::Ne => "ne",
         Op::Min => "min",
         Op::Max => "max",
+        Op::Like => "copysign",
     }
 }
 
@@ -309,6 +310,9 @@ impl<'a> Text<'a> {
         let ty = text_of(t);
         let name = name_of(op);
         let sign = if t == Number::UInt64 { "u" } else { "s" };
+        if op == Op::Like {
+            return self.line(format!("{d} = call {ty} @llvm.copysign.{}({ty} {a}, {ty} {b})", if t == Number::Float { "f32" } else { "f64" }));
+        }
         if matches!(op, Op::Min | Op::Max) {
             if !is_float(t) {
                 let sign = if is_signed(t) { "s" } else { "u" };
@@ -1171,8 +1175,6 @@ fn math_in_place(name: &str) -> &'static str {
         "alwaysinline "
     } else if name.starts_with("far") || name.starts_with("odd") {
         "noinline "
-    } else if name.starts_with("pow") && name != "power_" || name.starts_with("atan2") {
-        ""
     } else {
         "inlinehint "
     }

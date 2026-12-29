@@ -288,7 +288,7 @@ fn as_int(ty: &dyn Fn(&str) -> Option<Number>, line: u64, e: &Expr) -> Option<Ve
 
 /// Does it stand between its two sides, and is it no comparison, nor `&&` or `||`?
 fn is_worked_out(op: Op) -> bool {
-    !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or | Op::Min | Op::Max)
+    !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or | Op::Min | Op::Max | Op::Like)
 }
 
 fn is_comparison(op: Op) -> bool {
@@ -808,13 +808,18 @@ impl Rewriting {
                 let of = if is_short { Expr::Cast(Number::Float, Box::new(of)) } else { of };
                 return Ok(Expr::Call(String::from(MATH), String::from(plain), vec![of]));
             }
-            if lookup(env, f).is_none() && (f == "MIN" || f == "MAX") {
+            if lookup(env, f).is_none() && ["MIN", "MAX", "copysign", "copysignf"].contains(&f) {
                 if args.len() != 2 {
                     return wrong(line, format!("`{}` takes two numbers, not {}", f, args.len()));
                 }
                 let a = self.expr(place, env, line, &args[0])?;
                 let b = self.expr(place, env, line, &args[1])?;
-                return Ok(Expr::Binary(if f == "MIN" { Op::Min } else { Op::Max }, Box::new(a), Box::new(b)));
+                if f == "copysignf" {
+                    let single = |e: Expr| Box::new(Expr::Cast(Number::Float, Box::new(e)));
+                    return Ok(Expr::Binary(Op::Like, single(a), single(b)));
+                }
+                let op = if f == "MIN" { Op::Min } else if f == "MAX" { Op::Max } else { Op::Like };
+                return Ok(Expr::Binary(op, Box::new(a), Box::new(b)));
             }
             if lookup(env, f).is_none() && (f == "min" || f == "max") {
                 return wrong(line, format!("write `{}`, as in Objective-C", if f == "min" { "MIN" } else { "MAX" }));

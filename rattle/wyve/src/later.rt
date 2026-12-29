@@ -86,8 +86,8 @@ impl Later {
         let body = mapped_all(&|e| match e {
             Expr::Call(x, s, args) => match (x.strip_prefix("^").and_then(MathOp::named), args.as_slice()) {
                 (Some(f), _) => Expr::Call(String::from(MATH), String::from(f.name()), args),
-                (None, [a, b]) if x == "^MIN" || x == "^MAX" => {
-                    Expr::Binary(if x == "^MIN" { Op::Min } else { Op::Max }, Box::new(a.clone()), Box::new(b.clone()))
+                (None, [a, b]) if x == "^MIN" || x == "^MAX" || x == "^copysign" => {
+                    Expr::Binary(if x == "^MIN" { Op::Min } else if x == "^MAX" { Op::Max } else { Op::Like }, Box::new(a.clone()), Box::new(b.clone()))
                 }
                 _ => Expr::Call(x, s, args),
             },

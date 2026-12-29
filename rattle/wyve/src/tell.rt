@@ -83,7 +83,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
         Instr::Bin(t, op, d, a, b) => {
             let sign = op.sign().trim_start_matches('?');
             let whole = match op {
-                Op::Min | Op::Max => format!("{}({}, {})", sign, operand(k, a), operand(k, b)),
+                Op::Min | Op::Max | Op::Like => format!("{}({}, {})", sign, operand(k, a), operand(k, b)),
                 _ => format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b))),
             };
             let s = shorter(&whole);
