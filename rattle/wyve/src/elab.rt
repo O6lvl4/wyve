@@ -1141,6 +1141,7 @@ impl<'a> Ctx<'a> {
         self.err(match (e, has) {
             (Expr::Text(_), _) => format!("`{}` needs {}, not a string", p, needs),
             (Expr::Var(y), None) if self.string(y).is_some() => format!("`{}` needs {}, but `{}` is a string; for that there is `%@`", p, needs, y),
+            (Expr::Var(y), None) if y.starts_with('.') => format!("`{}` needs {}, and what the call gives is not one", p, needs),
             (Expr::Var(y), None) => format!("`{}` needs {}, and `{}` is not one", p, needs, y),
             (_, Some(t)) => format!("`{}` needs {}, not {}", p, needs, shown(t)),
             (_, None) => format!("`{}` needs {}", p, needs),

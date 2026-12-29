@@ -292,6 +292,7 @@ These do what they do in Objective-C, on arrays of numbers, structs and strings,
 [found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
 found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found containsObject:4];
+[[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 ```

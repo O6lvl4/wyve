@@ -28,8 +28,9 @@ pub const LIBRARY: [(&str, &str, &[&str]); 8] = [
 ];
 
 /// The methods of the library that return a result, by the first word of their names, what is in it, and whether that has a `*`.
-pub const LIBRARY_RESULTS: [(&str, &str, bool); 4] =
-    [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false)];
+pub const LIBRARY_RESULTS: [(&str, &str, bool); 5] =
+    [("rangeOfString", "Range", false), ("stringWithContentsOfFile", "String", true), ("parseInteger", "Integer", false), ("parseDouble", "double", false),
+        ("indexOfObject", "UInteger", false)];
 
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)
