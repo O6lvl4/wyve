@@ -125,7 +125,7 @@ int main(void)
         [players sortUsingComparator:^(Player x, Player y) { return y.score - x.score; }];
         Log(@"%@ %d", players[0].name.first, players[0].score);
 
-        Array<Player> *fixed = [Array<Player> arrayWithLength:players.count];
+        MutableArray<Player> *fixed = [MutableArray arrayWithLength:players.count];
         Log(@"[%@] %zu", fixed[1].team, fixed[1].team.length);
         [Team copy:players to:fixed count:players.count];
         fixed[0].team = @"gold";

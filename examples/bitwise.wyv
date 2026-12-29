@@ -28,7 +28,7 @@
 int main(void)
 {
     Array<int> *values = @[3, 14, 0, 15];
-    Array<Byte> *bytes = [Array<Byte> arrayWithLength:2];
+    MutableArray<Byte> *bytes = [MutableArray arrayWithLength:2];
     [Nibbles pack:values into:bytes count:2];
     Log(@"%d %d", (int)bytes[0], (int)bytes[1]);
     for (UInteger i = 0; i < 4; i++) { Print(@"%d ", [Nibbles value:i of:bytes]); }

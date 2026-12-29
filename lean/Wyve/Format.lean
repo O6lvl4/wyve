@@ -51,7 +51,7 @@ def formatFn (selector : String) : String × String :=
   let body := match pieces with
     | [.inr .size] | [.inr .integer] =>
       -- a number alone is made where it stays
-      s!"WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:24];
+      s!"WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:24];
          WYVUInteger at = {spell "text" (values.headD (.size, 0)).1 0};
          return [WYVString stringWithBytes:text + at length:24 - at];"
     | _ =>
@@ -71,7 +71,7 @@ def formatFn (selector : String) : String × String :=
         | .inr q@(.wide _ w _) => (out ++ [s!"at += [WYVOutput pad:s{i} to:text + at room:text.length - at width:{w} flags:{q.flags}];"], i + 1)
         | .inr q => (out ++ [s!"at += [WYVOutput put:{name q i} to:text + at room:text.length - at];"], i + 1)
       "\n".intercalate (buffers ++ spelled ++
-        [s!"WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:{" + ".intercalate (sizes ++ [toString fixed])}];", "WYVUInteger at = 0;"] ++ puts ++
+        [s!"WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:{" + ".intercalate (sizes ++ [toString fixed])}];", "WYVUInteger at = 0;"] ++ puts ++
         ["return [WYVString stringWithBytes:text length:at];"])
   (head ++ ";", head ++ "\n{\n" ++ body ++ "\n}")
 

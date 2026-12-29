@@ -14,7 +14,7 @@
     for (UInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
             for (UInteger i = 0; i < 100; i++) {
-                Array<int> *xs = [Array<int> arrayWithLength:n];
+                MutableArray<int> *xs = [MutableArray arrayWithLength:n];
                 for (UInteger j = 0; j < n; j++) { xs[j] = 3 * (int)j; }
                 for (UInteger j = 0; j < n; j++) { sum += (Int64)xs[j]; }
             }
