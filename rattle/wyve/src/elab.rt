@@ -403,6 +403,11 @@ fn mark(line: &str) -> Code {
     Code::Assume(format!("@{}", line), format!("@{}", line))
 }
 
+/// What a copy of the program that is not the one to compile says of itself: nothing, the line of each statement for
+/// `wyvec why`, or also where names lead, for a debugger.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Marks { None, Lines, Names }
+
 pub fn marked(line: u64, c: Code) -> Code {
     seq(mark(&format!("{}", line)), c)
 }
@@ -455,7 +460,7 @@ struct Ctx<'a> {
     /// The arrays that grow, what they hold, and how many pools were open
     growing: Vec<(String, String, usize)>,
     /// Should every statement carry its line, for `wyvec why`?
-    marks: bool,
+    marks: Marks,
     /// The array that is to receive what the next call returns
     into: Option<Bind>,
     /// The variable that is to receive the struct which the next call returns
@@ -2942,7 +2947,7 @@ impl<'a> Ctx<'a> {
                     inner.walked.insert(0, w);
                 }
                 let step = set(iv, bin(Op::Add, uv(iv), u64_of(1)));
-                let step = if c.marks { marked(*line, step) } else { step };
+                let step = if c.marks != Marks::None { marked(*line, step) } else { step };
                 let rounds = inner.rounds(&eb(Op::Lt, loop_left(iv, *sub), hi.clone()), b, step)?;
                 Ok((seq(set(iv, u64_of(*lo)), rounds), c))
             }
@@ -3038,6 +3043,21 @@ impl<'a> Ctx<'a> {
         Ok(all_then(all, Code::Skip))
     }
 
+    /// For a debugger, after a statement that gives a string or a struct its name: `=s array start` says where the
+    /// characters of `s` are, with `-` for the start of the array, and `:b Ball` what `b` is.
+    fn named_by(&self, s: &Stmt) -> Code {
+        let x = match s {
+            Stmt::Record(_, x, _, _, _) | Stmt::Set(x, _, _, _) => x,
+            _ => return Code::Skip,
+        };
+        match (self.string(x), s) {
+            (Some(View { bytes, start: None, length: Expr::Var(_) }), _) => mark(&format!("={x} {bytes} -")),
+            (Some(View { bytes, start: Some(Expr::Var(i)), length: Expr::Var(_) }), _) => mark(&format!("={x} {bytes} {i}")),
+            (None, Stmt::Record(ty, _, _, _, _)) if self.fields(ty).is_some() => mark(&format!(":{x} {ty}")),
+            _ => Code::Skip,
+        }
+    }
+
     fn stmts(&self, body: &[Stmt]) -> E<Code> {
         let s = match body.first() {
             Some(s) => s,
@@ -3049,7 +3069,8 @@ impl<'a> Ctx<'a> {
             return self.stmts(&first);
         }
         let (a, c) = self.stmt(s)?;
-        let a = if self.marks { marked(s.line(), a) } else { a };
+        let a = if self.marks == Marks::None { a } else { marked(s.line(), a) };
+        let a = if self.marks == Marks::Names { all_then(vec![a], c.named_by(s)) } else { a };
         if rest.is_empty() {
             return Ok(a);
         }
@@ -3082,7 +3103,7 @@ fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
     Err(vec![m])
 }
 
-pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: bool) -> E<Fun> {
+pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<Fun> {
     let k = &s.contracts;
     let structs = all.structs;
     if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
@@ -3105,7 +3126,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         arrays: s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect(),
         lens: k.bounds.clone(), vars: Vec::new(), line, temp: String::from(".c"), depth: 0, jump: None,
         records: Vec::new(), values: Vec::new(), strings: Vec::new(), literals: Vec::new(), pools: 0, levels: Vec::new(),
-        growing: Vec::new(), marks: marks && k.accel.is_none(), into: None, base: None, resets: Vec::new(),
+        growing: Vec::new(), marks: if k.accel.is_none() { marks } else { Marks::None }, into: None, base: None, resets: Vec::new(),
         walked: Vec::new(), fixed: Vec::new(),
     };
     for p in s.params.iter() {

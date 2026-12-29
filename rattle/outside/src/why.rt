@@ -2,6 +2,7 @@
 //! the next.
 
 use wyve::conform::ADDED_TO_STRINGS;
+use wyve::elab::Marks;
 use wyve::emit;
 use wyve::lex::as_written;
 use wyve::load::{is_prelude, Files};
@@ -58,7 +59,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
         format!("`why` could not mark this program (a bug in wyvec): {}", all.join("; "))
     };
     let prog = m.clone().checked().map_err(marked)?;
-    let all = opt_marked(&m.clone().elab(true).map_err(marked)?, on.asking);
+    let all = opt_marked(&m.clone().elab(Marks::Lines).map_err(marked)?, on.asking);
     let prints = emit::prints(&prog);
     let part = |own: Prog| emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
     let mut plain = all.clone();
