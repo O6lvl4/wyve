@@ -438,7 +438,9 @@ impl<'a> Text<'a> {
         let n = &u.n;
         // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
         let start = self.width().max(32);
-        // or, if those before are known to be the same, back among them: then none is looked at just to get in line
+        // or, if those before are known to be the same, back among them: then none is looked at just to get in line. With
+        // vectors of 32 on x86 1000 bytes took 1.04 to 1.08 times as long as with a look at 32 more; but with that look 129 to
+        // 300 took 1.1 times as long, and to choose by the length made 300 to 1000 slower, as nobody foresees it
         let seen = self.after || at != "0";
         self.line(format!("{l}:"));
         if !seen {
