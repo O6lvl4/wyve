@@ -1,8 +1,9 @@
 //! Dictionaries and arrays of strings (`Dictionary.lean`), rewritten to arrays that grow before anything else
 //! looks at a function:
 //!
-//!     sums.keys    the bytes of all keys, one after the other
-//!     sums.ends    where key `i` ends in there; key 0 is none, and ends at 0
+//!     sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a
+//!                  `WYVString *` that was taken from here has no others
+//!     sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
 //!     sums.values  the value of key `i`; that of none is 0
 //!     sums.slots   the hash table: for each slot, a key's number, or 0
 //!
@@ -10,6 +11,7 @@
 //! an array of those, as any that a program has; key 0 has one with zeros in it.
 
 use crate::program::*;
+use crate::surface::{BOX, BOX_FIELD};
 use crate::texts::{Field, Shapes};
 use crate::tree::*;
 use crate::walk::*;
@@ -31,6 +33,21 @@ pub struct Tables<'a> {
 const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `addObject:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
 const VALUES_OPS: &str = "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`";
 const STRUCTS_OPS: &str = "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
+
+const BOXES_OPS: &str = "a dictionary of strings has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
+
+fn structs_ops(ty: &str) -> &'static str {
+    if ty == BOX { BOXES_OPS } else { STRUCTS_OPS }
+}
+
+/// That there is nothing at the end of this path.
+fn lacks(ty: &str, path: &str) -> String {
+    if ty == BOX {
+        let rest: String = path.chars().skip(BOX_FIELD.len() + 1).collect();
+        return format!("a string has no field `{}`", rest);
+    }
+    format!("`{}` has no field `{}`", ty, path)
+}
 
 /// The type in the names of the prelude's functions that there are one of for each type.
 pub fn word_of(t: Number) -> &'static str {
@@ -125,6 +142,11 @@ fn emptied(d: &str, values: &str, none: Expr, line: u64) -> Vec<Stmt> {
     vec![push(&part(d, "ends"), Expr::Int(0), line), push(values, none, line)]
 }
 
+/// Puts a string into the bytes `keys`, and is the number that says where it is.
+fn place_of(text: Expr, keys: &str) -> Expr {
+    table("put:into:", vec![text, var(keys)])
+}
+
 /// First `first`, and then `last` with `.at`, the number of the key, which is there from now on, with
 /// `none` for a value if it was not before.
 fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Option<Stmt>, last: Stmt) -> Stmt {
@@ -139,8 +161,8 @@ fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Opti
     all.push(declare(".at", find_key(d, var(".k")), line));
     let new = vec![
         Stmt::Set(String::from(".at"), false, many(&ends), line),
-        call(&keys, "addObjectsFromArray:", vec![var(".k")], line),
-        push(&ends, many(&keys), line),
+        declare(".to", place_of(var(".k"), &keys), line),
+        push(&ends, var(".to"), line),
         push(values, none, line),
         // never more than half full, so that a search soon ends
         declare(".from", var(".at"), line),
@@ -237,6 +259,24 @@ impl<'a> Tables<'a> {
         }
     }
 
+    /// A row of strings: see `rows.rt`. Before the first string there is one that is none.
+    fn row(&self, line: u64, e: &Expr) -> E<Option<Vec<Expr>>> {
+        if let Expr::Binary(Op::Add, x, at) = e {
+            if let (Expr::Var(x), Expr::Binary(Op::Wrap, start, many)) = (&**x, &**at) {
+                if let Some(Table::Strings(_)) = self.lookup(x) {
+                    let start = self.expr(line, start)?;
+                    let many = self.expr(line, many)?;
+                    let ends = bin(Op::Wrap, start, bin(Op::Add, many, Expr::Int(1)));
+                    return Ok(Some(vec![
+                        bin(Op::Add, var(&part(x, "keys")), Expr::Int(0)),
+                        bin(Op::Add, var(&part(x, "ends")), ends),
+                    ]));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// A dictionary is passed as the arrays it is made of.
     fn pass(&self, line: u64, args: &[Expr]) -> E<Vec<Expr>> {
         let mut out = Vec::new();
@@ -244,7 +284,10 @@ impl<'a> Tables<'a> {
             let x = match a {
                 Expr::Var(x) => x,
                 a => {
-                    out.push(self.expr(line, a)?);
+                    match self.row(line, a)? {
+                        Some(mut row) => out.append(&mut row),
+                        None => out.push(self.expr(line, a)?),
+                    }
                     continue;
                 }
             };
@@ -294,7 +337,7 @@ impl<'a> Tables<'a> {
                 }
                 match self.lookup(x) {
                     Some(Table::Values(_, _)) => wrong(line, format!("`{}` is a dictionary; {}", x, VALUES_OPS)),
-                    Some(Table::Structs(_, _)) => wrong(line, format!("`{}` is a dictionary; {}", x, STRUCTS_OPS)),
+                    Some(Table::Structs(s, _)) => wrong(line, format!("`{}` is a dictionary; {}", x, structs_ops(s))),
                     Some(Table::Strings(_)) => wrong(line, format!("`{}` is not a string; {}", x, STRINGS_OPS)),
                     None => Ok(e.clone()),
                 }
@@ -311,7 +354,11 @@ impl<'a> Tables<'a> {
                     }
                     None => {}
                 }
-                if let Some((d, _, _, f)) = self.inside(a) {
+                if let Some((d, s, _, f)) = self.inside(a) {
+                    let is_length = f.ends_with(".length") || f.ends_with(".#") || f.ends_with(".count");
+                    if !is_length && matches!(self.shapes.field(&s, &f), Field::None) {
+                        return wrong(line, lacks(&s, &f));
+                    }
                     return Ok(index(&format!("{}.{}", structs_of(&d), f), find_key(&d, i)));
                 }
                 // `names[i].length`
@@ -372,7 +419,7 @@ impl<'a> Tables<'a> {
                 }
                 STRINGS_OPS
             }
-            Table::Structs(_, _) => STRUCTS_OPS,
+            Table::Structs(s, _) => structs_ops(s),
             Table::Values(_, _) => VALUES_OPS,
         };
         if kind != Table::Strings(true) && kind != Table::Strings(false) {
@@ -394,6 +441,7 @@ impl<'a> Tables<'a> {
                 ("indexesSortedByValue", 0) => {
                     return match &kind {
                         Table::Values(t, _) => Ok(table(&format!("{}Order:count:", word_of(*t)), counted(&[&values]))),
+                        Table::Structs(s, _) if s == BOX => unsupported(line, String::from("sorting a dictionary by strings that are its values")),
                         _ => wrong(line, String::from("structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`")),
                     }
                 }
@@ -412,7 +460,7 @@ impl<'a> Tables<'a> {
             Field::Text => Stmt::Record(String::from("WYVString"), v, vec![e], false, line),
             Field::Struct(t) if add => return wrong(line, format!("a `{}` has no `+`", t)),
             Field::Struct(t) => Stmt::Record(t, v, vec![e], false, line),
-            Field::None => return wrong(line, format!("`{}` has no field `{}`", ty, path.strip_prefix(".").unwrap_or(path))),
+            Field::None => return wrong(line, lacks(ty, path.strip_prefix(".").unwrap_or(path))),
         };
         let values = structs_of(d);
         let last = Stmt::Assign(format!("{}{}", values, path), var(".at"), add, var("$v"), line);
@@ -443,16 +491,16 @@ impl<'a> Tables<'a> {
 
     fn remove_all(&self, d: &str, line: u64) -> E<Vec<Stmt>> {
         let gone = |a: &str| call(a, "removeAllObjects", Vec::new(), line);
-        let (keys, ends, slots) = (part(d, "keys"), part(d, "ends"), part(d, "slots"));
+        let (ends, slots) = (part(d, "ends"), part(d, "slots"));
         let (values, none) = match self.lookup(d) {
             None => return Ok(vec![gone(d)]),
             Some(Table::Strings(false)) => return frozen(d, STRINGS, line),
-            Some(Table::Strings(_)) => return Ok(vec![gone(&keys), gone(&ends), push(&ends, Expr::Int(0), line)]),
+            Some(Table::Strings(_)) => return Ok(vec![gone(&ends), push(&ends, Expr::Int(0), line)]),
             Some(Table::Values(_, false) | Table::Structs(_, false)) => return frozen(d, DICTIONARY, line),
             Some(Table::Values(t, _)) => (part(d, "values"), none_of(*t)),
             Some(Table::Structs(s, _)) => (structs_of(d), self.shapes.zero(s)),
         };
-        let mut out = vec![gone(&keys), gone(&ends), gone(&values)];
+        let mut out = vec![gone(&ends), gone(&values)];
         out.append(&mut emptied(d, &values, none, line));
         let zero = Stmt::Assign(slots.clone(), var(".j"), false, Expr::Int(0), line);
         out.push(Stmt::Loop(String::from(".j"), 0, 0, many(&slots), vec![zero], line));
@@ -502,16 +550,11 @@ impl<'a> Tables<'a> {
                         let text = self.expr(line, &args[0])?;
                         Ok(vec![block(vec![
                             Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
-                            call(&keys, "addObjectsFromArray:", vec![var(".k")], line),
-                            push(&ends, many(&keys), line),
+                            declare(".to", place_of(var(".k"), &keys), line),
+                            push(&ends, var(".to"), line),
                         ], line)])
                     }
-                    ("removeLastObject", 0) => {
-                        let gone = |a: &str| call(a, "removeLastObject", Vec::new(), line);
-                        let last = index(&ends, bin(Op::Sub, many(&ends), Expr::Int(1)));
-                        let shrink = Stmt::While(bin(Op::Gt, many(&keys), var(".to")), vec![gone(&keys)], Vec::new(), line);
-                        Ok(vec![gone(&ends), block(vec![declare(".to", last, line), shrink], line)])
-                    }
+                    ("removeLastObject", 0) => Ok(vec![call(&ends, "removeLastObject", Vec::new(), line)]),
                     ("sort", 0) => Ok(vec![call("WYVTable", "sort:used:ends:count:", counted(&[&keys, &ends]), line)]),
                     _ => plain(),
                 }
