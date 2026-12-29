@@ -33,6 +33,7 @@ def main (args : List String) : IO Unit := do
   -- what the masked way has instead
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   unless (preludeText.splitOn ("    if (n > 16" ++ look)).length == 2 do throw (.userError "near")
+  unless (preludeText.splitOn (oneWay "> 16")).length == 2 do throw (.userError "one way")
    write "prelude_tables" preludeTables; write "prelude_copy" preludeCopy
   -- the parts of LLVM IR that every program is given as they are
   let ir (name text : String) := IO.FS.writeFile (System.FilePath.mk args.head! / (name ++ ".ll")) text
