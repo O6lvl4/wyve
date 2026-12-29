@@ -37,7 +37,9 @@ F half_(const B* a, const B* b, U n) { if (n > 16) { if (n > 32) return large(a,
 IN uint32_t df(const B* a, const B* b, U n) { __mmask32 k = _bzhi_u32(~0u, (unsigned)n); return _mm256_mask_cmpneq_epi8_mask(k, _mm256_maskz_loadu_epi8(k, a), _mm256_maskz_loadu_epi8(k, b)); }
 IN U df64(const B* a, const B* b, U n) { __mmask64 k = _bzhi_u64(~0ull, n); return _mm512_mask_cmpneq_epi8_mask(k, _mm512_maskz_loadu_epi8(k, a), _mm512_maskz_loadu_epi8(k, b)); }
 #else
-#error "no masked loads on this machine"
+#define NOMASK 1
+IN uint32_t df(const B* a, const B* b, U n) { uint32_t m = 0; for (U i = 0; i < n; i++) m |= (uint32_t)(a[i] != b[i]) << i; return m; }
+IN U df64(const B* a, const B* b, U n) { U m = 0; for (U i = 0; i < n; i++) m |= (U)(a[i] != b[i]) << i; return m; }
 #endif
 F mask32(const B* a, const B* b, U n) { if (n > 32) return large(a, b, n); uint32_t m = df(a, b, n); if (!m) return 0; U k = __builtin_ctz(m); return SG(a[k], b[k]); }
 F mask64(const B* a, const B* b, U n) { if (n > 64) return large(a, b, n); U m = df64(a, b, n); if (!m) return 0; U k = __builtin_ctzll(m); return SG(a[k], b[k]); }
@@ -51,7 +53,11 @@ static int cmpd(const void* a, const void* b) { double x = *(double*)a, y = *(do
 V(LOOP)
 #define NM(f) {#f, run_##f, f},
 struct { const char* n; I (*f)(U); int (*g)(const B*, const B*, U); } v[] = {V(NM)};
-int main(void) { srand(3); for (int i = 0; i < 8192; i++) l[i] = r[i] = 'a' + rand() % 26; for (int i = 40; i < 8192; i += 97) r[i] ^= 1; int c = sizeof v / sizeof *v;
+int main(void) {
+#ifdef NOMASK
+  puts("order: no masked loads here");
+#endif
+  srand(3); for (int i = 0; i < 8192; i++) l[i] = r[i] = 'a' + rand() % 26; for (int i = 40; i < 8192; i += 97) r[i] ^= 1; int c = sizeof v / sizeof *v;
   for (int t = 0; t < 3000000; t++) { U n = rand() % 70, i = rand() % 7000, j = rand() % 2 ? i : (U)rand() % 7000; int w = libc(l + i, r + j, n); for (int q = 1; q < c; q++) if (v[q].g(l + i, r + j, n) != w) return printf("%s WRONG at %d\n", v[q].n, (int)n), 1; }
   static const int sp[][2] = {{4, 7}, {8, 16}, {17, 32}, {4, 32}, {33, 64}, {1, 64}}; printf("%-22s", ""); for (int q = 0; q < c; q++) printf("%8s", v[q].n); puts("");
   for (int mix = 0; mix < 2; mix++) for (int z = 0; z < 6; z++) { U n = mix ? 1 << 17 : 8192; srand(7); for (U i = 0; i < n; i++) { st[i] = mix ? rand() % 7000 : i % 64; ln[i] = sp[z][0] + rand() % (sp[z][1] - sp[z][0] + 1); }
