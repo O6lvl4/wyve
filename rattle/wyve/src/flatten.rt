@@ -3,6 +3,7 @@
 
 use crate::blocks::parsed;
 use crate::format;
+use crate::later::{outlined, owned};
 use crate::load::{is_prelude, Joined};
 use crate::parse::line_text;
 use crate::program::*;
@@ -291,6 +292,8 @@ impl Program {
             let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
             text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
         }
+        let (outline, cut) = outlined(&text);
+        let whole = std::mem::replace(&mut text, String::new());
         text.push_str(&format::source(&used));
         if tables {
             text.push_str(sources::PRELUDE_TABLES);
@@ -302,7 +305,11 @@ impl Program {
         if self.owns_strings {
             text.push_str(sources::NAMES);
         }
-        let q = parsed(&text)?;
+        let mut q = parsed(&format!("{outline}{text}"))?;
+        match owned(&q.impls, cut) {
+            Some(later) => self.later = later,
+            None => q = parsed(&format!("{whole}{text}"))?,
+        }
         let added = self.iface("WYVString_added").map_or(Vec::new(), |i| i.1.clone());
         if let Some(own) = q.ifaces.iter().find(|i| i.0 == "WYVString") {
             for s in added.iter() {
