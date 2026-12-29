@@ -346,7 +346,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
   let m : Module := { m with impls }
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
   let mine := m.impls.length
-  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ (if tables || has (·.hasCopy) then preludeCopy else "") ++ listsSource (m.lists.map (·.2.2)).eraseDups) with
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ (if tables || !m.lists.isEmpty || has (·.hasCopy) then preludeCopy else "") ++ listsSource (m.lists.map (·.2.2)).eraseDups) with
     | .ok q =>
       let own := (q.ifaces.lookup "WYVString").map (·.1) |>.getD []
       for s in (m.ifaces.lookup addedToStrings).map (·.1) |>.getD [] do

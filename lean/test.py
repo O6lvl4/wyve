@@ -2203,6 +2203,13 @@ def held():
             (body, want), f = WITH_HELD[k], Path(d) / f"a{k}.wyv"; f.write_text(HELD.replace("MAIN", body)); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out and "WYV" not in out) if want.startswith("!") else (rc == 0 and out.strip() == want.strip()), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_HELD))))
+        # each by itself: nothing else in the program asks for what the library has for it
+        f = Path(d) / "alone.wyv"
+        for kind, value, shown in [("int", "@[1, 2]", "%d"), ("Byte", "@[1, 2]", "%d"), ("BOOL", "@[NO, YES]", "%d"), ("double", "@[1.0, 2.0]", "%.0f"), ("UInteger", "@[1, 2]", "%zu"), ("Int64", "@[1, 2]", "%lld"), ("float", "@[1.0f, 2.0f]", "%.0f")]:
+            f.write_text(f"@interface P : Struct\n@property Array<{kind}> *xs;\n@end\n" + in_main(f'P a = [P new]; a.xs = {value}; P b = a; b.xs = a.xs; Print(@"%zu {shown}", b.xs.count, {"b.xs[1] ? 1 : 0" if kind == "BOOL" else "(int)b.xs[1]" if kind == "Byte" else "b.xs[1]"});'))
+            rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == ("2 1" if kind == "BOOL" else "2 2"), f"{kind}: {rc} {out[:300]}")
+        f.write_text("typedef struct { int k; } B;\n@interface P : Struct\n@property Array<B> *bs;\n@end\n" + in_main('P a = [P new]; B b = {4}; a.bs = @[b]; Print(@"%d", a.bs[0].k);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "4", f"structs: {rc} {out[:300]}")
 
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
