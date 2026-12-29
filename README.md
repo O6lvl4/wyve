@@ -12,7 +12,9 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The checker is written in Lean 4, and the checker that runs is the one that is proven.
+The checker is written in Lean 4, and the checker that runs is the one that is proven. The compiler is
+also being written again in [Rattle](https://github.com/anthropics/rattle), which is meant to take
+over the releases: [two compilers](#two-compilers).
 
 ```objc
 @interface Mix
@@ -146,13 +148,35 @@ Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself,
 from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
 is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
 
+## Two compilers
+
+| | [`lean/`](lean/) | [`rattle/`](rattle/README.md) |
+|---|---|---|
+| Written in | Lean 4 | Rattle |
+| Releases and Homebrew | this one, today | planned to take over |
+| Proven | everything in the list above | part of it, for kernels |
+
+Proven for the one in Rattle, about the meaning of the source:
+
+- An accepted kernel with `@effect` writes only what `writes(…)` names, and what it writes depends
+  only on what `reads(…)` names.
+- An accepted kernel with `@bounds` touches only live memory, if its caller passes buffers that long.
+- Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, if its caller
+  keeps the `@noalias` promise.
+- The library that holds the compiler has no undefined behavior, whatever source it is given. This is
+  about Rattle's intermediate representation, and does not cover the part that calls C.
+
+Its control-flow graph for functions is not proven. That both compilers do the same is tested, not
+proven. After the change, the one in Lean stays as the backward-compatible one.
+[rattle/README.md](rattle/README.md) says how it is built and compared.
+
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
 refuses by name. Not there yet: Windows.
 
-The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
-contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
+An earlier compiler, in Racket, was removed after `c3ee6be`. It had
+contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
 ## Documentation
@@ -160,6 +184,7 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
+- [The compiler in Rattle](rattle/README.md): what is proven of it, and how it is held to the one in Lean
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)

@@ -8,7 +8,7 @@ typedef struct { int x; } Ball;
 @end
 @implementation Q
 + (String *)g { return N; }
-+ (Array<int> *)upTo:(int)n { Array<int> *xs = [Array<int> arrayWithLength:(UInteger)n]; for (UInteger i = 0; i < (UInteger)n; i++) xs[i] = (int)(i * i); return xs; }
++ (Array<int> *)upTo:(int)n { MutableArray<int> *xs = [MutableArray arrayWithLength:(UInteger)n]; for (UInteger i = 0; i < (UInteger)n; i++) xs[i] = (int)(i * i); return xs; }
 + (void)each:(void (^)(int x))body { body(1); body(2); }
 @end
 int main(void) {

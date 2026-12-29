@@ -543,6 +543,10 @@ def FCtx.tyOf (c : FCtx) : SExpr → Option GTy
       (← c.structs.lookup n).lookup (s.drop 1).toString else c.sentTo to s
   | .send x s _ => c.sentTo x s
 
+/-- An array that this function made or got from a call, and that does not change. -/
+def FCtx.isOwnArray (c : FCtx) (x : String) : Bool :=
+  c.fixed.contains x && !c.sig.params.any (·.name == x) && c.arrays.any fun p => (p.name == x || p.name.startsWith (x ++ ".")) && (c.levels.lookup p.name).isSome
+
 /-- The length `arr` is checked against, once its use is allowed. -/
 def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := do
   let some p := c.arrays.find? (·.name == arr) | err c.line (match c.record? arr with
@@ -550,6 +554,9 @@ def FCtx.array (c : FCtx) (arr : String) (t : GTy) (write : Bool) : E String := 
     | none => s!"`{arr}` is not defined")
   let some e := p.ty.elem | err c.line s!"`{arr}` is not a pointer"
   unless e = t do err c.line s!"`{arr}` holds {e.show}, not {t.show}"
+  let whole := (arr.splitOn ".").head!
+  if write && p.ty.isConst && c.isOwnArray whole then
+    err c.line s!"`{(whole.splitOn "$").head!}` is an `{arrayName}`, which does not change: make it a `{growingName}<…>`"
   if write && p.ty.isConst then
     err c.line s!"cannot write through `const` pointer `{arr}`"
   let own := !c.sig.params.any (·.name == arr)
@@ -969,7 +976,9 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
         err c.line s!"`{x}` is not an array of its own: its values lie between the other fields" (notes := ["@layout(columns) on the struct would make it one"])
       unless q.ty.elem == elem do err c.line s!"`{x}` does not point at what `{p.name}` expects"
       if q.ty.isConst && !p.ty.isConst then
-        err c.line s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`"
+        err c.line (if c.isOwnArray (x.splitOn ".").head! then
+          s!"`{(x.splitOn ".").head!}` is an `{arrayName}`, which does not change, and `{selector}` may write through `{p.name}`: make it a `{growingName}<…>`"
+          else s!"`{x}` is `const`, but `{selector}` may write through `{p.name}`")
       if let some n := d.sig.contracts.aligns.lookup p.name then
         err c.line s!"`{p.name}` of `{selector}` is @align({n}), but `{x}` carries no @align" "WVN051"
       if p.noalias && !q.noalias then
@@ -1581,7 +1590,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
       let ((a, an), (b, bn)) := (← part p, ← part q)
       return (.seq (.set .u64 length (.ubin .add (.var .u64 an) (.var .u64 bn))) (.join c.pools x a an b bn), c.bound x .u8 false true)
     | _ =>
-      unless e.isCall do err line s!"an array gets its name from `[{arrayName}<{type}> arrayWithLength:n]` or from a call that returns one"
+      unless e.isCall do err line s!"an array gets its name from `[{growingName}<{type}> arrayWithLength:n]` or from a call that returns one"
       let some ty := elem | err line (unsupported := true) "a returned array of structs"
       let (calls, e) := pulledCall c.temp (c.fitted e)
       let g ← c.withPulled calls e fun c e => do
@@ -1596,8 +1605,9 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
                             arrays := c.arrays.map fun p => if its p.name then { p with ty := (p.ty.elem.map (Ty.pointer · true)).getD p.ty } else p })
   | .growing type x room line => do
     let c := { c with line }
+    let (room, full) := match room with | .call "#zeros" _ [n] => (n, true) | _ => (room, false)
     let (g, c') ← c.stmt (.pointer type x (.call type "alloc:" [room]) line)
-    return (.seq g (.set .u64 (countName x) (.u64 0)),
+    return (.seq g (.set .u64 (countName x) (if full then .var .u64 (lengthName x) else .u64 0)),
       { c' with growing := (x, type, c.pools) :: c'.growing, vars := (countName x, .u64, false) :: c'.vars })
   | .pool b line => do
     let inner ← { c with line, pools := c.pools + 1 }.stmts b
@@ -1720,7 +1730,7 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     if s == "sort" && args.isEmpty then if let some p := c.arrays.find? (·.name == x) then
       c.still x
       let some t := p.ty.elem | err line s!"`{x}` is not an array"
-      if p.ty.isConst then err line s!"`{x}` is `const`, so it cannot be sorted"
+      if p.ty.isConst then err line (if c.isOwnArray x then s!"`{x}` is an `{arrayName}`, which does not change: make it a `{growingName}<…>`, or take a sorted copy" else s!"`{x}` is `const`, so it cannot be sorted")
       let some n := (if (c.levels.lookup x).isSome then some (lengthName x) else c.lens.lookup x) | err line s!"sorting `{x}` needs its length: add @bounds({x}: <length parameter>)"
       if (factors n).isSome then err line (unsupported := true) "sorting an array whose length is a product"
       return (← c.call none "WYVSort" s!"{((typeNames.find? (·.2 == t)).map (·.1)).getD ""}:count:" [.var x, .var (if n.startsWith ".n." then manyOf x else n)], c)
@@ -1799,10 +1809,11 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
         let some (type, _) := typeNames.find? (·.2 == t) | err line "no such type"
         let (g, c') ← c.stmt (.pointer type ".out" e line)
         return (.seq g (.seq (.set .u64 off (.u64 0)) (.seq (.set .u64 n (.var .u64 (lengthName ".out"))) (.retp ".out" (sizeName ".out") off n))), c')
-      let some (x, start) := e.pointer | err line s!"an array is needed here: its name, that plus an offset, or `[{arrayName}<…> arrayWithLength:n]`"
+      let some (x, start) := e.pointer | err line s!"an array is needed here: its name, that plus an offset, or `[{growingName}<…> arrayWithLength:n]`"
       let some p := c.arrays.find? (·.name == x) | err line s!"`{x}` is not an array"
       unless p.ty.elem = some t do err line s!"`{x}` does not hold {t.show}"
-      if p.ty.isConst then err line s!"`{x}` is `const`, and what is returned may be written to"
+      -- one of its own has no other name once this returns
+      if p.ty.isConst && !c.isOwnArray x then err line s!"`{x}` is `const`, and what is returned may be written to"
       if c.records.any fun r => r.names.contains x then err line (unsupported := true) "returning a field of an array of structs"
       lives c x
       let some len := c.lens.lookup x | err line s!"returning `{x}` needs its length: add @bounds({x}: <length parameter>)"
