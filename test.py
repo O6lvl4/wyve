@@ -2273,7 +2273,7 @@ def said_otherwise():
         rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
         size = {w: len(re.findall(r"^\.L", re.search(rf"^define[^\n]*@S_{w}_count_\(.*?^}}", ir, re.M | re.S)[0], re.M)) for w in ways}
         # eight rounds at once are many blocks; one after the other they are about ten
-        expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2 and w != "ahead"]; expect(not slow, f"one round at a time: {slow}, {size}")
+        expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
         oracle(f)
 
 def foreign():
