@@ -572,7 +572,7 @@ MASKED_SABOTAGE = [
   ("order: the later half first", "%.p.soon = icmp ne", "%.p.soon = icmp eq", "compare"),
   ("order: the last 128 begin too soon", "%.t.k = sub i64 %n, 128", "%.t.k = sub i64 %n, 129", "compare"),
   ("order: the first 128 misplaced", "%.q.base = select i1 %.q.soon, i64 0, i64 64", "%.q.base = select i1 %.q.soon, i64 0, i64 32", "compare"),
-  ("order: the rest misplaced", "%.over.r = add i64 %.over.r0, 128", "%.over.r = add i64 %.over.r0, 96", "compare"),
+  ("order: goes on too late", "%.l0.end = add i64 128, 0", "%.l0.end = add i64 128, 32", "compare"),
 ]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),

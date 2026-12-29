@@ -327,12 +327,11 @@ impl<'a> Text<'a> {
     }
 
     /// The order of more than 64. Up to 128 are looked at in two halves that may overlap, without a jump on whether they
-    /// differ. Of more, the first 128 by one question: most that differ do so there. Then up to 256 once more in two
-    /// halves. With a question for each 32 or 64, 129 to 300 bytes that are the same took 1.16 to 1.76 times as long as
+    /// differ. Of more, the first 128 by one question: most that differ do so there. Then the last 128, if that is all.
+    /// Where they differ is worked out only if they do. With a question for each 32 or 64, 129 to 300 bytes that are the same took 1.16 to 1.76 times as long as
     /// `memcmp`: how many questions there are, nobody foresees.
     fn longer(&mut self) {
         let n = self.u.n.clone();
-        self.line(String::from(".longer:"));
         self.line(format!("%.late = sub i64 %{n}, 64"));
         self.line(format!("%.upto = icmp ule i64 %{n}, 128"));
         self.line(String::from("br i1 %.upto, label %.p, label %.q"));
@@ -342,11 +341,10 @@ impl<'a> Text<'a> {
         self.first_of(".p", "0", "%.late");
         self.line(String::from("ret i64 %.p.r"));
         self.line(String::from(".q:"));
+        self.differ(".q", "0", 128);
+        self.if_any(".q", ".then");
         self.bits_of(".qx", "0");
         self.bits_of(".qy", "64");
-        self.line(String::from("%.q.both = or i64 %.qx.m, %.qy.m"));
-        self.line(String::from("%.q.any = icmp ne i64 %.q.both, 0"));
-        self.if_any(".q", ".then");
         self.first_of(".q", "0", "64");
         self.line(String::from("br label %.here"));
         self.line(String::from(".then:"));
@@ -354,17 +352,15 @@ impl<'a> Text<'a> {
         self.line(String::from("br i1 %.two, label %.t, label %.beyond"));
         self.line(String::from(".t:"));
         self.line(format!("%.t.k = sub i64 %{n}, 128"));
+        self.differ(".t", "%.t.k", 128);
+        self.if_any(".t", ".none");
         self.bits_of(".tx", "%.t.k");
         self.bits_of(".ty", "%.late");
         self.first_of(".t", "%.t.k", "%.late");
-        self.line(String::from("ret i64 %.t.r"));
+        self.line(String::from("br label %.here"));
         self.line(String::from(".beyond:"));
-        if self.hands_over() {
-            self.rest_from(128);
-        } else {
-            self.line(String::from("br label %.l0"));
-            self.stages(".l", ".beyond", "128", &LINED);
-        }
+        self.line(String::from("br label %.l0"));
+        self.stages(".l", ".beyond", "128", &LINED);
     }
 
     /// On x86, up to 64 may go another way than what is longer.
@@ -389,15 +385,15 @@ impl<'a> Text<'a> {
     }
 
     /// Does the order hand the rest over after 256? Most that differ do so before that. The rest goes 128 at a time, in a
-    /// function of its own, as the order of short ones got slower with it beside them. On x86 without masked loads it
-    /// is as good in place. By `longer` it is after 128.
+    /// function of its own, as the order of short ones got slower with it beside them.
     fn hands_over(&self) -> bool {
-        self.can_line() && self.far && (!self.on.x86 || self.on.masked) && self.u.tests.len() == 1
+        self.can_line() && self.far && !self.in_halves()
     }
 
-    /// Does it do so after a loop over the first 256, and not by `longer`?
-    fn has_first_loop(&self) -> bool {
-        self.hands_over() && !self.in_halves()
+    /// Does all of `longer` stand in a function of its own? With masked loads up to 32 bytes took 1.16 to 1.19 times as long
+    /// with it beside them. Without those it made no difference.
+    fn has_longer(&self) -> bool {
+        self.in_halves() && self.on.masked
     }
 
     /// How many bytes the vectors have with which a long one goes: as many as those that most have, or 64 where these are
@@ -493,7 +489,7 @@ impl<'a> Text<'a> {
             let long = if self.in_halves() { ".longer" } else if self.on.masked { ".h0" } else { ".f0" };
             self.line(format!("br i1 %.most, label %{long}, label %.s0"));
         } else {
-            if self.has_first_loop() {
+            if self.hands_over() {
                 self.until();
             }
             self.line(String::from("br label %.f0"));
@@ -537,7 +533,11 @@ impl<'a> Text<'a> {
     fn many(&mut self) {
         if self.is_apart() {
             self.straight(".s0");
-            if self.in_halves() {
+            if self.has_longer() {
+                self.line(String::from(".longer:"));
+                self.rest_from(0);
+            } else if self.in_halves() {
+                self.line(String::from(".longer:"));
                 self.longer();
             } else {
                 self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
@@ -554,7 +554,7 @@ impl<'a> Text<'a> {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
         self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
-        let n = if self.has_first_loop() && l == ".f0" { String::from(".until") } else { n };
+        let n = if self.hands_over() && l == ".f0" { String::from(".until") } else { n };
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
         self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
@@ -566,7 +566,7 @@ impl<'a> Text<'a> {
         self.line(format!("{l}.on:"));
         self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
         self.line(format!("br label %{l}"));
-        if self.has_first_loop() && l == ".f0" {
+        if self.hands_over() && l == ".f0" {
             return self.over(next);
         }
         self.line(format!("{l}.out:"));
@@ -632,6 +632,22 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// The end of the body, for all ways. The whole text.
+    fn end(mut self) -> String {
+        let n = self.u.n.clone();
+        self.line(String::from(".none:"));
+        self.line(format!("ret i64 %{n}"));
+        // That what was found is before the end is told to LLVM, so nobody has to ask again: here, where all the ways have
+        // met, as it does not put together what it knows of each.
+        let from: Vec<String> = self.out.iter().filter_map(|l| l.strip_suffix(".found:")).map(|l| format!("[ %{l}.r, %{l}.found ]")).collect();
+        self.line(String::from(".here:"));
+        self.line(format!("%.r = phi i64 {}", from.join(", ")));
+        self.line(format!("%.inside = icmp ult i64 %.r, %{n}"));
+        self.line(String::from("call void @llvm.assume(i1 %.inside)"));
+        self.line(String::from("ret i64 %.r"));
+        lines_of(&self.out)
+    }
+
     fn way(&mut self, name: &str, pred: &str, n: u64) {
         self.stages(name, pred, "0", looks(self.wide, self.far, self.on.masked, n));
     }
@@ -650,13 +666,17 @@ impl<'a> Text<'a> {
 
 const REST: &str = "WYVBytes.rest";
 
-/// The function that `over` calls, if this scan has it: where the two differ, or `n`.
+/// The function that `rest_from` calls, if this scan has it: where the two differ, or `n`.
 pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
-    let t = Text { u, on, wide, far, after: false, out: Vec::new() };
+    let mut t = Text { u, on, wide, far, after: false, out: Vec::new() };
     match u.tests.first().map(|t| (&t.arr, &t.rhs)) {
         Some((a, Against::Array(b))) if t.hands_over() => {
             Some(format!("\ndefine private preserve_mostcc i64 @{REST}(ptr %{a}, ptr %{b}, i64 %{}) nounwind noinline {{\n.entry:\n{}}}\n",
                 u.n, body(u, false, false, true, on)))
+        }
+        Some((a, Against::Array(b))) if t.has_longer() => {
+            t.longer();
+            Some(format!("\ndefine private preserve_mostcc i64 @{REST}(ptr %{a}, ptr %{b}, i64 %{}) nounwind noinline align 64 {{\n.entry:\n{}}}\n", u.n, t.end()))
         }
         _ => None,
     }
@@ -751,15 +771,5 @@ fn body(u: &Scan, wide: bool, far: bool, after: bool, on: Machine) -> String {
         t.way(".d", ".few", 4);
         t.way(".c", ".few", 0);
     }
-    t.line(String::from(".none:"));
-    t.line(format!("ret i64 %{n}"));
-    // That what was found is before the end is told to LLVM, so nobody has to ask again: here, where all the ways have
-    // met, as it does not put together what it knows of each.
-    let from: Vec<String> = t.out.iter().filter_map(|l| l.strip_suffix(".found:")).map(|l| format!("[ %{l}.r, %{l}.found ]")).collect();
-    t.line(String::from(".here:"));
-    t.line(format!("%.r = phi i64 {}", from.join(", ")));
-    t.line(format!("%.inside = icmp ult i64 %.r, %{n}"));
-    t.line(String::from("call void @llvm.assume(i1 %.inside)"));
-    t.line(String::from("ret i64 %.r"));
-    lines_of(&t.out)
+    t.end()
 }
