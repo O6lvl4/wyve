@@ -488,7 +488,10 @@ impl Program {
                 continue;
             }
             let (_, iface, line, d, body) = &places[at];
-            let (_, def) = define(iface, *line, d, body)?;
+            let (_, def) = match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
+                Some(l) => define(iface, *line, d, &l.read()?)?,
+                None => define(iface, *line, d, body)?,
+            };
             todo.extend(calls_of(&def));
             done.insert(at, def);
         }
