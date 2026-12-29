@@ -25,7 +25,8 @@ fn selves(e: &Expr) -> Expr {
         Expr::Var(x) if is_self(x) => first(x),
         Expr::Call(i, s, args) => {
             let args = args.iter().map(arg).collect();
-            if i == "self" { Expr::Send(Box::new(first(i)), s.clone(), args) } else { Expr::Call(i.clone(), s.clone(), args) }
+            // or a struct in it
+            if is_self(i) { Expr::Send(Box::new(first(i)), s.clone(), args) } else { Expr::Call(i.clone(), s.clone(), args) }
         }
         Expr::Send(x, s, args) => Expr::Send(Box::new(selves(x)), s.clone(), args.iter().map(arg).collect()),
         e => e.with_parts(&selves),
@@ -40,16 +41,17 @@ pub fn selves_in(body: &[Stmt]) -> Vec<Stmt> {
     body.iter().map(one).collect()
 }
 
-/// Is `self` passed on as a pointer in it, or does it get a message that changes it?
-fn changes_it(changes: &dyn Fn(&str) -> bool, e: &Expr) -> bool {
+/// Is `self` passed on as a pointer in it, or does it, or a struct in it, get a message that changes it? `changes` is asked with the
+/// path to what gets the message, and the selector.
+fn changes_it(changes: &dyn Fn(&str, &str) -> bool, e: &Expr) -> bool {
     match e {
         // what a message is sent to is not looked into
         Expr::Send(x, s, args) => {
-            let to_self = match &**x {
-                Expr::Index(a, _) => a == "self",
+            let changed = match &**x {
+                Expr::Index(a, _) => is_self(a) && changes(a, s),
                 _ => false,
             };
-            (to_self && changes(s)) || args.iter().any(|a| is_the_self(a) || changes_it(changes, a))
+            changed || args.iter().any(|a| is_the_self(a) || changes_it(changes, a))
         }
         Expr::Call(_, _, args) => args.iter().any(|a| is_the_self(a) || changes_it(changes, a)),
         e => e.parts().iter().any(|a| changes_it(changes, a)),
@@ -57,7 +59,7 @@ fn changes_it(changes: &dyn Fn(&str) -> bool, e: &Expr) -> bool {
 }
 
 /// Does the method write to `self`, given which selectors of its struct do?
-pub fn changes_self(changes: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
+pub fn changes_self(changes: &dyn Fn(&str, &str) -> bool, body: &[Stmt]) -> bool {
     body.iter().any(|s| match s {
         Stmt::Assign(a, _, _, _, _) if is_self(a) => true,
         Stmt::Records(_, _, _, _) | Stmt::Buffer(_, _, _, _) => false,
@@ -66,14 +68,23 @@ pub fn changes_self(changes: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
 }
 
 /// The methods that write to `self`: those that do so themselves, then those that call these. As interface
-/// and selector.
-pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)]) -> Vec<(String, String)> {
+/// and selector. `parts` are the structs in structs.
+pub fn changing_in(impls: &[(String, Vec<(Sig, Vec<Stmt>)>, u64)], parts: &[(String, String, String)]) -> Vec<(String, String)> {
     let mut changing: Vec<(String, String)> = Vec::new();
     loop {
         let mut next = Vec::new();
         for (n, defs, _) in impls.iter() {
             for (d, b) in defs.iter() {
-                let calls = |s: &str| changing.iter().any(|c| c.0 == *n && c.1 == s);
+                let calls = |x: &str, s: &str| {
+                    let mut ty = n;
+                    for f in x.split('.').skip(1) {
+                        match parts.iter().find(|p| p.0 == *ty && p.1 == f) {
+                            Some(p) => ty = &p.2,
+                            None => return false,
+                        }
+                    }
+                    changing.iter().any(|c| c.0 == *ty && c.1 == s)
+                };
                 if d.method && changes_self(&calls, b) {
                     next.push((n.clone(), d.selector.clone()));
                 }
