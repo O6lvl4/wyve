@@ -2182,6 +2182,7 @@ HELD = """typedef struct { int k; float f; } B;
 int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; MAIN return 0; }
 """
 WITH_HELD = [
+    ('B b = {4, 1.0f}; Array<B> *l = @[b, b]; q.bs = l; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; B c = qs[0].bs[1]; MutableArray<B> *m = [MutableArray array]; [m addObject:qs[0].bs[0]]; m[0] = qs[0].bs[1]; Log(@"%d %d", c.k, m[0].k);', '4 4'),
     ('Log(@"%d", [a at:2]);', '7'),
     ('Log(@"%d", [a at:3]);', '!stopped'),
     ('Log(@"%d", a.xs[3]);', '!stopped'),
@@ -2286,6 +2287,162 @@ def held():
                     f.write_text(f"@interface P : Struct\n@property Array<int> *xs;\n{more}- (String *)grow;\n- (String *)name;\n@end\n@implementation P\n"
                                  f"- (String *)grow {{ self.xs = @[1, 2, 3]; {sets}return {value}; }}\n- (String *)name {{ return @\"me\"; }}\n@end\n" + in_main("P a = [P new]; " + way))
                     rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"{said} 3\n", f"{more}{value} {way}: {rc} {out[:300]}")
+
+MOVABLE = """typedef struct { int k; float f; } B;
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property int n;
+@end
+@interface Q : Struct
+@property MutableArray<B> *bs;
+@property MutableArray<double> *ds;
+@property P p;
+@property String *s;
+@end
+@interface P ()
+- (int)at:(UInteger)i;
+- (void)twice;
+- (Array<int> *)all;
+- (void)add:(int)x;
+- (int)both:(P)o;
++ (int)take:(P)p;
++ (P)same:(P)p;
++ (P)fresh;
++ (int)change:(MutableArray<P> *)ps with:(P)p;
++ (Array<int> *)up:(int)n;
++ (int)sum:(Array<int> *)a;
++ (void)fill:(MutableArray<P> *)ps;
++ (void)c:(int *)p;
+- (String *)words;
+@end
+@implementation P
+- (int)at:(UInteger)i { return self.xs[i]; }
+- (void)twice { MutableArray<int> *m = [MutableArray array]; for (int x in self.xs) { [m addObject:x * 2]; } self.xs = m; }
+- (Array<int> *)all { return self.xs; }
++ (Array<int> *)up:(int)n { MutableArray<int> *m = [MutableArray array]; for (int i = 0; i < n; i++) { [m addObject:i]; } return m; }
++ (int)sum:(Array<int> *)a { int s = 0; for (int x in a) { s += x; } return s; }
++ (void)fill:(MutableArray<P> *)ps { for (int i = 0; i < 3; i++) { P p = [P new]; p.xs = [P up:i + 1]; [ps addObject:p]; } }
++ (void)c:(int *)p { }
+- (void)add:(int)x { [self.xs addObject:x]; }
+- (int)both:(P)o { [self.xs addObject:8]; self.xs[0] = 100; return o.xs[0] * 10 + (int)o.xs.count; }
++ (int)take:(P)p { return [P sum:p.xs]; }
++ (P)same:(P)p { return p; }
++ (P)fresh { P p = [P new]; [p.xs addObject:1]; return p; }
++ (int)change:(MutableArray<P> *)ps with:(P)p { ps[0].xs[0] = 50; return p.xs[0]; }
+- (String *)words { return [String stringWithFormat:@"%zu", self.xs.count]; }
+@end
+int main(void) { P a = [P new]; a.xs = @[5, 6, 7]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; Q q = [Q new]; MAIN return 0; }
+"""
+WITH_MOVABLE = [
+    ('B b = {4, 1.0f}; [q.bs addObject:b]; [q.ds addObject:1.0]; Q r = [Q new]; r = q; q.bs[0].k = 9; q.ds[0] = 5.0; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:r]; r.bs[0].k = 7; r.ds[0] = 6.0; Log(@"%d %.0f %d %.0f", qs[0].bs[0].k, qs[0].ds[0], r.bs[0].k, r.ds[0]);', '4 1 7 6'),
+    ('B b = {4, 1.0f}; Array<B> *l = @[b, b]; q.bs = l; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; B c = qs[0].bs[1]; MutableArray<B> *m = [MutableArray array]; [m addObject:qs[0].bs[0]]; m[0] = qs[0].bs[1]; Log(@"%d %d", c.k, m[0].k);', '4 4'),
+    ('B b = {4, 1.0f}; [q.bs addObject:b]; MutableArray<Q> *qs = [MutableArray array]; [qs addObject:q]; Array<B> *l = qs[0].bs; qs[0].bs[0].k = 6; Log(@"%zu %d", l.count, l[0].k);', '1 4'),
+    ('B b = {4, 1.0f}; [q.bs addObject:b]; for (B c in q.bs) { [q.bs addObject:c]; } Log(@"%zu %d", q.bs.count, q.bs[1].k);', '2 4'),
+    ('Array<int> *l = a.xs; [a.xs addObject:1]; Log(@"%zu %zu %zu", l.count, l.length, a.xs.count);', '3 3 4'),
+    ('Array<int> *l = a.xs; [a.xs removeAllObjects]; int s = 0; for (UInteger i = 0; i < l.count; i++) { s += l[i]; } for (int x in l) { s += x; } Log(@"%d %d", s, [P sum:l]);', '36 18'),
+    ('Array<int> *l = ps[0].xs; [ps[0] add:1]; Log(@"%zu %d", [l count], l[2]);', '3 7'),
+    ('Array<int> *l = a.xs; a.xs[0] = 1; int (^g)(void) = ^{ return l[0] + (int)l.count; }; Log(@"%d", g());', '8'),
+    ('Array<B> *l = q.bs; B b = {4, 1.0f}; [q.bs addObject:b]; Array<B> *k = q.bs; q.bs[0].k = 5; Log(@"%zu %zu %d", l.count, k.count, k[0].k);', '0 1 4'),
+    ('[a.xs addObject:8]; Log(@"%zu %d %zu", a.xs.count, a.xs[3], ps[0].xs.count);', '4 8 3'),
+    ('a.xs[0] = 1; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
+    ('a.xs[0] += 10; a.xs[1]++; Log(@"%d %d", a.xs[0], a.xs[1]);', '15 7'),
+    ('ps[0].xs[0] = 1; ps[0].xs[1] += 4; Log(@"%d %d %d", a.xs[0], ps[0].xs[0], ps[0].xs[1]);', '5 1 10'),
+    ('[ps[0].xs addObject:9]; Log(@"%zu %d %zu", ps[0].xs.count, ps[0].xs[3], a.xs.count);', '4 9 3'),
+    ('[a.xs removeLastObject]; [a.xs addObject:3]; Log(@"%zu %d %d", a.xs.count, a.xs[2], ps[0].xs[2]);', '3 3 7'),
+    ('[a.xs removeAllObjects]; Print(@"%zu %zu ", a.xs.count, ps[0].xs.count); [a.xs addObject:1]; Log(@"%d", a.xs[0]);', '0 3 1'),
+    ('[a.xs removeAllObjects]; [a.xs removeLastObject];', '!stopped'),
+    ('a.xs[3] = 1;', '!stopped'),
+    ('ps[0].xs[3] = 1;', '!stopped'),
+    ('P b = a; [b.xs addObject:1]; b.xs[0] = 9; Log(@"%zu %d %zu %d", a.xs.count, a.xs[0], b.xs.count, b.xs[0]);', '3 5 4 9'),
+    ('P b = a; a.xs[0] = 9; Log(@"%d %d", a.xs[0], b.xs[0]);', '9 5'),
+    ('P b = a; [a twice]; Log(@"%d %d", a.xs[0], b.xs[0]);', '10 5'),
+    ('P b = a; [b add:4]; Log(@"%zu %zu", a.xs.count, b.xs.count);', '3 4'),
+    ('P b = ps[0]; ps[0].xs[0] = 1; Log(@"%d %d", b.xs[0], ps[0].xs[0]);', '5 1'),
+    ('P b = ps[0]; [ps[0] add:1]; [b add:2]; Log(@"%d %d", b.xs[3], ps[0].xs[3]);', '2 1'),
+    ('P b = [P same:a]; b.xs[0] = 1; Log(@"%d %d", a.xs[0], b.xs[0]);', '5 1'),
+    ('P b = [P fresh]; P c = [P fresh]; b.xs[0] = 3; Log(@"%d %d", b.xs[0], c.xs[0]);', '3 1'),
+    ('[ps addObject:a]; [ps addObject:ps[0]]; ps[2].xs[0] = 1; Log(@"%d %d %d %d", a.xs[0], ps[0].xs[0], ps[1].xs[0], ps[2].xs[0]);', '5 5 5 1'),
+    ('[ps addObject:a]; ps[1] = ps[0]; ps[1].xs[1] = 0; Log(@"%d %d", ps[0].xs[1], ps[1].xs[1]);', '6 0'),
+    ('b[0] = a;', '!error'),
+    ('P b[2]; b[0] = a; b[1] = b[0]; b[1].xs[0] = 1; Log(@"%d %d %d", a.xs[0], b[0].xs[0], b[1].xs[0]);', '5 5 1'),
+    ('MutableArray<P> *qs = [ps mutableCopy]; qs[0].xs[0] = 1; Log(@"%d %d", ps[0].xs[0], qs[0].xs[0]);', '5 1'),
+    ('Array<P> *qs = @[a, a]; a.xs[0] = 1; Log(@"%d %d", qs[0].xs[0], qs[1].xs[0]);', '5 5'),
+    ('q.p = a; q.p.xs[0] = 1; Q r = q; [r.p.xs addObject:4]; Log(@"%d %d %zu %zu", a.xs[0], q.p.xs[0], q.p.xs.count, r.p.xs.count);', '5 1 3 4'),
+    ('P b = q.p; [b.xs addObject:1]; Log(@"%zu %zu", q.p.xs.count, b.xs.count);', '0 1'),
+    ('q.p = a; [q.p twice]; a = q.p; a.xs[0] = 0; Log(@"%d %d", q.p.xs[0], a.xs[0]);', '10 0'),
+    ('Log(@"%d %zu", [a both:a], a.xs.count);', '53 4'),
+    ('Log(@"%d %d", [P change:ps with:ps[0]], ps[0].xs[0]);', '5 50'),
+    ('Log(@"%d", [P take:a]);', '18'),
+    ('P b = a.n == 0 ? a : ps[0]; b.xs[0] = 1; Log(@"%d %d", a.xs[0], b.xs[0]);', '5 1'),
+    ('P b; b = a; b.xs[0] = 1; Log(@"%d %d", a.xs[0], b.xs[0]);', '5 1'),
+    ('a = a; a.xs[0] = 1; Log(@"%d %zu", a.xs[0], a.xs.count);', '1 3'),
+    ('a.xs = a.xs; a.xs[0] = 1; Log(@"%d", a.xs[0]);', '1'),
+    ('ps[0].xs = a.xs; ps[0].xs[0] = 1; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '5 1'),
+    ('MutableArray<int> *m = [@[1, 2] mutableCopy]; a.xs = m; m[0] = 9; a.xs[1] = 7; Log(@"%d %d %d", a.xs[0], a.xs[1], m[1]);', '1 7 2'),
+    ('a.xs = [MutableArray array]; Log(@"%zu", a.xs.count);', '0'),
+    ('a.xs = [[MutableArray alloc] init]; Log(@"%zu", a.xs.count);', '0'),
+    ('a.xs = [MutableArray<int> arrayWithLength:2]; a.xs[1] = 3; Log(@"%zu %d", a.xs.count, a.xs[0] + a.xs[1]);', '2 3'),
+    ('a.xs = [ps[0].xs mutableCopy]; a.xs[0] = 1; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
+    ('a.xs = nil;', '!`@[]` empties it'),
+    ('a.xs = @[]; [a.xs addObject:2]; Log(@"%d", a.xs[0]);', '2'),
+    ('[a.xs addObjectsFromArray:ps[0].xs]; Log(@"%zu %d", a.xs.count, a.xs[5]);', '6 7'),
+    ('[a.xs addObjectsFromArray:a.xs]; Log(@"%zu %d", a.xs.count, a.xs[5]);', '6 7'),
+    ('Array<int> *l = @[1, 2]; [a.xs addObjectsFromArray:l]; Log(@"%zu %d", a.xs.count, a.xs[4]);', '5 2'),
+    ('for (int i = 0; i < 1000; i++) { [a.xs addObject:i]; [ps[0].xs addObject:-i]; } int s = 0; for (int x in a.xs) { s += x; } for (int x in ps[0].xs) { s += x; } Log(@"%zu %d", a.xs.count, s);', '1003 36'),
+    ('for (int i = 0; i < 100; i++) { P b = a; b.xs[0] = i; [b.xs addObject:i]; [ps addObject:b]; } int s = 0; for (P p in ps) { s += p.xs[0]; } Log(@"%d %d %zu", s, a.xs[0], ps[50].xs.count);', '4955 5 4'),
+    ('for (P p in ps) { p.xs[0] = 1; [p.xs addObject:3]; Print(@"%zu ", p.xs.count); } Log(@"%d %zu", ps[0].xs[0], ps[0].xs.count);', '4 5 3'),
+    ('for (P p in ps) { ps[0].xs[0] = 1; Log(@"%d %d", p.xs[0], ps[0].xs[0]); }', '5 1'),
+    ('for (P p in ps) { a = p; } a.xs[0] = 2; Log(@"%d %d", ps[0].xs[0], a.xs[0]);', '5 2'),
+    ('for (int x in a.xs) { [a.xs addObject:x]; } Log(@"%zu", a.xs.count);', '6'),
+    ('for (int x in a.xs) { a.xs[1] = 0; Print(@"%d ", x); }', '5 6 7'),
+    ('for (int x in a.xs) { a.n += x; } Log(@"%d", a.n);', '18'),
+    ('for (UInteger i = 0; i < a.xs.count; i++) { a.xs[i] *= 2; } Log(@"%d %d", a.xs[2], ps[0].xs[2]);', '14 7'),
+    ('for (UInteger i = 0; i < a.xs.count; i++) { if (a.xs[i] == 6) { [a.xs addObject:1]; } Print(@"%d ", a.xs[i]); }', '5 6 7 1'),
+    ('UInteger k = 0; while (a.xs.count > 0) { [a.xs removeLastObject]; k++; } Log(@"%zu", k);', '3'),
+    ('Array<int> *l = a.xs; a.xs[0] = 1; Log(@"%d %d", l[0], a.xs[0]);', '5 1'),
+    ('Array<int> *l = a.xs; [a twice]; Log(@"%d %d", l[0], a.xs[0]);', '5 10'),
+    ('Array<int> *l = a.xs; Log(@"%d", l[0]);', '5'),
+    ('Array<int> *l = a.xs; l[0] = 1;', '!does not change'),
+    ('MutableArray<int> *m = a.xs; [m addObject:4]; m[0] = 1; Log(@"%zu %d %zu", a.xs.count, a.xs[0], m.count);', '4 1 4'),
+    ('MutableArray<int> *m = a.xs; for (int x in m) { Print(@"%d", x); }', '567'),
+    ('MutableArray<int> *m = [a.xs mutableCopy]; m[0] = 1; [m sort]; a.xs = m; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
+    ('[a.xs sort];', '!take a copy'),
+    ('int (^g)(void) = ^{ return a.xs[0]; }; a.xs[0] = 1; Log(@"%d", g());', '5'),
+    ('void (^g)(void) = ^{ [a.xs addObject:1]; }; g();', '!error'),
+    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = a; a.xs[0] = 1; P b = d[@"a"]; b.xs[1] = 2; P c = d[@"a"]; Log(@"%d %d", c.xs[0], c.xs[1]);', '5 6'),
+    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = a; d[@"b"] = d[@"a"]; P b = d[@"b"]; [b add:1]; d[@"b"] = b; P c = d[@"a"]; P e = d[@"b"]; Log(@"%zu %zu", c.xs.count, e.xs.count);', '3 4'),
+    ('[ps addObject:a]; ps[1].xs[0] = 1; [ps sortUsingComparator:^(P x, P y) { return x.xs[0] - y.xs[0]; }]; ps[0].xs[0] = 7; Log(@"%d %d %d", ps[0].xs[0], ps[1].xs[0], a.xs[0]);', '7 5 5'),
+    ('@autoreleasepool { P b = a; [b.xs addObject:1]; b.xs[0] = 2; Log(@"%zu %d %zu %d", b.xs.count, b.xs[0], a.xs.count, a.xs[0]); }', '4 2 3 5'),
+    ('@autoreleasepool { [a.xs addObject:1]; }', '!from outside this @autoreleasepool'),
+    ('B b = {1, 2.0f}; [q.bs addObject:b]; [q.bs addObject:b]; q.bs[1].k = 5; q.bs[1].f += 1.0f; B c = q.bs[1]; Log(@"%d %d %.1f %d", q.bs[0].k, q.bs[1].k, c.f, b.k);', '1 5 3.0 1'),
+    ('B b = {1, 2.0f}; [q.bs addObject:b]; q.bs[0] = b; Q r = q; r.bs[0].k = 7; Log(@"%d %d", q.bs[0].k, r.bs[0].k);', '1 7'),
+    ('[q.ds addObject:1.5]; q.ds[0] *= 2.0; Log(@"%.1f", q.ds[0]);', '3.0'),
+    ('P b = a, c = b; c.xs[0] = 1; Log(@"%d %d %d", a.xs[0], b.xs[0], c.xs[0]);', '5 5 1'),
+    ('P b; P c; c = b = a; c.xs[0] = 1; Log(@"%d %d %d", a.xs[0], b.xs[0], c.xs[0]);', '5 5 1'),
+    ('MutableArray<int> *l = [@[1, 2] mutableCopy]; P b = {l, 3}; l[0] = 9; Log(@"%d %d", b.xs[0], b.n);', '1 3'),
+    ('Array<int> *l = [a all]; a.xs[0] = 1; Log(@"%d", l[0]);', '5'),
+    ('[a.xs removeLastObject]; P b = a; [b.xs addObject:1]; [a.xs addObject:2]; Log(@"%d %d", a.xs[2], b.xs[2]);', '2 1'),
+    ('UInteger i = 0; [ps[i].xs addObject:4]; i = 1; Log(@"%zu", ps[0].xs.count);', '4'),
+    ('MutableArray<int> *m = a.xs; a.xs = @[1]; [m addObject:4];', '!by another name'),
+    ('MutableArray<int> *m = ps[0].xs; [m addObject:4];', '!write it out'),
+    ('MutableArray<int> *m = a.xs; [m removeLastObject]; for (UInteger i = 0; i < m.count; i++) { m[i] += 1; } Log(@"%d %d %zu", a.xs[0], ps[0].xs[0], a.xs.count);', '6 5 2'),
+    ('a.xs = [ps[0].xs copy]; a.xs[0] = 1; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
+    ('a.xs = [[MutableArray alloc] initWithCapacity:4]; [a.xs addObject:1]; Log(@"%zu", a.xs.count);', '1'),
+    ('Array<int> *l = a.xs; [a add:1]; l[0] = 1;', '!does not change'),
+]
+MOVABLE_SAYS = '45 85 9 8\n1 5 7 46\n99 144\n9 10 9\n'
+def movable():
+    """A MutableArray as a property: a copy of a struct has one of its own, wherever it is made."""
+    rc, out = run(WYVEC, "run", HERE / "tests/movable.wyv"); expect(rc == 0 and out == MOVABLE_SAYS, out)
+    sys.path.insert(0, str(HERE / "tests")); from random_held import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            (body, want), f = WITH_MOVABLE[k], Path(d) / f"a{k}.wyv"; f.write_text(MOVABLE.replace("MAIN", body)); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out and "WYV" not in out) if want.startswith("!") else (rc == 0 and out.strip() == want.strip()), f"{body}: {rc} {out[:400]}")
+        def random_one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_MOVABLE)))); list(pool.map(random_one, range(40)))
 
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
@@ -2659,6 +2816,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests |= {"arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}

@@ -150,7 +150,7 @@ Wyve is experimental, and the language still changes. What the compiler does not
 refuses by name. Not there yet: Windows.
 
 Two earlier compilers are in the history. The one in Lean 4 had more proven of it: functions, the lowering and the
-optimizer as well. It was removed after `4a84ae1`. The one in Racket was removed after `c3ee6be`. It had
+optimizer as well. It was removed after `83b046c`. The one in Racket was removed after `c3ee6be`. It had
 contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 

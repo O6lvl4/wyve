@@ -70,7 +70,8 @@ callee's `restrict` (WVN050) is checked, but not proven.
 ## `oracle`: testing what is trusted
 
 `wyvec oracle` runs the machine code at `-O0`, `-O2` and `-O3`, and compares every bit,
-including the padding around each buffer, with what the source means, worked out by a C program that `wyvec` writes.
+including the padding around each buffer, with what the source means. `wyvec` works that out by itself, step by step and without
+LLVM (`rattle/outside/src/oracle.rt`).
 
 ```console
 $ wyvec oracle examples/saxpy.wyv

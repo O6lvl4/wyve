@@ -368,7 +368,7 @@ impl Program {
             }
         }
         let (p, sorts) = self.unfolded()?;
-        let (p, tables) = p.measured().tabled()?;
+        let (p, tables) = p.mutated()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
         p.with_prelude(tables, &sorts)?;

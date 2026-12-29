@@ -30,6 +30,8 @@ pub const ZEROS: &str = "#zeros";
 
 /// Several subscripts, and several lengths: `grid.rt`.
 pub const AT: &str = "#at";
+/// The subscripts of `ps[i].xs[j]`, where it is changed
+pub const INSIDE: &str = "#inside";
 pub const GRID: &str = "#grid";
 
 /// What `x -= e` does.
@@ -948,11 +950,11 @@ impl Parser {
         }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
-                if n == "WYVMutableArray" || n == "WYVMutableDictionary" || n == "WYVDictionary" {
+                if n == "WYVMutableDictionary" || n == "WYVDictionary" {
                     return unsupported(line, &format!("a `{}` in a struct", n));
                 }
                 // see `texts.rt`, too
-                if n == "WYVArray" {
+                if n == "WYVArray" || n == "WYVMutableArray" {
                     let of = self.holds()?;
                     if of == "WYVString" || of.starts_with("[") {
                         return unsupported(line, "an array of strings or arrays in a struct");
@@ -960,7 +962,8 @@ impl Parser {
                     self.expect("*")?;
                     let names = self.names("a field name")?;
                     self.expect(";")?;
-                    return Ok(names.into_iter().map(|x| (x, Number::UInt64, Some(format!("[{}]", of)))).collect());
+                    let of = format!("[{}{}]", if n == "WYVArray" { "" } else { "+" }, of);
+                    return Ok(names.into_iter().map(|x| (x, Number::UInt64, Some(of.clone()))).collect());
                 }
                 if n == "WYVString" {
                     (Number::UInt64, Some(n))
@@ -1011,7 +1014,7 @@ impl Parser {
             }
             self.expect(")")?;
             if let Some(wrong) = held {
-                if !self.is_word("WYVString") && !self.is_word("WYVArray") {
+                if !["WYVString", "WYVArray", "WYVMutableArray"].iter().any(|t| self.is_word(t)) {
                     return Err(wrong);
                 }
             }
@@ -1579,16 +1582,19 @@ impl Parser {
         let mut n = self.field(n)?;
         // `p.xs[i] = …`; whether that can be is known once the types are
         if n.contains('.') && self.is("[") {
-            if index.is_some() {
-                return fail(line, format!("what is in `{}` of an element does not change: give it a new one", n));
-            }
             self.skip();
             let i = self.expr()?;
             self.expect("]")?;
             n = self.field(n)?;
-            index = Some(i);
+            index = Some(match index {
+                Some(first) => Expr::Call(String::from(INSIDE), String::new(), vec![first, i]),
+                None => i,
+            });
         }
         let now = match &index {
+            Some(Expr::Call(inside, _, both)) if inside == INSIDE => {
+                Expr::Send(boxed(Expr::Index(n.clone(), boxed(both[0].clone()))), String::from("#character:"), vec![both[1].clone()])
+            }
             Some(i) => Expr::Index(n.clone(), boxed(i.clone())),
             None => var(&n),
         };

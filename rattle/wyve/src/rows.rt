@@ -491,7 +491,7 @@ fn asked(rs: &Rows, e: &Expr) -> Option<(String, String)> {
 }
 
 /// Do they put another row in the place of one of `x`?
-fn replaces(x: &str, body: &[Stmt]) -> bool {
+pub fn replaces(x: &str, body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Assign(a, _, _, _, _) if head_of(a) == x) || s.bodies().iter().any(|b| replaces(x, b)))
 }
 
@@ -694,7 +694,8 @@ fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
                         out.append(&mut first);
                         rs.insert(0, (x.clone(), Row::View(String::from(bare), items, start, many, home)));
                     }
-                    None if !mutable || bare == "WYVString" => {
+                    // an array in a struct is seen to in `texts.rt`
+                    None if !mutable || bare == "WYVString" || matches!(v, Expr::Var(y) | Expr::Index(y, _) if y.contains('.') && at(&rs, y).is_none()) => {
                         out.push(Stmt::Pointer(t.clone(), x.clone(), expr(&rs, l, v)?, l));
                         rs.retain(|r| r.0 != *x);
                     }
