@@ -1099,6 +1099,20 @@ def clang_diagnostics():
     expect(rc == 1 and re.search(rf"(?m)^{re.escape(str(f))}:\d+: error: .* \[WVN050\]$", out) and "-->" not in out, out)
     rc, out = run(WYVEC, "--diagnostics=clang", "check", "no-such.wyv"); expect(rc == 1 and out.startswith("error: wyvec: "), out)
 
+def clangd_reads():
+    """The files that `wyvec clangd` makes; read by clangd where there is one."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d).resolve() / "a b"; shutil.copytree(HERE / "tests/import", d / "in")
+        rc, out = run(WYVEC, "clangd", d); expect(rc == 0, out)
+        made = [d / ".clangd", d / ".wyve/compile_flags.txt", d / ".wyve/WyveLanguage.h"]
+        expect(all(f.exists() for f in made) and not any(str(d) in f.read_text() for f in made), made)
+        made[2].write_text("old"); rc, out = run(WYVEC, "clangd", d); expect(rc == 0 and made[2].read_text() != "old", out)
+        tool = shutil.which("clangd")
+        if tool:
+            words = [tool] + (["--enable-config"] if "Apple" in run(tool, "--version")[1] else [])
+            rc, out = run(sys.executable, HERE / "tests/clangd.py", d / "in/game.wyv", "Ball>", *words); expect(rc == 0 and out.split() == ["Ball.wyv", "mistakes:", "0"], out)
+        made[0].write_text("Index:\n"); rc, out = run(WYVEC, "clangd", d); expect(rc == 1 and "there already" in out and made[0].read_text() == "Index:\n", out)
+
 def xcode_project():
     """Made anywhere; built and run where there is an Xcode."""
     with tempfile.TemporaryDirectory() as d:
@@ -2883,7 +2897,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
