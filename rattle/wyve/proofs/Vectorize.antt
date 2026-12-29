@@ -1,4 +1,4 @@
--- Vectorizing an accepted loop changes nothing, bit for bit (`verified_vectorize_exact` in Lean). A block of rounds runs
+-- Vectorizing an accepted loop changes nothing, bit for bit. A block of rounds runs
 -- each statement for all of them, every load before any store, before it goes on to the next statement.
 mod Vectorize where
 from Rattle.wyve.specs.Kernel use Apart, BodyVec, Name, Unshared, loads, touches

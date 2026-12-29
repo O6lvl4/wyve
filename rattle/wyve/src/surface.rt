@@ -1,6 +1,6 @@
-//! What Objective-C lets one leave out where a value is written: a struct gets a value for every field (`Surface.lean`).
+//! What Objective-C lets one leave out where a value is written: a struct gets a value for every field.
 //! And before that dictionaries of strings, which are dictionaries of structs that have a string and nothing else, so that
-//! what is known of strings in structs holds here as well (`Boxed.lean`).
+//! what is known of strings in structs holds here as well.
 
 use crate::conform::{renamed_all, struct_in};
 use crate::parse::{blank_of, BRACES, NAMED_FIELD};

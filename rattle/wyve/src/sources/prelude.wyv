@@ -76,7 +76,7 @@
 
 @implementation WYVMath
 
-// see Exp.lean: the same steps as in a kernel
+// the same steps as in a kernel (exp.ll)
 + (float)exp:(float)x
 {
     if (x != x) { return x; }

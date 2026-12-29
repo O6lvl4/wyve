@@ -1,4 +1,4 @@
-//! Functions as basic blocks (`Flow.lean`). Every statement gets its own block; locals stay in named slots and
+//! Functions as basic blocks. Every statement gets its own block; locals stay in named slots and
 //! registers never outlive a block, so there are no phis to get wrong. LLVM's own passes tidy this up.
 
 use crate::tree::{Number, Op};

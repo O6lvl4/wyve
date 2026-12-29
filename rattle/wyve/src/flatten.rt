@@ -1,6 +1,5 @@
 //! The last steps before the check: what the program needs of the language's own methods joins it, and each
-//! method gets and returns only numbers and arrays of numbers (`elabProg` of `Elab.lean`, `Sig.flatten` of
-//! `ElabFn.lean`).
+//! method gets and returns only numbers and arrays of numbers.
 
 use crate::blocks::parsed;
 use crate::format;
@@ -87,7 +86,7 @@ fn record_of(structs: &[(String, Fields)], line: u64, base: &str, ty: &Type) -> 
         return Ok(None);
     }
     match lookup(structs, n) {
-        None => unsupported(line, format!("type `{}` is not implemented in the Lean core yet", n)),
+        None => unsupported(line, format!("type `{}` is not implemented yet", n)),
         Some(fields) => Ok(Some(Record {
             base: String::from(base), ty: n.clone(), fields: fields.clone(), columns: false, layout: None,
         })),

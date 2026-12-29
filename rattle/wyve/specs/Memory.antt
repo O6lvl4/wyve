@@ -1,4 +1,4 @@
--- What a kernel does to memory (`run` of `lean/Wyve/Core.lean`). Arithmetic is left open, so what is proven holds for
+-- What a kernel does to memory. Arithmetic is left open, so what is proven holds for
 -- floats bit for bit. A run is a relation between the memory before and after.
 from Rattle.wyve.specs.Kernel use Declared, Name, touches
 from native.List use get_elem?

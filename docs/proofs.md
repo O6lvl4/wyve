@@ -1,52 +1,39 @@
 # Proofs and trust
 
-`lake build` in `lean/` checks every proof, and fails if a main theorem rests on `sorry` or an
-unusual axiom (`Wyve/Proofs/Audit.lean`).
-`lean/mutate.py` weakens the checker and the lowering, one change at a time, and requires
-that the proofs break.
+`rattle/prove.py` checks every proof, of the compiler's own source ([`rattle/`](../rattle/README.md)).
 
 Arithmetic is abstract in every theorem. No algebraic law is assumed, not even
 associativity, so the results hold for floats exactly.
 
 ## Proven
 
-For kernels:
+For kernels that `Kernel::verify` accepts:
 
 | Theorem | Says |
 |---|---|
-| `verified_vectorize_exact` | If the caller keeps its `restrict` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
-| `effect_writes` | Memory that no pointer in `writes(…)` leads to is never modified |
-| `effect_reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
-| `bounds_safe` | With `@bounds`, no access falls outside live memory |
-| `airborne_apart` | With all lengths declared, `restrict` asks only that the slices do not meet. They may be parts of one allocation |
-| `loop_limited` | With `@limit(n: K)`, a loop has a fixed ceiling on its iterations |
-| `lowerKernel_correct` | The control-flow graph halts, without undefined arithmetic, in the memory the source specifies |
+| `verified-vectorize-exact` | If the caller keeps its `restrict` promises, cutting an accepted loop into vector blocks of any widths, with any remainder, gives exactly the scalar result |
+| `effect-writes` | Memory that no pointer in `writes(…)` leads to is never modified |
+| `effect-reads` | Memory that `reads(…)` does not lead to cannot influence what is written |
+| `bounds-safe` | With `@bounds`, no access falls outside live memory |
 
-For functions:
-
-| Theorem | Says |
-|---|---|
-| `program_correct` | A compiled call returns a value and memory, or traps, exactly when the source does, through any calls and recursion |
-| `program_safe` | No call, however deep, touches memory that is not live |
-| `program_writes` | Blocks that no pointer in `writes(…)` points into are unchanged on return |
-| `program_frees` | When a call returns, every buffer it or its callees allocated has been freed. This is for programs without pools and string constants |
-| `pool_frees`, `program_spares` | A pool that closes ends everything allocated since it was opened, by whatever calls. What was live before a call stays live after it |
-| `grow_keeps` | An array that grew holds what it held and then zeros, is as long as asked, and changed nothing else in memory |
-| `compiled_correct`, `opt_same` | `program_correct` holds for what is really compiled: the optimizer changes no result, no trap and no run without end |
-| `alloc_apart`, `free_stays_invalid` | A new allocation overlaps nothing live; a freed block is never valid again |
-| `product_correct` | If the caller keeps `@bounds` and `restrict`, a whole matrix product on the matrix unit, or on vectors where there is none, of any size and with its copies of `a` and `b`, gives exactly what the textbook's loops give |
-| `product_parts` | Shares of the rows that leave none out, done one after the other in any order, each with copies of its own, give what the whole does |
-| `outer_correct`, `transpose_correct` | If the caller keeps `@bounds` and `restrict`, a block on the matrix unit ends up exactly as the loops would leave it |
-| `scan_correct` | If the caller keeps `@bounds`, looking at many bytes at a time reads only live memory and returns what the loop would |
-| `layout_irrelevant` | A program means the same however its structs are laid out |
-| `take_keeps`, in `call_behaves` | An array that a function could grow comes back as a live one: new, or part of one that was passed, and never a buffer of the call that ended |
-| `ask_keeps`, `ask_some` | Whatever the system answers when it is asked to print, read, write or open something, it changes no memory but the array it is given to fill. The theorems about programs hold for any answers, and say that the same is asked in the same order |
+And for the crate `wyve`, which is all of the compiler but the part that calls C: it has no undefined
+behavior, whatever source it is given.
 
 Pointers may overlap. A kernel without `restrict` still has one defined result.
 
+## Tested, not proven
+
+- That a function returns or traps exactly when its source does, touches only live memory, and frees
+  what it allocated.
+- The lowering to blocks, and the optimizer: that neither changes a result or a trap.
+- The programs for the matrix unit, and those on vectors for `@product` and `@scan`: that they give what
+  the plain loops give.
+
+`test.py` runs programs and refuses wrong ones, and has the oracle look at the machine code.
+
 ## Trusted
 
-- Lean's kernel, compiler and runtime.
+- Rattle: its prover, compiler and library, and the part of it that writes code for Arm. It is a research preview.
 - That files and packages are read and put together as they import each other, and that a
   package's hash is computed correctly.
 - The parser and elaborator, including the rewriting of `&&`, `||`, `? :`, `switch`,
@@ -56,27 +43,23 @@ Pointers may overlap. A kernel without `restrict` still has one defined result.
   lays structs out as said, and allocates and frees where the model does.
 - That cutting a module in pieces leaves out no function. Tests compile every function by
   itself.
-- LLVM. That vectorizing is allowed is proven; that LLVM did it correctly is not.
-- That the text of `exp` for LLVM works out what `exp32` in `Main.lean` does. The theorems take `exp` for
-  any function, as they do sums and products; the oracle compares the two bit by bit.
-- For the matrix unit: that SME does what `Sme.lean` says, and that the code runs on a
-  machine that has the unit (and SME2, for `@product`) if the one that built it did. The copies
-  that `@product` makes are two blocks in the model, and two parts of one piece of a pool in
-  the compiled code. If there is no memory for them the program traps, which the loops would not.
-- For `@product` without the unit: that `EmitVec.lean` spells that same program on vectors of four.
+- LLVM. That vectorizing an accepted kernel is allowed is proven; that LLVM did it correctly is not.
+- That the text of `exp` for LLVM works out what the oracle takes `exp` for. It compares the two bit by bit.
+- For the matrix unit: that SME does what `emit_sme.rt` takes it to do, and that the code runs on a
+  machine that has the unit (and SME2, for `@product`) if the one that built it did. If there is
+  no memory for the copies that `@product` makes the program traps, which the loops would not.
 - For `threads:`: that threads which write apart from what the others touch do at once what they
-  would do one after the other, and that `Team.lean`, written in LLVM IR, runs every share once
+  would do one after the other, and that `team.ll` runs every share once
   and waits for it. Tested with thousands of calls that sleep, wake and collide.
-- For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `tests/scan.c` tries
+- For `@scan`: that `emit_scan.rt` spells what it is meant to. `tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
-- The memory behind pools: `poolRuntime` in `EmitFn.lean`, written in LLVM IR and tested.
-  In the model an array that grows always moves. The compiled one stays in place if there is
-  room and nothing else leads to it, which `Fn.alone` decides and nothing proves.
-- That `[x addObject:]` and `x[i]` on such an array become the right statements of the core
-  (`addTo` and `inside` in `ElabFn.lean`). Whatever they become cannot leave the memory.
+- The memory behind pools: `pool.ll`, written in LLVM IR and tested.
+  To the oracle an array that grows always moves. The compiled one stays in place if there is
+  room and nothing else leads to it, which the compiler decides and nothing proves.
+- That `[x addObject:]` and `x[i]` on such an array become the right statements.
 - Callers in other languages: `restrict` is true, `@bounds` and `@limit` are kept, and every
   `UInt64` is below 2^62. Without `@bounds`, also that a kernel's subscripts stay in range.
-- The machine's stack, which the model does not limit. If memory for a buffer runs out, the
+- The machine's stack, which has a limit. If memory for a buffer runs out, the
   program traps.
 - That output is collected and written in order, and that the system passes it on. Nothing is said about the output of a run that traps or
   never ends.
@@ -87,7 +70,8 @@ callee's `restrict` (WVN050) is checked, but not proven.
 ## `oracle`: testing what is trusted
 
 `wyvec oracle` runs the machine code at `-O0`, `-O2` and `-O3`, and compares every bit,
-including the padding around each buffer, with the semantics evaluated in Lean.
+including the padding around each buffer, with what the source means. `wyvec` works that out by itself, step by step and without
+LLVM (`rattle/outside/src/oracle.rt`).
 
 ```console
 $ wyvec oracle examples/saxpy.wyv
@@ -101,7 +85,6 @@ oracle -O3: bit-exact (26 runs)
 `wyvec evidence f.wyv -o dir` writes `kernels.ll`, `kernels.o` and `evidence.json`. The last
 has hashes of the source, IR, object and compiler, and a list of claims, among them:
 
-- `proven`: in Lean, for all inputs
 - `tested`: on that very object file
 - `validated`: outside checkers compared that very object file with the IR, for the lengths named
   and without rounding. Only there after [`experiment/tv`](../experiment/tv/) has run
@@ -168,9 +151,3 @@ Textbook_multiply_by_into_rows_inner_columns_: a product of 1000 by 1000 on the 
 A kernel's ceiling is for its mix of instructions. A rewrite that needs fewer, or a matrix unit,
 could pass it. With `llvm-mca` on the path, or named by `WYVE_MCA`, `peak` also shows what
 LLVM's table for the CPU expects.
-
-## `proofs/`: rules for schedules
-
-`proofs/` is a separate Lean project, using Mathlib. It shows that rules for a dependence check,
-`@parallel`, `@interchange` and `@tile` are sound. They are those of the earlier Racket compiler;
-`wyvec` does not have these contracts yet. CI does not build it.

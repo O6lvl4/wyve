@@ -1,5 +1,5 @@
 // The parser, in Wyve. It follows `parseExpr`, `parseStmts` and `parseModule` in
-// lean/Wyve/Parse.lean, message for message: compare_trees.py holds the two against each other.
+// rattle/wyve/src/parse.rt, message for message.
 // As there, some statements are taken for others: a `switch` becomes a chain of `if`s.
 #import "lexer.wyv"
 
@@ -28,7 +28,7 @@ typedef enum : int {
     ContractOuter, ContractTranspose, ContractProduct, ContractScan, ContractPeak
 } Contract;
 
-// What the compiler in Lean has not got either.
+// What `wyvec` has not got either.
 typedef enum : int {
     MissingType, MissingElement, MissingReturn, MissingFieldType, MissingConstContainer, MissingDictionary, MissingQualifier,
     MissingBlockPointer, MissingAlias, MissingFieldPointer, MissingContract,

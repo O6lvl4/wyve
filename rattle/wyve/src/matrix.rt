@@ -1,5 +1,5 @@
 //! The loops that the CPU's matrix unit, and its vectors, can run in another way: `@outer`, `@transpose`,
-//! `@product` and `@scan` (`Sme.lean`, `Outer.lean`, `Transpose.lean`, `Product.lean`, `Scan.lean`). A function has
+//! `@product` and `@scan`. A function has
 //! to have exactly these loops: they are built again from the names in it, and compared.
 
 use crate::elab::factors;

@@ -94,7 +94,7 @@ jobs:
       - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
       - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
 
-  # One name for all of them. It is that of the time when they were in Lean, as passed.py looks for it.
+  # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
     needs: [rattle, part, race]
     if: always()

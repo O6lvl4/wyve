@@ -1,4 +1,4 @@
-//! `wyvec add` and `wyvec fetch`: the only two commands that use the network (`Fetch.lean`). Git is asked for the files
+//! `wyvec add` and `wyvec fetch`: the only two commands that use the network. Git is asked for the files
 //! of a tagged commit, and nothing of the package is run. There is no checkout: the contents are read out of an empty
 //! repository without hooks, and only of `.wyv` files.
 

@@ -1,4 +1,4 @@
-//! Whether a call keeps the callee's `@noalias` (WVN050 in `lean/Wyve/ElabFn.lean`).
+//! Whether a call keeps the callee's `@noalias` (WVN050).
 //!
 //! Each pointer argument is `names[i]`, the caller's array that it points into. `wants[i]` says that the
 //! parameter is `@noalias`, and `has[i]` that the caller's array is.

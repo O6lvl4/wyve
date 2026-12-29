@@ -1,4 +1,4 @@
-//! Blocks (`Blocks.lean`). One can only be written where it is passed, and only be called or passed on by
+//! Blocks. One can only be written where it is passed, and only be called or passed on by
 //! what it is passed to, so it is always known which one a call runs. Before anything else looks at a
 //! function, blocks are rewritten to functions:
 //!
@@ -800,7 +800,7 @@ impl Rewriting {
             let known = ["max", "min", "abs", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"];
             let ran = match lookup(env, f) {
                 None if known.iter().any(|k| *k == f) => {
-                    return unsupported(line, format!("calling `{}` is not implemented in the Lean core yet", f))
+                    return unsupported(line, format!("calling `{}` is not implemented yet", f))
                 }
                 Some(Held::Block(ran)) => ran.clone(),
                 _ => return wrong(line, format!("`{}` is not a block, and there are no functions but in an @interface: `[Name {}:…]`", f, f)),

@@ -3,6 +3,6 @@ target/
 *.ll
 *.o
 .DS_Store
-.lake/
-proofs/.lake/
 __pycache__/
+# the runtime of every program is source
+!rattle/wyve/src/sources/*.ll

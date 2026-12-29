@@ -1,4 +1,4 @@
-//! Dictionaries and arrays of strings (`Dictionary.lean`), rewritten to arrays that grow before anything else
+//! Dictionaries and arrays of strings, rewritten to arrays that grow before anything else
 //! looks at a function:
 //!
 //!     sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a
