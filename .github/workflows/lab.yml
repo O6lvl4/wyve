@@ -12,9 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo
-          rustc --edition 2021 -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib r.rs -o libr.a
-          one() { clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w $3 -c $1.ll -o $1.o; objcopy --redefine-sym $2=$1 $1.o; objcopy --keep-global-symbol=$1 $1.o; }
-          for a in "" "-falign-loops=64"; do echo "way $a"
-            for n in $(cut -d' ' -f1 names); do one w$n Work_sumOf_ $a; done
-            for n in $(cut -d' ' -f1 moves); do one v$n Work_move_count_by_ $a; done
-            clang -O3 -march=native -w $a m.c w?.o v?.o libr.a -o m -lpthread -ldl -lm && ./m && ./m; done
+          for n in 0 1 2; do clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c w$n.ll -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
+          clang -O3 -march=native -w m.c w?.o -o m -lm && ./m

@@ -1,9 +1,3 @@
-0 16x8x31x0
-1 24x12x23x0
-2 24x8x31x0
-3 32x8x31x0
-4 16x8x31x1
-5 24x12x23x1
-6 12x12x23x0
-7 48x12x23x0
-8 under
+0 small
+1 under
+2 many
