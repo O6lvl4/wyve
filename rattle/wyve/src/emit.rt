@@ -14,7 +14,7 @@ use crate::tree::*;
 use crate::typed::*;
 use crate::walk::{length_name, lookup};
 use crate::whole::calls_of;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Lines, all but labels set in.
 pub fn lines_of(lines: &[String]) -> String {
@@ -1583,14 +1583,15 @@ pub fn hash(s: &str) -> u64 {
 }
 
 /// Cut a list where a piece is full. Where that is depends on a name now and then, so that after a change the later
-/// cuts soon are where they were.
-fn cut(full: usize, p: Vec<&(String, Def)>) -> Vec<Prog> {
+/// cuts soon are where they were. `weights` are those of the source: a loop that is written out eight times makes little
+/// work for LLVM, and none that another piece should be made for.
+fn cut(weights: &BTreeMap<&str, usize>, full: usize, p: Vec<&(String, Def)>) -> Vec<Prog> {
     let mut done = Vec::new();
     let mut now: Prog = Vec::new();
     let mut n = 0;
     for d in p.into_iter() {
         now.push(d.clone());
-        n += def_weight(&d.1);
+        n += weights.get(d.0.as_str()).copied().unwrap_or(0);
         if n >= 2 * full || (n >= full && hash(&d.0) % 4 == 0) {
             done.push(now);
             now = Vec::new();
@@ -1771,7 +1772,8 @@ pub fn pieces(p: &Prog, best: &Prog, full: usize, main: bool, many: usize) -> Ve
         q.main = main && has_main;
         q
     };
-    let mut cuts = cut(full, own);
+    let weights = p.iter().map(|d| (d.0.as_str(), def_weight(&d.1))).collect();
+    let mut cuts = cut(&weights, full, own);
     if cuts.len() == 1 && many > 1 {
         cuts = share(best, many, cuts.remove(0));
     }
