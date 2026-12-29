@@ -41,7 +41,6 @@ def GS.optMarked (F : Facts) : GS → GS
       let at_ (s : GS) := match b.lastMark with | some m => .seq (.assume m m) s | none => s
       .seq (mark nowhere) (.ite g (at_ (.while c b')) (at_ (.while c b.unmarked)))
     | none => GS.split c (((b.optMarked (F.kept b)).loose ((F.kept b).below c)).told (b.places ++ b.feeds b.places) ((F.kept b).useful b))
-  | .set .i64 x e => GS.brief x e
   | st => st
 
 def Def.optMarked : Def → Def
