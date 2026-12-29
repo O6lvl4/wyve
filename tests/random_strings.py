@@ -5,6 +5,7 @@ HEAD = """@interface P : Struct
 @property String *name;
 @property int n;
 @property String *more;
+@property MutableArray<int> *xs;
 @end
 @interface Q : Struct
 @property P p;
@@ -84,7 +85,7 @@ def program(seed):
         seen = list(seen); mine = []; out = []
         pad = "    " * (depth + 1)
         for _ in range(r.randint(3, 9)):
-            k = r.randint(0, 24); p, o = struct(), struct()
+            k = r.randint(0, 29); p, o = struct(), struct()
             if k <= 3: x = fresh(); out.append(f"String *{x} = {text(seen)};"); seen.append(x); mine.append(x)
             elif k == 4 and mine: out.append(f"{r.choice(mine)} = {text(seen)};")
             elif k <= 8: out.append(f"{p}.{r.choice(['name', 'more'])} = {text(seen)};")
@@ -103,6 +104,10 @@ def program(seed):
             elif k == 21: out.append("[ps sortUsingComparator:^(P x, P y) { return [x.name compare:y.name]; }];")
             elif k == 22: out.append(f"[{p} loop:{r.randint(0, 5)}];")
             elif k == 23: x = fresh(); out.append(f'for (P {x} in ps) {{ String *s = {x}.name; {r.choice(["", f"{p}.name = s; ", f"ps[0].more = {x}.more; "])}Print(@"<%@ %@>", s, {x}.more); }} Log(@"");')
+            elif k == 25: x = fresh(); out.append(f"{{ P {x} = {p}; [ps removeAllObjects]; [ps addObject:{r.choice(['a', 'b', 'q.p'])}]; [ps addObject:{x}]; }}")
+            elif k == 26: out.append(f"{p} = (P){{{text(seen)}, {r.randint(0, 9)}, {text(seen)}}};")
+            elif k == 27: out.append(f"if (ps.count > 2) {{ [ps removeLastObject]; }} [ps addObject:(P){{{text(seen)}, 1, {text(seen)}}}];")
+            elif k == 28: out.append(f"[{p}.xs addObject:{r.randint(0, 9)}]; {o}.xs = {p}.xs;")
             elif depth < 3:
                 body = block(depth + 1, seen, outer)
                 i = fresh(); out.append(r.choice(["@autoreleasepool {", "if (a.n < 1000) {", f"for (int {i} = 0; {i} < {r.randint(1, 4)}; {i}++) {{", f"for (int {i} = 0; {i} < 3; {i}++) {{ @autoreleasepool {{"]))
@@ -110,7 +115,7 @@ def program(seed):
             if r.random() < .3: p = struct(); out.append(f'{{ int t = [{p} {r.choice(["over", "through"])}:{r.choice([p + ".name", p + ".more", "[" + p + " title]", "[T same:" + p + ".more]", "[" + p + ".name substringToIndex:" + p + ".name.length / 2]"])}]; Log(@"%d", t); }}')
             if r.random() < .3: p = struct(); out.append(f'Log(@"%@ %@ %@ %zu", {r.choice([p + ".name", "[" + p + ".name substringFromIndex:" + p + ".name.length / 2]", "ps[1].name", "[" + p + ".name stringByTrimmingWhitespace]"])}, [{r.choice([p, "ps[1]"])} marked], {p}.name, {p}.name.length);')
             if r.random() < .3: p = struct(); out.append(f'Log(@"%@ %@ %@", {r.choice(["[T same:" + p + ".name]", "[" + p + " title]", "[T either:" + p + ".name or:" + p + ".more first:YES]"])}, [{p} marked], {p}.name);')
-            if r.random() < .5: out.append(f'Log(@"%@|%@|%@|%d|%@", {text(seen)}, {text(seen)}, {r.choice(seen) if seen else p + ".name"}, {p}.n, {o}.more);')
+            if r.random() < .5: out.append(f'Log(@"%@|%@|%@|%d|%@", {text(seen)}, {text(seen)}, {r.choice(seen) if seen else p + ".name"}, {p}.n + (int){o}.xs.count, {o}.more);')
             for x in ("a", "b", "q.p"):
                 if r.random() < .15: out.append(f"if ({x}.name.length > 60) {{ {x}.name = [{x}.name substringFrom:5 length:20]; }} if ({x}.more.length > 60) {{ {x}.more = [{x}.more substringToIndex:9]; }}")
         out.append("for (UInteger i = 0; i < ps.count; i++) { if (ps[i].name.length > 60) { ps[i].name = [ps[i].name substringToIndex:7]; } if (ps[i].more.length > 60) { ps[i].more = @\"cut\"; } }")
