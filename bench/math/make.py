@@ -78,7 +78,7 @@ for i in range(N):
     lo=u(OFF+(i<<45)); hi=u(OFF+((i+1)<<45)-1)
     if max(abs(lo-1),abs(hi-1))<0.0085: inv=1.0
     else:
-        inv=float(2/(mpf(lo)+mpf(hi))); inv=rnd(mpf(inv),9)
+        inv=2/(mpf(lo)+mpf(hi)); inv=rnd(inv,7 if inv>=1 else 8)   # few enough bits that x * inv - 1 has none to round
     c=-log(mpf(inv)); lh=rnd(c,42); lt=float(c-mpf(lh)); rows.append((inv,lh,lt))
     worst=max(worst,abs(mpf(lo)*mpf(inv)-1),abs(mpf(hi)*mpf(inv)-1))
 ln2h=rnd(log(2),42); ln2l=float(log(2)-mpf(ln2h))

@@ -422,7 +422,7 @@
     double h = t + r;
     double l = ((t - h) + r) + fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]);
     double z = r * r;
-    double p = fma(z * z, fma(z, -0x1.00027e7d5565bp-3, fma(r, 0x1.24924920ceaap-3, -0x1.555555531c9e5p-3)), fma(z, fma(r, 0x1.99999999999b4p-3, -0x1.0000000000004p-2), fma(r, 0x1.5555555555555p-2, -0.5)));
+    double p = fma(z * z, fma(z, -0x1.000306aea1af2p-3, fma(r, 0x1.2492491f07bc3p-3, -0x1.555555521020ap-3)), fma(z, fma(r, 0x1.99999999999c8p-3, -0x1.0000000000007p-2), fma(r, 0x1.5555555555555p-2, -0.5)));
     return h + fma(z, p, l);
 }
 
@@ -652,19 +652,17 @@
     WYVUInt64 j = (b >> 45) & 127;
     double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0;
     double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
-    double near = [WYVMath tableNear:j];
-    double a = m * near;
-    double al = fma(m, near, -a);
-    double r = a - 1.0;
+    // (nothing is rounded here: those numbers have eight or nine bits)
+    double r = fma(m, [WYVMath tableNear:j], -1.0);
     // the logarithm in two parts
     double t = fma(k, 0x1.62e42fefa38p-1, [WYVMath tableLog:j]);
     double h = t + r;
-    double l = (fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r)) + fma(-r, al, al);
+    double l = fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r);
     double o = -0.5 * r;
     double s = r * o;
     double g = h + s;
     double z = r * r;
-    double p = fma(fma(fma(0x1.c7224806dda8bp-4, r, -0x1.00027e7d5565bp-3), z, fma(0x1.24924920ceaap-3, r, -0x1.555555531c9e5p-3)), z * r, fma(fma(0x1.99999999999b4p-3, r, -0x1.0000000000004p-2), r, 0x1.5555555555555p-2));
+    double p = fma(fma(fma(0x1.c72386c23298ap-4, r, -0x1.000306aea1af2p-3), z, fma(0x1.2492491f07bc3p-3, r, -0x1.555555521020ap-3)), z * r, fma(fma(0x1.99999999999c8p-3, r, -0x1.0000000000007p-2), r, 0x1.5555555555555p-2));
     l = l + fma(z * r, p, fma(o, r, -s) + ((h - g) + s));
     h = g + l;
     l = (g - h) + l;
@@ -690,19 +688,17 @@
     WYVUInt64 j = (b >> 45) & 127;
     double k = [WYVBits toDouble:(b >> 52) | 0x4330000000000000] - 4503599627371519.0 - few;
     double m = [WYVBits toDouble:(b & 0xFFFFFFFFFFFFF) + 0x3FE6955500000000];
-    double near = [WYVMath tableNear:j];
-    double a = m * near;
-    double al = fma(m, near, -a);
-    double r = a - 1.0;
+    // (nothing is rounded here: those numbers have eight or nine bits)
+    double r = fma(m, [WYVMath tableNear:j], -1.0);
     // the logarithm in two parts
     double t = fma(k, 0x1.62e42fefa38p-1, [WYVMath tableLog:j]);
     double h = t + r;
-    double l = (fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r)) + fma(-r, al, al);
+    double l = fma(k, 0x1.ef35793c7673p-45, [WYVMath tableLogRest:j]) + ((t - h) + r);
     double o = -0.5 * r;
     double s = r * o;
     double g = h + s;
     double z = r * r;
-    double p = fma(fma(fma(0x1.c7224806dda8bp-4, r, -0x1.00027e7d5565bp-3), z, fma(0x1.24924920ceaap-3, r, -0x1.555555531c9e5p-3)), z * r, fma(fma(0x1.99999999999b4p-3, r, -0x1.0000000000004p-2), r, 0x1.5555555555555p-2));
+    double p = fma(fma(fma(0x1.c72386c23298ap-4, r, -0x1.000306aea1af2p-3), z, fma(0x1.2492491f07bc3p-3, r, -0x1.555555521020ap-3)), z * r, fma(fma(0x1.99999999999c8p-3, r, -0x1.0000000000007p-2), r, 0x1.5555555555555p-2));
     l = l + fma(z * r, p, fma(o, r, -s) + ((h - g) + s));
     h = g + l;
     l = (g - h) + l;
@@ -957,87 +953,86 @@
 + (double)tableNear:(WYVUInt64)i
 {
     const double all[] = {
-        0x1.698p0, 0x1.68p0, 0x1.66p0, 0x1.64p0, 0x1.62p0, 0x1.6p0, 0x1.5ep0, 0x1.5c8p0, 0x1.5a8p0, 0x1.588p0,
-        0x1.57p0, 0x1.55p0, 0x1.538p0, 0x1.518p0, 0x1.5p0, 0x1.4ep0, 0x1.4c8p0, 0x1.4a8p0, 0x1.49p0, 0x1.478p0,
-        0x1.46p0, 0x1.44p0, 0x1.428p0, 0x1.41p0, 0x1.3f8p0, 0x1.3ep0, 0x1.3c8p0, 0x1.3bp0, 0x1.398p0, 0x1.38p0,
-        0x1.368p0, 0x1.35p0, 0x1.338p0, 0x1.32p0, 0x1.308p0, 0x1.2fp0, 0x1.2ep0, 0x1.2c8p0, 0x1.2bp0, 0x1.298p0,
-        0x1.288p0, 0x1.27p0, 0x1.258p0, 0x1.248p0, 0x1.23p0, 0x1.22p0, 0x1.208p0, 0x1.1fp0, 0x1.1ep0, 0x1.1c8p0,
-        0x1.1b8p0, 0x1.1a8p0, 0x1.19p0, 0x1.18p0, 0x1.168p0, 0x1.158p0, 0x1.148p0, 0x1.13p0, 0x1.12p0, 0x1.11p0,
-        0x1.0f8p0, 0x1.0e8p0, 0x1.0d8p0, 0x1.0c8p0, 0x1.0b8p0, 0x1.0ap0, 0x1.09p0, 0x1.08p0, 0x1.07p0, 0x1.06p0,
-        0x1.05p0, 0x1.04p0, 0x1.03p0, 0x1.02p0, 1.0, 1.0, 0x1.fbp-1, 0x1.f7p-1, 0x1.f4p-1, 0x1.fp-1, 0x1.ecp-1,
-        0x1.e8p-1, 0x1.e5p-1, 0x1.e1p-1, 0x1.dep-1, 0x1.dap-1, 0x1.d7p-1, 0x1.d4p-1, 0x1.dp-1, 0x1.cdp-1, 0x1.cap-1,
-        0x1.c7p-1, 0x1.c3p-1, 0x1.cp-1, 0x1.bdp-1, 0x1.bap-1, 0x1.b7p-1, 0x1.b4p-1, 0x1.b2p-1, 0x1.afp-1, 0x1.acp-1,
-        0x1.a9p-1, 0x1.a6p-1, 0x1.a4p-1, 0x1.a1p-1, 0x1.9ep-1, 0x1.9cp-1, 0x1.99p-1, 0x1.97p-1, 0x1.94p-1,
-        0x1.92p-1, 0x1.8fp-1, 0x1.8dp-1, 0x1.8ap-1, 0x1.88p-1, 0x1.86p-1, 0x1.83p-1, 0x1.81p-1, 0x1.7fp-1,
-        0x1.7dp-1, 0x1.7ap-1, 0x1.78p-1, 0x1.76p-1, 0x1.74p-1, 0x1.72p-1, 0x1.7p-1, 0x1.6ep-1, 0x1.6cp-1,
+        0x1.6ap0, 0x1.68p0, 0x1.66p0, 0x1.64p0, 0x1.62p0, 0x1.6p0, 0x1.5ep0, 0x1.5cp0, 0x1.5ap0, 0x1.58p0, 0x1.56p0,
+        0x1.56p0, 0x1.54p0, 0x1.52p0, 0x1.5p0, 0x1.4ep0, 0x1.4cp0, 0x1.4ap0, 0x1.4ap0, 0x1.48p0, 0x1.46p0, 0x1.44p0,
+        0x1.42p0, 0x1.4p0, 0x1.4p0, 0x1.3ep0, 0x1.3cp0, 0x1.3ap0, 0x1.3ap0, 0x1.38p0, 0x1.36p0, 0x1.34p0, 0x1.34p0,
+        0x1.32p0, 0x1.3p0, 0x1.3p0, 0x1.2ep0, 0x1.2cp0, 0x1.2cp0, 0x1.2ap0, 0x1.28p0, 0x1.26p0, 0x1.26p0, 0x1.24p0,
+        0x1.24p0, 0x1.22p0, 0x1.2p0, 0x1.2p0, 0x1.1ep0, 0x1.1cp0, 0x1.1cp0, 0x1.1ap0, 0x1.1ap0, 0x1.18p0, 0x1.16p0,
+        0x1.16p0, 0x1.14p0, 0x1.14p0, 0x1.12p0, 0x1.1p0, 0x1.1p0, 0x1.0ep0, 0x1.0ep0, 0x1.0cp0, 0x1.0cp0, 0x1.0ap0,
+        0x1.0ap0, 0x1.08p0, 0x1.08p0, 0x1.06p0, 0x1.04p0, 0x1.04p0, 0x1.02p0, 0x1.02p0, 1.0, 1.0, 0x1.fcp-1,
+        0x1.f8p-1, 0x1.f4p-1, 0x1.fp-1, 0x1.ecp-1, 0x1.e8p-1, 0x1.e4p-1, 0x1.e2p-1, 0x1.dep-1, 0x1.dap-1, 0x1.d6p-1,
+        0x1.d4p-1, 0x1.dp-1, 0x1.ccp-1, 0x1.cap-1, 0x1.c6p-1, 0x1.c4p-1, 0x1.cp-1, 0x1.bep-1, 0x1.bap-1, 0x1.b8p-1,
+        0x1.b4p-1, 0x1.b2p-1, 0x1.aep-1, 0x1.acp-1, 0x1.aap-1, 0x1.a6p-1, 0x1.a4p-1, 0x1.ap-1, 0x1.9ep-1, 0x1.9cp-1,
+        0x1.9ap-1, 0x1.96p-1, 0x1.94p-1, 0x1.92p-1, 0x1.9p-1, 0x1.8cp-1, 0x1.8ap-1, 0x1.88p-1, 0x1.86p-1, 0x1.84p-1,
+        0x1.82p-1, 0x1.7ep-1, 0x1.7cp-1, 0x1.7ap-1, 0x1.78p-1, 0x1.76p-1, 0x1.74p-1, 0x1.72p-1, 0x1.7p-1, 0x1.6ep-1,
+        0x1.6cp-1,
     };
     return all[i];
 }
 + (double)tableLog:(WYVUInt64)i
 {
     const double all[] = {
-        -0x1.615ddb4becp-2, -0x1.5d1bdbf581p-2, -0x1.5767717456p-2, -0x1.51aad872ep-2, -0x1.4be5f95778p-2,
-        -0x1.4618bc21c6p-2, -0x1.404308686ap-2, -0x1.3bdd24eb15p-2, -0x1.35f865c933p-2, -0x1.300aead063p-2,
-        -0x1.2b9303ab8ap-2, -0x1.2596010df7p-2, -0x1.2112559861p-2, -0x1.1b05791f08p-2, -0x1.1675cababap-2,
-        -0x1.1058bf9ae5p-2, -0x1.0bbccdb0d2p-2, -0x1.058f3c703fp-2, -0x1.00e6c45ad5p-2, -0x1.f871b28956p-3,
-        -0x1.ef0adcbdc6p-3, -0x1.e27076e2bp-3, -0x1.d8ef91af32p-3, -0x1.cf6354e09cp-3, -0x1.c5cba543aep-3,
-        -0x1.bc286742d8p-3, -0x1.b2797ee464p-3, -0x1.a8becfc882p-3, -0x1.9ef83d276ap-3, -0x1.9525a9cf46p-3,
-        -0x1.8b46f82236p-3, -0x1.815c0a1436p-3, -0x1.7764c128f2p-3, -0x1.6d60fe719ep-3, -0x1.6350a28aaap-3,
-        -0x1.59338d9982p-3, -0x1.526e5e3a1cp-3, -0x1.483bccce6ep-3, -0x1.3dfc2b0eccp-3, -0x1.33af57577p-3,
-        -0x1.2cca0f5f6p-3, -0x1.2266f190a6p-3, -0x1.17f6458fcap-3, -0x1.10f8e42254p-3, -0x1.0671512ca6p-3,
-        -0x1.fec9131dcp-4, -0x1.e98b54967p-4, -0x1.d4313d66ccp-4, -0x1.c5e548f5bcp-4, -0x1.b05b49bee4p-4,
-        -0x1.a1ef1d806p-4, -0x1.9375e55594p-4, -0x1.7da766d7bp-4, -0x1.6f0d28ae58p-4, -0x1.590cafdfp-4,
-        -0x1.4a50d3aa1cp-4, -0x1.3b87598b1cp-4, -0x1.253f62f0ap-4, -0x1.16536eea38p-4, -0x1.075983599p-4,
-        -0x1.e19070c278p-5, -0x1.c355dd092p-5, -0x1.a4fe9ffa4p-5, -0x1.868a83084p-5, -0x1.67f94f0948p-5,
-        -0x1.39e87b9fe8p-5, -0x1.1b0d98924p-5, -0x1.f829b0e78p-6, -0x1.b9fc027bp-6, -0x1.7b91b07d6p-6,
-        -0x1.3cea44347p-6, -0x1.fc0a8b0fcp-7, -0x1.7dc475f82p-7, -0x1.fe02a6b1p-8, 0.0, 0.0, 0x1.41929f968p-7,
-        0x1.228fb1feap-6, 0x1.8492528c9p-6, 0x1.0415d89e78p-5, 0x1.466aed42ep-5, 0x1.894aa149f8p-5,
-        0x1.bbcebfc69p-5, 0x1.ffa6911ab8p-5, 0x1.1973bd1464p-4, 0x1.3bdf5a7d2p-4, 0x1.55e10050ep-4,
-        0x1.700d30aeacp-4, 0x1.9335e5d594p-4, 0x1.adc77ee5bp-4, 0x1.c885801bc4p-4, 0x1.e3707ee304p-4,
-        0x1.03cdc0a51ep-3, 0x1.1178e8227ep-3, 0x1.1f3b925f26p-3, 0x1.2d1610c868p-3, 0x1.3b08b6758p-3,
-        0x1.4913d8333cp-3, 0x1.527e5e4a1cp-3, 0x1.60b3100b0ap-3, 0x1.6f0128b756p-3, 0x1.7d6903caf6p-3,
-        0x1.8beafeb39p-3, 0x1.95a5adcf7p-3, 0x1.a454082e6ap-3, 0x1.b31d8575bcp-3, 0x1.bd087383bep-3,
-        0x1.cc000c9db4p-3, 0x1.d60a17f904p-3, 0x1.e530effe72p-3, 0x1.ef5ade4ddp-3, 0x1.feb2233eap-3,
-        0x1.047e60cde8p-2, 0x1.0c42d67616p-2, 0x1.1178e8227ep-2, 0x1.16b5ccbadp-2, 0x1.1e9e16788ap-2,
-        0x1.23ec5991ecp-2, 0x1.2941afb187p-2, 0x1.2e9e2bce12p-2, 0x1.36b6776be1p-2, 0x1.3c25277333p-2,
-        0x1.419b423d5fp-2, 0x1.4718dc271cp-2, 0x1.4c9e09e173p-2, 0x1.522ae0738ap-2, 0x1.57bf753c8dp-2,
-        0x1.5d5bddf596p-2,
+        -0x1.62c82f2b9cp-2, -0x1.5d1bdbf581p-2, -0x1.5767717456p-2, -0x1.51aad872ep-2, -0x1.4be5f95778p-2,
+        -0x1.4618bc21c6p-2, -0x1.404308686ap-2, -0x1.3a64c55694p-2, -0x1.347dd9a988p-2, -0x1.2e8e2bae12p-2,
+        -0x1.2895a13de8p-2, -0x1.2895a13de8p-2, -0x1.22941fbcf8p-2, -0x1.1c898c169ap-2, -0x1.1675cababap-2,
+        -0x1.1058bf9ae5p-2, -0x1.0a324e2739p-2, -0x1.0402594b4dp-2, -0x1.0402594b4dp-2, -0x1.fb9186d5e4p-3,
+        -0x1.ef0adcbdc6p-3, -0x1.e27076e2bp-3, -0x1.d5c216b4fcp-3, -0x1.c8ff7c79aap-3, -0x1.c8ff7c79aap-3,
+        -0x1.bc286742d8p-3, -0x1.af3c94e80cp-3, -0x1.a23bc1fe2cp-3, -0x1.a23bc1fe2cp-3, -0x1.9525a9cf46p-3,
+        -0x1.87fa06520cp-3, -0x1.7ab890210ep-3, -0x1.7ab890210ep-3, -0x1.6d60fe719ep-3, -0x1.5ff3070a7ap-3,
+        -0x1.5ff3070a7ap-3, -0x1.526e5e3a1cp-3, -0x1.44d2b6ccb8p-3, -0x1.44d2b6ccb8p-3, -0x1.371fc201e8p-3,
+        -0x1.29552f82p-3, -0x1.1b72ad52f6p-3, -0x1.1b72ad52f6p-3, -0x1.0d77e7cd08p-3, -0x1.0d77e7cd08p-3,
+        -0x1.fec9131dcp-4, -0x1.e27076e2bp-4, -0x1.e27076e2bp-4, -0x1.c5e548f5bcp-4, -0x1.a926d3a4acp-4,
+        -0x1.a926d3a4acp-4, -0x1.8c345d6318p-4, -0x1.8c345d6318p-4, -0x1.6f0d28ae58p-4, -0x1.51b073f06p-4,
+        -0x1.51b073f06p-4, -0x1.341d7961bcp-4, -0x1.341d7961bcp-4, -0x1.16536eea38p-4, -0x1.f0a30c0118p-5,
+        -0x1.f0a30c0118p-5, -0x1.b42dd71198p-5, -0x1.b42dd71198p-5, -0x1.77458f633p-5, -0x1.77458f633p-5,
+        -0x1.39e87b9fe8p-5, -0x1.39e87b9fe8p-5, -0x1.f829b0e78p-6, -0x1.f829b0e78p-6, -0x1.7b91b07d6p-6,
+        -0x1.fc0a8b0fcp-7, -0x1.fc0a8b0fcp-7, -0x1.fe02a6b1p-8, -0x1.fe02a6b1p-8, 0.0, 0.0, 0x1.010157588p-7,
+        0x1.020565893p-6, 0x1.8492528c9p-6, 0x1.0415d89e78p-5, 0x1.466aed42ep-5, 0x1.894aa149f8p-5, 0x1.ccb73cddd8p-5,
+        0x1.eea31c0068p-5, 0x1.1973bd1464p-4, 0x1.3bdf5a7d2p-4, 0x1.5e95a4d978p-4, 0x1.700d30aeacp-4,
+        0x1.9335e5d594p-4, 0x1.b6ac88dad4p-4, 0x1.c885801bc4p-4, 0x1.ec739830ap-4, 0x1.fe89139dbcp-4,
+        0x1.1178e8227ep-3, 0x1.1aa2b7e24p-3, 0x1.2d1610c868p-3, 0x1.365fcb015ap-3, 0x1.4913d8333cp-3,
+        0x1.527e5e4a1cp-3, 0x1.6574ebe8c2p-3, 0x1.6f0128b756p-3, 0x1.7898d85444p-3, 0x1.8beafeb39p-3,
+        0x1.95a5adcf7p-3, 0x1.a93ed3c8aep-3, 0x1.b31d8575bcp-3, 0x1.bd087383bep-3, 0x1.c6ffbc6fp-3, 0x1.db13db0d48p-3,
+        0x1.e530effe72p-3, 0x1.ef5ade4ddp-3, 0x1.f991c6cb3cp-3, 0x1.07138604d6p-2, 0x1.0c42d67616p-2,
+        0x1.1178e8227ep-2, 0x1.16b5ccbadp-2, 0x1.1bf99635a7p-2, 0x1.214456d0ecp-2, 0x1.2bef07cdc9p-2,
+        0x1.314f1e1d36p-2, 0x1.36b6776be1p-2, 0x1.3c25277333p-2, 0x1.419b423d5fp-2, 0x1.4718dc271cp-2,
+        0x1.4c9e09e173p-2, 0x1.522ae0738ap-2, 0x1.57bf753c8dp-2, 0x1.5d5bddf596p-2,
     };
     return all[i];
 }
 + (double)tableLogRest:(WYVUInt64)i
 {
     const double all[] = {
-        -0x1.3c7ca90bc04b2p-46, 0x1.8d6bdc9c7c238p-44, 0x1.64ead9524d7cap-44, 0x1.f4bd8db0a7cc1p-44,
-        0x1.d7c92cd9ad824p-44, 0x1.3d82f484c84ccp-46, -0x1.f8ef43049f7d3p-44, 0x1.257b4970e6ed9p-44,
-        0x1.b07de4ea1a54ap-44, -0x1.42f568b75fcacp-44, 0x1.6db12d6bfb0a5p-45, -0x1.8e7bc224ea3e3p-44,
-        -0x1.82e78ba2950c4p-44, 0x1.2dd466dc55e2dp-44, -0x1.8380e731f55c4p-44, 0x1.4ab9d817d52cdp-44,
-        -0x1.2f32ccc5dcdfbp-44, 0x1.0e866bcd236adp-44, -0x1.cc68d52e01203p-50, 0x1.f75fd6a526efep-44,
-        0x1.b26b79c86af24p-45, 0x1.a342c2af0003cp-44, 0x1.5105fc364c784p-46, -0x1.771239a07d55bp-45,
-        -0x1.0929decb454fcp-45, -0x1.9ac53f39d121cp-44, 0x1.be88a906d00a9p-44, -0x1.e3185cf21b9cfp-44,
-        0x1.730b7b3f9cep-45, 0x1.297137d9f158fp-44, -0x1.2d9f2102dd7c9p-46, 0x1.02a52f9201ce8p-44,
-        -0x1.274903479e3d1p-47, 0x1.bc6e557134767p-44, -0x1.d5ec0ab8163afp-45, -0x1.0ba68b7555d4ap-48,
-        0x1.790ba37fc5238p-44, -0x1.eea52723f6369p-46, -0x1.8a72a62b8c13fp-45, -0x1.c9ecca2fe72a5p-44,
-        0x1.b5ef191aff12p-44, 0x1.4d20ab840e7f6p-45, -0x1.843fad093c8dcp-45, 0x1.93b3843396307p-45,
-        0x1.a47579cdc0a3dp-45, 0x1.54555d1ae6607p-44, -0x1.4677489c50e97p-44, 0x1.9454379135713p-45,
-        -0x1.d0c57585fbe06p-46, -0x1.ff22c18f84a5ep-47, -0x1.cd4176df97bcbp-44, -0x1.eddc37380c364p-44,
-        -0x1.2cc844480c89bp-44, 0x1.4b4641b664613p-44, -0x1.c284f5722abaap-44, 0x1.f7fe1308973e2p-45,
-        0x1.2241594aca313p-45, -0x1.416f8fb69a701p-44, 0x1.47c5e768fa309p-46, 0x1.b8ecfe4b59987p-44,
-        0x1.fea4664629e86p-45, -0x1.f2ccc9abf8388p-45, 0x1.6e584a0402925p-44, 0x1.2623a134ac693p-46,
-        -0x1.ecc1f3e7e4ed7p-44, -0x1.eafd480ad9015p-44, 0x1.3401e9ae889bbp-44, -0x1.980267c7e09e4p-45,
-        0x1.b9a010ae6922ap-44, 0x1.3b955b602ace4p-44, 0x1.6a2c432d6a40bp-44, -0x1.f1e7cf6d3a69cp-50,
-        0x1.eb1245b5da1f5p-44, -0x1.9e23f0dda40e4p-46, 0.0, 0.0, 0x1.977c755d01368p-46, 0x1.713e3284991fep-45,
+        -0x1.e54bdbd7c8a98p-44, 0x1.8d6bdc9c7c238p-44, 0x1.64ead9524d7cap-44, 0x1.f4bd8db0a7cc1p-44,
+        0x1.d7c92cd9ad824p-44, 0x1.3d82f484c84ccp-46, -0x1.f8ef43049f7d3p-44, -0x1.7a71cbcd735dp-44,
+        0x1.5594dd4c58092p-45, 0x1.67b1e99b72bd8p-45, -0x1.a8d7ad24c13fp-44, -0x1.a8d7ad24c13fp-44,
+        0x1.a6976f5eb0963p-44, 0x1.81410e5c62affp-44, -0x1.8380e731f55c4p-44, 0x1.4ab9d817d52cdp-44,
+        -0x1.c6bee7ef4030ep-47, -0x1.036b89ef42d7fp-48, -0x1.036b89ef42d7fp-48, 0x1.d572aab993c87p-47,
+        0x1.b26b79c86af24p-45, 0x1.a342c2af0003cp-44, 0x1.1ba91bbca681bp-45, 0x1.7794f689f8434p-45,
+        0x1.7794f689f8434p-45, -0x1.9ac53f39d121cp-44, 0x1.a4e633fcd9066p-52, 0x1.539cd91dc9f0bp-44,
+        0x1.539cd91dc9f0bp-44, 0x1.297137d9f158fp-44, -0x1.22120401202fcp-44, 0x1.bdb9072534a58p-45,
+        0x1.bdb9072534a58p-45, 0x1.bc6e557134767p-44, 0x1.8586f183bebf2p-44, 0x1.8586f183bebf2p-44,
+        0x1.790ba37fc5238p-44, 0x1.70cc16135783cp-46, 0x1.70cc16135783cp-46, -0x1.ee8779b2d8abcp-44,
+        0x1.5b967f4471dfcp-44, -0x1.e80a41811a396p-45, -0x1.e80a41811a396p-45, -0x1.cb2cd2ee2f482p-44,
+        -0x1.cb2cd2ee2f482p-44, 0x1.54555d1ae6607p-44, 0x1.a342c2af0003cp-45, 0x1.a342c2af0003cp-45,
+        -0x1.d0c57585fbe06p-46, -0x1.563650bd22a9cp-44, -0x1.563650bd22a9cp-44, -0x1.b20f5acb42a66p-44,
+        -0x1.b20f5acb42a66p-44, 0x1.4b4641b664613p-44, -0x1.83f69278e686ap-44, -0x1.83f69278e686ap-44,
+        -0x1.1d0929983761p-44, -0x1.1d0929983761p-44, 0x1.47c5e768fa309p-46, 0x1.d599e83368e91p-45,
+        0x1.d599e83368e91p-45, 0x1.c827ae5d6704cp-46, 0x1.c827ae5d6704cp-46, 0x1.181dce586af09p-44,
+        0x1.181dce586af09p-44, -0x1.eafd480ad9015p-44, -0x1.eafd480ad9015p-44, -0x1.980267c7e09e4p-45,
+        -0x1.980267c7e09e4p-45, 0x1.3b955b602ace4p-44, -0x1.f1e7cf6d3a69cp-50, -0x1.f1e7cf6d3a69cp-50,
+        -0x1.9e23f0dda40e4p-46, -0x1.9e23f0dda40e4p-46, 0.0, 0.0, 0x1.bce251998b506p-44, 0x1.611d27c8e8417p-44,
         -0x1.aa0ba325a0c34p-45, -0x1.dddc7f461c516p-44, -0x1.c167375bdfd28p-45, 0x1.9a19a8be97661p-44,
-        -0x1.7bf868c317c2ap-46, 0x1.3008c98381a8fp-45, 0x1.566d154f930b3p-44, -0x1.19bd0ad125895p-44,
-        0x1.c1d740c53c72ep-47, 0x1.c1e8da99ded32p-49, 0x1.3115c3abd47dap-45, -0x1.573b209c31904p-44,
-        0x1.646d1c65aacd3p-45, 0x1.0f684e6766abdp-45, 0x1.81a9cf169fc5cp-44, 0x1.1ef78ce2d07f2p-45,
-        -0x1.5f74e9b083633p-46, 0x1.39d6ccb81b4a1p-47, -0x1.aade8f29320fbp-44, -0x1.53e43558124c4p-44,
-        -0x1.4e60b8d4b411dp-44, -0x1.71456c988f814p-44, 0x1.577390d31ef0fp-44, -0x1.4c06b17c301d7p-45,
-        -0x1.73d54aae92cd1p-47, 0x1.7f22858a0ff6fp-47, 0x1.60a77c81f7171p-44, 0x1.c794e562a63cbp-44,
-        -0x1.d4bc4595412b6p-45, -0x1.d6d585d57aff9p-46, -0x1.5d6e06fc20d39p-44, -0x1.fdbdbb13f7c18p-44,
-        -0x1.a211565bb8e11p-51, 0x1.f3418de00938bp-45, 0x1.dbdf10d397f3cp-45, 0x1.7188b163ceae9p-45,
-        0x1.1ef78ce2d07f2p-44, -0x1.23299042d74bfp-44, -0x1.82eaed3c8b65ep-44, -0x1.6dbe448a2e522p-44,
-        -0x1.210c2b730e28bp-44, 0x1.4300c128d1dc2p-45, 0x1.16ecdb0f177c8p-46, 0x1.83b54b606bd5cp-46,
+        0x1.965c36e09f5fep-44, 0x1.c3dd83606d891p-44, 0x1.566d154f930b3p-44, -0x1.19bd0ad125895p-44,
+        0x1.1cb7ce1d17171p-44, 0x1.c1e8da99ded32p-49, 0x1.3115c3abd47dap-45, 0x1.b1bdff50225c7p-44,
+        0x1.646d1c65aacd3p-45, 0x1.11fcba80cdd1p-44, 0x1.56594d82f7a82p-44, 0x1.1ef78ce2d07f2p-45,
+        -0x1.1ac38dde3b366p-44, 0x1.39d6ccb81b4a1p-47, -0x1.fd3a0afb9691bp-44, -0x1.53e43558124c4p-44,
+        -0x1.4e60b8d4b411dp-44, -0x1.98c1d34f0f462p-44, 0x1.577390d31ef0fp-44, 0x1.8e67be3dbaf3fp-44,
+        -0x1.73d54aae92cd1p-47, 0x1.7f22858a0ff6fp-47, -0x1.8724350562169p-45, 0x1.c794e562a63cbp-44,
+        -0x1.d4bc4595412b6p-45, 0x1.ee138d3a69d43p-44, 0x1.2806a847527e6p-44, -0x1.fdbdbb13f7c18p-44,
+        -0x1.a211565bb8e11p-51, -0x1.90d04cd7cc834p-44, -0x1.e76324e912b17p-44, 0x1.7188b163ceae9p-45,
+        0x1.1ef78ce2d07f2p-44, -0x1.23299042d74bfp-44, -0x1.1ac89575c2125p-44, -0x1.caf0428b728a3p-44,
+        0x1.a9cfa4a5004f4p-45, -0x1.8e27ad3213cb8p-45, 0x1.16ecdb0f177c8p-46, 0x1.83b54b606bd5cp-46,
         -0x1.ce379226de3ecp-44, 0x1.06c18fb4c14c5p-44, -0x1.e20891b0ad8a4p-45, 0x1.ebe708164c759p-45,
         0x1.fadedee5d40efp-46, -0x1.a0b2a08a465dcp-47,
     };
