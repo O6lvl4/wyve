@@ -1,0 +1,60 @@
+// A method without arguments, called by a dot. Each line prints the same twice: with a dot, and with brackets.
+@interface Ball : Struct
+@property int k;
+@property String *name;
+- (int)twice;
+- (int)count;
+- (String *)shown;
+- (Ball)next;
++ (int)seven;
++ (Ball)first;
+@end
+@implementation Ball
+- (int)twice { return self.k * 2; }
+- (int)count { return self.twice + 1; }
+- (String *)shown { return self.name.uppercaseString; }
+- (Ball)next { return (Ball){self.k + 1, self.name}; }
++ (int)seven { return 7; }
++ (Ball)first { return (Ball){1, @"one"}; }
+@end
+typedef struct { Ball ball; int twice; } Box;
+@interface String (Dots)
+- (String *)doubled;
+@end
+@implementation String (Dots)
+- (String *)doubled { return [self.uppercaseString stringByAppendingString:self.lowercaseString]; }
+@end
+int main(void)
+{
+    @autoreleasepool {
+        String *s = @" Ab7 ";
+        Log(@"%@|%@", s.uppercaseString, [s uppercaseString]);
+        Log(@"%zu|%zu", s.stringByTrimmingWhitespace.lowercaseString.length, [[s stringByTrimmingWhitespace] lowercaseString].length);
+        Log(@"%@|%@", [s.uppercaseString substringToIndex:3], [[s uppercaseString] substringToIndex:3]);
+        Log(@"%@|%@", @"lit".uppercaseString, [@"lit" uppercaseString]);
+        Log(@"%d|%d", @"42".intValue + @"1".intValue, [@"42" intValue] + [@"1" intValue]);
+        Log(@"%@|%@", @"a/b.c".lastPathComponent.pathExtension.doubled, [[[@"a/b.c" lastPathComponent] pathExtension] doubled]);
+        Ball b = Ball.first;
+        Log(@"%d %d|%d %d", b.twice, Ball.seven, [b twice], [Ball seven]);
+        Log(@"%@ %@|%@ %@", b.shown, b.next.next.shown.lowercaseString, [b shown], [[[[b next] next] shown] lowercaseString]);
+        Log(@"%d %d|%d %d", b.next.next.k, b.next.twice, [[b next] next].k, [[b next] twice]);
+        Box box = {b, 100};
+        // a field is a field, whatever methods there are elsewhere
+        Log(@"%d %d %@|%d %d %@", box.twice, box.ball.twice, box.ball.name.uppercaseString, 100, [box.ball twice], [box.ball.name uppercaseString]);
+        MutableArray<Ball> *balls = [MutableArray<Ball> array];
+        [balls addObject:b]; [balls addObject:b.next]; [balls addObject:b.next.next];
+        Log(@"%zu %d %@|%zu %d %@", balls.count, balls[2].count, balls[1].name.uppercaseString, (UInteger)3, [balls[2] count], [balls[1].name uppercaseString]);
+        Array<String *> *names = @[@"x", @"yy"];
+        Log(@"%zu %@ %zu|%zu %@ %zu", names.count, names[1].uppercaseString, names[1].uppercaseString.length, [names count], [names[1] uppercaseString], names[1].length);
+        for (String *n in names) { Log(@"%@|%@", n.uppercaseString, [n uppercaseString]); }
+        for (Ball q in balls) { if (q.twice > 3) { auto r = q.next; Log(@"%d %@|%d %@", r.twice, r.name.uppercaseString, [r twice], [r.name uppercaseString]); } }
+        int (^f)(String *) = ^int(String *x) { return x.intValue + s.stringByTrimmingWhitespace.length; };
+        Log(@"%d|%d", f(@"4"), 7);
+        [balls sortUsingComparator:^(Ball x, Ball y) { return y.twice - x.twice; }];
+        Log(@"%d|%d", balls[0].k, 3);
+        Result<Integer> *n = @"12".parseInteger;
+        if (n.ok) { Log(@"%d|%d", n.value, 12); }
+        Log(@"%d|%d", @"x".parseInteger.ok, [@"x" parseInteger].ok);
+    }
+    return 0;
+}
