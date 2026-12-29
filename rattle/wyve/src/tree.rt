@@ -50,6 +50,9 @@ pub enum Op { Add, Sub, Mul, Div, Rem, Lt, Le, Gt, Ge, Eq, Ne, BitAnd, BitOr, Bi
     Wrap,
     WrapSub,
     WrapMul,
+    /// `MIN(a, b)` and `MAX(a, b)`
+    Min,
+    Max,
 }
 
 impl Op {
@@ -59,8 +62,34 @@ impl Op {
             Op::Lt => "<", Op::Le => "<=", Op::Gt => ">", Op::Ge => ">=", Op::Eq => "==", Op::Ne => "!=",
             Op::BitAnd => "&", Op::BitOr => "|", Op::BitXor => "^", Op::Shl => "<<", Op::Shr => ">>",
             Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*",
+            Op::Min => "MIN", Op::Max => "MAX",
         }
     }
+}
+
+/// What is worked out of one number, the same on every machine.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum MathOp { Sqrt, Floor, Ceil, Trunc, Round, Fabs, Abs }
+
+impl MathOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            MathOp::Sqrt => "sqrt", MathOp::Floor => "floor", MathOp::Ceil => "ceil", MathOp::Trunc => "trunc",
+            MathOp::Round => "round", MathOp::Fabs => "fabs", MathOp::Abs => "abs",
+        }
+    }
+
+    pub fn named(s: &str) -> Option<MathOp> {
+        [MathOp::Sqrt, MathOp::Floor, MathOp::Ceil, MathOp::Trunc, MathOp::Round, MathOp::Fabs, MathOp::Abs].iter().find(|f| f.name() == s).copied()
+    }
+}
+
+/// The interface that `sqrt(x)` and its like are calls of until they have their types.
+pub const MATH: &str = "#math";
+
+/// Is a call of this no call, but worked out in place?
+pub fn is_worked(iface: &str) -> bool {
+    iface == "WYVBits" || iface == MATH
 }
 
 #[derive(Clone, PartialEq, Debug)]

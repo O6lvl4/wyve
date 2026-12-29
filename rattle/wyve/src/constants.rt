@@ -45,6 +45,71 @@ fn largest(e: &Expr) -> Option<u64> {
     }
 }
 
+/// `MIN(a, b)` and `MAX(a, b)`, as they are read.
+fn least(e: &Expr) -> Option<Op> {
+    match e {
+        Expr::Call(x, _, args) if args.len() == 2 && x == "^MIN" => Some(Op::Min),
+        Expr::Call(x, _, args) if args.len() == 2 && x == "^MAX" => Some(Op::Max),
+        _ => None,
+    }
+}
+
+fn double(x: f64) -> (Number, Expr) {
+    (Number::Double, Expr::Double(x.to_bits()))
+}
+
+fn below(n: u64) -> Expr {
+    Expr::Neg(Box::new(Expr::Int(n)))
+}
+
+/// What C and Foundation name for everybody.
+fn given(name: &str) -> Option<(Number, Expr)> {
+    use Number::*;
+    Some(match name {
+        "M_E" => double(2.71828182845904523536),
+        "M_LOG2E" => double(1.44269504088896340736),
+        "M_LOG10E" => double(0.434294481903251827651),
+        "M_LN2" => double(0.693147180559945309417),
+        "M_LN10" => double(2.30258509299404568402),
+        "M_PI" => double(3.14159265358979323846),
+        "M_PI_2" => double(1.57079632679489661923),
+        "M_PI_4" => double(0.785398163397448309616),
+        "M_1_PI" => double(0.318309886183790671538),
+        "M_2_PI" => double(0.636619772367581343076),
+        "M_2_SQRTPI" => double(1.12837916709551257390),
+        "M_SQRT2" => double(1.41421356237309504880),
+        "M_SQRT1_2" => double(0.707106781186547524401),
+        "INT_MAX" | "INT32_MAX" => (Int, Expr::Int((1 << 31) - 1)),
+        "INT_MIN" | "INT32_MIN" => (Int, below(1 << 31)),
+        "INT64_MAX" | "IntegerMax" => (Int64, Expr::Int((1 << 63) - 1)),
+        "INT64_MIN" | "IntegerMin" => (Int64, below(1 << 63)),
+        "UINT64_MAX" | "UIntegerMax" => (UInt64, Expr::Int(u64::MAX)),
+        "UINT8_MAX" => (Byte, Expr::Int(255)),
+        "INFINITY" => (Float, Expr::Float(0x7f80_0000)),
+        "NAN" => (Float, Expr::Float(0x7fc0_0000)),
+        "FLT_MAX" => (Float, Expr::Float(0x7f7f_ffff)),
+        "FLT_MIN" => (Float, Expr::Float(0x0080_0000)),
+        "FLT_EPSILON" => (Float, Expr::Float(0x3400_0000)),
+        "DBL_MAX" => (Double, Expr::Double(0x7fef_ffff_ffff_ffff)),
+        "DBL_MIN" => (Double, Expr::Double(0x0010_0000_0000_0000)),
+        "DBL_EPSILON" => (Double, Expr::Double(0x3cb0_0000_0000_0000)),
+        _ => return None,
+    })
+}
+
+/// Those of these words that are such a name, as constants of no file.
+pub fn given_in(words: &[&str]) -> Vec<Constant> {
+    let mut out: Vec<Constant> = Vec::new();
+    for w in words.iter() {
+        if let Some((t, value)) = given(w) {
+            if !out.iter().any(|c| c.name == *w) {
+                out.push(Constant { name: String::from(*w), ty: Some(t), value, line: u64::MAX });
+            }
+        }
+    }
+    out
+}
+
 fn is_test(op: Op) -> bool {
     matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or)
 }
@@ -183,12 +248,16 @@ impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
                     return Some(Number::Bool);
                 }
                 let a = self.type_of(k, a);
+                if matches!(op, Op::Min | Op::Max) {
+                    return common(a, self.type_of(k, b));
+                }
                 if matches!(op, Op::Shl | Op::Shr) {
                     return worked(if a.is_some() { a } else { self.type_of(k, b) }, None);
                 }
                 worked(a, self.type_of(k, b))
             }
             Expr::Cond(_, a, b) => common(self.type_of(k, a), self.type_of(k, b)),
+            Expr::Call(_, _, args) => least(e).and_then(|op| self.type_of(k, &Expr::Binary(op, Box::new(args[0].clone()), Box::new(args[1].clone())))),
             _ => None,
         }
     }
@@ -348,6 +417,7 @@ impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
                     _ => self.work(k, t, a),
                 }
             }
+            Expr::Call(_, _, args) if least(e).is_some() => self.binary(k, t, least(e).unwrap_or(Op::Min), &args[0], &args[1]),
             _ => self.wrong(k, "needs a value that is known when compiling"),
         }
     }
@@ -388,6 +458,16 @@ impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
                 })),
                 _ => self.other(k),
             },
+            Op::Min | Op::Max => {
+                let (a, b) = (self.work(k, t, a)?, self.work(k, t, b)?);
+                let is_less = match (&a, &b) {
+                    (Settled::Int(m), Settled::Int(n)) => m < n,
+                    (Settled::Float(m), Settled::Float(n)) => m < n,
+                    (Settled::Double(m), Settled::Double(n)) => m < n,
+                    _ => return self.other(k),
+                };
+                Ok(if is_less == (op == Op::Min) { a } else { b })
+            }
             Op::Rem => {
                 let m = self.whole(k, t, a)?;
                 let n = self.whole(k, t, b)?;
