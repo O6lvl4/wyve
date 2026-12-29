@@ -761,7 +761,7 @@ fn lengths_in(not: &[String], body: &[Stmt]) -> Vec<Stmt> {
 fn of_struct(body: &[Stmt], out: &mut Vec<String>) {
     for s in body.iter() {
         match s {
-            Stmt::Record(t, x, _, _, _) if t != "WYVString" && t != "#same" => out.push(x.clone()),
+            Stmt::Record(t, x, _, _, _) if t != "WYVString" && t != "#same" && t != "#auto" => out.push(x.clone()),
             Stmt::While(_, b, _, _) => of_struct(b, out),
             s => {
                 for b in s.bodies() {

@@ -12,7 +12,7 @@ use wyve::tell::separate;
 
 fn to(stage: &str, p: Program) -> Result<String, Vec<Mistake>> {
     if stage == "flat" {
-        return Ok(show::flat(&p.flat()?));
+        return Ok(show::flat(&p.flat()?.0));
     }
     if stage == "checked" {
         // the copy for `wyvec why` as well

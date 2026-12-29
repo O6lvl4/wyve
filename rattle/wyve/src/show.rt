@@ -411,6 +411,7 @@ fn term(e: &Term) -> String {
         Term::Load(a, i) => format!("{}[{}{}]", a, if i.iv { "i+" } else { "" }, i.off),
         Term::Bin(op, a, b) => format!("({} {} {})", op.sign(), term(a), term(b)),
         Term::Neg(a) => format!("(neg {})", term(a)),
+        Term::Exp(a) => format!("(exp {})", term(a)),
         Term::Fma(a, b, c) => format!("(fma {} {} {})", term(a), term(b), term(c)),
     }
 }

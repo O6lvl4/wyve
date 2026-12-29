@@ -8,6 +8,7 @@ use crate::load::{is_prelude, Joined};
 use crate::parse::line_text;
 use crate::program::*;
 use crate::sources;
+use crate::surface::mapped_all;
 use crate::tables::has_copy;
 use crate::texts::{on_strings, with_selves};
 use crate::tree::*;
@@ -125,7 +126,7 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
             return unsupported(line, String::from("a function with an @effect cannot grow arrays yet"));
         }
         if matches!(s.gives, Gives::Array(_) | Gives::String) {
-            return unsupported(line, String::from("a function that can grow an array cannot return one yet"));
+            return unsupported(line, String::from("a method that can grow an array cannot return one yet: let it take another to put it in"));
         }
         if s.params.iter().any(|p| p.noalias && held(p, "growing").is_some()) {
             return wrong(line, String::from("nothing else leads to an array that can grow: leave out the @noalias"));
@@ -308,8 +309,25 @@ impl Program {
         Ok((p.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
-    /// From what was read to what is checked.
-    pub fn flat(self) -> E<Program> {
+    /// As in Objective-C, a string made of bytes is not changed when they are.
+    fn copied(mut self) -> Program {
+        let one = |e: Expr| match &e {
+            Expr::Call(i, s, _) if i == "WYVString" && s == "stringWithBytes:length:" => {
+                Expr::Send(Box::new(e), String::from("stringByAppendingString:"), vec![Expr::Text(Vec::new())])
+            }
+            _ => e,
+        };
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (_, b) in defs.iter_mut() {
+                *b = mapped_all(&one, b);
+            }
+        }
+        self
+    }
+
+    /// From what was read to what is checked, and how many @implementations are the program's own. The others
+    /// come after those.
+    pub fn flat(self) -> E<(Program, usize)> {
         for (n, _, line) in self.ifaces.iter() {
             let is_main = self.impls.iter().any(|i| i.0 == *n && i.1.iter().any(|d| d.0.selector == "main"));
             if is_prelude(n) || (n == "WYVProgram" && !is_main) {
@@ -318,7 +336,8 @@ impl Program {
         }
         let (p, sorts) = self.unfolded()?;
         let (p, tables) = p.measured().tabled()?;
-        let mut p = p.texted()?;
+        let mut p = p.texted()?.copied();
+        let mine = p.impls.len();
         p.with_prelude(tables, &sorts)?;
         for (i, (n, _)) in p.structs.iter().enumerate() {
             if p.structs[..i].iter().any(|s| s.0 == *n) {
@@ -338,7 +357,7 @@ impl Program {
                 *d = flatten(&p.structs, n, changes(n, d), d)?;
             }
         }
-        Ok(p)
+        Ok((p, mine))
     }
 }
 

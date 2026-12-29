@@ -12,6 +12,7 @@ use crate::tell::{shown_name, tell_all};
 use crate::tree::*;
 use crate::typed::*;
 use crate::walk::{length_name, lookup};
+use crate::whole::calls_of;
 use std::collections::BTreeSet;
 
 /// Lines, all but labels set in.
@@ -1055,6 +1056,11 @@ impl Kern {
                 let d = self.fresh();
                 self.line(format!("%.v{d} = fneg float {a}"));
             }
+            Term::Exp(a) => {
+                let a = self.term(iv, a);
+                let d = self.fresh();
+                self.line(format!("%.v{d} = call float @wyve_expf(float {a})"));
+            }
             Term::Fma(a, b, c) => {
                 let a = self.term(iv, a);
                 let b = self.term(iv, b);
@@ -1096,6 +1102,30 @@ fn kernel_param(k: &Kernel, p: &Param) -> String {
     }
 }
 
+/// Before anything else, the pointers with an `@align` are looked at, and one that is not where it was said to be
+/// stops the program. After that LLVM may count on them.
+fn align_text(aligns: &[(String, u64)]) -> String {
+    if aligns.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from(".look:\n");
+    for (i, (x, n)) in aligns.iter().enumerate() {
+        s.push_str(&format!("  %.at{i} = ptrtoint ptr %{x} to i64\n  %.off{i} = and i64 %.at{i}, {}\n", n.saturating_sub(1)));
+        if i > 0 {
+            let before = if i == 1 { String::from("0") } else { format!(".{}", i - 1) };
+            s.push_str(&format!("  %.off.{i} = or i64 %.off{i}, %.off{before}\n"));
+        }
+    }
+    let last = if aligns.len() == 1 { String::from("%.off0") } else { format!("%.off.{}", aligns.len() - 1) };
+    s.push_str(&format!("  %.astray = icmp ne i64 {last}, 0\n  br i1 %.astray, label %.trap, label %.placed\n"));
+    s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n.placed:\n");
+    for (x, n) in aligns.iter() {
+        s.push_str(&format!("  call void @llvm.assume(i1 true) [ \"align\"(ptr %{x}, i64 {n}) ]\n"));
+    }
+    s.push_str("  br label %.entry\n");
+    s
+}
+
 /// The text, and the metadata that goes with it, numbered from `md` on.
 fn emit_kernel(k: &Kernel, md: usize) -> (String, Vec<String>) {
     let params: Vec<String> = k.params.iter().map(|p| kernel_param(k, p)).collect();
@@ -1134,8 +1164,8 @@ fn emit_kernel(k: &Kernel, md: usize) -> (String, Vec<String>) {
         l += 1;
     }
     t.line(String::from("ret void"));
-    let text = format!("\n; kernel {} [{}]\ndefine void @{}({}) nounwind{} {{\n{}}}\n", k.iface, k.selector, k.symbol, params.join(", "),
-        if k.airborne { " \"no-builtins\"" } else { "" }, lines_of(&t.out));
+    let text = format!("\n; kernel {} [{}]\ndefine void @{}({}) nounwind{} {{\n{}{}}}\n", k.iface, k.selector, k.symbol, params.join(", "),
+        if k.airborne { " \"no-builtins\"" } else { "" }, align_text(&k.aligns), lines_of(&t.out));
     let mut mds = Vec::new();
     if let Some((width, interleave)) = &k.vectorize {
         // the name alone: LLVM 24 refuses the older `…enable", i1 true`
@@ -1409,13 +1439,6 @@ fn cut(full: usize, p: Vec<&(String, Def)>) -> Vec<Prog> {
         done.push(now);
     }
     done
-}
-
-fn calls_of(d: &Def) -> Vec<String> {
-    match d {
-        Def::Fun(f) => f.body.calls().into_iter().map(|c| c.fun).collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// What a piece needs besides its own: the parts of the prelude it reaches, which every piece has for itself; small

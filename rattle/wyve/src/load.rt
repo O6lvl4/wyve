@@ -13,9 +13,9 @@ use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 13] = [
+pub const PRELUDE_NAMES: [&str; 14] = [
     "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile",
-    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat",
+    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat",
 ];
 
 pub fn is_prelude(n: &str) -> bool {

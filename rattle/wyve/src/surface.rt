@@ -147,6 +147,10 @@ pub fn mapped(f: &dyn Fn(Expr) -> Expr, e: &Expr) -> Expr {
     f(e.with_parts(&|a| mapped(f, a)))
 }
 
+pub fn mapped_all(f: &dyn Fn(Expr) -> Expr, body: &[Stmt]) -> Vec<Stmt> {
+    body.iter().map(|s| s.with(&|e| mapped(f, e), &|b| mapped_all(f, b))).collect()
+}
+
 fn make(ty: &str, es: Vec<Expr>) -> Expr {
     Expr::Call(String::from(ty), String::from("#make"), es)
 }

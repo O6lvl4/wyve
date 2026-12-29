@@ -426,6 +426,8 @@ pub enum Term {
     Load(String, Idx),
     Bin(Op, Box<Term>, Box<Term>),
     Neg(Box<Term>),
+    /// e to the power of it
+    Exp(Box<Term>),
     Fma(Box<Term>, Box<Term>, Box<Term>),
 }
 
@@ -466,6 +468,8 @@ pub struct Kernel {
     pub body: Vec<Step>,
     pub line: u64,
     pub peak: Option<Goal>,
+    /// `@align(64)` on a pointer. It is looked at when the kernel is called, so nothing is assumed.
+    pub aligns: Vec<(String, u64)>,
 }
 
 /// What a program can ask of the system. There is no other way out of it.

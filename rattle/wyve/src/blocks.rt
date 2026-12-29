@@ -110,7 +110,7 @@ fn grows(x: &str, e: &Expr) -> bool {
     }
 }
 
-fn grows_in(x: &str, body: &[Stmt]) -> bool {
+pub fn grows_in(x: &str, body: &[Stmt]) -> bool {
     body.iter().any(|s| s.exprs().iter().any(|e| grows(x, e)) || s.bodies().iter().any(|b| grows_in(x, b)))
 }
 
@@ -960,13 +960,18 @@ impl Rewriting {
     }
 }
 
-/// Is there a block, or something that takes one, or `[xs sort]`, anywhere in it?
-fn has_work(body: &[Stmt]) -> bool {
+/// Is there a block, or something that takes one, anywhere in it?
+pub fn has_block(body: &[Stmt]) -> bool {
     any_expr(body, &|e| match e {
         Expr::Block(_, _, _) => true,
         Expr::Call(x, _, _) => x.starts_with("^"),
         _ => false,
-    }) || has_sort(body)
+    })
+}
+
+/// The same, or `[xs sort]`?
+fn has_work(body: &[Stmt]) -> bool {
+    has_block(body) || has_sort(body)
 }
 
 fn has_sort(body: &[Stmt]) -> bool {

@@ -64,8 +64,6 @@ declare void @llvm.aarch64.sme.st1w.vert(<vscale x 4 x i1>, ptr, i32 immarg, i32
 declare void @llvm.aarch64.sme.mopa.nxv4f32(i32 immarg, <vscale x 4 x i1>, <vscale x 4 x i1>, <vscale x 4 x float>, <vscale x 4 x float>)
 ;;;; @llvm.cttz.i64
 declare i64 @llvm.cttz.i64(i64, i1 immarg)
-;;;; @llvm.vector.reduce.umax.v16i32
-declare i32 @llvm.vector.reduce.umax.v16i32(<16 x i32>)
 ;;;; @llvm.aarch64.isb
 declare void @llvm.aarch64.isb(i32)
 ;;;; @pthread_mutex_init

@@ -302,7 +302,7 @@ fn scan_in(s: &Code) -> Option<Scan> {
 }
 
 pub fn scan(f: &Fun) -> Option<Scan> {
-    if f.accel != Some(Accel::Scan) {
+    if !matches!(f.accel, Some(Accel::Scan) | Some(Accel::Near)) {
         return None;
     }
     scan_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))

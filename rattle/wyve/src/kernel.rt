@@ -72,6 +72,7 @@ impl<'a> Scope<'a> {
             }
             Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => Ok(Term::Bin(*op, one(a)?, one(b)?)),
             Expr::Neg(a) => Ok(Term::Neg(one(a)?)),
+            Expr::Send(a, s, _) if s == "^exp" => Ok(Term::Exp(one(a)?)),
             Expr::Fma(a, b, c) => Ok(Term::Fma(one(a)?, one(b)?, one(c)?)),
             _ => wrong(line, String::from("expected a float expression")),
         }
@@ -140,6 +141,7 @@ impl Term {
                 b.loads(out);
             }
             Term::Neg(a) => a.loads(out),
+            Term::Exp(a) => a.loads(out),
             Term::Fma(a, b, c) => {
                 a.loads(out);
                 b.loads(out);
@@ -157,6 +159,7 @@ impl Term {
             },
             Term::Bin(_, a, b) => a.div_ok() && b.div_ok(),
             Term::Neg(a) => a.div_ok(),
+            Term::Exp(a) => a.div_ok(),
             Term::Fma(a, b, c) => a.div_ok() && b.div_ok() && c.div_ok(),
             _ => true,
         }

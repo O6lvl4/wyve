@@ -1,16 +1,66 @@
 //! From surface syntax to functions: types, scopes, calls, and the length each access is checked against
 //! (`ElabFn.lean`). As with kernels, `verify` has the last word.
 
+use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, widens, worked, written, Settled};
 use crate::flatten::{filled_of, place_of, room_of};
 use crate::format::pieces_of;
 use crate::lex::{mistake, Mistake, FILE_LINES};
 use crate::matrix;
 use crate::program::{Fields, E};
+use crate::surface::{mapped_all, BOX};
 use crate::texts::pointer;
 use crate::tree::*;
 use crate::typed::*;
 use crate::walk::*;
+
+/// What the counter of a loop that `counted` has rewritten is called, before its own name.
+const COUNTER: &str = ".at.";
+
+fn is_counter(e: &Expr) -> Option<&String> {
+    match e {
+        Expr::Cast(Number::Int, x) => match &**x {
+            Expr::Var(x) if x.starts_with(COUNTER) => Some(x),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `ys + (start ? many)`, a row of an array of arrays: see `rows.rt`.
+fn row_of(e: &Expr) -> Option<(&String, &Expr, &Expr)> {
+    if let Expr::Binary(Op::Add, y, at) = e {
+        if let (Expr::Var(y), Expr::Binary(Op::Wrap, start, many)) = (&**y, &**at) {
+            return Some((y, &**start, &**many));
+        }
+    }
+    None
+}
+
+/// The name that the program has for a row or a column.
+fn before_dollar(x: &str) -> &str {
+    x.split('$').next().unwrap_or(x)
+}
+
+/// Of two types, does this one have a sign, and the other none, and no type holds the numbers of both?
+fn signed_beside(s: Number, t: Number) -> bool {
+    matches!(s, Number::Int | Number::Int64) && t == Number::UInt64
+}
+
+const COMPARED: [(&str, Op, Op); 6] = [
+    ("lt", Op::Lt, Op::Gt), ("le", Op::Le, Op::Ge), ("gt", Op::Gt, Op::Lt), ("ge", Op::Ge, Op::Le), ("eq", Op::Eq, Op::Eq), ("ne", Op::Ne, Op::Ne),
+];
+
+/// Does something happen to `x` in these, other than that its elements are read or written?
+fn is_called(x: &str, b: &[Stmt]) -> bool {
+    let one = |e: Expr| match e {
+        Expr::Call(y, _, _) => ev(if head_of(&y) == x { "#called" } else { "#other" }),
+        e => e,
+    };
+    let mut used = Vec::new();
+    uses(&mapped_all(&one, b), &mut used);
+    grows_in(x, b) || used.iter().any(|y| y == "#called")
+}
 
 /// A method that can be called.
 #[derive(Clone)]
@@ -468,6 +518,7 @@ impl<'a> Ctx<'a> {
     fn still(&self, x: &str) -> E<()> {
         for w in self.walked.iter() {
             if w == x || w.starts_with(&format!("{}.", x)) || x.starts_with(&format!("{}.", w)) {
+                let w = before_dollar(w);
                 return self.err_note(format!("`{}` cannot change while `for (… in {})` goes through it", w, w),
                     vec![String::from("collect the changes, and make them after the loop")]);
             }
@@ -683,7 +734,11 @@ impl<'a> Ctx<'a> {
                 _ => worked(self.ty_of(a), self.ty_of(b)),
             },
             Expr::Cast(t, _) => Some(*t),
-            Expr::Cond(_, a, b) => common(self.ty_of(a), self.ty_of(b)).or(Some(Number::Int)),
+            Expr::Cond(q, a, b) => {
+                let a = if matches!(&**a, Expr::Var(x) if x == "#same") { self.ty_of(q) } else { self.ty_of(a) };
+                common(a, self.ty_of(b)).or(Some(Number::Int))
+            }
+            Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
             Expr::Call(i, s, _) if i == "WYVBits" => bits_op(s).map(|o| o.1),
             Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?),
             Expr::Send(to, s, args) => match s.strip_prefix(".") {
@@ -741,6 +796,9 @@ impl<'a> Ctx<'a> {
         if let Some(r) = self.value(x) {
             return self.err(format!("this is a `{}`, and {} is needed here", r.ty, shown(t)));
         }
+        if x == "nil" {
+            return self.err(String::from("there is no `nil`: a name always leads to something"));
+        }
         if self.string(x).is_some() {
             return self.err(format!("`{}` is a string, and {} is needed here; two strings are compared by `[a isEqualToString:b]`", x, shown(t)));
         }
@@ -752,6 +810,10 @@ impl<'a> Ctx<'a> {
 
     /// A subscript: an `int` can be one, and stops the program if it is negative.
     fn place(&self, i: &Expr) -> Expr {
+        // see `counted`
+        if let Some(x) = is_counter(i) {
+            return ev(x);
+        }
         match self.ty_of(i) {
             Some(Number::Int) | Some(Number::Int64) | Some(Number::Byte) => Expr::Cast(Number::UInt64, Box::new(i.clone())),
             _ => i.clone(),
@@ -809,6 +871,9 @@ impl<'a> Ctx<'a> {
         match e {
             Expr::Int(n) => self.whole(t, false, *n),
             Expr::Neg(a) => {
+                if let (Number::UInt64, Expr::Int(n)) = (t, &**a) {
+                    return self.err(format!("`-{}` does not fit `WYVUInteger`, which is never below 0", n));
+                }
                 if !matches!(t, Number::Int | Number::Int64 | Number::Float | Number::Double) {
                     return self.not_one(t);
                 }
@@ -838,6 +903,10 @@ impl<'a> Ctx<'a> {
                 if *to != t {
                     return self.err(format!("this is {}, but {} is needed here", shown(*to), shown(t)));
                 }
+                // see `counted`
+                if let (Number::UInt64, Some(x)) = (t, is_counter(a)) {
+                    return Ok(var(t, x));
+                }
                 match self.ty_of(a) {
                     Some(Number::Bool) => self.err(String::from("a `BOOL` cannot be cast; use `if`")),
                     Some(from) if from == t => self.expr(t, a),
@@ -860,6 +929,18 @@ impl<'a> Ctx<'a> {
             Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
             Expr::Text(_) => self.err(String::from("a string cannot be used here")),
             _ => self.not_one(t),
+        }
+    }
+
+    /// `e` as what an `if` or a loop asks. As in C, a number says yes unless it is 0.
+    fn asked(&self, e: &Expr) -> E<Val> {
+        let is_not_0 = |t: Number| -> E<Val> { Ok(Val::Cmp(t, Op::Ne, self.boxed(t, e)?, self.boxed(t, &ei(0))?)) };
+        match (self.ty_of(e), e) {
+            (Some(Number::Bool), _) => self.expr(Number::Bool, e),
+            (Some(t), _) => is_not_0(t),
+            (None, Expr::Int(n)) => Ok(truth(*n != 0)),
+            (None, Expr::Neg(_) | Expr::Binary(_, _, _)) => is_not_0(Number::Int),
+            _ => self.expr(Number::Bool, e),
         }
     }
 
@@ -1032,7 +1113,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn closed_here<T>(&self, y: &str, notes: Vec<String>) -> E<T> {
-        self.cannot_note(format!("`{}` can only grow in the pool it is from, and another is open here", head_of(y)), notes)
+        self.cannot_note(format!("`{}` can only grow in the pool it is from, and another is open here", before_dollar(&head_of(y))), notes)
     }
 
     fn call(&self, dst: Option<(Number, String)>, iface: &str, selector: &str, args: &[Expr], method: bool) -> E<Code> {
@@ -1063,6 +1144,12 @@ impl<'a> Ctx<'a> {
                 Some(g) => (&g.0, &g.1),
                 None if sig.flat.reads.contains(p) => {
                     // one that is only read: with how much is in it
+                    if let Some((y, start, many)) = row_of(a) {
+                        whole.push(eb(Op::Add, ev(y), start.clone()));
+                        whole.push(many.clone());
+                        at += 2;
+                        continue;
+                    }
                     let y = match a {
                         Expr::Var(y) => y,
                         Expr::Binary(Op::Add, y, o) => match (&**y, &**o) {
@@ -1077,6 +1164,9 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
                 None => {
+                    if row_of(a).is_some() {
+                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `WYVArray<…> *`, which knows its `count`", head_of(p), selector));
+                    }
                     whole.push(a.clone());
                     at += 1;
                     continue;
@@ -1093,7 +1183,9 @@ impl<'a> Ctx<'a> {
             };
             self.still(y)?;
             if own != ty {
-                return self.err(format!("`{}` holds `{}`, and {} is of `{}`", y, own, what, ty));
+                // by the names that the program has for them
+                let said = |t: &String| if t == BOX { String::from("WYVString *") } else { t.clone() };
+                return self.err(format!("`{}` holds `{}`, and {} is of `{}`", before_dollar(y), said(own), what, said(ty)));
             }
             if self.pools != level {
                 return self.closed_here(y, vec![String::from("`{selector}` could make it grow")]);
@@ -1168,6 +1260,9 @@ impl<'a> Ctx<'a> {
             }
             if q.ty.is_const() && !p.ty.is_const() {
                 return self.err(format!("`{}` is `const`, but `{}` may write through `{}`", x, selector, p.name));
+            }
+            if let Some(n) = lookup(&sig.contracts.aligns, &p.name) {
+                return self.err_code("WVN051", format!("`{}` of `{}` is @align({}), but `{}` carries no @align", p.name, selector, n, x));
             }
             if p.noalias && !q.noalias {
                 return self.err_code("WVN050", format!("`{}` of `{}` is @noalias, but `{}` is not", p.name, selector, x));
@@ -1619,6 +1714,13 @@ impl<'a> Ctx<'a> {
             },
             _ => {}
         }
+        self.no_struct(ty, e)
+    }
+
+    fn no_struct<T>(&self, ty: &str, e: &Expr) -> E<T> {
+        if matches!(e, Expr::Var(x) if x == "nil") {
+            return self.err(format!("there is no `nil`: a `{}` is always there", ty));
+        }
         self.err(format!("a `{}` is needed here: a variable, or an element of an array", ty))
     }
 
@@ -1680,6 +1782,16 @@ impl<'a> Ctx<'a> {
             Expr::Send(to, s, args) => {
                 let sig = self.struct_of(to).and_then(|n| self.sig_of(&n, true, s));
                 Expr::Send(Box::new(self.fitted(to)), s.clone(), self.fitted_args(sig, all(args)))
+            }
+            Expr::Binary(op, a, b) if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne) => {
+                let (a, b) = (self.fitted(a), self.fitted(b));
+                // an `int` and a `WYVUInteger`: two steps, see `run_pulled`
+                if let (Some(s), Some(t), Some(c)) = (self.ty_of(&a), self.ty_of(&b), COMPARED.iter().find(|c| c.1 == *op)) {
+                    if signed_beside(s, t) || signed_beside(t, s) {
+                        return Expr::Call(String::from("#mixed"), String::from(c.0), vec![a, b]);
+                    }
+                }
+                eb(*op, a, b)
             }
             e => e.with_parts(&|a| self.fitted(a)),
         }
@@ -1780,6 +1892,13 @@ impl<'a> Ctx<'a> {
         c.with_calls(e, &|c, e| Ok(Code::Set(t, String::from(x), c.expr(t, e)?)))
     }
 
+    /// The same for a condition.
+    fn asked_into(&self, temp: String, x: &str, e: &Expr) -> E<Code> {
+        let mut c = self.clone();
+        c.temp = temp;
+        c.with_calls(e, &|c, e| Ok(Code::Set(Number::Bool, String::from(x), c.asked(e)?)))
+    }
+
     /// A statement's value, in a variable or a field.
     fn assigned(&self, t: Number, x: &str, e: &Expr) -> E<Code> {
         self.with_calls(e, &|c, e| Ok(Code::Set(t, String::from(x), c.expr(t, e)?)))
@@ -1793,6 +1912,29 @@ impl<'a> Ctx<'a> {
             let own = format!("{}.", x);
             let test = var(Number::Bool, x);
             match e {
+                Expr::Call(i, tag, es) if i == "#mixed" && es.len() == 2 => {
+                    // both are worked out, the left one first. Then they are compared as the numbers they are: what is
+                    // below 0 is less than all that a `WYVUInteger` can be, and what is not can be made one
+                    let (op, turned) = match COMPARED.iter().find(|c| c.0 == tag) {
+                        Some(c) => (c.1, c.2),
+                        None => return self.err(String::from("no such comparison")),
+                    };
+                    let (s, t) = match (inner.ty_of(&es[0]), inner.ty_of(&es[1])) {
+                        (Some(s), Some(t)) => (s, t),
+                        _ => return self.err(String::from("the types of this comparison are not clear")),
+                    };
+                    let (l, r) = (format!("{}.l", x), format!("{}.r", x));
+                    let first = inner.expr(s, &es[0])?;
+                    let second = inner.expr(t, &es[1])?;
+                    pre.push(Code::Set(s, l.clone(), first));
+                    pre.push(Code::Set(t, r.clone(), second));
+                    let (signed, n, m, op) = if t == Number::UInt64 { (s, l, r, op) } else { (t, r, l, turned) };
+                    let to = |v: Val| Code::Set(Number::Bool, x.clone(), v);
+                    let below = matches!(op, Op::Lt | Op::Le | Op::Ne);
+                    let as_size = Val::Conv(signed, Number::UInt64, Box::new(var(signed, &n)));
+                    pre.push(branch(cmp(signed, Op::Lt, var(signed, &n), Val::Lit(signed, 0)), to(truth(below)), to(cmp(Number::UInt64, op, as_size, uv(&m)))));
+                    inner.add_var(x.clone(), Number::Bool, false);
+                }
                 Expr::Call(ty, s, es) if s == "#make" => {
                     let fs = match self.fields(ty) {
                         Some(fs) => fs,
@@ -1863,8 +2005,8 @@ impl<'a> Ctx<'a> {
                     inner = c;
                 }
                 Expr::Binary(op, a, b) if matches!(op, Op::And | Op::Or) => {
-                    let a = inner.worked_into(own.clone(), Number::Bool, x, a)?;
-                    let b = inner.worked_into(own, Number::Bool, x, b)?;
+                    let a = inner.asked_into(own.clone(), x, a)?;
+                    let b = inner.asked_into(own, x, b)?;
                     pre.push(a);
                     pre.push(if *op == Op::And { branch(test, b, Code::Skip) } else { branch(test, Code::Skip, b) });
                     inner.add_var(x.clone(), Number::Bool, false);
@@ -1875,14 +2017,32 @@ impl<'a> Ctx<'a> {
                         None => return self.err(String::from("the type of this `? :` is not clear")),
                     };
                     let y = format!("{}.if", x);
-                    pre.push(inner.worked_into(own, Number::Bool, &y, q)?);
+                    if matches!(&**a, Expr::Var(x) if x == "#same") {
+                        // a number that is written out has no type; what is no condition is told by `asked`
+                        let s = match inner.ty_of(q) {
+                            Some(s) => s,
+                            None => {
+                                inner.asked(q)?;
+                                Number::Int
+                            }
+                        };
+                        let was = format!("{}.was", x);
+                        let known = inner.with_var(&was, s);
+                        pre.push(inner.worked_into(own, s, &was, q)?);
+                        let ask = known.asked(&ev(&was))?;
+                        let same = Code::Set(t, x.clone(), known.expr(t, &ev(&was))?);
+                        pre.push(branch(ask, same, inner.worked_into(format!("{}b", x), t, x, b)?));
+                        inner.add_var(x.clone(), t, false);
+                        continue;
+                    }
+                    pre.push(inner.asked_into(own, &y, q)?);
                     let a = inner.worked_into(format!("{}a", x), t, x, a)?;
                     let b = inner.worked_into(format!("{}b", x), t, x, b)?;
                     pre.push(branch(var(Number::Bool, &y), a, b));
                     inner.add_var(x.clone(), t, false);
                 }
                 Expr::Not(a) => {
-                    pre.push(inner.worked_into(own, Number::Bool, x, a)?);
+                    pre.push(inner.asked_into(own, x, a)?);
                     let to = |yes: bool| Code::Set(Number::Bool, x.clone(), truth(yes));
                     pre.push(branch(test, to(false), to(true)));
                     inner.add_var(x.clone(), Number::Bool, false);
@@ -1922,7 +2082,7 @@ impl<'a> Ctx<'a> {
         let (pre, inner) = self.run_pulled(&calls)?;
         let y = match &x {
             Expr::Var(y) => y,
-            _ => return self.err(format!("a `{}` is needed here: a variable, or an element of an array", ty)),
+            _ => return self.no_struct(ty, e),
         };
         let r = match inner.values.iter().find(|r| r.base == *y) {
             Some(r) => r,
@@ -2022,6 +2182,78 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// `for (int i = 0; i < n; i++)` with a `WYVUInteger` that counts in the place of `i`. An `int` that counts is
+    /// asked in each round if it still fits, which keeps the loop off vectors. Here that is known before the loop: it
+    /// ends at 2^31 at the latest, and where the `int` would have grown past what it can be, the program stops as it
+    /// would have. Not if `i` changes inside, or if what it runs to may.
+    fn counted(&self, a: &[Stmt]) -> Option<(String, Vec<Stmt>)> {
+        let (i, lo, l, hi, b, step) = match a {
+            [Stmt::Declare(Number::Int, i, Expr::Int(lo), l), Stmt::While(Expr::Binary(Op::Lt, j, hi), b, step, _)] => {
+                if !matches!(&**j, Expr::Var(j) if j == i) {
+                    return None;
+                }
+                (i, *lo, *l, &**hi, b, step)
+            }
+            _ => return None,
+        };
+        match step.as_slice() {
+            [Stmt::Set(x, false, Expr::Binary(Op::Add, j, one), _)] => {
+                if x != i || !matches!(&**j, Expr::Var(j) if j == i) || !matches!(&**one, Expr::Int(1)) {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        let mut set = Vec::new();
+        sets(b, &mut set);
+        let mut declared = Vec::new();
+        declares(b, &mut declared);
+        if lo >= 1 << 31 || has_block(b) || set.contains(i) || declared.contains(i) {
+            return None;
+        }
+        let at = format!("{}{}", COUNTER, i);
+        let to = format!(".to.{}", i);
+        let b = subst_all(b, &[(i.clone(), Expr::Cast(Number::Int, Box::new(ev(&at))))]);
+        let size = Number::UInt64;
+        let most = 1 << 31;
+        // `(int)xs.count` as well: it stops the program at the first test, or never
+        let end = match hi {
+            Expr::Cast(Number::Int, x) if matches!(&**x, Expr::Var(_)) => &**x,
+            e => e,
+        };
+        let x = match end {
+            Expr::Int(n) if *n < most => return Some((i.clone(), vec![Stmt::Loop(at, lo, 0, hi.clone(), b, l)])),
+            Expr::Var(x) => x,
+            _ => return None,
+        };
+        let array = head_of(x);
+        let of_array = *x == count_name(&array) || *x == many_of(&array) || *x == length_name(&array);
+        if x.contains('.') && !of_array || set.contains(&array) || of_array && is_called(&array, &b) {
+            return None;
+        }
+        let made = match self.ty_of(hi)? {
+            Number::Int => vec![
+                Stmt::Declare(size, to.clone(), ei(0), l),
+                Stmt::If(eb(Op::Gt, hi.clone(), ei(0)), vec![Stmt::Set(to.clone(), false, Expr::Cast(size, Box::new(hi.clone())), l)], Vec::new(), l),
+                Stmt::Loop(at, lo, 0, ev(&to), b, l),
+            ],
+            Number::UInt64 => {
+                let next = Stmt::Set(at.clone(), false, eb(Op::Add, ev(&at), ei(1)), l);
+                // there it was `i++` that did not fit
+                let over = Stmt::Declare(Number::Int, format!(".over.{}", i), Expr::Cast(Number::Int, Box::new(ev(&at))), l);
+                vec![
+                    Stmt::Declare(size, to.clone(), hi.clone(), l),
+                    Stmt::If(eb(Op::Gt, ev(&to), ei(most)), vec![Stmt::Set(to.clone(), false, ei(most), l)], Vec::new(), l),
+                    Stmt::Declare(size, at.clone(), ei(lo), l),
+                    Stmt::While(eb(Op::Lt, ev(&at), ev(&to)), b, vec![next], l),
+                    Stmt::If(eb(Op::Ge, ev(&at), ei(most)), vec![over], Vec::new(), l),
+                ]
+            }
+            _ => return None,
+        };
+        Some((i.clone(), made))
+    }
+
     /// A loop: while `test`, run `b` and then `step`. The condition is worked out into a variable ahead of each
     /// round, unless it is a plain expression.
     fn rounds(&self, test: &Expr, b: &[Stmt], step: Code) -> E<Code> {
@@ -2044,12 +2276,12 @@ impl<'a> Ctx<'a> {
         inner.depth += 1;
         inner.jump = if jumps { Some(j.clone()) } else { None };
         let mut n = 0;
-        if !jumps && pull(&self.temp, test, &mut n).0.is_empty() {
-            let test = self.expr(Number::Bool, test)?;
+        if !jumps && pull(&self.temp, &self.fitted(test), &mut n).0.is_empty() {
+            let test = self.asked(test)?;
             return Ok(Code::While(test, Box::new(and_then(inner.stmts(b)?, step))));
         }
         let go = |c: Code| if jumps { seq(Code::Set(Number::Int, j.clone(), Val::Lit(Number::Int, 0)), c) } else { c };
-        let ask = self.assigned(Number::Bool, &x, test)?;
+        let ask = self.asked_into(self.temp.clone(), &x, test)?;
         // after a `break` neither the step nor the condition is run
         let mut next = if step == Code::Skip { ask.clone() } else { seq(step, ask.clone()) };
         if jumps {
@@ -2596,6 +2828,15 @@ impl<'a> Ctx<'a> {
                 }
                 self.stmt(&Stmt::Declare(t.unwrap_or(Number::Int), x.clone(), e, *line))
             }
+            // strings and structs have their type by now: see `surface.rt`
+            Stmt::Record(ty, x, es, _, line) if ty == "#auto" => {
+                let e = es.first().cloned().unwrap_or(ei(0));
+                let c = self.at(*line);
+                match c.ty_of(&e).or(written(&e)).or(written(&eb(Op::Add, e.clone(), ei(0)))) {
+                    Some(t) => self.stmt(&Stmt::Declare(t, x.clone(), e, *line)),
+                    None => c.err(format!("the type of `{}` is not clear here: write it", x)),
+                }
+            }
             Stmt::Record(ty, x, es, list, line) if ty == "WYVString" => self.string_named(x, es, *list, *line),
             Stmt::Record(ty, x, es, list, line) => self.struct_new(ty, x, es, *list, *line),
             Stmt::Pointer(ty, x, e, line) => self.array_new(ty, x, e, *line),
@@ -2647,7 +2888,13 @@ impl<'a> Ctx<'a> {
                 if b.is_empty() {
                     match q {
                         // a block, for the names in it
-                        Expr::Bool(true) => return Ok((c.stmts(a)?, c)),
+                        Expr::Bool(true) => {
+                            if let Some((i, b)) = c.counted(a) {
+                                c.fresh(&i)?;
+                                return Ok((c.stmts(&b)?, c));
+                            }
+                            return Ok((c.stmts(a)?, c));
+                        }
                         // with nothing else to do, one test inside the other says the same without a variable
                         Expr::Binary(Op::And, p, q) => {
                             let inner = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
@@ -2656,7 +2903,7 @@ impl<'a> Ctx<'a> {
                         _ => {}
                     }
                 }
-                let code = c.with_calls(q, &|inner, q| Ok(branch(inner.expr(Number::Bool, q)?, c.stmts(a)?, c.stmts(b)?)))?;
+                let code = c.with_calls(q, &|inner, q| Ok(branch(inner.asked(q)?, c.stmts(a)?, c.stmts(b)?)))?;
                 Ok((code, c))
             }
             Stmt::While(q, b, step, line) => {
@@ -2683,6 +2930,7 @@ impl<'a> Ctx<'a> {
             Stmt::Return(None, line) => {
                 let what = match &self.sig.gives {
                     Gives::Nothing => return Ok((all_then(self.closing(), Code::Ret), self.clone())),
+                    Gives::Struct(n) if n == BOX => String::from("a string"),
                     Gives::Struct(n) => format!("a `{}`", n),
                     Gives::Value(_) => String::from("a value"),
                     Gives::String => String::from("a string"),
@@ -2824,6 +3072,11 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         if s.flat.shape.iter().any(|p| p.1.as_ref().map_or(false, |r| !all.columnar.contains(&r.ty))) {
             m.notes.push(String::from("a kernel takes structs with @layout(columns), and works on their `float` fields"));
         }
+        return Err(vec![m]);
+    }
+    if !k.aligns.is_empty() {
+        let mut m = mistake(line, String::from("@align is for kernels so far, and this uses more than a kernel may"));
+        m.unsupported = true;
         return Err(vec![m]);
     }
     // a parameter is a variable like any other, but for a length, which the checks go by
@@ -2998,7 +3251,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
                 "  c[i * columns + j] = sum;",
             ]),
-            Some(Accel::Scan) => refused(line, "scan required, but these are not the loops of one", &[
+            Some(Accel::Scan) | Some(Accel::Near) => refused(line, "scan required, but these are not the loops of one", &[
                 "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
                 "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
                 "  return n;",
