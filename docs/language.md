@@ -744,6 +744,36 @@ the program.
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
+## Functions of C
+
+An interface on `CLibrary` is a set of functions that C has, and the only way to call one:
+
+```objc
+@interface POSIX : CLibrary
+@symbol("getpid")
++ (int)processID;
+
+@symbol("write")
+@bounds(bytes: count)
++ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@end
+
+[POSIX file:1 write:bytes count:n];
+```
+
+- `@symbol` is the name in C. The parameters stand in C's order, with labels of your own.
+- There is no `@implementation`: what the function does is up to C.
+- It takes and returns numbers and `BOOL`, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
+  and it is not called with less.
+- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
+  bits on macOS and Linux.
+
+**Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
+`@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,
+`wyvec add` says which functions of C it can call.
+
+What `Log` printed is kept until there is more of it or the program ends, so what C prints meanwhile can come out before it.
+
 ## Blocks
 
 ```objc

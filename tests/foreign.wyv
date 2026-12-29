@@ -1,0 +1,47 @@
+// Functions of C: those of the system, and those in foreign.c, which holds every type against what it gets.
+@interface POSIX : CLibrary
+@symbol("getpid")
++ (int)processID;
+@symbol("write")
+@bounds(bytes: count)
++ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@end
+
+@interface Own : CLibrary
+@symbol("own_mix")
++ (double)small:(Byte)a yes:(BOOL)b whole:(int)c long:(Int64)d size:(UInteger)e single:(float)f real:(double)g;
+@symbol("own_low_byte")
++ (Byte)lowByteOf:(int)n;
+@symbol("own_is_odd")
++ (BOOL)isOdd:(int)n;
+@symbol("own_half")
++ (float)halfOf:(float)x;
+@symbol("own_scale")
+@bounds(xs: n, ys: n)
++ (void)scale:(const float *)xs by:(float)a into:(float *)ys count:(UInteger)n;
+@symbol("own_sum")
+@bounds(cells: rows * columns)
++ (Int64)sumOf:(const Int64 *)cells rows:(UInteger)rows columns:(UInteger)columns;
+@end
+
+@interface Foreign
++ (double)mixed;
++ (Int64)small:(int)n;
+@bounds(xs: n, ys: n)
++ (void)scale:(const float *)xs into:(float *)ys count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)sumOf:(const Int64 *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (Int64)tooMuchOf:(const Int64 *)xs count:(UInteger)n;
++ (BOOL)isRunning;
+@end
+
+@implementation Foreign
++ (double)mixed { return [Own small:200 yes:YES whole:-3 long:-4000000000 size:5000000000 single:0.5f real:0.25]; }
++ (Int64)small:(int)n { return (Int64)[Own lowByteOf:n] * 10 + ([Own isOdd:n] ? 1 : 0) + (Int64)[Own halfOf:8.0f] * 100000; }
++ (void)scale:(const float *)xs into:(float *)ys count:(UInteger)n { [Own scale:xs by:3.0f into:ys count:n]; }
++ (Int64)sumOf:(const Int64 *)xs count:(UInteger)n { return [Own sumOf:xs rows:n / 2 columns:2]; }
+// C is not called with less than it asks for
++ (Int64)tooMuchOf:(const Int64 *)xs count:(UInteger)n { return [Own sumOf:xs rows:n columns:2]; }
++ (BOOL)isRunning { return [POSIX processID] > 0; }
+@end
