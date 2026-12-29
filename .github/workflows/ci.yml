@@ -165,7 +165,7 @@ jobs:
           tar -xzf bin.tar.gz
           case "$PARTS" in
             test.py*) cp bin/wyvec lean/.lake/build/bin/wyvec; python3 lean/$PARTS ;;
-            *) mkdir out; mv bin out/; rattle/linux/compare.sh none out || { tail -n 40 out/*.log; exit 1; } ;;
+            *) out=$RUNNER_TEMP/compare; mkdir "$out"; mv bin "$out/"; rattle/linux/compare.sh none "$out" || { tail -n 40 "$out"/*.log; exit 1; } ;;
           esac
 
   # One name for all of them.

@@ -3,7 +3,7 @@
 # and holds them to the compiler in Lean, on the same machine. Each part goes on if the one before found something, and
 # says so in OUT/summary. Needs clang 18, git, python3 and elan's `lake`.
 # With PARTS, a list of names, only those; COPIES says how many damaged copies there are of each program (6), and SEED
-# which. Programs that are in OUT/bin are taken as they are.
+# which. Programs that are in OUT/bin are taken as they are. OUT has to be outside of the repository.
 set -uo pipefail
 official=$(realpath -m "$1") out=$2; mkdir -p "$out"; out=$(cd "$out" && pwd)
 here=$(cd "$(dirname "$0")/.." && pwd) root=$(cd "$(dirname "$0")/../.." && pwd)
