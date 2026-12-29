@@ -1,0 +1,12 @@
+// Where something is in a text.
+@interface String (Search)
+- (Result<Range> *)rangeOfString:(String *)part;
+@end
+@implementation String (Search)
+- (Result<Range> *)rangeOfString:(String *)part
+{
+    UInteger at = [self indexOfString:part];
+    if (part.length == 0 || at == self.length) { return [Result error:NotFound]; }
+    return [Result value:(Range){at, part.length}];
+}
+@end

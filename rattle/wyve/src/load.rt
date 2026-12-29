@@ -9,7 +9,8 @@ use crate::constants::Constants;
 use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
-use crate::sources::LIBRARY;
+use crate::results;
+use crate::sources::{LIBRARY, LIBRARY_RESULTS};
 use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
@@ -683,9 +684,49 @@ impl Files {
         Ok(())
     }
 
+    /// One more file with the structs of all results, which sees the types of all others: its number, if there are any.
+    fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
+        let mut found = Vec::new();
+        let count = self.files.len();
+        let mut users = Vec::new();
+        for k in 0..count {
+            let mut is_user = false;
+            for (method, of) in LIBRARY_RESULTS.iter() {
+                if !own.iter().any(|w| w == method) && self.files[k].tokens.iter().any(|t| t.is_word(method)) {
+                    is_user = true;
+                    if !found.iter().any(|f: &(String, bool)| f.0 == *of) {
+                        found.push((String::from(*of), false));
+                    }
+                }
+            }
+            if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
+                is_user = true;
+                let ts = std::mem::take(&mut self.files[k].tokens);
+                self.files[k].tokens = results::spelled(ts, &mut found)?;
+            }
+            if is_user {
+                users.push(k);
+            }
+        }
+        if found.is_empty() {
+            return Ok(None);
+        }
+        let text = results::source(&found);
+        let shown = format!("{LIBRARY_FOLDER}Results.wyv");
+        let tokens = raw_tokens(&text, (count as u64) * FILE_LINES + 1)?;
+        self.files.push(Source {
+            shown: shown.clone(), real: shown, text, package: None, sees: (0..count).collect(), packages: Vec::new(), tokens,
+        });
+        for k in users {
+            self.files[k].sees.push(count);
+        }
+        Ok(Some(count))
+    }
+
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        let results = if own.iter().any(|w| w == "Result") { None } else { self.with_results(&own)? };
         let mut k = 0;
         while k < self.files.len() {
             for (name, text, words) in LIBRARY.iter() {
@@ -703,7 +744,8 @@ impl Files {
                         let j = self.files.len();
                         self.files.push(Source {
                             shown: shown.clone(), real: shown, text: String::from(*text), package: None,
-                            sees: Vec::new(), packages: Vec::new(), tokens: raw_tokens(text, (j as u64) * FILE_LINES + 1)?,
+                            sees: results.into_iter().collect(), packages: Vec::new(),
+                            tokens: results::spelled(raw_tokens(text, (j as u64) * FILE_LINES + 1)?, &mut Vec::new())?,
                         });
                         j
                     }

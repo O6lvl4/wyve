@@ -622,6 +622,34 @@ function, `-` methods cannot take blocks, and arrays of strings cannot be sorted
 There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
 
+## Results
+
+What can fail returns a `Result<T> *`: a value, or an `Error` that says why there is none.
+
+```objc
++ (Result<String *> *)cityIn:(String *)line
+{
+    if (line.length == 0) { return [Result error:NotFound]; }
+    return [Result value:line];
+}
+
+Result<String *> *city = [Table cityIn:line];
+if (!city.ok) { return; }
+Log(@"%@", city.value);                                     // there is one here
+
+if (city.ok && city.value.length > 3) { … }
+String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
+```
+
+- `value` can only be read where `ok` was asked and was `YES`, or `error` was 0. Anywhere else it is an error when compiling. After
+  the variable got another result it has to be asked again.
+- A result that nobody looks at is an error too.
+- `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
+  compile.
+
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
+kept in a variable: not in a struct, an array or a dictionary yet.
+
 ## Strings and output
 
 `@"…"` is a `String *`, which may also be written without the `*`: UTF-8, never changed and never copied. `name.length` counts bytes and
@@ -683,6 +711,8 @@ and not a character of Unicode.
 `Range` is a struct with a `location` and a `length`, and `MakeRange(7, 5)` makes one, for `[s substringWithRange:r]` and
 `[s stringByReplacingCharactersInRange:r withString:t]`. What `compare:` gives can be compared with `OrderedAscending`, `OrderedSame` and
 `OrderedDescending`, and kept in a `ComparisonResult`.
+
+What can fail returns a [`Result`](#results). `[s rangeOfString:@"World"]` is one with a `Range`.
 
 A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppendingPathComponent:`, `stringByDeletingPathExtension` and
 `stringByDeletingLastPathComponent` do what they do in Foundation, but that `a//b` stays as it is.

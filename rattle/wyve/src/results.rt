@@ -2,7 +2,7 @@
 //! `T` that a program asks for, so it costs what the two cost. What this file sees to is that nobody reads the value without
 //! having asked whether it is there, and that nobody drops a result.
 
-use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
+use crate::lex::{mistake, Kind, Token};
 use crate::parse::P;
 use crate::program::*;
 use crate::tree::*;
@@ -194,8 +194,8 @@ fn told(e: &Expr, so: bool) -> Vec<String> {
 }
 
 struct Results {
-    /// The methods that return a result, by their selectors
-    makers: Vec<String>,
+    /// The interface and the selector of each method, and whether it returns a result
+    methods: Vec<(String, String, bool)>,
 }
 
 impl Results {
@@ -211,11 +211,19 @@ impl Results {
         Ok(())
     }
 
-    fn makes(&self, e: &Expr) -> bool {
-        match e {
-            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.makers.contains(s),
-            _ => false,
+    /// Does this call return a result? If it cannot be told which method it calls: does every one of that name (`sure`), or
+    /// does any?
+    fn makes(&self, e: &Expr, sure: bool) -> bool {
+        let (x, s) = match e {
+            Expr::Call(x, s, _) => (Some(x), s),
+            Expr::Send(_, s, _) => (None, s),
+            _ => return false,
+        };
+        if let Some(m) = self.methods.iter().find(|m| Some(&m.0) == x && m.1 == *s) {
+            return m.2;
         }
+        let mut all = self.methods.iter().filter(|m| m.1 == *s).peekable();
+        if sure { all.peek().is_some() && all.all(|m| m.2) } else { all.any(|m| m.2) }
     }
 
     fn expr(&self, k: &Known, e: &Expr, line: u64) -> E<Expr> {
@@ -231,6 +239,19 @@ impl Results {
                 }
             }
         }
+        // a field right behind a call
+        if let Expr::Send(x, f, args) = e {
+            if args.is_empty() && f.starts_with('.') && self.makes(x, false) {
+                if f == ".value" || f.starts_with(".value.") {
+                    let mut m = mistake(line, String::from("what this returns may have no value"));
+                    m.notes.push(String::from("give it to a variable and ask that: `if (!x.ok) { return; }`, or take `[… valueOr:…]`"));
+                    return Err(vec![m]);
+                }
+                let of = |f: &str, x: Expr| Expr::Send(Box::new(x), String::from(f), Vec::new());
+                let x = self.expr(k, x, line)?;
+                return Ok(if f == ".ok" { Expr::Binary(Op::Eq, Box::new(of(".error", x)), Box::new(Expr::Int(0))) } else { of(f, x) });
+            }
+        }
         let one = |k: &Known, e: &Expr| self.expr(k, e, line).map(|e| Box::new(e));
         match e {
             Expr::Var(x) | Expr::Index(x, _) | Expr::Call(x, _, _) => self.read(k, x, line)?,
@@ -238,7 +259,7 @@ impl Results {
                 for i in 0..body.len() {
                     if let (Some(x), true, Some(f)) = (word(body.get(i)), is(body, i + 1, "."), word(body.get(i + 2))) {
                         if f == "value" && k.all.contains(x) {
-                            return wrong(line, format!("`{x}.value` in a block: give it a name before that, `auto found = {x}.value;`"));
+                            return wrong(line, format!("`{x}.value` in a block: give it a name of its own type before that"));
                         }
                     }
                 }
@@ -278,7 +299,7 @@ impl Results {
             }
             let mut new = Vec::new();
             match s {
-                Stmt::Do(e, _) if self.makes(e) => {
+                Stmt::Do(e, _) if self.makes(e, true) => {
                     return wrong(line, String::from("this gives a result that nobody looks at: it may be an error"));
                 }
                 Stmt::If(c, a, b, _) => {
@@ -328,7 +349,7 @@ impl Results {
                 Stmt::Record(ty, x, from, _, _) => {
                     k.all.retain(|y| y != x);
                     k.drop(x);
-                    let same = ty == "#same" && from.first().map_or(false, |e| self.makes(e) || matches!(e, Expr::Var(y) if before.all.contains(y)));
+                    let same = ty == "#same" && from.first().map_or(false, |e| self.makes(e, false) || matches!(e, Expr::Var(y) if before.all.contains(y)));
                     if ty.starts_with(RESULT) || same {
                         k.all.push(x.clone());
                     }
@@ -355,10 +376,11 @@ impl Program {
             let line = self.iface(&p.0).map_or(1, |i| i.2);
             return wrong(line, format!("`{}` of `{}` is a result: keep the value, or the error", p.1, p.0));
         }
-        let gives = |s: &Sig| matches!(&s.ret, Some(Type::Record(n, _, _)) if n.starts_with(RESULT));
-        let sigs = || self.ifaces.iter().flat_map(|i| i.1.iter());
-        let makers = sigs().filter(|s| gives(s) && !sigs().any(|o| o.selector == s.selector && !gives(o))).map(|s| s.selector.clone()).collect();
-        let r = Results { makers };
+        let gives = |s: &Sig| matches!(&s.gives, Gives::Struct(n) if n.starts_with(RESULT));
+        let mut methods: Vec<(String, String, bool)> = self.ifaces.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))).collect();
+        methods.extend(self.extensions.iter().flat_map(|i| i.1.iter().map(|s| (i.0.clone(), s.selector.clone(), gives(s)))));
+        methods.extend(self.impls.iter().flat_map(|i| i.1.iter().map(|d| (i.0.clone(), d.0.selector.clone(), gives(&d.0)))));
+        let r = Results { methods };
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();

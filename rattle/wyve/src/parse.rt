@@ -3,6 +3,7 @@
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
+use crate::results::ERRORS;
 use crate::tree::*;
 
 pub type P<T> = Result<T, Mistake>;
@@ -1934,6 +1935,12 @@ impl Parser {
                 }
                 seen.push(l);
             }
+        }
+        let mut lacks: Vec<&str> = ERRORS.iter().filter(|n| !seen.iter().any(|e| matches!(e, Expr::Var(x) if x == *n))).cloned().collect();
+        if matches!(&e, Expr::Var(x) if x.ends_with(".error")) && !all.iter().any(|c| c.other) && seen.iter().all(|e| matches!(e, Expr::Var(x) if ERRORS.contains(&x.as_str()))) && !lacks.is_empty() {
+            let last = lacks.pop().unwrap_or("");
+            let names = if lacks.is_empty() { format!("`{last}`") } else { format!("`{}` and `{last}`", lacks.join("`, `")) };
+            return fail(line, format!("this `switch` has nothing for {names}: add a `case`, or a `default`"));
         }
         let mut bodies: Vec<Stmt> = Vec::new();
         for c in all.iter() {
