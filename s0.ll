@@ -485,7 +485,7 @@ define weak_odr hidden i64 @WYVBytes_turned_(i64 %v) nounwind align 64 {
 }
 
 ; function WYVBytes [same:and:count:]
-define weak_odr hidden zeroext i1 @WYVBytes_same_and_count_(ptr %a, ptr %b, i64 %n) nounwind noinline align 64 {
+define weak_odr hidden preserve_mostcc zeroext i1 @WYVBytes_same_and_count_(ptr %a, ptr %b, i64 %n) nounwind noinline align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i8.other = alloca i8
@@ -762,39 +762,92 @@ define weak_odr hidden zeroext i1 @WYVBytes_manySame_and_count_(ptr %a, ptr %b, 
   br label %.L11
 .L11:
   %.r11.0 = load i64, ptr %.s.i64.n
-  %.o11.1 = icmp ult i64 %.r11.0, 128
-  br i1 %.o11.1, label %.trap, label %.go11.1
-.go11.1:
-  %.r11.1 = sub nuw i64 %.r11.0, 128
-  %.f11.q0 = icmp ugt i64 128, %n
-  br i1 %.f11.q0, label %.trap, label %.go11.q0a
-.go11.q0a:
-  %.e11.q0 = sub i64 %n, 128
-  %.g11.q0 = icmp ugt i64 %.r11.1, %.e11.q0
-  br i1 %.g11.q0, label %.trap, label %.go11.q0b
-.go11.q0b:
-  %.f11.q1 = icmp ugt i64 128, %n
-  br i1 %.f11.q1, label %.trap, label %.go11.q1a
-.go11.q1a:
-  %.e11.q1 = sub i64 %n, 128
-  %.g11.q1 = icmp ugt i64 %.r11.1, %.e11.q1
-  br i1 %.g11.q1, label %.trap, label %.go11.q1b
-.go11.q1b:
-  %.a11.0 = getelementptr inbounds i8, ptr %a, i64 128
-  %.a11.1 = getelementptr inbounds i8, ptr %b, i64 128
-  %.v11 = call zeroext i1 @WYVBytes_restSame_and_count_(ptr %.a11.0, ptr %.a11.1, i64 %.r11.1)
-  store i1 %.v11, ptr %.s.i1..c0
+  %.r11.1 = icmp ule i64 %.r11.0, 256
+  br i1 %.r11.1, label %.L15, label %.L16
+.L15:
+  %.r15.0 = load i64, ptr %.s.i64.n
+  %.o15.1 = icmp ult i64 %.r15.0, 128
+  br i1 %.o15.1, label %.trap, label %.go15.1
+.go15.1:
+  %.r15.1 = sub nuw i64 %.r15.0, 128
+  store i64 %.r15.1, ptr %.s.i64.i
+  br label %.L18
+.L18:
+  %.r18.0 = load i64, ptr %.s.i64.i
+  %.r18.1 = load i64, ptr %.s.i64.n
+  %.r18.2 = icmp ult i64 %.r18.0, %.r18.1
+  br i1 %.r18.2, label %.L19, label %.L17
+.L19:
+  %.r19.0 = load i8, ptr %.s.i8.other
+  %.r19.1 = zext i8 %.r19.0 to i32
+  %.r19.2 = load i64, ptr %.s.i64.i
+  %.o19.3 = icmp uge i64 %.r19.2, %n
+  br i1 %.o19.3, label %.trap, label %.go19.3
+.go19.3:
+  %.p19.3 = getelementptr inbounds i8, ptr %a, i64 %.r19.2
+  %.r19.3 = load i8, ptr %.p19.3, align 1
+  %.r19.4 = zext i8 %.r19.3 to i32
+  %.r19.5 = load i64, ptr %.s.i64.i
+  %.o19.6 = icmp uge i64 %.r19.5, %n
+  br i1 %.o19.6, label %.trap, label %.go19.6
+.go19.6:
+  %.p19.6 = getelementptr inbounds i8, ptr %b, i64 %.r19.5
+  %.r19.6 = load i8, ptr %.p19.6, align 1
+  %.r19.7 = zext i8 %.r19.6 to i32
+  %.r19.8 = xor i32 %.r19.4, %.r19.7
+  %.r19.9 = or i32 %.r19.1, %.r19.8
+  %.o19.10 = icmp ugt i32 %.r19.9, 255
+  br i1 %.o19.10, label %.trap, label %.go19.10
+.go19.10:
+  %.r19.10 = trunc i32 %.r19.9 to i8
+  store i8 %.r19.10, ptr %.s.i8.other
+  br label %.L20
+.L20:
+  %.r20.0 = load i64, ptr %.s.i64.i
+  %.r20.1 = add i64 %.r20.0, 1
+  store i64 %.r20.1, ptr %.s.i64.i
+  br label %.L18
+.L17:
+  %.r17.0 = load i8, ptr %.s.i8.other
+  %.r17.1 = icmp eq i8 %.r17.0, 0
+  ret i1 %.r17.1
+.L16:
   br label %.L14
 .L14:
-  %.r14.0 = load i1, ptr %.s.i1..c0
-  ret i1 %.r14.0
+  %.r14.0 = load i64, ptr %.s.i64.n
+  %.o14.1 = icmp ult i64 %.r14.0, 96
+  br i1 %.o14.1, label %.trap, label %.go14.1
+.go14.1:
+  %.r14.1 = sub nuw i64 %.r14.0, 96
+  %.f14.q0 = icmp ugt i64 96, %n
+  br i1 %.f14.q0, label %.trap, label %.go14.q0a
+.go14.q0a:
+  %.e14.q0 = sub i64 %n, 96
+  %.g14.q0 = icmp ugt i64 %.r14.1, %.e14.q0
+  br i1 %.g14.q0, label %.trap, label %.go14.q0b
+.go14.q0b:
+  %.f14.q1 = icmp ugt i64 96, %n
+  br i1 %.f14.q1, label %.trap, label %.go14.q1a
+.go14.q1a:
+  %.e14.q1 = sub i64 %n, 96
+  %.g14.q1 = icmp ugt i64 %.r14.1, %.e14.q1
+  br i1 %.g14.q1, label %.trap, label %.go14.q1b
+.go14.q1b:
+  %.a14.0 = getelementptr inbounds i8, ptr %a, i64 96
+  %.a14.1 = getelementptr inbounds i8, ptr %b, i64 96
+  %.v14 = call preserve_mostcc zeroext i1 @WYVBytes_restSame_and_count_(ptr %.a14.0, ptr %.a14.1, i64 %.r14.1)
+  store i1 %.v14, ptr %.s.i1..c0
+  br label %.L21
+.L21:
+  %.r21.0 = load i1, ptr %.s.i1..c0
+  ret i1 %.r21.0
 .trap:
   call void @llvm.trap()
   unreachable
 }
 
 ; function WYVBytes [restSame:and:count:]
-define weak_odr hidden zeroext i1 @WYVBytes_restSame_and_count_(ptr %a, ptr %b, i64 %n) nounwind noinline align 64 {
+define weak_odr hidden preserve_mostcc zeroext i1 @WYVBytes_restSame_and_count_(ptr %a, ptr %b, i64 %n) nounwind noinline align 64 {
 .entry:
   %.s.i64.n = alloca i64
   %.s.i64..c0 = alloca i64
@@ -1179,7 +1232,8 @@ define weak_odr hidden i64 @WYVBytes_nearDifferenceOf_and_count_(ptr %a, ptr %b,
   %.one = icmp ule i64 %n, 32
   br i1 %.one, label %.a0, label %.many
 .many:
-  br label %.f0
+  %.lined = icmp uge i64 %n, 160
+  br i1 %.lined, label %.l0, label %.f0
 .short:
   %.some = icmp uge i64 %n, 8
   br i1 %.some, label %.b0, label %.few
@@ -1271,6 +1325,139 @@ define weak_odr hidden i64 @WYVBytes_nearDifferenceOf_and_count_(ptr %a, ptr %b,
   %.f1.m = zext i32 %.f1.bits to i64
   %.f1.zeros = call i64 @llvm.cttz.i64(i64 %.f1.m, i1 true)
   %.f1.r = add i64 %.f1.k, %.f1.zeros
+  br label %.here
+.l0:
+  %.l0a.at0 = add i64 0, 0
+  %.l0a.p0a = getelementptr inbounds i8, ptr %a, i64 %.l0a.at0
+  %.l0a.v0a = load <32 x i8>, ptr %.l0a.p0a, align 1
+  %.l0a.p0b = getelementptr inbounds i8, ptr %b, i64 %.l0a.at0
+  %.l0a.v0b = load <32 x i8>, ptr %.l0a.p0b, align 1
+  %.l0a.x0 = xor <32 x i8> %.l0a.v0a, %.l0a.v0b
+  %.l0a.all = bitcast <32 x i8> %.l0a.x0 to i256
+  %.l0a.any = icmp ne i256 %.l0a.all, 0
+  br i1 %.l0a.any, label %.l0.out, label %.l0.go
+.l0.go:
+  %.l0.start = getelementptr inbounds i8, ptr %a, i64 0
+  %.l0.place = ptrtoint ptr %.l0.start to i64
+  %.l0.past = and i64 %.l0.place, 31
+  %.l0.end = add i64 0, 32
+  %.l0.first = sub i64 %.l0.end, %.l0.past
+  %.l0.tail = sub i64 %n, 128
+  br label %.l0.loop
+.l0.loop:
+  %.l0.i = phi i64 [ %.l0.first, %.l0.go ], [ %.l0.i2, %.l0.on ]
+  %.l0.more = icmp ult i64 %.l0.i, %.l0.tail
+  br i1 %.l0.more, label %.l0.look, label %.l0.rest
+.l0.look:
+  %.l0b.at0 = add i64 %.l0.i, 0
+  %.l0b.p0a = getelementptr inbounds i8, ptr %a, i64 %.l0b.at0
+  %.l0b.v0a = load <32 x i8>, ptr %.l0b.p0a, align 1
+  %.l0b.p0b = getelementptr inbounds i8, ptr %b, i64 %.l0b.at0
+  %.l0b.v0b = load <32 x i8>, ptr %.l0b.p0b, align 1
+  %.l0b.x0 = xor <32 x i8> %.l0b.v0a, %.l0b.v0b
+  %.l0b.at1 = add i64 %.l0.i, 32
+  %.l0b.p1a = getelementptr inbounds i8, ptr %a, i64 %.l0b.at1
+  %.l0b.v1a = load <32 x i8>, ptr %.l0b.p1a, align 1
+  %.l0b.p1b = getelementptr inbounds i8, ptr %b, i64 %.l0b.at1
+  %.l0b.v1b = load <32 x i8>, ptr %.l0b.p1b, align 1
+  %.l0b.x1 = xor <32 x i8> %.l0b.v1a, %.l0b.v1b
+  %.l0b.at2 = add i64 %.l0.i, 64
+  %.l0b.p2a = getelementptr inbounds i8, ptr %a, i64 %.l0b.at2
+  %.l0b.v2a = load <32 x i8>, ptr %.l0b.p2a, align 1
+  %.l0b.p2b = getelementptr inbounds i8, ptr %b, i64 %.l0b.at2
+  %.l0b.v2b = load <32 x i8>, ptr %.l0b.p2b, align 1
+  %.l0b.x2 = xor <32 x i8> %.l0b.v2a, %.l0b.v2b
+  %.l0b.at3 = add i64 %.l0.i, 96
+  %.l0b.p3a = getelementptr inbounds i8, ptr %a, i64 %.l0b.at3
+  %.l0b.v3a = load <32 x i8>, ptr %.l0b.p3a, align 1
+  %.l0b.p3b = getelementptr inbounds i8, ptr %b, i64 %.l0b.at3
+  %.l0b.v3b = load <32 x i8>, ptr %.l0b.p3b, align 1
+  %.l0b.x3 = xor <32 x i8> %.l0b.v3a, %.l0b.v3b
+  %.l0b.o1 = or <32 x i8> %.l0b.x0, %.l0b.x1
+  %.l0b.o2 = or <32 x i8> %.l0b.o1, %.l0b.x2
+  %.l0b.o3 = or <32 x i8> %.l0b.o2, %.l0b.x3
+  %.l0b.all = bitcast <32 x i8> %.l0b.o3 to i256
+  %.l0b.any = icmp ne i256 %.l0b.all, 0
+  br i1 %.l0b.any, label %.l0.out, label %.l0.on
+.l0.on:
+  %.l0.i2 = add i64 %.l0.i, 128
+  br label %.l0.loop
+.l0.rest:
+  %.l0c.at0 = add i64 %.l0.tail, 0
+  %.l0c.p0a = getelementptr inbounds i8, ptr %a, i64 %.l0c.at0
+  %.l0c.v0a = load <32 x i8>, ptr %.l0c.p0a, align 1
+  %.l0c.p0b = getelementptr inbounds i8, ptr %b, i64 %.l0c.at0
+  %.l0c.v0b = load <32 x i8>, ptr %.l0c.p0b, align 1
+  %.l0c.x0 = xor <32 x i8> %.l0c.v0a, %.l0c.v0b
+  %.l0c.at1 = add i64 %.l0.tail, 32
+  %.l0c.p1a = getelementptr inbounds i8, ptr %a, i64 %.l0c.at1
+  %.l0c.v1a = load <32 x i8>, ptr %.l0c.p1a, align 1
+  %.l0c.p1b = getelementptr inbounds i8, ptr %b, i64 %.l0c.at1
+  %.l0c.v1b = load <32 x i8>, ptr %.l0c.p1b, align 1
+  %.l0c.x1 = xor <32 x i8> %.l0c.v1a, %.l0c.v1b
+  %.l0c.at2 = add i64 %.l0.tail, 64
+  %.l0c.p2a = getelementptr inbounds i8, ptr %a, i64 %.l0c.at2
+  %.l0c.v2a = load <32 x i8>, ptr %.l0c.p2a, align 1
+  %.l0c.p2b = getelementptr inbounds i8, ptr %b, i64 %.l0c.at2
+  %.l0c.v2b = load <32 x i8>, ptr %.l0c.p2b, align 1
+  %.l0c.x2 = xor <32 x i8> %.l0c.v2a, %.l0c.v2b
+  %.l0c.at3 = add i64 %.l0.tail, 96
+  %.l0c.p3a = getelementptr inbounds i8, ptr %a, i64 %.l0c.at3
+  %.l0c.v3a = load <32 x i8>, ptr %.l0c.p3a, align 1
+  %.l0c.p3b = getelementptr inbounds i8, ptr %b, i64 %.l0c.at3
+  %.l0c.v3b = load <32 x i8>, ptr %.l0c.p3b, align 1
+  %.l0c.x3 = xor <32 x i8> %.l0c.v3a, %.l0c.v3b
+  %.l0c.o1 = or <32 x i8> %.l0c.x0, %.l0c.x1
+  %.l0c.o2 = or <32 x i8> %.l0c.o1, %.l0c.x2
+  %.l0c.o3 = or <32 x i8> %.l0c.o2, %.l0c.x3
+  %.l0c.all = bitcast <32 x i8> %.l0c.o3 to i256
+  %.l0c.any = icmp ne i256 %.l0c.all, 0
+  br i1 %.l0c.any, label %.l0.out, label %.none
+.l0.out:
+  %.l0.k = phi i64 [ 0, %.l0 ], [ %.l0.i, %.l0.look ], [ %.l0.i, %.l0.rest ]
+  br label %.l1
+.l1:
+  %.l1.k = phi i64 [ %.l0.k, %.l0.out ], [ %.l1.k2, %.l1.on ]
+  %.l1.left = sub i64 %n, %.l1.k
+  %.l1.fits = icmp ugt i64 %.l1.left, 32
+  br i1 %.l1.fits, label %.l1.look, label %.l1.out
+.l1.look:
+  %.l1.p0a = getelementptr inbounds i8, ptr %a, i64 %.l1.k
+  %.l1.v0a = load <32 x i8>, ptr %.l1.p0a, align 1
+  %.l1.p0b = getelementptr inbounds i8, ptr %b, i64 %.l1.k
+  %.l1.v0b = load <32 x i8>, ptr %.l1.p0b, align 1
+  %.l1.t0 = icmp ne <32 x i8> %.l1.v0a, %.l1.v0b
+  %.l1.h0 = and <32 x i1> %.l1.t0, %.l1.t0
+  %.l1.hit = and <32 x i1> %.l1.h0, %.l1.h0
+  %.l1.bits = bitcast <32 x i1> %.l1.hit to i32
+  %.l1.any = icmp ne i32 %.l1.bits, 0
+  br i1 %.l1.any, label %.l1.found, label %.l1.on
+.l1.found:
+  %.l1.m = zext i32 %.l1.bits to i64
+  %.l1.zeros = call i64 @llvm.cttz.i64(i64 %.l1.m, i1 true)
+  %.l1.r = add i64 %.l1.k, %.l1.zeros
+  br label %.here
+.l1.on:
+  %.l1.k2 = add i64 %.l1.k, 32
+  br label %.l1
+.l1.out:
+  br label %.l2
+.l2:
+  %.l2.k = sub i64 %n, 32
+  %.l2.p0a = getelementptr inbounds i8, ptr %a, i64 %.l2.k
+  %.l2.v0a = load <32 x i8>, ptr %.l2.p0a, align 1
+  %.l2.p0b = getelementptr inbounds i8, ptr %b, i64 %.l2.k
+  %.l2.v0b = load <32 x i8>, ptr %.l2.p0b, align 1
+  %.l2.t0 = icmp ne <32 x i8> %.l2.v0a, %.l2.v0b
+  %.l2.h0 = and <32 x i1> %.l2.t0, %.l2.t0
+  %.l2.hit = and <32 x i1> %.l2.h0, %.l2.h0
+  %.l2.bits = bitcast <32 x i1> %.l2.hit to i32
+  %.l2.any = icmp ne i32 %.l2.bits, 0
+  br i1 %.l2.any, label %.l2.found, label %.none
+.l2.found:
+  %.l2.m = zext i32 %.l2.bits to i64
+  %.l2.zeros = call i64 @llvm.cttz.i64(i64 %.l2.m, i1 true)
+  %.l2.r = add i64 %.l2.k, %.l2.zeros
   br label %.here
 .b0:
   %.b0.left = sub i64 %n, 0
@@ -1383,7 +1570,7 @@ define weak_odr hidden i64 @WYVBytes_nearDifferenceOf_and_count_(ptr %a, ptr %b,
 .none:
   ret i64 %n
 .here:
-  %.r = phi i64 [ %.a0.r, %.a0.found ], [ %.a1.r, %.a1.found ], [ %.f0.r, %.f0.found ], [ %.f1.r, %.f1.found ], [ %.b0.r, %.b0.found ], [ %.b1.r, %.b1.found ], [ %.d0.r, %.d0.found ], [ %.d1.r, %.d1.found ], [ %.c0.r, %.c0.found ]
+  %.r = phi i64 [ %.a0.r, %.a0.found ], [ %.a1.r, %.a1.found ], [ %.f0.r, %.f0.found ], [ %.f1.r, %.f1.found ], [ %.l1.r, %.l1.found ], [ %.l2.r, %.l2.found ], [ %.b0.r, %.b0.found ], [ %.b1.r, %.b1.found ], [ %.d0.r, %.d0.found ], [ %.d1.r, %.d1.found ], [ %.c0.r, %.c0.found ]
   %.inside = icmp ult i64 %.r, %n
   call void @llvm.assume(i1 %.inside)
   ret i64 %.r
@@ -1399,7 +1586,10 @@ define weak_odr hidden i64 @WYVBytes_orderDifferenceOf_and_count_(ptr %a, ptr %b
   br i1 %.one, label %.a0, label %.many
 .many:
   %.most = icmp ugt i64 %n, 64
-  br i1 %.most, label %.f0, label %.s0
+  br i1 %.most, label %.longer, label %.s0
+.longer:
+  %.lined = icmp uge i64 %n, 288
+  br i1 %.lined, label %.l0, label %.f0
 .short:
   %.some = icmp uge i64 %n, 8
   br i1 %.some, label %.b0, label %.few
@@ -1478,7 +1668,7 @@ define weak_odr hidden i64 @WYVBytes_orderDifferenceOf_and_count_(ptr %a, ptr %b
   %.s0.straight = select i1 %.s0.soon, i64 %.s0.zeros, i64 %.s0.late
   ret i64 %.s0.straight
 .f0:
-  %.f0.k = phi i64 [ 0, %.many ], [ %.f0.k2, %.f0.on ]
+  %.f0.k = phi i64 [ 0, %.longer ], [ %.f0.k2, %.f0.on ]
   %.f0.left = sub i64 %n, %.f0.k
   %.f0.fits = icmp ugt i64 %.f0.left, 32
   br i1 %.f0.fits, label %.f0.look, label %.f0.out
@@ -1519,6 +1709,243 @@ define weak_odr hidden i64 @WYVBytes_orderDifferenceOf_and_count_(ptr %a, ptr %b
   %.f1.m = zext i32 %.f1.bits to i64
   %.f1.zeros = call i64 @llvm.cttz.i64(i64 %.f1.m, i1 true)
   %.f1.r = add i64 %.f1.k, %.f1.zeros
+  br label %.here
+.l0:
+  %.l0.left = sub i64 %n, 0
+  %.l0.fits = icmp uge i64 %.l0.left, 32
+  br i1 %.l0.fits, label %.l0.look, label %.l0.out
+.l0.look:
+  %.l0.p0a = getelementptr inbounds i8, ptr %a, i64 0
+  %.l0.v0a = load <32 x i8>, ptr %.l0.p0a, align 1
+  %.l0.p0b = getelementptr inbounds i8, ptr %b, i64 0
+  %.l0.v0b = load <32 x i8>, ptr %.l0.p0b, align 1
+  %.l0.t0 = icmp ne <32 x i8> %.l0.v0a, %.l0.v0b
+  %.l0.h0 = and <32 x i1> %.l0.t0, %.l0.t0
+  %.l0.hit = and <32 x i1> %.l0.h0, %.l0.h0
+  %.l0.bits = bitcast <32 x i1> %.l0.hit to i32
+  %.l0.any = icmp ne i32 %.l0.bits, 0
+  br i1 %.l0.any, label %.l0.found, label %.l0.on
+.l0.found:
+  %.l0.m = zext i32 %.l0.bits to i64
+  %.l0.zeros = call i64 @llvm.cttz.i64(i64 %.l0.m, i1 true)
+  %.l0.r = add i64 0, %.l0.zeros
+  br label %.here
+.l0.on:
+  %.l0.k2 = add i64 0, 32
+  br label %.l0.out
+.l0.out:
+  %.l0.k = phi i64 [ 0, %.l0 ], [ %.l0.k2, %.l0.on ]
+  br label %.l1
+.l1:
+  %.l1.left = sub i64 %n, %.l0.k
+  %.l1.fits = icmp uge i64 %.l1.left, 32
+  br i1 %.l1.fits, label %.l1.look, label %.l1.out
+.l1.look:
+  %.l1.p0a = getelementptr inbounds i8, ptr %a, i64 %.l0.k
+  %.l1.v0a = load <32 x i8>, ptr %.l1.p0a, align 1
+  %.l1.p0b = getelementptr inbounds i8, ptr %b, i64 %.l0.k
+  %.l1.v0b = load <32 x i8>, ptr %.l1.p0b, align 1
+  %.l1.t0 = icmp ne <32 x i8> %.l1.v0a, %.l1.v0b
+  %.l1.h0 = and <32 x i1> %.l1.t0, %.l1.t0
+  %.l1.hit = and <32 x i1> %.l1.h0, %.l1.h0
+  %.l1.bits = bitcast <32 x i1> %.l1.hit to i32
+  %.l1.any = icmp ne i32 %.l1.bits, 0
+  br i1 %.l1.any, label %.l1.found, label %.l1.on
+.l1.found:
+  %.l1.m = zext i32 %.l1.bits to i64
+  %.l1.zeros = call i64 @llvm.cttz.i64(i64 %.l1.m, i1 true)
+  %.l1.r = add i64 %.l0.k, %.l1.zeros
+  br label %.here
+.l1.on:
+  %.l1.k2 = add i64 %.l0.k, 32
+  br label %.l1.out
+.l1.out:
+  %.l1.k = phi i64 [ %.l0.k, %.l1 ], [ %.l1.k2, %.l1.on ]
+  br label %.l2
+.l2:
+  %.l2.left = sub i64 %n, %.l1.k
+  %.l2.fits = icmp uge i64 %.l2.left, 32
+  br i1 %.l2.fits, label %.l2.look, label %.l2.out
+.l2.look:
+  %.l2.p0a = getelementptr inbounds i8, ptr %a, i64 %.l1.k
+  %.l2.v0a = load <32 x i8>, ptr %.l2.p0a, align 1
+  %.l2.p0b = getelementptr inbounds i8, ptr %b, i64 %.l1.k
+  %.l2.v0b = load <32 x i8>, ptr %.l2.p0b, align 1
+  %.l2.t0 = icmp ne <32 x i8> %.l2.v0a, %.l2.v0b
+  %.l2.h0 = and <32 x i1> %.l2.t0, %.l2.t0
+  %.l2.hit = and <32 x i1> %.l2.h0, %.l2.h0
+  %.l2.bits = bitcast <32 x i1> %.l2.hit to i32
+  %.l2.any = icmp ne i32 %.l2.bits, 0
+  br i1 %.l2.any, label %.l2.found, label %.l2.on
+.l2.found:
+  %.l2.m = zext i32 %.l2.bits to i64
+  %.l2.zeros = call i64 @llvm.cttz.i64(i64 %.l2.m, i1 true)
+  %.l2.r = add i64 %.l1.k, %.l2.zeros
+  br label %.here
+.l2.on:
+  %.l2.k2 = add i64 %.l1.k, 32
+  br label %.l2.out
+.l2.out:
+  %.l2.k = phi i64 [ %.l1.k, %.l2 ], [ %.l2.k2, %.l2.on ]
+  br label %.l3
+.l3:
+  %.l3.left = sub i64 %n, %.l2.k
+  %.l3.fits = icmp uge i64 %.l3.left, 32
+  br i1 %.l3.fits, label %.l3.look, label %.l3.out
+.l3.look:
+  %.l3.p0a = getelementptr inbounds i8, ptr %a, i64 %.l2.k
+  %.l3.v0a = load <32 x i8>, ptr %.l3.p0a, align 1
+  %.l3.p0b = getelementptr inbounds i8, ptr %b, i64 %.l2.k
+  %.l3.v0b = load <32 x i8>, ptr %.l3.p0b, align 1
+  %.l3.t0 = icmp ne <32 x i8> %.l3.v0a, %.l3.v0b
+  %.l3.h0 = and <32 x i1> %.l3.t0, %.l3.t0
+  %.l3.hit = and <32 x i1> %.l3.h0, %.l3.h0
+  %.l3.bits = bitcast <32 x i1> %.l3.hit to i32
+  %.l3.any = icmp ne i32 %.l3.bits, 0
+  br i1 %.l3.any, label %.l3.found, label %.l3.on
+.l3.found:
+  %.l3.m = zext i32 %.l3.bits to i64
+  %.l3.zeros = call i64 @llvm.cttz.i64(i64 %.l3.m, i1 true)
+  %.l3.r = add i64 %.l2.k, %.l3.zeros
+  br label %.here
+.l3.on:
+  %.l3.k2 = add i64 %.l2.k, 32
+  br label %.l3.out
+.l3.out:
+  %.l3.k = phi i64 [ %.l2.k, %.l3 ], [ %.l3.k2, %.l3.on ]
+  br label %.l4
+.l4:
+  %.l4a.at0 = add i64 %.l3.k, 0
+  %.l4a.p0a = getelementptr inbounds i8, ptr %a, i64 %.l4a.at0
+  %.l4a.v0a = load <32 x i8>, ptr %.l4a.p0a, align 1
+  %.l4a.p0b = getelementptr inbounds i8, ptr %b, i64 %.l4a.at0
+  %.l4a.v0b = load <32 x i8>, ptr %.l4a.p0b, align 1
+  %.l4a.x0 = xor <32 x i8> %.l4a.v0a, %.l4a.v0b
+  %.l4a.all = bitcast <32 x i8> %.l4a.x0 to i256
+  %.l4a.any = icmp ne i256 %.l4a.all, 0
+  br i1 %.l4a.any, label %.l4.out, label %.l4.go
+.l4.go:
+  %.l4.start = getelementptr inbounds i8, ptr %a, i64 %.l3.k
+  %.l4.place = ptrtoint ptr %.l4.start to i64
+  %.l4.past = and i64 %.l4.place, 31
+  %.l4.end = add i64 %.l3.k, 32
+  %.l4.first = sub i64 %.l4.end, %.l4.past
+  %.l4.tail = sub i64 %n, 128
+  br label %.l4.loop
+.l4.loop:
+  %.l4.i = phi i64 [ %.l4.first, %.l4.go ], [ %.l4.i2, %.l4.on ]
+  %.l4.more = icmp ult i64 %.l4.i, %.l4.tail
+  br i1 %.l4.more, label %.l4.look, label %.l4.rest
+.l4.look:
+  %.l4b.at0 = add i64 %.l4.i, 0
+  %.l4b.p0a = getelementptr inbounds i8, ptr %a, i64 %.l4b.at0
+  %.l4b.v0a = load <32 x i8>, ptr %.l4b.p0a, align 1
+  %.l4b.p0b = getelementptr inbounds i8, ptr %b, i64 %.l4b.at0
+  %.l4b.v0b = load <32 x i8>, ptr %.l4b.p0b, align 1
+  %.l4b.x0 = xor <32 x i8> %.l4b.v0a, %.l4b.v0b
+  %.l4b.at1 = add i64 %.l4.i, 32
+  %.l4b.p1a = getelementptr inbounds i8, ptr %a, i64 %.l4b.at1
+  %.l4b.v1a = load <32 x i8>, ptr %.l4b.p1a, align 1
+  %.l4b.p1b = getelementptr inbounds i8, ptr %b, i64 %.l4b.at1
+  %.l4b.v1b = load <32 x i8>, ptr %.l4b.p1b, align 1
+  %.l4b.x1 = xor <32 x i8> %.l4b.v1a, %.l4b.v1b
+  %.l4b.at2 = add i64 %.l4.i, 64
+  %.l4b.p2a = getelementptr inbounds i8, ptr %a, i64 %.l4b.at2
+  %.l4b.v2a = load <32 x i8>, ptr %.l4b.p2a, align 1
+  %.l4b.p2b = getelementptr inbounds i8, ptr %b, i64 %.l4b.at2
+  %.l4b.v2b = load <32 x i8>, ptr %.l4b.p2b, align 1
+  %.l4b.x2 = xor <32 x i8> %.l4b.v2a, %.l4b.v2b
+  %.l4b.at3 = add i64 %.l4.i, 96
+  %.l4b.p3a = getelementptr inbounds i8, ptr %a, i64 %.l4b.at3
+  %.l4b.v3a = load <32 x i8>, ptr %.l4b.p3a, align 1
+  %.l4b.p3b = getelementptr inbounds i8, ptr %b, i64 %.l4b.at3
+  %.l4b.v3b = load <32 x i8>, ptr %.l4b.p3b, align 1
+  %.l4b.x3 = xor <32 x i8> %.l4b.v3a, %.l4b.v3b
+  %.l4b.o1 = or <32 x i8> %.l4b.x0, %.l4b.x1
+  %.l4b.o2 = or <32 x i8> %.l4b.o1, %.l4b.x2
+  %.l4b.o3 = or <32 x i8> %.l4b.o2, %.l4b.x3
+  %.l4b.all = bitcast <32 x i8> %.l4b.o3 to i256
+  %.l4b.any = icmp ne i256 %.l4b.all, 0
+  br i1 %.l4b.any, label %.l4.out, label %.l4.on
+.l4.on:
+  %.l4.i2 = add i64 %.l4.i, 128
+  br label %.l4.loop
+.l4.rest:
+  %.l4c.at0 = add i64 %.l4.tail, 0
+  %.l4c.p0a = getelementptr inbounds i8, ptr %a, i64 %.l4c.at0
+  %.l4c.v0a = load <32 x i8>, ptr %.l4c.p0a, align 1
+  %.l4c.p0b = getelementptr inbounds i8, ptr %b, i64 %.l4c.at0
+  %.l4c.v0b = load <32 x i8>, ptr %.l4c.p0b, align 1
+  %.l4c.x0 = xor <32 x i8> %.l4c.v0a, %.l4c.v0b
+  %.l4c.at1 = add i64 %.l4.tail, 32
+  %.l4c.p1a = getelementptr inbounds i8, ptr %a, i64 %.l4c.at1
+  %.l4c.v1a = load <32 x i8>, ptr %.l4c.p1a, align 1
+  %.l4c.p1b = getelementptr inbounds i8, ptr %b, i64 %.l4c.at1
+  %.l4c.v1b = load <32 x i8>, ptr %.l4c.p1b, align 1
+  %.l4c.x1 = xor <32 x i8> %.l4c.v1a, %.l4c.v1b
+  %.l4c.at2 = add i64 %.l4.tail, 64
+  %.l4c.p2a = getelementptr inbounds i8, ptr %a, i64 %.l4c.at2
+  %.l4c.v2a = load <32 x i8>, ptr %.l4c.p2a, align 1
+  %.l4c.p2b = getelementptr inbounds i8, ptr %b, i64 %.l4c.at2
+  %.l4c.v2b = load <32 x i8>, ptr %.l4c.p2b, align 1
+  %.l4c.x2 = xor <32 x i8> %.l4c.v2a, %.l4c.v2b
+  %.l4c.at3 = add i64 %.l4.tail, 96
+  %.l4c.p3a = getelementptr inbounds i8, ptr %a, i64 %.l4c.at3
+  %.l4c.v3a = load <32 x i8>, ptr %.l4c.p3a, align 1
+  %.l4c.p3b = getelementptr inbounds i8, ptr %b, i64 %.l4c.at3
+  %.l4c.v3b = load <32 x i8>, ptr %.l4c.p3b, align 1
+  %.l4c.x3 = xor <32 x i8> %.l4c.v3a, %.l4c.v3b
+  %.l4c.o1 = or <32 x i8> %.l4c.x0, %.l4c.x1
+  %.l4c.o2 = or <32 x i8> %.l4c.o1, %.l4c.x2
+  %.l4c.o3 = or <32 x i8> %.l4c.o2, %.l4c.x3
+  %.l4c.all = bitcast <32 x i8> %.l4c.o3 to i256
+  %.l4c.any = icmp ne i256 %.l4c.all, 0
+  br i1 %.l4c.any, label %.l4.out, label %.none
+.l4.out:
+  %.l4.k = phi i64 [ %.l3.k, %.l4 ], [ %.l4.i, %.l4.look ], [ %.l4.i, %.l4.rest ]
+  br label %.l5
+.l5:
+  %.l5.k = phi i64 [ %.l4.k, %.l4.out ], [ %.l5.k2, %.l5.on ]
+  %.l5.left = sub i64 %n, %.l5.k
+  %.l5.fits = icmp ugt i64 %.l5.left, 32
+  br i1 %.l5.fits, label %.l5.look, label %.l5.out
+.l5.look:
+  %.l5.p0a = getelementptr inbounds i8, ptr %a, i64 %.l5.k
+  %.l5.v0a = load <32 x i8>, ptr %.l5.p0a, align 1
+  %.l5.p0b = getelementptr inbounds i8, ptr %b, i64 %.l5.k
+  %.l5.v0b = load <32 x i8>, ptr %.l5.p0b, align 1
+  %.l5.t0 = icmp ne <32 x i8> %.l5.v0a, %.l5.v0b
+  %.l5.h0 = and <32 x i1> %.l5.t0, %.l5.t0
+  %.l5.hit = and <32 x i1> %.l5.h0, %.l5.h0
+  %.l5.bits = bitcast <32 x i1> %.l5.hit to i32
+  %.l5.any = icmp ne i32 %.l5.bits, 0
+  br i1 %.l5.any, label %.l5.found, label %.l5.on
+.l5.found:
+  %.l5.m = zext i32 %.l5.bits to i64
+  %.l5.zeros = call i64 @llvm.cttz.i64(i64 %.l5.m, i1 true)
+  %.l5.r = add i64 %.l5.k, %.l5.zeros
+  br label %.here
+.l5.on:
+  %.l5.k2 = add i64 %.l5.k, 32
+  br label %.l5
+.l5.out:
+  br label %.l6
+.l6:
+  %.l6.k = sub i64 %n, 32
+  %.l6.p0a = getelementptr inbounds i8, ptr %a, i64 %.l6.k
+  %.l6.v0a = load <32 x i8>, ptr %.l6.p0a, align 1
+  %.l6.p0b = getelementptr inbounds i8, ptr %b, i64 %.l6.k
+  %.l6.v0b = load <32 x i8>, ptr %.l6.p0b, align 1
+  %.l6.t0 = icmp ne <32 x i8> %.l6.v0a, %.l6.v0b
+  %.l6.h0 = and <32 x i1> %.l6.t0, %.l6.t0
+  %.l6.hit = and <32 x i1> %.l6.h0, %.l6.h0
+  %.l6.bits = bitcast <32 x i1> %.l6.hit to i32
+  %.l6.any = icmp ne i32 %.l6.bits, 0
+  br i1 %.l6.any, label %.l6.found, label %.none
+.l6.found:
+  %.l6.m = zext i32 %.l6.bits to i64
+  %.l6.zeros = call i64 @llvm.cttz.i64(i64 %.l6.m, i1 true)
+  %.l6.r = add i64 %.l6.k, %.l6.zeros
   br label %.here
 .b0:
   %.b0.left = sub i64 %n, 0
@@ -1631,7 +2058,7 @@ define weak_odr hidden i64 @WYVBytes_orderDifferenceOf_and_count_(ptr %a, ptr %b
 .none:
   ret i64 %n
 .here:
-  %.r = phi i64 [ %.a0.r, %.a0.found ], [ %.a1.r, %.a1.found ], [ %.f0.r, %.f0.found ], [ %.f1.r, %.f1.found ], [ %.b0.r, %.b0.found ], [ %.b1.r, %.b1.found ], [ %.d0.r, %.d0.found ], [ %.d1.r, %.d1.found ], [ %.c0.r, %.c0.found ]
+  %.r = phi i64 [ %.a0.r, %.a0.found ], [ %.a1.r, %.a1.found ], [ %.f0.r, %.f0.found ], [ %.f1.r, %.f1.found ], [ %.l0.r, %.l0.found ], [ %.l1.r, %.l1.found ], [ %.l2.r, %.l2.found ], [ %.l3.r, %.l3.found ], [ %.l5.r, %.l5.found ], [ %.l6.r, %.l6.found ], [ %.b0.r, %.b0.found ], [ %.b1.r, %.b1.found ], [ %.d0.r, %.d0.found ], [ %.d1.r, %.d1.found ], [ %.c0.r, %.c0.found ]
   %.inside = icmp ult i64 %.r, %n
   call void @llvm.assume(i1 %.inside)
   ret i64 %.r
@@ -2439,7 +2866,7 @@ define weak_odr hidden zeroext i1 @WYVString__isEqualToString_(ptr %self.bytes, 
 .go45.q1b:
   %.a45.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
   %.a45.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v45 = call zeroext i1 @WYVBytes_same_and_count_(ptr %.a45.0, ptr %.a45.1, i64 %.r45.0)
+  %.v45 = call preserve_mostcc zeroext i1 @WYVBytes_same_and_count_(ptr %.a45.0, ptr %.a45.1, i64 %.r45.0)
   store i1 %.v45, ptr %.s.i1..c0
   br label %.L49
 .L49:
@@ -3050,7 +3477,7 @@ define weak_odr hidden zeroext i1 @WYVString__isEqualToString_(ptr %self.bytes, 
 .go81.q1b:
   %.a81.0 = getelementptr inbounds i8, ptr %self.bytes, i64 0
   %.a81.1 = getelementptr inbounds i8, ptr %other.bytes, i64 0
-  %.v81 = call zeroext i1 @WYVBytes_same_and_count_(ptr %.a81.0, ptr %.a81.1, i64 %.r81.0)
+  %.v81 = call preserve_mostcc zeroext i1 @WYVBytes_same_and_count_(ptr %.a81.0, ptr %.a81.1, i64 %.r81.0)
   store i1 %.v81, ptr %.s.i1..c0
   br label %.L90
 .L90:
