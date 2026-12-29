@@ -428,7 +428,7 @@ struct Ctx<'a> {
     structs: &'a [(String, Fields)],
     parts: &'a [(String, String, String)],
     columnar: &'a [String],
-    /// The arrays in reach, each `@noalias` if nothing else can lead to it
+    /// The arrays in reach, each `restrict` if nothing else can lead to it
     arrays: Vec<Param>,
     /// The length each is checked against
     lens: Vec<(String, String)>,
@@ -1282,10 +1282,10 @@ impl<'a> Ctx<'a> {
                 return self.err_code("WVN051", format!("`{}` of `{}` is @align({}), but `{}` carries no @align", p.name, selector, n, x));
             }
             if p.noalias && !q.noalias {
-                return self.err_code("WVN050", format!("`{}` of `{}` is @noalias, but `{}` is not", p.name, selector, x));
+                return self.err_code("WVN050", format!("`{}` of `{}` is `restrict`, but `{}` is not", p.name, selector, x));
             }
             if let Some((o, _)) = passed.iter().find(|o| o.1 == x && (p.noalias || o.0.noalias)) {
-                return self.err_code("WVN050", format!("`{}` is passed both as `{}` and as `{}`, and one is @noalias", x, o.name, p.name));
+                return self.err_code("WVN050", format!("`{}` is passed both as `{}` and as `{}`, and one is `restrict`", x, o.name, p.name));
             }
             let off = match off {
                 None => u64_of(0),
@@ -3266,12 +3266,12 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     if fun.accel.is_some() && !matrix::is_sme(&fun) && !matrix::is_scan(&fun) {
         return match fun.accel {
             Some(Accel::Outer) => refused(line, "outer product required, but these are not the loops of one", &[
-                "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
+                "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` `restrict`, and",
                 "for p < depth, for i < rows, for j < columns:",
                 "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);",
             ]),
             Some(Accel::Product) => refused(line, "matrix product required, but these are not the loops of one", &[
-                "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` @noalias, and",
+                "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` `restrict`, and",
                 "for i < rows, for j < columns:",
                 "  float sum = 0.0f;",
                 "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
@@ -3283,7 +3283,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 "  return n;",
             ]),
             _ => refused(line, "transposition required, but these are not the loops of one", &[
-                "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
+                "@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and",
                 "for p < columns, for i < rows:",
                 "  out[p * rows + i] = a[i * columns + p];",
             ]),

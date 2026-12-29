@@ -1,6 +1,6 @@
 // align.wyv — a layout contract the optimizer can use.
 //
-// @align(64) says that an array begins at a multiple of 64 bytes, a cache
+// @align(x: 64) says that `x` begins at a multiple of 64 bytes, a cache
 // line. LLVM may count on that, and on x86 use the moves for aligned
 // memory (vmovaps). The kernel looks at each pointer once before it
 // begins, and one that is not aligned traps: nothing is taken on trust.
@@ -9,9 +9,10 @@
 
 @effect(reads(x), writes(dst))
 @vectorize(require, width: 8)
+@align(x: 64, dst: 64)
 + (void)scale:(float)a
-            x:(@noalias @align(64) const float *)x
-          dst:(@noalias @align(64) float *)dst
+            x:(const float *restrict)x
+          dst:(float *restrict)dst
         count:(UInteger)n;
 
 @end
@@ -19,8 +20,8 @@
 @implementation Align
 
 + (void)scale:(float)a
-            x:(@noalias @align(64) const float *)x
-          dst:(@noalias @align(64) float *)dst
+            x:(const float *restrict)x
+          dst:(float *restrict)dst
         count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

@@ -25,16 +25,16 @@ def refusal(path, code):
 
 HEAD = """@interface T
 {contracts}
-+ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(UInteger)n;
++ (void)f:(float *{xq})x y:(float *{yq})y s:(float)s count:(UInteger)n;
 @end
 @implementation T
-+ (void)f:({xq} float *)x y:({yq} float *)y s:(float)s count:(UInteger)n
++ (void)f:(float *{xq})x y:(float *{yq})y s:(float)s count:(UInteger)n
 {{
 {body}
 }}
 @end
 """
-def src(body, contracts="@vectorize(require)", xq="@noalias", yq="@noalias"):
+def src(body, contracts="@vectorize(require)", xq="restrict", yq="restrict"):
     return HEAD.format(body=body, contracts=contracts, xq=xq, yq=yq)
 def loop(body): return "for (UInteger i = 0; i < n; i++) { " + body + " }"
 
@@ -42,7 +42,7 @@ def bloop(cond, body, start=0): return f"for (UInteger i = {start}; {cond}; i++)
 B = "@bounds(x: n, y: n)"
 AIR = "@profile(airborne) @effect(reads(y), writes(x)) @bounds(x: n, y: n) @limit(n: 64)"
 
-def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="@noalias float *"):
+def outer(old="", new="", bounds="@bounds(a: k * r, b: k * w, c: r * s)", c="float *restrict"):
     """The loops of `@outer(require)`, with one thing changed."""
     sig = f"+ (void)f:(const float *)a b:(const float *)b c:({c})c r:(UInteger)r w:(UInteger)w k:(UInteger)k s:(UInteger)s o:(UInteger)o"
     body = "for (UInteger p = 0; p < k; p++) { for (UInteger i = 0; i < r; i++) { for (UInteger j = 0; j < w; j++) { c[i * s + o + j] = fma(a[p * r + i], b[p * w + j], c[i * s + o + j]); } } }"
@@ -54,7 +54,7 @@ def scan(test="a[i] != b[i]", ret="i", start="0"):
     sig = "+ (UInteger)scan:(const Byte *)a and:(const Byte *)b for:(Byte)c count:(UInteger)n"
     return (f"@interface T\n@bounds(a: n, b: n) @scan(require)\n{sig};\n@end\n@implementation T\n{sig}\n"
             f"{{ for (UInteger i = {start}; i < n; i++) {{ if ({test}) {{ return {ret}; }} }} return n; }}\n@end\n")
-def turn(old="", new="", b="@noalias float *"):
+def turn(old="", new="", b="float *restrict"):
     """The loops of `@transpose(require)`, with one thing changed."""
     sig = f"+ (void)f:(const float *)a b:({b})b r:(UInteger)r w:(UInteger)w"
     body = "for (UInteger p = 0; p < w; p++) { for (UInteger i = 0; i < r; i++) { b[p * r + i] = a[i * w + p]; } }"
@@ -77,7 +77,7 @@ def method(use, body="self.x += d;", sign="-", base=" : Struct\n@property float 
     return (f"@interface P{base}\n{m}\n@end\n@interface T\n@bounds(p: n) + (void)f:{params} count:(UInteger)n;\n@end\n"
             f"@implementation P\n{sign} (void)moveBy:(float)d {{ {body} }}\n- (float)twice {{ return self.x * 2.0f; }}\n@end\n"
             f"@implementation T\n+ (void)f:{params} count:(UInteger)n {{ {use} }}\n@end\n")
-def drift(old="", new="", layout="@layout(columns)", ptr="@noalias P *"):
+def drift(old="", new="", layout="@layout(columns)", ptr="P *restrict"):
     """A kernel on structs in columns, with one thing changed."""
     sig = f"+ (void)f:({ptr})p count:(UInteger)n by:(float)d"
     body = "for (UInteger i = 0; i < n; i++) { p[i].x += p[i].v * d; }"
@@ -102,9 +102,9 @@ def grown(body, before="", inner="[xs addObject:1.0];"):
             "+ (void)count:(MutableDictionary<int> *)d { d[@\"n\"] += 1; }\n@end\n"
             "int main(void) { MutableArray<double> *xs = [MutableArray<double> array]; " + before + " " + body + " return 0; }\n")
 def calls(body, effect="", bounds="@bounds(x: n, y: n, z: n, c: n)"):
-    sig = ("+ (void)f:(@noalias float *)x y:(@noalias float *)y z:(float *)z "
-           "c:(@noalias const float *)c count:(UInteger)n")
-    g = "+ (void)g:(@noalias const float *)x y:(@noalias float *)y count:(UInteger)n"
+    sig = ("+ (void)f:(float *restrict)x y:(float *restrict)y z:(float *)z "
+           "c:(const float *restrict)c count:(UInteger)n")
+    g = "+ (void)g:(const float *restrict)x y:(float *restrict)y count:(UInteger)n"
     return f"""@interface T
 @effect(reads(x), writes(y)) @bounds(x: n, y: n) {g};
 + (int)k:(int)a;
@@ -150,7 +150,7 @@ INLINE = {  # name: (source, exit code, WVN code)
 "passing: a dictionary as an array": (grown("[T add:d];", "MutableDictionary<double> *d = [MutableDictionary<double> dictionary];"), REFUSED, None),
 "passing: another dictionary": (grown("[T count:d];", "MutableDictionary<double> *d = [MutableDictionary<double> dictionary];"), REFUSED, None),
 "passing: grown in a pool of its own": (grown("", inner="@autoreleasepool { [xs addObject:1.0]; }"), UNSUPPORTED, None),
-"passing: @noalias":      (grown("").replace("(MutableArray<double> *)xs", "(@noalias MutableArray<double> *)xs"), REFUSED, None),
+"passing: restrict":      (grown("").replace("(MutableArray<double> *)xs", "(MutableArray<double> *restrict)xs"), REFUSED, None),
 "passing: @effect":       (grown("").replace("+ (void)add:", "@effect(reads(xs)) + (void)add:", 1), UNSUPPORTED, None),
 "passing: const":         (grown("").replace("(MutableArray<double> *)xs", "(const MutableArray<double> *)xs"), UNSUPPORTED, None),
 "passing: and return an array": ("@interface T\n+ (Array<int> *)f:(MutableArray<int> *)xs;\n@end\n@implementation T\n+ (Array<int> *)f:(MutableArray<int> *)xs { return xs; }\n@end\n", UNSUPPORTED, None),
@@ -359,8 +359,8 @@ INLINE = {  # name: (source, exit code, WVN code)
   "alloc: effect":      (text("MutableArray<int> *x = [MutableArray arrayWithLength:n];", contracts="@effect(reads(b))"), UNSUPPORTED, None),
   "alloc: write to a string": (text("String a = [s stringByAppendingString:s]; a[0] = 1;"), REFUSED, None),
   "alloc: noalias, once shared": (text("MutableArray<int> *x = [MutableArray arrayWithLength:n]; int *y = [T h:x count:n]; [T k:x to:y count:n];",
-      more="@bounds(x: n) + (int *)h:(int *)x count:(UInteger)n;\n@bounds(x: n, y: n) + (void)k:(@noalias int *)x to:(int *)y count:(UInteger)n;\n").replace("@implementation T",
-      "@implementation T\n+ (int *)h:(int *)x count:(UInteger)n { return x; }\n+ (void)k:(@noalias int *)x to:(int *)y count:(UInteger)n { return; }"), REFUSED, "WVN050"),
+      more="@bounds(x: n) + (int *)h:(int *)x count:(UInteger)n;\n@bounds(x: n, y: n) + (void)k:(int *restrict)x to:(int *)y count:(UInteger)n;\n").replace("@implementation T",
+      "@implementation T\n+ (int *)h:(int *)x count:(UInteger)n { return x; }\n+ (void)k:(int *restrict)x to:(int *)y count:(UInteger)n { return; }"), REFUSED, "WVN050"),
   "alloc: one name, two types": (text("if (n > 1) { MutableArray<int> *x = [MutableArray arrayWithLength:n]; } else { MutableArray<float> *x = [MutableArray arrayWithLength:n]; }"), REFUSED, None),
   "format: ok":         (text("String a = [String stringWithFormat:@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1]; [T g:a];"), OK, None),
   "format: too few":    (text("String a = [String stringWithFormat:@\"%d %d\", 1];"), REFUSED, None),
@@ -1773,7 +1773,7 @@ int main(void) { static float x[4096], y[4096]; double worst = 0;
   printf("%.2f\\n", worst); return worst < 1.5 ? 0 : 4; }\n""")
         rc, out = run("clang", "-O2", "-o", d / "m", d / "m.c", d / "a.o", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "m"); expect(rc == 0, f"{rc}: {out}")
-        kernel = lambda body: "@interface T\n@vectorize(require)\n+ (void)f:(@noalias const float *)x y:(@noalias float *)y count:(UInteger)n;\n@end\n@implementation T\n+ (void)f:(@noalias const float *)x y:(@noalias float *)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { " + body + " } }\n@end\n"
+        kernel = lambda body: "@interface T\n@vectorize(require)\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;\n@end\n@implementation T\n+ (void)f:(const float *restrict)x y:(float *restrict)y count:(UInteger)n { for (UInteger i = 0; i < n; i++) { " + body + " } }\n@end\n"
         for code, want in [(kernel("float e = x[i]; float d = e * e; y[i] = d + e;"), None), (kernel("float e = 2.0f; y[i] = x[i]; y[i] += e;"), None),
                            (kernel("float e = x[i]; y[i] = 1.0f; y[i] = e;"), "apply to kernels"), (kernel("float e = x[i]; e = 1.0f; y[i] = e;"), "apply to kernels"),
                            (kernel("y[i] = exp(x[i], 1.0f);"), "`exp` takes one number"), (kernel("y[i] = tanh(x[i]);"), "calling `tanh`"),
@@ -1811,7 +1811,9 @@ def aligned():
         rc, out = run("clang", "-O2", "-o", d / "m", d / "m.c", d / "a.o"); expect(rc == 0, out)
         for a, b, fine in [(0, 0, True), (16, 0, True), (0, 16, True), (1, 0, False), (0, 1, False), (8, 8, False), (4, 12, False)]:
             rc, out = run(d / "m", str(a), str(b)); expect((rc == 0) if fine else rc not in (0, 9), f"{a} {b}: {rc}")
-        for old, new, want in [("@align(64) const", "@align(48) const", "power of two"), ("(float)a", "(@align(64) float)a", "applies to arrays only"), ("@implementation Align\n\n+ (void)scale:(float)a\n            x:(@noalias @align(64)", "@implementation Align\n\n+ (void)scale:(float)a\n            x:(@noalias @align(32)", "does not match its declaration")]:
+        for old, new, want in [("@align(x: 64", "@align(x: 48", "power of two"), ("@align(x: 64", "@align(a: 64", "applies to arrays only"), ("@align(x: 64", "@align(q: 64", "applies to arrays only"),
+                               ("(const float *restrict)x", "(@align(64) const float *restrict)x", "goes before the method"), ("(const float *restrict)x", "(@noalias const float *)x", "write `restrict`"),
+                               ("(float)a", "(float restrict)a", "applies to pointers only")]:
             expect(old in text, old); (d / "b.wyv").write_text(text.replace(old, new)); rc, out = run(WYVEC, "check", d / "b.wyv"); expect(rc == 1 and want in out, out)
 
 CATEGORY = {"has it": ("String", "- (UInteger)indexOf:(Byte)b", "return 1;", "is a method that every `String` has already"), "no type": ("Q", "- (int)a", "return 1;", "no @interface Q"),
@@ -2004,8 +2006,6 @@ def forms_cost():
         else: expect(not lost, f"{n}: {', '.join(lost)}")
     expect(sum(vectors(made["plain" + n]) for n in names) >= 6, "the plain forms are not on vectors either")
 
-# what is not Objective-C in the syntax, and the issue that says so
-NOT_OBJC, NOT_OBJC_ISSUE = re.compile(r"@noalias|@align\(\w+\)"), 232
 def clang_reads():
     """Xcode reads .wyv files with clang. It may complain of types, since Wyve holds objects as values; the syntax has to be Objective-C's."""
     with tempfile.TemporaryDirectory() as d:
@@ -2027,11 +2027,8 @@ def clang_reads():
         # the check itself: a wrong type is let through, and what is not Objective-C is not
         for body, found in [("int x = 3; int *p = x;", False), ("Array<int> *xs = 0;", False), ("let x = 3;", True), ("var int x = 3;", True), ("int x = 3 as int;", True), ("int x = nowhere;", False), ("for x in 3 { }", True)]:
             (d / "t.wyv").write_text(in_main(body)); expect(bool(wrong(d / "t.wyv")) == found, f"{body}: {wrong(d / 't.wyv')}")
-        shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests"); marked = 0
+        shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests")
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
-        for f in files:
-            text = f.read_text(); plain = NOT_OBJC.sub(lambda m: " " * len(m[0]), text); marked += plain != text; f.write_text(plain)
-        expect(marked, f"no `@noalias` is left: take NOT_OBJC out, and close #{NOT_OBJC_ISSUE}")
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
 OLD_NAMES = {'WYVString *s = @"a";': "write `String`", 'WYVLog(@"a");': "write `Log`", "WYVUInteger n = 1;": "write `UInteger`", "typedef WYV_ENUM(int, A) { X };": "typedef enum : int",
@@ -2255,7 +2252,7 @@ def differences():
 @effect(reads(xs)) @bounds(xs: n)
 + (int)largest:(const int *)xs count:(UInteger)n;
 @effect(reads(x), writes(y)) @bounds(x: n, y: n) @vectorize(require)
-+ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(UInteger)n;
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n;
 @end
 @implementation T
 + (int)largest:(const int *)xs count:(UInteger)n
@@ -2264,7 +2261,7 @@ def differences():
     for (UInteger i = 0; i < n; i++) { if (xs[i] > best) { best = xs[i]; } }
     return best;
 }
-+ (void)copy:(@noalias const float *)x to:(@noalias float *)y count:(UInteger)n
++ (void)copy:(const float *restrict)x to:(float *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
 }
@@ -2281,7 +2278,7 @@ def differences():
         against(base, added, True, "a check is new, and stays: line 11: `xs[i] + 1` fits `int`", "ran on vectors, and now 0")
         against(added, base, False, "better  +[T largest:count:]: 1 check less")
         against(base, base.replace(" @vectorize(require)", ""), True, "no longer asks for @vectorize")
-        against(base, base.replace("+ (int)largest:(const int *)xs", "+ (int)largest:(@noalias const int *)xs"), True, "one thing more, that `xs` overlaps")
+        against(base, base.replace("+ (int)largest:(const int *)xs", "+ (int)largest:(const int *restrict)xs"), True, "one thing more, that `xs` overlaps")
         against(base, base.replace("y[i] = x[i]; }", "y[i] = x[i]; }\n    return;").replace(" @vectorize(require)", ""), True, "was a kernel")
         # against a commit, run from elsewhere
         git = lambda *a: expect(subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], capture_output=True).returncode == 0, a)

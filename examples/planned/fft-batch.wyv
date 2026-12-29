@@ -26,15 +26,15 @@
 
 @effect(reads(x), writes(y))
 @simd
-+ (void)run:(@noalias const float *)x
-          y:(@noalias float *)y;
++ (void)run:(const float *restrict)x
+          y:(float *restrict)y;
 
 @end
 
 @implementation BatchFft
 
-+ (void)run:(@noalias const float *)x
-          y:(@noalias float *)y
++ (void)run:(const float *restrict)x
+          y:(float *restrict)y
 {
     float8 x0r = x[0 : 8];
     float8 x1r = x[8 : 8];

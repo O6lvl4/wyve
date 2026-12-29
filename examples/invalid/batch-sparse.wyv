@@ -17,15 +17,15 @@
 
 @effect(reads(x), writes(y))
 @batch(8)
-+ (void)f:(@noalias const float *)x
-          y:(@noalias float *)y;
++ (void)f:(const float *restrict)x
+          y:(float *restrict)y;
 
 @end
 
 @implementation Sparse
 
-+ (void)f:(@noalias const float *)x
-          y:(@noalias float *)y
++ (void)f:(const float *restrict)x
+          y:(float *restrict)y
 {
     float a = x[0] + x[1000000];     // sparse: 1..999999 never touched
     y[0] = a;

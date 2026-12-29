@@ -248,8 +248,8 @@ mod _ {F : Type 0} (ops : Ops F) (env : Env F) where
 
   -- ---- What `verify` asks for, and what the caller promises, is enough
 
-  -- The caller keeps `@noalias`: what the loop writes through one pointer it does not reach through another, if either
-  -- of the two is `@noalias`. This speaks only of elements that the loop really touches.
+  -- The caller keeps `restrict`: what the loop writes through one pointer it does not reach through another, if either
+  -- of the two is `restrict`. This speaks only of elements that the loop really touches.
   abbrev pub KeepsApart : List Param → List Put → (ℕ → Type 0) → Type 0
   KeepsApart params all In = (k n : ℕ) (a b : Put) → get_elem? all k ≡ Some a → get_elem? all n ≡ Some b
     → (h : ℕ) (t : Name × Idx) → get_elem? (touches b) h ≡ Some t → t.0 ≢ a.arr → (Unshared params a.arr ⊎ Unshared params t.0)

@@ -144,7 +144,7 @@ def XcodeProject.text (p : XcodeProject) : String :=
 /-- What Objective-C has to be told to make sense of Wyve. Only Xcode's editor reads this, for
     completion and for jumping to definitions; no code comes of it.
 
-    Right Wyve is not always right Objective-C: `@noalias`, structs as values. Two errors at the
+    Right Wyve is not always right Objective-C: structs as values. Two errors at the
     end, with a limit of one, keep those from being shown; the editor still reads all of the file. -/
 def languageHeader : String :=
 "// Made by `wyvec xcode`. Lets Xcode's editor read Wyve as Objective-C; nothing is compiled with it.
@@ -169,6 +169,7 @@ typedef bool BOOL;
 #define bounds(...) WYV_CONTRACT
 #define vectorize(...) WYV_CONTRACT
 #define limit(...) WYV_CONTRACT
+#define align(...) WYV_CONTRACT
 #define peak(...) WYV_CONTRACT
 #define profile(...) WYV_CONTRACT
 #define outer(...) WYV_CONTRACT

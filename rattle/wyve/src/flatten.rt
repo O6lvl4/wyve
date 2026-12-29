@@ -129,7 +129,7 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
             return unsupported(line, String::from("a method that can grow an array cannot return one yet: let it take another to put it in"));
         }
         if s.params.iter().any(|p| p.noalias && held(p, "growing").is_some()) {
-            return wrong(line, String::from("nothing else leads to an array that can grow: leave out the @noalias"));
+            return wrong(line, String::from("nothing else leads to an array that can grow: leave out the `restrict`"));
         }
         let mut params = Vec::new();
         for p in s.params.iter() {

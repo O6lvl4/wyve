@@ -22,7 +22,6 @@ has a second target, `WyveEditor`, that is never built and leads Xcode's index t
 They must be in no other target, or the editor asks that one how to read them and learns nothing.
 What is not Objective-C it reads less well:
 
-- the type of a `@noalias` parameter
 - the fields and methods of an element, as in `balls[i].speed` of a `Array` or `[balls[i] moveBy:dt]`
 - a variable that is an array of numbers, `Array<int> *xs`, where it is used
 - a property by its name with a `_`, as `_balance`; `self.balance` works
@@ -30,7 +29,7 @@ What is not Objective-C it reads less well:
 Xcode shows no errors while you type. They come with a build.
 
 So new syntax has to be something clang can parse as Objective-C. A test has clang read the examples
-and the tests, and fails on a syntax error. The one exception today is `@noalias` with `@align`.
+and the tests, and fails on a syntax error.
 
 Not there yet: breakpoints in `.wyv` files.
 

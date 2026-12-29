@@ -15,16 +15,16 @@
 @interface Copy
 
 @effect(reads(src), writes(dst))
-+ (void)copy:(@noalias float *)src
-         dst:(@noalias float *)dst
++ (void)copy:(float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n;
 
 @end
 
 @implementation Copy
 
-+ (void)copy:(@noalias float *)src
-         dst:(@noalias float *)dst
++ (void)copy:(float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

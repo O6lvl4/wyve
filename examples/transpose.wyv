@@ -4,12 +4,12 @@
 
 @interface Matrix
 @bounds(a: rows * columns, b: columns * rows)
-+ (void)transpose:(const float *)a into:(@noalias float *)b rows:(UInteger)rows columns:(UInteger)columns;
++ (void)transpose:(const float *)a into:(float *restrict)b rows:(UInteger)rows columns:(UInteger)columns;
 @end
 
 @implementation Matrix
 
-+ (void)transpose:(const float *)a into:(@noalias float *)b rows:(UInteger)rows columns:(UInteger)columns
++ (void)transpose:(const float *)a into:(float *restrict)b rows:(UInteger)rows columns:(UInteger)columns
 {
     for (UInteger i = 0; i < rows; i++) {
         for (UInteger j = 0; j < columns; j++) { b[j * rows + i] = a[i * columns + j]; }

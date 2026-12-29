@@ -16,14 +16,14 @@ syntax errors have no code.
 | Code | Means |
 |---|---|
 | WVN010 | There is no loop to vectorize |
-| WVN012 | Two pointers may overlap. Add `@noalias` |
+| WVN012 | Two pointers may overlap. Add `restrict` |
 | WVN014 | One iteration depends on another: `x[i]` reads `x[i - 1]` |
 
 ## Calls
 
 | Code | Means |
 |---|---|
-| WVN050 | An argument for a `@noalias` parameter is not `@noalias`, or is passed twice |
+| WVN050 | An argument for a `restrict` parameter is not `restrict`, or is passed twice |
 | WVN051 | An array is passed to an `@align` parameter, and nothing says that it begins there |
 
 ## Bounds and arithmetic
