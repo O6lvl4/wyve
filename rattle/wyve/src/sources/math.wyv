@@ -73,8 +73,8 @@
     float k = s - 12582912.0f;
     float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
     float z = r * r;
-    float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z * z, p, fma(z, fma(r, 0.166665196f, 0.49999997f), r));
+    float p = fma(z, 0.00138146142f, fma(r, 0.00836872352f, 0.0416683874f));
+    p = fma(z * z, p, fma(z, fma(r, 0.166665204f, 0.499999938f), r));
     WYVUInt64 n = [WYVBits ofFloat:s];
     float a = [WYVBits toFloat:(((n >> 1) + 127) & 255) << 23];
     float b = [WYVBits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
@@ -95,8 +95,8 @@
     float k = s - 12582912.0f;
     float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
     float z = r * r;
-    float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z * z, p, fma(z, fma(r, 0.166665196f, 0.49999997f), r));
+    float p = fma(z, 0.00138146142f, fma(r, 0.00836872352f, 0.0416683874f));
+    p = fma(z * z, p, fma(z, fma(r, 0.166665204f, 0.499999938f), r));
     float a = [WYVBits toFloat:(([WYVBits ofFloat:s] + 127) & 255) << 23];
     return fma(p, a, a);
 }
