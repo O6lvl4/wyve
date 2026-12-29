@@ -2,7 +2,7 @@
 # usage: BLOOD=/path/to/blood bench/blood/run.sh   (macOS on Apple silicon; WYVEC and CC may be set too)
 set -e
 cd "$(dirname "$0")"
-WYVEC=${WYVEC:-$PWD/../../lean/.lake/build/bin/wyvec}; CC=${CC:-clang}
+WYVEC=${WYVEC:-$PWD/../../build/wyvec}; CC=${CC:-clang}
 : "${BLOOD:?set BLOOD to the blood executable}"
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 export BLOOD_CPU=native
@@ -11,7 +11,7 @@ cp -R rival "$out/rival"
 "$WYVEC" build work.wyv -o "$out/work.ll"
 "$WYVEC" build flat.wyv -o "$out/flat.ll"
 "$WYVEC" build own.wyv -o "$out/own.ll"
-"$WYVEC" build ../../lean/tests/product.wyv -o "$out/matrix.ll"
+"$WYVEC" build ../../tests/product.wyv -o "$out/matrix.ll"
 for f in alloc str grow; do "$WYVEC" build $f.wyv -o "$out/$f.ll"; done
 for f in c alloc_c; do $CC -O3 -mcpu=native -c $f.c -o "$out/$f.o"; done
 # as wyvec does it

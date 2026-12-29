@@ -5,7 +5,7 @@ The oracle looks at all of the prelude that a program uses, for minutes, and mos
 looks at each function of the prelude once in each form that it takes, with one of the programs that have it so, and otherwise
 at what is the programs' own.
 
-    compare_commands.py run WYVEC TREE OUT [more]     once with each, TREE being a folder with examples/ and lean/tests/
+    compare_commands.py run WYVEC TREE OUT [more]     once with each, TREE being a folder with examples/ and tests/
     compare_commands.py check LEAN RATTLE      the two OUTs"""
 import json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -48,14 +48,14 @@ def one(wyvec, tree, f, command):
 
 if sys.argv[1] == "run":
     wyvec, tree = os.path.abspath(sys.argv[2]), Path(sys.argv[3]).resolve()
-    files = sorted(str(f.relative_to(tree)) for d in ["examples", "lean/tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
+    files = sorted(str(f.relative_to(tree)) for d in ["examples", "tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
     commands = [["check"], ["build"], ["header"], ["run"], ["exe", "-o", "OUT", "pieces"]] if len(sys.argv) < 6 else [["why"], ["xcode", "-o", "OUT"], ["oracle"]]
     jobs = [(f, c) for c in commands for f in files]
     if ["oracle"] in commands:
         # all that this one has of the prelude takes 11 GB
         also = shared_out(wyvec, tree, [f for f in files if not ("SMALL" in os.environ and Path(f).name == "sorting.wyv")]); print("the prelude is looked at with", *(f"{f} ({len(ss)})" for f, ss in also.items()))
         # what takes longest first
-        slow = ["lean/tests/named.wyv", "bench/blood/alloc.wyv", "lean/tests/forms.wyv"]; order = [f for f in slow if f in files] + [f for f in also if f not in slow]
+        slow = ["tests/named.wyv", "bench/blood/alloc.wyv", "tests/forms.wyv"]; order = [f for f in slow if f in files] + [f for f in also if f not in slow]
         jobs = [(f, ["oracle", ",".join(also.get(f, []))]) for f in order + [f for f in files if f not in order]] + [j for j in jobs if j[1] != ["oracle"]]
     def timed(j):
         start = time.time(); r = one(wyvec, tree, *j); return time.time() - start, r

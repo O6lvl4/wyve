@@ -2,12 +2,12 @@
 
     python3 bench/race/versus.py <commit> <commit> ... [--rounds N]
 
-Each is checked out and built by itself, and runs the programs of its own `race.py`. The versions take
+Each is checked out and built by itself, on Linux on x86-64 as the compiler of Rattle runs there, and runs the programs of its own `race.py`. The versions take
 turns, so what the machine does in the meantime hits them all. For each case it prints the median time of
 the first, and then for each other one its time by that of the first: below 1, it is faster. Behind it, in
 brackets, stands the time by that of the fastest of C, C++, Rust and Blood in the same rounds.
 """
-import argparse, importlib.util, pathlib, shutil, statistics, subprocess, sys, tempfile
+import argparse, importlib.util, pathlib, statistics, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RIVALS = ["C", "Wyve", "C++", "Rust", "Blood"]  # the columns that `main.c` prints
@@ -20,15 +20,15 @@ def git(*args):
 def build(commit, where):
     """The race of this commit, in a checkout of its own."""
     git("worktree", "add", "--detach", str(where), commit)
-    if (ROOT / "lean/.lake").exists():  # what is the same needs no building again
-        shutil.copytree(ROOT / "lean/.lake", where / "lean/.lake", symlinks=True)
-    done = subprocess.run(["lake", "build"], cwd=where / "lean", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if done.returncode:
-        sys.exit(f"{commit} does not build:\n{done.stdout[-3000:]}")
+    rattle = where / "rattle-here"
+    for command in ([where / "rattle/linux/get.sh", rattle], [where / "rattle/linux/build.sh", rattle / "build/rattle", rattle / "library", where / "build", "wyvec"]):
+        done = subprocess.run(command, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if done.returncode:
+            sys.exit(f"{commit} does not build:\n{done.stdout[-3000:]}")
     spec = importlib.util.spec_from_file_location("race_" + commit, where / "bench/race/race.py")
     race = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(race)
-    race.WYVEC = str(where / "lean/.lake/build/bin/wyvec")
+    race.WYVEC = str(where / "build/wyvec")
     out = where / "race-out"
     out.mkdir()
     return race.build(out)

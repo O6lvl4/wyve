@@ -300,7 +300,7 @@ An `Array` does not change once it has a name, whether it was written out, came 
 `MutableArray`: `[MutableArray arrayWithLength:n]` has `n` zeros in it, and can grow from there. Either may be passed where a
 `const int *` is expected, and a `MutableArray<int> *` where an `int *` is.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
-the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
+the pool it opened: [`pools.c`](../tests/pools.c). Each thread has its own pools.
 
 `[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
 order, upwards. It needs up to as much memory again while it runs, and stops the program if there is none.
@@ -698,7 +698,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@layout(columns)` | struct | One array per field |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
-[`product.wyv`](../lean/tests/product.wyv) and [`matrix.wyv`](../lean/tests/matrix.wyv). The
+[`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The
 loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
 `@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
 8, which then wait for the next call. More than the machine has matrix units is no use;

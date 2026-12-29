@@ -17,7 +17,7 @@ import json, os, pathlib, platform, shutil, statistics, subprocess, sys, tempfil
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-WYVEC = os.environ.get("WYVEC", str(ROOT / "lean/.lake/build/bin/wyvec"))
+WYVEC = os.environ.get("WYVEC", str(ROOT / "build/wyvec"))
 CC = os.environ.get("CC", "clang")
 RUSTC = os.environ.get("RUSTC") or shutil.which("rustc")
 BLOOD = os.environ.get("BLOOD") or shutil.which("blood") or shutil.which("blood", path=str(pathlib.Path.home() / ".blood/bin"))
@@ -62,7 +62,7 @@ def builds(out):
 
 def build(out):
     objects = []
-    for source in (HERE / "race.wyv", ROOT / "bench/blood/work.wyv", ROOT / "lean/tests/product.wyv"):
+    for source in (HERE / "race.wyv", ROOT / "bench/blood/work.wyv", ROOT / "tests/product.wyv"):
         objects.append(str(out / (source.stem + ".o")))
         # for this very processor, as C is
         subprocess.run([WYVEC, "lib", source, "-o", objects[-1]], check=True, env={**os.environ, "WYVE_CPU": "native"})

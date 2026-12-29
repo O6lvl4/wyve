@@ -67,7 +67,7 @@ Pointers may overlap. A kernel without `restrict` still has one defined result.
 - For `threads:`: that threads which write apart from what the others touch do at once what they
   would do one after the other, and that `Team.lean`, written in LLVM IR, runs every share once
   and waits for it. Tested with thousands of calls that sleep, wake and collide.
-- For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `lean/tests/scan.c` tries
+- For `@scan`: that `EmitScan.lean` spells the stages of `Scan.lean`. `tests/scan.c` tries
   every length up to 200 and every place in it, next to memory that may not be read.
 - The memory behind pools: `poolRuntime` in `EmitFn.lean`, written in LLVM IR and tested.
   In the model an array that grows always moves. The compiled one stays in place if there is
