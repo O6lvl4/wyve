@@ -993,13 +993,16 @@ def preludeText : String := "
 @end
 "
 
-/-- On x86, 8 to 32 bytes are compared in one way: see `Look.fours`. -/
-def prelude : String := if !x86 then preludeText else
-  (preludeText.replace "    if (n > 16) {
-        WYVUInteger i = [WYVBytes nearDifferenceOf:" "    if (n >= 8) {
-        WYVUInteger i = [WYVBytes nearDifferenceOf:").replace "    // as numbers that overlap: no loop, and no branch on where they differ
-" "    if (n >= 8 && n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }
-"
+/-- Where `Near` has one way for many lengths, comparing goes that way instead of asking for the length. -/
+def prelude : String :=
+  let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
+  let numbers := "    // as numbers that overlap: no loop, and no branch on where they differ\n"
+  let order (few : String) := preludeText.replace ("    if (n > 16" ++ look) ("    if (" ++ few ++ look)
+  let same (few text : String) := text.replace numbers
+    ("    if (" ++ few ++ ") { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }\n")
+  match near with
+  | .steps => preludeText
+  | .masked => same "n <= 32" (order "n >= 0")
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=

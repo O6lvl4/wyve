@@ -170,58 +170,18 @@ theorem last_sound {ok p : Nat → Bool} {n w g k : Nat} (hok : ∀ j, j < n →
     · exact hc j c'
     · exact firstIn_none e j (by omega) (by omega)
 
-theorem fours_sound {ok p : Nat → Bool} {n g : Nat} (hok : ∀ j, j < n → ok j = true) (h8 : 8 ≤ n) (h32 : n ≤ 32) :
-    Sound p n (fun k => k = n) (Look.run ok p n .fours (g + 1) 0) := by
+theorem masked_sound {ok p : Nat → Bool} {n g : Nat} (hok : ∀ j, j < n → ok j = true) (h32 : n ≤ 32) :
+    Sound p n (fun k => k = n) (Look.run ok p n .masked (g + 1) 0) := by
   simp only [Look.run]
-  rw [vector_ok hok (by omega), vector_ok hok (by omega), vector_ok hok (by omega), vector_ok hok (by omega)]
-  simp only
-  cases e1 : firstIn p 0 8 with
+  rw [if_neg (by omega), vector_ok hok (by omega)]
+  cases e : firstIn p 0 n with
   | some r =>
-    obtain ⟨h1, h2, h3, h4⟩ := firstIn_some e1
+    obtain ⟨_, h2, h3, h4⟩ := firstIn_some e
     exact .inl ⟨r, rfl, by omega, fun j hj => h4 j (by omega) hj, fun _ => h3⟩
-  | none =>
-    have n1 := firstIn_none e1
-    cases e2 : firstIn p (min (n - 8) 8) 8 with
-    | some r =>
-      obtain ⟨h1, h2, h3, h4⟩ := firstIn_some e2
-      refine .inl ⟨r, rfl, by omega, fun j hj => ?_, fun _ => h3⟩
-      by_cases c : j < 8
-      · exact n1 j (by omega) (by omega)
-      · exact h4 j (by omega) hj
-    | none =>
-      have n2 := firstIn_none e2
-      have seen : ∀ j, j < min n 16 → p j = false := fun j hj => by
-        by_cases c : j < 8
-        · exact n1 j (by omega) (by omega)
-        · exact n2 j (by omega) (by omega)
-      cases e3 : firstIn p (n - 8 - 8) 8 with
-      | some r =>
-        obtain ⟨h1, h2, h3, h4⟩ := firstIn_some e3
-        refine .inl ⟨r, rfl, by omega, fun j hj => ?_, fun _ => h3⟩
-        by_cases c : j < min n 16
-        · exact seen j c
-        · exact h4 j (by omega) hj
-      | none =>
-        have n3 := firstIn_none e3
-        cases e4 : firstIn p (n - 8) 8 with
-        | some r =>
-          obtain ⟨h1, h2, h3, h4⟩ := firstIn_some e4
-          refine .inl ⟨r, rfl, by omega, fun j hj => ?_, fun _ => h3⟩
-          by_cases c : j < min n 16
-          · exact seen j c
-          · by_cases c' : j < n - 8
-            · exact n3 j (by omega) (by omega)
-            · exact h4 j (by omega) hj
-        | none =>
-          refine .inr ⟨n, rfl, Nat.le_refl _, fun j hj => ?_, rfl⟩
-          by_cases c : j < min n 16
-          · exact seen j c
-          · by_cases c' : j < n - 8
-            · exact n3 j (by omega) (by omega)
-            · exact firstIn_none e4 j (by omega) (by omega)
+  | none => exact .inr ⟨n, rfl, Nat.le_refl _, fun j hj => firstIn_none e j (by omega) (by omega), rfl⟩
 
-theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide fours : Bool) (hok : ∀ j, j < n → ok j = true) :
-    ∃ r, runLooks ok p n (scanCode wide fours n) 0 = some r ∧ First p n r := by
+theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide : Bool) (near : Near) (hok : ∀ j, j < n → ok j = true) :
+    ∃ r, runLooks ok p n (scanCode wide near n) 0 = some r ∧ First p n r := by
   have start : ∀ j, j < 0 → p j = false := fun j h => by omega
   have done {k : Nat} (e : k = n) (h : ∀ j, j < k → p j = false) : First p n n :=
     ⟨Nat.le_refl _, e ▸ h, fun h => absurd h (Nat.lt_irrefl _)⟩
@@ -229,7 +189,7 @@ theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide fours : Bool) (hok 
   split
   · next c =>
     simp only [runLooks]
-    rcases fours_sound (p := p) (g := n) hok c.2.2.1 c.2.2.2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
+    rcases masked_sound (p := p) (g := n) hok c.2.2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; exact ⟨n, rfl, done h3 h2⟩
   split
@@ -425,7 +385,7 @@ theorem scan_correct (p : Prog) (o : FOps) (k : ScanFn) (f : String) (hl : p.loo
     | cons t ts =>
       obtain ⟨_, _, _, _, a4⟩ := hf _ _ (harr t.arr (by simp [Scan.arrays, ht, Test.arrays]))
       rw [hsize] at a4; exact a4
-  obtain ⟨r, e, hfirst⟩ := runLooks_first k.wide x86 (ok := k.u.readable (bindEnv k.fn.names vs) m)
+  obtain ⟨r, e, hfirst⟩ := runLooks_first k.wide near (ok := k.u.readable (bindEnv k.fn.names vs) m)
     (p := k.u.passes o (bindEnv k.fn.names vs) (bindVars k.fn.names vs) m)
     (n := (argSize k.fn.names vs k.u.n).toNat) (fun j hj => by
       simp only [Scan.readable, List.all_eq_true]; exact live j hj)

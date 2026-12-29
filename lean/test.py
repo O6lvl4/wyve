@@ -551,15 +551,17 @@ import platform
 X86 = platform.machine() in ("x86_64", "AMD64")
 SCAN_SABOTAGE += [
   ("scan: found one late", re.compile(r"(%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))"), r"\1.z = \2\n  \1 = xor i64 \1.z, 1"),
-  ("scan: four eights for too many", "%.usual = icmp ule i64 %.over, 24", "%.usual = icmp ule i64 %.over, 40"),
-  ("scan: four eights for too few", "%.usual = icmp ule i64 %.over, 24", "%.usual = icmp ule i64 %n, 32"),
-  ("scan: the second of four eights", re.compile(r"(@llvm.umin.i64\(i64 %\.g0\.at3, i64) 8"), r"\1 9"),
-  ("scan: the third of four eights", re.compile(r"(@llvm.usub.sat.i64\(i64 %\.g0\.at3, i64) 8"), r"\1 7"),
-  ("scan: found in the wrong eight", re.compile(r"(%\.g0\.third = icmp) uge"), r"\1 ugt"),
 ] if X86 else [  # one bit for each, or four
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
   ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
+]
+# For CPUs that are not this one, but it holds everywhere: see `Near`.
+MASKED_SABOTAGE = [
+  ("scan: masked loads for too many", "%.usual = icmp ule i64 %n, 32", "%.usual = icmp ule i64 %n, 40"),
+  ("scan: masked, one too many", re.compile(r"(%\.g0\.not = shl i64) -1"), r"\1 -2"),
+  ("scan: masked, one not seen", re.compile(r"%\.g0\.low = trunc i64 (\S+) to i32"), r"%.g0.fewer = lshr i64 \1, 1\n  %.g0.low = trunc i64 %.g0.fewer to i32"),
+  ("scan: masked, all loaded", re.compile(r"(@llvm.masked.load.v32i8.p0\(ptr \S+, i32 1, <32 x i1>) %\.g0\.k"), r"\1 splat (i1 true)"),
 ]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
@@ -657,12 +659,12 @@ def whole_products():
         rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
-def as_in_c(name):
+def as_in_c(name, env={}):
     """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
     them, so the oracle cannot judge the rewriting. A C compiler can."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll", env=env); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def put_into_itself():
@@ -727,10 +729,10 @@ def few_fields():
             got = run(WYVEC, "build", _write(body))[1]; got = len(re.findall(r"^!\d+ = distinct !\{!\d+, !\d+, ", got, re.M)); expect(got == n, f"{body}: {got}")
 
 
-def scan_catches(what, a, b, name="scan"):
+def scan_catches(what, a, b, name="scan", env={}):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv"); expect(rc == 0, ir)
+        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0, ir)
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
@@ -2310,7 +2312,9 @@ tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wy
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
-for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
+for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
+    for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
+    for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
 for s in FLAG_SABOTAGE:
