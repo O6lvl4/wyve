@@ -9,6 +9,7 @@
 - (int)compare:(WYVString *)other;
 - (int)orderBefore:(WYVString *)other;
 - (int)orderShort:(WYVString *)other;
+- (int)orderOfFew:(WYVString *)other;
 - (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
@@ -398,7 +399,8 @@
 }
 
 // Apart from the above, which so has nothing to save for later.
-// The same for 8 to 32 bytes on x86, where a wrong guess of the length costs more than to look at four numbers.
+// The same for 8 to 32 bytes, where a wrong guess of the length costs more than to look at four numbers, and so does one of
+// whether they differ at all: that is not asked, either.
 // The first pair that differs decides. The third lies at most at 16, and at most at the second or right behind the
 // first two: all that is before it has been compared then.
 - (int)orderShort:(WYVString *)other
@@ -415,11 +417,24 @@
     WYVUInt64 b1 = [[other substringFromIndex:n - most] eightByBytes];
     WYVUInt64 a0 = [self eightByBytes];
     WYVUInt64 b0 = [other eightByBytes];
-    if (((a ^ b) | (a1 ^ b1) | (a2 ^ b2) | (a0 ^ b0)) == 0) { return 0; }
     if (a2 != b2) { a = a2; b = b2; }
     if (a1 != b1) { a = a1; b = b1; }
     if (a0 != b0) { a = a0; b = b0; }
-    return [WYVBytes turned:a] < [WYVBytes turned:b] ? -1 : 1;
+    a = [WYVBytes turned:a];
+    b = [WYVBytes turned:b];
+    int above = a > b ? 1 : 0;
+    int below = a < b ? 1 : 0;
+    return above - below;
+}
+// Up to 32 bytes on x86 with masked loads. `emit.rt` has the text of this for LLVM: there no jump asks whether they differ.
+- (int)orderOfFew:(WYVString *)other
+{
+    WYVUInteger n = self.length;
+    if (n != other.length || n > 32) { return 0; }
+    for (WYVUInteger i = 0; i < n; i++) {
+        if (self[i] != other[i]) { return self[i] < other[i] ? -1 : 1; }
+    }
+    return 0;
 }
 - (int)orderUneven:(WYVString *)other
 {

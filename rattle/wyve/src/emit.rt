@@ -1096,7 +1096,8 @@ fn asks_rare(b: &Block) -> Option<bool> {
     }
 }
 
-/// `c ? a : b`, or an `if` that goes on either way. In `sinf(x)` and its like that depends on the number, half of the time
+/// `c ? a : b`, or an `if` that goes on either way. In `orderShort:` it is where two strings differ, and in `sinf(x)` and
+/// its like that depends on the number, half of the time
 /// one and half of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
 fn is_choice(b: &Block, blocks: &[Block]) -> bool {
     let next = |l: usize| blocks.iter().find(|x| x.label == l).and_then(|x| match x.end {
@@ -1182,7 +1183,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 /// saves what it uses.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_"
+        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVString__orderOfFew_" | "WYVBytes_manySame_and_count_"
         | "WYVBytes_nearDifferenceOf_and_count_" => "alwaysinline ",
         "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
         s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
@@ -1234,6 +1235,25 @@ fn whole_load_text(f: &Fun, bytes: u64, turned: bool) -> String {
     s.push_str(&if turned { format!("  %.t = call {t} @llvm.bswap.{t}({t} %.v)\n") } else { format!("  %.t = add {t} %.v, 0\n") });
     s.push_str(&if bytes == 8 { String::from("  ret i64 %.t\n") } else { format!("  %.w = zext {t} %.t to i64\n  ret i64 %.w\n") });
     s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
+    s
+}
+
+/// `orderOfFew:` with masked loads. The bits of what differs, and the lowest alone: that is the first. Then whether it is one
+/// of those that are less. Which strings differ, and where, nobody foresees: with a jump on that, 4 to 32 bytes took about
+/// twice as long on four kinds of AMD and Intel.
+fn few_text() -> String {
+    let mut s = String::from("  %.alike = icmp eq i64 %self.length, %other.length\n  %.few = icmp ule i64 %self.length, 32\n  %.fits = and i1 %.alike, %.few\n");
+    s.push_str("  br i1 %.fits, label %.there, label %.none\n.there:\n  %.not = shl i64 -1, %self.length\n  %.these = xor i64 %.not, -1\n");
+    s.push_str("  %.low = trunc i64 %.these to i32\n  %.k = bitcast i32 %.low to <32 x i1>\n");
+    for x in ["self", "other"] {
+        s.push_str(&format!("  %.{x} = call <32 x i8> @llvm.masked.load.v32i8.p0(ptr %{x}.bytes, i32 1, <32 x i1> %.k, <32 x i8> zeroinitializer)\n"));
+    }
+    for (x, op) in [("differ", "ne"), ("less", "ult")] {
+        s.push_str(&format!("  %.{x} = icmp {op} <32 x i8> %.self, %.other\n  %.{x}.bits = bitcast <32 x i1> %.{x} to i32\n"));
+    }
+    s.push_str("  %.minus = sub i32 0, %.differ.bits\n  %.first = and i32 %.differ.bits, %.minus\n  %.at = and i32 %.first, %.less.bits\n");
+    s.push_str("  %.any = icmp ne i32 %.differ.bits, 0\n  %.one = zext i1 %.any to i32\n  %.is = icmp ne i32 %.at, 0\n  %.two = select i1 %.is, i32 2, i32 0, !unpredictable !{}\n");
+    s.push_str("  %.r = sub i32 %.one, %.two\n  ret i32 %.r\n.none:\n  ret i32 0\n}\n");
     s
 }
 
@@ -1290,6 +1310,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let Some(rest) = emit_scan::rest(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on) {
             s.push_str(&rest);
         }
+        return (s, told.marks);
+    }
+    if on.masked && f.symbol == "WYVString__orderOfFew_" {
+        s.push_str(&few_text());
         return (s, told.marks);
     }
     if let Some((bytes, turned)) = whole_load(&f.symbol) {
@@ -1368,7 +1392,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
         }
-        if let (true, Some(last)) = (f.iface == "WYVMath" && is_choice(b, &blocks), t.out.last_mut()) {
+        if let (true, Some(last)) = ((f.iface == "WYVMath" || f.symbol == "WYVString__orderShort_") && is_choice(b, &blocks), t.out.last_mut()) {
             last.push_str(", !unpredictable !{}");
         }
     }
