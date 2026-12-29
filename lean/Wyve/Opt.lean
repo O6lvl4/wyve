@@ -77,20 +77,27 @@ def Facts.after (F : Facts) : GS → Facts
 
 /-! ### Sums that cannot overflow -/
 
-/-- The loop `for (; i < h; i++) { s += (WYVInt64)e; }` with `e` an `int` or a `WYVByte`: a
-    condition under which `s` stays within 64 bits, and the body without the check. -/
-def GS.widen (c : GE .bool) (b : GS) : Option (GE .bool × GS) :=
-  match c, b with
+/-- In the loop `for (; i < h; i++) { s += (WYVInt64)e; }` with `e` an `int` or a `WYVByte`, `a` is the sum and `st` the
+    step: a condition under which `s` stays within 64 bits, and the sum without the check. -/
+def GS.widenSum (c : GE .bool) (a st : GS) : Option (GE .bool × GS) :=
+  match c, a, st with
   | .cmp .u64 .lt (.var _ i) (.var _ h),
-    .seq (.set .i64 s (.bin _ .add (.var _ s') (.conv t _ e))) (.set .u64 i' (.bin _ .add (.var _ i'') (.u64 k))) =>
+    .set .i64 s (.bin _ .add (.var _ s') (.conv t _ e)), .set .u64 i' (.bin _ .add (.var _ i'') (.u64 k)) =>
     if s' = s ∧ i' = i ∧ i'' = i ∧ k = 1 ∧ h ≠ i ∧ (t = .i32 ∨ t = .u8) then
       -- `s` is within 2^61 of zero, and `h` is below 2^31
       let a : GE .i64 := .bin .i64 .shr (.var .i64 s) (.i64 61)
       some (.cmp .i64 .eq (.bin .i64 .add (.bin .i64 .mul a (.bin .i64 .add a (.i64 1)))
           (.conv .u64 .i64 (.bin .u64 .shr (.var .u64 h) (.u64 31)))) (.i64 0),
-        .seq (.set .i64 s (.bin .i64 .wadd (.var .i64 s) (.conv t .i64 e))) (.set .u64 i (.bin .u64 .add (.var .u64 i) (.u64 1))))
+        .set .i64 s (.bin .i64 .wadd (.var .i64 s) (.conv t .i64 e)))
     else none
-  | _, _ => none
+  | _, _, _ => none
+
+/-- The same for the whole body. It may begin with giving what is added a name, as `for (int x in xs)` does. -/
+def GS.widen (c : GE .bool) : GS → Option (GE .bool × GS)
+  | .seq (.seq (.set t x e) a) st =>
+    if t = .i32 ∨ t = .u8 then (GS.widenSum c a st).map fun (g, a') => (g, .seq (.seq (.set t x e) a') st) else none
+  | .seq a st => (GS.widenSum c a st).map fun (g, a') => (g, .seq a' st)
+  | _ => none
 
 /-! ### The pass -/
 
