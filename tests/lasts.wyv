@@ -1,0 +1,29 @@
+// The first and the last of arrays that do not change, that are passed, and that are in elements.
+@interface P : Struct
+@property int k;
+@property Array<int> *xs;
+@end
+@implementation P
+@end
+@interface T
++ (int)last:(Array<int> *)xs;
++ (int)end:(MutableArray<P> *)ps;
++ (Array<int> *)two;
+@end
+@implementation T
++ (int)last:(Array<int> *)xs { return xs.lastObject + ([xs containsObject:3] ? 1 : 0) + xs.firstObject; }
++ (int)end:(MutableArray<P> *)ps { return ps.lastObject.k + ps.lastObject.xs.lastObject + ps[0].xs.firstObject; }
++ (Array<int> *)two { Array<int> *t = @[7, 8]; return t; }
+@end
+int main(void) {
+    Array<int> *a = @[1, 2, 3];
+    Array<int> *b = [T two];
+    int c[3] = {4, 5, 6};
+    Log(@"%d %d %d %d", a.lastObject, [T last:a], b.lastObject, [b containsObject:8]);
+    P p; p.xs = a; p.k = 5;
+    MutableArray<P> *ps = [MutableArray<P> array]; [ps addObject:p];
+    Log(@"%d %d %d", p.xs.lastObject, [T end:ps], [p.xs containsObject:9]);
+    MutableArray<int> *z = [MutableArray arrayWithLength:4]; z[3] = 2;
+    Log(@"%d %d", z.lastObject, ps[0].xs.firstObject);
+    return c[0] - 4;
+}

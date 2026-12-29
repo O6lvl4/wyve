@@ -9,7 +9,10 @@ use crate::tree::*;
 use crate::walk::*;
 
 /// What a dictionary of strings holds, by a name that no program can write
+/// A string that is a value of a dictionary, as a struct
 pub const BOX: &str = "$text";
+/// The struct in which a method that can make an array longer returns a string. It owns none, as it is only passed on.
+pub const GIVEN: &str = "$given";
 pub const BOX_FIELD: &str = "$is";
 const BOXES: &str = "dictionary $text";
 
@@ -128,10 +131,12 @@ impl Program {
         let has_strings = self.parts.iter().any(|p| p.2 == "WYVString" || p.2.starts_with("["));
         let grows = |p: &Param| ["^", "growing ", "dictionary "].iter().any(|k| type_of(p).starts_with(k));
         let returned = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.gives == Gives::String && (has_strings || d.0.params.iter().any(|p| grows(p)))));
-        if (declared || used || returned) && self.fields(BOX).is_none() {
-            self.structs.push((String::from(BOX), vec![(String::from(BOX_FIELD), Number::UInt64)]));
-            self.parts.push((String::from(BOX), String::from(BOX_FIELD), String::from("WYVString")));
-            self.ifaces.push((String::from(BOX), Vec::new(), 1));
+        for (name, needed) in [(BOX, declared || used), (GIVEN, returned || declared || used)] {
+            if needed && self.fields(name).is_none() {
+                self.structs.push((String::from(name), vec![(String::from(BOX_FIELD), Number::UInt64)]));
+                self.parts.push((String::from(name), String::from(BOX_FIELD), String::from("WYVString")));
+                self.ifaces.push((String::from(name), Vec::new(), 1));
+            }
         }
         self
     }

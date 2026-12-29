@@ -81,7 +81,7 @@ fn arrays_in(body: &[Stmt], out: &mut Vec<String>) {
 /// In a function `exp(x)` is a call.
 fn math_called(body: &[Stmt]) -> Vec<Stmt> {
     let one = |e: Expr| match e {
-        Expr::Send(a, s, args) if s == "^exp" && args.is_empty() => Expr::Call(String::from("WYVMath"), String::from("exp:"), vec![*a]),
+        Expr::Send(a, s, args) if s == "^exp" && args.is_empty() => Expr::Call(String::from(LIB), String::from("exp"), vec![*a]),
         e => e,
     };
     mapped_all(&one, body)

@@ -168,9 +168,19 @@ in hexadecimal or as `'a'`.
 - `[Bits ofDouble:x]` and `ofFloat:` give the bits of a number as a `UInt64`, and `toDouble:` and
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
-- `fma(a, b, c)` is `a * b + c`, rounded once.
-- `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
-  machine: it is worked out here, not by the system. A loop with it goes on vectors.
+- `fma(a, b, c)` is `a * b + c`, rounded once, of `float`s or `double`s.
+- `0x1.8p1` is 3: a number by its bits, as in C.
+- `sqrt(x)`, `floor(x)`, `ceil(x)`, `trunc(x)`, `round(x)` and `fabs(x)` are as in C, and give a `float` for a `float`
+  and else a `double`. `round` goes away from 0 at a half. `sqrtf(x)` and its like are there for a `float`, too. A loop
+  with them goes on vectors, and they give the same on every machine.
+- `MIN(a, b)`, `MAX(a, b)` and `abs(x)` work each side out once. `abs` takes a whole number, and stops the program for the
+  least one, which has no opposite.
+- `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
+  `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
+  `double`; `sinf(x)` and its like are there for a `float`, too. They are worked out here, not by the system, so they give
+  the same on every machine: at most 1 unit in the last place off, for angles of any size, and nearly always the closest
+  number there is to a `float` (`exp` of a `float`: 1.5 units). Loops with `exp`, `log`, `atan` and `tanh` go on vectors.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `auto x = e;` has the type of `e`, as in C23, and `const auto x = e;` does not change. So do `for (auto x in xs)` and
@@ -188,6 +198,8 @@ in hexadecimal or as `'a'`.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
 - `int a;` is 0 at first, `BOOL b;` is `NO`, `String *s;` is empty, and so is each field of `Ball b;`. In C such a variable
   holds anything. An array says what it is, `= [MutableArray array]`, and so does a `const`.
+- `const double xs[] = {1.5, 2.5};` in a function, with all its numbers written out, is a part of the program: nothing is
+  made or filled when the function runs.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
@@ -269,6 +281,20 @@ return found;                                   // to the caller as `Array<int> 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
 `removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
 `found[i]` reads and writes, and traps from `count` on.
+
+These do what they do in Objective-C, on arrays of numbers, structs and strings, also where one is a property:
+
+```objc
+[found insertObject:3 atIndex:0];               // what is there moves up
+[found removeObjectAtIndex:1];                  // what comes after moves down
+[found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
+found.firstObject; found.lastObject; [found objectAtIndex:0];
+[found containsObject:4];
+[found removeObject:4];                         // all that are equal
+[found exchangeObjectAtIndex:0 withObjectAtIndex:1];
+```
+
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
 
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
@@ -411,8 +437,19 @@ if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
 The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
-order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
-single key cannot be removed yet. Like an array that grows, a dictionary takes new keys in an
+order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
+`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. The others keep their order, so it takes longer
+the more keys there are.
+
+`d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
+the keys are from, which `for (String *key in d)` cannot:
+
+```objc
+Array<String *> *names = d.allKeys;
+for (String *key in d.allKeys) { if (d[key] == 0) { [d removeObjectForKey:key]; } }
+```
+
+`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. Like an array that grows, a dictionary takes new keys in an
 `@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
@@ -571,7 +608,7 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`; for `sort`, or for
+there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
 a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it

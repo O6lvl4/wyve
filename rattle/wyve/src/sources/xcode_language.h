@@ -162,6 +162,10 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
+@property(readonly) T firstObject;
+@property(readonly) T lastObject;
+- (T)objectAtIndex:(UInteger)index;
+- (BOOL)containsObject:(T)object;
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;
@@ -174,6 +178,11 @@ __attribute__((objc_root_class)) @interface Struct
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
+- (void)insertObject:(T)object atIndex:(UInteger)index;
+- (void)removeObjectAtIndex:(UInteger)index;
+- (void)replaceObjectAtIndex:(UInteger)index withObject:(T)object;
+- (void)removeObject:(T)object;
+- (void)exchangeObjectAtIndex:(UInteger)first withObjectAtIndex:(UInteger)second;
 - (void)addObjectsFromArray:(Array<T> *)others;
 - (void)sort;
 - (void)sortUsingComparator:(id)comparator;
@@ -184,6 +193,9 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) UInteger count;
 - (BOOL)containsKey:(K)key;
 - (V)objectForKeyedSubscript:(K)key;
+- (V)objectForKey:(K)key;
+@property(readonly) Array<K> *allKeys;
+@property(readonly) Array<V> *allValues;
 - (K)keyAtIndex:(UInteger)index;
 - (V)valueAtIndex:(UInteger)index;
 - (Array<UInt64> *)indexesSortedByKey;
@@ -192,6 +204,8 @@ __attribute__((objc_root_class)) @interface Struct
 @interface MutableDictionary<K, V> : Dictionary<K, V>
 + (instancetype)dictionary;
 - (void)setObject:(V)value forKeyedSubscript:(K)key;
+- (void)setObject:(V)value forKey:(K)key;
+- (void)removeObjectForKey:(K)key;
 - (void)removeAllObjects;
 @end
 // what `@[…]` and `@{…}` are
@@ -223,7 +237,76 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 void Log(id format, ...);
 void Print(id format, ...);
-float fma(float a, float b, float c);
+__attribute__((overloadable)) float fma(float a, float b, float c);
+__attribute__((overloadable)) double fma(double a, double b, double c);
+float fmaf(float a, float b, float c);
+double exp(double x);
+float expf(float x);
+double log(double x);
+float logf(float x);
+double sin(double x);
+float sinf(float x);
+double cos(double x);
+float cosf(float x);
+double tan(double x);
+float tanf(float x);
+double atan(double x);
+float atanf(float x);
+double tanh(double x);
+float tanhf(float x);
+double pow(double x, double y);
+float powf(float x, float y);
+double atan2(double y, double x);
+float atan2f(float y, float x);
+double sqrt(double x);
+float sqrtf(float x);
+double floor(double x);
+float floorf(float x);
+double ceil(double x);
+float ceilf(float x);
+double trunc(double x);
+float truncf(float x);
+double round(double x);
+float roundf(float x);
+double fabs(double x);
+float fabsf(float x);
+__attribute__((overloadable)) int abs(int x);
+__attribute__((overloadable)) Int64 abs(Int64 x);
+// Only read here, never run: so they can be in a constant, too
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) < (b) ? (b) : (a))
+#define M_E 2.71828182845904523536
+#define M_LOG2E 1.44269504088896340736
+#define M_LOG10E 0.434294481903251827651
+#define M_LN2 0.693147180559945309417
+#define M_LN10 2.30258509299404568402
+#define M_PI 3.14159265358979323846
+#define M_PI_2 1.57079632679489661923
+#define M_PI_4 0.785398163397448309616
+#define M_1_PI 0.318309886183790671538
+#define M_2_PI 0.636619772367581343076
+#define M_2_SQRTPI 1.12837916709551257390
+#define M_SQRT2 1.41421356237309504880
+#define M_SQRT1_2 0.707106781186547524401
+#define INT_MAX __INT_MAX__
+#define INT_MIN (-__INT_MAX__ - 1)
+#define INT32_MAX __INT_MAX__
+#define INT32_MIN (-__INT_MAX__ - 1)
+#define INT64_MAX __INT64_MAX__
+#define INT64_MIN (-__INT64_MAX__ - 1)
+#define IntegerMax __INT64_MAX__
+#define IntegerMin (-__INT64_MAX__ - 1)
+#define UINT64_MAX __UINT64_MAX__
+#define UIntegerMax __UINT64_MAX__
+#define UINT8_MAX 255
+#define INFINITY __builtin_huge_valf()
+#define NAN __builtin_nanf("")
+#define FLT_MAX __FLT_MAX__
+#define FLT_MIN __FLT_MIN__
+#define FLT_EPSILON __FLT_EPSILON__
+#define DBL_MAX __DBL_MAX__
+#define DBL_MIN __DBL_MIN__
+#define DBL_EPSILON __DBL_EPSILON__
 
 // Objective-C goes through objects only, and drops a loop over numbers or structs with all that is
 // in it. So `for (int x in xs)` is read as `for (int x = {0}; ; (void)xs)`. `in` means this only

@@ -9,7 +9,7 @@ use crate::lex::{mistake, Mistake, FILE_LINES};
 use crate::matrix;
 use crate::parse::ZEROS;
 use crate::program::{Fields, E};
-use crate::surface::{mapped_all, BOX};
+use crate::surface::{mapped, mapped_all, BOX, GIVEN};
 use crate::texts::pointer;
 use crate::tree::*;
 use crate::typed::*;
@@ -173,7 +173,7 @@ fn is_call(e: &Expr) -> bool {
 
 pub fn has_call(e: &Expr) -> bool {
     match e {
-        Expr::Call(x, _, args) if x == "WYVBits" => args.iter().any(|a| has_call(a)),
+        Expr::Call(x, _, args) if is_worked(x) => args.iter().any(|a| has_call(a)),
         Expr::Call(_, _, _) | Expr::Send(_, _, _) => true,
         e => e.parts().iter().any(|a| has_call(a)),
     }
@@ -188,6 +188,7 @@ fn mentions(e: &Expr, x: &str) -> bool {
     match e {
         Expr::Var(y) => x == y,
         Expr::Index(_, _) | Expr::Binary(_, _, _) | Expr::Neg(_) | Expr::Not(_) | Expr::Cast(_, _) => e.parts().iter().any(|a| mentions(a, x)),
+        Expr::Call(i, _, args) => is_worked(i) && args.iter().any(|a| mentions(a, x)),
         _ => false,
     }
 }
@@ -228,7 +229,7 @@ fn read_first(x: &str, e: &Expr, n: &mut usize, out: &mut Pulled) -> Expr {
     let inside = match e {
         Expr::Neg(_) | Expr::Cast(_, _) | Expr::Fma(_, _, _) => true,
         Expr::Binary(op, _, _) => !matches!(op, Op::And | Op::Or),
-        Expr::Call(i, _, args) => i == "WYVBits" && args.len() == 1,
+        Expr::Call(i, _, args) => is_worked(i) && args.len() == 1,
         _ => false,
     };
     if !inside {
@@ -254,7 +255,7 @@ fn pull(x: &str, e: &Expr, n: &mut usize) -> (Pulled, Expr) {
         Expr::Call(i, s, args) => {
             let (calls, args) = pull_all(x, args, n);
             let e = Expr::Call(i.clone(), s.clone(), args);
-            if i == "WYVBits" { (calls, e) } else { named(calls, e, n) }
+            if is_worked(i) { (calls, e) } else { named(calls, e, n) }
         }
         Expr::Send(to, s, args) => {
             let (mut calls, to) = pull(x, to, n);
@@ -724,7 +725,8 @@ impl<'a> Ctx<'a> {
     fn ty_of(&self, e: &Expr) -> Option<Number> {
         match e {
             Expr::Int(_) | Expr::Block(_, _, _) | Expr::Text(_) => None,
-            Expr::Float(_) | Expr::Fma(_, _, _) => Some(Number::Float),
+            Expr::Float(_) => Some(Number::Float),
+            Expr::Fma(a, b, c) => Some(if [a, b, c].iter().any(|e| self.ty_of(e) == Some(Number::Double)) { Number::Double } else { Number::Float }),
             Expr::Double(_) => Some(Number::Double),
             Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
             Expr::Var(x) if x.ends_with(".#") => Some(Number::UInt64),
@@ -735,6 +737,7 @@ impl<'a> Ctx<'a> {
             Expr::Binary(op, a, b) => match op {
                 Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
                 Op::Wrap => self.ty_of(a),
+                Op::Min | Op::Max => common(self.ty_of(a), self.ty_of(b)),
                 // as in C, how far it is shifted does not matter
                 Op::Shl | Op::Shr => worked(self.ty_of(a).or(self.ty_of(b)), None),
                 _ => worked(self.ty_of(a), self.ty_of(b)),
@@ -746,6 +749,11 @@ impl<'a> Ctx<'a> {
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
             Expr::Call(i, s, _) if i == "WYVBits" => bits_op(s).map(|o| o.1),
+            Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
+                (true, t) => worked(t, None).unwrap_or(Number::Int),
+                (false, Some(Number::Float)) => Number::Float,
+                _ => Number::Double,
+            }),
             Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?),
             Expr::Send(to, s, args) => match s.strip_prefix(".") {
                 Some(f) if args.is_empty() => lookup(self.fields(&self.struct_of(to)?)?, f).copied(),
@@ -942,11 +950,35 @@ impl<'a> Ctx<'a> {
                 }
                 Ok(Val::Bits(from, t, self.boxed(from, &args[0])?))
             }
-            Expr::Fma(a, b, d) if t == Number::Float => Ok(Val::Fma(self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
+            Expr::Call(i, s, args) if i == MATH => self.math(t, s, &args[0]),
+            Expr::Fma(a, b, d) if self.ty_of(e) == Some(t) => Ok(Val::Fma(t, self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
             Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
             Expr::Text(_) => self.err(String::from("a string cannot be used here")),
             _ => self.not_one(t),
         }
+    }
+
+    /// `sqrt(x)` and its like, in the type of `x`.
+    fn math(&self, t: Number, s: &str, a: &Expr) -> E<Val> {
+        let f = match MathOp::named(s) {
+            Some(f) => f,
+            None => return self.err(format!("there is no `{}`", s)),
+        };
+        let own = self.ty_of(a);
+        if f == MathOp::Abs {
+            match own {
+                Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
+                Some(Number::UInt64) => return self.err(String::from("a `WYVUInteger` is never below 0, so it needs no `abs`")),
+                Some(Number::Bool) => return self.err(String::from("a `BOOL` has no `abs`")),
+                _ => {}
+            }
+            if !matches!(t, Number::Int | Number::Int64) {
+                return self.not_one(t);
+            }
+        } else if !is_float(t) || (own == Some(Number::Float)) != (t == Number::Float) && own.is_some() {
+            return self.not_one(t);
+        }
+        Ok(Val::Math(t, f, self.boxed(t, a)?))
     }
 
     /// `e` as what an `if` or a loop asks. As in C, a number says yes unless it is 0.
@@ -1028,6 +1060,11 @@ impl<'a> Ctx<'a> {
                 return Ok(Val::Cmp(t, op, self.boxed(t, a)?, self.boxed(t, b)?));
             }
             Op::And | Op::Or => return self.not_one(t),
+            Op::Min | Op::Max => {
+                if t == Number::Bool {
+                    return self.err(format!("`YES` and `NO` have no order, so there is no `{}` of them", op.sign()));
+                }
+            }
             _ => {
                 if t == Number::UInt64 {
                     match (op, a, b) {
@@ -2658,7 +2695,7 @@ impl<'a> Ctx<'a> {
                         c.call(None, "WYVSort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
                     }
                     ("removeLastObject", []) => set(&count, bin(Op::Sub, uv(&count), u64_of(1))),
-                    _ => return c.err(format!("an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
+                    _ => return c.err(format!("an array has `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
                 };
                 return Ok((code, c));
             }
@@ -2971,7 +3008,7 @@ impl<'a> Ctx<'a> {
             Stmt::Return(None, line) => {
                 let what = match &self.sig.gives {
                     Gives::Nothing => return Ok((all_then(self.closing(), Code::Ret), self.clone())),
-                    Gives::Struct(n) if n == BOX => String::from("a string"),
+                    Gives::Struct(n) if n == GIVEN => String::from("a string"),
                     Gives::Struct(n) => format!("a `{}`", n),
                     Gives::Value(_) => String::from("a value"),
                     Gives::String => String::from("a string"),
@@ -3074,10 +3111,41 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// `sin(x)` and its like as the method for the type of what it is given: a `float`, if nothing in it is more.
+    fn for_type(&self, e: Expr) -> Expr {
+        let (name, args) = match e {
+            Expr::Call(i, name, args) if i == LIB => (name, args),
+            e => return e,
+        };
+        let types: Vec<Option<Number>> = args.iter().map(|a| self.ty_of(a)).collect();
+        let single = types.contains(&Some(Number::Float)) && args.iter().zip(types.iter()).all(|(a, t)| *t == Some(Number::Float) || matches!(a, Expr::Int(_)));
+        let first = match (name.as_str(), single) {
+            // the first there was, which a kernel has too
+            ("exp", true) => String::from("exp"),
+            ("exp", false) => String::from("expd"),
+            (n, true) => format!("{}f", n),
+            (n, false) => String::from(n),
+        };
+        let rest = match name.as_str() {
+            "pow" => "to:",
+            "atan2" => "x:",
+            _ => "",
+        };
+        Expr::Call(String::from("WYVMath"), format!("{}:{}", first, rest), args)
+    }
+
     fn stmts(&self, body: &[Stmt]) -> E<Code> {
         let s = match body.first() {
             Some(s) => s,
             None => return Ok(Code::Skip),
+        };
+        // the statements inside know more, and come here themselves
+        let settled;
+        let s = if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Call(i, _, _) if i == LIB))) {
+            settled = s.with(&|e| mapped(&|e| self.for_type(e), e), &|b| b.to_vec());
+            &settled
+        } else {
+            s
         };
         let rest = &body[1..];
         if let Some(mut first) = self.taken_apart(s) {
@@ -3096,6 +3164,81 @@ impl<'a> Ctx<'a> {
             _ => rest,
         }))
     }
+}
+
+/// A number that is written out, as the bytes of an element.
+fn element_of(t: Number, e: &Expr) -> Option<Vec<u8>> {
+    let whole = |n: u64, minus: bool| -> Option<Vec<u8>> {
+        let (most, size) = match t {
+            Number::Byte => (255, 1),
+            Number::Int => ((1 << 31) - 1, 4),
+            Number::Int64 => ((1 << 63) - 1, 8),
+            Number::UInt64 => (u64::MAX, 8),
+            _ => return None,
+        };
+        if n > most || minus && !matches!(t, Number::Int | Number::Int64) {
+            return None;
+        }
+        let n = if minus { n.wrapping_neg() } else { n };
+        Some(n.to_le_bytes()[..size].to_vec())
+    };
+    match (t, e) {
+        (Number::Double, Expr::Double(b)) => Some(b.to_le_bytes().to_vec()),
+        (Number::Float, Expr::Float(b)) => Some(b.to_le_bytes().to_vec()),
+        (Number::Bool, Expr::Bool(yes)) => Some(vec![*yes as u8]),
+        (_, Expr::Int(n)) => whole(*n, false),
+        (_, Expr::Neg(a)) => match (t, &**a) {
+            (Number::Double, Expr::Double(b)) => Some((*b ^ (1u64 << 63)).to_le_bytes().to_vec()),
+            (Number::Float, Expr::Float(b)) => Some((*b ^ (1u32 << 31)).to_le_bytes().to_vec()),
+            (_, Expr::Int(n)) => whole(*n, true),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// How often an element of `x` is set.
+fn stores(body: &[Stmt], x: &str) -> usize {
+    body.iter().map(|s| matches!(s, Stmt::Assign(y, _, _, _, _) if y == x) as usize + s.bodies().iter().map(|b| stores(b, x)).sum::<usize>()).sum()
+}
+
+type Table = (String, Number, u64, Vec<u8>, u64);
+
+/// The arrays that are `const` and have all their elements written out, `const int xs[] = {1, 2};`, and the statements
+/// without them. All arrays stand first by now, and each is filled where it was declared.
+fn tables_of(body: &[Stmt]) -> (Vec<Table>, Vec<Stmt>) {
+    let mut tables: Vec<Table> = Vec::new();
+    let mut out: Vec<Stmt> = body.to_vec();
+    for s in body.iter() {
+        let (t, x, n, line) = match s {
+            Stmt::Buffer(t, x, Expr::Int(n), line) => (*t, x, *n, *line),
+            Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _) => continue,
+            _ => break,
+        };
+        let is_fixed = |s: &Stmt| matches!(s, Stmt::Growing(k, y, _, _) if k == "fixed" && y == x);
+        let end = match out.iter().position(is_fixed) {
+            Some(end) if n > 0 && end as u64 > n && stores(body, x) as u64 == n => end,
+            _ => continue,
+        };
+        let from = end - n as usize;
+        let mut data = Vec::new();
+        for (k, s) in out[from..end].iter().enumerate() {
+            match s {
+                Stmt::Assign(y, Expr::Int(i), false, e, _) if y == x && *i == k as u64 => data.push(element_of(t, e)),
+                _ => data.push(None),
+            }
+        }
+        if data.iter().any(|d| d.is_none()) {
+            continue;
+        }
+        let data = data.into_iter().flatten().collect::<Vec<Vec<u8>>>().concat();
+        tables.push((x.clone(), t, n, data, line));
+        let mut left = out[..from].to_vec();
+        left.extend_from_slice(&out[end + 1..]);
+        left.retain(|s| !matches!(s, Stmt::Buffer(_, y, _, _) if y == x));
+        out = left;
+    }
+    (tables, out)
 }
 
 /// What a loop compares to its end.
@@ -3166,6 +3309,14 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         c.lens.push((name.clone(), size_name(&name)));
         bufs.push(Buf { name, elem, len, data });
     };
+    // tables are in the program, and nothing is made for them
+    let (tables, body) = tables_of(body);
+    let body = &body[..];
+    for (x, t, n, data, line) in tables.into_iter() {
+        c.line = line;
+        c.fresh(&x)?;
+        add_buf(&mut c, &mut bufs, x, t, u64_of(n), data, true);
+    }
     while at < body.len() {
         let (x, len, line) = match &body[at] {
             Stmt::Buffer(_, x, len, line) | Stmt::Records(_, x, len, line) => (x, len, *line),

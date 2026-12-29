@@ -45,7 +45,7 @@ fn load(a: &str, n: &str, i: Val) -> Val {
 }
 
 fn fma(a: Val, b: Val, c: Val) -> Val {
-    Val::Fma(Box::new(a), Box::new(b), Box::new(c))
+    Val::Fma(Number::Float, Box::new(a), Box::new(b), Box::new(c))
 }
 
 fn store(a: &str, n: &str, i: Val, e: Val) -> Code {
@@ -112,7 +112,7 @@ fn outer_in(s: &Code) -> Option<Outer> {
     let (p, depth, s) = counted(s)?;
     let (i, rows, s) = counted(s)?;
     let (j, cols, s) = counted(s)?;
-    if let Code::Store(Number::Float, c, _, Val::Bin(Number::UInt64, _, x, _), Val::Fma(a, b, _)) = s {
+    if let Code::Store(Number::Float, c, _, Val::Bin(Number::UInt64, _, x, _), Val::Fma(_, a, b, _)) = s {
         if let Val::Bin(_, _, xy, z) = &**x {
             if let Val::Bin(_, _, x, y) = &**xy {
                 let (a, b) = (loaded(a)?, loaded(b)?);
@@ -213,7 +213,7 @@ fn product_in(s: &Code) -> Option<Product> {
         if let Code::Seq(s, last) = &**rest {
             if let Code::Store(Number::Float, c, _, _, _) = &**last {
                 let (p, inner, s) = counted(s)?;
-                if let Code::Set(Number::Float, sum, Val::Fma(a, b, _)) = s {
+                if let Code::Set(Number::Float, sum, Val::Fma(_, a, b, _)) = s {
                     return Some(Product { a: loaded(a)?, b: loaded(b)?, c: c.clone(), rows, inner, cols, sum: sum.clone(), i, j, p });
                 }
             }

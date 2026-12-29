@@ -240,6 +240,15 @@ fn flatten(structs: &[(String, Fields)], iface: &str, changes: bool, s: &Sig) ->
     Ok(s)
 }
 
+/// Does it call `sin` or its like, whose methods are read only then?
+fn has_math(body: &[Stmt]) -> bool {
+    any_expr(body, &|e| match e {
+        Expr::Call(x, _, _) => x == LIB || x == "WYVMath" || x.starts_with('^'),
+        Expr::Send(_, s, _) => s == "^exp",
+        _ => false,
+    })
+}
+
 impl Program {
     fn join(&mut self, m: Module) {
         for i in m.ifaces {
@@ -259,6 +268,9 @@ impl Program {
             }
         }
         let mut text = String::from(sources::PRELUDE);
+        if self.has(&has_math) {
+            text.push_str(sources::MATH_METHODS);
+        }
         if self.x86 {
             // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the
             // end. The flag of the text gives a mask for each vector there, and putting those together is slow on Intel. Arm
@@ -349,7 +361,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.results()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.results()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

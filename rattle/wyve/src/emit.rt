@@ -142,6 +142,8 @@ fn name_of(op: Op) -> &'static str {
         Op::Ge => "ge",
         Op::Eq => "eq",
         Op::Ne => "ne",
+        Op::Min => "min",
+        Op::Max => "max",
     }
 }
 
@@ -307,6 +309,16 @@ impl<'a> Text<'a> {
         let ty = text_of(t);
         let name = name_of(op);
         let sign = if t == Number::UInt64 { "u" } else { "s" };
+        if matches!(op, Op::Min | Op::Max) {
+            if !is_float(t) {
+                let sign = if is_signed(t) { "s" } else { "u" };
+                return self.line(format!("{d} = call {ty} @llvm.{sign}{name}.{ty}({ty} {a}, {ty} {b})"));
+            }
+            // as in Foundation: `a < b ? a : b`, and `a < b ? b : a`
+            let (yes, no) = if op == Op::Min { (a, b) } else { (b, a) };
+            self.line(format!("%.o{tag} = fcmp olt {ty} {a}, {b}"));
+            return self.line(format!("{d} = select i1 %.o{tag}, {ty} {yes}, {ty} {no}"));
+        }
         if is_float(t) {
             return self.line(format!("{d} = f{name} {ty} {a}, {b}"));
         }
@@ -332,6 +344,19 @@ impl<'a> Text<'a> {
             }
             _ => self.line(format!("{d} = {name} {ty} {a}, {b}")),
         }
+    }
+
+    /// `sqrt(x)` and its like. The least whole number has no `abs`.
+    fn worked(&mut self, t: Number, f: MathOp, d: &str, a: &str, tag: &str) {
+        let ty = text_of(t);
+        let name = f.name();
+        if f == MathOp::Abs {
+            let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
+            self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
+            self.guard(&format!("%.o{tag}"), tag);
+            return self.line(format!("{d} = call {ty} @llvm.abs.{ty}({ty} {a}, i1 true)"));
+        }
+        self.line(format!("{d} = call {ty} @llvm.{name}.{}({ty} {a})", if t == Number::Float { "f32" } else { "f64" }));
     }
 
     /// The test that a value fits, then LLVM's instruction, which is only defined if it does.
@@ -466,9 +491,11 @@ impl<'a> Text<'a> {
             Instr::Set(t, x, v) => self.line(format!("store {} {}, ptr {}", text_of(*t), opnd(l, v), slot(*t, x))),
             Instr::Bin(t, op, d, a, b) => self.calculating(*t, *op, &r(d), &opnd(l, a), &opnd(l, b), tag),
             Instr::Neg(t, d, a) => self.line(format!("{} = fneg {} {}", r(d), text_of(*t), opnd(l, a))),
-            Instr::Fma(d, a, b, c) => {
-                self.line(format!("{} = call float @llvm.fma.f32(float {}, float {}, float {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
+            Instr::Fma(t, d, a, b, c) => {
+                let (ty, how) = (text_of(*t), if *t == Number::Float { "f32" } else { "f64" });
+                self.line(format!("{} = call {ty} @llvm.fma.{how}({ty} {}, {ty} {}, {ty} {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
             }
+            Instr::Math(t, f, d, a) => self.worked(*t, *f, &r(d), &opnd(l, a), tag),
             Instr::Conv(a, b, d, v) => self.converting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Bits(a, b, d, v) => self.rebitting(*a, *b, &r(d), &opnd(l, v), tag),
             Instr::Cmp(t, c, d, a, b) => {
@@ -837,7 +864,7 @@ impl<'a> Text<'a> {
     fn buffer(&mut self, l: usize, b: &Buf) {
         let size = size_name(&b.name);
         if !b.data.is_empty() {
-            self.line(format!("%{size} = add i64 {}, 0", b.data.len()));
+            self.line(format!("%{size} = add i64 {}, 0", b.data.len() as u64 / bytes_of(b.elem)));
             return self.line(format!("%{} = getelementptr i8, ptr @{}{}, i64 0", b.name, self.f.symbol, b.name));
         }
         let (name, bytes) = match self.home(&b.name) {
@@ -883,9 +910,10 @@ impl<'a> Text<'a> {
     }
 
     /// Constant bytes, outside the function.
-    fn constant(&self, name: &str, data: &[u8]) -> String {
+    fn constant(&self, name: &str, data: &[u8], size: u64) -> String {
+        let align = if size > 1 { format!(", align {size}") } else { String::new() };
         let bytes: String = data.iter().map(|b| format!("\\{:02X}", b)).collect();
-        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"\n", self.f.symbol, data.len())
+        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"{align}\n", self.f.symbol, data.len())
     }
 }
 
@@ -1131,7 +1159,22 @@ fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
         "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
+        s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
         _ => "",
+    }
+}
+
+/// The same for `sin(x)` and its like. In place they go on vectors with the loop that they are in, or at least find what
+/// they need in its registers. What is seldom needed, or long, stays outside.
+fn math_in_place(name: &str) -> &'static str {
+    if name.starts_with("table") {
+        "alwaysinline "
+    } else if name.starts_with("far") || name.starts_with("odd") {
+        "noinline "
+    } else if name.starts_with("pow") && name != "power_" || name.starts_with("atan2") {
+        ""
+    } else {
+        "inlinehint "
     }
 }
 
@@ -1195,10 +1238,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
 
     let mut s = format!("\n; function {} [{}]\n", f.iface, f.selector);
     for b in f.bufs.iter().filter(|b| !b.data.is_empty()) {
-        s.push_str(&t.constant(&b.name, &b.data));
+        s.push_str(&t.constant(&b.name, &b.data, bytes_of(b.elem)));
     }
     for (x, d) in t.literals.iter() {
-        s.push_str(&t.constant(&t.literal_name(x, d), d));
+        s.push_str(&t.constant(&t.literal_name(x, d), d, 1));
     }
     let gives = match (f.gives, f.ret) {
         (Some(_), _) => String::from("{ptr, i64}"),
@@ -1209,7 +1252,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     // may be asked for by C as well.
     let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
     s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
-        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" },
+        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
+            Some(_) => "\"target-features\"=\"+sme\" ",
+            // a constant made in five steps, where it is needed once, takes longer than one that is read
+            None if f.iface == "WYVMath" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
+            None => "",
+        },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         if on.x86 { "align 64 " } else { "" }));
     if let Some(u) = matrix::scan(f) {
@@ -1515,7 +1563,7 @@ fn declaration(text: &str) -> String {
 fn weight(e: &Val) -> usize {
     let own = match e {
         Val::Bin(_, _, _, _) | Val::Cmp(_, _, _, _) => 3,
-        Val::Neg(_, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
+        Val::Neg(_, _) | Val::Math(_, _, _) | Val::Conv(_, _, _) | Val::Bits(_, _, _) => 2,
         Val::Load(_, _, _, _) => 5,
         _ => 1,
     };

@@ -5,7 +5,7 @@
 //! own imports: those of an imported file do not count. Outside the package that `wyvec` was asked to
 //! compile, the interface `World` of `Physics` is called `Physics$World`, so names in two packages never meet.
 
-use crate::constants::Constants;
+use crate::constants::{given_in, Constants};
 use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
@@ -15,8 +15,8 @@ use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 17] = [
-    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVCopy", "WYVOrder", "WYVFile",
+pub const PRELUDE_NAMES: [&str; 18] = [
+    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVFind", "WYVCopy", "WYVOrder", "WYVFile",
     "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat",
 ];
 
@@ -1039,6 +1039,15 @@ impl Files {
         for (i, d) in module.defs.iter().enumerate() {
             places[(d.line / FILE_LINES) as usize].push((d.name.clone(), i));
         }
+        // those that every file has are there where a file says their name, and has no other of it
+        let mut all = module.defs.clone();
+        let words: Vec<Vec<&str>> = self.files.iter().map(|f| f.tokens.iter().filter_map(|t| match &t.kind {
+            Kind::Word(w) => Some(w.as_str()),
+            _ => None,
+        }).collect()).collect();
+        let more = given_in(&words.concat());
+        let own = all.len();
+        all.extend(more.iter().cloned());
         let mut seen: Vec<HashMap<String, usize>> = Vec::new();
         for k in 0..count {
             let mut h = HashMap::new();
@@ -1047,9 +1056,14 @@ impl Files {
                     h.insert(s.name, s.is);
                 }
             }
+            for (i, c) in more.iter().enumerate() {
+                if !h.contains_key(&c.name) {
+                    h.insert(c.name.clone(), own + i);
+                }
+            }
             seen.push(h);
         }
-        let values = Constants::new(&module.defs, |f: u64, x: &str| seen[f as usize].get(x).copied()).literals()?;
+        let mut values = Constants::new(&all, |f: u64, x: &str| seen[f as usize].get(x).copied()).literals()?;
         let mut views = Vec::new();
         for k in 0..count {
             let view = self.view(k, &places);
@@ -1063,8 +1077,15 @@ impl Files {
                     }
                 }
             }
-            views.push(view.into_iter().map(|s| (s.name, values[s.is].1.clone())).collect());
+            let mut view: Vec<(String, Expr)> = view.into_iter().map(|s| (s.name, values[s.is].1.clone())).collect();
+            for (i, c) in more.iter().enumerate() {
+                if words[k].contains(&c.name.as_str()) && !view.iter().any(|v| v.0 == c.name) {
+                    view.push(values[own + i].clone());
+                }
+            }
+            views.push(view);
         }
+        values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
         Ok(Joined { module, constants: values, constants_in: file_of, constants_of: views })
     }

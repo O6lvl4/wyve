@@ -10,6 +10,50 @@ declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
 ;;;; @llvm.fma.f32
 declare float @llvm.fma.f32(float, float, float)
+;;;; @llvm.fma.f64
+declare double @llvm.fma.f64(double, double, double)
+;;;; @llvm.sqrt.f32
+declare float @llvm.sqrt.f32(float)
+;;;; @llvm.sqrt.f64
+declare double @llvm.sqrt.f64(double)
+;;;; @llvm.floor.f32
+declare float @llvm.floor.f32(float)
+;;;; @llvm.floor.f64
+declare double @llvm.floor.f64(double)
+;;;; @llvm.ceil.f32
+declare float @llvm.ceil.f32(float)
+;;;; @llvm.ceil.f64
+declare double @llvm.ceil.f64(double)
+;;;; @llvm.trunc.f32
+declare float @llvm.trunc.f32(float)
+;;;; @llvm.trunc.f64
+declare double @llvm.trunc.f64(double)
+;;;; @llvm.round.f32
+declare float @llvm.round.f32(float)
+;;;; @llvm.round.f64
+declare double @llvm.round.f64(double)
+;;;; @llvm.fabs.f32
+declare float @llvm.fabs.f32(float)
+;;;; @llvm.fabs.f64
+declare double @llvm.fabs.f64(double)
+;;;; @llvm.abs.i32
+declare i32 @llvm.abs.i32(i32, i1 immarg)
+;;;; @llvm.abs.i64
+declare i64 @llvm.abs.i64(i64, i1 immarg)
+;;;; @llvm.smin.i32
+declare i32 @llvm.smin.i32(i32, i32)
+;;;; @llvm.smin.i64
+declare i64 @llvm.smin.i64(i64, i64)
+;;;; @llvm.smax.i32
+declare i32 @llvm.smax.i32(i32, i32)
+;;;; @llvm.smax.i64
+declare i64 @llvm.smax.i64(i64, i64)
+;;;; @llvm.umin.i8
+declare i8 @llvm.umin.i8(i8, i8)
+;;;; @llvm.umax.i8
+declare i8 @llvm.umax.i8(i8, i8)
+;;;; @llvm.umax.i64
+declare i64 @llvm.umax.i64(i64, i64)
 ;;;; @llvm.bswap.i32
 declare i32 @llvm.bswap.i32(i32)
 ;;;; @llvm.bswap.i64
