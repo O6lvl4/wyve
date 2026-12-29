@@ -1015,14 +1015,40 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
 }
 
 /// Functions of the prelude that are always put in place, or never. LLVM takes the reading of eight bytes for eight
-/// times the work it turns out to be, and so would call the first; the last is seldom needed, and would make its caller
-/// save registers each time.
+/// times the work it turns out to be, and so would call the first; the last are seldom needed, and would make their
+/// caller save registers each time.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" => "alwaysinline ",
-        "WYVString__orderUneven_" => "noinline ",
+        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
+        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
         _ => "",
     }
+}
+
+/// The first bytes of a string as one number, by one load: how many, and whether the first is the highest. The prelude
+/// says it byte by byte, with a check of each; LLVM makes the same of that, but it took a third of the time that a
+/// comparison of strings takes to compile. That this spells the text of the prelude, on a little-endian machine, is
+/// trusted, and tested.
+fn whole_load(symbol: &str) -> Option<(u64, bool)> {
+    match symbol {
+        "WYVString__eight" => Some((8, false)),
+        "WYVString__eightInOrder" => Some((8, true)),
+        "WYVString__fourInOrder" => Some((4, true)),
+        _ => None,
+    }
+}
+
+fn whole_load_text(f: &Fun, bytes: u64, turned: bool) -> String {
+    let t = format!("i{}", 8 * bytes);
+    let mut s = String::new();
+    if f.marked {
+        s.push_str(&format!("; @{}\n; ?there are {bytes} bytes\n", f.line));
+    }
+    s.push_str(&format!("  %.few = icmp ult i64 %self.length, {bytes}\n  br i1 %.few, label %.trap, label %.there\n.there:\n  %.v = load {t}, ptr %self.bytes, align 1\n"));
+    s.push_str(&if turned { format!("  %.t = call {t} @llvm.bswap.{t}({t} %.v)\n") } else { format!("  %.t = add {t} %.v, 0\n") });
+    s.push_str(&if bytes == 8 { String::from("  ret i64 %.t\n") } else { format!("  %.w = zext {t} %.t to i64\n  ret i64 %.w\n") });
+    s.push_str(".trap:\n  call void @llvm.trap()\n  unreachable\n}\n");
+    s
 }
 
 /// Locals start at zero, as in the model; every use follows an assignment. With `md`, also the metadata, numbered from
@@ -1070,6 +1096,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     if let Some(u) = matrix::scan(f) {
         s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
+        return (s, told.marks);
+    }
+    if let Some((bytes, turned)) = whole_load(&f.symbol) {
+        s.push_str(&whole_load_text(f, bytes, turned));
         return (s, told.marks);
     }
     let on_stack: Vec<(String, u64, String)> = f.bufs.iter().filter(|b| t.is_first(&b.name))
