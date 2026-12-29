@@ -1199,10 +1199,11 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 /// Functions of the prelude that are always put in place, or never. LLVM takes the reading of eight bytes for eight
 /// times the work it turns out to be, and so would call the first; the last are seldom needed, and would make their
 /// caller save registers each time. So would `restSame:` have to if it called its scan, and all of them: it is one that
-/// saves what it uses.
+/// saves what it uses. A call of `compare:` took up to a quarter longer than the same in place, on six kinds of x86 and on
+/// Apple's, for strings of nearly any length: all that the caller has in registers waits in memory meanwhile.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "Wyve$String__isEqualToString_" | "Wyve$String__orderBefore_" | "Wyve$String__orderShort_" | "Wyve$String__orderOfFew_" | "Wyve$Bytes_manySame_and_count_"
+        "Wyve$String__isEqualToString_" | "Wyve$String__compare_" | "Wyve$String__orderBefore_" | "Wyve$String__orderShort_" | "Wyve$String__orderOfFew_" | "Wyve$Bytes_manySame_and_count_"
         | "Wyve$Bytes_nearDifferenceOf_and_count_" => "alwaysinline ",
         "Wyve$String__orderUneven_" | "Wyve$Bytes_same_and_count_" | "Wyve$Bytes_restSame_and_count_" => "noinline ",
         s if s.starts_with("Wyve$Math_") => math_in_place(&s["Wyve$Math_".len()..]),
