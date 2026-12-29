@@ -1,0 +1,49 @@
+// Upper and lower case, and room around a text. Letters are those of ASCII; every other byte stays what it is.
+@interface String (Letters)
+- (String *)capitalizedString;
+- (ComparisonResult)caseInsensitiveCompare:(String *)other;
+- (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start;
+@end
+@implementation String (Letters)
+- (String *)capitalizedString
+{
+    Byte *to = [MutableArray<Byte> arrayWithLength:self.length];
+    BOOL inside = NO;
+    for (UInteger i = 0; i < self.length; i++) {
+        Byte c = self[i];
+        BOOL small = c >= 'a' && c <= 'z';
+        BOOL large = c >= 'A' && c <= 'Z';
+        if (small && !inside) { c = (Byte)(c - 32); } else if (large && inside) { c = (Byte)(c + 32); }
+        to[i] = c;
+        // `it's` is one word
+        if (c != '\'' && c != '^' && c != '`') { inside = small || large || c >= 128; }
+    }
+    return [String stringWithBytes:to length:self.length];
+}
+- (ComparisonResult)caseInsensitiveCompare:(String *)other
+{
+    UInteger both = self.length < other.length ? self.length : other.length;
+    for (UInteger i = 0; i < both; i++) {
+        Byte a = self[i];
+        Byte b = other[i];
+        if (a >= 'A' && a <= 'Z') { a = (Byte)(a + 32); }
+        if (b >= 'A' && b <= 'Z') { b = (Byte)(b + 32); }
+        if (a != b) { return a < b ? OrderedAscending : OrderedDescending; }
+    }
+    if (self.length == other.length) { return OrderedSame; }
+    return self.length < other.length ? OrderedAscending : OrderedDescending;
+}
+// Cut if it is longer. `pad` begins with the byte at `start`, which has to be there.
+- (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start
+{
+    Byte *to = [MutableArray<Byte> arrayWithLength:length];
+    UInteger k = start;
+    for (UInteger i = 0; i < length; i++) {
+        if (i < self.length) { to[i] = self[i]; continue; }
+        to[i] = pad[k];
+        k++;
+        if (k == pad.length) { k = 0; }
+    }
+    return [String stringWithBytes:to length:length];
+}
+@end

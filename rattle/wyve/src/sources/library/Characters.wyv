@@ -1,0 +1,54 @@
+// A set of bytes: a bit for each of ASCII, and one for all others together.
+@interface CharacterSet : Struct
+@property UInt64 low;
+@property UInt64 high;
+@property BOOL others;
++ (CharacterSet)whitespaceCharacterSet;
++ (CharacterSet)newlineCharacterSet;
++ (CharacterSet)whitespaceAndNewlineCharacterSet;
++ (CharacterSet)decimalDigitCharacterSet;
++ (CharacterSet)letterCharacterSet;
++ (CharacterSet)alphanumericCharacterSet;
++ (CharacterSet)characterSetWithCharactersInString:(String *)characters;
+- (CharacterSet)invertedSet;
+- (BOOL)characterIsMember:(Byte)c;
+@end
+@implementation CharacterSet
++ (CharacterSet)whitespaceCharacterSet { return (CharacterSet){0x100000200, 0, NO}; }
++ (CharacterSet)newlineCharacterSet { return (CharacterSet){0x3C00, 0, NO}; }
++ (CharacterSet)whitespaceAndNewlineCharacterSet { return (CharacterSet){0x100003E00, 0, NO}; }
++ (CharacterSet)decimalDigitCharacterSet { return (CharacterSet){0x3FF000000000000, 0, NO}; }
++ (CharacterSet)letterCharacterSet { return (CharacterSet){0, 0x7FFFFFE07FFFFFE, NO}; }
++ (CharacterSet)alphanumericCharacterSet { return (CharacterSet){0x3FF000000000000, 0x7FFFFFE07FFFFFE, NO}; }
++ (CharacterSet)characterSetWithCharactersInString:(String *)characters
+{
+    UInt64 low = 0;
+    UInt64 high = 0;
+    BOOL others = NO;
+    for (UInteger i = 0; i < characters.length; i++) {
+        Byte c = characters[i];
+        if (c < 64) { low = low | (UInt64)1 << c; } else if (c < 128) { high = high | (UInt64)1 << (c - 64); } else { others = YES; }
+    }
+    return (CharacterSet){low, high, others};
+}
+- (CharacterSet)invertedSet { return (CharacterSet){~self.low, ~self.high, !self.others}; }
+- (BOOL)characterIsMember:(Byte)c
+{
+    if (c < 64) { return (self.low >> c & 1) == 1; }
+    if (c < 128) { return (self.high >> (c - 64) & 1) == 1; }
+    return self.others;
+}
+@end
+@interface String (Characters)
+- (String *)stringByTrimmingCharactersInSet:(CharacterSet)set;
+@end
+@implementation String (Characters)
+- (String *)stringByTrimmingCharactersInSet:(CharacterSet)set
+{
+    UInteger start = 0;
+    UInteger end = self.length;
+    while (start < end && [set characterIsMember:self[start]]) { start++; }
+    while (end > start && [set characterIsMember:self[end - 1]]) { end--; }
+    return [self substringFrom:start length:end - start];
+}
+@end

@@ -784,6 +784,13 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
+`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well.
+
+`[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
+
+A `CharacterSet` is a struct: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
+`newlineCharacterSet`, `decimalDigitCharacterSet`, `letterCharacterSet`, `alphanumericCharacterSet`, `characterSetWithCharactersInString:` and `invertedSet`. It is a set
+of bytes: the ones that are not ASCII are all in it, or none is.
 
 A method without arguments can be called by a dot, as in Objective-C: `s.uppercaseString.length`, `p.name.lastPathComponent`,
 `balls[i].speed`, `Clock.now`. If a struct has a field of that name, it is the field.
