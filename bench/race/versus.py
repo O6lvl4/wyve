@@ -1,13 +1,14 @@
 """Race two or more versions of wyvec against each other, on this machine.
 
-    python3 bench/race/versus.py <commit> <commit> ... [--rounds N]
+    RATTLE=<folder> python3 bench/race/versus.py <commit> <commit> ... [--rounds N]
 
-Each is checked out and built by itself, and runs the programs of its own `race.py`. The versions take
+RATTLE is the compiler that wyvec is built with, as `rattle/linux/get.sh <folder>` fetches it for Linux. Each
+commit is checked out and built by itself, and runs the programs of its own `race.py`. The versions take
 turns, so what the machine does in the meantime hits them all. For each case it prints the median time of
 the first, and then for each other one its time by that of the first: below 1, it is faster. Behind it, in
 brackets, stands the time by that of the fastest of C, C++, Rust and Blood in the same rounds.
 """
-import argparse, importlib.util, pathlib, shutil, statistics, subprocess, sys, tempfile
+import argparse, importlib.util, os, pathlib, platform, statistics, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RIVALS = ["C", "Wyve", "C++", "Rust", "Blood"]  # the columns that `main.c` prints
@@ -20,15 +21,18 @@ def git(*args):
 def build(commit, where):
     """The race of this commit, in a checkout of its own."""
     git("worktree", "add", "--detach", str(where), commit)
-    if (ROOT / "lean/.lake").exists():  # what is the same needs no building again
-        shutil.copytree(ROOT / "lean/.lake", where / "lean/.lake", symlinks=True)
-    done = subprocess.run(["lake", "build"], cwd=where / "lean", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    rattle, out = pathlib.Path(os.environ["RATTLE"]).resolve(), where / "wyvec-out"
+    if platform.system() == "Darwin":
+        how = [where / "rattle/linux/cross.sh", rattle, "arm64-macos", out / "wyvec"]
+    else:
+        how = [where / "rattle/linux/build.sh", rattle / "build/rattle", rattle / "library", out, "wyvec"]
+    done = subprocess.run(how, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if done.returncode:
         sys.exit(f"{commit} does not build:\n{done.stdout[-3000:]}")
     spec = importlib.util.spec_from_file_location("race_" + commit, where / "bench/race/race.py")
     race = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(race)
-    race.WYVEC = str(where / "lean/.lake/build/bin/wyvec")
+    race.WYVEC = str(out / "wyvec")
     out = where / "race-out"
     out.mkdir()
     return race.build(out)
@@ -39,6 +43,8 @@ def main():
     parser.add_argument("commits", nargs="+")
     parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args()
+    if "RATTLE" not in os.environ:
+        parser.error("RATTLE has to say where the compiler is that wyvec is built with")
     if len(args.commits) < 2 or args.rounds < 1:
         parser.error("it takes two commits, and a round")
     # whole names, also so that nothing that looks like an option gets to git

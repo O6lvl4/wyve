@@ -92,7 +92,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
-      - run: python3 bench/race/race.py --report
+      - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
 
   # One name for all of them. It is that of the time when they were in Lean, as passed.py looks for it.
   lean-core:
