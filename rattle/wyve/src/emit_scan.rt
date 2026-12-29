@@ -439,22 +439,35 @@ impl<'a> Text<'a> {
         // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
         let start = self.width().max(32);
         // or, if those before are known to be the same, back among them: then none is looked at just to get in line. With
-        // vectors of 32 on x86 lengths in no order took as long either way, and 1000 bytes 1.06 times as long
-        let seen = self.after || (at != "0" && self.on.masked);
+        // vectors of 32 on x86 that is for less than 512, where a look more counts. For lengths in no order from 300 to 1000
+        // it made no difference, and 1000 bytes took 1.06 times as long without the look
+        let seen = self.after || at != "0";
+        let either = at != "0" && !self.on.masked;
+        let mut look = String::from(l);
         self.line(format!("{l}:"));
-        if !seen {
+        if either {
+            look = format!("{l}.peek");
+            self.line(format!("%{l}.far = icmp uge i64 %{n}, 512"));
+            self.line(format!("br i1 %{l}.far, label %{look}, label %{l}.go"));
+            self.line(format!("{look}:"));
+        }
+        if either || !seen {
             self.differ(&format!("{l}a"), at, start);
             self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
         } else {
             self.line(format!("br label %{l}.go"));
         }
         self.line(format!("{l}.go:"));
+        if either {
+            self.line(format!("%{l}.step = phi i64 [ 0, %{l} ], [ {start}, %{look} ]"));
+        }
         for t in u.tests.iter() {
             self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
         }
         self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
         self.line(format!("%{l}.past = and i64 %{l}.place, {}", start - 1));
-        self.line(format!("%{l}.end = add i64 {at}, {}", if seen { 0 } else { start }));
+        let step = if either { format!("%{l}.step") } else if seen { String::from("0") } else { format!("{start}") };
+        self.line(format!("%{l}.end = add i64 {at}, {step}"));
         self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
         self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
         self.line(format!("br label %{l}.loop"));
@@ -473,7 +486,7 @@ impl<'a> Text<'a> {
         self.differ(&format!("{l}c"), &format!("%{l}.tail"), 128);
         self.line(format!("br i1 %{l}c.any, label %{l}.out, label %.none"));
         self.line(format!("{l}.out:"));
-        let first = if seen { String::new() } else { format!("[ {at}, %{l} ], ") };
+        let first = if seen && !either { String::new() } else { format!("[ {at}, %{look} ], ") };
         self.line(format!("%{l}.k = phi i64 {first}[ %{l}.i, %{l}.look ], [ %{l}.i, %{l}.rest ]"));
         self.line(format!("br label %{next}"));
     }
