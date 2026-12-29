@@ -1183,7 +1183,7 @@ impl Parser {
             }
             Kind::Text(b) => {
                 self.skip();
-                Ok(Expr::Text(b))
+                self.field_of(Expr::Text(b))
             }
             Kind::Word(n) if n == "YES" || n == "NO" => {
                 self.skip();
