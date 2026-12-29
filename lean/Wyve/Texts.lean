@@ -340,6 +340,14 @@ def Texts.item (t : Texts) (h field : String) (v i : SExpr) : X SExpr := do
     | _, _ => false
   return .index (if field.isEmpty then h else s!"{h}.{field}") (.bin .add start (← if known then pure i else Wyve.within t.line many i))
 
+/-- What puts all of the array `e` in a struct into the array `x`. -/
+def Texts.filling (t : Texts) (x : String) (e : SExpr) (line : Nat) : SStmt :=
+  if (typeNames.lookup t.holding).isSome && t.holding != "BOOL" then .expr (.call x "addObjectsFromArray:" [e]) line else
+  let (many, one) : SExpr × SExpr := match e with
+    | .var y => (.var (manyOf y), .index y (.var ".fill"))
+    | e => (.send e "count" [], .send e "#character:" [.var ".fill"])
+  .loop ".fill" 0 0 many [.expr (.call x "addObject:" [one]) line] line
+
 def Texts.isAlias (t : Texts) (x : String) : Bool := t.elem.any fun e => (t.holders.lookup (headOf x)).any (·.type == listName e t.changes)
 
 /-- Is it an array in a struct? -/
@@ -462,6 +470,8 @@ partial def Texts.made (t : Texts) (e : SExpr) (want : String) : X (SExpr × Str
     | some (h, _, .struct _) => return (.index a (← t.expr i), t.home h)
     | _ => return (← t.expr e, want)
   | .call n "#make" es => return (.call n "#make" (← t.fields n es want), want)
+  -- a struct in an array in a struct in an array
+  | .send (.index a _) "#character:" _ => if t.elem.isSome && (t.at? a).any (·.2.2 matches .text) then return (← t.expr e, want) else t.sent e want
   | .send to s [] =>
     if s.startsWith "." then
       let (to, h) ← t.made to want
@@ -857,9 +867,10 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
         (t'', block [named, inside t' (s.renamed rename)] s.line :: ss)
     match s with
     -- two structs with one array, as long as neither is changed
+    -- (not one on its way into another place, from the pass for another kind of array: see `onItsWay`)
     | .record type x [e] false l =>
       let from_ : Option String := match e with | .var y => some (headOf y) | .index a i => if i.isPure then some (headOf a) else none | _ => none
-      if t.changes && t.has type && from_.any (fun y => t.unchanged y ss) && t.unchanged x ss && !ss.any (·.returns x) then
+      if t.changes && t.has type && !x.startsWith "m$" && from_.any (fun y => t.unchanged y ss) && t.unchanged x ss && !ss.any (·.returns x) then
         next (.record type x [.call lentName "" [e]] false l)
       else next s
     | .pointer type x e l =>
@@ -867,8 +878,10 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
       else if t.changes && !(match e with | .var y => t.unchanged (headOf y) ss | .index a i => i.isPure && t.unchanged (headOf a) ss | _ => false) then
         -- it may change while `xs` is there, which does not
         let kept (s : SStmt) : Bool := match s with | .growing "fixed" y _ _ => y != x | _ => true
-        let (t', ss) := t.aliased depth (ss.filter kept)
-        (t', .growing type x (.int 8) l :: .expr (.call x "addObjectsFromArray:" [e]) l :: .growing "fixed" x (.int 0) l :: ss)
+        -- it is one that grows, until it has everything, and those have a `count`
+        let counted (y : String) : String := if y == lengthName x then countName x else y
+        let (t', ss) := t.aliased depth ((ss.filter kept).map (·.renamed counted))
+        (t', .growing type x (.int 8) l :: t.filling x e l :: .growing "fixed" x (.int 0) l :: ss)
       else
       let own := x.replace "." "$" ++ "$list" ++ toString t.holders.length
       let rename (y : String) : String := if y == x then own ++ "." ++ boxField else if y.startsWith (x ++ ".") then own ++ "." ++ boxField ++ (y.drop x.length).toString else y
@@ -894,7 +907,7 @@ partial def Texts.aliased (t : Texts) (depth : Nat) : List SStmt → Texts × Li
           -- what it goes through is what was there when it began
           let own := x.replace "." "$" ++ "$now" ++ toString t.holders.length
           let rename (y : String) : String := if y == x || y.startsWith (x ++ ".") then own ++ (y.drop x.length).toString else y
-          next (block [.growing t.holding own (.int 8) l, .expr (.call own "addObjectsFromArray:" [.var x]) l,
+          next (block [.growing t.holding own (.int 8) l, t.filling own (.var x) l,
             .loop s!".each.{own}.{last}" 0 0 (hi.renamed rename) ((first.renamed rename :: (t.aliased depth b).2).map (·.subst [(i, .var s!".each.{own}.{last}")])) l] l) else
         -- as in Objective-C, `for (… in p.xs)` asks for `p.xs` once
         let (t', named, rename) := t.naming x l

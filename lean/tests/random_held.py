@@ -55,7 +55,7 @@ def program(seed):
     def show():
         k, v = place(); lines.append(f'Log(@"%zu %d %d %d %d", {k}.xs.count, [T sum:{k}.xs], [T sum:{k}.ys], {k}.n, [T kinds:{k}]);'); out.append(f'{len(v["xs"])} {sum(v["xs"])} {sum(v["ys"])} {v["n"]} {sum(v["is"])}')
     for i in range(r.randint(8, 30)):
-        (k, v), (l, w), x, how = place(), place(), r.randint(0, 9), r.randint(0, 25)
+        (k, v), (l, w), x, how = place(), place(), r.randint(0, 9), r.choice([*range(26), 24, 24, 25, 25, 25, 26, 26, 3, 15])
         if how <= 2: lines.append(f"[{k}.xs addObject:{x}];"); v["xs"].append(x)
         elif how == 3: lines.append(f"{k} = {l};"); put(k, copy.deepcopy(w))
         elif how == 4: lines.append(f"if ({k}.xs.count > 0) {{ {k}.xs[{k}.xs.count - 1] = {x}; }}"); v["xs"][-1:] = [x] if v["xs"] else []
@@ -101,6 +101,8 @@ def program(seed):
         elif how == 24: lines.append(f"{{ I i = {{{x}, 1.0}}; [{k}.is addObject:i]; }}"); v["is"].append(x)
         elif how == 25:
             if v["is"]: lines.append(f"{k}.is[0].k += {x};"); v["is"][0] += x
+        elif how == 26:
+            if v["is"]: lines.append(f"[{k}.is removeLastObject]; {{ I i = {{{x}, 2.0}}; [{k}.is addObject:i]; }}"); v["is"][-1] = x
         else: lines.append("{ Q r = q; [r.zs addObject:1]; [r.p.xs addObject:1]; }")
         if r.random() < .5: show()
     for _ in range(4): show()
