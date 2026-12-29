@@ -388,6 +388,36 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
     seen
 }
 
+/// `if (c) { a; continue; } b` at the end of a loop's body is `if (c) { a; } else { b }`, and says so to the passes that know a
+/// loop by its shape. With `continue` there was a variable for whether it was left, and a sum of numbers in a list
+/// took 2.3 times as long as in C.
+fn falling(body: &[Stmt]) -> Vec<Stmt> {
+    let mut out: Vec<Stmt> = Vec::new();
+    for (i, s) in body.iter().enumerate() {
+        let last = i + 1 == body.len();
+        match s {
+            Stmt::Leave(true, _) => return out,
+            Stmt::If(c, a, b, l) if b.is_empty() && matches!(a.last(), Some(Stmt::Leave(true, _))) => {
+                out.push(Stmt::If(c.clone(), falling(a), falling(&body[i + 1..]), *l));
+                return out;
+            }
+            Stmt::If(c, a, b, l) if last => out.push(Stmt::If(c.clone(), falling(a), falling(b), *l)),
+            s => out.push(s.clone()),
+        }
+    }
+    out
+}
+
+/// The same for all loops in it, the inner ones first.
+fn falling_all(body: &[Stmt]) -> Vec<Stmt> {
+    let inside = |s: &Stmt| s.with(&|e| e.clone(), &|b| falling_all(b));
+    body.iter().map(|s| match inside(s) {
+        Stmt::While(c, b, step, l) => Stmt::While(c, falling(&b), step, l),
+        Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(i, lo, sub, hi, falling(&b), l),
+        s => s,
+    }).collect()
+}
+
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
     pub fn elab(self, marks: Marks) -> E<Prog> {
@@ -442,7 +472,7 @@ impl Program {
             // the prelude does not see the program's constants, and a file sees its own and those of what it imports
             let none = Vec::new();
             let consts = if is_prelude(iface) { &none } else { m.constants_of.get((line / FILE_LINES) as usize).unwrap_or(&none) };
-            let mut body = subst_all(body, consts);
+            let mut body = falling_all(&subst_all(body, consts));
             for p in d.params.iter() {
                 if lookup(consts, &p.name).is_some() {
                     return wrong(d.line, format!("`{}` is already defined as a constant", p.name));
