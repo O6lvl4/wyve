@@ -911,6 +911,27 @@ Each time, the ways for all CPUs are looked at, so a mistake in one for another 
 Which way is taken is settled when the program is compiled, by `WYVE_CPU=native` or `WYVE_CPU=znver4`. Without
 it, only the architecture is known.
 
+## Saying how a jump goes
+
+LLVM decides whether an `if` becomes a jump or an instruction that picks one of two values. A jump costs nothing if
+the processor foresees which way it goes, and a lot if it does not. What you know of the data can be said, in the
+words that clang has:
+
+```objc
+// half of them are below 0, in no order
+int size = __builtin_unpredictable(x < 0) ? -x : x;
+
+// a comma is rare
+if (__builtin_expect(c == ',', NO)) { … }
+```
+
+`__builtin_expect(…)` takes what the condition mostly is, `YES` or `NO`. Both go around the whole condition of an `if`
+or of `? :`, and nowhere else: elsewhere there is no jump of their own, and wyvec says so. The condition of a loop
+takes none.
+
+They change no result, only how long it takes. **They are no orders:** LLVM may do the same as without them. So
+measure before and after.
+
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.
