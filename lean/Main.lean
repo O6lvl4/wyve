@@ -1281,6 +1281,9 @@ def why (dir : System.FilePath) (m : Module) (files : Files) (file : String) (sm
     let loops := if r.vectors = 0 then "" else s!"; {plural r.vectors "loop"} on vectors"
     if r.proven then IO.println s!"{r.name}: a kernel. Nothing is checked as it runs: every access is proven, or refused{loops}"
     else IO.println s!"{r.name}: a {r.kind}. {plural r.fates.length "check"} written, {gone.length} shown to be idle and gone, {stays.length} left{loops}"
+    for a in m.asking do
+      if r.name.endsWith s!" {a.2.1.selector}]" then for q in a.2.2 do
+        IO.println (files.fill (asWritten s!"  {lineText q.line}: {q.shown}: {if q.holds m.here then "taken" else "not taken"} here; {if q.tested then "that it does the same is tested by `wyvec oracle`, and not proven" else "it does the same"}"))
     if r.aside then IO.println "  the checks are those of the plain loops, which run only when the call does not fit the fast way"
     if !r.aside || only.isSome then for f in stays do IO.println (files.fill (asWritten s!"  stays  {f.said}"))
     -- all of them only when asked for one function
@@ -1331,11 +1334,20 @@ def filesAt (dir root : System.FilePath) (commit : String) : IO Unit := do
     if let some p := to.parent then IO.FS.createDirAll p
     IO.FS.writeFile to (← tool "git" #["-C", root.toString, "show", s!"{commit}:{n}"])
 
+/-- With what the CPU has that is compiled for, if `@available` asks. -/
+def onThisCpu (m : Except Diag Module) : IO (Except Diag Module) := do
+  match m with
+  | .ok m =>
+    if m.asking.isEmpty then return .ok m
+    let here ← cpuPresent
+    return .ok { m with here }
+  | e => return e
+
 /-- Fails with 1 if something got worse, and with 2 if the two cannot be compared. -/
 def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (firstName : String) : IO UInt32 := do
   let read (tag : String) (f : System.FilePath) : IO (Option (Files × List Report)) := do
     let (files, wrong) ← load f
-    let m : Except Diag Module := match wrong with | some d => .error d | none => files.join
+    let m ← onThisCpu (match wrong with | some d => .error d | none => files.join)
     match (m.mapError ([·])).bind fun m => (elabModule m).map fun _ => m with
     | .error ds =>
       for d in ds do IO.eprint (d.renderIn files f.toString)
@@ -1358,6 +1370,40 @@ def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (
   if worse.isEmpty then IO.println s!"nothing got worse since {firstName}"
   return if worse.isEmpty then 0 else 1
 
+/-- Each version of a program with `@available` next to what it means, on any machine. Fails too if there is a
+    method that the oracle cannot call. -/
+def oracleCpus (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : IO Bool := do
+  let get (e : E VerifiedProg) : IO VerifiedProg := match e with
+    | .ok p => return p
+    | .error ds => throw <| .userError ("; ".intercalate (ds.map (·.msg)))
+  let base ← get (elabModule { m with here := [] })
+  let (t, driver) ← expectations dir base.1 4
+  let mut ok := true
+  for (cpu, has) in m.cpus m.here do
+    let ll := dir / "cpu.ll"
+    IO.FS.writeFile ll (emit file (← get (elabModule { m with here := has })) sme)
+    let mut failed := []
+    for opt in ["-O0", "-O2", "-O3"] do
+      let (obj, exe) := ((dir / "cpu.o").toString, (dir / "cpu").toString)
+      clang #[opt, "-c", "-Wno-override-module", "-o", obj, ll.toString]
+      clang #["-o", exe, driver, obj, "-lm"]
+      let r ← IO.Process.output { cmd := exe }
+      IO.print r.stdout
+      if r.exitCode != 0 then failed := failed ++ [opt]
+    IO.println s!"oracle, as on {cpu}: {if failed.isEmpty then "bit-exact at -O0, -O2 and -O3" else s!"FAILED at {", ".intercalate failed}"} ({t.text})"
+    ok := ok && failed.isEmpty
+  for (n, d, _) in m.asking do
+    let symbol := symbolOf n d.method d.selector
+    let own : Prog := base.1
+    let called : Bool := match own.lookup symbol with
+      | some (.fn f) => f.hands.isEmpty && f.also.isEmpty && !((own.reach own.length [symbol]).any fun g => match own.lookup g with | some (.sys op) => op != .print | _ => false)
+      | some (.kernel _) => true
+      | _ => false
+    unless called do
+      IO.println s!"oracle: `{d.selector}` of {n} differs with the CPU and cannot be called from here, so it is NOT compared"
+      ok := false
+  return ok
+
 /-- `dir` is for what `lib`, `exe` and `run` need on the way. -/
 def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String) (asClang : Bool) : IO UInt32 := do
   let (files, wrong) ← load file
@@ -1371,7 +1417,7 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
     | "run", _ => if hasMain then early dir (dir / "p") true many else pure {}
     | _, _ => pure {}
   let nothing : IO Unit := for e in waiting.clangs do e.cancel
-  let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
+  let read ← onThisCpu (match wrong with | some d => .error d | none => files.join)
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
     for d in ds do IO.eprint (d.renderIn files file asClang)
@@ -1393,6 +1439,9 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
       let fns := (items.filter (·.2 matches .fn _)).length
       IO.println (s!"ok: {ks.length} kernel(s), contracts verified" ++
         if fns > 0 then s!"; {fns} function(s), checked as they run" else "")
+      if let .ok m := read then
+        let some' := m.asking.filter fun a => a.2.2.any (·.tested)
+        if !some'.isEmpty then IO.println s!"note: {", ".intercalate (some'.map fun a => s!"`{a.2.1.selector}`")} may differ with the CPU, which is not proven: `wyvec oracle` compares"
       return 0
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
@@ -1412,7 +1461,11 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
       for d in missed do IO.eprint (d.renderIn files file asClang)
       return code (some' && missed.isEmpty)
     | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
-    | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
+    | "oracle", none => IO.FS.withTempDir fun dir => do
+      if let .ok m := read then if !m.asking.isEmpty then
+        let same ← oracleCpus dir m file sme
+        return code ((← oracleLevels dir items ir) && same)
+      return code (← oracleLevels dir items ir)
     | "exe", some out =>
       if (items.lookup s!"{programName}_main").isNone then
         IO.eprintln "wyvec: a program needs `int main(void) { … }`"
