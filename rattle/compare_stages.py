@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT, PARTS = Path(__file__).resolve().parents[1], 4
 TOKEN = re.compile(r'@?"(?:[^"\\\n]|\\.)*"|//[^\n]*|[A-Za-z_@]\w*|\d[\w.]*|\s+|.')
 # what is seldom in the tests
-EXTRA = ["_x", "readonly", "const ", "@interface T ()\n+ (void)more;\n@end\n", "@interface WYVString (More)\n- (int)more;\n@end\n", "self.", "-", "Ball", "[xs sort]", "WYVString *s", "NO", "0"]
+EXTRA = ["_x", "WYVString", "File", "Log",  "readonly", "const ", "@interface T ()\n+ (void)more;\n@end\n", "@interface String (More)\n- (int)more;\n@end\n", "self.", "-", "Ball", "[xs sort]", "String *s", "NO", "0"]
 
 def changed(r, text):
     ts = TOKEN.findall(text); at = [i for i, t in enumerate(ts) if t.strip() and not t.startswith("//")]
@@ -22,7 +22,7 @@ def changed(r, text):
     return "".join(ts)
 
 KINDS = [["+", "-", "*", "/", "%"], ["<", "<=", ">", ">=", "==", "!="], ["&&", "||"], ["&", "|", "^", "<<", ">>"], ["=", "+="], ["break", "continue"], ["YES", "NO"],
-         ["int", "float", "double", "WYVByte", "BOOL", "WYVInt64", "WYVUInteger"], ["0", "1", "2", "7", "300", "4294967296", "1.5f", "2.0", "3000000000"]]
+         ["int", "float", "double", "Byte", "BOOL", "Int64", "UInteger"], ["0", "1", "2", "7", "300", "4294967296", "1.5f", "2.0", "3000000000"]]
 WORDS = {"if", "else", "while", "for", "return", "const", "void", "self", "in", "struct", "switch", "case", "default", "do"}
 
 def gently(r, text):

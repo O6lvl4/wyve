@@ -1,7 +1,7 @@
 // Methods: `self` is one struct, wherever it is, and which method runs is
 // settled when this is compiled.
 
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property float x;
 @property float speed;
 @property int hits;
@@ -9,28 +9,28 @@
 - (void)bounce;
 - (float)energy;
 @bounds(others: n)
-- (int)isFasterThan:(const Ball *)others at:(WYVUInteger)i count:(WYVUInteger)n;
+- (int)isFasterThan:(const Ball *)others at:(UInteger)i count:(UInteger)n;
 @end
 
-@interface Counter : WYVStruct
-@property WYVInt64 total;
+@interface Counter : Struct
+@property Int64 total;
 @property int steps;
-- (WYVInt64)add:(int)amount;
-- (WYVInt64)total;
+- (Int64)add:(int)amount;
+- (Int64)total;
 - (void)reset;
 - (int)countDownFrom:(int)n;
 @end
 
 @interface World
 @bounds(balls: n)
-+ (void)step:(Ball *)balls count:(WYVUInteger)n by:(float)dt;
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)dt;
 @bounds(balls: n)
-+ (float)energyOf:(const Ball *)balls count:(WYVUInteger)n;
++ (float)energyOf:(const Ball *)balls count:(UInteger)n;
 @bounds(balls: n)
-+ (int)countFasterThan:(WYVUInteger)i in:(const Ball *)balls count:(WYVUInteger)n;
++ (int)countFasterThan:(UInteger)i in:(const Ball *)balls count:(UInteger)n;
 @bounds(balls: n)
-+ (float)firstAfter:(float)dt of:(const Ball *)balls count:(WYVUInteger)n;
-+ (WYVInt64)sumTo:(int)n;
++ (float)firstAfter:(float)dt of:(const Ball *)balls count:(UInteger)n;
++ (Int64)sumTo:(int)n;
 + (int)recursionUses:(int)n;
 @end
 
@@ -50,7 +50,7 @@
 
 - (float)energy { return 0.5f * self.speed * self.speed; }
 
-- (int)isFasterThan:(const Ball *)others at:(WYVUInteger)i count:(WYVUInteger)n
+- (int)isFasterThan:(const Ball *)others at:(UInteger)i count:(UInteger)n
 {
     if ([self energy] > [others[i] energy]) { return 1; }
     return 0;
@@ -60,14 +60,14 @@
 
 @implementation Counter
 
-- (WYVInt64)add:(int)amount
+- (Int64)add:(int)amount
 {
-    self.total += (WYVInt64)amount;
+    self.total += (Int64)amount;
     self.steps += 1;
     return self.total;
 }
 
-- (WYVInt64)total { return self.total; }
+- (Int64)total { return self.total; }
 - (void)reset { Counter fresh = {0, 0}; self = fresh; }
 
 // Each call has a copy of its own.
@@ -85,22 +85,22 @@
 
 @implementation World
 
-+ (void)step:(Ball *)balls count:(WYVUInteger)n by:(float)dt
++ (void)step:(Ball *)balls count:(UInteger)n by:(float)dt
 {
-    for (WYVUInteger i = 0; i < n; i++) { [balls[i] moveBy:dt]; }
+    for (UInteger i = 0; i < n; i++) { [balls[i] moveBy:dt]; }
 }
 
-+ (float)energyOf:(const Ball *)balls count:(WYVUInteger)n
++ (float)energyOf:(const Ball *)balls count:(UInteger)n
 {
     float sum = 0.0f;
-    for (WYVUInteger i = 0; i < n; i++) { sum += [balls[i] energy]; }
+    for (UInteger i = 0; i < n; i++) { sum += [balls[i] energy]; }
     return sum;
 }
 
-+ (int)countFasterThan:(WYVUInteger)i in:(const Ball *)balls count:(WYVUInteger)n
++ (int)countFasterThan:(UInteger)i in:(const Ball *)balls count:(UInteger)n
 {
     int count = 0;
-    for (WYVUInteger j = 0; j < n; j++) {
+    for (UInteger j = 0; j < n; j++) {
         Ball b = balls[j];
         if (j != i && [b energy] > [balls[i] energy]) { count += 1; }
     }
@@ -108,7 +108,7 @@
 }
 
 // A copy moves; the array does not.
-+ (float)firstAfter:(float)dt of:(const Ball *)balls count:(WYVUInteger)n
++ (float)firstAfter:(float)dt of:(const Ball *)balls count:(UInteger)n
 {
     Ball b = balls[0];
     [b moveBy:dt];
@@ -116,7 +116,7 @@
     return b.x + (float)b.hits;
 }
 
-+ (WYVInt64)sumTo:(int)n
++ (Int64)sumTo:(int)n
 {
     Counter c = {0, 0};
     int i = 0;
@@ -124,7 +124,7 @@
         i += 1;
         [c add:i];
     }
-    WYVInt64 sum = [c total] * 1000 + (WYVInt64)c.steps;
+    Int64 sum = [c total] * 1000 + (Int64)c.steps;
     [c reset];
     return sum + [c total];
 }

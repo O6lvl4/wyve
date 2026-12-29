@@ -1,3 +1,4 @@
+import Std.Data.HashMap
 import Wyve.Team
 import Wyve.Fn
 /-
@@ -636,6 +637,27 @@ def formatted (line at_ : Nat) (format : List (BitVec 8)) (args : List SExpr) : 
       | p, _ => out ++ [p]
   if values.isEmpty then return .string (out.flatMap fun | .inl b => b | _ => [])
   return .call formatName (String.join ((formatKey out :: values.tail.map fun _ => "and").map (· ++ ":"))) values
+
+/-- The language's own words, and what the compiler calls them. No program can have a type of its own by one of these. -/
+def coreWords : List (String × String) :=
+  [("String", "WYVString"), ("Array", "WYVArray"), ("MutableArray", "WYVMutableArray"), ("Dictionary", "WYVDictionary"),
+   ("MutableDictionary", "WYVMutableDictionary"), ("Integer", "WYVInteger"), ("UInteger", "WYVUInteger"), ("Int32", "WYVInt32"),
+   ("Int64", "WYVInt64"), ("UInt64", "WYVUInt64"), ("Byte", "WYVByte"), ("Struct", "WYVStruct"), ("Log", "WYVLog"), ("Print", "WYVPrint")]
+
+/-- Interfaces that come with the language. A type of the program by the same name goes before them. -/
+def helperWords : List (String × String) :=
+  [("File", "WYVFile"), ("Input", "WYVInput"), ("ProcessInfo", "WYVProcessInfo"), ("Bits", "WYVBits"), ("Math", "WYVMath")]
+
+/-- A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
+    `WYVArray_int` and `WYVPool`, keeps its name. -/
+def asWritten (text : String) : String :=
+  let words := coreWords ++ helperWords
+  let (out, word) := text.toList.foldl (init := (([], []) : List String × List Char)) fun (out, word) c =>
+    if c.isAlphanum || c == '_' then (out, c :: word) else (c.toString :: said words word :: out, [])
+  String.join (said words word :: out).reverse
+where said (words : List (String × String)) (w : List Char) : String :=
+  let w := String.ofList w.reverse
+  ((words.find? (·.2 == w)).map (·.1)).getD w
 
 /-- Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C: `WYVUInteger` and `WYVInteger`
     are as wide as an address, and `WYVInt32` is what `int` is on every machine. So far an address has 64 bits
@@ -1903,7 +1925,7 @@ def parseEnumHead : P Unit := do
 /-- What comes after `typedef`. -/
 def parseTypedef (m : Module) (line : Nat) : P Module := do
   let t ← next
-  let how := "`typedef WYV_ENUM(int, Name) { NameFirst, NameSecond = 5 };`"
+  let how := "`typedef enum : int { NameFirst, NameSecond = 5 } Name;`"
   match t.kind with
   | .ident "struct" =>
     -- the name that C lets one put here is not needed
@@ -1923,16 +1945,7 @@ def parseTypedef (m : Module) (line : Nat) : P Module := do
     discard next
     expect ";"
     return m
-  | .ident "WYV_ENUM" =>
-    expect "("
-    unless (← next).kind == .ident "int" do failAt line s!"an enumeration is of `int`: {how}"
-    expect ","
-    discard next
-    expect ")"
-    let m ← parseEnum m line
-    expect ";"
-    return m
-  | .ident "NS_ENUM" => failAt line s!"write `WYV_ENUM` for `NS_ENUM`: {how}"
+  | .ident "NS_ENUM" => failAt line s!"there is no `NS_ENUM`: write {how}"
   | .ident n =>
     -- another name for a type, which is gone by now where it is used: see `aliasesOf`
     if (notHere.lookup n).isSome || n == "bool" || n == "_Bool" then discard <| typeNamed t n "type"
@@ -2111,22 +2124,44 @@ def plainer (ts : Array Tok) : Array Tok := Id.run do
     let behind (k : Nat) : TokKind := if k ≤ out.size then (out[out.size - k]?.map (·.kind)).getD .eof else .eof
     let .ident n := t.kind | out := out.push t; continue
     if behind 1 == .at "interface" || behind 1 == .at "implementation" then here := n
-    if ["_Nonnull", "_Nullable", "__nonnull", "__nullable", "WYV_ASSUME_NONNULL_BEGIN", "WYV_ASSUME_NONNULL_END"].contains n then continue
+    if ["_Nonnull", "_Nullable", "__nonnull", "__nullable"].contains n then continue
     if (n == "nonnull" || n == "nullable") && behind 1 == .sym "(" && (ahead 1 matches .ident _) then continue
     let returned := (n == "instancetype" || n == "id") && !here.isEmpty && behind 1 == .sym "(" && ahead 1 == .sym ")" &&
       (behind 2 == .sym "-" || behind 2 == .sym "+" && n == "instancetype") && (n == "instancetype" || (match ahead 2 with | .ident f => f.startsWith "init" | _ => false))
     out := out.push (if returned then { t with kind := .ident here } else t)
   return out
 
-def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) := do
-  let named := (← lex src.toList line #[]).map fun t => match t.kind with
+/-- With other words for a type made one, and without what says nothing. -/
+def settled (ts : Array Tok) : Array Tok :=
+  let named := ts.map fun t => match t.kind with
     | .ident n => match otherNames.lookup n with | some m => { t with kind := .ident m } | none => t
     | _ => t
-  return (Array.foldl withoutStar (#[], false) (plainer named)).1
+  (Array.foldl withoutStar (#[], false) (plainer named)).1
+
+/-- The compiler's own text, where the names are the compiler's. -/
+def tokensOf (src : String) (line : Nat) : Except Diag (Array Tok) :=
+  return settled (← lex src.toList line #[])
+
+/-- A program's text, whose names are made the compiler's. `own` are the types that the program has itself. -/
+def programTokens (own : List String) (ts : Array Tok) : Except Diag (Array Tok) := do
+  let words := Std.HashMap.ofList (coreWords ++ helperWords.filter fun (n, _) => !own.contains n)
+  let old := Std.HashMap.ofList ((coreWords ++ helperWords).map fun (n, w) => (w, n))
+  let mut out : Array Tok := #[]
+  for h : i in [0:ts.size] do
+    let t := ts[i]'(Membership.get_elem_helper h rfl)
+    let .ident n := t.kind | out := out.push t; continue
+    let before := ts[i - 1]?.map (·.kind)
+    -- a field and a label are no type, whatever they are called
+    if i > 0 && before == some (.sym ".") || ts[i + 1]?.map (·.kind) == some (.sym ":") then out := out.push t; continue
+    if let some new := old[n]? then failWith t.line s!"the language's names have no `WYV` before them now: write `{new}`"
+    if n == "WYV_ASSUME_NONNULL_BEGIN" || n == "WYV_ASSUME_NONNULL_END" then failWith t.line "no name can be `nil` here, so nothing has to say so: take this line out"
+    if n == "WYV_ENUM" then failWith t.line "an enumeration is written `typedef enum : int { NameFirst, NameSecond = 5 } Name;`"
+    out := out.push (match words[n]? with | some w => { t with kind := .ident w } | none => t)
+  return settled out
+where failWith {α} (line : Nat) (msg : String) : Except Diag α := .error { msg, line }
 
 /-- The enumerations that are declared in it, each of which is another word for `int`. -/
 def enumsOf : List Tok → List (String × Nat)
-  | ⟨.ident "WYV_ENUM", _⟩ :: ⟨.sym "(", _⟩ :: ⟨.ident _, _⟩ :: ⟨.sym ",", _⟩ :: ⟨.ident n, line⟩ :: ts => (n, line) :: enumsOf ts
   | ⟨.ident "typedef", _⟩ :: ⟨.ident "enum", _⟩ :: ts => match ts.dropWhile (·.kind != .sym "}") with
     | _ :: ⟨.ident n, line⟩ :: _ => (n, line) :: enumsOf ts
     | _ => enumsOf ts
@@ -2137,7 +2172,7 @@ def enumsOf : List Tok → List (String × Nat)
     `typedef BOOL (^Before)(Ball a, Ball b);`. -/
 def aliasesOf : List Tok → List (String × List Tok × Nat)
   | ⟨.ident "typedef", _⟩ :: ⟨.ident t, l⟩ :: ts =>
-    if ["struct", "enum", "WYV_ENUM"].contains t then aliasesOf ts else match ts with
+    if ["struct", "enum"].contains t then aliasesOf ts else match ts with
     | ⟨.ident n, line⟩ :: _ => (n, [⟨.ident t, l⟩], line) :: aliasesOf ts
     | a@⟨.sym "(", _⟩ :: b@⟨.sym "^", _⟩ :: ⟨.ident n, line⟩ :: rest => (n, ⟨.ident t, l⟩ :: a :: b :: rest.takeWhile (·.kind != .sym ";"), line) :: aliasesOf ts
     | _ => aliasesOf ts

@@ -1,18 +1,18 @@
 @interface Flat
 @bounds(xs: n)
-+ (void)sort:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
++ (void)sort:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
 @bounds(xs: n)
-+ (WYVUInteger)split:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
++ (UInteger)split:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
 @bounds(xs: n)
-+ (void)insert:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi;
++ (void)insert:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
 @end
 @implementation Flat
-+ (WYVUInteger)split:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
++ (UInteger)split:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
 {
     int pivot = xs[lo + (hi - lo) / 2];
     xs[lo + (hi - lo) / 2] = xs[hi];
-    WYVUInteger at = lo;
-    WYVUInteger i = lo;
+    UInteger at = lo;
+    UInteger i = lo;
     while (i < hi) {
         int v = xs[i];
         xs[i] = xs[at];
@@ -24,22 +24,22 @@
     xs[at] = pivot;
     return at;
 }
-+ (void)insert:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
++ (void)insert:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
 {
-    WYVUInteger i = lo + 1;
+    UInteger i = lo + 1;
     while (i <= hi) {
         int v = xs[i];
-        WYVUInteger j = i;
+        UInteger j = i;
         while (j > lo && xs[j - 1] > v) { xs[j] = xs[j - 1]; j = j - 1; }
         xs[j] = v;
         i += 1;
     }
 }
-+ (void)sort:(int *)xs count:(WYVUInteger)n from:(WYVUInteger)lo to:(WYVUInteger)hi
++ (void)sort:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
 {
     if (lo >= hi) { return; }
     if (hi - lo < 12) { [Flat insert:xs count:n from:lo to:hi]; return; }
-    WYVUInteger at = [Flat split:xs count:n from:lo to:hi];
+    UInteger at = [Flat split:xs count:n from:lo to:hi];
     if (at > lo) { [Flat sort:xs count:n from:lo to:at - 1]; }
     [Flat sort:xs count:n from:at + 1 to:hi];
 }

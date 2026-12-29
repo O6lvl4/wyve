@@ -1,72 +1,72 @@
 // Arrays of arrays that change where they are.
-@interface B : WYVStruct
+@interface B : Struct
 @property int x;
-@property (copy) WYVString *s;
+@property (copy) String *s;
 - (int)twice;
 @end
 @implementation B
 - (int)twice { return _x * 2; }
 @end
 @interface T
-+ (int)sum:(WYVArray<int> *)xs;
-+ (int)all:(WYVArray<WYVArray<int> *> *)rows;
-+ (void)more:(WYVMutableArray<WYVArray<int> *> *)rows;
-+ (void)grow:(WYVMutableArray<WYVMutableArray<int> *> *)m;
-+ (WYVArray<int> *)upTo:(int)n;
++ (int)sum:(Array<int> *)xs;
++ (int)all:(Array<Array<int> *> *)rows;
++ (void)more:(MutableArray<Array<int> *> *)rows;
++ (void)grow:(MutableArray<MutableArray<int> *> *)m;
++ (Array<int> *)upTo:(int)n;
 @end
 @implementation T
-+ (int)sum:(WYVArray<int> *)xs { int s; for (int x in xs) s += x; return s; }
-+ (int)all:(WYVArray<WYVArray<int> *> *)rows { int s; for (WYVArray<int> *row in rows) { s += [T sum:row]; } return s; }
-+ (void)more:(WYVMutableArray<WYVArray<int> *> *)rows { [rows addObject:@[100]]; rows[0] = @[7]; }
-+ (void)grow:(WYVMutableArray<WYVMutableArray<int> *> *)m { for (WYVMutableArray<int> *r in m) [r addObject:(int)r.count]; [m addObject:@[42]]; }
-+ (WYVArray<int> *)upTo:(int)n { WYVMutableArray<int> *xs = [WYVMutableArray array]; for (int i = 0; i < n; i++) [xs addObject:i]; return xs; }
++ (int)sum:(Array<int> *)xs { int s; for (int x in xs) s += x; return s; }
++ (int)all:(Array<Array<int> *> *)rows { int s; for (Array<int> *row in rows) { s += [T sum:row]; } return s; }
++ (void)more:(MutableArray<Array<int> *> *)rows { [rows addObject:@[100]]; rows[0] = @[7]; }
++ (void)grow:(MutableArray<MutableArray<int> *> *)m { for (MutableArray<int> *r in m) [r addObject:(int)r.count]; [m addObject:@[42]]; }
++ (Array<int> *)upTo:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) [xs addObject:i]; return xs; }
 @end
 
 int main(void)
 {
-    WYVMutableArray<WYVMutableArray<int> *> *m = [WYVMutableArray array];
-    for (int i = 0; i < 3; i++) [m addObject:[WYVMutableArray array]];
+    MutableArray<MutableArray<int> *> *m = [MutableArray array];
+    for (int i = 0; i < 3; i++) [m addObject:[MutableArray array]];
     for (int k = 0; k < 40; k++) [m[k % 3] addObject:k];
-    for (WYVArray<int> *r in m) { WYVPrint(@"%zu/%d/%d ", r.count, r[0], r[r.count - 1]); }
-    WYVLog(@"%d", [T all:m]);
+    for (Array<int> *r in m) { Print(@"%zu/%d/%d ", r.count, r[0], r[r.count - 1]); }
+    Log(@"%d", [T all:m]);
 
     // `row` is `m[1]`, and stays it
-    WYVMutableArray<int> *row = m[1];
-    WYVArray<int> *seen = m[1];
+    MutableArray<int> *row = m[1];
+    Array<int> *seen = m[1];
     for (int i = 0; i < 9; i++) [row addObject:i];
     row[0] = 50; m[1][1] += 6; m[1][2]++;
     [m addObject:row];
     [row removeLastObject];
-    WYVLog(@"%zu %zu %zu %d %d %d", row.count, seen.count, m[3].count, m[1][0], seen[1], row[2]);
+    Log(@"%zu %zu %zu %d %d %d", row.count, seen.count, m[3].count, m[1][0], seen[1], row[2]);
     [m[0] removeAllObjects];
     [m[0] addObject:4];
     [m[0] addObjectsFromArray:m[0]];
     [m[0] addObjectsFromArray:@[1, 2]];
     [m[0] addObjectsFromArray:[T upTo:3]];
-    for (int x in m[0]) { WYVPrint(@"%d ", x); if (m[0].count < 9) [m[0] addObject:x + 10]; }
-    WYVLog(@"%zu", m[0].count);
+    for (int x in m[0]) { Print(@"%d ", x); if (m[0].count < 9) [m[0] addObject:x + 10]; }
+    Log(@"%zu", m[0].count);
 
     @autoreleasepool {
-        WYVMutableArray<int> *xs = [@[7, 8] mutableCopy];
-        WYVMutableArray<int> *ys = [xs mutableCopy];
+        MutableArray<int> *xs = [@[7, 8] mutableCopy];
+        MutableArray<int> *ys = [xs mutableCopy];
         [ys addObject:9];
-        WYVMutableArray<WYVMutableArray<int> *> *n = [WYVMutableArray array];
-        [n addObject:xs]; [n addObject:[ys mutableCopy]]; [n addObject:[[WYVMutableArray alloc] init]]; [n addObject:[WYVMutableArray<int> new]];
+        MutableArray<MutableArray<int> *> *n = [MutableArray array];
+        [n addObject:xs]; [n addObject:[ys mutableCopy]]; [n addObject:[[MutableArray alloc] init]]; [n addObject:[MutableArray<int> new]];
         [T grow:n]; [T grow:n];
-        WYVLog(@"%zu %d %d %zu %d", n.count, n[0][3], n[4][1], xs.count, [T all:n]);
+        Log(@"%zu %d %d %zu %d", n.count, n[0][3], n[4][1], xs.count, [T all:n]);
         [T more:n];
-        WYVLog(@"%zu %d %zu", n.count, n[0][0], n[0].count);
+        Log(@"%zu %d %zu", n.count, n[0][0], n[0].count);
         [n[0] addObject:3];
-        WYVMutableArray<int> *own = [n[1] mutableCopy];
+        MutableArray<int> *own = [n[1] mutableCopy];
         [own removeLastObject]; own[0] = 0;
-        WYVLog(@"%d %zu %zu %d", n[0][1], own.count, n[1].count, n[1][0]);
+        Log(@"%d %zu %zu %d", n[0][1], own.count, n[1].count, n[1][0]);
     }
 
-    WYVMutableArray<WYVMutableArray<B> *> *g = [WYVMutableArray array];
+    MutableArray<MutableArray<B> *> *g = [MutableArray array];
     B b = {1, @"a"};
-    [g addObject:[WYVMutableArray array]]; [g addObject:@[b]];
-    for (int i = 0; i < 9; i++) { b.x = i; b.s = [WYVString stringWithFormat:@"s%d", i]; [g[i & 1] addObject:b]; }
+    [g addObject:[MutableArray array]]; [g addObject:@[b]];
+    for (int i = 0; i < 9; i++) { b.x = i; b.s = [String stringWithFormat:@"s%d", i]; [g[i & 1] addObject:b]; }
     g[0][1].x = 50; g[0][2].s = @"new";
-    WYVLog(@"%zu %zu %d %@ %@ %d", g[0].count, g[1].count, g[0][1].x, g[0][2].s, g[1][4].s, [g[1][3] twice]);
+    Log(@"%zu %zu %d %@ %@ %d", g[0].count, g[1].count, g[0][1].x, g[0][2].s, g[1][4].s, [g[1][3] twice]);
     return 0;
 }

@@ -1,7 +1,7 @@
 // Arrays of arrays, of numbers, structs and strings.
-@interface B : WYVStruct
+@interface B : Struct
 @property int x;
-@property (copy) WYVString *s;
+@property (copy) String *s;
 - (int)twice;
 @end
 @implementation B
@@ -9,32 +9,32 @@
 @end
 
 @interface T
-+ (int)sum:(WYVArray<int> *)xs;
-+ (int)all:(WYVArray<WYVArray<int> *> *)rows;
-+ (void)more:(WYVMutableArray<WYVArray<int> *> *)rows n:(int)n;
-+ (WYVArray<int> *)upTo:(int)n;
-+ (WYVString *)join:(WYVArray<WYVString *> *)ws;
-+ (int)xs:(WYVArray<B> *)bs;
++ (int)sum:(Array<int> *)xs;
++ (int)all:(Array<Array<int> *> *)rows;
++ (void)more:(MutableArray<Array<int> *> *)rows n:(int)n;
++ (Array<int> *)upTo:(int)n;
++ (String *)join:(Array<String *> *)ws;
++ (int)xs:(Array<B> *)bs;
 @end
 @implementation T
-+ (int)sum:(WYVArray<int> *)xs { int s; for (int x in xs) s += x; return s; }
-+ (int)all:(WYVArray<WYVArray<int> *> *)rows
++ (int)sum:(Array<int> *)xs { int s; for (int x in xs) s += x; return s; }
++ (int)all:(Array<Array<int> *> *)rows
 {
     int s;
-    for (WYVArray<int> *row in rows) { s += [T sum:row]; }
+    for (Array<int> *row in rows) { s += [T sum:row]; }
     for (int i = 0; i < rows.count; i++) s += [T sum:rows[i]] * 1000;
     return s;
 }
-+ (void)more:(WYVMutableArray<WYVArray<int> *> *)rows n:(int)n { [rows addObject:@[n, n + 1]]; [rows addObject:[T upTo:n]]; }
-+ (WYVArray<int> *)upTo:(int)n { WYVMutableArray<int> *xs = [WYVMutableArray array]; for (int i = 0; i < n; i++) [xs addObject:i]; return xs; }
-+ (WYVString *)join:(WYVArray<WYVString *> *)ws { WYVString *s; for (WYVString *w in ws) { s = [s stringByAppendingString:w]; } return s; }
-+ (int)xs:(WYVArray<B> *)bs { int s; for (B b in bs) s += b.x; return s; }
++ (void)more:(MutableArray<Array<int> *> *)rows n:(int)n { [rows addObject:@[n, n + 1]]; [rows addObject:[T upTo:n]]; }
++ (Array<int> *)upTo:(int)n { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < n; i++) [xs addObject:i]; return xs; }
++ (String *)join:(Array<String *> *)ws { String *s; for (String *w in ws) { s = [s stringByAppendingString:w]; } return s; }
++ (int)xs:(Array<B> *)bs { int s; for (B b in bs) s += b.x; return s; }
 @end
 
 int main(void)
 {
-    WYVMutableArray<int> *xs = [@[7, 8] mutableCopy];
-    WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array];
+    MutableArray<int> *xs = [@[7, 8] mutableCopy];
+    MutableArray<Array<int> *> *rows = [MutableArray array];
     [rows addObject:xs];
     // a row is a copy
     [xs addObject:9]; xs[0] = 1;
@@ -42,41 +42,41 @@ int main(void)
     [rows addObject:rows[0]];
     [rows addObject:@[]];
     [T more:rows n:3];
-    for (WYVArray<int> *row in rows) { WYVPrint(@"%zu:", row.count); for (int x in row) WYVPrint(@"%d,", x); WYVPrint(@" "); }
-    WYVLog(@"%zu %d", rows.count, [T all:rows]);
+    for (Array<int> *row in rows) { Print(@"%zu:", row.count); for (int x in row) Print(@"%d,", x); Print(@" "); }
+    Log(@"%zu %d", rows.count, [T all:rows]);
 
     // what was taken out stays as it is
-    WYVArray<int> *first = rows[0];
-    WYVArray<int> *other = @[4];
-    WYVArray<int> *same = first;
+    Array<int> *first = rows[0];
+    Array<int> *other = @[4];
+    Array<int> *same = first;
     [rows removeLastObject];
     rows[1] = @[5, 6, 7, 8];
-    WYVLog(@"%zu %d %zu %d", rows.count, rows[1][3], [rows[1] count], rows[2][1]);
+    Log(@"%zu %d %zu %d", rows.count, rows[1][3], [rows[1] count], rows[2][1]);
     [rows removeAllObjects];
     for (int i = 0; i < 100; i++) { [rows addObject:@[i, i * 2]]; }
-    WYVLog(@"%d %d %zu %d %d", first[0], same[1], [rows count], rows[99][1], other[0]);
+    Log(@"%d %d %zu %d %d", first[0], same[1], [rows count], rows[99][1], other[0]);
     [xs addObjectsFromArray:rows[50]];
-    for (int x in rows[3]) WYVPrint(@"%d ", x);
-    WYVLog(@"%zu %d", xs.count, xs[4]);
+    for (int x in rows[3]) Print(@"%d ", x);
+    Log(@"%zu %d", xs.count, xs[4]);
 
     // of strings, and of structs with some
-    WYVMutableArray<WYVArray<WYVString *> *> *lines = [WYVMutableArray array];
-    WYVString *line = @"a,bc,d";
+    MutableArray<Array<String *> *> *lines = [MutableArray array];
+    String *line = @"a,bc,d";
     [lines addObject:[line componentsSeparatedByString:@","]];
     [lines addObject:@[@"x", @"yz"]];
-    for (WYVArray<WYVString *> *words in lines) { for (WYVString *word in words) WYVPrint(@"%@|", word); }
-    WYVLog(@"%@ %zu %@ %@", lines[0][1], lines[1][1].length, [T join:lines[1]], [T join:lines[0]]);
-    WYVMutableArray<WYVArray<B> *> *groups = [WYVMutableArray array];
-    WYVMutableArray<B> *bs = [WYVMutableArray array];
+    for (Array<String *> *words in lines) { for (String *word in words) Print(@"%@|", word); }
+    Log(@"%@ %zu %@ %@", lines[0][1], lines[1][1].length, [T join:lines[1]], [T join:lines[0]]);
+    MutableArray<Array<B> *> *groups = [MutableArray array];
+    MutableArray<B> *bs = [MutableArray array];
     B b = {3, @"p"}; [bs addObject:b];
     b.x = 4; b.s = @"q"; [bs addObject:b];
     [groups addObject:bs]; [groups addObject:@[b]];
-    WYVLog(@"%d %d %@ %@ %d", groups[0][1].x, [groups[0][0] twice], groups[0][0].s, groups[1][0].s, [T xs:groups[0]]);
+    Log(@"%d %d %@ %@ %d", groups[0][1].x, [groups[0][0] twice], groups[0][0].s, groups[1][0].s, [T xs:groups[0]]);
 
-    WYVArray<WYVArray<double> *> *table = @[@[1.5, 2.5], @[0.5]];
-    WYVMutableArray<WYVArray<BOOL> *> *flags = [@[@[YES, NO], @[NO]] mutableCopy];
+    Array<Array<double> *> *table = @[@[1.5, 2.5], @[0.5]];
+    MutableArray<Array<BOOL> *> *flags = [@[@[YES, NO], @[NO]] mutableCopy];
     [flags addObject:@[YES]];
-    int (^inside)(int) = ^(int i) { WYVArray<WYVArray<int> *> *r = @[@[1], @[3, i]]; return r[1][1]; };
-    WYVLog(@"%.1f %d%d%d %d", table[0][1] + table[1][0], flags[0][0], flags[1][0], flags[2][0], inside(9));
+    int (^inside)(int) = ^(int i) { Array<Array<int> *> *r = @[@[1], @[3, i]]; return r[1][1]; };
+    Log(@"%.1f %d%d%d %d", table[0][1] + table[1][0], flags[0][0], flags[1][0], flags[2][0], inside(9));
     return 0;
 }

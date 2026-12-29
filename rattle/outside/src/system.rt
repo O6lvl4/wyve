@@ -296,6 +296,11 @@ impl Clang {
         Ok(Clang { cmd, dir, running })
     }
 
+    /// What it said beside its output, if all went well.
+    fn said(self) -> Option<String> {
+        if self.running?.wait() == 0 { Some(text_in(&self.dir.file("err"))) } else { None }
+    }
+
     pub fn wait(self) -> S<()> {
         let cmd = &self.cmd;
         let code = match self.running {
@@ -314,18 +319,109 @@ impl Clang {
     }
 }
 
+/// The words of a command as `clang -###` prints them, each in quotes.
+fn quoted(line: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    let mut cs = line.chars();
+    while let Some(c) = cs.next() {
+        match c {
+            ' ' => {}
+            '"' => {
+                let mut word = String::new();
+                loop {
+                    match cs.next()? {
+                        '"' => break,
+                        '\\' => word.push(cs.next()?),
+                        c => word.push(c),
+                    }
+                }
+                out.push(word);
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// To link, clang only works out how to call the linker. That does not depend on what is linked, so it is asked while
+/// the source is still being checked, with the file `place` in the place of all others.
+struct Linker {
+    place: String,
+    asked: Clang,
+}
+
+impl Linker {
+    /// Link `objs`. `false`: the linker cannot be called as clang said, or finds something wrong.
+    fn link(self, objs: &[String]) -> bool {
+        let place = self.place;
+        let said = match self.asked.said() {
+            Some(s) => s,
+            None => return false,
+        };
+        // one command, or it is not as simple as that
+        let lines: Vec<&str> = said.split('\n').filter(|l| l.starts_with(" \"")).collect();
+        let words = match lines.as_slice() {
+            [line] => quoted(line).unwrap_or(Vec::new()),
+            _ => return false,
+        };
+        let (cmd, rest) = match words.split_first() {
+            Some(w) if words.iter().filter(|w| **w == place).count() == 1 => w,
+            _ => return false,
+        };
+        let mut args: Vec<&str> = Vec::new();
+        for a in rest.iter() {
+            if *a == place {
+                args.extend(objs.iter().map(|o| o.as_str()));
+            } else {
+                args.push(a);
+            }
+        }
+        matches!(output(cmd, &args), Ok(Some(o)) if o.code == 0 && o.err.is_empty())
+    }
+}
+
 /// Clangs that are getting ready while the source is still being checked, and wait for the IR.
 pub struct Early {
     all: Vec<(Clang, c_int)>,
+    linker: Option<Linker>,
 }
 
 impl Early {
     pub fn none() -> Early {
-        Early { all: Vec::new() }
+        Early { all: Vec::new(), linker: None }
     }
 
     pub fn len(&self) -> usize {
         self.all.len()
+    }
+
+    /// Ask how to link, with `before` and `after` around the files.
+    pub fn ask(&mut self, place: String, before: &[String], after: &[String]) -> S<()> {
+        if let Err(e) = fs::write(place.as_str(), "") {
+            return Err(format!("{place}: {e}"));
+        }
+        let mut args = vec![String::from("-###")];
+        args.extend_from_slice(before);
+        args.push(place.clone());
+        args.extend_from_slice(after);
+        // those that wait end when nobody else has the way to them
+        let ours: Vec<c_int> = self.all.iter().map(|e| e.1).collect();
+        self.linker = Some(Linker { place, asked: Clang::start_from(&args, None, &ours)? });
+        Ok(())
+    }
+
+    /// Link `objs`. If it cannot be done as was said, clang does it, and has the say.
+    pub fn link(&mut self, before: &[String], objs: &[String], after: &[String]) -> S<()> {
+        if let Some(l) = self.linker.take() {
+            // by itself, a single piece is still IR
+            if objs.iter().all(|o| o.ends_with(".o")) && l.link(objs) {
+                return Ok(());
+            }
+        }
+        let mut args = before.to_vec();
+        args.extend_from_slice(objs);
+        args.extend_from_slice(after);
+        clang(&args)
     }
 
     /// One more. `before` and `after` are around the IR, which comes by the standard input. Half a sentence is sent at

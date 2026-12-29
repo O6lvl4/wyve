@@ -7,24 +7,24 @@
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
 @vectorize(require)
-+ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(WYVUInteger)n;
++ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(UInteger)n;
 @end
 
 @implementation Scale
-+ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(WYVUInteger)n
++ (void)scale:(@noalias const float *)x by:(float)a into:(@noalias float *)y count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { y[i] = a * x[i]; }
+    for (UInteger i = 0; i < n; i++) { y[i] = a * x[i]; }
 }
 @end
 
 @interface Pipeline
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n;
++ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n;
 @end
 
 @implementation Pipeline
-+ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(WYVUInteger)n
++ (void)run:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n
 {
     float between[n];
     [Scale scale:x by:2.0f into:between count:n];
@@ -37,7 +37,7 @@ int main(void)
     float x[4] = {1.0f, 2.0f, 3.0f, 4.0f};
     float y[4];
     [Pipeline run:x into:y count:4];
-    for (float v in y) { WYVPrint(@"%.0f ", v); }
-    WYVLog(@"");
+    for (float v in y) { Print(@"%.0f ", v); }
+    Log(@"");
     return 0;
 }

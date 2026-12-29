@@ -1,31 +1,31 @@
-// A number as a condition, variables without a value, and an `int` beside a `WYVUInteger`.
-typedef struct { int a; WYVString *s; } Part;
-@interface Pile : WYVStruct
+// A number as a condition, variables without a value, and an `int` beside a `UInteger`.
+typedef struct { int a; String *s; } Part;
+@interface Pile : Struct
 @property int x;
 @property Part p;
 + (int)same:(int)n;
 @end
 @implementation Pile
-+ (int)same:(int)n { WYVPrint(@"<%d>", n); return n; }
++ (int)same:(int)n { Print(@"<%d>", n); return n; }
 @end
 
 @interface T
-+ (void)small:(int)i with:(WYVUInteger)u;
-+ (void)large:(WYVInteger)i with:(WYVUInteger)u;
-+ (int)sum:(WYVArray<int> *)xs;
++ (void)small:(int)i with:(UInteger)u;
++ (void)large:(Integer)i with:(UInteger)u;
++ (int)sum:(Array<int> *)xs;
 @end
 @implementation T
-+ (void)small:(int)i with:(WYVUInteger)u
++ (void)small:(int)i with:(UInteger)u
 {
-    WYVPrint(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
-    WYVPrint(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
+    Print(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
+    Print(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
 }
-+ (void)large:(WYVInteger)i with:(WYVUInteger)u
++ (void)large:(Integer)i with:(UInteger)u
 {
-    WYVPrint(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
-    WYVPrint(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
+    Print(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
+    Print(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
 }
-+ (int)sum:(WYVArray<int> *)xs
++ (int)sum:(Array<int> *)xs
 {
     int s;
     for (int i = 0; i < xs.count; i++) s += xs[i];
@@ -37,27 +37,27 @@ int main(void)
 {
     int n = 2, z;
     double d = 0.5, nothing;
-    WYVUInteger u, one = 1;
-    WYVString *s, *t = @"t";
+    UInteger u, one = 1;
+    String *s, *t = @"t";
     Pile pile;
     BOOL b;
-    WYVLog(@"%d %.1f %zu [%@%@] %d %d [%@] %d", z, nothing, u, s, t, pile.x, pile.p.a, pile.p.s, b);
+    Log(@"%d %.1f %zu [%@%@] %d %d [%@] %d", z, nothing, u, s, t, pile.x, pile.p.a, pile.p.s, b);
 
-    WYVLog(@"%d%d%d%d%d", !n, !z, n && one, z || d, nothing || u);
-    WYVLog(@"%d %@", n & 1 ? 1 : 2, d ? @"yes" : @"no");
-    if ([Pile same:0] || [Pile same:3] || [Pile same:4]) WYVLog(@"three");
-    if (n % 2) WYVLog(@"odd"); else WYVLog(@"even");
+    Log(@"%d%d%d%d%d", !n, !z, n && one, z || d, nothing || u);
+    Log(@"%d %@", n & 1 ? 1 : 2, d ? @"yes" : @"no");
+    if ([Pile same:0] || [Pile same:3] || [Pile same:4]) Log(@"three");
+    if (n % 2) Log(@"odd"); else Log(@"even");
     while (n) n--;
     do { n++; if (n == 2) continue; } while (3 - n);
     while (1) { if (n) break; }
-    for (int i = 3; i; i--) { int fresh; fresh += i; WYVPrint(@"%d ", fresh); }
-    WYVLog(@"%d", n);
+    for (int i = 3; i; i--) { int fresh; fresh += i; Print(@"%d ", fresh); }
+    Log(@"%d", n);
 
-    WYVUInteger half = 9223372036854775808u, most = 18446744073709551615u;
-    [T small:-1 with:0]; [T small:-1 with:most]; [T small:0 with:0]; [T small:5 with:6]; WYVLog(@"");
-    [T small:-2147483647 - 1 with:2147483648]; [T small:2147483647 with:half]; [T small:7 with:6]; WYVLog(@"");
-    [T large:-9223372036854775807 - 1 with:half]; [T large:9223372036854775807 with:half]; [T large:-1 with:most]; WYVLog(@"");
-    WYVArray<int> *xs = @[1, 2, 3];
-    WYVLog(@"%d %d", [T sum:xs], [Pile same:-1] < one * 7);
+    UInteger half = 9223372036854775808u, most = 18446744073709551615u;
+    [T small:-1 with:0]; [T small:-1 with:most]; [T small:0 with:0]; [T small:5 with:6]; Log(@"");
+    [T small:-2147483647 - 1 with:2147483648]; [T small:2147483647 with:half]; [T small:7 with:6]; Log(@"");
+    [T large:-9223372036854775807 - 1 with:half]; [T large:9223372036854775807 with:half]; [T large:-1 with:most]; Log(@"");
+    Array<int> *xs = @[1, 2, 3];
+    Log(@"%d %d", [T sum:xs], [Pile same:-1] < one * 7);
     return 0;
 }

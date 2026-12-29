@@ -131,12 +131,8 @@ fn after(f: &Facts, s: &Code) -> Facts {
 
 /// The loop `for (; i < h; i++) { s += (WYVInt64)e; }` with `e` an `int` or a `WYVByte`: a condition under which `s`
 /// stays within 64 bits, and the body without the check.
-fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
+fn widen_sum(c: &Val, first: &Code, last: &Code) -> Option<(Val, Code)> {
     let (i, h) = below_of(c)?;
-    let (first, last) = match b {
-        Code::Seq(a, b) => (&**a, &**b),
-        _ => return None,
-    };
     let (s, e) = match first {
         Code::Set(Number::Int64, s, Val::Bin(_, Op::Add, a, e)) if is_var(a, s) => (s, &**e),
         _ => return None,
@@ -155,7 +151,24 @@ fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
     let near = long(Op::Mul, a.clone(), long(Op::Add, a, lit(1)));
     let far = Val::Conv(WORD, Number::Int64, Box::new(bin(Op::Shr, uv(h), u64_of(31))));
     let ask = cmp(Number::Int64, Op::Eq, long(Op::Add, near, far), lit(0));
-    Some((ask, seq(Code::Set(Number::Int64, s.clone(), long(Op::Wrap, sum, e.clone())), set(i, bin(Op::Add, uv(i), u64_of(1))))))
+    Some((ask, Code::Set(Number::Int64, s.clone(), long(Op::Wrap, sum, e.clone()))))
+}
+
+/// The same for the whole body. It may begin with giving what is added a name, as `for (int x in xs)` does.
+fn widen(c: &Val, b: &Code) -> Option<(Val, Code)> {
+    let (first, last) = match b {
+        Code::Seq(a, b) => (&**a, &**b),
+        _ => return None,
+    };
+    if let Code::Seq(name, a) = first {
+        if !matches!(&**name, Code::Set(Number::Int | Number::Byte, _, _)) {
+            return None;
+        }
+        let (ask, a) = widen_sum(c, a, last)?;
+        return Some((ask, seq(seq((**name).clone(), a), last.clone())));
+    }
+    let (ask, a) = widen_sum(c, first, last)?;
+    Some((ask, seq(a, last.clone())))
 }
 
 fn vars(e: &Val, out: &mut Vec<String>) {

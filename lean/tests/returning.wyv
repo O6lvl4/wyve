@@ -1,5 +1,5 @@
 // Functions that return structs. Tested by `returning` in test.py, and against returning.c.
-@interface Ball : WYVStruct
+@interface Ball : Struct
 @property float x;
 @property float speed;
 @property int hits;
@@ -8,28 +8,28 @@
 - (void)hit;
 @end
 // every type, and more fields than there are registers for
-typedef struct { WYVByte a; BOOL b; int c; WYVInt64 d; WYVUInteger e; float f; double g; int h, i, j, k, l, m, n; } Mix;
+typedef struct { Byte a; BOOL b; int c; Int64 d; UInteger e; float f; double g; int h, i, j, k, l, m, n; } Mix;
 typedef struct { double only; } One;
 @interface R
 + (Ball)ball:(float)x speed:(float)speed;
 @bounds(balls: n)
-+ (Ball)fastest:(const Ball *)balls count:(WYVUInteger)n;
++ (Ball)fastest:(const Ball *)balls count:(UInteger)n;
 @bounds(balls: n)
-+ (Ball)search:(const Ball *)balls count:(WYVUInteger)n;
++ (Ball)search:(const Ball *)balls count:(UInteger)n;
 + (Ball)swap:(Ball)b;
 + (Mix)mix:(int)seed;
 + (Mix)turn:(Mix)m times:(int)n;
 + (One)one:(double)x;
-+ (Ball)noting:(Ball)b in:(WYVMutableArray<Ball> *)seen;
++ (Ball)noting:(Ball)b in:(MutableArray<Ball> *)seen;
 // for C
 @bounds(balls: n)
-+ (float)best:(const Ball *)balls count:(WYVUInteger)n;
++ (float)best:(const Ball *)balls count:(UInteger)n;
 @bounds(balls: n)
-+ (void)replace:(Ball *)balls count:(WYVUInteger)n;
++ (void)replace:(Ball *)balls count:(UInteger)n;
 @bounds(to: n)
-+ (void)mixed:(double *)to count:(WYVUInteger)n seed:(int)seed times:(int)times;
++ (void)mixed:(double *)to count:(UInteger)n seed:(int)seed times:(int)times;
 @bounds(balls: n)
-+ (float)chain:(const Ball *)balls count:(WYVUInteger)n;
++ (float)chain:(const Ball *)balls count:(UInteger)n;
 @end
 @implementation Ball
 - (float)energy { return self.speed * self.speed * 0.5f; }
@@ -38,15 +38,15 @@ typedef struct { double only; } One;
 @end
 @implementation R
 + (Ball)ball:(float)x speed:(float)speed { return (Ball){x, speed, 0}; }
-+ (Ball)fastest:(const Ball *)balls count:(WYVUInteger)n
++ (Ball)fastest:(const Ball *)balls count:(UInteger)n
 {
     if (n == 0) { return (Ball){0.0f, 0.0f, -1}; }
     Ball best = balls[0];
-    for (WYVUInteger i = 1; i < n; i++) { if (balls[i].speed > best.speed) { best = balls[i]; } }
+    for (UInteger i = 1; i < n; i++) { if (balls[i].speed > best.speed) { best = balls[i]; } }
     return best;
 }
 // by halves, so that a returned struct is still there after another call
-+ (Ball)search:(const Ball *)balls count:(WYVUInteger)n
++ (Ball)search:(const Ball *)balls count:(UInteger)n
 {
     if (n <= 2) { return [R fastest:balls count:n]; }
     Ball a = [R search:balls count:n / 2];
@@ -64,7 +64,7 @@ typedef struct { double only; } One;
 + (Mix)mix:(int)seed
 {
     int s = seed & 0xff;
-    return (Mix){(WYVByte)s, s > 100, s - 50, (WYVInt64)s * -5000000000, 18446744073709551615 - (WYVUInteger)s, (float)s * 0.5f, (double)s * 0.1, s + 1, s + 2, s + 3, s + 4, s + 5, s + 6, s + 7};
+    return (Mix){(Byte)s, s > 100, s - 50, (Int64)s * -5000000000, 18446744073709551615 - (UInteger)s, (float)s * 0.5f, (double)s * 0.1, s + 1, s + 2, s + 3, s + 4, s + 5, s + 6, s + 7};
 }
 + (Mix)turn:(Mix)m times:(int)n
 {
@@ -73,19 +73,19 @@ typedef struct { double only; } One;
     return [R turn:next times:n - 1];
 }
 + (One)one:(double)x { return (One){x * 2.0}; }
-+ (Ball)noting:(Ball)b in:(WYVMutableArray<Ball> *)seen
++ (Ball)noting:(Ball)b in:(MutableArray<Ball> *)seen
 {
     [seen addObject:b];
     if (seen.count % 3 == 0) { return b; }
     return [b faster:1.0f];
 }
-+ (float)best:(const Ball *)balls count:(WYVUInteger)n { Ball b = [R search:balls count:n]; return b.speed + (float)(b.hits & 0xff); }
-+ (void)replace:(Ball *)balls count:(WYVUInteger)n
++ (float)best:(const Ball *)balls count:(UInteger)n { Ball b = [R search:balls count:n]; return b.speed + (float)(b.hits & 0xff); }
++ (void)replace:(Ball *)balls count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) { balls[i] = [R swap:balls[i]]; }
+    for (UInteger i = 0; i < n; i++) { balls[i] = [R swap:balls[i]]; }
     if (n > 1) { balls[0] = [balls[n - 1] faster:2.0f]; }
 }
-+ (void)mixed:(double *)to count:(WYVUInteger)n seed:(int)seed times:(int)times
++ (void)mixed:(double *)to count:(UInteger)n seed:(int)seed times:(int)times
 {
     if (n < 14) { return; }
     Mix m = [R turn:[R mix:seed] times:times & 15];
@@ -93,7 +93,7 @@ typedef struct { double only; } One;
     to[5] = (double)m.f; to[6] = m.g; to[7] = (double)m.h; to[8] = (double)m.i; to[9] = (double)m.j; to[10] = (double)m.k;
     to[11] = (double)m.l; to[12] = (double)m.m; to[13] = (double)m.n;
 }
-+ (float)chain:(const Ball *)balls count:(WYVUInteger)n
++ (float)chain:(const Ball *)balls count:(UInteger)n
 {
     // sent on, passed on, thrown away
     float sum = [[R fastest:balls count:n] energy];
@@ -108,14 +108,14 @@ typedef struct { double only; } One;
 int main(void)
 {
     @autoreleasepool {
-        WYVMutableArray<Ball> *seen = [WYVMutableArray<Ball> array];
+        MutableArray<Ball> *seen = [MutableArray<Ball> array];
         Ball b = [R ball:1.0f speed:0.0f];
         for (int i = 0; i < 20; i++) { b = [R noting:b in:seen]; }
-        WYVLog(@"%zu %.1f %d", seen.count, b.speed, b.hits);
-        for (Ball s in seen) { WYVPrint(@"%d ", s.hits); }
+        Log(@"%zu %.1f %d", seen.count, b.speed, b.hits);
+        for (Ball s in seen) { Print(@"%d ", s.hits); }
         One half = [R one:1.5];
         One o = [R one:half.only];
-        WYVLog(@"%.1f", o.only);
+        Log(@"%.1f", o.only);
     }
     return 0;
 }

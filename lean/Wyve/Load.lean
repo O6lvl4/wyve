@@ -112,7 +112,7 @@ def openPackage (shown real : System.FilePath) (fetched : Option String := none)
   let j ← addFile (shown / manifest) (real / manifest) none
   let text := (← getFiles).files[j]!.text
   let { name, needs, .. } ← lift (readManifest text (j * fileLines + 1))
-  if preludeNames.contains name then wrong (j * fileLines + 1) s!"`{name}` is the language's own name"
+  if (coreWords ++ helperWords).any (fun (n, w) => n == name || w == name) then wrong (j * fileLines + 1) s!"`{name}` is the language's own name"
   let same := (fs.packages.filter (·.name == name)).size
   let unique := if same == 0 then name else s!"{name}${same + 1}"
   changeFiles fun fs => { fs with packages := fs.packages.push { name, unique, shown, real, needs, fetched } }
@@ -254,6 +254,16 @@ partial def importsOf (k : Nat) (toks : List Tok) (sees : List Nat) (packages : 
     importsOf k toks sees (packages ++ [{ package, renamed, line, to }])
   | _ => changeFiles fun fs => { fs with files := fs.files.modify k ({ · with sees, packages, tokens := toks }) }
 
+/-- What file `f` sees: a name, whose it is, and what it stands for. Its own package comes
+    first, so that a name new in another package cannot get in the way of one here. -/
+def Files.view {α} (fs : Files) (k : Nat) (of : Nat → List (String × α)) : List (String × String × α) :=
+  let f := fs.files[k]!
+  let shown (j : Nat) := fs.files[j]!.shown.toString
+  let own := (k :: f.sees).flatMap fun j => (of j).map fun (n, a) => (n, shown j, a)
+  let mine := Std.HashSet.ofList (own.map (·.1))
+  own ++ (f.packages.flatMap fun i => fs.packages[i.to]!.face.flatMap fun j => (of j).map fun (n, a) =>
+    ((i.renamed.lookup n).getD n, s!"the package `{i.package}`", a)).filter fun (n, _) => !mine.contains n
+
 /-- Read `file` and all it imports, each once. -/
 partial def loadAll (file : System.FilePath) : Load Unit := do
   let real ← IO.FS.realPath file
@@ -273,8 +283,15 @@ partial def loadAll (file : System.FilePath) : Load Unit := do
   while k < (← getFiles).files.size do
     let f := (← getFiles).files[k]!
     unless f.shown.fileName == some manifest do
-      importsOf k (← lift (tokensOf f.text (k * fileLines + 1))).toList [] []
+      importsOf k (← lift (lex f.text.toList (k * fileLines + 1) #[])).toList [] []
     k := k + 1
+  -- only now is it known which types a file sees
+  let fs ← getFiles
+  let types := fs.files.map fun f => (interfacesOf f.tokens).map (·.1) ++ (enumsOf f.tokens).map (·.1) ++ (aliasesOf f.tokens).map (·.1)
+  for at_ in [0:fs.files.size] do
+    let own := (fs.view at_ fun j => types[j]!.map fun n => (n, ())).map (·.1)
+    let tokens ← lift (programTokens own fs.files[at_]!.tokens.toArray)
+    changeFiles fun fs => { fs with files := fs.files.modify at_ ({ · with tokens := tokens.toList }) }
   -- packages in a circle could not be told apart from one package
   let fs ← getFiles
   let edges := fs.files.toList.flatMap fun f => f.packages.filterMap fun i => f.package.map fun p => (p, i.to, i.line)
@@ -301,16 +318,6 @@ def Files.called (fs : Files) (f : Source) (name : String) : String :=
   match f.package with
   | none => name
   | some p => if some p == fs.files[0]!.package || preludeNames.contains name then name else s!"{fs.packages[p]!.unique}${name}"
-
-/-- What file `f` sees: a name, whose it is, and what it stands for. Its own package comes
-    first, so that a name new in another package cannot get in the way of one here. -/
-def Files.view {α} (fs : Files) (k : Nat) (of : Nat → List (String × α)) : List (String × String × α) :=
-  let f := fs.files[k]!
-  let shown (j : Nat) := fs.files[j]!.shown.toString
-  let own := (k :: f.sees).flatMap fun j => (of j).map fun (n, a) => (n, shown j, a)
-  let mine := Std.HashSet.ofList (own.map (·.1))
-  own ++ (f.packages.flatMap fun i => fs.packages[i.to]!.face.flatMap fun j => (of j).map fun (n, a) =>
-    ((i.renamed.lookup n).getD n, s!"the package `{i.package}`", a)).filter fun (n, _) => !mine.contains n
 
 /-- Does the token between these two name an interface or a struct, going by its place? -/
 def namesType (before after : Option TokKind) : Bool :=
@@ -364,7 +371,7 @@ def Files.parsed (fs : Files) : Except Diag Module := do
       let after := (toks[i + 1]?).map (·.kind)
       let mut t' := t
       let next := (toks[i + 1]?).bind fun u => match u.kind with | .ident n => some n | _ => none
-      if t.kind == .ident "typedef" && next.any (!["struct", "enum", "WYV_ENUM"].contains ·) then naming := true
+      if t.kind == .ident "typedef" && next.any (!["struct", "enum"].contains ·) then naming := true
       if t.kind == .sym ";" then naming := false
       if naming then out := out.push t; before := some t.kind; continue
       if let .ident n := t.kind then
@@ -413,7 +420,7 @@ def Files.join (fs : Files) : Except Diag Module := do
 def Files.fill (fs : Files) (text : String) : String :=
   -- a fetched file goes by its address
   let text := match fs.store with | some d => text.replace s!"{d}/" "" | none => text
-  let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") (text.replace addedToStrings "WYVString")
+  let text := fs.packages.foldl (fun t p => t.replace s!"{p.unique}$" "") (text.replace addedToStrings "String")
   match text.splitOn "⟦" with
   | [] => ""
   | a :: rest => a ++ String.join (rest.map fun s => match s.splitOn "⟧" with
@@ -425,6 +432,6 @@ def Files.fill (fs : Files) (text : String) : String :=
 def Diag.renderIn (d : Diag) (fs : Files) (file : String) (clang : Bool := false) : String :=
   let shown := match fs.files[d.line / fileLines]? with | some f => f.shown.toString | none => file
   let render := if clang then Diag.renderClang else Diag.render
-  fs.fill (render { d with line := d.line % fileLines } (if d.line < fileLines then file else shown))
+  fs.fill (render { d with line := d.line % fileLines, msg := asWritten d.msg, notes := d.notes.map asWritten } (if d.line < fileLines then file else shown))
 
 end Wyve

@@ -1,5 +1,5 @@
 int main(void)
 {
-    for (WYVUInteger i = 0; i < 1000000; i++) { WYVLog(@"%zu %zu %@", i, i * 7919, @"words"); }
+    for (UInteger i = 0; i < 1000000; i++) { Log(@"%zu %zu %@", i, i * 7919, @"words"); }
     return 0;
 }

@@ -1,42 +1,42 @@
 // String variables that get other strings.
-typedef struct { WYVString *name; int n; } P;
+typedef struct { String *name; int n; } P;
 
 @interface T
-+ (WYVString *)longest:(WYVArray<WYVString *> *)names;
-+ (WYVString *)sign:(int)n;
-+ (WYVString *)last:(WYVString *)path;
-+ (WYVString *)repeat:(WYVString *)s times:(int)n;
-+ (int)words:(WYVString *)text;
++ (String *)longest:(Array<String *> *)names;
++ (String *)sign:(int)n;
++ (String *)last:(String *)path;
++ (String *)repeat:(String *)s times:(int)n;
++ (int)words:(String *)text;
 @end
 @implementation T
-+ (WYVString *)longest:(WYVArray<WYVString *> *)names
++ (String *)longest:(Array<String *> *)names
 {
-    WYVString *best = @"none";
-    for (WYVString *name in names) { if (name.length > best.length || [best isEqualToString:@"none"]) { best = name; } }
+    String *best = @"none";
+    for (String *name in names) { if (name.length > best.length || [best isEqualToString:@"none"]) { best = name; } }
     return best;
 }
-+ (WYVString *)sign:(int)n
++ (String *)sign:(int)n
 {
-    WYVString *s = @"zero";
+    String *s = @"zero";
     if (n > 0) { s = @"plus"; } else if (n < 0) { s = @"minus"; }
     return s;
 }
-+ (WYVString *)last:(WYVString *)path
++ (String *)last:(String *)path
 {
-    WYVString *rest = path;
+    String *rest = path;
     while ([rest indexOf:'/'] < rest.length) { rest = [rest substringFromIndex:[rest indexOf:'/'] + 1]; }
     return rest;
 }
-+ (WYVString *)repeat:(WYVString *)s times:(int)n
++ (String *)repeat:(String *)s times:(int)n
 {
-    WYVString *all = @"";
+    String *all = @"";
     for (int i = 0; i < n; i++) { all = [all stringByAppendingString:s]; }
     return all;
 }
-+ (int)words:(WYVString *)text
++ (int)words:(String *)text
 {
     int n = 0;
-    WYVString *rest = [text stringByTrimmingWhitespace];
+    String *rest = [text stringByTrimmingWhitespace];
     while (rest.length > 0) {
         n++;
         rest = [[rest substringFromIndex:[rest indexOf:' '] < rest.length ? [rest indexOf:' '] : rest.length] stringByTrimmingWhitespace];
@@ -47,47 +47,47 @@ typedef struct { WYVString *name; int n; } P;
 
 int main(void)
 {
-    WYVString *s = @"a";
-    WYVLog(@"%@", s);
+    String *s = @"a";
+    Log(@"%@", s);
     s = @"bcd";
-    WYVLog(@"%@ %zu %c", s, s.length, s[1]);
-    WYVString *t = s;
+    Log(@"%@ %zu %c", s, s.length, s[1]);
+    String *t = s;
     s = [s substringFromIndex:1];
     s = [s stringByAppendingString:t];
-    WYVLog(@"%@ %@", s, t);
+    Log(@"%@ %@", s, t);
     s = s;
-    s = [WYVString stringWithFormat:@"%@-%d", s, 5];
-    WYVLog(@"%@", s);
-    WYVMutableArray<WYVString *> *names = [WYVMutableArray<WYVString *> array];
-    WYVLog(@"%@", [T longest:names]);
+    s = [String stringWithFormat:@"%@-%d", s, 5];
+    Log(@"%@", s);
+    MutableArray<String *> *names = [MutableArray<String *> array];
+    Log(@"%@", [T longest:names]);
     for (int i = 0; i < 200; i++) { [names addObject:[T repeat:@"x" times:i % 7]]; }
     [names addObject:@"the longest"];
     s = names[3];
     for (int i = 0; i < 2000; i++) { [names addObject:@"more"]; }
-    WYVLog(@"%@ %@ %@ %@ %@", [T longest:names], s, [T sign:3], [T sign:-3], [T sign:0]);
-    WYVLog(@"%@ %@ %d %d", [T last:@"/usr/local/bin"], [T last:@"file"], [T words:@"  the cat  sat "], [T words:@""]);
-    WYVMutableArray<P> *ps = [WYVMutableArray<P> array];
-    for (int i = 0; i < 100; i++) { [ps addObject:(P){[WYVString stringWithFormat:@"p%d", i], i}]; }
+    Log(@"%@ %@ %@ %@ %@", [T longest:names], s, [T sign:3], [T sign:-3], [T sign:0]);
+    Log(@"%@ %@ %d %d", [T last:@"/usr/local/bin"], [T last:@"file"], [T words:@"  the cat  sat "], [T words:@""]);
+    MutableArray<P> *ps = [MutableArray<P> array];
+    for (int i = 0; i < 100; i++) { [ps addObject:(P){[String stringWithFormat:@"p%d", i], i}]; }
     s = @"";
     for (P p in ps) { if (p.n % 33 == 0) { s = p.name; } }
     ps[99].name = @"new";
     for (int i = 0; i < 5000; i++) { ps[0].name = @"filling the text up, again and again"; }
-    WYVLog(@"%@ %@", s, ps[99].name);
+    Log(@"%@ %@", s, ps[99].name);
     for (int i = 0; i < 3; i++) {
         @autoreleasepool {
-            WYVString *inner = [s stringByAppendingString:@"?"];
+            String *inner = [s stringByAppendingString:@"?"];
             if (i == 1) { inner = [inner stringByAppendingString:@"!"]; }
-            WYVPrint(@"%@ ", inner);
+            Print(@"%@ ", inner);
         }
     }
-    WYVLog(@"");
+    Log(@"");
     // an array that a string leads to, and that grows: it moves, and the string stays with what it was
-    WYVMutableArray<WYVByte> *bytes = [WYVMutableArray<WYVByte> array];
+    MutableArray<Byte> *bytes = [MutableArray<Byte> array];
     [bytes addObject:'h']; [bytes addObject:'i'];
-    WYVString *b = @"";
-    b = [WYVString stringWithBytes:bytes length:bytes.count];
+    String *b = @"";
+    b = [String stringWithBytes:bytes length:bytes.count];
     for (int i = 0; i < 100000; i++) { [bytes addObject:'.']; }
     bytes[0] = 'X';
-    WYVLog(@"%@", b);
+    Log(@"%@", b);
     return 0;
 }

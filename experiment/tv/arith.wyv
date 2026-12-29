@@ -5,23 +5,23 @@
 @bounds(a: n, b: n, c: n, result: n)
 @vectorize(require, width: 8)
 + (void)fuse:(@noalias const float *)a times:(@noalias const float *)b plus:(@noalias const float *)c
-        into:(@noalias float *)result count:(WYVUInteger)n;
+        into:(@noalias float *)result count:(UInteger)n;
 @effect(reads(a, result), writes(result))
 @bounds(a: n, result: n)
 @vectorize(require, width: 8)
-+ (void)scale:(@noalias const float *)a by:(float)gain into:(@noalias float *)result count:(WYVUInteger)n;
++ (void)scale:(@noalias const float *)a by:(float)gain into:(@noalias float *)result count:(UInteger)n;
 @effect(reads(a), writes(result))
 @bounds(a: n, result: n)
 @vectorize(require, width: 8)
-+ (void)differ:(@noalias const float *)a into:(@noalias float *)result count:(WYVUInteger)n;
++ (void)differ:(@noalias const float *)a into:(@noalias float *)result count:(UInteger)n;
 @end
 
 @implementation Arith
 + (void)fuse:(@noalias const float *)a times:(@noalias const float *)b plus:(@noalias const float *)c
-        into:(@noalias float *)result count:(WYVUInteger)n
-{ for (WYVUInteger i = 0; i < n; i++) { result[i] = fma(a[i], b[i], c[i]); } }
-+ (void)scale:(@noalias const float *)a by:(float)gain into:(@noalias float *)result count:(WYVUInteger)n
-{ for (WYVUInteger i = 0; i < n; i++) { result[i] = fma(gain, a[i], result[i]) - a[i]; } }
-+ (void)differ:(@noalias const float *)a into:(@noalias float *)result count:(WYVUInteger)n
-{ for (WYVUInteger i = 0; i + 1 < n; i++) { result[i] = (a[i + 1] - a[i]) * 0.5f - 1.0f; } }
+        into:(@noalias float *)result count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { result[i] = fma(a[i], b[i], c[i]); } }
++ (void)scale:(@noalias const float *)a by:(float)gain into:(@noalias float *)result count:(UInteger)n
+{ for (UInteger i = 0; i < n; i++) { result[i] = fma(gain, a[i], result[i]) - a[i]; } }
++ (void)differ:(@noalias const float *)a into:(@noalias float *)result count:(UInteger)n
+{ for (UInteger i = 0; i + 1 < n; i++) { result[i] = (a[i + 1] - a[i]) * 0.5f - 1.0f; } }
 @end

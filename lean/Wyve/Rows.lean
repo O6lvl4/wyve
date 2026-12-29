@@ -245,9 +245,67 @@ def Rows.change (rs : Rows) (line : Nat) (type rows : String) (i : SExpr) (f : S
       | .part first many item => first ++ each many item))]
   err line s!"a row that can change has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`, and `row[j] = …`; there is no `{f}`"
 
+/-! ### Rows that a loop goes through by number
+
+`for (j = 0; j < rows[i].count; j++) { … rows[i][j] … }` asks in each round where row `i` begins and how long it is, which
+keeps the loop off vectors. While neither `i` nor `rows` changes in there, the row can have a name, as if
+`WYVArray<int> *row = rows[i];` stood before the loop. The test asks for `rows[i]` whatever happens, so if there is no
+such row the program stops in the same place. -/
+
+/-- The rows `x[i]`, by the names `x` and `i`, that are asked for whenever `e` is worked out. -/
+partial def Rows.asked (rs : Rows) : SExpr → List (String × String)
+  | .index a (.var i) | .send (.index a (.var i)) _ [] => match rs.at? a with
+    | some (x, .rows .., _) => if i.contains '.' then [] else [(x, i)]
+    | _ => []
+  | .bin _ a b | .cmp _ a b => rs.asked a ++ rs.asked b
+  | .cast _ a => rs.asked a
+  | _ => []
+
+/-- Does it put another row in the place of one of `x`? -/
+partial def SStmt.replaces (x : String) : SStmt → Bool
+  | .assign a _ _ _ _ => headOf a == x
+  | .ite _ a b _ => a.any (·.replaces x) || b.any (·.replaces x)
+  | .while _ b u _ => b.any (·.replaces x) || u.any (·.replaces x)
+  | .pool b _ | .loop _ _ _ _ b _ => b.any (·.replaces x)
+  | _ => false
+
+/-- The loop with the test `test`, the counter `j` and the body `b`, whose row `x[i]` gets the name `row`; none if it may change. -/
+def Rows.naming (rs : Rows) (test : SExpr) (j : List String) (b : List SStmt) : Option (String × String × String × (SExpr → SExpr)) := do
+  let (x, i) ← (rs.asked test).head?
+  let some (_, .rows type _ false, _) := rs.at? x | none
+  let kept := !j.contains i && !b.any fun s => s.hasBlock || s.sets.contains i || s.declares.any (fun y => y == i || y == x) || s.growsIt x || s.replaces x
+  if !kept then none
+  let row := s!"{x}$at${i}"
+  return (type, row, i, SExpr.mapped fun
+    | .index a (.call "#at" n [.var i', k]) => if i' == i && headOf a == x then .index (row ++ (a.drop x.length).toString) k else .index a (.call "#at" n [.var i', k])
+    | .index a (.var i') => if i' == i && a != x && headOf a == x && isCount (a.drop x.length).toString then .var (countName row) else .index a (.var i')
+    | .send (.index a (.var i')) f [] => if i' == i && a == x && isCount ("." ++ f) then .var (countName row) else .send (.index a (.var i')) f []
+    | e => e)
+
+/-- A loop, with the row it goes through named before it, if it is one of those. -/
+def Rows.named (rs : Rows) (s : SStmt) : Option SStmt := do
+  let before (x : String × String × String × (SExpr → SExpr)) (of : String) (s : SStmt) (l : Nat) : SStmt :=
+    .ite (.bool true) [.pointer x.1 x.2.1 (.index of (.var x.2.2.1)) l, s] [] l
+  let owner (test : SExpr) : String := ((rs.asked test).head?.map (·.1)).getD ""
+  match s with
+  | .loop j lo k hi b l =>
+    let r ← rs.naming hi [j] b
+    return before r (owner hi) (.loop j lo k (r.2.2.2 hi) (b.map (·.mapped r.2.2.2)) l) l
+  | .ite (.bool true) [.decl t j lo l', .while c b u l''] [] l =>
+    if !(lo matches .int _ | .var _) then none
+    let r ← rs.naming c [j] (b ++ u)
+    let go := (·.mapped r.2.2.2)
+    return before r (owner c) (.ite (.bool true) [.decl t j lo l', .while (r.2.2.2 c) (b.map go) (u.map go) l''] [] l) l
+  | .while c b u l =>
+    let r ← rs.naming c [] (b ++ u)
+    let go := (·.mapped r.2.2.2)
+    return before r (owner c) (.while (r.2.2.2 c) (b.map go) (u.map go) l) l
+  | _ => none
+
 partial def Rows.stmts (rs : Rows) : List SStmt → E (List SStmt)
   | [] => return []
   | s :: ss => do
+    let s := (rs.named s).getD s
     let e (l : Nat) := rs.expr l
     let block (b : List SStmt) (l : Nat) : SStmt := .ite (.bool true) b [] l
     let push (a : String) (v : SExpr) (l : Nat) : SStmt := .expr (.call a "addObject:" [v]) l

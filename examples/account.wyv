@@ -2,21 +2,21 @@
 //
 //   $ wyvec run account.wyv
 
-@interface Account : WYVStruct
-@property (nonatomic, copy, readonly) WYVString *owner;
-@property (nonatomic, readonly) WYVInteger balance;
-@property (nonatomic) WYVInteger limit;
-- (instancetype)initWithOwner:(WYVString *)owner;
-- (instancetype)initWithOwner:(WYVString *)owner balance:(WYVInteger)balance;
-- (void)deposit:(WYVInteger)amount;
-- (BOOL)withdraw:(WYVInteger)amount;
+@interface Account : Struct
+@property (nonatomic, copy, readonly) String *owner;
+@property (nonatomic, readonly) Integer balance;
+@property (nonatomic) Integer limit;
+- (instancetype)initWithOwner:(String *)owner;
+- (instancetype)initWithOwner:(String *)owner balance:(Integer)balance;
+- (void)deposit:(Integer)amount;
+- (BOOL)withdraw:(Integer)amount;
 @end
 
 @implementation Account
 
-- (instancetype)initWithOwner:(WYVString *)owner { return [self initWithOwner:owner balance:0]; }
+- (instancetype)initWithOwner:(String *)owner { return [self initWithOwner:owner balance:0]; }
 
-- (instancetype)initWithOwner:(WYVString *)owner balance:(WYVInteger)balance
+- (instancetype)initWithOwner:(String *)owner balance:(Integer)balance
 {
     self = [super init];
     if (self) {
@@ -27,9 +27,9 @@
     return self;
 }
 
-- (void)deposit:(WYVInteger)amount { _balance += amount; }
+- (void)deposit:(Integer)amount { _balance += amount; }
 
-- (BOOL)withdraw:(WYVInteger)amount
+- (BOOL)withdraw:(Integer)amount
 {
     if (amount > self.limit || amount > self.balance) return NO;
     _balance -= amount;
@@ -39,11 +39,11 @@
 @end
 
 @interface Account (Printing)
-- (WYVString *)summary;
+- (String *)summary;
 @end
 
 @implementation Account (Printing)
-- (WYVString *)summary { return [WYVString stringWithFormat:@"%@ has %d", self.owner, self.balance]; }
+- (String *)summary { return [String stringWithFormat:@"%@ has %d", self.owner, self.balance]; }
 @end
 
 int main(void)
@@ -51,17 +51,17 @@ int main(void)
     Account ann = [[Account alloc] initWithOwner:@"Ann" balance:1000];
     Account ben = [[Account alloc] initWithOwner:@"Ben"];
 
-    WYVInteger amount = 300;
+    Integer amount = 300;
     if ([ann withdraw:amount]) [ben deposit:amount];
-    WYVLog(@"%@, %@", ann.summary, ben.summary);
+    Log(@"%@, %@", ann.summary, ben.summary);
 
-    WYVLog(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+    Log(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
     ann.limit = 1000;
-    WYVLog(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+    Log(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
 
     // an object is a value, so this is another account from here on
     Account copy = ann;
     [copy deposit:1];
-    WYVLog(@"%@, %@", [ann summary], [copy summary]);
+    Log(@"%@, %@", [ann summary], [copy summary]);
     return 0;
 }

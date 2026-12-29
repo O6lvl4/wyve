@@ -28,12 +28,12 @@ W, C = [], []
 while len(W) < n:
     e, t = value(r.randint(1, 3))
     to = r.choice({9: [1, 2, 4], 0: [1, 2, 3, 4], 1: [1, 2, 4], 2: [2], 3: [3, 4], 4: [4]}[t])
-    names = {1: ("int", "%d", "int", "%d"), 2: ("WYVInt64", "%lld", "long long", "%lld"), 3: ("float", "%.12f", "float", "%.12f"), 4: ("double", "%.12f", "double", "%.12f")}[to]
-    W.append(f"    {{ {names[0]} v = {e}; WYVLog(@\"{names[1]}\", v); }}"); C.append(f"    {{ {names[2]} v = {e}; printf(\"{names[3]}\\n\", v); }}")
+    names = {1: ("int", "%d", "int", "%d"), 2: ("Int64", "%lld", "long long", "%lld"), 3: ("float", "%.12f", "float", "%.12f"), 4: ("double", "%.12f", "double", "%.12f")}[to]
+    W.append(f"    {{ {names[0]} v = {e}; Log(@\"{names[1]}\", v); }}"); C.append(f"    {{ {names[2]} v = {e}; printf(\"{names[3]}\\n\", v); }}")
 start = lambda i64, byte: f"{byte} c = 200, k = 7; int a = -13, b = 41; {i64} l = 5000000011; float f = 1.1f, g = -7.3f; double d = 0.1;\n"
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
-    (d / "a.wyv").write_text("int main(void) {\n" + start("WYVInt64", "WYVByte") + "\n".join(W) + "\n    return 0;\n}\n")
+    (d / "a.wyv").write_text("int main(void) {\n" + start("Int64", "Byte") + "\n".join(W) + "\n    return 0;\n}\n")
     # each operation in its own type, not fused with the next
     (d / "a.c").write_text("#include <stdio.h>\n#pragma STDC FP_CONTRACT OFF\nint main(void) {\n" + start("long long", "unsigned char") + "\n".join(C) + "\n}\n")
     for cmd in ([wyvec, "exe", d / "a.wyv", "-o", d / "w"], ["cc", "-w", "-ffp-contract=off", "-o", d / "c", d / "a.c"]):

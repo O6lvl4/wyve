@@ -1,0 +1,50 @@
+// Adding up small numbers in a loop that gives each a name first, as `for … in` does. Where the sum cannot leave its 64
+// bits there is no check in the loop; where it could, there is.
+@interface Totals
++ (Int64)of:(Array<int> *)xs from:(Int64)start;
++ (Int64)ofBytes:(Array<Byte> *)xs from:(Int64)start;
++ (Int64)named:(Array<int> *)xs from:(Int64)start;
++ (Int64)last:(Array<int> *)xs from:(Int64)start;
+@end
+
+@implementation Totals
++ (Int64)of:(Array<int> *)xs from:(Int64)start
+{
+    for (int x in xs) { start += x; }
+    return start;
+}
+
++ (Int64)ofBytes:(Array<Byte> *)xs from:(Int64)start
+{
+    for (Byte x in xs) { start += x; }
+    return start;
+}
+
++ (Int64)named:(Array<int> *)xs from:(Int64)start
+{
+    for (UInteger i = 0; i < xs.count; i++) { int x = xs[i]; start += x; }
+    return start;
+}
+
+// what the name holds is still there after the loop
++ (Int64)last:(Array<int> *)xs from:(Int64)start
+{
+    int x = 7;
+    for (UInteger i = 0; i < xs.count; i++) { x = xs[i]; start += x; }
+    return start * 10 + x;
+}
+@end
+
+int main(void)
+{
+    Array<int> *none = @[];
+    Array<int> *xs = @[2147483647, -2147483647 - 1, 5, -3, 2147483647];
+    Array<Byte> *bytes = @[(Byte)255, (Byte)0, (Byte)3];
+    // 2^61 is where the loop without a check ends to be the one that runs
+    Int64 edge = 2305843009213693952;
+    for (Int64 start in @[(Int64)0, edge - 1, edge, -edge, -edge - 1, 9223372034707292157, -9223372034707292161]) {
+        Log(@"%ld %ld %ld %ld", [Totals of:xs from:start], [Totals named:xs from:start], [Totals ofBytes:bytes from:-start], [Totals of:none from:start]);
+    }
+    Log(@"%ld %ld", [Totals last:xs from:0], [Totals last:none from:1]);
+    return 0;
+}

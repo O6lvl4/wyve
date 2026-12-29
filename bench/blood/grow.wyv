@@ -1,26 +1,26 @@
 @interface G
-+ (WYVInt64)push:(WYVUInteger)n;
-+ (WYVInt64)few:(WYVUInteger)rounds of:(WYVUInteger)n;
++ (Int64)push:(UInteger)n;
++ (Int64)few:(UInteger)rounds of:(UInteger)n;
 @end
 @implementation G
-+ (WYVInt64)push:(WYVUInteger)n
++ (Int64)push:(UInteger)n
 {
-    WYVInt64 sum = 0;
+    Int64 sum = 0;
     @autoreleasepool {
-        WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
-        for (WYVUInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
-        for (WYVUInteger i = 0; i < xs.count; i++) { sum += (WYVInt64)xs[i]; }
+        MutableArray<int> *xs = [MutableArray<int> array];
+        for (UInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
+        for (UInteger i = 0; i < xs.count; i++) { sum += (Int64)xs[i]; }
     }
     return sum;
 }
-+ (WYVInt64)few:(WYVUInteger)rounds of:(WYVUInteger)n
++ (Int64)few:(UInteger)rounds of:(UInteger)n
 {
-    WYVInt64 sum = 0;
-    for (WYVUInteger r = 0; r < rounds; r++) {
+    Int64 sum = 0;
+    for (UInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
-            WYVMutableArray<int> *xs = [WYVMutableArray<int> array];
-            for (WYVUInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
-            sum += (WYVInt64)xs[n - 1] + (WYVInt64)xs.count;
+            MutableArray<int> *xs = [MutableArray<int> array];
+            for (UInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
+            sum += (Int64)xs[n - 1] + (Int64)xs.count;
         }
     }
     return sum;
