@@ -1109,6 +1109,15 @@ fn is_choice(b: &Block, blocks: &[Block]) -> bool {
     }
 }
 
+/// Does it end with a question that nobody foresees the answer to? So does each in the order of two short strings, where LLVM
+/// makes four jumps of the one that puts four differences together, if it is not told.
+fn is_unforeseen(f: &Fun, b: &Block, blocks: &[Block]) -> bool {
+    match f.iface.as_str() {
+        "WYVMath" => is_choice(b, blocks),
+        _ => f.symbol == "WYVString__orderShort_" && matches!(b.end, End::Branch(_, _, _)),
+    }
+}
+
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
 struct Told {
     ends: Vec<(usize, String)>,
@@ -1366,7 +1375,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
         }
-        if let (true, Some(last)) = (f.iface == "WYVMath" && is_choice(b, &blocks), t.out.last_mut()) {
+        if let (true, Some(last)) = (is_unforeseen(f, b, &blocks), t.out.last_mut()) {
             last.push_str(", !unpredictable !{}");
         }
     }
