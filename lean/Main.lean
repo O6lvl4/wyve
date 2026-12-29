@@ -1035,13 +1035,73 @@ def parts (prog : VerifiedProg) (main : Bool) (many : Nat := 1) : IO (Array Part
   let full := ((← IO.getEnv "WYVE_PIECE").bind String.toNat?).getD (max 1500 (total / 64))
   return (pieces prog full main many).toArray
 
+/-- The words of a command as `clang -###` prints them, each in quotes. -/
+def quoted : List Char → Option (List String)
+  | [] => some []
+  | ' ' :: cs => quoted cs
+  | '"' :: cs => word [] cs
+  | _ => none
+where
+  word (seen : List Char) : List Char → Option (List String)
+    | '"' :: cs => (quoted cs).map (String.ofList seen.reverse :: ·)
+    | '\\' :: c :: cs => word (c :: seen) cs
+    | c :: cs => word (c :: seen) cs
+    | [] => none
+
+/-- To link, clang only works out how to call the linker. That does not depend on what is linked, so it is
+    asked while the source is still being checked, with the file `here.o` in the place of all others. -/
+structure Linker where
+  place : String
+  words : Task (Except IO.Error (Option (List String)))
+
+/-- What stands around the files for the linker. -/
+def around (main : Bool) (out : System.FilePath) : Array String × Array String :=
+  if main then (#["-o", out.toString], #["-lm"])
+  else if out.extension == some "o" then (#["-r", "-nostdlib", "-o", out.toString], #[])
+  else (#["-shared", "-o", out.toString], #["-lm"])
+
+def Linker.ask (dir out : System.FilePath) (main : Bool) : IO Linker := do
+  let place := (dir / "here.o").toString
+  IO.FS.writeFile place ""
+  let (before, after) := around main out
+  let words ← IO.asTask (prio := .dedicated) do
+    let (cmd, env) ← clangCommand
+    let r ← IO.Process.output { cmd, args := #["-###"] ++ before ++ #[place] ++ after, env }
+    -- one command, or it is not as simple as that
+    let [line] := (r.stderr.splitOn "\n").filter (·.startsWith " \"") | return none
+    let some words := quoted line.toList | return none
+    return if r.exitCode == 0 && words.count place == 1 then some words else none
+  return { place, words }
+
+/-- Link `objs`. If the linker cannot be called as clang said, or finds something wrong, clang does it, and
+    has the say. -/
+def linked (linker : Option Linker) (main : Bool) (out : System.FilePath) (objs : Array String) : IO Unit := do
+  if let some l := linker then
+    -- by itself, a single piece is still IR
+    if objs.all (·.endsWith ".o") then
+      if let .ok (some (cmd :: args)) := l.words.get then
+        let done ← try
+            let r ← IO.Process.output { cmd, args := (args.flatMap fun a => if a == l.place then objs.toList else [a]).toArray }
+            pure (r.exitCode == 0 && r.stderr.isEmpty)
+          catch _ => pure false
+        if done then return
+  let (before, after) := around main out
+  clang (before ++ objs ++ after)
+
+/-- What was started before the source was checked. -/
+structure Waiting where
+  clangs : Array Early := #[]
+  linker : Option Linker := none
+
 /-- Start clang early for a program at `out`, or a library. An object file is not made in this way: when
     clang fails there, it may take away the one that was there before. -/
-def early (dir out : System.FilePath) (main : Bool) (many : Nat) : IO (Array Early) := do
+def early (dir out : System.FilePath) (main : Bool) (many : Nat) : IO Waiting := do
   let before := level ++ #["-Wno-override-module"] ++ (← targetFlags main)
-  if many > 1 then return ← (Array.range many).mapM fun k => Early.start (before ++ #["-c", "-o", (dir / s!"{k}.o").toString]) #[]
-  if !main && out.extension == some "o" then return #[]
-  return #[← Early.start (before ++ (if main then #[] else #["-shared"]) ++ #["-o", out.toString]) #["-lm"]]
+  if many > 1 then
+    let clangs ← (Array.range many).mapM fun k => Early.start (before ++ #["-c", "-o", (dir / s!"{k}.o").toString]) #[]
+    return { clangs, linker := some (← Linker.ask dir out main) }
+  if !main && out.extension == some "o" then return {}
+  return { clangs := #[← Early.start (before ++ (if main then #[] else #["-shared"]) ++ #["-o", out.toString]) #["-lm"]] }
 
 /-- If there are enough clangs that wait, they get the pieces, and the others are told that there is nothing. -/
 def Early.takes (es : Array Early) (file : String) (todo : Array Part) : IO Bool := do
@@ -1091,18 +1151,17 @@ def compiled (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main
   return some (← objects dir file todo main)
 
 /-- Make a program of the module at `exe`. -/
-def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
-  let some objs ← compiled dir file prog true waiting | return
-  clang (#["-o", exe.toString] ++ objs ++ #["-lm"])
+def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Waiting := {}) : IO Unit := do
+  let some objs ← compiled dir file prog true waiting.clangs | return
+  linked waiting.linker true exe objs
 
 /-- Make a library: an object file if the name ends in `.o`, else a shared one. -/
-def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
-  let some objs ← compiled dir file prog false waiting | return
+def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Waiting := {}) : IO Unit := do
+  let some objs ← compiled dir file prog false waiting.clangs | return
   if out.extension == some "o" && objs.back?.any (·.endsWith ".ll") then
     clang (objs ++ #["-c", "-o", out.toString])
     return
-  let how := if out.extension == some "o" then #["-r", "-nostdlib"] else #["-shared"]
-  clang (how ++ #["-o", out.toString] ++ objs ++ if out.extension == some "o" then #[] else #["-lm"])
+  linked waiting.linker false out objs
 
 /-- `path` as seen from the folder `base`; both are absolute, without links. -/
 def pathFrom (base path : System.FilePath) : String :=
@@ -1306,12 +1365,12 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
   let hasMain := files.files.any fun f => (f.text.splitOn "int main").length > 1
   let size := (files.files.map (·.text.utf8ByteSize)).sum
   let many := if size > 2000 then 3 else 1
-  let waiting ← if wrong.isSome || size > 20000 then pure #[] else match cmd, opt with
+  let waiting : Waiting ← if wrong.isSome || size > 20000 then pure {} else match cmd, opt with
     | "lib", some out => early dir out false many
-    | "exe", some out => if hasMain then early dir out true many else pure #[]
-    | "run", _ => if hasMain then early dir (dir / "p") true many else pure #[]
-    | _, _ => pure #[]
-  let nothing : IO Unit := for e in waiting do e.cancel
+    | "exe", some out => if hasMain then early dir out true many else pure {}
+    | "run", _ => if hasMain then early dir (dir / "p") true many else pure {}
+    | _, _ => pure {}
+  let nothing : IO Unit := for e in waiting.clangs do e.cancel
   let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>

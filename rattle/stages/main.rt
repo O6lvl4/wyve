@@ -76,7 +76,7 @@ fn all() {
             Err(Stop::Wrong(m)) => wrong.push(m),
             Ok(()) => match all.join() {
                 Err(m) => wrong.push(m),
-                Ok(j) => match to(&stage, Program { masked: on.masked, ..Program::of(j) }, on) {
+                Ok(j) => match to(&stage, Program { x86: on.x86, masked: on.masked, ..Program::of(j) }, on) {
                     Ok(s) => out.push_str(&s),
                     Err(ms) => wrong = ms,
                 },

@@ -39,7 +39,8 @@ pub struct Program {
     pub columnar: Vec<String>,
     /// The constants that each file sees
     pub constants_of: Vec<Vec<(String, Expr)>>,
-    /// Is it for a machine that is `Machine::masked`? Then a part of the prelude is written another way.
+    /// Is it for a machine that is `Machine::x86`, or `Machine::masked`? Then a part of the prelude is written another way.
+    pub x86: bool,
     pub masked: bool,
 }
 
@@ -58,7 +59,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, constants_of: j.constants_of, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, constants_of: j.constants_of, x86: false, masked: false,
         }
     }
 

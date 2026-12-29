@@ -259,6 +259,11 @@ impl Program {
             }
         }
         let mut text = String::from(sources::PRELUDE);
+        if self.x86 {
+            // telling whether two are the same goes one way for all of 8 to 32 bytes
+            let more = ") {\n        if (n > 32)";
+            text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
+        }
         if self.masked {
             // comparing the order goes one way for all up to 32 bytes instead of asking for the length
             let look = ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:";

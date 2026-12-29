@@ -58,7 +58,7 @@ fn machine() -> emit::Machine {
 
 fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
     match files.join() {
-        Ok(j) => Ok(Program { masked: is_masked(is_x86()), ..Program::of(j) }),
+        Ok(j) => Ok(Program { x86: is_x86(), masked: is_masked(is_x86()), ..Program::of(j) }),
         Err(m) => Err(vec![m]),
     }
 }
@@ -157,6 +157,17 @@ fn level() -> Vec<String> {
     out
 }
 
+/// What stands around the files for the linker.
+fn around(main: bool, out: &str) -> (Vec<String>, Vec<String>) {
+    if main {
+        (words(&["-o", out]), words(&["-lm"]))
+    } else if out.ends_with(".o") {
+        (words(&["-r", "-nostdlib", "-o", out]), Vec::new())
+    } else {
+        (words(&["-shared", "-o", out]), words(&["-lm"]))
+    }
+}
+
 /// Start clang early for a program at `out`, or a library. An object file is not made in this way: when clang fails there,
 /// it may take away the one that was there before.
 fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
@@ -169,6 +180,8 @@ fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
             args.extend(words(&["-c", "-o", &dir.file(&format!("{k}.o"))]));
             waiting.start(&args, &[])?;
         }
+        let (first, last) = around(main, out);
+        waiting.ask(dir.file("here.o"), &first, &last)?;
     } else if main || !out.ends_with(".o") {
         if !main {
             before.push(String::from("-shared"));
@@ -241,10 +254,8 @@ fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, waiting: &mut Early) -
         Some(o) => o,
         None => return Ok(()),
     };
-    let mut args = words(&["-o", exe]);
-    args.extend(objs);
-    args.push(String::from("-lm"));
-    clang(&args)
+    let (first, last) = around(true, exe);
+    waiting.link(&first, &objs, &last)
 }
 
 /// Make a library: an object file if the name ends in `.o`, else a shared one.
@@ -253,18 +264,12 @@ fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, waiting: &mut Early
         Some(o) => o,
         None => return Ok(()),
     };
-    let object = out.ends_with(".o");
-    if object && objs.last().map_or(false, |o| o.ends_with(".ll")) {
+    if out.ends_with(".o") && objs.last().map_or(false, |o| o.ends_with(".ll")) {
         objs.extend(words(&["-c", "-o", out]));
         return clang(&objs);
     }
-    let mut args = if object { words(&["-r", "-nostdlib"]) } else { words(&["-shared"]) };
-    args.extend(words(&["-o", out]));
-    args.extend(objs);
-    if !object {
-        args.push(String::from("-lm"));
-    }
-    clang(&args)
+    let (first, last) = around(false, out);
+    waiting.link(&first, &objs, &last)
 }
 
 /// Compile to `dir/k.o`. Does LLVM's own optimization record say each required loop was vectorized as asked?
