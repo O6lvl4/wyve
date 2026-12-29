@@ -1,11 +1,12 @@
 #![dialect(Rust)]
 //! What becomes of each program on its way to the check, in the words of `Stages.lean`. The second argument
-//! names the stage, and the third what is special about the machine: `x86`, `masked`.
+//! names the stage, and the third what is special about the machine: `x86`, `masked`,
+//! and `under` or `many` for what a loop asks.
 
 use wyve::lex::Mistake;
 use wyve::load::{Files, Stop};
 use wyve::emit;
-use wyve::opt::{best, opt_marked};
+use wyve::opt::{best, opt_marked, Asking};
 use wyve::program::Program;
 use wyve::show;
 use wyve::tell::separate;
@@ -22,7 +23,7 @@ fn to(stage: &str, p: Program, on: emit::Machine) -> Result<String, Vec<Mistake>
     if stage == "text" {
         let p = p.clone();
         let own = p.clone().checked()?;
-        let all = best(&own);
+        let all = best(&own, on.asking);
         let mut out = emit::emit("FILE", &own, all.clone(), on);
         out.push_str("=====\n");
         out.push_str(&emit::emit("FILE", &own, all.clone(), emit::Machine { sme: true, ..on }));
@@ -31,7 +32,7 @@ fn to(stage: &str, p: Program, on: emit::Machine) -> Result<String, Vec<Mistake>
             out.push_str(&emit::emit_part("FILE", q, on));
         }
         // the copy for `wyvec why`
-        let told = opt_marked(&p.elab(true)?);
+        let told = opt_marked(&p.elab(true)?, on.asking);
         let part = emit::Part { linked: false, own: told, copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&own), args: emit::uses_args(&own), main: false };
         let text = emit::emit_part("FILE", &part, emit::Machine { sme: true, ..on });
         let (text, checks) = separate(&text);
@@ -42,8 +43,8 @@ fn to(stage: &str, p: Program, on: emit::Machine) -> Result<String, Vec<Mistake>
         return Ok(out);
     }
     if stage == "best" {
-        let own = show::prog(&best(&p.clone().checked()?));
-        return Ok(format!("{}\n{}", own, show::prog(&best(&p.elab(true)?))));
+        let own = show::prog(&best(&p.clone().checked()?, on.asking));
+        return Ok(format!("{}\n{}", own, show::prog(&best(&p.elab(true)?, on.asking))));
     }
     if stage == "settled" {
         return Ok(show::program(&p.settled()?.0));
@@ -66,7 +67,10 @@ fn all() {
     let list = std::env::args().nth(1).expect("usage: stages LIST STAGE");
     let stage = std::env::args().nth(2).expect("usage: stages LIST STAGE");
     let machine = std::env::args().nth(3).unwrap_or(String::new());
-    let on = emit::Machine { sme: false, x86: machine.contains("x86"), masked: machine.contains("masked") };
+    let asking = if machine.contains("under") { Asking::Under } else if machine.contains("many") { Asking::Many } else { Asking::Small };
+    let x86 = machine.contains("x86");
+    let scatter = if x86 { emit::Scatter::One } else { emit::Scatter::Four };
+    let on = emit::Machine { sme: false, x86, masked: machine.contains("masked"), asking, scatter };
     for file in std::fs::read_to_string(&list).unwrap().lines() {
         let mut all = Files::none();
         let mut out = String::new();

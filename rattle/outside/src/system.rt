@@ -3,6 +3,9 @@
 
 use std::ffi::{c_char, c_int};
 use std::fs;
+use wyve::available::{had_by, is_known};
+use wyve::emit::Scatter;
+use wyve::opt::Asking;
 
 unsafe extern "C" {
     fn posix_spawnp(pid: *mut c_int, file: *const c_char, actions: *const u64, attributes: *const u8, argv: *const *const c_char, envp: *const *const c_char) -> c_int;
@@ -193,19 +196,134 @@ pub fn is_x86() -> bool {
     about[if is_mac() { 1024 } else { 260 }..].starts_with(b"x86_64")
 }
 
-/// Does this machine load only the bytes that it is told to, as fast as any? `WYVE_SCAN` has it one way or the other, for
-/// tests.
-pub fn is_masked(x86: bool) -> bool {
-    let is = |name: &str, value: &str| matches!(std::env::var(name), Ok(v) if v == value);
-    if is("WYVE_SCAN", "steps") || is("WYVE_SCAN", "masked") {
-        return is("WYVE_SCAN", "masked");
+/// What Linux says about this machine, if it is the one that is compiled for (`Cpu.lean`). What is computed never differs with
+/// it, only which way is taken. One that was not measured gets what is good everywhere.
+pub struct Cpu {
+    vendor: String,
+    family: u64,
+    model: u64,
+    flags: Vec<String>,
+}
+
+fn is_set(name: &str, value: &str) -> bool {
+    matches!(std::env::var(name), Ok(v) if v == value)
+}
+
+impl Cpu {
+    pub fn here(x86: bool) -> Cpu {
+        let mut about = String::new();
+        if x86 && is_set("WYVE_CPU", "native") {
+            about = fs::read_to_string("/proc/cpuinfo").unwrap_or(String::new());
+        }
+        let field = |name: &str| {
+            let line = about.split('\n').find(|l| l.split(|c: char| c == '\t' || c == ':').next().unwrap_or("").trim() == name);
+            String::from(line.and_then(|l| l.split_once(':')).map_or("", |l| l.1.trim()))
+        };
+        Cpu {
+            vendor: field("vendor_id"), family: field("cpu family").parse().unwrap_or(0), model: field("model").parse().unwrap_or(0),
+            flags: field("flags").split(' ').map(|f| String::from(f)).collect(),
+        }
     }
-    if !x86 || !is("WYVE_CPU", "native") {
-        return false;
+
+    /// What it has, by the names of `@available`.
+    fn names(&self) -> Vec<String> {
+        let name = match (self.vendor.as_str(), self.family, self.model) {
+            ("AuthenticAMD", 25, 0..=15 | 32..=95) => "znver3",
+            ("AuthenticAMD", 25, _) => "znver4",
+            ("AuthenticAMD", 26, _) => "znver5",
+            ("GenuineIntel", 6, 106 | 108) => "icelake_server",
+            ("GenuineIntel", 6, 143) => "sapphirerapids",
+            ("GenuineIntel", 6, 207) => "emeraldrapids",
+            ("GenuineIntel", 6, 173 | 174) => "graniterapids",
+            _ => "",
+        };
+        // a host may hide that it has AVX-512
+        let hidden = |n: &String| n.starts_with("avx512") && !self.flags.contains(n);
+        let mut out: Vec<String> = had_by(name).into_iter().filter(|n| !hidden(n)).collect();
+        out.extend(self.flags.iter().filter(|f| is_known(f)).cloned());
+        out
     }
-    let about = fs::read_to_string("/proc/cpuinfo").unwrap_or(String::new());
-    let flags: Vec<&str> = about.split("\nflags").nth(1).unwrap_or("").split('\n').next().unwrap_or("").split(' ').collect();
-    ["avx512bw", "avx512vl", "bmi2"].iter().all(|f| flags.contains(f))
+
+    fn masks(&self) -> bool {
+        ["avx512bw", "avx512vl", "bmi2"].iter().all(|f| self.flags.iter().any(|g| g == f))
+    }
+
+    /// Does it load only the bytes that it is told to, as fast as any? `WYVE_SCAN` has it one way or the other, for tests.
+    pub fn is_masked(&self) -> bool {
+        if is_set("WYVE_SCAN", "steps") || is_set("WYVE_SCAN", "masked") {
+            return is_set("WYVE_SCAN", "masked");
+        }
+        self.masks()
+    }
+
+    /// `WYVE_ASK` has another one taken, for tests. Measured on EPYC 7763 (family 25, model 1), 9V74 (25, 17) and 9V45
+    /// (26), and on Xeon 8573C (6, 207) and 6973P and 6975P (6, 173).
+    pub fn asking(&self) -> Asking {
+        match std::env::var("WYVE_ASK").unwrap_or(String::new()).as_str() {
+            "small" => return Asking::Small,
+            "under" => return Asking::Under,
+            "many" => return Asking::Many,
+            _ => {}
+        }
+        match (self.vendor.as_str(), self.family, self.model) {
+            // by its model, as some hosts hide that a 9V74 has AVX-512
+            ("AuthenticAMD", 25, 0..=15 | 32..=95) => Asking::Under,
+            ("AuthenticAMD", 25 | 26, _) | ("GenuineIntel", 6, 173 | 207) => Asking::Many,
+            _ => Asking::Small,
+        }
+    }
+
+    /// `WYVE_SCATTER` has another one taken, for tests. Four side by side was measured on Apple's, one on the same x86 as
+    /// `asking`.
+    pub fn scatter(&self, x86: bool) -> Scatter {
+        match std::env::var("WYVE_SCATTER").unwrap_or(String::new()).as_str() {
+            "four" => return Scatter::Four,
+            "one" => return Scatter::One,
+            "free" => return Scatter::Free,
+            _ => {}
+        }
+        if !x86 {
+            return Scatter::Four;
+        }
+        if self.vendor == "AuthenticAMD" && self.family == 25 && !self.masks() { Scatter::Free } else { Scatter::One }
+    }
+}
+
+/// What holds for the CPU that is compiled for: without `WYVE_CPU` only its architecture. `WYVE_AVAILABLE` says something else,
+/// for tests. This may start a program, so it is only asked if the source asks.
+pub fn cpu_present() -> Vec<String> {
+    let once = |all: Vec<String>| {
+        let mut out: Vec<String> = Vec::new();
+        for x in all {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+        out
+    };
+    if let Ok(l) = std::env::var("WYVE_AVAILABLE") {
+        return once(l.split(',').flat_map(|n| had_by(n)).collect());
+    }
+    let x86 = is_x86();
+    let mut all = vec![String::from(if x86 { "x86_64" } else { "arm64" })];
+    let name = match std::env::var("WYVE_CPU") {
+        Ok(name) => name,
+        Err(_) => return all,
+    };
+    if name != "native" {
+        all.extend(had_by(&name.replace("-", "_")));
+    } else if is_mac() {
+        let brand = output("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).ok().flatten().map_or(String::new(), |o| o.out);
+        let words: Vec<String> = brand.trim().to_lowercase().split(' ').take(2).map(|w| String::from(w)).collect();
+        all.extend(had_by(&words.join("_")));
+    } else if x86 {
+        all.extend(Cpu::here(true).names());
+    } else {
+        let about = fs::read_to_string("/proc/cpuinfo").unwrap_or(String::new());
+        let features = about.split("\nFeatures").nth(1).unwrap_or("").split('\n').next().unwrap_or("");
+        all.extend(features.split(' ').filter(|f| *f == "sme" || *f == "sme2").map(|f| String::from(f)));
+    }
+    once(all)
 }
 
 fn is_there(path: &str) -> bool {

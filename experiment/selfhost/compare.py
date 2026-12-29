@@ -27,7 +27,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); texts = []
         subprocess.run([WYVEC, "exe", HERE / "tokens.wyv", "-o", d / "lexer"], check=True)
-        for f in sorted(p for top in ("lean/tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")): texts.append((str(f.relative_to(ROOT)), f.read_bytes()))
+        for f in sorted(p for top in ("tests", "examples", "bench", "experiment") for p in (ROOT / top).rglob("*.wyv")): texts.append((str(f.relative_to(ROOT)), f.read_bytes()))
         files = len(texts)
         for i in range(n):
             t = "".join(r.choice(PIECES) + r.choice(["", "", " "]) for _ in range(r.randint(1, 9))) if i % 3 else " ".join(number(r) for _ in range(20))

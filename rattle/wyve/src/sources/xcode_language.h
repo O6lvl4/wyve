@@ -92,6 +92,8 @@ typedef bool BOOL;
 #define scan(...) WYV_CONTRACT
 #define fp(...) WYV_CONTRACT
 #define layout(...) class Struct;
+// the names in it are of CPUs, which clang does not know
+#define available(...) available(macOS 10.0, *)
 
 __attribute__((objc_root_class)) @interface Struct
 @end

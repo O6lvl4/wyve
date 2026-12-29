@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:   # with `catches`, too
 
 permissions:
   contents: read
@@ -13,12 +14,12 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+
 jobs:
-  # `lake build` checks the proofs, once for all the parts below. It begins with what the last push to
-  # develop built: Lake goes by the hashes of the sources, and builds what differs. A release is built
-  # from nothing (release.yml).
-  build:
-    runs-on: ubuntu-latest
+  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle for three machines.
+  rattle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     outputs:
       passed: ${{ steps.passed.outputs.passed }}
     steps:
@@ -30,95 +31,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/passed.py >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: cache
-        with:
-          path: lean/.lake
-          key: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/**/*.lean', 'lean/lake*') }}
-          restore-keys: lake-${{ runner.arch }}-${{ hashFiles('lean/lean-toolchain') }}-
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: lean
-          build: true
-          test: false
-          lint: false
-          use-github-cache: false
-      - uses: actions/cache/save@v4
-        if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: lean/.lake
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-      - run: tar -C lean -cf - .lake | zstd -q -T0 -3 -o lake.tar.zst
-        if: steps.passed.outputs.passed != 'true'
-      - uses: actions/upload-artifact@v4
-        if: steps.passed.outputs.passed != 'true'
-        with:
-          name: lake
-          path: lake.tar.zst
-          compression-level: 0
-          retention-days: 1
-
-  # test.py holds the emitted code to the proven semantics; mutate.py weakens the checker, one change
-  # at a time, and wants the proofs to break. Each part has a machine of its own.
-  # Linux only: development happens on a Mac, where all of it runs anyway.
-  part:
-    needs: build
-    if: needs.build.outputs.passed != 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [test.py 1/2, test.py 2/2, mutate.py 1/5, mutate.py 2/5, mutate.py 3/5, mutate.py 4/5, mutate.py 5/5]
-    name: ${{ matrix.run }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: lake
-      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: lean
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-github-cache: false
-      - run: python3 lean/${{ matrix.run }}
-
-  # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
-  # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
-  # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
-  race:
-    needs: build
-    if: needs.build.outputs.passed != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: lake
-      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: lean
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-github-cache: false
-      - run: python3 bench/race/race.py --report
-
-  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle for three machines.
-  rattle:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
       - run: |
           rattle/linux/get.sh "$RUNNER_TEMP/rattle"
-          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec stages tokens trees files settle
-          mkdir bin; for p in wyvec stages tokens trees files settle; do cp out/$p bin/; done
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec
+          mkdir bin; cp out/wyvec bin/
           for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
           bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
       - uses: actions/upload-artifact@v4
@@ -128,56 +44,65 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  # It passes the same tests, and is held to the compiler in Lean stage by stage, on the programs of this repository and
-  # on damaged copies of them, others each time.
-  rattle-part:
-    needs: [build, rattle]
-    if: needs.build.outputs.passed != 'true'
+  # test.py holds the emitted code to its meaning. Each part has a machine of its own.
+  # Linux only: development happens on a Mac, where all of it runs anyway.
+  part:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
-        parts: [test.py 1/2, test.py 2/2, settled unblocked tabled texted lexer settle loader, flat checked, best, text, text-masked, commands evidence, more]
-    name: rattle, ${{ matrix.parts }}
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    name: test.py ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: rattle-bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: python3 test.py quick ${{ matrix.part }}
+
+  # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
+  #   gh workflow run ci.yml --ref BRANCH
+  catches:
+    needs: rattle
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: lake
-      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: lean
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-github-cache: false
-      - env:
-          PARTS: ${{ matrix.parts }}
-          COPIES: 2
-          SMALL: 1   # without what takes more memory than there is here
-          SEED: ${{ github.run_number }}
-        run: |
-          tar -xzf bin.tar.gz
-          case "$PARTS" in
-            test.py*) cp bin/wyvec lean/.lake/build/bin/wyvec; python3 lean/$PARTS ;;
-            *) out=$RUNNER_TEMP/compare; mkdir "$out"; mv bin "$out/"; rattle/linux/compare.sh none "$out" || { tail -n 40 "$out"/*.log; exit 1; } ;;
-          esac
+          name: rattle-bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: python3 test.py catches
 
-  # One name for all of them.
+  # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
+  # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
+  # and only a wrong result is an error. The race that counts is the one on a quiet Mac.
+  race:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: grep -m1 "model name" /proc/cpuinfo; python3 bench/race/race.py --report
+
+  # One name for all of them. It is that of the time when they were in Lean, as passed.py looks for it.
   lean-core:
-    needs: [build, part, race, rattle, rattle-part]
+    needs: [rattle, part, race]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.rattle.result }} ${{ needs.rattle-part.result }}" in
-            "success false success success success success") ;;
-            "success true skipped skipped success skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }}" in
+            "success false success success") ;;
+            "success true skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac

@@ -80,7 +80,7 @@ jobs:
       - name: try what was packed, away from Lean and the sources
         run: |
           try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
-          cp lean/tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
+          cp tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
           cat > try.sh <<'END'
           set -e
           clang --version | head -1

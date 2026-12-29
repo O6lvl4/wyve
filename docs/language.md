@@ -267,8 +267,18 @@ return found;                                   // to the caller as `Array<int> 
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
 `removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
-`found[i]` reads and writes, and traps from `count` on. An array only grows in the pool it is
-from: `addObject:` inside another pool is an error, as what it moves to would be freed too early.
+`found[i]` reads and writes, and traps from `count` on.
+
+It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
+also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
+
+```objc
+for (String *line in lines) {
+    @autoreleasepool {                          // what is made for a line is freed after it
+        [found addObject:[Words countIn:line]];
+    }
+}
+```
 
 A function can grow what it is passed, and the caller sees it. The same goes for dictionaries.
 
@@ -300,7 +310,7 @@ An `Array` does not change once it has a name, whether it was written out, came 
 `MutableArray`: `[MutableArray arrayWithLength:n]` has `n` zeros in it, and can grow from there. Either may be passed where a
 `const int *` is expected, and a `MutableArray<int> *` where an `int *` is.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
-the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
+the pool it opened: [`pools.c`](../tests/pools.c). Each thread has its own pools.
 
 `[xs addObjectsFromArray:ys];` adds all of another array. `[xs sort];` puts an array of numbers in
 order, upwards. It needs up to as much memory again while it runs, and stops the program if there is none.
@@ -401,8 +411,8 @@ if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 
 The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
-single key cannot be removed yet. Like an array that grows, a dictionary takes new keys only in
-the `@autoreleasepool` it was made in, and in functions it is passed to from there. The hash is the same
+single key cannot be removed yet. Like an array that grows, a dictionary takes new keys in an
+`@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 
 [`csvsum.wyv`](../examples/csvsum.wyv) is a whole program that uses one.
@@ -515,8 +525,7 @@ The characters are copied when a string is put into a struct, so it does not mat
 where they came from. They stay in the `@autoreleasepool` that the struct or the array was made in,
 until it ends: also those of names that were replaced, or of elements that were removed. So a loop
 that keeps giving a struct new strings needs more and more memory; make the struct in a pool inside
-the loop instead. In a pool inside, a struct from outside can be read and copied, but not be given a
-new string.
+the loop instead. A struct from outside of a pool can be given a string there; it stays as long as the struct.
 
 The field takes 8 bytes, whatever the length. To copy a struct within a pool copies that, and no characters.
 A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
@@ -698,7 +707,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@layout(columns)` | struct | One array per field |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
-[`product.wyv`](../lean/tests/product.wyv) and [`matrix.wyv`](../lean/tests/matrix.wyv). The
+[`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The
 loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
 `@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
 8, which then wait for the next call. More than the machine has matrix units is no use;
@@ -727,6 +736,38 @@ compare and search with it. `indexOfString:` looks for the first and last byte o
 together; on text made to defeat that, its time grows with both lengths multiplied.
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
 it goes 16 bytes at a time at most, and starts sooner.
+
+## Another way for some CPUs
+
+Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec
+has proven that all of its forms do the same, and takes the one that was measured to be fastest
+(with `WYVE_CPU=native`). To write one yourself, ask with `@available`:
+
+```objc
++ (Int64)total:(const int *)xs count:(UInteger)n
+{
+    if (@available(znver4, avx512f, tested)) {
+        // for these CPUs
+    } else {
+        // for all others: this is what the method means
+    }
+}
+```
+
+`else` may be missing, as in `if (@available(…)) { return …; }` with the rest below it, and `else if` and
+`!@available(…)` work too. The names are those of clang, with `_` for `-`: a CPU (`znver4`, `graniterapids`,
+`apple_m4`), an architecture (`arm64`, `x86_64`) or something that a CPU has (`avx512f`, `sme2`). There is no
+`*` as in Objective-C: the condition holds on the CPUs that are named, and on no other.
+
+**A program means the same on every CPU.** Its meaning is what it does where no `@available` holds. If wyvec
+cannot show that a way for a CPU does the same, that is an error. For now it can only where the two differ in
+nothing but what the optimizer changes. For all others, `tested` among the names lets it through. It is then
+not proven: `wyvec oracle` runs the way of every CPU and compares it with the meaning, bit for bit, on
+whatever machine it runs, as no way needs the CPU that it is for. `wyvec check` and `wyvec why` say so.
+
+Each time, the ways for all CPUs are looked at, so a mistake in one for another CPU is found on this one.
+Which way is taken is settled when the program is compiled, by `WYVE_CPU=native` or `WYVE_CPU=znver4`. Without
+it, only the architecture is known.
 
 ## What a kernel can be
 

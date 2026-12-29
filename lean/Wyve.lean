@@ -1,4 +1,5 @@
 import Wyve.Core
+import Wyve.Cpu
 import Wyve.Verify
 import Wyve.Lower
 import Wyve.Cfg

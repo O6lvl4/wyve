@@ -1,5 +1,6 @@
 import Wyve.Flow
 import Wyve.Range
+import Wyve.Cpu
 /-
   What LLVM cannot find out by itself, found here and told to it. Four things:
 
@@ -371,14 +372,57 @@ def liftOf : List String → GE .i64
 /-- Are they all from -2^36 to 2^36? -/
 def tameOf (L : List String) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (liftOf L) (.i64 37)) (.i64 0)
 
-/-- Eight rounds of `while (i < h) b` if they are and there are as many left, or else one. -/
-def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
+def joinOf : List String → GE .i64
+  | [] => .i64 0
+  | [x] => .var .i64 x
+  | x :: xs => .bin .i64 .or (.var .i64 x) (joinOf xs)
+
+/-- Are they all from 0 to 2^n, without that? -/
+def underOf (L : List String) (n : Nat) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (joinOf L) (.i64 (BitVec.ofNat 64 n))) (.i64 0)
+
+/-- `h - i ≥ k` -/
+def leftOf (i h : String) (k : Nat) : GE .bool := .cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 (BitVec.ofNat 64 k))
+
+/-- What one of `L` is added to. -/
+def GS.totals (L : List String) : GS → List String
+  | .seq a b | .ite _ a b => a.totals L ++ b.totals L
+  | .set .i64 x (.bin _ .add (.var _ y) (.var _ z)) => if y = x ∧ z ∈ L ∧ x ∉ L then [x] else []
+  | _ => []
+
+/-- `j + 1` rounds, or fewer if it ends before. After every twelve it asks whether those in `L` are below 2^23 again. -/
+def GS.again (c : GE .bool) (b : GS) (L : List String) : Nat → Ranges → GS
+  | 0, A => b.freed A
+  | j + 1, A =>
+    let A' := (b.bare A).2
+    if (j + 1) % 12 = 0 then .seq (b.freed A) (.ite c (.ite (underOf L 23) (b.again c L j (.all .i64 L (0, 0x7fffff) ++ A')) .skip) .skip)
+    else .seq (b.freed A) (.ite c (b.again c L j A') .skip)
+
+/-- What is asked before eight rounds, and what the answer tells. -/
+def Asking.eight (q : Asking) (L : List String) : GE .bool := match q with | .under => underOf L 31 | _ => tameOf L
+def Asking.span : Asking → Span | .under => (0, 0x7fffffff) | _ => (-0x1000000000, 0xfffffffff)
+
+/-- Several rounds of `while (i < h) b` if they are small, or else one. The rounds look for the end, so they do for a
+    few as well. That there are eight left is asked only so that LLVM makes a copy that does not look. -/
+def GS.calmly (q : Asking) (c : GE .bool) (b : GS) : Option GS :=
   let L := b.signed.eraseDups
+  let t := b.turns c 7 (.all .i64 L q.span)
+  let s : GS := .ite (q.eight L) t b
   match c with
-  | .cmp .u64 .lt (.var _ i) (.var _ h) =>
-    let t := b.turns c 7 (.all .i64 L (-0x1000000000, 0xfffffffff))
-    if !L.isEmpty && L.length ≤ 3 && b.flat && t.clearOn L then
-      some (.ite (.cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 8)) (.ite (tameOf L) t b) b)
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 && b.flat && t.clearOn L then some (.ite (leftOf i h 8) s s) else none
+  | _ => none
+
+/-- For a loop with many rounds: when to take it, and its body. There what is done with a few to go hardly counts,
+    and more code for it only got in the way. -/
+def GS.longer (q : Asking) (c : GE .bool) (b : GS) : Option (GE .bool × GS) :=
+  let L := b.signed.eraseDups
+  let M := (b.totals L).eraseDups
+  let l := b.again c L 47 (.all .i64 L (0, 0x7fffff) ++ .all .i64 M (0, 0x1fffffffffffffff))
+  let last : GS := .ite (underOf L 23) (b.turns c 11 (.all .i64 L (0, 0x7fffff))) b
+  let large : GS := .ite (tameOf L) (b.turns c 7 (.all .i64 L Asking.small.span)) b
+  match c with
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if b.flat then
+      if q = .many ∧ l.clearOn L = true then some (leftOf i h 48, .ite (leftOf i h 48) (.ite (underOf L 23) (.ite (underOf M 61) l b) large) last)
+      else some (leftOf i h 48, .ite (leftOf i h 8) (.ite (q.eight L) (b.turns c 7 (.all .i64 L q.span)) b) b)
     else none
   | _ => none
 
@@ -390,8 +434,10 @@ def GS.rounds : GS → GS
     let t := b.turns c 7 (.all .u64 L (0, 0xffffffff))
     if b.plain && b.forks && t.sums.isEmpty && L.length ≤ 3 then
       .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) t b.easy)
-    else match b.calmly c with
-      | some b' => .while c b'
+    else match b.calmly asking c with
+      | some b' => match b.longer asking c with
+        | some (g, l) => .ite g (.while c l) (.while c b')
+        | none => .while c b'
       | none => .while c b.rounds.easy
   | st => st
 

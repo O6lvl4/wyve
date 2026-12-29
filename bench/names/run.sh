@@ -2,7 +2,7 @@
 # usage: bench/names/run.sh   (needs rustc; BLOOD=/path/to/blood adds Blood; WYVEC and CXX may be set too)
 set -e
 cd "$(dirname "$0")"
-WYVEC=${WYVEC:-$PWD/../../lean/.lake/build/bin/wyvec}; CXX=${CXX:-clang++}
+WYVEC=${WYVEC:-$PWD/../../build/wyvec}; CXX=${CXX:-clang++}
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 "$WYVEC" lib names.wyv -o "$out/names.o"
 rustc -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib names.rs -o "$out/librust.a"

@@ -327,6 +327,10 @@ fn bind(b: &Bind) -> String {
     format!(" {}:{}:{}", b.0, b.1.name(), b.2)
 }
 
+fn kept(xs: &Kept) -> String {
+    xs.iter().map(|(x, t)| format!(" {}:{}", x, t.name())).collect()
+}
+
 pub fn code(c: &Code) -> String {
     let opt = |v: &Option<(Number, String)>| v.as_ref().map_or(String::from(" -"), |v| place(v));
     match c {
@@ -361,8 +365,8 @@ pub fn code(c: &Code) -> String {
         Code::Join(k, x, a, an, b, bn) => format!("(join {} {} {} {} {} {})", k, x, a, an, b, bn),
         Code::Grow(k, t, x, n) => format!("(grow {} {} {} {})", k, t.name(), x, n),
         Code::Assume(a, b) => format!("(assume {} {})", a, b),
-        Code::Open(k) => format!("(open {})", k),
-        Code::Close(k) => format!("(close {})", k),
+        Code::Open(k, xs) => format!("(open {}{})", k, kept(xs)),
+        Code::Close(k, xs) => format!("(close {}{})", k, kept(xs)),
     }
 }
 

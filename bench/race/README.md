@@ -28,7 +28,7 @@ recursive function into itself, and LLVM then sees that two of the calls ask the
 
 ## Did a change make it faster?
 
-    python3 bench/race/versus.py develop my-branch
+    RATTLE=/path/to/rattle python3 bench/race/versus.py develop my-branch
 
 This builds both and races them against each other in turns. Two runs of `race.py` do not tell,
 unless they are on the same quiet machine. For Linux, start the workflow `versus`, which does it

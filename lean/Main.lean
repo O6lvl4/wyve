@@ -527,10 +527,12 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let outside (f : Fn) := (p.reach p.length [f.symbol]).any fun g => match p.lookup g with | some (.sys op) => op != .print | _ => false
   -- the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
   let own := (← IO.getEnv "WYVE_OWN") == some "1"
+  -- but for those named here, by their symbols
+  let also := ((← IO.getEnv "WYVE_ALSO").getD "").splitOn ","
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface && !also.contains f.symbol) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -926,11 +928,13 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       return .obj [("file", name), ("sha256", ← sha256 f)]
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
+    let sme := (ir.splitOn "@llvm.aarch64.sme.mopa").length > 1
     let claims : Def → List Claim
       | .sys .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
       | .sys op => [⟨s!"`{op.home.2}` asks the system for what it says, and hands on the answer", "open", "trusted: Wyve.EmitFn and the system; the theorems hold for any answer"⟩]
-      | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
-    let all := shared ++ p.flatMap (claims ·.2)
+      | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f sme poolless
+    let each := p.map fun d => (d, claims d.2)
+    let all := shared ++ each.flatMap (·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Json.obj [
       ("source", ← hashed file file), ("ir", ← hashed (out / "kernels.ll") "kernels.ll"),
@@ -939,13 +943,13 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
       ("imports", Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString).toList),
       ("module", json shared),
-      ("kernels", Json.arr (p.map fun (symbol, i) =>
+      ("kernels", Json.arr (each.map fun ((symbol, i), claimed) =>
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
           | .sys _ => ("system", 1, false)
         Json.obj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
-          ("claims", json (claims i))])),
+          ("claims", json claimed)])),
       ("totals", Json.obj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, (count st : Json))))]
     IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "validated"} validated, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
@@ -1281,6 +1285,9 @@ def why (dir : System.FilePath) (m : Module) (files : Files) (file : String) (sm
     let loops := if r.vectors = 0 then "" else s!"; {plural r.vectors "loop"} on vectors"
     if r.proven then IO.println s!"{r.name}: a kernel. Nothing is checked as it runs: every access is proven, or refused{loops}"
     else IO.println s!"{r.name}: a {r.kind}. {plural r.fates.length "check"} written, {gone.length} shown to be idle and gone, {stays.length} left{loops}"
+    for a in m.asking do
+      if r.name.endsWith s!" {a.2.1.selector}]" then for q in a.2.2 do
+        IO.println (files.fill (asWritten s!"  {lineText q.line}: {q.shown}: {if q.holds m.here then "taken" else "not taken"} here; {if q.tested then "that it does the same is tested by `wyvec oracle`, and not proven" else "it does the same"}"))
     if r.aside then IO.println "  the checks are those of the plain loops, which run only when the call does not fit the fast way"
     if !r.aside || only.isSome then for f in stays do IO.println (files.fill (asWritten s!"  stays  {f.said}"))
     -- all of them only when asked for one function
@@ -1331,11 +1338,20 @@ def filesAt (dir root : System.FilePath) (commit : String) : IO Unit := do
     if let some p := to.parent then IO.FS.createDirAll p
     IO.FS.writeFile to (← tool "git" #["-C", root.toString, "show", s!"{commit}:{n}"])
 
+/-- With what the CPU has that is compiled for, if `@available` asks. -/
+def onThisCpu (m : Except Diag Module) : IO (Except Diag Module) := do
+  match m with
+  | .ok m =>
+    if m.asking.isEmpty then return .ok m
+    let here ← cpuPresent
+    return .ok { m with here }
+  | e => return e
+
 /-- Fails with 1 if something got worse, and with 2 if the two cannot be compared. -/
 def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (firstName : String) : IO UInt32 := do
   let read (tag : String) (f : System.FilePath) : IO (Option (Files × List Report)) := do
     let (files, wrong) ← load f
-    let m : Except Diag Module := match wrong with | some d => .error d | none => files.join
+    let m ← onThisCpu (match wrong with | some d => .error d | none => files.join)
     match (m.mapError ([·])).bind fun m => (elabModule m).map fun _ => m with
     | .error ds =>
       for d in ds do IO.eprint (d.renderIn files f.toString)
@@ -1358,6 +1374,43 @@ def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (
   if worse.isEmpty then IO.println s!"nothing got worse since {firstName}"
   return if worse.isEmpty then 0 else 1
 
+/-- Each version of a program with `@available` next to what it means, on any machine. Fails too if there is a
+    method that the oracle cannot call. -/
+def oracleCpus (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : IO Bool := do
+  let get (e : E VerifiedProg) : IO VerifiedProg := match e with
+    | .ok p => return p
+    | .error ds => throw <| .userError ("; ".intercalate (ds.map (·.msg)))
+  let base ← get (elabModule { m with here := [] })
+  let (t, driver) ← expectations dir base.1 4
+  let mut ok := true
+  for (cpu, has) in m.cpus m.here do
+    let ll := dir / "cpu.ll"
+    -- that all of them are allowed was looked at before
+    IO.FS.writeFile ll (emit file (← get (elabOne { m.on has with here := [] })) sme)
+    let mut failed := []
+    let runs ← ["-O0", "-O2", "-O3"].mapM fun opt => IO.asTask do
+      let (obj, exe) := ((dir / s!"cpu{opt}.o").toString, (dir / s!"cpu{opt}").toString)
+      clang #[opt, "-c", "-Wno-override-module", "-o", obj, ll.toString]
+      clang #["-o", exe, driver, obj, "-lm"]
+      return (opt, ← IO.Process.output { cmd := exe })
+    for run in runs do
+      let (opt, r) ← IO.ofExcept run.get
+      IO.print r.stdout
+      if r.exitCode != 0 then failed := failed ++ [opt]
+    IO.println s!"oracle, as on {cpu}: {if failed.isEmpty then "bit-exact at -O0, -O2 and -O3" else s!"FAILED at {", ".intercalate failed}"} ({t.text})"
+    ok := ok && failed.isEmpty
+  for (n, d, _) in m.asking do
+    let symbol := symbolOf n d.method d.selector
+    let own : Prog := base.1
+    let called : Bool := match own.lookup symbol with
+      | some (.fn f) => f.hands.isEmpty && f.also.isEmpty && !((own.reach own.length [symbol]).any fun g => match own.lookup g with | some (.sys op) => op != .print | _ => false)
+      | some (.kernel _) => true
+      | _ => false
+    unless called do
+      IO.println s!"oracle: `{d.selector}` of {n} differs with the CPU and cannot be called from here, so it is NOT compared"
+      ok := false
+  return ok
+
 /-- `dir` is for what `lib`, `exe` and `run` need on the way. -/
 def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String) (asClang : Bool) : IO UInt32 := do
   let (files, wrong) ← load file
@@ -1371,7 +1424,7 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
     | "run", _ => if hasMain then early dir (dir / "p") true many else pure {}
     | _, _ => pure {}
   let nothing : IO Unit := for e in waiting.clangs do e.cancel
-  let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
+  let read ← onThisCpu (match wrong with | some d => .error d | none => files.join)
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
     for d in ds do IO.eprint (d.renderIn files file asClang)
@@ -1393,6 +1446,9 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
       let fns := (items.filter (·.2 matches .fn _)).length
       IO.println (s!"ok: {ks.length} kernel(s), contracts verified" ++
         if fns > 0 then s!"; {fns} function(s), checked as they run" else "")
+      if let .ok m := read then
+        let some' := m.asking.filter fun a => a.2.2.any (·.tested)
+        if !some'.isEmpty then IO.println s!"note: {", ".intercalate (some'.map fun a => s!"`{a.2.1.selector}`")} may differ with the CPU, which is not proven: `wyvec oracle` compares"
       return 0
     | "build", some o => IO.FS.writeFile o ir; return 0
     | "build", none => IO.print ir; return 0
@@ -1412,7 +1468,11 @@ def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String)
       for d in missed do IO.eprint (d.renderIn files file asClang)
       return code (some' && missed.isEmpty)
     | "oracle", some others => IO.FS.withTempDir fun dir => return code (← oracleOthers dir items (others.splitOn "\n"))
-    | "oracle", none => IO.FS.withTempDir fun dir => return code (← oracleLevels dir items ir)
+    | "oracle", none => IO.FS.withTempDir fun dir => do
+      if let .ok m := read then if !m.asking.isEmpty then
+        let same ← oracleCpus dir m file sme
+        return code ((← oracleLevels dir items ir) && same)
+      return code (← oracleLevels dir items ir)
     | "exe", some out =>
       if (items.lookup s!"{programName}_main").isNone then
         IO.eprintln "wyvec: a program needs `int main(void) { … }`"

@@ -7,6 +7,7 @@ use crate::emit_sme::{Sme, Which};
 use crate::emit_vec;
 use crate::flow::{blocks_of, Block, End, Given, Instr, Line, Opnd};
 use crate::load::is_prelude;
+use crate::opt::Asking;
 use crate::matrix;
 use crate::sources;
 use crate::tell::{shown_name, tell_all};
@@ -431,6 +432,21 @@ impl<'a> Text<'a> {
         }
     }
 
+    /// What a pool keeps, each array of structs once: its number, its name, the bytes of an element, and whether no
+    /// other name leads to it.
+    fn kept(&self, xs: &Kept) -> Vec<(usize, String, u64, bool)> {
+        xs.iter().filter(|x| self.is_first(&x.0)).enumerate()
+            .map(|(i, (x, t))| (i, self.base(x), self.element_bytes(x, *t), self.is_whole_alone(x))).collect()
+    }
+
+    /// The fields of a struct lie together: a second name for one is a second name for all.
+    fn is_whole_alone(&self, x: &str) -> bool {
+        match self.home(x) {
+            Some((r, _)) => r.names().iter().all(|n| self.is_alone(n)),
+            None => self.is_alone(x),
+        }
+    }
+
     fn put_array(&mut self, x: &str, start: &str, len: &str) {
         self.line(format!("store ptr {start}, ptr %.ptr.{x}"));
         self.line(format!("store i64 {len}, ptr %.len.{x}"));
@@ -542,22 +558,45 @@ impl<'a> Text<'a> {
                 self.line(format!("%.w{tag} = icmp eq ptr %.f{tag}, null"));
                 self.guard(&format!("%.w{tag}"), &format!("{tag}w"));
                 self.overflowing("u", "mul", "i64", &format!("%.y{tag}"), &format!("%.n{tag}"), &format!("{bytes}"), &format!("{tag}y"));
-                // the fields of a struct lie together: a second name for one is a second name for all
-                let alone = match self.home(x) {
-                    Some((r, _)) => r.names().iter().all(|n| self.is_alone(n)),
-                    None => self.is_alone(x),
-                };
+                let alone = self.is_whole_alone(x);
                 self.line(format!("%.g{tag} = mul i64 %.h{tag}, {bytes}"));
                 self.line(format!("%.d{tag} = call ptr @wyve_pool_stretch(ptr %.f{tag}, i64 %.g{tag}, i64 %.y{tag}, i1 {alone})"));
                 self.put_array(&base, &format!("%.d{tag}"), &format!("%.n{tag}"));
             }
-            Instr::Open(k) => {
+            Instr::Open(k, kept) => {
+                for (_, base, _, _) in self.kept(kept) {
+                    for (what, ty) in [("ptr", "ptr"), ("len", "i64")] {
+                        self.line(format!("%.{what}{tag}.{base} = load {ty}, ptr %.{what}.{base}"));
+                        self.line(format!("store {ty} %.{what}{tag}.{base}, ptr %.{what}.{k}.{base}"));
+                    }
+                }
                 self.line(format!("%.d{tag} = call {{ptr, ptr}} @wyve_pool_open()"));
                 self.line(format!("store {{ptr, ptr}} %.d{tag}, ptr %.mark.{k}"));
             }
-            Instr::Close(k) => {
+            Instr::Close(k, kept) => {
+                // what has grown since the pool opened may lie in it: a copy goes aside, and then to the pool outside
+                let kept = self.kept(kept);
+                for (i, base, bytes, _) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("%.p{v} = load ptr, ptr %.ptr.{base}"));
+                    self.line(format!("%.n{v} = load i64, ptr %.len.{base}"));
+                    self.line(format!("%.q{v} = load ptr, ptr %.ptr.{k}.{base}"));
+                    self.line(format!("%.m{v} = load i64, ptr %.len.{k}.{base}"));
+                    self.line(format!("%.b{v} = mul i64 %.n{v}, {bytes}"));
+                    self.line(format!("%.a{v} = call ptr @wyve_pool_aside(ptr %.p{v}, ptr %.q{v}, i64 %.b{v})"));
+                }
                 self.line(format!("%.d{tag} = load {{ptr, ptr}}, ptr %.mark.{k}"));
                 self.line(format!("call void @wyve_pool_close({{ptr, ptr}} %.d{tag})"));
+                for (i, _, _, _) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("call void @wyve_pool_hold(ptr %.p{v}, i64 %.n{v}, ptr %.q{v}, i64 %.m{v}, i64 %.b{v})"));
+                }
+                for (i, base, bytes, alone) in kept.iter() {
+                    let v = format!("{tag}.{i}");
+                    self.line(format!("%.h{v} = mul i64 %.m{v}, {bytes}"));
+                    self.line(format!("%.o{v} = call ptr @wyve_pool_settle(ptr %.a{v}, ptr %.p{v}, i64 %.b{v}, ptr %.q{v}, i64 %.h{v}, i1 {alone})"));
+                    self.line(format!("store ptr %.o{v}, ptr %.ptr.{base}"));
+                }
                 let mut gone: Vec<String> = Vec::new();
                 for (x, _, level) in self.binds.iter() {
                     let base = self.base(x);
@@ -888,7 +927,7 @@ fn locals_of(c: &Code) -> Vec<(Number, String)> {
 /// How deep its pools go.
 fn pools_of(c: &Code) -> usize {
     let mut most = 0;
-    c.each(&mut |c| if let Code::Open(k) = c {
+    c.each(&mut |c| if let Code::Open(k, _) = c {
         most = most.max(*k + 1);
     });
     most
@@ -905,6 +944,17 @@ fn sme_of(f: &Fun) -> Option<Sme> {
     Some(Sme { which, symbol: f.symbol.clone(), threads: f.threads })
 }
 
+/// What LLVM is told about a loop over structs that uses some of their fields.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scatter {
+    /// one after the other, four of them side by side
+    Four,
+    /// one after the other
+    One,
+    /// nothing: it gathers them into vectors
+    Free,
+}
+
 /// What is fast differs with the machine that is compiled for. What is computed never does.
 #[derive(Clone, Copy)]
 pub struct Machine {
@@ -913,6 +963,8 @@ pub struct Machine {
     pub x86: bool,
     /// Does it load only the bytes that it is told to, as fast as any?
     pub masked: bool,
+    pub asking: Asking,
+    pub scatter: Scatter,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -935,7 +987,7 @@ fn is_scattered(t: &Text, blocks: &[Block], p: usize, q: usize) -> bool {
         _ => false,
     });
     let simple = round.iter().all(|x| x.code.iter().all(|i| !matches!(i, Instr::Alloc(_, _, _, _) | Instr::Grow(_, _, _, _)
-        | Instr::Join(_, _, _, _, _, _) | Instr::Lit(_, _, _) | Instr::Name(_, _, _, _, _) | Instr::Open(_) | Instr::Close(_))));
+        | Instr::Join(_, _, _, _, _, _) | Instr::Lit(_, _, _) | Instr::Name(_, _, _, _, _) | Instr::Open(_, _) | Instr::Close(_, _))));
     let mut stored: Vec<&String> = Vec::new();
     for x in round.iter() {
         for i in x.code.iter() {
@@ -951,13 +1003,23 @@ fn is_scattered(t: &Text, blocks: &[Block], p: usize, q: usize) -> bool {
     straight && simple && !stored.is_empty() && stored.iter().all(|a| some(a))
 }
 
-/// Does it end with the question of `opt::brief`, whether a number is small? Nearly all are.
-fn asks_small(b: &Block) -> bool {
+/// Does it end with the question whether a number, or several, are from 0 to 2^n?
+fn asks_under(b: &Block, n: u64) -> bool {
     const L: Number = Number::Int64;
     match (&b.end, b.code.as_slice()) {
-        (End::Branch(_, _, _), [.., Instr::Bin(L, Op::Shr, _, _, Opnd::Lit(L, 48)), Instr::Cmp(L, Op::Eq, _, _, Opnd::Lit(L, 0))]) => true,
+        (End::Branch(_, _, _), [.., Instr::Bin(L, Op::Shr, _, _, Opnd::Lit(L, k)), Instr::Cmp(L, Op::Eq, _, _, Opnd::Lit(L, 0))]) => *k == n,
         _ => false,
     }
+}
+
+/// Is it that of `opt::brief`? Nearly all are.
+fn asks_small(b: &Block) -> bool {
+    asks_under(b, 48)
+}
+
+/// Or that of `opt::calmly`, before several rounds?
+fn asks_many(b: &Block) -> bool {
+    asks_under(b, 31) || asks_under(b, 23)
 }
 
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
@@ -969,7 +1031,7 @@ struct Told {
 /// How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before
 /// it. Each loop starts at a multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their
 /// first round: the way to it would be longer.
-fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
+fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     let mut loops: Vec<(usize, usize)> = Vec::new();
     let mut scattered = Vec::new();
     for q in 0..blocks.len() {
@@ -991,12 +1053,13 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
     let mut told = Told { ends: Vec::new(), marks: Vec::new() };
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
-        if scattered.contains(l) {
+        if scattered.contains(l) && on.scatter != Scatter::Free {
             refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 2));
         }
         // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one
         // is so short
-        if blocks[l.0..l.1 + 1].iter().any(asks_small) {
+        let inside = &blocks[l.0..l.1 + 1];
+        if inside.iter().any(asks_small) && !inside.iter().any(asks_many) {
             refs.push_str(&format!(", !{}", knobs + 3));
         }
         told.marks.push(format!("distinct !{{{refs}}}"));
@@ -1006,8 +1069,12 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
         told.ends.push((b.label, format!(", !prof !{}", knobs + 4)));
     }
     if !told.ends.is_empty() {
-        for m in ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
-            "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
+        let align = if on.x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
+        told.marks.push(format!("!{{!\"llvm.loop.align\", i32 {align}}}"));
+        let beside = if on.scatter == Scatter::Four { 4 } else { 1 };
+        told.marks.push(String::from("!{!\"llvm.loop.vectorize.width\", i32 1}"));
+        told.marks.push(format!("!{{!\"llvm.loop.interleave.count\", i32 {beside}}}"));
+        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
             told.marks.push(String::from(m));
         }
     }
@@ -1062,7 +1129,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     let blocks = blocks_of(f);
     let top = blocks.iter().map(|b| b.label).max().unwrap_or(0) + 1;
     let told = match md {
-        Some(md) => told_of(&t, &blocks, md),
+        Some(md) => told_of(&t, &blocks, md, on),
         None => Told { ends: Vec::new(), marks: Vec::new() },
     };
     let unit = if on.sme { sme_of(f) } else { None };
@@ -1134,6 +1201,17 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     }
     for k in 0..pools_of(&f.body) {
         s.push_str(&format!("  %.mark.{k} = alloca {{ptr, ptr}}\n"));
+        let mut held: Vec<String> = Vec::new();
+        f.body.each(&mut |c| if let Code::Open(l, xs) = c {
+            if *l == k {
+                held.extend(t.kept(xs).into_iter().map(|x| x.1));
+            }
+        });
+        held.sort();
+        held.dedup();
+        for x in held.iter() {
+            s.push_str(&format!("  %.ptr.{k}.{x} = alloca ptr\n  %.len.{k}.{x} = alloca i64\n"));
+        }
     }
     let backs = t.calls.iter().map(|c| c.takes.iter().filter(|x| t.is_first(&x.0.0)).count()).max().unwrap_or(0);
     for j in 0..backs {
@@ -1507,13 +1585,17 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         more.push(String::from(text));
     };
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
-        let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), names.contains("wyve_pool_stretch"));
+        let keeps = names.contains("wyve_pool_aside");
+        let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
         add(sources::POOL, &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);
         }
         if moves {
             add(sources::POOL_MOVE, &mut names, &mut more);
+        }
+        if keeps {
+            add(sources::POOL_KEEP, &mut names, &mut more);
         }
     }
     if names.iter().any(|n| n.starts_with("wyve_team_")) {

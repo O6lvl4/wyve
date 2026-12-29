@@ -1,3 +1,4 @@
+import Wyve.Cpu
 import Std.Data.HashMap
 import Wyve.Team
 import Wyve.Fn
@@ -410,6 +411,8 @@ structure Module where
   /-- and as literals, once they are worked out -/
   consts : List (String × SExpr) := []
   structs : List (String × Fields) := []
+  /-- what the CPU has that is compiled for, by the names of `@available` -/
+  here : List String := []
   /-- the fields that are structs: in which, which, and of what type. As written, `structs` has a `u8` for
       each; `Module.settle` puts their fields there instead. -/
   parts : List (String × String × String) := []
@@ -435,6 +438,8 @@ def next : P Tok := do let t ← peek; modify List.tail; return t
 def failAt {α} (line : Nat) (msg : String) : P α := throw { msg, line }
 def unsup {α} (line : Nat) (what : String) : P α :=
   throw { msg := s!"{what} is not implemented in the Lean core yet", line, unsupported := true }
+
+def failNoting {α} (line : Nat) (msg : String) (notes : List String) : P α := throw { msg, line, notes }
 
 def TokKind.show : TokKind → String
   | .at n => s!"`@{n}`" | .ident n => s!"`{n}`" | .int n => s!"`{n}`"
@@ -1200,6 +1205,7 @@ partial def parseUnary : P SExpr := do
     return .var y
   -- a row of an array of arrays; anywhere else `Rows.lean` asks for a name
   | .sym "@[" => discard next; return .call "#list" "" (← parseListed "]" parseExpr)
+  | .at "available" => failNoting t.line "`@available` is the whole condition of an `if`, as in Objective-C" ["`if (@available(znver4)) { … }`"]
   | .sym "@{" => failAt t.line s!"give this dictionary a name first: `{constantName}<int> *d = @\{…};`"
   -- `^(int a, Ball b) { … }`. What it returns follows from what it is passed to, but may be said
   | .sym "^" =>
@@ -1535,6 +1541,11 @@ partial def parseSwitch (line : Nat) : P (List SStmt) := do
     if stays then [.ite (.var on) [.leave true line] [] line] else []) [] line]
 
 partial def parseIf (line : Nat) : P SStmt := do
+  -- `if (@available(znver4))`: see `Available.lean`
+  match (← get : List Tok) with
+  | ⟨.sym "(", _⟩ :: ts@(⟨.at "available", _⟩ :: _) => set ts; return ← parseAvailable false
+  | ⟨.sym "(", _⟩ :: ⟨.sym "!", _⟩ :: ts@(⟨.at "available", _⟩ :: _) => set ts; return ← parseAvailable true
+  | _ => pure ()
   -- `if (self = [super init])`, also with one more pair of brackets
   let (first, c) ← match (← get : List Tok) with
     | ⟨.sym "(", _⟩ :: ⟨.sym "(", _⟩ :: ts@(⟨.ident "self", _⟩ :: ⟨.sym "=", _⟩ :: _) => set ts; let s ← parseChange line; expect ")"; expect ")"; pure ([s], SExpr.var "self")
@@ -1548,6 +1559,35 @@ partial def parseIf (line : Nat) : P SStmt := do
   if (← peek).kind != .ident "else" then return .ite c a [] line
   discard next
   return .ite c a (← parseBody) line
+
+/-- From `@available` on, with `!` before it if `not`. -/
+partial def parseAvailable (not : Bool) : P SStmt := do
+  let t ← next
+  expect "("
+  let mut names := []
+  let mut tested := false
+  let example_ := ["for instance `if (@available(znver4, avx512f)) { … } else { … }`"]
+  if ← isSym ")" then failNoting t.line "`@available` needs a CPU, or something that some have" example_
+  repeat
+    let n ← peek
+    if ← isSym "*" then
+      failNoting n.line "`@available` takes no `*` here" ["in Objective-C it says that the condition holds on every system that is not named; here it holds only on the CPUs that are, and `else` is for all others"]
+    let x ← ident "the name of a CPU, or of something that some have"
+    if x == "tested" then tested := true
+    else if (cpuNames.lookup x).isSome then names := names ++ [x]
+    else if ["macOS", "iOS", "watchOS", "tvOS", "visionOS", "macosx", "ios", "macos"].contains x then
+      failNoting n.line s!"`@available` asks for a CPU here, and not for a version of {x}" example_
+    else failNoting n.line s!"no CPU is called `{x}` here" [s!"there is {", ".intercalate (cpuNames.map (·.1))}"]
+    if ← isSym ")" then break
+    expect ","
+  expect ")"
+  if names.isEmpty then failNoting t.line "`@available` needs a CPU, or something that some have" example_
+  unless ← isSym ")" do failNoting t.line "`@available` is the whole condition of its `if`, as in Objective-C" ["put the other condition into an `if` of its own"]
+  expect ")"
+  let c := SExpr.call "#available" (if tested then "tested" else "") (names.map .var)
+  let a ← parseBody
+  let b ← if (← peek).kind == .ident "else" then discard next; parseBody else pure []
+  return if not then .ite c b a t.line else .ite c a b t.line
 
 /-- What follows `WYVLog` or `WYVPrint`. The first ends the line. -/
 partial def parseLog (name : String) (line : Nat) : P SStmt := do

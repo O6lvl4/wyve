@@ -5,7 +5,7 @@
 
 Two things differ on purpose. What is proven of the compiler in Lean is open in Rattle, as nothing is proven there; and
 the parts that are trusted have other names."""
-import json, os, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -39,13 +39,19 @@ def differ(a, b):
     return None
 
 lean, rattle, tree = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), Path(sys.argv[3]).resolve()
-files = sorted(str(f.relative_to(tree)) for d in ["examples", "lean/tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
-def both(f):
-    a, b = record(lean, tree, f), record(rattle, tree, f)
-    return f, a[1] is not None, differ(a, b)
+files = sorted(str(f.relative_to(tree)) for d in ["examples", "tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
+def timed(j):
+    start = time.time(); r = record(j[0], tree, j[1]); return time.time() - start, r
+# a few take minutes, as their `main` runs in the model: those first, and with both compilers at once
+slow = ["tests/sorting.wyv", "tests/named.wyv", "bench/blood/alloc.wyv", "tests/forms.wyv", "bench/sort/sort.wyv"]
+jobs = sorted([(w, f) for f in files for w in (lean, rattle)], key=lambda j: slow.index(j[1]) if j[1] in slow else len(slow))
 bad = fine = 0
-with ThreadPoolExecutor(2) as pool:
-    for f, wrote, d in pool.map(both, files):
-        fine += wrote
-        if d: bad += 1; print(f, d, sep="\n  ")
+done, first = {}, [j for j in jobs if j[1] in slow]
+# those use several threads each
+for some, many in (first, 2), (jobs[len(first):], 4):
+    with ThreadPoolExecutor(many) as pool: done.update(zip(some, pool.map(timed, some)))
+for f in files:
+    a, b = done[lean, f][1], done[rattle, f][1]; fine += a[1] is not None; d = differ(a, b)
+    if d: bad += 1; print(f, d, sep="\n  ")
+print("longest:", *(f"{j[1]} {t:.0f} s;" for j, (t, _) in sorted(done.items(), key=lambda d: -d[1][0])[:8]))
 print(f"{len(files)} files, {fine} with evidence, {bad} differ"); sys.exit(bad > 0)

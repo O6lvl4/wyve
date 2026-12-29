@@ -1,7 +1,7 @@
 # Wyve and Accelerate
 
 `bench/accelerate/run.sh` multiplies two n by n matrices of `float`: with `cblas_sgemm` from
-Apple's Accelerate, and with [`product.wyv`](../../lean/tests/product.wyv), the three loops of a
+Apple's Accelerate, and with [`product.wyv`](../../tests/product.wyv), the three loops of a
 textbook under `@product(require)` or `@product(require, threads: 2)`. The results have the bits
 those loops give: `product_correct`, `product_parts`.
 

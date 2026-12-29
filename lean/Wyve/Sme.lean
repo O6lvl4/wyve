@@ -177,6 +177,21 @@ def GE.same : {t : GTy} → (x y : GE t) → Option (PLift (x = y))
   | _, .u64 v, .u64 w => if h : v = w then some ⟨by rw [h]⟩ else none
   | _, .f32 v, .f32 w => if h : v = w then some ⟨by rw [h]⟩ else none
   | _, .u8 v, .u8 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .i32 v, .i32 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .i64 v, .i64 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .f64 v, .f64 w => if h : v = w then some ⟨by rw [h]⟩ else none
+  | _, .size x n, .size y k => if h : x = y ∧ n = k then some ⟨by rw [h.1, h.2]⟩ else none
+  | _, .neg _ a, .neg _ b => match a.same b with | some ⟨e⟩ => some ⟨by rw [e]⟩ | none => none
+  | _, .conv t _ a, .conv t' _ b =>
+    if h : t = t' then match (h ▸ a).same b with
+      | some ⟨e⟩ => some ⟨by subst h; simp only at e; rw [e]⟩
+      | none => none
+    else none
+  | _, .bits t _ a, .bits t' _ b =>
+    if h : t = t' then match (h ▸ a).same b with
+      | some ⟨e⟩ => some ⟨by subst h; simp only at e; rw [e]⟩
+      | none => none
+    else none
   | _, .bin _ p a b, .bin _ q c d =>
     if h : p = q then match a.same c, b.same d with
       | some ⟨e⟩, some ⟨f⟩ => some ⟨by rw [h, e, f]⟩
@@ -218,6 +233,8 @@ def GS.same : (x y : GS) → Option (PLift (x = y))
       | some ⟨e⟩, some ⟨f⟩, some ⟨g⟩ => some ⟨by rw [e, f, g]⟩
       | _, _, _ => none
   | .skip, .skip => some ⟨rfl⟩
+  | .ret, .ret => some ⟨rfl⟩
+  | .assume a b, .assume c d => if h : a = c ∧ b = d then some ⟨by rw [h.1, h.2]⟩ else none
   | .retv t e, .retv t' f =>
     if h : t = t' then match (h ▸ e).same f with
       | some ⟨g⟩ => some ⟨by subst h; simp only at g; rw [g]⟩

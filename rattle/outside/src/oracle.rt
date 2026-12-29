@@ -2,8 +2,12 @@
 //! of `Fn.lean` and `Core.lean`). Every value here is a cell of 64 bits, with zeros where a type has fewer.
 
 use wyve::elab::factors;
+use wyve::emit;
 use wyve::header::{c_name, c_type, home};
+use wyve::lex::Mistake;
 use wyve::load::is_prelude;
+use wyve::opt::best;
+use wyve::program::Program;
 use wyve::sources;
 use crate::system::*;
 use wyve::tree::*;
@@ -395,6 +399,14 @@ impl<'a> Frame<'a> {
         if self.marks.len() != level {
             return Err(Trap);
         }
+        self.lead(level, x, l, n)
+    }
+
+    /// The array `x` of the pool `level`, or of one outside it, is there now.
+    fn lead(&mut self, level: usize, x: &str, l: Loc, n: u64) -> R<()> {
+        if self.marks.len() < level {
+            return Err(Trap);
+        }
         self.sizes.insert(size_name(x), n);
         self.ptrs.insert(String::from(x), l);
         self.gone.remove(x);
@@ -404,14 +416,22 @@ impl<'a> Frame<'a> {
 
     /// New memory for `x`, which starts with these and goes on with zeros.
     fn put(&mut self, m: &mut Mem, level: usize, x: &str, n: u64, cells: &[u64]) -> R<()> {
-        if self.marks.len() != level || n >= 1 << 62 {
+        if self.marks.len() != level {
+            return Err(Trap);
+        }
+        self.set_down(m, level, x, n, cells)
+    }
+
+    /// `x`, which is of the pool `level`, gets new memory in the pool that is open.
+    fn set_down(&mut self, m: &mut Mem, level: usize, x: &str, n: u64, cells: &[u64]) -> R<()> {
+        if n >= 1 << 62 {
             return Err(Trap);
         }
         let b = m.alloc(n);
         for (i, v) in cells.iter().enumerate() {
             m.set((b, i as i128), *v)?;
         }
-        self.rename(level, x, (b, 0), n)
+        self.lead(level, x, (b, 0), n)
     }
 
     fn cells(&self, m: &Mem, a: &str, n: &str, out: &mut Vec<u64>) -> R<()> {
@@ -584,18 +604,28 @@ impl<'a> Runner<'a> {
                 }
                 let mut cells = Vec::new();
                 f.cells(m, x, &size, &mut cells)?;
-                f.put(m, *k, x, n, &cells)?;
+                f.set_down(m, *k, x, n, &cells)?;
             }
             Code::Assume(a, b) => if f.word(a) > f.word(b) {
                 return Err(Trap);
             },
-            Code::Open(k) => {
+            Code::Open(k, _) => {
                 if f.marks.len() != *k {
                     return Err(Trap);
                 }
                 f.marks.push(m.blocks.len());
             }
-            Code::Close(k) => {
+            Code::Close(k, kept) => {
+                // one that has grown since then lies in the pool
+                let from = f.marks.last().copied().unwrap_or(0);
+                let mut out = Vec::new();
+                for (x, _) in kept.iter() {
+                    if !f.gone.contains(x) && f.ptr_of(x).0 >= from {
+                        let (size, mut cells) = (size_name(x), Vec::new());
+                        f.cells(m, x, &size, &mut cells)?;
+                        out.push((x, f.size_of(&size), cells));
+                    }
+                }
                 let b = match f.marks.pop() {
                     Some(b) if f.marks.len() == *k => b,
                     _ => return Err(Trap),
@@ -603,6 +633,10 @@ impl<'a> Runner<'a> {
                 m.release(b, m.blocks.len());
                 let gone: Vec<String> = f.levels.iter().filter(|l| *l.1 > *k).map(|l| l.0.clone()).collect();
                 f.gone.extend(gone);
+                for (x, n, cells) in out.into_iter() {
+                    let level = f.levels.get(x).copied().unwrap_or(0);
+                    f.set_down(m, level, x, n, &cells)?;
+                }
             }
         }
         Ok(Ends::On)
@@ -640,7 +674,7 @@ fn receive(f: &mut Frame, k: &Call, given: Given) -> R<()> {
         return Err(Trap);
     }
     for (((x, _, level), count), (l, n, filled)) in k.takes.iter().zip(arrays.into_iter()) {
-        f.rename(*level, x, l, n)?;
+        f.lead(*level, x, l, n)?;
         f.set(Number::UInt64, count, filled);
     }
     Ok(())
@@ -1159,6 +1193,9 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
     let prints = wyve::emit::prints(p);
     // the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
     let own = matches!(std::env::var("WYVE_OWN"), Ok(v) if v == "1");
+    // but for those named here, by their symbols
+    let also = std::env::var("WYVE_ALSO").unwrap_or(String::new());
+    let is_left = |f: &Fun| own && is_prelude(&f.iface) && !also.split(',').any(|s| s == f.symbol);
     for (_, d) in p.iter() {
         if let Def::Kernel(k) = d {
             let free = k.params.iter().filter(|p| p.ty.elem().is_some() && !p.noalias).map(|p| (None, p.ty.elem())).collect();
@@ -1181,7 +1218,7 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
             t.outside += 1;
             continue;
         }
-        if !f.hands.is_empty() || !f.also.is_empty() || (own && is_prelude(&f.iface)) {
+        if !f.hands.is_empty() || !f.also.is_empty() || is_left(f) {
             continue;
         }
         let all = pointers(f);
@@ -1294,6 +1331,67 @@ pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
     for (file, f) in files.iter().zip(failed.into_iter()) {
         ok = ok && f.is_none() && t.runs > 0;
         println!("{}", f.unwrap_or(format!("oracle {file}: bit-exact ({})", t.text())));
+    }
+    Ok(ok)
+}
+
+/// Each version of a program with `@available` next to what it means, on any machine. Fails too if there is a method that the
+/// oracle cannot call.
+pub fn every_cpu(m: &Program, file: &str, on: emit::Machine) -> S<bool> {
+    let dir = Folder::new()?;
+    let one = |r: Result<Prog, Vec<Mistake>>| r.map_err(|ms| ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "));
+    let base = one(m.clone().on(&[]).checked())?;
+    let (t, driver) = expectations(&dir, &base, 4)?;
+    let mut ok = true;
+    for (cpu, has) in m.cpus() {
+        // that all of them are allowed was looked at before
+        let p = one(m.clone().on(&has).checked_here())?;
+        let ll = dir.file("cpu.ll");
+        said(fs::write(ll.as_str(), emit::emit(file, &p, best(&p, on.asking), on)), &ll)?;
+        let mut failed = Vec::new();
+        // all of them at the same time
+        let file = |opt: &str, what: &str| dir.file(&format!("cpu{opt}{what}"));
+        let mut all = Vec::new();
+        for opt in LEVELS {
+            all.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &file(opt, ".o"), &ll]))?);
+        }
+        for c in all {
+            c.wait()?;
+        }
+        let mut all = Vec::new();
+        for opt in LEVELS {
+            all.push(Clang::start(&words(&["-o", &file(opt, ""), &driver, &file(opt, ".o"), "-lm"]))?);
+        }
+        for c in all {
+            c.wait()?;
+        }
+        let mut all = Vec::new();
+        for opt in LEVELS {
+            let exe = file(opt, "");
+            let run = start_with(&exe, &[], Some((&file(opt, ".out"), &file(opt, ".err"))), &[]);
+            all.push((opt, run.ok_or(format!("cannot run {exe}"))?));
+        }
+        for (opt, run) in all {
+            let code = run.wait();
+            print!("{}", text_in(&file(opt, ".out")));
+            if code != 0 {
+                failed.push(opt);
+            }
+        }
+        let how = if failed.is_empty() { String::from("bit-exact at -O0, -O2 and -O3") } else { format!("FAILED at {}", failed.join(", ")) };
+        println!("oracle, as on {cpu}: {how} ({})", t.text());
+        ok = ok && failed.is_empty();
+    }
+    for (n, d, _) in m.askers().iter() {
+        let called = match lookup(&base, &symbol_of(n, d.method, &d.selector)) {
+            Some(Def::Fun(f)) => f.hands.is_empty() && f.also.is_empty() && !is_outside(&base, f),
+            Some(Def::Kernel(_)) => true,
+            _ => false,
+        };
+        if !called {
+            println!("oracle: `{}` of {n} differs with the CPU and cannot be called from here, so it is NOT compared", d.selector);
+            ok = false;
+        }
     }
     Ok(ok)
 }

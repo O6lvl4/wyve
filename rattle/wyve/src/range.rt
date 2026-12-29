@@ -46,6 +46,13 @@ pub fn all_in(t: Number, l: &[String], s: Span) -> Ranges {
     l.iter().map(|x| ((t, x.clone()), s)).collect()
 }
 
+/// What is known from now on of each of these.
+pub fn know(known: &mut Ranges, t: Number, l: &[String], s: Span) {
+    for x in l.iter() {
+        put(known, t, x, s);
+    }
+}
+
 fn at(known: &Ranges, t: Number, x: &str) -> Span {
     known.iter().find(|p| p.0.0 == t && p.0.1 == x).map_or(span_of(t), |p| p.1)
 }

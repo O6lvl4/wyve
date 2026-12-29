@@ -390,7 +390,8 @@ pub fn reach(p: &Prog, mut seen: Vec<String>) -> Vec<String> {
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
     pub fn elab(self, marks: bool) -> E<Prog> {
-        let (m, mine) = self.flat()?;
+        let here = self.here.clone();
+        let (m, mine) = self.on(&here).flat()?;
         let mut callees = Vec::new();
         for (iface, sigs, _) in m.ifaces.iter() {
             for s in sigs.iter() {
@@ -506,7 +507,7 @@ impl Program {
     }
 
     /// From what was read to a program that may be compiled.
-    pub fn checked(self) -> E<Prog> {
+    pub fn checked_here(self) -> E<Prog> {
         let p = self.elab(false)?;
         if verify(&p) {
             return Ok(p);

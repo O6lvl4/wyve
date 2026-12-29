@@ -7,8 +7,8 @@ against the IR that `wyvec` gave it.
 ```console
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
 $ python3 experiment/tv/tv.py examples/saxpy.wyv
-$ python3 experiment/tv/tv.py lean/tests/airborne.wyv --n 1,17,67 --broken
-$ wyvec evidence lean/tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
+$ python3 experiment/tv/tv.py tests/airborne.wyv --n 1,17,67 --broken
+$ wyvec evidence tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
 ```
 
 The last form checks the very `kernels.o` that `evidence` describes, after comparing its hash, and
@@ -57,14 +57,13 @@ So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a
 
 ## In CI
 
-`.github/workflows/tv.yml` runs this on Arm Linux, when `experiment/tv` or the part of `wyvec` that
-prints IR changes, or when started by hand. LLVM's nightly packages have no fixed versions, so building the
+`.github/workflows/tv.yml` runs this on Arm Linux when started by hand, with the `wyvec` in Rattle. LLVM's nightly packages have no fixed versions, so building the
 image can fail one day for reasons that are not Wyve's. Raise `llvm-24` and the two commits in the
 Dockerfile together then.
 
 ## Covered so far
 
 Kernels with one `WYVUInteger` parameter that use `+`, `-`, `*`, `fma` and division of literals:
-`saxpy`, `stencil`, `lean/tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
+`saxpy`, `stencil`, `tests/airborne.wyv` and [`arith.wyv`](arith.wyv). Anything else is
 refused by name, such as division of variables or a constant that `clang` loads from memory. One
 lap alone would not do for `stencil`: clang carries the last value of one lap over to the next.
