@@ -300,9 +300,15 @@ impl Program {
         } else {
             None
         };
-        if let Some(first) = first {
-            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
-            text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
+        let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
+        match first {
+            Some(first) => text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER)),
+            // most that differ do so early. What goes on after that has a function of its own on Arm, which looks at 128 at a
+            // time: beside the short ones it made those slower
+            None => {
+                let part = "    if (n > 16) {\n        WYVUInteger m = n >= 512 ? 256 : n;\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:m];\n        if (i >= m && m < n) { return [WYVBytes restOrder:self.bytes and:other.bytes count:n]; }";
+                text = text.replace(long, part);
+            }
         }
         let (outline, cut) = outlined(&text);
         let whole = std::mem::replace(&mut text, String::new());
