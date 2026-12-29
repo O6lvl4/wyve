@@ -6,6 +6,7 @@
 double Library_sin_(double), Library_cos_(double), Library_tan_(double), Library_exp_(double), Library_log_(double), Library_atan_(double), Library_tanh_(double), Library_pow_to_(double, double), Library_atan2_x_(double, double), Library_fma_times_plus_(double, double, double);
 float Library_sinf_(float), Library_cosf_(float), Library_tanf_(float), Library_expf_(float), Library_logf_(float), Library_atanf_(float), Library_tanhf_(float), Library_powf_to_(float, float), Library_atan2f_x_(float, float), Library_fmaf_times_plus_(float, float, float);
 double Library_row_(size_t), Library_copysign_like_(double, double); float Library_copysignf_like_(float, float);
+void Library_both_and_into_count_(const double *, const double *, double *, size_t), Library_bothf_into_count_(const float *, float *, size_t);
 void Library_powers_to_into_count_(const double *, const double *, double *, size_t), Library_powersf_to_into_count_(const float *, const float *, float *, size_t);
 void Library_turns_into_and_count_(const double *, double *, double *, size_t), Library_turnsf_into_count_(const float *, float *, size_t), Library_turnsIn_count_(double *, size_t);
 void Library_all_into_count_(const double *, double *, size_t);
@@ -627,6 +628,15 @@ int main(int argc, char **argv) {
     for (int i = 0; i < n; i++) b[i] = Library_sin_(a[i] = number(1) * 30);
     Library_turnsIn_count_(a, n);
     for (int i = 0; i < n; i++) IS(bits(a[i]) == bits(b[i]), "turnsIn, %d", i);
+  }
+  for (int go = 0; go < 6000; go++) {
+    double a[32], b[32], c[32]; float f[32], g[32];
+    for (int i = 0; i < 32; i++) { a[i] = go % 3 ? number(any() & 3) * (go % 3 == 1 ? 100 : 1) : (int)(any() % 1600) - 800; f[i] = go % 2 ? a[i] : a[i] / 7; b[i] = number(any() & 3); }
+    Library_both_and_into_count_(a, b, c, 32); Library_bothf_into_count_(f, g, 32);
+    for (int i = 0; i < 32; i++) {
+      IS(bits(c[i]) == bits(Library_exp_(a[i]) + Library_atan2_x_(b[i], a[i])), "both of %a and %a", a[i], b[i]);
+      IS(bits(g[i]) == bits(Library_expf_(f[i])), "bothf of %a", f[i]);
+    }
   }
   for (int t = 0; t < 1000; t++) { double a = number(t), b = number(any() & 3); IS(bits(Library_copysign_like_(a, b)) == bits(copysign(a, b)) && bits(Library_copysignf_like_(a, b)) == bits(copysignf(a, b)), "copysign(%a, %a)", a, b); }
   return bad != 0;

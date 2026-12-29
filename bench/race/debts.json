@@ -6,8 +6,6 @@
     "order, 1000 bytes, all the same / Blood": 1.35,
     "tanh, one after another": 1.1,
     "tanh, one after another / Rust": 1.09,
-    "atan2, one after another": 1.12,
-    "atan2, one after another / Rust": 1.11,
     "sinf, one after another": 1.27,
     "sinf, one after another / Rust": 1.26
   },
