@@ -74,7 +74,7 @@ abbrev pub Unshared : List Param → Name → Type 0
 Unshared params x = (i : ℕ) × (q : Param) × (get_elem? params i ≡ Some q) × (q.name ≡ x) × (q.noalias ≡ true)
 
 -- `a` writes an array, and `t` is touched in the same loop: it is the very element that `a` writes, or another array,
--- and then one of the two is `@noalias`.
+-- and then one of the two is `restrict`.
 abbrev pub Apart : List Param → Put → Name × Idx → Type 0
 Apart params a t =
   ((t.0 ≡ a.arr) × (t.1.iv ≡ a.idx.iv) × (t.1.off ≡ a.idx.off)) ⊎ ((t.0 ≢ a.arr) × (Unshared params a.arr ⊎ Unshared params t.0))

@@ -168,7 +168,7 @@ pub struct Contracts {
     pub vectorize: Option<(Option<u64>, Option<u64>)>,
     pub bounds: Vec<(String, String)>,
     pub limits: Vec<(String, u64)>,
-    /// The pointers with `@align(64)`, which stands with the parameter
+    /// The pointers with `@align(x: 64)`
     pub aligns: Vec<(String, u64)>,
     pub airborne: bool,
     pub accel: Option<Accel>,
