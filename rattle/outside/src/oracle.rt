@@ -181,6 +181,8 @@ fn arith(t: Number, op: Op, a: u64, b: u64) -> R<u64> {
             fits(t, x % y)
         }
         Op::Wrap => Ok(a.wrapping_add(b) & mask),
+        Op::WrapSub => Ok(a.wrapping_sub(b) & mask),
+        Op::WrapMul => Ok(a.wrapping_mul(b) & mask),
         Op::BitAnd => Ok(a & b),
         Op::BitOr => Ok(a | b),
         Op::BitXor => Ok(a ^ b),
@@ -675,6 +677,24 @@ fn run_put(p: &Put, args: &Args, i: i128, m: &mut Mem) -> R<()> {
     m.set(place(args, &p.arr, &p.idx, i), of_float(v))
 }
 
+/// e to the power of `x`, in the steps of `exp.ll`.
+fn exp(x: f32) -> f32 {
+    let c = |b: u32| f32::from_bits(b);
+    let y = if x < c(0xC2D0_0000) { c(0xC2D0_0000) } else { x };
+    let y = if y > c(0x42B2_0000) { c(0x42B2_0000) } else { y };
+    let t = fma(y, c(0x3FB8_AA3B), c(0x4B40_0000));
+    let k = t - c(0x4B40_0000);
+    let r = fma(k, c(0xB5BF_BE8E), fma(k, c(0xBF31_7200), y));
+    let mut p = fma(r, c(0x3AB5_858D), c(0x3C09_1DEA));
+    for b in [0x3D2A_AE2F, 0x3E2A_AA48, 0x3EFF_FFFF, 0x3F80_0000, 0x3F80_0000] {
+        p = fma(p, r, c(b));
+    }
+    let n = t.to_bits().wrapping_sub(0x4B40_0000) as i32;
+    let h = n >> 1;
+    let power = |n: i32| c((n.wrapping_add(127) as u32).wrapping_mul(1 << 23));
+    p * power(h) * power(n.wrapping_sub(h))
+}
+
 fn term(e: &Term, args: &Args, i: i128, m: &Mem) -> R<f32> {
     Ok(match e {
         Term::Lit(b) => f32::from_bits(*b),
@@ -686,6 +706,7 @@ fn term(e: &Term, args: &Args, i: i128, m: &Mem) -> R<f32> {
             float(arith(Number::Float, *op, of_float(a), of_float(b))?)
         }
         Term::Neg(a) => -term(a, args, i, m)?,
+        Term::Exp(a) => exp(term(a, args, i, m)?),
         Term::Fma(a, b, c) => {
             let a = term(a, args, i, m)?;
             let b = term(b, args, i, m)?;
@@ -817,7 +838,14 @@ fn kernel_case(k: &Kernel, case: u64, n: u64, shared: bool) -> S<String> {
             most = most.max(*h);
         }
     }
-    let pad = pad + 16;
+    let mut pad = pad + 16;
+    // a pointer with an `@align` has to go where it says
+    if let Some(n) = k.aligns.iter().map(|a| a.1 / 4).max() {
+        if n > 0 {
+            pad = (pad + n - 1) / n * n;
+        }
+    }
+    let shared = shared && k.aligns.is_empty();
     let mut all = Vec::new();
     // lengths differ from one parameter to the next, within what @limit allows
     let mut sizes = 0;
@@ -864,7 +892,8 @@ fn kernel_case(k: &Kernel, case: u64, n: u64, shared: bool) -> S<String> {
     }
     let mut s = String::from("  {\n");
     for (b, cells) in blocks.iter().zip(before.iter()) {
-        s.push_str(&format!("    static uint32_t b{b}[] = {{{cells}}};\n    static const uint32_t w{b}[] = {{{}}};\n", list(&m, *b, len, "")));
+        s.push_str(&format!("    static {}uint32_t b{b}[] = {{{cells}}};\n    static const uint32_t w{b}[] = {{{}}};\n",
+            if k.aligns.is_empty() { "" } else { "__attribute__((aligned(4096))) " }, list(&m, *b, len, "")));
     }
     let texts: Vec<String> = args.all.iter().map(|a| match a {
         Passed::Val(Number::Float, v) => format!("bits({v}u)"),

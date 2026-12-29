@@ -259,6 +259,11 @@ impl Program {
             }
         }
         let mut text = String::from(sources::PRELUDE);
+        if self.masked {
+            // comparing the order goes one way for all up to 32 bytes instead of asking for the length
+            let look = ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:";
+            text = text.replace(&format!("    if (n > 16{}", look), &format!("    if (n >= 0{}", look));
+        }
         text.push_str(&format::source(&used));
         if tables {
             text.push_str(sources::PRELUDE_TABLES);

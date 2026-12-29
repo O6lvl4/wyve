@@ -29,15 +29,19 @@ def main (args : List String) : IO Unit := do
     let lines := (sortFor t).splitOn "\n"
     write s!"sort_{t}_1" ("\n".intercalate (lines.take (lines.length / 2)) ++ "\n")
     write s!"sort_{t}_2" ("\n".intercalate (lines.drop (lines.length / 2)))
-  write "prelude" prelude; write "prelude_tables" preludeTables; write "prelude_copy" preludeCopy
+  write "prelude" preludeText
+  -- what the masked way has instead
+  let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
+  unless (preludeText.splitOn ("    if (n > 16" ++ look)).length == 2 do throw (.userError "near")
+   write "prelude_tables" preludeTables; write "prelude_copy" preludeCopy
   -- the parts of LLVM IR that every program is given as they are
   let ir (name text : String) := IO.FS.writeFile (System.FilePath.mk args.head! / (name ++ ".ll")) text
   let list (l : List (String × String)) := String.join (l.map fun (n, t) => s!";;;; {n}\n{t}\n")
-  ir "pool" poolRuntime; ir "pool_raw" poolRaw; ir "pool_move" poolMove; ir "team" teamRuntime
+  ir "pool" poolRuntime; ir "pool_raw" poolRaw; ir "pool_move" poolMove; ir "team" teamRuntime; ir "exp" expText
   ir "print" emitPrint; ir "arguments" emitArguments
   ir "main" (emitMain false false); ir "main_args" (emitMain false true); ir "main_prints" (emitMain true false); ir "main_prints_args" (emitMain true true)
   ir "system" (list (emitSystem false)); ir "system_prints" (list (emitSystem true))
-  ir "declarations" (list (intrinsics ++ smeIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations))
+  ir "declarations" (list (intrinsics ++ smeIntrinsics ++ vecIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations))
   -- and of Xcode projects
   let plain (name text : String) := IO.FS.writeFile (System.FilePath.mk args.head! / name) text
   plain "xcode_build.sh" buildScript; plain "xcode_language.h" languageHeader

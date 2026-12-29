@@ -6,8 +6,8 @@ use crate::matrix::{Outer, Product, Trans, LEFT, RIGHT};
 
 /// An index: `I` counts the enclosing loop, `Up` the one around that, `Vl` is the vector length, `Ctr` a counter by
 /// its number, and `Sub` stops at zero.
-#[derive(Clone)]
-enum Ix {
+#[derive(Clone, PartialEq)]
+pub enum Ix {
     Lit(u64),
     Arg(String),
     I,
@@ -21,23 +21,23 @@ enum Ix {
     Div(Box<Ix>, Box<Ix>),
 }
 
-fn lit(n: u64) -> Ix {
+pub fn lit(n: u64) -> Ix {
     Ix::Lit(n)
 }
 
-fn arg(x: &str) -> Ix {
+pub fn arg(x: &str) -> Ix {
     Ix::Arg(String::from(x))
 }
 
-fn add(a: Ix, b: Ix) -> Ix {
+pub fn add(a: Ix, b: Ix) -> Ix {
     Ix::Add(Box::new(a), Box::new(b))
 }
 
-fn mul(a: Ix, b: Ix) -> Ix {
+pub fn mul(a: Ix, b: Ix) -> Ix {
     Ix::Mul(Box::new(a), Box::new(b))
 }
 
-fn sub(a: Ix, b: Ix) -> Ix {
+pub fn sub(a: Ix, b: Ix) -> Ix {
     Ix::Sub(Box::new(a), Box::new(b))
 }
 
@@ -55,14 +55,14 @@ fn half(q: u64) -> Ix {
 }
 
 /// Lane `k` is active when `lo + k < hi`.
-#[derive(Clone)]
-struct Pred {
-    lo: Ix,
-    hi: Ix,
+#[derive(Clone, PartialEq)]
+pub struct Pred {
+    pub lo: Ix,
+    pub hi: Ix,
 }
 
 #[derive(Clone)]
-enum Act {
+pub enum Act {
     Load(u64, Pred, String, Ix),
     /// Four vectors, from this one on
     Load4(u64, Pred, String, Ix),
@@ -75,12 +75,12 @@ enum Act {
     Mopa(u64, Pred, Pred, u64, u64),
 }
 
-const LOAD_ROW: &str = "ld1w.horiz";
-const STORE_ROW: &str = "st1w.horiz";
+pub const LOAD_ROW: &str = "ld1w.horiz";
+pub const STORE_ROW: &str = "st1w.horiz";
 const STORE_COL: &str = "st1w.vert";
 
 #[derive(Clone)]
-enum Unit {
+pub enum Unit {
     Act(Act),
     Seq(Box<Unit>, Box<Unit>),
     Loop(Ix, Box<Unit>),
@@ -249,18 +249,18 @@ impl Product {
         each(1, up_to(arg(&self.rows), half(16)), then(self.turn_left(), blocks))
     }
 
-    /// A small `b` is quick to read as it lies.
-    fn unit(&self) -> Unit {
+    /// A `b` of up to `small` elements is quick to read as it lies.
+    pub fn unit(&self, small: u64) -> Unit {
         let copied = then(self.copy_right(), self.main(true));
-        Unit::AtMost(mul(arg(&self.inner), arg(&self.cols)), lit(65536), Box::new(self.main(false)), Box::new(copied))
+        Unit::AtMost(mul(arg(&self.inner), arg(&self.cols)), lit(small), Box::new(self.main(false)), Box::new(copied))
     }
 
-    fn guard(&self) -> Vec<(Ix, Ix)> {
+    pub fn guard(&self) -> Vec<(Ix, Ix)> {
         [&self.rows, &self.inner, &self.cols].iter().map(|x| (lit(1), arg(x))).collect()
     }
 
     /// How many elements the copies take.
-    fn sizes(&self) -> Vec<(&'static str, Ix)> {
+    pub fn sizes(&self) -> Vec<(&'static str, Ix)> {
         let right = mul(mul(up_to(arg(&self.cols), half(4)), half(4)), arg(&self.inner));
         vec![(LEFT, mul(half(16), arg(&self.inner))), (RIGHT, right)]
     }
@@ -284,47 +284,47 @@ const FOUR: &str = "{<vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x f
 /// Products of fewer multiplications are done sooner by one.
 const WORTH_SHARING: u64 = 6000000;
 
-struct Text {
+pub struct Text {
     next: usize,
     /// The block being written, for the loops' phis
-    here: String,
-    lines: Vec<String>,
+    pub here: String,
+    pub lines: Vec<String>,
     /// The names of the numbered counters, the newest last
-    ctrs: Vec<(usize, String)>,
+    pub ctrs: Vec<(usize, String)>,
 }
 
-type Vectors = Vec<(u64, String)>;
+pub type Vectors = Vec<(u64, String)>;
 
-fn vector(z: &Vectors, k: u64) -> &str {
+pub fn vector(z: &Vectors, k: u64) -> &str {
     z.iter().rev().find(|v| v.0 == k).map_or("; no such vector", |v| v.1.as_str())
 }
 
 impl Text {
-    fn new() -> Text {
+    pub fn new() -> Text {
         Text { next: 0, here: String::from(".entry"), lines: Vec::new(), ctrs: Vec::new() }
     }
 
-    fn line(&mut self, s: String) {
+    pub fn line(&mut self, s: String) {
         self.lines.push(s);
     }
 
-    fn fresh(&mut self) -> usize {
+    pub fn fresh(&mut self) -> usize {
         self.next += 1;
         self.next - 1
     }
 
-    fn value(&mut self, rhs: String) -> String {
+    pub fn value(&mut self, rhs: String) -> String {
         let x = format!("%.t{}", self.fresh());
         self.line(format!("{x} = {rhs}"));
         x
     }
 
-    fn label(&mut self, l: String) {
+    pub fn label(&mut self, l: String) {
         self.line(format!("{l}:"));
         self.here = l;
     }
 
-    fn ix(&mut self, up: &str, i: &str, n: &Ix) -> String {
+    pub fn ix(&mut self, up: &str, i: &str, n: &Ix) -> String {
         let (a, b, how) = match n {
             Ix::Lit(n) => return format!("{n}"),
             Ix::Arg(x) => return format!("%{x}"),
@@ -356,7 +356,7 @@ impl Text {
         self.value(format!("call target(\"aarch64.svcount\") @llvm.aarch64.sve.whilelo.c32(i64 {lo}, i64 {hi}, i32 4)"))
     }
 
-    fn address(&mut self, up: &str, i: &str, arr: &str, off: &Ix) -> String {
+    pub fn address(&mut self, up: &str, i: &str, arr: &str, off: &Ix) -> String {
         let off = self.ix(up, i, off);
         self.value(format!("getelementptr float, ptr %{arr}, i64 {off}"))
     }
@@ -451,7 +451,7 @@ impl Text {
         k
     }
 
-    fn end(&mut self, k: usize) {
+    pub fn end(&mut self, k: usize) {
         self.line(format!("br label %.latch{k}"));
         self.label(format!(".latch{k}"));
         self.line(format!("%.i{k}.next = add i64 %.i{k}, 1"));
@@ -459,15 +459,14 @@ impl Text {
         self.label(format!(".exit{k}"));
     }
 
-    fn top(&mut self, n: &Ix) -> String {
+    pub fn top(&mut self, n: &Ix) -> String {
         self.ix("0", "0", n)
     }
 
-    /// Call the matrix unit's version, with memory for its copies.
-    fn call(&mut self, k: &Sme, args: &str) {
-        let sizes = k.sizes();
+    /// Call another version, with memory for its copies.
+    pub fn call(&mut self, sizes: Vec<(&'static str, Ix)>, symbol: &str, args: &str) {
         if sizes.is_empty() {
-            return self.line(format!("call void @{}.sme({args})", k.symbol));
+            return self.line(format!("call void @{symbol}({args})"));
         }
         self.line(String::from("%.scratch = call {ptr, ptr} @wyve_pool_open()"));
         // one piece of memory, which is there again for the next call, cut into the parts
@@ -485,7 +484,7 @@ impl Text {
             args.push_str(&format!(", ptr {part}"));
             off = add(off, n);
         }
-        self.line(format!("call void @{}.sme({args})", k.symbol));
+        self.line(format!("call void @{symbol}({args})"));
         self.line(String::from("call void @wyve_pool_close({ptr, ptr} %.scratch)"));
     }
 
@@ -551,7 +550,7 @@ impl Sme {
                 t.share(self, u, args);
             }
         }
-        t.call(self, args);
+        t.call(self.sizes(), &format!("{}.sme", self.symbol), args);
         t.line(String::from("ret void"));
         t.line(String::from(".loops:"));
         format!("{VL}{}", lines_of(&t.lines))
@@ -578,7 +577,7 @@ impl Sme {
         let none = t.value(format!("icmp eq i64 %{}, 0", u.rows));
         t.line(format!("br i1 {none}, label %.none, label %.some"));
         t.line(String::from(".some:"));
-        t.call(self, args);
+        t.call(self.sizes(), &format!("{}.sme", self.symbol), args);
         t.line(String::from("br label %.none"));
         t.line(String::from(".none:"));
         format!("\ndefine internal void @{}.part(ptr %.job, i64 %.t) noinline nounwind \"target-features\"=\"+sme\" {{\n.entry:\n{VL}{}  ret void\n}}\n",
@@ -591,7 +590,7 @@ impl Sme {
             Which::Outer(u) => (u.unit(), "+sme"),
             Which::Trans(u) => (u.unit(), "+sme"),
             // four vectors at once are of SME2, which the machines that have the unit have too
-            Which::Product(u) => (u.unit(), "+sme2"),
+            Which::Product(u) => (u.unit(65536), "+sme2"),
         };
         let mut t = Text::new();
         t.unit("0", "0", &mut Vec::new(), &unit);

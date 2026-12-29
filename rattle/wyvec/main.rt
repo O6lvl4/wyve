@@ -20,7 +20,7 @@ use wyve::walk::lookup;
 use outside::why::{compared, plural, reports, why, Report};
 use wyve::xcode::{swift_sample, Project};
 
-const VERSION: &str = "0.1.0";
+const VERSION: &str = "0.3.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 13] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why"];
 const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
@@ -37,11 +37,6 @@ fn setting(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-/// Which system this is can only be asked when it runs: Rattle has no `cfg` for it.
-fn is_mac() -> bool {
-    fs::metadata("/System/Library/CoreServices/SystemVersion.plist").is_ok()
-}
-
 /// Has this machine a matrix unit? `WYVE_SME=0` or `1` overrides the answer.
 fn has_sme() -> bool {
     if let Some(v) = setting("WYVE_SME") {
@@ -53,6 +48,18 @@ fn has_sme() -> bool {
     match fs::read_to_string("/proc/cpuinfo") {
         Ok(info) => info.lines().any(|l| l.starts_with("Features") && l.split(' ').any(|w| w == "sme2")),
         Err(_) => false,
+    }
+}
+
+fn machine() -> emit::Machine {
+    let x86 = is_x86();
+    emit::Machine { sme: has_sme(), x86, masked: is_masked(x86) }
+}
+
+fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
+    match files.join() {
+        Ok(j) => Ok(Program { masked: is_masked(is_x86()), ..Program::of(j) }),
+        Err(m) => Err(vec![m]),
     }
 }
 
@@ -132,27 +139,55 @@ impl Job {
     }
 }
 
-/// Compile the module in pieces, some at a time, to files in `dir` for the linker, with the flags it needs for them. A
-/// single piece is left to it as IR.
-fn objects(dir: &Folder, file: &str, prog: &Prog, main: bool) -> S<Vec<String>> {
+fn target_flags(main: bool) -> Vec<String> {
     let mut flags = Vec::new();
     if let Some(cpu) = setting("WYVE_CPU").filter(|c| !c.is_empty()) {
-        flags.push(format!("-m{}={cpu}", if matches!(tool("uname", &["-m"]), Ok(m) if m.trim() == "x86_64") { "arch" } else { "cpu" }));
+        flags.push(format!("-m{}={cpu}", if is_x86() { "arch" } else { "cpu" }));
     }
     // on Linux a shared library has to be made of code that can lie anywhere
     if !main && !is_mac() {
         flags.push(String::from("-fPIC"));
     }
-    let sme = has_sme();
-    let total: usize = prog.iter().map(|d| emit::def_weight(&d.1)).sum();
-    // a smaller number is for tests: with 1, every function is a piece
-    let full = setting("WYVE_PIECE").and_then(|n| n.parse().ok()).unwrap_or((total / 64).max(1500));
-    let todo = emit::pieces(prog, &best(prog), full, main);
+    flags
+}
+
+fn level() -> Vec<String> {
+    let mut out = words(&LEVEL);
+    out.push(String::from("-Wno-override-module"));
+    out
+}
+
+/// Start clang early for a program at `out`, or a library. An object file is not made in this way: when clang fails there,
+/// it may take away the one that was there before.
+fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
+    let mut waiting = Early::none();
+    let mut before = level();
+    before.extend(target_flags(main));
+    if many > 1 {
+        for k in 0..many {
+            let mut args = before.clone();
+            args.extend(words(&["-c", "-o", &dir.file(&format!("{k}.o"))]));
+            waiting.start(&args, &[])?;
+        }
+    } else if main || !out.ends_with(".o") {
+        if !main {
+            before.push(String::from("-shared"));
+        }
+        before.extend(words(&["-o", out]));
+        waiting.start(&before, &words(&["-lm"]))?;
+    }
+    Ok(waiting)
+}
+
+/// Compile the module in pieces, some at a time, to files in `dir` for the linker, with the flags it needs for them. A
+/// single piece is left to it as IR.
+fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool) -> S<Vec<String>> {
+    let flags = target_flags(main);
+    let on = machine();
     if todo.len() == 1 {
         let ll = dir.file("0.ll");
-        said(fs::write(ll.as_str(), emit::emit_part(file, &todo[0], sme)), &ll)?;
-        let mut out = words(&LEVEL);
-        out.push(String::from("-Wno-override-module"));
+        said(fs::write(ll.as_str(), emit::emit_part(file, &todo[0], on)), &ll)?;
+        let mut out = level();
         out.extend(flags);
         out.push(ll);
         return Ok(out);
@@ -168,7 +203,7 @@ fn objects(dir: &Folder, file: &str, prog: &Prog, main: bool) -> S<Vec<String>> 
         if running.len() == WORKERS {
             running.remove(0).finish()?;
         }
-        if let Some(j) = Job::start(cache.as_deref(), &how, &flags, &emit::emit_part(file, q, sme), &dir.file(&format!("{k}")))? {
+        if let Some(j) = Job::start(cache.as_deref(), &how, &flags, &emit::emit_part(file, q, on), &dir.file(&format!("{k}")))? {
             running.push(j);
             made = true;
         }
@@ -182,17 +217,42 @@ fn objects(dir: &Folder, file: &str, prog: &Prog, main: bool) -> S<Vec<String>> 
     Ok((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect())
 }
 
+/// The files to link. `None`: the clang that waited has done that too.
+fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Early) -> S<Option<Vec<String>>> {
+    let total: usize = prog.iter().map(|d| emit::def_weight(&d.1)).sum();
+    // a smaller number is for tests: with 1, every function is a piece
+    let full = setting("WYVE_PIECE").and_then(|n| n.parse().ok()).unwrap_or((total / 64).max(1500));
+    let many = waiting.len();
+    let todo = emit::pieces(prog, &best(prog), full, main, many);
+    // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
+    if many > 0 && many >= todo.len() {
+        let on = machine();
+        let texts: Vec<String> = todo.iter().map(|q| emit::emit_part(file, q, on)).collect();
+        waiting.finish(&texts)?;
+        return Ok(if many == 1 { None } else { Some((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect()) });
+    }
+    waiting.cancel();
+    objects(dir, file, &todo, main).map(Some)
+}
+
 /// Make a program of the module at `exe`.
-fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog) -> S<()> {
+fn link(dir: &Folder, exe: &str, file: &str, prog: &Prog, waiting: &mut Early) -> S<()> {
+    let objs = match compiled(dir, file, prog, true, waiting)? {
+        Some(o) => o,
+        None => return Ok(()),
+    };
     let mut args = words(&["-o", exe]);
-    args.extend(objects(dir, file, prog, true)?);
+    args.extend(objs);
     args.push(String::from("-lm"));
     clang(&args)
 }
 
 /// Make a library: an object file if the name ends in `.o`, else a shared one.
-fn library(dir: &Folder, out: &str, file: &str, prog: &Prog) -> S<()> {
-    let mut objs = objects(dir, file, prog, false)?;
+fn library(dir: &Folder, out: &str, file: &str, prog: &Prog, waiting: &mut Early) -> S<()> {
+    let mut objs = match compiled(dir, file, prog, false, waiting)? {
+        Some(o) => o,
+        None => return Ok(()),
+    };
     let object = out.ends_with(".o");
     if object && objs.last().map_or(false, |o| o.ends_with(".ll")) {
         objs.extend(words(&["-c", "-o", out]));
@@ -263,7 +323,7 @@ fn run_driver(ks: &[&Kernel]) -> String {
         s.push_str("  {\n");
         for (i, p) in k.params.iter().enumerate().filter(|p| is_array(p.1)) {
             let b = buffer(p);
-            s.push_str(&format!("    float* {b} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) {b}[i] = (float)(i % n) * 0.5f + {i}.0f;\n"));
+            s.push_str(&format!("    float* {b} = aligned_alloc(4096, n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) {b}[i] = (float)(i % n) * 0.5f + {i}.0f;\n"));
         }
         let args: Vec<String> = k.params.iter().map(|p| match &p.ty {
             Type::Value(Number::Float) => String::from("2.0f"),
@@ -285,11 +345,10 @@ fn run_driver(ks: &[&Kernel]) -> String {
     s
 }
 
-fn run(file: &str, prog: &Prog, ir: &str) -> S<i32> {
-    let dir = Folder::new()?;
+fn run(dir: &Folder, file: &str, prog: &Prog, ir: &dyn Fn() -> String, waiting: &mut Early) -> S<i32> {
     if lookup(prog, MAIN).is_some() {
         let exe = dir.file("p");
-        link(&dir, &exe, file, prog)?;
+        link(dir, &exe, file, prog, waiting)?;
         let code = match start(&exe, &[], None) {
             Some(r) => r.wait(),
             None => return Err(format!("cannot run {exe}")),
@@ -300,6 +359,7 @@ fn run(file: &str, prog: &Prog, ir: &str) -> S<i32> {
         }
         return Ok(code);
     }
+    waiting.cancel();
     let ks: Vec<&Kernel> = prog.iter().filter_map(|d| match &d.1 {
         Def::Kernel(k) => Some(k),
         _ => None,
@@ -308,7 +368,7 @@ fn run(file: &str, prog: &Prog, ir: &str) -> S<i32> {
         eprintln!("wyvec: there is no `int main(void)` to run; use `oracle`, or link the object");
         return Ok(1);
     }
-    let honored = talk(&dir, prog, ir)?;
+    let honored = talk(dir, prog, &ir())?;
     let (c, exe) = (dir.file("d.c"), dir.file("d"));
     said(fs::write(c.as_str(), run_driver(&ks)), &c)?;
     clang(&words(&["-O2", "-Wno-override-module", "-o", &exe, &c, &dir.file("k.ll"), "-lm"]))?;
@@ -323,8 +383,21 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     let read = match files.load(file) {
         Err(Stop::System(e)) => return Err(e),
         Err(Stop::Wrong(m)) => Err(vec![m]),
-        Ok(()) => files.join().map(|j| Program::of(j)).map_err(|m| vec![m]),
+        Ok(()) => Ok(()),
     };
+    // if this is likely to be compiled in one piece, clang starts now, as that takes as long as all the rest here
+    let has_text = files.files.iter().any(|f| f.text.contains("int main"));
+    let size: usize = files.files.iter().map(|f| f.text.len()).sum();
+    let many = if size > 2000 { 3 } else { 1 };
+    let dir = if ["lib", "exe", "run"].contains(&cmd) { Some(Folder::new()?) } else { None };
+    let mut waiting = match (&dir, cmd, opt) {
+        _ if read.is_err() || size > 20000 => Early::none(),
+        (Some(dir), "lib", Some(out)) => early(dir, out, false, many)?,
+        (Some(dir), "exe", Some(out)) if has_text => early(dir, out, true, many)?,
+        (Some(dir), "run", _) if has_text => early(dir, &dir.file("p"), true, many)?,
+        _ => Early::none(),
+    };
+    let read = read.and_then(|_| program_of(&files));
     let checked: Result<(Program, Prog), Vec<Mistake>> = read.and_then(|m| m.clone().checked().map(|p| (m, p)));
     let (module, prog) = match checked {
         Ok(p) => p,
@@ -332,6 +405,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             for m in ms.iter() {
                 eprint!("{}", files.rendered(m, file, as_clang));
             }
+            waiting.cancel();
             return Ok(if ms.iter().all(|m| m.unsupported) { 3 } else { 1 });
         }
     };
@@ -343,7 +417,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    let whole = || emit::emit(file, &prog, best(&prog), has_sme());
+    let whole = || emit::emit(file, &prog, best(&prog), machine());
     let write = |to: Option<&str>, text: String| match to {
         Some(to) => said(fs::write(to, text), to).map(|_| 0),
         None => {
@@ -363,24 +437,26 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { own: best(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
-            write(Some(to), emit::emit_part(file, &q, has_sme()))
+            let q = emit::Part { linked: false, own: best(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
+            write(Some(to), emit::emit_part(file, &q, machine()))
         }
         ("header", to) => write(to, header::header(file, &header::declared(&prog, module))),
         ("talk", _) => {
             let dir = Folder::new()?;
             Ok(if talk(&dir, &prog, &whole())? { 0 } else { 1 })
         }
-        ("exe", Some(to)) => {
-            if !has_main {
-                eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
-                return Ok(1);
-            }
-            link(&Folder::new()?, to, file, &prog).map(|_| 0)
+        ("exe", Some(_)) if !has_main => {
+            eprintln!("wyvec: a program needs `int main(void) {{ … }}`");
+            waiting.cancel();
+            Ok(1)
         }
-        ("lib", Some(to)) => library(&Folder::new()?, to, file, &prog).map(|_| 0),
-        ("run", _) => run(file, &prog, &whole()),
-        ("why", only) => why(&module, &files, file, has_sme(), only),
+        ("exe" | "lib" | "run", to) => match (&dir, cmd, to) {
+            (Some(dir), "exe", Some(to)) => link(dir, to, file, &prog, &mut waiting).map(|_| 0),
+            (Some(dir), "lib", Some(to)) => library(dir, to, file, &prog, &mut waiting).map(|_| 0),
+            (Some(dir), _, _) => run(dir, file, &prog, &whole, &mut waiting),
+            _ => Ok(1),
+        },
+        ("why", only) => why(&module, &files, file, machine(), only),
         ("xcode", Some(to)) => xcode(to, &files, &prog, &header::declared(&prog, module)),
         ("oracle", None) => levels(&prog, &whole()).map(|ok| if ok { 0 } else { 1 }),
         ("oracle", Some(all)) => others(&prog, &all.split('\n').collect::<Vec<&str>>()).map(|ok| if ok { 0 } else { 1 }),
@@ -463,13 +539,13 @@ fn files_at(dir: &str, root: &str, commit: &str) -> S<()> {
 
 /// Fails with 1 if something got worse, and with 2 if the two cannot be compared.
 fn compare(dir: &Folder, first: &str, second: &str, first_name: &str) -> S<i32> {
-    let sme = has_sme();
+    let on = machine();
     let read = |tag: &str, f: &str| -> S<Option<(Files, Vec<Report>)>> {
         let mut files = Files::none();
         let m = match files.load(f) {
             Err(Stop::System(e)) => return Err(e),
             Err(Stop::Wrong(m)) => Err(vec![m]),
-            Ok(()) => files.join().map(|j| Program::of(j)).map_err(|m| vec![m]),
+            Ok(()) => program_of(&files),
         };
         match m.and_then(|m| m.clone().checked().map(|_| m)) {
             Err(ms) => {
@@ -481,7 +557,7 @@ fn compare(dir: &Folder, first: &str, second: &str, first_name: &str) -> S<i32> 
             Ok(m) => {
                 let at = dir.file(tag);
                 said(fs::create_dir_all(at.as_str()), &at)?;
-                let all = reports(&at, &m, f, sme)?;
+                let all = reports(&at, &m, f, on)?;
                 Ok(Some((files, all)))
             }
         }

@@ -48,6 +48,8 @@ pub enum Type {
 pub enum Op { Add, Sub, Mul, Div, Rem, Lt, Le, Gt, Ge, Eq, Ne, BitAnd, BitOr, BitXor, Shl, Shr, And, Or,
     /// `+` that goes round at the end, which no source can say
     Wrap,
+    WrapSub,
+    WrapMul,
 }
 
 impl Op {
@@ -56,7 +58,7 @@ impl Op {
             Op::Add => "+", Op::Sub => "-", Op::Mul => "*", Op::Div => "/", Op::Rem => "%",
             Op::Lt => "<", Op::Le => "<=", Op::Gt => ">", Op::Ge => ">=", Op::Eq => "==", Op::Ne => "!=",
             Op::BitAnd => "&", Op::BitOr => "|", Op::BitXor => "^", Op::Shl => "<<", Op::Shr => ">>",
-            Op::And => "&&", Op::Or => "||", Op::Wrap => "?",
+            Op::And => "&&", Op::Or => "||", Op::Wrap => "?+", Op::WrapSub => "?-", Op::WrapMul => "?*",
         }
     }
 }

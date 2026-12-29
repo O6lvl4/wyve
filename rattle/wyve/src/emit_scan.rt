@@ -1,7 +1,7 @@
 //! The stages of a scan as LLVM IR, on vectors of a fixed size, which any CPU has or LLVM makes do without
 //! (`EmitScan.lean`).
 
-use crate::emit::lines_of;
+use crate::emit::{lines_of, Machine};
 use crate::matrix::{Against, Scan};
 use crate::tree::Op;
 
@@ -14,20 +14,29 @@ enum Look {
     Each(usize),
     /// If so many are left: the same, but only once
     Once(usize),
-    /// If any are left: the very last ones, though some have been seen
+    /// While more than so many are left: the same. So some are always left for `Last`
+    Over(usize),
+    /// All of up to 32, by loads that leave out what is not there
+    Masked,
+    /// The very last ones, though some have been seen
     Last(usize),
 }
 
-/// The stages for `n` elements.
-fn looks(n: u64) -> &'static [Look] {
-    if n >= 64 {
-        &[Look::Once(16), Look::Once(16), Look::Skim(64), Look::Each(16), Look::Last(16)]
+/// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
+/// early, so the first ones are looked at before the wide loop starts.
+fn looks(wide: bool, masked: bool, n: u64) -> &'static [Look] {
+    if !wide && masked && n <= 32 {
+        &[Look::Masked]
+    } else if wide && n >= 128 {
+        &[Look::Once(16), Look::Once(16), Look::Skim(64), Look::Over(32), Look::Last(32)]
+    } else if n > 32 {
+        &[Look::Over(32), Look::Last(32)]
     } else if n >= 16 {
-        &[Look::Each(16), Look::Last(16)]
+        &[Look::Once(16), Look::Last(16)]
     } else if n >= 8 {
-        &[Look::Each(8), Look::Last(8)]
+        &[Look::Once(8), Look::Last(8)]
     } else if n >= 4 {
-        &[Look::Each(4), Look::Last(4)]
+        &[Look::Once(4), Look::Last(4)]
     } else {
         &[Look::Each(1)]
     }
@@ -46,6 +55,9 @@ fn unsigned(op: Op) -> &'static str {
 
 struct Text<'a> {
     u: &'a Scan,
+    on: Machine,
+    /// `@scan(require, near)` does without the wide loop.
+    wide: bool,
     out: Vec<String>,
 }
 
@@ -89,48 +101,136 @@ impl<'a> Text<'a> {
         self.line(format!("%{l}.hit = and {b} %{l}.h{last}, %{l}.h{last}"));
     }
 
-    /// `%{l}.any`, and `%{l}.first` in the block `{l}.found`, which returns.
+    /// `%{l}.any`: whether any of `w` (32 or 64) passes. x86 has an instruction that makes a number of what passes, one
+    /// bit for each. Arm has none, and gets there soonest by four bits for each. There the 16 at a time are put
+    /// together first; then half of the bits of each are enough.
+    fn any_of(&mut self, l: &str, w: usize) {
+        if self.on.x86 {
+            self.line(format!("%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}"));
+            return self.line(format!("%{l}.any = icmp ne i{w} %{l}.bits, 0"));
+        }
+        self.line(format!("%{l}.not = xor <{w} x i1> %{l}.hit, splat (i1 true)"));
+        for i in 0..w / 16 {
+            let places: Vec<String> = (0..16).map(|j| format!("i32 {}", 16 * i + j)).collect();
+            self.line(format!("%{l}.o{i} = shufflevector <{w} x i1> %{l}.not, <{w} x i1> poison, <16 x i32> <{}>", places.join(", ")));
+            self.line(format!("%{l}.s{i} = sext <16 x i1> %{l}.o{i} to <16 x i8>"));
+        }
+        let pairs: &[(&str, &str, &str)] = if w == 32 { &[("all", "s0", "s1")] } else { &[("all0", "s0", "s1"), ("all1", "s2", "s3"), ("all", "all0", "all1")] };
+        for (to, a, b) in pairs.iter() {
+            self.line(format!("%{l}.{to} = and <16 x i8> %{l}.{a}, %{l}.{b}"));
+        }
+        self.line(format!("%{l}.w = bitcast <16 x i8> %{l}.all to <8 x i16>"));
+        self.line(format!("%{l}.h = lshr <8 x i16> %{l}.w, splat (i16 4)"));
+        self.line(format!("%{l}.c = trunc <8 x i16> %{l}.h to <8 x i8>"));
+        self.line(format!("%{l}.least = bitcast <8 x i8> %{l}.c to i64"));
+        self.line(format!("%{l}.any = icmp ne i64 %{l}.least, -1"));
+    }
+
+    /// `%{l}.{m}`, from the 16 of `hit`: four bits for each element, in memory order, which is that of a little-endian
+    /// machine.
+    fn mask_of(&mut self, l: &str, m: &str, hit: &str) {
+        self.line(format!("%{l}.{m}.wide = sext <16 x i1> %{l}.{hit} to <16 x i8>"));
+        self.line(format!("%{l}.{m}.pairs = bitcast <16 x i8> %{l}.{m}.wide to <8 x i16>"));
+        self.line(format!("%{l}.{m}.half = lshr <8 x i16> %{l}.{m}.pairs, splat (i16 4)"));
+        self.line(format!("%{l}.{m}.cut = trunc <8 x i16> %{l}.{m}.half to <8 x i8>"));
+        self.line(format!("%{l}.{m} = bitcast <8 x i8> %{l}.{m}.cut to i64"));
+    }
+
+    fn zeros(&mut self, l: &str) {
+        self.line(format!("%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)"));
+    }
+
+    fn if_any(&mut self, l: &str, on: &str) {
+        self.line(format!("br i1 %{l}.any, label %{l}.found, label %{on}"));
+        self.line(format!("{l}.found:"));
+    }
+
+    /// Go on at `on` if none of the `w` passes. If one does, the block `{l}.found` works out where, `%{l}.r`, and goes
+    /// to `.here`.
     fn found(&mut self, l: &str, at: &str, w: usize, on: &str) {
         if w == 1 {
             self.line(format!("br i1 %{l}.hit, label %{l}.found, label %{on}"));
             self.line(format!("{l}.found:"));
-            return self.line(format!("ret i64 {at}"));
-        }
-        self.line(format!("%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"));
-        // a mask with some bits for each element, in memory order: that of a little-endian machine
-        let bits = match w {
-            4 => {
-                self.line(format!("%{l}.b = bitcast <4 x i8> %{l}.wide to i32"));
-                self.line(format!("%{l}.m = zext i32 %{l}.b to i64"));
-                3
-            }
-            8 => {
-                self.line(format!("%{l}.m = bitcast <8 x i8> %{l}.wide to i64"));
-                3
-            }
-            _ => {
-                self.line(format!("%{l}.pairs = bitcast <16 x i8> %{l}.wide to <8 x i16>"));
-                self.line(format!("%{l}.half = lshr <8 x i16> %{l}.pairs, splat (i16 4)"));
-                self.line(format!("%{l}.cut = trunc <8 x i16> %{l}.half to <8 x i8>"));
-                self.line(format!("%{l}.m = bitcast <8 x i8> %{l}.cut to i64"));
+            self.line(format!("%{l}.r = add i64 {at}, 0"));
+        } else if self.on.x86 {
+            self.any_of(l, w);
+            self.if_any(l, on);
+            self.line(format!("%{l}.m = zext i{w} %{l}.bits to i64"));
+            self.zeros(l);
+            self.line(format!("%{l}.r = add i64 {at}, %{l}.zeros"));
+        } else if w == 32 {
+            // if the first 16 all fail, what passes is among the others, and `.least` has just that
+            self.any_of(l, w);
+            self.if_any(l, on);
+            self.mask_of(l, "m0", "o0");
+            self.line(format!("%{l}.none0 = icmp eq i64 %{l}.m0, -1"));
+            self.line(format!("%{l}.others = select i1 %{l}.none0, i64 %{l}.least, i64 %{l}.m0"));
+            self.line(format!("%{l}.base = select i1 %{l}.none0, i64 16, i64 0"));
+            self.line(format!("%{l}.m = xor i64 %{l}.others, -1"));
+            self.zeros(l);
+            self.line(format!("%{l}.in = lshr i64 %{l}.zeros, 2"));
+            self.line(format!("%{l}.first = add i64 %{l}.base, %{l}.in"));
+            self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        } else {
+            let bits = if w == 16 {
+                self.mask_of(l, "m", "hit");
                 2
-            }
-        };
-        self.line(format!("%{l}.any = icmp ne i64 %{l}.m, 0"));
-        self.line(format!("br i1 %{l}.any, label %{l}.found, label %{on}"));
-        self.line(format!("{l}.found:"));
-        self.line(format!("%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)"));
-        self.line(format!("%{l}.first = lshr i64 %{l}.zeros, {bits}"));
-        self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
-        self.line(format!("ret i64 %{l}.r"));
+            } else {
+                self.line(format!("%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"));
+                if w == 4 {
+                    self.line(format!("%{l}.b = bitcast <4 x i8> %{l}.wide to i32"));
+                    self.line(format!("%{l}.m = zext i32 %{l}.b to i64"));
+                } else {
+                    self.line(format!("%{l}.m = bitcast <8 x i8> %{l}.wide to i64"));
+                }
+                3
+            };
+            self.line(format!("%{l}.any = icmp ne i64 %{l}.m, 0"));
+            self.if_any(l, on);
+            self.zeros(l);
+            self.line(format!("%{l}.first = lshr i64 %{l}.zeros, {bits}"));
+            self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        }
+        self.line(String::from("br label %.here"));
     }
 
-    fn start_loop(&mut self, l: &str, at: &str, pred: &str, w: usize) {
+    /// What the mask leaves out is not loaded, whatever lies there. There are at most 32, so a shift of 64 bits always
+    /// has a meaning.
+    fn masked(&mut self, l: &str, next: &str) {
+        let u = self.u;
+        let v = "<32 x i8>";
+        let load = |x: &str, arr: &str| format!("%{l}.v{x} = call {v} @llvm.masked.load.v32i8.p0(ptr %{arr}, i32 1, <32 x i1> %{l}.k, {v} zeroinitializer)");
+        self.line(format!("{l}:"));
+        self.line(format!("%{l}.not = shl i64 -1, %{}", u.n));
+        self.line(format!("%{l}.these = xor i64 %{l}.not, -1"));
+        self.line(format!("%{l}.low = trunc i64 %{l}.these to i32"));
+        self.line(format!("%{l}.k = bitcast i32 %{l}.low to <32 x i1>"));
+        for (i, t) in u.tests.iter().enumerate() {
+            self.line(load(&format!("{i}a"), &t.arr));
+            let x = format!("{i}b");
+            match &t.rhs {
+                Against::Array(b) => self.line(load(&x, b)),
+                Against::Var(y) => self.all(l, &x, v, 32, &format!("%{y}")),
+                Against::Byte(c) => self.all(l, &x, v, 32, &format!("{c}")),
+            }
+            self.line(format!("%{l}.t{i} = icmp {} {v} %{l}.v{i}a, %{l}.v{i}b", unsigned(t.op)));
+            let before = if i == 0 { String::from("k") } else { format!("h{}", i - 1) };
+            self.line(format!("%{l}.h{i} = and <32 x i1> %{l}.{before}, %{l}.t{i}"));
+        }
+        self.line(format!("%{l}.bits = bitcast <32 x i1> %{l}.h{} to i32", u.tests.len().saturating_sub(1)));
+        self.line(format!("%{l}.any = icmp ne i32 %{l}.bits, 0"));
+        self.if_any(l, next);
+        self.line(format!("%{l}.m = zext i32 %{l}.bits to i64"));
+        self.line(format!("%{l}.r = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)"));
+        self.line(String::from("br label %.here"));
+    }
+
+    fn start_loop(&mut self, l: &str, at: &str, pred: &str, w: usize, fits: &str) {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
         self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
-        self.line(format!("%{l}.fits = icmp uge i64 %{l}.left, {w}"));
+        self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
         self.line(format!("{l}.look:"));
         self.vector(l, &format!("%{l}.k"), w);
@@ -152,22 +252,21 @@ impl<'a> Text<'a> {
         let out = format!("{l}.out");
         match look {
             Look::Skim(w) => {
-                self.start_loop(l, at, pred, w);
-                // in this form LLVM finds the short way to ask whether any is set
-                let q = w / 4;
-                self.line(format!("%{l}.wide = sext <{w} x i1> %{l}.hit to <{w} x i8>"));
-                self.line(format!("%{l}.words = bitcast <{w} x i8> %{l}.wide to <{q} x i32>"));
-                self.line(format!("%{l}.most = call i32 @llvm.vector.reduce.umax.v{q}i32(<{q} x i32> %{l}.words)"));
-                self.line(format!("%{l}.any = icmp ne i32 %{l}.most, 0"));
+                self.start_loop(l, at, pred, w, "uge");
+                self.any_of(l, w);
                 self.line(format!("br i1 %{l}.any, label %{l}.out, label %{l}.on"));
                 self.end_loop(l, w, next);
                 (k, out)
             }
-            Look::Each(w) => {
-                self.start_loop(l, at, pred, w);
+            Look::Each(w) | Look::Over(w) => {
+                self.start_loop(l, at, pred, w, if matches!(look, Look::Over(_)) { "ugt" } else { "uge" });
                 self.found(l, &k, w, &format!("{l}.on"));
                 self.end_loop(l, w, next);
                 (k, out)
+            }
+            Look::Masked => {
+                self.masked(l, next);
+                (format!("%{n}"), String::from(l))
             }
             Look::Once(w) => {
                 // what is left is known where this is used, so LLVM drops the question
@@ -188,9 +287,6 @@ impl<'a> Text<'a> {
             }
             Look::Last(w) => {
                 self.line(format!("{l}:"));
-                self.line(format!("%{l}.done = icmp eq i64 {at}, %{n}"));
-                self.line(format!("br i1 %{l}.done, label %{next}, label %{l}.look"));
-                self.line(format!("{l}.look:"));
                 self.line(format!("%{l}.k = sub i64 %{n}, {w}"));
                 self.vector(l, &k, w);
                 self.found(l, &k, w, next);
@@ -200,7 +296,7 @@ impl<'a> Text<'a> {
     }
 
     fn way(&mut self, name: &str, pred: &str, n: u64) {
-        let all = looks(n);
+        let all = looks(self.wide, self.on.masked, n);
         let mut at = String::from("0");
         let mut from = String::from(pred);
         for (i, look) in all.iter().enumerate() {
@@ -212,27 +308,53 @@ impl<'a> Text<'a> {
     }
 }
 
-/// The body of the function, for each of the lengths that are told apart.
-pub fn text(u: &Scan) -> String {
+/// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
+/// of `looks`: a length on the wrong side of one gets the stages of others.
+pub fn text(u: &Scan, wide: bool, on: Machine) -> String {
     let n = &u.n;
-    let mut t = Text { u, out: Vec::new() };
-    t.line(format!("%.long = icmp uge i64 %{n}, 16"));
-    t.line(String::from("br i1 %.long, label %.more, label %.short"));
-    t.line(String::from(".more:"));
-    t.line(format!("%.wide = icmp uge i64 %{n}, 64"));
-    t.line(String::from("br i1 %.wide, label %.e0, label %.a0"));
-    t.line(String::from(".short:"));
-    t.line(format!("%.some = icmp uge i64 %{n}, 8"));
-    t.line(String::from("br i1 %.some, label %.b0, label %.few"));
-    t.line(String::from(".few:"));
-    t.line(format!("%.four = icmp uge i64 %{n}, 4"));
-    t.line(String::from("br i1 %.four, label %.d0, label %.c0"));
-    t.way(".e", ".more", 64);
-    t.way(".a", ".more", 16);
-    t.way(".b", ".short", 8);
-    t.way(".d", ".few", 4);
-    t.way(".c", ".few", 0);
+    let mut t = Text { u, on, wide, out: Vec::new() };
+    if !wide && on.masked {
+        t.line(format!("%.usual = icmp ule i64 %{n}, 32"));
+        t.line(String::from("br i1 %.usual, label %.g0, label %.f0"));
+        t.way(".g", ".entry", 8);
+        t.way(".f", ".entry", 33);
+    } else {
+        t.line(format!("%.long = icmp uge i64 %{n}, 16"));
+        t.line(String::from("br i1 %.long, label %.more, label %.short"));
+        t.line(String::from(".more:"));
+        t.line(format!("%.one = icmp ule i64 %{n}, 32"));
+        t.line(String::from("br i1 %.one, label %.a0, label %.many"));
+        t.line(String::from(".many:"));
+        if wide {
+            t.line(format!("%.wide = icmp uge i64 %{n}, 128"));
+            t.line(String::from("br i1 %.wide, label %.e0, label %.f0"));
+        } else {
+            t.line(String::from("br label %.f0"));
+        }
+        t.line(String::from(".short:"));
+        t.line(format!("%.some = icmp uge i64 %{n}, 8"));
+        t.line(String::from("br i1 %.some, label %.b0, label %.few"));
+        t.line(String::from(".few:"));
+        t.line(format!("%.four = icmp uge i64 %{n}, 4"));
+        t.line(String::from("br i1 %.four, label %.d0, label %.c0"));
+        t.way(".a", ".more", 16);
+        t.way(".f", ".many", 33);
+        if wide {
+            t.way(".e", ".many", 128);
+        }
+        t.way(".b", ".short", 8);
+        t.way(".d", ".few", 4);
+        t.way(".c", ".few", 0);
+    }
     t.line(String::from(".none:"));
     t.line(format!("ret i64 %{n}"));
+    // That what was found is before the end is told to LLVM, so nobody has to ask again: here, where all the ways have
+    // met, as it does not put together what it knows of each.
+    let from: Vec<String> = t.out.iter().filter_map(|l| l.strip_suffix(".found:")).map(|l| format!("[ %{l}.r, %{l}.found ]")).collect();
+    t.line(String::from(".here:"));
+    t.line(format!("%.r = phi i64 {}", from.join(", ")));
+    t.line(format!("%.inside = icmp ult i64 %.r, %{n}"));
+    t.line(String::from("call void @llvm.assume(i1 %.inside)"));
+    t.line(String::from("ret i64 %.r"));
     lines_of(&t.out)
 }

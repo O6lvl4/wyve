@@ -6,7 +6,7 @@ def typeName (t : GTy) : String := ((typeNames.find? (·.2 == t)).map (·.1)).ge
 
 def BinOp.dump : BinOp → String | .add => "+" | .sub => "-" | .mul => "*" | .div => "/"
 def Cmp.dump : Cmp → String | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">=" | .eq => "==" | .ne => "!="
-def IOp.dump : IOp → String | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>" | _ => "?"
+def IOp.dump : IOp → String | .and => "&" | .or => "|" | .xor => "^" | .shl => "<<" | .shr => ">>" | .wadd => "?+" | _ => "?"
 
 partial def SExpr.dump : SExpr → String
   | .int n => s!"{n}"
@@ -239,7 +239,7 @@ def stageOf (stage : String) (m : Module) : E String := do
   if stage == "text" then
     let p ← elabModule m
     let bar := "=====\n"
-    let pieces := (pieces p 200 true).map fun q => bar ++ emitPart "FILE" q false
+    let pieces := (pieces p 200 true ++ pieces p 1500 true 3).map fun q => bar ++ emitPart "FILE" q false
     let told : Prog := (← elabProg m true).map fun d => (d.1, d.2.optMarked)
     let (text, checks) := separate (emitPart "FILE" { own := told, prints := p.1.prints, args := p.1.args } true)
     return emit "FILE" p false ++ bar ++ emit "FILE" p true ++ String.join pieces ++ bar ++ text ++ String.join (checks.map fun c => s!"{c.id} {c.symbol} {c.line} {c.what}\n")

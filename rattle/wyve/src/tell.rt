@@ -81,7 +81,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             None
         }
         Instr::Bin(t, op, d, a, b) => {
-            let sign = if *op == Op::Wrap { "+" } else { op.sign() };
+            let sign = op.sign().trim_start_matches('?');
             let whole = format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b)));
             let s = shorter(&whole);
             k.push((*d, whole));

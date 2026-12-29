@@ -47,6 +47,16 @@ fn work(e: &Term, m: &mut Mix) -> bool {
             one(varies, &mut m.adds);
             varies
         }
+        Term::Exp(a) => {
+            // 8 that are fused, and about as many that are not
+            let varies = work(a, m);
+            if varies {
+                m.fmas += 8;
+                m.adds += 8;
+                m.muls += 2;
+            }
+            varies
+        }
         Term::Fma(a, b, c) => {
             let varies = work(a, m) | work(b, m) | work(c, m);
             one(varies, &mut m.fmas);

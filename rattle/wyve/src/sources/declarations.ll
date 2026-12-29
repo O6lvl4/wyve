@@ -62,8 +62,20 @@ declare void @llvm.aarch64.sme.st1w.horiz(<vscale x 4 x i1>, ptr, i32 immarg, i3
 declare void @llvm.aarch64.sme.st1w.vert(<vscale x 4 x i1>, ptr, i32 immarg, i32)
 ;;;; @llvm.aarch64.sme.mopa.nxv4f32
 declare void @llvm.aarch64.sme.mopa.nxv4f32(i32 immarg, <vscale x 4 x i1>, <vscale x 4 x i1>, <vscale x 4 x float>, <vscale x 4 x float>)
+;;;; @llvm.fma.v16f32
+declare <16 x float> @llvm.fma.v16f32(<16 x float>, <16 x float>, <16 x float>)
+;;;; @llvm.masked.load.v4f32.p0
+declare <4 x float> @llvm.masked.load.v4f32.p0(ptr, i32 immarg, <4 x i1>, <4 x float>)
+;;;; @llvm.masked.store.v4f32.p0
+declare void @llvm.masked.store.v4f32.p0(<4 x float>, ptr, i32 immarg, <4 x i1>)
+;;;; @llvm.masked.load.v16f32.p0
+declare <16 x float> @llvm.masked.load.v16f32.p0(ptr, i32 immarg, <16 x i1>, <16 x float>)
+;;;; @llvm.masked.store.v16f32.p0
+declare void @llvm.masked.store.v16f32.p0(<16 x float>, ptr, i32 immarg, <16 x i1>)
 ;;;; @llvm.cttz.i64
 declare i64 @llvm.cttz.i64(i64, i1 immarg)
+;;;; @llvm.masked.load.v32i8.p0
+declare <32 x i8> @llvm.masked.load.v32i8.p0(ptr, i32 immarg, <32 x i1>, <32 x i8>)
 ;;;; @llvm.aarch64.isb
 declare void @llvm.aarch64.isb(i32)
 ;;;; @pthread_mutex_init

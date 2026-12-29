@@ -480,6 +480,65 @@ fn easy(b: Code) -> Code {
 }
 
 /// With `marks`, of a copy for `wyvec why`: a loop with lines in it would not be known.
+/// The most that `e` can be, or its negative, if `0 ≤ y < 2^48`; it is known to fit then.
+fn span(y: &str, e: &Val) -> Option<u64> {
+    const L: Number = Number::Int64;
+    let n = match e {
+        Val::Var(L, x) => if x == y { 1u128 << 48 } else { return None },
+        Val::Lit(L, c) => (*c as i64).unsigned_abs() as u128,
+        Val::Conv(Number::Byte, L, a) if matches!(&**a, Val::Var(_, _)) => 255,
+        Val::Bin(L, Op::Add | Op::Sub, a, b) => span(y, a)? as u128 + span(y, b)? as u128,
+        Val::Bin(L, Op::Mul, a, b) => span(y, a)? as u128 * span(y, b)? as u128,
+        _ => return None,
+    };
+    if n < 1 << 63 { Some(n as u64) } else { None }
+}
+
+/// The same without the checks.
+fn wrapped(e: &Val) -> Val {
+    match e {
+        Val::Bin(Number::Int64, op, a, b) => {
+            let op = match op {
+                Op::Add => Op::Wrap,
+                Op::Sub => Op::WrapSub,
+                Op::Mul => Op::WrapMul,
+                _ => return e.clone(),
+            };
+            long(op, wrapped(a), wrapped(b))
+        }
+        e => e.clone(),
+    }
+}
+
+/// How many checks there are to get rid of, and in which variables.
+fn checks(e: &Val, vars: &mut Vec<String>) -> usize {
+    match e {
+        Val::Bin(Number::Int64, _, a, b) => checks(a, vars) + checks(b, vars) + 1,
+        Val::Var(Number::Int64, x) => {
+            if !vars.contains(x) {
+                vars.push(x.clone());
+            }
+            0
+        }
+        _ => 0,
+    }
+}
+
+/// `v = v * 10 + c - 48`: three checks, one after the other, in what the next round waits for. One question about `v`
+/// does for all three. It is asked for each assignment, so the rest of the loop may be anything.
+fn brief(x: &String, e: &Val) -> Code {
+    let whole = Code::Set(Number::Int64, x.clone(), e.clone());
+    let mut vars = Vec::new();
+    let n = checks(e, &mut vars);
+    match vars.as_slice() {
+        [y] if n >= 2 && span(y, e).is_some() => {
+            let high = long(Op::Shr, var(Number::Int64, y), Val::Lit(Number::Int64, 48));
+            branch(cmp(Number::Int64, Op::Eq, high, Val::Lit(Number::Int64, 0)), Code::Set(Number::Int64, x.clone(), wrapped(e)), whole)
+        }
+        _ => whole,
+    }
+}
+
 fn opt(s: &Code, f: &Facts, marks: bool) -> Code {
     match s {
         Code::Seq(a, b) => seq(opt(a, f, marks), opt(b, &after(f, a), marks)),
@@ -505,6 +564,7 @@ fn opt(s: &Code, f: &Facts, marks: bool) -> Code {
             let body = loose(opt(b, &still, marks), &below(&still, c));
             split(c.clone(), told(body, &all, &useful(&still, b, &all)))
         }
+        Code::Set(Number::Int64, x, e) if !marks => brief(x, e),
         s => s.clone(),
     }
 }

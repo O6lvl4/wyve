@@ -9,6 +9,13 @@ unsafe extern "C" {
     fn posix_spawn_file_actions_init(actions: *mut u64) -> c_int;
     fn posix_spawn_file_actions_addopen(actions: *mut u64, fd: c_int, path: *const c_char, flags: c_int, mode: c_int) -> c_int;
     fn posix_spawn_file_actions_destroy(actions: *mut u64) -> c_int;
+    fn posix_spawn_file_actions_adddup2(actions: *mut u64, from: c_int, to: c_int) -> c_int;
+    fn posix_spawn_file_actions_addclose(actions: *mut u64, fd: c_int) -> c_int;
+    fn pipe(ends: *mut c_int) -> c_int;
+    fn close(fd: c_int) -> c_int;
+    fn write(fd: c_int, bytes: *const u8, many: usize) -> isize;
+    fn signal(number: c_int, what: usize) -> usize;
+    fn uname(about: *mut u8) -> c_int;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
 }
 
@@ -72,6 +79,11 @@ pub fn start(cmd: &str, args: &[String], to: Option<(&str, &str)>) -> Option<Run
 
 /// The same with some settings of the environment changed, or taken away.
 pub fn start_with(cmd: &str, args: &[String], to: Option<(&str, &str)>, settings: &[(&str, Option<&str>)]) -> Option<Running> {
+    start_from(cmd, args, to, settings, None, &[])
+}
+
+/// The same with this as its standard input, and without these, which are ours.
+fn start_from(cmd: &str, args: &[String], to: Option<(&str, &str)>, settings: &[(&str, Option<&str>)], input: Option<c_int>, ours: &[c_int]) -> Option<Running> {
     let mut words = vec![ended(cmd)];
     words.extend(args.iter().map(|a| ended(a)));
     let argv = pointers(&words);
@@ -104,6 +116,13 @@ pub fn start_with(cmd: &str, args: &[String], to: Option<(&str, &str)>, settings
         for (k, p) in paths.iter().enumerate() {
             // 1 is to write only
             posix_spawn_file_actions_addopen(actions.as_mut_ptr(), k as c_int + 1, p.as_ptr() as *const c_char, 1, 0);
+        }
+        if let Some(fd) = input {
+            posix_spawn_file_actions_adddup2(actions.as_mut_ptr(), fd, 0);
+            posix_spawn_file_actions_addclose(actions.as_mut_ptr(), fd);
+        }
+        for fd in ours.iter() {
+            posix_spawn_file_actions_addclose(actions.as_mut_ptr(), *fd);
         }
         let e = posix_spawnp(&mut pid, argv[0], actions.as_ptr(), std::ptr::null(), argv.as_ptr(), envp.as_ptr());
         posix_spawn_file_actions_destroy(actions.as_mut_ptr());
@@ -160,8 +179,85 @@ pub fn tool(cmd: &str, args: &[&str]) -> S<String> {
     }
 }
 
+/// Which system this is can only be asked when it runs: Rattle has no `cfg` for it.
+pub fn is_mac() -> bool {
+    fs::metadata("/System/Library/CoreServices/SystemVersion.plist").is_ok()
+}
+
+pub fn is_x86() -> bool {
+    // five texts or more, each with room for as many bytes; the last of the five is the kind of the machine
+    let mut about = [0u8; 4096];
+    if unsafe { uname(about.as_mut_ptr()) } < 0 {
+        return false;
+    }
+    about[if is_mac() { 1024 } else { 260 }..].starts_with(b"x86_64")
+}
+
+/// Does this machine load only the bytes that it is told to, as fast as any? `WYVE_SCAN` has it one way or the other, for
+/// tests.
+pub fn is_masked(x86: bool) -> bool {
+    let is = |name: &str, value: &str| matches!(std::env::var(name), Ok(v) if v == value);
+    if is("WYVE_SCAN", "steps") || is("WYVE_SCAN", "masked") {
+        return is("WYVE_SCAN", "masked");
+    }
+    if !x86 || !is("WYVE_CPU", "native") {
+        return false;
+    }
+    let about = fs::read_to_string("/proc/cpuinfo").unwrap_or(String::new());
+    let flags: Vec<&str> = about.split("\nflags").nth(1).unwrap_or("").split('\n').next().unwrap_or("").split(' ').collect();
+    ["avx512bw", "avx512vl", "bmi2"].iter().all(|f| flags.contains(f))
+}
+
+fn is_there(path: &str) -> bool {
+    fs::metadata(path).is_ok()
+}
+
+/// Apple's `/usr/bin/clang` only looks for the clang that is chosen and starts it, each time anew. This finds it as that
+/// does, and the SDK. `None` where something else is asked for, or in the way.
+fn apple_clang() -> Option<(String, String)> {
+    if !is_mac() || ["DEVELOPER_DIR", "TOOLCHAINS", "SDKROOT"].iter().any(|x| std::env::var(x).is_ok()) {
+        return None;
+    }
+    let path = std::env::var("PATH").unwrap_or(String::new());
+    if let Some(dir) = path.split(':').find(|d| is_there(&format!("{d}/clang"))) {
+        if dir != "/usr/bin" {
+            return None;
+        }
+    }
+    let chosen = "/var/db/xcode_select_link";
+    let xcode = "/Applications/Xcode.app/Contents/Developer";
+    let dev = if is_there(chosen) {
+        format!("{}", fs::canonicalize(chosen).ok()?.display())
+    } else if is_there(xcode) {
+        String::from(xcode)
+    } else {
+        String::from("/Library/Developer/CommandLineTools")
+    };
+    for (clang, sdk) in [
+        ("Toolchains/XcodeDefault.xctoolchain/usr/bin/clang", "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"),
+        ("usr/bin/clang", "SDKs/MacOSX.sdk"),
+    ] {
+        let (clang, sdk) = (format!("{dev}/{clang}"), format!("{dev}/{sdk}"));
+        if is_there(&clang) && is_there(&sdk) {
+            return Some((clang, sdk));
+        }
+    }
+    None
+}
+
+/// The clang to start, and the SDK that it has to find in its environment.
+fn clang_command() -> (String, Option<String>) {
+    if let Ok(c) = std::env::var("WYVE_CLANG") {
+        return (c, None);
+    }
+    match apple_clang() {
+        Some((c, sdk)) => (c, Some(sdk)),
+        None => (String::from("clang"), None),
+    }
+}
+
 pub fn clang_path() -> String {
-    std::env::var("WYVE_CLANG").unwrap_or(String::from("clang"))
+    clang_command().0
 }
 
 /// Older ones do not read the IR printed here. Apple counts in its own way: its 17 is LLVM 19.
@@ -189,9 +285,14 @@ pub struct Clang {
 
 impl Clang {
     pub fn start(args: &[String]) -> S<Clang> {
-        let cmd = clang_path();
+        Clang::start_from(args, None, &[])
+    }
+
+    fn start_from(args: &[String], input: Option<c_int>, ours: &[c_int]) -> S<Clang> {
+        let (cmd, sdk) = clang_command();
         let dir = Folder::new()?;
-        let running = start(&cmd, args, Some((&dir.file("out"), &dir.file("err"))));
+        let settings: Vec<(&str, Option<&str>)> = sdk.iter().map(|s| ("SDKROOT", Some(s.as_str()))).collect();
+        let running = start_from(&cmd, args, Some((&dir.file("out"), &dir.file("err"))), &settings, input, ours);
         Ok(Clang { cmd, dir, running })
     }
 
@@ -210,6 +311,105 @@ impl Clang {
             Some(why) => Err(format!("{cmd} failed. {why}")),
             None => Err(format!("{cmd} failed:\n{}", text_in(&self.dir.file("err")))),
         }
+    }
+}
+
+/// Clangs that are getting ready while the source is still being checked, and wait for the IR.
+pub struct Early {
+    all: Vec<(Clang, c_int)>,
+}
+
+impl Early {
+    pub fn none() -> Early {
+        Early { all: Vec::new() }
+    }
+
+    pub fn len(&self) -> usize {
+        self.all.len()
+    }
+
+    /// One more. `before` and `after` are around the IR, which comes by the standard input. Half a sentence is sent at
+    /// once: should this program be ended from outside, clang finds it broken off there, and not a module without
+    /// anything in it, which it would compile.
+    pub fn start(&mut self, before: &[String], after: &[String]) -> S<()> {
+        let mut args = before.to_vec();
+        args.extend(["-x", "ir", "-"].iter().map(|a| String::from(*a)));
+        args.extend_from_slice(after);
+        let mut ends: [c_int; 2] = [0, 0];
+        if unsafe { pipe(ends.as_mut_ptr()) } < 0 {
+            return Err(String::from("cannot make a pipe"));
+        }
+        // the ways to the others are not for this one: each clang ends when nobody has the way to it any more
+        let mut ours: Vec<c_int> = self.all.iter().map(|e| e.1).collect();
+        ours.push(ends[1]);
+        let clang = Clang::start_from(&args, Some(ends[0]), &ours);
+        unsafe {
+            close(ends[0]);
+        }
+        match clang {
+            Ok(clang) => self.all.push((clang, ends[1])),
+            Err(e) => {
+                unsafe {
+                    close(ends[1]);
+                }
+                return Err(e);
+            }
+        }
+        send(ends[1], "source_filename");
+        Ok(())
+    }
+
+    /// Hand over the texts, and wait. A clang without one is told that there is nothing to compile after all: it stops at
+    /// the half sentence, before it writes anything.
+    pub fn finish(&mut self, texts: &[String]) -> S<()> {
+        let all = std::mem::take(&mut self.all);
+        for (k, (_, way)) in all.iter().enumerate() {
+            match texts.get(k) {
+                Some(t) => {
+                    send(*way, " = \"wyve\"\n");
+                    send(*way, t);
+                }
+                None => send(*way, "\n"),
+            }
+            unsafe {
+                close(*way);
+            }
+        }
+        let mut out = Ok(());
+        for (k, (clang, _)) in all.into_iter().enumerate() {
+            let r = clang.wait();
+            if k < texts.len() && out.is_ok() {
+                out = r;
+            }
+        }
+        out
+    }
+
+    pub fn cancel(&mut self) {
+        let _ = self.finish(&[]);
+    }
+}
+
+impl Drop for Early {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+/// One that has ended already does not read; what it said tells why.
+fn send(to: c_int, text: &str) {
+    let mut rest = text.as_bytes();
+    unsafe {
+        // 13 is `SIGPIPE`, and 1 is not to heed it
+        let was = signal(13, 1);
+        while !rest.is_empty() {
+            let n = write(to, rest.as_ptr(), rest.len());
+            if n <= 0 {
+                break;
+            }
+            rest = &rest[(n as usize).min(rest.len())..];
+        }
+        signal(13, was);
     }
 }
 

@@ -85,6 +85,7 @@ fn kernel_claims(k: &Kernel) -> Vec<Claim> {
         }
     }
     out.extend(k.limits.iter().map(|(n, l)| caller(format!("`{n}` is at most {l}"))));
+    out.extend(k.aligns.iter().map(|(x, n)| claim(format!("`{x}` begins at a multiple of {n} bytes"), "checked", "traps at run time")));
     for s in k.body.iter() {
         if let Step::Loop(iv, lo, hi, _, line) = s {
             let at = line_text(*line);
@@ -123,9 +124,13 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     ];
     match f.accel {
         None => {}
-        Some(Accel::Scan) => {
+        Some(Accel::Scan) | Some(Accel::Near) => {
             out.push(theorem(String::from("many bytes at a time, it reads only live memory and returns what the loop would"), "scan_correct"));
             out.push(say("the vectors' IR spells the stages proven", "open", "trusted: emit_scan.rt"));
+        }
+        Some(Accel::Product) if !sme => {
+            out.push(theorem(String::from("on vectors of four, matrices of any size give the memory the loops would"), "product_correct"));
+            out.push(say("the vectors' IR spells the program proven", "open", "trusted: emit_vec.rt"));
         }
         Some(_) if !sme => out.push(say("runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine")),
         Some(a) => {

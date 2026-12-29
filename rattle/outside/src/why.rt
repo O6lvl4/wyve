@@ -50,7 +50,7 @@ fn promises_of(params: &[Param], bounds: &[(String, String)], limits: &[(String,
 }
 
 /// For every function and kernel of the module's own: its checks, and which of them LLVM took out.
-pub fn reports(dir: &str, m: &Program, file: &str, sme: bool) -> S<Vec<Report>> {
+pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<Report>> {
     let marked = |ms: Vec<wyve::lex::Mistake>| {
         let all: Vec<String> = ms.into_iter().map(|m| m.message).collect();
         format!("`why` could not mark this program (a bug in wyvec): {}", all.join("; "))
@@ -58,7 +58,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, sme: bool) -> S<Vec<Report>> 
     let prog = m.clone().checked().map_err(marked)?;
     let all = opt_marked(&m.clone().elab(true).map_err(marked)?);
     let prints = emit::prints(&prog);
-    let part = |own: Prog| emit::Part { own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
+    let part = |own: Prog| emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
     let mut plain = all.clone();
     for (_, d) in plain.iter_mut() {
         if let Def::Fun(f) = d {
@@ -66,10 +66,10 @@ pub fn reports(dir: &str, m: &Program, file: &str, sme: bool) -> S<Vec<Report>> 
             f.body = unmarked(&f.body);
         }
     }
-    if emit::emit_part(file, &part(plain), sme) != emit::emit(file, &prog, best(&prog), sme) {
+    if emit::emit_part(file, &part(plain), on) != emit::emit(file, &prog, best(&prog), on) {
         return Err(String::from("the marked program is not the one that is compiled, so `why` cannot speak of it (a bug in wyvec)"));
     }
-    let (text, checks) = separate(&emit::emit_part(file, &part(all), sme));
+    let (text, checks) = separate(&emit::emit_part(file, &part(all), on));
     let (input, output) = (format!("{dir}/why.ll"), format!("{dir}/why.opt.ll"));
     said(fs::write(input.as_str(), text), &input)?;
     let args = ["-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", &output, &input];
@@ -118,8 +118,8 @@ pub fn reports(dir: &str, m: &Program, file: &str, sme: bool) -> S<Vec<Report>> 
                     demands.push("@peak");
                 }
                 let kind = match f.accel {
-                    Some(Accel::Scan) => "function, by vectors",
-                    Some(_) if sme => "function, on the matrix unit",
+                    Some(Accel::Scan) | Some(Accel::Near) => "function, by vectors",
+                    Some(_) if on.sme => "function, on the matrix unit",
                     _ => "function",
                 };
                 let promises = promises_of(&f.params, &f.bounds, &[]);
@@ -144,9 +144,9 @@ pub fn plural(n: usize, one: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
 }
 
-pub fn why(m: &Program, files: &Files, file: &str, sme: bool, only: Option<&str>) -> S<i32> {
+pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Option<&str>) -> S<i32> {
     let dir = Folder::new()?;
-    let all = reports(&dir.path, m, file, sme)?;
+    let all = reports(&dir.path, m, file, on)?;
     let some: Vec<&Report> = all.iter().filter(|r| only.map_or(true, |o| !o.is_empty() && r.name.contains(o))).collect();
     if some.is_empty() {
         let names: Vec<&str> = all.iter().map(|r| r.name.as_str()).collect();
