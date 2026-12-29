@@ -25,6 +25,10 @@ is an error, and the times are there to read. The Linux list in
 `debts.json` has the worst of six machines, by AMD and Intel, with and without AVX-512: on most of
 them less is lost.
 
+The functions of numbers (`numbers.wyv`) run in two ways: `of 4096 numbers` fills an array, where Wyve goes on
+vectors, and `one after another` waits for each result before the next. C and Rust ask the system's library, whose last
+places are its own, so results are compared to four digits; `tests/library.c` holds Wyve's to the exact ones.
+
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
 recursive function into itself, and LLVM then sees that two of the calls ask the same.
 
