@@ -866,13 +866,13 @@ fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     }
     let was = |x: &String| format!(".was.{x}");
     let int = |op: Op, a: Val, b: Val| Val::Bin(T, op, Box::new(a), Box::new(b));
-    // without the sign: -1 is as small as 0
-    let size = |x: &String| int(Op::BitXor, var(T, x), int(Op::Shr, var(T, x), Val::Lit(T, 31)));
-    let noted = l.iter().fold(var(T, LATE), |n, x| int(Op::BitOr, n, size(x)));
+    // from -2^27 to 2^27, this is from 0 to 2^28, and of nothing else
+    let moved = |x: &String| int(Op::Wrap, var(T, x), Val::Lit(T, 1 << 27));
+    let noted = l.iter().fold(var(T, LATE), |n, x| int(Op::BitOr, n, moved(x)));
     let keep = all.iter().fold(Code::Set(T, String::from(LATE), Val::Lit(T, 0)), |s, v| seq(s, Code::Set(v.0, was(&v.1), var(v.0, &v.1))));
     let back = all.iter().fold(Code::Skip, |s, v| seq(s, Code::Set(v.0, v.1.clone(), var(v.0, &was(&v.1)))));
     let fast = repeat(c.clone(), seq(Code::Set(T, String::from(LATE), noted), unforeseen(&quick)));
-    let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 27)), Val::Lit(T, 0));
+    let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 28)), Val::Lit(T, 0));
     let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
     Some(branch(left(i, h, FEW), slow.clone(), few))
 }

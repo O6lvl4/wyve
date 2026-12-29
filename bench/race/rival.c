@@ -12,6 +12,11 @@ int64_t c_order(const char* a, const char* b, const uint64_t* starts, const uint
   for (uint64_t i = 0; i < n; i++) { int d = memcmp(a + starts[i], b + starts[i], lengths[i]); sum += (d > 0) - (d < 0); }
   return sum;
 }
+int32_t c_largest(const uint8_t* list, uint64_t n) {
+  int32_t most = 0, value = 0;
+  for (uint64_t i = 0; i < n; i++) { uint8_t c = list[i]; if (c == ',') { if (value > most) most = value; value = 0; } else value = value * 10 + c - 48; }
+  return value > most ? value : most;
+}
 // numbers.wyv, with the system's library
 #define ONE(f, t, e, small) \
   void c_##f(const t* x, const t* y, t* restrict out, uint64_t n) { for (uint64_t i = 0; i < n; i++) { t a = x[i]; out[i] = e; } } \
