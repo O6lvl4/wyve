@@ -54,9 +54,23 @@ fn has_sme() -> bool {
 }
 
 fn machine() -> emit::Machine {
+    machine_for(true)
+}
+
+/// On macOS a program has to be started to know whether there is a matrix unit, so it is only asked where `unit` says that
+/// something could use one.
+fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking(), scatter: cpu.scatter(x86) }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking(), scatter: cpu.scatter(x86) }
+}
+
+/// Has it something that a matrix unit could do?
+fn wants_unit(p: &Prog) -> bool {
+    p.iter().any(|d| match &d.1 {
+        Def::Fun(f) => matches!(f.accel, Some(Accel::Outer | Accel::Transpose | Accel::Product)),
+        _ => false,
+    })
 }
 
 /// What is compiled for this machine.
@@ -211,7 +225,7 @@ fn early(dir: &Folder, out: &str, main: bool, many: usize) -> S<Early> {
 /// single piece is left to it as IR.
 fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool) -> S<Vec<String>> {
     let flags = target_flags(main);
-    let on = machine();
+    let on = machine_for(todo.iter().any(|q| wants_unit(&q.own) || wants_unit(&q.copied)));
     if todo.len() == 1 {
         let ll = dir.file("0.ll");
         said(fs::write(ll.as_str(), emit::emit_part(file, &todo[0], on)), &ll)?;
@@ -254,7 +268,7 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Ear
     let todo = emit::pieces(prog, &improved(prog), full, main, many);
     // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
     if many > 0 && many >= todo.len() {
-        let on = machine();
+        let on = machine_for(wants_unit(prog));
         let texts: Vec<String> = todo.iter().map(|q| emit::emit_part(file, q, on)).collect();
         waiting.finish(&texts)?;
         return Ok(if many == 1 { None } else { Some((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect()) });
@@ -437,7 +451,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    let whole = || emit::emit(file, &prog, improved(&prog), machine());
+    let whole = || emit::emit(file, &prog, improved(&prog), machine_for(wants_unit(&prog)));
     let write = |to: Option<&str>, text: String| match to {
         Some(to) => said(fs::write(to, text), to).map(|_| 0),
         None => {
@@ -462,7 +476,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
             let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
-            write(Some(to), emit::emit_part(file, &q, machine()))
+            write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
         ("debug-program", Some(to)) => write(Some(to), debugged(file, &files, &module, &prog)?),
         ("exe" | "debug", Some(_)) if !has_main => {
@@ -521,7 +535,7 @@ fn debugged(file: &str, files: &Files, module: &Program, prog: &Prog) -> S<Strin
     }
     let main = lookup(prog, MAIN).is_some();
     let q = emit::Part { linked: false, own: all, copied: Vec::new(), declared: Vec::new(), prints: emit::prints(prog), args: emit::uses_args(prog), main };
-    let ir = emit::emit_part(file, &q, emit::Machine { sme: false, ..machine() });
+    let ir = emit::emit_part(file, &q, machine_for(false));
     Ok(with_lines(&ir, &q.own, &module.parts, &files.files.iter().map(|f| f.real.clone()).collect::<Vec<String>>()))
 }
 
