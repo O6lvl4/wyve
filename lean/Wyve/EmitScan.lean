@@ -51,9 +51,10 @@ def maskOf (l m hit : String) : List String :=
     to turn that around before the jump would have it wait. -/
 def foundIn (l at_ : String) (w : Nat) (on : String) (differ : Bool := false) : List String :=
   let leave := ["br label %.here"]
-  if oneBit && w > 1 then
+  -- 64 at a time are only for x86; on Arm it is what tests do
+  if oneBit && w > 1 || w = 64 then
     [s!"%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}", s!"%{l}.any = icmp ne i{w} %{l}.bits, 0",
-     s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.m = zext i{w} %{l}.bits to i64",
+     s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", if w = 64 then s!"%{l}.m = add i64 %{l}.bits, 0" else s!"%{l}.m = zext i{w} %{l}.bits to i64",
      s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.r = add i64 {at_}, %{l}.zeros"] ++ leave else
   if w = 1 then [s!"br i1 %{l}.hit, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.r = add i64 {at_}, 0"] ++ leave else
   if w = 32 then
@@ -98,6 +99,18 @@ def Scan.masked (u : Scan) (l next : String) : List String :=
   [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.any = icmp ne i32 %{l}.bits, 0", s!"br i1 %{l}.any, label %{l}.found, label %{next}",
    s!"{l}.found:", s!"%{l}.m = zext i32 %{l}.bits to i64", s!"%{l}.r = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", "br label %.here"]
 
+/-- For 33 to 64 elements, `.over 32` looks at the first 32 and `.last 32` at the last. Here both are put in
+    one number of 64 bits, and there is no jump on whether something passes, or where: with lengths and
+    places in no order, no processor foresees it. If nothing passes there are 64 zeros, and 64 plus the
+    length less 64 is the length. -/
+def Scan.straight (u : Scan) (l : String) : List String :=
+  [s!"{l}:", s!"%{l}.at = sub i64 %{u.n}, 32"] ++ u.vector (l ++ "a") "0" 32 ++ u.vector (l ++ "b") s!"%{l}.at" 32 ++
+  [s!"%{l}.lo = bitcast <32 x i1> %{l}a.hit to i32", s!"%{l}.hi = bitcast <32 x i1> %{l}b.hit to i32",
+   s!"%{l}.low = zext i32 %{l}.lo to i64", s!"%{l}.high = zext i32 %{l}.hi to i64",
+   s!"%{l}.up = shl i64 %{l}.high, 32", s!"%{l}.m = or i64 %{l}.low, %{l}.up", s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 false)",
+   s!"%{l}.soon = icmp ult i64 %{l}.zeros, 32", s!"%{l}.sum = add i64 %{l}.zeros, %{u.n}", s!"%{l}.late = sub i64 %{l}.sum, 64",
+   s!"%{l}.straight = select i1 %{l}.soon, i64 %{l}.zeros, i64 %{l}.late", s!"ret i64 %{l}.straight"]
+
 /-- Does it look for where two differ, and nothing else? -/
 def Scan.differ (u : Scan) : Bool := match u.tests with | [t] => t.op == .ne | _ => false
 
@@ -135,17 +148,22 @@ def Scan.stages (u : Scan) (soon : Bool) (name pred : String) : Nat â†’ String â
 
 /-- The body of the function: `scanCode`, for one length of each kind that it tells apart. The questions
     asked here have to be those of `scanCode`: a length on the wrong side of one gets the stages of others. -/
-def Scan.text (u : Scan) (wide : Bool) : String :=
-  let way (name pred : String) (n : Nat) := u.stages (!wide) name pred 0 "0" (scanCode wide near n)
+def Scan.text (u : Scan) (wide far : Bool) : String :=
+  let way (name pred : String) (n : Nat) := u.stages (!wide) name pred 0 "0" (scanCode wide far near n)
   let few := [".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"]
+  -- more than 32: on x86, up to 64 may go another way than what is longer. Where to, and the ways
+  let apart := far && (x86 || near = .masked)
+  let on := if near = .masked then ".h" else ".f"
+  let toMany := if apart then [s!"%.most = icmp ugt i64 %{u.n}, 64", s!"br i1 %.most, label %{on}0, label %.s0"] else ["br label %.f0"]
+  let many := if apart then u.straight ".s0" ++ way on ".many" 65 else way ".f" ".many" 33
   let lines := (if !wide && near = .masked then
-      [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.f0"] ++ way ".g" ".entry" 8 ++ way ".f" ".entry" 33
+      [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.many", ".many:"] ++ toMany ++ way ".g" ".entry" 8 ++ many
     else
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
      ".more:", s!"%.one = icmp ule i64 %{u.n}, 32", "br i1 %.one, label %.a0, label %.many", ".many:"] ++
-    (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 128", "br i1 %.wide, label %.e0, label %.f0"] else ["br label %.f0"]) ++
+    (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 128", "br i1 %.wide, label %.e0, label %.f0"] else toMany) ++
     [".short:", s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few"] ++ few ++
-    way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0) ++
+    way ".a" ".more" 16 ++ many ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0) ++
     [".none:", s!"ret i64 %{u.n}"]
   -- That what was found is before the end, as `scan_correct` has it, is told to LLVM, so nobody has to ask
   -- again: here, where all the ways have met, as it does not put together what it knows of each.

@@ -1,0 +1,8 @@
+    if (n > 32) {
+        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
+        if (n > 32 && n <= 64) {
+            WYVUInteger k = i < n ? i : 0;
+            int above = self[k] > other[k] ? 1 : 0;
+            int below = self[k] < other[k] ? 1 : 0;
+            return above - below;
+        }

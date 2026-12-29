@@ -642,7 +642,7 @@ fn command_line() {
     let others_ir = if all.len() > 3 { all[3..].join("\n") } else { String::new() };
     let (cmd, file, opt) = match all.as_slice() {
         ["--version"] => {
-            println!("wyvec {VERSION} (Rattle)");
+            println!("wyvec {VERSION}");
             return;
         }
         ["fetch"] => ends(fetch::own_package().and_then(|root| fetch::fetch(&root)).map(|_| 0), 1),

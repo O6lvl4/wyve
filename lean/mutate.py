@@ -163,6 +163,8 @@ MUTANTS = [  # (what, file, from, to)
   ("scan: going over skips one", "Wyve/Scan.lean", "(.over w) g (k + w)", "(.over w) g (k + w + 1)"),
   ("scan: the last ones but one", "Wyve/Scan.lean", "vector ok p (n - w) w", "vector ok p (n - w - 1) w"),
   ("scan: masked loads for too many", "Wyve/Scan.lean", "∧ n ≤ 32 then [.masked]", "∧ n ≤ 33 then [.masked]"),
+  ("scan: 64 at once on too few", "Wyve/Scan.lean", "∧ 64 < n then [.over 64, .last 64]", "∧ 62 < n then [.over 64, .last 64]"),
+  ("scan: the last 64 not seen", "Wyve/Scan.lean", "[.over 64, .last 64]", "[.over 64]"),
   ("scan: a first look skips one", "Wyve/Scan.lean", "some none => some (.ok (k + w))", "some none => some (.ok (k + w + 1))"),
   ("scan: the wide loop's end on short ones", "Wyve/Scan.lean", "if wide = true ∧ 128 ≤ n then", "if wide = true ∧ 12 ≤ n then"),
   ("scan: two at once on too few", "Wyve/Scan.lean", "else if 32 < n then", "else if 24 < n then"),

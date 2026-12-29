@@ -1,0 +1,5 @@
+    if (n <= 32) {
+        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];
+        if (i < n) { return self[i] < other[i] ? -1 : 1; }
+        return 0;
+    }

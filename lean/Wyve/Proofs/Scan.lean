@@ -180,8 +180,8 @@ theorem masked_sound {ok p : Nat → Bool} {n g : Nat} (hok : ∀ j, j < n → o
     exact .inl ⟨r, rfl, by omega, fun j hj => h4 j (by omega) hj, fun _ => h3⟩
   | none => exact .inr ⟨n, rfl, Nat.le_refl _, fun j hj => firstIn_none e j (by omega) (by omega), rfl⟩
 
-theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide : Bool) (near : Near) (hok : ∀ j, j < n → ok j = true) :
-    ∃ r, runLooks ok p n (scanCode wide near n) 0 = some r ∧ First p n r := by
+theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide far : Bool) (near : Near) (hok : ∀ j, j < n → ok j = true) :
+    ∃ r, runLooks ok p n (scanCode wide far near n) 0 = some r ∧ First p n r := by
   have start : ∀ j, j < 0 → p j = false := fun j h => by omega
   have done {k : Nat} (e : k = n) (h : ∀ j, j < k → p j = false) : First p n n :=
     ⟨Nat.le_refl _, e ▸ h, fun h => absurd h (Nat.lt_irrefl _)⟩
@@ -190,6 +190,14 @@ theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide : Bool) (near : Nea
   · next c =>
     simp only [runLooks]
     rcases masked_sound (p := p) (g := n) hok c.2.2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; exact ⟨n, rfl, done h3 h2⟩
+  split
+  · simp only [runLooks]
+    rcases over_sound (p := p) hok (w := 64) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases last_sound (p := p) (g := n) hok (w := 64) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; exact ⟨n, rfl, done h3 h2⟩
   split
@@ -385,7 +393,7 @@ theorem scan_correct (p : Prog) (o : FOps) (k : ScanFn) (f : String) (hl : p.loo
     | cons t ts =>
       obtain ⟨_, _, _, _, a4⟩ := hf _ _ (harr t.arr (by simp [Scan.arrays, ht, Test.arrays]))
       rw [hsize] at a4; exact a4
-  obtain ⟨r, e, hfirst⟩ := runLooks_first k.wide near (ok := k.u.readable (bindEnv k.fn.names vs) m)
+  obtain ⟨r, e, hfirst⟩ := runLooks_first k.wide k.far near (ok := k.u.readable (bindEnv k.fn.names vs) m)
     (p := k.u.passes o (bindEnv k.fn.names vs) (bindVars k.fn.names vs) m)
     (n := (argSize k.fn.names vs k.u.n).toNat) (fun j hj => by
       simp only [Scan.readable, List.all_eq_true]; exact live j hj)

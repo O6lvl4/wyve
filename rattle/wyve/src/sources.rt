@@ -4,6 +4,9 @@
 use crate::tree::Number;
 
 pub const PRELUDE: &str = include_str!("sources/prelude.wyv");
+/// The way of longer strings to their order on x86, and that of up to 32 bytes by masked loads
+pub const LONG_ORDER: &str = include_str!("sources/long_order.wyv");
+pub const SHORT_FIRST: &str = include_str!("sources/short_first.wyv");
 pub const PRELUDE_TABLES: &str = include_str!("sources/prelude_tables.wyv");
 pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 

@@ -1262,7 +1262,7 @@ def evidence(airborne):
         if airborne: expect(any(c["claim"] == "kernels.o calls no outside code" for c in claims), str(claims))
 
 def says_version_and_what_it_needs():
-    rc, out = run(WYVEC, "--version"); expect(rc == 0 and re.match(r"wyvec \d+\.\d+\.\d+ \(Lean ", out), out)
+    rc, out = run(WYVEC, "--version"); expect(rc == 0 and re.fullmatch(r"wyvec \d+\.\d+\.\d+( \(Lean .*\))?\n", out), out)
     rc, out = run(WYVEC, "run", EX / "saxpy.wyv", env={"WYVE_CLANG": "no-such-clang"})
     expect(rc == 1 and "cannot run `no-such-clang`" in out and "xcode-select --install" in out, out)
     with tempfile.TemporaryDirectory() as d:

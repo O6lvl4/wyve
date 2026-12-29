@@ -264,10 +264,18 @@ impl Program {
             let more = ") {\n        if (n > 32)";
             text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
         }
-        if self.masked {
-            // comparing the order goes one way for all up to 32 bytes instead of asking for the length
-            let look = ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:";
-            text = text.replace(&format!("    if (n > 16{}", look), &format!("    if (n >= 0{}", look));
+        // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or on x86 without masked
+        // loads for 8 to 32
+        let first = if self.masked {
+            Some(sources::SHORT_FIRST)
+        } else if self.x86 {
+            Some("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n")
+        } else {
+            None
+        };
+        if let Some(first) = first {
+            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];";
+            text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
         }
         text.push_str(&format::source(&used));
         if tables {

@@ -488,7 +488,7 @@ def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
 
 /-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
     eight times the work it turns out to be, and so would call them. -/
-def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_"]
+def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_", "WYVString__orderShort_"]
 
 /-- Never put in place: what is seldom needed, and would make its caller save registers each time. -/
 def neverInPlace : List String := ["WYVString__orderUneven_"]
@@ -540,8 +540,10 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   -- What prints may be asked for by C as well.
   let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
   (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .near then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
-    if let some k := f.toScan? then k.u.text k.wide ++ "}\n" else
+    params ++ ") nounwind " ++ (if f.accel == some .near || f.accel == some .order then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++
+    -- x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before the function
+    (if x86 then "align 64 " else "") ++ "{\n.entry:\n" ++
+    if let some k := f.toScan? then k.u.text k.wide k.far ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map block) ++
@@ -1339,7 +1341,7 @@ def surround (find : String → Option Def) (prints : Bool) (own : Prog) : Part 
 
 /-- What LLVM has to do for a definition, going by its text: a scan has a short source, and many stages. -/
 def Def.work : Def → Nat
-  | .fn f => (Def.fn f).weight + (match f.accel with | some .scan => 400 | some .near => 250 | _ => 0)
+  | .fn f => (Def.fn f).weight + (match f.accel with | some .scan => 400 | some .near | some .order => 250 | _ => 0)
   | d => d.weight
 
 /-- A small module in up to `many` parts, for as many clangs at the same time. Functions stay together if one
