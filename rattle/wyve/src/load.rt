@@ -13,8 +13,8 @@ use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 16] = [
-    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVCopy", "WYVOrder", "WYVFile",
+pub const PRELUDE_NAMES: [&str; 17] = [
+    "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVCopy", "WYVOrder", "WYVFile",
     "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat",
 ];
 
