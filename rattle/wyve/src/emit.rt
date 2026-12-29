@@ -906,6 +906,17 @@ fn sme_of(f: &Fun) -> Option<Sme> {
     Some(Sme { which, symbol: f.symbol.clone(), threads: f.threads })
 }
 
+/// What LLVM is told about a loop over structs that uses some of their fields.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scatter {
+    /// one after the other, four of them side by side
+    Four,
+    /// one after the other
+    One,
+    /// nothing: it gathers them into vectors
+    Free,
+}
+
 /// What is fast differs with the machine that is compiled for. What is computed never does.
 #[derive(Clone, Copy)]
 pub struct Machine {
@@ -915,6 +926,7 @@ pub struct Machine {
     /// Does it load only the bytes that it is told to, as fast as any?
     pub masked: bool,
     pub asking: Asking,
+    pub scatter: Scatter,
 }
 
 /// The loop that ends with the block at `q`, if one does: from where on.
@@ -969,7 +981,7 @@ fn asks_small(b: &Block) -> bool {
 
 /// Or that of `opt::calmly`, before several rounds?
 fn asks_many(b: &Block) -> bool {
-    asks_under(b, 31)
+    asks_under(b, 31) || asks_under(b, 23)
 }
 
 /// What LLVM is told of a function's loops and branches: for some blocks something at their end, and the metadata itself.
@@ -981,7 +993,7 @@ struct Told {
 /// How fast the very same loop is depends on where it comes to lie, by up to a half, and so on whatever stands before
 /// it. Each loop starts at a multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their
 /// first round: the way to it would be longer.
-fn told_of(t: &Text, blocks: &[Block], md: usize, x86: bool) -> Told {
+fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
     let mut loops: Vec<(usize, usize)> = Vec::new();
     let mut scattered = Vec::new();
     for q in 0..blocks.len() {
@@ -1003,7 +1015,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, x86: bool) -> Told {
     let mut told = Told { ends: Vec::new(), marks: Vec::new() };
     for (k, l) in loops.iter().enumerate() {
         let mut refs = format!("!{}, !{knobs}", md + k);
-        if scattered.contains(l) {
+        if scattered.contains(l) && on.scatter != Scatter::Free {
             refs.push_str(&format!(", !{}, !{}", knobs + 1, knobs + 2));
         }
         // LLVM does not make several rounds of a loop that may trap by itself, and on x86 two rounds are felt where one
@@ -1019,10 +1031,12 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, x86: bool) -> Told {
         told.ends.push((b.label, format!(", !prof !{}", knobs + 4)));
     }
     if !told.ends.is_empty() {
-        let align = if x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
+        let align = if on.x86 && blocks.iter().any(asks_many) { 64 } else { 32 };
         told.marks.push(format!("!{{!\"llvm.loop.align\", i32 {align}}}"));
-        for m in ["!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
-            "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
+        let beside = if on.scatter == Scatter::Four { 4 } else { 1 };
+        told.marks.push(String::from("!{!\"llvm.loop.vectorize.width\", i32 1}"));
+        told.marks.push(format!("!{{!\"llvm.loop.interleave.count\", i32 {beside}}}"));
+        for m in ["!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"] {
             told.marks.push(String::from(m));
         }
     }
@@ -1077,7 +1091,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     let blocks = blocks_of(f);
     let top = blocks.iter().map(|b| b.label).max().unwrap_or(0) + 1;
     let told = match md {
-        Some(md) => told_of(&t, &blocks, md, on.x86),
+        Some(md) => told_of(&t, &blocks, md, on),
         None => Told { ends: Vec::new(), marks: Vec::new() },
     };
     let unit = if on.sme { sme_of(f) } else { None };

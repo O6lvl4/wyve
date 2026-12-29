@@ -4,6 +4,7 @@
 use std::ffi::{c_char, c_int};
 use std::fs;
 use wyve::available::{had_by, is_known};
+use wyve::emit::Scatter;
 use wyve::opt::Asking;
 
 unsafe extern "C" {
@@ -266,6 +267,21 @@ impl Cpu {
             ("AuthenticAMD", 25 | 26, _) | ("GenuineIntel", 6, 173 | 207) => Asking::Many,
             _ => Asking::Small,
         }
+    }
+
+    /// `WYVE_SCATTER` has another one taken, for tests. Four side by side was measured on Apple's, one on the same x86 as
+    /// `asking`.
+    pub fn scatter(&self, x86: bool) -> Scatter {
+        match std::env::var("WYVE_SCATTER").unwrap_or(String::new()).as_str() {
+            "four" => return Scatter::Four,
+            "one" => return Scatter::One,
+            "free" => return Scatter::Free,
+            _ => {}
+        }
+        if !x86 {
+            return Scatter::Four;
+        }
+        if self.vendor == "AuthenticAMD" && self.family == 25 && !self.masks() { Scatter::Free } else { Scatter::One }
     }
 }
 

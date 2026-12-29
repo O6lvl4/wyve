@@ -4,6 +4,7 @@
 use wyve::elab::factors;
 use wyve::emit;
 use wyve::header::{c_name, c_type, home};
+use wyve::lex::Mistake;
 use wyve::load::is_prelude;
 use wyve::opt::best;
 use wyve::program::Program;
@@ -1308,21 +1309,42 @@ pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
 /// oracle cannot call.
 pub fn every_cpu(m: &Program, file: &str, on: emit::Machine) -> S<bool> {
     let dir = Folder::new()?;
-    let checked = |m: Program| m.checked().map_err(|ms| ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "));
-    let base = checked(m.clone().on(&[]))?;
+    let one = |r: Result<Prog, Vec<Mistake>>| r.map_err(|ms| ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "));
+    let base = one(m.clone().on(&[]).checked())?;
     let (t, driver) = expectations(&dir, &base, 4)?;
     let mut ok = true;
     for (cpu, has) in m.cpus() {
-        let p = checked(m.clone().on(&has))?;
-        let (ll, obj, exe) = (dir.file("cpu.ll"), dir.file("cpu.o"), dir.file("cpu"));
+        // that all of them are allowed was looked at before
+        let p = one(m.clone().on(&has).checked_here())?;
+        let ll = dir.file("cpu.ll");
         said(fs::write(ll.as_str(), emit::emit(file, &p, best(&p, on.asking), on)), &ll)?;
         let mut failed = Vec::new();
+        // all of them at the same time
+        let file = |opt: &str, what: &str| dir.file(&format!("cpu{opt}{what}"));
+        let mut all = Vec::new();
         for opt in LEVELS {
-            clang(&words(&[opt, "-c", "-Wno-override-module", "-o", &obj, &ll]))?;
-            clang(&words(&["-o", &exe, &driver, &obj, "-lm"]))?;
-            let r = output(&exe, &[])?.ok_or(format!("cannot run {exe}"))?;
-            print!("{}", r.out);
-            if r.code != 0 {
+            all.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &file(opt, ".o"), &ll]))?);
+        }
+        for c in all {
+            c.wait()?;
+        }
+        let mut all = Vec::new();
+        for opt in LEVELS {
+            all.push(Clang::start(&words(&["-o", &file(opt, ""), &driver, &file(opt, ".o"), "-lm"]))?);
+        }
+        for c in all {
+            c.wait()?;
+        }
+        let mut all = Vec::new();
+        for opt in LEVELS {
+            let exe = file(opt, "");
+            let run = start_with(&exe, &[], Some((&file(opt, ".out"), &file(opt, ".err"))), &[]);
+            all.push((opt, run.ok_or(format!("cannot run {exe}"))?));
+        }
+        for (opt, run) in all {
+            let code = run.wait();
+            print!("{}", text_in(&file(opt, ".out")));
+            if code != 0 {
                 failed.push(opt);
             }
         }
