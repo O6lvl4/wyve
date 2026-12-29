@@ -9,7 +9,7 @@ use crate::lex::{mistake, Mistake, FILE_LINES};
 use crate::matrix;
 use crate::parse::ZEROS;
 use crate::program::{Fields, E};
-use crate::surface::{mapped_all, BOX, GIVEN};
+use crate::surface::{mapped, mapped_all, BOX, GIVEN};
 use crate::texts::pointer;
 use crate::tree::*;
 use crate::typed::*;
@@ -725,7 +725,8 @@ impl<'a> Ctx<'a> {
     fn ty_of(&self, e: &Expr) -> Option<Number> {
         match e {
             Expr::Int(_) | Expr::Block(_, _, _) | Expr::Text(_) => None,
-            Expr::Float(_) | Expr::Fma(_, _, _) => Some(Number::Float),
+            Expr::Float(_) => Some(Number::Float),
+            Expr::Fma(a, b, c) => Some(if [a, b, c].iter().any(|e| self.ty_of(e) == Some(Number::Double)) { Number::Double } else { Number::Float }),
             Expr::Double(_) => Some(Number::Double),
             Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
             Expr::Var(x) if x.ends_with(".#") => Some(Number::UInt64),
@@ -950,7 +951,7 @@ impl<'a> Ctx<'a> {
                 Ok(Val::Bits(from, t, self.boxed(from, &args[0])?))
             }
             Expr::Call(i, s, args) if i == MATH => self.math(t, s, &args[0]),
-            Expr::Fma(a, b, d) if t == Number::Float => Ok(Val::Fma(self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
+            Expr::Fma(a, b, d) if self.ty_of(e) == Some(t) => Ok(Val::Fma(t, self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
             Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
             Expr::Text(_) => self.err(String::from("a string cannot be used here")),
             _ => self.not_one(t),
@@ -3110,10 +3111,41 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// `sin(x)` and its like as the method for the type of what it is given: a `float`, if nothing in it is more.
+    fn for_type(&self, e: Expr) -> Expr {
+        let (name, args) = match e {
+            Expr::Call(i, name, args) if i == LIB => (name, args),
+            e => return e,
+        };
+        let types: Vec<Option<Number>> = args.iter().map(|a| self.ty_of(a)).collect();
+        let single = types.contains(&Some(Number::Float)) && args.iter().zip(types.iter()).all(|(a, t)| *t == Some(Number::Float) || matches!(a, Expr::Int(_)));
+        let first = match (name.as_str(), single) {
+            // the first there was, which a kernel has too
+            ("exp", true) => String::from("exp"),
+            ("exp", false) => String::from("expd"),
+            (n, true) => format!("{}f", n),
+            (n, false) => String::from(n),
+        };
+        let rest = match name.as_str() {
+            "pow" => "to:",
+            "atan2" => "x:",
+            _ => "",
+        };
+        Expr::Call(String::from("WYVMath"), format!("{}:{}", first, rest), args)
+    }
+
     fn stmts(&self, body: &[Stmt]) -> E<Code> {
         let s = match body.first() {
             Some(s) => s,
             None => return Ok(Code::Skip),
+        };
+        // the statements inside know more, and come here themselves
+        let settled;
+        let s = if s.exprs().iter().any(|e| e.any(&|e| matches!(e, Expr::Call(i, _, _) if i == LIB))) {
+            settled = s.with(&|e| mapped(&|e| self.for_type(e), e), &|b| b.to_vec());
+            &settled
+        } else {
+            s
         };
         let rest = &body[1..];
         if let Some(mut first) = self.taken_apart(s) {

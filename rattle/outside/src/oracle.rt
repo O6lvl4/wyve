@@ -111,6 +111,79 @@ fn fma(a: f32, b: f32, c: f32) -> f32 {
     f64::from_bits(bits) as f32
 }
 
+/// A number other than 0 as a whole one, below 2^53, and a power of 2.
+fn taken_apart(x: f64) -> (u128, i64) {
+    let bits = x.abs().to_bits();
+    let (e, m) = ((bits >> 52) as i64, bits & ((1u64 << 52) - 1));
+    if e == 0 { (m as u128, -1074) } else { ((m | 1u64 << 52) as u128, e - 1075) }
+}
+
+/// `n * 2^e`, rounded to the nearest, and to the even one of two.
+fn nearest(n: u128, e: i64) -> f64 {
+    if n == 0 {
+        return 0.0;
+    }
+    let top = 127 - n.leading_zeros() as i64;
+    let cut = (top - 52).max(-1074 - e);
+    let (q, up) = if cut <= 0 {
+        (n << ((-cut) as u32), false)
+    } else if cut > top + 1 {
+        (0, false)
+    } else {
+        let q = if cut > 127 { 0 } else { n >> (cut as u32) };
+        let half = 1u128 << ((cut - 1) as u32);
+        let rest = if cut > 127 { n } else { n - (q << (cut as u32)) };
+        (q, rest > half || rest == half && q % 2 == 1)
+    };
+    let q = q as u64 + up as u64;
+    if q < 1u64 << 52 {
+        return f64::from_bits(q);
+    }
+    let power = e + cut + 1075;
+    if power >= 2047 {
+        return f64::INFINITY;
+    }
+    // a carry out of the digits goes into the power, where it belongs
+    f64::from_bits(((power as u64) << 52) + (q - (1u64 << 52)))
+}
+
+/// `a * b + c` of `double`s, rounded once, in whole numbers.
+fn fused(a: f64, b: f64, c: f64) -> f64 {
+    let plain = a * b + c;
+    if !a.is_finite() || !b.is_finite() || !c.is_finite() || a == 0.0 || b == 0.0 {
+        return plain;
+    }
+    if c == 0.0 {
+        return a * b;
+    }
+    let ((ma, ea), (mb, eb), (mc, ec)) = (taken_apart(a), taken_apart(b), taken_apart(c));
+    let high = |n: u128, e: i64| {
+        let by = n.leading_zeros() as i64 - 2;
+        (n << (by as u32), e - by)
+    };
+    let (p, ep) = high(ma * mb, ea + eb);
+    let (q, eq) = high(mc, ec);
+    let (p_minus, q_minus) = (a.is_sign_negative() != b.is_sign_negative(), c.is_sign_negative());
+    let ((x, ex, x_minus), (y, ey, y_minus)) = if ep >= eq { ((p, ep, p_minus), (q, eq, q_minus)) } else { ((q, eq, q_minus), (p, ep, p_minus)) };
+    let by = ex - ey;
+    // what falls out at the end leaves a 1 there
+    let y = if by > 126 {
+        1
+    } else {
+        let kept = y >> (by as u32);
+        if kept << (by as u32) == y { kept } else { kept | 1 }
+    };
+    let (n, minus) = if x_minus == y_minus {
+        (x + y, x_minus)
+    } else if x >= y {
+        (x - y, x_minus)
+    } else {
+        (y - x, y_minus)
+    };
+    let v = nearest(n, ex);
+    if n > 0 && minus { -v } else { v }
+}
+
 /// A cell of the type with this whole number, if it fits.
 fn fits(t: Number, n: i128) -> R<u64> {
     let (lo, hi, mask): (i128, i128, u64) = match t {
@@ -402,7 +475,12 @@ impl<'a> Frame<'a> {
                 let a = self.eval(m, a)?;
                 Ok(if *t == Number::Float { of_float(-float(a)) } else { of_double(-double(a)) })
             }
-            Val::Fma(a, b, c) => {
+            Val::Fma(Number::Double, a, b, c) => {
+                let a = self.eval(m, a)?;
+                let b = self.eval(m, b)?;
+                Ok(of_double(fused(double(a), double(b), double(self.eval(m, c)?))))
+            }
+            Val::Fma(_, a, b, c) => {
                 let a = self.eval(m, a)?;
                 let b = self.eval(m, b)?;
                 Ok(of_float(fma(float(a), float(b), float(self.eval(m, c)?))))

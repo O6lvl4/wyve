@@ -331,6 +331,9 @@ impl Lexer {
             digits.push(c);
             self.at += 1;
         }
+        if matches!(self.peek(0), Some('.' | 'p' | 'P')) {
+            return self.hexadecimal_real(digits);
+        }
         self.skip_size();
         digits.push_str(&self.word());
         let mut n: u64 = 0;
@@ -353,6 +356,74 @@ impl Lexer {
             return self.wrong(String::from("hexadecimal literal does not fit a 64-bit value"));
         }
         self.push(Kind::Int(n));
+        Ok(())
+    }
+
+    /// `0x1.8p1`, which is 3: each digit is four bits, and the power is one of 2. It says every bit, so none may be lost.
+    fn hexadecimal_real(&mut self, mut digits: String) -> Result<(), Mistake> {
+        let mut power: i64 = 0;
+        if self.peek(0) == Some('.') {
+            self.at += 1;
+            while let Some(c) = self.peek(0) {
+                if !c.is_ascii_hexdigit() {
+                    break;
+                }
+                digits.push(c);
+                power -= 4;
+                self.at += 1;
+            }
+        }
+        if digits.is_empty() || !matches!(self.peek(0), Some('p' | 'P')) {
+            return self.wrong(String::from("a hexadecimal number with a point ends in a power of 2: `0x1.8p1`"));
+        }
+        self.at += 1;
+        let minus = self.peek(0) == Some('-');
+        if minus || self.peek(0) == Some('+') {
+            self.at += 1;
+        }
+        let up = self.digits();
+        if up.is_empty() {
+            return self.wrong(String::from("expected digits in exponent"));
+        }
+        let mut by: i64 = 0;
+        for d in up.iter() {
+            if by < 100_000 {
+                by = by * 10 + ((*d - 48) as i64);
+            }
+        }
+        power += if minus { -by } else { by };
+        let mut n: u64 = 0;
+        for c in digits.chars() {
+            if n >= 1u64 << 60 {
+                return self.wrong(String::from("this number has more digits than a `double`"));
+            }
+            n = (n << 4) | (c.to_digit(16).unwrap_or(0) as u64);
+        }
+        while n > 0 && n % 2 == 0 {
+            n /= 2;
+            power += 1;
+        }
+        let mut v = n as f64;
+        let single = matches!(self.peek(0), Some('f' | 'F'));
+        if n >= 1u64 << (if single { 24 } else { 53 }) {
+            return self.wrong(format!("this number has more digits than a `{}`", if single { "float" } else { "double" }));
+        }
+        while power != 0 && v != 0.0 && v < f64::INFINITY {
+            v *= if power > 0 { 2.0 } else { 0.5 };
+            power += if power > 0 { -1 } else { 1 };
+        }
+        if n > 0 && (v == 0.0 || v == f64::INFINITY || single && (v as f32) as f64 != v) {
+            return self.wrong(format!("literal does not fit a `{}`", if single { "float" } else { "double" }));
+        }
+        if single {
+            self.at += 1;
+        }
+        if let Some(c) = self.peek(0) {
+            if is_word_char(c) {
+                return self.wrong(String::from("malformed number"));
+            }
+        }
+        self.push(if single { Kind::Float((v as f32).to_bits()) } else { Kind::Double(v.to_bits()) });
         Ok(())
     }
 

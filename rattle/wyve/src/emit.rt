@@ -491,8 +491,9 @@ impl<'a> Text<'a> {
             Instr::Set(t, x, v) => self.line(format!("store {} {}, ptr {}", text_of(*t), opnd(l, v), slot(*t, x))),
             Instr::Bin(t, op, d, a, b) => self.calculating(*t, *op, &r(d), &opnd(l, a), &opnd(l, b), tag),
             Instr::Neg(t, d, a) => self.line(format!("{} = fneg {} {}", r(d), text_of(*t), opnd(l, a))),
-            Instr::Fma(d, a, b, c) => {
-                self.line(format!("{} = call float @llvm.fma.f32(float {}, float {}, float {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
+            Instr::Fma(t, d, a, b, c) => {
+                let (ty, how) = (text_of(*t), if *t == Number::Float { "f32" } else { "f64" });
+                self.line(format!("{} = call {ty} @llvm.fma.{how}({ty} {}, {ty} {}, {ty} {})", r(d), opnd(l, a), opnd(l, b), opnd(l, c)));
             }
             Instr::Math(t, f, d, a) => self.worked(*t, *f, &r(d), &opnd(l, a), tag),
             Instr::Conv(a, b, d, v) => self.converting(*a, *b, &r(d), &opnd(l, v), tag),
@@ -1157,6 +1158,8 @@ fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
         "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
+        // each is a table once it is compiled
+        s if s.starts_with("WYVMath_table") => "alwaysinline ",
         _ => "",
     }
 }

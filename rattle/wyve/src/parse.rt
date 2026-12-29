@@ -1198,7 +1198,7 @@ impl Parser {
             return fail(line, format!("write `{}` for `{}`", if x == "true" { "YES" } else { "NO" }, x));
         }
         if self.took("(") {
-            if x != "fma" {
+            if x != "fma" && x != "fmaf" {
                 let args = self.listed_exprs(")")?;
                 return Ok(Expr::Call(format!("^{}", x), String::new(), args));
             }

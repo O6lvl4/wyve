@@ -12,7 +12,7 @@ pub enum Val {
     Lit(Number, u64),
     Bin(Number, Op, Box<Val>, Box<Val>),
     Neg(Number, Box<Val>),
-    Fma(Box<Val>, Box<Val>, Box<Val>),
+    Fma(Number, Box<Val>, Box<Val>, Box<Val>),
     /// `sqrt(x)` and its like
     Math(Number, MathOp, Box<Val>),
     /// Of the type that is compared
@@ -181,7 +181,7 @@ impl Val {
         match self {
             Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => vec![&**a, &**b],
             Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) | Val::Load(_, _, _, a) => vec![&**a],
-            Val::Fma(a, b, c) => vec![&**a, &**b, &**c],
+            Val::Fma(_, a, b, c) => vec![&**a, &**b, &**c],
             Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => Vec::new(),
         }
     }
