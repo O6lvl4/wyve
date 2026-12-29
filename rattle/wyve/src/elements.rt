@@ -17,7 +17,7 @@ const CHANGES: [&str; 9] = [
     "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:",
 ];
 
-fn var(x: &str) -> Expr {
+pub fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))
 }
 
@@ -353,7 +353,7 @@ impl<'a> Elements<'a> {
                     if all.1 != bare {
                         return wrong(line, format!("this gives an array of `{}`, and `{}` is one of `{}`", held(&all.1), x, held(bare)));
                     }
-                    if changes && !copied && !x.starts_with('.') {
+                    if changes && !copied && !x.starts_with("these$") {
                         return wrong(line, format!("`{}` can change, so it needs an array of its own: `[… mutableCopy]`", x));
                     }
                     out.append(&mut self.gathered(x, &all, changes, line));
