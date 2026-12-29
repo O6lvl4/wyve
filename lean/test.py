@@ -704,6 +704,19 @@ def signed_once():
         expect(len(seen) == 3, "two of the forms are the same")
 
 
+def structs_by_cpu():
+    """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
+    src, seen = EX.parent / "bench/blood/work.wyv", {}
+    for way in "four", "one", "free":
+        rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
+        body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
+        loop = re.search(r"!llvm.loop !(\d+)", body)[1]; marks = re.findall(r"!(\d+)", re.search(rf"^!{loop} = distinct (.*)", ir, re.M)[1])[1:]
+        seen[way] = (body, [re.search(rf"^!{m} = (.*)", ir, re.M)[1] for m in marks])
+    expect(seen["four"][0] == seen["one"][0] == seen["free"][0], "the code differs")
+    said = {k: ["interleave.count\", i32 4" in " ".join(v[1]), "interleave.count\", i32 1" in " ".join(v[1])] for k, v in seen.items()}
+    expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
+
+
 def early_clang():
     """clang is started before the source is checked. It must not leave anything behind when there is nothing to compile."""
     good = (EX.parent / "bench/blood/work.wyv").read_text()
@@ -2466,6 +2479,7 @@ tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE /
 tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
+tests["structs by CPU"] = structs_by_cpu
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself

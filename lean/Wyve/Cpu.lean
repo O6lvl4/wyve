@@ -29,6 +29,16 @@ inductive Asking where
   | many
   deriving DecidableEq, Repr, Inhabited
 
+/-- What LLVM is told about a loop over structs that uses some of their fields. -/
+inductive Scatter where
+  /-- one after the other, four of them side by side -/
+  | four
+  /-- one after the other -/
+  | one
+  /-- nothing: it gathers them into vectors -/
+  | free
+  deriving DecidableEq, Repr, Inhabited
+
 /-- What Linux says about this machine. -/
 structure Cpu where
   vendor : String := ""
@@ -55,6 +65,10 @@ def Cpu.asking (c : Cpu) : Asking :=
   else if c.vendor == "GenuineIntel" && c.family == 6 && [173, 207].contains c.model then .many
   else .small
 
+/-- Four side by side was measured on Apple's, one on the same x86 as `Cpu.asking`. -/
+def Cpu.scatter (c : Cpu) : Scatter :=
+  if !x86 then .four else if c.vendor == "AuthenticAMD" && c.family == 25 && !c.masks then .free else .one
+
 /-- The machine that is compiled for, if it is this one. -/
 initialize cpu : Cpu ← do
   unless x86 && (← IO.getEnv "WYVE_CPU") == some "native" do return {}
@@ -74,5 +88,13 @@ initialize asking : Asking ← do
   | some "under" => return .under
   | some "many" => return .many
   | _ => return cpu.asking
+
+/-- `WYVE_SCATTER` has another one taken, for tests. -/
+initialize scatter : Scatter ← do
+  match ← IO.getEnv "WYVE_SCATTER" with
+  | some "four" => return .four
+  | some "one" => return .one
+  | some "free" => return .free
+  | _ => return cpu.scatter
 
 end Wyve
