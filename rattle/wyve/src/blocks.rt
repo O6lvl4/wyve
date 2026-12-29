@@ -229,8 +229,8 @@ fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
     direction(&ps[0].1, &ps[1].1, &body_of(body).ok()?)
 }
 
-fn sym(s: &str, line: u64) -> Token {
-    Token { kind: Kind::Symbol(String::from(s)), line }
+fn sym(s: &'static str, line: u64) -> Token {
+    Token { kind: Kind::Symbol(s), line }
 }
 
 fn name(s: &str, line: u64) -> Token {

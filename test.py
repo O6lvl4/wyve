@@ -2141,6 +2141,11 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def plain_prelude():
+    """The compiler reads its own text without looking for these words (`tokens` in lex.rt)."""
+    for f in (HERE / "rattle/wyve/src/sources").glob("*.wyv"):
+        found = re.findall(r"\b(?:instancetype|id|_?_?non[nN]ull|_?_?nullable|_Nonnull|_Nullable)\b", re.sub(r"//.*", "", f.read_text())); expect(not found, f"{f.name}: {found}")
+
 IN_AUTO = [("const auto x = 3; x = 4;", "`x` is `const`"), ("auto x;", "expected"), ("auto q = gone;", "type of `q` is not clear"), ("int auto = 3;", "expected a variable name"),
     ("for (auto x in @[@1, @2]) { }", "the type has to be written"), ("auto const x = 3; x = 4;", "`x` is `const`"),
     ("int v[2] = {1, 2}; for (const int x in v) { x = 3; }", "`x` is `const`"), ("int v[2] = {1, 2}; for (const auto x in v) { x += 3; }", "`x` is `const`")]
@@ -2945,7 +2950,7 @@ tests |= {"strings that structs own": owned_strings, "oracle: owned_strings.wyv"
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["the prelude is plain"] = plain_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available

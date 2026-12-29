@@ -13,7 +13,8 @@ pub enum Kind {
     Text(Vec<u8>),
     /// `#import "path"`
     Import(String),
-    Symbol(String),
+    /// One of those of `one_symbol` and `two_symbols`, or `@[` or `@{`
+    Symbol(&'static str),
     End,
 }
 
@@ -66,17 +67,58 @@ pub fn is_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn is_symbol(c: char) -> bool {
-    "+-*/%<>=(){}[];,:&|^!~.?".contains(c)
+fn one_symbol(c: char) -> Option<&'static str> {
+    Some(match c {
+        '+' => "+",
+        '-' => "-",
+        '*' => "*",
+        '/' => "/",
+        '%' => "%",
+        '<' => "<",
+        '>' => ">",
+        '=' => "=",
+        '(' => "(",
+        ')' => ")",
+        '{' => "{",
+        '}' => "}",
+        '[' => "[",
+        ']' => "]",
+        ';' => ";",
+        ',' => ",",
+        ':' => ":",
+        '&' => "&",
+        '|' => "|",
+        '^' => "^",
+        '!' => "!",
+        '~' => "~",
+        '.' => ".",
+        '?' => "?",
+        _ => return None,
+    })
 }
 
-fn is_double_symbol(a: char, b: char) -> bool {
-    match a {
-        '+' | '-' | '&' | '|' => b == a || b == '=',
-        '*' | '/' | '%' | '^' | '!' | '=' => b == '=',
-        '<' | '>' => b == a || b == '=',
-        _ => false,
-    }
+fn two_symbols(a: char, b: char) -> Option<&'static str> {
+    Some(match (a, b) {
+        ('+', '+') => "++",
+        ('+', '=') => "+=",
+        ('-', '-') => "--",
+        ('-', '=') => "-=",
+        ('&', '&') => "&&",
+        ('&', '=') => "&=",
+        ('|', '|') => "||",
+        ('|', '=') => "|=",
+        ('*', '=') => "*=",
+        ('/', '=') => "/=",
+        ('%', '=') => "%=",
+        ('^', '=') => "^=",
+        ('!', '=') => "!=",
+        ('=', '=') => "==",
+        ('<', '<') => "<<",
+        ('<', '=') => "<=",
+        ('>', '>') => ">>",
+        ('>', '=') => ">=",
+        _ => return None,
+    })
 }
 
 /// What may follow a backslash.
@@ -420,7 +462,7 @@ impl Lexer {
                 Some('"') => return self.string(),
                 Some('[') | Some('{') => {
                     self.at += 2;
-                    self.push(Kind::Symbol(String::from(if second == Some('[') { "@[" } else { "@{" })));
+                    self.push(Kind::Symbol(if second == Some('[') { "@[" } else { "@{" }));
                     return Ok(());
                 }
                 _ => return self.at_word(),
@@ -465,21 +507,20 @@ impl Lexer {
             return self.number();
         }
         if let Some(d) = second {
-            if is_double_symbol(c, d) {
+            if let Some(both) = two_symbols(c, d) {
                 self.at += 2;
-                let mut both = String::new();
-                both.push(c);
-                both.push(d);
                 self.push(Kind::Symbol(both));
                 return Ok(());
             }
         }
-        if !is_symbol(c) {
-            return self.wrong(format!("unexpected character `{}`", c));
+        match one_symbol(c) {
+            Some(s) => {
+                self.at += 1;
+                self.push(Kind::Symbol(s));
+                Ok(())
+            }
+            None => self.wrong(format!("unexpected character `{}`", c)),
         }
-        self.at += 1;
-        self.push(Kind::Symbol(c.to_string()));
-        Ok(())
     }
 }
 
@@ -503,7 +544,7 @@ impl Token {
 
     pub fn is_symbol(&self, symbol: &str) -> bool {
         match &self.kind {
-            Kind::Symbol(s) => s == symbol,
+            Kind::Symbol(s) => *s == symbol,
             _ => false,
         }
     }
@@ -622,7 +663,11 @@ pub fn raw_tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
 }
 
 /// With other words for a type made one, and without what says nothing.
-fn settled(mut tokens: Vec<Token>) -> Vec<Token> {
+fn settled(tokens: Vec<Token>) -> Vec<Token> {
+    without_stars(plainer(with_one_name(tokens)))
+}
+
+fn with_one_name(mut tokens: Vec<Token>) -> Vec<Token> {
     for t in tokens.iter_mut() {
         if let Kind::Word(word) = &mut t.kind {
             if let Some(other) = other_name(word) {
@@ -630,12 +675,13 @@ fn settled(mut tokens: Vec<Token>) -> Vec<Token> {
             }
         }
     }
-    without_stars(plainer(tokens))
+    tokens
 }
 
-/// Those of the compiler's own text, where the names are the compiler's.
+/// Those of the compiler's own text, where the names are the compiler's, and which has none of the words that `plainer`
+/// looks for: it is read at each start, so that would be felt.
 pub fn tokens(text: &str, line: u64) -> Result<Vec<Token>, Mistake> {
-    Ok(settled(raw_tokens(text, line)?))
+    Ok(without_stars(with_one_name(raw_tokens(text, line)?)))
 }
 
 /// Those of a program, whose names are made the compiler's. `own` are the types that the program has itself.
