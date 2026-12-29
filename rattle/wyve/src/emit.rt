@@ -1270,6 +1270,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     if let Some(u) = matrix::scan(f) {
         s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
+        if let Some(rest) = emit_scan::rest(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on) {
+            s.push_str(&rest);
+        }
         return (s, told.marks);
     }
     if let Some((bytes, turned)) = whole_load(&f.symbol) {

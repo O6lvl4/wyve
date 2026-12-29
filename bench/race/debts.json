@@ -3,7 +3,6 @@
     "building 11 programs": 1.2,
     "sum lists of 60 bytes, mixed": 1.1,
     "sum lists of 60 bytes, mixed / Rust": 1.08,
-    "order, 1000 bytes, all the same / Blood": 1.35,
     "sinf, one after another": 1.12,
     "sinf, one after another / Rust": 1.11
   },
