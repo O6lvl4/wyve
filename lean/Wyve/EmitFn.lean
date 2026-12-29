@@ -493,6 +493,20 @@ def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__o
 /-- Never put in place: what is seldom needed, and would make its caller save registers each time. -/
 def neverInPlace : List String := ["WYVString__orderUneven_", "WYVBytes_same_and_count_", "WYVBytes_restSame_and_count_"]
 
+/-- The first bytes of a string as one number, by one load. The prelude says it byte by byte, with a check of each;
+    LLVM makes the same of that, but it took a third of the time that a comparison of strings takes to compile.
+    That this spells the text of the prelude, on a little-endian machine, is trusted, and tested. -/
+def wholeLoads : List (String × Nat × Bool) :=
+  [("WYVString__eight", 8, false), ("WYVString__eightInOrder", 8, true), ("WYVString__fourInOrder", 4, true)]
+
+def wholeLoad (f : Fn) (bytes : Nat) (turned : Bool) : String :=
+  let t := s!"i{8 * bytes}"
+  (if f.marked then s!"; @{f.line}\n; ?there are {bytes} bytes\n" else "") ++
+  s!"  %.few = icmp ult i64 %self.length, {bytes}\n  br i1 %.few, label %.trap, label %.there\n.there:\n  %.v = load {t}, ptr %self.bytes, align 1\n" ++
+  (if turned then s!"  %.t = call {t} @llvm.bswap.{t}({t} %.v)\n" else s!"  %.t = add {t} %.v, 0\n") ++
+  (if bytes = 8 then "  ret i64 %.t\n" else s!"  %.w = zext {t} %.t to i64\n  ret i64 %.w\n") ++
+  ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"
+
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
 def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
@@ -544,6 +558,7 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
     -- x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before the function
     (if x86 then "align 64 " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text k.wide k.far ++ "}\n" else
+    if let some (_, bytes, turned) := wholeLoads.find? (·.1 == f.symbol) then wholeLoad f bytes turned else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
     "  br label %.L0\n" ++ String.join (blocks.map block) ++
@@ -1147,6 +1162,8 @@ def intrinsics : List (String × String) :=
   ("@llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)") ::
   ("@llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)") ::
   ("@llvm.fma.f32", "declare float @llvm.fma.f32(float, float, float)") ::
+  ("@llvm.bswap.i32", "declare i32 @llvm.bswap.i32(i32)") ::
+  ("@llvm.bswap.i64", "declare i64 @llvm.bswap.i64(i64)") ::
   ("@calloc", "declare noalias ptr @calloc(i64, i64)") ::
   ("@free", "declare void @free(ptr)") ::
   ("@write", "declare i64 @write(i32, ptr, i64)") ::
