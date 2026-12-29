@@ -2515,16 +2515,32 @@ def outer_pools():
             f.write_text(in_main("MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { " + body + " }")); rc, ir = run(WYVEC, "build", f)
             expect(rc == 0 and ("wyve_pool_aside" in ir) == moves, (body, rc, len(ir)))
 
+OWNED_STRINGS = "hello world world hello world changed\nchanged nged\nchanged\nchanged\n7 zz\n\nr0\nr1\nr2 4 111\n"
+def owned_strings():
+    """A string as a property: the same is printed whether each struct has its own, or copies of the struct share it."""
+    sys.path.insert(0, str(HERE / "tests")); from random_strings import program, shared
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            text = program(k) if k >= 0 else (HERE / "tests/owned_strings.wyv").read_text(); said = []
+            for how in (text, shared(text)):
+                f = Path(d) / f"a{k}{len(said)}.wyv"; f.write_text(how); rc, out = run(WYVEC, "run", f); expect(rc == 0, (k, rc, out[:400])); said.append(out)
+            expect(said[0] == said[1] and (k >= 0 or said[0] == OWNED_STRINGS), (k, said[0][:500], said[1][:500]))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(-1, 30)))
+        f = Path(d) / "a.wyv"
+        f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
+        rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "use a variable of your own" in out, out)
+
 REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1;", "p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0];",
     "if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0];", "P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0];", "p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0];", "p = [p with:i]; p.xs[0] = 1; sum += p.xs[0];",
-    "p.ys = @[1, i]; sum += p.ys[0];", "p.ys = w; ps[0] = p; sum += ps[0].ys[0];", "P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0];"]
+    "p.ys = @[1, i]; sum += p.ys[0];", "p.ys = w; ps[0] = p; sum += ps[0].ys[0];", "P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0];",
+    "p.s = [String stringWithFormat:@\"%d\", i]; sum += p.s.length > 0 ? 1 : 0;", "ps[0].s = @\"abc\"; p.s = [ps[0].s substringFromIndex:1]; sum += (int)p.s.length - 1;"]
 def replaced():
     """A property that gets another array again and again needs no more memory for it, in main and in a method."""
     with tempfile.TemporaryDirectory() as d:
         def one(k):
             f, e = Path(d) / f"a{k}.wyv", Path(d) / f"a{k}"
             loop = "for (int i = 0; i < 2000000; i++) { @autoreleasepool { " + REPLACED[k] + " } }"
-            f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
+            f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@property String *s;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
                 "- (P)with:(int)i { P q = self; q.xs[0] = i; return q; }\n- (int)run { P p = self; int sum = 0; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; "
                 "MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; " + loop.replace("p = [p with:i]", "p = [self with:i]") + " return sum; }\n@end\n"
                 "int main(void) { P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0; "
@@ -2908,7 +2924,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests |= {"replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
+tests |= {"strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}

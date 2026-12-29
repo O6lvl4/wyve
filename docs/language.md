@@ -522,14 +522,21 @@ players[0].name = @"Ann";
 ```
 
 The characters are copied when a string is put into a struct, so it does not matter what becomes of
-where they came from. They stay in the `@autoreleasepool` that the struct or the array was made in,
-until it ends: also those of names that were replaced, or of elements that were removed. So a loop
-that keeps giving a struct new strings needs more and more memory; make the struct in a pool inside
-the loop instead. A struct from outside of a pool can be given a string there; it stays as long as the struct.
+where they came from. As with `copy` in Objective-C, each struct has a string of its own, and a new one goes where the old one
+was if there is room: a loop can replace it for as long as it likes. `String *s = player.name;` copies nothing, unless `player.name` may
+change while `s` is there: `s` stays what it was. For a string that is set once and copied with its struct again and again, there is `strong`:
 
-The field takes 8 bytes, whatever the length. To copy a struct within a pool copies that, and no characters.
-A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
-function that takes such structs also takes their characters, so it is best called from Wyve only.
+```objc
+@property (strong) String *title;              // a copy of the struct has the same string
+```
+
+Copies of the struct are then as cheap as if there were no string, but one that was replaced stays in memory until the pool closes. What a
+program does is the same either way. The characters are in the `@autoreleasepool` that the struct or the array was made in. A struct from
+outside of a pool can be given a string there; it stays as long as the struct.
+
+The field takes 8 bytes, whatever the length. A string there can have up to 128 MB, and all in one pool together 8 GB; with `strong`
+it is 256 MB and 64 GB. Past that the program stops. A function that takes such structs also takes their characters, so it is best called
+from Wyve only.
 
 Or an array of numbers or structs, which does not change:
 
@@ -546,15 +553,8 @@ Array<int> *scores = player.scores;            // no copy
 ```
 
 To change it is to give it a new one: `player.scores[0] = 1` is an error. As with `copy` in Objective-C, each struct has an array of its
-own, and a new one goes where the old one was if there is room: a loop can replace it for as long as it likes. For an array that is set once
-and copied with its struct again and again, there is `strong`:
-
-```objc
-@property (strong) Array<int> *scores;         // a copy of the struct has the same array
-```
-
-Copies of the struct are then as cheap as if there were no array, but one that was replaced stays in memory until the pool closes. What a
-program does is the same either way. `copy` can be written too, and is what a property is without either.
+own, and a new one goes where the old one was if there is room. `strong` is for it what it is for a string. `copy` can be written too, and is
+what a property is without either.
 
 A `MutableArray` can be a property as well, and is changed where it is:
 

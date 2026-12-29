@@ -299,6 +299,9 @@ impl Program {
             text.push_str(sources::PRELUDE_COPY);
         }
         text.push_str(&lists_source(&self.lists));
+        if self.owns_strings {
+            text.push_str(sources::NAMES);
+        }
         let q = parsed(&text)?;
         let added = self.iface("WYVString_added").map_or(Vec::new(), |i| i.1.clone());
         if let Some(own) = q.ifaces.iter().find(|i| i.0 == "WYVString") {

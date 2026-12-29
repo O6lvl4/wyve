@@ -1,0 +1,64 @@
+
+@interface WYVNames
++ (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text;
++ (WYVUInteger)wide:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text;
++ (WYVUInteger)set:(WYVString *)s over:(WYVUInteger)v into:(WYVMutableArray<WYVByte> *)text;
+@bounds(text: n)
++ (WYVString *)text:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
+@bounds(text: n)
++ (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
+@end
+@implementation WYVNames
+// a string that a struct has for itself, as a number: where its place begins, by twos, in 32 bits; how much room it has, `2 << k`, as
+// `k` in 5; and how long it is, in 27. The first one has a place that just fits, and 0 for `k`
++ (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInteger n = s.length;
+    if (n == 0) { return 0; }
+    // these stop a program with a string, or a text, that is too long
+    WYVUInteger a = 134217727 - n;
+    WYVUInteger at = text.count;
+    WYVUInteger b = 8589934588 - at;
+    [text addObjectsFromArray:s];
+    if (n & 1) { [text addObject:0]; }
+    return ((at >> 1) << 32) | n;
+}
+// with as much room again, more or less: what was replaced once will be again
++ (WYVUInteger)wide:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInteger n = s.length;
+    WYVUInteger a = 134217727 - n;
+    WYVUInteger k = 1;
+    while (((WYVUInteger)2 << k) < n) { k += 1; }
+    WYVUInteger at = text.count;
+    WYVUInteger b = 8589934588 - at;
+    [text addObjectsFromArray:s];
+    // whatever is in the rest of the room
+    WYVUInteger rest = ((WYVUInteger)2 << k) - n;
+    if (rest <= n) { WYVString *more = [s substringToIndex:rest]; [text addObjectsFromArray:more]; } else { for (WYVUInteger i = 0; i < rest; i++) { [text addObject:0]; } }
+    return ((at >> 1) << 32) | (k << 27) | n;
+}
+// where the old one was, if it fits. `s` may be a part of that: never one that begins before it
++ (WYVUInteger)set:(WYVString *)s over:(WYVUInteger)v into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInteger k = (v >> 27) & 31;
+    WYVUInteger n = s.length;
+    WYVUInteger room = k > 0 ? (WYVUInteger)2 << k : (((v & 134217727) + 1) >> 1) << 1;
+    if (n <= room) {
+        WYVUInteger start = (v >> 32) << 1;
+        [WYVCopy byte:s.bytes to:text + start count:n];
+        return ((v >> 27) << 27) | n;
+    }
+    if (v == 0) { return [WYVNames put:s into:text]; }
+    return [WYVNames wide:s into:text];
+}
++ (WYVString *)text:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n
+{
+    return [WYVString stringWithBytes:text + ((v >> 32) << 1) length:v & 134217727];
+}
++ (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n
+{
+    WYVUInteger left = (v & 134217727) - 1 - i;
+    return text[((v >> 32) << 1) + i];
+}
+@end
