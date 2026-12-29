@@ -864,7 +864,7 @@ impl<'a> Text<'a> {
     fn buffer(&mut self, l: usize, b: &Buf) {
         let size = size_name(&b.name);
         if !b.data.is_empty() {
-            self.line(format!("%{size} = add i64 {}, 0", b.data.len()));
+            self.line(format!("%{size} = add i64 {}, 0", b.data.len() as u64 / bytes_of(b.elem)));
             return self.line(format!("%{} = getelementptr i8, ptr @{}{}, i64 0", b.name, self.f.symbol, b.name));
         }
         let (name, bytes) = match self.home(&b.name) {
@@ -910,9 +910,10 @@ impl<'a> Text<'a> {
     }
 
     /// Constant bytes, outside the function.
-    fn constant(&self, name: &str, data: &[u8]) -> String {
+    fn constant(&self, name: &str, data: &[u8], size: u64) -> String {
+        let align = if size > 1 { format!(", align {size}") } else { String::new() };
         let bytes: String = data.iter().map(|b| format!("\\{:02X}", b)).collect();
-        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"\n", self.f.symbol, data.len())
+        format!("@{}{name} = private unnamed_addr constant [{} x i8] c\"{bytes}\"{align}\n", self.f.symbol, data.len())
     }
 }
 
@@ -1224,10 +1225,10 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
 
     let mut s = format!("\n; function {} [{}]\n", f.iface, f.selector);
     for b in f.bufs.iter().filter(|b| !b.data.is_empty()) {
-        s.push_str(&t.constant(&b.name, &b.data));
+        s.push_str(&t.constant(&b.name, &b.data, bytes_of(b.elem)));
     }
     for (x, d) in t.literals.iter() {
-        s.push_str(&t.constant(&t.literal_name(x, d), d));
+        s.push_str(&t.constant(&t.literal_name(x, d), d, 1));
     }
     let gives = match (f.gives, f.ret) {
         (Some(_), _) => String::from("{ptr, i64}"),
@@ -1238,7 +1239,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     // may be asked for by C as well.
     let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
     s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
-        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" },
+        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
+            Some(_) => "\"target-features\"=\"+sme\" ",
+            // a constant made in five steps, where it is needed once, takes longer than one that is read
+            None if f.iface == "WYVMath" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",
+            None => "",
+        },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         if on.x86 { "align 64 " } else { "" }));
     if let Some(u) = matrix::scan(f) {

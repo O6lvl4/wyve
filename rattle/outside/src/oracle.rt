@@ -572,7 +572,12 @@ impl<'a> Runner<'a> {
         let first = m.blocks.len();
         for b in f.bufs.iter() {
             let len = fr.eval(m, &b.len)?;
-            let cells: Vec<u64> = b.data.iter().map(|c| *c as u64).collect();
+            let size = match b.elem {
+                Number::Byte | Number::Bool => 1,
+                Number::Int | Number::Float => 4,
+                _ => 8,
+            };
+            let cells: Vec<u64> = b.data.chunks(size).map(|c| c.iter().rev().fold(0, |n, b| n << 8 | *b as u64)).collect();
             fr.put(m, 0, &b.name, len, &cells)?;
         }
         let last = m.blocks.len();

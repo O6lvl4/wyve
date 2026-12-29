@@ -3166,6 +3166,81 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// A number that is written out, as the bytes of an element.
+fn element_of(t: Number, e: &Expr) -> Option<Vec<u8>> {
+    let whole = |n: u64, minus: bool| -> Option<Vec<u8>> {
+        let (most, size) = match t {
+            Number::Byte => (255, 1),
+            Number::Int => ((1 << 31) - 1, 4),
+            Number::Int64 => ((1 << 63) - 1, 8),
+            Number::UInt64 => (u64::MAX, 8),
+            _ => return None,
+        };
+        if n > most || minus && !matches!(t, Number::Int | Number::Int64) {
+            return None;
+        }
+        let n = if minus { n.wrapping_neg() } else { n };
+        Some(n.to_le_bytes()[..size].to_vec())
+    };
+    match (t, e) {
+        (Number::Double, Expr::Double(b)) => Some(b.to_le_bytes().to_vec()),
+        (Number::Float, Expr::Float(b)) => Some(b.to_le_bytes().to_vec()),
+        (Number::Bool, Expr::Bool(yes)) => Some(vec![*yes as u8]),
+        (_, Expr::Int(n)) => whole(*n, false),
+        (_, Expr::Neg(a)) => match (t, &**a) {
+            (Number::Double, Expr::Double(b)) => Some((*b ^ (1u64 << 63)).to_le_bytes().to_vec()),
+            (Number::Float, Expr::Float(b)) => Some((*b ^ (1u32 << 31)).to_le_bytes().to_vec()),
+            (_, Expr::Int(n)) => whole(*n, true),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// How often an element of `x` is set.
+fn stores(body: &[Stmt], x: &str) -> usize {
+    body.iter().map(|s| matches!(s, Stmt::Assign(y, _, _, _, _) if y == x) as usize + s.bodies().iter().map(|b| stores(b, x)).sum::<usize>()).sum()
+}
+
+type Table = (String, Number, u64, Vec<u8>, u64);
+
+/// The arrays that are `const` and have all their elements written out, `const int xs[] = {1, 2};`, and the statements
+/// without them. All arrays stand first by now, and each is filled where it was declared.
+fn tables_of(body: &[Stmt]) -> (Vec<Table>, Vec<Stmt>) {
+    let mut tables: Vec<Table> = Vec::new();
+    let mut out: Vec<Stmt> = body.to_vec();
+    for s in body.iter() {
+        let (t, x, n, line) = match s {
+            Stmt::Buffer(t, x, Expr::Int(n), line) => (*t, x, *n, *line),
+            Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _) => continue,
+            _ => break,
+        };
+        let is_fixed = |s: &Stmt| matches!(s, Stmt::Growing(k, y, _, _) if k == "fixed" && y == x);
+        let end = match out.iter().position(is_fixed) {
+            Some(end) if n > 0 && end as u64 > n && stores(body, x) as u64 == n => end,
+            _ => continue,
+        };
+        let from = end - n as usize;
+        let mut data = Vec::new();
+        for (k, s) in out[from..end].iter().enumerate() {
+            match s {
+                Stmt::Assign(y, Expr::Int(i), false, e, _) if y == x && *i == k as u64 => data.push(element_of(t, e)),
+                _ => data.push(None),
+            }
+        }
+        if data.iter().any(|d| d.is_none()) {
+            continue;
+        }
+        let data = data.into_iter().flatten().collect::<Vec<Vec<u8>>>().concat();
+        tables.push((x.clone(), t, n, data, line));
+        let mut left = out[..from].to_vec();
+        left.extend_from_slice(&out[end + 1..]);
+        left.retain(|s| !matches!(s, Stmt::Buffer(_, y, _, _) if y == x));
+        out = left;
+    }
+    (tables, out)
+}
+
 /// What a loop compares to its end.
 fn loop_left(iv: &str, sub: u64) -> Expr {
     if sub == 0 { ev(iv) } else { eb(Op::Add, ev(iv), ei(sub)) }
@@ -3234,6 +3309,14 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         c.lens.push((name.clone(), size_name(&name)));
         bufs.push(Buf { name, elem, len, data });
     };
+    // tables are in the program, and nothing is made for them
+    let (tables, body) = tables_of(body);
+    let body = &body[..];
+    for (x, t, n, data, line) in tables.into_iter() {
+        c.line = line;
+        c.fresh(&x)?;
+        add_buf(&mut c, &mut bufs, x, t, u64_of(n), data, true);
+    }
     while at < body.len() {
         let (x, len, line) = match &body[at] {
             Stmt::Buffer(_, x, len, line) | Stmt::Records(_, x, len, line) => (x, len, *line),
