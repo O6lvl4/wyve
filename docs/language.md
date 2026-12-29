@@ -168,6 +168,7 @@ in hexadecimal or as `'a'`.
   machine: it is worked out here, not by the system. A loop with it goes on vectors.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
+- `__auto_type x = e;` has the type of `e`.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
@@ -230,6 +231,10 @@ Point corners[2] = {{0, 0}, {4, 3}};
 
 It is zeroed, but for what is given, each time the declaration is reached, and freed when the call ends. How
 long it is has to be known when the function starts: a number, a constant, or parameters that do not change.
+
+`int cells[rows][columns];` has two lengths, or more, and `cells[i][j]` checks each. In memory it is one array, row after row,
+and that is what a method that takes an `int *` sees. A row is no value by itself. `int cells[][2] = {{1, 2}, {3, 4}};` counts
+its rows.
 
 Memory that lives longer comes from a pool:
 
@@ -507,8 +512,15 @@ A block sees the variables around it. As in Objective-C it gets copies of number
 and cannot change those; there is no `__block`. Arrays and dictionaries are the ones outside, and what
 it finds can go there. What a block returns follows from where it is passed.
 
-A block is written where it is passed. What takes one can call it or pass it on, but not keep or return
-it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
+A block is written where it is passed, or given to a variable:
+
+```objc
+int (^scaled)(int) = ^(int x) { return x * factor; };
+[Table each:xs map:scaled];
+```
+
+As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
+What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
 function, `-` methods cannot take blocks, and arrays of strings cannot be sorted by one yet.
 

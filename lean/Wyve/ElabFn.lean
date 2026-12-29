@@ -143,7 +143,7 @@ partial def SStmt.lengths (not : List String) : SStmt → SStmt
 
 /-- The variables that are a struct. -/
 partial def SStmt.ofStruct : SStmt → List String
-  | .record type x _ _ _ => if type == "WYVString" || type == "#same" then [] else [x]
+  | .record type x _ _ _ => if type == "WYVString" || type == "#same" || type == "#auto" then [] else [x]
   | .ite _ a b _ => a.flatMap (·.ofStruct) ++ b.flatMap (·.ofStruct)
   | .while _ b _ _ | .pool b _ | .loop _ _ _ _ b _ => b.flatMap (·.ofStruct)
   | _ => []
@@ -678,6 +678,8 @@ partial def FCtx.typed (c : FCtx) : (t : GTy) → SExpr → E (GE t)
     return .bin t op (← c.expr t a) (← c.expr t b)
   | t, .cast t' a => do
     unless t' = t do err c.line s!"this is {t'.show}, but {t.show} is needed here"
+    -- see `FCtx.counted`
+    if t = .u64 then if let .cast .i32 (.var x) := a then if x.startsWith counterName then return .var t x
     match c.tyOf a with
     | some .bool => err c.line "a `BOOL` cannot be cast; use `if`"
     | some from' => if from' = t then c.expr t a else return .conv from' t (← c.expr from' a)
@@ -1495,6 +1497,11 @@ partial def FCtx.stmt (c : FCtx) : SStmt → E (GS × FCtx)
     return (← c.withCalls (e.fit t) fun c e => return .set t x (← c.expr t e), { c with vars := (x, t, true) :: c.vars })
   -- of the type that the value has
   -- what a `switch` is about
+  -- strings and structs have their type by now: see `Module.plainly`
+  | .record "#auto" x es _ line => do
+    let e := es.headD (.int 0)
+    let some t := ({ c with line }.tyOf e <|> e.written <|> (SExpr.bin .add e (.int 0)).written) | err line s!"the type of `{x}` is not clear here: write it"
+    c.stmt (.decl t x e line)
   | .record "#same" x es _ line => do
     if (({ c with line }.tyOf (es.headD (.int 0))).any GTy.isFloatType) then err line "a `switch` takes a whole number"
     c.stmt (.decl (({ c with line }.tyOf (es.headD (.int 0))).getD .i32) x (es.headD (.int 0)) line)

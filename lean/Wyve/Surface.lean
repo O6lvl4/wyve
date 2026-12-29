@@ -85,6 +85,21 @@ def Module.either (m : Module) (env : Holds) (e : SExpr) : SExpr :=
     | _ => e
   | e => e
 
+/-- What `__auto_type` stands for if `e` is a string or a struct. The types of numbers are only known later. -/
+def Module.typeOfMade (m : Module) (env : Holds) (e : SExpr) : Option String :=
+  let given (t s : String) : Option String :=
+    let sigs : List Sig := (m.ifaces ++ m.extensions).flatMap fun (n, sigs, _) => if n == t || env.lookup t == some n then sigs else []
+    (sigs.find? (·.selector == s)).bind fun s => if s.givesString then some "WYVString" else s.givesStruct
+  let known : Option String := match e with
+    | .string _ => some "WYVString"
+    | .var y => env.lookup y
+    | .index a _ => env.lookup a
+    | .send (.call t "#make" _) s _ => if s.startsWith "init" then some t else none
+    | .call t "#make" _ | .call t "new" [] => some t
+    | .call t s _ => given t s
+    | _ => none
+  known.filter fun t => t == "WYVString" || (m.structs.lookup t).isSome
+
 /-- The statements of a method. `gives`: it returns a string or a struct, which are no values that a machine chooses between, so
     that `c ? a : b` of them is an `if`. -/
 partial def Module.plainly (m : Module) (gives : Bool) (env : Holds) : List SStmt → List SStmt
@@ -104,6 +119,9 @@ partial def Module.plainly (m : Module) (gives : Bool) (env : Holds) : List SStm
         t == "WYVString" || (m.structs.lookup t).isSome
       | [] => false
     let set (x : String) (c a b : SExpr) (l : Nat) := go [.ite c [.setVar x false a l] [.setVar x false b l] l]
+    let s := match s with
+      | .record "#auto" x [e] k l => match m.typeOfMade env e with | some t => SStmt.record t x [e] k l | none => s
+      | s => s
     let s' : List SStmt := match s.mappedHere (m.either env) with
       | .record t x [.cond c a b] false l =>
         (if t == "WYVString" then .record t x [.string []] false l else .record t x (m.filled t []) true l) ::
