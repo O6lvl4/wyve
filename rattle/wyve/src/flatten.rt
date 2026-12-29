@@ -291,19 +291,12 @@ impl Program {
                 text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
             }
         }
-        // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or on x86 without masked
-        // loads for 8 to 32
-        let first = if self.masked {
-            Some(sources::SHORT_FIRST)
-        } else if self.x86 {
-            Some("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n")
-        } else {
-            None
-        };
-        if let Some(first) = first {
-            let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
-            text = text.replace(long, &format!("{}{}", first, sources::LONG_ORDER));
-        }
+        // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or without masked loads
+        // for 8 to 32
+        let first = if self.masked { sources::SHORT_FIRST } else { "    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" };
+        let long = "    if (n > 16) {\n        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
+        let rest = if self.masked || self.x86 { sources::LONG_ORDER } else { long };
+        text = text.replace(long, &format!("{first}{rest}"));
         let (outline, cut) = outlined(&text);
         let whole = std::mem::replace(&mut text, String::new());
         text.push_str(&format::source(&used));
