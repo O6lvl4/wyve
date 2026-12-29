@@ -25,7 +25,7 @@ own=$out/bin/wyvec
 
 # one stage at a time, on whole programs and on damaged copies of them. The IR differs with the machine: once more for one
 # that is quick to load only some bytes
-stage() { # STAGE SEED [masked]
+stage() { # STAGE SEED [-masked, -under or -many]
   local list running=() bad=0
   python3 "$here/compare_stages.py" texts "$out/corpus" "$out/stage-$1" "$1" "$out/home" "${COPIES:-6}" "$2" || return
   for list in "$out/stage-$1"/list?; do env -i PATH="$PATH" HOME="$out/home" "$out/bin/stages" "$list" "$1" "$(uname -m)${3:-}" & running+=($!); done
@@ -39,6 +39,10 @@ for s in settled unblocked tabled texted flat checked best text; do ! wanted "$s
 export WYVE_SCAN=masked
 ! wanted text-masked || part stage-text-masked stage text $seed -masked
 unset WYVE_SCAN
+# what a loop asks before it does several rounds at once differs with the machine, too
+for how in under many; do for s in best text; do
+  ! wanted asking || WYVE_ASK=$how COPIES=2 part "stage-$s-$how" stage $s $seed -$how; seed=$((seed + 1))
+done; done
 lexer() { python3 "$here/compare.py" texts "$out/lex" && "$out/bin/tokens" "$out/lex/list" && python3 "$here/compare.py" check "$out/lex"; }
 settle() { python3 "$here/compare_settle.py" texts "$out/settle" && "$out/bin/settle" "$out/settle/list" && python3 "$here/compare_settle.py" check "$out/settle"; }
 loader() { python3 "$here/compare_files.py" texts "$out/files" "$out/home" 2000 && env HOME="$out/home" "$out/bin/files" "$out/files/list" && python3 "$here/compare_files.py" check "$out/files"; }

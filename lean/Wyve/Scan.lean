@@ -1,4 +1,5 @@
 import Wyve.Sme
+import Wyve.Cpu
 /-
   `@scan(require)`: look through bytes many at a time.
 
@@ -88,28 +89,6 @@ def Fn.toScan? (fn : Fn) : Option ScanFn :=
     | some ⟨h⟩ => if h' : u.sideOk fn = true then some ⟨fn, u, h, h'⟩ else none
 
 /-! ## Many at a time -/
-
-/-- What is fast differs, here and there, with the kind of CPU. What is computed never does. -/
-def x86 : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
-
-/-- How a `near` scan sees up to 32 elements. All give the same: `runLooks_first` holds for each. -/
-inductive Near where
-  /-- in steps, by the length: best where the CPU foretells well, or loses little if it does not -/
-  | steps
-  /-- up to 32 at once, by loads that touch only the bytes that they are told to -/
-  | masked
-  deriving DecidableEq, Repr, Inhabited
-
-/-- The way for the CPU that is compiled for. `WYVE_SCAN` has another taken, for tests. -/
-initialize near : Near ← do
-  match ← IO.getEnv "WYVE_SCAN" with
-  | some "steps" => return .steps
-  | some "masked" => return .masked
-  | _ =>
-    unless x86 && (← IO.getEnv "WYVE_CPU") == some "native" do return .steps
-    let about ← try IO.FS.readFile "/proc/cpuinfo" catch _ => pure ""
-    let flags := (((about.splitOn "\nflags").getD 1 "").splitOn "\n").headD "" |>.splitOn " "
-    return if ["avx512bw", "avx512vl", "bmi2"].all flags.contains then .masked else .steps
 
 /-- One stage, which goes on from element `at`. -/
 inductive Look

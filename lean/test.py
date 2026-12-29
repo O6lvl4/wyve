@@ -688,14 +688,20 @@ def asked_once():
 
 
 def signed_once():
-    """One question instead of three checks, and the checks where the answer is no."""
+    """One question instead of three checks, and the checks where the answer is no, in each form that a CPU may be given."""
     with tempfile.TemporaryDirectory() as d:
-        d = Path(d); rc, ir = run(WYVEC, "build", HERE / "tests/signed.wyv"); expect(rc == 0, ir)
-        body = lambda f: ir.split(f"@Signed_{f}(", 1)[1].split("\n}\n")[0]
-        expect(body("digit_after_").count("mul i64") == 1 and body("digit_after_").count("smul.with.overflow") == 1, body("digit_after_"))
-        expect(" mul i64" not in body("square_"), body("square_"))
-        (d / "s.ll").write_text(ir); rc, out = run("clang", "-O2", "-w", HERE / "tests/signed.c", d / "s.ll", "-o", d / "s"); expect(rc == 0, out)
-        rc, out = run(d / "s"); expect(rc == 0 and ", 0 wrong" in out, out)
+        d, seen = Path(d), set()
+        for ask in "small", "under", "many":
+            rc, ir = run(WYVEC, "build", HERE / "tests/signed.wyv", env={"WYVE_ASK": ask}); expect(rc == 0, ir)
+            body = lambda f: ir.split(f"@Signed_{f}(", 1)[1].split("\n}\n")[0]
+            expect(body("digit_after_").count("mul i64") == 1 and body("digit_after_").count("smul.with.overflow") == 1, body("digit_after_"))
+            expect(" mul i64" not in body("square_"), body("square_"))
+            seen.add(body("list_count_from_onto_"))
+            (d / "s.ll").write_text(ir); rc, out = run("clang", "-O2", "-w", HERE / "tests/signed.c", d / "s.ll", "-o", d / "s"); expect(rc == 0, out)
+            rc, out = run(d / "s"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
+            rc, out = run("clang", "-O2", "-w", HERE / "tests/asking.c", d / "s.ll", "-o", d / "a"); expect(rc == 0, out)
+            rc, out = run(d / "a"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
+        expect(len(seen) == 3, "two of the forms are the same")
 
 
 def early_clang():
@@ -2659,13 +2665,20 @@ if len(sys.argv) > 1:
     chosen = set(others[part - 1::of]) | (set(caught) if part == of else set())
     tests = {n: t for n, t in tests.items() if n in chosen}
 
+took = {}
+def timed(name, t):
+    start = time.monotonic()
+    try: t()
+    finally: took[name] = time.monotonic() - start
+
 failed = 0
 # a machine of GitHub's has nothing else to do; on one that somebody works at some of it is left
 cpus = os.cpu_count() or 2
 with concurrent.futures.ThreadPoolExecutor(cpus if os.environ.get("CI") else max(2, cpus - 4)) as pool:
-    for name, fut in [(n, pool.submit(t)) for n, t in tests.items()]:
+    for name, fut in [(n, pool.submit(timed, n, t)) for n, t in tests.items()]:
         try: fut.result()
         except Exception as e:
             failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
+print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:12]))
 print(f"{len(tests) - failed}/{len(tests)} passed")
 sys.exit(failed != 0)

@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: [settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, commands evidence, more]
+        parts: [settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, asking, commands evidence, more]
     name: rattle, ${{ matrix.parts }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45

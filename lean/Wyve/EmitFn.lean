@@ -475,14 +475,20 @@ def GBlock.asksSmall (b : GBlock) : Bool :=
   | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 48
   | _, _ => false
 
+/-- Or with that of `GS.calmly`, whether numbers are from 0 to 2^31, before several rounds? -/
+def GBlock.asksMany (b : GBlock) : Bool :=
+  match b.term, b.code.reverse with
+  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 31
+  | _, _ => false
+
 /-- The loops with that question in them, by the block that jumps back. LLVM does not make several rounds of
     one that may trap by itself, and on x86 two rounds are felt where one is so short. -/
-def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
+def askingLoops (blocks : List GBlock) (loops : List Nat) : List Nat :=
   loops.filter fun l => match blocks.findIdx? (·.label == l) with
     | none => false
     | some q => (blocks.drop q).head?.any fun b => match b.term with
       | .jmp s => match blocks.findIdx? (·.label == s) with
-        | some p => ((blocks.drop p).take (q + 1 - p)).any (·.asksSmall)
+        | some p => let inside := (blocks.drop p).take (q + 1 - p); inside.any (·.asksSmall) && !inside.any (·.asksMany)
         | none => false
       | _ => false
 
@@ -521,10 +527,10 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
     | some k => (t.dropEnd 1).toString ++ s!", !llvm.loop !{md.getD 0 + k}\n"
     | none => if md.isSome && b.asksSmall then (t.dropEnd 1).toString ++ s!", !prof !{md.getD 0 + loops.length + 4}\n" else t
   let knobs := md.getD 0 + loops.length
-  let twoRounds := asking blocks loops
+  let twoRounds := askingLoops blocks loops
   let marks := if loops.isEmpty && !(md.isSome && blocks.any (·.asksSmall)) then [] else
     loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}{if twoRounds.contains l then s!", !{knobs + 3}" else ""}}") ++
-      ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
+      [s!"!\{!\"llvm.loop.align\", i32 {if x86 && blocks.any (·.asksMany) then 64 else 32}}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
        "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
