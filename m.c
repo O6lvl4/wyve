@@ -11,8 +11,8 @@ static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);retu
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static uint8_t t[1<<20];
 int main(void){
-  U ns[]={5,12,20,40,60,100,300,1<<20};int ds[]={1,3,6,9,0};
-  for(int di=0;di<5;di++)for(int a=0;a<8;a++){
+  U ns[]={12,25,60,1<<20};int ds[]={6};
+  for(int di=0;di<1;di++)for(int a=0;a<4;a++){
     srand(1);U n=ns[a];int d=ds[di];
     for(U i=0,k=0;i<sizeof t;i++){if(k==0&&i){t[i]=',';k=d?d:1+rand()%6;}else{if(k==0)k=d?d:3;t[i]='1'+rand()%9;k--;}}
     static double e[K][61];U z=n<5000?(1u<<18)/n:1;

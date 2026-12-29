@@ -6,11 +6,16 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}}
-    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, ubuntu-26.04], turn: [1, 2, 3]}}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo
-          for n in $(cut -d" " -f1 names); do clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c w$n.ll -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
-          clang -O3 -march=native -w m.c w?.o -o m -lm && ./m
+          for v in 18 20 21 22; do command -v clang-$v >/dev/null || continue
+            for n in $(cut -d" " -f1 names); do
+              clang-$v -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -S w$n.ll -o w$n.s
+              echo "code $v $(sed -n "$((n+1))p" names) lines $(awk '/^Work_sumOf_:/{p=1} p{print} /func_end/{if(p)exit}' w$n.s | wc -l) commas $(awk '/^Work_sumOf_:/{p=1} p{print} /func_end/{if(p)exit}' w$n.s | grep -c '\$44') compares $(awk '/^Work_sumOf_:/{p=1} p{print} /func_end/{if(p)exit}' w$n.s | grep -cE 'cmp|test') checks $(awk '/^Work_sumOf_:/{p=1} p{print} /func_end/{if(p)exit}' w$n.s | grep -cw jo) moves $(awk '/^Work_sumOf_:/{p=1} p{print} /func_end/{if(p)exit}' w$n.s | grep -cE 'mov[a-z]*.*rsp')"
+              clang-$v -c w$n.s -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
+            clang-$v -O3 -march=native -w -c m.c -o m.o; clang-$v m.o w?.o -o m -lm; ./m | sed "s/^row/row$v/"
+          done
