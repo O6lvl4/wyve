@@ -786,7 +786,8 @@ def Module.texted (m : Module) (elem : Option String := none) : E Module := do
   let growing (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "growing " | _ => false
   -- those that make a text longer are only known in the end
   let box (grows : List Method) (n : String) (s : Sig) : Sig :=
-    if s.givesString && (growing s || grows.contains (n, s.method, s.selector)) then { s with givesString := false, gives := none, givesStruct := some boxName } else s
+    -- only once: what the arrays do to a method is seen when the strings are at hand
+    if elem.isNone && s.givesString && (growing s || grows.contains (n, s.method, s.selector)) then { s with givesString := false, gives := none, givesStruct := some boxName } else s
   let sigs (grows : List Method) := m.ifaces.flatMap fun ((n, sigs, _) : String × List Sig × Nat) => sigs.map fun s => ((n, s.method, s.selector), box grows n s)
   let t : Texts := { structs := m.structs, parts := m.parts, texts := fields, elem, sigs := sigs [], changing, grows := [] }
   let mut grows : List Method := []

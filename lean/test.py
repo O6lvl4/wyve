@@ -2210,6 +2210,17 @@ def held():
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == ("2 1" if kind == "BOOL" else "2 2"), f"{kind}: {rc} {out[:300]}")
         f.write_text("typedef struct { int k; } B;\n@interface P : Struct\n@property Array<B> *bs;\n@end\n" + in_main('P a = [P new]; B b = {4}; a.bs = @[b]; Print(@"%d", a.bs[0].k);'))
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "4", f"structs: {rc} {out[:300]}")
+        # a method that gives the struct a new array, and returns a string: with and without strings in the struct
+        ways = ['String *s = [a grow]; Log(@"%@ %zu", s, a.xs.count);', 'Log(@"%@ %zu", [a grow], (UInteger)3);', 'P b = [P new]; Log(@"%@ %zu", [b grow], b.xs.count);',
+                'MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; String *s = [ps[0] grow]; Log(@"%@ %zu", s, ps[0].xs.count);',
+                'if ([[a grow] length] > 0) { Log(@"%@ %zu", [[a grow] stringByAppendingString:@""], a.xs.count); }']
+        for more in ["", "@property String *t;\n"]:
+            sets = 'self.t = @"tt"; ' if more else ""
+            for value, said in [('@"grown"', "grown"), ('[String stringWithFormat:@"%zu", _xs.count]', "3"), ("[self name]", "me")] + ([("self.t", "tt")] if more else []):
+                for way in ways:
+                    f.write_text(f"@interface P : Struct\n@property Array<int> *xs;\n{more}- (String *)grow;\n- (String *)name;\n@end\n@implementation P\n"
+                                 f"- (String *)grow {{ self.xs = @[1, 2, 3]; {sets}return {value}; }}\n- (String *)name {{ return @\"me\"; }}\n@end\n" + in_main("P a = [P new]; " + way))
+                    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"{said} 3\n", f"{more}{value} {way}: {rc} {out[:300]}")
 
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
