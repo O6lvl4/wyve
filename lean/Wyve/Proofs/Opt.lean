@@ -1450,9 +1450,13 @@ theorem turn_back {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b : GS} {j 
             · rw [loop, hc]; simp only [hb]; exact i1 q h
             · rw [show k + (j + 1) + 1 = (k + j + 1) + 1 by omega, loop, hc]; simp only [hb]; exact i2 f' h k r hk
 
+/-- From here `s` does what `b` does, or up to forty-eight rounds of the loop over it. -/
+def Goes (o : FOps) (S : CallSem) (n : Nat) (c : GE .bool) (b s : GS) (f : Frame) : Prop :=
+  s.eval o S n f = b.eval o S n f ∨ ∃ (j : Nat) (P : Frame → Prop) (t : GS), j ≤ 47 ∧ Turns o S n c b j P t ∧ P f ∧ s.eval o S n f = t.eval o S n f
+
 /-- A loop whose rounds do `t` where that is allowed, or else `b`, for one over `b`. -/
-theorem many_there {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t s : GS} {j : Nat} {P : Frame → Prop} (T : Turns o S n c b j P t)
-    (hs : ∀ f, s.eval o S n f = b.eval o S n f ∨ P f ∧ s.eval o S n f = t.eval o S n f) :
+theorem many_there {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b s : GS}
+    (hs : ∀ f, Goes o S n c b s f) :
     ∀ N, ∀ k ≤ N, ∀ f r, loop (fun f => c.eval o f) (b.eval o S n) k f = some r →
       loop (fun f => c.eval o f) (s.eval o S n) N f = some r := by
   intro N
@@ -1470,7 +1474,7 @@ theorem many_there {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t s : GS
         cases w with
         | false => simp only [loop, hc] at h ⊢; exact h
         | true =>
-          rcases hs f with e | ⟨hP, e⟩
+          rcases hs f with e | ⟨j, P, t, hj, T, hP, e⟩
           case inr =>
             rcases turn_there T hP hc h with ⟨q, h1, h2⟩ | ⟨f', m', h0, h1, h2⟩
             · simp only [loop, hc, e, h1, h2]
@@ -1486,23 +1490,23 @@ theorem many_there {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t s : GS
               | norm f' => exact ihN k (by omega) f' r h
               | stop _ => exact h
 
-theorem many_back {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t s : GS} {j : Nat} (hj : j ≤ 15) {P : Frame → Prop} (T : Turns o S n c b j P t)
-    (hs : ∀ f, s.eval o S n f = b.eval o S n f ∨ P f ∧ s.eval o S n f = t.eval o S n f) :
+theorem many_back {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b s : GS}
+    (hs : ∀ f, Goes o S n c b s f) :
     ∀ N f r, loop (fun f => c.eval o f) (s.eval o S n) N f = some r →
-      loop (fun f => c.eval o f) (b.eval o S n) (16 * N) f = some r := by
+      loop (fun f => c.eval o f) (b.eval o S n) (48 * N) f = some r := by
   intro N
   induction N with
   | zero => intro f r h; exact absurd h (by simp [loop])
   | succ N ihN =>
     intro f r h
-    rw [show 16 * (N + 1) = 16 * N + 15 + 1 by omega]
+    rw [show 48 * (N + 1) = 48 * N + 47 + 1 by omega]
     cases hc : c.eval o f with
     | error s => simp only [loop, hc] at h ⊢; exact h
     | ok w =>
       cases w with
       | false => simp only [loop, hc] at h ⊢; exact h
       | true =>
-        rcases hs f with e | ⟨hP, e⟩
+        rcases hs f with e | ⟨j, P, t, hj, T, hP, e⟩
         case inr =>
           obtain ⟨i1, i2⟩ := turn_back T hP hc
           simp only [loop, hc, e] at h
@@ -1512,7 +1516,7 @@ theorem many_back {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t s : GS}
             rw [ht] at h
             cases q with
             | stop q => exact loop_mono (fun _ _ h => h) (by omega) ((i1 q ht).trans h)
-            | norm f' => exact loop_mono (fun _ _ h => h) (by omega) (i2 f' ht (16 * N) r (ihN f' r h))
+            | norm f' => exact loop_mono (fun _ _ h => h) (by omega) (i2 f' ht (48 * N) r (ihN f' r h))
         case inl =>
           rw [loop, hc] at h ⊢
           simp only [e] at h
@@ -1558,15 +1562,6 @@ theorem small_ok (o : FOps) (L : List String) (f : Frame) : ∃ v : Bool, (tameO
     simp only [BitVec.toNat_ofNat] at hx
     split at hw <;> split <;> omega
 
-/-- One question in front, and what is done if the answer is no is what `b` does. -/
-theorem ask_either {o : FOps} {S : CallSem} {n : Nat} {g : GE .bool} {b t s : GS} {P : Frame → Prop}
-    (hg : ∀ f, ∃ v : Bool, g.eval o f = .ok v ∧ (v = true → P f)) (hs : ∀ f, s.eval o S n f = b.eval o S n f) (f : Frame) :
-    (GS.ite g t s).eval o S n f = b.eval o S n f ∨ P f ∧ (GS.ite g t s).eval o S n f = t.eval o S n f := by
-  obtain ⟨v, hv, hP⟩ := hg f
-  cases v with
-  | false => exact .inl (by rw [GS.eval, hv]; exact hs f)
-  | true => exact .inr ⟨hP rfl, by rw [GS.eval, hv]⟩
-
 theorem join_ok (o : FOps) (f : Frame) : ∀ L, ∃ v : BitVec 64, (joinOf L).eval o f = .ok v ∧ ∀ x ∈ L, (f.vars.get .i64 x).toNat ≤ v.toNat
   | [] => ⟨0, rfl, fun _ h => absurd h (by simp)⟩
   | [x] => ⟨_, rfl, fun y h => by rw [List.mem_singleton.mp h]; exact Nat.le_refl _⟩
@@ -1583,6 +1578,20 @@ theorem under31_ok (o : FOps) (L : List String) (f : Frame) : ∃ v : Bool, (und
     (v = true → ∀ x ∈ L, Span.has (0, 0x7fffffff) (GTy.int .i64 (f.vars.get .i64 x))) := by
   obtain ⟨w, h1, h2⟩ := join_ok o f L
   refine ⟨decide ((w.sshiftRight 31).toInt = 0), ?_, fun h x hx => ?_⟩
+  · simp only [underOf, GE.eval, h1, bind, Except.bind, pure, Except.pure, compare, Cmp.int, arith, IOp.signed]
+    rfl
+  · have hw := of_decide_eq_true h
+    rw [BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow] at hw
+    have hx := h2 x hx
+    simp only [Span.has, GTy.int]
+    rw [BitVec.toInt_eq_toNat_cond] at hw ⊢
+    have := w.isLt; have := (f.vars.get .i64 x).isLt
+    split at hw <;> split <;> omega
+
+theorem under23_ok (o : FOps) (L : List String) (f : Frame) : ∃ v : Bool, (underOf L 23).eval o f = .ok v ∧
+    (v = true → ∀ x ∈ L, Span.has (0, 0x7fffff) (GTy.int .i64 (f.vars.get .i64 x))) := by
+  obtain ⟨w, h1, h2⟩ := join_ok o f L
+  refine ⟨decide ((w.sshiftRight 23).toInt = 0), ?_, fun h x hx => ?_⟩
   · simp only [underOf, GE.eval, h1, bind, Except.bind, pure, Except.pure, compare, Cmp.int, arith, IOp.signed]
     rfl
   · have hw := of_decide_eq_true h
@@ -1629,7 +1638,7 @@ theorem again_ok (o : FOps) (S : CallSem) (n : Nat) (c : GE .bool) (b : GS) (L :
     simp only [GS.again]
     split
     · refine .asked (fun f h => freed_ok o S n b h) (fun f f' h hb => (GS.bare_ok o S n b h).2 f' hb) (fun f h => ?_) (ih _)
-      obtain ⟨v, h1, h2⟩ := under31_ok o L f
+      obtain ⟨v, h1, h2⟩ := under23_ok o L f
       exact ⟨v, h1, fun hv => in_front h (h2 hv)⟩
     · exact .more (fun f h => freed_ok o S n b h) (fun f f' h hb => (GS.bare_ok o S n b h).2 f' hb) (ih _)
 
@@ -1638,59 +1647,103 @@ theorem again_binds {c : GE .bool} {b : GS} (h : b.flat = true) (L : List String
   | zero => intro A; exact freed_binds h A
   | succ j ih => intro A; simp only [GS.again]; split <;> simp only [GS.binds, freed_binds h, ih, List.append_nil]
 
-/-- What it gives, in one shape for each `Asking`. -/
-theorem calmly_some {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) : b.flat = true ∧ ∃ L M i h',
-    s = .ite (leftOf i h' 8) (.ite (tameOf L) (b.turns c 7 (.all .i64 L (-0x1000000000, 0xfffffffff))) b) b ∨
-    s = .ite (leftOf i h' 8) (.ite (underOf L 31) (b.turns c 7 (.all .i64 L (0, 0x7fffffff))) b) b ∨
-    s = .ite (leftOf i h' 16) (.ite (underOf L 31) (.ite (underOf M 61)
-      (b.again c L 15 (.all .i64 L (0, 0x7fffffff) ++ .all .i64 M (0, 0x1fffffffffffffff))) b) b) b := by
-  unfold GS.calmly at h
-  split at h
-  · next i h' =>
-    cases q <;> simp only at h <;> split at h
-    all_goals first
-      | (cases h; done)
-      | (next hq =>
-          simp only [Bool.and_eq_true] at hq
-          refine ⟨hq.1.2, b.signed.eraseDups, (b.totals b.signed.eraseDups).eraseDups, i, h', ?_⟩
-          cases h
-          first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl))
-  · exact absurd h (by simp)
+theorem goes_same {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b s : GS} {f : Frame} (h : s.eval o S n f = b.eval o S n f) : Goes o S n c b s f := .inl h
 
-theorem calmly_binds {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) : s.binds = [] ∧ b.binds = [] := by
-  obtain ⟨hf, L, M, i, h', e⟩ := calmly_some h
-  have b2 := (bare_binds b hf []).2
-  refine ⟨?_, b2⟩
-  rcases e with rfl | rfl | rfl <;> simp only [GS.binds, turns_binds hf, again_binds hf, b2, List.append_nil]
+/-- A question in front: whatever the answer, it goes on as one of the two does. -/
+theorem goes_ite {o : FOps} {S : CallSem} {n : Nat} {c g : GE .bool} {b x y : GS} {f : Frame} {v : Bool} (hv : g.eval o f = .ok v)
+    (hx : v = true → Goes o S n c b x f) (hy : Goes o S n c b y f) : Goes o S n c b (.ite g x y) f := by
+  have e : (GS.ite g x y).eval o S n f = if v then x.eval o S n f else y.eval o S n f := by rw [GS.eval, hv]; cases v <;> rfl
+  unfold Goes at *
+  rw [e]
+  cases v with
+  | true => exact hx rfl
+  | false => exact hy
+
+theorem goes_turns {o : FOps} {S : CallSem} {n : Nat} {c : GE .bool} {b t : GS} {f : Frame} {j : Nat} {P : Frame → Prop} (hj : j ≤ 47)
+    (T : Turns o S n c b j P t) (h : P f) : Goes o S n c b t f := .inr ⟨j, P, t, hj, T, h, rfl⟩
 
 theorem left_ok (o : FOps) (i h : String) (k : Nat) (f : Frame) : ∃ v : Bool, (leftOf i h k).eval o f = .ok v := ⟨_, rfl⟩
 
-theorem calmly_ok (o : FOps) (S : CallSem) (n : Nat) {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) :
-    ∃ (j : Nat) (P : Frame → Prop) (t : GS), j ≤ 15 ∧ Turns o S n c b j P t ∧ ∀ f, s.eval o S n f = b.eval o S n f ∨ P f ∧ s.eval o S n f = t.eval o S n f := by
-  obtain ⟨_, L, M, i, h', e⟩ := calmly_some h
-  have front {k : Nat} {t u : GS} {P : Frame → Prop} (hu : ∀ f, u.eval o S n f = b.eval o S n f ∨ P f ∧ u.eval o S n f = t.eval o S n f) (f : Frame) :
-      (GS.ite (leftOf i h' k) u b).eval o S n f = b.eval o S n f ∨ P f ∧ (GS.ite (leftOf i h' k) u b).eval o S n f = t.eval o S n f := by
-    obtain ⟨v, hv⟩ := left_ok o i h' k f
-    rw [GS.eval, hv]
-    cases v with
-    | false => exact .inl rfl
-    | true => exact hu f
-  rcases e with rfl | rfl | rfl
-  · exact ⟨7, _, _, by omega, turns_ok o S n c b 7 _, front (ask_either (small_ok o _) fun _ => rfl)⟩
-  · refine ⟨7, _, _, by omega, turns_ok o S n c b 7 _, front (ask_either (fun f => ?_) fun _ => rfl)⟩
-    obtain ⟨v, h1, h2⟩ := under31_ok o L f
-    exact ⟨v, h1, fun hv => in_each (h2 hv)⟩
-  · refine ⟨15, _, _, Nat.le_refl _, again_ok o S n c b L 15 (.all .i64 L (0, 0x7fffffff) ++ .all .i64 M (0, 0x1fffffffffffffff)), front fun f => ?_⟩
-    obtain ⟨v, h1, h2⟩ := under31_ok o L f
-    obtain ⟨w, h3, h4⟩ := under61_ok o M f
-    simp only [GS.eval, h1]
-    cases v with
-    | false => exact .inl rfl
-    | true =>
-      simp only [h3]
-      cases w with
-      | false => exact .inl rfl
-      | true => exact .inr ⟨in_front (in_each (h4 rfl)) (h2 rfl), rfl⟩
+theorem eight_ok (o : FOps) (q : Asking) (L : List String) (f : Frame) :
+    ∃ v : Bool, (q.eight L).eval o f = .ok v ∧ (v = true → f.In (.all .i64 L q.span)) := by
+  cases q with
+  | under => obtain ⟨v, h1, h2⟩ := under31_ok o L f; exact ⟨v, h1, fun hv => in_each (h2 hv)⟩
+  | small | many => exact small_ok o L f
+
+theorem calmly_some {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) : b.flat = true ∧ ∃ L i h' e,
+    e = GS.ite (q.eight L) (b.turns c 7 (.all .i64 L q.span)) b ∧ s = .ite (leftOf i h' 8) e e := by
+  unfold GS.calmly at h
+  split at h
+  · next i h' =>
+    simp only at h
+    split at h
+    · next hq =>
+      simp only [Bool.and_eq_true] at hq
+      exact ⟨hq.1.2, _, i, h', _, rfl, (Option.some.inj h).symm⟩
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
+
+theorem calmly_binds {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) : s.binds = [] ∧ b.binds = [] := by
+  obtain ⟨hf, L, i, h', e, rfl, rfl⟩ := calmly_some h
+  have b2 := (bare_binds b hf []).2
+  exact ⟨by simp only [GS.binds, turns_binds hf, b2, List.append_nil], b2⟩
+
+theorem calmly_ok (o : FOps) (S : CallSem) (n : Nat) {q : Asking} {c : GE .bool} {b s : GS} (h : b.calmly q c = some s) (f : Frame) : Goes o S n c b s f := by
+  obtain ⟨_, L, i, h', e, he, rfl⟩ := calmly_some h
+  obtain ⟨v, hv⟩ := left_ok o i h' 8 f
+  obtain ⟨w, h1, h2⟩ := eight_ok o q L f
+  have hs : Goes o S n c b e f := by
+    rw [he]; exact goes_ite h1 (fun hw => goes_turns (by omega) (turns_ok o S n c b 7 _) (h2 hw)) (goes_same rfl)
+  exact goes_ite hv (fun _ => hs) hs
+
+theorem longer_some {q : Asking} {c g : GE .bool} {b s : GS} (h : b.longer q c = some (g, s)) : b.flat = true ∧ ∃ L M i h' e d, g = leftOf i h' 48 ∧
+    e = GS.ite (underOf L 23) (b.turns c 11 (.all .i64 L (0, 0x7fffff))) b ∧ d = GS.ite (tameOf L) (b.turns c 7 (.all .i64 L Asking.small.span)) b ∧
+    (s = .ite (leftOf i h' 48) (.ite (underOf L 23) (.ite (underOf M 61)
+      (b.again c L 47 (.all .i64 L (0, 0x7fffff) ++ .all .i64 M (0, 0x1fffffffffffffff))) b) d) e ∨
+     s = .ite (leftOf i h' 8) (.ite (q.eight L) (b.turns c 7 (.all .i64 L q.span)) b) b) := by
+  unfold GS.longer at h
+  split at h
+  · next i h' =>
+    simp only at h
+    split at h
+    · next hf =>
+      refine ⟨hf, b.signed.eraseDups, (b.totals b.signed.eraseDups).eraseDups, i, h', _, _, ?_, rfl, rfl, ?_⟩
+      · split at h <;> exact (congrArg Prod.fst (Option.some.inj h)).symm
+      · split at h
+        · exact .inl (congrArg Prod.snd (Option.some.inj h)).symm
+        · exact .inr (congrArg Prod.snd (Option.some.inj h)).symm
+    · exact absurd h (by simp)
+  · exact absurd h (by simp)
+
+theorem longer_binds {q : Asking} {c g : GE .bool} {b s : GS} (h : b.longer q c = some (g, s)) : s.binds = [] := by
+  obtain ⟨hf, L, M, i, h', e, d, _, rfl, rfl, hs⟩ := longer_some h
+  have b2 := (bare_binds b hf []).2
+  rcases hs with rfl | rfl <;> simp only [GS.binds, turns_binds hf, again_binds hf, b2, List.append_nil]
+
+theorem longer_ok (o : FOps) (S : CallSem) (n : Nat) {q : Asking} {c g : GE .bool} {b s : GS} (h : b.longer q c = some (g, s)) (f : Frame) :
+    (∃ v : Bool, g.eval o f = .ok v) ∧ Goes o S n c b s f := by
+  obtain ⟨_, L, M, i, h', e, d, rfl, he, hd, hs⟩ := longer_some h
+  refine ⟨left_ok o i h' 48 f, ?_⟩
+  have same : Goes o S n c b b f := goes_same rfl
+  rcases hs with rfl | rfl
+  · obtain ⟨v, hv⟩ := left_ok o i h' 48 f
+    obtain ⟨w, h1, h2⟩ := under23_ok o L f
+    obtain ⟨z, h3, h4⟩ := under61_ok o M f
+    obtain ⟨y, h5, h6⟩ := small_ok o L f
+    have last : Goes o S n c b e f := by
+      rw [he]; exact goes_ite h1 (fun hw => goes_turns (by omega) (turns_ok o S n c b 11 _) (in_each (h2 hw))) same
+    have large : Goes o S n c b d f := by
+      rw [hd]; exact goes_ite h5 (fun hy => goes_turns (by omega) (turns_ok o S n c b 7 _) (h6 hy)) same
+    exact goes_ite hv (fun _ => goes_ite h1 (fun hw => goes_ite h3 (fun hz =>
+      goes_turns (Nat.le_refl _) (again_ok o S n c b L 47 _) (in_front (in_each (h4 hz)) (h2 hw))) same) large) last
+  · obtain ⟨v, hv⟩ := left_ok o i h' 8 f
+    obtain ⟨w, h1, h2⟩ := eight_ok o q L f
+    exact goes_ite hv (fun _ => goes_ite h1 (fun hw => goes_turns (by omega) (turns_ok o S n c b 7 _) (h2 hw)) same) same
+
+/-- Two loops for one, and a question which: it does what both do. -/
+theorem either {o : FOps} {S : CallSem} {n : Nat} {g : GE .bool} {x y : GS} {f : Frame} {v : Bool} (hv : g.eval o f = .ok v) :
+    (GS.ite g x y).eval o S n f = if v then x.eval o S n f else y.eval o S n f := by
+  rw [GS.eval, hv]; cases v <;> rfl
 
 theorem rounds_there (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Frame} {r : Res},
     st.eval o S n f = some r → st.rounds.eval o S n f = some r := by
@@ -1718,17 +1771,24 @@ theorem rounds_there (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Fra
     split
     · next hq =>
       simp only [Bool.and_eq_true] at hq
-      exact many_there (turns_ok o S n c b 7 _) (ask_either (fun f => ask_ok o f _ _) (easy_ok o S n b)) n n (Nat.le_refl _) f r h
+      exact many_there (fun f => let ⟨_, h1, h2⟩ := ask_ok o f _ _; goes_ite h1 (fun hv => goes_turns (by omega) (turns_ok o S n c b 7 _) (h2 hv)) (goes_same (easy_ok o S n b f))) n n (Nat.le_refl _) f r h
     · split
       · next ht =>
-        obtain ⟨j, P, t, hj, T, hs⟩ := calmly_ok o S n ht
-        exact many_there T hs n n (Nat.le_refl _) f r h
+        have one := many_there (calmly_ok o S n ht) n n (Nat.le_refl _) f r h
+        split
+        · next hl =>
+          obtain ⟨v, hv⟩ := (longer_ok o S n hl f).1
+          rw [either hv]
+          cases v with
+          | true => exact many_there (fun f => (longer_ok o S n hl f).2) n n (Nat.le_refl _) f r h
+          | false => exact one
+        · exact one
       · simp only [GS.eval] at h ⊢
         exact loop_mono (fun f r h => by rw [easy_ok]; exact ih h) (Nat.le_refl _) h
   | _ => intro n f r h; exact h
 
 theorem rounds_back (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Frame} {r : Res},
-    st.rounds.eval o S n f = some r → st.eval o S (16 * n) f = some r := by
+    st.rounds.eval o S n f = some r → st.eval o S (48 * n) f = some r := by
   have same : S.le S := fun _ _ _ _ h => h
   induction st with
   | seq a b iha ihb =>
@@ -1751,16 +1811,22 @@ theorem rounds_back (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Fram
   | «while» c b ih =>
     intro n f r h
     simp only [GS.rounds] at h
-    have up {r : Res} (h : loop (fun f => c.eval o f) (b.eval o S n) (16 * n) f = some r) : (GS.while c b).eval o S (16 * n) f = some r :=
+    have up {r : Res} (h : loop (fun f => c.eval o f) (b.eval o S n) (48 * n) f = some r) : (GS.while c b).eval o S (48 * n) f = some r :=
       loop_mono (fun _ _ h => eval_mono o same (by omega) b h) (Nat.le_refl _) h
     split at h
     · next hq =>
       simp only [Bool.and_eq_true] at hq
-      exact up (many_back (by omega) (turns_ok o S n c b 7 _) (ask_either (fun f => ask_ok o f _ _) (easy_ok o S n b)) n f r h)
+      exact up (many_back (fun f => let ⟨_, h1, h2⟩ := ask_ok o f _ _; goes_ite h1 (fun hv => goes_turns (by omega) (turns_ok o S n c b 7 _) (h2 hv)) (goes_same (easy_ok o S n b f))) n f r h)
     · split at h
       · next ht =>
-        obtain ⟨j, P, t, hj, T, hs⟩ := calmly_ok o S n ht
-        exact up (many_back hj T hs n f r h)
+        split at h
+        · next hl =>
+          obtain ⟨v, hv⟩ := (longer_ok o S n hl f).1
+          rw [either hv] at h
+          cases v with
+          | true => exact up (many_back (fun f => (longer_ok o S n hl f).2) n f r h)
+          | false => exact up (many_back (calmly_ok o S n ht) n f r h)
+        · exact up (many_back (calmly_ok o S n ht) n f r h)
       · simp only [GS.eval] at h ⊢
         exact loop_mono (fun f r h => by rw [easy_ok] at h; exact ih h) (by omega) h
   | _ => intro n f r h; exact h
@@ -1776,7 +1842,10 @@ theorem rounds_binds (st : GS) : st.rounds.binds = st.binds := by
       simp only [Bool.and_eq_true] at hq
       simp only [GS.binds, easy_binds, turns_binds (plain_flat b hq.1.1.1), List.nil_append]
     · split
-      · next ht => simp only [GS.binds, (calmly_binds ht).1, (calmly_binds ht).2]
+      · next ht =>
+        split
+        · next hl => simp only [GS.binds, longer_binds hl, (calmly_binds ht).1, (calmly_binds ht).2, List.append_nil]
+        · simp only [GS.binds, (calmly_binds ht).1, (calmly_binds ht).2]
       · simp only [GS.binds, easy_binds, ih]
   | _ => rfl
 
@@ -1815,7 +1884,7 @@ theorem run_rounds {o : FOps} {S : CallSem} {fn : Fn} {n : Nat} {f : Frame} {r :
   | some q => rw [hb] at h; simp only [briefs_eval, rounds_there o S fn.body hb]; exact h
 
 theorem run_fewer {o : FOps} {S : CallSem} {fn : Fn} {n : Nat} {f : Frame} {r : Outcome}
-    (h : ({ fn with body := fn.body.rounds.briefs } : Fn).run o S n f = some r) : fn.run o S (16 * n) f = some r := by
+    (h : ({ fn with body := fn.body.rounds.briefs } : Fn).run o S n f = some r) : fn.run o S (48 * n) f = some r := by
   unfold Fn.run at h ⊢
   simp only [briefs_eval] at h
   cases hb : fn.body.rounds.eval o S n f with
@@ -1823,11 +1892,11 @@ theorem run_fewer {o : FOps} {S : CallSem} {fn : Fn} {n : Nat} {f : Frame} {r : 
   | some q => rw [hb] at h; rw [rounds_back o S fn.body hb]; exact h
 
 theorem rounds_call (o : FOps) (p : Prog) (n : Nat) :
-    (p.call o n).le (p.rounds.call o n) ∧ (p.rounds.call o n).le (p.call o (16 * n)) := by
+    (p.call o n).le (p.rounds.call o n) ∧ (p.rounds.call o n).le (p.call o (48 * n)) := by
   induction n with
   | zero => exact ⟨fun _ _ _ _ h => absurd h (by simp [Prog.call]), fun _ _ _ _ h => absurd h (by simp [Prog.call])⟩
   | succ n ih =>
-    have more : (p.rounds.call o n).le (p.call o (16 * n + 15)) := fun f vs m r h => call_le o p (by omega) f vs m r (ih.2 f vs m r h)
+    have more : (p.rounds.call o n).le (p.call o (48 * n + 47)) := fun f vs m r h => call_le o p (by omega) f vs m r (ih.2 f vs m r h)
     refine ⟨fun f vs m r h => ?_, fun f vs m r h => ?_⟩
     · simp only [Prog.call, Prog.enter, lookup_rounds] at h ⊢
       cases hl : p.lookup f with
@@ -1848,7 +1917,7 @@ theorem rounds_call (o : FOps) (p : Prog) (n : Nat) :
             · exact h
             · obtain ⟨r', h1, h2⟩ := Option.map_eq_some_iff.mp h
               exact Option.map_eq_some_iff.mpr ⟨r', run_rounds (run_mono o ih.1 (Nat.le_refl _) fn h1), h2⟩
-    · rw [show 16 * (n + 1) = 16 * n + 15 + 1 by omega]
+    · rw [show 48 * (n + 1) = 48 * n + 47 + 1 by omega]
       simp only [Prog.call, Prog.enter, lookup_rounds] at h ⊢
       cases hl : p.lookup f with
       | none => rw [hl] at h; exact h
@@ -1876,7 +1945,7 @@ theorem best_correct (o : FOps) (p : Prog) (f : String) (vs : List ArgV) (m : Me
   rw [program_correct]
   constructor
   · rintro ⟨n, h⟩
-    refine ⟨16 * n, ?_⟩
+    refine ⟨48 * n, ?_⟩
     rw [← opt_same]; exact (rounds_call o p.opt n).2 f vs m r h
   · rintro ⟨n, h⟩
     exact ⟨n, (rounds_call o p.opt n).1 f vs m r (by rw [opt_same]; exact h)⟩

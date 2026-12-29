@@ -389,26 +389,41 @@ def GS.totals (L : List String) : GS → List String
   | .set .i64 x (.bin _ .add (.var _ y) (.var _ z)) => if y = x ∧ z ∈ L ∧ x ∉ L then [x] else []
   | _ => []
 
-/-- `j + 1` rounds, or fewer if it ends before. With eight to go it asks whether those in `L` are below 2^31 again. -/
+/-- `j + 1` rounds, or fewer if it ends before. After every twelve it asks whether those in `L` are below 2^23 again. -/
 def GS.again (c : GE .bool) (b : GS) (L : List String) : Nat → Ranges → GS
   | 0, A => b.freed A
   | j + 1, A =>
     let A' := (b.bare A).2
-    if j = 7 then .seq (b.freed A) (.ite c (.ite (underOf L 31) (b.again c L j (.all .i64 L (0, 0x7fffffff) ++ A')) .skip) .skip)
+    if (j + 1) % 12 = 0 then .seq (b.freed A) (.ite c (.ite (underOf L 23) (b.again c L j (.all .i64 L (0, 0x7fffff) ++ A')) .skip) .skip)
     else .seq (b.freed A) (.ite c (b.again c L j A') .skip)
 
-/-- Several rounds of `while (i < h) b` if they are small and there are as many left, or else one. -/
+/-- What is asked before eight rounds, and what the answer tells. -/
+def Asking.eight (q : Asking) (L : List String) : GE .bool := match q with | .under => underOf L 31 | _ => tameOf L
+def Asking.span : Asking → Span | .under => (0, 0x7fffffff) | _ => (-0x1000000000, 0xfffffffff)
+
+/-- Several rounds of `while (i < h) b` if they are small, or else one. The rounds look for the end, so they do for a
+    few as well. That there are eight left is asked only so that LLVM makes a copy that does not look. -/
 def GS.calmly (q : Asking) (c : GE .bool) (b : GS) : Option GS :=
   let L := b.signed.eraseDups
-  let M := (b.totals L).eraseDups
+  let t := b.turns c 7 (.all .i64 L q.span)
+  let s : GS := .ite (q.eight L) t b
   match c with
-  | .cmp .u64 .lt (.var _ i) (.var _ h) =>
-    let (k, t, s) : Nat × GS × GS := match q with
-      | .small => let t := b.turns c 7 (.all .i64 L (-0x1000000000, 0xfffffffff)); (8, t, .ite (tameOf L) t b)
-      | .under => let t := b.turns c 7 (.all .i64 L (0, 0x7fffffff)); (8, t, .ite (underOf L 31) t b)
-      | .many => let t := b.again c L 15 (.all .i64 L (0, 0x7fffffff) ++ .all .i64 M (0, 0x1fffffffffffffff))
-        (16, t, .ite (underOf L 31) (.ite (underOf M 61) t b) b)
-    if !L.isEmpty && L.length ≤ 3 && b.flat && t.clearOn L then some (.ite (leftOf i h k) s b) else none
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 && b.flat && t.clearOn L then some (.ite (leftOf i h 8) s s) else none
+  | _ => none
+
+/-- For a loop with many rounds: when to take it, and its body. There what is done with a few to go hardly counts,
+    and more code for it only got in the way. -/
+def GS.longer (q : Asking) (c : GE .bool) (b : GS) : Option (GE .bool × GS) :=
+  let L := b.signed.eraseDups
+  let M := (b.totals L).eraseDups
+  let l := b.again c L 47 (.all .i64 L (0, 0x7fffff) ++ .all .i64 M (0, 0x1fffffffffffffff))
+  let last : GS := .ite (underOf L 23) (b.turns c 11 (.all .i64 L (0, 0x7fffff))) b
+  let large : GS := .ite (tameOf L) (b.turns c 7 (.all .i64 L Asking.small.span)) b
+  match c with
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if b.flat then
+      if q = .many ∧ l.clearOn L = true then some (leftOf i h 48, .ite (leftOf i h 48) (.ite (underOf L 23) (.ite (underOf M 61) l b) large) last)
+      else some (leftOf i h 48, .ite (leftOf i h 8) (.ite (q.eight L) (b.turns c 7 (.all .i64 L q.span)) b) b)
+    else none
   | _ => none
 
 def GS.rounds : GS → GS
@@ -420,7 +435,9 @@ def GS.rounds : GS → GS
     if b.plain && b.forks && t.sums.isEmpty && L.length ≤ 3 then
       .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) t b.easy)
     else match b.calmly asking c with
-      | some b' => .while c b'
+      | some b' => match b.longer asking c with
+        | some (g, l) => .ite g (.while c l) (.while c b')
+        | none => .while c b'
       | none => .while c b.rounds.easy
   | st => st
 

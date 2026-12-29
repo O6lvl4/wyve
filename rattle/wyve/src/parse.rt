@@ -1,5 +1,6 @@
 //! The parser (`Parse.lean`), down to the words and lines of its messages.
 
+use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
 use crate::tree::*;
@@ -105,6 +106,12 @@ pub fn fail<T>(line: u64, message: String) -> P<T> {
 fn unsupported<T>(line: u64, what: &str) -> P<T> {
     let mut m = mistake(line, format!("{} is not implemented in the Lean core yet", what));
     m.unsupported = true;
+    Err(m)
+}
+
+fn noting<T>(line: u64, message: String, note: String) -> P<T> {
+    let mut m = mistake(line, message);
+    m.notes.push(note);
     Err(m)
 }
 
@@ -222,7 +229,7 @@ fn last_ends(body: &[Stmt]) -> bool {
 }
 
 /// Is what comes after it never reached?
-fn ends_there(s: &Stmt) -> bool {
+pub fn ends_there(s: &Stmt) -> bool {
     match s {
         Stmt::Leave(_, _) | Stmt::Return(_, _) => true,
         Stmt::If(c, a, b, _) => last_ends(a) && (*c == Expr::Bool(true) || last_ends(b)),
@@ -1165,6 +1172,8 @@ impl Parser {
                 "^" => self.block_expr(line),
                 _ => fail(line, format!("expected an expression, found `{}`", s)),
             },
+            Kind::At(n) if n == "available" => noting(line, String::from("`@available` is the whole condition of an `if`, as in Objective-C"),
+                String::from("`if (@available(znver4)) { … }`")),
             k => fail(line, format!("expected an expression, found {}", k.shown())),
         }
     }
@@ -1622,6 +1631,56 @@ impl Parser {
         }
         first.push(set);
         Ok(block(first, line))
+    }
+
+    /// From `@available` on, with `!` before it if `not`.
+    fn available(&mut self, not: bool) -> P<Stmt> {
+        let example = || String::from("for instance `if (@available(znver4, avx512f)) { … } else { … }`");
+        let none = |line: u64| noting(line, String::from("`@available` needs a CPU, or something that some have"), example());
+        let line = self.next().line;
+        self.expect("(")?;
+        if self.is(")") {
+            return none(line);
+        }
+        let mut names = Vec::new();
+        let mut tested = false;
+        loop {
+            let at = self.line();
+            if self.is("*") {
+                return noting(at, String::from("`@available` takes no `*` here"), String::from("in Objective-C it says that the condition holds on every system that is not named; here it holds only on the CPUs that are, and `else` is for all others"));
+            }
+            let x = self.name("the name of a CPU, or of something that some have")?;
+            if x == "tested" {
+                tested = true;
+            } else if is_known(&x) {
+                names.push(var(&x));
+            } else if ["macOS", "iOS", "watchOS", "tvOS", "visionOS", "macosx", "ios", "macos"].contains(&x.as_str()) {
+                return noting(at, format!("`@available` asks for a CPU here, and not for a version of {}", x), example());
+            } else {
+                let all: Vec<&str> = CPUS.iter().map(|c| c.0).collect();
+                return noting(at, format!("no CPU is called `{}` here", x), format!("there is {}", all.join(", ")));
+            }
+            if self.is(")") {
+                break;
+            }
+            self.expect(",")?;
+        }
+        self.expect(")")?;
+        if names.is_empty() {
+            return none(line);
+        }
+        if !self.is(")") {
+            return noting(line, String::from("`@available` is the whole condition of its `if`, as in Objective-C"), String::from("put the other condition into an `if` of its own"));
+        }
+        self.expect(")")?;
+        let c = Expr::Call(String::from(AVAILABLE), String::from(if tested { "tested" } else { "" }), names);
+        let a = self.body()?;
+        let mut b = Vec::new();
+        if self.is_word("else") {
+            self.skip();
+            b = self.body()?;
+        }
+        Ok(if not { Stmt::If(c, b, a, line) } else { Stmt::If(c, a, b, line) })
     }
 
     /// What a `for` does before it starts, or after each round.
@@ -2202,6 +2261,14 @@ impl Parser {
             }
             "if" => {
                 self.skip();
+                // `if (@available(znver4))`: see `available.rt`
+                let not = self.symbol_at(1, "!") as usize;
+                if self.is("(") && matches!(self.ahead(1 + not), Some(t) if matches!(&t.kind, Kind::At(n) if n == "available")) {
+                    for _ in 0..1 + not {
+                        self.skip();
+                    }
+                    return Ok(vec![self.available(not == 1)?]);
+                }
                 // `if (self = [super init])`, also with one more pair of brackets
                 let twice = self.symbol_at(1, "(") as usize;
                 let sets = self.is("(") && self.word_at(1 + twice, "self") && self.symbol_at(2 + twice, "=");

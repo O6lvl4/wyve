@@ -682,9 +682,10 @@ def asked_once():
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
-    # numbers with a sign: eight rounds, one with a question of its own, and the same again for the last seven
+    # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
+    # the last seven, and one for short lists, where eight stand twice
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (1, 10, 2), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 28, 4), body)
 
 
 def signed_once():
@@ -702,6 +703,50 @@ def signed_once():
             rc, out = run("clang", "-O2", "-w", HERE / "tests/asking.c", d / "s.ll", "-o", d / "a"); expect(rc == 0, out)
             rc, out = run(d / "a"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
         expect(len(seen) == 3, "two of the forms are the same")
+
+
+def available():
+    """`@available` for a CPU: every CPU's way is looked at on this one, and may not mean something else."""
+    src = (HERE / "tests/available.wyv").read_text()
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        def says(text, cmd="check", env={}):
+            f.write_text(text); return run(WYVEC, cmd, f, env=env)
+        def one(cond, a="return x;", b="return x;", more=""): return "@interface A\n+ (int)f:(int)x;\n@end\n@implementation A\n+ (int)f:(int)x\n{\n    if (" + cond + ") { " + a + " } else { " + b + " }\n" + more + "}\n@end\n"
+        rc, out = says(src); expect(rc == 0 and "is not proven" in out and "`same:`" not in out, out)
+        rc, out = says(src, "oracle"); expect(rc == 0 and all(f"as on {c}: bit-exact" in out for c in ("znver4", "avx512f", "sme2", "apple_m1", "graniterapids")), out)
+        # a way that does something else is refused, or caught if it says `tested`
+        rc, out = says(one("@available(znver4)", "return x + 1;")); expect(rc == 1 and "error[WVN091]" in out and "a.wyv:7" in out and "@available(znver4, tested)" in out, out)
+        rc, out = says(one("@available(znver4, tested)", "return x + 1;")); expect(rc == 0, out)
+        rc, out = says(one("@available(znver4, tested)", "return x > 1000000 ? 0 : x;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
+        rc, out = says(one("!@available(znver4, tested)", "return x;", "return x + 1;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
+        rc, out = says(src.replace("n - i >= 4", "n - i >= 3"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out and "as on znver3: bit-exact" in out, out)
+        # which one is compiled
+        body = lambda cpus: says(one("@available(znver4, sme, tested)", "return x + 7;"), "build", {"WYVE_AVAILABLE": cpus})[1].split("@A_f_(", 1)[1].split("\n}\n")[0]
+        has = ["i32 7)" in body(c) for c in ("", "znver3", "znver4", "znver5", "sme2", "apple_m3")]
+        expect(has == [False, False, True, False, True, False], has)
+        # what is wrong on another CPU is found on this one
+        for cpu in "znver4", "apple_m4":
+            rc, out = says(one(f"@available({cpu}, tested)", "return y;")); expect(rc == 1 and "`y`" in out and f"where the CPU is {cpu}" in out, out)
+        # both ways may have a variable of the same name, and one may be used after them
+        rc, out = says(one("@available(arm64, tested)", "int r = x; y = r;", "int r = x; y = r;", "    int r = 0; return y + r;\n").replace("{\n    if", "{\n    int y = 0;\n    if"), "oracle"); expect(rc == 0, out)
+        for cond, why in [("@available(znver4, *)", "takes no `*` here"), ("@available(macOS 15)", "not for a version of macOS"), ("@available(z80)", "no CPU is called `z80`"),
+                          ("@available()", "needs a CPU"), ("@available(tested)", "needs a CPU"), ("@available(znver4) && x > 1", "whole condition"), ("x > 1 && @available(znver4)", "whole condition")]:
+            rc, out = says(one(cond)); expect(rc == 1 and why in out, f"{cond}: {out}")
+        # a method that the oracle cannot call is not passed over in silence
+        rc, out = says("@interface P : Struct\n@property int a;\n@property int b;\n@end\n@interface A\n+ (P)f:(int)x;\n@end\n@implementation A\n+ (P)f:(int)x\n{\n    P p = {x, 1};\n    if (@available(znver4, tested)) { p.b = 1; }\n    return p;\n}\n@end\n", "oracle")
+        expect(rc == 1 and "NOT compared" in out, out)
+def structs_by_cpu():
+    """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
+    src, seen = EX.parent / "bench/blood/work.wyv", {}
+    for way in "four", "one", "free":
+        rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
+        body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
+        loop = re.search(r"!llvm.loop !(\d+)", body)[1]; marks = re.findall(r"!(\d+)", re.search(rf"^!{loop} = distinct (.*)", ir, re.M)[1])[1:]
+        seen[way] = (body, [re.search(rf"^!{m} = (.*)", ir, re.M)[1] for m in marks])
+    expect(seen["four"][0] == seen["one"][0] == seen["free"][0], "the code differs")
+    said = {k: ["interleave.count\", i32 4" in " ".join(v[1]), "interleave.count\", i32 1" in " ".join(v[1])] for k, v in seen.items()}
+    expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
 
 
 def early_clang():
@@ -2606,6 +2651,8 @@ tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE /
 tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
+tests["@available"] = available
+tests["structs by CPU"] = structs_by_cpu
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself

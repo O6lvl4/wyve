@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 //! `wyvec`, written again in Rattle. The one in `lean/` is what it is held against.
 
+pub mod available;
 pub mod blocks;
 pub mod conform;
 pub mod constants;
