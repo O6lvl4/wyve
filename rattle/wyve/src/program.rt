@@ -37,6 +37,8 @@ pub struct Program {
     pub layouts: Vec<(String, Vec<u64>, u64)>,
     pub readonly: Vec<(String, String)>,
     pub columnar: Vec<String>,
+    /// What the CPU has that is compiled for, by the names of `@available`
+    pub here: Vec<String>,
     /// The constants that each file sees
     pub constants_of: Vec<Vec<(String, Expr)>>,
     /// Is it for a machine that is `Machine::x86`, or `Machine::masked`? Then a part of the prelude is written another way.
@@ -59,7 +61,7 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, constants_of: j.constants_of, x86: false, masked: false,
+            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
         }
     }
 

@@ -733,6 +733,11 @@ fn briefs(s: &Code) -> Code {
     }
 }
 
+/// The body with what is told to LLVM about its variables, which changes nothing of what it does.
+pub fn told_facts(s: &Code) -> Code {
+    opt(s, &Vec::new(), false)
+}
+
 /// What is compiled.
 pub fn best(p: &Prog, how: Asking) -> Prog {
     let mut out = p.clone();
