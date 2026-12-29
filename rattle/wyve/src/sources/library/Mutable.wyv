@@ -1,0 +1,25 @@
+// What changes a `MutableString`, but for adding at its end. A place that is not there stops the program.
+@interface MutableStrings
++ (void)insert:(String *)text at:(UInteger)start in:(MutableArray<Byte> *)all;
++ (void)replace:(Range)range with:(String *)text in:(MutableArray<Byte> *)all;
++ (void)set:(String *)text in:(MutableArray<Byte> *)all;
+@end
+@implementation MutableStrings
++ (void)insert:(String *)text at:(UInteger)start in:(MutableArray<Byte> *)all { [MutableStrings replace:(Range){start, 0} with:text in:all]; }
++ (void)set:(String *)text in:(MutableArray<Byte> *)all { [MutableStrings replace:(Range){0, all.count} with:text in:all]; }
++ (void)replace:(Range)range with:(String *)text in:(MutableArray<Byte> *)all
+{
+    UInteger from = range.location + range.length;
+    UInteger rest = all.count - from;
+    UInteger to = range.location + text.length;
+    if (to > from) {
+        for (UInteger i = from; i < to; i++) { [all addObject:0]; }
+        for (UInteger i = rest; i > 0; i--) { all[to + i - 1] = all[from + i - 1]; }
+    }
+    if (to < from) {
+        for (UInteger i = 0; i < rest; i++) { all[to + i] = all[from + i]; }
+        for (UInteger i = to; i < from; i++) { [all removeLastObject]; }
+    }
+    for (UInteger i = 0; i < text.length; i++) { all[range.location + i] = text[i]; }
+}
+@end

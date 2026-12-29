@@ -1,0 +1,24 @@
+// Upper and lower case, room, formats and sets of characters. `letters.txt` is what Apple's Foundation printed for the same program.
+int main(void)
+{
+    @autoreleasepool {
+        for (String *s in @[@"hello world", @"HELLO wORLD", @"it's o'neil", @"a-b_c.d/e", @"3rd x2y", @"a\tb\nc", @"", @"  x", @"'quoted'", @"a^b `c`d", @"x' y"]) { Log(@"[%@] [%@]", s, [s capitalizedString]); }
+        for (String *a in @[@"abc", @"", @"a_b", @"AB", @"aBb", @"[", @"Zz"]) {
+            for (String *b in @[@"ABD", @"a", @"aB", @"aBb", @"A_B", @"z", @""]) { Print(@"%d ", [a caseInsensitiveCompare:b] == OrderedSame ? 0 : [a caseInsensitiveCompare:b] == OrderedAscending ? 1 : 2); }
+            Log(@"");
+        }
+        Log(@"[%@] [%@] [%@] [%@] [%@]", [@"abc" stringByPaddingToLength:9 withString:@". " startingAtIndex:0], [@"abc" stringByPaddingToLength:9 withString:@". " startingAtIndex:1], [@"abc" stringByPaddingToLength:2 withString:@"." startingAtIndex:0], [@"abc" stringByPaddingToLength:3 withString:@"." startingAtIndex:0], [@"" stringByPaddingToLength:4 withString:@"xyz" startingAtIndex:2]);
+        String *s = @"n";
+        Log(@"%@", [s stringByAppendingFormat:@"=%d, %@ %.2f", 3, [s capitalizedString], 0.5]);
+        Log(@"%@", [[s stringByAppendingFormat:@"%%"] stringByAppendingFormat:@"%@|%x", s, 255]);
+        for (String *t in @[@" \t a b\n ", @"", @"\n", @"12ab34", @"xyx", @"--a-"]) {
+            Log(@"[%@] [%@] [%@]", [t stringByTrimmingCharactersInSet:[CharacterSet whitespaceCharacterSet]], [t stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]], [t stringByTrimmingCharactersInSet:[CharacterSet decimalDigitCharacterSet]]);
+            Log(@"[%@] [%@] [%@]", [t stringByTrimmingCharactersInSet:[CharacterSet characterSetWithCharactersInString:@"-x~"]], [t stringByTrimmingCharactersInSet:[[CharacterSet letterCharacterSet] invertedSet]], [t stringByTrimmingCharactersInSet:[CharacterSet alphanumericCharacterSet]]);
+        }
+        for (int c = 0; c < 128; c++) {
+            Print(@"%d%d%d%d%d%d ", [[CharacterSet whitespaceCharacterSet] characterIsMember:(Byte)c] ? 1 : 0, [[CharacterSet newlineCharacterSet] characterIsMember:(Byte)c] ? 1 : 0, [[CharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:(Byte)c] ? 1 : 0, [[CharacterSet decimalDigitCharacterSet] characterIsMember:(Byte)c] ? 1 : 0, [[CharacterSet letterCharacterSet] characterIsMember:(Byte)c] ? 1 : 0, [[CharacterSet alphanumericCharacterSet] characterIsMember:(Byte)c] ? 1 : 0);
+        }
+        Log(@"");
+    }
+    return 0;
+}
