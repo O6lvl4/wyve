@@ -2141,6 +2141,13 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def late_prelude():
+    """The bodies of prelude.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
+    text = (HERE / "rattle/wyve/src/sources/prelude.wyv").read_text()
+    whole = re.findall(r"(?m)^[-+] \(.*\n\{\n(?:.*\n)*?\}$", text); one = re.findall(r"(?m)^[-+] \([^;\n]*\{.*\}$", text)
+    heads = re.findall(r"(?m)^[-+] \([^;\n]*$", text); expect(len(heads) == len(whole) > 50, f"{len(heads)} methods, but {len(whole)} bodies")
+    bad = [b.split("\n")[0] for b in whole + one if re.search(r"\bself(\.\w+|\[[^\]]*\])*\s*([-+*/|&^]|<<|>>)?=[^=]", b)]; expect(not bad, bad)
+
 def plain_prelude():
     """The compiler reads its own text without looking for these words (`tokens` in lex.rt)."""
     for f in (HERE / "rattle/wyve/src/sources").glob("*.wyv"):
@@ -2963,7 +2970,7 @@ tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE 
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["the prelude is plain"] = plain_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available
