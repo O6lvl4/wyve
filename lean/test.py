@@ -1676,18 +1676,29 @@ def returning():
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{code}: {out[:300]}")
 
 NAMED = '3 [Ann|Lee] red 3\n9 [波|] red 3\n0 [No|Body] blue 2\n2 [No|Body] odd 2\n2 [No|Body] even 2\n3 [Ann|Lee] red 3\n9 [Twin|] red 4\n2 [No|Body] even 2\n70 144\nBea ee Bea Lee Ann\nred red 1\nZed 3\nLee\ne 1\nLee!\nBea!\nLee!\nLee Lee\nblue/No\neven/No\neven/No\nodd/No\nred/Ann\nred/Ann\nred/Twin\nred/波\nTwin 9\n[] 0\ngold red 波\nred 24\neven 4\nodd 2\nblue 0\nred 3.0\nAnn,Ann,No,No,No,No,Twin,波 Ann\nTwinred red\n波red red\nAnnred red\n1 Bea ee\n'
-def named():
-    for env in ({}, PIECES):
-        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
+# so many parts, as each of these is a program that is compiled
+NAMED_PARTS = 8
+
+def named_by_chance(k):
     sys.path.insert(0, str(HERE / "tests")); from random_named import program
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for seed in range(40):
+        for seed in range(k, 40, NAMED_PARTS):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
-        for code, want in WITH_NAME:
+
+def named_uses(k):
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for code, want in WITH_NAME[k::NAMED_PARTS]:
             f.write_text("typedef struct { String name; int n; } P;\nint main(void)\n{\n    @autoreleasepool { P p = {@\"abc\", 1}; " + code + " }\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+
+def named():
+    for env in ({}, PIECES):
+        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
         f.write_text('typedef struct { String name; int n; } P;\nint main(void)\n{\n    int first[2]; first[0] = 4; P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"d"; p.n += first[0]; }\n    p.name = [p.name stringByAppendingString:@"!"];\n    Log(@"%@ %d", p.name, p.n);\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc! 5\n", out)      # `main` needs no pool for it
         # sorted by name: short ones, long ones, with one start, with zeros and other bytes, and in order already
@@ -2630,6 +2641,9 @@ for s in METHOD_SABOTAGE[:2]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+for k in range(NAMED_PARTS):
+    tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
+    tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
@@ -2656,14 +2670,30 @@ for s in SLICE_SABOTAGE:
 for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
     tests[f"example: {p.relative_to(EX)}"] = lambda p=p: example(p)
 
-# `test.py 1/2` and `test.py 2/2` do half of them each. Those on one source stay together,
-# as they share its expectations.
-if len(sys.argv) > 1:
-    part, of = map(int, sys.argv[1].split("/"))
+# `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
+# purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
+# only those.
+asked = sys.argv[1:]
+catches = lambda n: n.startswith(("oracle catches", "C catches"))
+if "quick" in asked: tests = {n: t for n, t in tests.items() if not catches(n)}
+if "catches" in asked: tests = {n: t for n, t in tests.items() if catches(n)}
+# How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
+# parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
+LONG = {"sorting.wyv: as in C": 50, "arrays as properties": 48, "string variables": 34, "oracle: strings.wyv": 34, "headers agree": 33, "oracle: nested.wyv": 33,
+        "in pieces: sorting.wyv": 30, "small numbers with a sign": 29, "oracle: blocks.wyv": 27, "nested": 27, "formats": 22, "data": 21, "oracle: product.wyv": 20,
+        "oracle: literals.wyv": 19, "packages": 18, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 14,
+        "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
+        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 12, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
+LONG.update({f"strings in structs, {what} {k}": 12 for what in ("by chance", "uses") for k in range(NAMED_PARTS)})
+tests = {n: tests[n] for n in sorted(tests, key=lambda n: -LONG.get(n, 0))}
+for asked_part in [a for a in asked if "/" in a]:
+    part, of = map(int, asked_part.split("/"))
+    # those that break one source stay together, as they share its expectations
     caught = [n for n in tests if n.startswith("oracle catches")]
-    others = [n for n in tests if n not in caught]
-    chosen = set(others[part - 1::of]) | (set(caught) if part == of else set())
-    tests = {n: t for n, t in tests.items() if n in chosen}
+    parts = [[] for _ in range(of)]; sums = [0] * of
+    for group in [caught] + [[n] for n in tests if n not in caught]:
+        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(LONG.get(n, 1.5) for n in group)
+    tests = {n: tests[n] for n in tests if n in parts[part - 1]}
 
 took = {}
 def timed(name, t):
@@ -2679,6 +2709,6 @@ with concurrent.futures.ThreadPoolExecutor(cpus if os.environ.get("CI") else max
         try: fut.result()
         except Exception as e:
             failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
-print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:12]))
+print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:20]))
 print(f"{len(tests) - failed}/{len(tests)} passed")
 sys.exit(failed != 0)

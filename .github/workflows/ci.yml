@@ -43,7 +43,8 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  # test.py holds the emitted code to its meaning. Each part has a machine of its own. The proofs in Lean, and whether
+  # test.py holds the emitted code to its meaning. Each part has a machine of its own. Whether it
+  # would notice code that is broken, the proofs in Lean, and whether
   # both compilers do the same, are looked at in lean.yml.
   # Linux only: development happens on a Mac, where all of it runs anyway.
   part:
@@ -52,8 +53,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [test.py 1/4, test.py 2/4, test.py 3/4, test.py 4/4]
-    name: ${{ matrix.run }}
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    name: test.py ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -62,7 +63,7 @@ jobs:
         with:
           name: rattle-bin
       - run: mkdir -p lean/.lake/build/bin && tar -xzf bin.tar.gz && cp bin/wyvec lean/.lake/build/bin/wyvec
-      - run: python3 lean/${{ matrix.run }}
+      - run: python3 lean/test.py quick ${{ matrix.part }}
 
   # Wyve against C (bench/race/README.md). The machines here are shared and not the same each time: the
   # same code took 1.2 times as long as C in one run and 2.7 times in another. So this prints the times,
