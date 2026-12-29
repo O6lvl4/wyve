@@ -1299,14 +1299,15 @@ def Def.iface : Def → String
   | .fn f => f.iface | .kernel k => k.1.iface | .sys op => op.home.1
 
 /-- Cut a list where a piece is full. Where that is depends on a name now and then, so that
-    after a change the later cuts soon are where they were. -/
-def cut (full : Nat) (p : Prog) : List Prog := Id.run do
+    after a change the later cuts soon are where they were. `weight` is that of the source: a loop that is
+    written out eight times makes little work for LLVM, and none that another piece should be made for. -/
+def cut (weight : String → Nat) (full : Nat) (p : Prog) : List Prog := Id.run do
   let mut done : Array Prog := #[]
   let mut now : Array (String × Def) := #[]
   let mut n := 0
   for d in p do
     now := now.push d
-    n := n + d.2.weight
+    n := n + weight d.1
     if n ≥ 2 * full || (n ≥ full && d.1.hash % 4 == 0) then
       done := done.push now.toList
       now := #[]
@@ -1384,7 +1385,8 @@ def pieces (p : VerifiedProg) (full : Nat) (main : Bool) (many : Nat := 1) : Lis
   let all := p.1.best
   let names := Std.HashMap.ofList all
   let own := all.filter fun d => !preludeNames.contains d.2.iface
-  let cuts := match cut full own with | [one] => if many ≤ 1 then [one] else share (names[·]?) many one | cuts => cuts
+  let weights := Std.HashMap.ofList (p.1.map fun d => (d.1, d.2.weight))
+  let cuts := match cut (fun f => weights.getD f 0) full own with | [one] => if many ≤ 1 then [one] else share (names[·]?) many one | cuts => cuts
   cuts.map fun own =>
     { surround (names[·]?) p.1.prints own with linked := true, args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
 
