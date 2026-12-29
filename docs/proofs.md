@@ -1,6 +1,7 @@
 # Proofs and trust
 
-`rattle/prove.py` checks every proof, of the compiler's own source ([`rattle/`](../rattle/README.md)).
+`rattle/prove.py` checks every proof, of the compiler's own source ([`rattle/`](../rattle/README.md)). CI runs it
+whenever that source changes.
 
 Arithmetic is abstract in every theorem. No algebraic law is assumed, not even
 associativity, so the results hold for floats exactly.

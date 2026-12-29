@@ -215,3 +215,17 @@ impl Project {
         ]
     }
 }
+
+/// How each `.clangd` of `wyvec clangd` begins. One without it is the user's own.
+pub const CLANGD_MARK: &str = "# Made by `wyvec clangd`";
+
+/// What lets clangd read the `.wyv` files of a folder as Objective-C, as paths within it. The flags are in a file of their
+/// own: clangd takes paths there from where that file is, so nothing here depends on where the folder lies. Mistakes are
+/// not shown, as clang takes for one what is Wyve and not Objective-C.
+pub fn clangd_files() -> [(&'static str, String); 3] {
+    [
+        (".wyve/WyveLanguage.h", String::from(sources::XCODE_LANGUAGE)),
+        (".wyve/compile_flags.txt", String::from("-xobjective-c\n-fobjc-runtime=macosx-fragile-10.5\n-w\n-ferror-limit=0\n-include\nWyveLanguage.h\n")),
+        (".clangd", format!("{CLANGD_MARK}. Lets clangd read Wyve as Objective-C.\nIf:\n  PathMatch: .*\\.wyv\nCompileFlags:\n  CompilationDatabase: .wyve\nDiagnostics:\n  Suppress: '*'\n")),
+    ]
+}

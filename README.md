@@ -109,6 +109,7 @@ How to build it is in [`rattle/`](rattle/README.md).
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
+| `wyvec clangd [folder]` | Sets up VS Code, Neovim and other editors that use clangd: [Editors](docs/editors.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
@@ -162,6 +163,7 @@ contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
 - [The compiler](rattle/README.md): how it is built, and what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
+- [Other editors](docs/editors.md): completion, definitions and renaming through clangd
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 

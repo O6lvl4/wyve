@@ -19,6 +19,8 @@ HEAD = """typedef struct { int k; double d; } I;
 - (P)with:(int)x;
 - (int)among:(MutableArray<P> *)ps;
 - (int)counted:(MutableArray<P> *)ps;
+- (int)take:(Array<int> *)l x:(int)x;
+- (int)give:(Array<int> *)l to:(MutableArray<P> *)ps;
 @end
 @interface T
 + (P)same:(P)p;
@@ -33,6 +35,8 @@ HEAD = """typedef struct { int k; double d; } I;
 - (P)with:(int)x { P p = self; [p.xs addObject:x]; return p; }
 - (int)among:(MutableArray<P> *)ps { P old = self; int s = 0; for (int x in self.xs) { ps[0].xs[0] = 9; [ps[1].xs addObject:x]; s += x; } return s * 100 + [T sum:old.xs] + self.xs[0]; }
 - (int)counted:(MutableArray<P> *)ps { int s = 0; for (UInteger i = 0; i < self.ys.count; i++) { s += self.ys[i]; if (i == 0) { ps[0].ys = @[1, 2]; } } return s; }
+- (int)take:(Array<int> *)l x:(int)x { if (self.xs.count > 0) { self.xs[0] = x; } [self.xs addObject:x]; return [T sum:l]; }
+- (int)give:(Array<int> *)l to:(MutableArray<P> *)ps { self.xs = @[3, 1]; ps[0].xs = l; [ps[1].xs removeAllObjects]; return [T sum:l]; }
 @end
 @implementation T
 + (P)same:(P)p { return p; }
@@ -52,10 +56,11 @@ def program(seed):
         if k in ("a", "b"): env[k] = v
         elif k == "q.p": env["q"]["p"] = v
         else: env["ps"][int(k[3])] = v
+    def place_of(k): return env[k] if k in ("a", "b") else env["q"]["p"] if k == "q.p" else env["ps"][int(k[3])]
     def show():
         k, v = place(); lines.append(f'Log(@"%zu %d %d %d %d", {k}.xs.count, [T sum:{k}.xs], [T sum:{k}.ys], {k}.n, [T kinds:{k}]);'); out.append(f'{len(v["xs"])} {sum(v["xs"])} {sum(v["ys"])} {v["n"]} {sum(v["is"])}')
     for i in range(r.randint(8, 30)):
-        (k, v), (l, w), x, how = place(), place(), r.randint(0, 9), r.choice([*range(26), 24, 24, 25, 25, 25, 26, 26, 3, 15])
+        (k, v), (l, w), x, how = place(), place(), r.randint(0, 9), r.choice([*range(26), 24, 24, 25, 25, 25, 26, 26, 3, 15, *range(27, 34), 6, 8, 30, 31])
         if how <= 2: lines.append(f"[{k}.xs addObject:{x}];"); v["xs"].append(x)
         elif how == 3: lines.append(f"{k} = {l};"); put(k, copy.deepcopy(w))
         elif how == 4: lines.append(f"if ({k}.xs.count > 0) {{ {k}.xs[{k}.xs.count - 1] = {x}; }}"); v["xs"][-1:] = [x] if v["xs"] else []
@@ -103,6 +108,18 @@ def program(seed):
             if v["is"]: lines.append(f"{k}.is[0].k += {x};"); v["is"][0] += x
         elif how == 26:
             if v["is"]: lines.append(f"[{k}.is removeLastObject]; {{ I i = {{{x}, 2.0}}; [{k}.is addObject:i]; }}"); v["is"][-1] = x
+        elif how == 27: lines.append(f"{k}.xs = @[{x}, 1, 2];"); v["xs"] = [x, 1, 2]
+        elif how == 28: lines.append(f"{k}.xs = @[];"); v["xs"] = []
+        elif how == 29: lines.append(f"{{ P t = {k}; {k} = {l}; {l} = t; [{k}.xs addObject:{x}]; }}"); a, b = copy.deepcopy(v), copy.deepcopy(w); put(k, b); put(l, a); place_of(k)["xs"].append(x)
+        elif how == 30:
+            lines.append(f'{{ int t = [{k} take:{l}.xs x:{x}]; Log(@"%d", t); }}'); out.append(str(sum(w["xs"])))
+            if v["xs"]: v["xs"][0] = x
+            v["xs"].append(x)
+        elif how == 31:
+            lines.append(f'{{ int t = [{k} give:{l}.xs to:ps]; Log(@"%d", t); }}'); old = list(w["xs"]); out.append(str(sum(old)))
+            v["xs"] = [3, 1]; env["ps"][0]["xs"] = old; env["ps"][1]["xs"] = []
+        elif how == 32: lines.append(f"{{ Array<int> *old = {k}.xs; {k}.xs = {l}.xs; {k}.xs = {l}.ys; {k}.xs = old; }}")
+        elif how == 33 and l[0] != "p": lines.append(f"{{ MutableArray<int> *m = [{l}.xs mutableCopy]; [m addObject:{x}]; {k}.xs = m; m[0] = 0; }}"); v["xs"] = w["xs"] + [x]
         else: lines.append("{ Q r = q; [r.zs addObject:1]; [r.p.xs addObject:1]; }")
         if r.random() < .5: show()
     for _ in range(4): show()
