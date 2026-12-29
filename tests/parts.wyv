@@ -1,0 +1,58 @@
+// Messages to structs in `self`, and arrays in structs that are put into others.
+@interface V : Struct
+@property int x;
+@property String *n;
+- (void)by:(int)d;
+- (int)twice;
+- (V)moved:(int)d;
+@end
+@interface B : Struct
+@property V v;
+@property V w;
+@property String *t;
+- (void)go;
+- (int)see;
+- (void)deep;
+@end
+@interface Bag : Struct
+@property MutableArray<int> *numbers;
+@property MutableArray<Byte> *bytes;
+@end
+@interface Box : Struct
+@property Bag bag;
+@property MutableArray<UInteger> *counts;
+- (void)take:(int)n;
+- (String *)from:(UInteger)i;
+@end
+@interface O : Struct
+@property B b;
+- (void)all;
+@end
+@implementation V
+- (void)by:(int)d { self.x += d; self.n = [String stringWithFormat:@"%@%d", self.n, d]; }
+- (int)twice { return self.x * 2; }
+- (V)moved:(int)d { V r = self; [r by:d]; return r; }
+@end
+@implementation B
+- (void)go { [self.v by:3]; [_w by:4]; }
+- (int)see { return [self.v twice] + (int)[self.t length] + (int)[self.v.n length]; }
+- (void)deep { [self go]; self.v = [self.v moved:10]; }
+@end
+@implementation Bag
+@end
+@implementation Box
+- (void)take:(int)n { [self.bag.numbers addObject:n]; [self.bag.bytes addObject:(Byte)(65 + n)]; [self.counts addObject:self.bag.numbers.count]; }
+- (String *)from:(UInteger)i { return [String stringWithBytes:self.bag.bytes + i length:self.bag.bytes.count - i]; }
+@end
+@implementation O
+- (void)all { [self.b go]; [self.b.v by:100]; [self.b deep]; }
+@end
+int main(void) {
+    B b = [B new]; b.t = @"abc"; [b go]; Log(@"%d %d %d %@", b.v.x, b.w.x, [b see], b.v.n);
+    B c = b; [c go]; Log(@"%d %d %@", b.v.x, c.v.x, c.w.n);
+    MutableArray<B> *bs = [MutableArray array]; [bs addObject:c]; [bs[0] deep]; Log(@"%d %@ %d", bs[0].v.x, bs[0].v.n, c.v.x);
+    O o = [O new]; [o all]; Log(@"%d %@ %d", o.b.v.x, o.b.v.n, o.b.w.x);
+    Box x = [Box new]; [x take:1]; [x take:2]; [x take:3]; Box y = x; [y take:9]; [y.counts addObject:x.bag.numbers.count * 10];
+    Log(@"%lu %lu %lu %@ %@ %@", x.counts[2], y.counts[3], y.counts[4], [x from:0], [y from:1], [String stringWithBytes:x.bag.bytes length:2]);
+    return 0;
+}
