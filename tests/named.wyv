@@ -1,0 +1,164 @@
+// Strings in structs: in variables, arrays, other structs and columns; passed, returned, sorted and changed.
+typedef struct { String *first, last; } Name;
+
+@interface Player : Struct
+@property int score;
+@property Name name;
+@property String *team;
+- (void)join:(String *)team;
+- (String *)team_;
+- (Player)twin;
+- (BOOL)plays:(String *)team;
+- (void)hit;
+@end
+@implementation Player
+- (void)join:(String *)team { self.team = team; }
+- (String *)team_ { return self.team; }
+- (Player)twin { Player p = self; p.name.first = @"Twin"; return p; }
+- (BOOL)plays:(String *)team { return [self.team isEqualToString:team]; }
+- (void)hit { self.score += 1; }
+@end
+
+@layout(columns)
+typedef struct { String *key; float value; } Entry;
+
+@interface Team
++ (Player)make:(String *)first last:(String *)last score:(int)score;
++ (Player)same:(Player)p;
++ (Player)either:(Player)a or:(Player)b first:(BOOL)first;
++ (void)add:(int)n to:(MutableArray<Player> *)players;
++ (UInteger)letters:(Array<Player> *)players;
+@bounds(from: n, to: n)
++ (void)copy:(const Player *)from to:(Player *)to count:(UInteger)n;
++ (UInteger)deep:(int)n;
++ (Player)grow:(int)n from:(Player)p;
+@end
+@implementation Team
++ (Player)make:(String *)first last:(String *)last score:(int)score { return (Player){score, (Name){first, last}, @""}; }
++ (Player)same:(Player)p { return p; }
++ (Player)either:(Player)a or:(Player)b first:(BOOL)first
+{
+    if (first) { return a; }
+    return b;
+}
++ (void)add:(int)n to:(MutableArray<Player> *)players
+{
+    for (int i = 0; i < n; i++) {
+        Player p = [Team make:@"No" last:@"Body" score:i];
+        if (i % 2 == 0) { [p join:@"even"]; } else { p.team = @"odd"; }
+        [players addObject:p];
+    }
+}
++ (UInteger)letters:(Array<Player> *)players
+{
+    UInteger n = 0;
+    for (Player p in players) { n += p.name.first.length + p.name.last.length + [p.team length]; }
+    return n;
+}
++ (void)copy:(const Player *)from to:(Player *)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = from[i]; }
+}
+// with memory of its own, for a while
++ (UInteger)deep:(int)n
+{
+    UInteger total = 0;
+    for (int i = 0; i < n; i++) {
+        @autoreleasepool {
+            MutableArray<Player> *own = [MutableArray<Player> array];
+            [Team add:i to:own];
+            total += [Team letters:own];
+        }
+    }
+    return total;
+}
++ (Player)grow:(int)n from:(Player)p
+{
+    if (n == 0) { return p; }
+    Player q = [Team grow:n - 1 from:p];
+    @autoreleasepool {
+        String *longer = [q.name.last stringByAppendingString:@"!"];
+        Log(@"%@", longer);
+    }
+    q.name.last = q.name.first;
+    q.name.first = p.name.last;
+    return q;
+}
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Player> *players = [MutableArray<Player> array];
+        [players addObject:(Player){3, (Name){@"Ann", @"Lee"}, @"red"}];
+        [players addObject:[Team make:@"波" last:@"田" score:9]];
+        [Team add:3 to:players];
+        players[1].team = players[0].team;
+        players[1].name.last = @"";
+        [players[2] join:@"blue"];
+        [players[3] hit];
+        [players addObject:players[0]];
+        [players addObject:[players[1] twin]];
+        [players addObject:[Team same:players[4]]];
+        for (Player p in players) { Log(@"%d [%@|%@] %@ %zu", p.score, p.name.first, p.name.last, p.team, p.name.first.length); }
+        Log(@"%zu %zu", [Team letters:players], [Team deep:6]);
+
+        Player a = players[0];
+        Player b = a;
+        b.name.first = @"Bea";
+        Name n = b.name;
+        n.last = [a.name.last substringFrom:1 length:2];
+        a.name = n;
+        Log(@"%@ %@ %@ %@ %@", a.name.first, a.name.last, b.name.first, b.name.last, players[0].name.first);
+        Log(@"%@ %@ %d", [a team_], [[a twin] team_], [a plays:@"red"]);
+        Log(@"%@ %zu", [Team make:@"Zed" last:@"Q" score:1].name.first, [Team make:@"Zed" last:@"Q" score:1].name.first.length);
+        Log(@"%@", [Team either:a or:b first:NO].name.last);
+        Log(@"%c %d", b.name.first[1], b.name.first[2] == 'a');
+        Player g = [Team grow:3 from:b];
+        Log(@"%@ %@", g.name.first, g.name.last);
+
+        [players sortUsingComparator:^(Player x, Player y) {
+            int byTeam = [x.team compare:y.team];
+            return byTeam != 0 ? byTeam : [x.name.first compare:y.name.first];
+        }];
+        for (Player p in players) { Log(@"%@/%@", p.team, p.name.first); }
+        [players sortUsingComparator:^(Player x, Player y) { return y.score - x.score; }];
+        Log(@"%@ %d", players[0].name.first, players[0].score);
+
+        MutableArray<Player> *fixed = [MutableArray arrayWithLength:players.count];
+        Log(@"[%@] %zu", fixed[1].team, fixed[1].team.length);
+        [Team copy:players to:fixed count:players.count];
+        fixed[0].team = @"gold";
+        Log(@"%@ %@ %@", fixed[0].team, players[0].team, fixed[1].name.first);
+
+        MutableArray<Entry> *entries = [MutableArray<Entry> array];
+        MutableDictionary<int> *seen = [MutableDictionary<int> dictionary];
+        for (Player p in players) {
+            seen[p.team] += p.score;
+            Entry e = {p.team, (float)p.score};
+            [entries addObject:e];
+        }
+        for (UInteger i = 0; i < seen.count; i++) { Log(@"%@ %d", [seen keyAtIndex:i], seen[[seen keyAtIndex:i]]); }
+        Log(@"%@ %.1f", entries[2].key, entries[2].value);
+
+        MutableArray<String *> *names = [MutableArray<String *> array];
+        for (Player p in players) { [names addObject:p.name.first]; }
+        [names sort];
+        a.name.first = names[0];
+        Log(@"%@ %@", [names componentsJoinedByString:@","], a.name.first);
+
+        // in a pool inside: these leave nothing behind
+        for (int i = 0; i < 3; i++) {
+            @autoreleasepool {
+                Player t = players[(UInteger)i];
+                t.team = [t.name.first stringByAppendingString:t.team];
+                Log(@"%@ %@", t.team, players[(UInteger)i].team);
+            }
+        }
+        while (players.count > 2) { [players removeLastObject]; }
+        [players removeAllObjects];
+        [players addObject:b];
+        Log(@"%zu %@ %@", players.count, players[0].name.first, a.name.last);
+    }
+    return 0;
+}

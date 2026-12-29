@@ -1,0 +1,159 @@
+// Functions that grow what they are passed: arrays, arrays of structs, dictionaries.
+
+typedef struct { UInteger key; double sum; Byte mark; } Row;
+
+@interface Pass
++ (void)add:(UInteger)n to:(MutableArray<int> *)xs;
++ (int)push:(int)x on:(MutableArray<int> *)stack;
++ (int)popFrom:(MutableArray<int> *)stack;
++ (void)split:(UInteger)n odd:(MutableArray<int> *)odd even:(MutableArray<int> *)even;
++ (UInteger)moves:(UInteger)n from:(int)a to:(int)b by:(int)c into:(MutableArray<int> *)list;
++ (BOOL)find:(UInteger)key in:(MutableArray<Row> *)rows orAdd:(double)sum;
++ (void)count:(String *)text into:(MutableDictionary<int> *)seen;
++ (void)tally:(String *)text times:(int)n words:(MutableDictionary<int> *)seen lengths:(MutableArray<UInteger> *)lengths;
++ (int)total:(UInteger)n;
++ (Int64)hanoi:(UInteger)n;
++ (Int64)rows:(UInteger)n;
++ (int)early:(UInteger)n;
+@end
+
+@implementation Pass
+
++ (void)add:(UInteger)n to:(MutableArray<int> *)xs
+{
+    for (UInteger i = 0; i < n; i++) { [xs addObject:(int)i]; }
+}
+
++ (int)push:(int)x on:(MutableArray<int> *)stack
+{
+    if (x < 0) { return -1; }
+    [stack addObject:x];
+    return (int)stack.count;
+}
+
++ (int)popFrom:(MutableArray<int> *)stack
+{
+    int x = stack[stack.count - 1];
+    [stack removeLastObject];
+    return x;
+}
+
++ (void)split:(UInteger)n odd:(MutableArray<int> *)odd even:(MutableArray<int> *)even
+{
+    for (UInteger i = 0; i < n; i++) {
+        if (i % 2 == 1) { [odd addObject:(int)i]; continue; }
+        if (i > 50) { return; }
+        [even addObject:(int)i];
+    }
+}
+
++ (UInteger)moves:(UInteger)n from:(int)a to:(int)b by:(int)c into:(MutableArray<int> *)list
+{
+    if (n == 0) { return 0; }
+    UInteger before = [Pass moves:n - 1 from:a to:c by:b into:list];
+    [list addObject:a * 10 + b];
+    UInteger after = [Pass moves:n - 1 from:c to:b by:a into:list];
+    return before + after + 1;
+}
+
++ (BOOL)find:(UInteger)key in:(MutableArray<Row> *)rows orAdd:(double)sum
+{
+    for (UInteger i = 0; i < rows.count; i++) {
+        if (rows[i].key == key) { rows[i].sum += sum; return YES; }
+    }
+    Row r = {key, sum, 'r'};
+    [rows addObject:r];
+    return NO;
+}
+
++ (void)count:(String *)text into:(MutableDictionary<int> *)seen
+{
+    UInteger at = 0;
+    while (at < text.length) {
+        String *rest = [text substringFrom:at length:text.length - at];
+        UInteger end = [rest indexOf:' '];
+        String *word = [rest substringFrom:0 length:end];
+        seen[word] += 1;
+        at += end + 1;
+    }
+}
+
++ (void)tally:(String *)text times:(int)n words:(MutableDictionary<int> *)seen lengths:(MutableArray<UInteger> *)lengths
+{
+    int left = n;
+    while (left > 0) { [Pass count:text into:seen]; [lengths addObject:seen.count]; left--; }
+}
+
++ (int)total:(UInteger)n
+{
+    MutableArray<int> *xs = [MutableArray<int> arrayWithCapacity:1];
+    [Pass add:n to:xs];
+    [Pass add:3 to:xs];
+    [xs addObject:100];
+    int depth = [Pass push:7 on:xs];
+    int none = [Pass push:-7 on:xs];
+    int last = [Pass popFrom:xs];
+    MutableArray<int> *odd = [MutableArray<int> array];
+    MutableArray<int> *even = [MutableArray<int> array];
+    [Pass split:n odd:odd even:even];
+    int sum = depth * 1000 + last + none;
+    for (UInteger i = 0; i < xs.count; i++) { sum += xs[i]; }
+    for (UInteger i = 0; i < odd.count; i++) { sum += odd[i]; }
+    for (UInteger i = 0; i < even.count; i++) { sum -= even[i]; }
+    return sum;
+}
+
++ (Int64)hanoi:(UInteger)n
+{
+    MutableArray<int> *list = [MutableArray<int> array];
+    UInteger k = [Pass moves:n % 9 from:1 to:3 by:2 into:list];
+    if (k != list.count) { return -1; }
+    Int64 h = 0;
+    for (UInteger i = 0; i < list.count; i++) { h = (h * 31 + (Int64)list[i]) % 1000003; }
+    return h;
+}
+
++ (Int64)rows:(UInteger)n
+{
+    MutableArray<Row> *rows = [MutableArray<Row> array];
+    int found = 0;
+    for (UInteger i = 0; i < n; i++) {
+        BOOL there = [Pass find:i * i % 23 in:rows orAdd:(double)i];
+        if (there) { found++; }
+    }
+    double sum = 0.0;
+    for (UInteger i = 0; i < rows.count; i++) { if (rows[i].mark == 'r') { sum += rows[i].sum * (double)(rows[i].key + 1); } }
+    return (Int64)sum * 100 + (Int64)found;
+}
+
+// A returned value, from inside a pool, after growing.
++ (int)early:(UInteger)n
+{
+    MutableArray<int> *xs = [MutableArray<int> array];
+    UInteger i = 0;
+    while (YES) {
+        [Pass add:n to:xs];
+        @autoreleasepool {
+            MutableArray<int> *t = [MutableArray arrayWithLength:3];
+            t[1] = (int)xs.count;
+            if (t[1] > 40 || i > 5) { return t[1] + (int)i; }
+        }
+        i++;
+    }
+    return 0;
+}
+
+@end
+
+int main(void)
+{
+    MutableDictionary<int> *seen = [MutableDictionary<int> dictionary];
+    MutableArray<UInteger> *lengths = [MutableArray<UInteger> array];
+    [Pass count:@"a b a" into:seen];
+    [Pass tally:@"the cat and the dog and the bird sat on a very long wall with other small birds while it rained" times:3 words:seen lengths:lengths];
+    Array<UInteger> *order = [seen indexesSortedByKey];
+    for (UInteger i = 0; i < order.length; i++) { Print(@"%@=%d ", [seen keyAtIndex:order[i]], [seen valueAtIndex:order[i]]); }
+    Log(@"| %zu %zu %zu", lengths.count, lengths[0], lengths[2]);
+    Log(@"%d %d %d %d", [Pass total:60], [Pass hanoi:8], [Pass rows:100], [Pass early:9]);
+    return 0;
+}

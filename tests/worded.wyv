@@ -1,0 +1,69 @@
+// Dictionaries of strings.
+typedef struct { int n; String *name; } Entry;
+
+@interface T
++ (void)fill:(MutableDictionary<String *, String *> *)d with:(String *)v;
++ (int)letters:(MutableDictionary<String *> *)d;
++ (void)each:(int)n do:(void (^)(String *w))f;
+@end
+
+@implementation T
++ (void)fill:(MutableDictionary<String *, String *> *)d with:(String *)v { d[@"p"] = [v stringByAppendingString:@"!"]; d[v] = v; }
++ (int)letters:(MutableDictionary<String *> *)d
+{
+    int n;
+    for (String *key in d) n += (int)d[key].length;
+    return n;
+}
++ (void)each:(int)n do:(void (^)(String *w))f { for (int i = 0; i < n; i++) f(@"w"); }
+@end
+
+int main(void)
+{
+    MutableDictionary<String *, String *> *d = [MutableDictionary dictionary];
+    d[@"a"] = @"one";
+    d[@"b"] = d[@"a"];
+    d[@"a"] = [d[@"b"] stringByAppendingString:d[@"a"]];
+    d[@"c"] = d[@"zz"];
+    Log(@"%@ %@ [%@] %zu", d[@"a"], d[@"b"], d[@"c"], d.count);
+    [T fill:d with:d[@"a"]];
+    for (String *key in d) Print(@"%@=%@ ", key, d[key]);
+    Log(@"%d", [T letters:d]);
+
+    String *t = d[@"b"].length > 2 ? d[@"b"] : @"none";
+    Log(@"%@ %c %d %d", t, t[1], [d[@"b"] isEqualToString:@"one"], [d[@"b"] hasPrefix:@"x"]);
+    Log(@"%@ %zu %d", [d valueAtIndex:0], [d valueAtIndex:0].length, [[d valueAtIndex:0] isEqualToString:@"oneone"]);
+    [T each:3 do:^(String *w) { d[w] = [d[w] stringByAppendingString:@"+"]; }];
+    if (d[@"w"].length) Log(@"%@", d[@"w"]);
+
+    MutableArray<String *> *all = [MutableArray array];
+    for (UInteger i in [d indexesSortedByKey]) [all addObject:[d valueAtIndex:i]];
+    Log(@"%@", [all componentsJoinedByString:@","]);
+
+    // many keys, so that the table grows, and each value written twice
+    MutableDictionary<String *> *many = [[MutableDictionary alloc] init];
+    for (int round = 0; round < 2; round++) {
+        for (int i = 0; i < 40; i++) many[[String stringWithFormat:@"k%d", i]] = [String stringWithFormat:@"%d/%d", round, i * i];
+    }
+    Log(@"%zu %@ %@ %@", many.count, many[@"k0"], many[@"k17"], many[@"k39"]);
+
+    Dictionary<String *, String *> *fixed = @{@"x": @"y", @"é": @"波"};
+    MutableDictionary<String *> *copy = [@{@"x": @"z"} mutableCopy];
+    copy[@"q"] = fixed[@"é"];
+    // beside one of another kind, and a struct that has a string itself
+    MutableDictionary<Entry> *entries = [MutableDictionary dictionary];
+    entries[@"e"].name = fixed[@"x"];
+    copy[@"r"] = entries[@"e"].name;
+    Entry e = {1, copy[@"x"]};
+    Log(@"%@ %@ %@ %@ %@", fixed[@"x"], copy[@"x"], copy[@"q"], copy[@"r"], e.name);
+    { MutableDictionary<int> *k = [MutableDictionary dictionary]; k[@"a"] += 2; Log(@"%d", k[@"a"]); }
+    { MutableDictionary<String *> *k = [MutableDictionary dictionary]; k[@"a"] = @"s"; Log(@"%@", k[@"a"]); }
+
+    Entry es[2];
+    for (int i = 0; i < 2; i++) { d[@"b"] = i ? @"yes" : d[@"a"]; es[i].name = i ? d[@"b"] : @"no"; es[i].n = d[@"none"].length ? 1 : 2; }
+    Log(@"%@ %@ %@ %d", d[@"b"], es[0].name, es[1].name, es[1].n);
+
+    [d removeAllObjects];
+    Log(@"%zu [%@]", d.count, d[@"b"]);
+    return 0;
+}

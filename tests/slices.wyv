@@ -1,0 +1,68 @@
+// Passing on part of an array. Nothing here knows whether the part fits, so the
+// call has to check it.
+
+@interface Slice
+
+@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
++ (void)copy:(const float *)x to:(float *restrict)y count:(UInteger)n;
+
+@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
++ (void)part:(const float *)x from:(UInteger)start to:(float *restrict)y length:(UInteger)n taking:(UInteger)count;
+
+@effect(reads(grid), writes(sums))
+@bounds(grid: rows * columns, sums: rows)
++ (void)sumRowsOf:(const float *)grid into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns;
+
+@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
++ (void)sumFlat:(const float *)x into:(float *restrict)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns;
+
+@bounds(grid: rows * columns)
++ (float)cornerOf:(const float *)grid rows:(UInteger)rows columns:(UInteger)columns;
+
+// 2^32 * 2^32 is 0 in 64 bits; the length check must not be fooled by it.
+@bounds(x: n)
++ (float)cornerOfHuge:(const float *)x length:(UInteger)n;
+
+@end
+
+@implementation Slice
+
++ (void)copy:(const float *)x to:(float *restrict)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
+}
+
++ (void)part:(const float *)x from:(UInteger)start to:(float *restrict)y length:(UInteger)n taking:(UInteger)count
+{
+    [Slice copy:x + start to:y count:count];
+}
+
++ (void)sumRowsOf:(const float *)grid into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns
+{
+    for (UInteger i = 0; i < rows; i++) {
+        float sum = 0.0f;
+        for (UInteger j = 0; j < columns; j++) { sum += grid[i * columns + j]; }
+        sums[i] = sum;
+    }
+}
+
++ (void)sumFlat:(const float *)x into:(float *restrict)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns
+{
+    [Slice sumRowsOf:x into:y rows:rows columns:columns];
+}
+
+
++ (float)cornerOf:(const float *)grid rows:(UInteger)rows columns:(UInteger)columns
+{
+    return grid[0];
+}
+
++ (float)cornerOfHuge:(const float *)x length:(UInteger)n
+{
+    return [Slice cornerOf:x rows:4294967296 columns:4294967296];
+}
+
+@end

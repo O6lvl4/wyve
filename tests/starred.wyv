@@ -1,0 +1,44 @@
+// `String *s` and `String s` are two ways to write one type, everywhere a type can stand.
+typedef struct { String *name; int n; } Entry;
+static String *const TITLE = @"list";
+const String *END = @"end";
+
+@interface Label : Struct
+@property (nonatomic, copy) String *text;
+@property (strong) String *more;
+- (String *)both;
+@end
+
+@interface Star
++ (String *)longer:(String *)a or:(String)b;
++ (UInteger)lengths:(Array<String *> *)xs;
+@end
+
+@implementation Label
+- (String)both { return [self.text stringByAppendingString:self.more]; }
+@end
+
+@implementation Star
++ (String)longer:(String)a or:(String *)b { if (a.length >= b.length) { return a; } return b; }
++ (UInteger)lengths:(Array<String> *)xs
+{
+    UInteger all = 0;
+    for (String *x in xs) { all += x.length; }
+    return all;
+}
+@end
+
+int main(void)
+{
+    String *s = @"one";
+    String *const t = @"three";
+    String u = s;
+    s = [Star longer:s or:t];
+    MutableArray<String *> *xs = [MutableArray<String> array];
+    [xs addObject:s]; [xs addObject:u];
+    Label l = {@"a", @"b"};
+    String *b = [l both];
+    Entry e = {b, 2 * 3};
+    Log(@"%@ %@ %@ %@ %zu %@ %d %@", TITLE, s, u, xs[1], [Star lengths:xs], e.name, e.n, END);
+    return 0;
+}

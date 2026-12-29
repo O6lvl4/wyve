@@ -1,0 +1,42 @@
+#![dialect(Rust)]
+//! `wyvec`, as a library.
+
+pub mod available;
+pub mod blocks;
+pub mod conform;
+pub mod constants;
+pub mod elab;
+pub mod emit;
+pub mod emit_scan;
+pub mod emit_sme;
+pub mod emit_vec;
+pub mod flatten;
+pub mod flow;
+pub mod format;
+pub mod grid;
+pub mod header;
+pub mod json;
+pub mod kernel;
+pub mod lex;
+pub mod load;
+pub mod matrix;
+pub mod number;
+pub mod opt;
+pub mod packages;
+pub mod parse;
+pub mod program;
+pub mod range;
+pub mod reassoc;
+pub mod rows;
+pub mod selves;
+pub mod sources;
+pub mod surface;
+pub mod tables;
+pub mod tell;
+pub mod texts;
+pub mod tree;
+pub mod typed;
+pub mod verify;
+pub mod walk;
+pub mod whole;
+pub mod xcode;

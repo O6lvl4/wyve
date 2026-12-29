@@ -9,20 +9,20 @@
 @effect(reads(x), writes(y))
 @vectorize(require, width: 8, interleave: 4)
 + (void)scale:(float)a
-            x:(@noalias const float *)x
-            y:(@noalias float *)y
-        count:(WYVUInteger)n;
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n;
 
 @end
 
 @implementation Tuned
 
 + (void)scale:(float)a
-            x:(@noalias const float *)x
-            y:(@noalias float *)y
-        count:(WYVUInteger)n
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = a * x[i];
     }
 }

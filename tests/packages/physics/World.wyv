@@ -1,0 +1,32 @@
+#import "inside/Helper.wyv"
+
+const UInteger SIZE = 3;
+
+@interface Body : Struct
+@property float x;
+@property float speed;
+- (void)push:(float)by;
+@end
+@implementation Body
+- (void)push:(float)by { self.speed += by; }
+@end
+
+@interface World
+@bounds(bodies: n)
++ (void)step:(Body *)bodies count:(UInteger)n by:(float)dt;
++ (int)helped:(int)x;
+@bounds(xs: n)
+@vectorize(require)
++ (void)scale:(float *)xs count:(UInteger)n by:(float)k;
+@end
+@implementation World
++ (void)step:(Body *)bodies count:(UInteger)n by:(float)dt
+{
+    for (UInteger i = 0; i < n; i++) { bodies[i].x += bodies[i].speed * dt; }
+}
++ (int)helped:(int)x { return [Helper twice:x]; }
++ (void)scale:(float *)xs count:(UInteger)n by:(float)k
+{
+    for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] * k; }
+}
+@end

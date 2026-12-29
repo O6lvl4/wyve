@@ -1,0 +1,63 @@
+// A number as a condition, variables without a value, and an `int` beside a `UInteger`.
+typedef struct { int a; String *s; } Part;
+@interface Pile : Struct
+@property int x;
+@property Part p;
++ (int)same:(int)n;
+@end
+@implementation Pile
++ (int)same:(int)n { Print(@"<%d>", n); return n; }
+@end
+
+@interface T
++ (void)small:(int)i with:(UInteger)u;
++ (void)large:(Integer)i with:(UInteger)u;
++ (int)sum:(Array<int> *)xs;
+@end
+@implementation T
++ (void)small:(int)i with:(UInteger)u
+{
+    Print(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
+    Print(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
+}
++ (void)large:(Integer)i with:(UInteger)u
+{
+    Print(@"%d%d%d%d%d%d ", i < u, i <= u, i > u, i >= u, i == u, i != u);
+    Print(@"%d%d%d%d%d%d|", u < i, u <= i, u > i, u >= i, u == i, u != i);
+}
++ (int)sum:(Array<int> *)xs
+{
+    int s;
+    for (int i = 0; i < xs.count; i++) s += xs[i];
+    return s;
+}
+@end
+
+int main(void)
+{
+    int n = 2, z;
+    double d = 0.5, nothing;
+    UInteger u, one = 1;
+    String *s, *t = @"t";
+    Pile pile;
+    BOOL b;
+    Log(@"%d %.1f %zu [%@%@] %d %d [%@] %d", z, nothing, u, s, t, pile.x, pile.p.a, pile.p.s, b);
+
+    Log(@"%d%d%d%d%d", !n, !z, n && one, z || d, nothing || u);
+    Log(@"%d %@", n & 1 ? 1 : 2, d ? @"yes" : @"no");
+    if ([Pile same:0] || [Pile same:3] || [Pile same:4]) Log(@"three");
+    if (n % 2) Log(@"odd"); else Log(@"even");
+    while (n) n--;
+    do { n++; if (n == 2) continue; } while (3 - n);
+    while (1) { if (n) break; }
+    for (int i = 3; i; i--) { int fresh; fresh += i; Print(@"%d ", fresh); }
+    Log(@"%d", n);
+
+    UInteger half = 9223372036854775808u, most = 18446744073709551615u;
+    [T small:-1 with:0]; [T small:-1 with:most]; [T small:0 with:0]; [T small:5 with:6]; Log(@"");
+    [T small:-2147483647 - 1 with:2147483648]; [T small:2147483647 with:half]; [T small:7 with:6]; Log(@"");
+    [T large:-9223372036854775807 - 1 with:half]; [T large:9223372036854775807 with:half]; [T large:-1 with:most]; Log(@"");
+    Array<int> *xs = @[1, 2, 3];
+    Log(@"%d %d", [T sum:xs], [Pile same:-1] < one * 7);
+    return 0;
+}

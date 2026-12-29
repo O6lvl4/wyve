@@ -1,0 +1,125 @@
+// Strings: bytes with their length, never changed and never copied.
+
+@interface Say
++ (int)isYes:(String *)answer;
++ (int)kindOf:(String *)name;
++ (UInteger)lengthOfFirstWordIn:(String *)text;
++ (int)sumOf:(String *)list;
++ (int)depthOf:(String *)path;
++ (int)isPalindrome:(String *)text;
++ (UInteger)countOf:(String *)part in:(String *)text;
++ (int)order:(String *)a before:(String *)b;
++ (Byte)byte:(UInteger)i of:(String *)text from:(UInteger)start length:(UInteger)n;
+@effect(writes(copy))
+@bounds(copy: n)
++ (UInteger)shout:(String *)text into:(Byte *restrict)copy length:(UInteger)n;
++ (int)unicode;
+@bounds(bytes: n)
++ (BOOL)startsWithMagic:(const Byte *)bytes length:(UInteger)n;
+@end
+
+@implementation Say
+
++ (int)isYes:(String *)answer
+{
+    if ([answer isEqualToString:@"yes"] || [answer isEqualToString:@"y"]) { return 1; }
+    return 0;
+}
+
++ (int)kindOf:(String *)name
+{
+    if ([name hasPrefix:@"test_"]) { return 1; }
+    if ([name hasSuffix:@".wyv"]) { return 2; }
+    if ([name isEqualToString:@""]) { return 3; }
+    return 0;
+}
+
++ (UInteger)lengthOfFirstWordIn:(String *)text { return [text indexOf:' ']; }
+
+// "12, -5, 7": parts of a string are strings
++ (int)sumOf:(String *)list
+{
+    int sum = 0;
+    UInteger start = 0;
+    while (start < list.length) {
+        String *rest = [list substringFrom:start length:list.length - start];
+        UInteger end = [rest indexOf:','];
+        String *item = [rest substringFrom:0 length:end];
+        UInteger skip = 0;
+        while (skip < item.length && item[skip] == ' ') { skip += 1; }
+        String *number = [item substringFrom:skip length:item.length - skip];
+        sum += [number intValue];
+        start += end + 1;
+    }
+    return sum;
+}
+
++ (int)depthOf:(String *)path
+{
+    String *slash = @"/";
+    int depth = 0;
+    for (UInteger i = 0; i < path.length; i++) {
+        if (path[i] == slash[0]) { depth += 1; }
+    }
+    return depth;
+}
+
++ (int)isPalindrome:(String *)text
+{
+    for (UInteger i = 0; i < text.length / 2; i++) {
+        if (text[i] != text[text.length - 1 - i]) { return 0; }
+    }
+    return 1;
+}
+
++ (UInteger)countOf:(String *)part in:(String *)text
+{
+    UInteger count = 0;
+    UInteger at = 0;
+    if (part.length == 0) { return 0; }
+    while (at < text.length) {
+        String *rest = [text substringFrom:at length:text.length - at];
+        UInteger next = [rest indexOfString:part];
+        if (next == rest.length) { break; }
+        count += 1;
+        at += next + part.length;
+    }
+    return count;
+}
+
++ (int)order:(String *)a before:(String *)b { return [a compare:b]; }
+
+// Past the end of the part is an error, even where the whole string goes on.
++ (Byte)byte:(UInteger)i of:(String *)text from:(UInteger)start length:(UInteger)n
+{
+    String *part = [text substringFrom:start length:n];
+    return part[i];
+}
+
++ (UInteger)shout:(String *)text into:(Byte *restrict)copy length:(UInteger)n
+{
+    UInteger i = 0;
+    while (i < n && i < text.length) {
+        Byte c = text[i];
+        if (c >= 'a' && c <= 'z') { c = (Byte)((int)c - 32); }
+        copy[i] = c;
+        i += 1;
+    }
+    return i;
+}
+
++ (int)unicode
+{
+    String *text = @"波\t\"x\"\\";
+    int sum = (int)text.length * 1000;
+    for (UInteger i = 0; i < text.length; i++) { sum += (int)text[i]; }
+    return sum;
+}
+
++ (BOOL)startsWithMagic:(const Byte *)bytes length:(UInteger)n
+{
+    String *text = [String stringWithBytes:bytes length:n];
+    return [text hasPrefix:@"\0asm"];
+}
+
+@end

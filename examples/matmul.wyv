@@ -7,19 +7,19 @@
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require)
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n;
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
+            rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
 @end
 
 @implementation Matrix
 
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
-            rows:(WYVUInteger)m inner:(WYVUInteger)k columns:(WYVUInteger)n
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
+            rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < m; i++) {
-        for (WYVUInteger j = 0; j < n; j++) {
+    for (UInteger i = 0; i < m; i++) {
+        for (UInteger j = 0; j < n; j++) {
             float sum = 0.0f;
-            for (WYVUInteger p = 0; p < k; p++) {
+            for (UInteger p = 0; p < k; p++) {
                 sum = fma(a[i * k + p], b[p * n + j], sum);
             }
             c[i * n + j] = sum;
@@ -36,7 +36,7 @@ int main(void)
     float b[6] = {7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f};
     float c[4];
     [Matrix multiply:a by:b into:c rows:2 inner:3 columns:2];
-    WYVLog(@"%.0f %.0f", c[0], c[1]);
-    WYVLog(@"%.0f %.0f", c[2], c[3]);
+    Log(@"%.0f %.0f", c[0], c[1]);
+    Log(@"%.0f %.0f", c[2], c[3]);
     return 0;
 }

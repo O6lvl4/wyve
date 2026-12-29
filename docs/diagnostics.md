@@ -16,14 +16,14 @@ syntax errors have no code.
 | Code | Means |
 |---|---|
 | WVN010 | There is no loop to vectorize |
-| WVN012 | Two pointers may overlap. Add `@noalias` |
+| WVN012 | Two pointers may overlap. Add `restrict` |
 | WVN014 | One iteration depends on another: `x[i]` reads `x[i - 1]` |
 
 ## Calls
 
 | Code | Means |
 |---|---|
-| WVN050 | An argument for a `@noalias` parameter is not `@noalias`, or is passed twice |
+| WVN050 | An argument for a `restrict` parameter is not `restrict`, or is passed twice |
 | WVN051 | An array is passed to an `@align` parameter, and nothing says that it begins there |
 
 ## Bounds and arithmetic
@@ -46,5 +46,6 @@ syntax errors have no code.
 | Code | Means |
 |---|---|
 | WVN090 | It stays below the share of the machine's peak that `@peak` asks for, or the machine has no matrix unit to measure |
+| WVN091 | A way for some CPUs, by `@available`, cannot be shown to do the same as the one for all others. With `tested` among the names, `wyvec oracle` compares them |
 
 Only `wyvec peak` gives this one, as it takes a measurement.

@@ -1,0 +1,19 @@
+#import "../Ball.wyv"
+
+@interface Table
+@bounds(balls: n)
++ (void)show:(const Ball *)balls count:(UInteger)n;
++ (void)note:(UInteger)n;
+@end
+
+@implementation Table
++ (void)show:(const Ball *)balls count:(UInteger)n
+{
+    // LIMIT comes with Ball.wyv, and COUNT is only a name here
+    UInteger COUNT = 0;
+    for (UInteger i = 0; i < n; i++) { if (balls[i].x < LIMIT) { COUNT += 1; } }
+    for (UInteger i = 0; i < n; i++) { Log(@"%zu: %.2f", i, balls[i].x); }
+    Log(@"%zu below %.0f", COUNT, LIMIT);
+}
++ (void)note:(UInteger)n { Log(@"moved %zu", n); }
+@end

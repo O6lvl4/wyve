@@ -1,0 +1,213 @@
+// Memory that outlives the call that asked for it, and dies with a pool.
+
+typedef struct {
+    float x;
+    BOOL on;
+    Int64 hits;
+} Ball;
+
+@interface Pools
++ (Array<int> *)squaresBelow:(UInteger)n;
+@bounds(xs: n)
++ (Array<int> *)positiveOf:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (Array<int> *)restOf:(int *)xs count:(UInteger)n after:(UInteger)k;
++ (String *)spell:(UInteger)n;
++ (String *)repeat:(String *)text times:(UInteger)n;
++ (String *)trim:(String *)text;
++ (String *)nameOf:(int)kind or:(String *)other;
++ (int)sumOfSquares:(UInteger)n rounds:(UInteger)rounds;
++ (UInteger)firstOver:(UInteger)limit step:(UInteger)step;
++ (Int64)bounce:(UInteger)n;
++ (UInteger)depth:(UInteger)n;
++ (String *)path:(UInteger)n;
+@bounds(xs: n)
++ (void)double:(int *restrict)xs count:(UInteger)n;
++ (int)useAfter:(UInteger)n;
+@bounds(balls: n)
++ (void)hit:(Ball *)balls count:(UInteger)n by:(Int64)k;
++ (Int64)hitAll:(UInteger)n;
+@end
+
+@implementation Pools
+
++ (Array<int> *)squaresBelow:(UInteger)n
+{
+    MutableArray<int> *xs = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < xs.count; i++) { xs[i] = (int)(i * i); }
+    return xs;
+}
+
+// The caller gets no more of it than was filled.
++ (Array<int> *)positiveOf:(const int *)xs count:(UInteger)n
+{
+    MutableArray<int> *found = [MutableArray arrayWithLength:n];
+    UInteger k = n;
+    for (UInteger i = 0; i < n; i++) {
+        if (xs[i] > 0) { k = k - 1; found[k] = xs[i]; }
+    }
+    return found + k;
+}
+
++ (Array<int> *)restOf:(int *)xs count:(UInteger)n after:(UInteger)k { return xs + k; }
+
++ (String *)spell:(UInteger)n
+{
+    MutableArray<Byte> *text = [MutableArray arrayWithLength:20];
+    UInteger at = 20;
+    UInteger rest = n;
+    while (at == 20 || rest != 0) {
+        at = at - 1;
+        text[at] = (Byte)(rest % 10 + 48);
+        rest = rest / 10;
+    }
+    return [String stringWithBytes:text + at length:20 - at];
+}
+
++ (String *)repeat:(String *)text times:(UInteger)n
+{
+    MutableArray<Byte> *all = [MutableArray arrayWithLength:text.length * n];
+    UInteger at = 0;
+    for (UInteger i = 0; i < n; i++) {
+        for (UInteger j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
+    }
+    String *whole = [String stringWithBytes:all length:at];
+    return whole;
+}
+
+// Part of what was passed, and no copy.
++ (String *)trim:(String *)text
+{
+    UInteger from = 0;
+    UInteger to = text.length;
+    while (from < to && text[from] <= ' ') { from += 1; }
+    while (to > from && text[to - 1] <= ' ') { to = to - 1; }
+    return [text substringFrom:from length:to - from];
+}
+
++ (String *)nameOf:(int)kind or:(String *)other
+{
+    if (kind == 0) { return @"zero"; }
+    if (kind > 0) {
+        @autoreleasepool {
+            String *shown = [Pools trim:other];
+            if (shown.length == 0) { return @"nothing"; }
+        }
+    }
+    return other;
+}
+
+// Every round takes the same memory again.
++ (int)sumOfSquares:(UInteger)n rounds:(UInteger)rounds
+{
+    int sum = 0;
+    for (UInteger r = 0; r < rounds; r++) {
+        @autoreleasepool {
+            Array<int> *xs = [Pools squaresBelow:n];
+            for (UInteger i = 0; i < xs.count; i++) { sum = (sum + xs[i]) % 10007; }
+        }
+    }
+    return sum;
+}
+
+// Leaves through two pools, and a loop through one.
++ (UInteger)firstOver:(UInteger)limit step:(UInteger)step
+{
+    @autoreleasepool {
+        MutableArray<UInteger> *seen = [MutableArray arrayWithLength:8];
+        UInteger i = 0;
+        while (i < 8) {
+            @autoreleasepool {
+                MutableArray<UInteger> *here = [MutableArray arrayWithLength:i + 1];
+                here[i] = i * step;
+                seen[i] = here[i];
+                if (here[i] > limit) { return here[i]; }
+                if (step == 0) { break; }
+                i += 1;
+                if (i % 2 == 0) { continue; }
+            }
+        }
+        return seen[7];
+    }
+}
+
++ (Int64)bounce:(UInteger)n
+{
+    Int64 hits = 0;
+    @autoreleasepool {
+        MutableArray<Ball> *balls = [MutableArray arrayWithLength:n];
+        for (UInteger i = 0; i < n; i++) {
+            Ball b = {0.5f, i % 2 == 0, 3};
+            balls[i] = b;
+            if (balls[i].on) { balls[i].hits += (Int64)i; }
+        }
+        for (UInteger i = 0; i < balls.count; i++) { hits += balls[i].hits; }
+    }
+    return hits;
+}
+
++ (UInteger)depth:(UInteger)n
+{
+    if (n == 0) { return 0; }
+    @autoreleasepool {
+        MutableArray<UInteger> *xs = [MutableArray arrayWithLength:n];
+        xs[n - 1] = [Pools depth:n - 1];
+        return xs[n - 1] + n;
+    }
+}
+
++ (String *)path:(UInteger)n
+{
+    if (n == 0) { return @"/"; }
+    return [[Pools path:n - 1] stringByAppendingString:[Pools spell:n * 7]];
+}
+
++ (void)double:(int *restrict)xs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] * 2; }
+}
+
++ (int)useAfter:(UInteger)n
+{
+    MutableArray<int> *xs = [MutableArray arrayWithLength:n];
+    [Pools double:xs count:n];
+    int *rest = [Pools restOf:xs count:n after:n / 2];
+    if (rest.length > 0) { rest[0] = 5; }
+    if (n > 0) { return xs[n / 2]; }
+    return 0;
+}
+
+// Allocated structs are passed on like any others, all fields together, or from the middle.
++ (void)hit:(Ball *)balls count:(UInteger)n by:(Int64)k
+{
+    for (UInteger i = 0; i < n; i++) { balls[i].hits += k; balls[i].x += 0.5f; balls[i].on = !balls[i].on; }
+}
+
++ (Int64)hitAll:(UInteger)n
+{
+    Int64 sum = 0;
+    @autoreleasepool {
+        MutableArray<Ball> *balls = [MutableArray arrayWithLength:n + 1];
+        [Pools hit:balls count:balls.count by:3];
+        [Pools hit:balls + 1 count:n by:4];
+        for (UInteger i = 0; i < balls.count; i++) {
+            if (balls[i].on && balls[i].x == 0.5f) { sum += 1000; }
+            sum += balls[i].hits;
+        }
+    }
+    return sum;
+}
+
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        String *line = @"";
+        for (UInteger i = 1; i < 4; i++) { Log(@"%@ %@", [Pools spell:i * 1000], [Pools repeat:@"ab" times:i]); }
+        Log(@"%@|%@|%d", [Pools path:3], [Pools trim:@"  two words "], [Pools sumOfSquares:100 rounds:1000]);
+        String *hi = [@"こん" stringByAppendingString:@"にちは"];
+        Log(@"%@%@ %zu", hi, line, hi.length);
+    }
+    return 0;
+}

@@ -1,0 +1,214 @@
+// Byte, Int64 and double, and arrays of them.
+
+const Byte SPACE = ' ';
+const Int64 HOUR = 3600000;
+const double THIRD = 0.3333333333333333;
+
+@interface Text
+@bounds(s: n)
++ (UInteger)lengthOf:(const Byte *)s limit:(UInteger)n;
+@bounds(s: n)
++ (int)parse:(const Byte *)s length:(UInteger)n;
+@effect(reads(s), writes(copy))
+@bounds(s: n, copy: n)
++ (void)upper:(const Byte *)s into:(Byte *restrict)copy length:(UInteger)n;
++ (Byte)digit:(int)value;
++ (Byte)echo:(Byte)c;
++ (int)isBeyondAscii:(Byte)c;
+@bounds(s: n)
++ (int)countWordsIn:(const Byte *)s length:(UInteger)n;
+@end
+
+@interface Long
++ (Int64)milliseconds:(int)hours plus:(Int64)rest;
+@bounds(xs: n)
++ (Int64)sumOf:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)reverse:(Int64 *)xs count:(UInteger)n;
++ (Int64)mix:(Int64)a with:(Int64)b;
++ (Int64)quotientOf:(Int64)a by:(Int64)b;
++ (Int64)shift:(Int64)a by:(Int64)k;
+@end
+
+@interface Double
+@bounds(xs: n)
++ (double)meanOf:(const double *)xs count:(UInteger)n;
++ (double)squareRootOf:(double)x;
++ (float)narrow:(double)x;
++ (double)widen:(float)x;
++ (int)isLess:(double)a than:(double)b;
+@effect(reads(x), writes(y))
+@bounds(x: n, y: n)
++ (void)scale:(double)a times:(const float *)x into:(double *restrict)y count:(UInteger)n;
+@end
+
+@interface Casts
++ (int)intOfLong:(Int64)a;
++ (UInt64)sizeOfLong:(Int64)a;
++ (Int64)longOfSize:(UInt64)a;
++ (Byte)charOfInt:(int)a;
++ (Byte)charOfLong:(Int64)a;
++ (Byte)charOfSize:(UInt64)a;
++ (int)intOfDouble:(double)a;
++ (Int64)longOfDouble:(double)a;
++ (UInt64)sizeOfDouble:(double)a;
++ (Byte)charOfDouble:(double)a;
++ (Int64)longOfFloat:(float)a;
++ (Byte)charOfFloat:(float)a;
++ (double)doubleOfLong:(Int64)a;
++ (float)floatOfLong:(Int64)a;
++ (double)doubleOfSize:(UInt64)a;
++ (float)floatOfChar:(Byte)a;
++ (Int64)longOfChar:(Byte)a;
+@end
+
+@interface Buffers
+@bounds(s: n)
++ (int)mostCommonIn:(const Byte *)s length:(UInteger)n;
+@bounds(xs: n)
++ (double)runningMeanOf:(const int *)xs count:(UInteger)n;
+@end
+
+@implementation Text
+
++ (UInteger)lengthOf:(const Byte *)s limit:(UInteger)n
+{
+    UInteger i = 0;
+    while (i < n && s[i] != '\0') { i += 1; }
+    return i;
+}
+
++ (int)parse:(const Byte *)s length:(UInteger)n
+{
+    UInteger i = 0;
+    int sign = 1;
+    int value = 0;
+    if (n > 0 && s[0] == '-') { sign = -1; i = 1; }
+    while (i < n && s[i] >= '0' && s[i] <= '9') {
+        value = value * 10 + (int)s[i] - 48;
+        i += 1;
+    }
+    return sign * value;
+}
+
++ (void)upper:(const Byte *)s into:(Byte *restrict)copy length:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c >= 'a' && c <= 'z') { c = (Byte)((int)c - 32); }
+        copy[i] = c;
+    }
+}
+
++ (Byte)digit:(int)value { return (Byte)(value % 10 + '0'); }
++ (int)isBeyondAscii:(Byte)c { if (c >= 128) { return 1; } return 0; }
++ (Byte)echo:(Byte)c { return [Text digit:(int)c]; }
+
++ (int)countWordsIn:(const Byte *)s length:(UInteger)n
+{
+    int words = 0;
+    Byte before = SPACE;
+    for (UInteger i = 0; i < n; i++) {
+        if (before == SPACE && s[i] != SPACE) { words += 1; }
+        before = s[i];
+    }
+    return words;
+}
+
+@end
+
+@implementation Long
++ (Int64)milliseconds:(int)hours plus:(Int64)rest { return (Int64)hours * HOUR + rest; }
+
++ (Int64)sumOf:(const int *)xs count:(UInteger)n
+{
+    Int64 sum = 0;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)xs[i]; }
+    return sum;
+}
+
++ (void)reverse:(Int64 *)xs count:(UInteger)n
+{
+    for (UInteger i = 0; i < n / 2; i++) {
+        Int64 x = xs[i];
+        xs[i] = xs[n - 1 - i];
+        xs[n - 1 - i] = x;
+    }
+}
+
++ (Int64)mix:(Int64)a with:(Int64)b { return (a ^ b) & ~(a >> 3) | (b << 2); }
++ (Int64)quotientOf:(Int64)a by:(Int64)b { return a / b + a % b; }
++ (Int64)shift:(Int64)a by:(Int64)k { return -(a >> k); }
+@end
+
+@implementation Double
+
++ (double)meanOf:(const double *)xs count:(UInteger)n
+{
+    double sum = 0.0;
+    for (UInteger i = 0; i < n; i++) { sum += xs[i]; }
+    return sum / (double)n;
+}
+
++ (double)squareRootOf:(double)x
+{
+    if (!(x > 0.0 && x < 1e18)) { return -1.0; }
+    double r = x;
+    for (UInteger i = 0; i < 40; i++) { r = 0.5 * (r + x / r); }
+    return r;
+}
+
++ (float)narrow:(double)x { return (float)x; }
++ (double)widen:(float)x { return (double)x * THIRD; }
++ (int)isLess:(double)a than:(double)b { if (a < b) { return 1; } if (a != b) { return 2; } return 0; }
+
++ (void)scale:(double)a times:(const float *)x into:(double *restrict)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { y[i] = a * (double)x[i]; }
+}
+
+@end
+
+@implementation Casts
++ (int)intOfLong:(Int64)a { return (int)a; }
++ (UInt64)sizeOfLong:(Int64)a { return (UInt64)a; }
++ (Int64)longOfSize:(UInt64)a { return (Int64)a; }
++ (Byte)charOfInt:(int)a { return (Byte)a; }
++ (Byte)charOfLong:(Int64)a { return (Byte)a; }
++ (Byte)charOfSize:(UInt64)a { return (Byte)a; }
++ (int)intOfDouble:(double)a { return (int)a; }
++ (Int64)longOfDouble:(double)a { return (Int64)a; }
++ (UInt64)sizeOfDouble:(double)a { return (UInt64)a; }
++ (Byte)charOfDouble:(double)a { return (Byte)a; }
++ (Int64)longOfFloat:(float)a { return (Int64)a; }
++ (Byte)charOfFloat:(float)a { return (Byte)a; }
++ (double)doubleOfLong:(Int64)a { return (double)a; }
++ (float)floatOfLong:(Int64)a { return (float)a; }
++ (double)doubleOfSize:(UInt64)a { return (double)a; }
++ (float)floatOfChar:(Byte)a { return (float)a; }
++ (Int64)longOfChar:(Byte)a { return (Int64)a; }
+@end
+
+@implementation Buffers
+
++ (int)mostCommonIn:(const Byte *)s length:(UInteger)n
+{
+    UInteger seen[256];
+    int best = 0;
+    for (UInteger i = 0; i < n; i++) { seen[(UInteger)s[i]] += 1; }
+    for (UInteger i = 0; i < 256; i++) {
+        if (seen[i] > seen[(UInteger)best]) { best = (int)i; }
+    }
+    return best;
+}
+
++ (double)runningMeanOf:(const int *)xs count:(UInteger)n
+{
+    double means[n + 1];
+    for (UInteger i = 0; i < n; i++) {
+        means[i + 1] = means[i] + ((double)xs[i] - means[i]) / (double)(i + 1);
+    }
+    return means[n];
+}
+
+@end

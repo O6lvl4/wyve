@@ -1,0 +1,425 @@
+//! `wyvec add` and `wyvec fetch`: the only two commands that use the network. Git is asked for the files
+//! of a tagged commit, and nothing of the package is run. There is no checkout: the contents are read out of an empty
+//! repository without hooks, and only of `.wyv` files.
+
+use wyve::load::*;
+use wyve::packages::*;
+use wyve::program::Program;
+use crate::system::*;
+use wyve::typed::{Def, Prog, Sys};
+use std::fs;
+
+/// What is known about the packages so far.
+struct Shelf {
+    dir: String,
+    /// As `Package.lock` was, whose hashes have to stay true
+    locked: Vec<Locked>,
+    got: Vec<Locked>,
+    /// Asked for so far: the highest version of each, and what was looked at
+    chosen: Vec<(String, Version)>,
+    seen: Vec<String>,
+}
+
+fn stopped<T>(r: Result<T, Stop>) -> S<T> {
+    r.map_err(|e| match e {
+        Stop::System(s) => s,
+        Stop::Wrong(m) => m.message,
+    })
+}
+
+fn git(args: &[&str], dir: Option<&str>) -> S<String> {
+    let mut all = vec!["-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"];
+    if let Some(d) = dir {
+        all.extend(["-C", d]);
+    }
+    all.extend(args.iter().copied());
+    // to ask for a password there would be nobody, and what a surrounding git says of its own repository is not about this one
+    let settings = [("GIT_TERMINAL_PROMPT", Some("0")), ("LC_ALL", Some("C")), ("GIT_DIR", None), ("GIT_WORK_TREE", None), ("GIT_INDEX_FILE", None), ("GIT_OBJECT_DIRECTORY", None)];
+    match output_with("git", &all, &settings)? {
+        None => Err(format!("git {} failed:\nthere is no git", args[0])),
+        Some(o) if o.code != 0 => Err(format!("git {} failed:\n{}", args[0], o.err.trim())),
+        // what is no text has been marked by now
+        Some(o) if o.out.contains('\u{fffd}') => Err(String::from("it is not text")),
+        Some(o) => Ok(o.out),
+    }
+}
+
+fn url_of(address: &str) -> String {
+    format!("https://{address}")
+}
+
+/// The versions a package has: its tags like `v1.4.0`.
+fn versions_of(address: &str) -> S<Vec<Version>> {
+    let out = git(&["ls-remote", "--tags", "--refs", "--", &url_of(address)], None)?;
+    Ok(out.split('\n').filter_map(|l| l.split_once("\trefs/tags/v")).filter_map(|(_, v)| Version::read(v)).collect())
+}
+
+/// May a file of a package be called this? Its path becomes one on this machine.
+fn path_ok(p: &str) -> bool {
+    p.chars().count() <= 300 && p.split('/').count() <= 20 && p.split('/').all(|s| {
+        !s.is_empty() && !s.starts_with(".") && !s.starts_with("-") && s.chars().all(|c| c as u32 >= 32 && c != '\\' && c != ':' && c as u32 != 127)
+    })
+}
+
+/// The `.wyv` files of a version, read from its tag.
+fn download(address: &str, v: &Version) -> S<Vec<(String, Vec<u8>)>> {
+    let folder = Folder::new()?;
+    let dir = Some(folder.path.as_str());
+    let v = v.shown();
+    git(&["init", "--quiet", "--bare", "--template=", "."], dir)?;
+    let tag = format!("refs/tags/v{v}");
+    git(&["fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", &url_of(address), &format!("{tag}:{tag}")], dir)?;
+    let tree = git(&["ls-tree", "-r", "-l", "-z", "--full-tree", &format!("{tag}^{{commit}}")], dir)?;
+    let mut wanted: Vec<(String, String)> = Vec::new();
+    let mut size: u64 = 0;
+    for e in tree.split('\0') {
+        // mode, kind, object, size, a tab and the path
+        let (info, path) = e.split_once('\t').unwrap_or((e, ""));
+        let info: Vec<&str> = info.split(' ').filter(|w| !w.is_empty()).collect();
+        if info.len() != 4 || info[1] != "blob" || !path.ends_with(".wyv") {
+            continue;
+        }
+        // a link would lead who knows where
+        if info[0] != "100644" && info[0] != "100755" {
+            return Err(format!("`{path}` in {address} v{v} is not an ordinary file"));
+        }
+        if !path_ok(path) {
+            return Err(format!("{address} v{v} has a file with a name that is not allowed: {path:?}"));
+        }
+        size = size.saturating_add(info[3].parse().unwrap_or(0));
+        wanted.push((String::from(path), String::from(info[2])));
+    }
+    if wanted.len() > 5000 || size > 50000000 {
+        return Err(format!("{address} v{v} is too large for a package"));
+    }
+    let mut lower: Vec<String> = wanted.iter().map(|w| w.0.to_ascii_lowercase()).collect();
+    lower.sort();
+    lower.dedup();
+    if lower.len() != wanted.len() {
+        return Err(format!("{address} v{v} has files whose names differ only in upper and lower case"));
+    }
+    if !wanted.iter().any(|w| w.0 == MANIFEST) {
+        return Err(format!("{address} v{v} is not a package: it has no `{MANIFEST}`"));
+    }
+    let mut out = Vec::new();
+    for (path, object) in wanted.into_iter() {
+        match git(&["cat-file", "blob", &object], dir) {
+            Ok(text) => out.push((path, text.into_bytes())),
+            Err(e) => return Err(format!("`{path}` in {address} v{v} cannot be read: {e}")),
+        }
+    }
+    Ok(out)
+}
+
+impl Shelf {
+    fn open(root: &str) -> S<Shelf> {
+        let dir = store_dir().ok_or(String::from("there is no place for fetched packages; WYVE_PACKAGES can name one"))?;
+        let file = join(root, LOCK);
+        let locked = if exists(&file) { read_lock(&said(fs::read_to_string(file.as_str()), &file)?)? } else { Vec::new() };
+        Ok(Shelf { dir, locked, got: Vec::new(), chosen: Vec::new(), seen: Vec::new() })
+    }
+
+    /// The package at an address, from this machine or from its tag, held to its hash if that is known. What it
+    /// requires is not looked at.
+    fn obtain(&mut self, address: &str, v: &Version) -> S<Manifest> {
+        let known = self.locked.iter().chain(self.got.iter()).find(|l| l.address == address && l.version == *v).cloned();
+        let mut l = known.clone().unwrap_or(Locked { address: String::from(address), version: v.clone(), hash: String::new() });
+        let folder = join(&self.dir, &locked_folder(&l));
+        let here = exists(&join(&folder, MANIFEST));
+        let v = v.shown();
+        let mut files = Vec::new();
+        if here {
+            stopped(files_under(&folder, "", &mut files))?;
+        } else {
+            eprintln!("fetching {address} {v}");
+            files = download(address, &l.version)?;
+        }
+        let hash = package_hash(&files);
+        if known.map_or(false, |k| k.hash != hash) {
+            let why = if here {
+                format!("somebody changed them in {folder}; delete that folder to fetch it again")
+            } else {
+                String::from("the tag was moved, or something in between is not what it seems; nothing was changed here")
+            };
+            return Err(format!("{address} {v} is not what it was: its files have another hash than `{LOCK}` says\n{why}"));
+        }
+        let text = match files.iter().find(|f| f.0 == MANIFEST) {
+            Some(f) => String::from_utf8_lossy(&f.1).into_owned(),
+            None => return Err(format!("{address} {v} is not a package: it has no `{MANIFEST}`")),
+        };
+        let m = read_manifest(&text, 1).map_err(|d| rendered_alone(&d, &format!("{address}@{v}/{MANIFEST}")))?;
+        if let Some(a) = &m.address {
+            if a != address {
+                return Err(format!("the package at {address} says that it is {a}"));
+            }
+        }
+        for n in m.needs.iter() {
+            if let Origin::Folder(p) = &n.origin {
+                return Err(format!("{address} {v} requires a folder, `{p}`, which only its author has"));
+            }
+        }
+        if !here {
+            // whole or not at all
+            let up = parent_or(&folder, ".");
+            said(fs::create_dir_all(up.as_str()), &up)?;
+            let new = format!("{up}/.{}.new", std::process::id());
+            if exists(&new) {
+                said(fs::remove_dir_all(new.as_str()), &new)?;
+            }
+            for (p, t) in files.iter() {
+                let to = join(&new, p);
+                let d = parent_or(&to, &new);
+                said(fs::create_dir_all(d.as_str()), &d)?;
+                said(fs::write(to.as_str(), t), &to)?;
+            }
+            let moved = said(fs::rename(new.as_str(), folder.as_str()), &folder);
+            if moved.is_err() {
+                // another `wyvec` was faster
+                said(fs::remove_dir_all(new.as_str()), &new)?;
+                if !exists(&join(&folder, MANIFEST)) {
+                    moved?;
+                }
+            }
+        }
+        if !self.got.iter().any(|k| k.address == l.address && k.version == l.version) {
+            l.hash = hash;
+            self.got.push(l);
+        }
+        Ok(m)
+    }
+
+    fn visit(&mut self, dir: Option<&str>, m: &Manifest) -> S<()> {
+        for n in m.needs.iter() {
+            match (&n.origin, dir) {
+                (Origin::Folder(p), Some(dir)) => {
+                    let to = join(dir, p);
+                    let file = join(&to, MANIFEST);
+                    if !exists(&file) {
+                        return Err(format!("there is no package in `{}`, which `{}` requires", tidy(&to), m.name));
+                    }
+                    let real = said(fs::canonicalize(to.as_str()), &to)?;
+                    let real = format!("{}", real.display());
+                    if self.seen.contains(&real) {
+                        continue;
+                    }
+                    self.seen.push(real);
+                    let text = said(fs::read_to_string(file.as_str()), &file)?;
+                    let m = read_manifest(&text, 1).map_err(|d| rendered_alone(&d, &tidy(&file)))?;
+                    self.visit(Some(&to), &m)?;
+                }
+                (Origin::Folder(p), None) => return Err(format!("`{}` requires a folder, `{p}`, which only its author has", m.name)),
+                (Origin::Address(a, v), _) => {
+                    match self.chosen.iter_mut().find(|c| c.0 == *a && c.1.major == v.major) {
+                        Some(c) => if !v.at_most(&c.1) {
+                            c.1 = v.clone();
+                        },
+                        None => self.chosen.push((a.clone(), v.clone())),
+                    }
+                    let key = format!("{a}@{}", v.shown());
+                    if self.seen.contains(&key) {
+                        continue;
+                    }
+                    self.seen.push(key);
+                    let m = self.obtain(a, v)?;
+                    self.visit(None, &m)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// All that the package in `root` requires, as Go does it: of each package the highest of the versions that anyone
+    /// asks for, and never a higher one, so that the answer is always the same.
+    fn resolve(&mut self, root: &str, m: &Manifest) -> S<Vec<Locked>> {
+        self.chosen.clear();
+        self.seen.clear();
+        self.visit(Some(root), m)?;
+        let find = |c: &(String, Version)| self.got.iter().find(|l| l.address == c.0 && l.version == c.1).cloned();
+        Ok(self.chosen.iter().filter_map(find).collect())
+    }
+
+    /// What a package can do to the world, by what its face reaches; and what it asks of callers. An error if it does
+    /// not compile.
+    fn powers(&self, locked: &[Locked], l: &Locked) -> S<(Vec<&'static str>, usize)> {
+        let dir = join(&self.dir, &locked_folder(l));
+        let mut ops: Vec<Sys> = Vec::new();
+        let mut asks = 0;
+        let mut any = false;
+        for n in stopped(names_in(&dir))? {
+            if !n.ends_with(".wyv") || n == MANIFEST {
+                continue;
+            }
+            any = true;
+            let path = join(&dir, &n);
+            let mut files = Files::none();
+            files.locked = locked.to_vec();
+            files.asked = true;
+            let p = checked(&mut files, &path)?.map_err(|ms| ms.iter().map(|m| files.rendered(m, &path, false)).collect::<String>())?;
+            for (symbol, d) in p.iter() {
+                match d {
+                    Def::Sys(op) => ops.push(*op),
+                    d => {
+                        let iface = match d {
+                            Def::Fun(f) => &f.iface,
+                            Def::Kernel(k) => &k.iface,
+                            Def::Sys(_) => continue,
+                        };
+                        if !symbol.contains('$') && !is_prelude(iface) {
+                            asks += d.params().iter().filter(|q| q.noalias).count();
+                        }
+                    }
+                }
+            }
+        }
+        if !any {
+            return Err(format!("{} {} has no `.wyv` files in its folder, so there is nothing to import", l.address, l.version.shown()));
+        }
+        Ok((abilities(&ops), asks))
+    }
+}
+
+/// A file and all it imports, checked. The outer error is of the system.
+pub fn checked(files: &mut Files, path: &str) -> S<Result<Prog, Vec<wyve::lex::Mistake>>> {
+    Ok(match files.load(path) {
+        Err(Stop::System(e)) => return Err(e),
+        Err(Stop::Wrong(m)) => Err(vec![m]),
+        Ok(()) => files.join().map_err(|m| vec![m]).and_then(|j| Program::of(j).checked()),
+    })
+}
+
+/// What a program can do outside its own memory, in words, from what it can ask for.
+fn abilities(ops: &[Sys]) -> Vec<&'static str> {
+    let all: [(&[Sys], &'static str); 5] = [
+        (&[Sys::Print], "print"), (&[Sys::OpenToRead], "read files"), (&[Sys::Create, Sys::OpenToAppend], "write files"),
+        (&[Sys::Input], "read standard input"), (&[Sys::ArgumentCount, Sys::ArgumentLength, Sys::Argument], "see the program's arguments"),
+    ];
+    all.iter().filter(|a| ops.iter().any(|o| a.0.contains(o))).map(|a| a.1).collect()
+}
+
+fn describe(p: &(Vec<&'static str>, usize)) -> String {
+    let mut s = if p.0.is_empty() {
+        String::from("it only computes: it cannot print, or touch files or the network")
+    } else {
+        format!("it can {}, and do nothing else outside its own memory", p.0.join(", "))
+    };
+    if p.1 > 0 {
+        s.push_str(&format!("\n  callers promise {} times that arrays do not overlap (`restrict`)", p.1));
+    }
+    s
+}
+
+/// The folder of the package that this folder is in.
+pub fn own_package() -> S<String> {
+    let dir = said(std::env::current_dir(), ".")?;
+    let mut dir = format!("{}", dir.display());
+    loop {
+        if exists(&join(&dir, MANIFEST)) {
+            return Ok(dir);
+        }
+        match parent(&dir) {
+            Some(up) if up != dir && !up.is_empty() => dir = up,
+            _ => return Err(format!("there is no `{MANIFEST}` in this folder or one above it")),
+        }
+    }
+}
+
+fn own_manifest(root: &str) -> S<(String, Manifest)> {
+    let file = join(root, MANIFEST);
+    let text = said(fs::read_to_string(file.as_str()), &file)?;
+    let m = read_manifest(&text, 1).map_err(|d| rendered_alone(&d, &file))?;
+    Ok((text, m))
+}
+
+/// Replace a file whole.
+fn replace_file(file: &str, text: &str) -> S<()> {
+    let new = format!("{file}.new");
+    said(fs::write(new.as_str(), text), &new)?;
+    said(fs::rename(new.as_str(), file), file)
+}
+
+/// `wyvec fetch`: get all that is required, and write down what it was.
+pub fn fetch(root: &str) -> S<()> {
+    let mut s = Shelf::open(root)?;
+    let (_, m) = own_manifest(root)?;
+    let all = s.resolve(root, &m)?;
+    for l in all.iter() {
+        s.powers(&all, l)?;
+    }
+    if all.is_empty() {
+        println!("nothing to fetch");
+        return Ok(());
+    }
+    replace_file(&join(root, LOCK), &write_lock(&all))?;
+    for l in all.iter() {
+        println!("{} {}", l.address, l.version.shown());
+    }
+    Ok(())
+}
+
+/// `wyvec add <address> [version]`: require a package, in its latest version if none is named. `Package.wyv` and
+/// `Package.lock` change only when all has gone well.
+pub fn add(root: &str, address: &str, version: Option<&str>) -> S<()> {
+    let address = address.strip_prefix("https://").unwrap_or(address);
+    let address = address.strip_suffix("/").unwrap_or(address);
+    let address = address.strip_suffix(".git").unwrap_or(address);
+    if !address_ok(address) {
+        return Err(format!("`{address}` is not an address like github.com/someone/physics"));
+    }
+    let mut s = Shelf::open(root)?;
+    let (text, m) = own_manifest(root)?;
+    let v = match version {
+        Some(t) => Version::read(t.strip_prefix("v").unwrap_or(t)).ok_or(format!("`{t}` is not a version like 1.4.0"))?,
+        None => {
+            let mut best: Option<Version> = None;
+            for v in versions_of(address)?.into_iter() {
+                if best.as_ref().map_or(true, |b| b.at_most(&v)) {
+                    best = Some(v);
+                }
+            }
+            best.ok_or(format!("{address} has no version: that is a tag like `v1.0.0`"))?
+        }
+    };
+    let p = s.obtain(address, &v)?;
+    let line = format!("@requires {} {} from:@\"{address}\"", p.name, v.shown());
+    let mut lines: Vec<String> = text.split('\n').map(|l| String::from(l)).collect();
+    match m.needs.iter().find(|n| n.name == p.name) {
+        None => lines.insert((m.last as usize - 1).min(lines.len()), line),
+        Some(n) => match &n.origin {
+            Origin::Address(a, _) if a != address => return Err(format!("`{MANIFEST}` already has another `{}`, from {a}", p.name)),
+            Origin::Address(_, _) => lines[n.line as usize - 1] = line,
+            Origin::Folder(f) => return Err(format!("`{MANIFEST}` already has a `{}`, in the folder {f}", p.name)),
+        },
+    }
+    let text = lines.join("\n");
+    let file = join(root, MANIFEST);
+    let new = read_manifest(&text, 1).map_err(|d| rendered_alone(&d, &file))?;
+    let all = s.resolve(root, &new)?;
+    let is_it = |l: &&Locked| l.address == address && l.version.major == v.major;
+    let l = all.iter().find(is_it).ok_or(String::from("the package got lost (a bug in wyvec)"))?;
+    let now = s.powers(&all, l)?;
+    for o in all.iter() {
+        if o != l {
+            s.powers(&all, o)?;
+        }
+    }
+    // does the new version do more than the one before?
+    let old = s.locked.iter().find(|o| is_it(o) && o.version != l.version);
+    let was = old.and_then(|o| s.powers(&s.locked, o).ok().map(|w| (o, w)));
+    replace_file(&join(root, LOCK), &write_lock(&all))?;
+    replace_file(&file, &text)?;
+    println!("{} {} from {address}\n  {}", p.name, l.version.shown(), describe(&now));
+    if let Some((o, w)) = was {
+        for a in now.0.iter() {
+            if !w.0.contains(a) {
+                println!("  NEW: {} could not {a}", o.version.shown());
+            }
+        }
+    }
+    for o in all.iter() {
+        if o != l && !s.locked.contains(o) {
+            println!("  with {} {}", o.address, o.version.shown());
+        }
+    }
+    println!("  use it with `@import {};`", p.name);
+    Ok(())
+}

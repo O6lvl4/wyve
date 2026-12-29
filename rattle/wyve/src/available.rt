@@ -1,0 +1,246 @@
+//! `if (@available(znver4, avx512f)) { … } else { … }`: another way for some CPUs.
+//!
+//! Objective-C asks this way for the version of the system. There, what is done may differ with it. Here it may not: a program
+//! means what it does where no `@available` holds. A way for a CPU has to do the same, or it is refused. With `tested` among the
+//! names, `wyvec oracle` holds it to that meaning, for every CPU that is named, on any machine.
+//!
+//! For a CPU each question has one answer, so each CPU has a version of the program, and all of them are looked at each time:
+//! what is wrong on another CPU is found on this one.
+
+use crate::lex::mistake;
+use crate::opt::told_facts;
+use crate::parse::ends_there;
+use crate::program::{Program, E};
+use crate::tree::*;
+use crate::typed::*;
+use crate::walk::{declares, lookup};
+
+/// How the parser leaves a question; no source has a name like this.
+pub const AVAILABLE: &str = "#available";
+
+const V3: &[&str] = &["x86_64", "avx2", "bmi2"];
+const V4: &[&str] = &["x86_64", "avx2", "bmi2", "avx512f", "avx512bw", "avx512vl"];
+const ARM: &[&str] = &["arm64"];
+const MATRIX: &[&str] = &["arm64", "sme", "sme2"];
+
+/// What `@available` may ask for, as clang calls it but with `_` for `-`, and what each has for sure. A CPU has all that is
+/// behind it here.
+pub const CPUS: [(&str, &[&str]); 21] = [
+    ("x86_64", &[]), ("avx2", &["x86_64"]), ("bmi2", &["x86_64"]), ("avx512f", &["x86_64", "avx2"]),
+    ("avx512bw", &["x86_64", "avx2", "avx512f"]), ("avx512vl", &["x86_64", "avx2", "avx512f"]),
+    ("znver3", V3), ("znver4", V4), ("znver5", V4), ("icelake_server", V4), ("sapphirerapids", V4), ("emeraldrapids", V4),
+    ("graniterapids", V4),
+    ("arm64", &[]), ("sme", ARM), ("sme2", &["arm64", "sme"]),
+    ("apple_m1", ARM), ("apple_m2", ARM), ("apple_m3", ARM), ("apple_m4", MATRIX), ("apple_m5", MATRIX),
+];
+
+pub fn is_known(name: &str) -> bool {
+    CPUS.iter().any(|c| c.0 == name)
+}
+
+/// All that holds for a CPU of that name.
+pub fn had_by(name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((n, more)) = CPUS.iter().find(|c| c.0 == name) {
+        out.push(String::from(*n));
+        out.extend(more.iter().map(|m| String::from(*m)));
+    }
+    out
+}
+
+#[derive(Clone)]
+pub struct Query {
+    pub names: Vec<String>,
+    pub tested: bool,
+    pub line: u64,
+}
+
+impl Query {
+    fn of(c: &Expr, line: u64) -> Option<Query> {
+        match c {
+            Expr::Call(x, how, all) if x == AVAILABLE => {
+                let names = all.iter().filter_map(|e| match e {
+                    Expr::Var(x) => Some(x.clone()),
+                    _ => None,
+                });
+                Some(Query { names: names.collect(), tested: how == "tested", line })
+            }
+            _ => None,
+        }
+    }
+
+    pub fn holds(&self, present: &[String]) -> bool {
+        self.names.iter().any(|n| present.contains(n))
+    }
+
+    fn shown_as(&self, tested: bool) -> String {
+        format!("@available({}{})", self.names.join(", "), if tested { ", tested" } else { "" })
+    }
+
+    pub fn shown(&self) -> String {
+        self.shown_as(self.tested)
+    }
+}
+
+fn queries(body: &[Stmt], out: &mut Vec<Query>) {
+    for s in body.iter() {
+        if let Stmt::If(c, _, _, l) = s {
+            out.extend(Query::of(c, *l));
+        }
+        for b in s.bodies() {
+            queries(b, out);
+        }
+    }
+}
+
+/// With each question answered. `others`: what is declared more than once in the method, so that it has to stay in a block of
+/// its own.
+fn answered(present: &[String], others: &[String], body: &[Stmt]) -> Vec<Stmt> {
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let asked = match s {
+            Stmt::If(c, a, b, l) => Query::of(c, *l).map(|q| (if q.holds(present) { a } else { b }, *l)),
+            _ => None,
+        };
+        let (way, l) = match asked {
+            Some((way, l)) => (answered(present, others, way), l),
+            None => {
+                out.push(s.with(&|e| e.clone(), &|b| answered(present, others, b)));
+                continue;
+            }
+        };
+        let mut declared = Vec::new();
+        declares(&way, &mut declared);
+        if !declared.iter().any(|x| others.contains(x)) {
+            out.extend(way);
+            continue;
+        }
+        let after = if way.last().map_or(false, |s| ends_there(s)) { way.clone() } else { Vec::new() };
+        out.push(Stmt::If(Expr::Bool(true), way, after, l));
+    }
+    out
+}
+
+/// A method that asks: its class, the method, and what it asks.
+pub type Asker = (String, Sig, Vec<Query>);
+
+/// Is there only such code in it as is compared?
+fn is_compared(s: &Code) -> bool {
+    match s {
+        Code::Seq(a, b) | Code::If(_, a, b) => is_compared(a) && is_compared(b),
+        Code::While(_, b) => is_compared(b),
+        Code::Skip | Code::Set(_, _, _) | Code::Store(_, _, _, _, _) | Code::Ret | Code::RetVal(_, _) | Code::Assume(_, _) => true,
+        _ => false,
+    }
+}
+
+/// Is it the same but for what the optimizer changes, which is nothing? With buffers of its own it is not looked at.
+fn is_alike(a: &Def, b: &Def) -> bool {
+    match (a, b) {
+        (Def::Fun(f), Def::Fun(g)) => {
+            f.bufs.is_empty() && g.bufs.is_empty() && f.accel == g.accel && {
+                let (a, b) = (told_facts(&f.body), told_facts(&g.body));
+                is_compared(&a) && a == b
+            }
+        }
+        _ => false,
+    }
+}
+
+impl Program {
+    /// The methods that ask.
+    pub fn askers(&self) -> Vec<Asker> {
+        let mut out = Vec::new();
+        for (n, defs, _) in self.impls.iter() {
+            for (d, b) in defs.iter() {
+                let mut all = Vec::new();
+                queries(b, &mut all);
+                if !all.is_empty() {
+                    out.push((n.clone(), d.clone(), all));
+                }
+            }
+        }
+        out
+    }
+
+    /// The program as it is on a CPU that has those. It asks nothing any more.
+    pub fn on(mut self, present: &[String]) -> Program {
+        self.here = Vec::new();
+        if self.askers().is_empty() {
+            return self;
+        }
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut all = Vec::new();
+                declares(b, &mut all);
+                all.extend(d.params.iter().map(|p| p.name.clone()));
+                let others: Vec<String> = all.iter().filter(|x| all.iter().filter(|y| y == x).count() > 1).cloned().collect();
+                *b = answered(present, &others, b);
+            }
+        }
+        self
+    }
+
+    /// The CPUs for which a program differs: for each, its name and what it has. One for each way to answer all the questions,
+    /// and none for the way where no answer is yes.
+    pub fn cpus(&self) -> Vec<(String, Vec<String>)> {
+        let qs: Vec<Query> = self.askers().into_iter().flat_map(|a| a.2).collect();
+        let answers = |has: &[String]| -> Vec<bool> { qs.iter().map(|q| q.holds(has)).collect() };
+        let is_named = |c: &str| qs.iter().any(|q| q.names.iter().any(|n| n == c));
+        let mut all: Vec<(String, Vec<String>)> = CPUS.iter().map(|c| (String::from(c.0), had_by(c.0))).collect();
+        all.push((String::from("this CPU"), self.here.clone()));
+        // first those that are named, as they say most
+        let (mut named, mut rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|c| is_named(&c.0));
+        named.append(&mut rest);
+        let mut seen = vec![answers(&[])];
+        let mut out = Vec::new();
+        for c in named {
+            let a = answers(&c.1);
+            if !seen.contains(&a) {
+                seen.push(a);
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// The program for the CPU that `here` says, after a look at those for all others.
+    pub fn checked(self) -> E<Prog> {
+        let askers = self.askers();
+        if askers.is_empty() {
+            return self.checked_here();
+        }
+        let base = self.clone().on(&[]).checked_here()?;
+        for (cpu, has) in self.cpus() {
+            let other = match self.clone().on(&has).checked_here() {
+                Ok(p) => p,
+                Err(mut ms) => {
+                    for m in ms.iter_mut() {
+                        m.notes.push(format!("this is so where the CPU is {cpu}"));
+                    }
+                    return Err(ms);
+                }
+            };
+            for (n, d, qs) in askers.iter() {
+                let q = match qs.iter().find(|q| !q.tested && q.holds(&has)) {
+                    Some(q) => q,
+                    None => continue,
+                };
+                let symbol = symbol_of(n, d.method, &d.selector);
+                let same = match (lookup(&base, &symbol), lookup(&other, &symbol)) {
+                    (Some(a), Some(b)) => is_alike(a, b),
+                    _ => false,
+                };
+                if !same {
+                    let mut m = mistake(q.line, format!("wyvec cannot show that this does the same on {cpu} as on other CPUs"));
+                    m.code = Some("WVN091");
+                    m.notes.push(String::from("a program may not mean something else on another CPU"));
+                    m.notes.push(format!("`{}` lets it through, and `wyvec oracle` then compares the results", q.shown_as(true)));
+                    return Err(vec![m]);
+                }
+            }
+        }
+        let here = self.here.clone();
+        self.on(&here).checked_here()
+    }
+}

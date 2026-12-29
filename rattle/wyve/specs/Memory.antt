@@ -1,0 +1,92 @@
+-- What a kernel does to memory. Arithmetic is left open, so what is proven holds for
+-- floats bit for bit. A run is a relation between the memory before and after.
+from Rattle.wyve.specs.Kernel use Declared, Name, touches
+from native.List use get_elem?
+from Rattle.wyve.types use typed-Bound as Bound, typed-Idx as Idx, typed-Put as Put, typed-Step as Step, typed-Term as Term, tree-Op as Op
+use Rattle.wyve.types as types
+from RattleGenerated.Prelude use Option, Some, cond, pos, ⊤, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-◌, ◌≡◌, ◌≢◌, ◌<ℤ◌, ◌≤ℤ◌
+from Prim.Native.Nat use suc, zero
+from std.List use List, [], ◌∷◌
+
+-- A block, and a place in it
+abbrev pub Loc : Type 0
+Loc = ℕ × ℤ
+
+pub record Ops (F : Type 0) : Type 0 where
+  pub lit : ℕ → F
+  pub bin : Op → F → F → F
+  pub neg : F → F
+  pub exp : F → F
+  pub fma : F → F → F → F
+
+-- The arguments of a call
+pub record Env (F : Type 0) : Type 0 where
+  pub scalar : Name → F
+  pub size : Name → ℕ
+  pub ptr : Name → Loc
+
+mod _ {F : Type 0} (ops : Ops F) (env : Env F) where
+  abbrev pub place : Name → ℤ → Loc
+  place a k = ((env.ptr a).0 , (env.ptr a).1 +ℤ k)
+
+  abbrev pub index : Idx → ℕ → ℤ
+  index x i = cond x.iv (pos i +ℤ x.off) x.off
+
+  abbrev pub value : Term → (Loc → F) → ℕ → F
+  value (types.typed-Term.Lit b) _ _ = ops.lit b
+  value (types.typed-Term.Var x) _ _ = env.scalar x
+  value (types.typed-Term.Load a x) m i = m (place a (index x i))
+  value (types.typed-Term.Bin op a b) m i = ops.bin op (value a m i) (value b m i)
+  value (types.typed-Term.Neg a) m i = ops.neg (value a m i)
+  value (types.Exp a) m i = ops.exp (value a m i)
+  value (types.typed-Term.Fma a b c) m i = ops.fma (value a m i) (value b m i) (value c m i)
+
+  -- One assignment
+  abbrev pub Stores : Put → ℕ → (Loc → F) → (Loc → F) → Type 0
+  Stores p i m after =
+    (after (place p.arr (index p.idx i)) ≡ value p.rhs m i)
+      × ((l : Loc) → l ≢ place p.arr (index p.idx i) → after l ≡ m l)
+
+  abbrev pub Body : List Put → ℕ → (Loc → F) → (Loc → F) → Type 0
+  Body [] _ m after = (l : Loc) → after l ≡ m l
+  Body (p ∷ rest) i m after = (mid : Loc → F) × Stores p i m mid × Body rest i mid after
+
+  -- So many rounds from `i` on
+  abbrev pub Rounds : List Put → ℕ → ℕ → (Loc → F) → (Loc → F) → Type 0
+  Rounds _ zero _ m after = (l : Loc) → after l ≡ m l
+  Rounds body (suc n) i m after = (mid : Loc → F) × Body body i m mid × Rounds body n (suc i) mid after
+
+  abbrev pub limit : Bound → ℕ
+  limit (types.typed-Bound.Param n s) = env.size n - s
+  limit (types.typed-Bound.Lit n) = n
+
+  abbrev pub Does : Step → (Loc → F) → (Loc → F) → Type 0
+  Does (types.typed-Step.Put a) = Body [ a ] 0
+  Does (types.typed-Step.Loop _ lo hi body _) = Rounds body (limit hi - lo) lo
+
+  abbrev pub Runs : List Step → (Loc → F) → (Loc → F) → Type 0
+  Runs [] m after = (l : Loc) → after l ≡ m l
+  Runs (s ∷ rest) m after = (mid : Loc → F) × Does s m mid × Runs rest mid after
+
+  -- ---- Live memory. `live b` is the length of block `b`, if it is there.
+  abbrev pub Valid : (ℕ → Option ℕ) → Loc → Type 0
+  Valid live l = (s : ℕ) × (live l.0 ≡ Some s) × (pos 0 ≤ℤ l.1) × (l.1 <ℤ pos s)
+
+  -- What the caller promises by `@bounds(x: n)`
+  abbrev pub Fits : List (Name × Name) → (ℕ → Option ℕ) → Type 0
+  Fits lens live = (x n : Name) → Declared lens x n →
+    (s : ℕ) × (live (env.ptr x).0 ≡ Some s) × (pos 0 ≤ℤ (env.ptr x).1) × ((env.ptr x).1 +ℤ pos (env.size n) ≤ℤ pos s)
+
+  -- In round `i` every access to an array with a declared length is to live memory.
+  abbrev pub BodySafe : List (Name × Name) → (ℕ → Option ℕ) → List Put → ℕ → Type 0
+  BodySafe lens live all i = (k : ℕ) (p : Put) → get_elem? all k ≡ Some p → (j : ℕ) (t : Name × Idx) → get_elem? (touches p) j ≡ Some t
+    → (n : Name) → Declared lens t.0 n → Valid live (place t.0 (index t.1 i))
+
+  -- The rounds are those of `Rounds`.
+  abbrev pub RoundsSafe : List (Name × Name) → (ℕ → Option ℕ) → List Put → ℕ → ℕ → Type 0
+  RoundsSafe _ _ _ zero _ = ⊤
+  RoundsSafe lens live all (suc n) i = BodySafe lens live all i × RoundsSafe lens live all n (suc i)
+
+  abbrev pub StepSafe : List (Name × Name) → (ℕ → Option ℕ) → Step → Type 0
+  StepSafe lens live (types.typed-Step.Put a) = BodySafe lens live [ a ] 0
+  StepSafe lens live (types.typed-Step.Loop _ lo hi body _) = RoundsSafe lens live body (limit hi - lo) lo

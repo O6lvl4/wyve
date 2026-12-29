@@ -1,0 +1,54 @@
+// Every way to print a value. The oracle holds the output to the model's; output.c
+// holds the numbers to C's `printf`.
+
+@interface Say
++ (void)whole:(int)a and:(Int64)b size:(UInteger)n;
++ (void)real:(double)x and:(float)y;
++ (void)letter:(Byte)c flag:(BOOL)on;
++ (void)greet:(String *)name;
++ (int)twice:(int)x;
++ (void)order:(int)x;
++ (void)rowsOf:(UInteger)n;
+@end
+
+@implementation Say
+
++ (void)whole:(int)a and:(Int64)b size:(UInteger)n { Log(@"%d %d %zu %d %%", a, b, n, 1 - 2); }
+
++ (void)real:(double)x and:(float)y { Log(@"%f|%.0f|%.1f|%.3f|%.17f|%f", x, x, x, x, x, y); }
+
++ (void)letter:(Byte)c flag:(BOOL)on { Print(@"[%c]%d%d%c", c, on, !on && c == 'x', '\n'); }
+
++ (void)greet:(String *)name
+{
+    UInteger half = name.length / 2;
+    String *first = [name substringFrom:0 length:half];
+    Log(@"%@ (%zu) starts with %@", name, name.length, first);
+}
+
++ (int)twice:(int)x { Print(@"<%d>", x); return x * 2; }
+
+// The calls run before anything of the line is printed.
++ (void)order:(int)x { Log(@"a %d b %d", [Say twice:x], [Say twice:[Say twice:3]]); }
+
++ (void)rowsOf:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        for (UInteger j = 0; j < i; j++) { Print(@"*"); }
+        Log(@"");
+    }
+}
+
+@end
+
+int main(void)
+{
+    [Say whole:-5 and:-9223372036854775807 size:18446744073709551615];
+    [Say real:-0.125 and:0.1f];
+    [Say letter:'x' flag:YES];
+    [Say greet:@"こんにちは"];
+    [Say order:1];
+    [Say rowsOf:3];
+    Log(@"%.2f %.2f %.2f %@", 0.125, 0.375, 1.0e300 * 1.0e300, @"done");
+    return 7;
+}

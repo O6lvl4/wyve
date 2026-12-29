@@ -1,0 +1,21 @@
+// Loops through what a call returns, and constant strings in blocks.
+const String *N = @"a,b";
+typedef struct { int x; } Ball;
+@interface Q
++ (String *)g;
++ (Array<int> *)upTo:(int)n;
++ (void)each:(void (^)(int x))body;
+@end
+@implementation Q
++ (String *)g { return N; }
++ (Array<int> *)upTo:(int)n { MutableArray<int> *xs = [MutableArray arrayWithLength:(UInteger)n]; for (UInteger i = 0; i < (UInteger)n; i++) xs[i] = (int)(i * i); return xs; }
++ (void)each:(void (^)(int x))body { body(1); body(2); }
+@end
+int main(void) {
+  [Q each:^(int x) { Log(@"%d %@", x, N); }];
+  @autoreleasepool {
+    for (String *p in [N componentsSeparatedByString:@","]) Log(@"%@", p);
+    for (int x in [Q upTo:4]) { for (int y in [Q upTo:x]) Print(@"%d ", y); Print(@"(%d) ", x); }
+    Log(@"%@", [Q g]);
+  }
+  return 0; }

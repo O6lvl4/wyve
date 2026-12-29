@@ -1,0 +1,93 @@
+// Pairs of methods: `new…` in a form of Objective-C, and `plain…` in what it stands for. `forms_cost` in test.py wants the
+// first to be no worse than the second once LLVM is through with it.
+@interface Ball : Struct
+@property (nonatomic) int x;
+@property (nonatomic) int y;
+- (instancetype)initWithX:(int)x;
+@end
+@implementation Ball
+- (instancetype)initWithX:(int)x
+{
+    self = [super init];
+    if (self) { _x = x; }
+    return self;
+}
+@end
+
+@interface Help
++ (int)each:(Array<int> *)xs most:(int)most by:(int (^)(int, int))pick;
+@end
+@implementation Help
++ (int)each:(Array<int> *)xs most:(int)most by:(int (^)(int, int))pick { for (int x in xs) most = pick(most, x); return most; }
+@end
+
+@interface F
++ (Integer)newIntCounter:(Array<int> *)xs;
++ (Integer)plainIntCounter:(Array<int> *)xs;
++ (Integer)newForIn:(Array<int> *)xs;
++ (Integer)plainForIn:(Array<int> *)xs;
++ (int)newGrid:(int)k;
++ (int)plainGrid:(int)k;
++ (int)newRows:(Array<Array<int> *> *)rows;
++ (int)plainRows:(Array<int> *)xs;
++ (int)newRowsAt:(Array<Array<int> *> *)rows;
++ (int)plainRowsAt:(Array<int> *)xs;
++ (int)newBlock:(Array<int> *)xs;
++ (int)plainBlock:(Array<int> *)xs;
++ (int)newPassed:(Array<int> *)xs;
++ (int)plainPassed:(Array<int> *)xs;
++ (int)newInit:(int)n;
++ (int)plainInit:(int)n;
+@bounds(balls: n) + (void)newAccess:(Ball *)balls count:(UInteger)n;
+@bounds(balls: n) + (void)plainAccess:(Ball *)balls count:(UInteger)n;
+@end
+
+@implementation F
+
++ (Integer)newIntCounter:(Array<int> *)xs { Integer s; for (int i = 0; i < xs.count; i++) s += xs[i]; return s; }
++ (Integer)plainIntCounter:(Array<int> *)xs { Integer s = 0; for (UInteger i = 0; i < xs.count; i++) { s += xs[i]; } return s; }
+
++ (Integer)newForIn:(Array<int> *)xs { Integer s; for (int x in xs) s += x; return s; }
++ (Integer)plainForIn:(Array<int> *)xs { Integer s = 0; for (UInteger i = 0; i < xs.count; i++) { s += xs[i]; } return s; }
+
++ (int)newGrid:(int)k
+{
+    int g[64][100];
+    for (int i = 0; i < 64; i++) for (int j = 0; j < 100; j++) g[i][j] = j ^ k;
+    int most;
+    for (int i = 0; i < 64; i++) for (int j = 0; j < 100; j++) if (g[i][j] > most) most = g[i][j];
+    return most;
+}
++ (int)plainGrid:(int)k
+{
+    int g[6400];
+    for (int i = 0; i < 64; i++) { for (int j = 0; j < 100; j++) { g[i * 100 + j] = j ^ k; } }
+    int most = 0;
+    for (int i = 0; i < 64; i++) { for (int j = 0; j < 100; j++) { if (g[i * 100 + j] > most) { most = g[i * 100 + j]; } } }
+    return most;
+}
+
++ (int)newRows:(Array<Array<int> *> *)rows { int most; for (Array<int> *row in rows) for (int x in row) if (x > most) most = x; return most; }
++ (int)plainRows:(Array<int> *)xs { int most = 0; for (UInteger i = 0; i < xs.count; i++) { if (xs[i] > most) { most = xs[i]; } } return most; }
+
++ (int)newRowsAt:(Array<Array<int> *> *)rows
+{
+    int most;
+    for (int i = 0; i < rows.count; i++) for (int j = 0; j < rows[i].count; j++) if (rows[i][j] > most) most = rows[i][j];
+    return most;
+}
++ (int)plainRowsAt:(Array<int> *)xs { int most = 0; for (UInteger i = 0; i < xs.count; i++) { if (xs[i] > most) { most = xs[i]; } } return most; }
+
++ (int)newBlock:(Array<int> *)xs { int (^larger)(int, int) = ^(int a, int b) { return a > b ? a : b; }; int most; for (int x in xs) most = larger(most, x); return most; }
++ (int)plainBlock:(Array<int> *)xs { int most = 0; for (int x in xs) { most = most > x ? most : x; } return most; }
+
++ (int)newPassed:(Array<int> *)xs { return [Help each:xs most:0 by:^(int a, int b) { return a > b ? a : b; }]; }
++ (int)plainPassed:(Array<int> *)xs { int most = 0; for (int x in xs) { most = most > x ? most : x; } return most; }
+
++ (int)newInit:(int)n { int s; for (int i = 0; i < n; i++) { Ball b = [[Ball alloc] initWithX:i]; s ^= b.x + b.y; } return s; }
++ (int)plainInit:(int)n { int s = 0; for (int i = 0; i < n; i++) { Ball b = {i, 0}; s ^= b.x + b.y; } return s; }
+
++ (void)newAccess:(Ball *)balls count:(UInteger)n { for (UInteger i = 0; i < n; i++) { [balls[i] setX:[balls[i] y]]; } }
++ (void)plainAccess:(Ball *)balls count:(UInteger)n { for (UInteger i = 0; i < n; i++) { balls[i].x = balls[i].y; } }
+
+@end

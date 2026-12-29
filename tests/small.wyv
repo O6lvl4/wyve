@@ -1,0 +1,28 @@
+// Sums that lose their checks while the numbers are small, and must still stop where they do not fit.
+@interface Small
++ (UInt64)from:(UInt64)x rounds:(UInt64)n;
++ (UInt64)chain:(UInt64)x and:(UInt64)y rounds:(UInt64)n;
+@end
+
+@implementation Small
++ (UInt64)from:(UInt64)x rounds:(UInt64)n
+{
+    UInt64 left = n % 200;
+    while (left != 0) {
+        if (x % 2 == 0) { x = x / 2 + 7; } else { x = 5 * x + 3; }
+        left -= 1;
+    }
+    return x;
+}
++ (UInt64)chain:(UInt64)x and:(UInt64)y rounds:(UInt64)n
+{
+    UInt64 left = n % 200;
+    while (left != 0) {
+        // `y` is no longer what it was when the second sum uses it
+        if (x < y) { x = 9 * x + 1; } else { y = 128 * y + 1; }
+        x = y * 3 + 2;
+        left -= 1;
+    }
+    return x ^ y;
+}
+@end

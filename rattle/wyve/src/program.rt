@@ -1,0 +1,95 @@
+//! A whole program between the parser and the check: its files are one, and its constants literals.
+
+use crate::lex::{mistake, Mistake};
+use crate::load::Joined;
+use crate::tree::*;
+
+/// The mistakes that were found, all at once.
+pub type E<T> = Result<T, Vec<Mistake>>;
+
+pub fn wrong<T>(line: u64, message: String) -> E<T> {
+    Err(vec![mistake(line, message)])
+}
+
+pub fn unsupported<T>(line: u64, message: String) -> E<T> {
+    let mut m = mistake(line, message);
+    m.unsupported = true;
+    Err(vec![m])
+}
+
+pub type Fields = Vec<(String, Number)>;
+
+/// A method with its body.
+pub type Def = (Sig, Vec<Stmt>);
+
+#[derive(Clone)]
+pub struct Program {
+    pub ifaces: Vec<(String, Vec<Sig>, u64)>,
+    pub impls: Vec<(String, Vec<Def>, u64)>,
+    pub extensions: Vec<(String, Vec<Sig>, u64)>,
+    pub structs: Vec<(String, Fields)>,
+    /// The fields that are structs: in which, which, and of what type. After `settle`, `structs` has their
+    /// fields in their place.
+    pub parts: Vec<(String, String, String)>,
+    /// The fields that are strings: in which struct, and which. `settle` moves them here from `parts`.
+    pub texts: Vec<(String, String)>,
+    /// The fields that are arrays: in which struct, which, and of what, with a `+` before it for those that change.
+    /// As those.
+    pub lists: Vec<(String, String, String)>,
+    /// Of the structs that have some inside: where each field starts, and the size
+    pub layouts: Vec<(String, Vec<u64>, u64)>,
+    pub readonly: Vec<(String, String)>,
+    pub columnar: Vec<String>,
+    /// What the CPU has that is compiled for, by the names of `@available`
+    pub here: Vec<String>,
+    /// The constants that each file sees
+    pub constants_of: Vec<Vec<(String, Expr)>>,
+    /// Is it for a machine that is `Machine::x86`, or `Machine::masked`? Then a part of the prelude is written another way.
+    pub x86: bool,
+    pub masked: bool,
+}
+
+impl Program {
+    pub fn of(j: Joined) -> Program {
+        let m = j.module;
+        let mut structs = Vec::new();
+        let mut parts = Vec::new();
+        for (n, fields) in m.structs.iter() {
+            for (f, _, of) in fields.iter() {
+                if let Some(s) = of {
+                    parts.push((n.clone(), f.clone(), s.clone()));
+                }
+            }
+            structs.push((n.clone(), fields.iter().map(|f| (f.0.clone(), f.1)).collect()));
+        }
+        Program {
+            ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
+            layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+        }
+    }
+
+    pub fn fields(&self, n: &str) -> Option<&Fields> {
+        crate::walk::lookup(&self.structs, n)
+    }
+
+    pub fn iface(&self, n: &str) -> Option<&(String, Vec<Sig>, u64)> {
+        self.ifaces.iter().find(|i| i.0 == n)
+    }
+
+    /// What struct or string the field is, if it is one.
+    pub fn part(&self, n: &str, f: &str) -> Option<&String> {
+        self.parts.iter().find(|p| p.0 == n && p.1 == f).map(|p| &p.2)
+    }
+}
+
+impl Sig {
+    /// The same method, as far as Objective-C is concerned.
+    pub fn is_same(&self, other: &Sig) -> bool {
+        self.method == other.method && self.selector == other.selector
+    }
+
+    /// `- moveBy:`. The types are not part of it.
+    pub fn shown(&self) -> String {
+        format!("{} {}", if self.method { "-" } else { "+" }, self.selector)
+    }
+}

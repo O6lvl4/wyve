@@ -17,19 +17,19 @@
 @interface Inner
 
 @effect(reads(x), writes(z))
-+ (void)w:(@noalias const float *)x
-          z:(@noalias float *)z
-      count:(WYVUInteger)n;
++ (void)w:(const float *restrict)x
+          z:(float *restrict)z
+      count:(UInteger)n;
 
 @end
 
 @implementation Inner
 
-+ (void)w:(@noalias const float *)x
-          z:(@noalias float *)z
-      count:(WYVUInteger)n
++ (void)w:(const float *restrict)x
+          z:(float *restrict)z
+      count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         z[i] = x[i];
     }
 }
@@ -39,17 +39,17 @@
 @interface Outer
 
 @effect(reads(x))
-+ (void)run:(@noalias const float *)x
-            z:(@noalias float *)z
-        count:(WYVUInteger)n;
++ (void)run:(const float *restrict)x
+            z:(float *restrict)z
+        count:(UInteger)n;
 
 @end
 
 @implementation Outer
 
-+ (void)run:(@noalias const float *)x
-            z:(@noalias float *)z
-        count:(WYVUInteger)n
++ (void)run:(const float *restrict)x
+            z:(float *restrict)z
+        count:(UInteger)n
 {
     [Inner w:x z:z count:n];      // writes z — but Outer's @effect hides it
 }

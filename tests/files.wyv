@@ -1,0 +1,73 @@
+// Files, standard input and the program's arguments. Tested by `files` in test.py.
+
+@interface Text
++ (UInteger)lines:(String *)text;
++ (int)copy:(String *)from to:(String *)to;
++ (int)numbers;
+@end
+
+@implementation Text
+
++ (UInteger)lines:(String *)text
+{
+    UInteger n = 0;
+    for (UInteger i = 0; i < text.length; i++) { if (text[i] == '\n') { n += 1; } }
+    return n;
+}
+
++ (int)copy:(String *)from to:(String *)to
+{
+    if (![File isReadableFileAtPath:from]) { Log(@"cannot read %@", from); return 1; }
+    String *text = [String stringWithContentsOfFile:from];
+    Log(@"%zu bytes, %zu lines", text.length, [Text lines:text]);
+    if (![text writeToFile:to]) { Log(@"cannot write %@", to); return 2; }
+    return 0;
+}
+
+// Adds up a number a line, and says after each line how far it is.
++ (int)numbers
+{
+    int sum = 0;
+    while (YES) {
+        @autoreleasepool {
+            String *line = [Input readLine];
+            if (line.length == 0) { break; }
+            sum += [line intValue];
+            Log(@"%d", sum);
+        }
+    }
+    return 0;
+}
+
+@end
+
+int main(void)
+{
+    UInteger n = [ProcessInfo argumentCount];
+    if (n == 1) { Log(@"what?"); return 9; }
+    String *what = [ProcessInfo argumentAtIndex:1];
+    if ([what isEqualToString:@"copy"]) {
+        return [Text copy:[ProcessInfo argumentAtIndex:2] to:[ProcessInfo argumentAtIndex:3]];
+    }
+    if ([what isEqualToString:@"numbers"]) { return [Text numbers]; }
+    if ([what isEqualToString:@"append"]) {
+        Print(@"one ");
+        BOOL ok = [[ProcessInfo argumentAtIndex:3] appendToFile:[ProcessInfo argumentAtIndex:2]];
+        Log(@"two");
+        if (ok) { return 0; }
+        return 3;
+    }
+    if ([what isEqualToString:@"input"]) {
+        String *first = [Input readLine];
+        String *rest = [Input readToEnd];
+        String *more = [Input readToEnd];
+        Print(@"%zu|%@|%zu", first.length, rest, more.length);
+        return 0;
+    }
+    if ([what isEqualToString:@"open"]) {
+        Log(@"%@", [String stringWithContentsOfFile:[ProcessInfo argumentAtIndex:2]]);
+        return 0;
+    }
+    for (UInteger i = 1; i < n; i++) { Print(@"[%@]", [ProcessInfo argumentAtIndex:i]); }
+    return 0;
+}

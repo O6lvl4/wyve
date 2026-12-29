@@ -1,0 +1,16 @@
+// A program in several files. Expected output: see `several_files` in test.py.
+#import "Ball.wyv"
+#import "parts/Table.wyv"
+
+const UInteger COUNT = 3;
+
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Ball> *balls = [MutableArray arrayWithLength:COUNT];
+        for (UInteger i = 0; i < COUNT; i++) { balls[i].speed = (float)(i + 1); }
+        [Balls move:balls count:balls.count by:0.5f];
+        [Table show:balls count:balls.count];
+    }
+    return (int)COUNT;
+}

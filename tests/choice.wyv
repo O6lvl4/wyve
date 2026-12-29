@@ -1,0 +1,20 @@
+// A `? :` of plain numbers is of the type that its place needs: a parameter's, or a field's.
+typedef struct { UInteger a; int k; } N;
+@interface B : Struct
+@property UInteger n;
+- (void)add:(UInteger)x and:(int)y;
+@end
+@implementation B
+- (void)add:(UInteger)x and:(int)y { self.n += x + (UInteger)y; }
+@end
+@interface T
++ (UInteger)f:(int)a of:(UInteger)b;
++ (int)g:(N)n;
+@end
+@implementation T
++ (UInteger)f:(int)a of:(UInteger)b { return b * 10 + (UInteger)a; }
++ (int)g:(N)n { return (int)n.a + n.k; }
+@end
+int main(void) { BOOL b = YES; B x = {5}; int c = 3;
+  UInteger z = [T f:b ? 1 : 0 of:c > 2 ? c > 5 ? 9 : 7 : 0] + 1; [x add:b ? 2 : 3 and:!b ? 2 : 3]; [x add:[T f:1 of:!b ? 0 : 2] and:0];
+  Log(@"%zu %zu %d", z, x.n, [T g:(N){b ? 4 : 5, 6}]); return 0; }

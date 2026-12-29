@@ -1,0 +1,87 @@
+// Methods that can make an array longer, and return a string.
+typedef struct { int n; String *name; } Entry;
+
+@interface T
++ (String *)nameOf:(String *)key in:(MutableDictionary<String *> *)d;
++ (String *)again:(String *)key in:(MutableDictionary<String *> *)d;
++ (String *)add:(int)n to:(MutableArray<int> *)xs;
++ (String *)last:(MutableArray<String *> *)names;
++ (String *)plain:(MutableDictionary<String *> *)d;
++ (String *)each:(int)n do:(int (^)(String *w))f;
+@end
+
+@interface Counter : Struct
+@property int hits;
+@property String *last;
+- (String *)see:(String *)word in:(MutableDictionary<int> *)seen;
+- (String *)rename:(String *)name;
+@end
+
+@interface String (Known)
+- (String *)knownIn:(MutableDictionary<int> *)seen;
+@end
+
+@implementation String (Known)
+- (String *)knownIn:(MutableDictionary<int> *)seen { seen[self]++; return seen[self] > 1 ? self : @"first"; }
+@end
+
+@implementation T
++ (String *)nameOf:(String *)key in:(MutableDictionary<String *> *)d
+{
+    if ([d containsKey:key]) return d[key];
+    d[key] = @"new";
+    return key.length > 3 ? @"none" : [key stringByAppendingString:@"?"];
+}
++ (String *)again:(String *)key in:(MutableDictionary<String *> *)d { return [self nameOf:key in:d]; }
++ (String *)add:(int)n to:(MutableArray<int> *)xs
+{
+    for (int i = 0; i < n; i++) [xs addObject:i * i];
+    if (n == 0) return @"";
+    String *s = [String stringWithFormat:@"%d added", n];
+    return s;
+}
++ (String *)last:(MutableArray<String *> *)names { String *s = [names[names.count - 1] stringByAppendingString:@"/"]; [names removeLastObject]; [names addObject:@"z"]; return [s substringFromIndex:3]; }
++ (String *)plain:(MutableDictionary<String *> *)d { return @"p"; }
++ (String *)each:(int)n do:(int (^)(String *w))f { String *s = @"."; for (int i = 0; i < n; i++) if (f(s)) s = [s stringByAppendingString:@"."]; return s; }
+@end
+
+@implementation Counter
+- (String *)see:(String *)word in:(MutableDictionary<int> *)seen { self.hits++; seen[word]++; self.last = word; return [String stringWithFormat:@"%@ %d of %d", word, seen[word], self.hits]; }
+- (String *)rename:(String *)name { String *old = self.last; self.last = [name stringByAppendingString:@"!"]; return old; }
+@end
+
+int main(void)
+{
+    MutableDictionary<String *> *d = [MutableDictionary dictionary];
+    d[@"a"] = @"one";
+    Log(@"%@ %@ %@ %zu", [T nameOf:@"a" in:d], [T nameOf:@"b" in:d], [T again:@"long" in:d], d.count);
+    String *x = [T nameOf:@"b" in:d];
+    d[x] = [T again:x in:d];
+    d[@"a"] = [[T nameOf:@"a" in:d] stringByAppendingString:[T nameOf:x in:d]];
+    Log(@"%@ %@ %zu %d", x, d[@"a"], [T nameOf:@"a" in:d].length, [[T nameOf:@"a" in:d] isEqualToString:d[@"a"]]);
+    [T nameOf:@"unused" in:d];
+    if ([[T nameOf:@"unused" in:d] isEqualToString:@"new"] && [T plain:d].length == 1) Log(@"%zu %c", d.count, x[0]);
+    x = [T plain:d];
+    x = d.count > 2 ? [T nameOf:@"a" in:d] : x;
+    Log(@"%@", x);
+
+    MutableArray<int> *xs = [MutableArray array];
+    Log(@"%@ [%@] %zu", [T add:20 to:xs], [T add:0 to:xs], xs.count);
+    MutableArray<String *> *names = [MutableArray array];
+    [names addObject:@"first"]; [names addObject:@"second"]; [names addObject:[T last:names]];
+    Log(@"%@", [names componentsJoinedByString:@","]);
+
+    MutableDictionary<int> *seen = [MutableDictionary dictionary];
+    Counter c;
+    String *said = [c see:@"x" in:seen];
+    said = [said stringByAppendingString:[c see:@"x" in:seen]];
+    Log(@"%@ %d %@", said, c.hits, c.last);
+    String *old = [c rename:@"y"];
+    Log(@"%@ %@ %@ %@", old, c.last, [c rename:@"w"], c.last);
+    Log(@"%@ %@ %@ %zu", [@"k" knownIn:seen], [old knownIn:seen], [c.last knownIn:seen], [old knownIn:seen].length);
+    Entry e = {1, [c see:@"q" in:seen]};
+    Log(@"%@", e.name);
+
+    Log(@"%@ %zu", [T each:3 do:^(String *w) { d[w] = @"b"; return w.length < 3 ? 1 : 0; }], d.count);
+    return 0;
+}

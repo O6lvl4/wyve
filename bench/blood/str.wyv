@@ -1,14 +1,14 @@
 @interface Str
-+ (WYVUInteger)eq:(WYVString *)a with:(WYVString *)b;
-+ (WYVUInteger)cmp:(WYVString *)a with:(WYVString *)b;
-+ (WYVUInteger)byte:(WYVString *)a find:(WYVByte)c;
-+ (WYVUInteger)find:(WYVString *)a part:(WYVString *)b;
-+ (int)number:(WYVString *)a;
++ (UInteger)eq:(String *)a with:(String *)b;
++ (UInteger)cmp:(String *)a with:(String *)b;
++ (UInteger)byte:(String *)a find:(Byte)c;
++ (UInteger)find:(String *)a part:(String *)b;
++ (int)number:(String *)a;
 @end
 @implementation Str
-+ (WYVUInteger)eq:(WYVString *)a with:(WYVString *)b { if ([a isEqualToString:b]) { return 1; } return 0; }
-+ (WYVUInteger)cmp:(WYVString *)a with:(WYVString *)b { if ([a compare:b] < 0) { return 1; } return 0; }
-+ (WYVUInteger)byte:(WYVString *)a find:(WYVByte)c { return [a indexOf:c]; }
-+ (WYVUInteger)find:(WYVString *)a part:(WYVString *)b { return [a indexOfString:b]; }
-+ (int)number:(WYVString *)a { return [a intValue]; }
++ (UInteger)eq:(String *)a with:(String *)b { if ([a isEqualToString:b]) { return 1; } return 0; }
++ (UInteger)cmp:(String *)a with:(String *)b { if ([a compare:b] < 0) { return 1; } return 0; }
++ (UInteger)byte:(String *)a find:(Byte)c { return [a indexOf:c]; }
++ (UInteger)find:(String *)a part:(String *)b { return [a indexOfString:b]; }
++ (int)number:(String *)a { return [a intValue]; }
 @end

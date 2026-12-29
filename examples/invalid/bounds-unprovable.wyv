@@ -15,19 +15,19 @@
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)shift:(@noalias const float *)x
-              y:(@noalias float *)y
-          count:(WYVUInteger)n;
++ (void)shift:(const float *restrict)x
+              y:(float *restrict)y
+          count:(UInteger)n;
 
 @end
 
 @implementation Stencil
 
-+ (void)shift:(@noalias const float *)x
-              y:(@noalias float *)y
-          count:(WYVUInteger)n
++ (void)shift:(const float *restrict)x
+              y:(float *restrict)y
+          count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = x[i + 1];          // i = n-1 ⇒ index n, out of range
     }
 }

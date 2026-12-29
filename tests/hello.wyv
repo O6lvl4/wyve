@@ -1,0 +1,70 @@
+// A whole program: `wyvec run tests/hello.wyv`.
+
+@interface Ball : Struct
+@property float x;
+@property float speed;
+- (void)moveBy:(float)dt;
+@end
+
+@implementation Ball
+- (void)moveBy:(float)dt { self.x += self.speed * dt; }
+@end
+
+@interface Game
++ (void)greet:(String *)name times:(UInteger)n;
++ (UInteger)countPrimesBelow:(UInteger)n;
++ (int)announce:(int)value;
+@end
+
+@implementation Game
+
++ (void)greet:(String *)name times:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        Print(@"%zu:", i);
+    }
+    Log(@" こんにちは、%@。100%% Wyve", name);
+}
+
++ (UInteger)countPrimesBelow:(UInteger)n
+{
+    BOOL composite[n];
+    UInteger count = 0;
+    for (UInteger i = 2; i < n; i++) {
+        if (!composite[i]) {
+            count += 1;
+            UInteger j = i * i;
+            while (j < n) { composite[j] = YES; j += i; }
+        }
+    }
+    return count;
+}
+
+// Prints and returns, to show what runs first.
++ (int)announce:(int)value
+{
+    Log(@"announcing %d", value);
+    return value * 2;
+}
+
+@end
+
+int main(void)
+{
+    Log(@"Hello, world!");
+    [Game greet:@"波" times:3];
+    Log(@"%zu primes below %d", [Game countPrimesBelow:1000], 1000);
+    Log(@"twice is %d", [Game announce:21]);
+
+    Ball ball = {0.5f, 2.0f};
+    for (UInteger step = 0; step < 3; step++) {
+        [ball moveBy:0.25f];
+        Log(@"step %zu: x = %.3f", step, ball.x);
+    }
+    Byte grade = 'A';
+    Log(@"grade %c, %d, %f", grade, -7, 2.5);
+    BOOL fast = ball.x > 1.5f && ball.speed == 2.0f;
+    if (fast) { Log(@"fast: %d, slow: %d", fast, !fast); }
+    Log(@"");
+    return 3;
+}

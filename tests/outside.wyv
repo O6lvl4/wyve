@@ -1,0 +1,47 @@
+// What can be outside of methods, and what constants come to. Also an Objective-C program.
+#pragma mark - Constants
+
+const int WORDS = 6, BYTES = WORDS * 4;
+static const UInteger ALL = ~0, HIGH = (UInteger)1 << 40;
+int const LEAST = -(2147483647) - 1;
+static int const MIXED = -7 / 2 * 10 + -7 % 3 + (5 | 2 << 3) - (-1 >> 1 ^ 5);
+const float THIRD = 1.0f / 3.0f, LESS = -THIRD * .5f;
+const double TENTH = 1.0 / 10.0 + 0.2;
+const BOOL WIDE = BYTES > 16 && !(WORDS == 5), NARROW = !WIDE;
+const int PICKED = BYTES > 16 ? BYTES : 16;
+
+@class Later, Other;
+;
+
+typedef enum : int { FlagNone, FlagBold = 1 << 0, FlagTall = 1 << 3, FlagBoth = FlagBold | FlagTall, FlagNext } Flag;
+typedef enum { ModeRead = -2, ModeWrite, ModeLast, } Mode;
+typedef enum Level : int { LevelLow = WORDS, LevelHigh } Level;
+enum { PLAIN = 'a', PLAINER };
+
+@interface Later
+typedef struct { int x; } Spot;
++ (Mode)next:(Mode)mode;
+enum { INSIDE = 40 };
++ (int)step;
+@end;
+
+@implementation Later
+#pragma mark Steps
+static const int STEP = INSIDE + 2;
++ (Mode)next:(Mode)mode { return mode + 1; };
+const int UNUSED = 1;
++ (int)step { return STEP; }
+@end
+
+int main(void)
+{
+    Level level = LevelHigh;
+    Spot spot = {PLAINER};
+    Log(@"%d %d %d %d %d", WORDS, BYTES, LEAST, MIXED, PICKED);
+    Log(@"%.9f %.9f %.17f", THIRD, LESS, TENTH);
+    Log(@"%d %d %zu", WIDE, NARROW, HIGH);
+    Log(@"%d %d %d %d", FlagTall, FlagBoth, FlagNext, level);
+    Log(@"%d %d %d", [Later next:ModeRead], ModeLast, spot.x);
+    Log(@"%d %zu", [Later step], ALL);
+    return 0;
+}

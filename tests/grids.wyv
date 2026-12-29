@@ -1,0 +1,65 @@
+// Arrays with more than one length, blocks in variables, and types that are left to the compiler.
+typedef int (^Op)(int, int);
+@interface T : Struct
+@property int x;
+- (int)twice;
++ (int)said:(int)n;
++ (String *)word;
+@bounds(p: n) + (int)sum:(const int *)p n:(UInteger)n;
++ (int)apply:(Op)op to:(int)n;
++ (int)twice:(Op)op to:(int)n;
+@end
+@implementation T
+- (int)twice { return _x * 2; }
++ (int)said:(int)n { Print(@"<%d>", n); return n; }
++ (String *)word { return @"w"; }
++ (int)sum:(const int *)p n:(UInteger)n { int s; for (int i = 0; i < n; i++) s += p[i]; return s; }
++ (int)apply:(Op)op to:(int)n { return op(n, 1); }
++ (int)twice:(Op)op to:(int)n { Op same = op; return [T apply:same to:n] + same(n, 2); }
+@end
+
+const int WIDE = 3;
+int main(void)
+{
+    int g[2][WIDE] = {{1, 2, 3}, {4, 5}}, h[][2] = {{1, 2}, {3, 4}, {5, 6}}, zero[2][2] = {0};
+    int s;
+    for (int i = 0; i < 2; i++) for (int j = 0; j < 3; j++) s += g[i][j];
+    g[1][2] = 7; g[0][1] += 2; g[1][0]++;
+    Log(@"%d %d %d %d %d %d", s, g[1][2], g[0][1], g[1][0], h[2][1], zero[1][1]);
+    Log(@"%d %d", g[[T said:1]][[T said:2]], [T sum:g n:6]);
+    double c[2][2][2];
+    c[1][0][1] = 1.5; c[1][1][1] = c[1][0][1] * 2;
+    T ts[2][2] = {{{1}, {2}}, {{3}, {4}}};
+    T t = ts[1][1]; ts[0][0] = t; ts[1][0].x = 9;
+    Log(@"%.1f %d %d %d", c[1][1][1], ts[0][0].x, [ts[1][0] twice], ts[0][1].x);
+    for (int k = 0; k < 2; k++) { int fresh[2][2]; fresh[1][1]++; Print(@"%d ", fresh[1][1]); }
+
+    // a block keeps what was around it when it was made
+    int n = 2;
+    String *z = @"z";
+    int (^add)(int, int) = ^int(int a, int b) { return a + b * n; };
+    void (^say)(void) = ^{ Print(@"%@ ", z); };
+    n = 100; z = @"other";
+    say(); say();
+    Log(@"%d %d %d", add(1, 2), [T apply:add to:5], [T twice:add to:5]);
+    Op less = ^(int x, int y) { return x - y + n; };
+    n = 1;
+    Op both = ^(int x, int y) { return less(y, x) * n; };
+    n = 0;
+    Log(@"%d %d %d", both(5, 3), [T apply:both to:4], [T twice:both to:4]);
+    MutableArray<int> *xs = [MutableArray array];
+    void (^put)(int) = ^(int k) { [xs addObject:k]; };
+    put(4); put(5);
+    for (int i = 0; i < 2; i++) { int (^more)(int) = ^(int x) { return x + i; }; put(more(10)); }
+    T u = {3};
+    int (^of)(void) = ^{ return u.x + [u twice]; };
+    u.x = 100;
+    Log(@"%zu %d %d %d", xs.count, xs[1], xs[3], of());
+
+    __auto_type a = 3; __auto_type b = 2.5; __auto_type w = [T word]; __auto_type v = [[T alloc] init]; __auto_type m = xs.count;
+    int p, q = 2, r = 5;
+    p = q *= r -= 1;
+    a = 4, b = 0.5;
+    Log(@"%d %.1f %@ %d %zu %d %d %d", a, b, w, v.twice, m, p, q, r);
+    return 0;
+}

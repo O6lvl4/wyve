@@ -1,0 +1,61 @@
+// Numbers with a sign that may or may not overflow: one question instead of a check for each step.
+
+@interface Signed
++ (Int64)digit:(Byte)c after:(Int64)v;
++ (Int64)twice:(Int64)v less:(Byte)c;
++ (Int64)square:(Int64)v;
+@bounds(s: n)
++ (Int64)sum:(const Byte *)s count:(UInteger)n from:(Int64)start;
+@bounds(s: n)
++ (Int64)list:(const Byte *)s count:(UInteger)n from:(Int64)start onto:(Int64)total;
+// the same from zero: the first rounds need no question
+@bounds(s: n)
++ (Int64)fresh:(const Byte *)s count:(UInteger)n;
+@bounds(s: n)
++ (Int64)both:(const Byte *)s count:(UInteger)n from:(Int64)x and:(Int64)y;
+@end
+
+@implementation Signed
++ (Int64)digit:(Byte)c after:(Int64)v { Int64 r = 0; r = v * 10 + (Int64)c - 48; return r; }
++ (Int64)twice:(Int64)v less:(Byte)c { Int64 r = 0; r = v * 2 - (Int64)c * 3; return r; }
+// too large for the question to help: it keeps its checks
++ (Int64)square:(Int64)v { Int64 r = 0; r = v * v + 1; return r; }
++ (Int64)sum:(const Byte *)s count:(UInteger)n from:(Int64)start
+{
+    Int64 v = start;
+    for (UInteger i = 0; i < n; i++) { v = v * 10 + (Int64)s[i] - 48; }
+    return v;
+}
+// eight rounds are asked about at once, while as many are left; the total keeps its check
++ (Int64)list:(const Byte *)s count:(UInteger)n from:(Int64)start onto:(Int64)total
+{
+    Int64 sum = total;
+    Int64 v = start;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c < 128) { sum += v; v = 0; } else { v = v * 10 + (Int64)c - 48; }
+    }
+    return sum - v;
+}
++ (Int64)fresh:(const Byte *)s count:(UInteger)n
+{
+    Int64 sum = 0;
+    Int64 v = 0;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c < 128) { sum += v; v = 0; } else { v = v * 10 + (Int64)c - 48; }
+    }
+    return sum - v;
+}
+// the second assignment needs what the first one made
++ (Int64)both:(const Byte *)s count:(UInteger)n from:(Int64)x and:(Int64)y
+{
+    Int64 a = x;
+    Int64 b = y;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = s[i];
+        if (c > 100) { a = a * 3 - b + 7; b = b - a; a = a - 1; } else { b = a * 9 + (Int64)c; }
+    }
+    return a - b;
+}
+@end

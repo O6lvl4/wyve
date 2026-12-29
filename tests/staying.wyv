@@ -1,0 +1,58 @@
+// A string does not change, whatever becomes of the array or the dictionary that it was taken from.
+@interface T
++ (String *)first:(Array<String *> *)names;
++ (void)mix:(MutableArray<String *> *)names keeping:(String *)s;
++ (String *)take:(MutableArray<String *> *)names;
+@end
+
+@implementation T
++ (String *)first:(Array<String *> *)names { return names[0]; }
++ (void)mix:(MutableArray<String *> *)names keeping:(String *)s
+{
+    [names sort]; [names removeAllObjects]; [names addObject:@"########"];
+    Log(@"%@ %@", s, names[0]);
+}
++ (String *)take:(MutableArray<String *> *)names { String *s = names[names.count - 1]; [names removeLastObject]; [names addObject:@"zz"]; return s; }
+@end
+
+int main(void)
+{
+    MutableArray<String *> *a = [MutableArray array];
+    [a addObject:@"zebra"]; [a addObject:@"é"]; [a addObject:@""]; [a addObject:@"apple"]; [a addObject:@"mango"];
+    String *zebra = a[0], *first = [T first:a], *part = [a[3] substringFromIndex:2];
+    [a sort];
+    Log(@"%@ %@ %@ [%@]", zebra, first, part, [a componentsJoinedByString:@","]);
+    String *last = a[a.count - 1];
+    [a removeLastObject]; [a removeLastObject]; [a addObject:@"XX"]; [a addObject:zebra];
+    Log(@"%@ %@ [%@] %zu", last, zebra, [a componentsJoinedByString:@","], a.count);
+    [T mix:a keeping:a[1]];
+    [a addObject:@"q"]; [a sort];
+    String *taken = [T take:a];
+    Log(@"%@ [%@]", taken, [a componentsJoinedByString:@","]);
+    [a removeAllObjects];
+    Log(@"[%@] %zu", [a componentsJoinedByString:@","], a.count);
+
+    // as a stack
+    for (int i = 0; i < 40; i++) { [a addObject:[String stringWithFormat:@"%d", i]]; if (i % 3 == 2) [a removeLastObject]; }
+    Log(@"%zu %@ %@", a.count, a[a.count - 1], a[10]);
+
+    MutableDictionary<int> *d = [MutableDictionary dictionary];
+    d[@"first"] = 1; d[@"second"] = 2;
+    String *key = [d keyAtIndex:0];
+    [d removeAllObjects];
+    d[@"XX"] = 3; d[@"second"] += 4;
+    Log(@"%@ %zu %d %d %d %@", key, d.count, d[@"first"], d[@"second"], d[@"XX"], [d keyAtIndex:1]);
+    for (int i = 0; i < 30; i++) { if (i % 10 == 0) [d removeAllObjects]; d[[String stringWithFormat:@"k%d", i % 7]] += i; }
+    for (String *k in d) Print(@"%@=%d ", k, d[k]);
+    Log(@"%zu", d.count);
+
+    MutableArray<Byte> *b = [MutableArray array];
+    [b addObject:'A']; [b addObject:'B']; [b addObject:'C'];
+    String *bytes = [String stringWithBytes:b length:2], *rest = [String stringWithBytes:b + 1 length:2];
+    b[0] = 'z'; b[1] = 'z';
+    Log(@"%@ %@ %@", bytes, rest, [String stringWithBytes:b length:b.count]);
+
+    Array<String *> *parts = [@"b,,a," componentsSeparatedByString:@","];
+    Log(@"%zu [%@] [%@] [%@]", parts.count, parts[0], parts[1], parts[3]);
+    return 0;
+}

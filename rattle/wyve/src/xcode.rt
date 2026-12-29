@@ -1,0 +1,231 @@
+//! An Xcode project around a `.wyv` file: a command-line tool that is the program itself, or a bit of
+//! Swift that calls the functions. Only text is made here.
+
+use crate::header::{c_ident, Seen};
+use crate::load::{file_name, file_stem};
+use crate::sources;
+use crate::tree::*;
+
+/// A string in a `project.pbxproj`.
+fn pbx(s: &str) -> String {
+    format!("\"{}\"", s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t"))
+}
+
+/// Swift keeps other words for itself than C does.
+fn swift_ident(x: &str) -> String {
+    let words = ["as", "func", "guard", "import", "in", "init", "internal", "is", "let", "nil", "protocol", "repeat", "self",
+        "subscript", "super", "var", "where", "extension", "defer", "fallthrough", "rethrows", "throws"];
+    if words.contains(&x) { format!("`{x}`") } else { String::from(x) }
+}
+
+fn swift_type(t: Number) -> &'static str {
+    match t {
+        Number::Float => "Float",
+        Number::Double => "Double",
+        Number::Int => "Int32",
+        Number::Int64 => "Int64",
+        Number::Byte => "UInt8",
+        Number::UInt64 => "Int",
+        Number::Bool => "Bool",
+    }
+}
+
+/// `main.swift`: calls the first function that can be tried on made-up numbers, as it takes plain values and arrays.
+pub fn swift_sample(fns: &[Seen]) -> String {
+    let mut s = String::from("// Yours to change: `wyvec` does not write this file again.\n");
+    let f = match fns.iter().find(|f| f.gives.is_none() && f.params.iter().all(|p| p.2.is_some())) {
+        Some(f) => f,
+        None => {
+            s.push_str("// The functions of the .wyv file can be called here by their names in its header:\n");
+            for f in fns.iter() {
+                s.push_str(&format!("//   {}\n", f.symbol));
+            }
+            s.push_str("print(\"Hello from Swift\")\n");
+            return s;
+        }
+    };
+    s.push('\n');
+    let mut args = Vec::new();
+    let mut written = Vec::new();
+    for (name, _, ty) in f.params.iter() {
+        let x = swift_ident(name);
+        match ty {
+            Some(Type::Value(Number::UInt64)) => {
+                let most = f.limits.iter().find(|l| c_ident(&l.0) == *name).map_or(8, |l| l.1.min(8));
+                s.push_str(&format!("let {x} = {most}\n"));
+            }
+            Some(Type::Value(t)) => s.push_str(&format!("let {x}: {} = {}\n", swift_type(*t), if *t == Number::Bool { "true" } else { "2" })),
+            Some(Type::Pointer(t, is_const)) => {
+                let made = match t {
+                    Number::UInt64 => String::from("$0"),
+                    Number::Bool => String::from("$0 % 2 == 0"),
+                    t => format!("{}($0)", swift_type(*t)),
+                };
+                s.push_str(&format!("{} {x} = (0..<64).map {{ {made} }}\n", if *is_const { "let" } else { "var" }));
+                if !*is_const {
+                    written.push(format!("print(\"{name} =\", {x}.prefix(8))\n"));
+                    args.push(format!("&{x}"));
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        args.push(x);
+    }
+    let call = format!("{}({})", f.symbol, args.join(", "));
+    s.push('\n');
+    s.push_str(&if f.ret.is_some() { format!("print(\"{} =\", {call})\n", f.symbol) } else { format!("{call}\n") });
+    s.push_str(&written.concat());
+    s
+}
+
+pub struct Project {
+    /// Of the product too
+    pub name: String,
+    /// Where this `wyvec` is
+    pub wyvec: String,
+    /// The file, then what it imports, as paths from the project's folder
+    pub sources: Vec<String>,
+    /// The Swift file, if the program is not all in Wyve
+    pub swift: Option<String>,
+}
+
+fn id(n: usize) -> String {
+    format!("57595645{n:016X}")
+}
+
+fn list(xs: &[String]) -> String {
+    let all: String = xs.iter().map(|x| format!("{x}, ")).collect();
+    format!("({all})")
+}
+
+fn reference(n: usize, path: &str, kind: &str) -> String {
+    let tree = if path.starts_with("/") { "\"<absolute>\"" } else { "SOURCE_ROOT" };
+    let name = file_name(path).unwrap_or(String::from(path));
+    format!("\t\t{} = {{isa = PBXFileReference; {kind} name = {}; path = {}; sourceTree = {tree}; }};\n", id(n), pbx(&name), pbx(path))
+}
+
+fn config(n: usize, name: &str, xs: &[&[(&str, &str)]]) -> String {
+    let all: String = xs.iter().flat_map(|x| x.iter()).map(|(k, v)| format!("{k} = {}; ", pbx(v))).collect();
+    format!("\t\t{} = {{isa = XCBuildConfiguration; name = {name}; buildSettings = {{{all}}}; }};\n", id(n))
+}
+
+fn configs(n: usize, a: usize, b: usize) -> String {
+    format!("\t\t{} = {{isa = XCConfigurationList; buildConfigurations = {}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }};\n", id(n), list(&[id(a), id(b)]))
+}
+
+/// What leads Xcode's index to the `.wyv` files: it includes them.
+const EDITOR: &str = "WyveEditor.m";
+
+impl Project {
+    fn text(&self) -> String {
+        let p = self;
+        let files: Vec<(usize, &String)> = p.sources.iter().enumerate().map(|(i, f)| (100 + i, f)).collect();
+        let base = p.sources.first().and_then(|f| file_stem(f)).unwrap_or(String::new());
+        let object = format!("{}.wyv.o", p.name);
+        let has_swift = p.swift.is_some();
+        let mut s = String::from("// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {};\n\tobjectVersion = 56;\n\tobjects = {\n");
+        let mut put = |n: usize, text: String| s.push_str(&format!("\t\t{} = {{{text}}};\n", id(n)));
+        put(1, format!("isa = PBXProject; attributes = {{BuildIndependentTargetsInParallel = 1; }}; buildConfigurationList = {}; compatibilityVersion = \"Xcode 14.0\"; developmentRegion = en; knownRegions = (en, Base, ); mainGroup = {}; productRefGroup = {}; projectDirPath = \"\"; projectRoot = \"\"; targets = {}; ",
+            id(10), id(2), id(3), list(&[id(4), id(0x40)])));
+        let mut children: Vec<String> = files.iter().map(|f| id(f.0)).collect();
+        if has_swift {
+            children.push(id(20));
+        }
+        children.push(id(3));
+        put(2, format!("isa = PBXGroup; children = {}; sourceTree = \"<group>\"; ", list(&children)));
+        put(3, format!("isa = PBXGroup; children = {}; name = Products; sourceTree = \"<group>\"; ", list(&[id(21), id(22), id(0x45), id(0x47)])));
+        let name = pbx(&p.name);
+        put(4, format!("isa = PBXNativeTarget; buildConfigurationList = {}; buildPhases = {}; buildRules = (); dependencies = (); name = {name}; productName = {name}; productReference = {}; productType = \"com.apple.product-type.tool\"; ",
+            id(11), list(&[id(7), id(5), id(6)]), id(21)));
+        let compiled = if has_swift { vec![id(31)] } else { Vec::new() };
+        put(5, format!("isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {}; runOnlyForDeploymentPostprocessing = 0; ", list(&compiled)));
+        put(6, format!("isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = {}; runOnlyForDeploymentPostprocessing = 0; ", list(&[id(30)])));
+        // the first file is compiled; a change to any other has it compiled again
+        let inputs: Vec<String> = p.sources.iter().map(|f| pbx(&if f.starts_with("/") { f.clone() } else { format!("$(SRCROOT)/{f}") })).collect();
+        let outputs = list(&[pbx(&format!("$(BUILT_PRODUCTS_DIR)/{object}")), pbx(&format!("$(DERIVED_FILE_DIR)/{base}.h"))]);
+        put(7, format!("isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); name = \"Compile Wyve\"; inputPaths = {}; outputPaths = {outputs}; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = {}; ", list(&inputs), pbx(sources::XCODE_BUILD)));
+        // Explicitly: `lastKnownFileType` is not enough for the editor, which then goes by the ending and shows plain text.
+        for (n, path) in files.iter() {
+            s.push_str(&reference(*n, path, "explicitFileType = sourcecode.c.objc;"));
+        }
+        if let Some(f) = &p.swift {
+            s.push_str(&reference(20, f, "lastKnownFileType = sourcecode.swift;"));
+        }
+        let mut put = |n: usize, text: String| s.push_str(&format!("\t\t{} = {{{text}}};\n", id(n)));
+        put(21, format!("isa = PBXFileReference; explicitFileType = \"compiled.mach-o.executable\"; includeInIndex = 0; path = {name}; sourceTree = BUILT_PRODUCTS_DIR; "));
+        put(22, format!("isa = PBXFileReference; explicitFileType = \"compiled.mach-o.objfile\"; includeInIndex = 0; path = {}; sourceTree = BUILT_PRODUCTS_DIR; ", pbx(&object)));
+        put(30, format!("isa = PBXBuildFile; fileRef = {}; ", id(22)));
+        if has_swift {
+            put(31, format!("isa = PBXBuildFile; fileRef = {}; ", id(20)));
+        }
+        // A target that is never built: with it, Xcode's editor takes the files for Objective-C. They are in no other.
+        put(0x40, format!("isa = PBXNativeTarget; buildConfigurationList = {}; buildPhases = {}; buildRules = (); dependencies = (); name = WyveEditor; productName = WyveEditor; productReference = {}; productType = \"com.apple.product-type.library.static\"; ",
+            id(0x42), list(&[id(0x41)]), id(0x45)));
+        let mut read = vec![id(0x46)];
+        read.extend(files.iter().map(|f| id(f.0 + 1000)));
+        put(0x41, format!("isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {}; runOnlyForDeploymentPostprocessing = 0; ", list(&read)));
+        for (n, _) in files.iter() {
+            put(*n + 1000, format!("isa = PBXBuildFile; fileRef = {}; ", id(*n)));
+        }
+        put(0x46, format!("isa = PBXBuildFile; fileRef = {}; ", id(0x47)));
+        s.push_str(&reference(0x47, &format!("{}.xcodeproj/{EDITOR}", p.name), "lastKnownFileType = sourcecode.c.objc;"));
+        s.push_str(&format!("\t\t{} = {{isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWyveEditor.a; sourceTree = BUILT_PRODUCTS_DIR; }};\n", id(0x45)));
+        let prefix = format!("{}.xcodeproj/WyveLanguage.h", p.name);
+        // in this older dialect `balls[i]` is an element of a C array, even of objects. The last three flags keep the
+        // editor from storing what the `#import`s of a file bring: from there it would start to count errors anew.
+        let editor = [("PRODUCT_NAME", "WyveEditor"), ("GCC_PREFIX_HEADER", prefix.as_str()), ("GCC_PRECOMPILE_PREFIX_HEADER", "NO"),
+            ("CLANG_ENABLE_MODULES", "NO"), ("CLANG_ENABLE_OBJC_ARC", "NO"),
+            ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-fragile-10.5 -ferror-limit=1 -Xclang -relocatable-pch -isysroot \"\"")];
+        // wyvec reads what the file imports, and keeps packages in the user's cache
+        let shared = [("ALWAYS_SEARCH_USER_PATHS", "NO"), ("CLANG_ENABLE_MODULES", "YES"), ("MACOSX_DEPLOYMENT_TARGET", "13.0"),
+            ("SDKROOT", "macosx"), ("SWIFT_VERSION", "5.0"), ("ENABLE_USER_SCRIPT_SANDBOXING", "NO"), ("WYVEC", p.wyvec.as_str())];
+        let bridge = format!("$(DERIVED_FILE_DIR)/{base}.h");
+        let mut target = vec![("PRODUCT_NAME", p.name.as_str()), ("CODE_SIGN_STYLE", "Automatic"), ("CODE_SIGN_IDENTITY", "-")];
+        if has_swift {
+            target.push(("SWIFT_OBJC_BRIDGING_HEADER", bridge.as_str()));
+        }
+        s.push_str(&configs(0x42, 0x43, 0x44));
+        s.push_str(&config(0x43, "Debug", &[&editor]));
+        s.push_str(&config(0x44, "Release", &[&editor]));
+        s.push_str(&configs(10, 12, 13));
+        s.push_str(&configs(11, 14, 15));
+        s.push_str(&config(12, "Debug", &[&shared, &[("ONLY_ACTIVE_ARCH", "YES"), ("SWIFT_OPTIMIZATION_LEVEL", "-Onone"), ("DEBUG_INFORMATION_FORMAT", "dwarf")]]));
+        s.push_str(&config(13, "Release", &[&shared, &[("SWIFT_COMPILATION_MODE", "wholemodule"), ("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym")]]));
+        s.push_str(&config(14, "Debug", &[&target]));
+        s.push_str(&config(15, "Release", &[&target]));
+        s.push_str(&format!("\t}};\n\trootObject = {};\n}}\n", id(1)));
+        s
+    }
+
+    /// The project's files, as paths within it.
+    pub fn files(&self) -> Vec<(String, String)> {
+        let mut editor = String::from("// Made by `wyvec xcode`. Leads Xcode's editor to the Wyve files; nothing is compiled with it.\n");
+        for f in self.sources.iter() {
+            editor.push_str(&format!("#import \"{}{f}\"\n", if f.starts_with("/") { "" } else { "../" }));
+        }
+        let name = self.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+        vec![
+            (String::from("project.pbxproj"), self.text()),
+            (String::from("WyveLanguage.h"), String::from(sources::XCODE_LANGUAGE)),
+            (String::from(EDITOR), editor),
+            (format!("xcshareddata/xcschemes/{}.xcscheme", self.name), sources::XCODE_SCHEME.replace("@NAME@", &name)),
+            (String::from("project.xcworkspace/contents.xcworkspacedata"), String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Workspace version=\"1.0\"><FileRef location=\"self:\"/></Workspace>\n")),
+            (String::from("project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings"), String::from(sources::XCODE_SETTINGS)),
+        ]
+    }
+}
+
+/// How each `.clangd` of `wyvec clangd` begins. One without it is the user's own.
+pub const CLANGD_MARK: &str = "# Made by `wyvec clangd`";
+
+/// What lets clangd read the `.wyv` files of a folder as Objective-C, as paths within it. The flags are in a file of their
+/// own: clangd takes paths there from where that file is, so nothing here depends on where the folder lies. Mistakes are
+/// not shown, as clang takes for one what is Wyve and not Objective-C.
+pub fn clangd_files() -> [(&'static str, String); 3] {
+    [
+        (".wyve/WyveLanguage.h", String::from(sources::XCODE_LANGUAGE)),
+        (".wyve/compile_flags.txt", String::from("-xobjective-c\n-fobjc-runtime=macosx-fragile-10.5\n-w\n-ferror-limit=0\n-include\nWyveLanguage.h\n")),
+        (".clangd", format!("{CLANGD_MARK}. Lets clangd read Wyve as Objective-C.\nIf:\n  PathMatch: .*\\.wyv\nCompileFlags:\n  CompilationDatabase: .wyve\nDiagnostics:\n  Suppress: '*'\n")),
+    ]
+}

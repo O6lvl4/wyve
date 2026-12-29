@@ -2,18 +2,38 @@ name: release
 # A tag `v1.2.3` builds wyvec for each system and drafts a release with the binaries; a person
 # looks at it, writes what is new and publishes it. Without a tag, by hand or when this file
 # changes, it builds and tries the same binaries and leaves them with the run.
+#
+# It is built on Linux for all three systems, by the Rattle of wyve-lang/rattle (rattle/README.md).
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/release.yml]
+    paths: [.github/workflows/release.yml, rattle/linux/get.sh, rattle/linux/cross.sh, rattle/linux/build.sh]
 
 permissions:
   contents: read
 
 jobs:
+  rattle:
+    runs-on: ubuntu-22.04   # an older glibc, for more systems
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rattle/linux/get.sh "$RUNNER_TEMP/rattle"; mkdir -p bin/linux-x86_64 bin/macos-arm64 bin/linux-arm64
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec; cp out/wyvec bin/linux-x86_64/
+          rattle/linux/cross.sh "$RUNNER_TEMP/rattle" arm64-macos bin/macos-arm64/wyvec
+          rattle/linux/cross.sh "$RUNNER_TEMP/rattle" aarch64-linux bin/linux-arm64/wyvec
+          cp -r "$RUNNER_TEMP/rattle/notices" bin/notices; cp "$RUNNER_TEMP/rattle/LICENSE" bin/notices/LICENSE-Rattle
+          tar -cf rattle.tar bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rattle
+          path: rattle.tar
+
   build:
+    needs: rattle
     strategy:
       fail-fast: false
       matrix:
@@ -22,40 +42,37 @@ jobs:
           - { os: ubuntu-22.04, name: linux-x86_64 }       # an older glibc, for more systems
           - { os: ubuntu-22.04-arm, name: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "15.0"   # what Lean's own libraries are built for
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: leanprover/lean-action@v1   # checks every proof on the way
+      - uses: actions/download-artifact@v4
         with:
-          lake-package-directory: lean
-          build: true
-          test: false
-          lint: false
-          use-github-cache: false
+          name: rattle
       - name: the tag is the version
         if: github.ref_type == 'tag'
         run: |
-          said="v$(lean/.lake/build/bin/wyvec --version | cut -d' ' -f2)"
-          [ "$said" = "$GITHUB_REF_NAME" ] || { echo "wyvec says $said, the tag $GITHUB_REF_NAME"; exit 1; }
+          tar -xf rattle.tar
+          said="v$(bin/${{ matrix.name }}/wyvec --version | cut -d' ' -f2)"
+          [ "$said" = "$GITHUB_REF_NAME" ] || { echo "it says $said, the tag $GITHUB_REF_NAME"; exit 1; }
       - name: pack
         run: |
           dir="wyvec-${{ matrix.name }}"; mkdir "$dir"
-          cp lean/.lake/build/bin/wyvec README.md "$dir"
+          tar -xf rattle.tar
+          cp "bin/${{ matrix.name }}/wyvec" README.md "$dir"
           if [ -f LICENSE ]; then cp LICENSE "$dir"; fi
-          # Lean's runtime, GMP, libuv and more are inside the binary: their licences go along
-          lean=$(cd lean && lean --print-prefix); mkdir "$dir/licenses"; cp "$lean/LICENSE" "$lean/LICENSES" "$dir/licenses"
-          strip "$dir/wyvec"
-          if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - "$dir/wyvec"; fi   # strip breaks the signature
+          # Rattle's library is inside: its licences go along
+          mkdir "$dir/licenses"; cp -r bin/notices "$dir/licenses/rattle"
+          if [ "$RUNNER_OS" = macOS ]; then codesign -v "$dir/wyvec"; fi
           tar -cJf "$dir.tar.xz" "$dir"; ls -l "$dir.tar.xz"
-      - name: try what was packed, away from Lean and the sources
+      - name: try what was packed, away from the sources
         run: |
           try=$(mktemp -d); tar -xJf "wyvec-${{ matrix.name }}.tar.xz" -C "$try"
-          cp lean/tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
+          cp tests/{hello,strings}.wyv examples/{saxpy,csvsum}.wyv "$try"; cd "$try"
           cat > try.sh <<'END'
           set -e
-          w="./$1/wyvec"; clang --version | head -1; "$w" --version
+          clang --version | head -1
+          w="./$1/wyvec"
+          "$w" --version
           "$w" run hello.wyv > out.txt || [ $? -eq 3 ]   # the program itself returns 3
           cat out.txt; grep -q "168 primes below 1000" out.txt
           "$w" run saxpy.wyv; "$w" oracle saxpy.wyv; "$w" lib strings.wyv -o strings.o
@@ -63,9 +80,9 @@ jobs:
           "$w" exe csvsum.wyv -o csvsum; ./csvsum t.csv name amount | tee sums.txt; head -1 sums.txt | grep ann | grep -q 4.5
           END
           if [ "$RUNNER_OS" = macOS ]; then
-            rm -rf ~/.elan; otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
+            otool -L wyvec-*/wyvec; bash try.sh "wyvec-${{ matrix.name }}"
           else   # a system with nothing but the clang of its own
-            ldd wyvec-*/wyvec
+            ldd wyvec-*/wyvec || true
             docker run --rm -v "$try:/try" -w /try ubuntu:24.04 bash -c \
               "apt-get update -qq && apt-get install -y -qq clang >/dev/null 2>&1 && bash try.sh wyvec-${{ matrix.name }}"
           fi

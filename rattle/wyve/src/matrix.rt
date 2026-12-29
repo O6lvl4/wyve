@@ -1,0 +1,323 @@
+//! The loops that the CPU's matrix unit, and its vectors, can run in another way: `@outer`, `@transpose`,
+//! `@product` and `@scan`. A function has
+//! to have exactly these loops: they are built again from the names in it, and compared.
+
+use crate::elab::factors;
+use crate::tree::*;
+use crate::typed::*;
+
+fn uv(x: &str) -> Val {
+    var(Number::UInt64, x)
+}
+
+/// `for (WYVUInteger iv = 0; iv < hi; iv++) b`
+fn count(iv: &str, hi: &str, b: Code) -> Code {
+    let step = set(iv, bin(Op::Add, uv(iv), u64_of(1)));
+    seq(set(iv, u64_of(0)), Code::While(cmp(Number::UInt64, Op::Lt, uv(iv), uv(hi)), Box::new(seq(b, step))))
+}
+
+/// `x * y + z`
+fn at(x: &str, y: &str, z: &str) -> Val {
+    bin(Op::Add, bin(Op::Mul, uv(x), uv(y)), uv(z))
+}
+
+fn name(e: &Val) -> Option<String> {
+    match e {
+        Val::Var(_, x) => Some(x.clone()),
+        _ => None,
+    }
+}
+
+/// The counter, the end and the body, if it could be such a loop.
+fn counted(s: &Code) -> Option<(String, String, &Code)> {
+    if let Code::Seq(first, rest) = s {
+        if let (Code::Set(_, iv, _), Code::While(Val::Cmp(_, _, _, hi), b)) = (&**first, &**rest) {
+            if let Code::Seq(b, _) = &**b {
+                return Some((iv.clone(), name(hi)?, &**b));
+            }
+        }
+    }
+    None
+}
+
+fn load(a: &str, n: &str, i: Val) -> Val {
+    Val::Load(Number::Float, String::from(a), String::from(n), Box::new(i))
+}
+
+fn fma(a: Val, b: Val, c: Val) -> Val {
+    Val::Fma(Box::new(a), Box::new(b), Box::new(c))
+}
+
+fn store(a: &str, n: &str, i: Val, e: Val) -> Code {
+    Code::Store(Number::Float, String::from(a), String::from(n), i, e)
+}
+
+fn loaded(e: &Val) -> Option<String> {
+    match e {
+        Val::Load(_, a, _, _) => Some(a.clone()),
+        _ => None,
+    }
+}
+
+/// No arrays of its own, and nothing given back.
+fn is_plain(f: &Fun) -> bool {
+    f.hands.is_empty() && f.gives.is_none() && f.bufs.is_empty() && f.ret.is_none()
+}
+
+/// Is `a` said to have `x * y` elements?
+fn has_size(f: &Fun, a: &str, x: &str, y: &str) -> bool {
+    let n = product_name(x, y);
+    f.bounds.iter().any(|b| b.0 == a && b.1 == n) && factors(&n) == Some((x, y))
+}
+
+fn is_alone(f: &Fun, a: &str) -> bool {
+    f.params.iter().any(|p| p.name == a && p.noalias)
+}
+
+pub fn product_name(x: &str, y: &str) -> String {
+    format!("{}*{}", x, y)
+}
+
+/// The names in `c[i * stride + col + j] = fma(a[p * rows + i], b[p * cols + j], c[…])`.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Outer {
+    pub a: String, pub b: String, pub c: String,
+    pub rows: String, pub cols: String, pub depth: String, pub stride: String, pub col: String,
+    pub p: String, pub i: String, pub j: String,
+}
+
+impl Outer {
+    fn body(&self) -> Code {
+        let u = self;
+        let lc = product_name(&u.rows, &u.stride);
+        let cell = bin(Op::Add, at(&u.i, &u.stride, &u.col), uv(&u.j));
+        let sum = fma(
+            load(&u.a, &product_name(&u.depth, &u.rows), at(&u.p, &u.rows, &u.i)),
+            load(&u.b, &product_name(&u.depth, &u.cols), at(&u.p, &u.cols, &u.j)),
+            load(&u.c, &lc, cell.clone()),
+        );
+        count(&u.p, &u.depth, count(&u.i, &u.rows, count(&u.j, &u.cols, store(&u.c, &lc, cell, sum))))
+    }
+
+    fn fits(&self, f: &Fun) -> bool {
+        let u = self;
+        is_plain(f) && has_size(f, &u.a, &u.depth, &u.rows) && has_size(f, &u.b, &u.depth, &u.cols)
+            && has_size(f, &u.c, &u.rows, &u.stride) && is_alone(f, &u.c)
+            && u.p != u.i && u.p != u.j && u.i != u.j
+            && [&u.rows, &u.cols, &u.depth, &u.stride, &u.col].iter().all(|x| **x != u.p && **x != u.i && **x != u.j)
+    }
+}
+
+fn outer_in(s: &Code) -> Option<Outer> {
+    let (p, depth, s) = counted(s)?;
+    let (i, rows, s) = counted(s)?;
+    let (j, cols, s) = counted(s)?;
+    if let Code::Store(Number::Float, c, _, Val::Bin(Number::UInt64, _, x, _), Val::Fma(a, b, _)) = s {
+        if let Val::Bin(_, _, xy, z) = &**x {
+            if let Val::Bin(_, _, x, y) = &**xy {
+                let (a, b) = (loaded(a)?, loaded(b)?);
+                name(x)?;
+                return Some(Outer { a, b, c: c.clone(), rows, cols, depth, stride: name(y)?, col: name(z)?, p, i, j });
+            }
+        }
+    }
+    None
+}
+
+pub fn outer(f: &Fun) -> Option<Outer> {
+    outer_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))
+}
+
+/// `out[p * rows + i] = a[i * cols + p]` for `p < cols`, `i < rows`
+#[derive(Clone, PartialEq, Debug)]
+pub struct Trans {
+    pub a: String, pub out: String, pub rows: String, pub cols: String, pub p: String, pub i: String,
+}
+
+impl Trans {
+    fn body(&self) -> Code {
+        let u = self;
+        let from = load(&u.a, &product_name(&u.rows, &u.cols), at(&u.i, &u.cols, &u.p));
+        let step = store(&u.out, &product_name(&u.cols, &u.rows), at(&u.p, &u.rows, &u.i), from);
+        count(&u.p, &u.cols, count(&u.i, &u.rows, step))
+    }
+
+    fn fits(&self, f: &Fun) -> bool {
+        let u = self;
+        is_plain(f) && has_size(f, &u.a, &u.rows, &u.cols) && has_size(f, &u.out, &u.cols, &u.rows) && is_alone(f, &u.out)
+            && u.p != u.i && [&u.rows, &u.cols].iter().all(|x| **x != u.p && **x != u.i)
+    }
+}
+
+fn trans_in(s: &Code) -> Option<Trans> {
+    let (p, cols, s) = counted(s)?;
+    let (i, rows, s) = counted(s)?;
+    match s {
+        Code::Store(Number::Float, out, _, _, e) => Some(Trans { a: loaded(e)?, out: out.clone(), rows, cols, p, i }),
+        _ => None,
+    }
+}
+
+pub fn transpose(f: &Fun) -> Option<Trans> {
+    trans_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))
+}
+
+/// The names in `c[i][j] = sum of a[i][p] * b[p][j]`.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Product {
+    pub a: String, pub b: String, pub c: String,
+    pub rows: String, pub inner: String, pub cols: String, pub sum: String,
+    pub i: String, pub j: String, pub p: String,
+}
+
+/// The copies of `a` and `b`.
+pub const LEFT: &str = ".left";
+pub const RIGHT: &str = ".right";
+
+impl Product {
+    fn body(&self) -> Code {
+        let u = self;
+        let sum = var(Number::Float, &u.sum);
+        let to = |e: Val| Code::Set(Number::Float, u.sum.clone(), e);
+        let add = to(fma(
+            load(&u.a, &product_name(&u.rows, &u.inner), at(&u.i, &u.inner, &u.p)),
+            load(&u.b, &product_name(&u.inner, &u.cols), at(&u.p, &u.cols, &u.j)),
+            sum.clone(),
+        ));
+        let put = store(&u.c, &product_name(&u.rows, &u.cols), at(&u.i, &u.cols, &u.j), sum);
+        let cell = seq(to(Val::Lit(Number::Float, 0)), seq(count(&u.p, &u.inner, add), put));
+        count(&u.i, &u.rows, count(&u.j, &u.cols, cell))
+    }
+
+    fn fits(&self, f: &Fun) -> bool {
+        let u = self;
+        is_plain(f) && has_size(f, &u.a, &u.rows, &u.inner) && has_size(f, &u.b, &u.inner, &u.cols)
+            && has_size(f, &u.c, &u.rows, &u.cols) && is_alone(f, &u.c)
+            && u.i != u.j && u.i != u.p && u.j != u.p
+            && [&u.rows, &u.inner, &u.cols].iter().all(|x| **x != u.i && **x != u.j && **x != u.p)
+            && [&u.rows, &u.inner, &u.cols, &u.i, &u.j, &u.p].iter().all(|x| **x != u.sum)
+            && [&u.a, &u.b, &u.c].iter().all(|x| *x != LEFT && *x != RIGHT)
+    }
+
+    /// May the rows be shared out? A share has other rows, `a` and `c`, so nothing else may go by those names.
+    pub fn divides(&self) -> bool {
+        let u = self;
+        u.rows != u.inner && u.rows != u.cols && u.a != u.b && u.a != u.c && u.b != u.c
+    }
+}
+
+fn product_in(s: &Code) -> Option<Product> {
+    let (i, rows, s) = counted(s)?;
+    let (j, cols, s) = counted(s)?;
+    if let Code::Seq(_, rest) = s {
+        if let Code::Seq(s, last) = &**rest {
+            if let Code::Store(Number::Float, c, _, _, _) = &**last {
+                let (p, inner, s) = counted(s)?;
+                if let Code::Set(Number::Float, sum, Val::Fma(a, b, _)) = s {
+                    return Some(Product { a: loaded(a)?, b: loaded(b)?, c: c.clone(), rows, inner, cols, sum: sum.clone(), i, j, p });
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn product(f: &Fun) -> Option<Product> {
+    product_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))
+}
+
+/// What an element is compared with.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Against {
+    Array(String),
+    Var(String),
+    Byte(u8),
+}
+
+/// `arr[i] op …`
+#[derive(Clone, PartialEq, Debug)]
+pub struct Test {
+    pub arr: String,
+    pub op: Op,
+    pub rhs: Against,
+}
+
+/// `for i < n: if (tests) return i;` and then `return n;`
+#[derive(Clone, PartialEq, Debug)]
+pub struct Scan {
+    pub i: String,
+    pub n: String,
+    pub tests: Vec<Test>,
+}
+
+impl Scan {
+    fn body(&self) -> Code {
+        let byte = Number::Byte;
+        let element = |a: &String| Val::Load(byte, a.clone(), self.n.clone(), Box::new(uv(&self.i)));
+        let mut hit = Code::RetVal(Number::UInt64, uv(&self.i));
+        for t in self.tests.iter().rev() {
+            let rhs = match &t.rhs {
+                Against::Array(b) => element(b),
+                Against::Var(x) => var(byte, x),
+                Against::Byte(v) => Val::Lit(byte, *v as u64),
+            };
+            hit = branch(cmp(byte, t.op, element(&t.arr), rhs), hit, Code::Skip);
+        }
+        seq(count(&self.i, &self.n, hit), Code::RetVal(Number::UInt64, uv(&self.n)))
+    }
+
+    fn fits(&self, f: &Fun) -> bool {
+        let known = |a: &String| f.bounds.iter().any(|b| b.0 == *a && b.1 == self.n);
+        let has = |t: &Test| known(&t.arr) && match &t.rhs {
+            Against::Array(b) => known(b),
+            _ => true,
+        };
+        f.hands.is_empty() && f.gives.is_none() && f.ret == Some(Number::UInt64) && f.bufs.is_empty() && !self.tests.is_empty()
+            && self.i != self.n && factors(&self.n).is_none() && self.n != "1" && self.tests.iter().all(|t| has(t))
+    }
+}
+
+fn scan_in(s: &Code) -> Option<Scan> {
+    let s = match s {
+        Code::Seq(s, last) if matches!(&**last, Code::RetVal(_, _)) => &**s,
+        _ => return None,
+    };
+    let (i, n, s) = counted(s)?;
+    let mut tests = Vec::new();
+    let mut at = s;
+    while let Code::If(Val::Cmp(Number::Byte, op, a, r), b, none) = at {
+        if **none != Code::Skip {
+            return None;
+        }
+        let rhs = match &**r {
+            Val::Load(_, b, _, _) => Against::Array(b.clone()),
+            Val::Var(_, x) => Against::Var(x.clone()),
+            Val::Lit(_, v) => Against::Byte(*v as u8),
+            _ => return None,
+        };
+        tests.push(Test { arr: loaded(a)?, op: *op, rhs });
+        at = b;
+    }
+    if matches!(at, Code::RetVal(_, _)) { Some(Scan { i, n, tests }) } else { None }
+}
+
+pub fn scan(f: &Fun) -> Option<Scan> {
+    if !matches!(f.accel, Some(Accel::Scan | Accel::Near | Accel::Order)) {
+        return None;
+    }
+    scan_in(&f.body).filter(|u| f.body == u.body() && u.fits(f))
+}
+
+pub fn is_scan(f: &Fun) -> bool {
+    scan(f).is_some()
+}
+
+/// Does the matrix unit have a program for it?
+pub fn is_sme(f: &Fun) -> bool {
+    match f.accel {
+        Some(Accel::Outer) => outer(f).is_some(),
+        Some(Accel::Transpose) => transpose(f).is_some(),
+        Some(Accel::Product) => product(f).is_some(),
+        _ => false,
+    }
+}

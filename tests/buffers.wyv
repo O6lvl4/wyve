@@ -1,0 +1,127 @@
+// Buffers: zeroed on entry, freed on every way out, and passed on like any array.
+
+@interface K
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: n)
+@vectorize(require, width: 4)
++ (void)saxpy:(float)a x:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
+@end
+
+@interface B
+
+@effect(reads(xs), writes(xs))
+@bounds(xs: n)
++ (void)mergeSort:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
+
+@effect(reads(xs))
+@bounds(xs: n)
++ (int)countDistinct:(const int *)xs count:(UInteger)n;
+
+@effect(reads(x), writes(x))
+@bounds(x: n)
++ (void)smooth:(float *restrict)x by:(float)a count:(UInteger)n;
+
++ (int)elementAt:(UInteger)i ofZeroed:(UInteger)n;
++ (UInteger)depthOf:(UInteger)n;
+
+@end
+
+@implementation K
++ (void)saxpy:(float)a x:(const float *restrict)x y:(float *restrict)y count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
+@end
+
+@implementation B
+
+// merge sort on [lo, hi), with a scratch buffer per call
++ (void)mergeSort:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
+{
+    int tmp[hi - lo];
+    if (hi - lo < 2) {
+        return;
+    }
+    UInteger mid = lo + (hi - lo) / 2;
+    [B mergeSort:xs count:n from:lo to:mid];
+    [B mergeSort:xs count:n from:mid to:hi];
+    UInteger a = lo;
+    UInteger b = mid;
+    for (UInteger k = 0; k < hi - lo; k++) {
+        int left = 0;
+        if (b >= hi) {
+            left = 1;
+        } else if (a < mid) {
+            if (xs[a] <= xs[b]) {
+                left = 1;
+            }
+        }
+        if (left == 1) {
+            tmp[k] = xs[a];
+            a += 1;
+        } else {
+            tmp[k] = xs[b];
+            b += 1;
+        }
+    }
+    for (UInteger k = 0; k < hi - lo; k++) {
+        xs[lo + k] = tmp[k];
+    }
+}
+
++ (int)countDistinct:(const int *)xs count:(UInteger)n
+{
+    int copy[n];
+    int seen[n + 1];
+    for (UInteger i = 0; i < n; i++) {
+        copy[i] = xs[i];
+    }
+    [B mergeSort:copy count:n from:0 to:n];
+    int found = 0;
+    for (UInteger i = 0; i < n; i++) {
+        if (i == 0) {
+            found += 1;
+        } else if (copy[i] != copy[i - 1]) {
+            found += 1;
+        }
+        seen[i + 1] = found;
+    }
+    return seen[n];
+}
+
++ (void)smooth:(float *restrict)x by:(float)a count:(UInteger)n
+{
+    float acc[n];
+    [K saxpy:0.5f x:x y:acc count:n];
+    [K saxpy:a x:acc y:x count:n];
+}
+
++ (int)elementAt:(UInteger)i ofZeroed:(UInteger)n
+{
+    int z[n % 50];
+    float w[n % 3 + 1];
+    if (w[0] == 0.0f) {
+        z[i] += 1;
+        return z[i];
+    }
+    return -1;
+}
+
++ (UInteger)depthOf:(UInteger)n
+{
+    int here[4];
+    UInteger k = n % 20;
+    here[k % 4] = 7;
+    if (k == 0) {
+        return 0;
+    }
+    UInteger d = [B depthOf: k - 1];
+    if (here[k % 4] != 7) {
+        return 999;
+    }
+    return d + 1;
+}
+
+@end

@@ -1,0 +1,7 @@
+mod proofs {𝓁} where
+pub mod Kernel
+pub mod Effect
+pub mod Reads
+pub mod Bounds
+pub mod Vectorize
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

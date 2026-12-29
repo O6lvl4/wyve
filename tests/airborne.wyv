@@ -1,0 +1,45 @@
+// Everything @profile(airborne) asks for, on a stencil and a copy. The copy is
+// here because LLVM would like to turn it into a call to memcpy.
+
+@interface Air
+
+@profile(airborne)
+@effect(reads(src), writes(dst))
+@bounds(src: n, dst: n)
+@limit(n: 256)
+@vectorize(require, width: 4)
++ (void)blur:(const float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n;
+
+@profile(airborne)
+@effect(reads(src), writes(dst))
+@bounds(src: n, dst: n)
+@limit(n: 256)
++ (void)copy:(const float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n;
+
+@end
+
+@implementation Air
+
++ (void)blur:(const float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n
+{
+    for (UInteger i = 1; i + 1 < n; i++) {
+        dst[i] = (src[i - 1] + src[i] + src[i + 1]) * (1.0f / 3.0f);
+    }
+}
+
++ (void)copy:(const float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        dst[i] = src[i];
+    }
+}
+
+@end

@@ -1,0 +1,144 @@
+// What the optimizer rewrites. The sums start anywhere, so some of them do overflow
+// and have to trap where the source does.
+
+@interface Fast
+@bounds(xs: n)
++ (Int64)sum:(const int *)xs count:(UInteger)n from:(Int64)start;
+@bounds(xs: n)
++ (Int64)sumBytes:(const Byte *)xs count:(UInteger)n from:(Int64)start;
+@bounds(xs: n)
++ (Int64)sumScaled:(const int *)xs count:(UInteger)n by:(int)k;
+@bounds(xs: n)
++ (UInteger)partition:(int *)xs count:(UInteger)n around:(int)pivot;
+@bounds(xs: n)
++ (UInteger)squeeze:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)drift:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)sort:(int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (void)quick:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi;
++ (UInteger)primesBelow:(UInteger)n;
+@bounds(marks: n)
++ (UInteger)sieve:(int *)marks count:(UInteger)n from:(UInteger)first;
+@end
+
+@implementation Fast
+
++ (Int64)sum:(const int *)xs count:(UInteger)n from:(Int64)start
+{
+    Int64 sum = start;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)xs[i]; }
+    return sum;
+}
+
++ (Int64)sumBytes:(const Byte *)xs count:(UInteger)n from:(Int64)start
+{
+    Int64 sum = start;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)xs[i]; }
+    return sum;
+}
+
+// The product may overflow an `int`, and still traps.
++ (Int64)sumScaled:(const int *)xs count:(UInteger)n by:(int)k
+{
+    Int64 sum = 0;
+    for (UInteger i = 0; i < n; i++) { sum += (Int64)(xs[i] * k); }
+    return sum;
+}
+
+// `at` never passes `i`.
++ (UInteger)partition:(int *)xs count:(UInteger)n around:(int)pivot
+{
+    UInteger at = 0;
+    for (UInteger i = 0; i < n; i++) {
+        int v = xs[i];
+        xs[i] = xs[at];
+        xs[at] = v;
+        if (v < pivot) { at += 1; }
+    }
+    return at;
+}
+
++ (UInteger)squeeze:(int *)xs count:(UInteger)n
+{
+    UInteger from = 0;
+    UInteger to = from;
+    while (from < n) {
+        if (xs[from] != 0) { xs[to] = xs[from]; to += 1; }
+        from += 1;
+    }
+    return to;
+}
+
+// Here `ahead` does pass `i`, and in the end the array.
++ (int)drift:(const int *)xs count:(UInteger)n
+{
+    UInteger i = 0;
+    UInteger ahead = i;
+    int last = 0;
+    while (i < n) {
+        last = xs[ahead];
+        if (last > 0) { ahead += 2; } else { ahead += 1; }
+        i += 1;
+    }
+    return last;
+}
+
++ (void)sort:(int *)xs count:(UInteger)n
+{
+    if (n > 1) { [Fast quick:xs count:n from:0 to:n - 1]; }
+}
+
++ (void)quick:(int *)xs count:(UInteger)n from:(UInteger)lo to:(UInteger)hi
+{
+    if (lo >= hi) { return; }
+    int pivot = xs[lo + (hi - lo) / 2];
+    xs[lo + (hi - lo) / 2] = xs[hi];
+    UInteger at = lo;
+    UInteger i = lo;
+    while (i < hi) {
+        int v = xs[i];
+        xs[i] = xs[at];
+        xs[at] = v;
+        if (v < pivot) { at += 1; }
+        i += 1;
+    }
+    xs[hi] = xs[at];
+    xs[at] = pivot;
+    if (at > lo) { [Fast quick:xs count:n from:lo to:at - 1]; }
+    [Fast quick:xs count:n from:at + 1 to:hi];
+}
+
+// Once `i * i` has passed `n`, only the count is left to do.
++ (UInteger)primesBelow:(UInteger)n
+{
+    BOOL composite[n];
+    UInteger count = 0;
+    for (UInteger i = 2; i < n; i++) {
+        if (!composite[i]) {
+            count += 1;
+            UInteger j = i * i;
+            while (j < n) { composite[j] = YES; j += i; }
+        }
+    }
+    return count;
+}
+
+// The same with something after the `if`, and with a use for `last` behind the loop.
++ (UInteger)sieve:(int *)marks count:(UInteger)n from:(UInteger)first
+{
+    UInteger last = 0;
+    UInteger seen = 0;
+    for (UInteger i = first; i < n; i++) {
+        if (marks[i] == 0) {
+            seen += i;
+            last = i * i;
+            while (last < n) { marks[last] += 1; last += i + 1; }
+        }
+        marks[i] += 100;
+    }
+    return seen * 1000003 + last;
+}
+
+@end

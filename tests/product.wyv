@@ -1,0 +1,69 @@
+// A matrix product as in a textbook: once run as it stands, and once by the matrix unit,
+// which is proven to give the same bits. The third shares the rows out between two threads.
+
+@interface Textbook
+
+@effect(reads(a, b), writes(c))
+@bounds(a: m * k, b: k * n, c: m * n)
+@product(require)
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
+            rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
+
+@effect(reads(a, b), writes(c))
+@bounds(a: m * k, b: k * n, c: m * n)
+@product(require, threads: 2)
++ (void)multiplyTogether:(const float *)a by:(const float *)b into:(float *restrict)c
+                    rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
+
+@effect(reads(a, b), writes(c))
+@bounds(a: m * k, b: k * n, c: m * n)
++ (void)multiplySlowly:(const float *)a by:(const float *)b into:(float *restrict)c
+                  rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
+
+@end
+
+@implementation Textbook
+
++ (void)multiplyTogether:(const float *)a by:(const float *)b into:(float *restrict)c
+                    rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
+{
+    for (UInteger i = 0; i < m; i++) {
+        for (UInteger j = 0; j < n; j++) {
+            float sum = 0.0f;
+            for (UInteger p = 0; p < k; p++) {
+                sum = fma(a[i * k + p], b[p * n + j], sum);
+            }
+            c[i * n + j] = sum;
+        }
+    }
+}
+
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
+            rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
+{
+    for (UInteger i = 0; i < m; i++) {
+        for (UInteger j = 0; j < n; j++) {
+            float sum = 0.0f;
+            for (UInteger p = 0; p < k; p++) {
+                sum = fma(a[i * k + p], b[p * n + j], sum);
+            }
+            c[i * n + j] = sum;
+        }
+    }
+}
+
++ (void)multiplySlowly:(const float *)a by:(const float *)b into:(float *restrict)c
+                  rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
+{
+    for (UInteger i = 0; i < m; i++) {
+        for (UInteger j = 0; j < n; j++) {
+            float sum = 0.0f;
+            for (UInteger p = 0; p < k; p++) {
+                sum = fma(a[i * k + p], b[p * n + j], sum);
+            }
+            c[i * n + j] = sum;
+        }
+    }
+}
+
+@end

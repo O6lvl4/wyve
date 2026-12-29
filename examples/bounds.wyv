@@ -18,20 +18,20 @@
 @bounds(x: n, y: n)
 @vectorize(require, width: 8)
 + (void)scale:(float)a
-              x:(@noalias const float *)x
-              y:(@noalias float *)y
-          count:(WYVUInteger)n;
+              x:(const float *restrict)x
+              y:(float *restrict)y
+          count:(UInteger)n;
 
 @end
 
 @implementation Scale
 
 + (void)scale:(float)a
-              x:(@noalias const float *)x
-              y:(@noalias float *)y
-          count:(WYVUInteger)n
+              x:(const float *restrict)x
+              y:(float *restrict)y
+          count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];     // i < n ⇒ x[i], y[i] proven in range
     }
 }

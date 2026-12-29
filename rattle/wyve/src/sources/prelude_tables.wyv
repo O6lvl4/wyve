@@ -1,0 +1,377 @@
+
+@interface WYVTable
++ (WYVUInt64)hash:(WYVString *)key;
+@bounds(keys: used, ends: count, slots: room)
++ (WYVUInteger)find:(WYVString *)key keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(const WYVUInteger *)slots room:(WYVUInteger)room;
+@bounds(keys: used, ends: count, slots: room)
++ (void)note:(WYVUInteger)k from:(WYVUInteger)first keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room;
+@bounds(keys: used, ends: count)
++ (WYVString *)keyAt:(WYVUInteger)i keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count;
++ (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text;
+@bounds(text: n)
++ (WYVString *)text:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
+@bounds(text: n)
++ (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
+@bounds(keys: used, ends: count)
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count;
+@bounds(keys: used, ends: count)
++ (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by;
++ (void)split:(WYVString *)text by:(WYVString *)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInteger> *)ends;
+@bounds(keys: used, ends: count)
++ (WYVArray<WYVUInteger> *)sortKeys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count;
+@bounds(values: count)
++ (int)intAt:(WYVUInteger)k in:(const int *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVInt64)int64At:(WYVUInteger)k in:(const WYVInt64 *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVUInt64)uint64At:(WYVUInteger)k in:(const WYVUInt64 *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (float)floatAt:(WYVUInteger)k in:(const float *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (double)doubleAt:(WYVUInteger)k in:(const double *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVByte)byteAt:(WYVUInteger)k in:(const WYVByte *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (BOOL)boolAt:(WYVUInteger)k in:(const BOOL *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)intOrder:(const int *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)int64Order:(const WYVInt64 *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)uint64Order:(const WYVUInt64 *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)floatOrder:(const float *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)doubleOrder:(const double *)values count:(WYVUInteger)count;
+@bounds(values: count)
++ (WYVArray<WYVUInteger> *)byteOrder:(const WYVByte *)values count:(WYVUInteger)count;
+@end
+
+@implementation WYVTable
+
+// FNV-1a, in 32 bits
++ (WYVUInt64)hash:(WYVString *)key
+{
+    WYVUInt64 h = 2166136261;
+    for (WYVUInteger i = 0; i < key.length; i++) { h = ((h ^ (WYVUInt64)key[i]) * 16777619) & 0xffffffff; }
+    return h ^ (h >> 15);
+}
+
+// The number of the key, or 0. There always is a slot without one.
++ (WYVUInteger)find:(WYVString *)key keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(const WYVUInteger *)slots room:(WYVUInteger)room
+{
+    WYVUInt64 h = [WYVTable hash:key];
+    WYVUInteger at = h & (room - 1);
+    while (slots[at] != 0) {
+        WYVUInteger k = slots[at];
+        WYVUInteger start = ends[k] >> 28;
+        WYVUInteger length = ends[k] & 268435455;
+        if (length == key.length) {
+            WYVUInteger same = [WYVBytes differenceOf:keys + start and:key.bytes count:length];
+            if (same == length) { return k; }
+        }
+        at = (at + 1) & (room - 1);
+    }
+    return 0;
+}
+
+// Give the keys from `first` to `k` a slot. If these are all, the slots are new.
++ (void)note:(WYVUInteger)k from:(WYVUInteger)first keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count slots:(WYVUInteger *)slots room:(WYVUInteger)room
+{
+    WYVUInteger from = first;
+    if (from == 1) { for (WYVUInteger i = 0; i < room; i++) { slots[i] = 0; } }
+    while (from <= k) {
+        WYVString *key = [WYVString stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
+        WYVUInt64 h = [WYVTable hash:key];
+        WYVUInteger at = h & (room - 1);
+        while (slots[at] != 0) { at = (at + 1) & (room - 1); }
+        slots[at] = from;
+        from += 1;
+    }
+}
+
+// Only the numbers change places: what a string is made of stays where it is, as there may be other names for it.
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count
+{
+    @autoreleasepool {
+        WYVArray<WYVUInteger> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
+        WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:count];
+        for (WYVUInteger i = 0; i < order.length; i++) { next[i + 1] = ends[order[i] + 1]; }
+        [WYVCopy uint64:next to:ends count:count];
+    }
+}
+
++ (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by
+{
+    if (count < 2) { return @""; }
+    WYVUInteger letters = 0;
+    for (WYVUInteger i = 1; i < count; i++) { letters += ends[i] & 268435455; }
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
+    WYVUInteger at = 0;
+    for (WYVUInteger i = 0; i + 1 < count; i++) {
+        if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
+        WYVUInteger length = ends[i + 1] & 268435455;
+        [WYVCopy byte:keys + (ends[i + 1] >> 28) to:all + at count:length];
+        at += length;
+    }
+    return [WYVString stringWithBytes:all length:at];
+}
+
+// As in Objective-C, there is one more part than there are places to cut, and nothing cuts at "".
++ (void)split:(WYVString *)text by:(WYVString *)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInteger> *)ends
+{
+    WYVUInteger at = 0;
+    while (by.length > 0) {
+        WYVString *rest = [text substringFrom:at length:text.length - at];
+        WYVUInteger end = 0;
+        if (by.length == 1) { end = [rest indexOf:by[0]]; } else { end = [rest indexOfString:by]; }
+        if (end == rest.length) { break; }
+        WYVString *part = [rest substringFrom:0 length:end];
+        WYVUInteger placed = [WYVTable put:part into:keys];
+        [ends addObject:placed];
+        at += end + by.length;
+    }
+    WYVString *last = [text substringFrom:at length:text.length - at];
+    WYVUInteger placed = [WYVTable put:last into:keys];
+    [ends addObject:placed];
+}
+
+// a string in a struct, an array or a dictionary, as a number: see texts.rt
++ (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
+{
+    WYVUInteger n = s.length;
+    if (n == 0) { return 0; }
+    WYVUInteger at = text.count;
+    // these stop a program with a string, or a text, that is too long
+    WYVUInteger a = 268435455 - n;
+    WYVUInteger b = 68719476735 - at;
+    [text addObjectsFromArray:s];
+    return (at << 28) | n;
+}
++ (WYVString *)text:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n
+{
+    return [WYVString stringWithBytes:text + (v >> 28) length:v & 268435455];
+}
++ (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n
+{
+    WYVUInteger left = (v & 268435455) - 1 - i;
+    return text[(v >> 28) + i];
+}
+
++ (WYVString *)keyAt:(WYVUInteger)i keys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count
+{
+    return [WYVString stringWithBytes:keys + (ends[i + 1] >> 28) length:ends[i + 1] & 268435455];
+}
+
++ (int)intAt:(WYVUInteger)k in:(const int *)values count:(WYVUInteger)count { return values[k]; }
++ (WYVInt64)int64At:(WYVUInteger)k in:(const WYVInt64 *)values count:(WYVUInteger)count { return values[k]; }
++ (WYVUInt64)uint64At:(WYVUInteger)k in:(const WYVUInt64 *)values count:(WYVUInteger)count { return values[k]; }
++ (float)floatAt:(WYVUInteger)k in:(const float *)values count:(WYVUInteger)count { return values[k]; }
++ (double)doubleAt:(WYVUInteger)k in:(const double *)values count:(WYVUInteger)count { return values[k]; }
++ (WYVByte)byteAt:(WYVUInteger)k in:(const WYVByte *)values count:(WYVUInteger)count { return values[k]; }
++ (BOOL)boolAt:(WYVUInteger)k in:(const BOOL *)values count:(WYVUInteger)count { return values[k]; }
++ (WYVArray<WYVUInteger> *)intOrder:(const int *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)int64Order:(const WYVInt64 *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)uint64Order:(const WYVUInt64 *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)floatOrder:(const float *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)doubleOrder:(const double *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)byteOrder:(const WYVByte *)values count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (WYVArray<WYVUInteger> *)sortKeys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count
+{
+    WYVUInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
+    WYVUInteger width = 1;
+    while (width < n) {
+        WYVUInteger from = 0;
+        while (from < n) {
+            WYVUInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            WYVUInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            WYVUInteger i = from;
+            WYVUInteger j = middle;
+            for (WYVUInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { WYVUInteger a = order[j]; WYVUInteger b = order[i]; WYVString *x = [WYVString stringWithBytes:keys + (ends[a + 1] >> 28) length:ends[a + 1] & 268435455]; WYVString *y = [WYVString stringWithBytes:keys + (ends[b + 1] >> 28) length:ends[b + 1] & 268435455]; right = [x compare:y] < 0; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (WYVUInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
+
+@end

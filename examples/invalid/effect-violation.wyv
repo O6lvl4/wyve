@@ -15,19 +15,19 @@
 @interface Copy
 
 @effect(reads(src), writes(dst))
-+ (void)copy:(@noalias float *)src
-         dst:(@noalias float *)dst
-       count:(WYVUInteger)n;
++ (void)copy:(float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n;
 
 @end
 
 @implementation Copy
 
-+ (void)copy:(@noalias float *)src
-         dst:(@noalias float *)dst
-       count:(WYVUInteger)n
++ (void)copy:(float *restrict)src
+         dst:(float *restrict)dst
+       count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         dst[i] = src[i];
     }
     src[0] = 0.0f;   // writes through src — violates reads(src)

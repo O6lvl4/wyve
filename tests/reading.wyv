@@ -1,0 +1,83 @@
+// Functions that only read the arrays they are passed: `Array` is to `MutableArray` what
+// `NSArray` is to `NSMutableArray`. How much is in one comes along.
+
+typedef struct { UInteger key; double sum; } Row;
+
+@interface Read
++ (int)sum:(Array<int> *)xs;
++ (int)sum:(Array<int> *)xs and:(Array<int> *)ys;
++ (int)twice:(Array<int> *)xs;
++ (int)last:(Array<int> *)xs;
++ (double)total:(Array<Row> *)rows;
++ (UInteger)longest:(Array<String *> *)names;
++ (UInteger)longestOf:(Array<String *> *)names;
++ (void)copy:(Array<int> *)xs to:(MutableArray<int> *)ys;
+@effect(reads(xs))
++ (int)first:(Array<int> *)xs;
+@effect(reads(xs)) @bounds(xs: n)
++ (int)raw:(const int *)xs count:(UInteger)n;
++ (int)above:(int)low in:(Array<int> *)xs;
++ (int)count:(Array<int> *)xs where:(BOOL (^)(int x))test;
+@end
+
+@implementation Read
++ (int)sum:(Array<int> *)xs
+{
+    int sum = 0;
+    for (int x in xs) { sum += x; }
+    return sum;
+}
++ (int)sum:(Array<int> *)xs and:(Array<int> *)ys { return [Read sum:xs] * 1000 + [Read sum:ys]; }
++ (int)twice:(Array<int> *)xs { return [Read sum:xs and:xs]; }
++ (int)last:(Array<int> *)xs { return xs[xs.count - 1]; }
++ (double)total:(Array<Row> *)rows
+{
+    double sum = 0.0;
+    for (UInteger i = 0; i < rows.count; i++) { sum += rows[i].sum; }
+    for (Row row in rows) { sum += (double)row.key; }
+    return sum;
+}
++ (UInteger)longest:(Array<String *> *)names
+{
+    UInteger most = 0;
+    for (String *name in names) { if (name.length > most) { most = name.length; } }
+    return most * 100 + names.count;
+}
++ (UInteger)longestOf:(Array<String *> *)names { return [Read longest:names]; }
++ (void)copy:(Array<int> *)xs to:(MutableArray<int> *)ys { [ys addObjectsFromArray:xs]; }
++ (int)first:(Array<int> *)xs { return [Read raw:xs count:xs.count]; }
++ (int)raw:(const int *)xs count:(UInteger)n { return n == 0 ? 0 : xs[0]; }
++ (int)above:(int)low in:(Array<int> *)xs { return [Read count:xs where:^(int x) { return x > low && xs.count > 0; }]; }
++ (int)count:(Array<int> *)xs where:(BOOL (^)(int x))test
+{
+    int n = 0;
+    for (int x in xs) { if (test(x)) { n += 1; } }
+    return n;
+}
+@end
+
+int main(void)
+{
+    int plain[2];
+    MutableArray<int> *grows = [MutableArray<int> array];
+    Log(@"%d", [Read sum:grows]);
+    for (int i = 1; i <= 9; i++) { [grows addObject:i]; }
+    Array<int> *fixed = @[10, 20, 30];
+    MutableArray<int> *zeros = [MutableArray arrayWithLength:4];
+    zeros[3] = 7;
+    plain[0] = 5; plain[1] = 6;
+    Log(@"%d %d %d %d", [Read sum:grows], [Read sum:fixed], [Read sum:zeros], [Read sum:plain]);
+    Log(@"%d %d", [Read sum:grows and:fixed], [Read twice:grows]);
+    [grows removeLastObject];
+    Log(@"%d %d %d", [Read last:grows], [Read last:fixed], [Read first:grows]);
+    MutableArray<Row> *rows = [MutableArray<Row> array];
+    Row a = {1, 0.5}; Row b = {2, 0.25};
+    [rows addObject:a]; [rows addObject:b];
+    Log(@"%.2f", [Read total:rows]);
+    MutableArray<String *> *names = [@"Osaka,Tokyo,Sapporo" componentsSeparatedByString:@","];
+    Array<String *> *two = @[@"a", @"bcd"];
+    Log(@"%zu %zu %zu", [Read longest:names], [Read longestOf:two], [Read longestOf:names]);
+    [Read copy:fixed to:grows];
+    Log(@"%zu %d %d %d", grows.count, [Read last:grows], [Read above:7 in:grows], [Read above:10 in:fixed]);
+    return 0;
+}

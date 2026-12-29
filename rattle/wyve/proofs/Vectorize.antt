@@ -1,0 +1,345 @@
+-- Vectorizing an accepted loop changes nothing, bit for bit. A block of rounds runs
+-- each statement for all of them, every load before any store, before it goes on to the next statement.
+mod Vectorize where
+from Rattle.wyve.specs.Kernel use Apart, BodyVec, Name, Unshared, loads, touches
+from Rattle.wyve.specs.Memory use Body, Env, Loc, Ops, Rounds, Stores, index, limit, place, value
+from Rattle.wyve.types use tree-Param as Param, typed-Bound as Bound, typed-Idx as Idx, typed-Put as Put, typed-Term as Term
+use Rattle.wyve.types as types
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_bound, at_front
+from RattleGenerated.Prelude use Some, pos, true, ⊤, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from RattleIntegers.Integer use negative_part, positive_part
+from RattleIntegers.Proofs.Integer use eq_of_parts, integers
+from Prim.Native.Nat use suc, zero
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+decided : (a b : Loc) → (a ≡ b) ⊎ (a ≢ b)
+decided a b = grind
+
+abbrev pub Each : {A : Type 0} → (A → Type 0) → List A → Type 0
+Each _ [] = ⊤
+Each P (x ∷ rest) = P x × Each P rest
+
+abbrev pub Distinct : List ℕ → Type 0
+Distinct [] = ⊤
+Distinct (i ∷ rest) = Each (λ j. i ≢ j) rest × Distinct rest
+
+abbrev pub cat : List (List ℕ) → List ℕ
+cat [] = []
+cat (b ∷ rest) = b ++ cat rest
+
+each-front : {A : Type 0} {P : A → Type 0} (a b : List A) → Each P (a ++ b) → Each P a
+each-front [] _ _ = tt
+each-front (_ ∷ a) b (first, more) = (first , each-front a b more)
+
+each-back : {A : Type 0} {P : A → Type 0} (a b : List A) → Each P (a ++ b) → Each P b
+each-back [] _ all = all
+each-back (_ ∷ a) b (_, more) = each-back a b more
+
+distinct-front : (a b : List ℕ) → Distinct (a ++ b) → Distinct a
+distinct-front [] _ _ = tt
+distinct-front (_ ∷ a) b (first, more) = (each-front a b first , distinct-front a b more)
+
+distinct-back : (a b : List ℕ) → Distinct (a ++ b) → Distinct b
+distinct-back [] _ all = all
+distinct-back (_ ∷ a) b (_, more) = distinct-back a b more
+
+mod _ {F : Type 0} (ops : Ops F) (env : Env F) where
+  abbrev pub Same : (Loc → F) → (Loc → F) → Type 0
+  Same m n = (l : Loc) → m l ≡ n l
+
+  abbrev pub to : Put → ℕ → Loc
+  to p i = place ops env p.arr (index ops env p.idx i)
+
+  choose : {k l : Loc} → (k ≡ l) ⊎ (k ≢ l) → F → F → F
+  choose (inl _) v _ = v
+  choose (inr _) _ w = w
+
+  choose-here : {k l : Loc} (d : (k ≡ l) ⊎ (k ≢ l)) (v w : F) → k ≡ l → choose d v w ≡ v
+  unfolding choose
+  choose-here (inl _) _ _ _ = refl
+  choose-here (inr not) _ _ is = absurd (not is)
+
+  choose-other : {k l : Loc} (d : (k ≡ l) ⊎ (k ≢ l)) (v w : F) → k ≢ l → choose d v w ≡ w
+  unfolding choose
+  choose-other (inl is) _ _ not = absurd (not is)
+  choose-other (inr _) _ _ _ = refl
+
+  pub put : (Loc → F) → Loc → F → Loc → F
+  put m l v k = choose (decided k l) v (m k)
+
+  put-here : (m : Loc → F) (l : Loc) (v : F) (k : Loc) → k ≡ l → put m l v k ≡ v
+  unfolding put
+  put-here m l v k is = choose-here (decided k l) v (m k) is
+
+  put-other : (m : Loc → F) (l : Loc) (v : F) (k : Loc) → k ≢ l → put m l v k ≡ m k
+  unfolding put
+  put-other m l v k not = choose-other (decided k l) v (m k) not
+
+  put-same : (m n : Loc → F) (l : Loc) (v w : F) → Same m n → v ≡ w → Same (put m l v) (put n l w)
+  put-same m n l v w same is k = elim (decided k l) [
+    | inl here ↦ put-here m l v k here ∙ is ∙ sym (put-here n l w k here)
+    | inr not ↦ put-other m l v k not ∙ same k ∙ sym (put-other n l w k not) ]
+
+  put-swap : (m : Loc → F) (a b : Loc) (v w : F) → a ≢ b → Same (put (put m a v) b w) (put (put m b w) a v)
+  put-swap m a b v w apart k = elim (decided k a) [
+    | inl is ↦ let not : k ≢ b = λ e. apart (sym is ∙ e) in
+        put-other (put m a v) b w k not ∙ put-here m a v k is ∙ sym (put-here (put m b w) a v k is)
+    | inr not ↦ elim (decided k b) [
+        | inl is ↦ put-here (put m a v) b w k is ∙ sym (put-other (put m b w) a v k not ∙ put-here m b w k is)
+        | inr far ↦ put-other (put m a v) b w k far ∙ put-other m a v k not
+            ∙ sym (put-other (put m b w) a v k not ∙ put-other m b w k far) ] ]
+
+  -- The value depends on what is read, and on nothing else.
+  Read : List (Name × Idx) → ℕ → (Loc → F) → (Loc → F) → Type 0
+  Read all i m n = (k : ℕ) (t : Name × Idx) → get_elem? all k ≡ Some t → m (place ops env t.0 (index ops env t.1 i)) ≡ n (place ops env t.0 (index ops env t.1 i))
+
+  read-front : (a b : List (Name × Idx)) (i : ℕ) (m n : Loc → F) → Read (a ++ b) i m n → Read a i m n
+  unfolding Read
+  read-front a b i m n all k t found = all k t (at_front a b k (at_bound a k found) ∙ found)
+
+  read-back : (a b : List (Name × Idx)) (i : ℕ) (m n : Loc → F) → Read (a ++ b) i m n → Read b i m n
+  unfolding Read
+  read-back a b i m n all k t found = all (length a + k) t (at_back a b (length a + k) k refl ∙ found)
+
+  value-read : (e : Term) (i : ℕ) (m n : Loc → F) → Read (loads e) i m n → value ops env e m i ≡ value ops env e n i
+  unfolding Read
+  value-read (types.typed-Term.Lit _) _ _ _ _ = refl
+  value-read (types.typed-Term.Var _) _ _ _ _ = refl
+  value-read (types.typed-Term.Load a x) _ _ _ all = all 0 (a , x) refl
+  value-read (types.typed-Term.Bin op a b) i m n all =
+    rw (value-read a i m n (read-front (loads a) (loads b) i m n all), value-read b i m n (read-back (loads a) (loads b) i m n all)) refl
+  value-read (types.typed-Term.Neg a) i m n all = ap ops.neg (value-read a i m n all)
+  value-read (types.Exp a) i m n all = ap ops.exp (value-read a i m n all)
+  value-read (types.typed-Term.Fma a b c) i m n all =
+    let more = read-back (loads a) (loads b ++ loads c) i m n all in
+    rw (value-read a i m n (read-front (loads a) (loads b ++ loads c) i m n all),
+        value-read b i m n (read-front (loads b) (loads c) i m n more), value-read c i m n (read-back (loads b) (loads c) i m n more)) refl
+
+  -- One statement in one round, and what is made of it
+  abbrev pub step : Put → ℕ → (Loc → F) → Loc → F
+  step p i m = put m (to p i) (value ops env p.rhs m i)
+
+  abbrev pub body : List Put → ℕ → (Loc → F) → Loc → F
+  body [] _ m = m
+  body (p ∷ rest) i m = body rest i (step p i m)
+
+  -- As it is written: round after round
+  abbrev pub rounds : List Put → List ℕ → (Loc → F) → Loc → F
+  rounds _ [] m = m
+  rounds all (i ∷ is) m = rounds all is (body all i m)
+
+  -- One statement for all rounds of a block: the values are of the memory `m0` before it.
+  abbrev pub lanes : Put → List ℕ → (Loc → F) → (Loc → F) → Loc → F
+  lanes _ [] _ m = m
+  lanes p (i ∷ is) m0 m = lanes p is m0 (put m (to p i) (value ops env p.rhs m0 i))
+
+  abbrev pub block : List Put → List ℕ → (Loc → F) → Loc → F
+  block [] _ m = m
+  block (p ∷ rest) is m = block rest is (lanes p is m m)
+
+  abbrev pub blocks : List Put → List (List ℕ) → (Loc → F) → Loc → F
+  blocks _ [] m = m
+  blocks all (b ∷ bs) m = blocks all bs (block all b m)
+
+  abbrev seq : Put → List ℕ → (Loc → F) → Loc → F
+  seq _ [] m = m
+  seq p (i ∷ is) m = seq p is (step p i m)
+
+  step-same : (p : Put) (i : ℕ) (m n : Loc → F) → Same m n → Same (step p i m) (step p i n)
+  unfolding Read
+  step-same p i m n same = put-same m n (to p i) _ _ same (value-read p.rhs i m n (λ _ t _. same _))
+
+  body-same : (all : List Put) (i : ℕ) (m n : Loc → F) → Same m n → Same (body all i m) (body all i n)
+  body-same [] _ _ _ same = same
+  body-same (p ∷ rest) i m n same = body-same rest i _ _ (step-same p i m n same)
+
+  seq-same : (p : Put) (is : List ℕ) (m n : Loc → F) → Same m n → Same (seq p is m) (seq p is n)
+  seq-same _ [] _ _ same = same
+  seq-same p (i ∷ is) m n same = seq-same p is _ _ (step-same p i m n same)
+
+  rounds-same : (all : List Put) (is : List ℕ) (m n : Loc → F) → Same m n → Same (rounds all is m) (rounds all is n)
+  rounds-same _ [] _ _ same = same
+  rounds-same all (i ∷ is) m n same = rounds-same all is _ _ (body-same all i m n same)
+
+  rounds-none : (is : List ℕ) (m : Loc → F) → Same m (rounds [] is m)
+  rounds-none [] _ _ = refl
+  rounds-none (_ ∷ is) m l = rounds-none is m l
+
+  rounds-cat : (all : List Put) (a b : List ℕ) (m : Loc → F) → rounds all (a ++ b) m ≡ rounds all b (rounds all a m)
+  rounds-cat _ [] _ _ = refl
+  rounds-cat all (i ∷ a) b m = rounds-cat all a b (body all i m)
+
+  -- What `a` writes in one round, `b` does not touch in another.
+  abbrev pub Clear : (ℕ → Type 0) → Put → Put → Type 0
+  Clear In a b = (i j : ℕ) → In i → In j → i ≢ j →
+    (to a i ≢ to b j) × ((k : ℕ) (t : Name × Idx) → get_elem? (loads b.rhs) k ≡ Some t → to a i ≢ place ops env t.0 (index ops env t.1 j))
+
+  mod _ (In : ℕ → Type 0) (Of : Put → Type 0) (clear : (a b : Put) → Of a → Of b → Clear In a b) where
+    unread : (a b : Put) → Of a → Of b → (i j : ℕ) → In i → In j → i ≢ j → (m : Loc → F) (v : F)
+        → value ops env b.rhs (put m (to a i) v) j ≡ value ops env b.rhs m j
+    unfolding Read
+    unread a b ofa ofb i j ini inj ne m v =
+      value-read b.rhs j _ m (λ k t found. put-other m (to a i) v _ (λ e. (clear a b ofa ofb i j ini inj ne).1 k t found (sym e)))
+
+    swap : (a b : Put) → Of a → Of b → (i j : ℕ) → In i → In j → i ≢ j → (m : Loc → F) → Same (step b j (step a i m)) (step a i (step b j m))
+    swap a b ofa ofb i j ini inj ne m l =
+      let one = unread a b ofa ofb i j ini inj ne m (value ops env a.rhs m i) in
+      let two = unread b a ofb ofa j i inj ini (λ e. ne (sym e)) m (value ops env b.rhs m j) in
+      put-same (step a i m) (step a i m) (to b j) _ _ (λ _. refl) one l
+        ∙ put-swap m (to a i) (to b j) _ _ ((clear a b ofa ofb i j ini inj ne).0) l
+        ∙ put-same (step b j m) (step b j m) (to a i) _ _ (λ _. refl) (sym two) l
+
+    body-past : (a : Put) (rest : List Put) → Of a → Each Of rest → (i j : ℕ) → In i → In j → i ≢ j → (m : Loc → F)
+        → Same (body rest j (step a i m)) (step a i (body rest j m))
+    body-past _ [] _ _ _ _ _ _ _ _ _ = refl
+    body-past a (b ∷ rest) ofa (ofb, more) i j ini inj ne m l =
+      body-same rest j _ _ (swap a b ofa ofb i j ini inj ne m) l ∙ body-past a rest ofa more i j ini inj ne (step b j m) l
+
+    seq-past : (a : Put) (rest : List Put) → Of a → Each Of rest → (i : ℕ) → In i → (is : List ℕ) → Each In is → Each (λ j. i ≢ j) is
+        → (m : Loc → F) → Same (seq a is (body rest i m)) (body rest i (seq a is m))
+    seq-past _ _ _ _ _ _ [] _ _ _ _ = refl
+    seq-past a rest ofa more i ini (j ∷ is) (inj, ins) (ne, nes) m l =
+      seq-same a is _ _ (λ k. sym (body-past a rest ofa more j i inj ini (λ e. ne (sym e)) m k)) l
+        ∙ seq-past a rest ofa more i ini is ins nes (step a j m) l
+
+    distribute : (a : Put) (rest : List Put) → Of a → Each Of rest → (is : List ℕ) → Each In is → Distinct is → (m : Loc → F)
+        → Same (rounds (a ∷ rest) is m) (rounds rest is (seq a is m))
+    distribute _ _ _ _ [] _ _ _ _ = refl
+    distribute a rest ofa more (i ∷ is) (ini, ins) (ne, nes) m l =
+      distribute a rest ofa more is ins nes (body rest i (step a i m)) l
+        ∙ rounds-same rest is _ _ (seq-past a rest ofa more i ini is ins ne (step a i m)) l
+
+    kept : (p : Put) → Of p → (i : ℕ) → In i → (m m0 : Loc → F) (is : List ℕ) → Each In is → Each (λ j. i ≢ j) is
+        → Each (λ j. value ops env p.rhs m j ≡ value ops env p.rhs m0 j) is
+        → Each (λ j. value ops env p.rhs (step p i m) j ≡ value ops env p.rhs m0 j) is
+    kept _ _ _ _ _ _ [] _ _ _ = tt
+    kept p ofp i ini m m0 (j ∷ is) (inj, ins) (ne, nes) (is-same, more) =
+      (unread p p ofp ofp i j ini inj ne m _ ∙ is-same , kept p ofp i ini m m0 is ins nes more)
+
+    lanes-seq : (p : Put) → Of p → (is : List ℕ) → Each In is → Distinct is → (m0 m : Loc → F)
+        → Each (λ j. value ops env p.rhs m j ≡ value ops env p.rhs m0 j) is → Same (lanes p is m0 m) (seq p is m)
+    lanes-seq _ _ [] _ _ _ _ _ _ = refl
+    lanes-seq p ofp (i ∷ is) (ini, ins) (ne, nes) m0 m (first, more) l =
+      subst (λ v. Same (lanes p is m0 (put m (to p i) v)) (seq p is (step p i m))) first
+        (lanes-seq p ofp is ins nes m0 (step p i m) (kept p ofp i ini m m0 is ins ne more)) l
+
+    all-same : (p : Put) (m : Loc → F) (is : List ℕ) → Each (λ j. value ops env p.rhs m j ≡ value ops env p.rhs m j) is
+    all-same _ _ [] = tt
+    all-same p m (_ ∷ is) = (refl , all-same p m is)
+
+    block-rounds : (all : List Put) → Each Of all → (is : List ℕ) → Each In is → Distinct is → (m : Loc → F) → Same (block all is m) (rounds all is m)
+    block-rounds [] _ is _ _ m l = rounds-none is m l
+    block-rounds (p ∷ rest) (ofp, more) is ins nes m l =
+      block-rounds rest more is ins nes (lanes p is m m) l
+        ∙ rounds-same rest is _ _ (lanes-seq p ofp is ins nes m m (all-same p m is)) l
+        ∙ sym (distribute p rest ofp more is ins nes m l)
+
+    -- Any way of cutting the rounds into blocks, of any widths and with any remainder, gives what the loop gives.
+    pub vectorize-exact : (all : List Put) → Each Of all → (bs : List (List ℕ)) → Each In (cat bs) → Distinct (cat bs) → (m : Loc → F)
+        → Same (blocks all bs m) (rounds all (cat bs) m)
+    vectorize-exact _ _ [] _ _ _ _ = refl
+    vectorize-exact all ofs (b ∷ bs) ins nes m l =
+      vectorize-exact all ofs bs (each-back b (cat bs) ins) (distinct-back b (cat bs) nes) (block all b m) l
+        ∙ rounds-same all (cat bs) _ _ (block-rounds all ofs b (each-front b (cat bs) ins) (distinct-front b (cat bs) nes) m) l
+        ∙ sym (ap (λ n. n l) (rounds-cat all b (cat bs) m))
+
+  -- ---- What `verify` asks for, and what the caller promises, is enough
+
+  -- The caller keeps `restrict`: what the loop writes through one pointer it does not reach through another, if either
+  -- of the two is `restrict`. This speaks only of elements that the loop really touches.
+  abbrev pub KeepsApart : List Param → List Put → (ℕ → Type 0) → Type 0
+  KeepsApart params all In = (k n : ℕ) (a b : Put) → get_elem? all k ≡ Some a → get_elem? all n ≡ Some b
+    → (h : ℕ) (t : Name × Idx) → get_elem? (touches b) h ≡ Some t → t.0 ≢ a.arr → (Unshared params a.arr ⊎ Unshared params t.0)
+    → (i j : ℕ) → In i → In j → to a i ≢ place ops env t.0 (index ops env t.1 j)
+
+  parts : (a b : ℤ) → positive_part (a +ℤ b) + negative_part a + negative_part b ≡ negative_part (a +ℤ b) + positive_part a + positive_part b
+  parts _ _ = omega integers
+
+  cancel : (base a b : ℤ) → base +ℤ a ≡ base +ℤ b → a ≡ b
+  cancel base a b same = eq_of_parts _ _ (omega only (parts base a, parts base b, ap positive_part same, ap negative_part same))
+
+  moved : (i j : ℕ) (off : ℤ) → pos i +ℤ off ≡ pos j +ℤ off → i ≡ j
+  moved i j off same = omega only (parts (pos i) off, parts (pos j) off, ap positive_part same, ap negative_part same)
+
+  touched-apart : (params : List Param) (all : List Put) (In : ℕ → Type 0) → BodyVec params all → KeepsApart params all In
+      → (k n : ℕ) (a b : Put) → get_elem? all k ≡ Some a → get_elem? all n ≡ Some b
+      → (h : ℕ) (t : Name × Idx) → get_elem? (touches b) h ≡ Some t → (i j : ℕ) → In i → In j → i ≢ j
+      → to a i ≢ place ops env t.0 (index ops env t.1 j)
+  touched-apart params all In vec promise k n a b founda foundb h t touched i j ini inj ne same =
+    let (moves, others) = vec k a founda in
+    elim (others n b foundb h t touched) [
+      | inl (name, iv, off) ↦
+          let place-same : (env.ptr a.arr).1 +ℤ index ops env a.idx i ≡ (env.ptr a.arr).1 +ℤ index ops env t.1 j =
+            ap (λ l. l.1) same ∙ ap (λ x. (env.ptr x).1 +ℤ index ops env t.1 j) name in
+          let here : index ops env a.idx i ≡ pos i +ℤ a.idx.off = rw moves refl in
+          let there : index ops env t.1 j ≡ pos j +ℤ a.idx.off = rw (iv, moves, off) refl in
+          ne (moved i j a.idx.off (sym here ∙ cancel _ _ _ place-same ∙ there))
+      | inr (other, noalias) ↦ promise k n a b founda foundb h t touched other noalias i j ini inj same ]
+
+  Of : List Put → Put → Type 0
+  Of all p = (k : ℕ) × (get_elem? all k ≡ Some p)
+
+  verified-clear : (params : List Param) (all : List Put) (In : ℕ → Type 0) → BodyVec params all → KeepsApart params all In
+      → (a b : Put) → Of all a → Of all b → Clear In a b
+  unfolding Of
+  verified-clear params all In vec promise a b (k, founda) (n, foundb) i j ini inj ne =
+    ( touched-apart params all In vec promise k n a b founda foundb (length (loads b.rhs)) (b.arr , b.idx)
+        (at_back (loads b.rhs) [ (b.arr , b.idx) ] (length (loads b.rhs)) 0 omega) i j ini inj ne
+    , λ h t found. touched-apart params all In vec promise k n a b founda foundb h t
+        (at_front (loads b.rhs) [ (b.arr , b.idx) ] h (at_bound (loads b.rhs) h found) ∙ found) i j ini inj ne )
+
+  each-of : (all rest : List Put) (s : ℕ) → ((k : ℕ) → get_elem? all (s + k) ≡ get_elem? rest k) → Each (Of all) rest
+  unfolding Of
+  each-of _ [] _ _ = tt
+  each-of all (p ∷ rest) s at =
+    ( (s + 0 , at 0) , each-of all rest (suc s) (λ k. ap (get_elem? all) omega ∙ at (suc k)) )
+
+  -- So many rounds from `i` on
+  abbrev pub upto : ℕ → ℕ → List ℕ
+  upto zero _ = []
+  upto (suc c) i = i ∷ upto c (suc i)
+
+  upto-in : (lo end c i : ℕ) → lo ≤ i → (0 < c → i + c ≤ end) → Each (λ j. (lo ≤ j) × (j < end)) (upto c i)
+  upto-in _ _ zero _ _ _ = tt
+  upto-in lo end (suc c) i from room =
+    let most : i + suc c ≤ end = room omega in
+    ((from , omega) , upto-in lo end c (suc i) omega (λ _. omega))
+
+  upto-later : (n c i : ℕ) → n < i → Each (λ j. n ≢ j) (upto c i)
+  upto-later _ zero _ _ = tt
+  upto-later n (suc c) i less = ((λ e. absurd (omega only (e, less))) , upto-later n c (suc i) omega)
+
+  upto-distinct : (c i : ℕ) → Distinct (upto c i)
+  upto-distinct zero _ = tt
+  upto-distinct (suc c) i = (upto-later i c (suc i) omega , upto-distinct c (suc i))
+
+  -- The meaning of a loop in `Memory.antt` leaves no choice.
+  stores-step : (p : Put) (i : ℕ) (m after : Loc → F) → Stores ops env p i m after → Same after (step p i m)
+  stores-step p i m after (here, others) l = elim (decided l (to p i)) [
+    | inl is ↦ ap after is ∙ here ∙ sym (put-here m (to p i) _ l is)
+    | inr not ↦ others l not ∙ sym (put-other m (to p i) _ l not) ]
+
+  body-runs : (all : List Put) (i : ℕ) (m after : Loc → F) → Body ops env all i m after → Same after (body all i m)
+  body-runs [] _ _ _ same l = same l
+  body-runs (p ∷ rest) i m after (mid, first, more) l =
+    body-runs rest i mid after more l ∙ body-same rest i _ _ (stores-step p i m mid first) l
+
+  rounds-run : (all : List Put) (c i : ℕ) (m after : Loc → F) → Rounds ops env all c i m after → Same after (rounds all (upto c i) m)
+  rounds-run _ zero _ _ _ same l = same l
+  rounds-run all (suc c) i m after (mid, first, more) l =
+    rounds-run all c (suc i) mid after more l ∙ rounds-same all (upto c (suc i)) _ _ (body-runs all i m mid first) l
+
+  -- A loop that `verify` accepts for `@vectorize` may be cut into blocks in any way, for any caller that keeps its promise.
+  pub verified-vectorize-exact : (params : List Param) (all : List Put) (lo : ℕ) (hi : Bound) → BodyVec params all
+      → KeepsApart params all (λ i. (lo ≤ i) × (i < limit ops env hi))
+      → (bs : List (List ℕ)) → cat bs ≡ upto (limit ops env hi - lo) lo
+      → (m after : Loc → F) → Rounds ops env all (limit ops env hi - lo) lo m after → Same (blocks all bs m) after
+  verified-vectorize-exact params all lo hi vec promise bs cut m after runs l =
+    let In : ℕ → Type 0 = λ i. (lo ≤ i) × (i < limit ops env hi) in
+    let ins : Each In (cat bs) = subst (Each In) (sym cut) (upto-in lo (limit ops env hi) (limit ops env hi - lo) lo omega (λ some. omega only some)) in
+    let nes : Distinct (cat bs) = subst Distinct (sym cut) (upto-distinct (limit ops env hi - lo) lo) in
+    vectorize-exact In (Of all) (verified-clear params all In vec promise) all (each-of all all 0 (λ k. ap (get_elem? all) omega)) bs ins nes m l
+      ∙ ap (λ is. rounds all is m l) cut ∙ sym (rounds-run all _ lo m after runs l)

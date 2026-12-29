@@ -1,0 +1,46 @@
+// Arrays that change as properties. Each struct has one of its own.
+typedef struct { int kind; int many; } Item;
+
+@interface Player : Struct
+@property MutableArray<int> *scores;
+@property MutableArray<Item> *items;
+@property Array<int> *best;
+@end
+
+@interface Player ()
+- (void)score:(int)n;
+- (int)total;
+- (Player)twin;
+- (int)against:(Player)other;
+@end
+
+@implementation Player
+- (void)score:(int)n { [self.scores addObject:n]; self.best = self.scores; }
+- (int)total { int s = 0; for (int n in self.scores) { s += n; } return s; }
+- (Player)twin { Player p = self; [p.scores removeLastObject]; return p; }
+// `other` is what it was, also if it is the same player
+- (int)against:(Player)other { self.scores[0] = 100; return [self total] - [other total]; }
+@end
+
+int main(void)
+{
+    Player a = [Player new];
+    for (int i = 1; i <= 9; i++) { [a score:i]; }
+    Player b = [a twin];
+    b.scores[0] = 50;
+    Log(@"%d %d %zu %zu", [a total], [b total], a.scores.count, b.scores.count);
+    Item sword = {1, 1};
+    [a.items addObject:sword];
+    [a.items addObject:sword];
+    a.items[1].many += 4;
+    MutableArray<Player> *all = [MutableArray array];
+    [all addObject:a];
+    [all addObject:all[0]];
+    all[1].items[0].many = 7;
+    [all[1].scores addObject:1];
+    Log(@"%d %d %d %d", a.items[0].many, all[0].items[1].many, all[1].items[0].many, [all[1] total]);
+    Log(@"%d %d", [a against:a], [a total]);
+    for (Player p in all) { [p.scores removeAllObjects]; }
+    Log(@"%zu %zu %zu", all[0].scores.count, all[1].scores.count, a.best.count);
+    return 0;
+}

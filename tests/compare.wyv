@@ -1,0 +1,9 @@
+@interface Compare
++ (BOOL)same:(String *)a as:(String *)b;
++ (int)order:(String *)a to:(String *)b;
+@end
+
+@implementation Compare
++ (BOOL)same:(String *)a as:(String *)b { return [a isEqualToString:b]; }
++ (int)order:(String *)a to:(String *)b { return [a compare:b]; }
+@end

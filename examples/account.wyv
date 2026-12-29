@@ -1,0 +1,67 @@
+// Objects as in Objective-C: an `init`, properties that only the object itself changes, and a category.
+//
+//   $ wyvec run account.wyv
+
+@interface Account : Struct
+@property (nonatomic, copy, readonly) String *owner;
+@property (nonatomic, readonly) Integer balance;
+@property (nonatomic) Integer limit;
+- (instancetype)initWithOwner:(String *)owner;
+- (instancetype)initWithOwner:(String *)owner balance:(Integer)balance;
+- (void)deposit:(Integer)amount;
+- (BOOL)withdraw:(Integer)amount;
+@end
+
+@implementation Account
+
+- (instancetype)initWithOwner:(String *)owner { return [self initWithOwner:owner balance:0]; }
+
+- (instancetype)initWithOwner:(String *)owner balance:(Integer)balance
+{
+    self = [super init];
+    if (self) {
+        _owner = owner;
+        _balance = balance;
+        _limit = 500;
+    }
+    return self;
+}
+
+- (void)deposit:(Integer)amount { _balance += amount; }
+
+- (BOOL)withdraw:(Integer)amount
+{
+    if (amount > self.limit || amount > self.balance) return NO;
+    _balance -= amount;
+    return YES;
+}
+
+@end
+
+@interface Account (Printing)
+- (String *)summary;
+@end
+
+@implementation Account (Printing)
+- (String *)summary { return [String stringWithFormat:@"%@ has %d", self.owner, self.balance]; }
+@end
+
+int main(void)
+{
+    Account ann = [[Account alloc] initWithOwner:@"Ann" balance:1000];
+    Account ben = [[Account alloc] initWithOwner:@"Ben"];
+
+    Integer amount = 300;
+    if ([ann withdraw:amount]) [ben deposit:amount];
+    Log(@"%@, %@", ann.summary, ben.summary);
+
+    Log(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+    ann.limit = 1000;
+    Log(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+
+    // an object is a value, so this is another account from here on
+    Account copy = ann;
+    [copy deposit:1];
+    Log(@"%@, %@", [ann summary], [copy summary]);
+    return 0;
+}

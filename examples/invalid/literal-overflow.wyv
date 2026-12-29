@@ -12,17 +12,17 @@
 @interface Overflow
 
 @effect(writes(y))
-+ (void)f:(@noalias float *)y
-    count:(WYVUInteger)n;
++ (void)f:(float *restrict)y
+    count:(UInteger)n;
 
 @end
 
 @implementation Overflow
 
-+ (void)f:(@noalias float *)y
-    count:(WYVUInteger)n
++ (void)f:(float *restrict)y
+    count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = (float)99999999999999999999;
     }
 }

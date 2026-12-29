@@ -12,26 +12,26 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The checker is written in Lean 4, and the checker that runs is the one that is proven.
+The compiler is written in [Rattle](rattle/README.md). Part of it is proven: [what is, and what is not](#what-is-proven-and-what-is-not).
 
 ```objc
 @interface Mix
 @effect(reads(input, output), writes(output))
 @bounds(input: n, output: n)
 @vectorize(require, width: 8)
-+ (void)add:(@noalias const float *)input
++ (void)add:(const float *restrict)input
    scaledBy:(float)gain
-         to:(@noalias float *)output
-      count:(WYVUInteger)n;
+         to:(float *restrict)output
+      count:(UInteger)n;
 @end
 
 @implementation Mix
-+ (void)add:(@noalias const float *)input
++ (void)add:(const float *restrict)input
    scaledBy:(float)gain
-         to:(@noalias float *)output
-      count:(WYVUInteger)n
+         to:(float *restrict)output
+      count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         output[i] = gain * input[i] + output[i];
     }
 }
@@ -41,10 +41,10 @@ int main(void)
 {
     float voice[4];
     float master[4];
-    for (WYVUInteger i = 0; i < 4; i++) { voice[i] = 1.0f; }
+    for (UInteger i = 0; i < 4; i++) { voice[i] = 1.0f; }
 
     [Mix add:voice scaledBy:0.5f to:master count:4];
-    WYVLog(@"master[3] = %.2f", master[3]);
+    Log(@"master[3] = %.2f", master[3]);
     return 0;
 }
 ```
@@ -59,7 +59,7 @@ master[3] = 0.50
 Pass `voice` as both input and output, and it does not compile:
 
 ```
-error[WVN050]: `voice` is passed both as `input` and as `output`, and one is @noalias
+error[WVN050]: `voice` is passed both as `input` and as `output`, and one is `restrict`
   --> mix.wyv:29
 ```
 
@@ -98,14 +98,7 @@ $ ./wyvec-macos-arm64/wyvec --version
 The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
 at first.
 
-To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
-
-```console
-$ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
-$ lake build                                     # builds wyvec and checks every proof
-$ .lake/build/bin/wyvec run tests/hello.wyv      # a whole program
-$ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample data
-```
+How to build it is in [`rattle/`](rattle/README.md).
 
 | Command | Does |
 |---|---|
@@ -116,10 +109,11 @@ $ .lake/build/bin/wyvec run ../examples/saxpy.wyv    # one kernel, on sample dat
 | `wyvec lib f.wyv -o f.dylib` | Makes a shared library, or an object file if the name ends in `.o` |
 | `wyvec header f.wyv -o f.h` | Writes the header for C, C++, Objective-C and Swift |
 | `wyvec xcode f.wyv -o Name.xcodeproj` | Makes an Xcode project: [Xcode](docs/xcode.md) |
+| `wyvec clangd [folder]` | Sets up VS Code, Neovim and other editors that use clangd: [Editors](docs/editors.md) |
 | `wyvec add address` | Adds a package to `Package.wyv` |
 | `wyvec fetch` | Fetches the packages that `Package.wyv` asks for |
 | `wyvec talk f.wyv` | Shows whether LLVM did what was required |
-| `wyvec oracle f.wyv` | Compares the machine code with the proven meaning, bit for bit |
+| `wyvec oracle f.wyv` | Compares the machine code with the meaning of the source, bit for bit |
 | `wyvec peak f.wyv` | Measures how close a kernel or a matrix product is to the machine's limit, and fails if it misses its `@peak` |
 | `wyvec why f.wyv [function]` | Shows which run-time checks LLVM removed and which stay, and what the caller has to see to |
 | `wyvec diff f.wyv [commit or other.wyv]` | Compares that with an earlier version, and fails if something got worse |
@@ -134,25 +128,31 @@ declaration. `wyvec --diagnostics=clang …` writes errors as clang does, which 
 
 ## What is proven, and what is not
 
-Proven in Lean, for all inputs:
+Proven, about the meaning of the source and for all inputs:
 
-- Vectorizing an accepted loop gives exactly the scalar result, floats included.
-- The control-flow graph handed to the printer returns or traps exactly when the source does,
-  with the same result.
-- A function never touches memory that is not live. For a kernel, that needs `@bounds`.
-- Memory that a contract does not list under `writes(…)` is not modified.
+- An accepted kernel with `@effect` writes only what `writes(…)` names, and what it writes depends
+  only on what `reads(…)` names.
+- An accepted kernel with `@bounds` touches only live memory, if its caller passes buffers that long.
+- Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, floats included,
+  if its caller keeps the `restrict` promise.
+- The library that holds the compiler has no undefined behavior, whatever source it is given. This is
+  about Rattle's intermediate representation, and does not cover the part that calls C.
 
-Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
-from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
-is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
+Not proven, but tested: everything about functions, among it that they never leave live memory; the
+lowering of kernels and functions; and the optimizer.
+
+Trusted: Rattle, the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
+from other languages keeping the contracts. `wyvec oracle` compares the machine code with the
+meaning of the source on test data, which is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
 
 ## Status
 
 Wyve is experimental, and the language still changes. What the compiler does not support, it
 refuses by name. Not there yet: Windows.
 
-The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
-contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
+Two earlier compilers are in the history. The one in Lean 4 had more proven of it: functions, the lowering and the
+optimizer as well. It was removed after `a40ae89`. The one in Racket was removed after `c3ee6be`. It had
+contracts that the present ones do not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
 ## Documentation
@@ -160,13 +160,16 @@ contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch
 - [The language](docs/language.md): types, functions, structs, strings and contracts
 - [Next to Objective-C](docs/objc.md): what is the same, and what is different on purpose
 - [Proofs and trust](docs/proofs.md): theorems, trusted parts, `oracle`, `evidence` and `peak`
+- [The compiler](rattle/README.md): how it is built, and what is proven of it
 - [Xcode](docs/xcode.md): a project to open and run, and what works in it
+- [Other editors](docs/editors.md): completion, definitions and renaming through clangd
 - [Diagnostics](docs/diagnostics.md): every `WVN` code
 - [Benchmarks](bench/README.md)
 
-[`lean/tests/`](lean/tests/) has the larger programs. [`examples/`](examples/) has small
-programs to run, such as `matmul` and `csvsum`, and kernels such as `saxpy`. Three wait for what the
-language does not have yet: `align`, `reduce` and `sigmoid`. More of what is meant to come is in
+[`tests/`](tests/) has the larger programs. [`examples/`](examples/) has small
+programs to run, and kernels such as `saxpy`. For a first look from Objective-C, take
+[`account`](examples/account.wyv) (objects), [`route`](examples/route.wyv) (arrays and a dictionary) and
+[`life`](examples/life.wyv) (a board and a block). What is meant to come is in
 [`examples/planned/`](examples/planned/README.md).
 Every file in [`examples/invalid/`](examples/invalid/) must be refused.
 

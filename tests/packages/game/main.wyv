@@ -1,0 +1,22 @@
+// Three packages. Two of them have a `World`, and all have a `Helper` of their own.
+#import "Helper.wyv"
+@import Physics;
+@import Maps (World as MapWorld, SIZE as MAP_SIZE, Place as MapPlace);
+
+typedef struct { float x; } Place;
+
+int main(void)
+{
+    @autoreleasepool {
+        MutableArray<Body> *bodies = [MutableArray arrayWithLength:SIZE];
+        for (UInteger i = 0; i < SIZE; i++) { bodies[i].speed = (float)i; }
+        [World step:bodies count:SIZE by:0.5f];
+        Body last = bodies[SIZE - 1];
+        [last push:1.0f];
+        Log(@"%.1f %.1f %zu %zu", bodies[1].x, last.speed, SIZE, MAP_SIZE);
+        Log(@"%@ %d %d", [MapWorld name], [Helper twice:4], [World helped:4]);
+        Place here = {1.5f};
+        Log(@"%.1f %d", here.x, [MapWorld across:(MapPlace){2, 3}]);
+    }
+    return 0;
+}

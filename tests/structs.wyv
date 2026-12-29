@@ -1,0 +1,166 @@
+// Structs: values, not objects. An array holds them side by side, as in C.
+
+typedef struct {
+    float x;
+    float speed;
+    int hits;
+} Ball;
+
+// Small fields between large ones: the gaps have to be where C has them.
+typedef struct {
+    Byte tag;
+    double weight;
+    Byte low, high;
+    int count;
+    Int64 total;
+    float share;
+} Mixed;
+
+@interface World
+@effect(reads(balls), writes(balls))
+@bounds(balls: n)
++ (void)move:(Ball *)balls count:(UInteger)n by:(float)dt;
+@bounds(balls: n)
++ (float)energyOf:(const Ball *)balls count:(UInteger)n;
+@bounds(balls: n)
++ (void)swap:(Ball *)balls count:(UInteger)n at:(UInteger)i with:(UInteger)j;
+@bounds(balls: n)
++ (void)sortByX:(Ball *)balls count:(UInteger)n;
+@bounds(balls: n)
++ (int)follow:(const Ball *)balls count:(UInteger)n from:(UInteger)start;
+@effect(reads(from), writes(to))
+@bounds(from: n, to: n)
++ (void)copyAll:(const Ball *)from to:(Ball *restrict)to count:(UInteger)n;
+@bounds(balls: n)
++ (void)shiftDown:(Ball *)balls count:(UInteger)n;
+@bounds(balls: n)
++ (float)fastest:(const Ball *)balls count:(UInteger)n;
+@bounds(balls: n)
++ (void)moveTail:(Ball *)balls count:(UInteger)n skipping:(UInteger)k by:(float)dt;
+@end
+
+@interface Mix
+@bounds(m: n)
++ (void)tally:(Mixed *)m count:(UInteger)n;
+@bounds(m: n, tags: n)
++ (void)tag:(Mixed *)m from:(const Byte *)tags count:(UInteger)n;
+@bounds(m: n)
++ (void)rotate:(Mixed *)m count:(UInteger)n;
+@end
+
+@implementation World
+
++ (void)move:(Ball *)balls count:(UInteger)n by:(float)dt
+{
+    for (UInteger i = 0; i < n; i++) {
+        balls[i].x += balls[i].speed * dt;
+        if (balls[i].x > 1.0f || balls[i].x < -1.0f) {
+            balls[i].speed = -balls[i].speed;
+            balls[i].hits = (balls[i].hits & 0xff) + 1;
+        }
+    }
+}
+
++ (float)energyOf:(const Ball *)balls count:(UInteger)n
+{
+    float sum = 0.0f;
+    for (UInteger i = 0; i < n; i++) {
+        Ball b = balls[i];
+        b.speed = b.speed * b.speed;
+        sum += b.speed * 0.5f;
+    }
+    return sum;
+}
+
++ (void)swap:(Ball *)balls count:(UInteger)n at:(UInteger)i with:(UInteger)j
+{
+    Ball b = balls[i];
+    balls[i] = balls[j];
+    balls[j] = b;
+}
+
++ (void)sortByX:(Ball *)balls count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        UInteger j = i;
+        while (j > 0 && balls[j].x < balls[j - 1].x) {
+            [World swap:balls count:n at:j with:j - 1];
+            j = j - 1;
+        }
+    }
+}
+
+// The index depends on what the copy overwrites.
++ (int)follow:(const Ball *)balls count:(UInteger)n from:(UInteger)start
+{
+    Ball b = balls[start];
+    int sum = 0;
+    for (UInteger i = 0; i < 4; i++) {
+        b = balls[(UInteger)(b.hits & 1)];
+        sum += b.hits & 7;
+    }
+    return sum;
+}
+
++ (void)copyAll:(const Ball *)from to:(Ball *restrict)to count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { to[i] = from[i]; }
+}
+
++ (void)shiftDown:(Ball *)balls count:(UInteger)n
+{
+    Ball kept[n];
+    [World copyAll:balls to:kept count:n];
+    for (UInteger i = 0; i + 1 < n; i++) { balls[i] = kept[i + 1]; }
+    if (n > 0) {
+        Ball last = {0.5f, kept[0].speed, -1};
+        balls[n - 1] = last;
+    }
+}
+
++ (float)fastest:(const Ball *)balls count:(UInteger)n
+{
+    Ball sorted[n + 1];
+    [World copyAll:balls to:sorted count:n];
+    float best = sorted[n].speed;
+    for (UInteger i = 0; i < n; i++) {
+        if (sorted[i].speed > best) { best = sorted[i].speed; }
+    }
+    return best;
+}
+
++ (void)moveTail:(Ball *)balls count:(UInteger)n skipping:(UInteger)k by:(float)dt
+{
+    if (k <= n) { [World move:balls + k count:n - k by:dt]; }
+    else { [World move:balls + k count:1 by:dt]; }
+}
+
+@end
+
+@implementation Mix
+
++ (void)tally:(Mixed *)m count:(UInteger)n
+{
+    Int64 running = 0;
+    for (UInteger i = 0; i < n; i++) {
+        running += (Int64)(m[i].count & 0xffff) + (Int64)m[i].low;
+        m[i].total = running;
+        m[i].weight = m[i].weight * 0.5 + (double)m[i].share;
+        if (m[i].high > m[i].low) { m[i].tag = m[i].high; }
+    }
+}
+
++ (void)tag:(Mixed *)m from:(const Byte *)tags count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { m[i].low = tags[i]; m[i].high = 'z'; }
+}
+
++ (void)rotate:(Mixed *)m count:(UInteger)n
+{
+    if (n < 2) { return; }
+    Mixed first = m[0];
+    for (UInteger i = 0; i + 1 < n; i++) { m[i] = m[i + 1]; }
+    m[n - 1] = first;
+}
+
+@end

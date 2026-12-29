@@ -7,16 +7,16 @@
 
 int main(void)
 {
-    WYVUInteger count = [WYVProcessInfo argumentCount];
-    if (count < 2) { WYVLog(@"usage: tokens [--count] <file.wyv>"); return 2; }
-    WYVString *path = [WYVProcessInfo argumentAtIndex:count - 1];
-    if (![WYVFile isReadableFileAtPath:path]) { WYVLog(@"cannot read %@", path); return 2; }
-    WYVString *text = [WYVString stringWithContentsOfFile:path];
+    UInteger count = [ProcessInfo argumentCount];
+    if (count < 2) { Log(@"usage: tokens [--count] <file.wyv>"); return 2; }
+    String *path = [ProcessInfo argumentAtIndex:count - 1];
+    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 2; }
+    String *text = [String stringWithContentsOfFile:path];
 
-    WYVMutableArray<Token> *tokens = [WYVMutableArray<Token> array];
-    WYVMutableArray<WYVByte> *strings = [WYVMutableArray<WYVByte> array];
+    MutableArray<Token> *tokens = [MutableArray<Token> array];
+    MutableArray<Byte> *strings = [MutableArray<Byte> array];
     BOOL fine = [Lexer read:text into:tokens strings:strings];
-    if (count > 2) { WYVLog(@"%zu tokens", tokens.count); }
+    if (count > 2) { Log(@"%zu tokens", tokens.count); }
     else { for (Token token in tokens) { [Show token:token of:text strings:strings]; } }
     return fine ? 0 : 1;
 }

@@ -1,0 +1,160 @@
+//! `int xs[2][3]` is one array of 6, as it is in C. `xs[i][j]` is the element `i * 3 + j` of it, and `j` is
+//! checked by itself: the check of the whole would let `xs[0][4]` through. The parser writes `#grid` and `#at` for them.
+
+use crate::lex::mistake;
+use crate::parse::{AT, GRID};
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// The arrays that have more than one length, and the lengths.
+type Grids = Vec<(String, Vec<Expr>)>;
+
+pub fn both(op: Op, a: Expr, b: Expr) -> Expr {
+    Expr::Binary(op, Box::new(a), Box::new(b))
+}
+
+pub fn wide(e: &Expr) -> Expr {
+    match e {
+        Expr::Int(n) => Expr::Int(*n),
+        e => Expr::Cast(Number::UInt64, Box::new(e.clone())),
+    }
+}
+
+/// A subscript that stops the program unless it is less than `size`.
+pub fn within(line: u64, size: &Expr, i: &Expr) -> E<Expr> {
+    if let (Expr::Int(n), Expr::Int(k)) = (size, i) {
+        return if k < n { Ok(i.clone()) } else { wrong(line, format!("`[{k}]` is past the end: there are {n}")) };
+    }
+    // `last - (last - i)` is `i`, and traps if that is more than `last`
+    let last = match size {
+        Expr::Int(n) => Expr::Int(n.saturating_sub(1)),
+        e => both(Op::Sub, wide(e), Expr::Int(1)),
+    };
+    Ok(both(Op::Sub, last.clone(), both(Op::Sub, last, wide(i))))
+}
+
+/// The one subscript that several are.
+fn flat(g: &Grids, line: u64, a: &str, i: &Expr) -> E<Expr> {
+    let head = head_of(a);
+    let several = match i {
+        Expr::Call(at, _, is) if at == AT && !is.is_empty() => Some(is),
+        _ => None,
+    };
+    let (sizes, is) = match (lookup(g, &head), several) {
+        (Some(sizes), Some(is)) => (sizes, is),
+        (Some(sizes), None) => return wrong(line, format!("`{head}` takes {} subscripts: a row of it is no value by itself", sizes.len())),
+        (None, Some(_)) => {
+            let mut m = mistake(line, format!("`{a}` takes one subscript here"));
+            m.notes = vec![
+                String::from("in a block, and in a method that it is passed to, `int xs[2][3]` is one array of 6"),
+                String::from(NOTE),
+            ];
+            return Err(vec![m]);
+        }
+        (None, None) => return Ok(i.clone()),
+    };
+    if is.len() != sizes.len() {
+        return wrong(line, format!("`{head}` takes {} subscripts, not {}", sizes.len(), is.len()));
+    }
+    let mut sum = match (&sizes[0], &is[0]) {
+        (Expr::Int(_), Expr::Int(_)) => within(line, &sizes[0], &is[0])?,
+        _ => wide(&is[0]),
+    };
+    for (n, j) in sizes.iter().zip(is.iter()).skip(1) {
+        let j = within(line, n, j)?;
+        sum = match (&sum, n, &j) {
+            (Expr::Int(a), Expr::Int(n), Expr::Int(j)) if a.checked_mul(*n).and_then(|p| p.checked_add(*j)).is_some() => Expr::Int(a * n + j),
+            _ => both(Op::Add, both(Op::Mul, sum, wide(n)), j),
+        };
+    }
+    Ok(sum)
+}
+
+const NOTE: &str = "for a character of a string in an array, give the string a name first";
+
+/// With `f` of each expression directly in it, unless one is wrong.
+pub fn try_parts(e: &Expr, f: &mut dyn FnMut(&Expr) -> E<Expr>) -> E<Expr> {
+    let mut es = Vec::new();
+    for p in e.parts() {
+        es.push(f(p)?);
+    }
+    Ok(e.rebuilt(es))
+}
+
+fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
+    let several = |x: &str, what: &str| -> E<Expr> {
+        wrong(line, format!("`{x}` has {} lengths, so it has no `{what}`", lookup(g, x).map_or(0, |s| s.len())))
+    };
+    match e {
+        Expr::Index(a, i) => {
+            let i = expr(g, line, i)?;
+            Ok(Expr::Index(a.clone(), Box::new(flat(g, line, a, &i)?)))
+        }
+        Expr::Call(x, s, _) if lookup(g, x).is_some() && (s == "count" || s == "length") => several(x, s),
+        Expr::Var(x) if lookup(g, &head_of(x)).is_some() && *x == format!("{}.count", head_of(x)) => several(&head_of(x), "count"),
+        e => try_parts(e, &mut |a| expr(g, line, a)),
+    }
+}
+
+/// `sizes`, multiplied.
+fn size_of(sizes: &[Expr]) -> Expr {
+    let mut all = sizes[0].clone();
+    for n in sizes[1..].iter() {
+        all = match (&all, n) {
+            (Expr::Int(a), Expr::Int(b)) if a.checked_mul(*b).is_some() => Expr::Int(a * b),
+            _ => both(Op::Mul, all, n.clone()),
+        };
+    }
+    all
+}
+
+fn stmts(g: &Grids, body: &[Stmt]) -> E<Vec<Stmt>> {
+    let mut g = g.clone();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        if let Stmt::Buffer(_, x, n, l) | Stmt::Records(_, x, n, l) = s {
+            let n = match n {
+                Expr::Call(grid, _, sizes) if grid == GRID => {
+                    if sizes.iter().any(|n| *n == Expr::Int(0)) {
+                        return wrong(*l, format!("a length of `{x}` is 0"));
+                    }
+                    g.insert(0, (x.clone(), sizes.clone()));
+                    size_of(sizes)
+                }
+                n => {
+                    let n = expr(&g, *l, n)?;
+                    g.retain(|o| o.0 != *x);
+                    n
+                }
+            };
+            out.push(s.rebuilt(vec![n], Vec::new()));
+            continue;
+        }
+        let l = s.line();
+        let mut es = Vec::new();
+        for e in s.exprs() {
+            es.push(expr(&g, l, e)?);
+            if let (Stmt::Assign(a, _, _, _, _), 1) = (s, es.len()) {
+                es[0] = flat(&g, l, a, &es[0])?;
+            }
+        }
+        let mut bodies = Vec::new();
+        for b in s.bodies() {
+            bodies.push(stmts(&g, b)?);
+        }
+        out.push(s.rebuilt(es, bodies));
+    }
+    Ok(out)
+}
+
+impl Program {
+    pub fn gridded(mut self) -> E<Program> {
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (_, b) in defs.iter_mut() {
+                *b = stmts(&Vec::new(), b)?;
+            }
+        }
+        Ok(self)
+    }
+}

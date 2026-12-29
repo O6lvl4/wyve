@@ -1,0 +1,52 @@
+// `stringWithFormat:`, in every place a string can be. format.c holds the numbers to C's `printf`.
+
+@interface Make
++ (String *)size:(UInteger)n;
++ (String *)integer:(Int64)n;
++ (String *)small:(int)n;
++ (String *)real:(double)x;
++ (String *)fine:(double)x;
++ (String *)whole:(double)x;
++ (String *)all:(String *)name with:(int)a and:(UInteger)n and:(float)x and:(Byte)c and:(BOOL)on;
++ (String *)twice:(String *)name;
++ (String *)plain;
++ (UInteger)widthOf:(UInteger)n;
++ (String *)countTo:(UInteger)n;
+@end
+
+@implementation Make
+
++ (String *)size:(UInteger)n { return [String stringWithFormat:@"%zu", n]; }
++ (String *)integer:(Int64)n { return [String stringWithFormat:@"%d", n]; }
++ (String *)small:(int)n { return [String stringWithFormat:@"%d", n]; }
++ (String *)real:(double)x { return [String stringWithFormat:@"%f", x]; }
++ (String *)fine:(double)x { return [String stringWithFormat:@"%.20f", x]; }
++ (String *)whole:(double)x { return [String stringWithFormat:@"<%.0f>", x]; }
+
++ (String *)all:(String *)name with:(int)a and:(UInteger)n and:(float)x and:(Byte)c and:(BOOL)on
+{
+    return [String stringWithFormat:@"%@: %d, %zu, %.2f [%c] %d%% こ\n%@", name, a - 1, n * 2, x, c, on, @"!"];
+}
+
+// One in another, and in a message.
++ (String *)twice:(String *)name
+{
+    String *both = [String stringWithFormat:@"%@%@", [String stringWithFormat:@"(%@)", name], name];
+    return [both stringByAppendingString:[String stringWithFormat:@"%zu", both.length]];
+}
+
++ (String *)plain { return [String stringWithFormat:@"100%% %@", @"text"]; }
+
++ (UInteger)widthOf:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }
+
++ (String *)countTo:(UInteger)n
+{
+    String *none = @"";
+    for (UInteger i = 0; i < n; i++) {
+        String *next = [String stringWithFormat:@"%zu;", i];
+        if ([next isEqualToString:@"3;"]) { Print(@"%@", [String stringWithFormat:@"three %d\n", i == 3]); }
+    }
+    return [String stringWithFormat:@"%@%zu", none, n];
+}
+
+@end

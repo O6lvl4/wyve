@@ -11,19 +11,19 @@
 @interface Bad
 
 @effect(reads(x), writes(y))
-+ (void)f:(@noalias const float *)x
-          y:(@noalias float *)y
-      count:(WYVUInteger)n;
++ (void)f:(const float *restrict)x
+          y:(float *restrict)y
+      count:(UInteger)n;
 
 @end
 
 @implementation Bad
 
-+ (void)f:(@noalias const float *)x
-          y:(@noalias float *)y
-      count:(WYVUInteger)n
++ (void)f:(const float *restrict)x
+          y:(float *restrict)y
+      count:(UInteger)n
 {
-    for (WYVUInteger i = 0; i < n; i++) {
+    for (UInteger i = 0; i < n; i++) {
         y[i] = x[i] / 0.0f;
     }
 }

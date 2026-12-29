@@ -1,0 +1,39 @@
+# Races two versions of wyvec on the same machines. Started by hand, for a change that is about speed:
+# the race in ci.yml gets a different machine each time, so two runs of it cannot be compared.
+name: versus
+on:
+  workflow_dispatch:
+    inputs:
+      before:
+        description: The commit or branch to compare with
+        default: develop
+      after:
+        description: The commit or branch with the change
+        required: true
+      scan:
+        description: "`steps` for the way of a CPU without masked loads, also where there are some"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  versus:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    env:
+      BEFORE: ${{ inputs.before }}
+      AFTER: ${{ inputs.after }}
+      WYVE_SCAN: ${{ inputs.scan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo
+          grep -qm1 avx512bw /proc/cpuinfo && echo "with masked loads" || echo "without masked loads"
+          named() { git rev-parse --verify --quiet --end-of-options "origin/$1^{commit}" || git rev-parse --verify --end-of-options "$1^{commit}"; }
+          b=$(named "$BEFORE"); a=$(named "$AFTER")
+          rattle/linux/get.sh "$RUNNER_TEMP/rattle"
+          RATTLE="$RUNNER_TEMP/rattle" python3 bench/race/versus.py "$b" "$a"

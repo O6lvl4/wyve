@@ -1,0 +1,54 @@
+// The way with the fewest stops between two stations: an array of arrays for the lines, and a dictionary from names to numbers.
+//
+//   $ wyvec run route.wyv
+
+@interface Network
++ (Array<int> *)stepsFrom:(int)start in:(Array<Array<int> *> *)next;
+@end
+
+@implementation Network
+
+// For each station the one before it on the way from `start`; -1 if there is no way.
++ (Array<int> *)stepsFrom:(int)start in:(Array<Array<int> *> *)next
+{
+    MutableArray<int> *before = [MutableArray array];
+    for (int i = 0; i < next.count; i++) [before addObject:-1];
+    before[start] = start;
+
+    MutableArray<int> *queue = [@[start] mutableCopy];
+    for (int k = 0; k < queue.count; k++) {
+        int here = queue[k];
+        for (int there in next[here]) {
+            if (before[there] >= 0) continue;
+            before[there] = here;
+            [queue addObject:there];
+        }
+    }
+    return before;
+}
+
+@end
+
+int main(void)
+{
+    Array<String *> *names = @[@"Airport", @"Bridge", @"Castle", @"Docks", @"East Gate", @"Fair"];
+    // where each of them leads
+    Array<Array<int> *> *next = @[@[1], @[0, 2, 3], @[1, 4], @[1, 4], @[2, 3], @[]];
+
+    MutableDictionary<String *, int> *numbers = [MutableDictionary dictionary];
+    for (int i = 0; i < names.count; i++) numbers[names[i]] = i;
+
+    int start = numbers[@"Airport"];
+    Array<int> *before = [Network stepsFrom:start in:next];
+    for (String *goal in @[@"East Gate", @"Fair"]) {
+        int at = numbers[goal];
+        if (before[at] < 0) { Log(@"%@: no way", goal); continue; }
+        String *way = goal;
+        while (at != start) {
+            at = before[at];
+            way = [String stringWithFormat:@"%@ > %@", names[at], way];
+        }
+        Log(@"%@", way);
+    }
+    return 0;
+}

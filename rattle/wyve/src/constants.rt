@@ -1,0 +1,460 @@
+//! What constants come to: `const int BYTES = 4 * WORDS;`. After this each is a literal.
+//! As everywhere, a result has to fit its type, and types change only by a cast.
+
+use crate::lex::FILE_LINES;
+use crate::parse::{fail, P};
+use crate::tree::*;
+
+/// Every value of the first type is one of the second, too, so it can become one without a cast.
+pub fn widens(a: Number, b: Number) -> bool {
+    use Number::*;
+    match a {
+        Byte => matches!(b, Int | Int64 | UInt64 | Float | Double),
+        Int => matches!(b, Int64 | Double),
+        Float => b == Double,
+        _ => false,
+    }
+}
+
+/// The type in which two values meet; a whole number that is written out is of any.
+pub fn common(a: Option<Number>, b: Option<Number>) -> Option<Number> {
+    match (a, b) {
+        (None, b) => b,
+        (a, None) => a,
+        (Some(a), Some(b)) => Some(if widens(a, b) { b } else { a }),
+    }
+}
+
+/// The same for `+` and the like, which make an `int` of bytes, as in C.
+pub fn worked(a: Option<Number>, b: Option<Number>) -> Option<Number> {
+    match common(a, b) {
+        Some(Number::Byte) => Some(Number::Int),
+        t => t,
+    }
+}
+
+fn largest(e: &Expr) -> Option<u64> {
+    match e {
+        Expr::Int(n) => Some(*n),
+        Expr::Neg(a) => largest(a),
+        Expr::Binary(op, a, b) if !is_test(*op) => {
+            let (a, b) = (largest(a)?, largest(b)?);
+            Some(if a > b { a } else { b })
+        }
+        _ => None,
+    }
+}
+
+fn is_test(op: Op) -> bool {
+    matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or)
+}
+
+/// Whole numbers that are written out, with something to work out between them, as in `1 / 2`: the type
+/// that C works in. Alone, one is of the type that is needed.
+pub fn written(e: &Expr) -> Option<Number> {
+    let alone = match e {
+        Expr::Int(_) => true,
+        Expr::Neg(a) => matches!(**a, Expr::Int(_)),
+        _ => false,
+    };
+    if alone {
+        return None;
+    }
+    largest(e).map(|n| if n < 1 << 31 { Number::Int } else { Number::Int64 })
+}
+
+/// Has the number so few digits, to the base 2, that all of them fit?
+fn is_exact(n: i128, digits: u32) -> bool {
+    let n = n.unsigned_abs();
+    n < 1 << 63 && (n == 0 || 128 - n.leading_zeros() - n.trailing_zeros() <= digits)
+}
+
+/// The least and the first too large, of a type of whole numbers.
+pub fn range(t: Number) -> Option<(i128, i128)> {
+    match t {
+        Number::Int => Some((-(1 << 31), 1 << 31)),
+        Number::Int64 => Some((-(1 << 63), 1 << 63)),
+        Number::UInt64 => Some((0, 1 << 64)),
+        Number::Byte => Some((0, 256)),
+        _ => None,
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Settled {
+    Int(i128),
+    Bool(bool),
+    Float(f32),
+    Double(f64),
+    Text(Vec<u8>),
+}
+
+impl Settled {
+    pub fn literal(&self) -> Expr {
+        match self {
+            Settled::Int(n) => {
+                let size = Expr::Int(n.unsigned_abs() as u64);
+                if *n < 0 { Expr::Neg(Box::new(size)) } else { size }
+            }
+            Settled::Bool(yes) => Expr::Bool(*yes),
+            // which bits a NaN has is up to the processor, so all have the same here
+            Settled::Float(x) => Expr::Float(if x.is_nan() { 0x7fc0_0000 } else { x.to_bits() }),
+            Settled::Double(x) => Expr::Double(if x.is_nan() { 0x7ff8_0000_0000_0000 } else { x.to_bits() }),
+            Settled::Text(b) => Expr::Text(b.clone()),
+        }
+    }
+}
+
+/// A whole number as a `float` or a `double`, if it is one exactly.
+pub fn exact(n: i128, t: Number) -> Option<Settled> {
+    if !is_exact(n, if t == Number::Float { 24 } else { 53 }) {
+        return None;
+    }
+    let size = n.unsigned_abs() as u64;
+    Some(if t == Number::Float {
+        Settled::Float(if n < 0 { -(size as f32) } else { size as f32 })
+    } else {
+        Settled::Double(if n < 0 { -(size as f64) } else { size as f64 })
+    })
+}
+
+#[derive(Clone)]
+enum State {
+    No,
+    Now,
+    Yes(Settled),
+}
+
+pub fn type_written(t: Option<Number>) -> &'static str {
+    match t {
+        Some(t) => t.name(),
+        None => "WYVString",
+    }
+}
+
+fn compare<T: PartialOrd + Copy>(op: Op, a: T, b: T) -> bool {
+    match op {
+        Op::Lt => a < b,
+        Op::Le => a <= b,
+        Op::Gt => a > b,
+        Op::Ge => a >= b,
+        Op::Eq => a == b,
+        _ => a != b,
+    }
+}
+
+/// The constants, and which one a name is in the file of so many.
+pub struct Constants<'a, F: Fn(u64, &str) -> Option<usize>> {
+    pub all: &'a [Constant],
+    pub find: F,
+    states: Vec<State>,
+}
+
+impl<'a, F: Fn(u64, &str) -> Option<usize>> Constants<'a, F> {
+    pub fn new(all: &'a [Constant], find: F) -> Constants<'a, F> {
+        let states = vec![State::No; all.len()];
+        Constants { all, find, states }
+    }
+
+    /// All of them, in their order, as literals.
+    pub fn literals(&mut self) -> P<Vec<(String, Expr)>> {
+        let mut out = Vec::new();
+        for k in 0..self.all.len() {
+            out.push((self.all[k].name.clone(), self.value(k)?.literal()));
+        }
+        Ok(out)
+    }
+
+    fn found(&self, k: usize, x: &str) -> Option<usize> {
+        (self.find)(self.all[k].line / FILE_LINES, x)
+    }
+
+    /// What an expression says of its own type. A whole number is of any.
+    fn type_of(&self, k: usize, e: &Expr) -> Option<Number> {
+        match e {
+            Expr::Float(_) => Some(Number::Float),
+            Expr::Double(_) => Some(Number::Double),
+            Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
+            Expr::Cast(t, _) => Some(*t),
+            Expr::Var(x) => self.found(k, x).and_then(|j| self.all[j].ty),
+            Expr::Neg(a) => self.type_of(k, a),
+            Expr::Binary(op, a, b) => {
+                if is_test(*op) {
+                    return Some(Number::Bool);
+                }
+                let a = self.type_of(k, a);
+                if matches!(op, Op::Shl | Op::Shr) {
+                    return worked(if a.is_some() { a } else { self.type_of(k, b) }, None);
+                }
+                worked(a, self.type_of(k, b))
+            }
+            Expr::Cond(_, a, b) => common(self.type_of(k, a), self.type_of(k, b)),
+            _ => None,
+        }
+    }
+
+    fn wrong<T>(&self, k: usize, message: &str) -> P<T> {
+        fail(self.all[k].line, format!("`{}` {}", self.all[k].name, message))
+    }
+
+    fn other<T>(&self, k: usize) -> P<T> {
+        self.wrong(k, &format!("is a `{}`, and this is not one", type_written(self.all[k].ty)))
+    }
+
+    fn value(&mut self, k: usize) -> P<Settled> {
+        match &self.states[k] {
+            State::Yes(v) => return Ok(v.clone()),
+            State::Now => return self.wrong(k, "needs its own value"),
+            State::No => {}
+        }
+        self.states[k] = State::Now;
+        let all = self.all;
+        let c = &all[k];
+        let v = match (c.ty, &c.value) {
+            (Some(t), e) => self.work(k, t, e)?,
+            (None, Expr::Text(b)) => Settled::Text(b.clone()),
+            (None, Expr::Var(x)) => self.named(k, None, x)?,
+            _ => return self.wrong(k, "is a `WYVString`: it needs a text, `@\"…\"`, or another constant"),
+        };
+        self.states[k] = State::Yes(v.clone());
+        Ok(v)
+    }
+
+    /// The value of the constant `x`, for constant `k`. A number has its type once it is put to use.
+    fn named(&mut self, k: usize, t: Option<Number>, x: &str) -> P<Settled> {
+        let j = match self.found(k, x) {
+            Some(j) => j,
+            None => return self.wrong(k, &format!("needs a value that is known when compiling, and `{}` is no constant", x)),
+        };
+        if j == k {
+            return self.wrong(k, "needs its own value");
+        }
+        if self.all[j].line / FILE_LINES == self.all[k].line / FILE_LINES && j >= k {
+            return self.wrong(k, &format!("needs `{}`, which is declared further down", x));
+        }
+        let v = self.value(j)?;
+        if self.all[j].ty == t || (matches!(v, Settled::Int(_)) && t.and_then(range).is_some()) {
+            return Ok(v);
+        }
+        self.other(k)
+    }
+
+    fn fit(&self, k: usize, t: Number, n: i128) -> P<Settled> {
+        let (lo, hi) = match range(t) {
+            Some(r) => r,
+            None => return self.other(k),
+        };
+        if n < 0 && lo == 0 {
+            return self.wrong(k, "cannot be negative");
+        }
+        if n < lo || n >= hi {
+            return self.wrong(k, &format!("does not fit `{}`", t.name()));
+        }
+        Ok(Settled::Int(n))
+    }
+
+    /// A whole number where a `float` or a `double` is needed has to be one exactly.
+    fn plain(&self, k: usize, t: Number, n: i128) -> P<Settled> {
+        if t != Number::Float && t != Number::Double {
+            return self.fit(k, t, n);
+        }
+        match exact(n, t) {
+            Some(v) => Ok(v),
+            None => self.wrong(k, &format!("would be {}, which no `{}` is exactly", n, t.name())),
+        }
+    }
+
+    fn whole(&mut self, k: usize, t: Number, e: &Expr) -> P<i128> {
+        match self.work(k, t, e)? {
+            Settled::Int(n) => Ok(n),
+            _ => self.other(k),
+        }
+    }
+
+    fn truth(&mut self, k: usize, e: &Expr) -> P<bool> {
+        match self.work(k, Number::Bool, e)? {
+            Settled::Bool(b) => Ok(b),
+            _ => self.other(k),
+        }
+    }
+
+    /// The value of an expression in constant `k`, as a `t`.
+    fn work(&mut self, k: usize, t: Number, e: &Expr) -> P<Settled> {
+        if t == Number::Float || t == Number::Double {
+            // worked out in its own type first, and then made wider
+            let own = match self.type_of(k, e) {
+                Some(s) => Some(s),
+                None => written(e),
+            };
+            if let Some(s) = own {
+                if s != t {
+                    if range(s).is_none() && !widens(s, t) {
+                        return self.other(k);
+                    }
+                    return match self.work(k, s, e)? {
+                        Settled::Int(n) => self.plain(k, t, n),
+                        Settled::Float(x) => Ok(Settled::Double(x as f64)),
+                        _ => self.other(k),
+                    };
+                }
+            }
+        }
+        match e {
+            Expr::Int(n) => self.plain(k, t, *n as i128),
+            Expr::Float(b) if t == Number::Float => Ok(Settled::Float(f32::from_bits(*b))),
+            Expr::Double(b) if t == Number::Double => Ok(Settled::Double(f64::from_bits(*b))),
+            Expr::Bool(b) if t == Number::Bool => Ok(Settled::Bool(*b)),
+            Expr::Float(_) | Expr::Double(_) | Expr::Bool(_) => self.other(k),
+            Expr::Var(x) => match self.named(k, Some(t), x)? {
+                Settled::Int(n) => self.fit(k, t, n),
+                v => Ok(v),
+            },
+            Expr::Neg(a) => {
+                if let Expr::Int(n) = &**a {
+                    return self.plain(k, t, -(*n as i128));
+                }
+                match self.work(k, t, a)? {
+                    Settled::Int(n) => self.fit(k, t, -n),
+                    Settled::Float(x) => Ok(Settled::Float(-x)),
+                    Settled::Double(x) => Ok(Settled::Double(-x)),
+                    _ => self.other(k),
+                }
+            }
+            Expr::Not(a) => {
+                if t != Number::Bool {
+                    return self.other(k);
+                }
+                Ok(Settled::Bool(!self.truth(k, a)?))
+            }
+            Expr::Binary(op, a, b) => self.binary(k, t, *op, a, b),
+            Expr::Cond(q, a, b) => {
+                let yes = self.work(k, t, a)?;
+                let no = self.work(k, t, b)?;
+                Ok(if self.truth(k, q)? { yes } else { no })
+            }
+            Expr::Cast(u, a) => {
+                if *u != t {
+                    return self.other(k);
+                }
+                // between whole numbers, as when running: the value has to fit
+                match self.type_of(k, a) {
+                    Some(v) if range(v).is_some() => {
+                        if range(t).is_none() {
+                            return self.other(k);
+                        }
+                        let n = self.whole(k, v, a)?;
+                        self.fit(k, t, n)
+                    }
+                    _ => self.work(k, t, a),
+                }
+            }
+            _ => self.wrong(k, "needs a value that is known when compiling"),
+        }
+    }
+
+    fn binary(&mut self, k: usize, t: Number, op: Op, a: &Expr, b: &Expr) -> P<Settled> {
+        let line = self.all[k].line;
+        match op {
+            Op::Add | Op::Sub | Op::Mul | Op::Div => match (self.work(k, t, a)?, self.work(k, t, b)?) {
+                (Settled::Int(m), Settled::Int(n)) => {
+                    let v = match op {
+                        Op::Add => m + n,
+                        Op::Sub => m - n,
+                        // past what fits here nothing fits its type either
+                        Op::Mul => match m.checked_mul(n) {
+                            Some(v) => v,
+                            None => 1 << 100,
+                        },
+                        _ => {
+                            if n == 0 {
+                                return fail(line, String::from("division by zero"));
+                            }
+                            m / n
+                        }
+                    };
+                    self.fit(k, t, v)
+                }
+                (Settled::Float(x), Settled::Float(y)) => Ok(Settled::Float(match op {
+                    Op::Add => x + y,
+                    Op::Sub => x - y,
+                    Op::Mul => x * y,
+                    _ => x / y,
+                })),
+                (Settled::Double(x), Settled::Double(y)) => Ok(Settled::Double(match op {
+                    Op::Add => x + y,
+                    Op::Sub => x - y,
+                    Op::Mul => x * y,
+                    _ => x / y,
+                })),
+                _ => self.other(k),
+            },
+            Op::Rem => {
+                let m = self.whole(k, t, a)?;
+                let n = self.whole(k, t, b)?;
+                if n == 0 {
+                    return fail(line, String::from("division by zero"));
+                }
+                // the quotient has to fit as well
+                self.fit(k, t, m / n)?;
+                self.fit(k, t, m % n)
+            }
+            Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr => {
+                let (lo, hi) = match range(t) {
+                    Some(r) => r,
+                    None => return self.other(k),
+                };
+                let size = hi - lo;
+                let bits = size.trailing_zeros() as i128;
+                let m = self.whole(k, t, a)?;
+                if op == Op::Shl || op == Op::Shr {
+                    let n = self.whole(k, t, b)?;
+                    if n < 0 || n >= bits {
+                        return fail(line, format!("a shift by {}, in a type of {} bits", n, bits));
+                    }
+                    let v = if op == Op::Shr {
+                        m >> (n as u32)
+                    } else {
+                        m.checked_mul(1i128 << (n as u32)).unwrap_or(if m < 0 { -(1 << 100) } else { 1 << 100 })
+                    };
+                    return self.fit(k, t, v);
+                }
+                // `~a` is `a ^ -1`, also where there is no -1
+                let is_all = match b {
+                    Expr::Neg(one) => **one == Expr::Int(1),
+                    _ => false,
+                };
+                let n = if is_all { -1 } else { self.whole(k, t, b)? };
+                let (x, y) = (m & (size - 1), n & (size - 1));
+                let r = match op {
+                    Op::BitAnd => x & y,
+                    Op::BitOr => x | y,
+                    _ => x ^ y,
+                };
+                self.fit(k, t, if r < hi { r } else { r - size })
+            }
+            Op::And | Op::Or => {
+                if t != Number::Bool {
+                    return self.other(k);
+                }
+                let m = self.truth(k, a)?;
+                let n = self.truth(k, b)?;
+                Ok(Settled::Bool(if op == Op::And { m && n } else { m || n }))
+            }
+            _ => {
+                if t != Number::Bool {
+                    return self.other(k);
+                }
+                let of = common(self.type_of(k, a), self.type_of(k, b)).unwrap_or(Number::Int);
+                let yes = match (self.work(k, of, a)?, self.work(k, of, b)?) {
+                    (Settled::Int(m), Settled::Int(n)) => compare(op, m, n),
+                    (Settled::Float(m), Settled::Float(n)) => compare(op, m, n),
+                    (Settled::Double(m), Settled::Double(n)) => compare(op, m, n),
+                    (Settled::Bool(m), Settled::Bool(n)) if op == Op::Eq => m == n,
+                    (Settled::Bool(m), Settled::Bool(n)) if op == Op::Ne => m != n,
+                    _ => return self.other(k),
+                };
+                Ok(Settled::Bool(yes))
+            }
+        }
+    }
+}

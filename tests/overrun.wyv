@@ -1,0 +1,47 @@
+// `indexOf:in:count:` with its loop bound one too high: the index check has to stop it.
+
+@interface Mix
+
+@effect(reads(xs))
+@bounds(xs: n)
++ (UInteger)indexOf:(int)key
+               in:(const int *)xs
+            count:(UInteger)n;
+
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: n)
+@vectorize(require, width: 8)
++ (void)saxpy:(float)a
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n;
+
+@end
+
+@implementation Mix
+
++ (UInteger)indexOf:(int)key
+               in:(const int *)xs
+            count:(UInteger)n
+{
+    UInteger i = 0;
+    while (i <= n) {
+        if (xs[i] == key) {
+            return i;
+        }
+        i += 1;
+    }
+    return n;
+}
+
++ (void)saxpy:(float)a
+            x:(const float *restrict)x
+            y:(float *restrict)y
+        count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
+
+@end

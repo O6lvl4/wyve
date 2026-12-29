@@ -1,0 +1,128 @@
+;;;; @llvm.trap
+declare void @llvm.trap()
+;;;; @llvm.assume
+declare void @llvm.assume(i1)
+;;;; @llvm.threadlocal.address.p0
+declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull)
+;;;; @llvm.memset.p0.i64
+declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
+;;;; @llvm.memcpy.p0.p0.i64
+declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
+;;;; @llvm.fma.f32
+declare float @llvm.fma.f32(float, float, float)
+;;;; @llvm.bswap.i32
+declare i32 @llvm.bswap.i32(i32)
+;;;; @llvm.bswap.i64
+declare i64 @llvm.bswap.i64(i64)
+;;;; @calloc
+declare noalias ptr @calloc(i64, i64)
+;;;; @malloc
+declare noalias ptr @malloc(i64)
+;;;; @free
+declare void @free(ptr)
+;;;; @write
+declare i64 @write(i32, ptr, i64)
+;;;; @llvm.sadd.with.overflow.i32
+declare {i32, i1} @llvm.sadd.with.overflow.i32(i32, i32)
+;;;; @llvm.uadd.with.overflow.i64
+declare {i64, i1} @llvm.uadd.with.overflow.i64(i64, i64)
+;;;; @llvm.sadd.with.overflow.i64
+declare {i64, i1} @llvm.sadd.with.overflow.i64(i64, i64)
+;;;; @llvm.ssub.with.overflow.i32
+declare {i32, i1} @llvm.ssub.with.overflow.i32(i32, i32)
+;;;; @llvm.usub.with.overflow.i64
+declare {i64, i1} @llvm.usub.with.overflow.i64(i64, i64)
+;;;; @llvm.ssub.with.overflow.i64
+declare {i64, i1} @llvm.ssub.with.overflow.i64(i64, i64)
+;;;; @llvm.smul.with.overflow.i32
+declare {i32, i1} @llvm.smul.with.overflow.i32(i32, i32)
+;;;; @llvm.umul.with.overflow.i64
+declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)
+;;;; @llvm.smul.with.overflow.i64
+declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
+;;;; @llvm.aarch64.sme.cntsw
+declare i64 @llvm.aarch64.sme.cntsw()
+;;;; @llvm.usub.sat.i64
+declare i64 @llvm.usub.sat.i64(i64, i64)
+;;;; @llvm.umin.i64
+declare i64 @llvm.umin.i64(i64, i64)
+;;;; @llvm.aarch64.sve.whilelo.nxv4i1.i64
+declare <vscale x 4 x i1> @llvm.aarch64.sve.whilelo.nxv4i1.i64(i64, i64)
+;;;; @llvm.aarch64.sve.ld1.nxv4f32
+declare <vscale x 4 x float> @llvm.aarch64.sve.ld1.nxv4f32(<vscale x 4 x i1>, ptr)
+;;;; @llvm.aarch64.sve.st1.nxv4f32
+declare void @llvm.aarch64.sve.st1.nxv4f32(<vscale x 4 x float>, <vscale x 4 x i1>, ptr)
+;;;; @llvm.aarch64.sve.whilelo.c32
+declare target("aarch64.svcount") @llvm.aarch64.sve.whilelo.c32(i64, i64, i32 immarg)
+;;;; @llvm.aarch64.sve.st1.pn.x4.nxv4f32
+declare void @llvm.aarch64.sve.st1.pn.x4.nxv4f32(<vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>, target("aarch64.svcount"), ptr)
+;;;; @llvm.aarch64.sve.ld1.pn.x4.nxv4f32
+declare {<vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>, <vscale x 4 x float>} @llvm.aarch64.sve.ld1.pn.x4.nxv4f32(target("aarch64.svcount"), ptr)
+;;;; @llvm.aarch64.sme.zero
+declare void @llvm.aarch64.sme.zero(i32 immarg)
+;;;; @llvm.aarch64.sme.ld1w.horiz
+declare void @llvm.aarch64.sme.ld1w.horiz(<vscale x 4 x i1>, ptr, i32 immarg, i32)
+;;;; @llvm.aarch64.sme.st1w.horiz
+declare void @llvm.aarch64.sme.st1w.horiz(<vscale x 4 x i1>, ptr, i32 immarg, i32)
+;;;; @llvm.aarch64.sme.st1w.vert
+declare void @llvm.aarch64.sme.st1w.vert(<vscale x 4 x i1>, ptr, i32 immarg, i32)
+;;;; @llvm.aarch64.sme.mopa.nxv4f32
+declare void @llvm.aarch64.sme.mopa.nxv4f32(i32 immarg, <vscale x 4 x i1>, <vscale x 4 x i1>, <vscale x 4 x float>, <vscale x 4 x float>)
+;;;; @llvm.fma.v16f32
+declare <16 x float> @llvm.fma.v16f32(<16 x float>, <16 x float>, <16 x float>)
+;;;; @llvm.masked.load.v4f32.p0
+declare <4 x float> @llvm.masked.load.v4f32.p0(ptr, i32 immarg, <4 x i1>, <4 x float>)
+;;;; @llvm.masked.store.v4f32.p0
+declare void @llvm.masked.store.v4f32.p0(<4 x float>, ptr, i32 immarg, <4 x i1>)
+;;;; @llvm.masked.load.v16f32.p0
+declare <16 x float> @llvm.masked.load.v16f32.p0(ptr, i32 immarg, <16 x i1>, <16 x float>)
+;;;; @llvm.masked.store.v16f32.p0
+declare void @llvm.masked.store.v16f32.p0(<16 x float>, ptr, i32 immarg, <16 x i1>)
+;;;; @llvm.cttz.i64
+declare i64 @llvm.cttz.i64(i64, i1 immarg)
+;;;; @llvm.masked.load.v32i8.p0
+declare <32 x i8> @llvm.masked.load.v32i8.p0(ptr, i32 immarg, <32 x i1>, <32 x i8>)
+;;;; @llvm.aarch64.isb
+declare void @llvm.aarch64.isb(i32)
+;;;; @pthread_mutex_init
+declare i32 @pthread_mutex_init(ptr, ptr)
+;;;; @pthread_mutex_lock
+declare i32 @pthread_mutex_lock(ptr)
+;;;; @pthread_mutex_unlock
+declare i32 @pthread_mutex_unlock(ptr)
+;;;; @pthread_cond_init
+declare i32 @pthread_cond_init(ptr, ptr)
+;;;; @pthread_cond_wait
+declare i32 @pthread_cond_wait(ptr, ptr)
+;;;; @pthread_cond_signal
+declare i32 @pthread_cond_signal(ptr)
+;;;; @pthread_create
+declare i32 @pthread_create(ptr, ptr, ptr, ptr)
+;;;; @pthread_detach
+declare i32 @pthread_detach(ptr)
+;;;; @sched_yield
+declare i32 @sched_yield()
+;;;; @memchr
+declare ptr @memchr(ptr, i32, i64)
+;;;; @open
+declare i32 @open(ptr, i32, ...)
+;;;; @creat
+declare i32 @creat(ptr, i32)
+;;;; @fopen
+declare ptr @fopen(ptr, ptr)
+;;;; @fileno
+declare i32 @fileno(ptr)
+;;;; @dup
+declare i32 @dup(i32)
+;;;; @fclose
+declare i32 @fclose(ptr)
+;;;; @lseek
+declare i64 @lseek(i32, i64, i32)
+;;;; @read
+declare i64 @read(i32, ptr, i64)
+;;;; @close
+declare i32 @close(i32)
+;;;; @strlen
+declare i64 @strlen(ptr)
+;;;; @wyve_append
+@wyve_append = private unnamed_addr constant [3 x i8] c"ab\00"

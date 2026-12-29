@@ -1,0 +1,86 @@
+// Loops that go through bytes a vector at a time, and what strings do with them.
+
+@interface Scan
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)differenceOf:(const Byte *)a and:(const Byte *)b count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (UInteger)nearDifferenceOf:(const Byte *)a and:(const Byte *)b count:(UInteger)n;
+@bounds(a: n) @scan(require)
++ (UInteger)find:(Byte)c in:(const Byte *)a count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)findBoth:(Byte)c in:(const Byte *)a and:(Byte)d in:(const Byte *)b count:(UInteger)n;
+@bounds(a: n) @scan(require)
++ (UInteger)controlIn:(const Byte *)a count:(UInteger)n;
+@bounds(a: n) @scan(require)
++ (UInteger)from:(Byte)low to:(Byte)high in:(const Byte *)a count:(UInteger)n;
+@bounds(a: n, b: n) @scan(require)
++ (UInteger)lessIn:(const Byte *)a than:(const Byte *)b count:(UInteger)n;
++ (UInteger)place:(String *)part in:(String *)text;
++ (int)order:(String *)a and:(String *)b;
++ (int)ends:(String *)a of:(String *)text;
++ (String *)join:(String *)a and:(String *)b;
+@end
+
+@implementation Scan
+
++ (UInteger)nearDifferenceOf:(const Byte *)a and:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
+
++ (UInteger)differenceOf:(const Byte *)a and:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
+
++ (UInteger)find:(Byte)c in:(const Byte *)a count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] == c) { return i; } }
+    return n;
+}
+
++ (UInteger)findBoth:(Byte)c in:(const Byte *)a and:(Byte)d in:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger k = 0; k < n; k++) { if (a[k] == c && b[k] == d) { return k; } }
+    return n;
+}
+
++ (UInteger)controlIn:(const Byte *)a count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] < ' ') { return i; } }
+    return n;
+}
+
++ (UInteger)from:(Byte)low to:(Byte)high in:(const Byte *)a count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] >= low && a[i] <= high) { return i; } }
+    return n;
+}
+
++ (UInteger)lessIn:(const Byte *)a than:(const Byte *)b count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { if (a[i] < b[i]) { return i; } }
+    return n;
+}
+
++ (UInteger)place:(String *)part in:(String *)text { return [text indexOfString:part]; }
+
++ (int)order:(String *)a and:(String *)b
+{
+    if ([a isEqualToString:b]) { return 0; }
+    return [a compare:b];
+}
+
++ (int)ends:(String *)a of:(String *)text
+{
+    int found = 0;
+    if ([text hasPrefix:a]) { found += 1; }
+    if ([text hasSuffix:a]) { found += 2; }
+    return found;
+}
+
++ (String *)join:(String *)a and:(String *)b { return [a stringByAppendingString:b]; }
+
+@end

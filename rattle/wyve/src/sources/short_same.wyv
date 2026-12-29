@@ -1,0 +1,2 @@
+    if (n != other.length) { return NO; }
+    if (n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }

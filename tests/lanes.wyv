@@ -1,0 +1,50 @@
+// Sums in lanes, few enough for the oracle's short arrays to fill them.
+@interface Lanes
+@bounds(x: n)
+@fp(reassoc)
+@vectorize(require, width: 4, interleave: 2)
++ (float)sum:(const float *)x count:(UInteger)n from:(float)start;
+@bounds(x: n, y: n)
+@fp(reassoc)
+@vectorize(require, width: 4, interleave: 1)
++ (float)dot:(const float *)x with:(const float *)y count:(UInteger)n;
+@bounds(x: n)
+@fp(reassoc)
+@vectorize(require, width: 2, interleave: 2)
++ (double)meanAndMore:(const double *)x count:(UInteger)n;
+@bounds(x: rows * columns, sums: rows)
+@fp(reassoc)
+@vectorize(require, width: 2, interleave: 1)
++ (void)rowSums:(const float *)x into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns;
+@end
+
+@implementation Lanes
++ (float)sum:(const float *)x count:(UInteger)n from:(float)start
+{
+    float s = start;
+    for (UInteger i = 0; i < n; i++) { s += x[i]; }
+    return s;
+}
++ (float)dot:(const float *)x with:(const float *)y count:(UInteger)n
+{
+    float s = 0.0f;
+    for (UInteger i = 0; i < n; i++) { s += x[i] * y[i]; }
+    return s;
+}
++ (double)meanAndMore:(const double *)x count:(UInteger)n
+{
+    double s = 0.0;
+    double q = 1.0;
+    for (UInteger i = 0; i < n; i++) { s += x[i]; q += x[i] * x[i] * (double)i; }
+    if (n > 3) { for (UInteger i = 0; i < n; i++) { q += x[i]; } }
+    return s / q;
+}
++ (void)rowSums:(const float *)x into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns
+{
+    for (UInteger r = 0; r < rows; r++) {
+        float s = 0.0f;
+        for (UInteger c = 0; c < columns; c++) { s += x[r * columns + c]; }
+        sums[r] = s;
+    }
+}
+@end

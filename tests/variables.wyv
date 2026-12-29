@@ -1,0 +1,93 @@
+// String variables that get other strings.
+typedef struct { String *name; int n; } P;
+
+@interface T
++ (String *)longest:(Array<String *> *)names;
++ (String *)sign:(int)n;
++ (String *)last:(String *)path;
++ (String *)repeat:(String *)s times:(int)n;
++ (int)words:(String *)text;
+@end
+@implementation T
++ (String *)longest:(Array<String *> *)names
+{
+    String *best = @"none";
+    for (String *name in names) { if (name.length > best.length || [best isEqualToString:@"none"]) { best = name; } }
+    return best;
+}
++ (String *)sign:(int)n
+{
+    String *s = @"zero";
+    if (n > 0) { s = @"plus"; } else if (n < 0) { s = @"minus"; }
+    return s;
+}
++ (String *)last:(String *)path
+{
+    String *rest = path;
+    while ([rest indexOf:'/'] < rest.length) { rest = [rest substringFromIndex:[rest indexOf:'/'] + 1]; }
+    return rest;
+}
++ (String *)repeat:(String *)s times:(int)n
+{
+    String *all = @"";
+    for (int i = 0; i < n; i++) { all = [all stringByAppendingString:s]; }
+    return all;
+}
++ (int)words:(String *)text
+{
+    int n = 0;
+    String *rest = [text stringByTrimmingWhitespace];
+    while (rest.length > 0) {
+        n++;
+        rest = [[rest substringFromIndex:[rest indexOf:' '] < rest.length ? [rest indexOf:' '] : rest.length] stringByTrimmingWhitespace];
+    }
+    return n;
+}
+@end
+
+int main(void)
+{
+    String *s = @"a";
+    Log(@"%@", s);
+    s = @"bcd";
+    Log(@"%@ %zu %c", s, s.length, s[1]);
+    String *t = s;
+    s = [s substringFromIndex:1];
+    s = [s stringByAppendingString:t];
+    Log(@"%@ %@", s, t);
+    s = s;
+    s = [String stringWithFormat:@"%@-%d", s, 5];
+    Log(@"%@", s);
+    MutableArray<String *> *names = [MutableArray<String *> array];
+    Log(@"%@", [T longest:names]);
+    for (int i = 0; i < 200; i++) { [names addObject:[T repeat:@"x" times:i % 7]]; }
+    [names addObject:@"the longest"];
+    s = names[3];
+    for (int i = 0; i < 2000; i++) { [names addObject:@"more"]; }
+    Log(@"%@ %@ %@ %@ %@", [T longest:names], s, [T sign:3], [T sign:-3], [T sign:0]);
+    Log(@"%@ %@ %d %d", [T last:@"/usr/local/bin"], [T last:@"file"], [T words:@"  the cat  sat "], [T words:@""]);
+    MutableArray<P> *ps = [MutableArray<P> array];
+    for (int i = 0; i < 100; i++) { [ps addObject:(P){[String stringWithFormat:@"p%d", i], i}]; }
+    s = @"";
+    for (P p in ps) { if (p.n % 33 == 0) { s = p.name; } }
+    ps[99].name = @"new";
+    for (int i = 0; i < 5000; i++) { ps[0].name = @"filling the text up, again and again"; }
+    Log(@"%@ %@", s, ps[99].name);
+    for (int i = 0; i < 3; i++) {
+        @autoreleasepool {
+            String *inner = [s stringByAppendingString:@"?"];
+            if (i == 1) { inner = [inner stringByAppendingString:@"!"]; }
+            Print(@"%@ ", inner);
+        }
+    }
+    Log(@"");
+    // an array that a string leads to, and that grows: it moves, and the string stays with what it was
+    MutableArray<Byte> *bytes = [MutableArray<Byte> array];
+    [bytes addObject:'h']; [bytes addObject:'i'];
+    String *b = @"";
+    b = [String stringWithBytes:bytes length:bytes.count];
+    for (int i = 0; i < 100000; i++) { [bytes addObject:'.']; }
+    bytes[0] = 'X';
+    Log(@"%@", b);
+    return 0;
+}

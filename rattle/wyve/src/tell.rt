@@ -1,0 +1,275 @@
+//! `wyvec why`: which run-time checks a function has, and what becomes of them. A second copy of the
+//! program is made in which every statement carries its line, as a statement that does nothing, and next to each
+//! instruction its check is put into words.
+
+use crate::elab::shown;
+use crate::flow::{Instr, Opnd};
+use crate::tree::{Number, Op};
+use crate::typed::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub fn is_mark(c: &Code) -> bool {
+    matches!(c, Code::Assume(a, _) if a.starts_with("@"))
+}
+
+pub fn mark(line: &str) -> Code {
+    Code::Assume(format!("@{}", line), format!("@{}", line))
+}
+
+/// Without the lines.
+pub fn unmarked(c: &Code) -> Code {
+    match c {
+        Code::Seq(a, b) if is_mark(a) => unmarked(b),
+        Code::Seq(a, b) => seq(unmarked(a), unmarked(b)),
+        Code::If(c, a, b) => branch(c.clone(), unmarked(a), unmarked(b)),
+        Code::While(c, b) => Code::While(c.clone(), Box::new(unmarked(b))),
+        c => c.clone(),
+    }
+}
+
+pub fn last_mark(c: &Code) -> Option<Code> {
+    match c {
+        Code::Seq(a, b) => last_mark(b).or(last_mark(a)),
+        c if is_mark(c) => Some(c.clone()),
+        _ => None,
+    }
+}
+
+/// A name as in the source; the compiler's own are not worth telling.
+pub fn shown_name(x: &str) -> &str {
+    if x.starts_with(".new.") {
+        "the new element"
+    } else if x.starts_with(".") {
+        "a result"
+    } else {
+        x
+    }
+}
+
+fn shorter(s: &str) -> String {
+    if s.chars().count() > 48 { format!("{}…", s.chars().take(45).collect::<String>()) } else { String::from(s) }
+}
+
+/// In brackets, if it is more than a name.
+fn inner(s: &str) -> String {
+    if s.contains(' ') { format!("({})", s) } else { String::from(s) }
+}
+
+/// What the registers of a block hold, as far as it goes.
+type Known = Vec<(usize, String)>;
+
+fn operand(k: &Known, v: &Opnd) -> String {
+    match v {
+        Opnd::Reg(_, n) => k.iter().rev().find(|x| x.0 == *n).map_or(String::from("…"), |x| x.1.clone()),
+        Opnd::Lit(Number::Int, v) => format!("{}", *v as u32 as i32),
+        Opnd::Lit(Number::Int64, v) => format!("{}", *v as i64),
+        Opnd::Lit(Number::UInt64, v) | Opnd::Lit(Number::Byte, v) => format!("{}", v),
+        _ => String::from("…"),
+    }
+}
+
+/// What an instruction computes, for the ones after it, and the check that comes with it.
+fn tell(k: &mut Known, i: &Instr) -> Option<String> {
+    let element = |k: &Known, a: &str, i: &Opnd| format!("{}[{}]", shown_name(a), operand(k, i));
+    match i {
+        Instr::Get(_, d, x) => {
+            k.push((*d, String::from(shown_name(x))));
+            None
+        }
+        Instr::Size(d, a, _) => {
+            k.push((*d, format!("the length of {}", shown_name(a))));
+            None
+        }
+        Instr::Bin(t, op, d, a, b) => {
+            let sign = op.sign().trim_start_matches('?');
+            let whole = format!("{} {} {}", inner(&operand(k, a)), sign, inner(&operand(k, b)));
+            let s = shorter(&whole);
+            k.push((*d, whole));
+            if matches!(t, Number::Float | Number::Double) {
+                return None;
+            }
+            match op {
+                Op::Sub if *t == Number::UInt64 => Some(format!("`{}` is not below 0", s)),
+                Op::Add | Op::Mul | Op::Sub => Some(format!("`{}` fits `{}`", s, shown(*t))),
+                Op::Div | Op::Rem => Some(format!("`{}` does not divide by 0", s)),
+                Op::Shl | Op::Shr => Some(format!("`{}` shifts by less than the width", s)),
+                _ => None,
+            }
+        }
+        Instr::Neg(_, d, a) => {
+            let v = format!("-{}", inner(&operand(k, a)));
+            k.push((*d, v));
+            None
+        }
+        Instr::Fma(d, _, _, _) => {
+            k.push((*d, String::from("fma(…)")));
+            None
+        }
+        Instr::Conv(a, b, d, v) => {
+            let v = operand(k, v);
+            let s = shorter(&v);
+            k.push((*d, v));
+            let always = matches!(b, Number::Float | Number::Double) || *a == Number::Byte || (*a == Number::Int && *b == Number::Int64);
+            if always { None } else { Some(format!("`{}` fits `{}`", s, shown(*b))) }
+        }
+        Instr::Bits(_, b, d, v) => {
+            let v = operand(k, v);
+            let s = shorter(&v);
+            k.push((*d, v));
+            if *b == Number::Float { Some(format!("`{}` fits 32 bits", s)) } else { None }
+        }
+        Instr::Cmp(_, _, d, _, _) => {
+            k.push((*d, String::from("…")));
+            None
+        }
+        Instr::Load(_, d, a, _, i) => {
+            let v = element(k, a, i);
+            let s = shorter(&v);
+            k.push((*d, v));
+            Some(format!("`{}` is there", s))
+        }
+        Instr::Store(_, a, _, i, _) => Some(format!("`{}` is there", shorter(&element(k, a, i)))),
+        Instr::Alloc(_, _, x, _) | Instr::Grow(_, _, x, _) | Instr::Join(_, x, _, _, _, _) => Some(format!("there is memory for `{}`", shown_name(x))),
+        _ => None,
+    }
+}
+
+/// For each instruction of a block, a comment that says where it is from or what it checks.
+pub fn tell_all(code: &[Instr]) -> Vec<String> {
+    let mut k = Vec::new();
+    let one = |i: &Instr| match i {
+        Instr::Assume(a, _) if a.starts_with("@") => format!("; {}", a),
+        Instr::Assume(_, _) => String::from("; ?"),
+        i => format!("; ?{}", tell(&mut k, i).unwrap_or(String::new())),
+    };
+    code.iter().map(one).collect()
+}
+
+/// One check in the text: whose, on which line, and what it says.
+#[derive(Clone, Debug)]
+pub struct Check {
+    pub id: usize,
+    pub symbol: String,
+    pub line: String,
+    pub what: String,
+}
+
+fn symbol_in(line: &str) -> String {
+    let rest = line.split('@').nth(1).unwrap_or("");
+    String::from(rest.split('(').next().unwrap_or(""))
+}
+
+/// The label, if a block of the program starts here.
+fn block_in(line: &str) -> Option<&str> {
+    line.strip_suffix(":").filter(|l| l.starts_with(".L"))
+}
+
+/// Give every check a trap of its own. A block without a mark is on the line of the first one that goes to it.
+pub fn separate(ir: &str) -> (String, Vec<Check>) {
+    // the lines on which blocks start, found by following the branches until nothing is new
+    let mut starts: BTreeMap<String, String> = BTreeMap::new();
+    for _ in 0..50 {
+        let mut again = false;
+        let mut symbol = String::new();
+        let mut now = String::new();
+        for l in ir.split('\n') {
+            if l.starts_with("define ") {
+                symbol = symbol_in(l);
+                now.clear();
+                continue;
+            }
+            if let Some(b) = block_in(l) {
+                now = starts.get(&format!("{}{}", symbol, b)).cloned().unwrap_or(String::new());
+                continue;
+            }
+            let t = l.trim();
+            if let Some(line) = t.strip_prefix("; @") {
+                now = String::from(line);
+            } else if t.starts_with("br ") && !now.is_empty() {
+                for x in l.split("label %.").skip(1) {
+                    let name: String = x.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+                    if !name.starts_with("L") {
+                        continue;
+                    }
+                    let key = format!("{}.{}", symbol, name);
+                    if starts.get(&key).is_none() {
+                        starts.insert(key, now.clone());
+                        again = true;
+                    }
+                }
+            }
+        }
+        if !again {
+            break;
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut checks: Vec<Check> = Vec::new();
+    let mut own: Vec<String> = Vec::new();
+    let (mut symbol, mut now, mut what) = (String::new(), String::new(), String::new());
+    for l in ir.split('\n') {
+        let t = l.trim();
+        if l.starts_with("define ") {
+            symbol = symbol_in(l);
+            now.clear();
+            what.clear();
+            out.push(String::from(l));
+        } else if l == "}" {
+            out.append(&mut own);
+            out.push(String::from(l));
+        } else if let Some(b) = block_in(l) {
+            now = starts.get(&format!("{}{}", symbol, b)).cloned().unwrap_or(String::new());
+            what.clear();
+            out.push(String::from(l));
+        } else if let Some(line) = t.strip_prefix("; @") {
+            now = String::from(line);
+        } else if let Some(said) = t.strip_prefix("; ?") {
+            what = String::from(said);
+        } else if !what.is_empty() && t.starts_with("br i1 ") && t.matches("label %.trap,").count() == 1 {
+            let n = checks.len();
+            checks.push(Check { id: n, symbol: symbol.clone(), line: now.clone(), what: what.clone() });
+            out.push(l.replace("label %.trap,", &format!("label %.check{},", n)));
+            own.push(format!(".check{}:", n));
+            own.push(format!("  call void @wyve_check.{}()", n));
+            own.push(String::from("  unreachable"));
+        } else {
+            out.push(String::from(l));
+        }
+    }
+    for c in checks.iter() {
+        out.push(format!("declare void @wyve_check.{}() cold noreturn nounwind memory(inaccessiblemem: write)", c.id));
+    }
+    (format!("{}\n", out.join("\n")), checks)
+}
+
+/// What is left in LLVM's result: for each function its checks, and how many loops became vectors.
+pub fn survivors(ir: &str) -> BTreeMap<String, (BTreeSet<usize>, usize)> {
+    let mut all = BTreeMap::new();
+    let mut symbol = String::new();
+    let mut left: BTreeSet<usize> = BTreeSet::new();
+    let mut loops = 0;
+    for l in ir.split('\n') {
+        if l.starts_with("define ") {
+            symbol = symbol_in(l);
+            left = BTreeSet::new();
+            loops = 0;
+            continue;
+        }
+        if l == "}" {
+            all.insert(symbol.clone(), (left.clone(), loops));
+            continue;
+        }
+        if let Some(rest) = l.strip_prefix("vector.body") {
+            if rest.split(':').next().unwrap_or("").chars().all(|c| c.is_ascii_digit()) {
+                loops += 1;
+            }
+        }
+        if l.matches("@wyve_check.").count() == 1 {
+            let digits: String = l.split("@wyve_check.").nth(1).unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(n) = digits.parse::<usize>() {
+                left.insert(n);
+            }
+        }
+    }
+    all
+}
