@@ -692,7 +692,7 @@ impl<'a> Text<'a> {
         for j in 0..backs.len() {
             texts.push(format!("ptr %.back.{j}"));
         }
-        let call = format!("call {ty} @{}({})", c.fun, texts.join(", "));
+        let call = format!("call {}{ty} @{}({})", keeping(&c.fun), c.fun, texts.join(", "));
         match (&c.bind, &c.dst) {
             (Some((x, _, _)), _) => {
                 self.line(format!("%.v{l} = {call}"));
@@ -1092,6 +1092,15 @@ fn in_place(symbol: &str) -> &'static str {
     }
 }
 
+/// Functions that keep the registers of who calls them. They are seldom needed, and their callers, which are loops over
+/// strings, would keep all in memory and load it again for each string, whether it comes to the call or not.
+fn keeping(symbol: &str) -> &'static str {
+    match symbol {
+        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "preserve_mostcc ",
+        _ => "",
+    }
+}
+
 /// The first bytes of a string as one number, by one load: how many, and whether the first is the highest. The prelude
 /// says it byte by byte, with a check of each; LLVM makes the same of that, but it took a third of the time that a
 /// comparison of strings takes to compile. That this spells the text of the prelude, on a little-endian machine, is
@@ -1156,7 +1165,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints
     // may be asked for by C as well.
     let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
-    s.push_str(&format!("define {shared}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", f.symbol,
+    s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
         if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" },
         // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
         if on.x86 { "align 64 " } else { "" }));

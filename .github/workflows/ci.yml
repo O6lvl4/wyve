@@ -85,7 +85,7 @@ jobs:
   race:
     needs: rattle
     if: needs.rattle.outputs.passed != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04 # clang 20 or later, the versions that speed is measured with
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
