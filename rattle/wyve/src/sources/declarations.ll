@@ -170,6 +170,14 @@ declare i64 @lseek(i32, i64, i32)
 declare i64 @read(i32, ptr, i64)
 ;;;; @close
 declare i32 @close(i32)
+;;;; @access
+declare i32 @access(ptr, i32)
+;;;; @remove
+declare i32 @remove(ptr)
+;;;; @mkdir
+declare i32 @mkdir(ptr, i32)
+;;;; @getenv
+declare ptr @getenv(ptr)
 ;;;; @strlen
 declare i64 @strlen(ptr)
 ;;;; @wyve_append

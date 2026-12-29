@@ -236,6 +236,12 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface File : Struct
 + (BOOL)isReadableFileAtPath:(String *)path;
++ (BOOL)fileExistsAtPath:(String *)path;
++ (BOOL)removeItemAtPath:(String *)path;
++ (BOOL)createDirectoryAtPath:(String *)path;
+@end
+@interface Environment : Struct
++ (Result<String *> *)valueForName:(String *)name;
 @end
 @interface Input : Struct
 + (String *)readToEnd;

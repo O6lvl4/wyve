@@ -67,6 +67,96 @@ none:
   ret i64 -1
 }
 
+;;;; WYVSystem_exists_
+
+define weak_odr i64 @WYVSystem_exists_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+  %path = alloca [4096 x i8]
+  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+  %done = call i32 @access(ptr %path, i32 0)
+  %r = sext i32 %done to i64
+  ret i64 %r
+none:
+  ret i64 -1
+}
+
+;;;; WYVSystem_remove_
+
+define weak_odr i64 @WYVSystem_remove_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+  %path = alloca [4096 x i8]
+  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+  %done = call i32 @remove(ptr %path)
+  %r = sext i32 %done to i64
+  ret i64 %r
+none:
+  ret i64 -1
+}
+
+;;;; WYVSystem_makeFolder_
+
+define weak_odr i64 @WYVSystem_makeFolder_(ptr %text.bytes, i64 %text.length) nounwind noinline {
+  %path = alloca [4096 x i8]
+  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+  %done = call i32 @mkdir(ptr %path, i32 511)
+  %r = sext i32 %done to i64
+  ret i64 %r
+none:
+  ret i64 -1
+}
+
+;;;; WYVSystem_environment_into_count_
+
+define weak_odr i64 @WYVSystem_environment_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {
+  %path = alloca [4096 x i8]
+  %short = icmp ult i64 %text.length, 4096
+  br i1 %short, label %look, label %none
+look:
+  %zero = call ptr @memchr(ptr %text.bytes, i32 0, i64 %text.length)
+  %clean = icmp eq ptr %zero, null
+  br i1 %clean, label %copy, label %none
+copy:
+  call void @llvm.memcpy.p0.p0.i64(ptr %path, ptr %text.bytes, i64 %text.length, i1 false)
+  %end = getelementptr i8, ptr %path, i64 %text.length
+  store i8 0, ptr %end
+  %from = call ptr @getenv(ptr %path)
+  %there = icmp ne ptr %from, null
+  br i1 %there, label %take, label %none
+take:
+  %length = call i64 @strlen(ptr %from)
+  %some = icmp ult i64 %count, %length
+  %n = select i1 %some, i64 %count, i64 %length
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %n, i1 false)
+  ret i64 %length
+none:
+  ret i64 -1
+}
+
 ;;;; WYVSystem_read_into_count_
 
 define weak_odr i64 @WYVSystem_read_into_count_(i64 %file, ptr %into, i64 %count) nounwind noinline {
