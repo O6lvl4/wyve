@@ -205,7 +205,7 @@ def powers (files : List Locked) (store : System.FilePath) (l : Locked) : IO (Li
 
 def describe (p : List String × Nat) : String :=
   (if !p.1.isEmpty then s!"it can {", ".intercalate p.1}, and do nothing else outside its own memory" else "it only computes: it cannot print, or touch files or the network") ++
-  (if p.2 > 0 then s!"\n  callers promise {p.2} times that arrays do not overlap (@noalias)" else "")
+  (if p.2 > 0 then s!"\n  callers promise {p.2} times that arrays do not overlap (`restrict`)" else "")
 
 /-- `wyvec fetch`: get all that is required, and write down what it was. -/
 def fetch (root : System.FilePath) : IO Unit := do

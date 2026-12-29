@@ -10,16 +10,16 @@
 
 @effect(reads(x), writes(y))
 @vectorize(require, width: 8)
-+ (void)f:(@noalias const float *)x
-        y:(@noalias float *)y
++ (void)f:(const float *restrict)x
+        y:(float *restrict)y
     count:(UInteger)n;
 
 @end
 
 @implementation Sigmoid
 
-+ (void)f:(@noalias const float *)x
-        y:(@noalias float *)y
++ (void)f:(const float *restrict)x
+        y:(float *restrict)y
     count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

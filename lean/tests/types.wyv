@@ -11,7 +11,7 @@ const double THIRD = 0.3333333333333333;
 + (int)parse:(const Byte *)s length:(UInteger)n;
 @effect(reads(s), writes(copy))
 @bounds(s: n, copy: n)
-+ (void)upper:(const Byte *)s into:(@noalias Byte *)copy length:(UInteger)n;
++ (void)upper:(const Byte *)s into:(Byte *restrict)copy length:(UInteger)n;
 + (Byte)digit:(int)value;
 + (Byte)echo:(Byte)c;
 + (int)isBeyondAscii:(Byte)c;
@@ -39,7 +39,7 @@ const double THIRD = 0.3333333333333333;
 + (int)isLess:(double)a than:(double)b;
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(UInteger)n;
++ (void)scale:(double)a times:(const float *)x into:(double *restrict)y count:(UInteger)n;
 @end
 
 @interface Casts
@@ -91,7 +91,7 @@ const double THIRD = 0.3333333333333333;
     return sign * value;
 }
 
-+ (void)upper:(const Byte *)s into:(@noalias Byte *)copy length:(UInteger)n
++ (void)upper:(const Byte *)s into:(Byte *restrict)copy length:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
         Byte c = s[i];
@@ -162,7 +162,7 @@ const double THIRD = 0.3333333333333333;
 + (double)widen:(float)x { return (double)x * THIRD; }
 + (int)isLess:(double)a than:(double)b { if (a < b) { return 1; } if (a != b) { return 2; } return 0; }
 
-+ (void)scale:(double)a times:(const float *)x into:(@noalias double *)y count:(UInteger)n
++ (void)scale:(double)a times:(const float *)x into:(double *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = a * (double)x[i]; }
 }

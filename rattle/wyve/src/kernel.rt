@@ -371,7 +371,7 @@ fn steps_keep(steps: &[Step], reads: &[String], writes: &[String]) -> bool
     true
 }
 
-/// Is one of the parameters of that name `@noalias`?
+/// Is one of the parameters of that name `restrict`?
 fn unshared(params: &[Param], x: &str) -> bool
     ensures { result ≡ true → Unshared params.now x.now }
 {
@@ -386,7 +386,7 @@ fn unshared(params: &[Param], x: &str) -> bool
 }
 
 /// `a` writes its own element in each iteration. Whoever else touches that array touches that same element, and any
-/// other array that is touched needs one `@noalias` between the two.
+/// other array that is touched needs one `restrict` between the two.
 fn apart(params: &[Param], a: &Put, t: &(String, Idx)) -> bool
     ensures { result ≡ true → Apart params.now a.now t.now }
 {
@@ -629,7 +629,7 @@ impl Kernel {
                         continue;
                     }
                     let message = format!("vectorization required, but cannot prove `{}` and `{}` do not alias", a.arr, q);
-                    out.push(coded("WVN012", a.line, message, vec![String::from("add @noalias to the parameter declarations")]));
+                    out.push(coded("WVN012", a.line, message, vec![String::from("add `restrict` to the parameter declarations")]));
                     seen.push((a.arr.clone(), q));
                 }
             }

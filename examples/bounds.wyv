@@ -18,8 +18,8 @@
 @bounds(x: n, y: n)
 @vectorize(require, width: 8)
 + (void)scale:(float)a
-              x:(@noalias const float *)x
-              y:(@noalias float *)y
+              x:(const float *restrict)x
+              y:(float *restrict)y
           count:(UInteger)n;
 
 @end
@@ -27,8 +27,8 @@
 @implementation Scale
 
 + (void)scale:(float)a
-              x:(@noalias const float *)x
-              y:(@noalias float *)y
+              x:(const float *restrict)x
+              y:(float *restrict)y
           count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

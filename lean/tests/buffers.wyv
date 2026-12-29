@@ -4,7 +4,7 @@
 @effect(reads(x, y), writes(y))
 @bounds(x: n, y: n)
 @vectorize(require, width: 4)
-+ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(UInteger)n;
++ (void)saxpy:(float)a x:(const float *restrict)x y:(float *restrict)y count:(UInteger)n;
 @end
 
 @interface B
@@ -19,7 +19,7 @@
 
 @effect(reads(x), writes(x))
 @bounds(x: n)
-+ (void)smooth:(@noalias float *)x by:(float)a count:(UInteger)n;
++ (void)smooth:(float *restrict)x by:(float)a count:(UInteger)n;
 
 + (int)elementAt:(UInteger)i ofZeroed:(UInteger)n;
 + (UInteger)depthOf:(UInteger)n;
@@ -27,7 +27,7 @@
 @end
 
 @implementation K
-+ (void)saxpy:(float)a x:(@noalias const float *)x y:(@noalias float *)y count:(UInteger)n
++ (void)saxpy:(float)a x:(const float *restrict)x y:(float *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
         y[i] = a * x[i] + y[i];
@@ -91,7 +91,7 @@
     return seen[n];
 }
 
-+ (void)smooth:(@noalias float *)x by:(float)a count:(UInteger)n
++ (void)smooth:(float *restrict)x by:(float)a count:(UInteger)n
 {
     float acc[n];
     [K saxpy:0.5f x:x y:acc count:n];

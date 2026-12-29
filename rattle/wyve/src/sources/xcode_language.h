@@ -20,6 +20,7 @@ typedef bool BOOL;
 #define bounds(...) WYV_CONTRACT
 #define vectorize(...) WYV_CONTRACT
 #define limit(...) WYV_CONTRACT
+#define align(...) WYV_CONTRACT
 #define peak(...) WYV_CONTRACT
 #define profile(...) WYV_CONTRACT
 #define outer(...) WYV_CONTRACT

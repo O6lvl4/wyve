@@ -228,7 +228,7 @@ def oracleSizes (k : Wyve.Kernel) : List Nat :=
   | none => all
   | some l => (all.filter (· < l)) ++ [min l 1024]
 
-/-- Where each pointer goes. `shared` puts every pointer that is not `@noalias`
+/-- Where each pointer goes. `shared` puts every pointer that is not `restrict`
     into one block, each an element further on, so that they overlap. -/
 def layout (params : List Param) (shared : Bool) (pad : Nat) : List (String × Loc) :=
   let ptrs := params.filter (·.ty.elem.isSome)
@@ -791,7 +791,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
   let thm (n : Lean.Name) := n.toString
   let list := ", ".intercalate
   let written := (k.assigns.map (·.arr)).eraseDups
-  -- Only what `@noalias` promises. Without it, overlap is allowed and has a defined result.
+  -- Only what `restrict` promises. Without it, overlap is allowed and has a defined result.
   let pairs := written.flatMap fun w => (touched.filter fun q => q != w &&
     (k.isNoalias w || k.isNoalias q) && !(written.contains q && q < w)).map fun q => s!"`{w}` and `{q}` do not overlap"
   goalClaim k.peak ++ (match k.effect with
@@ -859,7 +859,7 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   (f.params.filter (·.noalias)).map (fun p => ⟨s!"nothing written is reached both through `{p.name}` and another pointer", "assumed", "caller"⟩) ++
   (if f.body.calls.isEmpty then [] else
     [⟨"every buffer passed on is as long as the callee expects", "checked", "traps at run time"⟩,
-     ⟨"no two pointers passed on break a callee's @noalias", "open", "checked by the compiler, not proven"⟩,
+     ⟨"no two pointers passed on break a callee's `restrict`", "open", "checked by the compiler, not proven"⟩,
      ⟨"the stack is deep enough for every call", "open", "not shown"⟩]) ++
   (if f.symbol == s!"{programName}_main" then [⟨"what it printed before a trap, or in a run without end", "open", "the theorems speak of runs that return"⟩] else []) ++
   if f.body.loops || !f.body.calls.isEmpty then [⟨"it always ends", "open", "not shown"⟩] else []
@@ -888,7 +888,7 @@ def validation (out : System.FilePath) (ir obj : String) : IO (String → List C
       let claim (v status says : String) : List Claim := match lengths v with
         | [] => []
         | ns => [⟨s!"for lengths {", ".intercalate ns}, {says}", status, "Alive2 and arm-tv: validation.json"⟩]
-      claim "correct" "validated" "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and @noalias is assumed" ++
+      claim "correct" "validated" "kernels.o loads, combines and stores the values the IR says, whatever the arrays hold; rounding is not covered, and `restrict` is assumed" ++
       claim "refused" "failed" "kernels.o was found to differ from the IR" ++
       claim "undecided" "open" "the checkers did not decide whether kernels.o does what the IR says"
 

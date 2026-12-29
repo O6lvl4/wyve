@@ -12,9 +12,9 @@
 @interface Bad
 @effect(reads(x), writes(y))
 @simd
-+ (void)f:(@noalias const float *)x y:(@noalias float *)y;
++ (void)f:(const float *restrict)x y:(float *restrict)y;
 @end
 @implementation Bad
-+ (void)f:(@noalias const float *)x y:(@noalias float *)y
++ (void)f:(const float *restrict)x y:(float *restrict)y
 { float4 v = x[1000000 : 4]; y[0 : 4] = v; }
 @end

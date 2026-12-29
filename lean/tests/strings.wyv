@@ -12,7 +12,7 @@
 + (Byte)byte:(UInteger)i of:(String *)text from:(UInteger)start length:(UInteger)n;
 @effect(writes(copy))
 @bounds(copy: n)
-+ (UInteger)shout:(String *)text into:(@noalias Byte *)copy length:(UInteger)n;
++ (UInteger)shout:(String *)text into:(Byte *restrict)copy length:(UInteger)n;
 + (int)unicode;
 @bounds(bytes: n)
 + (BOOL)startsWithMagic:(const Byte *)bytes length:(UInteger)n;
@@ -96,7 +96,7 @@
     return part[i];
 }
 
-+ (UInteger)shout:(String *)text into:(@noalias Byte *)copy length:(UInteger)n
++ (UInteger)shout:(String *)text into:(Byte *restrict)copy length:(UInteger)n
 {
     UInteger i = 0;
     while (i < n && i < text.length) {

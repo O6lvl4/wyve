@@ -12,17 +12,17 @@
 
 @effect(reads(a, b), writes(c))
 @simd
-+ (void)mul:(@noalias const float *)a
-          b:(@noalias const float *)b
-          c:(@noalias float *)c;
++ (void)mul:(const float *restrict)a
+          b:(const float *restrict)b
+          c:(float *restrict)c;
 
 @end
 
 @implementation Complex
 
-+ (void)mul:(@noalias const float *)a
-          b:(@noalias const float *)b
-          c:(@noalias float *)c
++ (void)mul:(const float *restrict)a
+          b:(const float *restrict)b
+          c:(float *restrict)c
 {
     float4 x = a[0 : 4];
     float4 y = b[0 : 4];

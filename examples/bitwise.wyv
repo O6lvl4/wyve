@@ -4,13 +4,13 @@
 
 @interface Nibbles
 @bounds(bytes: n)
-+ (void)pack:(Array<int> *)values into:(@noalias Byte *)bytes count:(UInteger)n;
++ (void)pack:(Array<int> *)values into:(Byte *restrict)bytes count:(UInteger)n;
 + (int)value:(UInteger)i of:(Array<Byte> *)bytes;
 @end
 
 @implementation Nibbles
 
-+ (void)pack:(Array<int> *)values into:(@noalias Byte *)bytes count:(UInteger)n
++ (void)pack:(Array<int> *)values into:(Byte *restrict)bytes count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
         bytes[i] = (Byte)((values[2 * i] & 15) | (values[2 * i + 1] & 15) << 4);

@@ -5,19 +5,19 @@
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)copy:(const float *)x to:(@noalias float *)y count:(UInteger)n;
++ (void)copy:(const float *)x to:(float *restrict)y count:(UInteger)n;
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)part:(const float *)x from:(UInteger)start to:(@noalias float *)y length:(UInteger)n taking:(UInteger)count;
++ (void)part:(const float *)x from:(UInteger)start to:(float *restrict)y length:(UInteger)n taking:(UInteger)count;
 
 @effect(reads(grid), writes(sums))
 @bounds(grid: rows * columns, sums: rows)
-+ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(UInteger)rows columns:(UInteger)columns;
++ (void)sumRowsOf:(const float *)grid into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns;
 
 @effect(reads(x), writes(y))
 @bounds(x: n, y: n)
-+ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns;
++ (void)sumFlat:(const float *)x into:(float *restrict)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns;
 
 @bounds(grid: rows * columns)
 + (float)cornerOf:(const float *)grid rows:(UInteger)rows columns:(UInteger)columns;
@@ -30,17 +30,17 @@
 
 @implementation Slice
 
-+ (void)copy:(const float *)x to:(@noalias float *)y count:(UInteger)n
++ (void)copy:(const float *)x to:(float *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = x[i]; }
 }
 
-+ (void)part:(const float *)x from:(UInteger)start to:(@noalias float *)y length:(UInteger)n taking:(UInteger)count
++ (void)part:(const float *)x from:(UInteger)start to:(float *restrict)y length:(UInteger)n taking:(UInteger)count
 {
     [Slice copy:x + start to:y count:count];
 }
 
-+ (void)sumRowsOf:(const float *)grid into:(@noalias float *)sums rows:(UInteger)rows columns:(UInteger)columns
++ (void)sumRowsOf:(const float *)grid into:(float *restrict)sums rows:(UInteger)rows columns:(UInteger)columns
 {
     for (UInteger i = 0; i < rows; i++) {
         float sum = 0.0f;
@@ -49,7 +49,7 @@
     }
 }
 
-+ (void)sumFlat:(const float *)x into:(@noalias float *)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns
++ (void)sumFlat:(const float *)x into:(float *restrict)y length:(UInteger)n rows:(UInteger)rows columns:(UInteger)columns
 {
     [Slice sumRowsOf:x into:y rows:rows columns:columns];
 }

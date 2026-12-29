@@ -303,7 +303,7 @@ fn describe(p: &(Vec<&'static str>, usize)) -> String {
         format!("it can {}, and do nothing else outside its own memory", p.0.join(", "))
     };
     if p.1 > 0 {
-        s.push_str(&format!("\n  callers promise {} times that arrays do not overlap (@noalias)", p.1));
+        s.push_str(&format!("\n  callers promise {} times that arrays do not overlap (`restrict`)", p.1));
     }
     s
 }

@@ -823,7 +823,7 @@ fn list(m: &Mem, b: usize, len: u64, end: &str) -> String {
     cells.join(",")
 }
 
-/// One call of a kernel, in C. `shared` puts every pointer that is not `@noalias` into one block, each an element further
+/// One call of a kernel, in C. `shared` puts every pointer that is not `restrict` into one block, each an element further
 /// on, so that they overlap.
 fn kernel_case(k: &Kernel, case: u64, n: u64, shared: bool) -> S<String> {
     let mut pad: u64 = 0;

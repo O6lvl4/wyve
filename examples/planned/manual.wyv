@@ -18,9 +18,10 @@
 @effect(reads(x), writes(dst))
 @stream
 @vectorize(manual, width: 8)
+@align(x: 64, dst: 64)
 + (void)scale:(float)a
-            x:(@noalias @align(64) const float *)x
-          dst:(@noalias @align(64) float *)dst
+            x:(const float *restrict)x
+          dst:(float *restrict)dst
         count:(UInteger)n;
 
 @end
@@ -28,8 +29,8 @@
 @implementation Manual
 
 + (void)scale:(float)a
-            x:(@noalias @align(64) const float *)x
-          dst:(@noalias @align(64) float *)dst
+            x:(const float *restrict)x
+          dst:(float *restrict)dst
         count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

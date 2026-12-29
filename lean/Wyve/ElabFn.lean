@@ -294,7 +294,7 @@ def Sig.flatten (structs : List (String × Fields)) (iface : String) (changes : 
   let s ← if grows.isEmpty then pure s else do
     if s.contracts.effect.isSome then err s.line (unsupported := true) "a function with an @effect cannot grow arrays yet"
     if s.gives.isSome then err s.line (unsupported := true) "a method that can grow an array cannot return one yet: let it take another to put it in"
-    if s.params.any fun p => p.noalias && (held p).isSome then err s.line "nothing else leads to an array that can grow: leave out the @noalias"
+    if s.params.any fun p => p.noalias && (held p).isSome then err s.line "nothing else leads to an array that can grow: leave out the `restrict`"
     pure { s with
       grows
       params := s.params.flatMap fun p => match held p with
@@ -362,7 +362,7 @@ structure FCtx where
   /-- everything the module declares, itself included -/
   callees : List Callee
   sig : Sig
-  /-- the arrays in reach, each `@noalias` if nothing else can lead to it -/
+  /-- the arrays in reach, each `restrict` if nothing else can lead to it -/
   arrays : List Param
   /-- the length each is checked against -/
   lens : Lengths
@@ -982,9 +982,9 @@ def FCtx.call (c : FCtx) (dst : Option (GTy × String)) (iface selector : String
       if let some n := d.sig.contracts.aligns.lookup p.name then
         err c.line s!"`{p.name}` of `{selector}` is @align({n}), but `{x}` carries no @align" "WVN051"
       if p.noalias && !q.noalias then
-        err c.line s!"`{p.name}` of `{selector}` is @noalias, but `{x}` is not" "WVN050"
+        err c.line s!"`{p.name}` of `{selector}` is `restrict`, but `{x}` is not" "WVN050"
       if let some (p', _) := passed.find? fun (p', y) => y == x && (p.noalias || p'.noalias) then
-        err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is @noalias" "WVN050"
+        err c.line s!"`{x}` is passed both as `{p'.name}` and as `{p.name}`, and one is `restrict`" "WVN050"
       passed := passed ++ [(p, x)]
       out := out ++ [.ptr x (← match off with | none => pure (.u64 0) | some e => c.expr .u64 (c.place e))]
   -- of an array that grows, only what is in it
@@ -2002,11 +2002,11 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
     err line "a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"
   if fn.accel.isSome && fn.toSme?.isNone && fn.toScan?.isNone then
     let (what, notes) := if fn.accel = some .outer then ("outer product", [
-        "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
+        "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` `restrict`, and",
         "for p < depth, for i < rows, for j < columns:",
         "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);"])
       else if fn.accel = some .product then ("matrix product", [
-        "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` @noalias, and",
+        "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` `restrict`, and",
         "for i < rows, for j < columns:",
         "  float sum = 0.0f;",
         "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
@@ -2015,7 +2015,7 @@ def elabFn (columnar : List String) (structs : List (String × Fields)) (parts :
         "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
         "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }", "  return n;"])
       else ("transposition", [
-        "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
+        "@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and",
         "for p < columns, for i < rows:", "  out[p * rows + i] = a[i * columns + p];"])
     .error [{ code := "WVN081", line, msg := s!"{what} required, but these are not the loops of one", notes }]
   if let some g := fn.peak then

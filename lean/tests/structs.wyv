@@ -30,7 +30,7 @@ typedef struct {
 + (int)follow:(const Ball *)balls count:(UInteger)n from:(UInteger)start;
 @effect(reads(from), writes(to))
 @bounds(from: n, to: n)
-+ (void)copyAll:(const Ball *)from to:(@noalias Ball *)to count:(UInteger)n;
++ (void)copyAll:(const Ball *)from to:(Ball *restrict)to count:(UInteger)n;
 @bounds(balls: n)
 + (void)shiftDown:(Ball *)balls count:(UInteger)n;
 @bounds(balls: n)
@@ -102,7 +102,7 @@ typedef struct {
     return sum;
 }
 
-+ (void)copyAll:(const Ball *)from to:(@noalias Ball *)to count:(UInteger)n
++ (void)copyAll:(const Ball *)from to:(Ball *restrict)to count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { to[i] = from[i]; }
 }

@@ -7,13 +7,13 @@
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require)
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
             rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
 @end
 
 @implementation Matrix
 
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
             rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
 {
     for (UInteger i = 0; i < m; i++) {

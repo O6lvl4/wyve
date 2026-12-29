@@ -17,14 +17,14 @@
 @bounds(x: n)
 @fp(reassoc)
 @vectorize(require, width: 16, interleave: 4)
-+ (float)sum:(@noalias const float *)x
++ (float)sum:(const float *restrict)x
        count:(UInteger)n;
 
 @end
 
 @implementation Reduce
 
-+ (float)sum:(@noalias const float *)x
++ (float)sum:(const float *restrict)x
        count:(UInteger)n
 {
     float acc = 0.0f;

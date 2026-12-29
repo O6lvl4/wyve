@@ -507,8 +507,8 @@ impl Parser {
         Ok(a)
     }
 
-    /// `(x: item, y: item)` with distinct names: the lengths, or with `numbers` those.
-    fn pairs(&mut self, line: u64, what: &str, numbers: bool) -> P<(Vec<(String, String)>, Vec<(String, u64)>)> {
+    /// `(x: item, y: item)` with distinct names: the lengths, or if `number` says what one is, those.
+    fn pairs(&mut self, line: u64, what: &str, number: Option<&str>) -> P<(Vec<(String, String)>, Vec<(String, u64)>)> {
         self.expect("(")?;
         let mut names: Vec<String> = Vec::new();
         let mut lengths = Vec::new();
@@ -517,10 +517,9 @@ impl Parser {
             let x = self.name("a parameter name")?;
             self.expect(":")?;
             names.push(x.clone());
-            if numbers {
-                limits.push((x, self.number("a number")?));
-            } else {
-                lengths.push((x, self.length()?));
+            match number {
+                Some(of) => limits.push((x, self.number(of)?)),
+                None => lengths.push((x, self.length()?)),
             }
             if !self.took(",") {
                 break;
@@ -553,8 +552,9 @@ impl Parser {
             match name.as_str() {
                 "effect" => c.effect = Some(self.effect(line)?),
                 "vectorize" => c.vectorize = Some(self.vectorize(line)?),
-                "bounds" => c.bounds = self.pairs(line, &name, false)?.0,
-                "limit" => c.limits = self.pairs(line, &name, true)?.1,
+                "bounds" => c.bounds = self.pairs(line, &name, None)?.0,
+                "align" => c.aligns = self.pairs(line, &name, Some("a number of bytes"))?.1,
+                "limit" => c.limits = self.pairs(line, &name, Some("a number"))?.1,
                 "fp" => {
                     self.expect("(")?;
                     let what = self.name("`reassoc`")?;
@@ -831,28 +831,22 @@ impl Parser {
         Ok(Type::Value(number))
     }
 
-    /// A parameter, whether it is a value that is `const`, and what `@align` says, or 0.
-    fn param(&mut self) -> P<(Param, bool, u64)> {
+    /// A parameter, and whether it is a value that is `const`.
+    fn param(&mut self) -> P<(Param, bool)> {
         self.expect("(")?;
-        let mut noalias = false;
-        let mut align = 0;
-        while let Kind::At(n) = self.peek().kind {
-            let t = self.next();
-            match n.as_str() {
-                "noalias" => noalias = true,
-                "align" => {
-                    self.expect("(")?;
-                    align = self.number("a number of bytes")?;
-                    self.expect(")")?;
-                    if !(4..=4096).contains(&align) || !align.is_power_of_two() {
-                        return fail(t.line, String::from("@align takes a power of two, from 4 to 4096"));
-                    }
-                }
-                _ => return unsupported(t.line, &format!("parameter qualifier `@{}`", n)),
-            }
-        }
         let t = self.peek();
+        if let Kind::At(n) = &t.kind {
+            return match n.as_str() {
+                "noalias" => fail(t.line, String::from("write `restrict` for `@noalias`, after the `*` as in C: `(float *restrict)x`")),
+                "align" => fail(t.line, String::from("`@align` goes before the method, as `@bounds` does: `@align(x: 64)`")),
+                _ => unsupported(t.line, &format!("parameter qualifier `@{}`", n)),
+            };
+        }
         let ty = self.ty()?;
+        let noalias = self.is_word("restrict");
+        if noalias {
+            self.skip();
+        }
         let fixed = t.is_word("const") && matches!(ty, Type::Value(_));
         self.expect(")")?;
         let is_pointer = match &ty {
@@ -861,18 +855,14 @@ impl Parser {
             Type::Value(_) => false,
         };
         if noalias && !is_pointer {
-            return fail(t.line, String::from("@noalias applies to pointers only"));
-        }
-        if align > 0 && ty.elem().is_none() {
-            return fail(t.line, String::from("@align applies to arrays only"));
+            return fail(t.line, String::from("`restrict` applies to pointers only"));
         }
         let name = self.name("a parameter name")?;
-        Ok((Param { name, ty, noalias }, fixed, align))
+        Ok((Param { name, ty, noalias }, fixed))
     }
 
     /// `+ (void)label:(type)name …`, after its contracts.
     fn sig(&mut self, contracts: Contracts) -> P<Sig> {
-        let mut contracts = contracts;
         let line = self.line();
         let method = self.took("-");
         if !method {
@@ -913,10 +903,7 @@ impl Parser {
             loop {
                 self.expect(":")?;
                 selector.push(':');
-                let (p, is_fixed, align) = self.param()?;
-                if align > 0 {
-                    contracts.aligns.push((p.name.clone(), align));
-                }
+                let (p, is_fixed) = self.param()?;
                 names.push(p.name.clone());
                 if is_fixed {
                     fixed.push(p.name.clone());
@@ -934,6 +921,14 @@ impl Parser {
         }
         if has_twice(&names) {
             return fail(line, String::from("duplicate parameter name"));
+        }
+        for (x, n) in contracts.aligns.iter() {
+            if !(4..=4096).contains(n) || !n.is_power_of_two() {
+                return fail(line, String::from("@align takes a power of two, from 4 to 4096"));
+            }
+            if !params.iter().any(|p| &p.name == x && p.ty.elem().is_some()) {
+                return fail(line, format!("@align applies to arrays only, and `{}` is no parameter that is one", x));
+            }
         }
         Ok(Sig { selector, first, params, gives, contracts, line, method, fixed, is_private: false, flat: Flat::none() })
     }

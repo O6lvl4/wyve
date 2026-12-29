@@ -13,20 +13,20 @@
 @effect(reads(balls), writes(balls))
 @bounds(balls: n)
 @vectorize(require, width: 4)
-+ (void)drift:(@noalias Ball *)balls count:(UInteger)n by:(float)dt;
++ (void)drift:(Ball *restrict)balls count:(UInteger)n by:(float)dt;
 
 @bounds(balls: n)
-+ (void)step:(@noalias Ball *)balls count:(UInteger)n by:(float)dt;
++ (void)step:(Ball *restrict)balls count:(UInteger)n by:(float)dt;
 
 @bounds(balls: n)
-+ (void)push:(@noalias Ball *)balls count:(UInteger)n from:(UInteger)k;
++ (void)push:(Ball *restrict)balls count:(UInteger)n from:(UInteger)k;
 @end
 
 @interface Row
 @effect(reads(xs, ys), writes(ys))
 @bounds(xs: n, ys: n)
 @vectorize(require)
-+ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(UInteger)n;
++ (void)add:(float)a times:(const float *restrict)xs to:(float *restrict)ys count:(UInteger)n;
 @end
 
 @implementation Ball
@@ -35,7 +35,7 @@
 
 @implementation Sky
 
-+ (void)drift:(@noalias Ball *)balls count:(UInteger)n by:(float)dt
++ (void)drift:(Ball *restrict)balls count:(UInteger)n by:(float)dt
 {
     for (UInteger i = 0; i < n; i++) {
         balls[i].x += balls[i].vx * dt;
@@ -43,7 +43,7 @@
     }
 }
 
-+ (void)step:(@noalias Ball *)balls count:(UInteger)n by:(float)dt
++ (void)step:(Ball *restrict)balls count:(UInteger)n by:(float)dt
 {
     [Sky drift:balls count:n by:dt];
     for (UInteger i = 0; i < n; i++) {
@@ -53,7 +53,7 @@
 }
 
 // One field, and part of it, goes to a kernel for plain floats.
-+ (void)push:(@noalias Ball *)balls count:(UInteger)n from:(UInteger)k
++ (void)push:(Ball *restrict)balls count:(UInteger)n from:(UInteger)k
 {
     Ball before[n];
     for (UInteger i = 0; i < n; i++) { before[i] = balls[i]; }
@@ -64,7 +64,7 @@
 @end
 
 @implementation Row
-+ (void)add:(float)a times:(@noalias const float *)xs to:(@noalias float *)ys count:(UInteger)n
++ (void)add:(float)a times:(const float *restrict)xs to:(float *restrict)ys count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { ys[i] += a * xs[i]; }
 }
