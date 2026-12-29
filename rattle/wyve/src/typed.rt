@@ -1,7 +1,7 @@
 //! Functions as they are checked and made faster: every value has its type, and every access the
 //! length it is checked against.
 
-use crate::tree::{Accel, Fun, Goal, Number, Op, Param, Record, Type};
+use crate::tree::{Accel, MathOp, Goal, Number, Op, Param, Record, Type};
 use crate::walk::lookup;
 
 /// A value.
@@ -14,7 +14,7 @@ pub enum Val {
     Neg(Number, Box<Val>),
     Fma(Box<Val>, Box<Val>, Box<Val>),
     /// `sqrt(x)` and its like
-    Math(Number, Fun, Box<Val>),
+    Math(Number, MathOp, Box<Val>),
     /// Of the type that is compared
     Cmp(Number, Op, Box<Val>, Box<Val>),
     /// From one type to another

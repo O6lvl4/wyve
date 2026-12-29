@@ -798,9 +798,9 @@ impl Rewriting {
                 return Ok(Expr::Send(Box::new(self.expr(place, env, line, &args[0])?), String::from("^exp"), Vec::new()));
             }
             // C's `sqrtf` is `sqrt` of a `float`
-            let is_short = f.ends_with('f') && f != "abs" && Fun::named(&f[..f.len() - 1]).is_some_and(|f| f != Fun::Abs);
+            let is_short = f.ends_with('f') && f != "abs" && MathOp::named(&f[..f.len() - 1]).is_some_and(|f| f != MathOp::Abs);
             let plain = if is_short { &f[..f.len() - 1] } else { f };
-            if lookup(env, f).is_none() && Fun::named(plain).is_some() {
+            if lookup(env, f).is_none() && MathOp::named(plain).is_some() {
                 if args.len() != 1 {
                     return wrong(line, format!("`{}` takes one number, not {}", f, args.len()));
                 }

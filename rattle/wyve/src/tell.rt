@@ -4,7 +4,7 @@
 
 use crate::elab::shown;
 use crate::flow::{Instr, Opnd};
-use crate::tree::{Fun, Number, Op};
+use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -108,7 +108,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             let v = format!("{}({})", f.name(), operand(k, a));
             let s = shorter(&v);
             k.push((*d, v));
-            if *f == Fun::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
+            if *f == MathOp::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
         }
         Instr::Fma(d, _, _, _) => {
             k.push((*d, String::from("fma(…)")));

@@ -142,13 +142,13 @@ fn whole(t: Number, v: u64) -> R<i128> {
 }
 
 /// `sqrt(x)` and its like.
-fn math(t: Number, f: Fun, v: u64) -> R<u64> {
+fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
     let of = |x: f64| match f {
-        Fun::Sqrt => x.sqrt(),
-        Fun::Floor => x.floor(),
-        Fun::Ceil => x.ceil(),
-        Fun::Trunc => x.trunc(),
-        Fun::Round => x.round(),
+        MathOp::Sqrt => x.sqrt(),
+        MathOp::Floor => x.floor(),
+        MathOp::Ceil => x.ceil(),
+        MathOp::Trunc => x.trunc(),
+        MathOp::Round => x.round(),
         _ => x.abs(),
     };
     match t {

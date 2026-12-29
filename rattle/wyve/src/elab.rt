@@ -959,12 +959,12 @@ impl<'a> Ctx<'a> {
 
     /// `sqrt(x)` and its like, in the type of `x`.
     fn math(&self, t: Number, s: &str, a: &Expr) -> E<Val> {
-        let f = match Fun::named(s) {
+        let f = match MathOp::named(s) {
             Some(f) => f,
             None => return self.err(format!("there is no `{}`", s)),
         };
         let own = self.ty_of(a);
-        if f == Fun::Abs {
+        if f == MathOp::Abs {
             match own {
                 Some(Number::Float | Number::Double) => return self.err(String::from("`abs` takes a whole number, and drops the fraction in C: `fabs` is for these")),
                 Some(Number::UInt64) => return self.err(String::from("a `WYVUInteger` is never below 0, so it needs no `abs`")),

@@ -347,10 +347,10 @@ impl<'a> Text<'a> {
     }
 
     /// `sqrt(x)` and its like. The least whole number has no `abs`.
-    fn worked(&mut self, t: Number, f: Fun, d: &str, a: &str, tag: &str) {
+    fn worked(&mut self, t: Number, f: MathOp, d: &str, a: &str, tag: &str) {
         let ty = text_of(t);
         let name = f.name();
-        if f == Fun::Abs {
+        if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
             self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
             self.guard(&format!("%.o{tag}"), tag);
