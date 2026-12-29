@@ -678,6 +678,18 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
 
+`longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does.
+
+`Range` is a struct with a `location` and a `length`, and `MakeRange(7, 5)` makes one, for `[s substringWithRange:r]` and
+`[s stringByReplacingCharactersInRange:r withString:t]`. What `compare:` gives can be compared with `OrderedAscending`, `OrderedSame` and
+`OrderedDescending`, and kept in a `ComparisonResult`.
+
+A string can be a path: `lastPathComponent`, `pathExtension`, `stringByAppendingPathComponent:`, `stringByDeletingPathExtension` and
+`stringByDeletingLastPathComponent` do what they do in Foundation, but that `a//b` stays as it is.
+
+All of these are written in Wyve ([`library/`](../rattle/wyve/src/sources/library/)). A program has them without an `#import`, and
+one that does not use them does not have them. If it declares a type or a method by one of these names, that is the one it uses.
+
 ## Files, input and arguments
 
 ```objc

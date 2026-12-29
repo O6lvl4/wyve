@@ -11,6 +11,17 @@ pub const SHORT_SAME: &str = include_str!("sources/short_same.wyv");
 pub const PRELUDE_TABLES: &str = include_str!("sources/prelude_tables.wyv");
 pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
+/// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
+/// is read only then.
+pub const LIBRARY: [(&str, &str, &[&str]); 4] = [
+    ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
+    ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
+        &["Range", "MakeRange", "substringWithRange", "stringByReplacingCharactersInRange"]),
+    ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
+    ("Paths.wyv", include_str!("sources/library/Paths.wyv"),
+        &["lastPathComponent", "pathExtension", "stringByAppendingPathComponent", "stringByDeletingPathExtension", "stringByDeletingLastPathComponent"]),
+];
+
 fn of(source: &str, ty: &str) -> String {
     source.replace("TYPE", ty)
 }

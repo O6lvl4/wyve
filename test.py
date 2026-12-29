@@ -2534,6 +2534,27 @@ def outer_pools():
             f.write_text(in_main("MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { " + body + " }")); rc, ir = run(WYVEC, "build", f)
             expect(rc == 0 and ("wyve_pool_aside" in ir) == moves, (body, rc, len(ir)))
 
+LIBRARY = '''7 5 [World] [Hello]
+Bye, World
+in order
+-9223372036854775808 -9223372036854775808
+9223372036854775807 9223372036854775807
+9223372036854775807 9223372036854775807
+-9223372036854775808 -9223372036854775808
+-42 -42
+7 7
+0 0
+0 0
+2.50 101000
+/a/b.txt: [b.txt] [txt] [/a/b] [/a] [/a/b.txt/q]
+/a/b/: [b] [] [/a/b] [/a] [/a/b/q]
+/: [/] [] [/] [/] [/q]
+: [] [] [] [] [q]
+.x: [.x] [] [.x] [] [.x/q]
+a.: [a.] [] [a.] [] [a./q]
+b.tar.gz: [b.tar.gz] [gz] [b.tar] [] [b.tar.gz/q]
+a/.b/c: [c] [] [a/.b/c] [a/.b] [a/.b/c/q]
+'''
 TEXTS = "1 0 1 0\nTHE CAT AND THE OTHER CAT, é the cat and the other cat, é\nTc\n[The dog and the other dog, é]\n[The  and the other , é]\n[aaaaaa]\n[The cat and the other cat, é] [] []\nann__lee ANN__LEE 1\n"
 def texts():
     rc, out = run(WYVEC, "run", HERE / "tests/texts.wyv"); expect(rc == 0 and out == TEXTS, out)
@@ -2959,6 +2980,20 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+def library():
+    """Ranges, orders, numbers and paths, without an import. What it prints was printed by Apple's Foundation for the same program."""
+    rc, out = run(WYVEC, "run", HERE / "tests/library.wyv"); expect(rc == 0 and out == LIBRARY, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        # a name that the program declares is its own
+        f.write_text("typedef struct { int from; int to; } Range;\n@interface String (Mine)\n- (int)integerValue;\n@end\n@implementation String (Mine)\n- (int)integerValue { return 7; }\n@end\n" + in_main('Range r = {1, 2}; Log(@"%d %d", r.to, [@"3" integerValue]);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2 7\n", out)
+        # it is not among the program's own for C and for `why`
+        f.write_text("@interface T\n+ (String *)cut:(String *)s;\n@end\n@implementation T\n+ (String *)cut:(String *)s { return [s substringWithRange:MakeRange(0, 1)]; }\n@end\n")
+        rc, out = run(WYVEC, "header", f, "-o", Path(d) / "a.h"); made = (Path(d) / "a.h").read_text(); expect(rc == 0 and "T_cut_" in made and "ubstring" not in made and "Range" not in made, made)
+        rc, out = run(WYVEC, "why", f); expect(rc == 0 and "T cut:" in out and "substringWithRange" not in out, out)
+tests["library"] = library
+tests["oracle: library.wyv"] = lambda: oracle(HERE / "tests/library.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
