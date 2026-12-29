@@ -1,8 +1,11 @@
     if (n > 32) {
-        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
+        // of long ones the first 128, as most that differ do so early
+        WYVUInteger m = n > 128 ? 128 : n;
+        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:m];
         if (n > 32 && n <= 64) {
             WYVUInteger k = i < n ? i : 0;
             int above = self[k] > other[k] ? 1 : 0;
             int below = self[k] < other[k] ? 1 : 0;
             return above - below;
         }
+        if (i == m && n > 128) { return [WYVBytes restOrder:self.bytes and:other.bytes count:n]; }
