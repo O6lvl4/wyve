@@ -1929,8 +1929,24 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("[rows addObject:rows[0][0]];", "a row is an array"), ("[rows addObject:@[1.5]];", "is not int"), ("[rows sort];", "there is no `sort`"), ("n = rows[0][0][0];", "two subscripts at most"),
     ("for (WYVArray<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"), ("@autoreleasepool { [rows addObject:xs]; }", "`rows` can only grow in the pool"),
     ("WYVArray<WYVArray<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("WYVArray<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; };", "inside of a block"),
-    ("WYVMutableArray<WYVMutableArray<int> *> *m = [WYVMutableArray array];", "can grow themselves"), ("WYVArray<WYVArray<WYVArray<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
+    ("WYVArray<WYVArray<WYVArray<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
     ("n = [T raw:rows[0] n:2];", "takes no row"), ("WYVMutableDictionary<WYVString *, WYVArray<int> *> *d = [WYVMutableDictionary dictionary];", "a dictionary of arrays")]
+GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
+IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
+    ("WYVArray<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("WYVArray<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("WYVMutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
+    ("WYVMutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("WYVMutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (WYVArray<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
+    ("[T grow:rows];", "those of `rows` do not change"), ("WYVMutableArray<int> *c = xs;", "needs an array of its own"), ("WYVMutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
+    ("[m[0] sort];", "there is no `sort`"), ("WYVMutableArray<WYVMutableArray<WYVString *> *> *w = [WYVMutableArray array];", "arrays of strings that can grow"), ("WYVArray<WYVMutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
+def grown_rows():
+    rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        head = "@interface T\n+ (void)grow:(WYVMutableArray<WYVMutableArray<int> *> *)m;\n@end\n@implementation T\n+ (void)grow:(WYVMutableArray<WYVMutableArray<int> *> *)m { [m[0] addObject:1]; }\n@end\n"
+        for body, says in IN_GROWN:
+            f.write_text(in_main("int n = 1; WYVMutableArray<int> *xs = [@[7, 8] mutableCopy]; WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array]; [rows addObject:xs]; "
+                                 "WYVMutableArray<WYVMutableArray<int> *> *m = [WYVMutableArray array]; [m addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
+            expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
+
 def rows():
     rc, out = run(WYVEC, "run", HERE / "tests/rows.wyv"); expect(rc == 0 and out == ROWS, out)
     with tempfile.TemporaryDirectory() as d:
@@ -2305,7 +2321,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests |= {"rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
+tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
