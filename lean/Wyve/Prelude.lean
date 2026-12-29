@@ -1064,7 +1064,7 @@ def prelude : String :=
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   let long := "    if (n > 32) { return [self orderLong:other]; }\n"
   match near with
-  | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) (long ++ "    if (n >= 8) { return [self orderShort:other]; }\n    if (n > 16" ++ look) else preludeText
+  | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" ++ long ++ "    if (n > 16" ++ look) else preludeText
   | .masked => preludeText.replace ("    if (n > 16" ++ look) (long ++ "    if (n >= 0" ++ look)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
