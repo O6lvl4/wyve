@@ -75,11 +75,12 @@ structure ScanFn where
   shape : fn.body = u.body
   side : u.sideOk fn = true
 
-/-- `@scan(require, near)` does without the wide loop. -/
-def ScanFn.wide (k : ScanFn) : Bool := k.fn.accel != some .near
+/-- `@scan(require, near)` and `@scan(require, order)` do without the wide loop. -/
+def ScanFn.wide (k : ScanFn) : Bool := k.fn.accel == some .scan
+def ScanFn.far (k : ScanFn) : Bool := k.fn.accel == some .order
 
 def Fn.toScan? (fn : Fn) : Option ScanFn :=
-  if fn.accel != some .scan && fn.accel != some .near then none else
+  if fn.accel != some .scan && fn.accel != some .near && fn.accel != some .order then none else
   match fn.body.scan? with
   | none => none
   | some u => match fn.body.same u.body with
@@ -130,10 +131,11 @@ inductive Look
 /-- The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long
     arrays end early, so the first ones are looked at before the wide loop starts. Without `wide`, there is
     none, and not the question whether there are enough for it either. `near` is for a CPU that loses much
-    where it cannot foretell a length; the ones that have masked loads have vectors of 64 bytes too. -/
-def scanCode (wide : Bool) (near : Near) (n : Nat) : List Look :=
+    where it cannot foretell a length; the ones that have masked loads have vectors of 64 bytes too, which
+    are used if `far`. -/
+def scanCode (wide far : Bool) (near : Near) (n : Nat) : List Look :=
   if wide = false ∧ near = .masked ∧ n ≤ 32 then [.masked] else
-  if wide = false ∧ near = .masked ∧ 64 < n then [.over 64, .last 64] else
+  if wide = false ∧ far = true ∧ near = .masked ∧ 64 < n then [.over 64, .last 64] else
   if wide = true ∧ 128 ≤ n then [.once 16, .once 16, .skim 64, .over 32, .last 32] else if 32 < n then [.over 32, .last 32]
   else if 16 ≤ n then [.once 16, .last 16] else if 8 ≤ n then [.once 8, .last 8]
   else if 4 ≤ n then [.once 4, .last 4] else [.each 1]
@@ -215,6 +217,6 @@ def Scan.readable (u : Scan) (env : GEnv) (m : Mem Cell) (k : Nat) : Bool :=
 def ScanFn.fast (k : ScanFn) (o : FOps) (vs : List ArgV) (m : Mem Cell) : Option Nat :=
   let env := bindEnv k.fn.names vs
   let n := (argSize k.fn.names vs k.u.n).toNat
-  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode k.wide near n) 0
+  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode k.wide k.far near n) 0
 
 end Wyve

@@ -19,6 +19,7 @@ def preludeText : String := "
 - (int)compare:(WYVString *)other;
 - (int)orderBefore:(WYVString *)other;
 - (int)orderShort:(WYVString *)other;
+- (int)orderLong:(WYVString *)other;
 - (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
@@ -119,6 +120,9 @@ def preludeText : String := "
 // the same for two that mostly differ soon
 @bounds(a: n, b: n) @scan(require, near)
 + (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
+// the same for the order of more than 32 bytes on x86
+@bounds(a: n, b: n) @scan(require, order)
++ (WYVUInteger)orderDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
 + (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
@@ -159,6 +163,11 @@ def preludeText : String := "
 }
 
 + (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
++ (WYVUInteger)orderDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
     return n;
@@ -364,6 +373,22 @@ def preludeText : String := "
     if (a1 != b1) { a = a1; b = b1; }
     if (a0 != b0) { a = a0; b = b0; }
     return [WYVBytes turned:a] < [WYVBytes turned:b] ? -1 : 1;
+}
+// The same for more than 32 bytes on x86. Up to 64 there is no jump on whether they differ, which nothing foretells:
+// if they do not, the first bytes are compared, which are the same then.
+- (int)orderLong:(WYVString *)other
+{
+    WYVUInteger n = self.length;
+    if (n != other.length || n == 0) { return 0; }
+    WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
+    if (n <= 64) {
+        WYVUInteger k = i < n ? i : 0;
+        int above = self[k] > other[k] ? 1 : 0;
+        int below = self[k] < other[k] ? 1 : 0;
+        return above - below;
+    }
+    if (i < n) { return self[i] < other[i] ? -1 : 1; }
+    return 0;
 }
 - (int)orderUneven:(WYVString *)other
 {
@@ -1032,22 +1057,15 @@ def preludeText : String := "
 /-- Where x86 goes one way for all of 8 to 32 bytes to tell whether two are the same. -/
 def oneWay (least : String) : String := s!"    if (n {least}) \{\n        if (n > 32)"
 
-/-- What is said of the place where two strings differ. -/
-def decided : String := "        if (i < n) { return self[i] < other[i] ? -1 : 1; }\n        return 0;\n"
-
 /-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length;
     on other x86 for 8 to 32. -/
 def prelude : String :=
   let preludeText := if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText
-  -- nor a jump on whether they differ there: if they do not, two that are the same are compared
-  let preludeText := if x86 || near = .masked then preludeText.replace decided "        WYVUInteger k = i < n ? i : 0;\n        int above = self[k] > other[k] ? 1 : 0;\n        int below = self[k] < other[k] ? 1 : 0;\n        return above - below;\n" else preludeText
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
+  let long := "    if (n > 32) { return [self orderLong:other]; }\n"
   match near with
-  | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n    if (n > 16" ++ look) else preludeText
-  | .masked =>
-    -- and there 64 bytes at a time are as good for the first ones, when it is asked whether two are the same
-    let first := "    if (n > 64) {\n        // most long ones"
-    (preludeText.replace ("    if (n > 16" ++ look) ("    if (n > 0" ++ look)).replace first ("    if (n > 64) { return [WYVBytes nearDifferenceOf:a and:b count:n] == n; }\n" ++ first)
+  | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) (long ++ "    if (n >= 8) { return [self orderShort:other]; }\n    if (n > 16" ++ look) else preludeText
+  | .masked => preludeText.replace ("    if (n > 16" ++ look) (long ++ "    if (n >= 0" ++ look)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=

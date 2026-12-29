@@ -621,6 +621,9 @@ def Buf.size (b : Buf) : String := sizeName b.name
 inductive Accel | outer | transpose | product | scan
   /-- a scan that mostly ends early: without the loop over 64 bytes at a time -/
   | near
+  /-- the same to tell the order of two strings: on x86 with vectors of 64 bytes where there are some, and with
+      no jump on what is found among 33 to 64 -/
+  | order
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
