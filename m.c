@@ -33,18 +33,27 @@ F four_3(const B* a, const B* b, U n) { if (n - 8 <= 24) return fours2(a, b, n);
 // 4 to 16 in one way, and 17 to 32 in another
 F half_(const B* a, const B* b, U n) { if (n > 16) { if (n > 32) return large(a, b, n); uint32_t m = ~(EQ(LD(a), LD(b)) | EQ(LD(a + n - 16), LD(b + n - 16)) << 16); if (!m) return 0; U k = __builtin_ctz(m); k = k < 16 ? k : n - 32 + k; return SG(a[k], b[k]); }
   if (n >= 4) { U s = n < 8 ? 0 : 4; U x = b4(a) << 32 | b4(a + s), y = b4(b) << 32 | b4(b + s), u = b4(a + n - 4 - s) << 32 | b4(a + n - 4), v = b4(b + n - 4 - s) << 32 | b4(b + n - 4); if (x != y) { u = x; v = y; } return u == v ? 0 : SG(u, v); } return small(a, b, n); }
+#if defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__BMI2__)
+IN uint32_t df(const B* a, const B* b, U n) { __mmask32 k = _bzhi_u32(~0u, (unsigned)n); return _mm256_mask_cmpneq_epi8_mask(k, _mm256_maskz_loadu_epi8(k, a), _mm256_maskz_loadu_epi8(k, b)); }
+IN U df64(const B* a, const B* b, U n) { __mmask64 k = _bzhi_u64(~0ull, n); return _mm512_mask_cmpneq_epi8_mask(k, _mm512_maskz_loadu_epi8(k, a), _mm512_maskz_loadu_epi8(k, b)); }
+#else
+#error "no masked loads on this machine"
+#endif
+F mask32(const B* a, const B* b, U n) { if (n > 32) return large(a, b, n); uint32_t m = df(a, b, n); if (!m) return 0; U k = __builtin_ctz(m); return SG(a[k], b[k]); }
+F mask64(const B* a, const B* b, U n) { if (n > 64) return large(a, b, n); U m = df64(a, b, n); if (!m) return 0; U k = __builtin_ctzll(m); return SG(a[k], b[k]); }
+F mask8(const B* a, const B* b, U n) { if (n > 32) return large(a, b, n); if (n < 8) return small(a, b, n); uint32_t m = df(a, b, n); if (!m) return 0; U k = __builtin_ctz(m); return SG(a[k], b[k]); }
 F libc(const B* a, const B* b, U n) { int d = memcmp(a, b, n); return (d > 0) - (d < 0); }
 static B l[8192], r[8192]; static U st[1 << 17], ln[1 << 17];
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
 static int cmpd(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
-#define V(X) X(libc) X(now_) X(four_1) X(four_2) X(four_3) X(half_)
+#define V(X) X(libc) X(now_) X(four_1) X(half_) X(mask32) X(mask64) X(mask8)
 #define LOOP(f) __attribute__((noinline)) static I run_##f(U n) { I s = 0; for (U i = 0; i < n; i++) s += f(l + st[i], r + st[i], ln[i]); return s; }
 V(LOOP)
 #define NM(f) {#f, run_##f, f},
 struct { const char* n; I (*f)(U); int (*g)(const B*, const B*, U); } v[] = {V(NM)};
 int main(void) { srand(3); for (int i = 0; i < 8192; i++) l[i] = r[i] = 'a' + rand() % 26; for (int i = 40; i < 8192; i += 97) r[i] ^= 1; int c = sizeof v / sizeof *v;
   for (int t = 0; t < 3000000; t++) { U n = rand() % 70, i = rand() % 7000, j = rand() % 2 ? i : (U)rand() % 7000; int w = libc(l + i, r + j, n); for (int q = 1; q < c; q++) if (v[q].g(l + i, r + j, n) != w) return printf("%s WRONG at %d\n", v[q].n, (int)n), 1; }
-  static const int sp[][2] = {{4, 7}, {8, 16}, {17, 32}, {4, 32}, {33, 64}}; printf("%-22s", ""); for (int q = 0; q < c; q++) printf("%8s", v[q].n); puts("");
-  for (int mix = 0; mix < 2; mix++) for (int z = 0; z < 5; z++) { U n = mix ? 1 << 17 : 8192; srand(7); for (U i = 0; i < n; i++) { st[i] = mix ? rand() % 7000 : i % 64; ln[i] = sp[z][0] + rand() % (sp[z][1] - sp[z][0] + 1); }
+  static const int sp[][2] = {{4, 7}, {8, 16}, {17, 32}, {4, 32}, {33, 64}, {1, 64}}; printf("%-22s", ""); for (int q = 0; q < c; q++) printf("%8s", v[q].n); puts("");
+  for (int mix = 0; mix < 2; mix++) for (int z = 0; z < 6; z++) { U n = mix ? 1 << 17 : 8192; srand(7); for (U i = 0; i < n; i++) { st[i] = mix ? rand() % 7000 : i % 64; ln[i] = sp[z][0] + rand() % (sp[z][1] - sp[z][0] + 1); }
     double t[8][31]; I g[8]; for (int k = 0; k < 31; k++) for (int j = 0; j < c; j++) { int q = (j + k) % c; double a = now(); for (int e = 0; e < (mix ? 1 : 12); e++) g[q] = v[q].f(n); t[q][k] = now() - a; }
     printf("order %2d-%2d%-10s", sp[z][0], sp[z][1], mix ? ", mixed" : ""); for (int q = 0; q < c; q++) { qsort(t[q], 31, sizeof(double), cmpd); if (g[q] != g[0]) return puts("DIFFERENT"), 1; printf("%8.2f", t[q][15] / t[0][15]); } puts(""); } }
