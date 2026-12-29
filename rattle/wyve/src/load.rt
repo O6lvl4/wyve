@@ -15,9 +15,9 @@ use crate::tree::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 19] = [
+pub const PRELUDE_NAMES: [&str; 21] = [
     "WYVString", "WYVBytes", "WYVOutput", "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVNames", "WYVFind", "WYVCopy", "WYVOrder", "WYVFile",
-    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat", "WYVDevice",
+    "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat", "WYVDevice", "WYVShared", "WYVProcessor",
 ];
 
 pub fn is_prelude(n: &str) -> bool {
@@ -697,6 +697,13 @@ impl Files {
                     if !found.iter().any(|f: &(String, bool)| f.0 == *of) {
                         found.push((String::from(*of), *star));
                     }
+                }
+            }
+            // a file of the library comes as a whole, with the results of methods that nobody here calls
+            for (_, text, words) in LIBRARY.iter() {
+                let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
+                if is_used && text.contains("Result<") {
+                    results::spelled(raw_tokens(text, 1)?, &mut found)?;
                 }
             }
             if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {

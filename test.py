@@ -1182,8 +1182,20 @@ def devices():
             body = code.split(f"\nWork_{f}:")[1].split(".Lfunc_end")[0]
             got = tuple(len(re.findall(rf"(?m)^\s+{op}b?\s+(?:w|x)\w+, \[", body)) for op in ("ldr", "str"))
             expect(got in ((reads, writes), (reads + 1, writes)), (f, got, body))
+        clock = (EX / "bare/clock.wyv").read_text(); up = "ticks.count += 1;"
+        for old, new, words in [
+                (up, "ticks.count = ticks.count * 2;", "read and then written"), (up, "ticks.count = [ticks count] + 1;", "read and then written"),
+                (up, "ticks.count += ticks.count;", "read and then written"), (up, 'Log(@"x");', "this program prints"), ("(atomic)", "(nonatomic)", "is `atomic`"),
+                ("Ticks *ticks = [Ticks shared];", "Ticks ticks = {1};", "one `Ticks` for the whole program"), ("clockDidFire", "clockDidFire:(int)x", "without arguments"),
+                ("- (void)start;", "@interrupt(34, at: 1)\n- (void)start;", "already calls"), ("@interface UART : Device", "@interface Z\n@interrupt(3, at: 4)\n+ (void)z;\n@end\n@implementation Z\n+ (void)z { }\n@end\n@interface UART : Device", "@interface of a `Device`")]:
+            expect(old in clock, old); rc, out = built(clock.replace(old, new)); expect(rc == REFUSED and words in out, (words, out))
+        rc, out = run(WYVEC, "exe", EX / "bare/clock.wyv", "-o", d / "x"); expect(rc == REFUSED and "--bare" in out, out)
+        rc, out = built(clock); expect(rc == 0, out); ir = (d / "t.ll").read_text()
+        expect(re.search(r"i32 34, label %n34\n", ir) and re.search(r"n34:\n.*\n  store i64 151060480", ir) and ir.count("atomicrmw add") == 1, ir)
         need = ["qemu-system-aarch64", "ld.lld", "clang"]
-        if not all(shutil.which(t) for t in need): return
+        lacks = [t for t in need if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
         def boots(ll):
             rc, out = run("clang", "--target=aarch64-none-elf", "-mstrict-align", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", EX / "bare/virt.ld", EX / "bare/start.S", ll, "-o", d / "t.elf")
             expect(rc == 0, out)
@@ -1191,6 +1203,8 @@ def devices():
         rc, out = built(hello); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, "hello from Wyve, and no system below\n"), got)
         rc, out = built(main(rest + "int xs[3] = {1, 2, 3};\nUInteger i = uart.flags + 3;\nreturn xs[i];")); expect(rc == 0, out)
         got = boots(d / "t.ll"); expect(got[0] == 133, got)
+        for text, wanted in [(clock, (0, "tick\ntick\ntick\ndone\n")), (clock.replace(up, "ticks.count -= 1;"), (133, "tick\n")), (clock.replace("@interrupt(34", "@interrupt(35"), (133, ""))]:
+            rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == wanted, (got, wanted))
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
@@ -3224,6 +3238,28 @@ def system_calls():
             expect([x.name for x in at.iterdir()] == ["here"], size)
         (d / "f").mkdir(); t = Fetching(d / "f"); t.publish(A, "v1.0.0", {"Package.wyv": package("Alpha"), "a.wyv": unit("Alpha", 1, also='if ([File removeItemAtPath:@"x"]) { return 2; } if ([Environment valueForName:@"x"].ok) { return 3; } ')})
         rc, out = t.wyvec("add", A); expect(rc == 0 and "it can remove files, read the environment, and do nothing else" in out, out)
+def alone():
+    """Each method of the library that gives a result, in a program that uses no other."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text('int main(void) { @autoreleasepool { String *s = @"abc"; ' + ALONE[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want), (rc, out) in zip(ALONE, pool.map(one, range(len(ALONE)))): expect(rc == 0 and out == want, f"{body}: {out[:300]}")
+ALONE = [('Result<Range> *r = [s rangeOfString:@"b"]; if (r.ok) { Log(@"%zu", r.value.location); }', "1\n"), ('Log(@"%d", [s parseInteger].ok);', "0\n"), ('Log(@"%.1f", [[s parseDouble] valueOr:2.5]);', "2.5\n"),
+         ('Log(@"%@", [[String stringWithContentsOfFile:@"/none"] valueOr:@"-"]);', "-\n"), ('Log(@"%@", [[Environment valueForName:@"NO SUCH NAME"] valueOr:@"-"]);', "-\n")]
+tests["one result alone"] = alone
+def dots():
+    """A method called by a dot does what it does in brackets, and a dot is no way around asking a result."""
+    rc, out = run(WYVEC, "run", HERE / "tests/dots.wyv"); lines = [l.split("|") for l in out.splitlines()]
+    expect(rc == 0 and len(lines) == 20 and all(len(l) == 2 and l[0] == l[1] for l in lines), out)
+    with tempfile.TemporaryDirectory() as d:
+        for k, (body, message) in enumerate(NO_DOTS):
+            f = Path(d) / f"{k}.wyv"; f.write_text('int main(void) { @autoreleasepool { String *s = @"1"; ' + body + " } return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and message in out, f"{body}: {rc} {out}")
+NO_DOTS = [('Log(@"%d", s.parseInteger.value);', "may have no value"), ('Log(@"%d", @"1".parseInteger.value);', "may have no value"), ('Log(@"%d", s.nothing);', "is not one"),
+           ('Log(@"%d", [s.uppercaseString parseInteger].value);', "may have no value"), ('auto n = s.parseInteger; Log(@"%d", n.value);', "may have no value"), ("s.uppercaseString = @\"x\";", "")]
+tests["dots"] = dots
+tests["oracle: dots.wyv"] = lambda: oracle(HERE / "tests/dots.wyv")
 tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
@@ -3443,6 +3479,8 @@ for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
 words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+# `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
+if "boots" in words_given: tests = {"devices": devices}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.

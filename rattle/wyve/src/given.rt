@@ -493,7 +493,7 @@ fn whole_kind(kind: &str) -> &'static str {
 
 impl Program {
     /// The methods that return such an array take it. This is done twice, as the bodies of blocks are read later.
-    pub fn given(mut self) -> E<Program> {
+    pub fn handed(mut self) -> E<Program> {
         // an array of numbers can also be returned as it is, but not one that is another's
         let mut as_well: Vec<(String, String)> = Vec::new();
         for (n, defs, _) in self.impls.iter() {
