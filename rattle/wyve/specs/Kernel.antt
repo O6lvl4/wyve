@@ -14,6 +14,7 @@ loads (types.typed-Term.Var _) = []
 loads (types.typed-Term.Load a x) = [ (a , x) ]
 loads (types.typed-Term.Bin _ a b) = loads a ++ loads b
 loads (types.typed-Term.Neg a) = loads a
+loads (types.Exp a) = loads a
 loads (types.typed-Term.Fma a b c) = loads a ++ (loads b ++ loads c)
 
 -- Is the name in the list?

@@ -22,7 +22,9 @@ kernel-impl-Term-loads-returns it = elim it.match-self.branch [
           way.deref-a.ensures.value, way.deref-b.ensures.value) (simp append_assoc)
   | inr (inr (inr (inl way))) ↦
       rw (way.in-Neg.is, way.loads-in-Neg.ensures.value, way.deref-a-in-Neg.ensures.value) refl
-  | inr (inr (inr (inr way))) ↦
+  | inr (inr (inr (inr (inl way)))) ↦
+      rw (way.in-Exp.is, way.loads-in-Exp.ensures.value, way.deref-a-in-Exp.ensures.value) refl
+  | inr (inr (inr (inr (inr way)))) ↦
       rw (way.in-Fma.is, way.loads-in-Fma-3.ensures.value, way.loads-in-Fma-2.ensures.value, way.loads-in-Fma.ensures.value,
           way.deref-a-in-Fma.ensures.value, way.deref-b-in-Fma.ensures.value, way.deref-c.ensures.value)
         (simp append_assoc)

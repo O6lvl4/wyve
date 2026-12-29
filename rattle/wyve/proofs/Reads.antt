@@ -36,6 +36,7 @@ mod _ {F : Type 0} (ops : Ops F) (env : Env F) (reads writes : List Name) where
   same-value (types.typed-Term.Bin op a b) m n i all agree =
     rw (same-value a m n i (front (loads a) (loads b) all) agree, same-value b m n i (back (loads a) (loads b) all) agree) refl
   same-value (types.typed-Term.Neg a) m n i all agree = ap ops.neg (same-value a m n i all agree)
+  same-value (types.Exp a) m n i all agree = ap ops.exp (same-value a m n i all agree)
   same-value (types.typed-Term.Fma a b c) m n i all agree =
     let more = back (loads a) (loads b ++ loads c) all in
     rw (same-value a m n i (front (loads a) (loads b ++ loads c) all) agree, same-value b m n i (front (loads b) (loads c) more) agree,

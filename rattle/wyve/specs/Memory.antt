@@ -16,6 +16,7 @@ pub record Ops (F : Type 0) : Type 0 where
   pub lit : ℕ → F
   pub bin : Op → F → F → F
   pub neg : F → F
+  pub exp : F → F
   pub fma : F → F → F → F
 
 -- The arguments of a call
@@ -37,6 +38,7 @@ mod _ {F : Type 0} (ops : Ops F) (env : Env F) where
   value (types.typed-Term.Load a x) m i = m (place a (index x i))
   value (types.typed-Term.Bin op a b) m i = ops.bin op (value a m i) (value b m i)
   value (types.typed-Term.Neg a) m i = ops.neg (value a m i)
+  value (types.Exp a) m i = ops.exp (value a m i)
   value (types.typed-Term.Fma a b c) m i = ops.fma (value a m i) (value b m i) (value c m i)
 
   -- One assignment

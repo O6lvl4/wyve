@@ -112,6 +112,7 @@ mod _ {F : Type 0} (ops : Ops F) (env : Env F) where
   value-read (types.typed-Term.Bin op a b) i m n all =
     rw (value-read a i m n (read-front (loads a) (loads b) i m n all), value-read b i m n (read-back (loads a) (loads b) i m n all)) refl
   value-read (types.typed-Term.Neg a) i m n all = ap ops.neg (value-read a i m n all)
+  value-read (types.Exp a) i m n all = ap ops.exp (value-read a i m n all)
   value-read (types.typed-Term.Fma a b c) i m n all =
     let more = read-back (loads a) (loads b ++ loads c) i m n all in
     rw (value-read a i m n (read-front (loads a) (loads b ++ loads c) i m n all),
