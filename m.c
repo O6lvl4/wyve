@@ -14,11 +14,19 @@ F now(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n; i++) { B c = s[i
 #define ONEC { B c = s[i]; if (c == 44) { ADD(sum, v); v = 0; } else if ((v >> 48) == 0) FAST(v, c); else SLOW(v, c) i++; }
 // v below 2^32 in size stays below 2^48 for four rounds
 #define SMALL(v, k) __builtin_expect((U)(v) + (1ull << (k)) < (2ull << (k)), 1)
-F four_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32)) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) ONE } } } else ONEC } ADD(sum, v); return sum; }
-F eight_ask(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32)) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) { ONE if (i < n) ONE } } } } } } } else ONEC } ADD(sum, v); return sum; }
-F four(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 4) { ONE ONE ONE ONE } else ONEC } ADD(sum, v); return sum; }
 F eight(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { ONE ONE ONE ONE ONE ONE ONE ONE } else ONEC } ADD(sum, v); return sum; }
-#define V(X) X(plain) X(now) X(four_ask) X(eight_ask) X(four) X(eight)
+// the digit first, kept apart from the rest by a barrier: two steps from one value to the next, not three
+#define TWO { U d = (U)s[i] - 48; __asm__("" : "+r"(d)); if (d == (U)-4) { ADD(sum, v); v = 0; } else v = (I)((U)v * 10 + d); i++; }
+F eight_two(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { TWO TWO TWO TWO TWO TWO TWO TWO } else ONEC } ADD(sum, v); return sum; }
+// 10 v + c - 48 as 2 (5 v - 24) + c: does LLVM keep it?
+#define LEA { B c = s[i]; if (c == 44) { ADD(sum, v); v = 0; } else v = (I)(((U)v * 5 - 24) * 2 + c); i++; }
+F eight_lea(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && n - i >= 8) { LEA LEA LEA LEA LEA LEA LEA LEA } else ONEC } ADD(sum, v); return sum; }
+// the total asked about in the same question
+#define FREE { B c = s[i]; if (c == 44) { sum = (I)((U)sum + v); v = 0; } else FAST(v, c); i++; }
+F eight_free(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { FREE FREE FREE FREE FREE FREE FREE FREE } else ONEC } ADD(sum, v); return sum; }
+#define TWOF { U d = (U)s[i] - 48; __asm__("" : "+r"(d)); if (d == (U)-4) { sum = (I)((U)sum + v); v = 0; } else v = (I)((U)v * 10 + d); i++; }
+F eight_both(const B* s, U n) { I sum = 0, v = 0; for (U i = 0; i < n;) { if (SMALL(v, 32) && SMALL(sum, 61) && n - i >= 8) { TWOF TWOF TWOF TWOF TWOF TWOF TWOF TWOF } else ONEC } ADD(sum, v); return sum; }
+#define V(X) X(plain) X(now) X(eight) X(eight_two) X(eight_lea) X(eight_free) X(eight_both)
 #define NM(f) {#f, f},
 static struct { const char* n; I (*f)(const B*, U); } v[] = {V(NM)};
 static double t0(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
