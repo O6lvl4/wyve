@@ -270,6 +270,18 @@ return found;                                   // to the caller as `Array<int> 
 `removeAllObjects`, `count`, and `arrayWithCapacity:` for when it is known how much will come.
 `found[i]` reads and writes, and traps from `count` on.
 
+These do what they do in Objective-C, on arrays of numbers, structs and strings, also where one is a property:
+
+```objc
+[found insertObject:3 atIndex:0];               // what is there moves up
+[found removeObjectAtIndex:1];                  // what comes after moves down
+[found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
+found.firstObject; found.lastObject; [found objectAtIndex:0];
+[found containsObject:4];
+```
+
+An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
+
 It can also grow in an `@autoreleasepool` inside the one it is from. If it had to move there, it moves out when that pool closes,
 also by `break` or `return`. That happens only when its room was used up, so not in each round of a loop:
 
@@ -571,7 +583,7 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`; for `sort`, or for
+there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
 a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it

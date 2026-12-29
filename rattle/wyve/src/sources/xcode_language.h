@@ -127,6 +127,10 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
+@property(readonly) T firstObject;
+@property(readonly) T lastObject;
+- (T)objectAtIndex:(UInteger)index;
+- (BOOL)containsObject:(T)object;
 @end
 @interface MutableArray<T> : Array<T>
 @property(readonly) UInteger count;
@@ -134,6 +138,9 @@ __attribute__((objc_root_class)) @interface Struct
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
+- (void)insertObject:(T)object atIndex:(UInteger)index;
+- (void)removeObjectAtIndex:(UInteger)index;
+- (void)replaceObjectAtIndex:(UInteger)index withObject:(T)object;
 - (void)removeLastObject;
 - (void)removeAllObjects;
 @end

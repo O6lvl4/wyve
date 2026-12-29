@@ -31,7 +31,7 @@ pub struct Tables<'a> {
     pub all: Vec<(String, Table)>,
 }
 
-const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `addObject:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
+const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `names[i] = …`, `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
 const VALUES_OPS: &str = "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`";
 const STRUCTS_OPS: &str = "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`";
 
@@ -146,6 +146,16 @@ fn emptied(d: &str, values: &str, none: Expr, line: u64) -> Vec<Stmt> {
 /// Puts a string into the bytes `keys`, and is the number that says where it is.
 fn place_of(text: Expr, keys: &str) -> Expr {
     table("put:into:", vec![text, var(keys)])
+}
+
+/// `names[i] = text;`
+fn placed(names: &str, text: Expr, i: Expr, line: u64) -> Vec<Stmt> {
+    vec![
+        Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
+        declare(".at", i, line),
+        declare(".to", place_of(var(".k"), &part(names, "keys")), line),
+        Stmt::Assign(part(names, "ends"), bin(Op::Add, var(".at"), Expr::Int(1)), false, var(".to"), line),
+    ]
 }
 
 /// First `first`, and then `last` with `.at`, the number of the key, which is there from now on, with
@@ -479,7 +489,9 @@ impl<'a> Tables<'a> {
                 let last = Stmt::Assign(values.clone(), var(".at"), add, var(".v"), line);
                 return Ok(with_key(a, &values, none_of(*t), i, line, Some(first), last));
             }
-            Some(Table::Strings(_)) => return wrong(line, format!("a string in an array does not change; {}", STRINGS_OPS)),
+            Some(Table::Strings(false)) => return frozen(a, STRINGS, line),
+            Some(Table::Strings(_)) if add => return wrong(line, String::from("a string has no `+`; join them with `stringByAppendingString:`")),
+            Some(Table::Strings(_)) => return Ok(block(placed(a, e, i, line), line)),
             Some(Table::Structs(s, _)) => return self.put_struct(a, s, "", Field::Struct(s.clone()), i, add, e, line),
             None => {}
         }
@@ -549,7 +561,7 @@ impl<'a> Tables<'a> {
                     _ => return plain(),
                 };
                 let (keys, ends) = (part(d, "keys"), part(d, "ends"));
-                if !changes && matches!(s.as_str(), "addObject:" | "removeLastObject" | "sort") {
+                if !changes && matches!(s.as_str(), "addObject:" | "removeLastObject" | "sort" | "insertObject:atIndex:" | "removeObjectAtIndex:" | "replaceObjectAtIndex:withObject:") {
                     return frozen(d, STRINGS, line);
                 }
                 match (s.as_str(), args.len()) {
@@ -559,6 +571,34 @@ impl<'a> Tables<'a> {
                             Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
                             declare(".to", place_of(var(".k"), &keys), line),
                             push(&ends, var(".to"), line),
+                        ], line)])
+                    }
+                    ("replaceObjectAtIndex:withObject:", 2) => {
+                        Ok(vec![block(placed(d, self.expr(line, &args[1])?, self.expr(line, &args[0])?, line), line)])
+                    }
+                    // The number of string `i` is in `ends[i + 1]`: those after it move. `.left` stops the program if the
+                    // place is past the end.
+                    ("removeObjectAtIndex:", 1) => {
+                        let to = |n: u64| bin(Op::Add, bin(Op::Add, var(".at"), var(".j")), Expr::Int(n));
+                        let move_one = Stmt::Assign(ends.clone(), to(1), false, index(&ends, to(2)), line);
+                        Ok(vec![block(vec![
+                            declare(".at", self.expr(line, &args[0])?, line),
+                            declare(".left", bin(Op::Sub, bin(Op::Sub, many(&ends), Expr::Int(2)), var(".at")), line),
+                            Stmt::Loop(String::from(".j"), 0, 0, var(".left"), vec![move_one], line),
+                            call(&ends, "removeLastObject", Vec::new(), line),
+                        ], line)])
+                    }
+                    ("insertObject:atIndex:", 2) => {
+                        let to = || bin(Op::Sub, bin(Op::Add, var(".at"), var(".left")), var(".j"));
+                        let move_one = Stmt::Assign(ends.clone(), bin(Op::Add, to(), Expr::Int(1)), false, index(&ends, to()), line);
+                        Ok(vec![block(vec![
+                            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![self.expr(line, &args[0])?], false, line),
+                            declare(".at", self.expr(line, &args[1])?, line),
+                            declare(".left", bin(Op::Sub, bin(Op::Sub, many(&ends), Expr::Int(1)), var(".at")), line),
+                            declare(".to", place_of(var(".k"), &keys), line),
+                            push(&ends, var(".to"), line),
+                            Stmt::Loop(String::from(".j"), 0, 0, var(".left"), vec![move_one], line),
+                            Stmt::Assign(ends.clone(), bin(Op::Add, var(".at"), Expr::Int(1)), false, var(".to"), line),
                         ], line)])
                     }
                     ("removeLastObject", 0) => Ok(vec![call(&ends, "removeLastObject", Vec::new(), line)]),

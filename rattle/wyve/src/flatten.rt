@@ -342,7 +342,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

@@ -916,7 +916,7 @@ impl<'a> Texts<'a> {
         if !self.change() {
             return self.fixed(x);
         }
-        wrong(self.line, format!("an array that is a property has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`, and `{x}[i] = …`; there is no `{f}`: take a copy, `[… mutableCopy]`, change that, and put it back"))
+        wrong(self.line, format!("an array that is a property has `addObject:`, `addObjectsFromArray:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject` and `removeAllObjects`, and `{x}[i] = …`; there is no `{f}`: take a copy, `[… mutableCopy]`, change that, and put it back"))
     }
 
     /// Is it no message to such an array? None of them would do anything.
