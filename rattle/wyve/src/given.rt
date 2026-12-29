@@ -149,6 +149,33 @@ impl<'a> Given<'a> {
         Stmt::Do(e, line)
     }
 
+    /// Does it call a method of the program? That may do more than give a value.
+    fn acts(&self, e: &Expr) -> bool {
+        e.any(&|e| match e {
+            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.program.ifaces.iter().any(|i| i.1.iter().any(|m| m.selector == *s || m.selector.strip_suffix(INTO) == Some(s.as_str()))),
+            _ => false,
+        })
+    }
+
+    /// Each of these, which are worked out from left to right. If a later one has such a call, that is made before the
+    /// statement, and so the calls of those before it are made before that.
+    fn in_order(&mut self, names: &Names, es: Vec<&Expr>, first: &mut Vec<Stmt>, line: u64) -> E<Vec<Expr>> {
+        let last = es.iter().rposition(|e| self.has(names, e)).unwrap_or(0);
+        let mut out = Vec::new();
+        for (i, e) in es.into_iter().enumerate() {
+            let new = self.expr(names, e, first, line)?;
+            if i < last && !matches!(new, Expr::Var(_) | Expr::Block(_, _, _)) && self.acts(&new) {
+                self.count += 1;
+                let x = format!("given${}", self.count);
+                first.push(Stmt::Record(String::from("#auto"), x.clone(), vec![new], false, line));
+                out.push(var(&x));
+            } else {
+                out.push(new);
+            }
+        }
+        Ok(out)
+    }
+
     /// `e` with a name for what each such call in it returns. What makes those comes before, in `first`.
     fn expr(&mut self, names: &Names, e: &Expr, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
         if !self.has(names, e) {
@@ -169,10 +196,7 @@ impl<'a> Given<'a> {
             }
             _ => {}
         }
-        let mut es = Vec::new();
-        for a in e.parts() {
-            es.push(self.expr(names, a, first, line)?);
-        }
+        let es = self.in_order(names, e.parts(), first, line)?;
         let new = e.rebuilt(es);
         if let Some(g) = self.target_in(self.plain, names, e) {
             self.count += 1;
@@ -233,10 +257,7 @@ impl<'a> Given<'a> {
         if changes && is_fixed && whole == e && !x.starts_with("these$") {
             return wrong(line, format!("`{x}` can change, so it needs {} of its own: `[… mutableCopy]`", article(kind) + " " + kind));
         }
-        let mut es = Vec::new();
-        for a in whole.parts() {
-            es.push(self.expr(names, a, out, line)?);
-        }
+        let es = self.in_order(names, whole.parts(), out, line)?;
         out.push(new_one(given, &g.3, x, line));
         out.push(self.filling(g, &whole.rebuilt(es), x, line));
         if if auto { is_fixed } else { !changes } {
@@ -283,15 +304,16 @@ impl<'a> Given<'a> {
                 }
                 let again = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
                 let mut es = Vec::new();
-                for e in s.exprs() {
-                    if again && self.has(&names, e) {
-                        return no_name(line);
-                    }
-                    if matches!(s, Stmt::Pointer(_, _, _, _) | Stmt::Return(_, _) | Stmt::Do(_, _)) && (is_split(e) || self.is_plain(&names, e)) {
-                        let mut parts = Vec::new();
-                        for a in e.parts() {
-                            parts.push(self.expr(&names, a, &mut out, line)?);
-                        }
+                if again && s.exprs().iter().any(|e| self.has(&names, e)) {
+                    return no_name(line);
+                }
+                let plain_one = matches!(s, Stmt::Pointer(_, _, _, _) | Stmt::Return(_, _) | Stmt::Do(_, _));
+                if !plain_one {
+                    es = self.in_order(&names, s.exprs(), &mut out, line)?;
+                }
+                for e in s.exprs().into_iter().filter(|_| plain_one) {
+                    if is_split(e) || self.is_plain(&names, e) {
+                        let parts = self.in_order(&names, e.parts(), &mut out, line)?;
                         es.push(e.rebuilt(parts));
                         continue;
                     }

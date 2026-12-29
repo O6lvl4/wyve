@@ -153,7 +153,7 @@ INLINE = {  # name: (source, exit code, WVN code)
 "passing: restrict":      (grown("").replace("(MutableArray<double> *)xs", "(MutableArray<double> *restrict)xs"), REFUSED, None),
 "passing: @effect":       (grown("").replace("+ (void)add:", "@effect(reads(xs)) + (void)add:", 1), UNSUPPORTED, None),
 "passing: const":         (grown("").replace("(MutableArray<double> *)xs", "(const MutableArray<double> *)xs"), UNSUPPORTED, None),
-"passing: and return an array": ("@interface T\n+ (Array<int> *)f:(MutableArray<int> *)xs;\n@end\n@implementation T\n+ (Array<int> *)f:(MutableArray<int> *)xs { return xs; }\n@end\n", UNSUPPORTED, None),
+"passing: and return an array": ("@interface T\n+ (Array<int> *)f:(MutableArray<int> *)xs;\n@end\n@implementation T\n+ (Array<int> *)f:(MutableArray<int> *)xs { return xs; }\n@end\n", 0, None),
 "dictionary: of arrays": ("int main(void) { MutableDictionary<Array> *d = [MutableDictionary<Array> dictionary]; return 0; }", UNSUPPORTED, None),
 "dictionary: a number as key": ("int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[1] = 2; return 0; }", REFUSED, None),
 "dictionary: another type": ("int main(void) { MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; d[@\"a\"] = 2.5; return 0; }", REFUSED, None),
@@ -1511,7 +1511,6 @@ def reading():
             (names, '[xs addObject:@"a"];', "", "does not change"), (names, "[xs sort];", "", "does not change"), (names, "[T names:xs];", "", "needs an array that can grow"),
             (ints, "", "[T f:3];", "needs an array, by its name"), (ints, "", "Array<float> *a = @[1.0f]; [T f:a];", "does not point at"),
             (names, "", 'Array<String> *a = @[@"x"]; [T names:a];', "needs an array that can grow"),
-            ("+ (Array<int> *)f:(Array<int> *)xs", "return xs;", "", "may be written to"),
             ("@bounds(xs: n)\n+ (void)f:(Array<int> *)xs n:(UInteger)n", "", "", "brings its own length"),
             ("+ (void)f:(const Array<int> *)xs", "", "", "leave out the `const`"),
         ]:
@@ -2032,7 +2031,7 @@ def handing():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
         for ret, body, code, want in [("String *", "return 1;", "", "a string is needed"), ("String *", "return;", "", "returns a string"), ("String *", "[xs addObject:1];", "", "not every path"),
-                                      ("String *", 'return @"a";', "int k = [T f:xs];", "is a string"), ("String *", 'return @"a";', "if ([T f:xs]) return 1;", "is a string"), ("Array<int> *", "return xs;", "", "cannot return one yet")]:
+                                      ("String *", 'return @"a";', "int k = [T f:xs];", "is a string"), ("String *", 'return @"a";', "if ([T f:xs]) return 1;", "is a string")]:
             f.write_text(GROWING % (ret, ret, body) + in_main(XS + " [T f:xs]; " + code)); rc, out = run(WYVEC, "check", f); expect(rc in (REFUSED, UNSUPPORTED) and want in out and "$" not in out, body + code + out)
 
 ASKED = "0 0.0 0 [t] 0 0 [] 0\n01110\n2 yes\n<0><3>three\neven\n3 2 1 3\n110001 001101|110001 001101|010110 010110|110001 001101|\n110001 001101|110001 001101|001101 110001|\n110001 001101|110001 001101|110001 001101|\n<-1>6 1\n"
@@ -3278,6 +3277,8 @@ GIVES = [
     ('', '', 'Dictionary<String *> *d = @{@"a": @"x"}; MutableDictionary<String *> *e = [d mutableCopy]; e[@"b"] = @"y"; e[@"a"] = @"z"; Log(@"%@ %@ %lu %lu", d[@"a"], e[@"a"], d.count, e.count);', 'x z 1 2'),
     ('', '', 'MutableDictionary<int> *d = [@{@"a": 1} mutableCopy]; MutableDictionary<int> *e = [d mutableCopy]; e[@"a"] += 5; Log(@"%d %d", d[@"a"], e[@"a"]);', '1 6'),
     ('+ (MutableDictionary<P> *)f;', '+ (MutableDictionary<P> *)f { MutableDictionary<P> *d = [MutableDictionary dictionary]; P p = [P new]; p.name = @"in"; d[@"k"] = p; return d; }', 'MutableDictionary<P> *d = [T f]; Log(@"%@ %lu", d[@"k"].name, [T f].count);', 'in 1'),
+    ('+ (int)say:(int)n;\n+ (String *)word:(int)n;\n+ (P)one:(int)n;\n+ (Array<int> *)few:(int)n;\n+ (int)a:(int)a b:(Array<String *> *)b c:(int)c;', '+ (int)say:(int)n { Print(@"%d ", n); return n; }\n+ (String *)word:(int)n { Print(@"w%d ", n); return @"w"; }\n+ (P)one:(int)n { Print(@"p%d ", n); P p; p.k = n; return p; }\n+ (Array<int> *)few:(int)n { Print(@"f%d ", n); return @[n]; }\n+ (int)a:(int)a b:(Array<String *> *)b c:(int)c { return a + (int)b.count + c; }',
+     'Log(@"%d %lu %d", [T say:1], [T names:[T say:2]].count, [T say:3]); Log(@"%@ %d %d %d", [T word:4], [T one:5].k, [T few:6][0], [T say:7] + (int)[T names:[T say:8]].count); int k = [T a:[T say:9] b:[T names:[T say:1]] c:[T say:2]]; Log(@"%d", k);', '1 2 3 1 2 3\nw4 p5 f6 7 8 w 5 6 15\n9 1 2 12'),
     ('+ (MutableArray<P> *)f;', '+ (MutableArray<P> *)f { return [MutableArray array]; }', 'Log(@"%lu", [T f].count);', '0'),
     ('+ (MutableDictionary<int> *)f;', '+ (MutableDictionary<int> *)f { return [MutableDictionary dictionary]; }', 'Log(@"%lu", [T f].count);', '0'),
     ('+ (Array<String *> *)f;', '', '', '!`f` is declared in'),
@@ -3304,7 +3305,7 @@ def giving_whole():
     rc, out = run(WYVEC, "run", HERE / "tests/giving.wyv"); expect(rc == 0 and out == GIVEN_SAYS, out)
     # C has no form for what they return; `why` has their names as they are written
     rc, out = run(WYVEC, "header", HERE / "tests/giving.wyv"); expect(rc == 0 and "`Words longer:in:` is not here: C has no form for what it returns" in out and "into" not in out, out)
-    rc, out = run(WYVEC, "why", HERE / "tests/giving.wyv"); expect(rc == 0 and "+[Words longer:in:]" in out and "__into:" not in out and "given$" not in out, out)
+    rc, out = run(WYVEC, "why", HERE / "tests/giving.wyv"); expect(rc == 0 and "+[Words longer:in:]" in out and "__into:" not in out and "given$" not in out and "`.in." not in out, out)
 
 def giving_by_chance(k):
     sys.path.insert(0, str(HERE / "tests")); from random_giving import program

@@ -194,7 +194,8 @@ pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Opti
                 println!("{}", files.fill(&as_written(&format!("  gone   {}", told(f)))));
             }
         }
-        for p in r.promises.iter() {
+        // an array that can grow is always passed by a program in Wyve, which has all of its parts right
+        for p in r.promises.iter().filter(|p| !p.starts_with("`.in.")) {
             println!("  the caller sees to it that {p}");
         }
     }
