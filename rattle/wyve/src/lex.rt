@@ -1,6 +1,7 @@
 //! The lexer, down to the words and lines of its messages.
 
 use crate::number::literal_bits;
+use crate::results::RESULT;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Kind {
@@ -708,6 +709,16 @@ pub fn is_language_name(name: &str) -> bool {
 /// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
 /// `WYVArray_int` and `WYVPool`, keeps its name.
 pub fn as_written(text: &str) -> String {
+    if text.contains(RESULT) {
+        // `WYVResult_String` was written `Result<String *> *`
+        let mut parts = text.split(RESULT);
+        let mut plain = String::from(parts.next().unwrap_or(""));
+        for p in parts {
+            let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(p.len());
+            plain.push_str(&format!("Result<{}>{}", &p[..end], &p[end..]));
+        }
+        return as_written(&plain);
+    }
     let mut out = String::new();
     let mut word = String::new();
     for c in text.chars() {

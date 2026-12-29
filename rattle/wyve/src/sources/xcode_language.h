@@ -72,6 +72,10 @@ typedef int Int32;
 typedef Int64 Integer;
 typedef UInt64 UInteger;
 typedef bool BOOL;
+typedef struct { UInteger location; UInteger length; } Range;
+static inline Range MakeRange(UInteger location, UInteger length) { return (Range){location, length}; }
+typedef enum : int { NotFound = 1, NotReadable, NotANumber } Error;
+typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending = 1 } ComparisonResult;
 // `auto x = 3;` is C23's, and C++'s
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
 #define auto __auto_type
@@ -115,6 +119,17 @@ __attribute__((objc_root_class)) @interface Struct
 - (BOOL)containsString:(String *)part;
 - (Byte)characterAtIndex:(UInteger)index;
 - (String *)uppercaseString;
+- (String *)substringWithRange:(Range)range;
+- (String *)stringByReplacingCharactersInRange:(Range)range withString:(String *)other;
+- (Int64)longLongValue;
+- (Integer)integerValue;
+- (float)floatValue;
+- (BOOL)boolValue;
+- (String *)lastPathComponent;
+- (String *)pathExtension;
+- (String *)stringByAppendingPathComponent:(String *)part;
+- (String *)stringByDeletingPathExtension;
+- (String *)stringByDeletingLastPathComponent;
 - (String *)lowercaseString;
 - (String *)stringByReplacingOccurrencesOfString:(String *)part withString:(String *)other;
 - (int)compare:(String *)other;
@@ -133,6 +148,17 @@ __attribute__((objc_root_class)) @interface Struct
 - (BOOL)appendToFile:(String *)path;
 @end
 @interface NSConstantString : String { char *bytes; unsigned int count; }
+@end
+@interface Result<T> : Struct
+@property(readonly) BOOL ok;
+@property(readonly) Error error;
+@property(readonly) T value;
++ (Result<T> *)value:(T)value;
++ (Result<T> *)error:(Error)error;
+- (T)valueOr:(T)other;
+@end
+@interface String (Search)
+- (Result<Range> *)rangeOfString:(String *)part;
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;

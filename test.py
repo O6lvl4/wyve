@@ -2575,6 +2575,27 @@ def outer_pools():
             f.write_text(in_main("MutableArray<int> *xs = [MutableArray array]; @autoreleasepool { " + body + " }")); rc, ir = run(WYVEC, "build", f)
             expect(rc == 0 and ("wyve_pool_aside" in ir) == moves, (body, rc, len(ir)))
 
+FOUNDATION = '''7 5 [World] [Hello]
+Bye, World
+in order
+-9223372036854775808 -9223372036854775808
+9223372036854775807 9223372036854775807
+9223372036854775807 9223372036854775807
+-9223372036854775808 -9223372036854775808
+-42 -42
+7 7
+0 0
+0 0
+2.50 101000
+/a/b.txt: [b.txt] [txt] [/a/b] [/a] [/a/b.txt/q]
+/a/b/: [b] [] [/a/b] [/a] [/a/b/q]
+/: [/] [] [/] [/] [/q]
+: [] [] [] [] [q]
+.x: [.x] [] [.x] [] [.x/q]
+a.: [a.] [] [a.] [] [a./q]
+b.tar.gz: [b.tar.gz] [gz] [b.tar] [] [b.tar.gz/q]
+a/.b/c: [c] [] [a/.b/c] [a/.b] [a/.b/c/q]
+'''
 TEXTS = "1 0 1 0\nTHE CAT AND THE OTHER CAT, é the cat and the other cat, é\nTc\n[The dog and the other dog, é]\n[The  and the other , é]\n[aaaaaa]\n[The cat and the other cat, é] [] []\nann__lee ANN__LEE 1\n"
 def texts():
     rc, out = run(WYVEC, "run", HERE / "tests/texts.wyv"); expect(rc == 0 and out == TEXTS, out)
@@ -3002,6 +3023,134 @@ tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
 tests["starts at once"] = starts_at_once
+RESULTS = '''TOKYO 5
+none 1
+Osaka
+Kyoto
+16 -1
+1 1
+half of 0 is 0
+half of 2 is 1
+2
+not readable
+World
+0 1
+'''
+RESULT_BEFORE = '''@interface T
++ (Result<int> *)half:(int)n;
++ (Result<String *> *)city:(String *)s;
++ (int)take:(int)n;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { if (n % 2 != 0) { return [Result error:NotANumber]; } return [Result value:n / 2]; }
++ (Result<String *> *)city:(String *)s { if (s.length == 0) { return [Result error:NotFound]; } return [Result value:s]; }
++ (int)take:(int)n { return n; }
+@end
+@interface P : Struct
+@property int x;
+- (Result<int> *)half:(int)n;
+@end
+@implementation P
+- (Result<int> *)half:(int)n { return [T half:n]; }
+@end
+'''
+# each reads a value without having asked, drops a result, or forgets a reason
+RESULT_WRONG = [
+    'Result<int> *h = [T half:3]; return h.value;',
+    'Result<int> *(^f)(int) = ^Result<int> *(int x) { return [T half:x]; }; return f(1).value;',
+    'Result<int> *(^f)(int) = ^Result<int> *(int x) { return [T half:x]; }; auto g = f(1); return g.value;',
+    'return [T half:2].value + 1;',
+    'Log(@"%@", [T city:@""].value);',
+    'P p = [P new]; return [p half:3].value;',
+    'P p = [P new]; auto h = [p half:3]; return h.value;',
+    'P p = [P new]; [p half:3]; return 0;',
+    'Result<int> *h = [T half:3]; if (h.error == NotFound) { return 0; } return h.value;',
+    'Result<int> *h = [T half:3]; if (h.error != NotFound) { return h.value; }',
+    'Result<int> *h = [T half:3]; if (h.ok) { } return h.value;',
+    'Result<int> *h = [T half:3]; if (!h.ok) { return h.value; }',
+    'Result<int> *h = [T half:3]; if (h.ok || h.value > 1) { return 1; }',
+    'Result<int> *h = [T half:3]; if (h.ok) { h = [T half:3]; return h.value; }',
+    'Result<int> *h = [T half:3]; if (!h.ok) { return 1; } for (int i = 0; i < 3; i++) { Log(@"%d", h.value); h = [T half:i]; }',
+    'Result<int> *h = [T half:3]; while (h.ok) { h = [T half:3]; Log(@"%d", h.value); }',
+    'Result<int> *h = [T half:3]; if (h.ok && [T take:1] == 1) { } else { return h.value; }',
+    'Result<int> *h = [T half:3]; return h.ok ? 0 : h.value;',
+    'Result<int> *h = [T half:3]; return [T take:h.value];',
+    'Result<int> *h = [T half:3]; [T half:3]; return 0;',
+    '[[T city:@"x"] valueOr:@"y"]; return [T half:2].value;',
+    'Result<int> *h = [T half:3]; return 3 + [T half:h.value].error;',
+    'Result<int> *h = [T half:3]; Result<int> *g = [T half:2]; if (g.ok) { return h.value; }',
+    'Result<int> *h = [T half:3]; if (h.ok) { return 1; } else { Log(@"%d", h.value); }',
+    'Result<String *> *s = [T city:@""]; Log(@"%@", s.value);',
+    'Result<String *> *s = [T city:@""]; return (int)s.value.length;',
+    'Result<String *> *s = [T city:@""]; if (s.ok) { Log(@"x"); } Log(@"%@", [s.value uppercaseString]);',
+    'Result<String *> *s = [T city:@""]; for (UInteger i = 0; i < s.value.length; i++) { }',
+    'Result<int> *h = [T half:3]; int xs[3]; xs[h.value] = 1;',
+    'Result<int> *h = [T half:3]; int xs[3]; return xs[h.value];',
+    'Result<int> *h = [T half:3]; h.value = 3; return 0;',
+    'Result<int> *h = [T half:3]; h.error = 0; return h.value;',
+    'Result<int> *h = [T half:3]; auto g = h; return g.value;',
+    'auto g = [T half:3]; return g.value;',
+    'Result<int> *h = [T half:3]; if (h.ok) { auto k = h; return k.value; }',
+    'Result<int> *h = [T half:3]; int (^f)(int) = ^int(int x) { return x + h.value; }; return f(1);',
+    'Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; case NotReadable: return 2; }',
+    'Result<int> *h = [T half:3]; switch (h.error) { case NotFound: return 1; default: break; } return h.value;',
+    'Result<int> *h = [T half:3]; BOOL fine = h.ok; if (fine) { return h.value; }',
+    'Result<int> *h = [T half:3]; if (h.ok) { @autoreleasepool { h = [T half:3]; } return h.value; }',
+    'Array<Result<int> *> *xs = @[]; return 0;',
+    'Result<int> *h = [T half:3]; do { if (h.ok) { break; } } while (NO); return h.value;',
+    'Result<int> *h = [T half:3]; if (h.ok) { while (YES) { Log(@"%d", h.value); h = [T half:3]; } }',
+    'Result<int> *h = [T half:3]; return [h value];',
+    'Result<int> *h = [T half:3]; return h.value + (h.ok ? 1 : 0);',
+    'Result<int> *h = [T half:3]; if (!(h.ok && YES)) { return 0; } if (!h.ok || h.value) {} h = [T half:1]; return h.value;',
+    'Result<int> *h; return h.value;',
+    'Result<int> *h = [T half:3]; { Result<int> *h2 = h; if (h2.ok) { return h.value; } }',
+]
+RESULT_RIGHT = [
+    ('if ([T half:2].ok) { return 3; } return 1;', 3),
+    ('return [T half:3].error;', 3),
+    ('P p = [P new]; auto h = [p half:8]; return h.ok ? h.value : 0;', 4),
+    ('Result<int> *h = [T half:3]; if (h.ok) { return h.value; } return 5;', 5),
+    ('Result<int> *h = [T half:3]; if (!h.ok) { return 6; } return h.value;', 6),
+    ('Result<int> *h = [T half:8]; if (!h.ok) { return 6; } return h.value;', 4),
+    ('Result<int> *h = [T half:8]; return h.ok ? h.value : 9;', 4),
+    ('Result<int> *h = [T half:8]; if (h.ok && h.value == 4) { return 1; } return 2;', 1),
+    ('Result<int> *h = [T half:8]; if (!h.ok || h.value != 4) { return 1; } return 2;', 2),
+    ('Result<int> *h = [T half:8]; if (h.error) { return 1; } return h.value;', 4),
+    ('Result<int> *h = [T half:8]; if (h.error == 0) { return h.value; } return 1;', 4),
+    ('return [[T half:3] valueOr:7];', 7),
+    ('Result<int> *h = [T half:8]; Result<int> *g = [T half:2]; if (!h.ok || !g.ok) { return 9; } return h.value + g.value;', 5),
+    ('Result<int> *h = [T half:8]; if (h.ok) { int k = h.value; int (^f)(int) = ^int(int x) { return x + k; }; return f(1); } return 0;', 5),
+    ('Result<int> *h = [T half:8]; if (!h.ok) { return 1; } int s = 0; for (int i = 0; i < 3; i++) { s += h.value; } return s;', 12),
+    ('Result<int> *h = [T half:8]; @autoreleasepool { if (!h.ok) { return 1; } } return h.value;', 4),
+    ('int n = 0; for (int i = 0; i < 5; i++) { Result<int> *h = [T half:i]; if (!h.ok) { break; } n += 1; } return n;', 1),
+    ('Result<int> *h = [T half:3]; while (!h.ok) { h = [T half:2]; } return h.ok ? h.value : 3;', 1),
+    ('Result<int> *h = [T half:3]; if (!h.ok) { h = [T half:4]; } if (!h.ok) { return 8; } return h.value;', 2),
+]
+def results():
+    """What a result is, and that nobody can read a value that may not be there."""
+    rc, out = run(WYVEC, "run", HERE / "tests/results.wyv"); expect(rc == 0 and out == RESULTS, out)
+    with tempfile.TemporaryDirectory() as d:
+        def tried(k, how, body):
+            f = Path(d) / f"{how}{k}.wyv"; f.write_text(RESULT_BEFORE + "int main(void)\n{\n    " + body + "\n    return 0;\n}\n"); return run(WYVEC, how, f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for body, (rc, out) in zip(RESULT_WRONG, pool.map(lambda k: tried(k, "check", RESULT_WRONG[k]), range(len(RESULT_WRONG)))): expect(rc in (1, UNSUPPORTED) and "WYV" not in out, f"{body}: {rc} {out[:300]}")
+            for (body, want), (rc, out) in zip(RESULT_RIGHT, pool.map(lambda k: tried(k, "run", RESULT_RIGHT[k][0]), range(len(RESULT_RIGHT)))): expect(rc == want, f"{body}: {rc} {out[:300]}")
+def foundation():
+    """Ranges, orders, numbers and paths, without an import. What it prints was printed by Apple's Foundation for the same program."""
+    rc, out = run(WYVEC, "run", HERE / "tests/foundation.wyv"); expect(rc == 0 and out == FOUNDATION, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        # a name that the program declares is its own
+        f.write_text("typedef struct { int from; int to; } Range;\n@interface String (Mine)\n- (int)integerValue;\n@end\n@implementation String (Mine)\n- (int)integerValue { return 7; }\n@end\n" + in_main('Range r = {1, 2}; Log(@"%d %d", r.to, [@"3" integerValue]);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2 7\n", out)
+        # it is not among the program's own for C and for `why`
+        f.write_text("@interface T\n+ (String *)cut:(String *)s;\n@end\n@implementation T\n+ (String *)cut:(String *)s { return [s substringWithRange:MakeRange(0, 1)]; }\n@end\n")
+        rc, out = run(WYVEC, "header", f, "-o", Path(d) / "a.h"); made = (Path(d) / "a.h").read_text(); expect(rc == 0 and "T_cut_" in made and "ubstring" not in made and "Range" not in made, made)
+        rc, out = run(WYVEC, "why", f); expect(rc == 0 and "T cut:" in out and "substringWithRange" not in out, out)
+tests["foundation"] = foundation
+tests["results"] = results
+tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
+tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n'
 IN_LISTS = [("[a removeObjectAtIndex:2];", None), ("[a insertObject:1 atIndex:3];", None), ("[a removeAllObjects]; [a removeObjectAtIndex:0];", None), ("[n removeObjectAtIndex:1];", None),

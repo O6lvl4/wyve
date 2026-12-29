@@ -37,6 +37,8 @@ pub struct Report {
     aside: bool,
     /// What the source asks the compiler to hold it to
     demands: Vec<&'static str>,
+    /// Where it stands
+    pub line: u64,
 }
 
 impl Report {
@@ -104,7 +106,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
                     }
                 }
                 let promises = promises_of(&k.params, &k.bounds, &k.limits);
-                out.push(Report { name, kind: "kernel", proven: true, fates: Vec::new(), vectors, promises, aside: false, demands });
+                out.push(Report { name, kind: "kernel", proven: true, fates: Vec::new(), vectors, promises, aside: false, demands, line: k.line });
             }
             Def::Fun(f) => {
                 let mut fates: Vec<Fate> = Vec::new();
@@ -131,7 +133,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
                     _ => "function",
                 };
                 let promises = promises_of(&f.params, &f.bounds, &[]);
-                out.push(Report { name, kind, proven: false, fates, vectors, promises, aside: f.accel.is_some(), demands });
+                out.push(Report { name, kind, proven: false, fates, vectors, promises, aside: f.accel.is_some(), demands, line: f.line });
             }
             Def::Sys(_) => {}
         }
@@ -154,7 +156,8 @@ pub fn plural(n: usize, one: &str) -> String {
 
 pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Option<&str>) -> S<i32> {
     let dir = Folder::new()?;
-    let all = reports(&dir.path, m, file, on)?;
+    // of the library only when asked for one of its methods
+    let all: Vec<Report> = reports(&dir.path, m, file, on)?.into_iter().filter(|r| only.is_some() || !files.is_library(r.line)).collect();
     let some: Vec<&Report> = all.iter().filter(|r| only.map_or(true, |o| !o.is_empty() && r.name.contains(o))).collect();
     if some.is_empty() {
         let names: Vec<&str> = all.iter().map(|r| r.name.as_str()).collect();
