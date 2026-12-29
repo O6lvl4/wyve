@@ -699,6 +699,13 @@ impl Files {
                     }
                 }
             }
+            // a file of the library comes as a whole, with the results of methods that nobody here calls
+            for (_, text, words) in LIBRARY.iter() {
+                let is_used = self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if words.contains(&w.as_str()) && !own.contains(w)));
+                if is_used && text.contains("Result<") {
+                    results::spelled(raw_tokens(text, 1)?, &mut found)?;
+                }
+            }
             if self.files[k].tokens.iter().any(|t| t.is_word("Result")) {
                 is_user = true;
                 let ts = std::mem::take(&mut self.files[k].tokens);

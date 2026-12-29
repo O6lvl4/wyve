@@ -785,6 +785,9 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
 
+A method without arguments can be called by a dot, as in Objective-C: `s.uppercaseString.length`, `p.name.lastPathComponent`,
+`balls[i].speed`, `Clock.now`. If a struct has a field of that name, it is the field.
+
 `longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
 number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a
 [`Result`](#results), which is `NotANumber` for `12abc`, for an empty string, and for a number that does not fit.

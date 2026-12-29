@@ -145,7 +145,7 @@ impl Program {
 // Structs
 
 /// What the names in reach hold: the name of a struct, or `WYVString`. An array goes by what is in it.
-type Holds = Vec<(String, String)>;
+pub type Holds = Vec<(String, String)>;
 
 /// With `f` of every expression, those inside of it first.
 pub fn mapped(f: &dyn Fn(Expr) -> Expr, e: &Expr) -> Expr {
