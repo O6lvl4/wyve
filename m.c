@@ -40,11 +40,23 @@ IN int more64_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) retu
 // the first loop round not in line
 IN int unlined_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128);
   U i=128; do { if(!two(a+i,b+i)) return 0; i+=128; } while(i<n-128); return two(a+n-128,b+n-128);}
+// how often it goes round depends on the length alone; the last look takes one vector more
+IN int even32_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128);
+  U i=128-((U)a&31),k=(n-257+127)/128; for(;k;k--){ if(!four(a+i,b+i)) return 0; i+=128; }
+  a+=n-160;b+=n-160; __m256i d=_mm256_or_si256(_mm256_or_si256(_mm256_or_si256(X(a,b),X(a+32,b+32)),_mm256_or_si256(X(a+64,b+64),X(a+96,b+96))),X(a+128,b+128)); return _mm256_testz_si256(d,d);}
+#ifdef __AVX512BW__
+IN int even64_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128);
+  U i=128-((U)a&63),k=(n-257+127)/128; for(;k;k--){ if(!two(a+i,b+i)) return 0; i+=128; }
+  a+=n-192;b+=n-192; __m512i d=_mm512_ternarylogic_epi64(_mm512_xor_si512(_mm512_loadu_si512(a),_mm512_loadu_si512(b)),_mm512_loadu_si512(a+64),_mm512_loadu_si512(b+64),0xF6);
+  d=_mm512_ternarylogic_epi64(d,_mm512_loadu_si512(a+128),_mm512_loadu_si512(b+128),0xF6); return _mm512_test_epi64_mask(d,d)==0;}
+#else
+#define even64_ even32_
+#endif
 #define WAY(w,r) IN int w##_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128); return r(a,b,n);}
 WAY(out32,on32) WAY(out64,on64) WAY(put32,in32) WAY(put64,in64) WAY(line64,l64)
 IN int c_(const B*a,const B*b,U n){return memcmp(a,b,n)==0;}
 #define RUN(w) NI U r_##w(const B*a,const B*b,const U*s,const U*l,U n){U r=0;for(U i=0;i<n;i++) r+=w##_(a+s[i],b+s[i],l[i]);return r;}
-#define ALL(F) F(c) F(now) F(put32) F(put64) F(nowwide) F(more64) F(unlined)
+#define ALL(F) F(c) F(now) F(put32) F(put64) F(nowwide) F(even32) F(even64)
 ALL(RUN)
 typedef U(*W)(const B*,const B*,const U*,const U*,U);
 #define P(w) r_##w,
