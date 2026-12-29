@@ -1,7 +1,7 @@
 //! The stages of a scan as LLVM IR, on vectors of a fixed size, which any CPU has or LLVM makes do without.
 
 use crate::emit::{lines_of, Machine};
-use crate::matrix::{Against, Scan};
+use crate::matrix::{Against, Scan, Test};
 use crate::tree::Op;
 
 /// One stage, which goes on from element `at`.
@@ -629,6 +629,51 @@ pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// `manySame:` of the prelude on x86: whether more than 128 bytes are the same. The first 128 by one question, and the last;
+/// if there is more between them, 128 at a time, from the last place among the first ones where `a` is in line with the
+/// cache. With a scan in a function of its own, which asks for the length again and looks at 32 bytes once more, 257 to 400
+/// bytes took 1.11 times as long as `memcmp` on Zen 4, and in place as long.
+pub fn many_same(on: Machine) -> String {
+    let test = Test { arr: String::from("a"), op: Op::Ne, rhs: Against::Array(String::from("b")) };
+    let u = Scan { i: String::from("i"), n: String::from("n"), tests: vec![test] };
+    let mut t = Text { u: &u, on, wide: false, far: false, out: Vec::new() };
+    t.line(String::from("%.few = icmp ule i64 %n, 128"));
+    t.line(String::from("br i1 %.few, label %.short, label %.long"));
+    t.line(String::from(".short:"));
+    t.line(String::from("%.d = call i64 @WYVBytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)"));
+    t.line(String::from("%.whole = icmp eq i64 %.d, %n"));
+    t.line(String::from("ret i1 %.whole"));
+    t.line(String::from(".long:"));
+    t.differ(".f", "0", 128);
+    t.line(String::from("br i1 %.f.any, label %.no, label %.more"));
+    // never so, but LLVM is not to know that: see the prelude
+    t.line(String::from(".no:"));
+    t.line(String::from("%.huge = icmp ugt i64 %n, 4611686018427387904"));
+    t.line(String::from("ret i1 %.huge"));
+    t.line(String::from(".more:"));
+    t.line(String::from("%.tail = sub i64 %n, 128"));
+    t.line(String::from("%.two = icmp ule i64 %n, 256"));
+    t.line(String::from("br i1 %.two, label %.last, label %.go"));
+    t.line(String::from(".go:"));
+    t.line(String::from("%.place = ptrtoint ptr %a to i64"));
+    t.line(format!("%.past = and i64 %.place, {}", t.width().max(32) - 1));
+    t.line(String::from("%.from = sub i64 128, %.past"));
+    t.line(String::from("br label %.loop"));
+    t.line(String::from(".loop:"));
+    t.line(String::from("%.i = phi i64 [ %.from, %.go ], [ %.i2, %.on ]"));
+    t.differ(".m", "%.i", 128);
+    t.line(String::from("br i1 %.m.any, label %.no, label %.on"));
+    t.line(String::from(".on:"));
+    t.line(String::from("%.i2 = add i64 %.i, 128"));
+    t.line(String::from("%.again = icmp ult i64 %.i2, %.tail"));
+    t.line(String::from("br i1 %.again, label %.loop, label %.last"));
+    t.line(String::from(".last:"));
+    t.differ(".l", "%.tail", 128);
+    t.line(String::from("%.same = xor i1 %.l.any, true"));
+    t.line(String::from("ret i1 %.same"));
+    lines_of(&t.out)
 }
 
 /// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those

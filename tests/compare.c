@@ -37,6 +37,8 @@ int main(void) {
     if (at >= 0) { a[at] = up ? (char)200 : 3; b[at] = up ? 3 : (char)200; if (at + 1 < n) { a[n - 1] = up ? 1 : 2; b[n - 1] = up ? 2 : 1; } }
     int c = sign(memcmp(a, b, n));
     tried++; bad += Compare_order_to_(a, n, b, n) != c || Compare_same_as_(a, n, b, n) != (c == 0);
+    // with the later difference beside it, one that is passed over would not be missed
+    if (at >= 0 && at + 1 < n) { a[n - 1] = b[n - 1]; tried++; bad += Compare_order_to_(a, n, b, n) != c || Compare_same_as_(a, n, b, n); }
   }
   printf("%ld tried, %ld wrong\n", tried, bad);
   return bad != 0;

@@ -1312,6 +1312,11 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         }
         return (s, told.marks);
     }
+    if on.x86 && f.symbol == "WYVBytes_manySame_and_count_" {
+        s.push_str(&emit_scan::many_same(on));
+        s.push_str("}\n");
+        return (s, told.marks);
+    }
     if on.masked && f.symbol == "WYVString__orderOfFew_" {
         s.push_str(&few_text());
         return (s, told.marks);
