@@ -16,6 +16,8 @@ declare i32 @llvm.bswap.i32(i32)
 declare i64 @llvm.bswap.i64(i64)
 ;;;; @calloc
 declare noalias ptr @calloc(i64, i64)
+;;;; @malloc
+declare noalias ptr @malloc(i64)
 ;;;; @free
 declare void @free(ptr)
 ;;;; @write

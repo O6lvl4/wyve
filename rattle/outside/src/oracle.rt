@@ -399,6 +399,14 @@ impl<'a> Frame<'a> {
         if self.marks.len() != level {
             return Err(Trap);
         }
+        self.lead(level, x, l, n)
+    }
+
+    /// The array `x` of the pool `level`, or of one outside it, is there now.
+    fn lead(&mut self, level: usize, x: &str, l: Loc, n: u64) -> R<()> {
+        if self.marks.len() < level {
+            return Err(Trap);
+        }
         self.sizes.insert(size_name(x), n);
         self.ptrs.insert(String::from(x), l);
         self.gone.remove(x);
@@ -408,14 +416,22 @@ impl<'a> Frame<'a> {
 
     /// New memory for `x`, which starts with these and goes on with zeros.
     fn put(&mut self, m: &mut Mem, level: usize, x: &str, n: u64, cells: &[u64]) -> R<()> {
-        if self.marks.len() != level || n >= 1 << 62 {
+        if self.marks.len() != level {
+            return Err(Trap);
+        }
+        self.set_down(m, level, x, n, cells)
+    }
+
+    /// `x`, which is of the pool `level`, gets new memory in the pool that is open.
+    fn set_down(&mut self, m: &mut Mem, level: usize, x: &str, n: u64, cells: &[u64]) -> R<()> {
+        if n >= 1 << 62 {
             return Err(Trap);
         }
         let b = m.alloc(n);
         for (i, v) in cells.iter().enumerate() {
             m.set((b, i as i128), *v)?;
         }
-        self.rename(level, x, (b, 0), n)
+        self.lead(level, x, (b, 0), n)
     }
 
     fn cells(&self, m: &Mem, a: &str, n: &str, out: &mut Vec<u64>) -> R<()> {
@@ -588,18 +604,28 @@ impl<'a> Runner<'a> {
                 }
                 let mut cells = Vec::new();
                 f.cells(m, x, &size, &mut cells)?;
-                f.put(m, *k, x, n, &cells)?;
+                f.set_down(m, *k, x, n, &cells)?;
             }
             Code::Assume(a, b) => if f.word(a) > f.word(b) {
                 return Err(Trap);
             },
-            Code::Open(k) => {
+            Code::Open(k, _) => {
                 if f.marks.len() != *k {
                     return Err(Trap);
                 }
                 f.marks.push(m.blocks.len());
             }
-            Code::Close(k) => {
+            Code::Close(k, kept) => {
+                // one that has grown since then lies in the pool
+                let from = f.marks.last().copied().unwrap_or(0);
+                let mut out = Vec::new();
+                for (x, _) in kept.iter() {
+                    if !f.gone.contains(x) && f.ptr_of(x).0 >= from {
+                        let (size, mut cells) = (size_name(x), Vec::new());
+                        f.cells(m, x, &size, &mut cells)?;
+                        out.push((x, f.size_of(&size), cells));
+                    }
+                }
                 let b = match f.marks.pop() {
                     Some(b) if f.marks.len() == *k => b,
                     _ => return Err(Trap),
@@ -607,6 +633,10 @@ impl<'a> Runner<'a> {
                 m.release(b, m.blocks.len());
                 let gone: Vec<String> = f.levels.iter().filter(|l| *l.1 > *k).map(|l| l.0.clone()).collect();
                 f.gone.extend(gone);
+                for (x, n, cells) in out.into_iter() {
+                    let level = f.levels.get(x).copied().unwrap_or(0);
+                    f.set_down(m, level, x, n, &cells)?;
+                }
             }
         }
         Ok(Ends::On)
@@ -644,7 +674,7 @@ fn receive(f: &mut Frame, k: &Call, given: Given) -> R<()> {
         return Err(Trap);
     }
     for (((x, _, level), count), (l, n, filled)) in k.takes.iter().zip(arrays.into_iter()) {
-        f.rename(*level, x, l, n)?;
+        f.lead(*level, x, l, n)?;
         f.set(Number::UInt64, count, filled);
     }
     Ok(())
