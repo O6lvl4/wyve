@@ -1162,6 +1162,9 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
     let prints = wyve::emit::prints(p);
     // the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
     let own = matches!(std::env::var("WYVE_OWN"), Ok(v) if v == "1");
+    // but for those named here, by their symbols
+    let also = std::env::var("WYVE_ALSO").unwrap_or(String::new());
+    let is_left = |f: &Fun| own && is_prelude(&f.iface) && !also.split(',').any(|s| s == f.symbol);
     for (_, d) in p.iter() {
         if let Def::Kernel(k) = d {
             let free = k.params.iter().filter(|p| p.ty.elem().is_some() && !p.noalias).map(|p| (None, p.ty.elem())).collect();
@@ -1184,7 +1187,7 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
             t.outside += 1;
             continue;
         }
-        if !f.hands.is_empty() || !f.also.is_empty() || (own && is_prelude(&f.iface)) {
+        if !f.hands.is_empty() || !f.also.is_empty() || is_left(f) {
             continue;
         }
         let all = pointers(f);
