@@ -237,7 +237,7 @@
     // `x` is `m * 2^e`, and only those bits of 2/pi count that make no whole turns with it: 192 of them
     WYVUInt64 b = [WYVBits ofDouble:x];
     WYVUInt64 e = (b >> 52) & 2047;
-    if (e == 2047) { return NAN; }
+    if (e == 2047) { return (0.0 / 0.0); }
     WYVUInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
     WYVUInt64 from = e - 1045;
     WYVUInt64 k = from >> 5;
@@ -297,7 +297,7 @@
     // `x` is `m * 2^e`, and only those bits of 2/pi count that make no whole turns with it: 192 of them
     WYVUInt64 b = [WYVBits ofDouble:x];
     WYVUInt64 e = (b >> 52) & 2047;
-    if (e == 2047) { return NAN; }
+    if (e == 2047) { return (0.0 / 0.0); }
     WYVUInt64 m = (b & 0xFFFFFFFFFFFFF) | 0x10000000000000;
     WYVUInt64 from = e - 1045;
     WYVUInt64 k = from >> 5;
@@ -386,8 +386,8 @@
     double half = 0.5 * f * f;
     double p = fma(fma(fma(0x1.2f070ed1b0b99p-3, w, fma(z, 0x1.39a192446ac96p-3, 0x1.74664065cdb4bp-3)), w, fma(z, 0x1.c71c52027dbcep-3, 0x1.24924941f91d4p-2)), w, fma(z, 0x1.999999997fd3p-2, 0x1.5555555555592p-1));
     double v = k * 0x1.62e42feep-1 - ((half - fma(s, half + z * p, k * 0x1.a39ef35793c76p-33)) - f);
-    v = x < INFINITY ? v : x;
-    double out = x == 0.0 ? -INFINITY : NAN;
+    v = x < (1.0 / 0.0) ? v : x;
+    double out = x == 0.0 ? -(1.0 / 0.0) : (0.0 / 0.0);
     return x > 0.0 ? v : out;
 }
 
@@ -406,7 +406,7 @@
     double i = 1.0 / d;
     double r = u * i;
     double l = (fma(-r, d, u) + (ul - r * dl)) * i;
-    l = a < INFINITY ? l : 0.0;
+    l = a < (1.0 / 0.0) ? l : 0.0;
     double z = r * r;
     double w = z * z;
     double p = fma(fma(w, -0x1.259d45b1fdd17p-6, fma(z, 0x1.37ed3fe6514a3p-5, -0x1.9cdc2738f708fp-5)), w * w, fma(fma(z, 0x1.df1167b0c4e4cp-5, -0x1.10ebdda3bf766p-4), w, fma(z, 0x1.3b111c652e96ap-4, -0x1.745cf90b261c1p-4)));
@@ -419,13 +419,13 @@
 
 + (double)atan2:(double)y x:(double)x
 {
-    if (x != x || y != y) { return NAN; }
+    if (x != x || y != y) { return (0.0 / 0.0); }
     double ay = fabs(y);
     double ax = fabs(x);
     double top = ay > ax ? ay : ax;
-    if (top == INFINITY) {
-        ax = ax == INFINITY ? 1.0 : 0.0;
-        ay = ay == INFINITY ? 1.0 : 0.0;
+    if (top == (1.0 / 0.0)) {
+        ax = ax == (1.0 / 0.0) ? 1.0 : 0.0;
+        ay = ay == (1.0 / 0.0) ? 1.0 : 0.0;
         top = 1.0;
     }
     // both of a size at which nothing below is too large or too small
@@ -495,7 +495,7 @@
 + (double)pow:(double)x to:(double)y
 {
     // what is no plain number, and what comes out too large or too small, goes the long way
-    if (!(x >= 0x1p-1022) || !(x < INFINITY) || !(fabs(y) < 0x1p80)) { return [WYVMath oddPow:x to:y]; }
+    if (!(x >= 0x1p-1022) || !(x < (1.0 / 0.0)) || !(fabs(y) < 0x1p80)) { return [WYVMath oddPow:x to:y]; }
     return [WYVMath plainPow:x to:y less:0.0];
 }
 
@@ -545,22 +545,22 @@
 + (double)oddPow:(double)x to:(double)y
 {
     if (y == 0.0 || x == 1.0) { return 1.0; }
-    if (x != x || y != y) { return NAN; }
+    if (x != x || y != y) { return (0.0 / 0.0); }
     double a = fabs(x);
     if (fabs(y) >= 0x1p80) {
         if (a == 1.0) { return 1.0; }
-        return (a > 1.0) == (y > 0.0) ? INFINITY : 0.0;
+        return (a > 1.0) == (y > 0.0) ? (1.0 / 0.0) : 0.0;
     }
     // a number below 0 has a power if that is whole, and the sign stays if it is odd
     BOOL whole = floor(y) == y;
     BOOL odd = whole && floor(y * 0.5) * 2.0 != y;
     double v = 0.0;
     if (a == 0.0) {
-        v = y < 0.0 ? INFINITY : 0.0;
-    } else if (a == INFINITY) {
-        v = y < 0.0 ? 0.0 : INFINITY;
+        v = y < 0.0 ? (1.0 / 0.0) : 0.0;
+    } else if (a == (1.0 / 0.0)) {
+        v = y < 0.0 ? 0.0 : (1.0 / 0.0);
     } else if (x < 0.0 && !whole) {
-        return NAN;
+        return (0.0 / 0.0);
     } else if (a < 0x1p-1022) {
         v = [WYVMath plainPow:a * 0x1p52 to:y less:52.0];
     } else {
