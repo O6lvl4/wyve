@@ -1184,7 +1184,7 @@ fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_"
         | "WYVBytes_nearDifferenceOf_and_count_" => "alwaysinline ",
-        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
+        "WYVString__orderUneven_" | "WYVString__orderLong_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
         s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
         _ => "",
     }

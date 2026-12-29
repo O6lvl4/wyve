@@ -296,7 +296,7 @@ impl Program {
         let first = if self.masked {
             Some(sources::SHORT_FIRST)
         } else if self.x86 {
-            Some("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n")
+            Some("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n    if (n > 32) { return [self orderLong:other]; }\n")
         } else {
             None
         };
