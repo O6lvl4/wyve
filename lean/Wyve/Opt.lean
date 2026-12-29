@@ -1,4 +1,5 @@
 import Wyve.Flow
+import Wyve.Scan
 /-
   What LLVM cannot find out by itself, found here and told to it. Four things:
 
@@ -295,15 +296,21 @@ def GS.easy (b : GS) : GS :=
 `v = v * 10 + c - 48`: three checks, one after the other, in what the next round waits for. One question
 about `v` does for all three. It is asked for each assignment, so the rest of the loop may be anything. -/
 
-/-- The most that `e` can be, or its negative, if those in `L` are at most `B`, or their negatives; it is known to fit then. -/
-def GE.span (L : List String) (B : Nat) : {t : GTy} → GE t → Option Nat
-  | .i64, .var _ x => if x ∈ L then some B else none
+/-- The most that some variables can be, or their negatives. -/
+abbrev Bounds := List (String × Nat)
+
+/-- The same variables with other numbers. -/
+def Bounds.over (A : Bounds) (g : String → Nat → Nat) : Bounds := A.map fun p => (p.1, g p.1 p.2)
+
+/-- The most that `e` can be, or its negative, if those in `A` keep to it; it is known to fit then. -/
+def GE.span (A : Bounds) : {t : GTy} → GE t → Option Nat
+  | .i64, .var _ x => match A.lookup x with | some B => if B < 2 ^ 63 then some B else none | none => none
   | _, .i64 c => if c.toInt.natAbs < 2 ^ 63 then some c.toInt.natAbs else none
   | _, .conv .u8 .i64 (.var _ _) => some 255
-  | _, .bin .i64 .add a b | _, .bin .i64 .sub a b => match a.span L B, b.span L B with
+  | _, .bin .i64 .add a b | _, .bin .i64 .sub a b => match a.span A, b.span A with
     | some m, some n => if m + n < 2 ^ 63 then some (m + n) else none
     | _, _ => none
-  | _, .bin .i64 .mul a b => match a.span L B, b.span L B with
+  | _, .bin .i64 .mul a b => match a.span A, b.span A with
     | some m, some n => if m * n < 2 ^ 63 then some (m * n) else none
     | _, _ => none
   | _, _ => none
@@ -328,7 +335,7 @@ def GE.signedVars : {t : GTy} → GE t → List String
 /-- `x = e`, with that asked first. -/
 def GS.brief (x : String) (e : GE .i64) : GS :=
   match e.signedVars.eraseDups with
-  | [y] => if 2 ≤ e.checks ∧ (e.span [y] (2 ^ 48)).isSome then
+  | [y] => if 2 ≤ e.checks ∧ (e.span [(y, 2 ^ 48)]).isSome then
       .ite (.cmp .i64 .eq (.bin .i64 .shr (.var .i64 y) (.i64 48)) (.i64 0)) (.set .i64 x e.wrap) (.set .i64 x e) else .set .i64 x e
   | _ => .set .i64 x e
 
@@ -388,25 +395,28 @@ one that eight rounds are left: LLVM then drops the test of `i` in each of them,
 The jump on `c` stays. To work out both branches and pick is twice as fast where no processor foresees
 the commas, and three times as slow where it does, as each round then waits for the one before. -/
 
-/-- `st` without the checks, and the most that any in `L` can be after it, if they were at most `B`. -/
-def GS.calm (L : List String) (B : Nat) : GS → Option (GS × Nat)
-  | .skip => some (.skip, B)
-  | .assume p q => some (.assume p q, B)
-  | .seq a b => match a.calm L B with
-    | some (a', B1) => (b.calm L B1).map fun (b', B2) => (.seq a' b', B2)
+/-- `st` without the checks on those in `A`, and the most that they can be after it. -/
+def GS.calm (A : Bounds) : GS → Option (GS × Bounds)
+  | .skip => some (.skip, A)
+  | .assume p q => some (.assume p q, A)
+  | .seq a b => match a.calm A with
+    | some (a', A1) => (b.calm A1).map fun (b', A2) => (.seq a' b', A2)
     | none => none
-  | .ite c a b => match a.calm L B, b.calm L B with
-    | some (a', x), some (b', y) => some (.ite c a' b', max x y)
+  | .ite c a b => match a.calm A, b.calm A with
+    | some (a', A1), some (b', A2) => some (.ite c a' b', A1.over fun x B => max B ((A2.lookup x).getD (2 ^ 63)))
     | _, _ => none
-  | .set .i64 x e => if x ∈ L then (e.span L B).map fun m => (.set .i64 x e.wrap, max B m) else some (.set .i64 x e, B)
-  | .set t x e => some (.set t x e, B)
+  | .set .i64 x e => if (A.lookup x).isSome then (e.span A).map fun m => (.set .i64 x e.wrap, A.over fun y B => if y = x then m else B)
+    else some (.set .i64 x e, A)
+  | .set t x e => some (.set t x e, A)
   | _ => none
 
-/-- `j + 1` rounds like this. -/
-def GS.calmTurn (L : List String) (c : GE .bool) (b : GS) : Nat → Nat → Option GS
-  | 0, B => (b.calm L B).map (·.1)
-  | j + 1, B => match b.calm L B with
-    | some (q, B') => (b.calmTurn L c j B').map fun t => .seq q (.ite c t .skip)
+/-- `j + 1` rounds like this. With eight to go `w` asks: whether those in `L` are at most `T` again. -/
+def GS.calmTurn (w : GS → GS) (L : List String) (T : Nat) (c : GE .bool) (b : GS) : Nat → Bounds → Option GS
+  | 0, A => (b.calm A).map (·.1)
+  | j + 1, A => match b.calm A with
+    | some (q, A') =>
+      if j + 1 = 8 then (b.calmTurn w L T c j (A'.over fun x B => if x ∈ L then T else B)).map fun t => .seq q (.ite c (w t) .skip)
+      else (b.calmTurn w L T c j A').map fun t => .seq q (.ite c t .skip)
     | none => none
 
 /-- The variables that get a value by several checks in a row, and those that it is made of. -/
@@ -423,13 +433,47 @@ def liftOf : List String → GE .i64
 /-- Are they all from -2^36 to 2^36? -/
 def tameOf (L : List String) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (liftOf L) (.i64 37)) (.i64 0)
 
+/-- What one of `L` is added to. -/
+def GS.totals (L : List String) : GS → List String
+  | .seq a b | .ite _ a b => a.totals L ++ b.totals L
+  | .set .i64 x (.bin _ .add (.var _ y) (.var _ z)) => if y = x ∧ z ∈ L ∧ x ∉ L then [x] else []
+  | _ => []
+
+def joinOf : List String → GE .i64
+  | [] => .i64 0
+  | [x] => .var .i64 x
+  | x :: xs => .bin .i64 .or (.var .i64 x) (joinOf xs)
+
+/-- Are they all from 0 to 2^n, without that? One comparison for the processor. -/
+def underOf (L : List String) (n : Nat) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (joinOf L) (.i64 (BitVec.ofNat 64 n))) (.i64 0)
+
+/-- `h - i ≥ k` -/
+def leftOf (i h : String) (k : Nat) : GE .bool := .cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 (BitVec.ofNat 64 k))
+
+/-- `t` if eight rounds are left and the numbers are small. -/
+def onward (i h : String) (L : List String) (t : GS) : GS := .ite (leftOf i h 8) (.ite (underOf L 31) t .skip) .skip
+
 /-- Eight rounds of `while (i < h) b` if they are and there are as many left, or else one. -/
 def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
   let L := b.signed.eraseDups
   match c with
   | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 then
-      (b.calmTurn L c 7 (2 ^ 36)).map fun t =>
-        .ite (.cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 8)) (.ite (tameOf L) t b) b
+      (b.calmTurn id L (2 ^ 36) c 7 (L.map (·, 2 ^ 36))).map fun t => .ite (leftOf i h 8) (.ite (tameOf L) t b) b
+    else none
+  | _ => none
+
+/-- The same if the numbers are from 0 to 2^31, and what they are added to is from 0 to 2^61; and then eight more if
+    that holds again and there are as many left. What is made of bytes in several steps is hardly ever below 0. AMD's
+    newer processors are kept from other work by each question and by each check of a sum, and here they are nearly
+    as few as in C. Not for Arm: without a check in it LLVM makes the branch on `c` a choice there, and each round
+    then waits for the one before. -/
+def GS.calmer (c : GE .bool) (b : GS) : Option GS :=
+  let L := b.signed.eraseDups
+  let M := (b.totals L).eraseDups
+  match c with
+  | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 then
+      (b.calmTurn (onward i h L) L (2 ^ 31) c 15 (L.map (·, 2 ^ 31) ++ M.map (·, 2 ^ 61))).map fun t =>
+        .ite (leftOf i h 8) (.ite (underOf L 31) (.ite (underOf M 61) t b) b) b
     else none
   | _ => none
 
@@ -440,7 +484,7 @@ def GS.rounds : GS → GS
     let L := b.sums.eraseDups
     if b.plain && b.forks && b.binds.isEmpty && (b.light L).binds.isEmpty && L.length ≤ 3 && b.fits L 7 (2 ^ 32) then
       .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) (b.turn L c 7) b.easy)
-    else match b.calmly c with
+    else match if x86 then b.calmer c else b.calmly c with
       | some b' => .while c b'
       | none => .while c b.rounds.easy
   | st => st

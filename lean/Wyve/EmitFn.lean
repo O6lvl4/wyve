@@ -475,6 +475,12 @@ def GBlock.asksSmall (b : GBlock) : Bool :=
   | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 48
   | _, _ => false
 
+/-- Or with that of `GS.calmer`, before sixteen rounds? -/
+def GBlock.asksMany (b : GBlock) : Bool :=
+  match b.term, b.code.reverse with
+  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 31
+  | _, _ => false
+
 /-- The loops with that question in them, by the block that jumps back. LLVM does not make several rounds of
     one that may trap by itself, and on x86 two rounds are felt where one is so short. -/
 def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
@@ -482,7 +488,7 @@ def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
     | none => false
     | some q => (blocks.drop q).head?.any fun b => match b.term with
       | .jmp s => match blocks.findIdx? (·.label == s) with
-        | some p => ((blocks.drop p).take (q + 1 - p)).any (·.asksSmall)
+        | some p => let inside := (blocks.drop p).take (q + 1 - p); inside.any (·.asksSmall) && !inside.any (·.asksMany)
         | none => false
       | _ => false
 
