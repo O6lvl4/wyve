@@ -97,7 +97,8 @@ fn grows(x: &str, e: &Expr) -> bool {
     };
     match e {
         Expr::Call(y, s, args) => {
-            let changes = matches!(s.as_str(), "addObject:" | "addObjectsFromArray:" | "removeLastObject" | "removeAllObjects");
+            let changes = matches!(s.as_str(), "addObject:" | "addObjectsFromArray:" | "removeLastObject" | "removeAllObjects"
+                | "appendString:" | "insertString:atIndex:" | "deleteCharactersInRange:" | "replaceCharactersInRange:withString:" | "setString:");
             (y == x && changes) || args.iter().any(|a| is_it(a) || grows(x, a))
         }
         Expr::Send(y, _, args) => grows(x, y) || args.iter().any(|a| is_it(a) || grows(x, a)),

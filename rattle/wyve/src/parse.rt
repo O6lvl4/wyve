@@ -1,5 +1,6 @@
 //! The parser, down to the words and lines of its messages.
 
+use crate::mutable::LETTERS;
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::devices::{Register, PLACE};
@@ -821,6 +822,10 @@ impl Parser {
             let what = if n == "WYVMutableArray" { "growing" } else { "dictionary" };
             return Ok(Type::Record(format!("{} {}", what, held), true, false));
         }
+        if n == "WYVMutableString" {
+            self.expect("*")?;
+            return Ok(Type::Record(format!("growing {LETTERS}"), true, false));
+        }
         if n == "WYVArray" {
             if is_const {
                 return fail(line, String::from("a `WYVArray` is only read as it is: leave out the `const`"));
@@ -957,7 +962,7 @@ impl Parser {
         }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
-                if n == "WYVMutableDictionary" || n == "WYVDictionary" {
+                if n == "WYVMutableDictionary" || n == "WYVDictionary" || n == "WYVMutableString" {
                     return unsupported(line, &format!("a `{}` in a struct", n));
                 }
                 // see `texts.rt`, too
@@ -1377,7 +1382,7 @@ impl Parser {
             }
             return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[WYVMutableArray<{}> arrayWithLength:n]` makes one", of));
         }
-        if first == "stringWithFormat" && head == "WYVString" {
+        if first == "stringWithFormat" && (head == "WYVString" || head == "WYVMutableString") {
             self.expect(":")?;
             let f = self.next();
             let format = match f.kind {
@@ -1390,17 +1395,17 @@ impl Parser {
             return self.field_of(made);
         }
         // `[s stringByAppendingFormat:@"…", …]` appends what `stringWithFormat:` makes
-        if first == "stringByAppendingFormat" {
+        if first == "stringByAppendingFormat" || first == "appendFormat" {
             self.expect(":")?;
             let f = self.next();
             let format = match f.kind {
                 Kind::Text(b) => b,
-                _ => return fail(f.line, String::from("the format of `stringByAppendingFormat:` must be a literal, as it is read by the compiler; for a string, `stringByAppendingString:`")),
+                _ => return fail(f.line, format!("the format of `{first}:` must be a literal, as it is read by the compiler; for a string, `{}String:`", &first[..first.len() - 6])),
             };
             let args = if self.took(",") { self.exprs()? } else { Vec::new() };
             self.expect("]")?;
             let more = vec![format::filled(line, f.line, &format, args)?];
-            let selector = String::from("stringByAppendingString:");
+            let selector = format!("{}String:", &first[..first.len() - 6]);
             return self.field_of(match to {
                 Some(to) => Expr::Send(boxed(to), selector, more),
                 None => Expr::Call(head, selector, more),
@@ -2527,6 +2532,7 @@ impl Parser {
                 return Ok(made);
             }
             "WYVMutableArray" => return self.growing(line),
+            "WYVMutableString" if self.symbol_at(1, "*") => return self.letters(line),
             "WYVMutableDictionary" => return self.dictionary(line),
             _ => {}
         }
@@ -2629,6 +2635,52 @@ impl Parser {
         self.expect("]")?;
         self.expect(";")?;
         Ok(vec![Stmt::Growing(ty, x, room, line)])
+    }
+
+    /// `MutableString *m = [MutableString string];`, or with something in it from the start
+    fn letters(&mut self, line: u64) -> P<Vec<Stmt>> {
+        self.skip();
+        self.expect("*")?;
+        let x = self.name("a name for the string")?;
+        let how = format!("`{x}` needs a string of its own: `= [MutableString string]`, or `= [s mutableCopy]`");
+        if !self.is("=") {
+            return fail(line, how);
+        }
+        self.skip();
+        let by_format = self.is("[") && self.word_at(1, "WYVMutableString") && self.word_at(2, "stringWithFormat");
+        let e = self.expr()?;
+        self.expect(";")?;
+        let is_own = |t: &Expr| matches!(t, Expr::Call(n, made, _) if n == "WYVMutableString" && made == "#make");
+        let mut room = Expr::Int(16);
+        let first = match e {
+            e if by_format => Some(e),
+            Expr::Call(n, s, mut all) if n == "WYVMutableString" => match (s.as_str(), all.pop()) {
+                ("string" | "new", None) => None,
+                ("stringWithCapacity:", Some(n)) => {
+                    room = n;
+                    None
+                }
+                ("stringWithString:", Some(e)) => Some(e),
+                _ => return fail(line, how),
+            },
+            Expr::Send(to, s, mut all) if is_own(&to) => match (s.as_str(), all.pop()) {
+                ("init", None) => None,
+                ("initWithCapacity:", Some(n)) => {
+                    room = n;
+                    None
+                }
+                ("initWithString:", Some(e)) => Some(e),
+                _ => return fail(line, how),
+            },
+            Expr::Call(y, s, all) if s == "mutableCopy" && all.is_empty() => Some(Expr::Var(y)),
+            Expr::Send(to, s, all) if s == "mutableCopy" && all.is_empty() => Some(*to),
+            _ => return fail(line, how),
+        };
+        let mut out = vec![Stmt::Growing(String::from(LETTERS), x.clone(), room, line)];
+        if let Some(e) = first {
+            out.push(Stmt::Do(Expr::Call(x, String::from("appendString:"), vec![e]), line));
+        }
+        Ok(out)
     }
 
     /// `WYVMutableDictionary<int> *x = …;`

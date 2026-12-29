@@ -795,6 +795,21 @@ of bytes: the ones that are not ASCII are all in it, or none is.
 A method without arguments can be called by a dot, as in Objective-C: `s.uppercaseString.length`, `p.name.lastPathComponent`,
 `balls[i].speed`, `Clock.now`. If a struct has a field of that name, it is the field.
 
+A `MutableString` changes:
+
+```objc
+MutableString *text = [MutableString string];               // or [name mutableCopy], or stringWithString:
+[text appendString:name];
+[text appendFormat:@": %d", n];
+[text insertString:@"> " atIndex:0];
+[text deleteCharactersInRange:MakeRange(0, 2)];
+Log(@"%@ has %zu bytes", text, text.length);
+```
+
+There are also `replaceCharactersInRange:withString:` and `setString:`. It goes wherever a string is wanted. That string has the bytes of this
+moment: `String *before = text;` stays as it is when `text` changes, where Objective-C needs a `copy` for that. A method can take a
+`MutableString *` and change it. It cannot return one yet, nor can a struct have one.
+
 `longLongValue`, `integerValue`, `floatValue` and `boolValue` read what a string starts with, as `intValue` does, and are 0 if that is no
 number. `[s parseInteger]` and `[s parseDouble]` want all of it to be one, but for spaces and line breaks around it: they return a
 [`Result`](#results), which is `NotANumber` for `12abc`, for an empty string, and for a number that does not fit.

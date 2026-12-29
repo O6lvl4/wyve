@@ -12,7 +12,7 @@ use crate::walk::*;
 type Names = Vec<(String, String)>;
 
 const FIND: &str = "WYVFind";
-const CHANGES: [&str; 9] = [
+pub const CHANGES: [&str; 9] = [
     "addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:",
     "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:",
 ];
