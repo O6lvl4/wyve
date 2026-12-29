@@ -33,15 +33,15 @@ typedef struct {
 
 + (Array<int> *)squaresBelow:(UInteger)n
 {
-    Array<int> *xs = [Array<int> arrayWithLength:n];
-    for (UInteger i = 0; i < xs.length; i++) { xs[i] = (int)(i * i); }
+    MutableArray<int> *xs = [MutableArray arrayWithLength:n];
+    for (UInteger i = 0; i < xs.count; i++) { xs[i] = (int)(i * i); }
     return xs;
 }
 
 // The caller gets no more of it than was filled.
 + (Array<int> *)positiveOf:(const int *)xs count:(UInteger)n
 {
-    Array<int> *found = [Array<int> arrayWithLength:n];
+    MutableArray<int> *found = [MutableArray arrayWithLength:n];
     UInteger k = n;
     for (UInteger i = 0; i < n; i++) {
         if (xs[i] > 0) { k = k - 1; found[k] = xs[i]; }
@@ -53,7 +53,7 @@ typedef struct {
 
 + (String *)spell:(UInteger)n
 {
-    Array<Byte> *text = [Array<Byte> arrayWithLength:20];
+    MutableArray<Byte> *text = [MutableArray arrayWithLength:20];
     UInteger at = 20;
     UInteger rest = n;
     while (at == 20 || rest != 0) {
@@ -66,7 +66,7 @@ typedef struct {
 
 + (String *)repeat:(String *)text times:(UInteger)n
 {
-    Array<Byte> *all = [Array<Byte> arrayWithLength:text.length * n];
+    MutableArray<Byte> *all = [MutableArray arrayWithLength:text.length * n];
     UInteger at = 0;
     for (UInteger i = 0; i < n; i++) {
         for (UInteger j = 0; j < text.length; j++) { all[at] = text[j]; at += 1; }
@@ -104,7 +104,7 @@ typedef struct {
     for (UInteger r = 0; r < rounds; r++) {
         @autoreleasepool {
             Array<int> *xs = [Pools squaresBelow:n];
-            for (UInteger i = 0; i < xs.length; i++) { sum = (sum + xs[i]) % 10007; }
+            for (UInteger i = 0; i < xs.count; i++) { sum = (sum + xs[i]) % 10007; }
         }
     }
     return sum;
@@ -114,11 +114,11 @@ typedef struct {
 + (UInteger)firstOver:(UInteger)limit step:(UInteger)step
 {
     @autoreleasepool {
-        Array<UInteger> *seen = [Array<UInteger> arrayWithLength:8];
+        MutableArray<UInteger> *seen = [MutableArray arrayWithLength:8];
         UInteger i = 0;
         while (i < 8) {
             @autoreleasepool {
-                Array<UInteger> *here = [Array<UInteger> arrayWithLength:i + 1];
+                MutableArray<UInteger> *here = [MutableArray arrayWithLength:i + 1];
                 here[i] = i * step;
                 seen[i] = here[i];
                 if (here[i] > limit) { return here[i]; }
@@ -135,13 +135,13 @@ typedef struct {
 {
     Int64 hits = 0;
     @autoreleasepool {
-        Array<Ball> *balls = [Array<Ball> arrayWithLength:n];
+        MutableArray<Ball> *balls = [MutableArray arrayWithLength:n];
         for (UInteger i = 0; i < n; i++) {
             Ball b = {0.5f, i % 2 == 0, 3};
             balls[i] = b;
             if (balls[i].on) { balls[i].hits += (Int64)i; }
         }
-        for (UInteger i = 0; i < balls.length; i++) { hits += balls[i].hits; }
+        for (UInteger i = 0; i < balls.count; i++) { hits += balls[i].hits; }
     }
     return hits;
 }
@@ -150,7 +150,7 @@ typedef struct {
 {
     if (n == 0) { return 0; }
     @autoreleasepool {
-        Array<UInteger> *xs = [Array<UInteger> arrayWithLength:n];
+        MutableArray<UInteger> *xs = [MutableArray arrayWithLength:n];
         xs[n - 1] = [Pools depth:n - 1];
         return xs[n - 1] + n;
     }
@@ -169,9 +169,9 @@ typedef struct {
 
 + (int)useAfter:(UInteger)n
 {
-    Array<int> *xs = [Array<int> arrayWithLength:n];
+    MutableArray<int> *xs = [MutableArray arrayWithLength:n];
     [Pools double:xs count:n];
-    Array<int> *rest = [Pools restOf:xs count:n after:n / 2];
+    int *rest = [Pools restOf:xs count:n after:n / 2];
     if (rest.length > 0) { rest[0] = 5; }
     if (n > 0) { return xs[n / 2]; }
     return 0;
@@ -187,10 +187,10 @@ typedef struct {
 {
     Int64 sum = 0;
     @autoreleasepool {
-        Array<Ball> *balls = [Array<Ball> arrayWithLength:n + 1];
-        [Pools hit:balls count:balls.length by:3];
+        MutableArray<Ball> *balls = [MutableArray arrayWithLength:n + 1];
+        [Pools hit:balls count:balls.count by:3];
         [Pools hit:balls + 1 count:n by:4];
-        for (UInteger i = 0; i < balls.length; i++) {
+        for (UInteger i = 0; i < balls.count; i++) {
             if (balls[i].on && balls[i].x == 0.5f) { sum += 1000; }
             sum += balls[i].hits;
         }

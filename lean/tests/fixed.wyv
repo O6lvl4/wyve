@@ -1,0 +1,39 @@
+// An Array does not change once it has a name. A MutableArray can start with a length.
+typedef struct { int x; float y; } Ball;
+
+@interface Fixed
++ (Array<int> *)pair:(int)n;
++ (int)sum:(Array<int> *)xs;
+@bounds(xs: n)
++ (void)fill:(int *)xs count:(UInteger)n;
+@end
+
+@implementation Fixed
+// one of its own can be returned
++ (Array<int> *)pair:(int)n { Array<int> *xs = @[n, n + 1]; return xs; }
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (void)fill:(int *)xs count:(UInteger)n { for (UInteger i = 0; i < n; i++) { xs[i] += 7; } }
+@end
+
+int main(void)
+{
+    Array<int> *pair = [Fixed pair:3];
+    int (^at)(UInteger) = ^(UInteger i) { return pair[i]; };        // a block may read it
+    Log(@"%d %d %d", pair[0], [Fixed sum:pair], at(1));
+    MutableArray<int> *xs = [MutableArray arrayWithLength:3];
+    [Fixed fill:xs count:xs.count];
+    xs[1] = 1;
+    [xs addObject:5];
+    Log(@"%zu %d %d %d", xs.count, xs[0], xs[1], [Fixed sum:xs]);
+    MutableArray<Ball> *balls = [[MutableArray alloc] initWithLength:2];
+    balls[1].x = 4;
+    Ball b = {9, 1.0f};
+    [balls addObject:b];
+    Log(@"%zu %d %d %d", balls.count, balls[0].x, balls[1].x, balls[2].x);
+    MutableArray<int> *none = [MutableArray arrayWithLength:0];
+    [none addObject:1];
+    int *plain = [MutableArray<int> arrayWithLength:2];
+    plain[1] = 2;
+    Log(@"%zu %d", none.count, plain[0] + plain[1]);
+    return 0;
+}

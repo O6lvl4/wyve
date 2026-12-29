@@ -24,6 +24,9 @@ pub const NAMED_FIELD: &str = "#field ";
 /// In `a ? #same : b` what `a` was
 pub const THE_SAME: &str = "#same";
 
+/// The room of an array that starts with so many zeros in it.
+pub const ZEROS: &str = "#zeros";
+
 /// Several subscripts, and several lengths: `Grid.lean`, here `grid.rt`.
 pub const AT: &str = "#at";
 pub const GRID: &str = "#grid";
@@ -1289,22 +1292,30 @@ impl Parser {
             Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
             Kind::Word(n) if n == "WYVArray" => {
                 self.skip();
-                let ty = self.holds()?;
-                let l = self.peek();
-                if !l.is_word("arrayWithLength") {
-                    return fail(l.line, format!("expected `[WYVArray<{}> arrayWithLength:n]`", ty));
+                let no = "an `WYVArray` does not change, so nothing could fill one of zeros: write";
+                if self.peek().is_word("arrayWithLength") {
+                    return fail(line, format!("{no} `[WYVMutableArray arrayWithLength:n]`"));
                 }
-                self.skip();
-                self.expect(":")?;
-                let n = self.expr()?;
-                self.expect("]")?;
-                return Ok(Expr::Call(ty, String::from("alloc:"), vec![n]));
+                let ty = self.holds()?;
+                let how = format!("`[WYVMutableArray<{}> arrayWithLength:n]`", ty);
+                let l = self.peek();
+                return fail(l.line, if l.is_word("arrayWithLength") { format!("{no} {how}") } else { format!("expected `@[…]`, or {how}") });
             }
             // `[WYVMutableArray<int> array]`, as a row
             Kind::Word(n) if n == "WYVMutableArray" => {
                 self.skip();
-                if self.is("<") {
-                    self.holds()?;
+                let ty = if self.is("<") { Some(self.holds()?) } else { None };
+                let l = self.peek();
+                if l.is_word("arrayWithLength") {
+                    let ty = match ty {
+                        Some(ty) => ty,
+                        None => return fail(l.line, String::from("an array of what? `[WYVMutableArray<int> arrayWithLength:n]` says it")),
+                    };
+                    self.skip();
+                    self.expect(":")?;
+                    let n = self.expr()?;
+                    self.expect("]")?;
+                    return Ok(Expr::Call(ty, String::from("alloc:"), vec![n]));
                 }
                 head = n;
             }
@@ -1330,7 +1341,7 @@ impl Parser {
             if Number::named(of).is_none() {
                 return fail(line, format!("`[{} alloc]` goes with an `init`: `[[{} alloc] init]`", of, of));
             }
-            return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[WYVArray<{}> arrayWithLength:n]` makes one", of));
+            return fail(line, format!("nothing is allocated by itself here: a pool holds arrays, and `[WYVMutableArray<{}> arrayWithLength:n]` makes one", of));
         }
         if first == "stringWithFormat" && head == "WYVString" {
             self.expect(":")?;
@@ -1459,6 +1470,7 @@ impl Parser {
         for (i, e) in es.into_iter().enumerate() {
             out.push(Stmt::Assign(x.clone(), Expr::Int(i as u64), false, e, line));
         }
+        out.push(Stmt::Growing(String::from("fixed"), x, Expr::Int(0), line));
         Ok(out)
     }
 
@@ -1906,7 +1918,7 @@ impl Parser {
         self.expect("*")?;
         let x = self.name("a name for the array")?;
         if !self.took("=") {
-            return fail(line, format!("`{}` needs an array to name: `[WYVArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
+            return fail(line, format!("`{}` needs an array to name: `[WYVMutableArray<{}> arrayWithLength:n]`, or a call that returns one", x, ty));
         }
         let e = self.expr()?;
         let made = match &e {
@@ -2228,7 +2240,7 @@ impl Parser {
                     match one {
                         Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) | Stmt::Buffer(_, x, _, _)
                         | Stmt::Records(_, x, _, _) | Stmt::Pointer(_, x, _, _) => names.push(x.clone()),
-                        Stmt::Growing(..) => grows = true,
+                        Stmt::Growing(t, _, _, _) if t != "fixed" => grows = true,
                         _ => {}
                     }
                 }
@@ -2324,7 +2336,15 @@ impl Parser {
                         return Ok(made);
                     }
                 }
-                return Ok(vec![self.pointer(&ty, line)?]);
+                let s = self.pointer(&ty, line)?;
+                // a row, and an array of strings, are looked after by the passes for those
+                let fixed = match &s {
+                    Stmt::Pointer(_, x, _, l) if ty != "WYVString" && !ty.starts_with("[") => Some(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), *l)),
+                    _ => None,
+                };
+                let mut all = vec![s];
+                all.extend(fixed);
+                return Ok(all);
             }
             "WYVDictionary" => {
                 self.skip();
@@ -2430,6 +2450,12 @@ impl Parser {
         } else if l == (if twice { "initWithCapacity" } else { "arrayWithCapacity" }) {
             self.expect(":")?;
             self.expr()?
+        } else if l == (if twice { "initWithLength" } else { "arrayWithLength" }) {
+            if ty == "WYVString" || ty.starts_with("[") {
+                return unsupported(line, &format!("an array of `{}` that starts with a length", ty));
+            }
+            self.expect(":")?;
+            Expr::Call(String::from(ZEROS), String::new(), vec![self.expr()?])
         } else {
             return fail(m.line, format!("expected {}", how));
         };

@@ -533,7 +533,7 @@ def preludeText : String := "
 // The whole file. It ends the program if that cannot be read: see `isReadableFileAtPath:`.
 + (WYVString *)stringWithContentsOfFile:(WYVString *)path
 {
-    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    WYVByte *none = [WYVMutableArray<WYVByte> arrayWithLength:0];
     WYVInt64 file = [WYVSystem openToRead:path];
     if (file < 0) { [WYVFile cannot:@\"read\" path:path]; }
     // room for all of it, and for one byte more, so that the end shows
@@ -582,7 +582,7 @@ def preludeText : String := "
 
 + (WYVString *)restOf:(WYVInt64)file after:(const WYVByte *)had used:(WYVUInteger)used room:(WYVUInteger)room
 {
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:room];
     for (WYVUInteger i = 0; i < used; i++) { all[i] = had[i]; }
     WYVUInteger n = used;
     while (n < room) {
@@ -612,13 +612,13 @@ def preludeText : String := "
 
 + (WYVString *)readToEnd
 {
-    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    WYVByte *none = [WYVMutableArray<WYVByte> arrayWithLength:0];
     return [WYVInput restAfter:none used:0 room:65536];
 }
 
 + (WYVString *)restAfter:(const WYVByte *)had used:(WYVUInteger)used room:(WYVUInteger)room
 {
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:room];
     for (WYVUInteger i = 0; i < used; i++) { all[i] = had[i]; }
     WYVUInteger n = used;
     while (n < room) {
@@ -634,13 +634,13 @@ def preludeText : String := "
 // byte at a time from the system, so that nothing is lost to whoever reads next.
 + (WYVString *)readLine
 {
-    WYVArray<WYVByte> *none = [WYVArray<WYVByte> arrayWithLength:0];
+    WYVByte *none = [WYVMutableArray<WYVByte> arrayWithLength:0];
     return [WYVInput lineAfter:none used:0 room:128];
 }
 
 + (WYVString *)lineAfter:(const WYVByte *)had used:(WYVUInteger)used room:(WYVUInteger)room
 {
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:room];
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:room];
     for (WYVUInteger i = 0; i < used; i++) { all[i] = had[i]; }
     WYVUInteger n = used;
     while (n < room) {
@@ -665,7 +665,7 @@ def preludeText : String := "
 {
     WYVInt64 length = [WYVSystem argumentLength:index];
     if (length < 0) { [WYVFile cannot:@\"find\" path:@\"that argument of the program\"]; }
-    WYVArray<WYVByte> *text = [WYVArray<WYVByte> arrayWithLength:(WYVUInteger)length];
+    WYVByte *text = [WYVMutableArray<WYVByte> arrayWithLength:(WYVUInteger)length];
     WYVInt64 got = [WYVSystem argument:index into:text count:text.length];
     return [WYVString stringWithBytes:text length:(WYVUInteger)got];
 }
@@ -1122,8 +1122,8 @@ def preludeTables : String :=
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -1223,7 +1223,7 @@ def preludeTables : String :=
 {
     @autoreleasepool {
         WYVArray<WYVUInteger> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
-        WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:count];
+        WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:count];
         for (WYVUInteger i = 0; i < order.length; i++) { next[i + 1] = ends[order[i] + 1]; }
         [WYVCopy uint64:next to:ends count:count];
     }
@@ -1234,7 +1234,7 @@ def preludeTables : String :=
     if (count < 2) { return @\"\"; }
     WYVUInteger letters = 0;
     for (WYVUInteger i = 1; i < count; i++) { letters += ends[i] & 268435455; }
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
     WYVUInteger at = 0;
     for (WYVUInteger i = 0; i + 1 < count; i++) {
         if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }

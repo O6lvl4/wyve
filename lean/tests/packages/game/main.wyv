@@ -8,7 +8,7 @@ typedef struct { float x; } Place;
 int main(void)
 {
     @autoreleasepool {
-        Array<Body> *bodies = [Array<Body> arrayWithLength:SIZE];
+        MutableArray<Body> *bodies = [MutableArray arrayWithLength:SIZE];
         for (UInteger i = 0; i < SIZE; i++) { bodies[i].speed = (float)i; }
         [World step:bodies count:SIZE by:0.5f];
         Body last = bodies[SIZE - 1];

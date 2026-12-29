@@ -262,7 +262,8 @@ partial def blockAs (place : Nat) (iface first : String) (env : Scope) (ret : St
   let own := ps.map (·.2) ++ body.flatMap (·.declares)
   let used := body.flatMap (·.uses)
   if used.contains "self" then refuse line "`self` in a block: put what it needs of it in a variable first" (unsupported := true)
-  let around := env.filter fun (x, _) => used.contains x && !own.contains x
+  -- what was said last of a name is what it is
+  let around := (env.filter fun (x, _) => used.contains x && !own.contains x).foldl (fun out k => if out.any (·.1 == k.1) then out else out ++ [k]) []
   if let some x := (body.flatMap (·.sets)).find? fun x => around.any (·.1 == x) then
     refuse line s!"a block gets a copy of `{x}`, so it cannot change it; what it finds can go in an array that grows"
   let captures ← around.filterMapM fun (x, h) => match h with
@@ -468,7 +469,10 @@ partial def stmtB (place : Nat) (iface first : String) (env : Scope) (s : SStmt)
       | .records t x _ _ => [(x, .array t false)]
       | .buffer t x _ _ => [(x, .array (nameOf t) false)]
       | .pointer t x _ _ => if t == "mutable WYVString" || t == "WYVString" then [(x, .growing "WYVString")] else [(x, .array t false)]
-      | .growing t x _ _ => if t == "frozen" || t == "fixed" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
+      | .growing t x _ _ => if t == "fixed" then (match env.lookup x with
+          -- a block may read it
+          | some (.array t _) => [(x, .array t true)]
+          | _ => []) else if t == "frozen" then [] else if t.startsWith "dictionary " then [(x, .value (.record t true false))] else [(x, .growing t)]
       | _ => []
     return s' :: (← sub here rest)
 end

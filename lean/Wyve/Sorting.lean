@@ -980,12 +980,12 @@ def byText (type : String) : String := "@interface WYVOrder
     }
     if (all >= 128 || same > 0) { [WYVOrder TYPE:xs count:n by:order]; return; }
     @autoreleasepool {
-        WYVArray<WYVStart> *starts = [WYVArray<WYVStart> arrayWithLength:n];
+        WYVStart *starts = [WYVMutableArray<WYVStart> arrayWithLength:n];
         for (WYVUInteger i = 0; i < n; i++) { starts[i].key = start(xs[i], skip); starts[i].place = i; }
         [WYVOrder WYVStart:starts count:n by:^(WYVStart a, WYVStart b) {
             return a.key < b.key ? -1 : a.key > b.key ? 1 : order(xs[a.place], xs[b.place]);
         }];
-        WYVArray<TYPE> *from = [WYVArray<TYPE> arrayWithLength:n];
+        TYPE *from = [WYVMutableArray<TYPE> arrayWithLength:n];
         for (WYVUInteger i = 0; i < n; i++) { from[i] = xs[i]; }
         for (WYVUInteger i = 0; i < n; i++) { xs[i] = from[starts[i].place]; }
     }

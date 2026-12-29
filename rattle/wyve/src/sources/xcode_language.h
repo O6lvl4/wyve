@@ -52,12 +52,12 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface Array<T> : Struct
 @property(readonly) UInteger length;
-+ (Array<T> *)arrayWithLength:(UInteger)length;
 @end
 @interface MutableArray<T> : Array<T>
 @property(readonly) UInteger count;
 + (MutableArray<T> *)array;
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
++ (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
 - (void)removeLastObject;
 - (void)removeAllObjects;
