@@ -9,7 +9,7 @@
 + (double)sinNear:(double)x;
 + (double)cos:(double)x;
 + (double)cosNear:(double)x;
-+ (double)nearSin:(double)x by:(WYVUInt64)more;
++ (double)nearSin:(double)x by:(double)more;
 + (double)sinOf:(double)r and:(double)t by:(WYVUInt64)q;
 + (double)tan:(double)x;
 + (double)tanNear:(double)x;
@@ -59,11 +59,12 @@
     float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
     float z = r * r;
     float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z, fma(z, p, fma(r, 0.166665196f, 0.49999997f)), r) + 1.0f;
+    p = fma(z, fma(z, p, fma(r, 0.166665196f, 0.49999997f)), r);
     WYVUInt64 n = [WYVBits ofFloat:s];
     float a = [WYVBits toFloat:(((n >> 1) + 127) & 255) << 23];
     float b = [WYVBits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
-    float v = p * a * b;
+    // (p + 1) * a, rounded as the sum is
+    float v = fma(p, a, a) * b;
     // past these all are too large, or 0
     float past = x > 0.0f ? 1.0f / 0.0f : 0.0f;
     return x > 89.0f || x < -104.0f ? past : v;
@@ -101,7 +102,7 @@
 
 + (double)sinNear:(double)x
 {
-    double v = [WYVMath nearSin:x by:0];
+    double v = [WYVMath nearSin:x by:0.0];
     return x == 0.0 ? x : v;
 }
 
@@ -113,10 +114,10 @@
 
 + (double)cosNear:(double)x
 {
-    return [WYVMath nearSin:x by:1];
+    return [WYVMath nearSin:x by:1.0];
 }
 
-+ (double)nearSin:(double)x by:(WYVUInt64)more
++ (double)nearSin:(double)x by:(double)more
 {
     // to the nearest quarter turn, in three steps: `r` is what is left, and `t` what `r` has no room for
     double n = floor(fma(x, 0x1.45f306dc9c883p-1, 0.5));
@@ -124,8 +125,9 @@
     double h = n * 0x1.1a62633145c07p-54;
     double r = a - h;
     double t = ((a - r) - h) - fma(n, -0x1.f1976b7ed8fbcp-110, fma(n, 0x1.1a62633145c07p-54, -h));
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
-    return [WYVMath sinOf:r and:t by:q + more];
+    // so many quarters more, added where nothing can go over
+    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0 + more];
+    return [WYVMath sinOf:r and:t by:q];
 }
 
 + (double)sinOf:(double)r and:(double)t by:(WYVUInt64)q
@@ -598,13 +600,12 @@
     double y = x;
     double n = floor(fma(y, 0x1.45f306dc9c883p-1, 0.5));
     double r = fma(-n, 0x1.921fb54442d18p0, y) - n * 0x1.1a62633145c07p-54;
-    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055744.0];
+    WYVUInt64 q = [WYVBits ofDouble:n + 6755399441055745.0];
     double z = r * r;
     double w = z * z;
     double o = z * r;
     double s = fma(o * z, fma(w, 0x1.6cd83982cc1dp-19, fma(z, -0x1.a00f9d28ad11p-13, 0x1.11110895b61c5p-7)), fma(o, -0x1.5555554cb9315p-3, r));
     double c = fma(w, fma(w, fma(z, -0x1.242abda3efc26p-22, 0x1.a0111fb3cd921p-16), fma(z, -0x1.6c16b8981f9b3p-10, 0x1.5555554f4da6p-5)), fma(z, -0.5, 1.0));
-    q = q + 1;
     float v = (float)[WYVMath turned:(q & 1) == 0 ? s : c by:q];
     return v;
 }
