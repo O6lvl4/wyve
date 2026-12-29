@@ -527,10 +527,12 @@ def expectations (dir : System.FilePath) (p : Prog) (patience : Nat) : IO (Tally
   let outside (f : Fn) := (p.reach p.length [f.symbol]).any fun g => match p.lookup g with | some (.sys op) => op != .print | _ => false
   -- the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
   let own := (← IO.getEnv "WYVE_OWN") == some "1"
+  -- but for those named here, by their symbols
+  let also := ((← IO.getEnv "WYVE_ALSO").getD "").splitOn ","
   let fnRuns := p.flatMap fun d => match d.2 with
     | .kernel _ | .sys _ => []
     -- without parameters there is but one way to call it
-    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
+    | .fn f => if outside f || !f.hands.isEmpty || !f.also.isEmpty || (own && preludeNames.contains f.iface && !also.contains f.symbol) then [] else (List.range (if f.params.isEmpty then 1 else fnCases)).flatMap fun c =>
         (if f.overlaps then [false, true] else [false]).map fun shared => Task.spawn fun _ => fnCase p f c shared prints
   for (_, i) in p do
     match i with
@@ -926,11 +928,13 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       return .obj [("file", name), ("sha256", ← sha256 f)]
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
+    let sme := (ir.splitOn "@llvm.aarch64.sme.mopa").length > 1
     let claims : Def → List Claim
       | .sys .print => [⟨"the bytes it is given reach standard output, once each and in order", "open", "trusted: Wyve.EmitFn and the system's `write`"⟩]
       | .sys op => [⟨s!"`{op.home.2}` asks the system for what it says, and hands on the answer", "open", "trusted: Wyve.EmitFn and the system; the theorems hold for any answer"⟩]
-      | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
-    let all := shared ++ p.flatMap (claims ·.2)
+      | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f sme poolless
+    let each := p.map fun d => (d, claims d.2)
+    let all := shared ++ each.flatMap (·.2)
     let count st := (all.filter (·.status == st)).length
     let doc := Json.obj [
       ("source", ← hashed file file), ("ir", ← hashed (out / "kernels.ll") "kernels.ll"),
@@ -939,13 +943,13 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
       ("imports", Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString).toList),
       ("module", json shared),
-      ("kernels", Json.arr (p.map fun (symbol, i) =>
+      ("kernels", Json.arr (each.map fun ((symbol, i), claimed) =>
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
           | .sys _ => ("system", 1, false)
         Json.obj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
-          ("claims", json (claims i))])),
+          ("claims", json claimed)])),
       ("totals", Json.obj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, (count st : Json))))]
     IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "validated"} validated, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"

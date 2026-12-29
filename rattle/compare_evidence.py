@@ -46,7 +46,10 @@ def timed(j):
 slow = ["lean/tests/sorting.wyv", "lean/tests/named.wyv", "bench/blood/alloc.wyv", "lean/tests/forms.wyv", "bench/sort/sort.wyv"]
 jobs = sorted([(w, f) for f in files for w in (lean, rattle)], key=lambda j: slow.index(j[1]) if j[1] in slow else len(slow))
 bad = fine = 0
-with ThreadPoolExecutor(4) as pool: done = dict(zip(jobs, pool.map(timed, jobs)))
+done, first = {}, [j for j in jobs if j[1] in slow]
+# those use several threads each
+for some, many in (first, 2), (jobs[len(first):], 4):
+    with ThreadPoolExecutor(many) as pool: done.update(zip(some, pool.map(timed, some)))
 for f in files:
     a, b = done[lean, f][1], done[rattle, f][1]; fine += a[1] is not None; d = differ(a, b)
     if d: bad += 1; print(f, d, sep="\n  ")
