@@ -115,7 +115,7 @@ def preludeText : String := "
 @bounds(a: n, b: n)
 + (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n)
-+ (BOOL)longSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
++ (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 // the same for two that mostly differ soon
@@ -142,30 +142,32 @@ def preludeText : String := "
 // Are they the same? One length for both, so that nothing is asked twice.
 + (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
-    WYVString *x = [WYVString stringWithBytes:a length:n];
-    WYVString *y = [WYVString stringWithBytes:b length:n];
-    if (n > 64) { return [WYVBytes longSame:a and:b count:n]; }
     if (n > 32) {
-        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
+        // Where they differ is not asked, for all up to 128 and for the first 128 of longer ones, as most that differ
+        // do so early: no processor foresees it. No loop is left of these.
+        WYVByte other = 0;
+        if (n > 128) {
+            for (WYVUInteger i = 0; i < 128; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
+            if (other != 0) { return NO; }
+            return [WYVBytes restSame:a + 128 and:b + 128 count:n - 128];
+        }
+        if (n > 64) {
+            for (WYVUInteger i = 0; i < 64; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
+            for (WYVUInteger i = n - 64; i < n; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
+            return other == 0;
+        }
+        for (WYVUInteger i = 0; i < 32; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
+        for (WYVUInteger i = n - 32; i < n; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
+        return other == 0;
     }
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
     return YES;
 }
 
-// The same for more than 64, by itself: together, the shorter ones had to make room for what only this one needs.
-+ (BOOL)longSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+// What comes after the first 128 bytes, by itself: the ways above need not save registers for this call.
++ (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
-    WYVByte other = 0;
-    if (n > 128) {
-        // Most long ones that differ do so early. Where in the first 128 is not asked: no processor foresees it.
-        for (WYVUInteger i = 0; i < 128; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-        if (other != 0) { return NO; }
-        return [WYVBytes nearDifferenceOf:a + 128 and:b + 128 count:n - 128] == n - 128;
-    }
-    if (n <= 64) { return [WYVBytes differenceOf:a and:b count:n] == n; }
-    for (WYVUInteger i = 0; i < 64; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-    for (WYVUInteger i = n - 64; i < n; i++) { other = (WYVByte)(other | (a[i] ^ b[i])); }
-    return other == 0;
+    return [WYVBytes nearDifferenceOf:a and:b count:n] == n;
 }
 
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
@@ -212,7 +214,6 @@ def preludeText : String := "
     // and the last eight of the `most` bytes at the end and at the start: said like this, LLVM sees that all of
     // them are there. x86 does this from 8 bytes on: it is slow to find out that it took the wrong one of two ways
     if (n > 16) {
-        if (n > 64) { return [WYVBytes longSame:self.bytes and:other.bytes count:n]; }
         if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
         WYVUInteger last = n - 8;
         WYVUInteger most = last < 8 ? 8 : last;
