@@ -88,6 +88,28 @@ def Fn.toScan? (fn : Fn) : Option ScanFn :=
 
 /-! ## Many at a time -/
 
+/-- What is fast differs, here and there, with the kind of CPU. What is computed never does. -/
+def x86 : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
+
+/-- How a `near` scan sees up to 32 elements. All give the same: `runLooks_first` holds for each. -/
+inductive Near where
+  /-- in steps, by the length: best where the CPU foretells well, or loses little if it does not -/
+  | steps
+  /-- up to 32 at once, by loads that touch only the bytes that they are told to -/
+  | masked
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The way for the CPU that is compiled for. `WYVE_SCAN` has another taken, for tests. -/
+initialize near : Near ← do
+  match ← IO.getEnv "WYVE_SCAN" with
+  | some "steps" => return .steps
+  | some "masked" => return .masked
+  | _ =>
+    unless x86 && (← IO.getEnv "WYVE_CPU") == some "native" do return .steps
+    let about ← try IO.FS.readFile "/proc/cpuinfo" catch _ => pure ""
+    let flags := (((about.splitOn "\nflags").getD 1 "").splitOn "\n").headD "" |>.splitOn " "
+    return if ["avx512bw", "avx512vl", "bmi2"].all flags.contains then .masked else .steps
+
 /-- One stage, which goes on from element `at`. -/
 inductive Look
   /-- while `w` are left: pass over them, unless a test among them succeeds -/
@@ -99,14 +121,18 @@ inductive Look
   /-- while more than `w` are left: pass over them, or return the first that succeeds. So some
       are always left for `last`, and a length that `w` divides takes the same way as others. -/
   | over (w : Nat)
+  /-- all of up to 32, by loads that leave out what is not there -/
+  | masked
   /-- the very last `w`, though some have been seen -/
   | last (w : Nat)
   deriving Repr, DecidableEq
 
 /-- The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long
     arrays end early, so the first ones are looked at before the wide loop starts. Without `wide`, there is
-    none, and not the question whether there are enough for it either. -/
-def scanCode (wide : Bool) (n : Nat) : List Look :=
+    none, and not the question whether there are enough for it either. `near` is for a CPU that loses much
+    where it cannot foretell a length. -/
+def scanCode (wide : Bool) (near : Near) (n : Nat) : List Look :=
+  if wide = false ∧ near = .masked ∧ n ≤ 32 then [.masked] else
   if wide = true ∧ 128 ≤ n then [.once 16, .once 16, .skim 64, .over 32, .last 32] else if 32 < n then [.over 32, .last 32]
   else if 16 ≤ n then [.once 16, .last 16] else if 8 ≤ n then [.once 8, .last 8]
   else if 4 ≤ n then [.once 4, .last 4] else [.each 1]
@@ -148,6 +174,12 @@ def Look.run (ok p : Nat → Bool) (n : Nat) : Look → Nat → Nat → Option (
       | some (some r) => some (.error r)
       | some none => Look.run ok p n (.over w) g (k + w)
     else some (.ok k)
+  | .masked, _ + 1, _ =>
+    -- the mask has 32 bits
+    if 32 < n then none else match vector ok p 0 n with
+      | some (some r) => some (.error r)
+      | some none => some (.ok n)
+      | none => none
   | .last w, _ + 1, _ =>
     match vector ok p (n - w) w with
       | none => none
@@ -182,6 +214,6 @@ def Scan.readable (u : Scan) (env : GEnv) (m : Mem Cell) (k : Nat) : Bool :=
 def ScanFn.fast (k : ScanFn) (o : FOps) (vs : List ArgV) (m : Mem Cell) : Option Nat :=
   let env := bindEnv k.fn.names vs
   let n := (argSize k.fn.names vs k.u.n).toNat
-  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode k.wide n) 0
+  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode k.wide near n) 0
 
 end Wyve

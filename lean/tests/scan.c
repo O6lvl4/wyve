@@ -10,7 +10,7 @@
 typedef const unsigned char* P; typedef unsigned char B;
 typedef struct { void* p; size_t n; } Slice; typedef struct { void *cur, *chunk; } Mark;
 Mark wyve_pool_open(void); void wyve_pool_close(Mark);
-size_t Scan_differenceOf_and_count_(P, P, size_t), Scan_find_in_count_(B, P, size_t), Scan_findBoth_in_and_in_count_(B, P, B, P, size_t), Scan_controlIn_count_(P, size_t),
+size_t Scan_differenceOf_and_count_(P, P, size_t), Scan_nearDifferenceOf_and_count_(P, P, size_t), Scan_find_in_count_(B, P, size_t), Scan_findBoth_in_and_in_count_(B, P, B, P, size_t), Scan_controlIn_count_(P, size_t),
   Scan_from_to_in_count_(B, B, P, size_t), Scan_lessIn_than_count_(P, P, size_t), Scan_place_in_(P, size_t, P, size_t);
 int Scan_order_and_(P, size_t, P, size_t), Scan_ends_of_(P, size_t, P, size_t); Slice Scan_join_and_(P, size_t, P, size_t);
 
@@ -32,6 +32,7 @@ int main(void) {
       for (size_t i = 0; i < n; i++) a[i] = b[i] = (B)(128 + rand() % 100);
       if (at < n) { a[at] = 'x'; b[at] = 'y'; size_t later = at + (size_t)rand() % (n - at); if (later > at) { a[later] = 'x'; b[later] = 'y'; } }
       is("difference", n, at, Scan_differenceOf_and_count_(a, b, n), at);
+      is("near difference", n, at, Scan_nearDifferenceOf_and_count_(a, b, n), at);
       is("byte", n, at, Scan_find_in_count_('x', a, n), at);
       is("less", n, at, Scan_lessIn_than_count_(a, b, n), at);
       is("range", n, at, Scan_from_to_in_count_('a', 0x7f, a, n), at);
