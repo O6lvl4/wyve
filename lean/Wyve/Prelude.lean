@@ -1032,14 +1032,19 @@ def preludeText : String := "
 /-- Where x86 goes one way for all of 8 to 32 bytes to tell whether two are the same. -/
 def oneWay (least : String) : String := s!"    if (n {least}) \{\n        if (n > 32)"
 
+/-- What is said of the place where two strings differ. -/
+def decided : String := "        if (i < n) { return self[i] < other[i] ? -1 : 1; }\n        return 0;\n"
+
 /-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length;
     on other x86 for 8 to 32. -/
 def prelude : String :=
   let preludeText := if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText
+  -- nor a jump on whether they differ there: if they do not, two that are the same are compared
+  let preludeText := if x86 || near = .masked then preludeText.replace decided "        WYVUInteger k = i < n ? i : 0;\n        int above = self[k] > other[k] ? 1 : 0;\n        int below = self[k] < other[k] ? 1 : 0;\n        return above - below;\n" else preludeText
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   match near with
   | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n    if (n > 16" ++ look) else preludeText
-  | .masked => preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 0" ++ look)
+  | .masked => preludeText.replace ("    if (n > 16" ++ look) ("    if (n > 0" ++ look)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=
