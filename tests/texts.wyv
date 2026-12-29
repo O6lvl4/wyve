@@ -1,0 +1,24 @@
+// Methods of strings.
+@interface P : Struct
+@property String *name;
+@end
+@implementation P
+@end
+int main(void)
+{
+    String *s = @"The cat and the other cat, é";
+    Log(@"%d %d %d %d", [s containsString:@"cat"], [s containsString:@"Cat"], [s containsString:@""], [@"" containsString:@"a"]);
+    Log(@"%@ %@", [s uppercaseString], [s lowercaseString]);
+    Log(@"%c%c", [s characterAtIndex:0], [s characterAtIndex:4]);
+    Log(@"[%@]", [s stringByReplacingOccurrencesOfString:@"cat" withString:@"dog"]);
+    Log(@"[%@]", [s stringByReplacingOccurrencesOfString:@"cat" withString:@""]);
+    Log(@"[%@]", [@"aaaa" stringByReplacingOccurrencesOfString:@"aa" withString:@"aaa"]);
+    Log(@"[%@] [%@] [%@]", [s stringByReplacingOccurrencesOfString:@"" withString:@"x"], [@"" stringByReplacingOccurrencesOfString:@"a" withString:@"b"], [@"a" stringByReplacingOccurrencesOfString:@"a" withString:@""]);
+    P p = [P new];
+    p.name = @"ann lee";
+    p.name = [p.name stringByReplacingOccurrencesOfString:@" " withString:@"__"];
+    String *before = p.name;
+    p.name = [p.name uppercaseString];
+    Log(@"%@ %@ %d", before, p.name, [p.name containsString:@"LEE"]);
+    return 0;
+}
