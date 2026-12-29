@@ -109,15 +109,75 @@ jobs:
           use-github-cache: false
       - run: python3 bench/race/race.py --report
 
+  # The compiler written in Rattle (rattle/README.md), built by the Rattle of wyve-lang/rattle for three machines.
+  rattle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rattle/linux/get.sh "$RUNNER_TEMP/rattle"
+          rattle/linux/build.sh "$RUNNER_TEMP/rattle/build/rattle" "$RUNNER_TEMP/rattle/library" out wyvec stages tokens trees files settle
+          mkdir bin; for p in wyvec stages tokens trees files settle; do cp out/$p bin/; done
+          for t in arm64-macos aarch64-linux; do rattle/linux/cross.sh "$RUNNER_TEMP/rattle" $t bin/wyvec-$t; done
+          bin/wyvec --version; tar -czf bin.tar.gz bin; sha256sum bin/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rattle-bin
+          path: bin.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  # It passes the same tests, and is held to the compiler in Lean stage by stage, on the programs of this repository and
+  # on damaged copies of them, others each time.
+  rattle-part:
+    needs: [build, rattle]
+    if: needs.build.outputs.passed != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [test.py 1/2, test.py 2/2, settled unblocked tabled texted lexer settle loader, flat checked, best, text, text-masked, commands evidence, more]
+    name: rattle, ${{ matrix.parts }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake
+      - run: zstd -dc lake.tar.zst | tar -C lean -xf - && rm lake.tar.zst
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+      - env:
+          PARTS: ${{ matrix.parts }}
+          COPIES: 2
+          SMALL: 1   # without what takes more memory than there is here
+          SEED: ${{ github.run_number }}
+        run: |
+          tar -xzf bin.tar.gz
+          case "$PARTS" in
+            test.py*) cp bin/wyvec lean/.lake/build/bin/wyvec; python3 lean/$PARTS ;;
+            *) out=$RUNNER_TEMP/compare; mkdir "$out"; mv bin "$out/"; rattle/linux/compare.sh none "$out" || { tail -n 40 "$out"/*.log; exit 1; } ;;
+          esac
+
   # One name for all of them.
   lean-core:
-    needs: [build, part, race]
+    needs: [build, part, race, rattle, rattle-part]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }}" in
-            "success false success success") ;;
-            "success true skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.build.result }} ${{ needs.build.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.rattle.result }} ${{ needs.rattle-part.result }}" in
+            "success false success success success success") ;;
+            "success true skipped skipped success skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
