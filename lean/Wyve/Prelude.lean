@@ -993,16 +993,13 @@ def preludeText : String := "
 @end
 "
 
-/-- Where `Near` has one way for many lengths, comparing goes that way instead of asking for the length. -/
+/-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length.
+    Whether two are the same stays as it is: there the numbers are faster, unless lengths come in no order. -/
 def prelude : String :=
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
-  let numbers := "    // as numbers that overlap: no loop, and no branch on where they differ\n"
-  let order (few : String) := preludeText.replace ("    if (n > 16" ++ look) ("    if (" ++ few ++ look)
-  let same (few text : String) := text.replace numbers
-    ("    if (" ++ few ++ ") { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }\n")
   match near with
   | .steps => preludeText
-  | .masked => same "n <= 32" (order "n >= 0")
+  | .masked => preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 0" ++ look)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=
