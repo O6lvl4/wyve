@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: [settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, asking, commands evidence, more]
+        parts: [test.py catches, settled unblocked tabled texted flat checked lexer settle loader, best text text-masked, asking, commands evidence, more]
     name: rattle, ${{ matrix.parts }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -123,4 +123,5 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           tar -xzf bin.tar.gz
+          if [ "$PARTS" = "test.py catches" ]; then cp bin/wyvec lean/.lake/build/bin/wyvec; exec python3 lean/test.py catches; fi
           out=$RUNNER_TEMP/compare; mkdir "$out"; mv bin "$out/"; rattle/linux/compare.sh none "$out" || { tail -n 40 "$out"/*.log; exit 1; }
