@@ -6,12 +6,8 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6]}}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          grep -m1 'model name' /proc/cpuinfo; clang --version | head -1; rustc --version
-          clang -O2 -march=native -w -c before.ll -o before.o; clang -O2 -march=native -w -c after.ll -o after.o
-          rustc --edition 2021 -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib -A warnings r.rs -o r.a
-          for o in -O2 -O3; do echo "sum -- with $o"; clang $o -march=native -w -c before.ll -o before.o; clang $o -march=native -w -c after.ll -o after.o; clang $o -march=native m.c before.o after.o r.a -lm -lpthread -ldl -o m && ./m; done
+      - run: grep -m1 'model name' /proc/cpuinfo; clang -O3 -march=native m.c -o m && ./m
