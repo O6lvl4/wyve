@@ -29,12 +29,12 @@ enum Look {
 const LINED: [Look; 3] = [Look::Lined, Look::Over(32), Look::Last(32)];
 
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
-/// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
-/// too, which are used if `far`.
+/// early, so the first ones are looked at before the wide loop starts. If `far`, which is only for x86, 64 have
+/// one question: a CPU with masked loads has vectors of 64 bytes, and others do it with two.
 fn looks(wide: bool, far: bool, masked: bool, n: u64) -> &'static [Look] {
     if !wide && masked && n <= 32 {
         &[Look::Masked]
-    } else if !wide && far && masked && n > 64 {
+    } else if !wide && far && n > 64 {
         &[Look::Over(64), Look::Last(64)]
     } else if wide && n >= 128 {
         &[Look::Once(16), Look::Once(16), Look::Skim(64), Look::Over(32), Look::Last(32)]
@@ -297,27 +297,6 @@ impl<'a> Text<'a> {
         self.line(format!("ret i64 %{l}.straight"));
     }
 
-    /// For 65 to 128, the first 64 and the last 64, with one question for both. In which of them the first that passes is,
-    /// no processor foresees, so that is no question.
-    fn both(&mut self, l: &str) {
-        let n = self.u.n.clone();
-        self.line(format!("{l}:"));
-        self.line(format!("%{l}.at = sub i64 %{n}, 64"));
-        self.vector(&format!("{l}a"), "0", 64);
-        self.vector(&format!("{l}b"), &format!("%{l}.at"), 64);
-        self.line(format!("%{l}.low = bitcast <64 x i1> %{l}a.hit to i64"));
-        self.line(format!("%{l}.high = bitcast <64 x i1> %{l}b.hit to i64"));
-        self.line(format!("%{l}.all = or i64 %{l}.low, %{l}.high"));
-        self.line(format!("%{l}.any = icmp ne i64 %{l}.all, 0"));
-        self.if_any(l, ".none");
-        self.line(format!("%{l}.soon = icmp ne i64 %{l}.low, 0"));
-        self.line(format!("%{l}.m = select i1 %{l}.soon, i64 %{l}.low, i64 %{l}.high"));
-        self.line(format!("%{l}.from = select i1 %{l}.soon, i64 0, i64 %{l}.at"));
-        self.zeros(l);
-        self.line(format!("%{l}.r = add i64 %{l}.from, %{l}.zeros"));
-        self.line(String::from("br label %.here"));
-    }
-
     /// On x86, up to 64 may go another way than what is longer.
     fn is_apart(&self) -> bool {
         self.far && (self.on.x86 || self.on.masked)
@@ -394,10 +373,7 @@ impl<'a> Text<'a> {
         } else if self.is_apart() {
             let n = self.u.n.clone();
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
-            self.line(String::from("br i1 %.most, label %.longer, label %.s0"));
-            self.line(String::from(".longer:"));
-            self.line(format!("%.whole = icmp ule i64 %{n}, 128"));
-            self.line(format!("br i1 %.whole, label %.w, label %{}0", if self.on.masked { ".h" } else { ".f" }));
+            self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
         } else {
             self.line(String::from("br label %.f0"));
         }
@@ -407,8 +383,7 @@ impl<'a> Text<'a> {
     fn many(&mut self) {
         if self.is_apart() {
             self.straight(".s0");
-            self.both(".w");
-            self.way(if self.on.masked { ".h" } else { ".f" }, ".longer", 65);
+            self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
         } else {
             self.way(".f", ".many", 33);
         }
