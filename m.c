@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-typedef int64_t I; typedef const uint8_t* P; typedef I(*F)(P,uint64_t);
+typedef int64_t I; typedef const uint8_t* P; typedef I(*F)(P,size_t);
 #define NI __attribute__((noinline))
-#define D(n) I n(P,uint64_t);
+#define D(n) I n(P,size_t);
 D(w0)D(w1)D(w2)D(w3)
 NI I c_sum(P s,size_t n){int64_t sum=0,v=0;for(size_t i=0;i<n;i++)if(s[i]==','){sum+=v;v=0;}else v=v*10+s[i]-48;return sum+v;}
 enum{T=1000000};static uint8_t A[T],B[T];
