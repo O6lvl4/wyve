@@ -322,6 +322,12 @@ impl<'a> Text<'a> {
         self.can_line() && self.far && self.on.x86 && !self.on.masked
     }
 
+    /// Does the order on Arm hand the rest over after 256? Most that differ do so before that. The rest goes 128 at a time, in
+    /// a function of its own, as the order of short ones got slower with it beside them.
+    fn hands_over(&self) -> bool {
+        self.can_line() && self.far && !self.on.x86 && self.u.tests.len() == 1
+    }
+
     /// `%{l}.any`: whether the two arrays differ in the `w` (32 or 128) from `at` on, with one question for all.
     fn differ(&mut self, l: &str, at: &str, w: usize) {
         let u = self.u;
@@ -401,8 +407,34 @@ impl<'a> Text<'a> {
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
             self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
         } else {
+            if self.hands_over() {
+                let n = self.u.n.clone();
+                self.line(format!("%.far = icmp uge i64 %{n}, 512"));
+                self.line(format!("%.until = select i1 %.far, i64 288, i64 %{n}"));
+            }
             self.line(String::from("br label %.f0"));
         }
+    }
+
+    /// Past the first 256 of 512 or more.
+    fn over(&mut self, next: &str) {
+        let u = self.u;
+        self.line(String::from(".f0.out:"));
+        self.line(format!("br i1 %.far, label %.over, label %{next}"));
+        self.line(String::from(".over:"));
+        for t in u.tests.iter() {
+            if let Against::Array(b) = &t.rhs {
+                self.line(format!("%.over.a = getelementptr inbounds i8, ptr %{}, i64 256", t.arr));
+                self.line(format!("%.over.b = getelementptr inbounds i8, ptr %{b}, i64 256"));
+            }
+        }
+        self.line(format!("%.over.n = sub i64 %{}, 256", u.n));
+        self.line(format!("%.over.r0 = call preserve_mostcc i64 @{REST}(ptr %.over.a, ptr %.over.b, i64 %.over.n)"));
+        self.line(String::from("%.over.any = icmp ult i64 %.over.r0, %.over.n"));
+        self.line(String::from("br i1 %.over.any, label %.over.found, label %.none"));
+        self.line(String::from(".over.found:"));
+        self.line(String::from("%.over.r = add i64 %.over.r0, 256"));
+        self.line(String::from("br label %.here"));
     }
 
     /// The ways of more than 32
@@ -426,6 +458,7 @@ impl<'a> Text<'a> {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
         self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
+        let n = if l == ".f0" && self.hands_over() { String::from(".until") } else { n };
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
         self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
@@ -437,6 +470,9 @@ impl<'a> Text<'a> {
         self.line(format!("{l}.on:"));
         self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
         self.line(format!("br label %{l}"));
+        if l == ".f0" && self.hands_over() {
+            return self.over(next);
+        }
         self.line(format!("{l}.out:"));
         self.line(format!("br label %{next}"));
     }
@@ -518,6 +554,20 @@ impl<'a> Text<'a> {
 
 /// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
 /// of `looks`: a length on the wrong side of one gets the stages of others.
+const REST: &str = "WYVBytes.rest";
+
+/// The function that `over` calls, if this scan has it: where the two differ, or `n`.
+pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
+    let t = Text { u, on, wide, far, out: Vec::new() };
+    match u.tests.first().map(|t| (&t.arr, &t.rhs)) {
+        Some((a, Against::Array(b))) if t.hands_over() => {
+            Some(format!("\ndefine private preserve_mostcc i64 @{REST}(ptr %{a}, ptr %{b}, i64 %{}) nounwind noinline {{\n.entry:\n{}}}\n",
+                u.n, text(u, false, false, on)))
+        }
+        _ => None,
+    }
+}
+
 pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {
     let n = &u.n;
     let mut t = Text { u, on, wide, far, out: Vec::new() };

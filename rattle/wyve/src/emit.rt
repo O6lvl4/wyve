@@ -1167,7 +1167,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
-        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" | "WYVBytes_restOrder_and_count_" => "noinline ",
+        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
         s if s.starts_with("WYVMath_") => math_in_place(&s[8..]),
         _ => "",
     }
@@ -1189,7 +1189,7 @@ fn math_in_place(name: &str) -> &'static str {
 /// strings, would keep all in memory and load it again for each string, whether it comes to the call or not.
 fn keeping(symbol: &str) -> &'static str {
     match symbol {
-        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" | "WYVBytes_restOrder_and_count_" => "preserve_mostcc ",
+        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "preserve_mostcc ",
         _ => "",
     }
 }
@@ -1270,6 +1270,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     if let Some(u) = matrix::scan(f) {
         s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
+        if let Some(rest) = emit_scan::rest(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on) {
+            s.push_str(&rest);
+        }
         return (s, told.marks);
     }
     if let Some((bytes, turned)) = whole_load(&f.symbol) {

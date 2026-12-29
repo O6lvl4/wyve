@@ -92,9 +92,6 @@
 // the same for the order
 @bounds(a: n, b: n) @scan(require, order)
 + (WYVUInteger)orderDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
-// the order of two that are the same for the first 256
-@bounds(a: n, b: n)
-+ (int)restOrder:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
 + (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
@@ -164,14 +161,6 @@
 {
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
     return n;
-}
-
-+ (int)restOrder:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
-{
-    if (n < 256) { return 0; }
-    WYVUInteger i = 256 + [WYVBytes nearDifferenceOf:a + 256 and:b + 256 count:n - 256];
-    if (i < n) { return a[i] < b[i] ? -1 : 1; }
-    return 0;
 }
 
 + (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n
