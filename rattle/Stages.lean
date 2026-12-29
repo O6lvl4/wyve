@@ -105,6 +105,7 @@ def flatOf (m : Module) : E Module := do
   let m ← (← (← (← ((← m.gridded).surfaced m).owned).conform).reassociated).settle
   let (m, sorts) ← m.unblock
   let m := (← (← m.rowed).boxed.gridded).surfaced written
+  let m ← m.mutated
   let names := m.ifaces.map (·.1)
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
     (n, defs.map fun ((d, b) : Sig × List SStmt) =>
@@ -253,6 +254,7 @@ def stageOf (stage : String) (m : Module) : E String := do
   let (m, sorts) ← m.unblock
   let m := (← (← m.rowed).boxed.gridded).surfaced written
   if stage != "unblocked" then
+    let m ← m.mutated
     let names := m.ifaces.map (·.1)
     let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) =>
       (n, defs.map fun ((d, b) : Sig × List SStmt) =>

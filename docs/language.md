@@ -536,8 +536,26 @@ for (int s in player.scores) { sum += s; }     // as fast as over any other arra
 Array<int> *scores = player.scores;            // no copy
 ```
 
-To change it is to give it a new one: `player.scores[0] = 1` is an error. What was said of the memory of strings holds here, too. An
-array of strings or of arrays, a `MutableArray` and a dictionary cannot be properties yet.
+To change it is to give it a new one: `player.scores[0] = 1` is an error. What was said of the memory of strings holds here, too.
+
+A `MutableArray` can be a property as well, and is changed where it is:
+
+```objc
+@property MutableArray<int> *items;            // empty at first
+
+[player.items addObject:3];
+player.items[0] = 5;
+Player other = player;                         // copies the items
+[other.items addObject:4];                     // player.items has one
+MutableArray<int> *items = player.items;       // the same array by another name
+Array<int> *before = player.items;             // and this stays as it is now
+```
+
+As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
+there, as in `for (Player p in players)`. It has `addObject:`, `addObjectsFromArray:`, `removeLastObject` and `removeAllObjects`; for `sort`, or for
+a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
+
+An array of strings or of arrays and a dictionary cannot be properties yet.
 
 ## Blocks
 
