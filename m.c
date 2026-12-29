@@ -48,9 +48,16 @@ NI I flat16b(P s,U n){I sum=0,v=0;U i=0;while(i<n){if(n-i>=16&&POS(v)&&EX((U)sum
 NI I sgn16b(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&EX(S32(v))&&SUM61){EIGHTQ if(!EX(S32(v)))break;EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
 NI I flats(P s,U n){I sum=0,v=0;U i=0;while(i<n){if(n-i>=16&&EX(S32(v))&&SUM61){EIGHTQ if(EX(S32(v))){EIGHTQ}}else SLOW}ADD(sum,v);return sum;}
 typedef struct{const char*n;I(*f)(P,U);}F;
-I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);I w5(P,U);I w6(P,U);I w7(P,U);I w8(P,U);I w9(P,U);static F v[]={{"c",c_sum},{"last",last},{"pos16b",pos16b},{"both16",both16},{"W_base",w0},{"W_8_31_pos_one",w1},{"W_8_sum_one",w2},{"W_8_nest",w3},{"W_8_31_pos_nest",w4},{"W_16_sum_again_one",w5},{"W_16_31_sum_again_one",w6},{"W_16_31_pos_sum_again_one",w7},{"W_16_31_pos_sum_again",w8},{"W_16_sum_again_nest",w9}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
+I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);I w5(P,U);I w6(P,U);I w7(P,U);I w8(P,U);static F v[]={{"c",c_sum},{"last",last},{"pos16b",pos16b},{"S16x8x31x0",w0},{"S24x12x23x0",w1},{"S24x8x31x0",w2},{"S32x8x31x0",w3},{"S16x8x31x1",w4},{"S24x12x23x1",w5},{"S12x12x23x0",w6},{"S48x12x23x0",w7},{"Sunder",w8}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
 static uint8_t t[N];static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e6+q.tv_nsec/1e3;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static void race(const char*w){static double d[K][R];I want=c_sum(t,N);for(int r=0;r<R;r++)for(int j=0;j<K;j++){int k=(j+r)%K;double x=now();I g=v[k].f(t,N);d[k][r]=now()-x;if(g!=want){printf("WRONG %s\n",v[k].n);exit(1);}}
  printf("sum %-9s",w);for(int k=0;k<K;k++){qsort(d[k],R,8,cmp);printf(" %s %.2f",v[k].n,d[k][R/2]/d[0][R/2]);}printf(" (%.0f us)\n",d[0][R/2]);}
-int main(void){srand(1);for(int i=0;i<N;i++)t[i]=i%7==6?',':'0'+rand()%10;race("every 7th");for(int i=0,k=0;i<N;i++)if(k==0){t[i]=',';k=1+rand()%6;}else{t[i]='0'+rand()%10;k--;}race("1 to 6");}
+typedef struct{float x,speed;int32_t hits;}Ball;typedef void(*M)(Ball*,U,float);
+void v0(Ball*,U,float);void v1(Ball*,U,float);void v2(Ball*,U,float);void v3(Ball*,U,float);void v4(Ball*,U,float);void v5(Ball*,U,float);void v6(Ball*,U,float);void v7(Ball*,U,float);void r_move(Ball*,U,float);
+NI void c_move(Ball*b,U n,float dt){for(U i=0;i<n;i++)b[i].x+=b[i].speed*dt;}
+static struct{const char*n;M f;}mv[]={{"c",c_move},{"rust",r_move},{"w1i4",v0},{"free",v1},{"w1i1",v2},{"w1i2",v3},{"w1i8",v4},{"w4i1",v5},{"w8i1",v6},{"w8i2",v7}};
+static void moves(void){enum{Q=sizeof mv/sizeof*mv};static double d[Q][301];static Ball b[4096];for(int i=0;i<4096;i++)b[i]=(Ball){i,i%7,i};
+ for(int r=0;r<301;r++)for(int j=0;j<Q;j++){int k=(j+r)%Q;double x=now();for(int z=0;z<20;z++)mv[k].f(b,4096,1e-6f);d[k][r]=(now()-x)/20;}
+ printf("move");for(int k=0;k<Q;k++){qsort(d[k],301,8,cmp);printf(" %s %.2f",mv[k].n,d[k][150]);}puts(" us");}
+int main(void){srand(1);for(int i=0;i<N;i++)t[i]=i%7==6?',':'0'+rand()%10;race("every 7th");for(int i=0,k=0;i<N;i++)if(k==0){t[i]=',';k=1+rand()%6;}else{t[i]='0'+rand()%10;k--;}race("1 to 6");moves();}
