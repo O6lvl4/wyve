@@ -671,7 +671,8 @@
     // times y, and then the power of e, with 128 steps from one power of 2 to the next
     double e = y * h;
     double el = fma(y, h, -e) + y * l;
-    double q = fma(e, 0x1.71547652b82fep7, 6755399441186688.0);
+    // (y is multiplied first, as that has not to wait for the logarithm)
+    double q = fma(y * 0x1.71547652b82fep7, h, 6755399441186688.0);
     double n = q - 6755399441186688.0;
     WYVUInt64 b2 = [WYVBits ofDouble:q];
     WYVUInt64 i = b2 & 127;
@@ -947,11 +948,12 @@
     double z = r * r;
     h = fma(z, fma(z, fma(r, 0.2, -0.25), fma(r, 0x1.5555555555555p-2, -0.5)), h);
     double e = y * h;
-    double q = fma(e, 0x1.71547652b82fep7, 6755399441186688.0);
+    double q = fma(y * 0x1.71547652b82fep7, h, 6755399441186688.0);
     double d = fma(6755399441186688.0 - q, 0x1.62e42fefa39efp-8, e);
     WYVUInt64 a = [WYVBits ofDouble:q];
     double v = [WYVBits toDouble:((a >> 7) << 52) | [WYVMath tablePower:a & 127]];
-    return (float)fma(v * d, fma(d, fma(d, 0x1.5555555555555p-3, 0.5), 1.0), v);
+    // exp(d) - 1 for a `d` below 0.0028, to 1 part in 10^9
+    return (float)fma(v * d, fma(d, 0.5, 1.00000091639), v);
 }
 
 + (double)tableNear:(WYVUInt64)i
