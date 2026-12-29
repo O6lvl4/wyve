@@ -6,14 +6,10 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
-          for i in 0 1 2 3; do
-            clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w -c m$i.ll -o w$i.o
-            objcopy --redefine-sym Work_sumOf_=w$i w$i.o; objcopy --keep-global-symbol w$i w$i.o
-          done
-          clang -O3 -march=native -w m.c w?.o -o m -lm && ./m
+          clang -O3 -march=native -mno-avx512f -w m.c -o m -lm && ./m
