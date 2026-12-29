@@ -62,9 +62,11 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   // the numbers of 1 to 6 digits, without a pattern
   "sum lists of 12 bytes, mixed", "sum lists of 25 bytes, mixed", "sum lists of 60 bytes, mixed",
   "equal, 1000 bytes, all the same", "order, 1000 bytes, all the same",
+  // with one length for all, how often a loop goes round may suit one way and not another by luck
+  "equal, 300-1000 bytes, all the same", "order, 300-1000 bytes, all the same", "equal, 129-300 bytes, all the same", "order, 129-300 bytes, all the same",
 #define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
   EACH_NUMBER(NAMES)};
-enum { LISTS = 35, SAME = 41, NUMBERS = 43 };
+enum { LISTS = 35, SAME = 41, NUMBERS = 47 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
 enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) };
 static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
@@ -74,14 +76,15 @@ static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
 #define OUT_float fc
 static const U sizes[] = {12, 25, 60};
 #define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(list + i, size); *out = r = h
-static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
+static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}}, whole[][2] = {{1000, 1000}, {300, 1000}, {129, 300}};
 static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
   if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 #define FILL(f, t_, lo, hi) if (t == AT_##f || t == CHAIN_##f) { srand(3); for (int i = 0; i < N; i++) { na[i] = fa[i] = lo + (hi - (lo)) * (rand() / (double)RAND_MAX); nb[i] = fb[i] = 6.0 * (rand() / (double)RAND_MAX) - 3; } }
   EACH_NUMBER(FILL)
-  if (t >= SAME && t < NUMBERS) { n = L; srand(7); for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = 1000; } }
+  if (t >= SAME && t < NUMBERS) { const int* s = whole[(t - SAME) / 2]; n = L; srand(7);
+    for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 }
 #ifdef RUST
 #define RUST_CHAIN(f, t) case RS: last = r_##f##_chain(ARRAYS_##t, N); break;
@@ -109,9 +112,9 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
 #define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0) \
   case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
   EACH_NUMBER(RUN)
-  case SAME: case SAME + 1: b = left; // on to the next
+  case SAME: case SAME + 1: case SAME + 2: case SAME + 3: case SAME + 4: case SAME + 5: b = left; // on to the next
   default:
-    if (t == SAME || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
+    if ((t >= SAME && (t - SAME) % 2 == 0) || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
     else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
 static I result(int t, I r) { switch (t) {
 #define SEEN(f, t, lo, hi) case AT_##f: { I h = 0; for (int i = 0; i < N; i += 7) h = h * 31 + near(OUT_##t[i]); return h; }
