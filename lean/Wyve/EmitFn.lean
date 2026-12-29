@@ -540,7 +540,9 @@ def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List Stri
   -- What prints may be asked for by C as well.
   let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
   (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .near || f.accel == some .order then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    params ++ ") nounwind " ++ (if f.accel == some .near || f.accel == some .order then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++
+    -- x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before the function
+    (if x86 then "align 64 " else "") ++ "{\n.entry:\n" ++
     if let some k := f.toScan? then k.u.text k.wide k.far ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
