@@ -57,7 +57,7 @@ fn changes_it(changes: &dyn Fn(&str) -> bool, e: &Expr) -> bool {
 }
 
 /// Does the method write to `self`, given which selectors of its struct do?
-fn changes_self(changes: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
+pub fn changes_self(changes: &dyn Fn(&str) -> bool, body: &[Stmt]) -> bool {
     body.iter().any(|s| match s {
         Stmt::Assign(a, _, _, _, _) if is_self(a) => true,
         Stmt::Records(_, _, _, _) | Stmt::Buffer(_, _, _, _) => false,

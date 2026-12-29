@@ -51,7 +51,7 @@ fn to(stage: &str, p: Program, on: emit::Machine) -> Result<String, Vec<Mistake>
     let (p, sorts) = p.unfolded()?;
     if stage != "unblocked" {
         let (p, tables) = p.measured().tabled()?;
-        let p = if stage == "tabled" { p } else { p.texted()? };
+        let p = if stage == "tabled" { p } else { p.listed()?.texted()? };
         return Ok(format!("{}\ntables {}", show::program(&p), tables));
     }
     Ok(format!("{}\nsorts {}", show::program(&p), sorts.join(" ")))
