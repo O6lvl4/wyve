@@ -22,6 +22,7 @@ def preludeText : String := "
 - (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
+- (WYVUInt64)eightByBytes;
 - (WYVUInt64)eightInOrder;
 - (WYVUInt64)fourInOrder;
 - (WYVUInt64)firstEightFrom:(WYVUInteger)start;
@@ -301,6 +302,14 @@ def preludeText : String := "
         | (WYVUInt64)self[4] << 32 | (WYVUInt64)self[5] << 40 | (WYVUInt64)self[6] << 48 | (WYVUInt64)self[7] << 56;
 }
 
+// The same, and compiled as it stands here. For `orderShort:`: from one load LLVM makes one question of its four, and
+// that takes more registers than there are.
+- (WYVUInt64)eightByBytes
+{
+    return (WYVUInt64)self[0] | (WYVUInt64)self[1] << 8 | (WYVUInt64)self[2] << 16 | (WYVUInt64)self[3] << 24
+        | (WYVUInt64)self[4] << 32 | (WYVUInt64)self[5] << 40 | (WYVUInt64)self[6] << 48 | (WYVUInt64)self[7] << 56;
+}
+
 // the same with the first byte as the highest, so that numbers are in the order of the texts
 - (WYVUInt64)eightInOrder
 {
@@ -383,14 +392,14 @@ def preludeText : String := "
     if (n != other.length || n < 8) { return 0; }
     WYVUInteger last = n - 8;
     WYVUInteger most = last < 8 ? 8 : last;
-    WYVUInt64 a = [[self substringFromIndex:last] eight];
-    WYVUInt64 b = [[other substringFromIndex:last] eight];
-    WYVUInt64 a2 = [[[self substringToIndex:most] substringFromIndex:most - 8] eight];
-    WYVUInt64 b2 = [[[other substringToIndex:most] substringFromIndex:most - 8] eight];
-    WYVUInt64 a1 = [[self substringFromIndex:n - most] eight];
-    WYVUInt64 b1 = [[other substringFromIndex:n - most] eight];
-    WYVUInt64 a0 = [self eight];
-    WYVUInt64 b0 = [other eight];
+    WYVUInt64 a = [[self substringFromIndex:last] eightByBytes];
+    WYVUInt64 b = [[other substringFromIndex:last] eightByBytes];
+    WYVUInt64 a2 = [[[self substringToIndex:most] substringFromIndex:most - 8] eightByBytes];
+    WYVUInt64 b2 = [[[other substringToIndex:most] substringFromIndex:most - 8] eightByBytes];
+    WYVUInt64 a1 = [[self substringFromIndex:n - most] eightByBytes];
+    WYVUInt64 b1 = [[other substringFromIndex:n - most] eightByBytes];
+    WYVUInt64 a0 = [self eightByBytes];
+    WYVUInt64 b0 = [other eightByBytes];
     if (((a ^ b) | (a1 ^ b1) | (a2 ^ b2) | (a0 ^ b0)) == 0) { return 0; }
     if (a2 != b2) { a = a2; b = b2; }
     if (a1 != b1) { a = a1; b = b1; }
