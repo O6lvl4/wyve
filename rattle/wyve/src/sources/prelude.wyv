@@ -9,6 +9,7 @@
 - (int)compare:(WYVString *)other;
 - (int)orderBefore:(WYVString *)other;
 - (int)orderShort:(WYVString *)other;
+- (int)orderOfFew:(WYVString *)other;
 - (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
@@ -420,6 +421,16 @@
     if (a1 != b1) { a = a1; b = b1; }
     if (a0 != b0) { a = a0; b = b0; }
     return [WYVBytes turned:a] < [WYVBytes turned:b] ? -1 : 1;
+}
+// Up to 32 bytes on x86 with masked loads. `emit.rt` has the text of this for LLVM: there no jump asks whether they differ.
+- (int)orderOfFew:(WYVString *)other
+{
+    WYVUInteger n = self.length;
+    if (n != other.length || n > 32) { return 0; }
+    for (WYVUInteger i = 0; i < n; i++) {
+        if (self[i] != other[i]) { return self[i] < other[i] ? -1 : 1; }
+    }
+    return 0;
 }
 - (int)orderUneven:(WYVString *)other
 {
