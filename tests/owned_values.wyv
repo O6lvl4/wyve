@@ -1,0 +1,36 @@
+// Strings that are values of a dictionary: what was read stays what it was when another takes its place.
+@interface T
++ (String *)get:(MutableDictionary<String *, String *> *)d key:(String *)k;
++ (void)set:(MutableDictionary<String *, String *> *)d to:(String *)s;
++ (int)twice:(String *)a in:(MutableDictionary<String *, String *> *)d;
+@end
+@implementation T
++ (String *)get:(MutableDictionary<String *, String *> *)d key:(String *)k { return d[k]; }
++ (void)set:(MutableDictionary<String *, String *> *)d to:(String *)s { d[@"a"] = @"-----"; d[@"b"] = s; d[@"a"] = s; }
++ (int)twice:(String *)a in:(MutableDictionary<String *, String *> *)d { d[@"a"] = @"......"; Log(@"arg %@", a); return 1; }
+@end
+int main(void) {
+    MutableDictionary<String *, String *> *d = [MutableDictionary dictionary];
+    d[@"a"] = @"first"; d[@"b"] = @"other";
+    d[@"a"] = @"wider than first";
+    String *was = d[@"a"];
+    d[@"a"] = @"XXXXX";
+    Log(@"1 %@ %@", was, d[@"a"]);
+    String *got = [T get:d key:@"a"];
+    d[@"a"] = @"YYYYY";
+    Log(@"2 %@", got);
+    [T set:d to:d[@"a"]];
+    Log(@"3 %@ %@", d[@"a"], d[@"b"]);
+    [T twice:d[@"b"] in:d]; [T twice:d[@"a"] in:d];
+    for (String *k in d.allKeys) { String *v = d[k]; d[k] = @"ZZ"; Log(@"4 %@ %@", k, v); }
+    String *at = [d valueAtIndex:0]; d[@"a"] = @"QQ"; Log(@"5 %@", at);
+    String *ob = [d objectForKey:@"a"]; [d setObject:@"RR" forKey:@"a"]; Log(@"6 %@", ob);
+    Array<String *> *all = d.allValues; d[@"a"] = @"SS"; Log(@"7 %@", all[0]);
+    String *gone = d[@"a"]; [d removeObjectForKey:@"a"]; d[@"a"] = @"TT"; Log(@"8 %@ %@", gone, d[@"b"]);
+    d[@"b"] = d[@"a"]; d[@"a"] = @"UU"; Log(@"9 %@ %@", d[@"b"], d[@"a"]);
+    String *part = [d[@"a"] substringFromIndex:1]; d[@"a"] = @"VV"; Log(@"10 %@", part);
+    String *z; z = d[@"a"]; d[@"a"] = @"WW"; Log(@"11 %@", z);
+    String *e = d.count > 1 ? d[@"a"] : @"no"; d[@"a"] = @"11"; Log(@"12 %@", e);
+    String *l = d[@"a"]; [d removeAllObjects]; d[@"q"] = @"new"; Log(@"13 %@", l);
+    return 0;
+}

@@ -9,9 +9,13 @@ HEAD = """@interface P : Struct
 @end
 @interface T
 + (void)drop:(String *)k from:(MutableDictionary<int> *)d;
++ (String *)get:(MutableDictionary<String *, String *> *)d key:(String *)k;
++ (void)all:(MutableDictionary<String *, String *> *)d to:(String *)s;
 @end
 @implementation T
 + (void)drop:(String *)k from:(MutableDictionary<int> *)d { [d removeObjectForKey:k]; }
++ (String *)get:(MutableDictionary<String *, String *> *)d key:(String *)k { return d[k]; }
++ (void)all:(MutableDictionary<String *, String *> *)d to:(String *)s { for (String *k in d.allKeys) { d[k] = @"-----------"; d[k] = s; } }
 @end
 int main(void) {
     MutableDictionary<int> *a = [MutableDictionary<int> dictionary];
@@ -28,18 +32,36 @@ def program(seed):
 
     def text(): v = r.choice(["", "x", "yy", "a long one"]); return f'@"{v}"', v
 
+    def old():
+        """A string that is in `c` or `b`, read in one of the ways there are"""
+        k = r.choice(list(c) or keys); ways = [(f'c[@"{k}"]', c.get(k, "")), (f'[c objectForKey:@"{k}"]', c.get(k, "")), (f'[T get:c key:@"{k}"]', c.get(k, ""))]
+        if c: i = r.randrange(len(c)); ways.append((f"[c valueAtIndex:{i}]", list(c.values())[i]))
+        if b: k = r.choice(list(b)); ways.append((f'b[@"{k}"].name', b[k][1]))
+        return r.choice(ways)
+
     def value(d):
         n = r.randrange(9)
         if d is a: return str(n), n
-        t, v = text()
+        t, v = old() if r.random() < 0.4 else text()
         return (f"(P){{{n}, {t}}}", (n, v)) if d is b else (t, v)
 
     for _ in range(90):
         name, d = r.choice([("a", a), ("b", b), ("c", c)]); k = r.choice(keys)
-        op = r.choice(["put", "put", "set", "remove", "remove", "sweep", "show", "all", "many", "add"])
+        op = r.choice(["put", "put", "set", "remove", "remove", "sweep", "show", "all", "many", "add", "was", "was", "same"])
         if op == "put": e, v = value(d); out.append(f'    {name}[@"{k}"] = {e};'); d[k] = v
         elif op == "set": e, v = value(d); out.append(f'    [{name} setObject:{e} forKey:@"{k}"];'); d[k] = v
         elif op == "add" and d is a: out.append(f'    a[@"{k}"] += 3;'); a[k] = a.get(k, 0) + 3
+        elif op == "was":
+            # what was read stays what it was, whatever happens to where it is from
+            (e, v), (f, w) = old(), text(); how = r.choice(["set", "gone", "all", "twice"])
+            does = {"set": f'c[@"{k}"] = {f};', "gone": f'[c removeObjectForKey:@"{k}"]; c[@"{k}"] = {f};', "all": f"[T all:c to:{f}];", "twice": f'c[@"{k}"] = @"{{0}}"; c[@"{k}"] = was;'}[how]
+            if how == "all": [c.__setitem__(x, w) for x in c]
+            else:
+                if how == "gone": c.pop(k, None)
+                c[k] = v if how == "twice" else w
+            out.append(f'    {{ String *was = {e}; {does} Log(@"%@", was); }}'); want.append(v)
+        elif op == "same" and c:
+            e, v = old(); out.append(f"    [T all:c to:{e}];"); [c.__setitem__(x, v) for x in c]
         elif op == "remove": out.append(f'    [T drop:@"{k}" from:a];' if d is a and r.random() < 0.3 else f'    [{name} removeObjectForKey:@"{k}"];'); d.pop(k, None)
         elif op == "many":
             n = r.randrange(40); out.append(f'    for (int i = 0; i < {n}; i++) {{ a[[String stringWithFormat:@"k%d", i]] = i; }}')

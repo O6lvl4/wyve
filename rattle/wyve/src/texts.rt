@@ -33,7 +33,7 @@ use crate::program::*;
 use crate::rows::{is_pure, part_of, replaces};
 use crate::selves::{changes_self, changing_in, selves_in};
 use crate::tables::{block, none_of};
-use crate::surface::{mapped, mapped_all, BOX, BOX_FIELD};
+use crate::surface::{mapped, mapped_all, BOX_FIELD, GIVEN};
 use crate::tree::*;
 use crate::walk::*;
 
@@ -1763,7 +1763,7 @@ impl<'a> Texts<'a> {
                     return Ok(vec![Stmt::Return(Some(self.expr(e)?), l)]);
                 }
                 let made = if boxes && !boxed {
-                    Expr::Call(String::from(BOX), String::from("#make"), vec![e.clone()])
+                    Expr::Call(String::from(GIVEN), String::from("#make"), vec![e.clone()])
                 } else {
                     e.clone()
                 };
@@ -2150,7 +2150,7 @@ impl<'a> Texts<'a> {
 }
 
 fn gives_box(s: &Sig) -> bool {
-    matches!(&s.gives, Gives::Struct(n) if n == BOX)
+    matches!(&s.gives, Gives::Struct(n) if n == GIVEN)
 }
 
 /// The way to the string in such a struct
@@ -2164,7 +2164,7 @@ fn in_a_box(grows: &[Method], n: &str, s: &Sig) -> Sig {
     if s.gives == Gives::String {
         let growing = s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")));
         if growing || grows.contains(&(String::from(n), s.method, s.selector.clone())) {
-            out.gives = Gives::Struct(String::from(BOX));
+            out.gives = Gives::Struct(String::from(GIVEN));
         }
     }
     out
@@ -2494,7 +2494,7 @@ impl Program {
             return Ok(self);
         }
         // those that each struct has for itself first; the others are with a text that only gets longer, as are strings in arrays
-        let is_owned = |f: &(String, String)| f.0 != BOX && !self.shared.contains(f);
+        let is_owned = |f: &(String, String)| f.0 != GIVEN && !self.shared.contains(f);
         let (owned, others): (Vec<(String, String)>, Vec<(String, String)>) = self.texts.iter().cloned().partition(|f| is_owned(f));
         let mut p = self;
         if !owned.is_empty() {
