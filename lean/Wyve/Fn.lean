@@ -691,7 +691,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVLists", "WYVRooms", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat"]
 
 /-- The interface that has what a program adds to strings, `@interface WYVString (Words)`. It is one of the program's
     own, so that nothing takes it for a part of the prelude. -/

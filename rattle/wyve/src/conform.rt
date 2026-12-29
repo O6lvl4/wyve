@@ -322,6 +322,7 @@ impl Program {
         }
         self.parts = parts;
         for (n, f, t) in self.lists.iter() {
+            let t = t.strip_prefix("+").unwrap_or(t);
             if Number::named(t).is_some() {
                 continue;
             }
