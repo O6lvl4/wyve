@@ -2281,6 +2281,8 @@ def said_otherwise():
 + (int)most:(const Byte *)text count:(UInteger)n;
 @bounds(xs: n)
 + (int)mixed:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)leaps:(const int *)xs count:(UInteger)n;
 @end
 @implementation S
 + (int)most:(const Byte *)text count:(UInteger)n
@@ -2298,9 +2300,16 @@ def said_otherwise():
     for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
     return a;
 }
++ (int)leaps:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a < 0) { i = i + (UInteger)(b & 1); } }
+    return a;
+}
 @end
 """)
         rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
+        turns = re.search(r"^define[^\n]*@S_leaps_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" not in turns, "with a wrong `a` it might never end")
         body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" in body and ".was.value" in body and body.count("!unpredictable") >= 2, body[:1500])
         oracle(f)
         for text, fits in [("12,2147483590,5", True), ("12,2147483600,5", False), ("99999999999999999999", False), ("7,21474836480,1", False)]:
