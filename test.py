@@ -2995,6 +2995,27 @@ def lists():
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_LISTS)))); list(pool.map(random_one, range(40)))
 
+KEYS = 'c 3\nd 4\ne 9\nc,d,e 3 9 3\nc+d+e 0\nleft 9\ntwo 1\n2 two\nend,Paris,end\n1 Paris\n3 2 2\n'
+IN_KEYS = [("for (String *k in d) { [d removeObjectForKey:k]; }", "cannot change while"), ("[f removeObjectForKey:@\"a\"];", "`f` does not change; make it a `MutableDictionary`"),
+           ("[f setObject:1 forKey:@\"a\"];", "`f` does not change"), ("Array<int> *k = d.allKeys;", "this gives an array of `String *`, and `k` is one of `int`"),
+           ("MutableArray<String *> *k = d.allKeys;", "`k` can change, so it needs an array of its own"), ("Array<String *> *k = f.allKeys; [k addObject:@\"b\"];", "`k` does not change"),
+           ("Array<int> *v = d.allValues; v[0] = 3;", "`v` is an `Array`, which does not change")]
+def keys():
+    """Dictionaries that keys are taken out of, against those of Python: what is there, and in which order."""
+    rc, out = run(WYVEC, "run", HERE / "tests/keys.wyv"); expect(rc == 0 and out == KEYS, out)
+    rc, out = run(WYVEC, "run", HERE / "tests/lasts.wyv"); expect(rc == 0 and out == "3 5 8 1\n3 9 0\n2 1\n", out)
+    sys.path.insert(0, str(HERE / "tests")); from random_dictionaries import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            (body, want), f = IN_KEYS[k], Path(d) / f"a{k}.wyv"
+            f.write_text("int main(void) { MutableDictionary<int> *d = [@{@\"a\": 1} mutableCopy]; Dictionary<int> *f = @{@\"a\": 1}; " + body + " return 0; }\n")
+            rc, out = run(WYVEC, "run", f); expect(rc != 0 and want in out and "WYV" not in out, f"{body}: {rc} {out[:400]}")
+        def random_one(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(IN_KEYS)))); list(pool.map(random_one, range(40)))
+
+tests |= {"methods of dictionaries": keys, "oracle: keys.wyv": lambda: oracle(HERE / "tests/keys.wyv"), "oracle: lasts.wyv": lambda: oracle(HERE / "tests/lasts.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}

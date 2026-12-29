@@ -278,6 +278,8 @@ These do what they do in Objective-C, on arrays of numbers, structs and strings,
 [found replaceObjectAtIndex:0 withObject:4];    // found[0] = 4;
 found.firstObject; found.lastObject; [found objectAtIndex:0];
 [found containsObject:4];
+[found removeObject:4];                         // all that are equal
+[found exchangeObjectAtIndex:0 withObjectAtIndex:1];
 ```
 
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for. Arrays of arrays do not have these methods yet.
@@ -423,8 +425,19 @@ if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
 The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
-order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`; a
-single key cannot be removed yet. Like an array that grows, a dictionary takes new keys in an
+order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
+`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. The others keep their order, so it takes longer
+the more keys there are.
+
+`d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
+the keys are from, which `for (String *key in d)` cannot:
+
+```objc
+Array<String *> *names = d.allKeys;
+for (String *key in d.allKeys) { if (d[key] == 0) { [d removeObjectForKey:key]; } }
+```
+
+`[d objectForKey:key]` and `[d setObject:value forKey:key];` are `d[key]` and `d[key] = value;`. Like an array that grows, a dictionary takes new keys in an
 `@autoreleasepool` inside its own as well. The hash is the same
 in every run, so somebody who chooses the keys can make it slow.
 

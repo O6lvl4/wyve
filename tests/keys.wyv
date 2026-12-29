@@ -1,0 +1,45 @@
+// Methods of dictionaries: taking keys out, and all keys and values at once.
+@interface P : Struct
+@property int k;
+@property String *name;
+@end
+@implementation P
+@end
+@interface T
++ (void)drop:(String *)k from:(MutableDictionary<int> *)d;
+@end
+@implementation T
++ (void)drop:(String *)k from:(MutableDictionary<int> *)d { [d removeObjectForKey:k]; }
+@end
+int main(void) {
+    MutableDictionary<int> *d = [@{@"a": 1, @"b": 2, @"c": 3, @"d": 4} mutableCopy];
+    [d setObject:9 forKey:@"e"];
+    [d removeObjectForKey:@"b"];
+    [d removeObjectForKey:@"none"];
+    [T drop:@"a" from:d];
+    for (String *k in d) { Log(@"%@ %d", k, [d objectForKey:k]); }
+    Array<String *> *ks = d.allKeys;
+    Array<int> *vs = [d allValues];
+    Log(@"%@ %lu %d %lu", [ks componentsJoinedByString:@","], vs.count, vs.lastObject, d.allKeys.count);
+    Log(@"%@ %d", [d.allKeys componentsJoinedByString:@"+"], [[d allKeys] containsObject:@"zz"]);
+    for (String *k in d.allKeys) { if (d[k] < 5) { [d removeObjectForKey:k]; } }
+    for (int v in [d allValues]) { Log(@"left %d", v); }
+    MutableDictionary<P> *ps = [MutableDictionary<P> dictionary];
+    ps[@"x"] = (P){1, @"one"};
+    [ps setObject:(P){2, @"two"} forKey:@"y"];
+    Log(@"%@ %d", [ps objectForKey:@"y"].name, ps[@"x"].k);
+    [ps removeObjectForKey:@"x"];
+    for (P p in ps.allValues) { Log(@"%d %@", p.k, p.name); }
+    MutableDictionary<String *, String *> *w = [MutableDictionary dictionary];
+    w[@"ja"] = @"Tokyo"; w[@"fr"] = @"Paris";
+    [w removeObjectForKey:@"ja"];
+    MutableArray<String *> *all = [w.allValues mutableCopy];
+    [all addObject:@"end"]; [all addObject:@"end"]; [all exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    Log(@"%@", [all componentsJoinedByString:@","]);
+    [all removeObject:@"end"];
+    Log(@"%lu %@", all.count, all[0]);
+    MutableArray<int> *xs = [@[1, 2, 1, 3, 1] mutableCopy];
+    [xs removeObject:1]; [xs exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    Log(@"%d %d %lu", xs[0], xs[1], xs.count);
+    return 0;
+}

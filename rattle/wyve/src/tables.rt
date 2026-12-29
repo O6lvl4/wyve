@@ -435,6 +435,11 @@ impl<'a> Tables<'a> {
         };
         if kind != Table::Strings(true) && kind != Table::Strings(false) {
             match (s, count) {
+                ("#joined:", 1) => {
+                    let mut all = counted(&[&keys, &ends]);
+                    all.push(one());
+                    return Ok(table("join:used:ends:count:by:", all));
+                }
                 ("containsKey:", 1) => return Ok(bin(Op::Ne, find_key(d, one()), Expr::Int(0))),
                 ("keyAtIndex:", 1) => return Ok(key_at(d, one())),
                 ("indexesSortedByKey", 0) => return Ok(table("sortKeys:used:ends:count:", counted(&[&keys, &ends]))),

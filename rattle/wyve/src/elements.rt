@@ -204,6 +204,14 @@ impl<'a> Elements<'a> {
                 return Ok(Expr::Index(d.clone(), Box::new(k.clone())));
             }
         }
+        // of the keys of a dictionary there need not be a copy for these
+        if let (Some((d, _, "keyAtIndex:")), [v]) = (self.all_of(names, &to), args.as_slice()) {
+            match s {
+                "componentsJoinedByString:" => return Ok(Expr::Call(d, String::from("#joined:"), vec![v.clone()])),
+                "containsObject:" => return Ok(Expr::Call(d, String::from("containsKey:"), vec![v.clone()])),
+                _ => {}
+            }
+        }
         let of = match self.of_array(names, &to) {
             Some((of, _)) => of,
             None => return Ok(e),
