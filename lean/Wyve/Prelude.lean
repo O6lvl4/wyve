@@ -216,6 +216,7 @@ def preludeText : String := "
     // and the last eight of the `most` bytes at the end and at the start: said like this, LLVM sees that all of
     // them are there. x86 does this from 8 bytes on: it is slow to find out that it took the wrong one of two ways
     if (n > 16) {
+        if (n > 64) { return [WYVBytes longSame:self.bytes and:other.bytes count:n]; }
         if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
         WYVUInteger last = n - 8;
         WYVUInteger most = last < 8 ? 8 : last;
