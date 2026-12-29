@@ -1,0 +1,102 @@
+@interface MAP : Struct
+@property MutableArray<Byte> *kBytes;
+@property MutableArray<UInteger> *kEnds;
+@property MutableArray<HELD> *kValues;
+@property MutableArray<UInteger> *kSlots;
+EXTRA- (UInteger)many;
+- (UInteger)find:(TYPE)key;
+- (UInteger)place:(TYPE)key;
+- (VALUE)at:(TYPE)key;
+- (void)put:(VALUE)v forKey:(TYPE)key;
+ADDS- (BOOL)containsKey:(TYPE)key;
+- (void)drop:(TYPE)key;
+- (void)clear;
+- (String *)keyAtIndex:(UInteger)i;
+- (VALUE)valueAtIndex:(UInteger)i;
+- (Array<String *> *)allKeys;
+- (Array<VALUE> *)allValues;
+@end
+@implementation MAP
+KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n - 1; }
+- (UInteger)find:(TYPE)key {
+    if (self.kEnds.count == 0) { return 0; }
+    return [WYVTable find:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
+}
+// The number of the key, which is there from now on. As in every dictionary, number 0 is none.
+- (UInteger)place:(TYPE)key {
+    UInteger k = [self find:key];
+    if (k != 0) { return k; }
+    NONE
+    if (self.kEnds.count == 0) {
+        [self.kEnds addObject:0];
+        [self.kValues addObject:none];
+        for (int i = 0; i < 8; i++) { [self.kSlots addObject:0]; }
+    }
+    k = self.kEnds.count;
+    UInteger start = self.kBytes.count;
+    for (UInteger i = 0; i < key.length; i++) { [self.kBytes addObject:key[i]]; }
+    [self.kEnds addObject:(start << 28) | key.length];
+    [self.kValues addObject:none];
+    UInteger first = k;
+    UInteger room = self.kSlots.count;
+    if (self.kEnds.count * 2 > room) {
+        for (UInteger i = 0; i < room; i++) { [self.kSlots addObject:0]; }
+        first = 1;
+    }
+    [self note:k from:first];
+    return k;
+}
+// Gives the keys from `first` to `k` a slot. If these are all, the slots are new.
+- (void)note:(UInteger)k from:(UInteger)first {
+    UInteger last = self.kSlots.count - 1;
+    if (first == 1) { for (UInteger i = 0; i < self.kSlots.count; i++) { self.kSlots[i] = 0; } }
+    for (UInteger j = first; j <= k; j++) {
+        UInteger v = self.kEnds[j];
+        UInteger at = [WYVTable hash:[String stringWithBytes:self.kBytes + (v >> 28) length:v & 268435455]] & last;
+        while (self.kSlots[at] != 0) { at = (at + 1) & last; }
+        self.kSlots[at] = j;
+    }
+}
+- (VALUE)at:(TYPE)key { UInteger k = [self find:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
+- (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
+ADDING- (BOOL)containsKey:(TYPE)key { return [self find:key] != 0; }
+// The keys after it move down, and so do their characters: what is left takes no more room than before.
+- (void)drop:(TYPE)key {
+    UInteger k = [self find:key];
+    if (k == 0) { return; }
+    UInteger start = self.kEnds[k] >> 28;
+    UInteger n = self.kEnds[k] & 268435455;
+    UInteger count = self.kEnds.count;
+    UInteger used = self.kBytes.count;
+    for (UInteger i = start + n; i < used; i++) { self.kBytes[i - n] = self.kBytes[i]; }
+    for (UInteger i = 0; i < n; i++) { [self.kBytes removeLastObject]; }
+    for (UInteger i = k + 1; i < count; i++) {
+        self.kEnds[i - 1] = self.kEnds[i] - (n << 28);
+        self.kValues[i - 1] = self.kValues[i];
+    }
+    [self.kEnds removeLastObject];
+    [self.kValues removeLastObject];
+    [self note:count - 2 from:1];
+}
+- (void)clear {
+    [self.kBytes removeAllObjects];
+    [self.kEnds removeAllObjects];
+    [self.kValues removeAllObjects];
+    [self.kSlots removeAllObjects];
+CLEAR}
+- (String *)keyAtIndex:(UInteger)i {
+    UInteger v = self.kEnds[i + 1];
+    return [String stringWithBytes:self.kBytes + (v >> 28) length:v & 268435455];
+}
+- (VALUE)valueAtIndex:(UInteger)i { return AT(i + 1); }
+- (Array<String *> *)allKeys {
+    MutableArray<String *> *all = [MutableArray array];
+    for (UInteger i = 0; i < [self many]; i++) { [all addObject:[self keyAtIndex:i]]; }
+    return all;
+}
+- (Array<VALUE> *)allValues {
+    MutableArray<VALUE> *all = [MutableArray array];
+    for (UInteger i = 0; i < [self many]; i++) { [all addObject:[self valueAtIndex:i]]; }
+    return all;
+}
+@end

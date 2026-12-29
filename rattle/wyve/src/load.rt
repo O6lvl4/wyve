@@ -9,6 +9,7 @@ use crate::constants::{given_in, Constants};
 use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
+use crate::maps;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_RESULTS};
 use crate::tree::*;
@@ -685,12 +686,27 @@ impl Files {
     }
 
     /// One more file with the structs of all results, which sees the types of all others: its number, if there are any.
+    /// Those of the dictionaries that are properties are there, too.
     fn with_results(&mut self, own: &[String]) -> L<Option<usize>> {
         let mut found = Vec::new();
+        let mut maps = Vec::new();
+        let has_own = own.iter().any(|w| w == "Result");
         let count = self.files.len();
         let mut users = Vec::new();
         for k in 0..count {
             let mut is_user = false;
+            if self.files[k].tokens.iter().any(|t| t.is_word("MutableDictionary") || t.is_word("Dictionary")) {
+                let before = maps.len();
+                let ts = std::mem::take(&mut self.files[k].tokens);
+                self.files[k].tokens = maps::spelled(ts, &mut maps)?;
+                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w)));
+            }
+            if has_own {
+                if is_user {
+                    users.push(k);
+                }
+                continue;
+            }
             for (method, of, star) in LIBRARY_RESULTS.iter() {
                 if !own.iter().any(|w| w == method) && self.files[k].tokens.iter().any(|t| t.is_word(method)) {
                     is_user = true;
@@ -715,10 +731,10 @@ impl Files {
                 users.push(k);
             }
         }
-        if found.is_empty() {
+        if found.is_empty() && maps.is_empty() {
             return Ok(None);
         }
-        let text = results::source(&found);
+        let text = format!("{}{}", results::source(&found), maps::source(&maps));
         let shown = format!("{LIBRARY_FOLDER}Results.wyv");
         let tokens = raw_tokens(&text, (count as u64) * FILE_LINES + 1)?;
         self.files.push(Source {
@@ -733,7 +749,7 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
-        let results = if own.iter().any(|w| w == "Result") { None } else { self.with_results(&own)? };
+        let results = self.with_results(&own)?;
         let mut k = 0;
         while k < self.files.len() {
             for (name, text, words) in LIBRARY.iter() {
@@ -1181,8 +1197,8 @@ fn only_public(ts: &[Token]) -> P<()> {
     for t in ts.iter() {
         if let Kind::Word(n) = &t.kind {
             let inside = n.strip_prefix("WYV").map_or(false, |r| r.starts_with(|c: char| c.is_ascii_uppercase()));
-            // `Result<T>` has such a name by now
-            if inside && !n.starts_with(results::RESULT) {
+            // `Result<T>`, and a dictionary that is a property, have such names by now
+            if inside && !n.starts_with(results::RESULT) && !maps::is_map(n) {
                 return fail(t.line, format!("`{n}` begins with `WYV`, as the compiler's own names do: a program needs another one"));
             }
         }

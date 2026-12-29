@@ -2,6 +2,7 @@
 
 use crate::number::literal_bits;
 use crate::given::INTO;
+use crate::maps::{KEPT, MAP};
 use crate::results::RESULT;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -729,6 +730,13 @@ fn unhidden(text: &str) -> String {
 /// A message with the names as programs have them: `WYVString` inside of the compiler is `String`. What C sees, like
 /// `WYVArray_int` and `WYVPool`, keeps its name.
 pub fn as_written(text: &str) -> String {
+    for (name, kind) in [(MAP, "MutableDictionary"), (KEPT, "Dictionary")] {
+        if let Some((before, rest)) = text.split_once(name) {
+            // `WYVMap_String` was written `MutableDictionary<String *> *`
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            return as_written(&format!("{before}{kind}<{}>{}", &rest[..end], &rest[end..]));
+        }
+    }
     if text.contains(RESULT) {
         // `WYVResult_String` was written `Result<String *> *`
         let mut parts = text.split(RESULT);

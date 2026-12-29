@@ -4,6 +4,7 @@ use crate::mutable::LETTERS;
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::devices::{SYNCHRONIZED, Interrupt, Place, Register, PLACE};
+use crate::maps::KEYS;
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
@@ -1565,6 +1566,20 @@ impl Parser {
         if self.names_next(x) {
             return fail(line, format!("`{}` is not there yet", x));
         }
+        let es = self.keyed(changes, line)?;
+        let x = String::from(x);
+        let mut out = vec![Stmt::Growing(format!("dictionary {}", ty), x.clone(), Expr::Int(0), line)];
+        for (k, e) in es {
+            out.push(Stmt::Assign(x.clone(), k, false, e, line));
+        }
+        if !changes {
+            out.push(Stmt::Growing(String::from("frozen"), x, Expr::Int(0), line));
+        }
+        Ok(out)
+    }
+
+    /// What `@{…}`, or `[@{…} mutableCopy]`, has: keys with their values.
+    fn keyed(&mut self, changes: bool, line: u64) -> P<Vec<(Expr, Expr)>> {
         if changes {
             self.expect("[")?;
         }
@@ -1581,15 +1596,7 @@ impl Parser {
                 return fail(line, String::from("a key is in here twice"));
             }
         }
-        let x = String::from(x);
-        let mut out = vec![Stmt::Growing(format!("dictionary {}", ty), x.clone(), Expr::Int(0), line)];
-        for (k, e) in es {
-            out.push(Stmt::Assign(x.clone(), k, false, e, line));
-        }
-        if !changes {
-            out.push(Stmt::Growing(String::from("frozen"), x, Expr::Int(0), line));
-        }
-        Ok(out)
+        Ok(es)
     }
 
     /// A statement that changes a variable, or an element of an array, up to its `;`.
@@ -1669,6 +1676,12 @@ impl Parser {
         let mut add = false;
         let mut first = Vec::new();
         let value = match sign {
+            // for a property: `maps.rt`
+            "=" if n.contains('.') && (self.is("@{") || self.is("[") && self.symbol_at(1, "@{")) => {
+                let copies = self.is("[");
+                let all = self.keyed(copies, line)?;
+                Expr::Call(String::from(KEYS), String::new(), all.into_iter().flat_map(|e| [e.0, e.1]).collect())
+            }
             "=" => {
                 let (before, e) = self.chained(line)?;
                 first = before;

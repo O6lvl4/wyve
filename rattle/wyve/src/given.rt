@@ -157,6 +157,20 @@ impl<'a> Given<'a> {
         })
     }
 
+    /// What this call returns: by the type of what it is sent to, or if every method of that name returns the same.
+    fn gives(&self, names: &Names, e: &Expr) -> Option<Gives> {
+        let (to, s) = match e {
+            Expr::Call(x, s, _) => (self.type_of(names, x).or(Some(x.clone())), s),
+            Expr::Send(_, s, _) => (None, s),
+            _ => return None,
+        };
+        let known = |i: &(String, Vec<Sig>, u64)| to.as_ref().map_or(false, |t| *t == i.0) && i.1.iter().any(|m| m.selector == *s);
+        let one = self.program.ifaces.iter().any(known);
+        let mut all = self.program.ifaces.iter().filter(|i| !one || known(i)).flat_map(|i| i.1.iter()).filter(|m| m.selector == *s).map(|m| &m.gives);
+        let first = all.next()?;
+        if all.all(|g| g == first) { Some(first.clone()) } else { None }
+    }
+
     /// Each of these, which are worked out from left to right. If a later one has such a call, that is made before the
     /// statement, and so the calls of those before it are made before that.
     fn in_order(&mut self, names: &Names, es: Vec<&Expr>, first: &mut Vec<Stmt>, line: u64) -> E<Vec<Expr>> {
@@ -167,7 +181,12 @@ impl<'a> Given<'a> {
             if i < last && !matches!(new, Expr::Var(_) | Expr::Block(_, _, _)) && self.acts(&new) {
                 self.count += 1;
                 let x = format!("given${}", self.count);
-                first.push(Stmt::Record(String::from("#auto"), x.clone(), vec![new], false, line));
+                first.push(match self.gives(names, &new) {
+                    Some(Gives::Value(t)) => Stmt::Declare(t, x.clone(), new, line),
+                    Some(Gives::String) => Stmt::Record(String::from("WYVString"), x.clone(), vec![new], false, line),
+                    Some(Gives::Struct(n)) => Stmt::Record(n, x.clone(), vec![new], false, line),
+                    _ => Stmt::Record(String::from("#auto"), x.clone(), vec![new], false, line),
+                });
                 out.push(var(&x));
             } else {
                 out.push(new);

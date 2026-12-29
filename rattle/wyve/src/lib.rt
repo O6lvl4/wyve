@@ -25,6 +25,7 @@ pub mod kernel;
 pub mod later;
 pub mod lex;
 pub mod load;
+pub mod maps;
 pub mod matrix;
 pub mod number;
 pub mod mutable;
