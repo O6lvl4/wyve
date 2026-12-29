@@ -246,7 +246,7 @@ Memory that lives longer comes from a pool:
 ```objc
 @autoreleasepool {
     Array<int> *squares = [Table squaresBelow:n];               // from a function that returns one
-    Array<Ball> *balls = [Array<Ball> arrayWithLength:n];    // zeroed; balls.length is n
+    MutableArray<Ball> *balls = [MutableArray arrayWithLength:n];    // zeroed; balls.count is n
 }                                                                  // both are freed here
 ```
 
@@ -282,7 +282,7 @@ Such a method can return a number, a struct or a string, but not an array yet: l
 
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
 
-One that only reads takes a `Array<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
+One that only reads takes an `Array<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
 either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
 
 ```objc
@@ -296,7 +296,9 @@ either kind, and any array whose length is known. How much is in it comes along,
 
 For C this is `int T_sum_(const int *xs, size_t count)`.
 
-A `Array<int> *` may be passed where an `int *` is expected, and `int *` is accepted as its type.
+An `Array` does not change once it has a name, whether it was written out, came from a call, or was passed. What is to change is a
+`MutableArray`: `[MutableArray arrayWithLength:n]` has `n` zeros in it, and can grow from there. Either may be passed where a
+`const int *` is expected, and a `MutableArray<int> *` where an `int *` is.
 For C, such a function returns a pointer and a length. They are valid until the C code closes
 the pool it opened: [`pools.c`](../lean/tests/pools.c). Each thread has its own pools.
 

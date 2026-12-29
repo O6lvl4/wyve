@@ -297,6 +297,9 @@ def arrayName : String := "WYVArray"
 /-- One that does not change once it is made. -/
 def constantName : String := "WYVDictionary"
 
+/-- The room of an array that starts with `n` zeros in it. -/
+def zerosName : String := "#zeros"
+
 inductive SStmt
   /-- `WYVLog(@"…", …);`, its format taken apart -/
   | log (parts : List (Piece × SExpr)) (line : Nat)
@@ -314,9 +317,10 @@ inductive SStmt
   | record (type x : String) (e : List SExpr) (list : Bool) (line : Nat)
   /-- `Ball balls[len];` -/
   | records (type x : String) (len : SExpr) (line : Nat)
-  /-- `WYVArray<int> *x = [WYVArray<int> arrayWithLength:n];`, or from a call that returns one -/
+  /-- `int *x = [WYVMutableArray<int> arrayWithLength:n];`, or from a call that returns one -/
   | pointer (type x : String) (e : SExpr) (line : Nat)
-  /-- `WYVMutableArray<int> *x = [WYVMutableArray<int> arrayWithCapacity:n];` -/
+  /-- `WYVMutableArray<int> *x = [WYVMutableArray<int> arrayWithCapacity:n];`. If `room` is `zeros n`, it has `n` of them.
+  With the type `fixed` it says that `x` does not change from here on. -/
   | growing (type x : String) (room : SExpr) (line : Nat)
   /-- `@autoreleasepool { … }` -/
   | pool (body : List SStmt) (line : Nat)
@@ -1077,18 +1081,26 @@ partial def parseUnary : P SExpr := do
     let head ← if literal.isSome then pure "" else match (← peek).kind with
       | .ident "WYVArray" => do
         discard next
+        if (← peek).kind == .ident "arrayWithLength" then
+          failAt t.line s!"an `{arrayName}` does not change, so nothing could fill one of zeros: write `[{growingName} arrayWithLength:n]`"
         let ty ← parseHolds
-        let how := s!"`[{arrayName}<{ty}> arrayWithLength:n]`"
         let l ← peek
-        unless l.kind == .ident "arrayWithLength" do failAt l.line s!"expected {how}"
-        discard next
-        expect ":"
-        let n ← parseExpr
-        expect "]"
-        return .call ty "alloc:" [n]
+        let how := s!"`[{growingName}<{ty}> arrayWithLength:n]`"
+        if l.kind == .ident "arrayWithLength" then failAt l.line s!"an `{arrayName}` does not change, so nothing could fill one of zeros: write {how}"
+        failAt l.line s!"expected `@[…]`, or {how}"
       -- `[WYVMutableArray<int> array]`, as a row
-      | .ident "WYVMutableArray" => discard next; if ← isSym "<" then discard <| parseHolds (keys := false)
-                                    pure growingName
+      | .ident "WYVMutableArray" => do
+        discard next
+        let ty ← if ← isSym "<" then some <$> parseHolds (keys := false) else pure none
+        let l ← peek
+        if l.kind == .ident "arrayWithLength" then
+          let some ty := ty | failAt l.line s!"an array of what? `[{growingName}<int> arrayWithLength:n]` says it"
+          discard next
+          expect ":"
+          let n ← parseExpr
+          expect "]"
+          return .call ty "alloc:" [n]
+        pure growingName
       | .ident n => if (typeNames.lookup n).isSome then discard next; pure n else parseField (← ident "an interface or a struct")
       | _ => ident "an interface or a struct"
     let to : Option SExpr ← if ← isSym "[" then do
@@ -1103,7 +1115,7 @@ partial def parseUnary : P SExpr := do
     if first == "alloc" then
       let of := if head.isEmpty then "int" else head
       if (typeNames.lookup of).isNone then failAt t.line s!"`[{of} alloc]` goes with an `init`: `[[{of} alloc] init]`"
-      failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{arrayName}<{of}> arrayWithLength:n]` makes one"
+      failAt t.line s!"nothing is allocated by itself here: a pool holds arrays, and `[{growingName}<{of}> arrayWithLength:n]` makes one"
     if first == "stringWithFormat" && head == "WYVString" then
       expect ":"
       let f ← next
@@ -1246,7 +1258,7 @@ def parseMade (type x : String) (changes : Bool) (line : Nat) : P (List SStmt) :
   if changes || type == "WYVString" || type.startsWith "[" then
     return .growing type x (.int (max 8 es.length)) line :: add ++ if changes then [] else [.growing "frozen" x (.int 0) line]
   return .pointer type x (.call type "alloc:" [.int es.length]) line ::
-    es.zipIdx.map fun (e, i) => .assign x (.int i) false e line
+    es.zipIdx.map (fun (e, i) => SStmt.assign x (.int i) false e line) ++ [.growing "fixed" x (.int 0) line]
 
 /-- `@{@"a": 1}`, or `[@{@"a": 1} mutableCopy]`, as the dictionary `x`. -/
 def parseMadeKeys (type x : String) (changes : Bool) (line : Nat) : P (List SStmt) := do
@@ -1540,7 +1552,7 @@ partial def parseLog (name : String) (line : Nat) : P SStmt := do
 partial def parsePointer (type : String) (line : Nat) : P SStmt := do
   expect "*"
   let x ← ident "a name for the array"
-  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{arrayName}<{type}> arrayWithLength:n]`, or a call that returns one"
+  unless ← isSym "=" do failAt line s!"`{x}` needs an array to name: `[{growingName}<{type}> arrayWithLength:n]`, or a call that returns one"
   expect "="
   let e ← parseExpr
   if (typeNames.lookup type).isNone then
@@ -1686,7 +1698,7 @@ partial def parseStmt : P (List SStmt) := do
       for x in s.filterMap fun | .decl _ x _ _ | .record _ x _ _ _ => some x | _ => none do
         if (ahead.dropWhile (·.kind != .ident x)).tail.head?.any (·.kind != .sym "=") then failAt t.line s!"`{x}` is `const`, and needs a value: nothing can give it one later"
       let names := s.filterMap fun | .decl _ x _ _ | .record _ x _ _ _ | .buffer _ x _ _ | .records _ x _ _ | .pointer _ x _ _ => some x | _ => none
-      if names.isEmpty || s.any (fun | .growing .. => true | _ => false) then failAt t.line "after `const` comes a variable with its type"
+      if names.isEmpty || s.any (fun | .growing t .. => t != "fixed" | _ => false) then failAt t.line "after `const` comes a variable with its type"
       return s ++ names.map fun x => SStmt.growing "fixed" x (.int 0) t.line
     | .ident "static" => do
       discard next
@@ -1738,7 +1750,10 @@ partial def parseStmt : P (List SStmt) := do
           let made ← parseMade ty x false t.line
           expect ";"
           return made
-        return [(← parsePointer ty t.line)]
+        let s ← parsePointer ty t.line
+        -- a row, and an array of strings, are looked after by the passes for those
+        if ty == "WYVString" || ty.startsWith "[" then return [s]
+        return s :: match s with | .pointer _ x _ l => [.growing "fixed" x (.int 0) l] | _ => []
       if n == constantName then
         discard next
         let ty ← parseHolds (keys := true)
@@ -1784,6 +1799,10 @@ partial def parseStmt : P (List SStmt) := do
         let l ← ident how
         let room ← if l == (if twice then "init" else "array") || !twice && l == "new" then pure (SExpr.int 8)
           else if l == (if twice then "initWithCapacity" else "arrayWithCapacity") then do expect ":"; parseExpr
+          else if l == (if twice then "initWithLength" else "arrayWithLength") then do
+            if ty == "WYVString" || ty.startsWith "[" then unsup t.line s!"an array of `{ty}` that starts with a length"
+            expect ":"
+            pure (.call zerosName "" [← parseExpr])
           else failAt m.line s!"expected {how}"
         expect "]"; expect ";"
         return [.growing ty x room t.line]

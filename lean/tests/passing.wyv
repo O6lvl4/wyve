@@ -134,7 +134,7 @@ typedef struct { UInteger key; double sum; Byte mark; } Row;
     while (YES) {
         [Pass add:n to:xs];
         @autoreleasepool {
-            Array<int> *t = [Array<int> arrayWithLength:3];
+            MutableArray<int> *t = [MutableArray arrayWithLength:3];
             t[1] = (int)xs.count;
             if (t[1] > 40 || i > 5) { return t[1] + (int)i; }
         }

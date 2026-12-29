@@ -95,7 +95,7 @@
 {
     @autoreleasepool {
         WYVArray<WYVUInteger> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
-        WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:count];
+        WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:count];
         for (WYVUInteger i = 0; i < order.length; i++) { next[i + 1] = ends[order[i] + 1]; }
         [WYVCopy uint64:next to:ends count:count];
     }
@@ -106,7 +106,7 @@
     if (count < 2) { return @""; }
     WYVUInteger letters = 0;
     for (WYVUInteger i = 1; i < count; i++) { letters += ends[i] & 268435455; }
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
+    WYVByte *all = [WYVMutableArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
     WYVUInteger at = 0;
     for (WYVUInteger i = 0; i + 1 < count; i++) {
         if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
@@ -174,8 +174,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -203,8 +203,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -232,8 +232,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -261,8 +261,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -290,8 +290,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -319,8 +319,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
@@ -348,8 +348,8 @@
 {
     WYVUInteger n = 0;
     if (count > 0) { n = count - 1; }
-    WYVArray<WYVUInteger> *order = [WYVArray<WYVUInteger> arrayWithLength:n];
-    WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *order = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
+    WYVUInteger *next = [WYVMutableArray<WYVUInteger> arrayWithLength:n];
     for (WYVUInteger i = 0; i < n; i++) { order[i] = i; }
     WYVUInteger width = 1;
     while (width < n) {
