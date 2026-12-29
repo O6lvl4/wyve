@@ -1241,6 +1241,12 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
                 None => {
+                    if let (Some((y, start, _)), "Wyve$Table") = (row_of(a), iface) {
+                        // of a dictionary in a struct, which tells how many there are by itself: `sources/map.wyv`
+                        whole.push(eb(Op::Add, ev(y), start.clone()));
+                        at += 1;
+                        continue;
+                    }
                     if row_of(a).is_some() {
                         return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `Wyve$Array<…> *`, which knows its `count`", head_of(p), selector));
                     }
