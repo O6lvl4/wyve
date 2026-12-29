@@ -682,6 +682,9 @@ def asked_once():
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
+    # numbers with a sign: the same on x86, and there the total is asked about too
+    body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
+    expect((body.count("68719476736"), body.count(" mul i64")) == ((2, 9) if X86 else (0, 1)) and body.count("smul.with.overflow") == 1, body)
 
 
 def signed_once():
