@@ -13,4 +13,5 @@ jobs:
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
           f="-O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
-          clang $f -c w.ll -o w.o; clang -O3 -march=native -w m.c w.o -o m && ./m
+          case "$(grep -m1 'model name' /proc/cpuinfo)" in *7763*) c=znver3;; *9V74*) c=znver4;; *9V45*) c=znver5;; *8370C*) c=icelake_server;; *6973P*|*6975P*) c=graniterapids;; *) c=sapphirerapids;; esac
+          echo "form of $c"; clang $f -c $c.ll -o w.o; clang -O3 -march=native -w m.c w.o -o m && ./m
