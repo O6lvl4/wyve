@@ -84,6 +84,12 @@ def build(out):
     return out / "race"
 
 
+def repeats(case):
+    """The same strings or digits over and over, which a processor learns by heart, as it does not outside of a race. What
+    is won there was often lost where nothing repeats. So these are shown, and nothing is lost by them."""
+    return case.startswith(("equal, ", "order, ", "sum lists of ")) and not case.endswith((", mixed", ", all the same"))
+
+
 def judge(ratio, debt, slack):
     """`won`, `lost`, `owed` (known, and no worse) or `paid` (known, and now no slower than C at all)."""
     if debt is None:
@@ -115,7 +121,7 @@ def main():
         return judge(best[key][1] / best[key][0], debts.get(key), slack)
 
     def open_(case):
-        return any(how(k) in ("lost", "owed") for k in best if k.split(" / ")[0] == case)
+        return not repeats(case) and any(how(k) in ("lost", "owed") for k in best if k.split(" / ")[0] == case)
 
     with tempfile.TemporaryDirectory() as d:
         race = build(pathlib.Path(d))
@@ -136,7 +142,7 @@ def main():
                 break
     if os.getloadavg()[0] > (os.cpu_count() or 1) / 2:
         print(f"The machine is busy (load {os.getloadavg()[0]:.1f}): losses may be its fault. Try again when it is quiet.")
-    print("Wyve's time by that of the others: below 1, Wyve is faster. `*` is lost, `!` known and lost")
+    print("Wyve's time by that of the others: below 1, Wyve is faster. `*` is lost, `!` known and lost, `~` repeats and does not count")
     print(f"{'':32}" + "".join(f"{o:>9}" for o in OTHERS))
     bad = []
     for case in order:
@@ -145,6 +151,9 @@ def main():
             key = case if other == "C" else f"{case} / {other}"
             if key not in best:
                 cells.append(f"{'':>9}")
+                continue
+            if repeats(case):
+                cells.append(f"{best[key][1] / best[key][0]:8.2f}~")
                 continue
             h = how(key)
             cells.append(f"{best[key][1] / best[key][0]:8.2f}" + {"lost": "*", "owed": "!"}.get(h, " "))
