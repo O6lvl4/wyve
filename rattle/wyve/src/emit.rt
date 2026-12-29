@@ -1096,7 +1096,7 @@ fn asks_rare(b: &Block) -> Option<bool> {
     }
 }
 
-/// `c ? a : b`, or an `if` that goes on either way. In `orderShort:` it is where two strings differ, and in `sinf(x)` and
+/// `c ? a : b`, or an `if` that goes on either way. In `orderShort:` and `orderBefore:` it is where two strings differ, and in `sinf(x)` and
 /// its like that depends on the number, half of the time
 /// one and half of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
 fn is_choice(b: &Block, blocks: &[Block]) -> bool {
@@ -1397,7 +1397,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
         }
-        if let (true, Some(last)) = ((f.iface == "WYVMath" || f.symbol == "WYVString__orderShort_") && is_choice(b, &blocks), t.out.last_mut()) {
+        if let (true, Some(last)) = ((f.iface == "WYVMath" || matches!(f.symbol.as_str(), "WYVString__orderShort_" | "WYVString__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
             last.push_str(", !unpredictable !{}");
         }
     }
