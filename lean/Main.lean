@@ -1381,13 +1381,16 @@ def oracleCpus (dir : System.FilePath) (m : Module) (file : String) (sme : Bool)
   let mut ok := true
   for (cpu, has) in m.cpus m.here do
     let ll := dir / "cpu.ll"
-    IO.FS.writeFile ll (emit file (← get (elabModule { m with here := has })) sme)
+    -- that all of them are allowed was looked at before
+    IO.FS.writeFile ll (emit file (← get (elabOne { m.on has with here := [] })) sme)
     let mut failed := []
-    for opt in ["-O0", "-O2", "-O3"] do
-      let (obj, exe) := ((dir / "cpu.o").toString, (dir / "cpu").toString)
+    let runs ← ["-O0", "-O2", "-O3"].mapM fun opt => IO.asTask do
+      let (obj, exe) := ((dir / s!"cpu{opt}.o").toString, (dir / s!"cpu{opt}").toString)
       clang #[opt, "-c", "-Wno-override-module", "-o", obj, ll.toString]
       clang #["-o", exe, driver, obj, "-lm"]
-      let r ← IO.Process.output { cmd := exe }
+      return (opt, ← IO.Process.output { cmd := exe })
+    for run in runs do
+      let (opt, r) ← IO.ofExcept run.get
       IO.print r.stdout
       if r.exitCode != 0 then failed := failed ++ [opt]
     IO.println s!"oracle, as on {cpu}: {if failed.isEmpty then "bit-exact at -O0, -O2 and -O3" else s!"FAILED at {", ".intercalate failed}"} ({t.text})"
