@@ -551,6 +551,10 @@ import platform
 X86 = platform.machine() in ("x86_64", "AMD64")
 SCAN_SABOTAGE += [
   ("scan: found one late", re.compile(r"(%\S+\.zeros) = (call i64 @llvm.cttz.i64\(i64 %\S+, i1 true\))"), r"\1.z = \2\n  \1 = xor i64 \1.z, 1"),
+  ("same: goes on too far on", "%.i2 = add i64 %.i, 128", "%.i2 = add i64 %.i, 136", "compare"),
+  ("same: starts too late", "%.from = sub i64 128, %.past", "%.from = sub i64 160, %.past", "compare"),
+  ("same: stops too soon", "%.again = icmp ult i64 %.i2, %.tail", "%.again = icmp ult i64 %.i2, 256", "compare"),
+  ("same: the last one not seen", "%.tail = sub i64 %n, 128", "%.tail = sub i64 %n, 129", "compare"),
 ] if X86 else [  # one bit for each, or four
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
