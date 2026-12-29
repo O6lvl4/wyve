@@ -232,6 +232,8 @@ pub struct Contracts {
     pub reassoc: bool,
     /// `@interrupt(34, at: 0x09010000)`
     pub interrupt: Option<(u64, u64)>,
+    /// `@symbol("write")`: the function of C that a method of a `CLibrary` is
+    pub symbol: Option<String>,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -240,7 +242,7 @@ impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
             effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, seen: Vec::new(),
+            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, seen: Vec::new(),
         }
     }
 }

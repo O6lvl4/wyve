@@ -92,7 +92,7 @@ fn not_from_c(d: &Def) -> Option<&'static str> {
 
 fn seen(d: &Def) -> Option<Seen> {
     match d {
-        Def::Sys(_) => None,
+        Def::Sys(_) | Def::C(_) => None,
         Def::Kernel(k) => {
             let mut notes = notes_of(&|x| String::from(x), &k.bounds, &k.params);
             notes.extend(k.limits.iter().map(|(n, most)| format!("`{}` may be at most {most}.", c_ident(n))));

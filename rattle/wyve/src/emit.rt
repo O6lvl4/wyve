@@ -1709,6 +1709,19 @@ fn twice(f: &Fun, text: String, on: Machine) -> String {
     s
 }
 
+/// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
+/// widening of a `BOOL`, is done here, and `in place` it costs nothing.
+fn foreign_text(d: &Def, f: &Foreign) -> String {
+    let type_of = |p: &Param| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t));
+    let list: Vec<String> = f.params.iter().map(|p| format!("{} %{}", type_of(p), p.name)).collect();
+    let (list, ret) = (list.join(", "), returned(d.ret()));
+    let end = match f.ret {
+        None => format!("  call void @{}({list})\n  ret void", f.name),
+        Some(t) => format!("  %.r = call {ret} @{}({list})\n  ret {} %.r", f.name, text_of(t)),
+    };
+    format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
+}
+
 /// The text of a definition, with metadata from number `md` on. `whole` is for the one place where it is defined, and
 /// not for a copy that is only there to be put in place.
 fn def_text(d: &Def, on: Machine, md: usize, whole: bool) -> (String, Vec<String>) {
@@ -1720,6 +1733,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool) -> (String, Vec<String
             }
             emit_fn(f, on, if whole { Some(md) } else { None })
         }
+        Def::C(f) => (foreign_text(d, f), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
     }
 }
@@ -1807,6 +1821,17 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if q.main {
         more.push(String::from(sources::main_for(q.prints, q.args)));
     }
+    // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
+    let mut declared: Vec<&str> = Vec::new();
+    for (_, d) in q.own.iter().chain(q.copied.iter()) {
+        if let Def::C(f) = d {
+            if !declared.contains(&f.name.as_str()) && !sources::declarations().iter().any(|d| d.0[1..] == *f.name) {
+                declared.push(&f.name);
+                let types: Vec<String> = f.params.iter().map(|p| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t))).collect();
+                more.push(format!("\ndeclare {} @{}({})\n", returned(f.ret), f.name, types.join(", ")));
+            }
+        }
+    }
     let used: Vec<&str> = sources::declarations().into_iter().filter(|d| names.contains(&d.0[1..])).map(|d| d.1).collect();
     if !used.is_empty() {
         more.push(format!("\n{}\n", used.join("\n")));
@@ -1840,7 +1865,7 @@ pub fn def_weight(d: &Def) -> usize {
     match d {
         Def::Fun(f) => code_weight(&f.body) + 10 * f.bufs.len() + 10,
         Def::Kernel(_) => 40,
-        Def::Sys(_) => 0,
+        Def::Sys(_) | Def::C(_) => 0,
     }
 }
 
@@ -1848,7 +1873,7 @@ fn is_own(d: &Def) -> bool {
     match d {
         Def::Fun(f) => !is_prelude(&f.iface),
         Def::Kernel(k) => !is_prelude(&k.iface),
-        Def::Sys(_) => false,
+        Def::Sys(_) | Def::C(_) => false,
     }
 }
 

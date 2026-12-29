@@ -85,7 +85,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
         let (iface, selector) = match d {
             Def::Fun(f) => (&f.iface, &f.selector),
             Def::Kernel(k) => (&k.iface, &k.selector),
-            Def::Sys(_) => continue,
+            Def::Sys(_) | Def::C(_) => continue,
         };
         if is_prelude(iface) || symbol.contains('$') {
             continue;
@@ -135,7 +135,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
                 let promises = promises_of(&f.params, &f.bounds, &[]);
                 out.push(Report { name, kind, proven: false, fates, vectors, promises, aside: f.accel.is_some(), demands, line: f.line });
             }
-            Def::Sys(_) => {}
+            Def::Sys(_) | Def::C(_) => {}
         }
     }
     Ok(out)

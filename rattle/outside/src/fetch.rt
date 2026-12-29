@@ -240,9 +240,10 @@ impl Shelf {
 
     /// What a package can do to the world, by what its face reaches; and what it asks of callers. An error if it does
     /// not compile.
-    fn powers(&self, locked: &[Locked], l: &Locked) -> S<(Vec<&'static str>, usize)> {
+    fn powers(&self, locked: &[Locked], l: &Locked) -> S<(Vec<String>, usize)> {
         let dir = join(&self.dir, &locked_folder(l));
         let mut ops: Vec<Sys> = Vec::new();
+        let mut of_c: Vec<String> = Vec::new();
         let mut asks = 0;
         let mut any = false;
         for n in stopped(names_in(&dir))? {
@@ -258,11 +259,14 @@ impl Shelf {
             for (symbol, d) in p.iter() {
                 match d {
                     Def::Sys(op) => ops.push(*op),
+                    Def::C(f) => if !of_c.contains(&f.name) {
+                        of_c.push(f.name.clone());
+                    },
                     d => {
                         let iface = match d {
                             Def::Fun(f) => &f.iface,
                             Def::Kernel(k) => &k.iface,
-                            Def::Sys(_) => continue,
+                            Def::Sys(_) | Def::C(_) => continue,
                         };
                         if !symbol.contains('$') && !is_prelude(iface) {
                             asks += d.params().iter().filter(|q| q.noalias).count();
@@ -274,7 +278,12 @@ impl Shelf {
         if !any {
             return Err(format!("{} {} has no `.wyv` files in its folder, so there is nothing to import", l.address, l.version.shown()));
         }
-        Ok((abilities(&ops), asks))
+        let mut all: Vec<String> = abilities(&ops).into_iter().map(|a| String::from(a)).collect();
+        if !of_c.is_empty() {
+            of_c.sort();
+            all.push(format!("call these functions of C, which can do anything: {}", of_c.join(", ")));
+        }
+        Ok((all, asks))
     }
 }
 
@@ -298,7 +307,7 @@ fn abilities(ops: &[Sys]) -> Vec<&'static str> {
     all.iter().filter(|a| ops.iter().any(|o| a.0.contains(o))).map(|a| a.1).collect()
 }
 
-fn describe(p: &(Vec<&'static str>, usize)) -> String {
+fn describe(p: &(Vec<String>, usize)) -> String {
     let mut s = if p.0.is_empty() {
         String::from("it only computes: it cannot print, or touch files or the network")
     } else {

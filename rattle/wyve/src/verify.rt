@@ -12,6 +12,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.params.clone(),
             Def::Kernel(k) => k.params.clone(),
+            Def::C(f) => f.params.clone(),
             Def::Sys(op) => op.params(),
         }
     }
@@ -20,6 +21,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.bounds.clone(),
             Def::Kernel(k) => k.bounds.clone(),
+            Def::C(f) => f.bounds.clone(),
             Def::Sys(op) => op.bounds(),
         }
     }
@@ -29,7 +31,7 @@ impl Def {
             Def::Fun(f) => f.effect.as_ref(),
             Def::Kernel(k) => k.effect.as_ref(),
             // none, so that nothing with an `@effect` can ask for anything
-            Def::Sys(_) => None,
+            Def::Sys(_) | Def::C(_) => None,
         }
     }
 
@@ -37,6 +39,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.ret,
             Def::Kernel(_) => None,
+            Def::C(f) => f.ret,
             Def::Sys(op) => op.ret(),
         }
     }
@@ -45,6 +48,7 @@ impl Def {
         match self {
             Def::Fun(f) => f.line,
             Def::Kernel(k) => k.line,
+            Def::C(f) => f.line,
             Def::Sys(_) => 1,
         }
     }

@@ -288,6 +288,9 @@ pub fn evidence(file: &str, files: &Files, out: &str, p: &Prog, ir: &str, talk: 
                 let selector = SYSTEM.iter().find(|s| s.0 == *op).map_or("", |s| s.2);
                 ("system", 1, false, vec![claim(format!("`{selector}` asks the system for what it says, and hands on the answer"), "open", "trusted: emit.rt and the system; the theorems hold for any answer")])
             }
+            Def::C(f) => ("foreign", f.line, false, vec![
+                claim(format!("C's `{}` is what the declaration says, and touches no more of the arrays than `@bounds` allows", f.name), "open", "nothing here can see what it does"),
+            ]),
             Def::Kernel(k) => {
                 let mut all = kernel_claims(k);
                 all.extend(validated(&found, &k.symbol));
