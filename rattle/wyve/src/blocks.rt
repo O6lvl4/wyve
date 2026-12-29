@@ -1,0 +1,1068 @@
+//! Blocks (`Blocks.lean`). One can only be written where it is passed, and only be called or passed on by
+//! what it is passed to, so it is always known which one a call runs. Before anything else looks at a
+//! function, blocks are rewritten to functions:
+//!
+//!     [Table each:xs do:^(int x) { if (x > low) { … } }];
+//!
+//! is, with `low` from around the block, which as in Objective-C is a copy,
+//!
+//!     + (void)f$block1:(int)x low:(int)low { if (x > low) { … } }        what the block does
+//!     + (void)each$…:(int *)xs … low$1:(int)low$1                        `each:do:`, for this block
+//!       { … body(xs[i]); … }    →    { … [T f$block1:xs[i] low:low$1]; … }
+
+use crate::lex::{tokens, Kind, Mistake, Token};
+use crate::parse::Parser;
+use crate::program::*;
+use crate::sources;
+use crate::tree::*;
+use crate::walk::*;
+use std::cmp::Ordering;
+
+/// What a name stands for, as far as passing it on goes.
+#[derive(Clone)]
+enum Held {
+    Value(Type),
+    /// What it holds, and whether that is `const`
+    Array(String, bool),
+    Growing(String),
+    Block(Ran),
+}
+
+/// The function that a block has become: its interface and selector, how many arguments the program passes,
+/// and what else it gets
+#[derive(Clone)]
+struct Ran {
+    iface: String,
+    selector: String,
+    arity: usize,
+    more: Vec<Expr>,
+}
+
+/// The innermost comes first.
+type Scope = Vec<(String, Held)>;
+
+/// One thing from around a block, with its name there.
+type Capture = (String, Held);
+
+/// `^int|Ball|Ball`, taken apart: what it returns, and what it gets.
+fn block_type(t: &Type) -> Option<(String, Vec<String>)> {
+    if let Type::Record(n, _, _) = t {
+        let mut parts = n.strip_prefix("^")?.split('|').map(|p| String::from(p));
+        let ret = parts.next()?;
+        return Some((ret, parts.collect()));
+    }
+    None
+}
+
+fn takes_block(s: &Sig) -> bool {
+    s.params.iter().any(|p| block_type(&p.ty).is_some())
+}
+
+/// The type of a parameter called `ty` in the source.
+fn named_type(ty: &str) -> Type {
+    match Number::named(ty) {
+        Some(t) => Type::Value(t),
+        None => Type::Record(String::from(ty), false, false),
+    }
+}
+
+/// What a parameter is.
+fn held_by(p: &Param) -> Held {
+    match &p.ty {
+        Type::Record(n, pointer, is_const) => {
+            if let Some(t) = n.strip_prefix("growing ") {
+                Held::Growing(String::from(t))
+            } else if let Some(t) = n.strip_prefix("reading ") {
+                Held::Array(String::from(t), true)
+            } else if n.starts_with("dictionary ") || !*pointer {
+                Held::Value(p.ty.clone())
+            } else {
+                Held::Array(n.clone(), *is_const)
+            }
+        }
+        Type::Pointer(t, is_const) => Held::Array(String::from(t.name()), *is_const),
+        Type::Value(_) => Held::Value(p.ty.clone()),
+    }
+}
+
+fn scope_of(params: &[Param]) -> Scope {
+    params.iter().map(|p| (p.name.clone(), held_by(p))).collect()
+}
+
+/// Does it change how much is in `x`, or may it, by passing `x` on?
+fn grows(x: &str, e: &Expr) -> bool {
+    let is_it = |a: &Expr| match a {
+        Expr::Var(y) => head_of(y) == x,
+        _ => false,
+    };
+    match e {
+        Expr::Call(y, s, args) => {
+            let changes = matches!(s.as_str(), "addObject:" | "addObjectsFromArray:" | "removeLastObject" | "removeAllObjects");
+            (y == x && changes) || args.iter().any(|a| is_it(a) || grows(x, a))
+        }
+        Expr::Send(y, _, args) => grows(x, y) || args.iter().any(|a| is_it(a) || grows(x, a)),
+        Expr::Block(_, _, _) => {
+            let mut used = Vec::new();
+            e.uses(&mut used);
+            used.iter().any(|y| y == x)
+        }
+        e => e.parts().iter().any(|a| grows(x, a)),
+    }
+}
+
+pub fn grows_in(x: &str, body: &[Stmt]) -> bool {
+    body.iter().any(|s| s.exprs().iter().any(|e| grows(x, e)) || s.bodies().iter().any(|b| grows_in(x, b)))
+}
+
+/// The parameters that bring a capture along under the name `x`.
+fn params_of(held: &Held, x: &str) -> Vec<Param> {
+    let one = |ty: Type| Param { name: String::from(x), ty, noalias: false };
+    match held {
+        Held::Value(t) => vec![one(t.clone())],
+        Held::Array(t, is_const) => {
+            let ty = match Number::named(t) {
+                Some(t) => Type::Pointer(t, *is_const),
+                None => Type::Record(t.clone(), true, *is_const),
+            };
+            vec![one(ty), Param { name: format!("{}$n", x), ty: Type::Value(Number::UInt64), noalias: false }]
+        }
+        Held::Growing(t) => vec![one(Type::Record(format!("growing {}", t), true, false))],
+        Held::Block(_) => Vec::new(),
+    }
+}
+
+fn bounds_of(held: &Held, x: &str) -> Vec<(String, String)> {
+    match held {
+        Held::Array(_, _) => vec![(String::from(x), format!("{}$n", x))],
+        _ => Vec::new(),
+    }
+}
+
+/// What is passed for them where it is called `x`.
+fn args_of(held: &Held, x: &str) -> Vec<Expr> {
+    match held {
+        Held::Array(_, _) => vec![Expr::Var(String::from(x)), Expr::Var(many_of(x))],
+        Held::Block(_) => Vec::new(),
+        _ => vec![Expr::Var(String::from(x))],
+    }
+}
+
+// What a block says of the order of two
+
+/// What an expression comes to if `a` is less than, equal to or greater than `b`, as far as only that
+/// decides it.
+fn given(a: &str, b: &str, o: Ordering, e: &Expr) -> Option<i128> {
+    match e {
+        Expr::Int(n) => Some(*n as i128),
+        Expr::Bool(b) => Some(if *b { 1 } else { 0 }),
+        Expr::Neg(e) => given(a, b, o, e).map(|v| -v),
+        Expr::Not(e) => given(a, b, o, e).map(|v| 1 - v),
+        Expr::Cond(c, x, y) => {
+            if given(a, b, o, c)? != 0 { given(a, b, o, x) } else { given(a, b, o, y) }
+        }
+        Expr::Binary(Op::And, x, y) => if given(a, b, o, x)? == 0 { Some(0) } else { given(a, b, o, y) },
+        Expr::Binary(Op::Or, x, y) => if given(a, b, o, x)? != 0 { Some(1) } else { given(a, b, o, y) },
+        Expr::Binary(op, x, y) => {
+            let o = match (&**x, &**y) {
+                (Expr::Var(x), Expr::Var(y)) if x == a && y == b => o,
+                (Expr::Var(x), Expr::Var(y)) if x == b && y == a => o.reverse(),
+                _ => return None,
+            };
+            let holds = match op {
+                Op::Lt => o == Ordering::Less,
+                Op::Le => o != Ordering::Greater,
+                Op::Gt => o == Ordering::Greater,
+                Op::Ge => o != Ordering::Less,
+                Op::Eq => o == Ordering::Equal,
+                Op::Ne => o != Ordering::Equal,
+                _ => return None,
+            };
+            Some(if holds { 1 } else { 0 })
+        }
+        _ => None,
+    }
+}
+
+/// The same for statements; `Some(None)` if they are passed through.
+fn given_by(a: &str, b: &str, o: Ordering, body: &[Stmt]) -> Option<Option<i128>> {
+    for s in body.iter() {
+        match s {
+            Stmt::Return(Some(e), _) => return given(a, b, o, e).map(|v| Some(v)),
+            Stmt::If(c, x, y, _) => {
+                let v = given_by(a, b, o, if given(a, b, o, c)? != 0 { x } else { y })?;
+                if v.is_some() {
+                    return Some(v);
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(None)
+}
+
+/// Whether the statements order two upwards, or downwards.
+fn direction(a: &str, b: &str, body: &[Stmt]) -> Option<bool> {
+    let l = given_by(a, b, Ordering::Less, body)??;
+    let e = given_by(a, b, Ordering::Equal, body)??;
+    let g = given_by(a, b, Ordering::Greater, body)??;
+    if l < 0 && e == 0 && g > 0 {
+        Some(true)
+    } else if l > 0 && e == 0 && g < 0 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+
+fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
+    Parser::new(toks.to_vec()).stmts()
+}
+
+/// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
+/// the same number, so any sort will do.
+fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
+    let whole = matches!(ps[0].0.as_str(), "int" | "WYVInt64" | "WYVUInt64" | "WYVByte");
+    if !whole || ps[0].1 == ps[1].1 {
+        return None;
+    }
+    direction(&ps[0].1, &ps[1].1, &body_of(body).ok()?)
+}
+
+fn sym(s: &str, line: u64) -> Token {
+    Token { kind: Kind::Symbol(String::from(s)), line }
+}
+
+fn name(s: &str, line: u64) -> Token {
+    Token { kind: Kind::Word(String::from(s)), line }
+}
+
+/// `a.b.c` as tokens.
+fn path(x: &str, line: u64) -> Vec<Token> {
+    let mut out = Vec::new();
+    for p in x.split('.') {
+        if !out.is_empty() {
+            out.push(sym(".", line));
+        }
+        out.push(name(p, line));
+    }
+    out
+}
+
+/// Tokens for an `int` that depends on one variable and on nothing else, without calls: `ty` says what type
+/// the variables have.
+fn as_int(ty: &dyn Fn(&str) -> Option<Number>, line: u64, e: &Expr) -> Option<Vec<Token>> {
+    let mut out = Vec::new();
+    match e {
+        Expr::Int(n) if *n < 1 << 31 => out.push(Token { kind: Kind::Int(*n), line }),
+        Expr::Var(x) if ty(x) == Some(Number::Int) => return Some(path(x, line)),
+        Expr::Cast(Number::Int, a) => match &**a {
+            Expr::Var(x) if ty(x) == Some(Number::Byte) => {
+                out.push(sym("(", line));
+                out.push(name("int", line));
+                out.push(sym(")", line));
+                out.append(&mut path(x, line));
+            }
+            a => return as_int(ty, line, a),
+        },
+        Expr::Neg(a) => {
+            out.push(sym("(", line));
+            out.push(sym("-", line));
+            out.append(&mut as_int(ty, line, a)?);
+            out.push(sym(")", line));
+        }
+        Expr::Binary(op, a, b) => {
+            if !is_worked_out(*op) {
+                return None;
+            }
+            out.push(sym("(", line));
+            out.append(&mut as_int(ty, line, a)?);
+            out.push(sym(op.sign(), line));
+            out.append(&mut as_int(ty, line, b)?);
+            out.push(sym(")", line));
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+/// Is it no comparison, nor `&&` or `||`?
+fn is_worked_out(op: Op) -> bool {
+    !matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or)
+}
+
+fn is_comparison(op: Op) -> bool {
+    matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne)
+}
+
+/// The variables and fields in what `as_int` takes.
+fn names(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Var(x) => out.push(x.clone()),
+        Expr::Neg(a) | Expr::Cast(_, a) => names(a, out),
+        Expr::Binary(op, a, b) if is_worked_out(*op) => {
+            names(a, out);
+            names(b, out);
+        }
+        _ => {}
+    }
+}
+
+/// The first two things that are compared.
+fn compared(e: &Expr) -> Option<(Expr, Expr)> {
+    match e {
+        Expr::Binary(op, x, y) if is_comparison(*op) => Some(((**x).clone(), (**y).clone())),
+        Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _) | Expr::Not(_) | Expr::Neg(_) => {
+            for a in e.parts() {
+                if let Some(found) = compared(a) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// With `a` and `b` for what they are the keys of.
+fn keys_named(a: &str, b: &str, ka: &Expr, kb: &Expr, e: &Expr) -> Expr {
+    match e {
+        Expr::Binary(op, x, y) if is_comparison(*op) => {
+            let one = |x: &Expr| Box::new(if x == ka {
+                Expr::Var(String::from(a))
+            } else if x == kb {
+                Expr::Var(String::from(b))
+            } else {
+                Expr::Int(0)
+            });
+            Expr::Binary(*op, one(x), one(y))
+        }
+        Expr::Binary(Op::And | Op::Or, _, _) | Expr::Cond(_, _, _) | Expr::Not(_) | Expr::Neg(_) => {
+            e.with_parts(&|x| keys_named(a, b, ka, kb, x))
+        }
+        e => e.clone(),
+    }
+}
+
+fn keys_named_all(a: &str, b: &str, ka: &Expr, kb: &Expr, body: &[Stmt]) -> Vec<Stmt> {
+    let one = |s: &Stmt| match s {
+        Stmt::Return(Some(e), l) => Stmt::Return(Some(keys_named(a, b, ka, kb, e)), *l),
+        Stmt::If(c, x, y, l) => {
+            Stmt::If(keys_named(a, b, ka, kb, c), keys_named_all(a, b, ka, kb, x), keys_named_all(a, b, ka, kb, y), *l)
+        }
+        s => s.clone(),
+    };
+    body.iter().map(one).collect()
+}
+
+/// What is compared, if a block compares only one `int` that it works out from each of the two in the same
+/// way. The key is a block for one of them, and what it says goes up in the order that is asked for.
+fn key_order(structs: &[(String, Fields)], ps: &[(String, String)], body: &[Token], line: u64) -> Option<Expr> {
+    let (t, a, b) = (&ps[0].0, ps[0].1.as_str(), ps[1].1.as_str());
+    if a == b {
+        return None;
+    }
+    let ty = |p: &str, x: &str| {
+        if x == p {
+            return Number::named(t);
+        }
+        lookup(lookup(structs, t)?, x.strip_prefix(p)?.strip_prefix(".")?).copied()
+    };
+    let mut stmts = body_of(body).ok()?;
+    // a variable for each of the two is only another name
+    for _ in 0..8 {
+        let (x, e) = match stmts.first() {
+            Some(Stmt::Declare(Number::Int, x, e, _)) => (x.clone(), e.clone()),
+            _ => break,
+        };
+        let known = as_int(&|x| ty(a, x), line, &e).is_some() || as_int(&|x| ty(b, x), line, &e).is_some();
+        let mut changed = Vec::new();
+        sets(&stmts[1..], &mut changed);
+        if !known || changed.contains(&x) {
+            return None;
+        }
+        stmts = subst_all(&stmts[1..], &[(x, e)]);
+    }
+    let mut found = None;
+    for s in stmts.iter() {
+        found = match s {
+            Stmt::Return(Some(e), _) | Stmt::If(e, _, _, _) => compared(e),
+            _ => None,
+        };
+        if found.is_some() {
+            break;
+        }
+    }
+    let (x, y) = found?;
+    let dotted = format!("{}.", a);
+    let mine = |e: &Expr| {
+        let mut all = Vec::new();
+        names(e, &mut all);
+        all.iter().any(|v| v == a || v.starts_with(&dotted))
+    };
+    let k = if mine(&x) { x } else { y };
+    let mut all = Vec::new();
+    names(&k, &mut all);
+    if !mine(&k) || !all.iter().all(|v| ty(a, v).is_some()) {
+        return None;
+    }
+    // the same of `b`
+    let others: Vec<(String, Expr)> = all.iter().map(|v| (v.clone(), Expr::Var(format!("{}{}", b, &v[a.len()..])))).collect();
+    let there = subst(&k, &others);
+    let is_byte = match &k {
+        Expr::Var(v) => ty(a, v) == Some(Number::Byte),
+        _ => false,
+    };
+    let whole = if is_byte { Expr::Cast(Number::Int, Box::new(k.clone())) } else { k.clone() };
+    let mut toks = as_int(&|x| ty(a, x), line, &whole)?;
+    let up = direction(a, b, &keys_named_all(a, b, &k, &there, &stmts))?;
+    let mut out = vec![name("return", line)];
+    if up {
+        out.append(&mut toks);
+    } else {
+        out.push(sym("(", line));
+        out.append(&mut toks);
+        out.extend_from_slice(&[sym(")", line), sym("^", line), sym("-", line), Token { kind: Kind::Int(1), line }]);
+    }
+    out.push(sym(";", line));
+    out.push(sym("}", line));
+    Some(Expr::Block(vec![(t.clone(), String::from(a))], out, line))
+}
+
+/// If a block compares one string of each of the two, `return [a.name compare:b.name];`, blocks for eight
+/// bytes of it from a place on, for how much two have in common at the start, and for its length.
+fn text_order(structs: &[(String, Fields)], ps: &[(String, String)], body: &[Token], line: u64) -> Option<Vec<Expr>> {
+    let (t, a, b) = (&ps[0].0, ps[0].1.as_str(), ps[1].1.as_str());
+    let stmts = body_of(body).ok()?;
+    let (x, y) = match stmts.as_slice() {
+        [Stmt::Return(Some(Expr::Call(x, s, args)), _)] if s == "compare:" => match args.as_slice() {
+            [Expr::Var(y)] => (x, y),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if a == b {
+        return None;
+    }
+    let f = x.strip_prefix(a)?.strip_prefix(".")?;
+    if *y != format!("{}.{}", b, f) || lookup(lookup(structs, t)?, f).is_none() {
+        return None;
+    }
+    let ask = |ps: Vec<(String, String)>, what: Vec<Token>| {
+        let mut out = vec![name("return", line), sym("[", line)];
+        out.append(&mut path(x, line));
+        out.extend_from_slice(&what);
+        out.extend_from_slice(&[sym("]", line), sym(";", line), sym("}", line)]);
+        Expr::Block(ps, out, line)
+    };
+    let from = format!("{}$from", a);
+    let one = (t.clone(), String::from(a));
+    let mut start = vec![name("commonStart", line), sym(":", line)];
+    start.append(&mut path(y, line));
+    Some(vec![
+        ask(vec![one.clone(), (String::from("WYVUInt64"), from.clone())], vec![name("firstEightFrom", line), sym(":", line), name(&from, line)]),
+        ask(vec![one.clone(), (t.clone(), String::from(b))], start),
+        ask(vec![one], vec![name("length", line)]),
+    ])
+}
+
+/// A definition that a block has led to, and the @implementation it goes to, by its place.
+struct Made {
+    place: usize,
+    iface: String,
+    sig: Sig,
+    body: Vec<Stmt>,
+}
+
+/// Where in the program something is: the place of the @implementation, its interface, and the start of a
+/// label for what is made there.
+#[derive(Clone)]
+struct Place {
+    at: usize,
+    iface: String,
+    first: String,
+}
+
+struct Rewriting {
+    ifaces: Vec<(String, Vec<Sig>, u64)>,
+    impls: Vec<(String, Vec<Def>, u64)>,
+    made: Vec<Made>,
+    /// The versions there are: for which function and which blocks
+    versions: Vec<(String, String)>,
+    /// The types to sort by a block, and those that `[xs sort]` is for, the last first
+    orders: Vec<String>,
+    sorts: Vec<String>,
+    structs: Vec<(String, Fields)>,
+    /// How many blocks the function at hand has had
+    count: usize,
+}
+
+/// The start of a label for what is made from a method. A `$` follows, which is not in it, so no method's
+/// stem is the start of another's.
+fn stem(s: &Sig) -> String {
+    format!("{}{}", if s.method { "_" } else { "" }, s.selector.replace("_", "_1").replace(":", "_"))
+}
+
+fn is_block(e: &Expr) -> bool {
+    matches!(e, Expr::Block(_, _, _))
+}
+
+/// A module that is written here, not by the user.
+pub fn parsed(text: &str) -> E<Module> {
+    let read = match tokens(text, 1) {
+        Ok(ts) => Parser::new(ts).module(),
+        Err(m) => Err(m),
+    };
+    read.map_err(|mut m| {
+        m.message = format!("in the prelude: {}", m.message);
+        vec![m]
+    })
+}
+
+impl Rewriting {
+    fn sorted(&mut self, ty: &str) {
+        self.sorts.retain(|t| t != ty);
+        self.sorts.insert(0, String::from(ty));
+    }
+
+    /// About how many bytes one is.
+    fn size_of(&self, ty: &str) -> u64 {
+        let one = |t: Number| match t {
+            Number::Int | Number::Float => 4,
+            Number::Byte | Number::Bool => 1,
+            _ => 8,
+        };
+        match Number::named(ty) {
+            Some(t) => one(t),
+            None => lookup(&self.structs, ty).map_or(0, |fs| fs.iter().map(|f| one(f.1)).sum()),
+        }
+    }
+
+    /// Adds a part of the prelude for an order, once.
+    fn add(&mut self, name: String, text: String) -> E<()> {
+        if self.orders.contains(&name) {
+            return Ok(());
+        }
+        let mut m = parsed(&text)?;
+        self.orders.push(name);
+        match self.ifaces.iter_mut().find(|i| i.0 == "WYVOrder") {
+            Some(i) => {
+                for j in m.ifaces.iter() {
+                    i.1.extend_from_slice(&j.1);
+                }
+            }
+            None => self.ifaces.append(&mut m.ifaces),
+        }
+        self.impls.append(&mut m.impls);
+        Ok(())
+    }
+
+    /// The function that a block becomes, in the interface and the @implementation around it.
+    fn block_as(&mut self, place: &Place, env: &Scope, ret: &str, types: &[String], ps: &[(String, String)], toks: &[Token], line: u64) -> E<(Ran, Vec<Capture>)> {
+        self.count += 1;
+        let n = self.count;
+        let has: Vec<String> = ps.iter().map(|p| p.0.clone()).collect();
+        if has != types {
+            return wrong(line, format!("this block is a `^({})`, and is passed where a `^({})` is expected", has.join(", "), types.join(", ")));
+        }
+        let body = body_of(toks).map_err(|m| vec![m])?;
+        let mut own: Vec<String> = ps.iter().map(|p| p.1.clone()).collect();
+        declares(&body, &mut own);
+        let mut used = Vec::new();
+        uses(&body, &mut used);
+        if used.iter().any(|x| x == "self") {
+            return unsupported(line, String::from("`self` in a block: put what it needs of it in a variable first"));
+        }
+        let around: Vec<&Capture> = env.iter().filter(|c| used.contains(&c.0) && !own.contains(&c.0)).collect();
+        let mut changed = Vec::new();
+        sets(&body, &mut changed);
+        if let Some(x) = changed.iter().find(|x| around.iter().any(|c| c.0 == **x)) {
+            return wrong(line, format!("a block gets a copy of `{}`, so it cannot change it; what it finds can go in an array that grows", x));
+        }
+        let mut captures: Vec<Capture> = Vec::new();
+        for (x, h) in around.iter() {
+            match h {
+                Held::Block(_) => {}
+                Held::Growing(t) if !grows_in(x, &body) => captures.push((x.clone(), Held::Array(t.clone(), false))),
+                h => captures.push((x.clone(), h.clone())),
+            }
+        }
+        // a block that is called in this one brings along what it needs
+        let mut more: Vec<Capture> = Vec::new();
+        for (_, h) in around.iter() {
+            if let Held::Block(ran) = h {
+                for e in ran.more.iter() {
+                    if let Expr::Var(x) = e {
+                        if let Some(c) = env.iter().find(|c| c.0 == *x) {
+                            if !captures.iter().any(|k| k.0 == *x) {
+                                more.push(c.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captures.append(&mut more);
+        let first = format!("{}$block{}", place.first, n);
+        let gives = if ret == "void" {
+            Gives::Nothing
+        } else {
+            match Number::named(ret) {
+                Some(t) => Gives::Value(t),
+                None => return unsupported(line, format!("a block that returns a `{}`", ret)),
+            }
+        };
+        let mut params: Vec<Param> = ps.iter().map(|p| Param { name: p.1.clone(), ty: named_type(&p.0), noalias: false }).collect();
+        let mut contracts = Contracts::none();
+        let mut inside: Scope = ps.iter().map(|p| (p.1.clone(), Held::Value(named_type(&p.0)))).collect();
+        // an array that comes along has the length it is passed with, whatever it is where it is from
+        let mut lengths = Vec::new();
+        for (x, h) in captures.iter() {
+            params.append(&mut params_of(h, x));
+            contracts.bounds.append(&mut bounds_of(h, x));
+            inside.push((x.clone(), h.clone()));
+            if let Held::Array(_, _) = h {
+                lengths.push((count_name(x), Expr::Var(many_of(x))));
+                lengths.push((length_name(x), Expr::Var(many_of(x))));
+            }
+        }
+        inside.extend(env.iter().filter(|c| matches!(c.1, Held::Block(_))).cloned());
+        let sig = Sig {
+            selector: first.clone(), first: first.clone(), params, gives, contracts, line, method: false,
+            fixed: Vec::new(), is_private: false, flat: Flat::none()
+        };
+        let there = Place { at: place.at, iface: place.iface.clone(), first: first.clone() };
+        let body = self.stmts(&there, inside, &body)?;
+        let body = subst_all(&body, &lengths);
+        self.made.push(Made { place: place.at, iface: place.iface.clone(), sig, body });
+        Ok((Ran { iface: place.iface.clone(), selector: first, arity: ps.len(), more: Vec::new() }, captures))
+    }
+
+    /// The call `[x s args]` with a block among its arguments, to a version of what it calls for just that
+    /// block.
+    fn version(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
+        let callee = self.ifaces.iter().find(|i| i.0 == x).and_then(|i| i.1.iter().find(|d| d.selector == s && takes_block(d))).cloned();
+        let callee = match callee {
+            Some(c) => c,
+            None => return wrong(line, format!("`{}` of `{}` takes no block", s, x)),
+        };
+        if callee.method {
+            return unsupported(line, String::from("a `-` method that takes a block"));
+        }
+        if callee.params.len() != args.len() {
+            return wrong(line, format!("`{}` takes {} arguments", s, callee.params.len()));
+        }
+        // the arguments that stay, the blocks, and what those bring along, with its name in the version
+        let mut out: Vec<Expr> = Vec::new();
+        let mut kept: Vec<Param> = Vec::new();
+        let mut blocks: Vec<(String, Ran, Vec<(Held, String)>)> = Vec::new();
+        let mut brought: Vec<Expr> = Vec::new();
+        for (p, a) in callee.params.iter().zip(args.iter()) {
+            let (ret, types) = match block_type(&p.ty) {
+                Some(t) => t,
+                None => {
+                    if is_block(a) {
+                        return wrong(line, format!("`{}` of `{}` is no block", p.name, s));
+                    }
+                    out.push(self.expr(place, env, line, a)?);
+                    kept.push(p.clone());
+                    continue;
+                }
+            };
+            let k = blocks.len() + 1;
+            let needs = || wrong(line, format!("`{}` of `{}` needs a block, `^(…) {{ … }}`", p.name, s));
+            let (ran, captures) = match a {
+                Expr::Block(ps, toks, l) => self.block_as(place, env, &ret, &types, ps, toks, *l)?,
+                Expr::Var(f) => match lookup(env, f) {
+                    // passed on: what it brings has names here already
+                    Some(Held::Block(ran)) => {
+                        let mut captures = Vec::new();
+                        for e in ran.more.iter() {
+                            if let Expr::Var(y) = e {
+                                if let Some(h) = lookup(env, y) {
+                                    captures.push((y.clone(), h.clone()));
+                                }
+                            }
+                        }
+                        (ran.clone(), captures)
+                    }
+                    _ => return needs(),
+                },
+                _ => return needs(),
+            };
+            // two that began as one variable, at different times, stay apart
+            let mut with = Vec::new();
+            let mut begun: Vec<String> = Vec::new();
+            for (i, (c, h)) in captures.into_iter().enumerate() {
+                brought.append(&mut args_of(&h, &c));
+                let first = String::from(c.split('$').next().unwrap_or(""));
+                let new = if begun.contains(&first) { format!("{}${}$again{}", first, k, i) } else { format!("{}${}", first, k) };
+                begun.push(first);
+                with.push((h, new));
+            }
+            blocks.push((p.name.clone(), ran, with));
+        }
+        let which: Vec<String> = blocks.iter().map(|b| format!("{}_{}", b.1.iface, b.1.selector)).collect();
+        let first = format!("{}${}", stem(&callee), which.join("_"));
+        out.append(&mut brought);
+        let call = Expr::Call(String::from(x), first.clone(), out);
+        let version = (String::from(x), first.clone());
+        if self.versions.contains(&version) {
+            return Ok(call);
+        }
+        self.versions.push(version);
+        let has = |defs: &Vec<Def>| defs.iter().find(|d| d.0.is_same(&callee)).map(|d| d.1.clone());
+        let mut found = None;
+        for (at, (n, defs, _)) in self.impls.iter().enumerate() {
+            if n == x {
+                if let Some(body) = has(defs) {
+                    found = Some((at, body));
+                    break;
+                }
+            }
+        }
+        let (at, body) = match found {
+            Some(f) => f,
+            None => return wrong(callee.line, format!("`{}` is declared in @interface {} but never implemented", s, x)),
+        };
+        let mut inside: Scope = Vec::new();
+        for (f, ran, with) in blocks.iter() {
+            let mut ran = ran.clone();
+            ran.more = Vec::new();
+            for (h, x) in with.iter() {
+                ran.more.append(&mut args_of(h, x));
+            }
+            inside.push((f.clone(), Held::Block(ran)));
+        }
+        inside.append(&mut scope_of(&kept));
+        let mut sig = callee.clone();
+        sig.selector = first.clone();
+        sig.first = first.clone();
+        sig.params = kept;
+        for (_, _, with) in blocks.iter() {
+            for (h, x) in with.iter() {
+                sig.params.append(&mut params_of(h, x));
+                sig.contracts.bounds.append(&mut bounds_of(h, x));
+                inside.push((x.clone(), h.clone()));
+            }
+        }
+        let saved = self.count;
+        self.count = 0;
+        let body = self.stmts(&Place { at, iface: String::from(x), first }, inside, &body)?;
+        self.count = saved;
+        self.made.push(Made { place: at, iface: String::from(x), sig, body });
+        Ok(call)
+    }
+
+    fn exprs(&mut self, place: &Place, env: &Scope, line: u64, all: &[Expr]) -> E<Vec<Expr>> {
+        let mut out = Vec::new();
+        for e in all.iter() {
+            out.push(self.expr(place, env, line, e)?);
+        }
+        Ok(out)
+    }
+
+    fn expr(&mut self, place: &Place, env: &Scope, line: u64, e: &Expr) -> E<Expr> {
+        match e {
+            Expr::Block(_, _, _) => wrong(line, String::from("a block can only be passed, or given to a variable of its type: it cannot be returned, or put in an array")),
+            Expr::Send(x, s, args) => {
+                if args.iter().any(is_block) {
+                    return unsupported(line, String::from("a `-` method that takes a block"));
+                }
+                let x = self.expr(place, env, line, x)?;
+                Ok(Expr::Send(Box::new(x), s.clone(), self.exprs(place, env, line, args)?))
+            }
+            Expr::Call(x, s, args) => self.call(place, env, line, x, s, args),
+            e => {
+                let mut new = Vec::new();
+                for a in e.parts() {
+                    new.push(self.expr(place, env, line, a)?);
+                }
+                Ok(e.rebuilt(new))
+            }
+        }
+    }
+
+    fn call(&mut self, place: &Place, env: &Scope, line: u64, x: &str, s: &str, args: &[Expr]) -> E<Expr> {
+        if let Some(f) = x.strip_prefix("^") {
+            if f == "exp" && lookup(env, f).is_none() {
+                if args.len() != 1 {
+                    return wrong(line, format!("`exp` takes one number, not {}", args.len()));
+                }
+                return Ok(Expr::Send(Box::new(self.expr(place, env, line, &args[0])?), String::from("^exp"), Vec::new()));
+            }
+            let known = ["max", "min", "abs", "log", "sqrt", "sin", "cos", "tanh", "pow", "floor", "ceil"];
+            let ran = match lookup(env, f) {
+                None if known.iter().any(|k| *k == f) => {
+                    return unsupported(line, format!("calling `{}` is not implemented in the Lean core yet", f))
+                }
+                Some(Held::Block(ran)) => ran.clone(),
+                _ => return wrong(line, format!("`{}` is not a block, and there are no functions but in an @interface: `[Name {}:…]`", f, f)),
+            };
+            if args.len() != ran.arity {
+                return wrong(line, format!("the block `{}` takes {} arguments, not {}", f, ran.arity, args.len()));
+            }
+            let mut out = self.exprs(place, env, line, args)?;
+            out.extend_from_slice(&ran.more);
+            return Ok(Expr::Call(ran.iface, ran.selector, out));
+        }
+        if s == "sortUsingComparator:" && args.len() == 1 {
+            return self.sort_by(place, env, line, x, &args[0]);
+        }
+        if s == "sort" && args.is_empty() {
+            if let Some(Held::Array(t, _) | Held::Growing(t)) = lookup(env, x) {
+                if Number::named(t).is_some() {
+                    self.sorted(t);
+                }
+            }
+        }
+        let takes = match self.ifaces.iter().find(|i| i.0 == x) {
+            Some(i) => i.1.iter().any(|d| d.selector == s && takes_block(d)),
+            None => false,
+        };
+        if takes || args.iter().any(is_block) {
+            return self.version(place, env, line, x, s, args);
+        }
+        Ok(Expr::Call(String::from(x), String::from(s), self.exprs(place, env, line, args)?))
+    }
+
+    /// `[xs sortUsingComparator:by]`
+    fn sort_by(&mut self, place: &Place, env: &Scope, line: u64, x: &str, by: &Expr) -> E<Expr> {
+        let ty = match lookup(env, x) {
+            Some(Held::Array(_, true)) => return wrong(line, format!("`{}` is `const`, so it cannot be sorted", x)),
+            Some(Held::Array(t, _) | Held::Growing(t)) => t.clone(),
+            _ => return wrong(line, format!("`{}` is not an array", x)),
+        };
+        let all = |mut more: Vec<Expr>| {
+            let mut out = vec![Expr::Var(String::from(x)), Expr::Var(many_of(x))];
+            out.append(&mut more);
+            out
+        };
+        let written = match by {
+            Expr::Block(ps, body, l) if ps.len() == 2 && ps[0].0 == ty && ps[1].0 == ty => Some((ps, body, *l)),
+            _ => None,
+        };
+        if let Some((ps, body, _)) = written {
+            if let Some(up) = plain_order(ps, body) {
+                self.sorted(&ty);
+                return Ok(Expr::Call(String::from("WYVSort"), format!("{}{}:count:", ty, if up { "" } else { "Down" }), all(Vec::new())));
+            }
+        }
+        if ty == "WYVString" {
+            return unsupported(line, String::from("sorting strings by a block; `[names sort]` puts them in order by bytes"));
+        }
+        let size = self.size_of(&ty);
+        self.add(ty.clone(), sources::order_for(&ty, size))?;
+        if let Some((ps, body, l)) = written {
+            // by a number that each has: that is worked out once
+            if let Some(key) = key_order(&self.structs, ps, body, l) {
+                self.add(format!("{} by number", ty), sources::keyed(&ty, size))?;
+                self.sorted("WYVUInt64");
+                return self.version(place, env, line, "WYVOrder", &format!("{}Keyed:count:by:key:", ty), &all(vec![by.clone(), key]));
+            }
+            if let Some(mut asked) = text_order(&self.structs, ps, body, l) {
+                self.add(String::from("WYVStart"), sources::order_for("WYVStart", 16))?;
+                self.add(format!("{} by text", ty), sources::by_text(&ty))?;
+                asked.insert(0, by.clone());
+                return self.version(place, env, line, "WYVOrder", &format!("{}ByText:count:by:start:common:size:", ty), &all(asked));
+            }
+        }
+        self.version(place, env, line, "WYVOrder", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
+    }
+
+    /// `int (^more)(int) = …;` gives the block a name. As in Objective-C it keeps what the numbers, strings
+    /// and structs around it are now: these are the copies.
+    fn named_block(&mut self, place: &Place, env: &mut Scope, (ret, types): (String, Vec<String>), x: &str, e: &Expr, l: u64) -> E<Vec<Stmt>> {
+        if lookup(env, x).is_some() {
+            return wrong(l, format!("`{}` is already defined", x));
+        }
+        let mut copies = Vec::new();
+        match e {
+            Expr::Block(ps, toks, bl) => {
+                let (mut ran, captures) = self.block_as(place, env, &ret, &types, ps, toks, *bl)?;
+                let mut kept: Scope = Vec::new();
+                for (c, h) in captures {
+                    let own = format!("{}${}", c, x);
+                    let copy = match &h {
+                        Held::Value(Type::Record(t, false, _)) => Some(Stmt::Record(t.clone(), own.clone(), vec![Expr::Var(c.clone())], false, l)),
+                        Held::Value(Type::Value(t)) => Some(Stmt::Declare(*t, own.clone(), Expr::Var(c.clone()), l)),
+                        _ => None,
+                    };
+                    let name = if copy.is_some() { own } else { c };
+                    copies.extend(copy);
+                    ran.more.append(&mut args_of(&h, &name));
+                    kept.push((name, h));
+                }
+                kept.insert(0, (String::from(x), Held::Block(ran)));
+                kept.append(env);
+                *env = kept;
+            }
+            Expr::Var(y) => match lookup(env, y) {
+                Some(Held::Block(ran)) => {
+                    let same = Held::Block(ran.clone());
+                    env.insert(0, (String::from(x), same));
+                }
+                _ => return wrong(l, format!("`{}` needs a block, `^(…) {{ … }}`", x)),
+            },
+            _ => return wrong(l, format!("`{}` needs a block, `^(…) {{ … }}`", x)),
+        }
+        Ok(copies)
+    }
+
+    fn stmts(&mut self, place: &Place, env: Scope, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut env = env;
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let l = s.line();
+            if let Stmt::Record(t, x, es, _, _) = s {
+                if let (Some(ty), [e]) = (block_type(&Type::Record(t.clone(), false, false)), es.as_slice()) {
+                    out.append(&mut self.named_block(place, &mut env, ty, x, e, l)?);
+                    continue;
+                }
+            }
+            if let Stmt::Set(x, _, _, _) = s {
+                if let Some(Held::Block(_)) = lookup(&env, x) {
+                    return wrong(l, format!("`{}` keeps the block that it has: which one a call runs is known when compiling", x));
+                }
+            }
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.expr(place, &env, l, e)?);
+            }
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                let mut inside = env.clone();
+                if let Stmt::Loop(i, _, _, _, _, _) = s {
+                    inside.insert(0, (i.clone(), Held::Value(Type::Value(Number::UInt64))));
+                }
+                bodies.push(self.stmts(place, inside, b)?);
+            }
+            out.push(s.rebuilt(es, bodies));
+            let array = |t: &String| Held::Array(t.clone(), false);
+            let here = match s {
+                Stmt::Declare(t, x, _, _) => Some((x, Held::Value(Type::Value(*t)))),
+                Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
+                Stmt::Records(t, x, _, _) => Some((x, array(t))),
+                Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
+                Stmt::Pointer(t, x, _, _) if t == "WYVString" || t == "mutable WYVString" => Some((x, Held::Growing(String::from("WYVString")))),
+                Stmt::Pointer(t, x, _, _) => Some((x, array(t))),
+                Stmt::Growing(t, x, _, _) if t != "frozen" && t != "fixed" => {
+                    let is_table = t.starts_with("dictionary ");
+                    Some((x, if is_table { Held::Value(Type::Record(t.clone(), true, false)) } else { Held::Growing(t.clone()) }))
+                }
+                _ => None,
+            };
+            if let Some((x, h)) = here {
+                env.insert(0, (x.clone(), h));
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Is there a block, or something that takes one, anywhere in it?
+pub fn has_block(body: &[Stmt]) -> bool {
+    any_expr(body, &|e| match e {
+        Expr::Block(_, _, _) => true,
+        Expr::Call(x, _, _) => x.starts_with("^"),
+        _ => false,
+    }) || keeps_block(body)
+}
+
+/// Is a variable for one declared?
+fn keeps_block(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Record(t, _, _, _, _) if t.starts_with("^")) || s.bodies().iter().any(|b| keeps_block(b)))
+}
+
+/// The same, or `[xs sort]`?
+fn has_work(body: &[Stmt]) -> bool {
+    has_block(body) || has_sort(body)
+}
+
+fn has_sort(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Do(Expr::Call(_, s, args), _) => s == "sort" && args.is_empty(),
+        Stmt::While(_, b, _, _) => has_sort(b),
+        s => s.bodies().iter().any(|b| has_sort(b)),
+    })
+}
+
+impl Program {
+    /// The program without blocks. A function that takes one is there once for each it is passed. And the
+    /// types that it sorts by `<`.
+    pub fn unblock(mut self) -> E<(Program, Vec<String>)> {
+        let takes = self.ifaces.iter().any(|i| i.1.iter().any(takes_block));
+        if !takes && !self.impls.iter().any(|i| i.1.iter().any(|d| has_work(&d.1))) {
+            return Ok((self, Vec::new()));
+        }
+        let mut r = Rewriting {
+            ifaces: self.ifaces.clone(), impls: self.impls.clone(), made: Vec::new(), versions: Vec::new(),
+            orders: Vec::new(), sorts: Vec::new(), structs: self.structs.clone(), count: 0,
+        };
+        let mut impls: Vec<(String, Vec<Def>, u64)> = Vec::new();
+        for (at, (n, defs, l)) in self.impls.iter().enumerate() {
+            let mut out = Vec::new();
+            for (d, b) in defs.iter() {
+                if takes_block(d) {
+                    continue;
+                }
+                if !takes && !has_work(b) {
+                    out.push((d.clone(), b.clone()));
+                    continue;
+                }
+                r.count = 0;
+                let place = Place { at, iface: n.clone(), first: stem(d) };
+                out.push((d.clone(), r.stmts(&place, scope_of(&d.params), b)?));
+            }
+            impls.push((n.clone(), out, *l));
+        }
+        // a function that is passed no block here is still to be checked: with one that does nothing
+        for (at, (n, defs, _)) in self.impls.iter().enumerate() {
+            for (d, _) in defs.iter() {
+                let start = format!("{}$", stem(d));
+                if !takes_block(d) || r.versions.iter().any(|v| v.0 == *n && v.1.starts_with(&start)) {
+                    continue;
+                }
+                if !self.iface(n).map_or(false, |i| i.1.iter().any(|s| s.is_same(d))) {
+                    return wrong(d.line, format!("`{}` is not declared in @interface {}", d.selector, n));
+                }
+                let mut args = Vec::new();
+                for p in d.params.iter() {
+                    args.push(match block_type(&p.ty) {
+                        None => Expr::Var(p.name.clone()),
+                        Some((ret, types)) => {
+                            let text = match ret.as_str() {
+                                "void" => String::from("}"),
+                                "BOOL" => String::from("return NO; }"),
+                                _ => format!("return ({})0; }}", ret),
+                            };
+                            let mut ts = tokens(&text, d.line).map_err(|m| vec![m])?;
+                            ts.pop();
+                            let ps = types.into_iter().enumerate().map(|(i, t)| (t, format!("x{}", i))).collect();
+                            Expr::Block(ps, ts, d.line)
+                        }
+                    });
+                }
+                r.count = 0;
+                let place = Place { at, iface: n.clone(), first: format!("{}$unused", stem(d)) };
+                r.version(&place, &scope_of(&d.params), d.line, n, &d.selector, &args)?;
+            }
+        }
+        // the versions of what is in the prelude have an @implementation of their own
+        for (n, defs, l) in r.impls[impls.len()..].iter() {
+            impls.push((n.clone(), defs.iter().filter(|d| !takes_block(&d.0)).cloned().collect(), *l));
+        }
+        for i in r.ifaces.iter_mut() {
+            i.1.retain(|s| !takes_block(s));
+        }
+        for m in r.made {
+            if let Some(i) = r.ifaces.iter_mut().find(|i| i.0 == m.iface) {
+                i.1.push(m.sig.clone());
+            }
+            impls[m.place].1.push((m.sig, m.body));
+        }
+        self.ifaces = r.ifaces;
+        self.impls = impls;
+        Ok((self, r.sorts))
+    }
+}

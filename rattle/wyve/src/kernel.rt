@@ -1,0 +1,707 @@
+//! Kernels: plain loops over floats, each checked by `verify` (`Verify.lean`, and the first half of `Elab.lean`). The
+//! diagnostics here explain a refusal; they do not decide it.
+
+use crate::lex::{mistake, Mistake};
+use crate::program::{unsupported, wrong, E};
+use crate::tree::*;
+use crate::typed::*;
+use crate::walk::lookup;
+
+ghost { from native.List use get_elem? };
+ghost { from Rattle.wyve.specs.Kernel use AllInside, AllKeep, Apart, ApartFrom, ApartInBody, BodyVec, StepVec, StepsVec, Unshared, Declared, Inside, PutsInside, StepInside, StepsInside, Keeps, Named, StepsKeep, puts as puts_of, touches as touches_of, loads as loads_of };
+
+struct Scope<'a> {
+    params: &'a [Param],
+    iv: Option<&'a str>,
+    line: u64,
+}
+
+impl<'a> Scope<'a> {
+    fn ty(&self, x: &str) -> Option<&Type> {
+        self.params.iter().find(|p| p.name == x).map(|p| &p.ty)
+    }
+
+    fn is_iv(&self, x: &str) -> bool {
+        self.iv == Some(x)
+    }
+
+    fn idx(&self, e: &Expr) -> E<Idx> {
+        let moved = |x: &str, off: i128| if self.is_iv(x) { Some(Idx { iv: true, off }) } else { None };
+        let found = match e {
+            Expr::Int(n) => Some(Idx { iv: false, off: *n as i128 }),
+            Expr::Var(x) => moved(x, 0),
+            Expr::Binary(op, a, b) => match (op, &**a, &**b) {
+                (Op::Add, Expr::Var(x), Expr::Int(n)) | (Op::Add, Expr::Int(n), Expr::Var(x)) => moved(x, *n as i128),
+                (Op::Sub, Expr::Var(x), Expr::Int(n)) => moved(x, -(*n as i128)),
+                _ => None,
+            },
+            _ => None,
+        };
+        match found {
+            Some(i) => Ok(i),
+            None => unsupported(self.line, String::from("a subscript other than `i`, `i ± c` or a constant is not implemented in the Lean core yet")),
+        }
+    }
+
+    /// Is the pointer `const`?
+    fn pointer(&self, a: &str) -> E<bool> {
+        match self.ty(a) {
+            Some(Type::Pointer(Number::Float, is_const)) => Ok(*is_const),
+            Some(_) => wrong(self.line, format!("`{}` is not a pointer", a)),
+            None => wrong(self.line, format!("`{}` is not defined", a)),
+        }
+    }
+
+    fn expr(&self, e: &Expr) -> E<Term> {
+        let one = |e: &Expr| -> E<Box<Term>> { Ok(Box::new(self.expr(e)?)) };
+        let line = self.line;
+        match e {
+            Expr::Float(b) => Ok(Term::Lit(*b)),
+            Expr::Text(_) => wrong(line, String::from("expected a float, found a string")),
+            Expr::Double(_) => wrong(line, String::from("this literal is a `double`; write `1.0f` for a `float`")),
+            Expr::Int(n) => wrong(line, format!("expected a float, found integer literal `{}`", n)),
+            Expr::Var(x) if self.is_iv(x) => wrong(line, format!("expected a float, but `{}` is `WYVUInteger`", x)),
+            Expr::Var(x) => match self.ty(x) {
+                Some(Type::Value(Number::Float)) => Ok(Term::Var(x.clone())),
+                Some(_) => wrong(line, format!("`{}` is not a float", x)),
+                None => wrong(line, format!("`{}` is not defined", x)),
+            },
+            Expr::Index(a, i) => {
+                self.pointer(a)?;
+                Ok(Term::Load(a.clone(), self.idx(i)?))
+            }
+            Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => Ok(Term::Bin(*op, one(a)?, one(b)?)),
+            Expr::Neg(a) => Ok(Term::Neg(one(a)?)),
+            Expr::Send(a, s, _) if s == "^exp" => Ok(Term::Exp(one(a)?)),
+            Expr::Fma(a, b, c) => Ok(Term::Fma(one(a)?, one(b)?, one(c)?)),
+            _ => wrong(line, String::from("expected a float expression")),
+        }
+    }
+}
+
+fn put(params: &[Param], iv: Option<&str>, s: &Stmt) -> E<Put> {
+    let line = s.line();
+    let c = Scope { params, iv, line };
+    match s {
+        Stmt::Assign(a, i, add, e, _) => {
+            if c.pointer(a)? {
+                return wrong(line, format!("cannot write through `const` pointer `{}`", a));
+            }
+            let idx = c.idx(i)?;
+            let e = c.expr(e)?;
+            let rhs = if *add { Term::Bin(Op::Add, Box::new(Term::Load(a.clone(), idx)), Box::new(e)) } else { e };
+            Ok(Put { arr: a.clone(), idx, rhs, line })
+        }
+        Stmt::Set(x, _, _, _) if c.is_iv(x) => {
+            let mut m = mistake(line, format!("cannot assign to loop variable `{}`: induction variables are immutable", x));
+            m.code = Some("WVN072");
+            Err(vec![m])
+        }
+        Stmt::Set(x, _, _, _) if c.ty(x).is_some() => wrong(line, format!("cannot assign to parameter `{}`", x)),
+        Stmt::Set(x, _, _, _) => wrong(line, format!("`{}` is not defined", x)),
+        _ => unsupported(line, String::from("this statement is not implemented in kernels yet")),
+    }
+}
+
+pub fn elab_step(params: &[Param], s: &Stmt) -> E<Step> {
+    let (iv, lo, sub, hi, body, line) = match s {
+        Stmt::Loop(iv, lo, sub, hi, body, line) => (iv, *lo, *sub, hi, body, *line),
+        s => return Ok(Step::Put(put(params, None, s)?)),
+    };
+    let c = Scope { params, iv: Some(iv), line };
+    if c.ty(iv).is_some() {
+        return wrong(line, format!("loop variable `{}` shadows a parameter", iv));
+    }
+    let hi = match hi {
+        Expr::Int(n) => Bound::Lit(n.saturating_sub(sub)),
+        Expr::Var(x) => match c.ty(x) {
+            Some(Type::Value(Number::UInt64)) => Bound::Param(x.clone(), sub),
+            Some(_) => return wrong(line, format!("loop bound `{}` is not `WYVUInteger`", x)),
+            None => return wrong(line, format!("`{}` is not defined", x)),
+        },
+        _ => return unsupported(line, String::from("a computed loop bound is not implemented in the Lean core yet")),
+    };
+    let mut puts = Vec::new();
+    for s in body.iter() {
+        puts.push(put(params, Some(iv), s)?);
+    }
+    Ok(Step::Loop(iv.clone(), lo, hi, puts, line))
+}
+
+impl Term {
+    /// Every array element it reads.
+    pub fn loads(&self, out: &mut Vec<(String, Idx)>)
+        ensures { out.new ≡ out.old ++ loads_of self.now }
+    {
+        match self {
+            Term::Lit(_) | Term::Var(_) => {}
+            Term::Load(a, i) => out.push((a.clone(), *i)),
+            Term::Bin(_, a, b) => {
+                a.loads(out);
+                b.loads(out);
+            }
+            Term::Neg(a) => a.loads(out),
+            Term::Exp(a) => a.loads(out),
+            Term::Fma(a, b, c) => {
+                a.loads(out);
+                b.loads(out);
+                c.loads(out);
+            }
+        }
+    }
+
+    /// No division by a literal zero, of either sign.
+    fn div_ok(&self) -> bool {
+        match self {
+            Term::Bin(Op::Div, a, b) => match &**b {
+                Term::Lit(b) => a.div_ok() && *b & 0x7fff_ffff != 0,
+                b => a.div_ok() && b.div_ok(),
+            },
+            Term::Bin(_, a, b) => a.div_ok() && b.div_ok(),
+            Term::Neg(a) => a.div_ok(),
+            Term::Exp(a) => a.div_ok(),
+            Term::Fma(a, b, c) => a.div_ok() && b.div_ok() && c.div_ok(),
+            _ => true,
+        }
+    }
+}
+
+fn same(a: &[u8], b: &[u8]) -> bool
+    ensures { result ≡ true → a.now ≡ b.now }
+    ensures differ { result ≡ false → a.now ≢ b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Is the name in the list? The `contains` of the library promises nothing about strings.
+fn has(names: &[String], x: &str) -> bool
+    ensures { result ≡ true → Named x.now names.now }
+{
+    let mut i = 0;
+    while i < names.len() {
+        if same(names[i].as_str().as_bytes(), x.as_bytes()) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+impl Put {
+    fn loads(&self) -> Vec<(String, Idx)>
+        ensures { result ≡ loads_of self.now.rhs }
+    {
+        let mut out = Vec::new();
+        self.rhs.loads(&mut out);
+        out
+    }
+
+    /// Every write and every read is named by the contract.
+    fn keeps(&self, reads: &[String], writes: &[String]) -> bool
+        ensures { result ≡ true → Keeps reads.now writes.now self.now }
+    {
+        if !has(writes, self.arr.as_str()) {
+            return false;
+        }
+        let all = self.loads();
+        let mut i = 0;
+        while i < all.len() {
+            if !has(reads, all[i].0.as_str()) {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+
+    /// Everything it touches, reads first.
+    pub fn touches(&self) -> Vec<(String, Idx)>
+        ensures { result ≡ touches_of self.now }
+    {
+        let mut out = self.loads();
+        out.push((self.arr.clone(), self.idx));
+        out
+    }
+}
+
+impl Step {
+    pub fn puts(&self) -> &[Put]
+        ensures { result.now ≡ puts_of self.now }
+    {
+        match self {
+            Step::Put(a) => std::slice::from_ref(a),
+            Step::Loop(_, _, _, b, _) => b,
+        }
+    }
+
+    fn is_loop(&self) -> bool {
+        matches!(self, Step::Loop(_, _, _, _, _))
+    }
+
+    /// Constants stay far from the 64-bit edge, so index arithmetic cannot wrap.
+    fn small_ok(&self) -> bool {
+        let most: u64 = 1 << 61;
+        let near = |a: &Put| a.touches().iter().all(|t| t.1.off.unsigned_abs() < most as u128);
+        self.puts().iter().all(|a| near(a)) && match self {
+            Step::Put(_) => true,
+            Step::Loop(_, lo, hi, _, _) => *lo < most && match hi {
+                Bound::Param(_, s) => *s < most,
+                Bound::Lit(h) => *h < most,
+            },
+        }
+    }
+
+    pub fn bounds_ok(&self, lens: &[(String, String)], strict: bool) -> bool
+        ensures { result ≡ true → StepInside lens.now strict self.now }
+    {
+        match self {
+            // no length can be kept to outside a loop, as in one to a fixed end
+            Step::Put(a) => touches_ok(&a.touches(), lens, strict, 0, &Bound::Lit(0)),
+            Step::Loop(_, lo, hi, body, _) => puts_ok(body, lens, strict, *lo, hi),
+        }
+    }
+}
+
+fn touches_ok(all: &[(String, Idx)], lens: &[(String, String)], strict: bool, lo: u64, hi: &Bound) -> bool
+    ensures { result ≡ true → AllInside lens.now strict lo hi.now all.now }
+{
+    let mut i = 0;
+    while i < all.len() {
+        if !access_ok(lens, strict, lo, hi, &all[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn puts_ok(all: &[Put], lens: &[(String, String)], strict: bool, lo: u64, hi: &Bound) -> bool
+    ensures { result ≡ true → PutsInside lens.now strict lo hi.now all.now }
+{
+    let mut i = 0;
+    while i < all.len() {
+        if !touches_ok(&all[i].touches(), lens, strict, lo, hi) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn steps_inside(steps: &[Step], lens: &[(String, String)], strict: bool) -> bool
+    ensures { result ≡ true → StepsInside lens.now strict steps.now }
+{
+    let mut i = 0;
+    while i < steps.len() {
+        if !steps[i].bounds_ok(lens, strict) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Where the length of `x` is declared, if it is: the first place counts.
+fn declared(lens: &[(String, String)], x: &str) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → (n : List ℕ) × (get_elem? lens.now i ≡ Some (x.now , n)) × Declared lens.now x.now n }
+    ensures missed { result ≡ None → (n : List ℕ) → Declared lens.now x.now n → ⊥ }
+{
+    let mut i = 0;
+    while i < lens.len() {
+        if same(lens[i].0.as_str().as_bytes(), x.as_bytes()) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `x[i + off]` for `lo ≤ i < n - s` stays inside a buffer of `n`.
+fn access_ok(lens: &[(String, String)], strict: bool, lo: u64, hi: &Bound, t: &(String, Idx)) -> bool
+    ensures { result ≡ true → Inside lens.now strict lo hi.now t.now }
+{
+    let k = match declared(lens, t.0.as_str()) {
+        None => return !strict,
+        Some(k) => k,
+    };
+    match hi {
+        Bound::Param(m, s) => {
+            if !t.1.iv || !same(m.as_str().as_bytes(), lens[k].1.as_str().as_bytes()) {
+                return false;
+            }
+            lo as i128 + t.1.off >= 0 && t.1.off <= *s as i128
+        }
+        Bound::Lit(_) => false,
+    }
+}
+
+fn all_keep(all: &[Put], reads: &[String], writes: &[String]) -> bool
+    ensures { result ≡ true → AllKeep reads.now writes.now all.now }
+{
+    let mut i = 0;
+    while i < all.len() {
+        if !all[i].keeps(reads, writes) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn steps_keep(steps: &[Step], reads: &[String], writes: &[String]) -> bool
+    ensures { result ≡ true → StepsKeep reads.now writes.now steps.now }
+{
+    let mut i = 0;
+    while i < steps.len() {
+        if !all_keep(steps[i].puts(), reads, writes) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Is one of the parameters of that name `@noalias`?
+fn unshared(params: &[Param], x: &str) -> bool
+    ensures { result ≡ true → Unshared params.now x.now }
+{
+    let mut i = 0;
+    while i < params.len() {
+        if params[i].noalias && same(params[i].name.as_str().as_bytes(), x.as_bytes()) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// `a` writes its own element in each iteration. Whoever else touches that array touches that same element, and any
+/// other array that is touched needs one `@noalias` between the two.
+fn apart(params: &[Param], a: &Put, t: &(String, Idx)) -> bool
+    ensures { result ≡ true → Apart params.now a.now t.now }
+{
+    if same(t.0.as_str().as_bytes(), a.arr.as_str().as_bytes()) {
+        return t.1.iv == a.idx.iv && t.1.off == a.idx.off;
+    }
+    unshared(params, a.arr.as_str()) || unshared(params, t.0.as_str())
+}
+
+fn apart_from(params: &[Param], a: &Put, all: &[(String, Idx)]) -> bool
+    ensures { result ≡ true → ApartFrom params.now a.now all.now }
+{
+    let mut i = 0;
+    while i < all.len() {
+        if !apart(params, a, &all[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn apart_in(params: &[Param], a: &Put, body: &[Put]) -> bool
+    ensures { result ≡ true → ApartInBody params.now a.now body.now }
+{
+    let mut i = 0;
+    while i < body.len() {
+        if !apart_from(params, a, &body[i].touches()) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn body_vec(params: &[Param], body: &[Put]) -> bool
+    ensures { result ≡ true → BodyVec params.now body.now }
+{
+    let mut i = 0;
+    while i < body.len() {
+        if !(body[i].idx.iv && apart_in(params, &body[i], body)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn step_vec(params: &[Param], s: &Step) -> bool
+    ensures { result ≡ true → StepVec params.now s.now }
+{
+    match s {
+        Step::Put(_) => true,
+        Step::Loop(_, _, _, body, _) => body_vec(params, body),
+    }
+}
+
+fn steps_vec(params: &[Param], steps: &[Step]) -> bool
+    ensures { result ≡ true → StepsVec params.now steps.now }
+{
+    let mut i = 0;
+    while i < steps.len() {
+        if !step_vec(params, &steps[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+impl Kernel {
+    fn puts(&self) -> Vec<&Put> {
+        self.body.iter().flat_map(|s| s.puts().iter()).collect()
+    }
+
+    fn is_noalias(&self, p: &str) -> bool {
+        self.params.iter().any(|q| q.name == p && q.noalias)
+    }
+
+    /// A ceiling on the iterations of a loop, when there is one.
+    pub fn max_iters(&self, lo: u64, hi: &Bound) -> Option<u64> {
+        match hi {
+            Bound::Lit(h) => Some(h.saturating_sub(lo)),
+            Bound::Param(n, s) => lookup(&self.limits, n).map(|m| m.saturating_sub(*s).saturating_sub(lo)),
+        }
+    }
+
+    fn is_limited(&self, s: &Step) -> bool {
+        match s {
+            Step::Put(_) => true,
+            Step::Loop(_, lo, hi, _, _) => self.max_iters(*lo, hi).is_some(),
+        }
+    }
+
+    pub fn verify(&self) -> bool
+        ensures effect {
+            result ≡ true → (reads writes : List (List ℕ))
+            → self.now.effect ≡ Some (reads , writes) → StepsKeep reads writes self.now.body
+        }
+        ensures bounds { result ≡ true → StepsInside self.now.bounds self.now.airborne self.now.body }
+        ensures vector { result ≡ true → (v : Option ℕ × Option ℕ) → self.now.vectorize ≡ Some v → StepsVec self.now.params self.now.body }
+    {
+        if self.vectorize.is_some() && !steps_vec(&self.params, &self.body) {
+            return false;
+        }
+        if !steps_inside(&self.body, &self.bounds, self.airborne) {
+            return false;
+        }
+        if let Some((reads, writes)) = &self.effect {
+            if !steps_keep(&self.body, reads, writes) {
+                return false;
+            }
+        }
+        self.body.iter().all(|s| s.small_ok())
+            && (!self.airborne || self.effect.is_some() && self.body.iter().all(|s| self.is_limited(s)))
+            && self.puts().iter().all(|a| a.rhs.div_ok())
+            && (self.vectorize.is_none() || self.body.iter().any(|s| s.is_loop()))
+    }
+
+    /// A kernel can be called when all its accesses are to declared lengths, and its loops run over nothing else.
+    pub fn is_callable(&self) -> bool {
+        self.body.iter().all(|s| s.bounds_ok(&self.bounds, true))
+            && self.params.iter().all(|q| q.ty != Type::Value(Number::UInt64) || self.bounds.iter().any(|b| b.1 == q.name))
+    }
+}
+
+fn coded(code: &'static str, line: u64, message: String, notes: Vec<String>) -> Mistake {
+    let mut m = mistake(line, message);
+    m.code = Some(code);
+    m.notes = notes;
+    m
+}
+
+fn shown(iv: &str, x: Idx) -> String {
+    if !x.iv {
+        format!("{}", x.off)
+    } else if x.off == 0 {
+        String::from(iv)
+    } else if x.off > 0 {
+        format!("{} + {}", iv, x.off)
+    } else {
+        format!("{} - {}", iv, -x.off)
+    }
+}
+
+impl Kernel {
+    fn small_mistakes(&self, out: &mut Vec<Mistake>) {
+        for s in self.body.iter() {
+            if !s.small_ok() {
+                let line = match s {
+                    Step::Put(a) => a.line,
+                    Step::Loop(_, _, _, _, l) => *l,
+                };
+                out.push(mistake(line, String::from("a constant of 2^61 or more in a subscript or loop bound")));
+            }
+        }
+    }
+
+    fn bounds_mistakes(&self, all: &mut Vec<Mistake>) {
+        let mut out: Vec<Mistake> = Vec::new();
+        for s in self.body.iter() {
+            for a in s.puts().iter() {
+                for t in a.touches().iter() {
+                    let n = lookup(&self.bounds, &t.0);
+                    let (iv, ok) = match s {
+                        Step::Put(_) => ("i", n.is_none() && !self.airborne),
+                        Step::Loop(iv, lo, hi, _, _) => (iv.as_str(), access_ok(&self.bounds, self.airborne, *lo, hi, t)),
+                    };
+                    if ok {
+                        continue;
+                    }
+                    let p = &t.0;
+                    let message = match n {
+                        Some(n) => format!("cannot prove `{}[{}]` is within @bounds({}: {})", p, shown(iv, t.1), p, n),
+                        None => format!("@profile(airborne) requires a length for `{}`", p),
+                    };
+                    if out.iter().any(|m| m.message == message) {
+                        continue;
+                    }
+                    let (code, note) = match n {
+                        Some(n) => ("WVN070", format!("provable: `{}[{} + c]` in a loop `{} + s < {}` with 0 <= start + c and c <= s", p, iv, iv, n)),
+                        None => ("WVN080", format!("add @bounds({}: <length parameter>)", p)),
+                    };
+                    out.push(coded(code, a.line, message, vec![note]));
+                }
+            }
+        }
+        all.extend(out);
+    }
+
+    fn airborne_mistakes(&self, out: &mut Vec<Mistake>) {
+        if !self.airborne {
+            return;
+        }
+        if self.effect.is_none() {
+            out.push(coded("WVN080", self.line, String::from("@profile(airborne) requires @effect"), Vec::new()));
+        }
+        for s in self.body.iter() {
+            if let Step::Loop(iv, lo, hi, _, line) = s {
+                if let Bound::Param(n, _) = hi {
+                    if self.max_iters(*lo, hi).is_none() {
+                        out.push(coded("WVN080", *line, format!("@profile(airborne) requires a ceiling for the loop over `{}`", iv),
+                            vec![format!("add @limit({}: <maximum>)", n)]));
+                    }
+                }
+            }
+        }
+    }
+
+    fn effect_mistakes(&self, reads: &[String], writes: &[String], out: &mut Vec<Mistake>) {
+        let mut seen: Vec<(String, bool)> = Vec::new();
+        for a in self.puts() {
+            let loads = a.loads().into_iter().map(|l| (l.0, false));
+            for (p, w) in loads.chain(vec![(a.arr.clone(), true)]) {
+                let (own, others) = if w { (writes, reads) } else { (reads, writes) };
+                if own.contains(&p) || seen.iter().any(|s| s.0 == p && s.1 == w) {
+                    continue;
+                }
+                seen.push((p.clone(), w));
+                let (verb, want, other) = if w { ("written", "writes", "reads") } else { ("read", "reads", "writes") };
+                let message = if others.contains(&p) {
+                    format!("effect violation: `{}` is {}, but the contract declares only {}({})", p, verb, other, p)
+                } else {
+                    format!("effect violation: `{}` is {}, but the contract does not declare {}({})", p, verb, want, p)
+                };
+                out.push(coded("WVN003", a.line, message, vec![format!("contract declared in @interface {}", self.iface)]));
+            }
+        }
+    }
+
+    fn alias_mistakes(&self, body: &[Put], out: &mut Vec<Mistake>) {
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for a in body.iter() {
+            for b in body.iter() {
+                for (q, _) in b.touches().into_iter() {
+                    if q == a.arr || self.is_noalias(&q) || self.is_noalias(&a.arr) {
+                        continue;
+                    }
+                    if seen.iter().any(|s| s.0 == q && s.1 == a.arr || s.0 == a.arr && s.1 == q) {
+                        continue;
+                    }
+                    let message = format!("vectorization required, but cannot prove `{}` and `{}` do not alias", a.arr, q);
+                    out.push(coded("WVN012", a.line, message, vec![String::from("add @noalias to the parameter declarations")]));
+                    seen.push((a.arr.clone(), q));
+                }
+            }
+        }
+    }
+
+    fn explain(&self) -> Vec<Mistake> {
+        let mut out = Vec::new();
+        self.small_mistakes(&mut out);
+        for a in self.puts() {
+            if !a.rhs.div_ok() {
+                out.push(coded("WVN071", a.line, String::from("division by a literal zero"), Vec::new()));
+            }
+        }
+        self.bounds_mistakes(&mut out);
+        self.airborne_mistakes(&mut out);
+        if let Some((reads, writes)) = &self.effect {
+            self.effect_mistakes(reads, writes, &mut out);
+        }
+        if self.vectorize.is_some() {
+            if !self.body.iter().any(|s| s.is_loop()) {
+                out.push(coded("WVN010", self.line, String::from("vectorization required, but the kernel has no loop"), Vec::new()));
+            }
+            for s in self.body.iter() {
+                if let Step::Loop(iv, _, _, b, _) = s {
+                    loop_mistakes(iv, b, &mut out);
+                    self.alias_mistakes(b, &mut out);
+                }
+            }
+        }
+        out
+    }
+
+    /// The kernel, if it may be compiled.
+    pub fn gate(self) -> E<Kernel> {
+        if self.verify() {
+            return Ok(self);
+        }
+        let all = self.explain();
+        if all.is_empty() {
+            return wrong(self.line, String::from("refused by `verify`, with no explanation found (a wyvec bug)"));
+        }
+        Err(all)
+    }
+}
+
+fn loop_mistakes(iv: &str, body: &[Put], out: &mut Vec<Mistake>) {
+    let notes = vec![String::from("remove @vectorize(require) or restructure the recurrence")];
+    for a in body.iter() {
+        if !a.idx.iv {
+            let message = format!("vectorization required, but `{}` is written at a loop-invariant subscript (every iteration writes the same location)", a.arr);
+            out.push(coded("WVN014", a.line, message, notes.clone()));
+            continue;
+        }
+        for b in body.iter() {
+            let last = b.loads().len();
+            for (k, (p, x)) in b.touches().into_iter().enumerate() {
+                let w = k == last;
+                if p != a.arr || x == a.idx || (w && b.line < a.line) {
+                    continue;
+                }
+                let here = format!("{}[{}]", p, shown(iv, a.idx));
+                let there = format!("{}[{}]", p, shown(iv, x));
+                let message = if w {
+                    format!("vectorization required, but the loop carries an output dependence: `{}` is written at {} and {}", p, here, there)
+                } else if x.iv && x.off == a.idx.off - 1 {
+                    format!("vectorization required, but the loop carries a dependence: {} reads {} written in the previous iteration", here, there)
+                } else {
+                    format!("vectorization required, but the loop carries a dependence: `{}` is written at {} and read at {}", p, here, there)
+                };
+                out.push(coded("WVN014", a.line.max(b.line), message, notes.clone()));
+            }
+        }
+    }
+}

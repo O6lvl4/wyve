@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.noalias.crate.given use check-given, clash-given
+from Rattle.noalias.specs use Broken, Clash
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub clash {𝓁} : clash-given {𝓁, _}
+clash = record {
+  loop-j = λ now. (now.j ≤ now.i) × ((k : ℕ) → k < now.j → Clash now.names.now now.wants.now k now.i → ⊥);
+  loop-j-measure = λ now. now.i - now.j;
+}
+
+abbrev pub check {𝓁} : check-given {𝓁, _}
+check = record {
+  loop-i = λ now. (now.i ≤ length now.names.now) × ((j k : ℕ) → k < now.i → Broken now.names.now now.wants.now now.has.now j k → ⊥);
+  loop-i-measure = λ now. length now.names - now.i;
+}

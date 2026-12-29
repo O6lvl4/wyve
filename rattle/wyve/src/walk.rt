@@ -1,0 +1,277 @@
+//! Going through trees: what is directly in an expression or a statement, and the same with each part changed.
+
+use crate::lex::Kind;
+use crate::tree::*;
+
+impl Expr {
+    /// The expressions directly in it, in their order.
+    pub fn parts(&self) -> Vec<&Expr> {
+        match self {
+            Expr::Index(_, a) | Expr::Neg(a) | Expr::Not(a) | Expr::Cast(_, a) => vec![&**a],
+            Expr::Binary(_, a, b) => vec![&**a, &**b],
+            Expr::Fma(a, b, c) | Expr::Cond(a, b, c) => vec![&**a, &**b, &**c],
+            Expr::Call(_, _, args) => args.iter().collect(),
+            Expr::Send(x, _, args) => {
+                let mut all = vec![&**x];
+                all.extend(args.iter());
+                all
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// With `f` of each expression directly in it.
+    pub fn with_parts(&self, f: &dyn Fn(&Expr) -> Expr) -> Expr {
+        let one = |e: &Expr| Box::new(f(e));
+        match self {
+            Expr::Index(a, i) => Expr::Index(a.clone(), one(i)),
+            Expr::Neg(a) => Expr::Neg(one(a)),
+            Expr::Not(a) => Expr::Not(one(a)),
+            Expr::Cast(t, a) => Expr::Cast(*t, one(a)),
+            Expr::Binary(op, a, b) => Expr::Binary(*op, one(a), one(b)),
+            Expr::Fma(a, b, c) => Expr::Fma(one(a), one(b), one(c)),
+            Expr::Cond(a, b, c) => Expr::Cond(one(a), one(b), one(c)),
+            Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), args.iter().map(|a| f(a)).collect()),
+            Expr::Send(x, s, args) => Expr::Send(one(x), s.clone(), args.iter().map(|a| f(a)).collect()),
+            e => e.clone(),
+        }
+    }
+
+    /// With other expressions in place of its own, as many as `parts` gives.
+    pub fn rebuilt(&self, es: Vec<Expr>) -> Expr {
+        let mut es = es.into_iter();
+        let mut one = || Box::new(es.next().unwrap());
+        match self {
+            Expr::Index(a, _) => Expr::Index(a.clone(), one()),
+            Expr::Neg(_) => Expr::Neg(one()),
+            Expr::Not(_) => Expr::Not(one()),
+            Expr::Cast(t, _) => Expr::Cast(*t, one()),
+            Expr::Binary(op, _, _) => {
+                let a = one();
+                Expr::Binary(*op, a, one())
+            }
+            Expr::Fma(_, _, _) => {
+                let a = one();
+                let b = one();
+                Expr::Fma(a, b, one())
+            }
+            Expr::Cond(_, _, _) => {
+                let a = one();
+                let b = one();
+                Expr::Cond(a, b, one())
+            }
+            Expr::Call(i, s, _) => Expr::Call(i.clone(), s.clone(), es.collect()),
+            Expr::Send(_, s, _) => {
+                let x = one();
+                Expr::Send(x, s.clone(), es.collect())
+            }
+            e => e.clone(),
+        }
+    }
+
+    pub fn any(&self, f: &dyn Fn(&Expr) -> bool) -> bool {
+        f(self) || self.parts().iter().any(|e| e.any(f))
+    }
+
+    /// Every name in it that may be a variable, after `out`.
+    pub fn uses(&self, out: &mut Vec<String>) {
+        match self {
+            Expr::Var(x) | Expr::Index(x, _) => out.push(head_of(x)),
+            Expr::Call(x, _, _) => out.push(match x.strip_prefix("^") {
+                Some(f) => String::from(f),
+                None => head_of(x),
+            }),
+            Expr::Block(_, body, _) => {
+                for t in body.iter() {
+                    if let Kind::Word(x) = &t.kind {
+                        out.push(x.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+        for e in self.parts() {
+            e.uses(out);
+        }
+    }
+}
+
+/// `balls` of `balls.at.x`.
+pub fn head_of(x: &str) -> String {
+    String::from(x.split('.').next().unwrap_or(x))
+}
+
+impl Stmt {
+    /// The expressions directly in it, in their order. Those in its bodies come after them.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Stmt::Log(parts, _) => parts.iter().map(|p| &p.1).collect(),
+            Stmt::Assign(_, i, _, e, _) => vec![i, e],
+            Stmt::Set(_, _, e, _) | Stmt::Declare(_, _, e, _) | Stmt::Do(e, _) | Stmt::Records(_, _, e, _)
+            | Stmt::Pointer(_, _, e, _) | Stmt::Growing(_, _, e, _) | Stmt::Buffer(_, _, e, _)
+            | Stmt::If(e, _, _, _) | Stmt::While(e, _, _, _) | Stmt::Loop(_, _, _, e, _, _) => vec![e],
+            Stmt::Return(Some(e), _) => vec![e],
+            Stmt::Record(_, _, es, _, _) => es.iter().collect(),
+            Stmt::Return(None, _) | Stmt::Leave(_, _) | Stmt::Pool(_, _) => Vec::new(),
+        }
+    }
+
+    pub fn bodies(&self) -> Vec<&Vec<Stmt>> {
+        match self {
+            Stmt::If(_, a, b, _) | Stmt::While(_, a, b, _) => vec![a, b],
+            Stmt::Pool(b, _) | Stmt::Loop(_, _, _, _, b, _) => vec![b],
+            _ => Vec::new(),
+        }
+    }
+
+    /// With `f` of each expression directly in it, and `g` of each body.
+    pub fn with(&self, f: &dyn Fn(&Expr) -> Expr, g: &dyn Fn(&[Stmt]) -> Vec<Stmt>) -> Stmt {
+        match self {
+            Stmt::Log(parts, l) => Stmt::Log(parts.iter().map(|p| (p.0.clone(), f(&p.1))).collect(), *l),
+            Stmt::Assign(a, i, add, e, l) => Stmt::Assign(a.clone(), f(i), *add, f(e), *l),
+            Stmt::Set(x, add, e, l) => Stmt::Set(x.clone(), *add, f(e), *l),
+            Stmt::Declare(t, x, e, l) => Stmt::Declare(*t, x.clone(), f(e), *l),
+            Stmt::If(c, a, b, l) => Stmt::If(f(c), g(a), g(b), *l),
+            Stmt::While(c, a, b, l) => Stmt::While(f(c), g(a), g(b), *l),
+            Stmt::Return(e, l) => Stmt::Return(e.as_ref().map(|e| f(e)), *l),
+            Stmt::Do(e, l) => Stmt::Do(f(e), *l),
+            Stmt::Leave(stay, l) => Stmt::Leave(*stay, *l),
+            Stmt::Record(t, x, es, list, l) => Stmt::Record(t.clone(), x.clone(), es.iter().map(|e| f(e)).collect(), *list, *l),
+            Stmt::Records(t, x, e, l) => Stmt::Records(t.clone(), x.clone(), f(e), *l),
+            Stmt::Pointer(t, x, e, l) => Stmt::Pointer(t.clone(), x.clone(), f(e), *l),
+            Stmt::Growing(t, x, e, l) => Stmt::Growing(t.clone(), x.clone(), f(e), *l),
+            Stmt::Pool(b, l) => Stmt::Pool(g(b), *l),
+            Stmt::Buffer(t, x, e, l) => Stmt::Buffer(*t, x.clone(), f(e), *l),
+            Stmt::Loop(x, lo, sub, hi, b, l) => Stmt::Loop(x.clone(), *lo, *sub, f(hi), g(b), *l),
+        }
+    }
+
+    /// With other expressions and bodies in place of its own, as many as `exprs` and `bodies` give.
+    pub fn rebuilt(&self, es: Vec<Expr>, bodies: Vec<Vec<Stmt>>) -> Stmt {
+        let mut es = es.into_iter();
+        let mut bs = bodies.into_iter();
+        match self {
+            Stmt::Log(parts, l) => Stmt::Log(parts.iter().map(|p| p.0.clone()).zip(es).collect(), *l),
+            Stmt::Record(t, x, _, list, l) => Stmt::Record(t.clone(), x.clone(), es.collect(), *list, *l),
+            Stmt::Assign(a, _, add, _, l) => {
+                let i = es.next().unwrap();
+                Stmt::Assign(a.clone(), i, *add, es.next().unwrap(), *l)
+            }
+            Stmt::Set(x, add, _, l) => Stmt::Set(x.clone(), *add, es.next().unwrap(), *l),
+            Stmt::Declare(t, x, _, l) => Stmt::Declare(*t, x.clone(), es.next().unwrap(), *l),
+            Stmt::If(_, _, _, l) => {
+                let a = bs.next().unwrap();
+                Stmt::If(es.next().unwrap(), a, bs.next().unwrap(), *l)
+            }
+            Stmt::While(_, _, _, l) => {
+                let a = bs.next().unwrap();
+                Stmt::While(es.next().unwrap(), a, bs.next().unwrap(), *l)
+            }
+            Stmt::Return(_, l) => Stmt::Return(es.next(), *l),
+            Stmt::Do(_, l) => Stmt::Do(es.next().unwrap(), *l),
+            Stmt::Leave(stay, l) => Stmt::Leave(*stay, *l),
+            Stmt::Records(t, x, _, l) => Stmt::Records(t.clone(), x.clone(), es.next().unwrap(), *l),
+            Stmt::Pointer(t, x, _, l) => Stmt::Pointer(t.clone(), x.clone(), es.next().unwrap(), *l),
+            Stmt::Growing(t, x, _, l) => Stmt::Growing(t.clone(), x.clone(), es.next().unwrap(), *l),
+            Stmt::Pool(_, l) => Stmt::Pool(bs.next().unwrap(), *l),
+            Stmt::Buffer(t, x, _, l) => Stmt::Buffer(*t, x.clone(), es.next().unwrap(), *l),
+            Stmt::Loop(x, lo, sub, _, _, l) => Stmt::Loop(x.clone(), *lo, *sub, es.next().unwrap(), bs.next().unwrap(), *l),
+        }
+    }
+
+    pub fn line(&self) -> u64 {
+        match self {
+            Stmt::Log(_, l) | Stmt::Return(_, l) | Stmt::Do(_, l) | Stmt::Leave(_, l) | Stmt::Pool(_, l) => *l,
+            Stmt::Set(_, _, _, l) | Stmt::Declare(_, _, _, l) | Stmt::If(_, _, _, l) | Stmt::While(_, _, _, l)
+            | Stmt::Records(_, _, _, l) | Stmt::Pointer(_, _, _, l) | Stmt::Growing(_, _, _, l) | Stmt::Buffer(_, _, _, l) => *l,
+            Stmt::Assign(_, _, _, _, l) | Stmt::Record(_, _, _, _, l) => *l,
+            Stmt::Loop(_, _, _, _, _, l) => *l,
+        }
+    }
+}
+
+/// Is there an expression in the statements, however deep, that is so?
+pub fn any_expr(body: &[Stmt], f: &dyn Fn(&Expr) -> bool) -> bool {
+    body.iter().any(|s| s.exprs().iter().any(|e| e.any(f)) || s.bodies().iter().any(|b| any_expr(b, f)))
+}
+
+/// Every name in the statements that may be a variable.
+pub fn uses(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        match s {
+            Stmt::Assign(x, _, _, _, _) | Stmt::Set(x, _, _, _) => out.push(head_of(x)),
+            _ => {}
+        }
+        for e in s.exprs() {
+            e.uses(out);
+        }
+        for b in s.bodies() {
+            uses(b, out);
+        }
+    }
+}
+
+/// The names they declare.
+pub fn declares(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        match s {
+            Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) | Stmt::Records(_, x, _, _) | Stmt::Buffer(_, x, _, _)
+            | Stmt::Growing(_, x, _, _) | Stmt::Pointer(_, x, _, _) | Stmt::Loop(x, _, _, _, _, _) => out.push(x.clone()),
+            _ => {}
+        }
+        for b in s.bodies() {
+            declares(b, out);
+        }
+    }
+}
+
+/// The variables they give another value to.
+pub fn sets(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        if let Stmt::Set(x, _, _, _) = s {
+            out.push(head_of(x));
+        }
+        for b in s.bodies() {
+            sets(b, out);
+        }
+    }
+}
+
+/// The value that goes with a name in a list.
+pub fn lookup<'a, T>(list: &'a [(String, T)], name: &str) -> Option<&'a T> {
+    list.iter().find(|p| p.0 == name).map(|p| &p.1)
+}
+
+/// How many elements `x` has, whatever it is.
+pub fn many_of(x: &str) -> String {
+    format!("{}.#", x)
+}
+
+pub fn count_name(x: &str) -> String {
+    format!("{}.count", x)
+}
+
+pub fn length_name(x: &str) -> String {
+    format!("{}.length", x)
+}
+
+/// With expressions in place of variables.
+pub fn subst(e: &Expr, with: &[(String, Expr)]) -> Expr {
+    match e {
+        Expr::Var(x) => lookup(with, x).unwrap_or(e).clone(),
+        e => e.with_parts(&|a| subst(a, with)),
+    }
+}
+
+pub fn subst_all(body: &[Stmt], with: &[(String, Expr)]) -> Vec<Stmt> {
+    body.iter().map(|s| s.with(&|e| subst(e, with), &|b| subst_all(b, with))).collect()
+}
+
+/// What the loop with this counter walks through, if it is a `for (… in …)`.
+pub fn walked_by(counter: &str) -> Option<String> {
+    let rest = counter.strip_prefix(".each.")?;
+    Some(match rest.rfind('.') {
+        Some(i) => String::from(&rest[..i]),
+        None => String::new(),
+    })
+}

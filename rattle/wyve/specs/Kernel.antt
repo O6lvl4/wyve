@@ -1,0 +1,96 @@
+-- Kernels: what an expression reads (`Expr.loads` of `lean/Wyve/Core.lean`).
+from Rattle.wyve.types use typed-Term as Term, typed-Idx as Idx, typed-Put as Put, typed-Step as Step, typed-Bound as Bound, tree-Param as Param
+use Rattle.wyve.types as types
+from std.List use List, [], ◌++◌, ◌∷◌
+from RattleGenerated.Prelude use Bool, Some, pos, true, ⊤, ℕ, ℤ, ◌+ℤ◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤ℤ◌, ◌⊎◌
+from native.List use get_elem?
+
+abbrev pub Name : Type 0
+Name = List ℕ
+
+abbrev pub loads : Term → List (Name × Idx)
+loads (types.typed-Term.Lit _) = []
+loads (types.typed-Term.Var _) = []
+loads (types.typed-Term.Load a x) = [ (a , x) ]
+loads (types.typed-Term.Bin _ a b) = loads a ++ loads b
+loads (types.typed-Term.Neg a) = loads a
+loads (types.Exp a) = loads a
+loads (types.typed-Term.Fma a b c) = loads a ++ (loads b ++ loads c)
+
+-- Is the name in the list?
+abbrev pub Named : Name → List Name → Type 0
+Named x names = (i : ℕ) × (get_elem? names i ≡ Some x)
+
+-- The assignment writes only what `writes` names, and reads only what `reads` names (`effectOk` of `Verify.lean`).
+abbrev pub Keeps : List Name → List Name → Put → Type 0
+Keeps reads writes p =
+  Named p.arr writes × ((i : ℕ) (l : Name × Idx) → get_elem? (loads p.rhs) i ≡ Some l → Named l.0 reads)
+
+-- The assignments of a statement (`Stmt.assigns`).
+abbrev pub puts : Step → List Put
+puts (types.typed-Step.Put a) = [ a ]
+puts (types.typed-Step.Loop _ _ _ b _) = b
+
+abbrev pub AllKeep : List Name → List Name → List Put → Type 0
+AllKeep reads writes all = (i : ℕ) (p : Put) → get_elem? all i ≡ Some p → Keeps reads writes p
+
+abbrev pub StepsKeep : List Name → List Name → List Step → Type 0
+StepsKeep reads writes steps = (i : ℕ) (s : Step) → get_elem? steps i ≡ Some s → AllKeep reads writes (puts s)
+
+-- ---- Lengths
+
+-- `@bounds(x: n)`: the first length that goes with the name counts, as with `lookup`.
+abbrev pub Declared : List (Name × Name) → Name → Name → Type 0
+Declared lens x n =
+  (i : ℕ) × (get_elem? lens i ≡ Some (x , n)) × ((j : ℕ) (y : Name) → j < i → get_elem? lens j ≡ Some (x , y) → ⊥)
+
+abbrev pub touches : Put → List (Name × Idx)
+touches p = loads p.rhs ++ [ (p.arr , p.idx) ]
+
+-- `x[i + off]` for `lo ≤ i < n - s` stays inside a buffer of `n` (`accessOk` of `Verify.lean`).
+abbrev pub Inside : List (Name × Name) → Bool → ℕ → Bound → Name × Idx → Type 0
+Inside lens strict lo hi t =
+  ((n : Name) → Declared lens t.0 n →
+      (s : ℕ) × (hi ≡ types.typed-Bound.Param n s) × (t.1.iv ≡ true) × (pos 0 ≤ℤ pos lo +ℤ t.1.off) × (t.1.off ≤ℤ pos s))
+    × (strict ≡ true → (n : Name) × Declared lens t.0 n)
+
+abbrev pub AllInside : List (Name × Name) → Bool → ℕ → Bound → List (Name × Idx) → Type 0
+AllInside lens strict lo hi all = (i : ℕ) (t : Name × Idx) → get_elem? all i ≡ Some t → Inside lens strict lo hi t
+
+abbrev pub PutsInside : List (Name × Name) → Bool → ℕ → Bound → List Put → Type 0
+PutsInside lens strict lo hi all = (i : ℕ) (p : Put) → get_elem? all i ≡ Some p → AllInside lens strict lo hi (touches p)
+
+-- Outside a loop nothing with a declared length may be touched: that is the rule for a loop to a fixed end.
+abbrev pub StepInside : List (Name × Name) → Bool → Step → Type 0
+StepInside lens strict (types.typed-Step.Put p) = AllInside lens strict 0 (types.typed-Bound.Lit 0) (touches p)
+StepInside lens strict (types.typed-Step.Loop _ lo hi body _) = PutsInside lens strict lo hi body
+
+abbrev pub StepsInside : List (Name × Name) → Bool → List Step → Type 0
+StepsInside lens strict steps = (i : ℕ) (s : Step) → get_elem? steps i ≡ Some s → StepInside lens strict s
+
+-- ---- What a loop has to keep to, to be vectorized (`legalBody` and `separated` of `Verify.lean`)
+
+abbrev pub Unshared : List Param → Name → Type 0
+Unshared params x = (i : ℕ) × (q : Param) × (get_elem? params i ≡ Some q) × (q.name ≡ x) × (q.noalias ≡ true)
+
+-- `a` writes an array, and `t` is touched in the same loop: it is the very element that `a` writes, or another array,
+-- and then one of the two is `@noalias`.
+abbrev pub Apart : List Param → Put → Name × Idx → Type 0
+Apart params a t =
+  ((t.0 ≡ a.arr) × (t.1.iv ≡ a.idx.iv) × (t.1.off ≡ a.idx.off)) ⊎ ((t.0 ≢ a.arr) × (Unshared params a.arr ⊎ Unshared params t.0))
+
+abbrev pub ApartFrom : List Param → Put → List (Name × Idx) → Type 0
+ApartFrom params a all = (i : ℕ) (t : Name × Idx) → get_elem? all i ≡ Some t → Apart params a t
+
+abbrev pub ApartInBody : List Param → Put → List Put → Type 0
+ApartInBody params a body = (i : ℕ) (b : Put) → get_elem? body i ≡ Some b → ApartFrom params a (touches b)
+
+abbrev pub BodyVec : List Param → List Put → Type 0
+BodyVec params body = (i : ℕ) (a : Put) → get_elem? body i ≡ Some a → (a.idx.iv ≡ true) × ApartInBody params a body
+
+abbrev pub StepVec : List Param → Step → Type 0
+StepVec _ (types.typed-Step.Put _) = ⊤
+StepVec params (types.typed-Step.Loop _ _ _ body _) = BodyVec params body
+
+abbrev pub StepsVec : List Param → List Step → Type 0
+StepsVec params steps = (i : ℕ) (s : Step) → get_elem? steps i ≡ Some s → StepVec params s

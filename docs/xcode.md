@@ -24,6 +24,8 @@ What is not Objective-C it reads less well:
 
 - the type of a `@noalias` parameter
 - the fields and methods of an element, as in `balls[i].speed` of a `WYVArray` or `[balls[i] moveBy:dt]`
+- a variable that is an array of numbers, `WYVArray<int> *xs`, where it is used
+- a property by its name with a `_`, as `_balance`; `self.balance` works
 
 Xcode shows no errors while you type. They come with a build.
 

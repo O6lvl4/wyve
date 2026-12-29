@@ -1,0 +1,26 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Arguments `j` and `i` are one array, and one of the two parameters is `@noalias`.
+abbrev pub Clash : List ℕ → List Bool → ℕ → ℕ → Type 0
+Clash names wants j i =
+  (j < i) × (i < length names) × (get_elem? names j ≡ get_elem? names i)
+    × ((get_elem? wants i ≡ Some true) ⊎ (get_elem? wants j ≡ Some true))
+
+-- Argument `i` has to be `@noalias`, and is not.
+abbrev pub Unkept : List Bool → List Bool → ℕ → Type 0
+Unkept wants has i = (get_elem? wants i ≡ Some true) × (get_elem? has i ≡ Some false)
+
+abbrev pub Broken : List ℕ → List Bool → List Bool → ℕ → ℕ → Type 0
+Broken names wants has j i = ((j ≡ i) × Unkept wants has i) ⊎ Clash names wants j i

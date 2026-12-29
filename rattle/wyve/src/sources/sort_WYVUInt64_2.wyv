@@ -1,0 +1,819 @@
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+}
++ (void)WYVUInt64Fixed9:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 9) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+}
++ (void)WYVUInt64Fixed10:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 10) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+}
++ (void)WYVUInt64Fixed11:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 11) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+}
++ (void)WYVUInt64Fixed12:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 12) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    WYVUInt64 v11 = xs[11];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { WYVUInt64 t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { WYVUInt64 t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { WYVUInt64 t = v3; v3 = v11; v11 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { WYVUInt64 t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+}
++ (void)WYVUInt64Fixed13:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 13) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    WYVUInt64 v11 = xs[11];
+    WYVUInt64 v12 = xs[12];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { WYVUInt64 t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { WYVUInt64 t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { WYVUInt64 t = v8; v8 = v12; v12 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { WYVUInt64 t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { WYVUInt64 t = v4; v4 = v12; v12 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { WYVUInt64 t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+}
++ (void)WYVUInt64Fixed14:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 14) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    WYVUInt64 v11 = xs[11];
+    WYVUInt64 v12 = xs[12];
+    WYVUInt64 v13 = xs[13];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { WYVUInt64 t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { WYVUInt64 t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { WYVUInt64 t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { WYVUInt64 t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { WYVUInt64 t = v9; v9 = v13; v13 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { WYVUInt64 t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { WYVUInt64 t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { WYVUInt64 t = v5; v5 = v13; v13 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { WYVUInt64 t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+}
++ (void)WYVUInt64Fixed15:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 15) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    WYVUInt64 v11 = xs[11];
+    WYVUInt64 v12 = xs[12];
+    WYVUInt64 v13 = xs[13];
+    WYVUInt64 v14 = xs[14];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { WYVUInt64 t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { WYVUInt64 t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { WYVUInt64 t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { WYVUInt64 t = v12; v12 = v14; v14 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { WYVUInt64 t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { WYVUInt64 t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { WYVUInt64 t = v10; v10 = v14; v14 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { WYVUInt64 t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { WYVUInt64 t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { WYVUInt64 t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { WYVUInt64 t = v6; v6 = v14; v14 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { WYVUInt64 t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+}
++ (void)WYVUInt64Fixed16:(const WYVUInt64 *)xs to:(WYVUInt64 *)to count:(WYVUInteger)n
+{
+    if (n != 16) { return; }
+    WYVUInt64 v0 = xs[0];
+    WYVUInt64 v1 = xs[1];
+    WYVUInt64 v2 = xs[2];
+    WYVUInt64 v3 = xs[3];
+    WYVUInt64 v4 = xs[4];
+    WYVUInt64 v5 = xs[5];
+    WYVUInt64 v6 = xs[6];
+    WYVUInt64 v7 = xs[7];
+    WYVUInt64 v8 = xs[8];
+    WYVUInt64 v9 = xs[9];
+    WYVUInt64 v10 = xs[10];
+    WYVUInt64 v11 = xs[11];
+    WYVUInt64 v12 = xs[12];
+    WYVUInt64 v13 = xs[13];
+    WYVUInt64 v14 = xs[14];
+    WYVUInt64 v15 = xs[15];
+    if (v1 < v0) { WYVUInt64 t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { WYVUInt64 t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { WYVUInt64 t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { WYVUInt64 t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { WYVUInt64 t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { WYVUInt64 t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { WYVUInt64 t = v12; v12 = v13; v13 = t; }
+    if (v15 < v14) { WYVUInt64 t = v14; v14 = v15; v15 = t; }
+    if (v2 < v0) { WYVUInt64 t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { WYVUInt64 t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { WYVUInt64 t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { WYVUInt64 t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { WYVUInt64 t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { WYVUInt64 t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { WYVUInt64 t = v12; v12 = v14; v14 = t; }
+    if (v15 < v13) { WYVUInt64 t = v13; v13 = v15; v15 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { WYVUInt64 t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { WYVUInt64 t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { WYVUInt64 t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { WYVUInt64 t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { WYVUInt64 t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { WYVUInt64 t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { WYVUInt64 t = v10; v10 = v14; v14 = t; }
+    if (v15 < v11) { WYVUInt64 t = v11; v11 = v15; v15 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { WYVUInt64 t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { WYVUInt64 t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { WYVUInt64 t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { WYVUInt64 t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { WYVUInt64 t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { WYVUInt64 t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { WYVUInt64 t = v6; v6 = v14; v14 = t; }
+    if (v15 < v7) { WYVUInt64 t = v7; v7 = v15; v15 = t; }
+    if (v8 < v4) { WYVUInt64 t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { WYVUInt64 t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { WYVUInt64 t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { WYVUInt64 t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { WYVUInt64 t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { WYVUInt64 t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { WYVUInt64 t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { WYVUInt64 t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { WYVUInt64 t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { WYVUInt64 t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { WYVUInt64 t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { WYVUInt64 t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { WYVUInt64 t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { WYVUInt64 t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { WYVUInt64 t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { WYVUInt64 t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { WYVUInt64 t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+    to[15] = v15;
+}
+
++ (void)WYVUInt64Into:(const WYVUInt64 *)from to:(WYVUInt64 *)xs via:(WYVUInt64 *)other count:(WYVUInteger)n by:(int (^)(WYVUInt64, WYVUInt64))order
+{
+    if (n <= 16) { [WYVSort WYVUInt64Fixed:from to:xs count:n]; return; }
+    WYVUInteger h = n / 2;
+    [WYVSort WYVUInt64Into:from to:other via:xs count:h by:order];
+    [WYVSort WYVUInt64Into:from + h to:other + h via:xs + h count:n - h by:order];
+    [WYVSort WYVUInt64Join:other to:xs count:n by:order];
+}
++ (void)WYVUInt64Halved:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    WYVUInt64 via[32];
+    if (n > 32) { return; }
+    [WYVSort WYVUInt64Into:xs to:xs via:via count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)WYVUInt64HalvedMore:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    WYVUInt64 via[160];
+    if (n > 160) { return; }
+    [WYVSort WYVUInt64Into:xs to:xs via:via count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
+
++ (void)WYVUInt64:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    if (n <= 16) { [WYVSort WYVUInt64Fixed:xs to:xs count:n]; return; }
+    if (n <= 32) { [WYVSort WYVUInt64Halved:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    WYVUInt64 first = xs[0];
+    WYVUInt64 middle = xs[n / 2];
+    WYVUInt64 last = xs[n - 1];
+    if (first > middle && middle > last) {
+        WYVUInteger falls = [WYVSort WYVUInt64On:xs + 1 next:xs count:n - 1 by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort WYVUInt64Mirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort WYVUInt64Run:xs count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    if (run == n) { return; }
+    if (n <= 160) { [WYVSort WYVUInt64HalvedMore:xs count:n]; return; }
+    [WYVSort WYVUInt64Boxes:xs count:n];
+}
++ (void)WYVUInt64DownFew:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    WYVUInt64 to[32];
+    if (n > 32) { return; }
+    [WYVSort WYVUInt64Into:xs to:to via:xs count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    for (WYVUInteger k = 0; k < n; k++) { WYVUInt64 x = to[n - 1 - k]; xs[k] = x; }
+}
++ (void)WYVUInt64Down:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    if (n <= 32) { [WYVSort WYVUInt64DownFew:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    WYVUInt64 first = xs[0];
+    WYVUInt64 middle = xs[n / 2];
+    WYVUInt64 last = xs[n - 1];
+    if (first < middle && middle < last) {
+        WYVUInteger falls = [WYVSort WYVUInt64On:xs + 1 next:xs count:n - 1 by:^(WYVUInt64 a, WYVUInt64 b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort WYVUInt64Mirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort WYVUInt64Run:xs count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a > b ? -1 : a < b ? 1 : 0; }];
+    if (run == n) { return; }
+    [WYVSort WYVUInt64:xs count:n];
+    [WYVSort WYVUInt64Mirror:xs with:xs + (n - n / 2) count:n / 2];
+}
+
+// by one digit of 8 bits after the other, the least first; a digit that all share is left out
++ (void)WYVUInt64Digits:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    WYVUInt64 other[n];
+    WYVUInteger counts[2048];
+    for (WYVUInteger i = 0; i < n; i++) {
+        WYVUInt64 x = xs[i];
+        counts[0 + (x >> 0 & 255)] += 1;
+        counts[256 + (x >> 8 & 255)] += 1;
+        counts[512 + (x >> 16 & 255)] += 1;
+        counts[768 + (x >> 24 & 255)] += 1;
+        counts[1024 + (x >> 32 & 255)] += 1;
+        counts[1280 + (x >> 40 & 255)] += 1;
+        counts[1536 + (x >> 48 & 255)] += 1;
+        counts[1792 + (x >> 56 & 255)] += 1;
+    }
+    BOOL there = YES;
+    WYVUInt64 x = xs[0];
+    if (counts[0 + (x >> 0 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 0; i < 256; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:0 flip:0 counts:counts + 0 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:0 flip:0 counts:counts + 0 size:256]; }
+        there = !there;
+    }
+    if (counts[256 + (x >> 8 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 256; i < 512; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:8 flip:0 counts:counts + 256 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:8 flip:0 counts:counts + 256 size:256]; }
+        there = !there;
+    }
+    if (counts[512 + (x >> 16 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 512; i < 768; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:16 flip:0 counts:counts + 512 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:16 flip:0 counts:counts + 512 size:256]; }
+        there = !there;
+    }
+    if (counts[768 + (x >> 24 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 768; i < 1024; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:24 flip:0 counts:counts + 768 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:24 flip:0 counts:counts + 768 size:256]; }
+        there = !there;
+    }
+    if (counts[1024 + (x >> 32 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 1024; i < 1280; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:32 flip:0 counts:counts + 1024 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:32 flip:0 counts:counts + 1024 size:256]; }
+        there = !there;
+    }
+    if (counts[1280 + (x >> 40 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 1280; i < 1536; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:40 flip:0 counts:counts + 1280 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:40 flip:0 counts:counts + 1280 size:256]; }
+        there = !there;
+    }
+    if (counts[1536 + (x >> 48 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 1536; i < 1792; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:48 flip:0 counts:counts + 1536 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:48 flip:0 counts:counts + 1536 size:256]; }
+        there = !there;
+    }
+    if (counts[1792 + (x >> 56 & 255)] != n) {
+        WYVUInteger sum = 0;
+        for (WYVUInteger i = 1792; i < 2048; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; }
+        if (there) { [WYVSort WYVUInt64Digit:xs to:other count:n by:56 flip:0 counts:counts + 1792 size:256]; }
+        else { [WYVSort WYVUInt64Digit:other to:xs count:n by:56 flip:0 counts:counts + 1792 size:256]; }
+        there = !there;
+    }
+    if (!there) { [WYVSort WYVUInt64Move:other to:xs count:n]; }
+}
++ (void)WYVUInt64Digit:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInteger)n by:(WYVUInt64)shift flip:(WYVUInt64)flip counts:(WYVUInteger *)counts size:(WYVUInteger)m
+{
+    for (WYVUInteger i = 0; i < n; i++) {
+        WYVUInt64 x = from[i];
+        WYVUInteger d = ((x >> shift & 255) ^ flip);
+        WYVUInteger at = counts[d];
+        to[at] = x;
+        counts[d] = at + 1;
+    }
+}
+// by where each lies between the least and the greatest, into 256 boxes in order
++ (void)WYVUInt64Boxes:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    WYVUInt64 low = xs[0];
+    WYVUInt64 high = xs[0];
+    for (WYVUInteger i = 0; i < n; i++) { WYVUInt64 x = xs[i]; low = x < low ? x : low; high = x > high ? x : high; }
+    WYVUInt64 shift = 56;
+    while (shift > 0 && (high >> (shift - 1)) - (low >> (shift - 1)) < 256) {
+        shift -= 1;
+        if (shift >= 8 && (high >> (shift - 7)) - (low >> (shift - 7)) < 256) { shift -= 7; }
+    }
+    if (shift != 0 && n >= 900) { [WYVSort WYVUInt64Digits:xs count:n]; return; }
+    [WYVSort WYVUInt64Fill:xs count:n by:shift low:low >> shift high:high >> shift];
+}
++ (void)WYVUInt64Fill:(WYVUInt64 *)xs count:(WYVUInteger)n by:(WYVUInt64)shift low:(WYVUInt64)least high:(WYVUInt64)greatest
+{
+    WYVUInt64 other[n];
+    WYVUInteger counts[256];
+    for (WYVUInteger i = 0; i < n; i++) { WYVUInt64 x = xs[i]; counts[((x >> shift) - least)] += 1; }
+    WYVUInteger used = (greatest - least) + 1;
+    if (shift == 0) {
+        // a box is one number, and how many there are is enough
+        WYVUInteger at = 0;
+        WYVUInt64 value = least;
+        for (WYVUInteger i = 0; i < used; i += 1) {
+            WYVUInteger c = counts[i];
+            if (c > 0) { [WYVSort WYVUInt64Set:xs + at count:c to:value]; at += c; }
+            if (i + 1 < used) { value += 1; }
+        }
+        return;
+    }
+    WYVUInteger sum = 0;
+    WYVUInteger most = 0;
+    for (WYVUInteger i = 0; i < used; i += 1) { WYVUInteger c = counts[i]; counts[i] = sum; sum += c; most = c > most ? c : most; }
+    if (most > 24) { [WYVSort WYVUInt64Rest:xs count:n]; return; }
+    [WYVSort WYVUInt64Spread:xs to:other count:n by:shift low:least counts:counts size:256];
+    [WYVSort WYVUInt64Move:other to:xs count:n];
+    // each is in its box, so what is out of order is close by
+    [WYVSort WYVUInt64Near:xs count:n];
+}
++ (void)WYVUInt64Rest:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    if (n >= 450) { [WYVSort WYVUInt64Digits:xs count:n]; } else { [WYVSort WYVUInt64:xs count:n by:^(WYVUInt64 a, WYVUInt64 b) { return a < b ? -1 : a > b ? 1 : 0; }]; }
+}
++ (void)WYVUInt64Spread:(const WYVUInt64 *)from to:(WYVUInt64 *)to count:(WYVUInteger)n by:(WYVUInt64)shift low:(WYVUInt64)low counts:(WYVUInteger *)counts size:(WYVUInteger)m
+{
+    for (WYVUInteger i = 0; i < n; i++) {
+        WYVUInt64 x = from[i];
+        WYVUInteger d = ((x >> shift) - low);
+        WYVUInteger at = counts[d];
+        to[at] = x;
+        counts[d] = at + 1;
+    }
+}
++ (void)WYVUInt64Near:(WYVUInt64 *)xs count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 1; i < n; i += 1) {
+        WYVUInt64 x = xs[i];
+        WYVUInteger j = i;
+        while (j > 0) {
+            WYVUInt64 y = xs[j - 1];
+            if (y <= x) { break; }
+            xs[j] = y;
+            j -= 1;
+        }
+        xs[j] = x;
+    }
+}
++ (void)WYVUInt64Set:(WYVUInt64 *)xs count:(WYVUInteger)n to:(WYVUInt64)value { for (WYVUInteger i = 0; i < n; i++) { xs[i] = value; } }
+@end

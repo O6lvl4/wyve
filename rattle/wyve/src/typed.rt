@@ -1,0 +1,565 @@
+//! Functions as they are checked and made faster (`Fn.lean`): every value has its type, and every access the
+//! length it is checked against.
+
+use crate::tree::{Accel, Goal, Number, Op, Param, Record, Type};
+use crate::walk::lookup;
+
+/// A value.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Val {
+    Var(Number, String),
+    /// A literal, as its bits
+    Lit(Number, u64),
+    Bin(Number, Op, Box<Val>, Box<Val>),
+    Neg(Number, Box<Val>),
+    Fma(Box<Val>, Box<Val>, Box<Val>),
+    /// Of the type that is compared
+    Cmp(Number, Op, Box<Val>, Box<Val>),
+    /// From one type to another
+    Conv(Number, Number, Box<Val>),
+    /// The bits of a float as a number, or the float with these bits
+    Bits(Number, Number, Box<Val>),
+    /// `arr[idx]`, checked against the parameter `len`
+    Load(Number, String, String, Box<Val>),
+    /// How many elements an array has: none if it is gone
+    Size(String, String),
+}
+
+pub fn var(t: Number, x: &str) -> Val {
+    Val::Var(t, String::from(x))
+}
+
+pub fn u64_of(n: u64) -> Val {
+    Val::Lit(Number::UInt64, n)
+}
+
+pub fn bin(op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(Number::UInt64, op, Box::new(a), Box::new(b))
+}
+
+pub fn cmp(t: Number, op: Op, a: Val, b: Val) -> Val {
+    Val::Cmp(t, op, Box::new(a), Box::new(b))
+}
+
+pub fn truth(yes: bool) -> Val {
+    cmp(Number::UInt64, if yes { Op::Eq } else { Op::Ne }, u64_of(0), u64_of(0))
+}
+
+/// An argument: a value, or one of the caller's own pointers, moved on.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Arg {
+    Val(Number, Val),
+    Ptr(String, Val),
+}
+
+/// An array that is bound: its name, what it holds, and how many pools are open.
+pub type Bind = (String, Number, usize);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Call {
+    /// The variable that receives the result
+    pub dst: Option<(Number, String)>,
+    pub fun: String,
+    /// The callee's result type and parameter names
+    pub ret: Option<Number>,
+    pub names: Vec<String>,
+    pub args: Vec<Arg>,
+    /// The callee's pointer `x` of length `n` must lie within the `m` elements the caller knows of
+    pub checks: Vec<(String, String, String)>,
+    /// The array that receives a returned one
+    pub bind: Option<Bind>,
+    /// The arrays that the callee could grow and hands back, and the variable for how much is in each
+    pub takes: Vec<(Bind, String)>,
+    /// The variables for the fields of a returned struct after the first, which goes to `dst`
+    pub also: Vec<(Number, String)>,
+}
+
+/// What a function does.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Code {
+    Skip,
+    Seq(Box<Code>, Box<Code>),
+    Set(Number, String, Val),
+    Store(Number, String, String, Val, Val),
+    If(Val, Box<Code>, Box<Code>),
+    While(Val, Box<Code>),
+    Ret,
+    RetVal(Number, Val),
+    /// Return the part of an array that starts at the variable `off` and has the variable `n` elements
+    RetPart(String, String, String, String),
+    /// Return these variables, and hand back these arrays, each with the variable for how much is in it
+    Hand(Option<(Number, String)>, Vec<(String, String)>, Vec<(Number, String)>),
+    Call(Call),
+    /// `x` is another name for all of `a`, which was passed
+    Name(usize, Number, String, String, String),
+    /// Zeroed memory that lives until the innermost pool closes
+    Alloc(usize, Number, String, Val),
+    /// `x` names constant bytes
+    Lit(usize, String, Vec<u8>),
+    /// `x` is new memory that starts out as all the bytes of `a` and then all of `b`
+    Join(usize, String, String, String, String, String),
+    /// `x` moves to new memory for as many elements as the variable says
+    Grow(usize, Number, String, String),
+    /// What the optimizer found out: the variable `a` is at most `b`
+    Assume(String, String),
+    Open(usize),
+    Close(usize),
+}
+
+pub fn seq(a: Code, b: Code) -> Code {
+    Code::Seq(Box::new(a), Box::new(b))
+}
+
+/// One after the other, and then `last`.
+pub fn all_then(all: Vec<Code>, last: Code) -> Code {
+    let mut out = last;
+    for c in all.into_iter().rev() {
+        out = seq(c, out);
+    }
+    out
+}
+
+pub fn set(x: &str, e: Val) -> Code {
+    Code::Set(Number::UInt64, String::from(x), e)
+}
+
+pub fn branch(c: Val, a: Code, b: Code) -> Code {
+    Code::If(c, Box::new(a), Box::new(b))
+}
+
+/// What an array's length is called; no source name can start with a dot.
+pub fn size_name(x: &str) -> String {
+    format!(".n.{}", x)
+}
+
+/// `int name[len];` at the top of a function: zeroed memory for one call. Or a constant.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Buf {
+    pub name: String,
+    pub elem: Number,
+    pub len: Val,
+    /// What it starts with, for a constant, which nothing may write to
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Fun {
+    pub iface: String,
+    pub selector: String,
+    pub symbol: String,
+    pub params: Vec<Param>,
+    pub ret: Option<Number>,
+    /// What a returned array holds; such a function has no `ret`
+    pub gives: Option<Number>,
+    /// The arrays it can grow and hands back, with the variables for how much is in them
+    pub hands: Vec<(String, String)>,
+    /// Of a returned struct, the fields after the first, which is `ret`
+    pub also: Vec<Number>,
+    pub effect: Option<(Vec<String>, Vec<String>)>,
+    pub bounds: Vec<(String, String)>,
+    pub bufs: Vec<Buf>,
+    pub body: Code,
+    pub accel: Option<Accel>,
+    pub threads: u64,
+    /// Which of the arrays, parameters and buffers, are fields of the same structs
+    pub records: Vec<Record>,
+    pub line: u64,
+    pub peak: Option<Goal>,
+    /// For `wyvec why`
+    pub marked: bool,
+}
+
+impl Val {
+    pub fn parts(&self) -> Vec<&Val> {
+        match self {
+            Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => vec![&**a, &**b],
+            Val::Neg(_, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) | Val::Load(_, _, _, a) => vec![&**a],
+            Val::Fma(a, b, c) => vec![&**a, &**b, &**c],
+            Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => Vec::new(),
+        }
+    }
+
+    /// The arrays it reads, each with what it holds and the length it is checked against.
+    pub fn loads(&self, out: &mut Vec<(String, Number, String)>) {
+        if let Val::Load(t, a, n, _) = self {
+            out.push((a.clone(), *t, n.clone()));
+        }
+        for e in self.parts() {
+            e.loads(out);
+        }
+    }
+}
+
+impl Code {
+    /// Each statement that is no sequence, and those inside it after it.
+    pub fn each(&self, f: &mut dyn FnMut(&Code)) {
+        let mut at = self;
+        while let Code::Seq(a, b) = at {
+            a.each(f);
+            at = b;
+        }
+        f(at);
+        match at {
+            Code::If(_, a, b) => {
+                a.each(f);
+                b.each(f);
+            }
+            Code::While(_, b) => b.each(f),
+            _ => {}
+        }
+    }
+
+    pub fn calls(&self) -> Vec<Call> {
+        let mut out = Vec::new();
+        self.each(&mut |c| {
+            if let Code::Call(c) = c {
+                out.push(c.clone());
+            }
+        });
+        out
+    }
+
+    /// The arrays the body binds.
+    pub fn binds(&self) -> Vec<Bind> {
+        let mut out = Vec::new();
+        self.each(&mut |c| match c {
+            Code::Alloc(k, t, x, _) | Code::Grow(k, t, x, _) | Code::Name(k, t, x, _, _) => out.push((x.clone(), *t, *k)),
+            Code::Lit(k, x, _) | Code::Join(k, x, _, _, _, _) => out.push((x.clone(), Number::Byte, *k)),
+            Code::Call(c) => {
+                out.extend(c.bind.iter().cloned());
+                out.extend(c.takes.iter().map(|t| t.0.clone()));
+            }
+            _ => {}
+        });
+        out
+    }
+
+    /// The second names it gives to arrays: which, and of what.
+    pub fn named(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        self.each(&mut |c| {
+            if let Code::Name(_, _, x, a, _) = c {
+                out.push((x.clone(), a.clone()));
+            }
+        });
+        out
+    }
+
+    /// The arrays it returns, or parts of them.
+    pub fn returns(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        self.each(&mut |c| match c {
+            Code::RetPart(a, _, _, _) => out.push(a.clone()),
+            Code::Hand(_, xs, _) => out.extend(xs.iter().map(|x| x.0.clone())),
+            _ => {}
+        });
+        out
+    }
+
+    /// Does every path return?
+    pub fn ends(&self) -> bool {
+        match self {
+            Code::Ret | Code::RetVal(_, _) | Code::RetPart(_, _, _, _) | Code::Hand(_, _, _) => true,
+            Code::Seq(a, b) => a.ends() || b.ends(),
+            Code::If(_, a, b) => a.ends() && b.ends(),
+            _ => false,
+        }
+    }
+
+    /// The same, handing back these arrays wherever it returns.
+    pub fn handing(self, xs: &[(String, String)]) -> Code {
+        match self {
+            Code::Seq(a, b) => seq(a.handing(xs), b.handing(xs)),
+            Code::If(c, a, b) => branch(c, a.handing(xs), b.handing(xs)),
+            Code::While(c, b) => Code::While(c, Box::new(b.handing(xs))),
+            Code::Ret => Code::Hand(None, xs.to_vec(), Vec::new()),
+            Code::RetVal(t, e) => {
+                let v = String::from(".value");
+                seq(Code::Set(t, v.clone(), e), Code::Hand(Some((t, v)), xs.to_vec(), Vec::new()))
+            }
+            Code::Hand(v, _, more) => Code::Hand(v, xs.to_vec(), more),
+            c => c,
+        }
+    }
+}
+
+/// Is this parameter one that an array comes in which the function can grow?
+pub fn is_place(x: &str) -> bool {
+    x.starts_with(".in.")
+}
+
+impl Call {
+    /// The pointer the caller passes for the callee's parameter `x`.
+    pub fn passed(&self, x: &str) -> Option<&String> {
+        for (n, a) in self.names.iter().zip(self.args.iter()) {
+            if n == x {
+                return match a {
+                    Arg::Ptr(p, _) => Some(p),
+                    _ => None,
+                };
+            }
+        }
+        None
+    }
+
+    /// Is one of these passed? With `places`, only for an array that the callee can grow.
+    fn passes(&self, xs: &[String], places: bool) -> bool {
+        if !places {
+            return self.args.iter().any(|a| matches!(a, Arg::Ptr(p, _) if xs.contains(p)));
+        }
+        self.names.iter().zip(self.args.iter()).any(|(n, a)| is_place(n) && matches!(a, Arg::Ptr(p, _) if xs.contains(p)))
+    }
+}
+
+impl Fun {
+    pub fn is_buf(&self, x: &str) -> bool {
+        self.bufs.iter().any(|b| b.name == x)
+    }
+
+    /// Arrays bound along the way have names of their own, one pool level each, and are of no concern to an
+    /// `@effect`, which such a function cannot have yet.
+    pub fn binds_ok(&self) -> bool {
+        let binds = self.body.binds();
+        if binds.is_empty() {
+            return true;
+        }
+        if self.effect.is_some() {
+            return false;
+        }
+        let mut fixed: Vec<(String, String)> = self.bounds.clone();
+        fixed.extend(self.bufs.iter().map(|b| (b.name.clone(), size_name(&b.name))));
+        let mut seen: Vec<&Bind> = Vec::new();
+        for b in binds.iter() {
+            if seen.contains(&b) {
+                continue;
+            }
+            // two names have the same size only if they are the same
+            let n = size_name(&b.0);
+            if fixed.iter().any(|q| q.0 == b.0 || q.1 == n) || seen.iter().any(|s| s.0 == b.0) {
+                return false;
+            }
+            seen.push(b);
+        }
+        true
+    }
+
+    /// May an array that the function returns, or hands back, lead into what came as `x`?
+    pub fn yields(&self, x: &str) -> bool {
+        self.hands.is_empty() || is_place(x)
+    }
+
+    /// No returned array leads into a buffer, which is freed on return, nor into what it may not hand back.
+    pub fn returns_ok(&self) -> bool {
+        // arrays that may lead there: these, and what a call returned that was passed one, or handed back
+        // when it came for one that can grow
+        let mut tied: Vec<String> = self.bufs.iter().map(|b| b.name.clone()).collect();
+        for b in self.bounds.iter() {
+            if !self.yields(&b.0) {
+                tied.push(b.0.clone());
+            }
+        }
+        let calls = self.body.calls();
+        let names = self.body.named();
+        loop {
+            let before = tied.len();
+            for (x, a) in names.iter() {
+                if tied.contains(a) && !tied.contains(x) {
+                    tied.push(x.clone());
+                }
+            }
+            for c in calls.iter() {
+                if let Some(b) = &c.bind {
+                    if !tied.contains(&b.0) && c.passes(&tied, false) {
+                        tied.push(b.0.clone());
+                    }
+                }
+                if !c.takes.is_empty() && c.passes(&tied, true) {
+                    for (b, _) in c.takes.iter() {
+                        if !tied.contains(&b.0) {
+                            tied.push(b.0.clone());
+                        }
+                    }
+                }
+            }
+            if tied.len() == before {
+                break;
+            }
+        }
+        !self.body.returns().iter().any(|x| tied.contains(x))
+    }
+
+    /// What an array of this function holds.
+    pub fn elem(&self, x: &str) -> Option<Number> {
+        if let Some(b) = self.bufs.iter().find(|b| b.name == x) {
+            return Some(b.elem);
+        }
+        if let Some(b) = self.body.binds().iter().find(|b| b.0 == x) {
+            return Some(b.1);
+        }
+        self.params.iter().find(|p| p.name == x).and_then(|p| p.ty.elem())
+    }
+
+    pub fn bound(&self, x: &str) -> Option<&String> {
+        lookup(&self.bounds, x)
+    }
+}
+
+/// What the linker, and C, know a method by: its interface, `+` or `-`, and its whole selector. No two
+/// methods come to the same name here.
+pub fn symbol_of(iface: &str, method: bool, selector: &str) -> String {
+    let plain = |s: &str| s.replace("_", "_1");
+    format!("{}{}{}", plain(iface), if method { "__" } else { "_" }, plain(selector).replace(":", "_"))
+}
+
+/// A subscript: `i + off` when `iv`, otherwise the constant `off`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Idx {
+    pub iv: bool,
+    pub off: i128,
+}
+
+/// The float expressions of a kernel (`Core.lean`). A literal is its bits.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Term {
+    Lit(u32),
+    Var(String),
+    Load(String, Idx),
+    Bin(Op, Box<Term>, Box<Term>),
+    Neg(Box<Term>),
+    /// e to the power of it
+    Exp(Box<Term>),
+    Fma(Box<Term>, Box<Term>, Box<Term>),
+}
+
+/// `arr[idx] = rhs`
+#[derive(Clone, PartialEq, Debug)]
+pub struct Put {
+    pub arr: String,
+    pub idx: Idx,
+    pub rhs: Term,
+    pub line: u64,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Bound {
+    /// `name - sub`, written `i + sub < name`; no iterations when `name < sub`.
+    Param(String, u64),
+    Lit(u64),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Step {
+    Put(Put),
+    /// `for (WYVUInteger iv = lo; iv < hi; iv++) body`
+    Loop(String, u64, Bound, Vec<Put>, u64),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Kernel {
+    pub iface: String,
+    pub selector: String,
+    pub symbol: String,
+    pub params: Vec<Param>,
+    pub effect: Option<(Vec<String>, Vec<String>)>,
+    pub vectorize: Option<(Option<u64>, Option<u64>)>,
+    pub bounds: Vec<(String, String)>,
+    pub limits: Vec<(String, u64)>,
+    pub airborne: bool,
+    pub body: Vec<Step>,
+    pub line: u64,
+    pub peak: Option<Goal>,
+    /// `@align(64)` on a pointer. It is looked at when the kernel is called, so nothing is assumed.
+    pub aligns: Vec<(String, u64)>,
+}
+
+/// What a program can ask of the system. There is no other way out of it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sys {
+    Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
+}
+
+/// Where each is declared in the prelude.
+pub const SYSTEM: [(Sys, &str, &str); 13] = [
+    (Sys::Print, "WYVOutput", "print:"),
+    (Sys::Complain, "WYVSystem", "complain:"),
+    (Sys::OpenToRead, "WYVSystem", "openToRead:"),
+    (Sys::Create, "WYVSystem", "create:"),
+    (Sys::OpenToAppend, "WYVSystem", "openToAppend:"),
+    (Sys::Left, "WYVSystem", "leftIn:"),
+    (Sys::Read, "WYVSystem", "read:into:count:"),
+    (Sys::Write, "WYVSystem", "write:from:"),
+    (Sys::Close, "WYVSystem", "close:"),
+    (Sys::Input, "WYVSystem", "input:count:"),
+    (Sys::ArgumentCount, "WYVSystem", "argumentCount"),
+    (Sys::ArgumentLength, "WYVSystem", "argumentLength:"),
+    (Sys::Argument, "WYVSystem", "argument:into:count:"),
+];
+
+impl Sys {
+    pub fn symbol(self) -> String {
+        for (op, iface, selector) in SYSTEM.iter() {
+            if *op == self {
+                return symbol_of(iface, false, selector);
+            }
+        }
+        String::new()
+    }
+
+    /// Does it take the bytes of `text`?
+    pub fn takes(self) -> bool {
+        matches!(self, Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write)
+    }
+
+    /// Does it fill `into`?
+    pub fn fills(self) -> bool {
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument)
+    }
+
+    pub fn nums(self) -> &'static [(&'static str, Number)] {
+        match self {
+            Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
+            Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
+            _ => &[],
+        }
+    }
+
+    pub fn ret(self) -> Option<Number> {
+        if matches!(self, Sys::Print | Sys::Complain) { None } else { Some(Number::Int64) }
+    }
+
+    pub fn params(self) -> Vec<Param> {
+        let param = |x: &str, ty: Type| Param { name: String::from(x), ty, noalias: false };
+        let mut out: Vec<Param> = self.nums().iter().map(|n| param(n.0, Type::Value(n.1))).collect();
+        if self.takes() {
+            out.push(param("text.bytes", Type::Pointer(Number::Byte, true)));
+            out.push(param("text.length", Type::Value(Number::UInt64)));
+        }
+        if self.fills() {
+            out.push(param("into", Type::Pointer(Number::Byte, false)));
+            out.push(param("count", Type::Value(Number::UInt64)));
+        }
+        out
+    }
+
+    pub fn bounds(self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        if self.takes() {
+            out.push((String::from("text.bytes"), String::from("text.length")));
+        }
+        if self.fills() {
+            out.push((String::from("into"), String::from("count")));
+        }
+        out
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Def {
+    Fun(Fun),
+    Kernel(Kernel),
+    /// Ask the system for something: the one way out of the program
+    Sys(Sys),
+}
+
+/// The definitions by their symbols.
+pub type Prog = Vec<(String, Def)>;

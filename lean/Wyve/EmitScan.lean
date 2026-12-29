@@ -23,9 +23,6 @@ def Scan.vector (u : Scan) (l at_ : String) (w : Nat) : List String :=
      if i = 0 then s!"%{l}.h0 = and {b} %{l}.t0, %{l}.t0" else s!"%{l}.h{i} = and {b} %{l}.h{i - 1}, %{l}.t{i}"]).flatten ++
   [s!"%{l}.hit = and {b} %{l}.h{u.tests.length - 1}, %{l}.h{u.tests.length - 1}"]
 
-/-- What is fast differs, here and there, with the kind of CPU. What is computed never does. -/
-def x86 : Bool := System.Platform.target.startsWith "x86_64" || System.Platform.target.startsWith "i686"
-
 /-- x86 has an instruction that makes a number of what passes, one bit for each. Arm has none, and gets
     there soonest by four bits for each. -/
 def oneBit : Bool := x86
@@ -73,6 +70,21 @@ def foundIn (l at_ : String) (w : Nat) (on : String) : List String :=
    s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.first = lshr i64 %{l}.zeros, {bits}",
    s!"%{l}.r = add i64 {at_}, %{l}.first"] ++ leave
 
+/-- `.masked`: what the mask leaves out is not loaded, whatever lies there. There are at most 32, so a shift
+    of 64 bits always has a meaning. -/
+def Scan.masked (u : Scan) (l next : String) : List String :=
+  let load (x arr : String) := s!"%{l}.v{x} = call <32 x i8> @llvm.masked.load.v32i8.p0(ptr %{arr}, i32 1, <32 x i1> %{l}.k, <32 x i8> zeroinitializer)"
+  let all (x scalar : String) := [s!"%{l}.s{x} = insertelement <32 x i8> poison, i8 {scalar}, i64 0",
+     s!"%{l}.v{x} = shufflevector <32 x i8> %{l}.s{x}, <32 x i8> poison, <32 x i32> zeroinitializer"]
+  [s!"{l}:", s!"%{l}.not = shl i64 -1, %{u.n}", s!"%{l}.these = xor i64 %{l}.not, -1", s!"%{l}.low = trunc i64 %{l}.these to i32",
+   s!"%{l}.k = bitcast i32 %{l}.low to <32 x i1>"] ++
+  (u.tests.mapIdx fun i t => [load s!"{i}a" t.arr] ++
+    (match t.rhs with | .arr x => [load s!"{i}b" x] | .var x => all s!"{i}b" s!"%{x}" | .byte c => all s!"{i}b" s!"{c.toNat}") ++
+    [s!"%{l}.t{i} = icmp {t.op.unsigned} <32 x i8> %{l}.v{i}a, %{l}.v{i}b",
+     s!"%{l}.h{i} = and <32 x i1> %{l}.{if i = 0 then "k" else s!"h{i - 1}"}, %{l}.t{i}"]).flatten ++
+  [s!"%{l}.bits = bitcast <32 x i1> %{l}.h{u.tests.length - 1} to i32", s!"%{l}.any = icmp ne i32 %{l}.bits, 0", s!"br i1 %{l}.any, label %{l}.found, label %{next}",
+   s!"{l}.found:", s!"%{l}.m = zext i32 %{l}.bits to i64", s!"%{l}.r = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", "br label %.here"]
+
 /-- One stage: it starts at `at_`, coming from the block `pred`, and leaves for `next`.
     The block and the place it leaves from. -/
 def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List String × String × String
@@ -87,6 +99,7 @@ def Scan.stage (u : Scan) (l : String) (at_ pred next : String) : Look → List 
       s!"br i1 %{l}.fits, label %{l}.look, label %{l}.out", s!"{l}.look:"] ++ u.vector l at_ w ++ foundIn l at_ w s!"{l}.on" ++
       [s!"{l}.on:", s!"%{l}.k2 = add i64 {at_}, {w}", s!"br label %{l}.out", s!"{l}.out:",
        s!"%{l}.k = phi i64 [ {at_}, %{l} ], [ %{l}.k2, %{l}.on ]", s!"br label %{next}"], s!"%{l}.k", s!"{l}.out")
+  | .masked => (u.masked l next, s!"%{u.n}", l)
   | .last w =>
     ([s!"{l}:", s!"%{l}.k = sub i64 %{u.n}, {w}"] ++ u.vector l s!"%{l}.k" w ++ foundIn l s!"%{l}.k" w next, s!"%{u.n}", l)
 where
@@ -107,14 +120,16 @@ def Scan.stages (u : Scan) (name pred : String) : Nat → String → List Look �
 /-- The body of the function: `scanCode`, for one length of each kind that it tells apart. The questions
     asked here have to be those of `scanCode`: a length on the wrong side of one gets the stages of others. -/
 def Scan.text (u : Scan) (wide : Bool) : String :=
-  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide n)
-  let lines :=
+  let way (name pred : String) (n : Nat) := u.stages name pred 0 "0" (scanCode wide near n)
+  let few := [".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"]
+  let lines := (if !wide && near = .masked then
+      [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.f0"] ++ way ".g" ".entry" 8 ++ way ".f" ".entry" 33
+    else
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
      ".more:", s!"%.one = icmp ule i64 %{u.n}, 32", "br i1 %.one, label %.a0, label %.many", ".many:"] ++
     (if wide then [s!"%.wide = icmp uge i64 %{u.n}, 128", "br i1 %.wide, label %.e0, label %.f0"] else ["br label %.f0"]) ++
-    [".short:", s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few",
-     ".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"] ++
-    way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0 ++
+    [".short:", s!"%.some = icmp uge i64 %{u.n}, 8", "br i1 %.some, label %.b0, label %.few"] ++ few ++
+    way ".a" ".more" 16 ++ way ".f" ".many" 33 ++ (if wide then way ".e" ".many" 128 else []) ++ way ".b" ".short" 8 ++ way ".d" ".few" 4 ++ way ".c" ".few" 0) ++
     [".none:", s!"ret i64 %{u.n}"]
   -- That what was found is before the end, as `scan_correct` has it, is told to LLVM, so nobody has to ask
   -- again: here, where all the ways have met, as it does not put together what it knows of each.
@@ -124,6 +139,7 @@ def Scan.text (u : Scan) (wide : Bool) : String :=
   String.join (lines.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n")
 
 def scanIntrinsics : List (String × String) :=
-  [("@llvm.cttz.i64", "declare i64 @llvm.cttz.i64(i64, i1 immarg)")]
+  [("@llvm.cttz.i64", "declare i64 @llvm.cttz.i64(i64, i1 immarg)"),
+   ("@llvm.masked.load.v32i8.p0", "declare <32 x i8> @llvm.masked.load.v32i8.p0(ptr, i32 immarg, <32 x i1>, <32 x i8>)")]
 
 end Wyve

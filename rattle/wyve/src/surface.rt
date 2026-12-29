@@ -1,0 +1,497 @@
+//! What Objective-C lets one leave out where a value is written: a struct gets a value for every field (`Surface.lean`).
+//! And before that dictionaries of strings, which are dictionaries of structs that have a string and nothing else, so that
+//! what is known of strings in structs holds here as well (`Boxed.lean`).
+
+use crate::conform::{renamed_all, struct_in};
+use crate::parse::{blank_of, BRACES, NAMED_FIELD};
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What a dictionary of strings holds, by a name that no program can write
+pub const BOX: &str = "$text";
+pub const BOX_FIELD: &str = "$is";
+const BOXES: &str = "dictionary $text";
+
+// Dictionaries of strings
+
+/// `d` as `d.$is`, and `d.length` as `d.$is.length`.
+fn boxed_path(ds: &[String], a: &str) -> String {
+    let (d, rest) = a.split_at(a.find('.').unwrap_or(a.len()));
+    if ds.iter().any(|x| x == d) && !(rest == ".$is" || rest.starts_with(".$is.")) {
+        return format!("{d}.{BOX_FIELD}{rest}");
+    }
+    String::from(a)
+}
+
+/// With `d[key]` as the string in there, for the dictionaries `ds`. What is so already stays as it is, as the bodies of
+/// blocks are read later than the rest.
+fn boxed_expr(ds: &[String], e: &Expr) -> Expr {
+    let is_value = |e: &Expr| matches!(e, Expr::Call(d, s, all) if s == "valueAtIndex:" && all.len() == 1 && ds.contains(d));
+    let taken = |e: &Expr| Expr::Send(Box::new(e.with_parts(&|a| boxed_expr(ds, a))), format!(".{BOX_FIELD}"), Vec::new());
+    match e {
+        Expr::Index(a, i) => Expr::Index(boxed_path(ds, a), Box::new(boxed_expr(ds, i))),
+        e if is_value(e) => taken(e),
+        Expr::Send(x, s, all) if is_value(x) => {
+            let there = x.with_parts(&|a| boxed_expr(ds, a));
+            let all = all.iter().map(|a| boxed_expr(ds, a)).collect();
+            if s == ".$is" || s.starts_with(".$is.") {
+                Expr::Send(Box::new(there), s.clone(), all)
+            } else if s.starts_with(".") {
+                Expr::Send(Box::new(there), format!(".{BOX_FIELD}{s}"), all)
+            } else {
+                Expr::Send(Box::new(taken(x)), s.clone(), all)
+            }
+        }
+        e => e.with_parts(&|a| boxed_expr(ds, a)),
+    }
+}
+
+fn boxed_type(t: &str) -> String {
+    String::from(if t == "dictionary WYVString" { BOXES } else { t })
+}
+
+/// Statements one after the other: a dictionary is there from where it is declared on.
+fn boxed_in(ds: &[String], body: &[Stmt]) -> Vec<Stmt> {
+    let mut ds = ds.to_vec();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let mut inner = ds.clone();
+        if let Stmt::Loop(i, _, _, _, _, _) = s {
+            inner.retain(|d| d != i);
+        }
+        let new = match s.with(&|e| boxed_expr(&ds, e), &|b| boxed_in(&inner, b)) {
+            Stmt::Growing(t, x, n, l) => Stmt::Growing(boxed_type(&t), x, n, l),
+            Stmt::Assign(a, i, add, v, l) => Stmt::Assign(boxed_path(&ds, &a), i, add, v, l),
+            s => s,
+        };
+        match &new {
+            // said of one that is there already
+            Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => {}
+            Stmt::Growing(t, x, _, _) => {
+                if t == BOXES {
+                    ds.push(x.clone());
+                } else {
+                    ds.retain(|d| d != x);
+                }
+            }
+            Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) | Stmt::Records(_, x, _, _) | Stmt::Buffer(_, x, _, _)
+            | Stmt::Pointer(_, x, _, _) => ds.retain(|d| d != x),
+            _ => {}
+        }
+        out.push(new);
+    }
+    out
+}
+
+/// Is one made anywhere in them?
+fn makes_boxes(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Growing(t, _, _, _) if t == BOXES) || s.bodies().iter().any(|b| makes_boxes(b)))
+}
+
+fn type_of(p: &Param) -> &str {
+    match &p.ty {
+        Type::Record(t, _, _) => t,
+        _ => "",
+    }
+}
+
+fn takes_boxes(s: &Sig) -> bool {
+    s.params.iter().any(|p| type_of(p) == BOXES)
+}
+
+fn box_sig(s: &mut Sig) {
+    for p in s.params.iter_mut() {
+        if let Type::Record(t, _, _) = &mut p.ty {
+            *t = boxed_type(t);
+        }
+    }
+}
+
+impl Program {
+    pub fn boxed(mut self) -> Program {
+        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in sigs.iter_mut() {
+                box_sig(s);
+            }
+        }
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                box_sig(d);
+                let ds: Vec<String> = d.params.iter().filter(|p| type_of(p) == BOXES).map(|p| p.name.clone()).collect();
+                *b = boxed_in(&ds, b);
+            }
+        }
+        let declared = self.ifaces.iter().chain(self.extensions.iter()).any(|i| i.1.iter().any(|s| takes_boxes(s)));
+        let used = self.impls.iter().any(|i| i.1.iter().any(|d| takes_boxes(&d.0) || makes_boxes(&d.1)));
+        // a method that can make an array longer returns a string in one, too: see `texts.rt`
+        let has_strings = self.parts.iter().any(|p| p.2 == "WYVString");
+        let grows = |p: &Param| ["^", "growing ", "dictionary "].iter().any(|k| type_of(p).starts_with(k));
+        let returned = self.impls.iter().any(|i| i.1.iter().any(|d| d.0.gives == Gives::String && (has_strings || d.0.params.iter().any(|p| grows(p)))));
+        if (declared || used || returned) && self.fields(BOX).is_none() {
+            self.structs.push((String::from(BOX), vec![(String::from(BOX_FIELD), Number::UInt64)]));
+            self.parts.push((String::from(BOX), String::from(BOX_FIELD), String::from("WYVString")));
+            self.ifaces.push((String::from(BOX), Vec::new(), 1));
+        }
+        self
+    }
+}
+
+// Structs
+
+/// What the names in reach hold: the name of a struct, or `WYVString`. An array goes by what is in it.
+type Holds = Vec<(String, String)>;
+
+/// With `f` of every expression, those inside of it first.
+pub fn mapped(f: &dyn Fn(Expr) -> Expr, e: &Expr) -> Expr {
+    f(e.with_parts(&|a| mapped(f, a)))
+}
+
+pub fn mapped_all(f: &dyn Fn(Expr) -> Expr, body: &[Stmt]) -> Vec<Stmt> {
+    body.iter().map(|s| s.with(&|e| mapped(f, e), &|b| mapped_all(f, b))).collect()
+}
+
+fn make(ty: &str, es: Vec<Expr>) -> Expr {
+    Expr::Call(String::from(ty), String::from("#make"), es)
+}
+
+fn block(body: Vec<Stmt>, line: u64) -> Stmt {
+    Stmt::If(Expr::Bool(true), body, Vec::new(), line)
+}
+
+impl Program {
+    /// One value for each field of a `ty`: those that are given, in their order or by name, and zero for the others.
+    fn filled(&self, ty: &str, es: &[Expr]) -> Vec<Expr> {
+        let fields = match self.fields(ty) {
+            Some(f) => f,
+            None => return es.to_vec(),
+        };
+        // `{0}` is C's way to say that all of it is zero, whatever comes first
+        let given = if es == [Expr::Int(0)] { &[] } else { es };
+        let mut known: Vec<Option<&Expr>> = fields.iter().map(|_| None).collect();
+        let mut at = 0;
+        for e in given.iter() {
+            let mut value = e;
+            if let Expr::Call(n, s, all) = e {
+                if let (Some(f), "#make", [v]) = (n.strip_prefix(NAMED_FIELD), s.as_str(), all.as_slice()) {
+                    at = fields.iter().position(|g| g.0 == f).unwrap_or(fields.len());
+                    value = v;
+                }
+            }
+            // too many, or a name that is not there: it is told where the struct is made
+            if at >= fields.len() {
+                return es.to_vec();
+            }
+            known[at] = Some(value);
+            at += 1;
+        }
+        let mut out = Vec::new();
+        for ((f, t), e) in fields.iter().zip(known.into_iter()) {
+            let inside = self.part(ty, f).map(|s| s.as_str());
+            out.push(match (e, inside) {
+                (Some(Expr::Call(n, s, es)), Some(inner)) if n == BRACES && s == "#make" => make(inner, self.filled(inner, es)),
+                (Some(e), _) => e.clone(),
+                (None, Some("WYVString")) => Expr::Text(Vec::new()),
+                (None, Some(inner)) => make(inner, self.filled(inner, &[])),
+                (None, None) => blank_of(*t),
+            });
+        }
+        out
+    }
+
+    /// First from the outside, as only there it is known what the braces inside are for.
+    fn filling(&self, body: &[Stmt]) -> Vec<Stmt> {
+        let one = |e: Expr| match e {
+            Expr::Call(ty, s, es) if s == "#make" => {
+                let es = self.filled(&ty, &es);
+                Expr::Call(ty, s, es)
+            }
+            e => e,
+        };
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let s = match s {
+                Stmt::Record(t, x, es, true, l) => Stmt::Record(t.clone(), x.clone(), self.filled(t, es), true, *l),
+                s => s.clone(),
+            };
+            out.push(s.with(&|e| mapped(&one, e), &|b| self.filling(b)));
+        }
+        out
+    }
+
+    fn has_field(&self, ty: &str, f: &str) -> bool {
+        self.fields(ty).map_or(false, |fs| fs.iter().any(|g| g.0 == f))
+    }
+
+    fn sigs_of<'a>(&'a self, ty: &'a str) -> impl Iterator<Item = &'a Sig> {
+        self.ifaces.iter().chain(self.extensions.iter()).filter(move |i| i.0 == ty).flat_map(|i| i.1.iter())
+    }
+
+    /// Also those that are only in an @implementation
+    fn has_method(&self, ty: &str, f: &str) -> bool {
+        self.sigs_of(ty).any(|s| s.method && s.selector == f)
+            || self.impls.iter().any(|i| i.0 == ty && i.1.iter().any(|d| d.0.method && d.0.selector == f))
+    }
+
+    /// `[b x]` is `b.x`, and `b.twice` is `[b twice]`, whichever of the two `b` has.
+    fn either(&self, env: &Holds, e: Expr) -> Expr {
+        let only_field = |t: &str, f: &str| self.has_field(t, f) && !self.has_method(t, f);
+        match &e {
+            Expr::Call(x, f, all) if all.is_empty() => {
+                if f == "new" && self.fields(x).is_some() && lookup(env, x).is_none() && !self.sigs_of(x).any(|s| s.selector == "new") {
+                    let zeros = make(x, self.filled(x, &[]));
+                    return if self.has_method(x, "init") { Expr::Send(Box::new(zeros), String::from("init"), Vec::new()) } else { zeros };
+                }
+                match lookup(env, x) {
+                    Some(t) if only_field(t, f) => Expr::Var(format!("{x}.{f}")),
+                    _ => e,
+                }
+            }
+            Expr::Send(to, s, all) if all.is_empty() => match &**to {
+                // `[[Ball alloc] init]` and `[Ball new]`, without an `init` of its own, are a struct of zeros
+                Expr::Call(t, made, _) if made == "#make" && s == "init" => {
+                    if self.fields(t).is_some() && !self.has_method(t, "init") { (**to).clone() } else { e }
+                }
+                Expr::Index(a, i) => match lookup(env, a) {
+                    Some(t) if only_field(t, s) => Expr::Index(format!("{a}.{s}"), i.clone()),
+                    _ => e,
+                },
+                _ => e,
+            },
+            Expr::Var(p) => match p.split_once('.') {
+                Some((x, f)) if !f.contains('.') => match lookup(env, x) {
+                    Some(t) if !self.has_field(t, f) && self.has_method(t, f) => Expr::Call(String::from(x), String::from(f), Vec::new()),
+                    _ => e,
+                },
+                _ => e,
+            },
+            _ => e,
+        }
+    }
+
+    fn is_held(&self, t: &str) -> bool {
+        t == "WYVString" || self.fields(t).is_some()
+    }
+
+    /// What `__auto_type` stands for if `e` is a string or a struct. The types of numbers are only known later.
+    fn type_of_made(&self, env: &Holds, e: &Expr) -> Option<String> {
+        let known = match e {
+            Expr::Text(_) => Some(String::from("WYVString")),
+            Expr::Var(y) | Expr::Index(y, _) => lookup(env, y).cloned(),
+            Expr::Send(to, s, _) => match &**to {
+                Expr::Call(t, made, _) if made == "#make" && s.starts_with("init") => Some(t.clone()),
+                _ => None,
+            },
+            Expr::Call(t, s, all) if s == "#make" || s == "new" && all.is_empty() => Some(t.clone()),
+            Expr::Call(t, s, _) => {
+                let held = lookup(env, t);
+                let mut all = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *t || Some(&i.0) == held).flat_map(|i| i.1.iter());
+                all.find(|g| g.selector == *s).and_then(|g| match &g.gives {
+                    Gives::String => Some(String::from("WYVString")),
+                    Gives::Struct(n) => Some(n.clone()),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        known.filter(|t| self.is_held(t))
+    }
+
+    /// The field that `setX:` sets, if there is no such method.
+    fn setter(&self, ty: &str, sel: &str) -> Option<String> {
+        let f = sel.strip_prefix("set")?.strip_suffix(':')?;
+        let mut rest = f.chars();
+        let f = match rest.next() {
+            Some(c) => format!("{}{}", c.to_ascii_lowercase(), rest.as_str()),
+            None => String::new(),
+        };
+        if self.ifaces.iter().any(|i| i.0 == ty && i.1.iter().any(|s| s.selector == sel)) {
+            return None;
+        }
+        if self.has_field(ty, &f) { Some(f) } else { None }
+    }
+
+    /// Does `xs[i]`, or `xs[i].name`, hold a string or a struct?
+    fn element_holds(&self, env: &Holds, a: &str) -> bool {
+        let mut path = a.split('.');
+        let mut t = match path.next().and_then(|x| lookup(env, x)) {
+            Some(t) => t,
+            None => return false,
+        };
+        for f in path {
+            t = match self.part(t, f) {
+                Some(t) => t,
+                None => return false,
+            };
+        }
+        self.is_held(t)
+    }
+
+    /// The statements of a method. `gives`: it returns a string or a struct, which are no values that a machine chooses
+    /// between, so that `c ? a : b` of them is an `if`.
+    fn plainly(&self, gives: bool, env: &Holds, body: &[Stmt]) -> Vec<Stmt> {
+        let mut env = env.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let mut s = s.clone();
+            if let Stmt::Record(auto, x, es, list, l) = &s {
+                if let ("#auto", [e]) = (auto.as_str(), es.as_slice()) {
+                    if let Some(t) = self.type_of_made(&env, e) {
+                        s = Stmt::Record(t, x.clone(), es.clone(), *list, *l);
+                    }
+                }
+            }
+            let here = match &s {
+                Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
+                    if t == "frozen" || t == "fixed" || t == "#same" { None } else { Some((x.clone(), struct_in(t))) }
+                }
+                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
+                _ => None,
+            };
+            let s = s.with(&|e| mapped(&|e| self.either(&env, e), e), &|b| b.to_vec());
+            self.plain_one(gives, &env, s, &mut out);
+            if let Some(h) = here {
+                env.insert(0, h);
+            }
+        }
+        out
+    }
+
+    fn plain_one(&self, gives: bool, env: &Holds, s: Stmt, out: &mut Vec<Stmt>) {
+        let go = |b: &[Stmt]| self.plainly(gives, env, b);
+        let choose = |c: &Expr, a: Stmt, b: Stmt, l: u64| Stmt::If(c.clone(), vec![a], vec![b], l);
+        match &s {
+            Stmt::Record(t, x, es, false, l) => if let [Expr::Cond(c, a, b)] = es.as_slice() {
+                let is_text = t == "WYVString";
+                out.push(Stmt::Record(t.clone(), x.clone(), if is_text { vec![Expr::Text(Vec::new())] } else { self.filled(t, &[]) }, !is_text, *l));
+                let mut inner = env.clone();
+                inner.insert(0, (x.clone(), t.clone()));
+                let set = |e: &Expr| Stmt::Set(x.clone(), false, e.clone(), *l);
+                out.append(&mut self.plainly(gives, &inner, &[choose(c, set(a), set(b), *l)]));
+                return;
+            },
+            Stmt::Set(x, false, Expr::Cond(c, a, b), l) if lookup(env, x).map_or(false, |t| self.is_held(t)) => {
+                let set = |e: &Expr| Stmt::Set(x.clone(), false, e.clone(), *l);
+                out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
+                return;
+            }
+            Stmt::Assign(x, i, false, Expr::Cond(c, a, b), l) if self.element_holds(env, x) => {
+                let set = |e: &Expr| Stmt::Assign(x.clone(), i.clone(), false, e.clone(), *l);
+                out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
+                return;
+            }
+            Stmt::Return(Some(Expr::Cond(c, a, b)), l) if gives => {
+                let set = |e: &Expr| Stmt::Return(Some(e.clone()), *l);
+                out.append(&mut go(&[choose(c, set(a), set(b), *l)]));
+                return;
+            }
+            Stmt::Do(Expr::Call(x, sel, all), l) if all.len() == 1 => {
+                if let Some(f) = lookup(env, x).and_then(|t| self.setter(t, sel)) {
+                    out.push(Stmt::Set(format!("{x}.{f}"), false, all[0].clone(), *l));
+                    return;
+                }
+            }
+            Stmt::Do(Expr::Send(to, sel, all), l) if all.len() == 1 => if let Expr::Index(a, i) = &**to {
+                if let Some(f) = lookup(env, a).and_then(|t| self.setter(t, sel)) {
+                    out.push(Stmt::Assign(format!("{a}.{f}"), (**i).clone(), false, all[0].clone(), *l));
+                    return;
+                }
+            },
+            Stmt::Log(ps, l) => {
+                let mut first = Vec::new();
+                let mut said = Vec::new();
+                for (k, (p, e)) in ps.iter().enumerate() {
+                    if p.takes_string() && matches!(e, Expr::Cond(..)) {
+                        let x = format!(".said{k}");
+                        first.push(Stmt::Record(String::from("WYVString"), x.clone(), vec![e.clone()], false, *l));
+                        said.push((p.clone(), Expr::Var(x)));
+                    } else {
+                        said.push((p.clone(), e.clone()));
+                    }
+                }
+                if !first.is_empty() {
+                    let mut all = self.plainly(gives, env, &first);
+                    all.push(Stmt::Log(said, *l));
+                    out.push(block(all, *l));
+                    return;
+                }
+            }
+            _ => {}
+        }
+        out.push(s.with(&|e| e.clone(), &|b| go(b)));
+    }
+
+    /// `names` is the program with the names and fields that these bodies know.
+    pub fn surfaced(mut self, names: &Program) -> Program {
+        for (n, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut body = b.clone();
+                if d.method && d.selector.starts_with("init") && d.gives == Gives::Struct(n.clone()) {
+                    body = starting_self(&body);
+                }
+                let mut arrays = Vec::new();
+                pointers(&body, &mut arrays);
+                if !arrays.is_empty() {
+                    body = renamed_all(&|x| match x.strip_suffix(".count") {
+                        Some(a) if arrays.iter().any(|b| b == a) => length_name(a),
+                        _ => String::from(x),
+                    }, &body);
+                }
+                let mut env: Holds = Vec::new();
+                if d.method {
+                    env.push((String::from("self"), n.clone()));
+                }
+                for p in d.params.iter() {
+                    if let Type::Record(t, _, _) = &p.ty {
+                        env.push((p.name.clone(), struct_in(t)));
+                    }
+                }
+                let gives = matches!(d.gives, Gives::String | Gives::Struct(_));
+                *b = names.plainly(gives, &env, &names.filling(&body));
+            }
+        }
+        self
+    }
+}
+
+/// `[WYVArray<int> arrayWithLength:n]` and `@[1, 2]` have a `count` like any array. One of strings has only that.
+fn pointers(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        if let Stmt::Pointer(t, x, _, _) = s {
+            if !t.ends_with("WYVString") {
+                out.push(x.clone());
+            }
+        }
+        for b in s.bodies() {
+            pointers(b, out);
+        }
+    }
+}
+
+/// In an `init` there always is a `self`, made of zeros by `alloc`: `self = [super init]` does nothing, and `if (self)` is so.
+fn starting_self(body: &[Stmt]) -> Vec<Stmt> {
+    let is = |e: &Expr, n: &str| matches!(e, Expr::Var(x) if x == n);
+    let from_super = |e: &Expr| matches!(e, Expr::Call(x, s, all) if x == "super" && s == "init" && all.is_empty());
+    let mut out = Vec::new();
+    for s in body.iter() {
+        match s {
+            Stmt::Set(x, false, e, _) if x == "self" && from_super(e) => {}
+            Stmt::Do(e, _) if from_super(e) => {}
+            Stmt::If(c, a, b, l) => {
+                let there = match c {
+                    c if is(c, "self") => Some(true),
+                    Expr::Not(c) if is(c, "self") => Some(false),
+                    Expr::Binary(Op::Ne, x, y) if is(x, "self") && is(y, "nil") => Some(true),
+                    Expr::Binary(Op::Eq, x, y) if is(x, "self") && is(y, "nil") => Some(false),
+                    _ => None,
+                };
+                out.push(match there {
+                    Some(yes) => block(starting_self(if yes { a } else { b }), *l),
+                    None => Stmt::If(c.clone(), starting_self(a), starting_self(b), *l),
+                });
+            }
+            s => out.push(s.clone()),
+        }
+    }
+    out
+}

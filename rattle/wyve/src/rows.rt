@@ -1,0 +1,495 @@
+//! Arrays of arrays (`Rows.lean`). `WYVMutableArray<WYVArray<int> *> *rows` is rewritten to three arrays that grow, before
+//! anything else looks at a function: `rows$items`, what is in all rows, one after the other; `rows$starts`, where row `i`
+//! begins in there; and `rows$counts`, how many it has. A row is copied when it is added. `WYVArray<int> *row = rows[i];`
+//! is no copy: `row` stands for that part of `rows$items`.
+
+use crate::grid::{both, try_parts, wide, within};
+use crate::lex::Kind;
+use crate::parse::AT;
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What a name is here: rows, of what, and whether there can be more of them; or a part of the array `items`.
+#[derive(Clone)]
+enum Row {
+    Rows(String, bool),
+    View(String, String, Expr, Expr),
+}
+
+type Rows = Vec<(String, Row)>;
+
+fn items_of(x: &str) -> String {
+    format!("{x}$items")
+}
+
+fn starts_of(x: &str) -> String {
+    format!("{x}$starts")
+}
+
+fn counts_of(x: &str) -> String {
+    format!("{x}$counts")
+}
+
+/// The `int` in `[int]`.
+fn row_type(t: &str) -> Option<&str> {
+    t.strip_prefix('[').map(|t| t.strip_suffix(']').unwrap_or(t))
+}
+
+/// `x`, or `x.count` and the like, as the name `x` and what follows it.
+fn at<'a>(rs: &'a Rows, path: &'a str) -> Option<(&'a str, &'a Row, &'a str)> {
+    rs.iter().find_map(|(x, r)| match path.strip_prefix(x.as_str()) {
+        Some(rest) if rest.is_empty() || rest.starts_with('.') => Some((x.as_str(), r, rest)),
+        _ => None,
+    })
+}
+
+fn named(x: String) -> Expr {
+    Expr::Var(x)
+}
+
+fn index(a: String, i: Expr) -> Expr {
+    Expr::Index(a, Box::new(i))
+}
+
+/// Subscript `i` of the row `x`, checked, unless it is where a `for (… in x)` is, which goes no further than `many`.
+fn in_row(line: u64, x: &str, many: &Expr, i: &Expr) -> E<Expr> {
+    if let Expr::Var(v) = i {
+        if walked_by(v).map_or(false, |w| w == x) {
+            return Ok(i.clone());
+        }
+    }
+    within(line, many, i)
+}
+
+fn is_count(rest: &str) -> bool {
+    rest == ".count" || rest == ".length" || rest == ".#"
+}
+
+fn has_several(i: &Expr) -> bool {
+    matches!(i, Expr::Call(at, _, _) if at == AT)
+}
+
+const ROWS_OPS: &str = "an array of arrays has `rows[i]`, `rows[i][j]`, `rows.count`, `addObject:`, `removeLastObject` and `removeAllObjects`";
+const ROW_OPS: &str = "a row has `row[j]` and `row.count`, can be gone through with `for`, added to another array, and passed where a `WYVArray<…> *` is taken";
+const NO_ROW: &str = "a row is an array: its name, a row of another, `@[…]`, or a call that returns one";
+
+/// `many` elements of `items`, from `start` on, as an argument: see the calls in `elab.rt`.
+fn part_of(items: &str, start: Expr, many: Expr) -> Expr {
+    both(Op::Add, named(String::from(items)), both(Op::Wrap, start, many))
+}
+
+/// Is it there to be worked out, and not to do something? Then it may be written twice.
+fn is_pure(e: &Expr) -> bool {
+    !e.any(&|e| matches!(e, Expr::Call(..) | Expr::Send(..) | Expr::Block(..)))
+}
+
+fn expect_pure(line: u64, e: Expr) -> E<Expr> {
+    if is_pure(&e) { Ok(e) } else { unsupported(line, String::from("a call in the subscript of an array of arrays: put its result in a variable first")) }
+}
+
+fn args(rs: &Rows, line: u64, all: &[Expr]) -> E<Vec<Expr>> {
+    let mut out = Vec::new();
+    for a in all.iter() {
+        arg(rs, line, a, &mut out)?;
+    }
+    Ok(out)
+}
+
+fn expr(rs: &Rows, line: u64, e: &Expr) -> E<Expr> {
+    let go = |e: &Expr| expr(rs, line, e);
+    match e {
+        Expr::Var(x) => match at(rs, x) {
+            Some((x, Row::Rows(..), rest)) => {
+                if is_count(rest) { Ok(named(count_name(&starts_of(x)))) } else { wrong(line, format!("`{x}` cannot be used like this: {ROWS_OPS}")) }
+            }
+            Some((x, Row::View(_, _, _, many), rest)) => {
+                if is_count(rest) { Ok(many.clone()) } else { wrong(line, format!("`{x}` cannot be used like this: {ROW_OPS}")) }
+            }
+            None => Ok(e.clone()),
+        },
+        Expr::Index(a, i) => match at(rs, a) {
+            None => Ok(index(a.clone(), go(i)?)),
+            Some((x, Row::Rows(..), rest)) => {
+                if let Expr::Call(at, _, is) = &**i {
+                    if at == AT {
+                        if is.len() != 2 {
+                            return wrong(line, format!("`{x}` takes two subscripts at most"));
+                        }
+                        let i = wide(&expect_pure(line, go(&is[0])?)?);
+                        let j = go(&is[1])?;
+                        let j = within(line, &index(counts_of(x), i.clone()), &j)?;
+                        return Ok(index(format!("{}{rest}", items_of(x)), both(Op::Add, index(starts_of(x), i), j)));
+                    }
+                }
+                if is_count(rest) {
+                    return Ok(index(counts_of(x), go(i)?));
+                }
+                wrong(line, if rest.is_empty() { format!("a row of `{x}` cannot be used like this: {ROW_OPS}") } else { format!("a row has no field `{}`", &rest[1..]) })
+            }
+            Some((x, Row::View(_, items, start, many), rest)) => {
+                if has_several(i) {
+                    return wrong(line, format!("`{x}` takes one subscript"));
+                }
+                Ok(index(format!("{items}{rest}"), both(Op::Add, start.clone(), in_row(line, x, many, &go(i)?)?)))
+            }
+        },
+        Expr::Call(x, _, _) if x == "#at:" => Ok(e.clone()),
+        Expr::Call(x, _, _) if x == "#list" => wrong(line, String::from("give this array a name first: `WYVArray<int> *xs = @[…];`")),
+        Expr::Call(x, s, all) => {
+            if let Some((x, r, "")) = at(rs, x) {
+                if let (Row::View(_, items, start, many), "#at:", [i]) = (r, s.as_str(), all.as_slice()) {
+                    let i = in_row(line, x, many, &go(i)?)?;
+                    return Ok(Expr::Call(items.clone(), s.clone(), vec![both(Op::Add, start.clone(), i)]));
+                }
+                if all.is_empty() && (s == "count" || s == "length") {
+                    return go(&named(count_name(x)));
+                }
+                let ops = if let Row::Rows(..) = r { ROWS_OPS } else { ROW_OPS };
+                return wrong(line, format!("{ops}; there is no `{s}`"));
+            }
+            Ok(Expr::Call(x.clone(), s.clone(), args(rs, line, all)?))
+        }
+        Expr::Send(x, s, all) => {
+            if let (Expr::Index(a, i), true) = (&**x, all.is_empty() && (s == "count" || s == "length")) {
+                if let (Some((x, Row::Rows(..), "")), false) = (at(rs, a), has_several(i)) {
+                    return Ok(index(counts_of(x), go(i)?));
+                }
+            }
+            let x = go(x)?;
+            Ok(Expr::Send(Box::new(x), s.clone(), args(rs, line, all)?))
+        }
+        Expr::Block(_, body, _) => {
+            for (x, _) in rs.iter() {
+                if body.iter().any(|t| matches!(&t.kind, Kind::Word(w) if w == x)) {
+                    return unsupported(line, format!("`{x}`, an array of arrays or a row of one, inside of a block"));
+                }
+            }
+            Ok(e.clone())
+        }
+        e => try_parts(e, &mut |a| expr(rs, line, a)),
+    }
+}
+
+/// An argument: rows are passed as the three arrays they are, a row as a part of one.
+fn arg(rs: &Rows, line: u64, a: &Expr, out: &mut Vec<Expr>) -> E<()> {
+    match a {
+        Expr::Var(x) => match at(rs, x) {
+            Some((x, Row::Rows(..), "")) => {
+                out.extend([items_of(x), starts_of(x), counts_of(x)].into_iter().map(|x| named(x)));
+                return Ok(());
+            }
+            Some((_, Row::View(_, items, start, many), "")) => {
+                out.push(part_of(items, start.clone(), many.clone()));
+                return Ok(());
+            }
+            _ => {}
+        },
+        Expr::Index(b, i) if !has_several(i) => {
+            if let Some((x, Row::Rows(..), "")) = at(rs, b) {
+                let i = wide(&expect_pure(line, expr(rs, line, i)?)?);
+                out.push(part_of(&items_of(x), index(starts_of(x), i.clone()), index(counts_of(x), i)));
+                return Ok(());
+            }
+        }
+        _ => {}
+    }
+    out.push(expr(rs, line, a)?);
+    Ok(())
+}
+
+/// What a row holds, if `e` is one.
+fn row_of(rs: &Rows, e: &Expr) -> Option<String> {
+    match e {
+        Expr::Var(y) => match at(rs, y) {
+            Some((_, Row::View(t, _, _, _), "")) => Some(t.clone()),
+            _ => None,
+        },
+        Expr::Index(y, i) if !has_several(i) => match at(rs, y) {
+            Some((_, Row::Rows(t, _), "")) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn declare(x: &str, e: Expr, line: u64) -> Stmt {
+    Stmt::Declare(Number::UInt64, String::from(x), e, line)
+}
+
+fn add_to(items: &str, e: Expr, line: u64) -> Stmt {
+    Stmt::Do(Expr::Call(String::from(items), String::from("addObject:"), vec![e]), line)
+}
+
+fn var(x: &str) -> Expr {
+    named(String::from(x))
+}
+
+/// What puts the array `e` at the end of the items of `x`.
+fn copy(rs: &Rows, line: u64, ty: &str, items: &str, e: &Expr) -> E<Vec<Stmt>> {
+    let each = |many: Expr, e: Expr| Stmt::Loop(String::from(".rowsj"), 0, 0, many, vec![add_to(items, e, line)], line);
+    let whole = |xs: &str| if Number::named(ty).is_some() && ty != "BOOL" {
+        Stmt::Do(Expr::Call(String::from(items), String::from("addObjectsFromArray:"), vec![var(xs)]), line)
+    } else {
+        each(named(many_of(xs)), index(String::from(xs), var(".rowsj")))
+    };
+    let part = |own: &str, from: &str, start: Expr, many: Expr| -> E<Vec<Stmt>> {
+        if own != ty {
+            return wrong(line, format!("a row of `{own}` where one of `{ty}` is needed"));
+        }
+        Ok(vec![
+            declare(".rowsfirst", start, line),
+            declare(".rowsmany", many, line),
+            each(var(".rowsmany"), index(String::from(from), both(Op::Add, var(".rowsfirst"), var(".rowsj")))),
+        ])
+    };
+    match e {
+        Expr::Call(list, _, es) if list == "#list" => {
+            let mut out = Vec::new();
+            for e in es.iter() {
+                out.push(add_to(items, expr(rs, line, e)?, line));
+            }
+            Ok(out)
+        }
+        Expr::Var(y) => match at(rs, y) {
+            Some((_, Row::View(own, from, start, many), "")) => part(own, from, start.clone(), many.clone()),
+            Some(_) => wrong(line, format!("`{y}` is an array of arrays, and a row is one array")),
+            None => Ok(vec![whole(y)]),
+        },
+        Expr::Index(y, i) => match at(rs, y) {
+            Some((y, Row::Rows(own, _), "")) => {
+                if has_several(i) {
+                    return wrong(line, String::from("this is an element, and a row is an array: `@[…]` around it makes one"));
+                }
+                let i = expr(rs, line, i)?;
+                let mut out = vec![declare(".rowsrow", wide(&i), line)];
+                out.append(&mut part(own, &items_of(y), index(starts_of(y), var(".rowsrow")), index(counts_of(y), var(".rowsrow")))?);
+                Ok(out)
+            }
+            _ => wrong(line, String::from(NO_ROW)),
+        },
+        Expr::Call(..) | Expr::Send(..) => {
+            let of = if ty == "WYVString" { "mutable WYVString" } else { ty };
+            Ok(vec![Stmt::Pointer(String::from(of), String::from(".rowsmade"), expr(rs, line, e)?, line), whole(".rowsmade")])
+        }
+        _ => wrong(line, String::from(NO_ROW)),
+    }
+}
+
+fn changing(x: &str, yes: bool, line: u64) -> E<()> {
+    if yes { Ok(()) } else { wrong(line, format!("`{x}` does not change; make it a `WYVMutableArray<…>`")) }
+}
+
+/// The items that were added since there were `.rowsfrom` of them.
+fn added(items: &str) -> Expr {
+    both(Op::Sub, named(count_name(items)), var(".rowsfrom"))
+}
+
+fn block(body: Vec<Stmt>, line: u64) -> Stmt {
+    Stmt::If(Expr::Bool(true), body, Vec::new(), line)
+}
+
+fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
+    let mut rs = rs.clone();
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let l = s.line();
+        match s {
+            Stmt::Growing(frozen, x, _, _) if frozen == "frozen" => {
+                if let Some(Row::Rows(t, _)) = lookup(&rs, x) {
+                    let t = t.clone();
+                    rs.insert(0, (x.clone(), Row::Rows(t, false)));
+                } else {
+                    out.push(s.clone());
+                }
+                continue;
+            }
+            Stmt::Growing(t, x, n, _) => {
+                let n = expr(&rs, l, n)?;
+                if let Some(t) = row_type(t) {
+                    let numbers = String::from("WYVUInt64");
+                    out.push(Stmt::Growing(String::from(t), items_of(x), Expr::Int(8), l));
+                    out.push(Stmt::Growing(numbers.clone(), starts_of(x), n, l));
+                    out.push(Stmt::Growing(numbers, counts_of(x), Expr::Int(8), l));
+                    rs.insert(0, (x.clone(), Row::Rows(String::from(t), true)));
+                    continue;
+                }
+                if t != "fixed" {
+                    rs.retain(|r| r.0 != *x);
+                }
+                out.push(Stmt::Growing(t.clone(), x.clone(), n, l));
+                continue;
+            }
+            Stmt::Pointer(t, x, v, _) => {
+                if row_type(t).is_some() {
+                    return wrong(l, format!("`{x}` needs its rows: `@[@[…], …]`, or `[WYVMutableArray array]` for one that grows"));
+                }
+                let (mut own, mut items, mut start, mut many) = (String::new(), String::new(), Expr::Int(0), Expr::Int(0));
+                let mut is_view = false;
+                match v {
+                    Expr::Var(y) => if let Some((_, Row::View(o, i, s, m), "")) = at(&rs, y) {
+                        (own, items, start, many) = (o.clone(), i.clone(), s.clone(), m.clone());
+                        is_view = true;
+                    },
+                    Expr::Index(y, i) => if let Some((y, Row::Rows(o, _), "")) = at(&rs, y) {
+                        if has_several(i) {
+                            return wrong(l, String::from("this is an element, and not an array"));
+                        }
+                        let row = format!("{x}$row");
+                        out.push(declare(&row, wide(&expr(&rs, l, i)?), l));
+                        (own, items, start, many) = (o.clone(), items_of(y), index(starts_of(y), var(&row)), index(counts_of(y), var(&row)));
+                        is_view = true;
+                    },
+                    _ => {}
+                }
+                if is_view {
+                    if own != *t {
+                        return wrong(l, format!("`{x}` is to hold `{t}`, and this row holds `{own}`"));
+                    }
+                    let (a, n) = (format!("{x}$from"), format!("{x}$many"));
+                    out.push(declare(&a, start, l));
+                    out.push(declare(&n, many, l));
+                    rs.insert(0, (x.clone(), Row::View(t.clone(), items, named(a), named(n))));
+                } else {
+                    out.push(Stmt::Pointer(t.clone(), x.clone(), expr(&rs, l, v)?, l));
+                    rs.retain(|r| r.0 != *x);
+                }
+                continue;
+            }
+            Stmt::Do(Expr::Call(x, f, all), _) => match lookup(&rs, x) {
+                Some(Row::Rows(t, yes)) => {
+                    if f == "removeLastObject" || f == "removeAllObjects" {
+                        changing(x, *yes, l)?;
+                        for a in [starts_of(x), counts_of(x)] {
+                            out.push(Stmt::Do(Expr::Call(a, f.clone(), Vec::new()), l));
+                        }
+                        continue;
+                    }
+                    if let ("addObject:", [v]) = (f.as_str(), all.as_slice()) {
+                        changing(x, *yes, l)?;
+                        let items = items_of(x);
+                        let mut all = vec![declare(".rowsfrom", named(count_name(&items)), l)];
+                        all.append(&mut copy(&rs, l, t, &items, v)?);
+                        all.push(add_to(&starts_of(x), var(".rowsfrom"), l));
+                        all.push(add_to(&counts_of(x), added(&items), l));
+                        out.push(block(all, l));
+                        continue;
+                    }
+                }
+                Some(_) => {}
+                None => if let ("addObjectsFromArray:", [v]) = (f.as_str(), all.as_slice()) {
+                    if let Some(own) = row_of(&rs, v) {
+                        out.push(block(copy(&rs, l, &own, x, v)?, l));
+                        continue;
+                    }
+                },
+            },
+            Stmt::Assign(a, i, add, v, _) => {
+                if let Some((x, r, rest)) = at(&rs, a) {
+                    let (t, yes) = match r {
+                        Row::Rows(t, yes) if rest.is_empty() => (t, *yes),
+                        _ => return wrong(l, format!("a row does not change, and `{x}` is one or has some")),
+                    };
+                    if has_several(i) {
+                        return wrong(l, format!("a row of `{x}` does not change: put a new one in its place, `{x}[i] = …`"));
+                    }
+                    changing(x, yes, l)?;
+                    if *add {
+                        return wrong(l, String::from("an array has no `+`"));
+                    }
+                    let items = items_of(x);
+                    let mut all = vec![declare(".rowsto", wide(&expr(&rs, l, i)?), l), declare(".rowsfrom", named(count_name(&items)), l)];
+                    all.append(&mut copy(&rs, l, t, &items, v)?);
+                    all.push(Stmt::Assign(starts_of(x), var(".rowsto"), false, var(".rowsfrom"), l));
+                    all.push(Stmt::Assign(counts_of(x), var(".rowsto"), false, added(&items), l));
+                    out.push(block(all, l));
+                    continue;
+                }
+                let i = match &**&i {
+                    Expr::Call(at, _, _) if at == AT => try_parts(i, &mut |e| expr(&rs, l, e))?,
+                    i => expr(&rs, l, i)?,
+                };
+                out.push(Stmt::Assign(a.clone(), i, *add, expr(&rs, l, v)?, l));
+                continue;
+            }
+            Stmt::Loop(i, lo, sub, hi, b, _) => {
+                // the array that must not change in there, by the name it has now
+                let mut j = i.clone();
+                if let Some(x) = walked_by(i) {
+                    if let Some(Row::Rows(..)) = lookup(&rs, &x) {
+                        j = format!(".each.{}{}", starts_of(&x), &i[".each.".len() + x.len()..]);
+                    }
+                }
+                let b = if j == *i { b.clone() } else { subst_all(b, &[(i.clone(), named(j.clone()))]) };
+                let hi = expr(&rs, l, hi)?;
+                let mut inner = rs.clone();
+                inner.retain(|r| r.0 != *i);
+                out.push(Stmt::Loop(j, *lo, *sub, hi, stmts(&inner, &b)?, l));
+                continue;
+            }
+            Stmt::Set(x, _, _, _) if at(&rs, x).is_some() => return wrong(l, format!("`{x}` stays what it is: give the other array a name of its own")),
+            _ => {}
+        }
+        let mut es = Vec::new();
+        for e in s.exprs() {
+            es.push(expr(&rs, l, e)?);
+        }
+        let mut bodies = Vec::new();
+        for b in s.bodies() {
+            bodies.push(stmts(&rs, b)?);
+        }
+        if let Stmt::Declare(_, x, _, _) | Stmt::Record(_, x, _, _, _) | Stmt::Records(_, x, _, _) | Stmt::Buffer(_, x, _, _) = s {
+            rs.retain(|r| r.0 != *x);
+        }
+        out.push(s.rebuilt(es, bodies));
+    }
+    Ok(out)
+}
+
+/// The rows among the parameters of a method, and the method with three arrays for each.
+fn sig(s: &mut Sig) -> Rows {
+    let mut rows = Vec::new();
+    let mut params = Vec::new();
+    for p in s.params.iter() {
+        let kind = match &p.ty {
+            Type::Record(t, _, _) => match (t.strip_prefix("growing "), t.strip_prefix("reading ")) {
+                (Some(t), _) => row_type(t).map(|t| (String::from(t), true)),
+                (_, Some(t)) => row_type(t).map(|t| (String::from(t), false)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (t, yes) = match kind {
+            Some(k) => k,
+            None => {
+                params.push(p.clone());
+                continue;
+            }
+        };
+        let numbers = String::from("WYVUInt64");
+        for (name, t) in [(items_of(&p.name), &t), (starts_of(&p.name), &numbers), (counts_of(&p.name), &numbers)] {
+            let ty = Type::Record(format!("{} {t}", if yes { "growing" } else { "reading" }), true, !yes);
+            params.push(Param { name, ty, noalias: p.noalias });
+        }
+        rows.push((p.name.clone(), Row::Rows(t, yes)));
+    }
+    s.params = params;
+    rows
+}
+
+impl Program {
+    pub fn rowed(mut self) -> E<Program> {
+        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in sigs.iter_mut() {
+                sig(s);
+            }
+        }
+        for (_, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let rs = sig(d);
+                *b = stmts(&rs, b)?;
+            }
+        }
+        Ok(self)
+    }
+}

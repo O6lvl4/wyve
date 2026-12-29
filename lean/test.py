@@ -556,6 +556,13 @@ SCAN_SABOTAGE += [
   ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
   ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
 ]
+# For CPUs that are not this one, but it holds everywhere: see `Near`.
+MASKED_SABOTAGE = [
+  ("scan: masked loads for too many", "%.usual = icmp ule i64 %n, 32", "%.usual = icmp ule i64 %n, 40"),
+  ("scan: masked, one too many", re.compile(r"(%\.g0\.not = shl i64) -1"), r"\1 -2"),
+  ("scan: masked, one not seen", re.compile(r"%\.g0\.low = trunc i64 (\S+) to i32"), r"%.g0.fewer = lshr i64 \1, 1\n  %.g0.low = trunc i64 %.g0.fewer to i32"),
+  ("scan: masked, all loaded", re.compile(r"(@llvm.masked.load.v32i8.p0\(ptr \S+, i32 1, <32 x i1>) %\.g0\.k"), r"\1 splat (i1 true)"),
+]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
   ("print: elsewhere", "@write(i32 1,", "@write(i32 2,"),
@@ -652,12 +659,12 @@ def whole_products():
         rc, out = run(WYVEC, "build", HERE / "tests/matrix.wyv", "-o", d / "m.ll"); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-Wno-override-module", "-o", d / "d", d / "d.c", d / "m.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
-def as_in_c(name):
+def as_in_c(name, env={}):
     """`&&`, `||`, `!`, `break` and `continue` are rewritten before the core sees
     them, so the oracle cannot judge the rewriting. A C compiler can."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll"); expect(rc == 0, out)
+        rc, out = run(WYVEC, "build", HERE / f"tests/{name}.wyv", "-o", d / "w.ll", env=env); expect(rc == 0, out)
         rc, out = run("clang", "-O2", "-fwrapv", "-ffp-contract=off", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc == 0, out)
 def put_into_itself():
@@ -722,10 +729,10 @@ def few_fields():
             got = run(WYVEC, "build", _write(body))[1]; got = len(re.findall(r"^!\d+ = distinct !\{!\d+, !\d+, ", got, re.M)); expect(got == n, f"{body}: {got}")
 
 
-def scan_catches(what, a, b, name="scan"):
+def scan_catches(what, a, b, name="scan", env={}):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv"); expect(rc == 0, ir)
+        rc, ir = run(WYVEC, "build", HERE / f"tests/{name}.wyv", env=env); expect(rc == 0, ir)
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
@@ -1956,6 +1963,29 @@ def rows():
             f.write_text(in_main("int n = 1; WYVMutableArray<int> *xs = [@[7, 8] mutableCopy]; WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array]; [rows addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
+# forms that are worse than what they stand for, and the issue that says so
+BEHIND = {"ForIn": 227, "RowsAt": 219}
+def forms_cost():
+    """What Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost. This looks at what LLVM has made of the two."""
+    with tempfile.TemporaryDirectory() as d:
+        ll, opt = Path(d) / "f.ll", Path(d) / "o.ll"
+        rc, out = run(WYVEC, "build", HERE / "tests/forms.wyv", "-o", ll); expect(rc == 0, out)
+        # as `wyvec` has it compiled
+        level = re.findall(r'"([^"]+)"', re.search(r"def level : Array String := #\[(.*?)\]", (HERE / "Main.lean").read_text()).group(1))
+        rc, out = run(os.environ.get("WYVE_CLANG", "clang"), *level, "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll); expect(rc == 0, out)
+        made = {n: b for n, b in re.findall(r'^define [^\n]*@"?F_(\w+?)_(?:count_)?"?\(.*?\{\n(.*?)^\}', opt.read_text(), re.S | re.M)}
+    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 9 and all("plain" + n in made for n in names), sorted(made))
+    calls = lambda b: {c for c in re.findall(r'\bcall [^\n]*?([@%][\w."$]+)\(', b) if not c.startswith("@llvm.")}
+    vectors = lambda b: bool(re.search(r"<\d+ x (?:i\d+|float|double)>", b))
+    for n in names:
+        new, plain = made["new" + n], made["plain" + n]; lost = []
+        if any(c.startswith("%") for c in calls(new)): lost.append("calls through a pointer")
+        if calls(new) - calls(plain): lost.append(f"calls {calls(new) - calls(plain)}")
+        if vectors(plain) and not vectors(new): lost.append("is not on vectors")
+        if n in BEHIND: expect(lost, f"{n} is as good as the plain form now: take it out of BEHIND, and close #{BEHIND[n]}")
+        else: expect(not lost, f"{n}: {', '.join(lost)}")
+    expect(sum(vectors(made["plain" + n]) for n in names) >= 6, "the plain forms are not on vectors either")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -1983,7 +2013,9 @@ WITH_VARIABLE = [('s = @"x"; WYVLog(@"%@", s);', "x\n"), ('s += @"x";', "!a stri
 
 # what each program in examples/ prints; the kernels alone run on sample data
 EXAMPLES = {"matmul": "58 64\n139 154\n", "transpose": "1 4\n2 5\n3 6\n", "activation": "0.0 0.0 0.0 0.5 3.0 \n-1.0 -0.5 0.0 0.5 1.0 \n", "pipeline": "6 12 18 24 \n",
-    "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n"}
+    "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n2147483647 1073741823.5\n",
+    "account": "Ann has 700, Ben has 300\nover the limit\ndone\nAnn has 100, Ann has 101\n", "route": "Airport > Bridge > Castle > East Gate\nFair: no way\n",
+    "life": "".join(f"step {4 * k}\n" + "".join("".join("#" if (i - k, j - k) in {(0, 1), (1, 2), (2, 0), (2, 1), (2, 2)} else "." for j in range(8)) + "\n" for i in range(6)) for k in range(3))}
 KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
 WAITING = []        # for what the language does not have yet
 def examples():
@@ -2321,6 +2353,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests["forms cost nothing"] = forms_cost
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
@@ -2355,7 +2388,9 @@ tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wy
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
-for s in SCAN_SABOTAGE: tests[f"C catches: {s[0]}"] = lambda s=s: scan_catches(*s)
+for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
+    for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
+    for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})
 for s in OUTPUT_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/output.wyv")
 for s in FLAG_SABOTAGE:

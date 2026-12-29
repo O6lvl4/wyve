@@ -1,4 +1,5 @@
 import Wyve.Parse
+import Wyve.Scan
 /-
   What `WYVString` can do and how `WYVLog` and `stringWithFormat:` spell numbers, in Wyve. It is compiled,
   checked and covered by the theorems like any program; a module gets the functions
@@ -7,7 +8,7 @@ import Wyve.Parse
 namespace Wyve
 
 
-def prelude : String := "
+def preludeText : String := "
 @interface WYVString
 - (BOOL)isEqualToString:(WYVString *)other;
 - (BOOL)hasPrefix:(WYVString *)start;
@@ -991,6 +992,14 @@ def prelude : String := "
 
 @end
 "
+
+/-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length.
+    Whether two are the same stays as it is: there the numbers are faster, unless lengths come in no order. -/
+def prelude : String :=
+  let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
+  match near with
+  | .steps => preludeText
+  | .masked => preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 0" ++ look)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=

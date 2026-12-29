@@ -1,0 +1,1289 @@
+//! Strings in structs (`Texts.lean`). A field `WYVString name` is one number: where its characters are in an
+//! array of characters, the *text*, times 2^28, plus how many there are. So 0 is the empty string, and a copy
+//! of a struct that stays with the same text is a copy of numbers. A text only gets longer, which keeps every
+//! such number good for as long as the text is there. After this nothing knows about such fields:
+//!
+//!     p.name              [WYVTable text:p.name of:text count:text.count]
+//!     p.name = s;         p.name = [WYVTable put:s into:text];
+//!     Player q = p;       the same, or if `q` is with another text, its strings are put into that
+//!
+//! Which text a variable or an array is with is worked out here, by name:
+//!
+//!     .chars1, .chars2    made by the pool at that depth, for what is made in it
+//!     .chars.x            comes along with the parameter `x`, which is only read, or keeps to its strings
+//!     .chars              made by `main`, or comes from the caller, for a function that puts new strings in
+//!                         what it was passed or in what it returns; it can make the text longer
+
+use crate::conform::ADDED_TO_STRINGS;
+use crate::lex::mistake;
+use crate::program::*;
+use crate::selves::{changing_in, selves_in};
+use crate::tables::{block, none_of};
+use crate::surface::{BOX, BOX_FIELD};
+use crate::tree::*;
+use crate::walk::*;
+
+/// What is at the end of a path.
+#[derive(Clone, PartialEq)]
+pub enum Field {
+    Number(Number),
+    Text,
+    Struct(String),
+    None,
+}
+
+/// What a name with its fields leads to.
+enum Got {
+    Struct(String),
+    Text,
+    Length,
+    Other,
+}
+
+/// The structs of a program, for what has to look into them.
+#[derive(Clone)]
+pub struct Shapes {
+    structs: Vec<(String, Fields)>,
+    parts: Vec<(String, String, String)>,
+    texts: Vec<(String, String)>,
+    /// The methods that write to `self`
+    changing: Vec<(String, String)>,
+}
+
+fn without_twice(all: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for x in all {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
+}
+
+impl Shapes {
+    pub fn of(p: &Program) -> Shapes {
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), changing: p.changing() }
+    }
+
+    pub fn has(&self, ty: &str) -> bool {
+        lookup(&self.structs, ty).is_some()
+    }
+
+    pub fn is_changing(&self, ty: &str, selector: &str) -> bool {
+        self.changing.iter().any(|c| c.0 == ty && c.1 == selector)
+    }
+
+    fn walk(&self, ty: &str, path: &[&str]) -> Got {
+        let mut ty = ty;
+        for (i, f) in path.iter().enumerate() {
+            if self.texts.iter().any(|t| t.0 == ty && t.1 == *f) {
+                return match &path[i + 1..] {
+                    [] => Got::Text,
+                    ["length"] | ["#"] => Got::Length,
+                    _ => Got::Other,
+                };
+            }
+            match self.parts.iter().find(|p| p.0 == ty && p.1 == *f) {
+                Some(p) => ty = &p.2,
+                None => return Got::Other,
+            }
+        }
+        Got::Struct(String::from(ty))
+    }
+
+    pub fn field(&self, ty: &str, f: &str) -> Field {
+        let path: Vec<&str> = f.split('.').collect();
+        match self.walk(ty, &path) {
+            Got::Struct(s) => Field::Struct(s),
+            Got::Text => Field::Text,
+            Got::Length => Field::None,
+            Got::Other => match lookup(&self.structs, ty).and_then(|fs| lookup(fs, f)) {
+                Some(t) => Field::Number(*t),
+                None => Field::None,
+            },
+        }
+    }
+
+    /// The fields as they are written.
+    fn written(&self, ty: &str) -> Vec<String> {
+        let all = lookup(&self.structs, ty).map_or(Vec::new(), |fs| fs.iter().map(|f| head_of(&f.0)).collect());
+        without_twice(all)
+    }
+
+    fn zeros(&self, deep: usize, ty: &str) -> Expr {
+        if deep == 0 {
+            return Expr::Int(0);
+        }
+        let mut es = Vec::new();
+        for f in self.written(ty).iter() {
+            es.push(match self.field(ty, f) {
+                Field::Struct(s) => self.zeros(deep - 1, &s),
+                Field::Text => Expr::Text(Vec::new()),
+                Field::Number(t) => none_of(t),
+                Field::None => Expr::Int(0),
+            });
+        }
+        Expr::Call(String::from(ty), String::from("#make"), es)
+    }
+
+    /// The one with zeros in it.
+    pub fn zero(&self, ty: &str) -> Expr {
+        self.zeros(self.structs.len() + 1, ty)
+    }
+
+    /// The strings in a struct, with the way to each.
+    fn within(&self, ty: &str) -> Vec<String> {
+        let mut out: Vec<String> = self.texts.iter().filter(|t| t.0 == ty).map(|t| t.1.clone()).collect();
+        for p in self.parts.iter().filter(|p| p.0 == ty) {
+            for g in self.within(&p.2) {
+                out.push(format!("{}.{}", p.1, g));
+            }
+        }
+        out
+    }
+
+    fn has_text(&self, ty: &str) -> bool {
+        !self.within(ty).is_empty()
+    }
+}
+
+/// What a function has under a name that is a struct or an array of them.
+#[derive(Clone)]
+struct Holder {
+    ty: String,
+    /// One struct, and not an array
+    single: bool,
+    /// How many pools were open
+    level: usize,
+    /// A parameter, and whether what it holds can be changed
+    param: Option<bool>,
+}
+
+/// The interface, whether it is a `-` one, the selector.
+type Method = (String, bool, String);
+
+/// Something that gets into a holder: what another one has, or a new string, and how deep in pools.
+enum Flow {
+    From(String, String),
+    Fresh(String, usize),
+}
+
+const CALLER: &str = ".chars";
+
+fn level_text(n: usize) -> String {
+    if n == 0 { String::from(CALLER) } else { format!(".chars{}", n) }
+}
+
+fn param_text(x: &str) -> String {
+    format!(".chars.{}", x)
+}
+
+/// A sort moves elements between arrays that are all with one text.
+fn one_text(iface: &str) -> bool {
+    iface == "WYVOrder"
+}
+
+/// `p.name.length` without the end.
+fn no_length(x: &str) -> String {
+    match x.rfind('.') {
+        Some(i) => String::from(&x[..i]),
+        None => String::new(),
+    }
+}
+
+/// An array that is passed, and from which place on.
+pub fn pointer(e: &Expr) -> Option<(String, Option<Expr>)> {
+    match e {
+        Expr::Var(x) => Some((x.clone(), None)),
+        Expr::Binary(Op::Add, a, e) => {
+            let (x, off) = pointer(a)?;
+            Some((x, Some(match off {
+                None => (**e).clone(),
+                Some(o) => Expr::Binary(Op::Add, Box::new(o), e.clone()),
+            })))
+        }
+        _ => None,
+    }
+}
+
+fn index(a: &str, i: Expr) -> Expr {
+    Expr::Index(String::from(a), Box::new(i))
+}
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+fn table(s: &str, args: Vec<Expr>) -> Expr {
+    Expr::Call(String::from("WYVTable"), String::from(s), args)
+}
+
+fn length_of(v: Expr) -> Expr {
+    Expr::Binary(Op::BitAnd, Box::new(v), Box::new(Expr::Int((1 << 28) - 1)))
+}
+
+fn send(to: Expr, s: &str, args: Vec<Expr>) -> Expr {
+    Expr::Send(Box::new(to), String::from(s), args)
+}
+
+/// What a call or a message is to.
+struct Target {
+    method: Method,
+    sig: Sig,
+    /// What `self` is there
+    this: Option<Expr>,
+}
+
+struct Texts<'a> {
+    shapes: &'a Shapes,
+    sigs: &'a [(Method, Sig)],
+    /// The methods that take a `.chars`
+    grows: &'a [Method],
+    // the function at hand
+    own: Method,
+    holders: Vec<(String, Holder)>,
+    /// The text that each holder is with
+    homes: Vec<(String, String)>,
+    level: usize,
+    line: u64,
+    /// The texts that were used
+    used: Vec<String>,
+}
+
+fn path_of(x: &str) -> Vec<&str> {
+    x.split('.').collect()
+}
+
+impl<'a> Texts<'a> {
+    fn at(&self, x: &str) -> Option<(String, Holder, Got)> {
+        let path = path_of(x);
+        let d = lookup(&self.holders, path[0])?;
+        Some((String::from(path[0]), d.clone(), self.shapes.walk(&d.ty, &path[1..])))
+    }
+
+    fn sig_of(&self, n: &str, method: bool, s: &str) -> Option<&Sig> {
+        self.sigs.iter().find(|m| m.0 .0 == n && m.0 .1 == method && m.0 .2 == s).map(|m| &m.1)
+    }
+
+    fn does_grow(&self, m: &Method) -> bool {
+        self.grows.contains(m)
+    }
+
+    /// The struct that an expression is, if it is one.
+    fn type_of(&self, e: &Expr) -> Option<String> {
+        let given = |s: Option<&Sig>| match &s?.gives {
+            Gives::Struct(n) => Some(n.clone()),
+            _ => None,
+        };
+        match e {
+            Expr::Var(x) => match self.at(x)? {
+                (_, d, Got::Struct(s)) if d.single => Some(s),
+                _ => None,
+            },
+            Expr::Index(a, _) => match self.at(a)? {
+                (_, d, Got::Struct(s)) if !d.single => Some(s),
+                _ => None,
+            },
+            Expr::Call(n, s, _) if s == "#make" => Some(n.clone()),
+            Expr::Call(i, s, _) => match self.at(i) {
+                Some((_, _, Got::Struct(n))) => given(self.sig_of(&n, true, s)),
+                Some((_, _, Got::Text)) => given(self.sig_of(ADDED_TO_STRINGS, true, s)),
+                Some(_) => None,
+                None => given(self.sig_of(i, false, s).or(self.sig_of(ADDED_TO_STRINGS, true, s))),
+            },
+            Expr::Send(to, s, _) => {
+                let n = match self.type_of(to) {
+                    Some(n) => n,
+                    // one that the program has added to strings
+                    None => return given(self.sig_of(ADDED_TO_STRINGS, true, s)),
+                };
+                match s.strip_prefix(".") {
+                    Some(f) => match self.shapes.walk(&n, &path_of(f)) {
+                        Got::Struct(n) => Some(n),
+                        _ => None,
+                    },
+                    None => given(self.sig_of(&n, true, s)),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn target(&self, e: &Expr) -> Option<Target> {
+        let to = |n: &str, method: bool, s: &str, this: Option<Expr>| {
+            let sig = self.sig_of(n, method, s)?.clone();
+            Some(Target { method: (String::from(n), method, String::from(s)), sig, this })
+        };
+        match e {
+            Expr::Call(i, s, _) => match self.at(i) {
+                Some((_, _, Got::Struct(n))) => to(&n, true, s, Some(var(i))),
+                Some((_, _, Got::Text)) => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
+                Some(_) => None,
+                None => match to(i, false, s, None) {
+                    Some(t) => Some(t),
+                    None => to(ADDED_TO_STRINGS, true, s, Some(var(i))),
+                },
+            },
+            Expr::Send(x, s, _) => {
+                let n = self.type_of(x).unwrap_or(String::from(ADDED_TO_STRINGS));
+                to(&n, true, s, Some((**x).clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Does the method return its string in a struct of its own? One that can make an array longer hands that
+    /// back, and a string cannot come along as such. The number that a struct has for it can.
+    fn boxes(&self, m: &Method) -> bool {
+        self.sig_of(&m.0, m.1, &m.2).map_or(false, gives_box)
+    }
+
+    /// Is it a call whose string comes in a struct?
+    fn boxed(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Call(_, _, _) | Expr::Send(_, _, _) => self.target(e).map_or(false, |t| gives_box(&t.sig)),
+            _ => false,
+        }
+    }
+
+    /// What a parameter is, if it is a struct with strings in it, or an array of those.
+    fn holds(&self, ty: &Type) -> Option<Holder> {
+        let (n, pointer, is_const) = match ty {
+            Type::Record(n, p, c) => (n, *p, *c),
+            _ => return None,
+        };
+        let (single, ty, changes) = match n.split_once(' ') {
+            Some(("growing", n)) => (false, n, true),
+            Some(("reading", n)) => (false, n, false),
+            _ => (!pointer, n.as_str(), pointer && !is_const),
+        };
+        if !self.shapes.has(ty) {
+            return None;
+        }
+        Some(Holder { ty: String::from(ty), single, level: 0, param: Some(changes) })
+    }
+
+    /// The parameters of a method that are structs, `self` first.
+    fn params(&self, m: &Method, s: &Sig) -> Vec<(String, Holder)> {
+        let mut out = Vec::new();
+        if m.1 && self.shapes.has(&m.0) {
+            let changes = self.shapes.is_changing(&m.0, &m.2);
+            out.push((String::from("self"), Holder { ty: m.0.clone(), single: true, level: 0, param: Some(changes) }));
+        }
+        for p in s.params.iter() {
+            if let Some(h) = self.holds(&p.ty) {
+                out.push((p.name.clone(), h));
+            }
+        }
+        out
+    }
+
+    /// The text that a parameter is with.
+    fn home_of(&self, m: &Method, x: &str, h: &Holder) -> String {
+        if one_text(&m.0) {
+            param_text("all")
+        } else if self.does_grow(m) && h.param == Some(true) {
+            String::from(CALLER)
+        } else {
+            param_text(x)
+        }
+    }
+
+    /// The texts a method takes in addition.
+    fn extra(&self, m: &Method, s: &Sig) -> Vec<String> {
+        let mut out = Vec::new();
+        for (x, h) in self.params(m, s).iter() {
+            if self.shapes.has_text(&h.ty) {
+                out.push(self.home_of(m, x, h));
+            }
+        }
+        let mut out = without_twice(out);
+        out.retain(|x| x != CALLER);
+        if self.does_grow(m) {
+            out.push(String::from(CALLER));
+        }
+        out
+    }
+
+    // Which text a variable is with
+
+    /// Where the strings of a struct come from; `None`: they are new.
+    fn origins(&self, e: &Expr, out: &mut Vec<Option<String>>) {
+        match e {
+            Expr::Var(x) | Expr::Index(x, _) => out.push(match self.at(x) {
+                Some((h, _, Got::Struct(_) | Got::Text)) => Some(h),
+                _ => None,
+            }),
+            Expr::Call(n, s, es) if s == "#make" => self.origins_made(n, es, out),
+            Expr::Send(to, s, _) if s.starts_with('.') => self.origins(to, out),
+            Expr::Text(b) if b.is_empty() => {}
+            _ => out.push(None),
+        }
+    }
+
+    fn origins_made(&self, ty: &str, es: &[Expr], out: &mut Vec<Option<String>>) {
+        for (f, e) in self.shapes.written(ty).iter().zip(es.iter()) {
+            match self.shapes.walk(ty, &[f.as_str()]) {
+                Got::Text => self.origins(e, out),
+                Got::Struct(s) if self.shapes.has_text(&s) => self.origins(e, out),
+                _ => {}
+            }
+        }
+    }
+
+    /// What calls in it put into what they are passed.
+    fn calls(&self, e: &Expr, out: &mut Vec<String>) {
+        if let Expr::Call(_, _, args) | Expr::Send(_, _, args) = e {
+            if let Some(t) = self.target(e) {
+                if self.does_grow(&t.method) {
+                    let mut given: Vec<(String, Expr)> = Vec::new();
+                    if let Some(x) = &t.this {
+                        given.push((String::from("self"), x.clone()));
+                    }
+                    for (p, a) in t.sig.params.iter().zip(args.iter()) {
+                        given.push((p.name.clone(), a.clone()));
+                    }
+                    for (x, h) in self.params(&t.method, &t.sig).iter() {
+                        if h.param != Some(true) || !self.shapes.has_text(&h.ty) {
+                            continue;
+                        }
+                        let y = match lookup(&given, x) {
+                            Some(Expr::Index(y, _) | Expr::Var(y)) => Some(y.clone()),
+                            Some(a) => pointer(a).map(|p| p.0),
+                            None => None,
+                        };
+                        if let Some((h, _, _)) = y.and_then(|y| self.at(&y)) {
+                            out.push(h);
+                        }
+                    }
+                }
+            }
+        }
+        for a in e.parts() {
+            self.calls(a, out);
+        }
+    }
+
+    /// The structs and arrays of them that a function declares.
+    fn declared(&self, level: usize, body: &[Stmt], out: &mut Vec<(String, Holder)>) {
+        for s in body.iter() {
+            let found = match s {
+                Stmt::Record(t, x, _, _, _) => Some((t, x, true)),
+                Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((t, x, false)),
+                _ => None,
+            };
+            if let Some((t, x, single)) = found {
+                if self.shapes.has(t) {
+                    out.push((x.clone(), Holder { ty: t.clone(), single, level, param: None }));
+                }
+            }
+            let level = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+            for b in s.bodies() {
+                self.declared(level, b, out);
+            }
+        }
+    }
+
+    fn flows(&self, level: usize, body: &[Stmt], out: &mut Vec<Flow>) {
+        for s in body.iter() {
+            let mut es = s.exprs();
+            let mut stored: Option<(String, Vec<Option<String>>)> = None;
+            let store = |x: &str, e: &Expr| {
+                let h = match self.at(x)? {
+                    (h, _, Got::Struct(s)) if self.shapes.has_text(&s) => h,
+                    (h, _, Got::Text) => h,
+                    _ => return None,
+                };
+                let mut from = Vec::new();
+                self.origins(e, &mut from);
+                Some((h, from))
+            };
+            match s {
+                Stmt::Record(t, x, es, list, _) => {
+                    if self.shapes.has_text(t) {
+                        let mut from = Vec::new();
+                        if *list {
+                            self.origins_made(t, es, &mut from);
+                        } else {
+                            for e in es.iter() {
+                                self.origins(e, &mut from);
+                            }
+                        }
+                        stored = Some((x.clone(), from));
+                    }
+                }
+                Stmt::Set(x, _, e, _) | Stmt::Assign(x, _, _, e, _) => stored = store(x, e),
+                Stmt::Do(Expr::Call(x, s, args), _) if args.len() == 1 && s == "addObject:" => {
+                    es = vec![&args[0]];
+                    stored = store(x, &args[0]);
+                }
+                Stmt::Do(Expr::Call(x, s, args), _) if args.len() == 1 && s == "addObjectsFromArray:" => {
+                    es = Vec::new();
+                    stored = store(x, &args[0]);
+                }
+                _ => {}
+            }
+            for e in es {
+                let mut into = Vec::new();
+                self.calls(e, &mut into);
+                for x in into {
+                    out.push(Flow::Fresh(x, level));
+                }
+            }
+            if let Some((x, from)) = stored {
+                for o in from {
+                    out.push(match o {
+                        Some(y) => Flow::From(x.clone(), y),
+                        None => Flow::Fresh(x.clone(), level),
+                    });
+                }
+            }
+            let level = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+            for b in s.bodies() {
+                self.flows(level, b, out);
+            }
+        }
+    }
+
+    fn settle_homes(&mut self, body: &[Stmt]) {
+        let is_local = |x: &str| match lookup(&self.holders, x) {
+            Some(h) => h.param.is_none(),
+            None => true,
+        };
+        let mut flows = Vec::new();
+        self.flows(0, body, &mut flows);
+        let mut homes: Vec<(String, String)> = Vec::new();
+        for (x, h) in self.holders.iter() {
+            if !self.shapes.has_text(&h.ty) {
+                continue;
+            }
+            if h.param.is_some() || one_text(&self.own.0) {
+                homes.push((x.clone(), self.home_of(&self.own, x, h)));
+                continue;
+            }
+            // those that pass strings to each other, starting from this one
+            let mut us = vec![x.clone()];
+            loop {
+                let mut more: Vec<String> = Vec::new();
+                for f in flows.iter() {
+                    if let Flow::From(a, b) = f {
+                        if is_local(a) && is_local(b) {
+                            if us.contains(a) {
+                                more.push(b.clone());
+                            } else if us.contains(b) {
+                                more.push(a.clone());
+                            }
+                        }
+                    }
+                }
+                let before = us.len();
+                us.append(&mut more);
+                us = without_twice(us);
+                if us.len() == before {
+                    break;
+                }
+            }
+            let mut outside: Vec<String> = Vec::new();
+            let mut fresh: Vec<usize> = Vec::new();
+            for f in flows.iter() {
+                match f {
+                    Flow::From(a, b) => {
+                        let home = if us.contains(a) && !is_local(b) {
+                            lookup(&self.homes, b)
+                        } else if us.contains(b) && !is_local(a) {
+                            lookup(&self.homes, a)
+                        } else {
+                            None
+                        };
+                        if let Some(o) = home {
+                            outside.push(o.clone());
+                        }
+                    }
+                    Flow::Fresh(a, n) if us.contains(a) => fresh.push(*n),
+                    _ => {}
+                }
+            }
+            let outside = without_twice(outside);
+            let mut least = h.level;
+            for y in us.iter() {
+                if let Some(d) = lookup(&self.holders, y) {
+                    least = least.min(d.level);
+                }
+            }
+            let home = match outside.as_slice() {
+                [o] if fresh.is_empty() || (o == CALLER && fresh.iter().all(|n| *n == 0)) => o.clone(),
+                [] if fresh.iter().all(|n| *n == least) => level_text(least),
+                _ => level_text(h.level),
+            };
+            homes.push((x.clone(), home));
+        }
+        self.homes = homes;
+    }
+
+    // Rewriting
+
+    fn refuse<T>(&self, message: &str) -> E<T> {
+        wrong(self.line, String::from(message))
+    }
+
+    fn cannot<T>(&self, message: String, note: Option<&str>) -> E<T> {
+        let mut m = mistake(self.line, message);
+        m.unsupported = true;
+        if let Some(n) = note {
+            m.notes.push(String::from(n));
+        }
+        Err(vec![m])
+    }
+
+    fn uses(&mut self, h: &str) {
+        if !self.used.iter().any(|u| u == h) {
+            self.used.push(String::from(h));
+        }
+    }
+
+    /// The text `h`, to put a string into.
+    fn longer(&mut self, h: &str) -> E<Expr> {
+        if h == level_text(self.level) {
+            if h == CALLER && one_text(&self.own.0) {
+                return self.refuse("a sort that makes strings (a bug in wyvec)");
+            }
+            self.uses(h);
+            return Ok(var(h));
+        }
+        // a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
+        if self.level == 0 && !self.does_grow(&self.own) {
+            self.uses(CALLER);
+            return Ok(var(CALLER));
+        }
+        self.cannot(
+            String::from("a new string for a struct or a dictionary from outside this @autoreleasepool"),
+            Some("its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"),
+        )
+    }
+
+    fn home(&self, x: &str) -> String {
+        match lookup(&self.homes, x) {
+            Some(h) => h.clone(),
+            None => level_text(self.level),
+        }
+    }
+
+    fn string_in(&mut self, h: &str, v: Expr) -> Expr {
+        self.uses(h);
+        table("text:of:count:", vec![v, var(h), var(&count_name(h))])
+    }
+
+    fn byte_in(&mut self, h: &str, i: Expr, v: Expr) -> Expr {
+        let home = self.home(h);
+        self.uses(&home);
+        table("byte:in:of:count:", vec![i, v, var(&home), var(&count_name(&home))])
+    }
+
+    fn exprs(&mut self, es: &[Expr]) -> E<Vec<Expr>> {
+        let mut out = Vec::new();
+        for e in es.iter() {
+            out.push(self.expr(e)?);
+        }
+        Ok(out)
+    }
+
+    fn made_here(&mut self, e: &Expr) -> E<Expr> {
+        let want = level_text(self.level);
+        Ok(self.made(e, &want)?.0)
+    }
+
+    /// An expression that is no struct.
+    fn expr(&mut self, e: &Expr) -> E<Expr> {
+        if self.boxed(e) {
+            return self.expr(&send(e.clone(), &in_box(), Vec::new()));
+        }
+        match e {
+            Expr::Var(x) => Ok(match self.at(x) {
+                Some((h, _, Got::Text)) => {
+                    let home = self.home(&h);
+                    self.string_in(&home, e.clone())
+                }
+                Some((_, _, Got::Length)) => length_of(var(&no_length(x))),
+                _ => e.clone(),
+            }),
+            Expr::Index(a, i) => {
+                let i = self.expr(i)?;
+                Ok(match self.at(a) {
+                    Some((h, d, Got::Text)) => {
+                        if d.single {
+                            self.byte_in(&h, i, var(a))
+                        } else {
+                            let home = self.home(&h);
+                            self.string_in(&home, index(a, i))
+                        }
+                    }
+                    Some((_, _, Got::Length)) => length_of(index(&no_length(a), i)),
+                    _ => index(a, i),
+                })
+            }
+            Expr::Call(i, s, args) => {
+                if let Some((h, d, Got::Text)) = self.at(i) {
+                    if !d.single {
+                        return wrong(self.line, format!("`{}` is an array: say which one, `[{}[i]… {}]`", h, h, s));
+                    }
+                    return self.message(&var(i), s, args);
+                }
+                if s == "#make" || self.target(e).is_some() {
+                    return self.made_here(e);
+                }
+                Ok(Expr::Call(i.clone(), s.clone(), self.exprs(args)?))
+            }
+            Expr::Send(to, s, args) => {
+                if self.boxed(to) && !s.starts_with(in_box().as_str()) {
+                    return self.expr(&if s.starts_with('.') {
+                        Expr::Send(to.clone(), format!("{}{}", in_box(), s), args.clone())
+                    } else {
+                        send(send((**to).clone(), &in_box(), Vec::new()), s, args.clone())
+                    });
+                }
+                if let Expr::Index(a, _) = &**to {
+                    if let Some((_, _, Got::Text)) = self.at(a) {
+                        return self.message(to, s, args);
+                    }
+                }
+                if let Some(n) = self.type_of(to) {
+                    if let Some(f) = s.strip_prefix(".") {
+                        let want = level_text(self.level);
+                        let (to, h) = self.made(to, &want)?;
+                        return Ok(match self.shapes.walk(&n, &path_of(f)) {
+                            Got::Text => self.string_in(&h, send(to, s, Vec::new())),
+                            Got::Length => length_of(send(to, &no_length(s), Vec::new())),
+                            _ => send(to, s, Vec::new()),
+                        });
+                    }
+                    if self.target(e).is_some() {
+                        return self.made_here(e);
+                    }
+                    let to = self.made_here(to)?;
+                    return Ok(send(to, s, self.exprs(args)?));
+                }
+                let to = self.expr(to)?;
+                Ok(send(to, s, self.exprs(args)?))
+            }
+            Expr::Block(_, _, _) => Ok(e.clone()),
+            e => {
+                let mut es = Vec::new();
+                for a in e.parts() {
+                    es.push(self.expr(a)?);
+                }
+                Ok(e.rebuilt(es))
+            }
+        }
+    }
+
+    /// A message to a string in a struct.
+    fn message(&mut self, to: &Expr, s: &str, args: &[Expr]) -> E<Expr> {
+        if s == "#character:" && args.len() == 1 {
+            if let Expr::Index(a, i) = to {
+                if let Some((h, _, _)) = self.at(a) {
+                    let k = self.expr(&args[0])?;
+                    let i = self.expr(i)?;
+                    return Ok(self.byte_in(&h, k, index(a, i)));
+                }
+            }
+        }
+        if s == "length" && args.is_empty() {
+            return Ok(length_of(match to {
+                Expr::Index(a, i) => index(a, self.expr(i)?),
+                e => e.clone(),
+            }));
+        }
+        let to = self.expr(to)?;
+        Ok(send(to, s, self.exprs(args)?))
+    }
+
+    /// A struct, or a call: with the text the result is with. New strings go to `want`.
+    fn made(&mut self, e: &Expr, want: &str) -> E<(Expr, String)> {
+        match e {
+            Expr::Var(x) => {
+                if let Some((h, _, Got::Struct(_))) = self.at(x) {
+                    return Ok((e.clone(), self.home(&h)));
+                }
+                Ok((self.expr(e)?, String::from(want)))
+            }
+            Expr::Index(a, i) => {
+                if let Some((h, _, Got::Struct(_))) = self.at(a) {
+                    return Ok((index(a, self.expr(i)?), self.home(&h)));
+                }
+                Ok((self.expr(e)?, String::from(want)))
+            }
+            Expr::Call(n, s, es) if s == "#make" => {
+                Ok((Expr::Call(n.clone(), s.clone(), self.fields(n, es, want)?), String::from(want)))
+            }
+            Expr::Send(to, s, args) if args.is_empty() && s.starts_with('.') => {
+                let (to, h) = self.made(to, want)?;
+                Ok((send(to, s, Vec::new()), h))
+            }
+            e => self.sent(e, want),
+        }
+    }
+
+    /// What a struct is made of, with strings in the text `want`.
+    fn fields(&mut self, ty: &str, es: &[Expr], want: &str) -> E<Vec<Expr>> {
+        let fields = self.shapes.written(ty);
+        if fields.len() != es.len() {
+            return Ok(es.to_vec());
+        }
+        let mut out = Vec::new();
+        for (f, e) in fields.iter().zip(es.iter()) {
+            out.push(match self.shapes.walk(ty, &[f.as_str()]) {
+                Got::Text => self.put(e, want)?,
+                Got::Struct(s) => {
+                    let (e, h) = self.made(e, want)?;
+                    if h != want && self.shapes.has_text(&s) {
+                        return self.cannot(format!("the `{}` in this has its characters elsewhere: put it in a variable first, and give that its strings", s), None);
+                    }
+                    e
+                }
+                _ => self.expr(e)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The number for a string, in the text `want`.
+    fn put(&mut self, e: &Expr, want: &str) -> E<Expr> {
+        if let Expr::Var(x) | Expr::Index(x, _) = e {
+            if let Some((h, d, Got::Text)) = self.at(x) {
+                let is_index = matches!(e, Expr::Index(_, _));
+                if d.single != is_index && self.home(&h) == want {
+                    return Ok(match e {
+                        Expr::Index(a, i) => index(a, self.expr(i)?),
+                        e => e.clone(),
+                    });
+                }
+            }
+        }
+        let is_number = match e {
+            Expr::Int(_) | Expr::Neg(_) | Expr::Float(_) | Expr::Double(_) | Expr::Bool(_) | Expr::Not(_) | Expr::Cast(_, _) => true,
+            Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr),
+            _ => false,
+        };
+        if is_number {
+            return self.refuse("a string is needed here");
+        }
+        if *e == Expr::Text(Vec::new()) {
+            return Ok(Expr::Int(0));
+        }
+        if self.boxed(e) {
+            let (e, h) = self.made(e, want)?;
+            let v = send(e, &in_box(), Vec::new());
+            if h == want {
+                return Ok(v);
+            }
+            let text = self.string_in(&h, v);
+            return Ok(table("put:into:", vec![text, self.longer(want)?]));
+        }
+        let text = self.expr(e)?;
+        Ok(table("put:into:", vec![text, self.longer(want)?]))
+    }
+
+    /// A call, with the texts that go along.
+    fn sent(&mut self, e: &Expr, want: &str) -> E<(Expr, String)> {
+        let args: &[Expr] = match e {
+            Expr::Call(_, _, args) | Expr::Send(_, _, args) => args,
+            _ => return Ok((e.clone(), String::from(want))),
+        };
+        let t = match self.target(e) {
+            Some(t) => t,
+            None => {
+                let e = match e {
+                    Expr::Send(to, s, args) => {
+                        let to = self.expr(to)?;
+                        send(to, s, self.exprs(args)?)
+                    }
+                    Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), self.exprs(args)?),
+                    e => e.clone(),
+                };
+                return Ok((e, String::from(want)));
+            }
+        };
+        if args.len() != t.sig.params.len() {
+            return Ok((e.clone(), String::from(want)));
+        }
+        let holders = self.params(&t.method, &t.sig);
+        let mut given: Vec<(String, Expr)> = Vec::new();
+        if let Some(x) = &t.this {
+            given.push((String::from("self"), x.clone()));
+        }
+        for (p, a) in t.sig.params.iter().zip(args.iter()) {
+            given.push((p.name.clone(), a.clone()));
+        }
+        let mut homes: Vec<(String, String)> = Vec::new();
+        let mut out: Vec<Expr> = Vec::new();
+        let mut me: Option<Expr> = None;
+        for (x, a) in given.iter() {
+            let mut with: Option<(Holder, String)> = None;
+            let new = match lookup(&holders, x) {
+                None => self.expr(a)?,
+                Some(d) if d.single => {
+                    let (a, h) = self.made(a, want)?;
+                    with = Some((d.clone(), h));
+                    a
+                }
+                Some(d) => {
+                    let mut new = a.clone();
+                    if let Some((y, off)) = pointer(a) {
+                        if let Some((g, _, _)) = self.at(&y) {
+                            new = var(&y);
+                            if let Some(o) = off {
+                                new = Expr::Binary(Op::Add, Box::new(new), Box::new(self.expr(&o)?));
+                            }
+                            with = Some((d.clone(), self.home(&g)));
+                        }
+                    }
+                    new
+                }
+            };
+            if let Some((d, h)) = with {
+                if self.shapes.has_text(&d.ty) {
+                    homes.push((self.home_of(&t.method, x, &d), h));
+                }
+            }
+            if x == "self" && t.this.is_some() {
+                me = Some(new);
+            } else {
+                out.push(new);
+            }
+        }
+        // each text the callee takes is one of ours
+        let mut result = String::from(want);
+        for x in self.extra(&t.method, &t.sig) {
+            let ours = without_twice(homes.iter().filter(|h| h.0 == x).map(|h| h.1.clone()).collect());
+            if ours.len() > 1 {
+                return self.cannot(format!("what `{}` puts strings into comes from different places here", t.method.2), Some("make them in the same @autoreleasepool"));
+            }
+            if x == CALLER {
+                if let Some(h) = ours.first() {
+                    result = h.clone();
+                } else {
+                    result = String::from(want);
+                }
+                out.push(self.longer(&result)?);
+            } else if let Some(h) = ours.first() {
+                self.uses(h);
+                out.push(Expr::Binary(Op::Add, Box::new(var(h)), Box::new(Expr::Int(0))));
+            } else {
+                return wrong(self.line, format!("the arguments of `{}` do not fit", t.method.2));
+            }
+        }
+        Ok((match (e, me) {
+            (Expr::Send(_, _, _), Some(to)) => send(to, &t.method.2, out),
+            // to a string in a struct, which is an expression by now
+            (Expr::Call(i, s, _), Some(to)) if matches!(self.at(i), Some((_, _, Got::Text))) => send(to, s, out),
+            (Expr::Call(i, s, _), _) => Expr::Call(i.clone(), s.clone(), out),
+            (e, _) => e.clone(),
+        }, result))
+    }
+
+    /// The strings of the variable `x` from the text `h`, in the text `want`.
+    fn moved(&mut self, x: &str, ty: &str, h: &str, want: &str, line: u64) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        if h == want {
+            return Ok(out);
+        }
+        for f in self.shapes.within(ty) {
+            let v = format!("{}.{}", x, f);
+            let from = self.string_in(h, var(&v));
+            let put = table("put:into:", vec![from, self.longer(want)?]);
+            out.push(Stmt::Set(v, false, put, line));
+        }
+        Ok(out)
+    }
+
+    /// `last` with the struct `e`, whose strings are then in the text `want`.
+    fn with(&mut self, ty: &str, e: &Expr, want: &str, line: u64, last: &dyn Fn(Expr) -> Stmt) -> E<Vec<Stmt>> {
+        let (e, h) = self.made(e, want)?;
+        if h == want || !self.shapes.has_text(ty) {
+            return Ok(vec![last(e)]);
+        }
+        let mut all = vec![Stmt::Record(String::from(ty), String::from(".m"), vec![e], false, line)];
+        all.append(&mut self.moved(".m", ty, &h, want, line)?);
+        all.push(last(var(".m")));
+        Ok(vec![block(all, line)])
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> E<Vec<Stmt>> {
+        let l = s.line();
+        self.line = l;
+        let no_plus = "a string has no `+`; join them with `stringByAppendingString:`";
+        match s {
+            Stmt::Record(ty, x, es, list, _) if self.shapes.has(ty) => {
+                let want = self.home(x);
+                if *list {
+                    return Ok(vec![Stmt::Record(ty.clone(), x.clone(), self.fields(ty, es, &want)?, true, l)]);
+                }
+                if es.len() != 1 {
+                    return Ok(vec![s.clone()]);
+                }
+                let (e, h) = self.made(&es[0], &want)?;
+                let mut out = vec![Stmt::Record(ty.clone(), x.clone(), vec![e], false, l)];
+                out.append(&mut self.moved(x, ty, &h, &want, l)?);
+                return Ok(out);
+            }
+            Stmt::Set(x, add, e, _) => match self.at(x) {
+                Some((h, _, Got::Struct(ty))) => {
+                    if *add {
+                        return Ok(vec![s.clone()]);
+                    }
+                    let home = self.home(&h);
+                    return self.with(&ty, e, &home, l, &|e| Stmt::Set(x.clone(), false, e, l));
+                }
+                Some((h, _, Got::Text)) => {
+                    if *add {
+                        return self.refuse(no_plus);
+                    }
+                    let home = self.home(&h);
+                    return Ok(vec![Stmt::Set(x.clone(), false, self.put(e, &home)?, l)]);
+                }
+                Some((_, _, Got::Length)) => return self.refuse("the length of a string does not change"),
+                _ => {}
+            },
+            Stmt::Assign(a, i, add, e, _) => {
+                let i = self.expr(i)?;
+                match self.at(a) {
+                    Some((h, d, Got::Struct(ty))) => {
+                        if *add || d.single {
+                            return Ok(vec![s.clone()]);
+                        }
+                        let home = self.home(&h);
+                        return self.with(&ty, e, &home, l, &|e| Stmt::Assign(a.clone(), i.clone(), false, e, l));
+                    }
+                    Some((h, d, Got::Text)) => {
+                        if d.single {
+                            return self.refuse("a string does not change; write to an array of `WYVByte`");
+                        }
+                        if *add {
+                            return self.refuse(no_plus);
+                        }
+                        let home = self.home(&h);
+                        return Ok(vec![Stmt::Assign(a.clone(), i, false, self.put(e, &home)?, l)]);
+                    }
+                    Some((_, _, Got::Length)) => return self.refuse("the length of a string does not change"),
+                    _ => return Ok(vec![Stmt::Assign(a.clone(), i, *add, self.expr(e)?, l)]),
+                }
+            }
+            Stmt::Do(Expr::Call(x, m, args), _) if m == "addObject:" && args.len() == 1 => {
+                let add = |e: Expr| Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![e]), l);
+                if let Some((h, _, Got::Struct(ty))) = self.at(x) {
+                    let home = self.home(&h);
+                    return self.with(&ty, &args[0], &home, l, &add);
+                }
+                return Ok(vec![add(self.expr(&args[0])?)]);
+            }
+            Stmt::Do(Expr::Call(x, m, args), _) if m == "addObjectsFromArray:" && args.len() == 1 => {
+                if let Expr::Var(y) = &args[0] {
+                    if let (Some((h, _, Got::Struct(ty))), Some((g, _, Got::Struct(_)))) = (self.at(x), self.at(y)) {
+                        let home = self.home(&h);
+                        if home == self.home(&g) || !self.shapes.has_text(&ty) {
+                            return Ok(vec![s.clone()]);
+                        }
+                        let one = index(y, var(".j"));
+                        let add = |e: Expr| Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), l);
+                        let body = self.with(&ty, &one, &home, l, &add)?;
+                        return Ok(vec![Stmt::Loop(String::from(".j"), 0, 0, var(&many_of(y)), body, l)]);
+                    }
+                    return Ok(vec![Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![self.expr(&args[0])?]), l)]);
+                }
+            }
+            Stmt::Do(e, _) if self.boxed(e) => return Ok(vec![Stmt::Do(self.made_here(e)?, l)]),
+            Stmt::Return(Some(e), _) => {
+                let boxed = self.boxed(e);
+                let boxes = self.boxes(&self.own);
+                if !boxes && boxed {
+                    return Ok(vec![Stmt::Return(Some(self.expr(e)?), l)]);
+                }
+                let made = if boxes && !boxed {
+                    Expr::Call(String::from(BOX), String::from("#make"), vec![e.clone()])
+                } else {
+                    e.clone()
+                };
+                let e = &made;
+                if let Some(ty) = self.type_of(e) {
+                    return self.with(&ty, e, CALLER, l, &|e| Stmt::Return(Some(e), l));
+                }
+            }
+            Stmt::Pool(b, _) => {
+                self.level += 1;
+                let mut b = self.stmts(b)?;
+                let h = level_text(self.level);
+                self.level -= 1;
+                if self.used.contains(&h) {
+                    self.used.retain(|u| *u != h);
+                    b.insert(0, Stmt::Growing(String::from("WYVByte"), h, Expr::Int(64), l));
+                }
+                return Ok(vec![Stmt::Pool(b, l)]);
+            }
+            _ => {}
+        }
+        let mut es = Vec::new();
+        for e in s.exprs() {
+            es.push(self.expr(e)?);
+        }
+        let mut bodies = Vec::new();
+        for b in s.bodies() {
+            bodies.push(self.stmts(b)?);
+        }
+        Ok(vec![s.rebuilt(es, bodies)])
+    }
+
+    fn stmts(&mut self, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut out = Vec::new();
+        for s in body.iter() {
+            out.append(&mut self.stmt(s)?);
+        }
+        Ok(out)
+    }
+}
+
+fn gives_box(s: &Sig) -> bool {
+    matches!(&s.gives, Gives::Struct(n) if n == BOX)
+}
+
+/// The way to the string in such a struct
+fn in_box() -> String {
+    format!(".{}", BOX_FIELD)
+}
+
+/// With the string that it gives in a struct, if the function can make an array longer.
+fn in_a_box(grows: &[Method], n: &str, s: &Sig) -> Sig {
+    let mut out = s.clone();
+    if s.gives == Gives::String {
+        let growing = s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")));
+        if growing || grows.contains(&(String::from(n), s.method, s.selector.clone())) {
+            out.gives = Gives::Struct(String::from(BOX));
+        }
+    }
+    out
+}
+
+/// Of a function at hand.
+fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a [(Method, Sig)], grows: &'a [Method], own: Method, line: u64) -> Texts<'a> {
+    Texts { shapes, sigs, grows, own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new() }
+}
+
+impl<'a> Texts<'a> {
+    /// One function, and whether it needs a `.chars`.
+    fn function(&mut self, s: &Sig, body: &[Stmt]) -> E<(Vec<Stmt>, bool)> {
+        self.holders = self.params(&self.own, s);
+        let homes = self.holders.iter().map(|h| (h.0.clone(), self.home_of(&self.own, &h.0, &h.1))).collect();
+        let mut more = Vec::new();
+        self.declared(0, body, &mut more);
+        self.holders.append(&mut more);
+        self.homes = homes;
+        self.settle_homes(body);
+        let mut body = self.stmts(body)?;
+        let needs = self.used.iter().any(|u| u == CALLER);
+        // `main` has no caller to get one from: it makes its own, after the buffers, which come first
+        if needs && self.own.2 == "main" {
+            let mut i = 0;
+            while i < body.len() && matches!(body[i], Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _)) {
+                i += 1;
+            }
+            body.insert(i, Stmt::Growing(String::from("WYVByte"), String::from(CALLER), Expr::Int(64), s.line));
+            return Ok((body, false));
+        }
+        Ok((body, needs))
+    }
+
+    fn sig(&self, s: &Sig) -> E<Sig> {
+        let extra = self.extra(&self.own, s);
+        let mut out = s.clone();
+        if extra.is_empty() {
+            return Ok(out);
+        }
+        if s.contracts.effect.is_some() {
+            return unsupported(s.line, String::from("an @effect on a function with strings in structs"));
+        }
+        for x in extra {
+            let ty = if x == CALLER {
+                Type::Record(String::from("growing WYVByte"), true, false)
+            } else {
+                Type::Record(String::from("reading WYVByte"), true, true)
+            };
+            out.params.push(Param { name: x, ty, noalias: false });
+        }
+        Ok(out)
+    }
+}
+
+pub fn on_strings(iface: &str) -> bool {
+    iface == "WYVString" || iface == ADDED_TO_STRINGS
+}
+
+/// With `self.x` as `self[0].x` in the methods of structs.
+pub fn with_selves(impls: &[(String, Vec<Def>, u64)]) -> Vec<(String, Vec<Def>, u64)> {
+    let mut out = impls.to_vec();
+    for (n, defs, _) in out.iter_mut() {
+        for (d, b) in defs.iter_mut() {
+            if d.method && !on_strings(n) {
+                *b = selves_in(b);
+            }
+        }
+    }
+    out
+}
+
+impl Program {
+    /// The methods that write to `self`.
+    pub fn changing(&self) -> Vec<(String, String)> {
+        changing_in(&with_selves(&self.impls))
+    }
+
+    /// The program without strings in structs.
+    pub fn texted(mut self) -> E<Program> {
+        if self.texts.is_empty() {
+            return Ok(self);
+        }
+        let shapes = Shapes::of(&self);
+        let method = |n: &String, s: &Sig| (n.clone(), s.method, s.selector.clone());
+        // those that make a text longer are only known in the end
+        let sigs_with = |grows: &[Method]| {
+            let mut sigs: Vec<(Method, Sig)> = Vec::new();
+            for (n, all, _) in self.ifaces.iter() {
+                for s in all.iter() {
+                    sigs.push((method(n, s), in_a_box(grows, n, s)));
+                }
+            }
+            sigs
+        };
+        let mut grows: Vec<Method> = Vec::new();
+        let mut sigs = sigs_with(&grows);
+        for _ in 0..sigs.len() + 1 {
+            let mut more = grows.clone();
+            for (n, defs, _) in self.impls.iter() {
+                for (d, b) in defs.iter() {
+                    let own = method(n, d);
+                    let needs = at_hand(&shapes, &sigs, &grows, own.clone(), d.line).function(d, b)?.1;
+                    if needs && !more.contains(&own) {
+                        more.push(own);
+                    }
+                }
+            }
+            if more.len() == grows.len() {
+                break;
+            }
+            grows = more;
+            sigs = sigs_with(&grows);
+        }
+        for (n, defs, _) in self.impls.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut t = at_hand(&shapes, &sigs, &grows, method(n, d), d.line);
+                let sig = t.sig(&in_a_box(&grows, n, d))?;
+                *b = t.function(d, b)?.0;
+                *d = sig;
+            }
+        }
+        for (n, all, _) in self.ifaces.iter_mut() {
+            for s in all.iter_mut() {
+                *s = at_hand(&shapes, &sigs, &grows, method(n, s), s.line).sig(&in_a_box(&grows, n, s))?;
+            }
+        }
+        Ok(self)
+    }
+}
