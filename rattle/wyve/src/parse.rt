@@ -24,6 +24,24 @@ pub const NAMED_FIELD: &str = "#field ";
 /// In `a ? #same : b` what `a` was
 pub const THE_SAME: &str = "#same";
 
+/// Several subscripts, and several lengths: `Grid.lean`, here `grid.rt`.
+pub const AT: &str = "#at";
+pub const GRID: &str = "#grid";
+
+/// What `x -= e` does.
+fn changing(sign: &str) -> Option<Op> {
+    Some(match sign {
+        "-=" => Op::Sub,
+        "*=" => Op::Mul,
+        "/=" => Op::Div,
+        "%=" => Op::Rem,
+        "&=" => Op::BitAnd,
+        "|=" => Op::BitOr,
+        "^=" => Op::BitXor,
+        _ => return None,
+    })
+}
+
 /// `while (1)` is `while (YES)`. What else is a number is told from its type, once that is known.
 fn asked(e: Expr) -> Expr {
     match e {
@@ -47,6 +65,7 @@ fn is_simple(e: &Expr) -> bool {
     match e {
         Expr::Int(_) | Expr::Var(_) => true,
         Expr::Binary(Op::Add | Op::Sub | Op::Mul | Op::Div, a, b) => is_simple(a) && is_simple(b),
+        Expr::Call(at, _, is) => at == AT && is.len() == 2 && is.iter().all(|i| is_simple(i)),
         _ => false,
     }
 }
@@ -956,6 +975,19 @@ impl Parser {
         Ok(Expr::Cond(boxed(c), boxed(a), boxed(b)))
     }
 
+    /// What follows `xs[i]`: more subscripts, if it has more than one length.
+    fn more(&mut self, i: Expr) -> P<Expr> {
+        if !self.is("[") {
+            return Ok(i);
+        }
+        let mut all = vec![i];
+        while self.took("[") {
+            all.push(self.expr()?);
+            self.expect("]")?;
+        }
+        Ok(Expr::Call(String::from(AT), String::new(), all))
+    }
+
     /// What a struct is made of, up to the `}`: values in their order, `.x = 1` for one by its name, and braces for a
     /// struct inside.
     fn braces(&mut self) -> P<Vec<Expr>> {
@@ -1097,6 +1129,7 @@ impl Parser {
                 return unsupported(line, "a slice");
             }
             self.expect("]")?;
+            let e = self.more(e)?;
             let y = self.field(x.clone())?;
             if y != x && self.took("[") {
                 let i = self.expr()?;
@@ -1225,6 +1258,7 @@ impl Parser {
         if self.took("[") {
             let i = self.expr()?;
             self.expect("]")?;
+            let i = self.more(i)?;
             to = Some(Expr::Index(self.field(head.clone())?, boxed(i)));
         }
         // `[ball energy]`, or `[ball moveBy:dt]`
@@ -1401,13 +1435,20 @@ impl Parser {
     /// A statement that changes a variable, or an element of an array, up to its `;`.
     fn chained(&mut self, line: u64) -> P<(Vec<Stmt>, Expr)> {
         let to = self.expr()?;
-        if !self.took("=") {
-            return Ok((Vec::new(), to));
-        }
+        let how = match self.peek().kind {
+            Kind::Symbol(s) if s == "=" || s == "+=" || changing(&s).is_some() => s,
+            _ => return Ok((Vec::new(), to)),
+        };
+        self.skip();
+        let add = how == "+=";
+        let work = |to: &Expr, e: Expr| match changing(&how) {
+            Some(op) => binary(op, to.clone(), e),
+            None => e,
+        };
         match &to {
             Expr::Var(x) => {
                 let (mut first, e) = self.chained(line)?;
-                first.push(Stmt::Set(x.clone(), false, e, line));
+                first.push(Stmt::Set(x.clone(), add, work(&to, e), line));
                 Ok((first, to))
             }
             Expr::Index(a, i) => {
@@ -1415,7 +1456,7 @@ impl Parser {
                     return fail(line, String::from("this subscript would be worked out twice: put it in a variable first"));
                 }
                 let (mut first, e) = self.chained(line)?;
-                first.push(Stmt::Assign(a.clone(), (**i).clone(), false, e, line));
+                first.push(Stmt::Assign(a.clone(), (**i).clone(), add, work(&to, e), line));
                 Ok((first, to))
             }
             _ => fail(line, String::from("only a variable, a field or an element can be given a value")),
@@ -1435,11 +1476,12 @@ impl Parser {
         let n = self.name("a variable")?;
         let mut index = None;
         if self.took("[") {
-            index = Some(self.expr()?);
+            let i = self.expr()?;
             if self.is(":") {
                 return unsupported(line, "a slice");
             }
             self.expect("]")?;
+            index = Some(self.more(i)?);
         }
         let n = self.field(n)?;
         let now = match &index {
@@ -1469,15 +1511,9 @@ impl Parser {
                 binary(if sign == "<<" { Op::Shl } else { Op::Shr }, now, self.expr()?)
             }
             s => {
-                let op = match s {
-                    "-=" => Op::Sub,
-                    "*=" => Op::Mul,
-                    "/=" => Op::Div,
-                    "%=" => Op::Rem,
-                    "&=" => Op::BitAnd,
-                    "|=" => Op::BitOr,
-                    "^=" => Op::BitXor,
-                    _ => return fail(line, format!("expected `=`, `+=`, `++`, `--` or `[` after `{}`", n)),
+                let op = match changing(s) {
+                    Some(op) => op,
+                    None => return fail(line, format!("expected `=`, `+=`, `++`, `--` or `[` after `{}`", n)),
                 };
                 binary(op, now, self.expr()?)
             }
@@ -1819,6 +1855,30 @@ impl Parser {
         Ok(s)
     }
 
+    /// The rows of `x`, up to the `}`, and how many: `inner` are the lengths inside of each, `at` where this is.
+    fn rows(&mut self, ty: &str, value: bool, x: &str, line: u64, inner: &[Expr], at: &[Expr], out: &mut Vec<Stmt>) -> P<u64> {
+        let mut n = 0;
+        while !self.is("}") {
+            let mut here = at.to_vec();
+            here.push(Expr::Int(n));
+            if inner.is_empty() {
+                let e = if value { self.expr()? } else { self.element(ty)? };
+                out.push(Stmt::Assign(String::from(x), Expr::Call(String::from(AT), String::new(), here), false, e, line));
+            } else {
+                if !self.took("{") {
+                    return fail(self.line(), format!("put each row of `{x}` in braces of its own"));
+                }
+                self.rows(ty, value, x, line, &inner[1..], &here, out)?;
+            }
+            n += 1;
+            if !self.took(",") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        Ok(n)
+    }
+
     /// What follows the type of a variable: names, each with what it is at first, or an array of so many.
     fn variables(&mut self, ty: &str, value: Option<Number>, line: u64) -> P<Vec<Stmt>> {
         let mut out = Vec::new();
@@ -1831,6 +1891,44 @@ impl Parser {
                 let at = self.line();
                 let length = if self.is("]") { None } else { Some(self.expr()?) };
                 self.expect("]")?;
+                let mut inner = Vec::new();
+                while self.took("[") {
+                    inner.push(self.expr()?);
+                    self.expect("]")?;
+                }
+                if !inner.is_empty() {
+                    let mut set = Vec::new();
+                    let mut rows = 0;
+                    if self.took("=") {
+                        self.expect("{")?;
+                        // `{0}` says that all of it is zero, which it is
+                        if self.peek().kind == Kind::Int(0) && self.symbol_at(1, "}") {
+                            self.skip();
+                            self.skip();
+                        } else {
+                            rows = self.rows(ty, value.is_some(), &x, line, &inner, &[], &mut set)?;
+                        }
+                    }
+                    if length.is_none() && rows == 0 {
+                        return fail(line, format!("`{x}` needs all of its lengths, or what is in it"));
+                    }
+                    let mut all = vec![length.unwrap_or(Expr::Int(rows))];
+                    all.append(&mut inner);
+                    let all = Expr::Call(String::from(GRID), String::new(), all);
+                    out.push(match value {
+                        Some(t) => Stmt::Buffer(t, x, all, line),
+                        None => Stmt::Records(String::from(ty), x, all, line),
+                    });
+                    out.append(&mut set);
+                    if !self.took(",") {
+                        self.expect(";")?;
+                        return Ok(out);
+                    }
+                    if ty == "WYVString" {
+                        self.took("*");
+                    }
+                    continue;
+                }
                 let mut es = Vec::new();
                 if self.took("=") {
                     self.expect("{")?;
@@ -2051,7 +2149,49 @@ impl Parser {
                 self.expect(";")?;
                 return Ok(vec![Stmt::Return(e, line)]);
             }
+            "__auto_type" => {
+                self.skip();
+                let x = self.name("a variable name")?;
+                self.expect("=")?;
+                let e = self.expr()?;
+                self.expect(";")?;
+                return Ok(vec![Stmt::Record(String::from("#auto"), x, vec![e], false, line)]);
+            }
             _ => {}
+        }
+        // `int (^add)(int, int) = ^(int a, int b) { … };`, or with the name last, as a `typedef` leaves it
+        if self.symbol_at(1, "(") && self.symbol_at(2, "^") && (self.some_word_at(3) || self.symbol_at(3, ")")) {
+            let mut name = None;
+            if let Some(Token { kind: Kind::Word(x), .. }) = self.ahead(3) {
+                name = Some(x.clone());
+            }
+            if name.is_some() {
+                // what stands before the name takes its place
+                for k in [3, 2] {
+                    let t = self.tokens[self.at + k - 1].clone();
+                    self.overwrite(self.at + k, t);
+                }
+                self.at += 1;
+            }
+            self.skip();
+            let ty = self.block_type(n, false)?;
+            let x = match name {
+                Some(x) => x,
+                None => self.name("a name for the block")?,
+            };
+            let ty = match ty {
+                Type::Record(ty, _, _) => ty,
+                _ => return fail(line, String::from("expected the type of a block")),
+            };
+            if !self.took("=") {
+                return fail(line, format!("`{x}` needs its block here: `= ^(…) {{ … }}`"));
+            }
+            let e = self.expr()?;
+            if !matches!(e, Expr::Block(..) | Expr::Var(_)) {
+                return fail(line, format!("`{x}` needs a block, `^(…) {{ … }}`"));
+            }
+            self.expect(";")?;
+            return Ok(vec![Stmt::Record(ty, x, vec![e], false, line)]);
         }
         if let Some(ty) = Number::named(n) {
             self.skip();
@@ -2128,9 +2268,13 @@ impl Parser {
             self.skip();
             return self.variables(n, None, line);
         }
-        let s = self.change(line)?;
+        // `a = 1, b = 2;` are two statements
+        let mut all = vec![self.change(line)?];
+        while self.took(",") {
+            all.push(self.change(line)?);
+        }
         self.expect(";")?;
-        Ok(vec![s])
+        Ok(all)
     }
 
     /// `WYVMutableArray<int> *x = …;`
