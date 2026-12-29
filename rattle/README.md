@@ -32,7 +32,7 @@ These are about the meaning of the source (`wyve/specs/Memory.antt`). That the L
 | `outside/` | What starts other programs, by calls of C: `oracle`, `peak`, `evidence`, `fetch`, `why` |
 | `wyvec/` | The command line |
 | `stages/`, `tokens/`, `trees/`, `files/`, `settle/` | Programs that print one stage of the compiler, to compare it |
-| `linux/` | `vm.sh` builds the official Rattle on a machine of its own, and `build.sh` builds these programs with it |
+| `linux/` | `vm.sh` builds the official Rattle on a machine of its own, `build.sh` builds these programs with it, and `compare.sh` holds them to the compiler in Lean |
 
 ## What differs from the compiler in Lean
 
@@ -46,5 +46,5 @@ These are about the meaning of the source (`wyve/specs/Memory.antt`). That the L
 - `compare_evidence.py`: the claims, the IR and the object of `wyvec evidence`.
 - `lean/test.py`, with this `wyvec` in the place of the other.
 
-It was built on a Mac with an unofficial port of Rattle, xymoxy/rattle v0.1.4. The official one is for Linux on x86-64
-only, and this has not been built with it yet.
+On Linux on x86-64, `linux/compare.sh` builds all of it with the official Rattle (commit 3237c149) and runs these. On a Mac
+it is built with an unofficial port, xymoxy/rattle v0.1.4, as the official one is for Linux only.
