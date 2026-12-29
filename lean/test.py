@@ -1970,6 +1970,39 @@ def forms_cost():
         else: expect(not lost, f"{n}: {', '.join(lost)}")
     expect(sum(vectors(made["plain" + n]) for n in names) >= 6, "the plain forms are not on vectors either")
 
+# what the editor header does not declare yet, and the issue that says so
+LACKS = {"fp": "#define fp(...) WYV_CONTRACT", "WYV_ENUM": "#define WYV_ENUM(type, name) enum name : type name; enum name : type",
+    "WYVDictionary": "@interface WYVDictionary<K, V> : WYVStruct\n@end", "WYVMutableDictionary": "@interface WYVMutableDictionary<K, V> : WYVDictionary<K, V>\n+ (instancetype)dictionary;\n@end"}
+LACKS_ISSUE, NOT_OBJC, NOT_OBJC_ISSUE = 233, re.compile(r"@noalias|@align\(\w+\)"), 232
+def clang_reads():
+    """Xcode reads .wyv files with clang. It may complain of types, since Wyve holds objects as values; the syntax has to be Objective-C's."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); rc, out = run(WYVEC, "xcode", EX / "life.wyv", "-o", d / "L.xcodeproj"); expect(rc == 0, out)
+        made = (d / "L.xcodeproj/WyveLanguage.h").read_text()
+        for n in LACKS: expect(not re.search(rf"(#define|@interface) {n}\b", made), f"the editor header has `{n}` now: take it out of LACKS, and close #{LACKS_ISSUE} if it is the last")
+        header = d / "h.h"; header.write_text(made.replace("#error Nothing is wrong here", "") + "\n" + "\n".join(LACKS.values()) + "\n")
+        def wrong(f):
+            """The errors in syntax, by line. So is a word clang does not know with another after it: `let x = 3;`."""
+            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-x", "objective-c", "-fblocks", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", header, "-fsyntax-only", "-ferror-limit=0",
+                "-fno-color-diagnostics", "-fno-caret-diagnostics", "-fdiagnostics-show-category=name", f)
+            expect("fatal error" not in out and ("error:" in out or rc == 0), out)
+            lines = f.read_text().split("\n"); bad = []
+            for l in out.splitlines():
+                m = re.match(r"(.*?):(\d+):(\d+): (?:fatal )?error: ", l)
+                if not m: continue
+                here = lines[int(m[2]) - 1][max(int(m[3]) - 2, 0):] if m[1] == str(f) else ""
+                if re.search(r"\[[^\]]*(Parse|Lexical or Preprocessor) Issue\]$", l) or "type specifier missing" in l or re.search("undeclared|unknown type name", l) and re.match(r"[^\w\[]?\w+ +\w", here): bad.append(l)
+            return bad
+        # the check itself: a wrong type is let through, and what is not Objective-C is not
+        for body, found in [("int x = 3; int *p = x;", False), ("WYVArray<int> *xs = 0;", False), ("let x = 3;", True), ("var int x = 3;", True), ("int x = 3 as int;", True), ("int x = nowhere;", False), ("for x in 3 { }", True)]:
+            (d / "t.wyv").write_text(in_main(body)); expect(bool(wrong(d / "t.wyv")) == found, f"{body}: {wrong(d / 't.wyv')}")
+        shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests"); marked = 0
+        files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
+        for f in files:
+            text = f.read_text(); plain = NOT_OBJC.sub(lambda m: " " * len(m[0]), text); marked += plain != text; f.write_text(plain)
+        expect(marked, f"no `@noalias` is left: take NOT_OBJC out, and close #{NOT_OBJC_ISSUE}")
+        bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2337,7 +2370,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
-tests["forms cost nothing"] = forms_cost
+tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
