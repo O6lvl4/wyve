@@ -12,9 +12,9 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The checker is written in Lean 4, and the checker that runs is the one that is proven. The compiler is
-also being written again in [Rattle](https://github.com/anthropics/rattle), which is meant to take
-over the releases: [two compilers](#two-compilers).
+The compiler was written twice. `wyvec` is in [Rattle](rattle/README.md). `wyvec-lean`, the one before it, is in Lean 4: there
+the checker that runs is the one that is proven. The two are held to give the same output, on every change:
+[two compilers](#two-compilers).
 
 ```objc
 @interface Mix
@@ -100,7 +100,10 @@ $ ./wyvec-macos-arm64/wyvec --version
 The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
 at first.
 
-To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
+Beside `wyvec` lies `wyvec-lean`, the compiler in Lean. It takes the same commands.
+
+To build that one, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan). How the one in
+Rattle is built is in [`rattle/`](rattle/README.md).
 
 ```console
 $ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
@@ -144,6 +147,8 @@ Proven in Lean, for all inputs:
 - A function never touches memory that is not live. For a kernel, that needs `@bounds`.
 - Memory that a contract does not list under `writes(…)` is not modified.
 
+These theorems are about the compiler in Lean, `wyvec-lean`. For `wyvec` itself less is proven so far: [two compilers](#two-compilers).
+
 Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
 from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
 is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
@@ -153,7 +158,7 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 | | [`lean/`](lean/) | [`rattle/`](rattle/README.md) |
 |---|---|---|
 | Written in | Lean 4 | Rattle |
-| Releases and Homebrew | this one, today | planned to take over |
+| In a release | `wyvec-lean`, the backward-compatible one | `wyvec` |
 | Proven | everything in the list above | part of it, for kernels |
 
 Proven for the one in Rattle, about the meaning of the source:
@@ -167,7 +172,7 @@ Proven for the one in Rattle, about the meaning of the source:
   about Rattle's intermediate representation, and does not cover the part that calls C.
 
 Its control-flow graph for functions is not proven. That both compilers do the same is tested, not
-proven. After the change, the one in Lean stays as the backward-compatible one.
+proven. Nothing is proven about the code generator that makes `wyvec` for Arm, on the Mac and on Linux.
 [rattle/README.md](rattle/README.md) says how it is built and compared.
 
 ## Status

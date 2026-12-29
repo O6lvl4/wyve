@@ -10,6 +10,10 @@ declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
 ;;;; @llvm.fma.f32
 declare float @llvm.fma.f32(float, float, float)
+;;;; @llvm.bswap.i32
+declare i32 @llvm.bswap.i32(i32)
+;;;; @llvm.bswap.i64
+declare i64 @llvm.bswap.i64(i64)
 ;;;; @calloc
 declare noalias ptr @calloc(i64, i64)
 ;;;; @free

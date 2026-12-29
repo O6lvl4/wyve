@@ -22,6 +22,7 @@ def preludeText : String := "
 - (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
+- (WYVUInt64)eightByBytes;
 - (WYVUInt64)eightInOrder;
 - (WYVUInt64)fourInOrder;
 - (WYVUInt64)firstEightFrom:(WYVUInteger)start;
@@ -114,6 +115,10 @@ def preludeText : String := "
 + (WYVUInt64)turned:(WYVUInt64)v;
 @bounds(a: n, b: n)
 + (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
+@bounds(a: n, b: n)
++ (BOOL)manySame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
+@bounds(a: n, b: n)
++ (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 // the same for two that mostly differ soon
@@ -140,19 +145,35 @@ def preludeText : String := "
 // Are they the same? One length for both, so that nothing is asked twice.
 + (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
-    WYVString *x = [WYVString stringWithBytes:a length:n];
-    WYVString *y = [WYVString stringWithBytes:b length:n];
+    // Where they differ is not asked, for all up to 128 and for the first 128 of longer ones, as most that differ
+    // do so early: no processor foresees it. No loop is left of these.
     if (n > 64) {
-        // most long ones that differ do so early
-        if ((([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight])
-            | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])) != 0) { return NO; }
-        return [WYVBytes nearDifferenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
-    }
-    if (n > 32) {
-        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
+        BOOL differ = NO;
+        if (n > 128) { return [WYVBytes manySame:a and:b count:n]; }
+        for (WYVUInteger i = 0; i < 64; i++) { if (a[i] != b[i]) { differ = YES; } }
+        for (WYVUInteger i = n - 64; i < n; i++) { if (a[i] != b[i]) { differ = YES; } }
+        return !differ;
     }
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
     return YES;
+}
+
+// More than 128, put in place where strings are compared: to save registers for a call took longer than this.
++ (BOOL)manySame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    if (n <= 128) { return [WYVBytes differenceOf:a and:b count:n] == n; }
+    BOOL differ = NO;
+    for (WYVUInteger i = 0; i < 128; i++) { if (a[i] != b[i]) { differ = YES; } }
+    // This is `NO`: nothing in memory is that long. Were it written so, LLVM would make jumps of what the caller does
+    // with the answer, for the short ones too, and which of them are the same is not foreseen.
+    if (differ) { return n > 4611686018427387904; }
+    return [WYVBytes restSame:a + 128 and:b + 128 count:n - 128];
+}
+
+// What comes after the first 128 bytes.
++ (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    return [WYVBytes nearDifferenceOf:a and:b count:n] == n;
 }
 
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
@@ -199,7 +220,11 @@ def preludeText : String := "
     // and the last eight of the `most` bytes at the end and at the start: said like this, LLVM sees that all of
     // them are there. x86 does this from 8 bytes on: it is slow to find out that it took the wrong one of two ways
     if (n > 16) {
-        if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
+        if (n > 32) {
+            if (n <= 64) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight]) | ([[self substringFromIndex:n - 32] eight] ^ [[other substringFromIndex:n - 32] eight]) | ([[self substringFromIndex:n - 24] eight] ^ [[other substringFromIndex:n - 24] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
+            if (n > 128) { return [WYVBytes manySame:self.bytes and:other.bytes count:n]; }
+            return [WYVBytes same:self.bytes and:other.bytes count:n];
+        }
         WYVUInteger last = n - 8;
         WYVUInteger most = last < 8 ? 8 : last;
         return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - most] eight] ^ [[other substringFromIndex:n - most] eight]) | ([[[self substringToIndex:most] substringFromIndex:most - 8] eight] ^ [[[other substringToIndex:most] substringFromIndex:most - 8] eight]) | ([[self substringFromIndex:last] eight] ^ [[other substringFromIndex:last] eight])) == 0;
@@ -272,6 +297,14 @@ def preludeText : String := "
 // differ, they are in the order of the strings
 // the first eight bytes, as they lie in memory; there have to be as many
 - (WYVUInt64)eight
+{
+    return (WYVUInt64)self[0] | (WYVUInt64)self[1] << 8 | (WYVUInt64)self[2] << 16 | (WYVUInt64)self[3] << 24
+        | (WYVUInt64)self[4] << 32 | (WYVUInt64)self[5] << 40 | (WYVUInt64)self[6] << 48 | (WYVUInt64)self[7] << 56;
+}
+
+// The same, and compiled as it stands here. For `orderShort:`: from one load LLVM makes one question of its four, and
+// that takes more registers than there are.
+- (WYVUInt64)eightByBytes
 {
     return (WYVUInt64)self[0] | (WYVUInt64)self[1] << 8 | (WYVUInt64)self[2] << 16 | (WYVUInt64)self[3] << 24
         | (WYVUInt64)self[4] << 32 | (WYVUInt64)self[5] << 40 | (WYVUInt64)self[6] << 48 | (WYVUInt64)self[7] << 56;
@@ -359,14 +392,14 @@ def preludeText : String := "
     if (n != other.length || n < 8) { return 0; }
     WYVUInteger last = n - 8;
     WYVUInteger most = last < 8 ? 8 : last;
-    WYVUInt64 a = [[self substringFromIndex:last] eight];
-    WYVUInt64 b = [[other substringFromIndex:last] eight];
-    WYVUInt64 a2 = [[[self substringToIndex:most] substringFromIndex:most - 8] eight];
-    WYVUInt64 b2 = [[[other substringToIndex:most] substringFromIndex:most - 8] eight];
-    WYVUInt64 a1 = [[self substringFromIndex:n - most] eight];
-    WYVUInt64 b1 = [[other substringFromIndex:n - most] eight];
-    WYVUInt64 a0 = [self eight];
-    WYVUInt64 b0 = [other eight];
+    WYVUInt64 a = [[self substringFromIndex:last] eightByBytes];
+    WYVUInt64 b = [[other substringFromIndex:last] eightByBytes];
+    WYVUInt64 a2 = [[[self substringToIndex:most] substringFromIndex:most - 8] eightByBytes];
+    WYVUInt64 b2 = [[[other substringToIndex:most] substringFromIndex:most - 8] eightByBytes];
+    WYVUInt64 a1 = [[self substringFromIndex:n - most] eightByBytes];
+    WYVUInt64 b1 = [[other substringFromIndex:n - most] eightByBytes];
+    WYVUInt64 a0 = [self eightByBytes];
+    WYVUInt64 b0 = [other eightByBytes];
     if (((a ^ b) | (a1 ^ b1) | (a2 ^ b2) | (a0 ^ b0)) == 0) { return 0; }
     if (a2 != b2) { a = a2; b = b2; }
     if (a1 != b1) { a = a1; b = b1; }
@@ -1054,19 +1087,30 @@ def longOrder (least : String) : String := s!"    if (n {least}) \{
 /-- Up to 32 bytes, by masked loads. They come first, and leave before anything is asked that is about longer ones:
     a jump more on this way was felt. -/
 def shortFirst : String := "    if (n <= 32) {
-        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];
+        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
         if (i < n) { return self[i] < other[i] ? -1 : 1; }
         return 0;
     }
 "
 
+/-- Whether two long strings differ, on x86: the bits that do are gathered in the vectors, and one question is asked
+    at the end. The flag of the text gives a mask for each vector there, and putting those together is slow on Intel.
+    Arm has one instruction that gathers the flag. -/
+def gathered (text : String) : String :=
+  [("BOOL differ = NO;", "WYVByte other = 0;"), ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (WYVByte)(other | (a[i] ^ b[i])); }"),
+   ("if (differ)", "if (other != 0)"), ("!differ;", "other == 0;")].foldl (fun t (a, b) => t.replace a b) text
+
+/-- Whether up to 32 bytes are the same, by masked loads: no question about the length. -/
+def shortSame : String := "    if (n != other.length) { return NO; }\n    if (n <= 32) { return [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n] == n; }\n"
+
 /-- With masked loads, comparing the order goes one way for all up to 32 bytes instead of asking for the length;
     on other x86 for 8 to 32. -/
 def prelude : String :=
   let long := "    if (n > 16) {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];"
+  let text := if x86 then gathered preludeText else preludeText
   match near with
-  | .steps => if x86 then (preludeText.replace (oneWay "> 16") (oneWay ">= 8")).replace long ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" ++ longOrder "> 32") else preludeText
-  | .masked => (if x86 then preludeText.replace (oneWay "> 16") (oneWay ">= 8") else preludeText).replace long (shortFirst ++ longOrder "> 32")
+  | .steps => if x86 then (text.replace (oneWay "> 16") (oneWay ">= 8")).replace long ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n" ++ longOrder "> 32") else text
+  | .masked => (if x86 then text.replace "    if (n != other.length) { return NO; }\n" shortSame else text).replace long (shortFirst ++ longOrder "> 32")
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=

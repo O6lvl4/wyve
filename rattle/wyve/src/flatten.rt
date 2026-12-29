@@ -260,9 +260,24 @@ impl Program {
         }
         let mut text = String::from(sources::PRELUDE);
         if self.x86 {
-            // telling whether two are the same goes one way for all of 8 to 32 bytes
-            let more = ") {\n        if (n > 32)";
-            text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
+            // whether two long strings differ: the bits that do are gathered in the vectors, and one question is asked at the
+            // end. The flag of the text gives a mask for each vector there, and putting those together is slow on Intel. Arm
+            // has one instruction that gathers the flag
+            for (a, b) in [
+                ("BOOL differ = NO;", "WYVByte other = 0;"),
+                ("{ if (a[i] != b[i]) { differ = YES; } }", "{ other = (WYVByte)(other | (a[i] ^ b[i])); }"),
+                ("if (differ)", "if (other != 0)"),
+                ("!differ;", "other == 0;"),
+            ] {
+                text = text.replace(a, b);
+            }
+            if self.masked {
+                text = text.replace("    if (n != other.length) { return NO; }\n", sources::SHORT_SAME);
+            } else {
+                // telling whether two are the same goes one way for all of 8 to 32 bytes
+                let more = ") {\n        if (n > 32)";
+                text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
+            }
         }
         // comparing the order goes one way for all up to 32 bytes instead of asking for the length, or on x86 without masked
         // loads for 8 to 32
