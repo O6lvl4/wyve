@@ -21,7 +21,8 @@ What `prove.py` checks, of Rattle's intermediate representation and not of the m
   (`verified-vectorize-exact` in `wyve/proofs/Vectorize.antt`).
 
 These are about the meaning of the source (`wyve/specs/Memory.antt`). That the LLVM IR does the same is not proven, and nothing is
-proven of functions: `test.py` and `wyvec oracle` test them. CI does not run `prove.py`; it takes about three minutes.
+proven of functions: `test.py` and `wyvec oracle` test them. CI checks the proofs whenever
+`rattle/wyve` changes (`linux/prove.sh`).
 
 | Folder | |
 |---|---|
