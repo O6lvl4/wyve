@@ -38,7 +38,7 @@ int main(void)
         Log(@"%d %d|%d %d", b.twice, Ball.seven, [b twice], [Ball seven]);
         Log(@"%@ %@|%@ %@", b.shown, b.next.next.shown.lowercaseString, [b shown], [[[[b next] next] shown] lowercaseString]);
         Log(@"%d %d|%d %d", b.next.next.k, b.next.twice, [[b next] next].k, [[b next] twice]);
-        Box box = {b, 100};
+        Box box = {{1, @"one"}, 100};
         // a field is a field, whatever methods there are elsewhere
         Log(@"%d %d %@|%d %d %@", box.twice, box.ball.twice, box.ball.name.uppercaseString, 100, [box.ball twice], [box.ball.name uppercaseString]);
         MutableArray<Ball> *balls = [MutableArray<Ball> array];
@@ -48,7 +48,7 @@ int main(void)
         Log(@"%zu %@ %zu|%zu %@ %zu", names.count, names[1].uppercaseString, names[1].uppercaseString.length, [names count], [names[1] uppercaseString], names[1].length);
         for (String *n in names) { Log(@"%@|%@", n.uppercaseString, [n uppercaseString]); }
         for (Ball q in balls) { if (q.twice > 3) { auto r = q.next; Log(@"%d %@|%d %@", r.twice, r.name.uppercaseString, [r twice], [r.name uppercaseString]); } }
-        int (^f)(String *) = ^int(String *x) { return x.intValue + s.stringByTrimmingWhitespace.length; };
+        int (^f)(String *) = ^int(String *x) { return x.intValue + (int)s.stringByTrimmingWhitespace.length; };
         Log(@"%d|%d", f(@"4"), 7);
         [balls sortUsingComparator:^(Ball x, Ball y) { return y.twice - x.twice; }];
         Log(@"%d|%d", balls[0].k, 3);

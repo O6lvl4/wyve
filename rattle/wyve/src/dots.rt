@@ -174,6 +174,8 @@ impl Program {
                     Some((x.clone(), es.first().and_then(|e| self.type_at(&env, e)).unwrap_or(String::new())))
                 }
                 Stmt::Record(t, x, _, _, _) => Some((x.clone(), held(t, false))),
+                // the array of that name does not change from here on
+                Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
                 Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), held(t, true))),
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
                 _ => None,
@@ -213,7 +215,7 @@ impl Program {
 
 /// What a variable of this type holds, for `env`. Of a dictionary nothing is known here.
 fn held(t: &str, many: bool) -> String {
-    if t.contains("dictionary") || t == "frozen" || t == "fixed" {
+    if t.contains("dictionary") {
         return String::new();
     }
     let ty = struct_in(t);

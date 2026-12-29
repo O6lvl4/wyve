@@ -3181,6 +3181,18 @@ def alone():
 ALONE = [('Result<Range> *r = [s rangeOfString:@"b"]; if (r.ok) { Log(@"%zu", r.value.location); }', "1\n"), ('Log(@"%d", [s parseInteger].ok);', "0\n"), ('Log(@"%.1f", [[s parseDouble] valueOr:2.5]);', "2.5\n"),
          ('Log(@"%@", [[String stringWithContentsOfFile:@"/none"] valueOr:@"-"]);', "-\n"), ('Log(@"%@", [[Environment valueForName:@"NO SUCH NAME"] valueOr:@"-"]);', "-\n")]
 tests["one result alone"] = alone
+def dots():
+    """A method called by a dot does what it does in brackets, and a dot is no way around asking a result."""
+    rc, out = run(WYVEC, "run", HERE / "tests/dots.wyv"); lines = [l.split("|") for l in out.splitlines()]
+    expect(rc == 0 and len(lines) == 20 and all(len(l) == 2 and l[0] == l[1] for l in lines), out)
+    with tempfile.TemporaryDirectory() as d:
+        for k, (body, message) in enumerate(NO_DOTS):
+            f = Path(d) / f"{k}.wyv"; f.write_text('int main(void) { @autoreleasepool { String *s = @"1"; ' + body + " } return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 1 and message in out, f"{body}: {rc} {out}")
+NO_DOTS = [('Log(@"%d", s.parseInteger.value);', "may have no value"), ('Log(@"%d", @"1".parseInteger.value);', "may have no value"), ('Log(@"%d", s.nothing);', "is not one"),
+           ('Log(@"%d", [s.uppercaseString parseInteger].value);', "may have no value"), ('auto n = s.parseInteger; Log(@"%d", n.value);', "may have no value"), ("s.uppercaseString = @\"x\";", "")]
+tests["dots"] = dots
+tests["oracle: dots.wyv"] = lambda: oracle(HERE / "tests/dots.wyv")
 tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
