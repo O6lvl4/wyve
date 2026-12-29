@@ -22,7 +22,8 @@ has a second target, `WyveEditor`, that is never built and leads Xcode's index t
 They must be in no other target, or the editor asks that one how to read them and learns nothing.
 What is not Objective-C it reads less well:
 
-- the fields and methods of an element, as in `balls[i].speed` of a `Array` or `[balls[i] moveBy:dt]`
+- the fields and methods of an element, as in `balls[i].speed` of an `Array` or `[balls[i] moveBy:dt]`;
+  in `for (Ball ball in balls)` those of `ball` are found
 - a variable that is an array of numbers, `Array<int> *xs`, where it is used
 - a property by its name with a `_`, as `_balance`; `self.balance` works
 

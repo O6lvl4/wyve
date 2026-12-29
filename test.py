@@ -1130,6 +1130,13 @@ def xcode_project():
                 rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f, *args); expect(rc == 0 and ".wyv:" not in out, out)
             if name == "Game":
                 rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{d}/import/game.wyv@Ball>", *args); expect(rc == 0 and "Ball.wyv" in out, out)
+            if name == "Game":
+                # a loop over numbers or structs is read, with what it goes through and what is in it
+                f = d / "loop.wyv"
+                f.write_text("typedef struct { int k; } B;\n@interface P : Struct\n@property MutableArray<int> *xs;\n@property MutableArray<B> *bs;\n@end\n@implementation P\n"
+                             "- (int)one { return 1; }\n- (int)find:(int)x in:(int)y { return x; }\n- (int)go {\n    int a = 0;\n    for (int q in self.xs) { a += q + [self one]; }\n    for (B b in self.bs) { a += b.k; }\n    return [self find:a in:2];\n}\n@end\n")
+                for at, line in [("xs) {", 3), ("q + ", 11), ("one]; }", 7), ("bs) {", 4), ("b.k", 12), ("k; }\n    r", 1), ("find:a", 8)]:
+                    rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")

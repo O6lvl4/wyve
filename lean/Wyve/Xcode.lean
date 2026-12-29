@@ -148,6 +148,69 @@ def XcodeProject.text (p : XcodeProject) : String :=
     end, with a limit of one, keep those from being shown; the editor still reads all of the file. -/
 def languageHeader : String :=
 "// Made by `wyvec xcode`. Lets Xcode's editor read Wyve as Objective-C; nothing is compiled with it.
+#if defined(WYV_PILE_3)
+#pragma push_macro(\"in\")
+#define in = {0}; ; (void)
+#pragma push_macro(\"in\")
+#undef in
+#elif defined(WYV_PILE_2)
+#define WYV_PILE_3
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#undef WYV_PILE_3
+#elif defined(WYV_PILE_1)
+#define WYV_PILE_2
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#undef WYV_PILE_2
+#else
+#define WYV_PILE_1
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#include __FILE__
+#undef WYV_PILE_1
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -250,11 +313,17 @@ void Log(id format, ...);
 void Print(id format, ...);
 float fma(float a, float b, float c);
 
+// Objective-C goes through objects only, and drops a loop over numbers or structs with all that is
+// in it. So `for (int x in xs)` is read as `for (int x = {0}; ; (void)xs)`. `in` means this only
+// between the round brackets of a `for`, as it may be a label too: each `for` takes the meaning from
+// a pile, and then the plain word again. The pile, made at the top, is enough for 4096 loops.
+#define for(...) _Pragma(\"pop_macro(\\\"in\\\")\") for (__VA_ARGS__) _Pragma(\"pop_macro(\\\"in\\\")\")
 
 // Two errors on purpose. With a limit of one, clang reads on after them but keeps quiet about what
 // is Wyve and not Objective-C. (A missing file would not do: the editor goes on after fatal errors.)
 #error Nothing is wrong here
 #error Nothing is wrong here
+#endif
 "
 
 /-- Runs the program, and is the only scheme: the target for the editor is not to be built. -/
