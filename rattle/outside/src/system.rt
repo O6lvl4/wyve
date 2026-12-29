@@ -391,12 +391,9 @@ fn version_of(cmd: &str) -> Option<(u64, String)> {
     Some((major, String::from(line)))
 }
 
-/// Who compiles for this very machine asks for speed. The forms of loops were measured with clang 20 to 22, which make the
-/// same of them; 18 makes other code, up to 1.5 times as slow. So say so.
+/// The forms of loops were measured with clang 20 to 22, which make the same of them; 18 makes other code, up to 1.5 times
+/// as slow. `wyvec peak` says so: to ask at each build took a twentieth of its time.
 pub fn slower_clang() -> Option<String> {
-    if !is_set("WYVE_CPU", "native") {
-        return None;
-    }
     let (major, line) = version_of(&clang_path())?;
     if major >= 20 || line.starts_with("Apple") {
         return None;
