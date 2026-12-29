@@ -32,14 +32,14 @@ def Span.within (s : Span) (t : GTy) : Bool := decide (t.span.1 ≤ s.1) && deci
 def Span.join (s r : Span) : Span := (min s.1 r.1, max s.2 r.2)
 
 /-- What is known of the variables. -/
-abbrev Table := List ((GTy × String) × Span)
+abbrev Ranges := List ((GTy × String) × Span)
 
-def Table.at (A : Table) (t : GTy) (x : String) : Span := (A.lookup (t, x)).getD t.span
+def Ranges.at (A : Ranges) (t : GTy) (x : String) : Span := (A.lookup (t, x)).getD t.span
 
-def Table.put (A : Table) (t : GTy) (x : String) (s : Span) : Table := ((t, x), s) :: A
+def Ranges.put (A : Ranges) (t : GTy) (x : String) (s : Span) : Ranges := ((t, x), s) :: A
 
 /-- What holds whichever of the two does. -/
-def Table.join (A C : Table) : Table := A.map fun p => (p.1, Span.join (A.at p.1.1 p.1.2) (C.at p.1.1 p.1.2))
+def Ranges.join (A C : Ranges) : Ranges := A.map fun p => (p.1, Span.join (A.at p.1.1 p.1.2) (C.at p.1.1 p.1.2))
 
 /-- From where to where the result goes, if it is that of whole numbers without an end. -/
 def IOp.span : IOp → Span → Span → Option Span
@@ -54,7 +54,7 @@ def IOp.bare : IOp → IOp | .add => .wadd | .sub => .wsub | .mul => .wmul | op 
 /-- The result of `a op b`, if it fits whatever they are. -/
 def fitting (t : GTy) (op : IOp) (a b : Span) : Option Span := if t.counts then (op.span a b).filter (·.within t) else none
 
-def GE.range (A : Table) : {t : GTy} → GE t → Span
+def GE.range (A : Ranges) : {t : GTy} → GE t → Span
   | t, .var _ x => A.at t x
   | _, .i32 v => (v.toInt, v.toInt)
   | _, .i64 v => (v.toInt, v.toInt)
@@ -65,7 +65,7 @@ def GE.range (A : Table) : {t : GTy} → GE t → Span
   | t, _ => t.span
 
 /-- `e` without the checks that are idle. -/
-def GE.bare (A : Table) : {t : GTy} → GE t → GE t
+def GE.bare (A : Ranges) : {t : GTy} → GE t → GE t
   | _, .bin t op a b => .bin t (if (fitting t op (a.range A) (b.range A)).isSome then op.bare else op) (a.bare A) (b.bare A)
   | _, .neg t a => .neg t (a.bare A)
   | _, .fma a b c => .fma (a.bare A) (b.bare A) (c.bare A)
@@ -76,7 +76,7 @@ def GE.bare (A : Table) : {t : GTy} → GE t → GE t
   | _, e => e
 
 /-- `st` without the checks that are idle, and what is known after it. -/
-def GS.bare (A : Table) : GS → GS × Table
+def GS.bare (A : Ranges) : GS → GS × Ranges
   | .skip => (.skip, A)
   | .assume a b => (.assume a b, A)
   | .set t x e => (.set t x (e.bare A), A.put t x (e.range A))
@@ -91,5 +91,25 @@ def GS.bare (A : Table) : GS → GS × Table
     (.ite (c.bare A) a' b', A1.join A2)
   | .while c b => (.while (c.bare []) (b.bare []).1, [])
   | st => (st, [])
+
+/-! ### Is there a check left? -/
+
+def GE.clear : {t : GTy} → GE t → Bool
+  | _, .var .. | _, .i32 _ | _, .i64 _ | _, .u64 _ | _, .u8 _ => true
+  | _, .bin _ op a b => [.wadd, .wsub, .wmul, .and, .or, .xor].contains op && a.clear && b.clear
+  | _, .conv .u8 .i64 e | _, .conv .i32 .i64 e => e.clear
+  | _, _ => false
+
+/-- None in what those in `L` are set to? -/
+def GS.clearOn (L : List String) : GS → Bool
+  | .set .i64 x e => !L.contains x || e.clear
+  | .seq a b | .ite _ a b => a.clearOn L && b.clearOn L
+  | _ => true
+
+/-- Only assignments and branches: no loop, no call, nothing that gets a name. -/
+def GS.flat : GS → Bool
+  | .skip | .assume .. | .set .. => true
+  | .seq a b | .ite _ a b => a.flat && b.flat
+  | _ => false
 
 end Wyve

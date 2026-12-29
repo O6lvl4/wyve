@@ -1,4 +1,5 @@
 import Wyve.Flow
+import Wyve.Range
 /-
   What LLVM cannot find out by itself, found here and told to it. Four things:
 
@@ -295,26 +296,6 @@ def GS.easy (b : GS) : GS :=
 `v = v * 10 + c - 48`: three checks, one after the other, in what the next round waits for. One question
 about `v` does for all three. It is asked for each assignment, so the rest of the loop may be anything. -/
 
-/-- The most that `e` can be, or its negative, if those in `L` are at most `B`, or their negatives; it is known to fit then. -/
-def GE.span (L : List String) (B : Nat) : {t : GTy} → GE t → Option Nat
-  | .i64, .var _ x => if x ∈ L then some B else none
-  | _, .i64 c => if c.toInt.natAbs < 2 ^ 63 then some c.toInt.natAbs else none
-  | _, .conv .u8 .i64 (.var _ _) => some 255
-  | _, .bin .i64 .add a b | _, .bin .i64 .sub a b => match a.span L B, b.span L B with
-    | some m, some n => if m + n < 2 ^ 63 then some (m + n) else none
-    | _, _ => none
-  | _, .bin .i64 .mul a b => match a.span L B, b.span L B with
-    | some m, some n => if m * n < 2 ^ 63 then some (m * n) else none
-    | _, _ => none
-  | _, _ => none
-
-/-- The same without the checks. -/
-def GE.wrap : {t : GTy} → GE t → GE t
-  | _, .bin .i64 .add a b => .bin .i64 .wadd a.wrap b.wrap
-  | _, .bin .i64 .sub a b => .bin .i64 .wsub a.wrap b.wrap
-  | _, .bin .i64 .mul a b => .bin .i64 .wmul a.wrap b.wrap
-  | _, e => e
-
 /-- How many checks there are to get rid of, and in which variables. -/
 def GE.checks : {t : GTy} → GE t → Nat
   | _, .bin .i64 _ a b => a.checks + b.checks + 1
@@ -328,8 +309,10 @@ def GE.signedVars : {t : GTy} → GE t → List String
 /-- `x = e`, with that asked first. -/
 def GS.brief (x : String) (e : GE .i64) : GS :=
   match e.signedVars.eraseDups with
-  | [y] => if 2 ≤ e.checks ∧ (e.span [y] (2 ^ 48)).isSome then
-      .ite (.cmp .i64 .eq (.bin .i64 .shr (.var .i64 y) (.i64 48)) (.i64 0)) (.set .i64 x e.wrap) (.set .i64 x e) else .set .i64 x e
+  | [y] =>
+    let e' := e.bare [((.i64, y), (0, 0xffffffffffff))]
+    if 2 ≤ e.checks ∧ !e.clear ∧ e'.clear then .ite (.cmp .i64 .eq (.bin .i64 .shr (.var .i64 y) (.i64 48)) (.i64 0)) (.set .i64 x e') (.set .i64 x e)
+    else .set .i64 x e
   | _ => .set .i64 x e
 
 def GS.opt (F : Facts) : GS → GS
@@ -388,26 +371,10 @@ one that eight rounds are left: LLVM then drops the test of `i` in each of them,
 The jump on `c` stays. To work out both branches and pick is twice as fast where no processor foresees
 the commas, and three times as slow where it does, as each round then waits for the one before. -/
 
-/-- `st` without the checks, and the most that any in `L` can be after it, if they were at most `B`. -/
-def GS.calm (L : List String) (B : Nat) : GS → Option (GS × Nat)
-  | .skip => some (.skip, B)
-  | .assume p q => some (.assume p q, B)
-  | .seq a b => match a.calm L B with
-    | some (a', B1) => (b.calm L B1).map fun (b', B2) => (.seq a' b', B2)
-    | none => none
-  | .ite c a b => match a.calm L B, b.calm L B with
-    | some (a', x), some (b', y) => some (.ite c a' b', max x y)
-    | _, _ => none
-  | .set .i64 x e => if x ∈ L then (e.span L B).map fun m => (.set .i64 x e.wrap, max B m) else some (.set .i64 x e, B)
-  | .set t x e => some (.set t x e, B)
-  | _ => none
-
-/-- `j + 1` rounds like this. -/
-def GS.calmTurn (L : List String) (c : GE .bool) (b : GS) : Nat → Nat → Option GS
-  | 0, B => (b.calm L B).map (·.1)
-  | j + 1, B => match b.calm L B with
-    | some (q, B') => (b.calmTurn L c j B').map fun t => .seq q (.ite c t .skip)
-    | none => none
+/-- `j + 1` rounds without the checks that are idle if the variables are in `A` before. -/
+def GS.calmTurn (c : GE .bool) (b : GS) : Nat → Ranges → GS
+  | 0, A => (b.bare A).1
+  | j + 1, A => .seq (b.bare A).1 (.ite c (b.calmTurn c j (b.bare A).2) .skip)
 
 /-- The variables that get a value by several checks in a row, and those that it is made of. -/
 def GS.signed : GS → List String
@@ -427,9 +394,10 @@ def tameOf (L : List String) : GE .bool := .cmp .i64 .eq (.bin .i64 .shr (liftOf
 def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
   let L := b.signed.eraseDups
   match c with
-  | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 then
-      (b.calmTurn L c 7 (2 ^ 36)).map fun t =>
-        .ite (.cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 8)) (.ite (tameOf L) t b) b
+  | .cmp .u64 .lt (.var _ i) (.var _ h) =>
+    let t := b.calmTurn c 7 (L.map fun x => ((.i64, x), (-0x1000000000, 0xfffffffff)))
+    if !L.isEmpty && L.length ≤ 3 && b.flat && t.clearOn L then
+      some (.ite (.cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 8)) (.ite (tameOf L) t b) b)
     else none
   | _ => none
 

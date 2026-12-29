@@ -141,12 +141,12 @@ theorem arith_bare (o : FOps) {t : GTy} {op : IOp} {a b s : Span} (h : fitting t
   · exact absurd h (by simp)
 
 /-- The variables keep to the table. -/
-def Frame.In (f : Frame) (A : Table) : Prop := ∀ t x s, A.lookup (t, x) = some s → s.has (t.int (f.vars.get t x))
+def Frame.In (f : Frame) (A : Ranges) : Prop := ∀ t x s, A.lookup (t, x) = some s → s.has (t.int (f.vars.get t x))
 
 theorem in_nil (f : Frame) : f.In [] := fun _ _ _ h => absurd h (by simp)
 
-theorem at_ok {f : Frame} {A : Table} (h : f.In A) (t : GTy) (x : String) : (A.at t x).has (t.int (f.vars.get t x)) := by
-  unfold Table.at
+theorem at_ok {f : Frame} {A : Ranges} (h : f.In A) (t : GTy) (x : String) : (A.at t x).has (t.int (f.vars.get t x)) := by
+  unfold Ranges.at
   cases e : A.lookup (t, x) with
   | none => exact int_span t _
   | some s => exact h t x s e
@@ -189,7 +189,7 @@ theorem convert_int (o : FOps) {a b : GTy} (ha : a.isWhole = true) (hb : b.isWho
   | _ => simp [GTy.isWhole] at hb
 
 /-- What `e` comes to is in its range. -/
-theorem range_ok {o : FOps} {f : Frame} {A : Table} (hA : f.In A) {t : GTy} (e : GE t) : ∀ {v : t.den}, e.eval o f = .ok v → (e.range A).has (t.int v) := by
+theorem range_ok {o : FOps} {f : Frame} {A : Ranges} (hA : f.In A) {t : GTy} (e : GE t) : ∀ {v : t.den}, e.eval o f = .ok v → (e.range A).has (t.int v) := by
   induction e with
   | var t x => intro v h; simp only [GE.eval, Except.ok.injEq] at h; subst h; exact at_ok hA t x
   | i32 c | i64 c | u64 c | u8 c => intro v h; simp only [GE.eval, Except.ok.injEq] at h; subst h; exact ⟨Int.le_refl _, Int.le_refl _⟩
@@ -220,7 +220,7 @@ theorem range_ok {o : FOps} {f : Frame} {A : Table} (hA : f.In A) {t : GTy} (e :
   | _ => intro v _; exact int_span _ v
 
 /-- **An expression comes to the same without its idle checks.** -/
-theorem GE.bare_ok {o : FOps} {f : Frame} {A : Table} (hA : f.In A) {t : GTy} (e : GE t) : (e.bare A).eval o f = e.eval o f := by
+theorem GE.bare_ok {o : FOps} {f : Frame} {A : Ranges} (hA : f.In A) {t : GTy} (e : GE t) : (e.bare A).eval o f = e.eval o f := by
   induction e with
   | bin t op a b iha ihb =>
     simp only [GE.bare, GE.eval, iha, ihb]
@@ -241,10 +241,10 @@ theorem GE.bare_ok {o : FOps} {f : Frame} {A : Table} (hA : f.In A) {t : GTy} (e
   | load t arr len i ih => simp only [GE.bare, GE.eval, ih]
   | _ => rfl
 
-theorem in_put {f : Frame} {A : Table} (hA : f.In A) {t : GTy} {x : String} {v : t.den} {s : Span} (hv : s.has (t.int v)) :
+theorem in_put {f : Frame} {A : Ranges} (hA : f.In A) {t : GTy} {x : String} {v : t.den} {s : Span} (hv : s.has (t.int v)) :
     ({ f with vars := f.vars.set t x v } : Frame).In (A.put t x s) := by
   intro t' y r h
-  simp only [Table.put, List.lookup_cons] at h
+  simp only [Ranges.put, List.lookup_cons] at h
   by_cases hk : (t', y) = (t, x)
   · cases hk
     simp only [beq_self_eq_true, Option.some.injEq] at h
@@ -255,8 +255,29 @@ theorem in_put {f : Frame} {A : Table} (hA : f.In A) {t : GTy} {x : String} {v :
     rw [Store.get_set_other _ _ _ _ _ _ (fun e => hk (by rw [Prod.mk.injEq] at *; exact ⟨e.2, e.1⟩))]
     exact hA t' y r h
 
-theorem in_join {f : Frame} {A C : Table} (h : f.In A ∨ f.In C) : f.In (A.join C) := by
-  have look : ∀ (D : Table) t x s, (D.map fun p => (p.1, Span.join (A.at p.1.1 p.1.2) (C.at p.1.1 p.1.2))).lookup (t, x) = some s →
+/-- A table of one. -/
+theorem in_put_only {f : Frame} {t : GTy} {x : String} {s : Span} (h : s.has (t.int (f.vars.get t x))) : f.In [((t, x), s)] := by
+  intro t' y r hy
+  rw [List.lookup_cons] at hy
+  by_cases hk : (t', y) = (t, x)
+  · cases hk; simp only [beq_self_eq_true, Option.some.injEq] at hy; subst hy; exact h
+  · have : ((t', y) == (t, x)) = false := by simpa using hk
+    rw [this] at hy; exact absurd hy (by simp)
+
+/-- A table with the same for each in `L`. -/
+theorem in_each {f : Frame} {t : GTy} {s : Span} : ∀ {L : List String}, (∀ x ∈ L, s.has (t.int (f.vars.get t x))) → f.In (L.map fun x => ((t, x), s))
+  | [], _ => in_nil f
+  | x :: L, h => by
+    intro t' y r hy
+    rw [List.map_cons, List.lookup_cons] at hy
+    by_cases hk : (t', y) = (t, x)
+    · cases hk; simp only [beq_self_eq_true, Option.some.injEq] at hy; subst hy; exact h _ List.mem_cons_self
+    · have : ((t', y) == (t, x)) = false := by simpa using hk
+      rw [this] at hy
+      exact in_each (fun z hz => h z (List.mem_cons_of_mem _ hz)) t' y r hy
+
+theorem in_join {f : Frame} {A C : Ranges} (h : f.In A ∨ f.In C) : f.In (A.join C) := by
+  have look : ∀ (D : Ranges) t x s, (D.map fun p => (p.1, Span.join (A.at p.1.1 p.1.2) (C.at p.1.1 p.1.2))).lookup (t, x) = some s →
       s = Span.join (A.at t x) (C.at t x) := by
     intro D t x s
     induction D with
@@ -275,7 +296,7 @@ theorem in_join {f : Frame} {A C : Table} (h : f.In A ∨ f.In C) : f.In (A.join
   · exact has_join_right (at_ok h t x)
 
 /-- **A statement does the same without its idle checks**, and the table after it is right. -/
-theorem GS.bare_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ {A : Table} {f : Frame}, f.In A →
+theorem GS.bare_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ {A : Ranges} {f : Frame}, f.In A →
     (st.bare A).1.eval o S n f = st.eval o S n f ∧ ∀ f', st.eval o S n f = some (.norm f') → f'.In (st.bare A).2 := by
   induction st with
   | skip => intro A f hA; exact ⟨rfl, fun f' h => by simp only [GS.eval, Option.some.injEq, Res.norm.injEq] at h; subst h; exact hA⟩
@@ -331,5 +352,13 @@ theorem GS.bare_ok (o : FOps) (S : CallSem) (n : Nat) (st : GS) : ∀ {A : Table
     have hb : (b.bare []).1.eval o S n = b.eval o S n := funext fun f => (ih (in_nil f)).1
     exact ⟨by simp only [GS.bare, GS.eval, hc, hb], fun f' _ => in_nil f'⟩
   | _ => intro A f _; exact ⟨rfl, fun f' _ => in_nil f'⟩
+
+theorem bare_binds (st : GS) (h : st.flat = true) : ∀ A, (st.bare A).1.binds = [] ∧ st.binds = [] := by
+  induction st with
+  | seq a b iha ihb | ite _ a b iha ihb =>
+    simp only [GS.flat, Bool.and_eq_true] at h
+    intro A; simp only [GS.bare, GS.binds, (iha h.1 _).1, (ihb h.2 _).1, (iha h.1 A).2, (ihb h.2 A).2, List.append_nil, and_self]
+  | skip | assume | set => intro A; exact ⟨rfl, rfl⟩
+  | _ => exact absurd h (by simp [GS.flat])
 
 end Wyve
