@@ -5,6 +5,7 @@ use crate::lex::tokens;
 use crate::parse::Parser;
 use crate::program::{Def, E};
 use crate::selves::selves_in;
+use crate::surface::mapped_all;
 use crate::texts::on_strings;
 use crate::tree::*;
 
@@ -81,6 +82,14 @@ impl Later {
             m.message = format!("in the prelude: {}", m.message);
             vec![m]
         })?;
+        // `blocks.rt` does this for a program, whose blocks can have such names
+        let body = mapped_all(&|e| match e {
+            Expr::Call(x, s, args) => match x.strip_prefix("^").and_then(MathOp::named) {
+                Some(f) => Expr::Call(String::from(MATH), String::from(f.name()), args),
+                None => Expr::Call(x, s, args),
+            },
+            e => e,
+        }, &body);
         Ok(if self.method && !on_strings(&self.iface) { selves_in(&body) } else { body })
     }
 }
