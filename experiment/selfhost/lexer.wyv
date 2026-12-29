@@ -7,7 +7,7 @@ typedef WYV_ENUM(int, Kind) {
 
 typedef WYV_ENUM(int, Mistake) {
     MistakeOldName, MistakeOpenComment, MistakeDirective, MistakeImport, MistakeEscape, MistakeOpenString,
-    MistakeCharacter, MistakeNoName, MistakeBoxed, MistakeNumber, MistakeLongHex, MistakeExponent,
+    MistakeCharacter, MistakeNoName, MistakeDefine, MistakeConditional, MistakeNumber, MistakeLongHex, MistakeExponent,
     MistakeLargeFloat, MistakeLargeDouble, MistakeLargeInteger, MistakeUnexpected, MistakeOctal, MistakeLongOctal
 };
 
@@ -45,16 +45,16 @@ typedef struct {
 // -1 if it is none.
 + (int)hexValueOf:(WYVByte)c
 {
-    if (c >= '0' && c <= '9') { return (int)c - '0'; }
-    if (c >= 'a' && c <= 'f') { return (int)c - 'a' + 10; }
-    if (c >= 'A' && c <= 'F') { return (int)c - 'A' + 10; }
+    if (c >= '0' && c <= '9') { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
     return -1;
 }
 
 // What a letter after a backslash stands for; -1 if nothing.
 + (int)escapeOf:(WYVByte)c
 {
-    switch ((int)c) {
+    switch (c) {
         case 'n': return 10;
         case 't': return 9;
         case 'r': return 13;
@@ -103,6 +103,7 @@ typedef struct {
 + (WYVUInteger)fail:(Mistake)mistake in:(WYVString *)text from:(WYVUInteger)start length:(WYVUInteger)length line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens;
 + (WYVUInteger)endOfWord:(WYVString *)text from:(WYVUInteger)at;
 + (WYVUInteger)endOfDigits:(WYVString *)text from:(WYVUInteger)at;
++ (WYVUInteger)endOfSize:(WYVString *)text from:(WYVUInteger)at;
 + (WYVUInteger)directive:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens;
 + (WYVUInteger)atSign:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens;
 + (WYVUInteger)string:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens strings:(WYVMutableArray<WYVByte> *)strings;
@@ -142,6 +143,20 @@ typedef struct {
     return end;
 }
 
+// `u`, `L`, `UL` or `ULL` after a whole number say how large it is in C. Here the place it is used in does.
++ (WYVUInteger)endOfSize:(WYVString *)text from:(WYVUInteger)at
+{
+    WYVUInteger end = [self endOfWord:text from:at];
+    int us, ls;
+    for (WYVUInteger i = at; i < end; i++) {
+        WYVByte c = text[i];
+        if (c == 'l' || c == 'L') ls++;
+        else if ((c == 'u' || c == 'U') && (i == at || i + 1 == end)) us++;
+        else return at;
+    }
+    return us <= 1 && ls <= 2 ? end : at;
+}
+
 // `#import "path"`
 + (WYVUInteger)directive:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens
 {
@@ -157,6 +172,10 @@ typedef struct {
             while (to < text.length && text[to] != '\n') to++;
             return to;
         }
+    }
+    if ([word isEqualToString:@"define"]) return [self fail:MistakeDefine in:text from:at length:0 line:line to:tokens];
+    for (WYVString *other in @[@"if", @"ifdef", @"ifndef", @"else", @"elif", @"endif"]) {
+        if ([word isEqualToString:other]) return [self fail:MistakeConditional in:text from:at + 1 length:word.length line:line to:tokens];
     }
     if (![word isEqualToString:@"import"]) {
         return [self fail:MistakeDirective in:text from:at + 1 length:word.length line:line to:tokens];
@@ -180,11 +199,11 @@ typedef struct {
     }
     WYVUInteger start = at + 1;
     WYVUInteger end = [self endOfWord:text from:start];
-    if (end == start) { return [self fail:MistakeNoName in:text from:at length:0 line:line to:tokens]; }
     WYVString *name = [text substringFrom:start length:end - start];
-    if ([self endOfDigits:text from:start] == end || [name isEqualToString:@"YES"] || [name isEqualToString:@"NO"]) {
-        return [self fail:MistakeBoxed in:text from:start length:end - start line:line to:tokens];
-    }
+    // numbers are no objects, so `@1` and `@(n + 1)` are `1` and `(n + 1)`
+    if (start < text.length && ([Letter isDigit:text[start]] || text[start] == '(' || text[start] == '\'')) return start;
+    if ([name isEqualToString:@"YES"] || [name isEqualToString:@"NO"]) return start;
+    if (end == start) { return [self fail:MistakeNoName in:text from:at length:0 line:line to:tokens]; }
     return [self add:KindDirective from:start length:end - start value:0 line:line to:tokens];
 }
 
@@ -228,7 +247,7 @@ typedef struct {
         WYVUInteger size = [Letter bytesFrom:c];
         if (left > size + 1 && text[at + 1 + size] == '\'') {
             if (size > 1 || c == '\'' || c == '\n') { return [self fail:MistakeCharacter in:text from:at length:0 line:line to:tokens]; }
-            return [self add:KindInteger from:at length:3 value:(WYVUInteger)c line:line to:tokens];
+            return [self add:KindInteger from:at length:3 value:c line:line to:tokens];
         }
     }
     return [self fail:MistakeUnexpected in:text from:at length:1 line:line to:tokens];
@@ -236,18 +255,19 @@ typedef struct {
 
 + (WYVUInteger)hexadecimal:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens
 {
-    WYVUInteger end = [self endOfWord:text from:at + 2];
-    if (end == at + 2) { return [self fail:MistakeNumber in:text from:at length:0 line:line to:tokens]; }
+    WYVUInteger end = at + 2;
+    while (end < text.length && [Letter hexValueOf:text[end]] >= 0) end++;
+    WYVUInteger next = [self endOfSize:text from:end];
+    if (end == at + 2 || [self endOfWord:text from:next] != next) { return [self fail:MistakeNumber in:text from:at length:0 line:line to:tokens]; }
     WYVUInt64 value = 0;
     BOOL fits = YES;
     for (WYVUInteger i = at + 2; i < end; i++) {
         int digit = [Letter hexValueOf:text[i]];
-        if (digit < 0) { return [self fail:MistakeNumber in:text from:at length:0 line:line to:tokens]; }
         if (value >> 60 != 0) { fits = NO; }
         value = (value << 4) | (WYVUInt64)digit;
     }
     if (!fits) { return [self fail:MistakeLongHex in:text from:at length:0 line:line to:tokens]; }
-    return [self add:KindInteger from:at length:end - at value:value line:line to:tokens];
+    return [self add:KindInteger from:at length:next - at value:value line:line to:tokens];
 }
 
 // `12`, `017`, `1.5`, `.5`, `2e-3` and `1.5f`
@@ -264,6 +284,7 @@ typedef struct {
     }
     BOOL single = end < text.length && (text[end] == 'f' || text[end] == 'F');
     WYVUInteger next = single ? end + 1 : end;
+    if (!single && end == whole) next = [self endOfSize:text from:end];
     if (next < text.length && [Letter isInWord:text[next]]) { return [self fail:MistakeNumber in:text from:at length:0 line:line to:tokens]; }
 
     WYVString *digits = [text substringFrom:at length:end - at];
@@ -271,7 +292,7 @@ typedef struct {
         double value = [digits doubleValue];
         if (single) {
             float nearest = (float)value;
-            if ((double)nearest > 3.5e38) { return [self fail:MistakeLargeFloat in:text from:at length:0 line:line to:tokens]; }
+            if (nearest > 3.5e38) { return [self fail:MistakeLargeFloat in:text from:at length:0 line:line to:tokens]; }
             return [self add:KindFloat from:at length:next - at value:[WYVBits ofFloat:nearest] line:line to:tokens];
         }
         if (value > 1.7976931348623157e308) { return [self fail:MistakeLargeDouble in:text from:at length:0 line:line to:tokens]; }
@@ -284,7 +305,7 @@ typedef struct {
             if (value >> 61 != 0) return [self fail:MistakeLongOctal in:text from:at length:0 line:line to:tokens];
             value = value * 8 + ((WYVUInteger)c - '0');
         }
-        return [self add:KindInteger from:at length:end - at value:value line:line to:tokens];
+        return [self add:KindInteger from:at length:next - at value:value line:line to:tokens];
     }
     for (WYVByte c in digits) {
         WYVUInt64 digit = (WYVUInt64)c - '0';
@@ -295,7 +316,7 @@ typedef struct {
         }
         value = value * 10 + digit;
     }
-    return [self add:KindInteger from:at length:end - at value:value line:line to:tokens];
+    return [self add:KindInteger from:at length:next - at value:value line:line to:tokens];
 }
 
 + (WYVUInteger)symbol:(WYVString *)text at:(WYVUInteger)at line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens
@@ -397,7 +418,8 @@ typedef struct {
         case MistakeOpenString: WYVLog(@"this string does not end on its line"); break;
         case MistakeCharacter: WYVLog(@"a character literal is one ASCII character"); break;
         case MistakeNoName: WYVLog(@"expected directive name after `@`"); break;
-        case MistakeBoxed: WYVLog(@"numbers are not objects here: write `%@` without the `@`", part); break;
+        case MistakeDefine: WYVLog(@"there is no `#define`: a number or a text with a name is `const int N = 3;`, and what takes arguments is a method"); break;
+        case MistakeConditional: WYVLog(@"there is no `#%@`: all of a file is compiled, on every machine", part); break;
         case MistakeNumber: WYVLog(@"malformed number"); break;
         case MistakeLongHex: WYVLog(@"hexadecimal literal does not fit a 64-bit value"); break;
         case MistakeExponent: WYVLog(@"expected digits in exponent"); break;

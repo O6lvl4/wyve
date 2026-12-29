@@ -34,7 +34,7 @@ theorem Expr.eval_congr (o : Ops F) (env : Env F) (m m' : Mem F) (i : Int) (e : 
   | bin op a b iha ihb =>
     simp only [Expr.loads, List.mem_append] at h
     simp only [Expr.eval, iha fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr hl)]
-  | neg a ih => simp only [Expr.eval, ih h]
+  | neg a ih | exp a ih => simp only [Expr.eval, ih h]
   | fma a b c iha ihb ihc =>
     simp only [Expr.loads, List.mem_append] at h
     simp only [Expr.eval, iha fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr (.inl hl)),

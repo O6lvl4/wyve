@@ -4,8 +4,9 @@ import Wyve.ElabFn
   that grow before anything else looks at a function, so that the checks and the theorems
   about those are all there is to it:
 
-    sums.keys    the bytes of all keys, one after the other
-    sums.ends    where key `i` ends in there; key 0 is none, and ends at 0
+    sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a
+                 `WYVString *` that was taken from here has no others
+    sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
     sums.values  the value of key `i`; that of none is 0
     sums.slots   the hash table: for each slot, a key's number, or 0
 
@@ -29,6 +30,10 @@ structure Shape where
   /-- does the method of the struct write to `self`? -/
   changing : String → String → Bool
 
+/-- That there is nothing at the end of this path. -/
+def Shape.lacks (s : Shape) (path : String) : String :=
+  if s.type == boxName then s!"a string has no field `{path.drop (boxField.length + 1)}`" else s!"`{s.type}` has no field `{path}`"
+
 inductive Table | values (t : GTy) (changes : Bool) | structs (s : Shape) (changes : Bool) | strings (changes : Bool)
 
 /-- The dictionaries and the arrays of strings in scope, and the structs of the module. -/
@@ -49,7 +54,7 @@ def stringsOps : String := "an array of strings has `names[i]`, `names.count`, `
 def Table.ops : Table → String
 
   | .values .. => "a dictionary has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects`, `indexesSortedByKey` and `indexesSortedByValue`"
-  | .structs .. => "a dictionary of structs has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`"
+  | .structs s _ => (if s.type == boxName then "a dictionary of strings" else "a dictionary of structs") ++ " has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `removeAllObjects` and `indexesSortedByKey`"
   | .strings _ => stringsOps
 
 /-- `sums.keys` and the others. -/
@@ -107,7 +112,9 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
     let i ← i.tables ds line
     match ds.lookup a with
     | none => match ds.inside a with
-      | some (d, _, _, f) => return .index s!"{structsOf d}.{f}" (findKey d i)
+      | some (d, s, _, f) =>
+        if s.field f matches .none && !f.endsWith ".length" && !f.endsWith ".#" && !f.endsWith ".count" then err line (s.lacks f)
+        return .index s!"{structsOf d}.{f}" (findKey d i)
       | none =>
         -- `names[i].length`
         if a.endsWith ".length" then
@@ -146,7 +153,7 @@ partial def SExpr.tables (ds : Dictionaries) (line : Nat) : SExpr → E SExpr
       return .call "WYVTable" "join:used:ends:count:by:" [.var keys, .var (countName keys), .var ends, .var (countName ends), by_]
     | .strings _, _, _ => err line s!"{stringsOps}; there is no `{s}`"
     | .structs .., "valueAtIndex:", [i] => return .index (structsOf d) (.bin .add i (.int 1))
-    | .structs .., "indexesSortedByValue", [] => err line "structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`"
+    | .structs s _, "indexesSortedByValue", [] => if s.type == boxName then err line (unsupported := true) "sorting a dictionary by strings that are its values" else err line "structs have no order of their own: put them in an array, and sort that with `sortUsingComparator:`"
     | .structs .., "containsKey:", [k] => return .cmp .ne (findKey d k) (.int 0)
     | .structs .., "keyAtIndex:", [i] => return keyAt d i
     | .structs .., "indexesSortedByKey", [] => return .call "WYVTable" "sortKeys:used:ends:count:" [.var keys, .var (countName keys), .var ends, .var (countName ends)]
@@ -169,6 +176,9 @@ def emptied (d values : String) (none : SExpr) (line : Nat) : List SStmt :=
   let add (a : String) (e : SExpr) : SStmt := .expr (.call a "addObject:" [e]) line
   [add (part d "ends") (.int 0), add values none]
 
+/-- Puts a string into the bytes `keys`, and is the number that says where it is. -/
+def placeOfText (s : SExpr) (keys : String) : SExpr := .call "WYVTable" "put:into:" [s, .var keys]
+
 /-- A block of its own, for the names in it. -/
 def block (b : List SStmt) (line : Nat) : SStmt := .ite (.bool true) b [] line
 
@@ -182,8 +192,8 @@ def withKey (d values : String) (none : SExpr) (key : SExpr) (line : Nat) (first
     .decl .u64 ".at" (findKey d (.var ".k")) line,
     .ite (.cmp .eq (.var ".at") (.int 0)) [
       .setVar ".at" false (.var (countName ends)) line,
-      .expr (.call keys "addObjectsFromArray:" [.var ".k"]) line,
-      push ends (.var (countName keys)),
+      .decl .u64 ".to" (placeOfText (.var ".k") keys) line,
+      push ends (.var ".to"),
       push values none,
       -- never more than half full, so that a search soon ends
       .decl .u64 ".from" (.var ".at") line,
@@ -205,14 +215,14 @@ def putStruct (d : String) (s : Shape) (path : String) (field : Field) (key : SE
     | .number t => pure (SStmt.decl t "$v" (e.fit t) line)
     | .text => if add then err line "a string has no `+`; join them with `stringByAppendingString:`" else pure (.record "WYVString" "$v" [e] false line)
     | .struct t => if add then err line s!"a `{t}` has no `+`" else pure (.record t "$v" [e] false line)
-    | .none => err line s!"`{s.type}` has no field `{path.drop 1}`"
+    | .none => err line (s.lacks (path.drop 1).toString)
   return withKey d (structsOf d) s.zero key line [first] fun at_ => .assign (structsOf d ++ path) at_ add (.var "$v") line
 
 /-- `[names addObject:text]` -/
 def addString (d : String) (text : SExpr) (line : Nat) : SStmt :=
   block [.record "WYVString" ".k" [text] false line,
-    .expr (.call (part d "keys") "addObjectsFromArray:" [.var ".k"]) line,
-    .expr (.call (part d "ends") "addObject:" [.var (countName (part d "keys"))]) line] line
+    .decl .u64 ".to" (placeOfText (.var ".k") (part d "keys")) line,
+    .expr (.call (part d "ends") "addObject:" [.var ".to"]) line] line
 
 /-- A new array of strings, with none in it. -/
 def noStrings (d : String) (line : Nat) : List SStmt :=
@@ -265,13 +275,13 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
   | .ret e l => return [.ret (← e.mapM (·.tables ds l)) l]
   | .expr (.call d "removeAllObjects" []) l =>
     let allGone (values : String) (none : SExpr) : List SStmt :=
-      [part d "keys", part d "ends", values].map (fun a => SStmt.expr (.call a "removeAllObjects" []) l) ++ emptied d values none l ++
+      [part d "ends", values].map (fun a => SStmt.expr (.call a "removeAllObjects" []) l) ++ emptied d values none l ++
         [.loop ".j" 0 0 (.var (countName (part d "slots"))) [.assign (part d "slots") (.var ".j") false (.int 0) l] l]
     match ds.lookup d with
     | none => return [.expr (.call d "removeAllObjects" []) l]
     | some (.strings changes) => do
       unless changes do err l s!"`{d}` does not change; make it a `{growingName}<WYVString *>`"
-      return ["keys", "ends"].map (fun p => SStmt.expr (.call (part d p) "removeAllObjects" []) l) ++ [.expr (.call (part d "ends") "addObject:" [.int 0]) l]
+      return [.expr (.call (part d "ends") "removeAllObjects" []) l, .expr (.call (part d "ends") "addObject:" [.int 0]) l]
     | some (.values t changes) => do
       unless changes do err l s!"`{d}` does not change; make it a `{dictionaryName}`"
       return allGone (part d "values") (noneOf t)
@@ -294,9 +304,7 @@ partial def SStmt.tables (ds : Dictionaries) : SStmt → E (List SStmt)
     match s, as with
     | "addObject:", [e] => return [addString d (← e.tables ds l) l]
     | "removeLastObject", [] =>
-      let last : SExpr := .index ends (.bin .sub (.var (countName ends)) (.int 1))
-      return [.expr (.call ends "removeLastObject" []) l,
-        block [.decl .u64 ".to" last l, .while (.cmp .gt (.var (countName keys)) (.var ".to")) [.expr (.call keys "removeLastObject" []) l] [] l] l]
+      return [.expr (.call ends "removeLastObject" []) l]
     | "sort", [] => return [.expr (.call "WYVTable" "sort:used:ends:count:" [.var keys, .var (countName keys), .var ends, .var (countName ends)]) l]
     | _, _ => return [.expr (← (SExpr.call d s as).tables ds l) l]
   | .expr e l => return [.expr (← e.tables ds l) l]

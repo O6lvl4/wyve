@@ -164,19 +164,28 @@ in hexadecimal or as `'a'`.
   `toFloat:` the number with these bits. Every `NaN` gives the same bits, `0x7FF8000000000000` or
   `0x7FC00000`. `toFloat:` traps on more than 32 bits.
 - `fma(a, b, c)` is `a * b + c`, rounded once.
+- `exp(x)` of a `float` is a `float`, at most 1.5 units in the last place off, and the same on every
+  machine: it is worked out here, not by the system. A loop with it goes on vectors.
 - `test ? a : b` works out only the side it takes.
+- `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
-- `if`, `while` and `? :` take a `BOOL` and nothing else.
+- `if`, `while`, `for`, `? :`, `&&`, `||` and `!` take a `BOOL` or a number, which says yes unless it is 0: `if (xs.count)`.
+  A string or a struct is no condition, and `BOOL b = n;` is refused: write `n != 0`.
+- `<`, `==` and the like take an `int` or a `WYVInteger` beside a `WYVUInteger`, and compare the numbers: -1 is less than
+  any `WYVUInteger`. In C it is more than nearly all of them. Sums of the two still take a cast.
 - Operands and arguments are worked out from left to right.
 - A parameter can be assigned to, unless it is a length in `@bounds`.
 - `const int x = 1;` cannot be changed after that. Neither can a `const` struct, array or parameter.
 - `010` is octal, so 8. `.5`, `1.5F` and `@"one " @"two"` are as in C.
+- `int a;` is 0 at first, `BOOL b;` is `NO`, `WYVString *s;` is empty, and so is each field of `Ball b;`. In C such a variable
+  holds anything. An array says what it is, `= [WYVMutableArray array]`, and so does a `const`.
 - `int a = 1, b = 2;` declares both. Comments are `// …` and `/* … */`.
 
 `for (WYVUInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
-changed inside. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
+changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each
+round asks if `i` still fits an `int`, which keeps the loop off vectors. Any other start, test and step make an ordinary loop: `for (int i = n; i > 0; i -= 2)`,
 `for (int i = 0, j = n; i < j; i++, j--)` or `for (;;)`.
 
 `for (int x in xs)` goes through an array of any kind, also one that a call returns (`in [Table primesBelow:n]`), the bytes of a string (`WYVByte c in text`), or
@@ -259,6 +268,8 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 [Words count:line into:seen];
 ```
 
+Such a method can return a number, a struct or a string, but not an array yet: let it take another one to put it in.
+
 Such a function cannot return an array, have an `@effect`, or be called from C yet.
 
 One that only reads takes a `WYVArray<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
@@ -307,6 +318,10 @@ WYVString *all = [names componentsJoinedByString:@", "];
 Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
 but not replaced, and functions cannot return such an array: they fill one they are passed.
 
+A string that was taken out, `WYVString *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
+does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
+strings for long does so in an `@autoreleasepool` of its own. `[WYVString stringWithBytes:bytes length:n]` is a copy.
+
 ## Dictionaries
 
 ```objc
@@ -322,7 +337,18 @@ for (WYVUInteger i = 0; i < order.length; i++) {
 One can be written out, too: `WYVDictionary<int> *ages = @{@"Ann": 31, @"Bo": 27};` does not change,
 and `[@{…} mutableCopy]` is a `WYVMutableDictionary`.
 
-A value can also be a struct:
+A value can be a string, too. That of a key that is not there is empty:
+
+```objc
+WYVMutableDictionary<WYVString *, WYVString *> *capitals = [WYVMutableDictionary dictionary];
+capitals[@"France"] = @"Paris";
+if (capitals[name].length) WYVLog(@"%@", capitals[name]);
+```
+
+The type of the keys can be left out: `WYVMutableDictionary<WYVString *> *`. Such a dictionary cannot be sorted by its values. What a
+string took stays in use until the pool closes, also when another took its place.
+
+Or a struct:
 
 ```objc
 WYVMutableDictionary<Group> *groups = [WYVMutableDictionary<Group> dictionary];
@@ -400,12 +426,29 @@ balls[0] = (Ball){1.0f, 2.0f, 0};                            // made in place
 
 A returned struct travels in registers as far as there are enough. C cannot call such a function.
 
+A struct is made as an object is in Objective-C, too. `alloc` gives one whose fields are all 0 or empty, and `init…` fills it:
+
+```objc
+- (instancetype)initWithX:(float)x
+{
+    self = [super init];
+    if (self) { _x = x; }
+    return self;
+}
+
+Ball b = [[Ball alloc] initWithX:3.0f];
+```
+
+It is a value all the same, so there is no `*`, and `self` is always there: `if (self)` is always taken, and an `init` cannot
+return `nil`. `[Ball new]` is `[[Ball alloc] init]`. Nothing is allocated by it.
+
 A struct can be inside another. In memory it lies there as in C:
 
 ```objc
 typedef struct { Ball ball; int score; } Player;
 
-Player p = {(Ball){1.0f, 2.0f, 0}, 10};
+Player p = {{1.0f, 2.0f, 0}, 10};
+Player q = {.score = 10};                       // and zero for all the rest
 [p.ball moveBy:0.1f];
 players[i].ball.x += 1.0f;
 players[i].ball = p.ball;
@@ -550,18 +593,20 @@ called from another language there are no arguments.
 
 ## Contracts
 
-Contracts go before a declaration in the `@interface`, except `@noalias`, which marks a
+Contracts go before a declaration in the `@interface`, except `@noalias` and `@align`, which mark a
 parameter, and `@layout`, which goes before a struct.
 
 | Contract | On | Says |
 |---|---|---|
 | `@noalias` | both | No other pointer here overlaps this one |
+| `@align(64)` | kernel | This array begins at a multiple of 64 bytes. It is looked at in every call, and one that does not traps |
 | `@effect(reads(…), writes(…))` | both | It touches nothing else, through calls either |
 | `@bounds(x: n)` | both | `x` holds `n` elements. A kernel must prove its subscripts; a function checks them |
 | `@vectorize(require, width: 8, interleave: 4)` | kernel | The loop must be vectorized like this |
+| `@fp(reassoc)` | function | Its loops that only add up, `sum += …`, do so in lanes, and the order is always the same: see below |
 | `@limit(n: 256)` | kernel | `n` is at most 256, so the loop has a ceiling |
 | `@profile(airborne)` | kernel | `@effect`, a length for every array and a limit for every loop are required |
-| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2) |
+| `@product(require)` | function | Runs a whole matrix product, written as the three loops of a textbook, on Arm's matrix unit (SME2). Where there is none, on the vectors that any CPU has |
 | `@outer(require)` | function | Runs blocks of a matrix product on Arm's matrix unit (SME) |
 | `@transpose(require)` | function | The same for turning rows into columns |
 | `@scan(require)` | function | Looks through bytes a vector at a time |
@@ -573,9 +618,17 @@ parameter, and `@layout`, which goes before a struct.
 loops are the whole meaning. `@product` takes matrices of any size and copies them as it needs.
 `@product(require, threads: 2)` shares the rows of a large one out among so many threads, up to
 8, which then wait for the next call. More than the machine has matrix units is no use;
-[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Blocks too large for `@outer`, and
-machines without the unit, run them as written. `WYVE_SME=0` or `1` overrides what `wyvec`
+[`bench/accelerate`](../bench/accelerate/README.md) has its speed. Without the unit, `@product` does the same on
+ordinary vectors, by one thread. Blocks too large for `@outer`, and `@outer` and `@transpose` on
+machines without it, run as written. `WYVE_SME=0` or `1` overrides what `wyvec`
 finds out about the machine.
+
+`@fp(reassoc)` is for sums of `float` or `double`, which vectors can only speed up in another order.
+C leaves that order to the compiler, and with it the last bits of the result. Here it is fixed:
+`@vectorize(require, width: 16, interleave: 4)` next to it, or nothing, means 64 lanes. Element `i` goes to lane
+`i % 64`, as long as there are 64 more; then the upper half of the lanes is added to the lower, until
+one is left; that is added to the sum, and then the elements that remain, one by one. So the result is the
+same on every machine, and changes only with the number of lanes.
 
 `@scan` takes a loop that returns the first place where one or more tests hold:
 
@@ -588,12 +641,16 @@ Each test compares a `WYVByte` of an array, at `i`, with another, a variable or 
 It runs on 64, 16 or 8 bytes at a time, on any CPU, and never reads past the arrays. Strings
 compare and search with it. `indexOfString:` looks for the first and last byte of a word
 together; on text made to defeat that, its time grows with both lengths multiplied.
+`@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
+it goes 16 bytes at a time at most, and starts sooner.
 
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.
 - `float` scalars, `float *` and `WYVUInteger` parameters, and `float` fields of structs in columns.
-- `=` and `+=`, `+ - * /` and `fma`.
+- `=` and `+=`, `+ - * /`, `fma` and `exp`.
+- With a contract that only kernels have, also `float e = …;` in the loop, for what is used after it. If a store
+  comes between that and its use, it must not have been read from an array.
 - Subscripts `i`, `i + c`, `i - c` and constants.
 
 Anything more makes it a function. Asking for `@vectorize`, `@limit` or `@profile` there is

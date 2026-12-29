@@ -1,14 +1,12 @@
 {
   "Darwin-arm64": {
-    "building 11 programs": 1.92,
-    "equal, 1000 bytes": 1.27,
-    "order, 4-7 bytes": 1.12,
-    "order, 17-32 bytes": 1.29,
-    "order, 33-64 bytes": 1.32,
-    "order, 1000 bytes": 1.25,
-    "order, 17-32 bytes, mixed": 1.34,
-    "order, 33-64 bytes, mixed": 1.16,
-    "order, 1000 bytes, mixed": 1.07
+    "building 11 programs": 1.1,
+    "order, 17-32 bytes, mixed": 1.06,
+    "order, 17-32 bytes, mixed / C++": 1.06,
+    "order, 17-32 bytes, mixed / Rust": 1.06,
+    "order, 1000 bytes": 1.07,
+    "order, 1000 bytes / C++": 1.07,
+    "order, 1000 bytes / Rust": 1.07
   },
   "Linux-x86_64": {
     "building 11 programs": 1.89,

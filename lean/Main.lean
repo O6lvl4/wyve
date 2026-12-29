@@ -1,5 +1,4 @@
 import Wyve
-import Lean.Data.Json
 open Wyve
 
 /-! `wyvec check|build|talk|run|oracle|peak <file.wyv>`, plus `build … -o out.ll` and
@@ -15,7 +14,7 @@ open Wyve
 Exit codes: 0 fine, 1 refused or failed, 3 valid Wyve this core does not implement. -/
 
 /-- What `wyvec --version` says. A release is tagged `v` and this: release.yml compares them. -/
-def version : String := "0.1.0"
+def version : String := "0.3.0"
 
 def tool (cmd : String) (args : Array String) : IO String := do
   let r ← IO.Process.output { cmd, args }
@@ -25,7 +24,29 @@ def tool (cmd : String) (args : Array String) : IO String := do
 def Kernel.loops (k : Wyve.Kernel) : Nat := (k.body.filter Stmt.isLoop).length
 
 
-def clangPath : IO String := return (← IO.getEnv "WYVE_CLANG").getD "clang"
+/-- Apple's `/usr/bin/clang` only looks for the clang that is chosen and starts it, each time anew. This finds
+    it as that does, and the SDK. `none` where something else is asked for, or in the way. -/
+def appleClang : IO (Option (String × String)) := do
+  if !System.Platform.isOSX then return none
+  for x in ["DEVELOPER_DIR", "TOOLCHAINS", "SDKROOT"] do if (← IO.getEnv x).isSome then return none
+  for dir in ((← IO.getEnv "PATH").getD "").splitOn ":" do
+    if ← (System.FilePath.mk dir / "clang").pathExists then
+      if dir != "/usr/bin" then return none
+      break
+  let chosen := System.FilePath.mk "/var/db/xcode_select_link"
+  let xcode := System.FilePath.mk "/Applications/Xcode.app/Contents/Developer"
+  let dev ← if ← chosen.pathExists then IO.FS.realPath chosen else if ← xcode.pathExists then pure xcode else pure "/Library/Developer/CommandLineTools"
+  for (clang, sdk) in [("Toolchains/XcodeDefault.xctoolchain/usr/bin/clang", "Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"), ("usr/bin/clang", "SDKs/MacOSX.sdk")] do
+    if (← (dev / clang).pathExists) && (← (dev / sdk).pathExists) then return some ((dev / clang).toString, (dev / sdk).toString)
+  return none
+
+/-- The clang to start, and what it has to find in its environment. -/
+def clangCommand : IO (String × Array (String × Option String)) := do
+  if let some c ← IO.getEnv "WYVE_CLANG" then return (c, #[])
+  if let some (c, sdk) ← appleClang then return (c, #[("SDKROOT", some sdk)])
+  return ("clang", #[])
+
+def clangPath : IO String := return (← clangCommand).1
 /-- Older ones do not read the IR printed here. Apple counts in its own way: its 17 is LLVM 19. -/
 def oldestClang (apple : Bool) : Nat := if apple then 17 else 18
 
@@ -38,16 +59,51 @@ def tooOld (cmd : String) : IO (Option String) := do
   return if major < oldestClang (line.startsWith "Apple") then
     some s!"wyvec needs clang {oldestClang false} or later, or Apple's {oldestClang true}. This is: {line}" else none
 
-def clang (args : Array String) : IO Unit := do
-  let cmd ← clangPath
-  let r ← IO.Process.output { cmd, args }
-  if r.exitCode == 0 then return
-  if (r.stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
+/-- What to say when clang did not do it. -/
+def clangFailed {α} (cmd stderr : String) : IO α := do
+  if (stderr.splitOn "could not execute external process").length > 1 then throw <| .userError <|
     s!"cannot run `{cmd}`. wyvec needs clang to compile. To get it:\n" ++
     "  macOS           xcode-select --install\n  Debian, Ubuntu  sudo apt install clang\n  Fedora          sudo dnf install clang\n" ++
     s!"It has to be {oldestClang false} or later, or Apple's {oldestClang true}. If it has another name, set WYVE_CLANG to it."
   if let some why ← tooOld cmd then throw <| .userError s!"{cmd} failed. {why}"
-  throw <| .userError s!"{cmd} failed:\n{r.stderr}"
+  throw <| .userError s!"{cmd} failed:\n{stderr}"
+
+def clang (args : Array String) : IO Unit := do
+  let (cmd, env) ← clangCommand
+  let r ← IO.Process.output { cmd, args, env }
+  if r.exitCode != 0 then clangFailed cmd r.stderr
+
+/-- A clang that is getting ready while the source is still being checked, and waits for the IR. -/
+structure Early where
+  cmd : String
+  child : IO.Process.Child { stdin := .null, stdout := .null, stderr := .piped }
+  /-- The way to it. It is closed when nobody has it any more, so it is here and nowhere else. -/
+  way : IO.Ref (Option IO.FS.Handle)
+
+/-- `before` and `after` are around the IR, which comes by the standard input. Half a sentence is sent at once:
+    should this program be ended from outside, clang finds it broken off there, and not a module without
+    anything in it, which it would compile. -/
+def Early.start (before after : Array String) : IO Early := do
+  let (cmd, env) ← clangCommand
+  let child ← IO.Process.spawn { cmd, args := before ++ #["-x", "ir", "-"] ++ after, env, stdin := .piped, stdout := .null, stderr := .piped }
+  let (stdin, child) ← child.takeStdin
+  try stdin.putStr "source_filename"; stdin.flush catch _ => pure ()
+  return { cmd, child, way := ← IO.mkRef (some stdin) }
+
+/-- Hand over `text`, and wait: how it ended, and what it said. -/
+def Early.give (e : Early) (text : String) : IO (UInt32 × String) := do
+  -- one that has ended already does not read; what it said tells why
+  if let some stdin ← e.way.modifyGet fun h => (h, none) then
+    try stdin.putStr text; stdin.flush catch _ => pure ()
+  let said ← e.child.stderr.readToEnd
+  return (← e.child.wait, said)
+
+def Early.finish (e : Early) (ir : String) : IO Unit := do
+  let (code, said) ← e.give (" = \"wyve\"\n" ++ ir)
+  if code != 0 then clangFailed e.cmd said
+
+/-- There is nothing to compile after all: it stops at the half sentence, before it writes anything. -/
+def Early.cancel (e : Early) : IO Unit := discard <| e.give "\n"
 
 /-- Compile to `dir/k.o`. Does LLVM's own optimization record say each required
     loop was vectorized as asked? -/
@@ -111,7 +167,7 @@ def runDriver (ks : List Verified) : String :=
       | .ptr c, none => !c
       | _, _ => false
     "  {\n" ++ String.join (ptrs.map fun (i, p) =>
-      s!"    float* b_{p.name.replace "." "_"} = malloc(n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
+      s!"    float* b_{p.name.replace "." "_"} = aligned_alloc(4096, n * n * sizeof(float));\n    for (size_t i = 0; i < n * n; i++) b_{p.name.replace "." "_"}[i] = (float)(i % n) * 0.5f + {i}.0f;\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => "2.0f" | .usize => "n" | .ptr _ => s!"b_{p.name.replace "." "_"}" | _ => "0")});\n" ++
     String.join (written.map fun p =>
@@ -135,12 +191,28 @@ def fma32 (a b c : Float32) : Float32 :=
     if rest == 0 || s.toBits % 2 == 1 then s.toFloat32
     else (Float.ofBits (if (rest > 0) == (s > 0) then s.toBits + 1 else s.toBits - 1)).toFloat32
 
+/-- The steps of `expText`, for `Exp.lean`. -/
+def exp32 (x : Float32) : Float32 :=
+  let c := Float32.ofBits
+  let y := if x < c 0xC2D00000 then c 0xC2D00000 else x
+  let y := if y > c 0x42B20000 then c 0x42B20000 else y
+  let t := fma32 y (c 0x3FB8AA3B) (c 0x4B400000)
+  let k := t - c 0x4B400000
+  let r := fma32 k (c 0xB5BFBE8E) (fma32 k (c 0xBF317200) y)
+  let p := fma32 r (c 0x3AB5858D) (c 0x3C091DEA)
+  let p := [0x3D2AAE2F, 0x3E2AAA48, 0x3EFFFFFF, 0x3F800000, 0x3F800000].foldl (fun p b => fma32 p r (c b)) p
+  let n : Int := (BitVec.ofNat 32 (t.toBits.toNat + (2 ^ 32 - 0x4B400000))).toInt
+  let h := n >>> 1
+  let power (n : Int) : Float32 := c (UInt32.ofNat ((n + 127) * 2 ^ 23 % 2 ^ 32).toNat)
+  p * power h * power (n - h)
+
 /-! ## The oracle: LLVM's machine code against `Wyve.run`, bit for bit -/
 
 def f32 : Ops Float32 where
   lit := Float32.ofBits
   bin | .add => (· + ·) | .sub => (· - ·) | .mul => (· * ·) | .div => (· / ·)
   neg := (- ·)
+  exp := exp32
   fma := fma32
 
 /-- Values that make rounding, and so any reordering or fusing, visible. -/
@@ -174,6 +246,9 @@ def _root_.Wyve.Fn.overlaps (f : Fn) : Bool :=
 
 def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except String String := Id.run do
   let pad := ((k.assigns.flatMap Assign.touches).map (·.2.off.natAbs)).foldl max 0 + 16
+  -- a pointer with an `@align` has to go where it says
+  let pad := match (k.aligns.map (·.2 / 4)).max? with | some n => (pad + n - 1) / n * n | none => pad
+  let shared := shared && k.aligns.isEmpty
   let lits := k.body.map fun | .loop _ _ (.lit h) _ _ => h | _ => 0
   -- lengths differ from one parameter to the next, within what @limit allows
   let sizes := (k.params.filter (·.ty == .usize)).mapIdx fun i p =>
@@ -192,7 +267,7 @@ def oracleDriver (k : Wyve.Kernel) (case n : Nat) (shared : Bool) : Except Strin
   let cells (m : Mem Float32) (b : Nat) :=
     ",".intercalate ((List.range len).map fun i => toString (m.get (b, Int.ofNat i)).toBits)
   return .ok <| "  {\n" ++ String.join (blocks.map fun b =>
-      s!"    static uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
+      s!"    static {if k.aligns.isEmpty then "" else "__attribute__((aligned(4096))) "}uint32_t b{b}[] = \{{cells m₀ b}};\n    static const uint32_t w{b}[] = \{{cells m₁ b}};\n") ++
     s!"    {k.symbol}({", ".intercalate (k.params.map fun p => match p.ty with
       | .float => s!"bits({(env.scalar p.name).toBits}u)" | .usize => s!"{env.size p.name}"
       | _ => s!"(void*)((float*)b{(env.ptr p.name).1} + {(env.ptr p.name).2})")});\n" ++
@@ -207,6 +282,7 @@ def bits32 : FOps where
   lit b := BitVec.ofNat 32 b.toNat
   bin op a b := to (f32.bin op (of a) (of b))
   neg a := to (-(of a))
+  exp a := to (exp32 (of a))
   fma a b c := to (fma32 (of a) (of b) (of c))
   cmp c a b := match c with
     | .lt => of a < of b | .le => of a ≤ of b | .gt => of b < of a | .ge => of b ≤ of a
@@ -729,6 +805,7 @@ def sourceClaims (k : Wyve.Kernel) : List Claim :=
     ⟨s!"every access to `{p}` is within its buffer", "open", "no @bounds contract"⟩) ++
   pairs.map (⟨·, "assumed", "caller"⟩) ++
   k.limits.map (fun (n, l) => ⟨s!"`{n}` is at most {l}", "assumed", "caller"⟩) ++
+  k.aligns.map (fun (x, n) => ⟨s!"`{x}` begins at a multiple of {n} bytes", "checked", "traps at run time"⟩) ++
   k.body.filterMap (fun
     | .loop iv lo hi _ line => some <| match k.maxIters lo hi with
       | some c => ⟨s!"the loop over `{iv}` at {lineText line} runs at most {c} times", "proven", thm ``Wyve.loop_limited⟩
@@ -751,10 +828,13 @@ def fnClaims (f : Fn) (sme poolless : Bool) : List Claim :=
   let thm (n : Lean.Name) := n.toString
   [⟨"the lowered blocks return, trap or run on exactly when the source does, with the same result", "proven", thm ``Wyve.best_correct⟩,
    ⟨"no access leaves live memory, whatever the arguments", "proven", thm ``Wyve.program_safe⟩] ++
-  (if f.accel = some .scan then
+  (if f.accel = some .scan ∨ f.accel = some .near then
     [⟨"many bytes at a time, it reads only live memory and returns what the loop would", "proven", thm ``Wyve.scan_correct⟩,
      ⟨"the vectors' IR spells the stages proven", "open", "trusted: Wyve.EmitScan"⟩]
-   else if f.accel.isNone then [] else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
+   else if f.accel.isNone then [] else if !sme && f.accel == some .product then
+     [⟨"on vectors of four, matrices of any size give the memory the loops would", "proven", thm ``Wyve.product_correct⟩,
+      ⟨"the vectors' IR spells the program proven", "open", "trusted: Wyve.EmitVec"⟩]
+   else if !sme then [⟨"runs as ordinary loops: built for a machine without a matrix unit", "checked", "WYVE_SME, or this machine"⟩] else
     [⟨if f.accel = some .product then "on the matrix unit, matrices of any size give the memory the loops would" else "on the matrix unit, a block that fits it leaves the memory the loops would", "proven", thm (if f.accel = some .outer then ``Wyve.outer_correct else if f.accel = some .product then ``Wyve.product_correct else ``Wyve.transpose_correct)⟩,
      ⟨"the matrix unit's IR spells the program proven", "open", "trusted: Wyve.EmitSme"⟩] ++
      (if f.threads < 2 then [] else
@@ -790,10 +870,10 @@ def validation (out : System.FilePath) (ir obj : String) : IO (String → List C
   let f := out / "validation.json"
   if !(← f.pathExists) then return fun _ => []
   let text ← IO.FS.readFile f
-  let read : Except String (String × String × Lean.Json) := do
-    let j ← Lean.Json.parse text
-    let hash (part : String) := do (← (← j.getObjVal? part).getObjVal? "sha256").getStr?
-    return (← hash "ir", ← hash "object", ← j.getObjVal? "kernels")
+  let read : Except String (String × String × Json) := do
+    let j ← Json.parse text
+    let hash (part : String) := do (← (← j.field? part).field? "sha256").str?
+    return (← hash "ir", ← hash "object", ← j.field? "kernels")
   match read with
   | .error e => throw <| .userError s!"cannot read {f}: {e}"
   | .ok (ir', obj', ks) =>
@@ -802,9 +882,9 @@ def validation (out : System.FilePath) (ir obj : String) : IO (String → List C
       return fun _ => []
     return fun symbol =>
       let lengths (v : String) : List String := (do
-        let o ← (← (ks.getObjVal? symbol).toOption).getObjVal? "obj" |>.toOption
-        let ns ← (← (o.getObjVal? v).toOption).getArr?.toOption
-        return ns.toList.map Lean.Json.compress).getD []
+        let o ← (← (ks.field? symbol).toOption).field? "obj" |>.toOption
+        let .arr ns := ← (o.field? v).toOption | none
+        return ns.map fun (x : Json) => x.pretty).getD []
       let claim (v status says : String) : List Claim := match lengths v with
         | [] => []
         | ns => [⟨s!"for lengths {", ".intercalate ns}, {says}", status, "Alive2 and arm-tv: validation.json"⟩]
@@ -840,10 +920,10 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
     let shared := if ks.any (·.1.vectorize.isSome) then
         ⟨"LLVM vectorized each required loop as asked", tested honored, "LLVM optimization record"⟩ :: shared
       else shared
-    let json (cs : List Claim) := Lean.Json.arr (cs.map fun c =>
-      Lean.Json.mkObj [("claim", c.claim), ("status", c.status), ("by", c.by_)]).toArray
-    let hashed (f : System.FilePath) (name : String) : IO Lean.Json :=
-      return Lean.Json.mkObj [("file", name), ("sha256", ← sha256 f)]
+    let json (cs : List Claim) := Json.arr (cs.map fun c =>
+      .obj [("claim", c.claim), ("status", c.status), ("by", c.by_)])
+    let hashed (f : System.FilePath) (name : String) : IO Json :=
+      return .obj [("file", name), ("sha256", ← sha256 f)]
     let poolless := p.all fun d => match d.2 with | .fn f => f.body.binds.isEmpty | _ => true
     let validated ← validation out (← sha256 (out / "kernels.ll")) (← sha256 (out / "kernels.o"))
     let claims : Def → List Claim
@@ -852,21 +932,21 @@ def evidence (file : String) (fs : Files) (out : System.FilePath) (p : Prog) (ir
       | .kernel k => sourceClaims k.1 ++ validated k.1.symbol | .fn f => fnClaims f ((ir.splitOn "@llvm.aarch64.sme.mopa").length > 1) poolless
     let all := shared ++ p.flatMap (claims ·.2)
     let count st := (all.filter (·.status == st)).length
-    let doc := Lean.Json.mkObj [
+    let doc := Json.obj [
       ("source", ← hashed file file), ("ir", ← hashed (out / "kernels.ll") "kernels.ll"),
       ("object", ← hashed (out / "kernels.o") "kernels.o"),
       ("wyvec", ← hashed (← IO.appPath) "wyvec"), ("lean", Lean.versionString),
       ("clang", (((← tool (← clangPath) #["--version"]).splitOn "\n").take 2 |> "; ".intercalate)),
-      ("imports", Lean.Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString)),
+      ("imports", Json.arr (← (files.drop 1).mapM fun f => hashed f.shown f.shown.toString).toList),
       ("module", json shared),
-      ("kernels", Lean.Json.arr (p.map fun (symbol, i) =>
+      ("kernels", Json.arr (p.map fun (symbol, i) =>
         let (kind, line, air) := match i with
           | .kernel k => ("kernel", k.1.line, k.1.airborne)
           | .fn f => ("function", f.line, false)
           | .sys _ => ("system", 1, false)
-        Lean.Json.mkObj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
-          ("claims", json (claims i))]).toArray),
-      ("totals", Lean.Json.mkObj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, count st)))]
+        Json.obj [("symbol", symbol), ("kind", kind), ("file", (files[line / fileLines]?.map (·.shown.toString)).getD file), ("line", line % fileLines), ("airborne", air),
+          ("claims", json (claims i))])),
+      ("totals", Json.obj (["proven", "checked", "tested", "validated", "assumed", "open", "failed"].map fun st => (st, (count st : Json))))]
     IO.FS.writeFile (out / "evidence.json") (fs.fill doc.pretty ++ "\n")
     IO.println s!"{out / "evidence.json"}: {count "proven"} proven, {count "checked"} checked at run time, {count "tested"} tested, {count "validated"} validated, {count "assumed"} assumed of the caller, {count "open"} open, {count "failed"} failed"
     return count "failed" == 0
@@ -944,18 +1024,43 @@ def cpuFlag (cpu : String) : String :=
 /-- How many compilers run at the same time. -/
 def workers : Nat := 8
 
-/-- Compile the module in pieces, some at a time, to files in `dir` for the linker, with
-    the flags it needs for them. A single piece is left to it as IR: there is nothing to
-    gain from others, and one run of clang is saved. -/
-def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) : IO (Array String) := do
+def targetFlags (main : Bool) : IO (Array String) := do
   let flags := match ← IO.getEnv "WYVE_CPU" with | some c => if c.isEmpty then #[] else #[cpuFlag c] | none => #[]
   -- on Linux a shared library has to be made of code that can lie anywhere
-  let flags := if main || System.Platform.isOSX then flags else flags.push "-fPIC"
-  let sme ← hasSme
+  return if main || System.Platform.isOSX then flags else flags.push "-fPIC"
+
+def parts (prog : VerifiedProg) (main : Bool) (many : Nat := 1) : IO (Array Part) := do
   let total := (prog.1.map (·.2.weight)).sum
   -- a smaller number is for tests: with 1, every function is a piece
   let full := ((← IO.getEnv "WYVE_PIECE").bind String.toNat?).getD (max 1500 (total / 64))
-  let todo := (pieces prog full main).toArray
+  return (pieces prog full main many).toArray
+
+/-- Start clang early for a program at `out`, or a library. An object file is not made in this way: when
+    clang fails there, it may take away the one that was there before. -/
+def early (dir out : System.FilePath) (main : Bool) (many : Nat) : IO (Array Early) := do
+  let before := level ++ #["-Wno-override-module"] ++ (← targetFlags main)
+  if many > 1 then return ← (Array.range many).mapM fun k => Early.start (before ++ #["-c", "-o", (dir / s!"{k}.o").toString]) #[]
+  if !main && out.extension == some "o" then return #[]
+  return #[← Early.start (before ++ (if main then #[] else #["-shared"]) ++ #["-o", out.toString]) #["-lm"]]
+
+/-- If there are enough clangs that wait, they get the pieces, and the others are told that there is nothing. -/
+def Early.takes (es : Array Early) (file : String) (todo : Array Part) : IO Bool := do
+  if es.isEmpty then return false
+  if es.size < todo.size then
+    for e in es do e.cancel
+    return false
+  let sme ← hasSme
+  let running ← es.mapIdxM fun k e => IO.asTask (prio := .dedicated) do
+    match todo[k]? with | some q => e.finish (emitPart file q sme) | none => e.cancel
+  for t in running do IO.ofExcept t.get
+  return true
+
+/-- Compile the module in pieces, some at a time, to files in `dir` for the linker, with
+    the flags it needs for them. A single piece is left to it as IR: there is nothing to
+    gain from others, and one run of clang is saved. -/
+def objects (dir : System.FilePath) (file : String) (todo : Array Part) (main : Bool) : IO (Array String) := do
+  let flags ← targetFlags main
+  let sme ← hasSme
   if let #[q] := todo then
     let ll := dir / "0.ll"
     IO.FS.writeFile ll (emitPart file q sme)
@@ -978,14 +1083,21 @@ def objects (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main 
     if let some d := cache then sweep d
   return (Array.range todo.size).map fun k => (dir / s!"{k}.o").toString
 
+/-- The files to link. `none`: the clang that waited has done that too. -/
+def compiled (dir : System.FilePath) (file : String) (prog : VerifiedProg) (main : Bool) (waiting : Array Early) : IO (Option (Array String)) := do
+  let todo ← parts prog main waiting.size
+  if ← Early.takes waiting file todo then
+    return if waiting.size == 1 then none else some ((Array.range todo.size).map fun k => (dir / s!"{k}.o").toString)
+  return some (← objects dir file todo main)
+
 /-- Make a program of the module at `exe`. -/
-def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
-  let objs ← objects dir file prog true
+def link (dir exe : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
+  let some objs ← compiled dir file prog true waiting | return
   clang (#["-o", exe.toString] ++ objs ++ #["-lm"])
 
 /-- Make a library: an object file if the name ends in `.o`, else a shared one. -/
-def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) : IO Unit := do
-  let objs ← objects dir file prog false
+def library (dir out : System.FilePath) (file : String) (prog : VerifiedProg) (waiting : Array Early := #[]) : IO Unit := do
+  let some objs ← compiled dir file prog false waiting | return
   if out.extension == some "o" && objs.back?.any (·.endsWith ".ll") then
     clang (objs ++ #["-c", "-o", out.toString])
     return
@@ -1087,7 +1199,7 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
                       demands := (if f.effect.isSome then ["@effect"] else []) ++ if f.peak.isSome then ["@peak"] else []
                       vectors, promises := promisesOf f.params f.bounds []
                       kind := match f.accel with
-                        | some .scan => "function, by vectors"
+                        | some .scan | some .near => "function, by vectors"
                         | some _ => if sme then "function, on the matrix unit" else "function"
                         | none => "function" }
     | .sys _ => none
@@ -1186,15 +1298,29 @@ def diff (dir : System.FilePath) (sme : Bool) (first second : System.FilePath) (
   if worse.isEmpty then IO.println s!"nothing got worse since {firstName}"
   return if worse.isEmpty then 0 else 1
 
-def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false) : IO UInt32 := do
+/-- `dir` is for what `lib`, `exe` and `run` need on the way. -/
+def dispatchIn (dir : System.FilePath) (cmd file : String) (opt : Option String) (asClang : Bool) : IO UInt32 := do
   let (files, wrong) ← load file
+  -- if this is likely to be compiled in one piece, clang starts now, as that takes as long as all the rest here
+  let hasMain := files.files.any fun f => (f.text.splitOn "int main").length > 1
+  let size := (files.files.map (·.text.utf8ByteSize)).sum
+  let many := if size > 2000 then 3 else 1
+  let waiting ← if wrong.isSome || size > 20000 then pure #[] else match cmd, opt with
+    | "lib", some out => early dir out false many
+    | "exe", some out => if hasMain then early dir out true many else pure #[]
+    | "run", _ => if hasMain then early dir (dir / "p") true many else pure #[]
+    | _, _ => pure #[]
+  let nothing : IO Unit := for e in waiting do e.cancel
   let read : Except Diag Module := match wrong with | some d => .error d | none => files.join
   match (read.mapError ([·])).bind elabModule with
   | .error ds =>
     for d in ds do IO.eprint (d.renderIn files file asClang)
+    nothing
     return if ds.all (·.unsupported) then 3 else 1
   | .ok prog =>
-    let ir := emit file prog (← hasSme)
+    let sme ← hasSme
+    -- only some of the commands need it
+    let ir := emit file prog sme
     let items := prog.1
     let declared := match read with | .ok m => items.declared m | .error _ => items
     let ks := kernels items
@@ -1230,23 +1356,26 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
     | "exe", some out =>
       if (items.lookup s!"{programName}_main").isNone then
         IO.eprintln "wyvec: a program needs `int main(void) { … }`"
+        nothing
         return 1
-      IO.FS.withTempDir fun dir => link dir out file prog
+      link dir out file prog waiting
       return 0
     | "lib", some out =>
-      IO.FS.withTempDir fun dir => library dir out file prog
+      library dir out file prog waiting
       return 0
     | "evidence", some out => return code (← evidence file files out items ir)
     | _, _ =>
       if (items.lookup s!"{programName}_main").isSome then
-        return ← IO.FS.withTempDir fun dir => do
+        let run : IO UInt32 := do
           let exe := dir / "p"
-          link dir exe file prog
+          link dir exe file prog waiting
           let code ← (← IO.Process.spawn { cmd := exe.toString }).wait
           -- 128 and the signal: an illegal instruction, or a trap
           if code == 132 || code == 133 then
             IO.eprintln "wyvec: the program was stopped by one of its run-time checks"
           return code
+        return ← run
+      nothing
       if ks.length < items.length then
         IO.eprintln "wyvec: there is no `int main(void)` to run; use `oracle`, or link the object"
         return 1
@@ -1258,6 +1387,9 @@ def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false)
         let r ← IO.Process.output { cmd := exe }
         IO.print r.stdout
         return code (honored && r.exitCode == 0)
+
+def dispatch (cmd file : String) (opt : Option String) (asClang : Bool := false) : IO UInt32 :=
+  if ["lib", "exe", "run"].contains cmd then IO.FS.withTempDir fun dir => dispatchIn dir cmd file opt asClang else dispatchIn "." cmd file opt asClang
 
 def main (args : List String) : IO UInt32 := do
   let (asClang, args) := match args with | "--diagnostics=clang" :: rest => (true, rest) | _ => (false, args)

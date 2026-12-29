@@ -5,6 +5,7 @@ import Wyve.Flow
 import Wyve.Opt
 import Wyve.Emit
 import Wyve.EmitSme
+import Wyve.EmitVec
 import Wyve.Team
 import Wyve.Tell
 /-
@@ -118,7 +119,7 @@ def indexing (f : Fn) (elem arr len i tag : String) : List String :=
 
 def IOp.name : IOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .rem => "rem"
-  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr" | .wadd => "add"
+  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr" | .wadd => "add" | .wsub => "sub" | .wmul => "mul"
 def Cmp.name : Cmp → String
   | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
 def Cmp.order (sign : String) (c : Cmp) : String :=
@@ -169,7 +170,7 @@ def calculating (t : GTy) (op : IOp) (d a b tag : String) : List String :=
   match op with
   | .add | .sub | .mul => overflowing sign op.name ty d a b tag
   | .div | .rem => dividing s!"{sign}{op.name}" ty d a b tag (t ≠ .u64)
-  | .and | .or | .xor | .wadd => [s!"{d} = {op.name} {ty} {a}, {b}"]
+  | .and | .or | .xor | .wadd | .wsub | .wmul => [s!"{d} = {op.name} {ty} {a}, {b}"]
   | .shl => shifting "shl" ty d a b tag width
   | .shr => shifting (if t = .u64 then "lshr" else "ashr") ty d a b tag width
 
@@ -437,12 +438,80 @@ def constant (f : Fn) (name : String) (data : List (BitVec 8)) : String :=
   s!"@{f.symbol}{name} = private unnamed_addr constant [{data.length} x i8] c\"" ++
     String.join (data.map fun x => s!"\\{digit (x.toNat / 16)}{digit (x.toNat % 16)}") ++ "\"\n"
 
+/-- The loops that write some fields of structs and not the others, by the block that jumps back. LLVM
+    may gather the fields into vectors there, only to take them apart again for each struct; four
+    rounds side by side are faster. That is asked for by metadata, which changes no meaning. -/
+def Fn.scattered (f : Fn) (blocks : List GBlock) : List Nat :=
+  blocks.zipIdx.filterMap fun (b, q) => match b.term with
+    | .jmp s => do
+      let p ← blocks.findIdx? (·.label == s)
+      if p > q then none else
+      let round := (blocks.drop p).take (q + 1 - p)
+      let straight := (round.drop 1).all fun x => match x.term with
+        | .jmp t => (x.label == b.label) || (blocks.findIdx? (·.label == t)).any (· > p)
+        | _ => false
+      let simple := round.all fun x => x.code.all fun | .alloc .. | .grow .. | .join .. | .lit .. | .name .. | .open _ | .close _ => false | _ => true
+      let stored := round.flatMap fun x => x.code.filterMap fun | .store _ arr _ _ _ => some arr | _ => none
+      let some' := !stored.isEmpty && stored.all fun a => match f.home a with
+        | some (r, _) => r.fields.length ≥ 3 && !r.names.all stored.contains
+        | none => false
+      if straight && simple && some' then some b.label else none
+    | _ => none
+
+/-- The blocks that jump back: one for each loop that is not of the prelude. How fast the very same loop is
+    depends on where it comes to lie, by up to a half, and so on whatever stands before it. These start at a
+    multiple of 32 bytes. Not so the comparisons in the prelude, which mostly end in their first round: the way
+    to it would be longer. -/
+def Fn.loops (f : Fn) (blocks : List GBlock) : List Nat :=
+  if preludeNames.contains f.iface then [] else
+  let place := Std.HashMap.ofList (blocks.mapIdx fun k b => (b.label, k))
+  blocks.zipIdx.filterMap fun (b, q) => match b.term with
+    | .jmp s => if (place[s]?).any (· ≤ q) then some b.label else none
+    | _ => none
+
+/-- Does it end with the question of `GS.brief`, whether a number is small? Nearly all are. -/
+def GBlock.asksSmall (b : GBlock) : Bool :=
+  match b.term, b.code.reverse with
+  | .cbr .., .cmp .i64 .eq _ _ (.i64 z) :: .bin .i64 .shr _ _ (.i64 n) :: _ => z == 0 && n == 48
+  | _, _ => false
+
+/-- The loops with that question in them, by the block that jumps back. LLVM does not make several rounds of
+    one that may trap by itself, and on x86 two rounds are felt where one is so short. -/
+def asking (blocks : List GBlock) (loops : List Nat) : List Nat :=
+  loops.filter fun l => match blocks.findIdx? (·.label == l) with
+    | none => false
+    | some q => (blocks.drop q).head?.any fun b => match b.term with
+      | .jmp s => match blocks.findIdx? (·.label == s) with
+        | some p => ((blocks.drop p).take (q + 1 - p)).any (·.asksSmall)
+        | none => false
+      | _ => false
+
+/-- Functions of the prelude that are always put in place. LLVM takes the reading of eight bytes for
+    eight times the work it turns out to be, and so would call them. -/
+def alwaysInPlace : List String := ["WYVString__isEqualToString_", "WYVString__orderBefore_"]
+
+/-- Never put in place: what is seldom needed, and would make its caller save registers each time. -/
+def neverInPlace : List String := ["WYVString__orderUneven_"]
+
 /-- Locals start at zero, as in the model; every use follows an assignment. -/
-def emitFn (f : Fn) (sme : Bool) : String :=
+def emitFn (f : Fn) (sme : Bool) (md : Option Nat := none) : String × List String :=
   let args := f.params.filterMap fun p => p.ty.scalar.map fun t => (t, p.name)
   -- a parameter that is assigned to has its place already
   let locals := f.body.locals.eraseDups.filter (!args.contains ·)
   let blocks := lowerFn f
+  let scattered := if md.isSome then f.scattered blocks else []
+  let loops := if md.isSome then f.loops blocks ++ scattered.filter (fun l => !(f.loops blocks).contains l) else []
+  let block (b : GBlock) : String :=
+    let t := b.text f
+    match loops.findIdx? (· == b.label) with
+    | some k => (t.dropEnd 1).toString ++ s!", !llvm.loop !{md.getD 0 + k}\n"
+    | none => if md.isSome && b.asksSmall then (t.dropEnd 1).toString ++ s!", !prof !{md.getD 0 + loops.length + 4}\n" else t
+  let knobs := md.getD 0 + loops.length
+  let twoRounds := asking blocks loops
+  let marks := if loops.isEmpty && !(md.isSome && blocks.any (·.asksSmall)) then [] else
+    loops.mapIdx (fun k l => s!"distinct !\{!{md.getD 0 + k}, !{knobs}{if scattered.contains l then s!", !{knobs + 1}, !{knobs + 2}" else ""}{if twoRounds.contains l then s!", !{knobs + 3}" else ""}}") ++
+      ["!{!\"llvm.loop.align\", i32 32}", "!{!\"llvm.loop.vectorize.width\", i32 1}", "!{!\"llvm.loop.interleave.count\", i32 4}",
+       "!{!\"llvm.loop.unroll.count\", i32 2}", "!{!\"branch_weights\", i32 1000, i32 1}"]
   let top := (blocks.map (·.label)).foldl max 0 + 1
   let sizes := (f.bounds.map (·.2)).eraseDups.flatMap fun n => match factors n with
     | none => []
@@ -452,7 +521,8 @@ def emitFn (f : Fn) (sme : Bool) : String :=
   let params := ", ".intercalate (f.params.filterMap (Param.textFn f) ++ (f.firsts f.hands).mapIdx fun j _ => s!"ptr noalias %.hand.{j}")
   let unit := if sme then f.toSme? else none
   let passed := ", ".intercalate (f.params.map fun (p : Param) => (p.ty.scalar.map GTy.passed).getD "ptr" ++ " %" ++ p.name)
-  let way := (unit.map (emitGuard · passed)).getD ""
+  let plain := if unit.isSome then none else match f.accel with | some (.product ..) => f.toProduct? | _ => none
+  let way := (unit.map (emitGuard · passed)).getD ((plain.map (emitVecGuard · passed)).getD "")
   let zero : GTy → String | .f32 | .f64 => "0.0" | .bool => "false" | _ => "0"
   let entry := (args ++ locals).map (fun (t, x) => s!"  {slot t x} = alloca {t.text}\n") ++
     args.map (fun (t, x) => s!"  store {t.text} %{x}, ptr {slot t x}\n") ++
@@ -466,14 +536,16 @@ def emitFn (f : Fn) (sme : Bool) : String :=
     match f.home b.name with
     | none => some (line b.name)
     | some (r, k) => if k = 0 then some (line r.base) else none) ++ entry
-  let shared := if preludeNames.contains f.iface then "weak_odr " else ""
-  s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
-    params ++ ") nounwind " ++ (if f.accel == some .scan then "inlinehint " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
-    if let some k := f.toScan? then k.u.text ++ "}\n" else
+  -- one for all objects of a program or library, and not to be seen outside: then a call goes there directly.
+  -- What prints may be asked for by C as well.
+  let shared := if f.iface == outputName then "weak_odr " else if preludeNames.contains f.iface then "weak_odr hidden " else ""
+  (s!"\n; function {f.iface} [{f.selector}]\n" ++ String.join (((f.bufs.filter fun b => !b.data.isEmpty).map fun b => constant f b.name b.data) ++ f.body.litData.eraseDups.map fun (x, d) => constant f (f.litName x d) d) ++ s!"define {shared}{if f.gives.isSome then "{ptr, i64}" else if let (some t, _ :: _) := (f.ret, f.also) then aggregate (t :: f.also) else (f.ret.map GTy.returned).getD "void"} @{f.symbol}(" ++
+    params ++ ") nounwind " ++ (if f.accel == some .near then "inlinehint " else "") ++ (if alwaysInPlace.contains f.symbol then "alwaysinline " else if neverInPlace.contains f.symbol then "noinline " else "") ++ (if unit.isSome then "\"target-features\"=\"+sme\" " else "") ++ "{\n.entry:\n" ++
+    if let some k := f.toScan? then k.u.text k.wide ++ "}\n" else
     String.join entry ++
     way ++ String.join (alloc.map fun s => if s.endsWith ":" then s ++ "\n" else s!"  {s}\n") ++
-    "  br label %.L0\n" ++ String.join (blocks.map (GBlock.text f)) ++
-    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD ""
+    "  br label %.L0\n" ++ String.join (blocks.map block) ++
+    ".trap:\n  call void @llvm.trap()\n  unreachable\n}\n" ++ (unit.map (emitUnits · params passed)).getD ((plain.map (emitVec · params)).getD ""), marks)
 
 /-- `Sys.print`: hand the bytes to the system, which may take them in parts. An
     output that takes no more traps.
@@ -1031,6 +1103,41 @@ trap:
 }
 "
 
+/-- See `Exp.lean`. -/
+def expText : String := "
+; e to the power of x, in steps that every machine does alike: x is k times the logarithm of 2 and a rest,
+; the rest goes through a polynomial, and 2^k is made of two factors, so that results near 0 come out right
+define internal float @wyve_expf(float %x) nounwind alwaysinline {
+  %under = fcmp olt float %x, 0xC05A000000000000
+  %y0 = select i1 %under, float 0xC05A000000000000, float %x
+  %over = fcmp ogt float %y0, 0x4056400000000000
+  %y = select i1 %over, float 0x4056400000000000, float %y0
+  %t = call float @llvm.fma.f32(float %y, float 0x3FF7154760000000, float 0x4168000000000000)
+  %k = fsub float %t, 0x4168000000000000
+  %r0 = call float @llvm.fma.f32(float %k, float 0xBFE62E4000000000, float %y)
+  %r = call float @llvm.fma.f32(float %k, float 0xBEB7F7D1C0000000, float %r0)
+  %p5 = call float @llvm.fma.f32(float %r, float 0x3F56B0B1A0000000, float 0x3F8123BD40000000)
+  %p4 = call float @llvm.fma.f32(float %p5, float %r, float 0x3FA555C5E0000000)
+  %p3 = call float @llvm.fma.f32(float %p4, float %r, float 0x3FC5554900000000)
+  %p2 = call float @llvm.fma.f32(float %p3, float %r, float 0x3FDFFFFFE0000000)
+  %p1 = call float @llvm.fma.f32(float %p2, float %r, float 0x3FF0000000000000)
+  %p0 = call float @llvm.fma.f32(float %p1, float %r, float 0x3FF0000000000000)
+  %bits = bitcast float %t to i32
+  %n = sub i32 %bits, 1262485504
+  %h = ashr i32 %n, 1
+  %g = sub i32 %n, %h
+  %h1 = add i32 %h, 127
+  %g1 = add i32 %g, 127
+  %h2 = shl i32 %h1, 23
+  %g2 = shl i32 %g1, 23
+  %a = bitcast i32 %h2 to float
+  %b = bitcast i32 %g2 to float
+  %s = fmul float %p0, %a
+  %e = fmul float %s, %b
+  ret float %e
+}
+"
+
 def intrinsics : List (String × String) :=
   ("@llvm.trap", "declare void @llvm.trap()") ::
   ("@llvm.assume", "declare void @llvm.assume(i1)") ::
@@ -1047,6 +1154,8 @@ def intrinsics : List (String × String) :=
 
 /-- What goes into one piece of a module. A piece is compiled by itself. -/
 structure Part where
+  /-- on its way to the linker, and not to somebody who may call what is in the prelude -/
+  linked : Bool := false
   /-- defined here, and seen from outside -/
   own : Prog
   /-- defined elsewhere, and repeated here only so that calls to them can be inlined -/
@@ -1085,7 +1194,10 @@ def GS.weight : GS → Nat
 
 /-- A small function that calls itself gets a copy of itself to call, which LLVM puts in place:
     half of the calls or more are gone, and where two of them ask the same, it asks once. The copy
-    is the same text, so nothing changes in what is computed or in what traps. -/
+    is the same text, so nothing changes in what is computed or in what traps. On x86, where a call costs more,
+    the copy calls a copy, and that another, if there are not too many calls for that. -/
+def Fn.copies (f : Fn) : Nat := if x86 && (f.body.calls.filter (·.fn == f.symbol)).length ≤ 2 then 3 else 1
+
 def Fn.twice (f : Fn) : Bool :=
   f.body.calls.any (·.fn == f.symbol) && f.body.weight ≤ 80 && f.bufs.isEmpty && f.body.pools == 0 &&
     f.body.litData.isEmpty && f.accel.isNone && !f.marked
@@ -1097,11 +1209,11 @@ def emitTwice (f : Fn) (text : String) : String :=
     | head :: rest =>
       let rest := ") nounwind ".intercalate rest
       let own := head.splitOn s!"@{f.symbol}("
-      let again := s!"{f.symbol}.again"
+      let name (k : Nat) := if k = 0 || k > f.copies then f.symbol else s!"{f.symbol}.again{if k = 1 then "" else toString k}"
       if own.length != 2 then text else
-      let linkage (t : String) := if t.startsWith "weak_odr " then (t.drop 9).toString else t
-      before ++ "\ndefine " ++ head ++ ") nounwind " ++ to again rest ++
-        "\ndefine private " ++ linkage (to again head) ++ ") alwaysinline nounwind " ++ rest
+      let linkage (t : String) := if t.startsWith "weak_odr hidden " then (t.drop 16).toString else t
+      before ++ "\ndefine " ++ head ++ ") nounwind " ++ to (name 1) rest ++ String.join ((List.range f.copies).map fun k =>
+        "\ndefine private " ++ linkage (to (name (k + 1)) head) ++ ") alwaysinline nounwind " ++ to (name (k + 2)) rest)
     | [] => text
   | _ => text
 
@@ -1109,7 +1221,7 @@ def emitTwice (f : Fn) (text : String) : String :=
     where it is defined, and not for a copy that is only there to be put in place. -/
 def Def.text (sme : Bool) (md : Nat) (whole : Bool := false) : Def → String × List String
   | .kernel k => emitKernel k md
-  | .fn f => (let t := emitFn f sme; if whole && f.twice then emitTwice f t else t, [])
+  | .fn f => if whole && f.twice then (emitTwice f (emitFn f sme).1, []) else emitFn f sme (if whole then some md else none)
   | .sys _ => ("", [])
 
 /-- Every `@name` in a text, read once from start to end. -/
@@ -1122,7 +1234,8 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   let mut mds : List String := []
   for (_, d) in q.own do
     let (t, m) := d.text sme mds.length (whole := true)
-    texts := texts.push t
+    -- once it is in place wherever it is called, nobody needs the function itself
+    texts := texts.push (if q.linked then "\ndefine linkonce_odr hidden ".intercalate (t.splitOn "\ndefine weak_odr hidden ") else t)
     mds := mds ++ m
   for (_, d) in q.copied do
     let (t, m) := d.text false mds.length
@@ -1138,6 +1251,9 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
   if names.any (·.startsWith "wyve_team_") then
     more := more ++ [teamRuntime]
     names := globals names teamRuntime
+  if names.contains "wyve_expf" then
+    more := more ++ [expText]
+    names := globals names expText
   let asked := (emitSystem q.prints).filter fun (n, _) => names.contains n
   more := more ++ asked.map (·.2)
   names := (asked.map (·.2)).foldl globals names
@@ -1155,7 +1271,7 @@ def emitPart (file : String) (q : Part) (sme : Bool) : String := Id.run do
       names := names.erase "llvm.trap"
       if traps then more := more ++ ["\ndeclare void @wyve_stop() nounwind cold noreturn\n"]
   if q.main then more := more ++ [emitMain q.prints q.args]
-  let used := (intrinsics ++ smeIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations).filter fun (n, _) => names.contains (n.drop 1).toString
+  let used := (intrinsics ++ smeIntrinsics ++ vecIntrinsics ++ scanIntrinsics ++ teamIntrinsics ++ systemDeclarations).filter fun (n, _) => names.contains (n.drop 1).toString
   if !used.isEmpty then more := more ++ ["\n"] ++ used.map (·.2 ++ "\n")
   if !mds.isEmpty then more := more ++ ["\n"] ++ mds.mapIdx fun i m => s!"!{i} = {m}\n"
   return String.join (texts.toList ++ more)
@@ -1181,9 +1297,6 @@ def Def.weight : Def → Nat
 
 def Def.iface : Def → String
   | .fn f => f.iface | .kernel k => k.1.iface | .sys op => op.home.1
-
-def Def.calls : Def → List String
-  | .fn f => f.body.calls.map (·.fn) | _ => []
 
 /-- Cut a list where a piece is full. Where that is depends on a name now and then, so that
     after a change the later cuts soon are where they were. -/
@@ -1223,11 +1336,56 @@ def surround (find : String → Option Def) (prints : Bool) (own : Prog) : Part 
     else q := { q with declared := q.declared ++ [(f, d)] }
   return q
 
-/-- The module in pieces of about the weight `full`, for a program with its `main`. -/
-def pieces (p : VerifiedProg) (full : Nat) (main : Bool) : List Part :=
+/-- What LLVM has to do for a definition, going by its text: a scan has a short source, and many stages. -/
+def Def.work : Def → Nat
+  | .fn f => (Def.fn f).weight + (match f.accel with | some .scan => 400 | some .near => 250 | _ => 0)
+  | d => d.weight
+
+/-- A small module in up to `many` parts, for as many clangs at the same time. Functions stay together if one
+    calls the other and does not get a copy of it, so that LLVM knows as much about each as before. -/
+def share (find : String → Option Def) (many : Nat) (p : Prog) : List Prog := Id.run do
+  let names := Std.HashSet.ofList (p.map (·.1))
+  let big (f : String) := names.contains f && ((find f).map (·.weight)).getD 0 > 150
+  -- the groups: each with its functions
+  let mut groups : List (List String) := []
+  for (f, d) in p do
+    let near := f :: d.calls.filter big
+    let (with', others) := groups.partition fun g => g.any near.contains
+    groups := (near ++ with'.flatten).eraseDups :: others
+  -- what each needs of the prelude, which every part has for itself
+  let weigh (g : List String) : Nat × List (String × Nat) := Id.run do
+    let mut own := 0
+    let mut seen : List String := []
+    let mut lib : List (String × Nat) := []
+    let mut todo := g
+    while !todo.isEmpty do
+      let f := todo.head!
+      todo := todo.tail
+      if seen.contains f then continue
+      seen := f :: seen
+      let some d := find f | continue
+      if preludeNames.contains d.iface then lib := (f, d.work) :: lib else if g.contains f then own := own + d.work else continue
+      todo := d.calls ++ todo
+    return (own, lib)
+  let all := (groups.map fun g => (g, weigh g)).toArray.qsort fun a b => a.2.1 + (a.2.2.map (·.2)).sum > b.2.1 + (b.2.2.map (·.2)).sum
+  -- the largest first, each to where the least is then to be done
+  let mut bins : Array (List String × Nat × List String) := Array.replicate many ([], 0, [])
+  for (g, own, lib) in all do
+    let after (b : List String × Nat × List String) := b.2.1 + own + ((lib.filter fun l => !b.2.2.contains l.1).map (·.2)).sum
+    let mut best := 0
+    for k in [1:many] do if after bins[k]! < after bins[best]! then best := k
+    let b := bins[best]!
+    bins := bins.set! best (g ++ b.1, after b, lib.map (·.1) ++ b.2.2)
+  return (bins.toList.map fun b => p.filter fun d => b.1.contains d.1).filter (!·.isEmpty)
+
+/-- The module in pieces of about the weight `full`, for a program with its `main`. One that is a single
+    piece is shared by `many`. -/
+def pieces (p : VerifiedProg) (full : Nat) (main : Bool) (many : Nat := 1) : List Part :=
   let all := p.1.best
   let names := Std.HashMap.ofList all
-  (cut full (all.filter fun d => !preludeNames.contains d.2.iface)).map fun own =>
-    { surround (names[·]?) p.1.prints own with args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
+  let own := all.filter fun d => !preludeNames.contains d.2.iface
+  let cuts := match cut full own with | [one] => if many ≤ 1 then [one] else share (names[·]?) many one | cuts => cuts
+  cuts.map fun own =>
+    { surround (names[·]?) p.1.prints own with linked := true, args := p.1.args, main := main && own.any (·.1 == s!"{programName}_main") }
 
 end Wyve

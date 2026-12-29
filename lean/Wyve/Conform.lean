@@ -13,7 +13,8 @@ def Sig.renamed (s : Sig) (to : List String) : Sig :=
     contracts := { s.contracts with
       effect := s.contracts.effect.map fun e => ⟨e.reads.map new, e.writes.map new⟩
       bounds := s.contracts.bounds.map fun (x, n) => (new x, length n)
-      limits := s.contracts.limits.map fun (x, n) => (new x, n) } }
+      limits := s.contracts.limits.map fun (x, n) => (new x, n)
+      aligns := s.contracts.aligns.map fun (x, n) => (new x, n) } }
 
 /-- A method that is only in an `@implementation`, or in an `@interface Ball ()`, joins the others of its
     type, as one that only its own file can call. Where the two call a parameter by different names,

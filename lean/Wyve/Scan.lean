@@ -75,8 +75,11 @@ structure ScanFn where
   shape : fn.body = u.body
   side : u.sideOk fn = true
 
+/-- `@scan(require, near)` does without the wide loop. -/
+def ScanFn.wide (k : ScanFn) : Bool := k.fn.accel != some .near
+
 def Fn.toScan? (fn : Fn) : Option ScanFn :=
-  if fn.accel != some .scan then none else
+  if fn.accel != some .scan && fn.accel != some .near then none else
   match fn.body.scan? with
   | none => none
   | some u => match fn.body.same u.body with
@@ -93,15 +96,20 @@ inductive Look
   | each (w : Nat)
   /-- if `w` are left: pass over them, or return the first that succeeds, but only once -/
   | once (w : Nat)
-  /-- if any are left: the very last `w`, though some have been seen -/
+  /-- while more than `w` are left: pass over them, or return the first that succeeds. So some
+      are always left for `last`, and a length that `w` divides takes the same way as others. -/
+  | over (w : Nat)
+  /-- the very last `w`, though some have been seen -/
   | last (w : Nat)
   deriving Repr, DecidableEq
 
-/-- The stages for `n` elements. Most searches in long arrays end early, so the first ones are looked
-    at before the wide loop starts; short arrays do not come near it. -/
-def scanCode (n : Nat) : List Look :=
-  if 64 ≤ n then [.once 16, .once 16, .skim 64, .each 16, .last 16] else if 16 ≤ n then [.each 16, .last 16] else if 8 ≤ n then [.each 8, .last 8]
-  else if 4 ≤ n then [.each 4, .last 4] else [.each 1]
+/-- The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long
+    arrays end early, so the first ones are looked at before the wide loop starts. Without `wide`, there is
+    none, and not the question whether there are enough for it either. -/
+def scanCode (wide : Bool) (n : Nat) : List Look :=
+  if wide = true ∧ 128 ≤ n then [.once 16, .once 16, .skim 64, .over 32, .last 32] else if 32 < n then [.over 32, .last 32]
+  else if 16 ≤ n then [.once 16, .last 16] else if 8 ≤ n then [.once 8, .last 8]
+  else if 4 ≤ n then [.once 4, .last 4] else [.each 1]
 
 /-- The first of `w` elements from `k` on that passes. -/
 def firstIn (p : Nat → Bool) : Nat → Nat → Option Nat
@@ -134,8 +142,14 @@ def Look.run (ok p : Nat → Bool) (n : Nat) : Look → Nat → Nat → Option (
       | some (some r) => some (.error r)
       | some none => some (.ok (k + w))
     else some (.ok k)
-  | .last w, _ + 1, k =>
-    if k = n then some (.ok n) else match vector ok p (n - w) w with
+  | .over w, g + 1, k =>
+    if w < n - k then match vector ok p k w with
+      | none => none
+      | some (some r) => some (.error r)
+      | some none => Look.run ok p n (.over w) g (k + w)
+    else some (.ok k)
+  | .last w, _ + 1, _ =>
+    match vector ok p (n - w) w with
       | none => none
       | some (some r) => some (.error r)
       | some none => some (.ok n)
@@ -168,6 +182,6 @@ def Scan.readable (u : Scan) (env : GEnv) (m : Mem Cell) (k : Nat) : Bool :=
 def ScanFn.fast (k : ScanFn) (o : FOps) (vs : List ArgV) (m : Mem Cell) : Option Nat :=
   let env := bindEnv k.fn.names vs
   let n := (argSize k.fn.names vs k.u.n).toNat
-  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode n) 0
+  runLooks (k.u.readable env m) (k.u.passes o env (bindVars k.fn.names vs) m) n (scanCode k.wide n) 0
 
 end Wyve

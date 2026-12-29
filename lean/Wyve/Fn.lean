@@ -59,8 +59,8 @@ def Store.get {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) : t.den := loo
 def Store.set {K} [DecidableEq K] (s : Store K) (t : GTy) (k : K) (v : t.den) : Store K :=
   { s with log := put t k v s.log }
 
-/-- `wadd` drops what does not fit. No source asks for it: see `Opt`. -/
-inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd
+/-- `wadd`, `wsub` and `wmul` drop what does not fit. No source asks for them: see `Opt`. -/
+inductive IOp | add | sub | mul | div | rem | and | or | xor | shl | shr | wadd | wsub | wmul
   deriving DecidableEq, Repr
 inductive Cmp | lt | le | gt | ge | eq | ne
   deriving DecidableEq, Repr
@@ -95,6 +95,7 @@ def FOps.cells (o : FOps) : Ops Cell where
   lit b := GTy.f32.toCell (o.lit b)
   bin op a b := GTy.f32.toCell (o.bin op (GTy.f32.ofCell a) (GTy.f32.ofCell b))
   neg a := GTy.f32.toCell (o.neg (GTy.f32.ofCell a))
+  exp a := GTy.f32.toCell (o.exp (GTy.f32.ofCell a))
   fma a b c := GTy.f32.toCell (o.fma (GTy.f32.ofCell a) (GTy.f32.ofCell b) (GTy.f32.ofCell c))
 
 inductive GE : GTy → Type
@@ -228,6 +229,8 @@ def IOp.signed (op : IOp) {w : Nat} (a b : BitVec w) : Except Stop (BitVec w) :=
   | .rem => if b.toInt = 0 then .error .trap else
       if a.toInt = -(2 ^ (w - 1)) ∧ b.toInt = -1 then .error .trap else .ok (BitVec.ofInt w (a.toInt.tmod b.toInt))
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -243,6 +246,8 @@ def IOp.u64 (op : IOp) (a b : BitVec 64) : Except Stop (BitVec 64) :=
   | .div => if b = 0 then .error .trap else fit (a.toNat / b.toNat)
   | .rem => if b = 0 then .error .trap else fit (a.toNat % b.toNat)
   | .wadd => .ok (a + b)
+  | .wsub => .ok (a - b)
+  | .wmul => .ok (a * b)
   | .and => .ok (a &&& b)
   | .or => .ok (a ||| b)
   | .xor => .ok (a ^^^ b)
@@ -614,6 +619,8 @@ def Buf.size (b : Buf) : String := sizeName b.name
 /-- What a function asks of the CPU: its matrix unit with `@outer` or `@transpose`, its
     vectors with `@scan`. -/
 inductive Accel | outer | transpose | product | scan
+  /-- a scan that mostly ends early: without the loop over 64 bytes at a time -/
+  | near
   deriving DecidableEq, Repr, Inhabited
 
 /-- A struct's fields, in order. -/
@@ -681,7 +688,7 @@ def Fn.run (o : FOps) (fn : Fn) (call : CallSem) (n : Nat) (f : Frame) : Option 
 def outputName : String := "WYVOutput"
 
 /-- The interfaces that are the language's own. -/
-def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVFormat"]
+def preludeNames : List String := ["WYVString", "WYVBytes", outputName, "WYVSystem", "WYVTable", "WYVSort", "WYVCopy", "WYVOrder", "WYVFile", "WYVInput", "WYVProcessInfo", "WYVBits", "WYVMath", "WYVFormat"]
 
 /-- The interface that has what a program adds to strings, `@interface WYVString (Words)`. It is one of the program's
     own, so that nothing takes it for a part of the prelude. -/
@@ -926,6 +933,9 @@ def GS.calls : GS → List CallNode
   | .while _ b => b.calls
   | .call c => [c]
   | _ => []
+
+def Def.calls : Def → List String
+  | .fn f => f.body.calls.map (·.fn) | _ => []
 
 /-- The arrays it returns, or parts of them. -/
 def GS.returns : GS → List (String × String)

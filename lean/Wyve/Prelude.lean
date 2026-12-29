@@ -16,9 +16,12 @@ def prelude : String := "
 - (WYVUInteger)indexOf:(WYVByte)byte;
 - (WYVUInteger)indexOfString:(WYVString *)part;
 - (int)compare:(WYVString *)other;
+- (int)orderBefore:(WYVString *)other;
+- (int)orderUneven:(WYVString *)other;
 - (WYVUInt64)firstEight;
 - (WYVUInt64)eight;
 - (WYVUInt64)eightInOrder;
+- (WYVUInt64)fourInOrder;
 - (WYVUInt64)firstEightFrom:(WYVUInteger)start;
 - (WYVUInteger)commonStart:(WYVString *)other;
 - (WYVString *)substringToIndex:(WYVUInteger)end;
@@ -74,10 +77,45 @@ def prelude : String := "
 + (WYVString *)argumentAtIndex:(WYVUInteger)index;
 @end
 
-// Loops over bytes that run on whole vectors. All return `n` if there is no such place.
+@interface WYVMath
++ (float)exp:(float)x;
+@end
+
+@implementation WYVMath
+
+// see Exp.lean: the same steps as in a kernel
++ (float)exp:(float)x
+{
+    if (x != x) { return x; }
+    float y = x;
+    if (y < -104.0f) { y = -104.0f; }
+    if (y > 89.0f) { y = 89.0f; }
+    float k = fma(y, 1.44269502f, 12582912.0f) - 12582912.0f;
+    float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, y));
+    float p = fma(r, 0.00138490053f, 0.00836894847f);
+    p = fma(p, r, 0.0416700207f);
+    p = fma(p, r, 0.166665196f);
+    p = fma(p, r, 0.49999997f);
+    p = fma(p, r, 1.0f);
+    p = fma(p, r, 1.0f);
+    int n = (int)k;
+    int h = (n - (n & 1)) / 2;
+    float a = [WYVBits toFloat:(WYVUInt64)(h + 127) << 23];
+    float b = [WYVBits toFloat:(WYVUInt64)(n - h + 127) << 23];
+    return p * a * b;
+}
+
+@end
+
+// Loops over bytes that run on whole vectors. All but the first return `n` if there is no such place.
 @interface WYVBytes
+@bounds(a: n, b: n)
++ (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
+// the same for two that mostly differ soon
+@bounds(a: n, b: n) @scan(require, near)
++ (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
 + (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
@@ -86,7 +124,31 @@ def prelude : String := "
 
 @implementation WYVBytes
 
+// Are they the same? One length for both, so that nothing is asked twice.
++ (BOOL)same:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    WYVString *x = [WYVString stringWithBytes:a length:n];
+    WYVString *y = [WYVString stringWithBytes:b length:n];
+    if (n > 64) {
+        // most long ones that differ do so early
+        if ((([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight])
+            | ([[x substringFromIndex:32] eight] ^ [[y substringFromIndex:32] eight]) | ([[x substringFromIndex:40] eight] ^ [[y substringFromIndex:40] eight]) | ([[x substringFromIndex:48] eight] ^ [[y substringFromIndex:48] eight]) | ([[x substringFromIndex:56] eight] ^ [[y substringFromIndex:56] eight])) != 0) { return NO; }
+        return [WYVBytes nearDifferenceOf:a + 64 and:b + 64 count:n - 64] == n - 64;
+    }
+    if (n > 32) {
+        return (([x eight] ^ [y eight]) | ([[x substringFromIndex:8] eight] ^ [[y substringFromIndex:8] eight]) | ([[x substringFromIndex:16] eight] ^ [[y substringFromIndex:16] eight]) | ([[x substringFromIndex:24] eight] ^ [[y substringFromIndex:24] eight]) | ([[x substringFromIndex:n - 32] eight] ^ [[y substringFromIndex:n - 32] eight]) | ([[x substringFromIndex:n - 24] eight] ^ [[y substringFromIndex:n - 24] eight]) | ([[x substringFromIndex:n - 16] eight] ^ [[y substringFromIndex:n - 16] eight]) | ([[x substringFromIndex:n - 8] eight] ^ [[y substringFromIndex:n - 8] eight])) == 0;
+    }
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return NO; } }
+    return YES;
+}
+
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
+
++ (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
     return n;
@@ -110,24 +172,19 @@ def prelude : String := "
 
 - (WYVUInteger)length { return self.length; }
 
+// Up to 32 bytes, as most names are, are compared where this is called; the others in `same:and:count:`.
 - (BOOL)isEqualToString:(WYVString *)other
 {
     WYVUInteger n = self.length;
     if (n != other.length) { return NO; }
-    // short ones as two, four or eight numbers, which overlap: no loop, and no branch on where they differ
-    if (n >= 8 && n <= 64) {
-        WYVUInt64 d = ([self eight] ^ [other eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight]);
-        if (n <= 16) { return d == 0; }
-        d = d | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]);
-        if (n <= 32) { return d == 0; }
-        return (d | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight])
-            | ([[self substringFromIndex:n - 24] eight] ^ [[other substringFromIndex:n - 24] eight]) | ([[self substringFromIndex:n - 32] eight] ^ [[other substringFromIndex:n - 32] eight])) == 0;
+    // as numbers that overlap: no loop, and no branch on where they differ
+    if (n > 16) {
+        if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
+        return (([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0;
     }
-    if (n < 8) { return [WYVBytes differenceOf:self.bytes and:other.bytes count:n] == n; }
-    // most long ones that differ do so early
-    if ((([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:16] eight] ^ [[other substringFromIndex:16] eight]) | ([[self substringFromIndex:24] eight] ^ [[other substringFromIndex:24] eight])
-        | ([[self substringFromIndex:32] eight] ^ [[other substringFromIndex:32] eight]) | ([[self substringFromIndex:40] eight] ^ [[other substringFromIndex:40] eight]) | ([[self substringFromIndex:48] eight] ^ [[other substringFromIndex:48] eight]) | ([[self substringFromIndex:56] eight] ^ [[other substringFromIndex:56] eight])) != 0) { return NO; }
-    return [WYVBytes differenceOf:self.bytes + 64 and:other.bytes + 64 count:n - 64] == n - 64;
+    if (n >= 8) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
+    if (n >= 4) { return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0; }
+    return [WYVBytes same:self.bytes and:other.bytes count:n];
 }
 
 - (BOOL)hasPrefix:(WYVString *)start
@@ -205,6 +262,8 @@ def prelude : String := "
         | (WYVUInt64)self[4] << 24 | (WYVUInt64)self[5] << 16 | (WYVUInt64)self[6] << 8 | (WYVUInt64)self[7];
 }
 
+- (WYVUInt64)fourInOrder { return (WYVUInt64)self[0] << 24 | (WYVUInt64)self[1] << 16 | (WYVUInt64)self[2] << 8 | (WYVUInt64)self[3]; }
+
 - (WYVUInt64)firstEight
 {
     if (self.length >= 8) {
@@ -225,23 +284,56 @@ def prelude : String := "
     return [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
 }
 
-- (int)compare:(WYVString *)other
+// -1, 0 or 1, for two of the same length: so what is asked of one is never asked again of the other.
+// Eight or four bytes at a time, and the first that differ are picked without a branch, as where
+// that is cannot be foretold. The last ones overlap those before, which are the same by then.
+- (int)orderBefore:(WYVString *)other
 {
-    WYVUInteger both = self.length;
-    if (other.length < both) { both = other.length; }
-    // Eight bytes at a time, and the first eight that differ are picked without a branch, as where
-    // that is cannot be foretold. The last ones overlap those before, which are the same by then.
-    if (both >= 8 && both <= 16) {
-        WYVUInt64 a = [[self substringFromIndex:both - 8] eightInOrder];
-        WYVUInt64 b = [[other substringFromIndex:both - 8] eightInOrder];
+    WYVUInteger n = self.length;
+    if (n != other.length) { return 0; }
+    // the long ones first: for them every question on the way counts, as the first bytes mostly decide
+    if (n > 16) {
+        WYVUInteger i = [WYVBytes nearDifferenceOf:self.bytes and:other.bytes count:n];
+        if (i < n) { return self[i] < other[i] ? -1 : 1; }
+        return 0;
+    }
+    if (n >= 8) {
+        WYVUInt64 a = [[self substringFromIndex:n - 8] eightInOrder];
+        WYVUInt64 b = [[other substringFromIndex:n - 8] eightInOrder];
         WYVUInt64 a0 = [self eightInOrder];
         WYVUInt64 b0 = [other eightInOrder];
         if (a0 != b0) { a = a0; b = b0; }
         if (a != b) { return a < b ? -1 : 1; }
-    } else {
-        WYVUInteger i = [WYVBytes differenceOf:self.bytes and:other.bytes count:both];
-        if (i < both) { return self[i] < other[i] ? -1 : 1; }
+        return 0;
     }
+    if (n >= 4) {
+        WYVUInt64 a = [[self substringFromIndex:n - 4] fourInOrder];
+        WYVUInt64 b = [[other substringFromIndex:n - 4] fourInOrder];
+        WYVUInt64 a0 = [self fourInOrder];
+        WYVUInt64 b0 = [other fourInOrder];
+        if (a0 != b0) { a = a0; b = b0; }
+        if (a != b) { return a < b ? -1 : 1; }
+        return 0;
+    }
+    for (WYVUInteger i = 0; i < n; i++) {
+        if (self[i] != other[i]) { return self[i] < other[i] ? -1 : 1; }
+    }
+    return 0;
+}
+
+- (int)compare:(WYVString *)other
+{
+    if (self.length == other.length) { return [self orderBefore:other]; }
+    return [self orderUneven:other];
+}
+
+// Apart from the above, which so has nothing to save for later.
+- (int)orderUneven:(WYVString *)other
+{
+    WYVUInteger both = self.length;
+    if (other.length < both) { both = other.length; }
+    int order = [[self substringToIndex:both] orderBefore:[other substringToIndex:both]];
+    if (order != 0) { return order; }
     if (self.length < other.length) { return -1; }
     if (self.length > other.length) { return 1; }
     return 0;
@@ -951,7 +1043,7 @@ def preludeTables : String :=
 @bounds(text: n)
 + (WYVByte)byte:(WYVUInteger)i in:(WYVUInteger)v of:(const WYVByte *)text count:(WYVUInteger)n;
 @bounds(keys: used, ends: count)
-+ (void)sort:(WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count;
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count;
 @bounds(keys: used, ends: count)
 + (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by;
 + (void)split:(WYVString *)text by:(WYVString *)by to:(WYVMutableArray<WYVByte> *)keys ends:(WYVMutableArray<WYVUInteger> *)ends;
@@ -980,8 +1072,8 @@ def preludeTables : String :=
     WYVUInteger at = h & (room - 1);
     while (slots[at] != 0) {
         WYVUInteger k = slots[at];
-        WYVUInteger start = ends[k - 1];
-        WYVUInteger length = ends[k] - start;
+        WYVUInteger start = ends[k] >> 28;
+        WYVUInteger length = ends[k] & 268435455;
         if (length == key.length) {
             WYVUInteger same = [WYVBytes differenceOf:keys + start and:key.bytes count:length];
             if (same == length) { return k; }
@@ -997,8 +1089,7 @@ def preludeTables : String :=
     WYVUInteger from = first;
     if (from == 1) { for (WYVUInteger i = 0; i < room; i++) { slots[i] = 0; } }
     while (from <= k) {
-        WYVUInteger start = ends[from - 1];
-        WYVString *key = [WYVString stringWithBytes:keys + start length:ends[from] - start];
+        WYVString *key = [WYVString stringWithBytes:keys + (ends[from] >> 28) length:ends[from] & 268435455];
         WYVUInt64 h = [WYVTable hash:key];
         WYVUInteger at = h & (room - 1);
         while (slots[at] != 0) { at = (at + 1) & (room - 1); }
@@ -1007,22 +1098,13 @@ def preludeTables : String :=
     }
 }
 
-// The strings themselves change places, by way of a copy.
-+ (void)sort:(WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count
+// Only the numbers change places: what a string is made of stays where it is, as there may be other names for it.
++ (void)sort:(const WYVByte *)keys used:(WYVUInteger)used ends:(WYVUInteger *)ends count:(WYVUInteger)count
 {
     @autoreleasepool {
         WYVArray<WYVUInteger> *order = [WYVTable sortKeys:keys used:used ends:ends count:count];
-        WYVArray<WYVByte> *bytes = [WYVArray<WYVByte> arrayWithLength:used];
         WYVArray<WYVUInteger> *next = [WYVArray<WYVUInteger> arrayWithLength:count];
-        WYVUInteger at = 0;
-        for (WYVUInteger i = 0; i < order.length; i++) {
-            WYVUInteger start = ends[order[i]];
-            WYVUInteger length = ends[order[i] + 1] - start;
-            [WYVCopy byte:keys + start to:bytes + at count:length];
-            at += length;
-            next[i + 1] = at;
-        }
-        [WYVCopy byte:bytes to:keys count:used];
+        for (WYVUInteger i = 0; i < order.length; i++) { next[i + 1] = ends[order[i] + 1]; }
         [WYVCopy uint64:next to:ends count:count];
     }
 }
@@ -1030,12 +1112,14 @@ def preludeTables : String :=
 + (WYVString *)join:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count by:(WYVString *)by
 {
     if (count < 2) { return @\"\"; }
-    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:used + (count - 2) * by.length];
+    WYVUInteger letters = 0;
+    for (WYVUInteger i = 1; i < count; i++) { letters += ends[i] & 268435455; }
+    WYVArray<WYVByte> *all = [WYVArray<WYVByte> arrayWithLength:letters + (count - 2) * by.length];
     WYVUInteger at = 0;
     for (WYVUInteger i = 0; i + 1 < count; i++) {
         if (i > 0) { [WYVCopy byte:by.bytes to:all + at count:by.length]; at += by.length; }
-        WYVUInteger length = ends[i + 1] - ends[i];
-        [WYVCopy byte:keys + ends[i] to:all + at count:length];
+        WYVUInteger length = ends[i + 1] & 268435455;
+        [WYVCopy byte:keys + (ends[i + 1] >> 28) to:all + at count:length];
         at += length;
     }
     return [WYVString stringWithBytes:all length:at];
@@ -1051,16 +1135,16 @@ def preludeTables : String :=
         if (by.length == 1) { end = [rest indexOf:by[0]]; } else { end = [rest indexOfString:by]; }
         if (end == rest.length) { break; }
         WYVString *part = [rest substringFrom:0 length:end];
-        [keys addObjectsFromArray:part];
-        [ends addObject:keys.count];
+        WYVUInteger placed = [WYVTable put:part into:keys];
+        [ends addObject:placed];
         at += end + by.length;
     }
     WYVString *last = [text substringFrom:at length:text.length - at];
-    [keys addObjectsFromArray:last];
-    [ends addObject:keys.count];
+    WYVUInteger placed = [WYVTable put:last into:keys];
+    [ends addObject:placed];
 }
 
-// a string in a struct: see `Texts.lean`
+// a string in a struct, an array or a dictionary, as a number: see `Texts.lean`
 + (WYVUInteger)put:(WYVString *)s into:(WYVMutableArray<WYVByte> *)text
 {
     WYVUInteger n = s.length;
@@ -1084,14 +1168,13 @@ def preludeTables : String :=
 
 + (WYVString *)keyAt:(WYVUInteger)i " ++ table ++ "
 {
-    WYVUInteger start = ends[i];
-    return [WYVString stringWithBytes:keys + start length:ends[i + 1] - start];
+    return [WYVString stringWithBytes:keys + (ends[i + 1] >> 28) length:ends[i + 1] & 268435455];
 }
 
 " ++ each (fun w t => s!"+ ({t}){w}At:(WYVUInteger)k in:(const {t} *)values count:(WYVUInteger)count \{ return values[k]; }
 ") ++ sorted (fun w t => merge s!"+ (WYVArray<WYVUInteger> *){w}Order:(const {t} *)values count:(WYVUInteger)count" "right = values[a + 1] < values[b + 1];") ++
   merge "+ (WYVArray<WYVUInteger> *)sortKeys:(const WYVByte *)keys used:(WYVUInteger)used ends:(const WYVUInteger *)ends count:(WYVUInteger)count"
-    "WYVString *x = [WYVString stringWithBytes:keys + ends[a] length:ends[a + 1] - ends[a]]; WYVString *y = [WYVString stringWithBytes:keys + ends[b] length:ends[b + 1] - ends[b]]; right = [x compare:y] < 0;" ++ "
+    "WYVString *x = [WYVString stringWithBytes:keys + (ends[a + 1] >> 28) length:ends[a + 1] & 268435455]; WYVString *y = [WYVString stringWithBytes:keys + (ends[b + 1] >> 28) length:ends[b + 1] & 268435455]; right = [x compare:y] < 0;" ++ "
 @end
 "
 

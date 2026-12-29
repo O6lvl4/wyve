@@ -98,22 +98,40 @@ partial def Texts.typeOf (t : Texts) : SExpr → Option String
   | .call n "#make" _ => some n
   | .call i s _ => match t.at? i with
     | some (_, _, .struct n) => (t.sigOf (n, true, s)).bind (·.givesStruct)
+    | some (_, _, .text) => added s
     | some _ => none
-    | none => (t.sigOf (i, false, s)).bind (·.givesStruct)
+    | none => ((t.sigOf (i, false, s)) <|> t.sigOf (addedToStrings, true, s)).bind (·.givesStruct)
   | .send to s _ => do
-    let n ← t.typeOf to
+    let some n := t.typeOf to | added s
     if s.startsWith "." then match t.walk n ((s.drop 1).toString.splitOn ".") with | .struct n => some n | _ => none
     else (← t.sigOf (n, true, s)).givesStruct
   | _ => none
+where
+  /-- one that the program has added to strings -/
+  added (s : String) : Option String := (t.sigOf (addedToStrings, true, s)).bind (·.givesStruct)
+
+/-- A method that the program has added to strings, as sent to `to`. -/
+def Texts.added (t : Texts) (s : String) (to : SExpr) : Option (Method × Sig × Option SExpr) :=
+  (t.sigOf (addedToStrings, true, s)).map fun g => ((addedToStrings, true, s), g, some to)
 
 /-- The method that a call or a message is to, and what `self` is there. -/
 def Texts.target (t : Texts) : SExpr → Option (Method × Sig × Option SExpr)
   | .call i s _ => match t.at? i with
     | some (_, _, .struct n) => (t.sigOf (n, true, s)).map fun g => ((n, true, s), g, some (.var i))
+    | some (_, _, .text) => t.added s (.var i)
     | some _ => none
-    | none => (t.sigOf (i, false, s)).map fun g => ((i, false, s), g, none)
-  | .send to s _ => do let n ← t.typeOf to; let g ← t.sigOf (n, true, s); some ((n, true, s), g, some to)
+    | none => ((t.sigOf (i, false, s)).map fun g => ((i, false, s), g, none)) <|> t.added s (.var i)
+  | .send to s _ => match t.typeOf to with
+    | some n => (t.sigOf (n, true, s)).map fun g => ((n, true, s), g, some to)
+    | none => t.added s to
   | _ => none
+
+/-- Does the method return its string in a struct of its own? One that can make an array longer hands that back, and a
+    string cannot come along as such. The number that a struct has for it can. -/
+def Texts.boxes (t : Texts) (m : Method) : Bool := (t.sigOf m).any (·.givesStruct == some boxName)
+
+/-- Is it a call whose string comes in a struct? -/
+def Texts.boxed (t : Texts) (e : SExpr) : Bool := (t.target e).any fun (_, s, _) => s.givesStruct == some boxName
 
 /-- What a parameter is, if it is a struct with strings in it, or an array of those. -/
 def Texts.holds (t : Texts) (ty : Ty) : Option Holder := match ty with
@@ -254,7 +272,7 @@ def Texts.longer (t : Texts) (h : String) : X SExpr := do
     useText h; return .var h
   -- a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
   if t.level == 0 && !t.grows.contains t.own then useText callerText; return .var callerText
-  refuseX t.line "a new string for a struct from outside this @autoreleasepool" (unsupported := true)
+  refuseX t.line "a new string for a struct or a dictionary from outside this @autoreleasepool" (unsupported := true)
     (notes := ["its characters would have to outlive this pool: do it outside, or keep the strings in arrays of their own until then"])
 
 def Texts.home (t : Texts) (x : String) : String := (t.homes.lookup x).getD (levelText t.level)
@@ -267,6 +285,8 @@ def lengthOfText (v : SExpr) : SExpr := .bit .and v (.int (2 ^ 28 - 1))
 mutual
 /-- An expression that is no struct. -/
 partial def Texts.expr (t : Texts) (e : SExpr) : X SExpr := do
+  let inBox := "." ++ boxField
+  if t.boxed e then return ← t.expr (.send e inBox [])
   match e with
   | .var x => match t.at? x with
     | some (h, _, .text) => stringIn (t.home h) e
@@ -300,6 +320,8 @@ partial def Texts.expr (t : Texts) (e : SExpr) : X SExpr := do
     if (t.target e).isSome || s == "#make" then return (← t.made e (levelText t.level)).1
     return .call i s (← as.mapM t.expr)
   | .send to s as =>
+    if t.boxed to && !s.startsWith inBox then
+      return ← t.expr (if s.startsWith "." then .send to (inBox ++ s) as else .send (.send to inBox []) s as)
     match to with
     | .index a _ => if let some (_, _, .text) := t.at? a then return ← t.message to s as
     | _ => pure ()
@@ -367,6 +389,10 @@ partial def Texts.put (t : Texts) (e : SExpr) (want : String) : X SExpr := do
     return ← match v with | .index a i => return .index a (← t.expr i) | v => pure v
   if e matches .int _ | .neg _ | .float _ | .double _ | .bool _ | .cmp .. | .logic .. | .not _ | .bin .. | .cast .. then refuseX t.line "a string is needed here"
   if e matches .string [] then return .int 0
+  if t.boxed e then
+    let (e, h) ← t.made e want
+    let v : SExpr := .send e ("." ++ boxField) []
+    return ← if h == want then pure v else return .call "WYVTable" "put:into:" [← stringIn h v, ← t.longer want]
   return .call "WYVTable" "put:into:" [← t.expr e, ← t.longer want]
 
 /-- A call, with the texts that go along. -/
@@ -412,6 +438,8 @@ partial def Texts.sent (t : Texts) (e : SExpr) (want : String) : X (SExpr × Str
   let args := out ++ more
   return (match e, me with
     | .send .., some to => .send to m.2.2 args
+    -- to a string in a struct, which is an expression by now
+    | .call i s _, some to => if t.at? i matches some (_, _, .text) then .send to s args else .call i s args
     | .call i s _, _ => .call i s args
     | e, _ => e, result)
 end
@@ -465,14 +493,18 @@ partial def Texts.stmt (t : Texts) (s : SStmt) : X (List SStmt) := do
       if t.home h == t.home g || !t.has type then return [s]
       return [.loop ".j" 0 0 (.var (manyOf y)) (← t.with type (.index y (.var ".j")) (t.home h) l fun e => .expr (.call x "addObject:" [e]) l) l]
     | _, _ => return [.expr (.call x "addObjectsFromArray:" [← t.expr (.var y)]) l]
-  | .ret (some e) l => match t.typeOf e with
+  | .ret (some e) l =>
+    let boxes := t.boxes t.own
+    let e : SExpr := if boxes && !t.boxed e then .call boxName "#make" [e] else e
+    if !boxes && t.boxed e then return [.ret (some (← t.expr e)) l]
+    match t.typeOf e with
     | some type => t.with type e callerText l fun e => .ret (some e) l
     | none => return [.ret (some (← t.expr e)) l]
   | .decl ty x e l => return [.decl ty x (← t.expr e) l]
   | .ite c a b l => return [.ite (← t.expr c) (← t.stmts a) (← t.stmts b) l]
   | .while c b u l => return [.while (← t.expr c) (← t.stmts b) (← t.stmts u) l]
   | .loop iv lo sub hi b l => return [.loop iv lo sub (← t.expr hi) (← t.stmts b) l]
-  | .expr e l => return [.expr (← t.expr e) l]
+  | .expr e l => return [.expr (← if t.boxed e then return (← t.made e (levelText t.level)).1 else t.expr e) l]
   | .log ps l => return [.log (← ps.mapM fun (p, e) => return (p, ← t.expr e)) l]
   | .buffer ty x n l => return [.buffer ty x (← t.expr n) l]
   | .records ty x n l => return [.records ty x (← t.expr n) l]
@@ -547,23 +579,27 @@ def Module.shape (m : Module) (changing : List (String × String)) (type : Strin
 def Module.texted (m : Module) : E Module := do
   if m.texts.isEmpty then return m
   let changing := m.changing
-  let sigs := m.ifaces.flatMap fun ((n, sigs, _) : String × List Sig × Nat) => sigs.map fun s => ((n, s.method, s.selector), s)
-  let t : Texts := { structs := m.structs, parts := m.parts, texts := m.texts, sigs, changing, grows := [] }
+  let growing (s : Sig) : Bool := s.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "growing " | _ => false
+  -- those that make a text longer are only known in the end
+  let box (grows : List Method) (n : String) (s : Sig) : Sig :=
+    if s.givesString && (growing s || grows.contains (n, s.method, s.selector)) then { s with givesString := false, gives := none, givesStruct := some boxName } else s
+  let sigs (grows : List Method) := m.ifaces.flatMap fun ((n, sigs, _) : String × List Sig × Nat) => sigs.map fun s => ((n, s.method, s.selector), box grows n s)
+  let t : Texts := { structs := m.structs, parts := m.parts, texts := m.texts, sigs := sigs [], changing, grows := [] }
   let mut grows : List Method := []
-  for _ in List.range (sigs.length + 1) do
+  for _ in List.range ((sigs []).length + 1) do
     let mut more := grows
     for (n, defs, _) in m.impls do
       for (d, b) in defs do
         let own : Method := (n, d.method, d.selector)
-        if (← { t with grows }.function own d b).2 && !more.contains own then more := own :: more
+        if (← { t with grows, sigs := sigs grows }.function own d b).2 && !more.contains own then more := own :: more
     if more.length == grows.length then break
     grows := more
-  let t := { t with grows }
+  let t := { t with grows, sigs := sigs grows }
   let impls ← m.impls.mapM fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => do
     return (n, ← defs.mapM fun ((d, b) : Sig × List SStmt) => do
       let own : Method := (n, d.method, d.selector)
-      return (← t.sig own d, (← t.function own d b).1), l)
-  let ifaces ← m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => t.sig (n, s.method, s.selector) s, l)
+      return (← t.sig own (box grows n d), (← t.function own d b).1), l)
+  let ifaces ← m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => t.sig (n, s.method, s.selector) (box grows n s), l)
   return { m with impls, ifaces }
 
 end Wyve
