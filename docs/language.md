@@ -267,8 +267,8 @@ Memory that lives longer comes from a pool:
 
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. There is no `alloc`, as nothing
-is owned by a variable. A function may return an array of plain values, a part of one, or a string,
-but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
+is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
+but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
 array cannot be freed early.
 
@@ -277,7 +277,7 @@ An array that grows is from a pool too:
 ```objc
 MutableArray<int> *found = [MutableArray<int> array];
 for (UInteger i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
-return found;                                   // to the caller as `Array<int> *`, found.count long
+return found;                                   // to the caller, found.count long
 ```
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
@@ -318,9 +318,27 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 [Words count:line into:seen];
 ```
 
-Such a method can return a number, a struct or a string, but not an array yet: let it take another one to put it in.
+Such a function cannot have an `@effect`, or be called from C yet.
 
-Such a function cannot return an array, have an `@effect`, or be called from C yet.
+A method returns arrays and dictionaries as in Objective-C:
+
+```objc
++ (Array<String *> *)longer:(UInteger)n in:(Array<String *> *)words {
+    MutableArray<String *> *found = [MutableArray array];
+    for (String *w in words) { if (w.length > n) { [found addObject:w]; } }
+    return found;                               // the caller has this very one: nothing is copied
+}
+
+Array<String *> *some = [Words longer:3 in:words];
+[Words longer:3 in:words].count; [Words longer:3 in:words][0]; [[Words longer:3 in:words] lastObject];
+for (String *w in [Words longer:3 in:words]) { … }
+```
+
+What is returned is the caller's own: later changes of what it was made from do not show in it. It lies in the caller's pool,
+also if it was made in an `@autoreleasepool` of the method. An array that is made in the method and returned at its end is not
+copied; `return self.items;` copies. `Array<T> *` cannot be given to a `MutableArray<T> *`; `[[… f] mutableCopy]` can. Such a call
+cannot stand after `&&`, `||` or `?`, or in the condition of a loop: give what it returns a name first. C cannot call these
+methods, but for those that return an array of numbers of their own.
 
 One that only reads takes an `Array<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
 either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
@@ -368,7 +386,7 @@ String *all = [names componentsJoinedByString:@", "];
 ```
 
 Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
-but not replaced, and functions cannot return such an array: they fill one they are passed.
+but not replaced.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
@@ -655,6 +673,70 @@ pointer and no `volatile` to write.
 - `at:` is the only way to a device, and **nothing can check the address**. Of a package, `wyvec add` says if it
   can reach any address.
 - A device cannot be in a struct, an array or a block yet.
+
+### Interrupts
+
+A device calls a method when something happens, as a delegate is called in Objective-C:
+
+```objc
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x1C)
+@property UInt32 clear;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+@end
+```
+
+`@interrupt(34, at: 0x09010000)` says what is so in the machine: the clock at this address sends interrupt 34. That clock is
+`self`. The method takes and returns nothing, so what the interrupted code was working on is out of its reach.
+
+What the two tell each other goes through a `Shared`. There is one of each for the whole program, `[Ticks shared]`, it starts out as
+zeros, and its properties are `atomic`: a `Byte`, a `UInt32` or a `UInt64`. `+=`, `-=`, `++` and `--` are one step here, which
+they are not in Objective-C. What reads a property and then writes it, as in `ticks.count = ticks.count * 2`, is refused. Two
+statements are two steps: an interrupt can come between them.
+
+Where several values only make sense together, they are `nonatomic`, and `@synchronized` keeps interrupts waiting:
+
+```objc
+@interface Ball : Shared
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+@synchronized (ball) {
+    x = ball.x;
+    y = ball.y;
+}
+```
+
+In Objective-C `nonatomic` is a promise to be careful. Here a `nonatomic` property of a `Shared` is refused anywhere but inside of
+`@synchronized` on it, and in the method that an interrupt calls, as no other one comes until that is done. This is also why nothing
+else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. This is for one processor:
+interrupts wait, other processors would not.
+
+`[Processor waitForInterrupt]` sleeps until there was one. It can return earlier, so it belongs in a loop that asks for what it
+waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
+
+`@interrupt`, `Shared` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
+the program.
+
+### Without a system
 
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.

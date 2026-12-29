@@ -1,0 +1,615 @@
+//! A method that returns an array of strings, of structs or of arrays, an array that can grow, or a dictionary, is given one
+//! that is empty by who calls it, and fills that. So what it returns lies in the pool of the caller from the start, and an array
+//! that is made and returned at the end is that one itself: nothing is copied.
+
+use crate::elements::var;
+use crate::parse::ends_there;
+use crate::program::*;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What a parameter for it is called where no variable of the method is what it returns.
+const OUT: &str = "given$";
+/// What the selector ends with that takes it. No message shows it: see `lex::as_written`.
+pub const INTO: &str = "__into:";
+
+/// A method that returns one: whose, its name, how it is held, and what is in it.
+pub type Giving = (String, String, String, String);
+
+/// The variables, and what they are: a struct, or something else.
+type Names = Vec<(String, String)>;
+
+struct Given<'a> {
+    program: &'a Program,
+    giving: &'a [Giving],
+    /// Those that return an array of numbers as it is
+    plain: &'a [Giving],
+    /// How many have been given a name
+    count: u64,
+}
+
+fn no_name<T>(line: u64) -> E<T> {
+    unsupported(line, String::from("an array from a call that may not be made, or is made again each time: give it a name first"))
+}
+
+/// Without the `[… mutableCopy]` or `[… copy]` around it, as what is given is copied, or is new.
+fn bare(e: &Expr) -> Expr {
+    match e {
+        Expr::Call(x, f, _) if f == "mutableCopy" || f == "copy" => var(x),
+        Expr::Send(x, f, _) if f == "mutableCopy" || f == "copy" => (**x).clone(),
+        e => e.clone(),
+    }
+}
+
+/// A new array or dictionary `x`.
+fn new_one(kind: &str, of: &str, x: &str, line: u64) -> Stmt {
+    match kind {
+        "dictionary" => Stmt::Growing(format!("dictionary {of}"), String::from(x), Expr::Int(0), line),
+        _ => Stmt::Growing(String::from(of), String::from(x), Expr::Int(8), line),
+    }
+}
+
+fn shown(kind: &str, of: &str) -> String {
+    let star = if of == "WYVString" { " *" } else { "" };
+    match (kind, of.strip_prefix('[').map(|t| t.trim_end_matches(']'))) {
+        ("dictionary", _) => format!("WYVMutableDictionary<{of}{star}> *"),
+        (_, Some(t)) => match t.strip_prefix('+') {
+            Some(t) => format!("array of `WYVMutableArray<{t}> *`"),
+            None => format!("array of `WYVArray<{t}> *`"),
+        },
+        _ => format!("array of `{of}{star}`"),
+    }
+}
+
+/// `[s componentsSeparatedByString:@","]`, which needs a name as well.
+fn is_split(e: &Expr) -> bool {
+    matches!(e, Expr::Call(_, s, _) | Expr::Send(_, s, _) if s == "componentsSeparatedByString:")
+}
+
+/// Is what comes after it never reached? A loop that never ends is one, too.
+fn ends(body: &[Stmt]) -> bool {
+    body.last().map_or(false, |s| match s {
+        Stmt::While(Expr::Bool(true), a, _, _) => !any_leave(a),
+        Stmt::If(Expr::Bool(true), a, _, _) => ends(a),
+        Stmt::If(_, a, b, _) => ends(a) && ends(b),
+        Stmt::Pool(b, _) => ends(b),
+        s => ends_there(s),
+    })
+}
+
+/// Is there a `break` in them for what is around them?
+fn any_leave(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Leave(stay, _) => !*stay,
+        Stmt::If(_, a, b, _) => any_leave(a) || any_leave(b),
+        Stmt::Pool(b, _) => any_leave(b),
+        _ => false,
+    })
+}
+
+impl<'a> Given<'a> {
+    /// The struct that a name with fields after it is.
+    fn type_of(&self, names: &Names, x: &str) -> Option<String> {
+        let mut parts = x.split('.');
+        let mut ty = lookup(names, parts.next()?)?.clone();
+        for f in parts {
+            ty = self.program.part(&ty, f)?.clone();
+        }
+        Some(ty)
+    }
+
+    /// The method that this calls, if it is one of those.
+    fn target(&self, names: &Names, e: &Expr) -> Option<&'a Giving> {
+        self.target_in(self.giving, names, e)
+    }
+
+    /// Does this return an array of numbers as it is? Then that needs a name, too, where it is a part of something.
+    fn is_plain(&self, names: &Names, e: &Expr) -> bool {
+        self.target_in(self.plain, names, e).is_some()
+    }
+
+    fn target_in(&self, list: &'a [Giving], names: &Names, e: &Expr) -> Option<&'a Giving> {
+        let (ty, s) = match e {
+            Expr::Call(x, s, _) => {
+                if self.program.iface(x).is_some() {
+                    (Some(x.clone()), s)
+                } else {
+                    (Some(self.type_of(names, x).unwrap_or(String::from("?"))), s)
+                }
+            }
+            Expr::Send(to, s, _) => (match &**to {
+                Expr::Text(_) => Some(String::from("WYVString")),
+                _ => None,
+            }, s),
+            _ => return None,
+        };
+        let mut all = list.iter().filter(|g| g.1 == *s);
+        match ty {
+            Some(ty) => all.find(|g| g.0 == ty || (ty == "WYVString" && g.0 == "WYVString_added")),
+            // what it is called on is not known here: if every method of that name gives the same, it is that
+            None => {
+                let first = all.next()?;
+                let others = self.program.ifaces.iter().filter(|i| i.1.iter().any(|o| o.selector == *s)).count();
+                if all.next().is_none() && others <= 1 { Some(first) } else { None }
+            }
+        }
+    }
+
+    fn has(&self, names: &Names, e: &Expr) -> bool {
+        e.any(&|e| self.target(names, e).is_some() || is_split(e) || self.is_plain(names, e))
+    }
+
+    /// The call `e` of `g`, which puts what it returns into `x`.
+    fn filling(&self, g: &Giving, e: &Expr, x: &str, line: u64) -> Stmt {
+        let mut e = e.clone();
+        if let Expr::Call(_, s, args) | Expr::Send(_, s, args) = &mut e {
+            *s = format!("{}{INTO}", g.1);
+            args.push(var(x));
+        }
+        Stmt::Do(e, line)
+    }
+
+    /// Does it call a method of the program? That may do more than give a value.
+    fn acts(&self, e: &Expr) -> bool {
+        e.any(&|e| match e {
+            Expr::Call(_, s, _) | Expr::Send(_, s, _) => self.program.ifaces.iter().any(|i| i.1.iter().any(|m| m.selector == *s || m.selector.strip_suffix(INTO) == Some(s.as_str()))),
+            _ => false,
+        })
+    }
+
+    /// Each of these, which are worked out from left to right. If a later one has such a call, that is made before the
+    /// statement, and so the calls of those before it are made before that.
+    fn in_order(&mut self, names: &Names, es: Vec<&Expr>, first: &mut Vec<Stmt>, line: u64) -> E<Vec<Expr>> {
+        let last = es.iter().rposition(|e| self.has(names, e)).unwrap_or(0);
+        let mut out = Vec::new();
+        for (i, e) in es.into_iter().enumerate() {
+            let new = self.expr(names, e, first, line)?;
+            if i < last && !matches!(new, Expr::Var(_) | Expr::Block(_, _, _)) && self.acts(&new) {
+                self.count += 1;
+                let x = format!("given${}", self.count);
+                first.push(Stmt::Record(String::from("#auto"), x.clone(), vec![new], false, line));
+                out.push(var(&x));
+            } else {
+                out.push(new);
+            }
+        }
+        Ok(out)
+    }
+
+    /// `e` with a name for what each such call in it returns. What makes those comes before, in `first`.
+    fn expr(&mut self, names: &Names, e: &Expr, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
+        if !self.has(names, e) {
+            return Ok(e.clone());
+        }
+        match e {
+            Expr::Binary(op, a, b) if *op == Op::And || *op == Op::Or => {
+                if self.has(names, b) {
+                    return no_name(line);
+                }
+                return Ok(Expr::Binary(*op, Box::new(self.expr(names, a, first, line)?), b.clone()));
+            }
+            Expr::Cond(c, a, b) => {
+                if self.has(names, a) || self.has(names, b) {
+                    return no_name(line);
+                }
+                return Ok(Expr::Cond(Box::new(self.expr(names, c, first, line)?), a.clone(), b.clone()));
+            }
+            _ => {}
+        }
+        let es = self.in_order(names, e.parts(), first, line)?;
+        let new = e.rebuilt(es);
+        if let Some(g) = self.target_in(self.plain, names, e) {
+            self.count += 1;
+            let x = format!("given${}", self.count);
+            first.push(Stmt::Pointer(g.3.clone(), x.clone(), new, line));
+            first.push(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), line));
+            return Ok(var(&x));
+        }
+        if is_split(e) {
+            self.count += 1;
+            let x = format!("given${}", self.count);
+            first.push(Stmt::Pointer(String::from("mutable WYVString"), x.clone(), new, line));
+            return Ok(var(&x));
+        }
+        if let Some(g) = self.target(names, e) {
+            self.count += 1;
+            let x = format!("given${}", self.count);
+            first.push(new_one(&g.2, &g.3, &x, line));
+            first.push(self.filling(g, &new, &x, line));
+            return Ok(var(&x));
+        }
+        // what was asked of the call is asked of the name
+        Ok(match new {
+            Expr::Send(to, s, args) => match (&*to, s.as_str(), args.as_slice()) {
+                (Expr::Var(x), "#character:", [i]) => Expr::Index(x.clone(), Box::new(i.clone())),
+                (Expr::Var(x), f, []) if f.starts_with('.') => var(&format!("{x}{f}")),
+                (Expr::Index(x, i), f, []) if f.starts_with('.') => Expr::Index(format!("{x}{f}"), i.clone()),
+                (Expr::Var(x), _, _) => Expr::Call(x.clone(), s, args),
+                _ => Expr::Send(to, s, args),
+            },
+            e => e,
+        })
+    }
+
+    /// The variable `x` as what a call returns. `None`: this is something else.
+    fn declared(&mut self, names: &Names, ty: &str, x: &str, e: &Expr, line: u64, out: &mut Vec<Stmt>) -> E<bool> {
+        let copied = bare(e);
+        let whole = if self.target(names, e).is_some() { e } else { &copied };
+        let g = match self.target(names, whole) {
+            Some(g) => g,
+            None => return Ok(false),
+        };
+        let (changes, kind, of) = match ty.split_once(' ') {
+            Some(("mutable", t)) => (true, "array", t),
+            Some(("dictionary", t)) => (true, "dictionary", t),
+            Some(("keys", t)) => (false, "dictionary", t),
+            _ => (false, "array", ty),
+        };
+        let auto = ty == "#auto";
+        let (is_fixed, given) = match g.2.as_str() {
+            "keys" => (true, "dictionary"),
+            "dictionary" => (false, "dictionary"),
+            k => (k == "reading", "array"),
+        };
+        if !auto && (given != kind || g.3 != of) {
+            return wrong(line, format!("`{}` returns {} {}, and `{x}` is {} {}", g.1, article(given), shown(given, &g.3), article(kind), shown(kind, of)));
+        }
+        if changes && is_fixed && whole == e && !x.starts_with("these$") {
+            return wrong(line, format!("`{x}` can change, so it needs {} of its own: `[… mutableCopy]`", article(kind) + " " + kind));
+        }
+        let es = self.in_order(names, whole.parts(), out, line)?;
+        out.push(new_one(given, &g.3, x, line));
+        out.push(self.filling(g, &whole.rebuilt(es), x, line));
+        if if auto { is_fixed } else { !changes } {
+            // see `Parser::made`
+            let how = if given == "dictionary" || g.3 == "WYVString" || g.3.starts_with('[') { "frozen" } else { "fixed" };
+            out.push(Stmt::Growing(String::from(how), String::from(x), Expr::Int(0), line));
+        }
+        Ok(true)
+    }
+
+    fn stmts(&mut self, names: &Names, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut names = names.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let line = s.line();
+            let done = match s {
+                // a copy of an array of strings, or of a dictionary, has all that is in it
+                Stmt::Pointer(ty, x, Expr::Call(y, f, _), _) if (f == "mutableCopy" || f == "copy") && is_copied(ty, &names, y) => {
+                    let (kind, of) = match ty.split_once(' ') {
+                        Some(("mutable", t)) => ("array", t),
+                        Some((_, t)) => ("dictionary", t),
+                        None => ("array", ty.as_str()),
+                    };
+                    out.push(new_one(kind, of, x, line));
+                    out.append(&mut filled(kind, of, &var(y), x, line));
+                    if !ty.starts_with("mutable ") && !ty.starts_with("dictionary ") {
+                        out.push(Stmt::Growing(String::from("frozen"), x.clone(), Expr::Int(0), line));
+                    }
+                    true
+                }
+                Stmt::Pointer(ty, x, e, _) => self.declared(&names, ty, x, e, line, &mut out)?,
+                Stmt::Record(ty, x, es, _, _) if ty == "#auto" && es.len() == 1 => self.declared(&names, ty, x, &es[0], line, &mut out)?,
+                Stmt::Set(x, _, e, _) if !x.contains('.') && self.target(&names, e).is_some() => {
+                    return wrong(line, format!("`{x}` stays the array that it is: give what this returns a name of its own"));
+                }
+                Stmt::Do(e, _) if self.target(&names, e).is_some() => return wrong(line, String::from("nobody looks at what this returns")),
+                _ => false,
+            };
+            if !done {
+                if let Stmt::Pointer(ty, x, _, _) = s {
+                    if ty.starts_with("dictionary ") || ty.starts_with("keys ") {
+                        return wrong(line, format!("`{x}` needs {}, or a call that returns a dictionary", if ty.starts_with("keys ") { "`@{@\"key\": value}`" } else { "`[WYVMutableDictionary dictionary]`" }));
+                    }
+                }
+                let again = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
+                let mut es = Vec::new();
+                if again && s.exprs().iter().any(|e| self.has(&names, e)) {
+                    return no_name(line);
+                }
+                let plain_one = matches!(s, Stmt::Pointer(_, _, _, _) | Stmt::Return(_, _) | Stmt::Do(_, _));
+                if !plain_one {
+                    es = self.in_order(&names, s.exprs(), &mut out, line)?;
+                }
+                for e in s.exprs().into_iter().filter(|_| plain_one) {
+                    if is_split(e) || self.is_plain(&names, e) {
+                        let parts = self.in_order(&names, e.parts(), &mut out, line)?;
+                        es.push(e.rebuilt(parts));
+                        continue;
+                    }
+                    es.push(self.expr(&names, e, &mut out, line)?);
+                }
+                let mut bodies = Vec::new();
+                for b in s.bodies() {
+                    bodies.push(self.stmts(&names, b)?);
+                }
+                out.push(s.rebuilt(es, bodies));
+            }
+            let here = match s {
+                Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => match es.first() {
+                    Some(Expr::Var(y)) => self.type_of(&names, y).map(|t| (x, t)),
+                    Some(Expr::Index(y, _)) => self.type_of(&names, y).and_then(|t| Some((x, String::from(t.strip_prefix("[")?)))),
+                    _ => Some((x, String::from("?"))),
+                },
+                Stmt::Record(t, x, _, _, _) => Some((x, t.clone())),
+                Stmt::Records(t, x, _, _) => Some((x, format!("[{t}"))),
+                Stmt::Pointer(t, x, _, _) => Some((x, format!("[{}", t.trim_start_matches("mutable ")))),
+                Stmt::Growing(t, x, _, _) if t != "fixed" && t != "frozen" => Some((x, format!("[{t}"))),
+                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x, String::from("?"))),
+                _ => None,
+            };
+            if let Some((x, ty)) = here {
+                names.insert(0, (x.clone(), ty));
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn article(kind: &str) -> String {
+    String::from(if kind == "dictionary" { "a" } else { "an" })
+}
+
+/// Is it a copy that is made here of `y`?
+fn is_copied(ty: &str, names: &Names, y: &str) -> bool {
+    let of = lookup(names, y).map(|t| t.trim_start_matches('['));
+    match ty.split_once(' ') {
+        Some(("dictionary" | "keys", t)) => of == Some(&format!("dictionary {t}")[..]) || of == Some(&format!("keys {t}")[..]),
+        Some(("mutable", "WYVString")) => of == Some("WYVString"),
+        None => ty == "WYVString" && of == Some("WYVString"),
+        _ => false,
+    }
+}
+
+/// Everything in `e` put into `out`.
+fn filled(kind: &str, of: &str, e: &Expr, out: &str, line: u64) -> Vec<Stmt> {
+    if let Expr::Cond(c, a, b) = e {
+        return vec![Stmt::If((**c).clone(), filled(kind, of, a, out, line), filled(kind, of, b, out, line), line)];
+    }
+    let e = bare(e);
+    let mut all = Vec::new();
+    let from = match &e {
+        Expr::Var(x) => x.clone(),
+        e => {
+            let ty = match kind {
+                "dictionary" => format!("dictionary {of}"),
+                _ => String::from(of),
+            };
+            all.push(Stmt::Pointer(ty, String::from("returned$"), e.clone(), line));
+            String::from("returned$")
+        }
+    };
+    let k = || var(".nth");
+    let ask = |s: &str| Expr::Call(from.clone(), String::from(s), vec![k()]);
+    let add = |e: Expr| Stmt::Do(Expr::Call(String::from(out), String::from("addObject:"), vec![e]), line);
+    let (count, one) = if kind == "dictionary" {
+        // the strings of one are looked after where they are read by their key
+        let value = if of == "WYVString" { Expr::Index(from.clone(), Box::new(ask("keyAtIndex:"))) } else { ask("valueAtIndex:") };
+        (format!("{from}.count"), Stmt::Assign(String::from(out), ask("keyAtIndex:"), false, value, line))
+    } else if of == "WYVString" {
+        (many_of(&from), add(ask("#at:")))
+    } else if of.starts_with('[') || Number::named(of).is_none() {
+        (many_of(&from), add(Expr::Index(from.clone(), Box::new(k()))))
+    } else {
+        all.push(Stmt::Do(Expr::Call(String::from(out), String::from("addObjectsFromArray:"), vec![var(&from)]), line));
+        return vec![block(all, line)];
+    };
+    all.push(Stmt::Loop(String::from(".nth"), 0, 0, var(&count), vec![one], line));
+    vec![block(all, line)]
+}
+
+fn block(all: Vec<Stmt>, line: u64) -> Stmt {
+    Stmt::If(Expr::Bool(true), all, Vec::new(), line)
+}
+
+/// With what is returned put into `out`. After `made`, there may be something in it.
+fn returned(kind: &str, of: &str, own: Option<&str>, made: bool, out: &str, body: &[Stmt]) -> E<Vec<Stmt>> {
+    let mut all = Vec::new();
+    for s in body.iter() {
+        match s {
+            Stmt::Return(Some(e), line) => {
+                if !matches!(e, Expr::Var(x) if Some(x.as_str()) == own) {
+                    let mut fill = filled(kind, of, e, out, *line);
+                    if made {
+                        // it may be made of what is there, so that goes only once this is known
+                        let mut names = Vec::new();
+                        e.uses(&mut names);
+                        if names.iter().any(|n| Some(n.as_str()) == own) {
+                            all.push(new_one(kind, of, "other$", *line));
+                            all.append(&mut filled(kind, of, e, "other$", *line));
+                            fill = filled(kind, of, &var("other$"), out, *line);
+                        }
+                        all.push(Stmt::Do(Expr::Call(String::from(out), String::from("removeAllObjects"), Vec::new()), *line));
+                    }
+                    all.append(&mut fill);
+                }
+                all.push(Stmt::Return(None, *line));
+            }
+            Stmt::Return(None, line) => return wrong(*line, format!("this function returns {} {}", article(kind), shown(kind, of))),
+            s => {
+                let mut bodies = Vec::new();
+                for b in s.bodies() {
+                    bodies.push(returned(kind, of, own, made, out, b)?);
+                }
+                all.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// The variable that is what the method returns: made in its body, never given another array, and returned at the end.
+fn own_of(kind: &str, of: &str, sig: &Sig, body: &[Stmt]) -> Option<(usize, String)> {
+    let x = match body.last()? {
+        Stmt::Return(Some(e), _) => match bare(e) {
+            Expr::Var(x) if matches!(e, Expr::Var(_)) => x,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let want = if kind == "dictionary" { format!("dictionary {of}") } else { String::from(of) };
+    let at = body.iter().position(|s| match s {
+        // one that has a length from the start is no empty one
+        Stmt::Growing(t, y, room, _) => *t == want && *y == x && !matches!(room, Expr::Call(_, _, _)),
+        _ => false,
+    })?;
+    let (mut all, mut set) = (Vec::new(), Vec::new());
+    declares(body, &mut all);
+    sets(body, &mut set);
+    let again = all.iter().filter(|y| **y == x).count() > 1 || set.contains(&x) || sig.params.iter().any(|p| p.name == x);
+    // another name for it
+    let named = any_stmt(body, &|s| matches!(s, Stmt::Pointer(_, _, Expr::Var(y), _) if *y == x));
+    if again || named { None } else { Some((at, x)) }
+}
+
+fn any_stmt(body: &[Stmt], f: &dyn Fn(&Stmt) -> bool) -> bool {
+    body.iter().any(|s| f(s) || s.bodies().iter().any(|b| any_stmt(b, f)))
+}
+
+fn does_grow(s: &Sig) -> bool {
+    s.params.iter().any(|p| matches!(&p.ty, Type::Record(n, _, _) if n.starts_with("growing ") || n.starts_with("dictionary ")))
+}
+
+/// Does it return an array of numbers that is only read there? What it gives has to be one of its own.
+fn gives_read(s: &Sig, body: &[Stmt]) -> bool {
+    any_stmt(body, &|t| match t {
+        Stmt::Return(Some(e), _) => match bare(e) {
+            Expr::Var(x) => x.contains('.') || s.params.iter().any(|p| p.name == x && matches!(&p.ty, Type::Record(n, _, _) if n.starts_with("reading "))),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// How the parameter for it is written.
+fn param(kind: &str, of: &str, name: &str) -> Param {
+    let how = if kind == "dictionary" { "dictionary" } else { "growing" };
+    Param { name: String::from(name), ty: Type::Record(format!("{how} {of}"), true, false), noalias: false }
+}
+
+fn whole_kind(kind: &str) -> &'static str {
+    if kind == "dictionary" || kind == "keys" { "dictionary" } else { "array" }
+}
+
+impl Program {
+    /// The methods that return such an array take it. This is done twice, as the bodies of blocks are read later.
+    pub fn handed(mut self) -> E<Program> {
+        // an array of numbers can also be returned as it is, but not one that is another's
+        let mut as_well: Vec<(String, String)> = Vec::new();
+        for (n, defs, _) in self.impls.iter() {
+            for (d, b) in defs.iter() {
+                if matches!(d.gives, Gives::Array(_)) && d.contracts.effect.is_none() && (does_grow(d) || gives_read(d, b)) {
+                    as_well.push((n.clone(), d.selector.clone()));
+                }
+            }
+        }
+        let change = |n: &str, s: &mut Sig| {
+            if let Gives::Array(t) = s.gives {
+                if as_well.iter().any(|a| a.0 == n && a.1 == s.selector) {
+                    s.gives = Gives::Held(String::from("reading"), String::from(t.name()));
+                }
+            }
+        };
+        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in sigs.iter_mut() {
+                change(n, s);
+            }
+        }
+        for (n, defs, _) in self.impls.iter_mut() {
+            for d in defs.iter_mut() {
+                change(n, &mut d.0);
+            }
+        }
+        let mut giving = std::mem::replace(&mut self.giving, Vec::new());
+        {
+            let mut see = |n: &String, s: &Sig| {
+                if let Gives::Held(kind, of) = &s.gives {
+                    if !giving.iter().any(|g| g.0 == *n && g.1 == s.selector) {
+                        giving.push((n.clone(), s.selector.clone(), kind.clone(), of.clone()));
+                    }
+                }
+            };
+            for (n, sigs, _) in self.ifaces.iter().chain(self.extensions.iter()) {
+                for s in sigs.iter() {
+                    see(n, s);
+                }
+            }
+            for (n, defs, _) in self.impls.iter() {
+                for d in defs.iter() {
+                    see(n, &d.0);
+                }
+            }
+        }
+        let mut plain: Vec<Giving> = Vec::new();
+        for (n, sigs, _) in self.ifaces.iter().chain(self.extensions.iter()) {
+            for s in sigs.iter() {
+                if let Gives::Array(t) = s.gives {
+                    plain.push((n.clone(), s.selector.clone(), String::from("plain"), String::from(t.name())));
+                }
+            }
+        }
+        for (n, defs, _) in self.impls.iter() {
+            for (d, _) in defs.iter() {
+                if let Gives::Array(t) = d.gives {
+                    if !plain.iter().any(|p| p.0 == *n && p.1 == d.selector) {
+                        plain.push((n.clone(), d.selector.clone(), String::from("plain"), String::from(t.name())));
+                    }
+                }
+            }
+        }
+        let mut all = Vec::new();
+        let mut g = Given { program: &self, giving: &giving, plain: &plain, count: 0 };
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (d, b) in defs.iter() {
+                let mut d = d.clone();
+                let mut b = b.clone();
+                if let Gives::Held(kind, of) = d.gives.clone() {
+                    let kind = whole_kind(&kind);
+                    if !ends(&b) {
+                        return wrong(d.line, format!("`{}` can end without returning {} {}", d.selector, article(kind), shown(kind, &of)));
+                    }
+                    let own = own_of(kind, &of, &d, &b);
+                    let out = own.as_ref().map_or(OUT, |o| o.1.as_str());
+                    b = match &own {
+                        Some((at, x)) => {
+                            let mut all = returned(kind, &of, Some(x), false, out, &b[..*at])?;
+                            all.append(&mut returned(kind, &of, Some(x), true, out, &b[at + 1..])?);
+                            all
+                        }
+                        None => returned(kind, &of, None, false, out, &b)?,
+                    };
+                    d.params.push(param(kind, &of, out));
+                    d.selector.push_str(INTO);
+                    d.gives = Gives::Nothing;
+                }
+                let mut names: Names = d.params.iter().filter_map(|p| match &p.ty {
+                    Type::Record(t, _, _) => Some((p.name.clone(), match t.split_once(' ') {
+                        Some(("dictionary", _)) => format!("[{t}"),
+                        Some((_, t)) => format!("[{t}"),
+                        None => t.clone(),
+                    })),
+                    _ => None,
+                }).collect();
+                if d.method {
+                    names.push((String::from("self"), if n == "WYVString_added" { String::from("WYVString") } else { n.clone() }));
+                }
+                let b = g.stmts(&names, &b)?;
+                new.push((d, b));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        self.impls = all;
+        for (_, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+            for s in sigs.iter_mut() {
+                if let Gives::Held(kind, of) = s.gives.clone() {
+                    s.params.push(param(whole_kind(&kind), &of, OUT));
+                    s.selector.push_str(INTO);
+                    s.gives = Gives::Nothing;
+                }
+            }
+        }
+        self.giving = giving;
+        Ok(self)
+    }
+}

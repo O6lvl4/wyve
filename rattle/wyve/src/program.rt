@@ -1,6 +1,6 @@
 //! A whole program between the parser and the check: its files are one, and its constants literals.
 
-use crate::devices::Device;
+use crate::devices::{Device, Interrupt};
 use crate::later::Later;
 use crate::lex::{mistake, Mistake};
 use crate::load::Joined;
@@ -47,6 +47,7 @@ pub struct Program {
     pub columnar: Vec<String>,
     /// Until `driven`, which leaves none
     pub devices: Vec<Device>,
+    pub interrupts: Vec<Interrupt>,
     /// What the CPU has that is compiled for, by the names of `@available`
     pub here: Vec<String>,
     /// The constants that each file sees
@@ -56,6 +57,8 @@ pub struct Program {
     pub masked: bool,
     /// The bodies of the prelude's methods that are not read yet: in `impls` those have none
     pub later: Vec<Later>,
+    /// The methods that return an array which they are given: see `given.rt`
+    pub giving: Vec<crate::given::Giving>,
 }
 
 impl Program {
@@ -73,8 +76,8 @@ impl Program {
         }
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
-            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, columnar: m.columnar, devices: m.devices, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
-            later: Vec::new(),
+            layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
+            later: Vec::new(), giving: Vec::new(),
         }
     }
 

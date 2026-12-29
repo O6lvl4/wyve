@@ -19,6 +19,9 @@ rounding gives other results, and Wyve does it only where it is asked for. The c
 repeat are marked `~`: they are there to read, and nothing is lost by them. What was won there was
 often lost where nothing repeats, and that is how programs are.
 
+`all the same` compares strings to their very end, where the others mostly differ early. With 1000 bytes for each, how
+often a loop goes round may suit one way by luck, up to 5% on some machines; so there are lengths in no order as well.
+
 Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
 it with `--report`: its machines are shared and differ from run to run, so there only a wrong result
 is an error, and the times are there to read. The Linux list in
