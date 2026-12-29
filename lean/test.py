@@ -2037,6 +2037,8 @@ def names():
         f = Path(d) / "a.wyv"
         for body, says in OLD_NAMES.items():
             f.write_text(in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out and "WYVS" not in out and "WYVU" not in out and "WYVB" not in out, out)
+        f.write_text(in_main('Log(@"a");')); rc, out = run(WYVEC, "why", f); expect(rc == 0 and "int main(void): a function" in out and "WYV" not in out, out)
+        rc, out = run(WYVEC, "why", HERE / "tests/category.wyv"); expect(rc == 0 and "-[String twice]: a function" in out and "WYVS" not in out, out)
         f.write_text("@interface String\n@end\n" + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1, out)
         # the script that moves older sources over
         f.write_text('WYV_ASSUME_NONNULL_BEGIN\ntypedef WYV_ENUM(int, Color) { Red, Green };\nint main(void) { WYVByte q = \'"\'; WYVString *s = @"WYVString \\" WYVByte"; WYVLog(@"%@ %d %d", s, (int)q, Green); return 0; }\n')

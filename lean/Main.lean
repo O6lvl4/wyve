@@ -1249,7 +1249,7 @@ def reports (dir : System.FilePath) (m : Module) (file : String) (sme : Bool) : 
       let same := mine.filter fun c => c.line == line && c.what == what
       let ids := (same.map (·.id)).eraseDups
       { line := line.toNat?.getD 0, what, copies := ids.length, left := (ids.filter left.contains).length : Fate }
-    let shown (iface selector : String) := s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{iface} {selector}]"
+    let shown (iface selector : String) : String := if iface == programName then "int main(void)" else s!"{if symbol == symbolOf iface true selector then "-" else "+"}[{if iface == addedToStrings then "String" else iface} {selector}]"
     match d with
     | .kernel k => some { name := shown k.1.iface k.1.selector, kind := "kernel", proven := true, fates := [], vectors
                           demands := (if k.1.vectorize.isSome then ["@vectorize"] else []) ++ (if k.1.airborne then ["@profile(airborne)"] else []) ++
