@@ -611,12 +611,15 @@ impl Parser {
                         }
                         c.threads = n;
                     }
-                    let near = name == "scan" && self.took(",");
-                    if near {
+                    let mut scan = Accel::Scan;
+                    if name == "scan" && self.took(",") {
                         let a = self.name("`near`")?;
-                        if a != "near" {
-                            return fail(line, format!("unknown argument `{}` of @scan (expected `near`)", a));
-                        }
+                        // `order` is for the strings' own methods, and so is not offered
+                        scan = match a.as_str() {
+                            "near" => Accel::Near,
+                            "order" => Accel::Order,
+                            _ => return fail(line, format!("unknown argument `{}` of @scan (expected `near`)", a)),
+                        };
                     }
                     self.expect(")")?;
                     if c.accel.is_some() {
@@ -624,7 +627,7 @@ impl Parser {
                     }
                     c.accel = Some(match name.as_str() {
                         "outer" => Accel::Outer,
-                        "scan" => if near { Accel::Near } else { Accel::Scan },
+                        "scan" => scan,
                         "product" => Accel::Product,
                         _ => Accel::Transpose,
                     });

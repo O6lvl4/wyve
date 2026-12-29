@@ -3251,7 +3251,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
                 "  c[i * columns + j] = sum;",
             ]),
-            Some(Accel::Scan) | Some(Accel::Near) => refused(line, "scan required, but these are not the loops of one", &[
+            Some(Accel::Scan | Accel::Near | Accel::Order) => refused(line, "scan required, but these are not the loops of one", &[
                 "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
                 "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
                 "  return n;",

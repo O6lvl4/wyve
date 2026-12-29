@@ -36,7 +36,7 @@ These are about the meaning of the source (`wyve/specs/Memory.antt`). That the L
 
 ## What differs from the compiler in Lean
 
-- `wyvec --version` says `(Rattle)`.
+- `wyvec --version` has nothing after the number, where the other says `(Lean …)`.
 - `wyvec evidence` calls nothing proven, and names other files as trusted.
 
 ## Holding it to the compiler in Lean

@@ -145,7 +145,13 @@ pub struct Param {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Accel { Outer, Transpose, Product, Scan, Near }
+pub enum Accel { Outer, Transpose, Product, Scan,
+    /// A scan that mostly ends early: without the loop over 64 bytes at a time
+    Near,
+    /// The same to tell the order of two strings: on x86 with vectors of 64 bytes where there are some, and with no jump
+    /// on what is found among 33 to 64
+    Order,
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Goal {

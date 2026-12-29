@@ -23,10 +23,13 @@ enum Look {
 }
 
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
-/// early, so the first ones are looked at before the wide loop starts.
-fn looks(wide: bool, masked: bool, n: u64) -> &'static [Look] {
+/// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
+/// too, which are used if `far`.
+fn looks(wide: bool, far: bool, masked: bool, n: u64) -> &'static [Look] {
     if !wide && masked && n <= 32 {
         &[Look::Masked]
+    } else if !wide && far && masked && n > 64 {
+        &[Look::Over(64), Look::Last(64)]
     } else if wide && n >= 128 {
         &[Look::Once(16), Look::Once(16), Look::Skim(64), Look::Over(32), Look::Last(32)]
     } else if n > 32 {
@@ -56,8 +59,9 @@ fn unsigned(op: Op) -> &'static str {
 struct Text<'a> {
     u: &'a Scan,
     on: Machine,
-    /// `@scan(require, near)` does without the wide loop.
+    /// `@scan(require, near)` and `@scan(require, order)` do without the wide loop.
     wide: bool,
+    far: bool,
     out: Vec<String>,
 }
 
@@ -158,10 +162,12 @@ impl<'a> Text<'a> {
             self.line(format!("br i1 %{l}.hit, label %{l}.found, label %{on}"));
             self.line(format!("{l}.found:"));
             self.line(format!("%{l}.r = add i64 {at}, 0"));
-        } else if self.on.x86 {
-            self.any_of(l, w);
+        } else if self.on.x86 || w == 64 {
+            // 64 at a time are only for x86; on Arm it is what tests do
+            self.line(format!("%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}"));
+            self.line(format!("%{l}.any = icmp ne i{w} %{l}.bits, 0"));
             self.if_any(l, on);
-            self.line(format!("%{l}.m = zext i{w} %{l}.bits to i64"));
+            self.line(if w == 64 { format!("%{l}.m = add i64 %{l}.bits, 0") } else { format!("%{l}.m = zext i{w} %{l}.bits to i64") });
             self.zeros(l);
             self.line(format!("%{l}.r = add i64 {at}, %{l}.zeros"));
         } else if w == 32 {
@@ -253,6 +259,55 @@ impl<'a> Text<'a> {
         self.line(String::from("br label %.here"));
     }
 
+    /// For 33 to 64 elements, `Over(32)` looks at the first 32 and `Last(32)` at the last. Here both are put in one number
+    /// of 64 bits, and there is no jump on whether something passes, or where: with lengths and places in no order, no
+    /// processor foresees it. If nothing passes there are 64 zeros, and 64 plus the length less 64 is the length.
+    fn straight(&mut self, l: &str) {
+        let n = self.u.n.clone();
+        self.line(format!("{l}:"));
+        self.line(format!("%{l}.at = sub i64 %{n}, 32"));
+        self.vector(&format!("{l}a"), "0", 32);
+        self.vector(&format!("{l}b"), &format!("%{l}.at"), 32);
+        self.line(format!("%{l}.lo = bitcast <32 x i1> %{l}a.hit to i32"));
+        self.line(format!("%{l}.hi = bitcast <32 x i1> %{l}b.hit to i32"));
+        self.line(format!("%{l}.low = zext i32 %{l}.lo to i64"));
+        self.line(format!("%{l}.high = zext i32 %{l}.hi to i64"));
+        self.line(format!("%{l}.up = shl i64 %{l}.high, 32"));
+        self.line(format!("%{l}.m = or i64 %{l}.low, %{l}.up"));
+        self.line(format!("%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 false)"));
+        self.line(format!("%{l}.soon = icmp ult i64 %{l}.zeros, 32"));
+        self.line(format!("%{l}.sum = add i64 %{l}.zeros, %{n}"));
+        self.line(format!("%{l}.late = sub i64 %{l}.sum, 64"));
+        self.line(format!("%{l}.straight = select i1 %{l}.soon, i64 %{l}.zeros, i64 %{l}.late"));
+        self.line(format!("ret i64 %{l}.straight"));
+    }
+
+    /// On x86, up to 64 may go another way than what is longer.
+    fn is_apart(&self) -> bool {
+        self.far && (self.on.x86 || self.on.masked)
+    }
+
+    /// Where to with more than 32
+    fn to_many(&mut self) {
+        if self.is_apart() {
+            let n = self.u.n.clone();
+            self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
+            self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
+        } else {
+            self.line(String::from("br label %.f0"));
+        }
+    }
+
+    /// The ways of more than 32
+    fn many(&mut self) {
+        if self.is_apart() {
+            self.straight(".s0");
+            self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
+        } else {
+            self.way(".f", ".many", 33);
+        }
+    }
+
     fn start_loop(&mut self, l: &str, at: &str, pred: &str, w: usize, fits: &str) {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
@@ -328,7 +383,7 @@ impl<'a> Text<'a> {
     }
 
     fn way(&mut self, name: &str, pred: &str, n: u64) {
-        let all = looks(self.wide, self.on.masked, n);
+        let all = looks(self.wide, self.far, self.on.masked, n);
         let mut at = String::from("0");
         let mut from = String::from(pred);
         for (i, look) in all.iter().enumerate() {
@@ -342,14 +397,16 @@ impl<'a> Text<'a> {
 
 /// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
 /// of `looks`: a length on the wrong side of one gets the stages of others.
-pub fn text(u: &Scan, wide: bool, on: Machine) -> String {
+pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {
     let n = &u.n;
-    let mut t = Text { u, on, wide, out: Vec::new() };
+    let mut t = Text { u, on, wide, far, out: Vec::new() };
     if !wide && on.masked {
         t.line(format!("%.usual = icmp ule i64 %{n}, 32"));
-        t.line(String::from("br i1 %.usual, label %.g0, label %.f0"));
+        t.line(String::from("br i1 %.usual, label %.g0, label %.many"));
+        t.line(String::from(".many:"));
+        t.to_many();
         t.way(".g", ".entry", 8);
-        t.way(".f", ".entry", 33);
+        t.many();
     } else {
         t.line(format!("%.long = icmp uge i64 %{n}, 16"));
         t.line(String::from("br i1 %.long, label %.more, label %.short"));
@@ -361,7 +418,7 @@ pub fn text(u: &Scan, wide: bool, on: Machine) -> String {
             t.line(format!("%.wide = icmp uge i64 %{n}, 128"));
             t.line(String::from("br i1 %.wide, label %.e0, label %.f0"));
         } else {
-            t.line(String::from("br label %.f0"));
+            t.to_many();
         }
         t.line(String::from(".short:"));
         t.line(format!("%.some = icmp uge i64 %{n}, 8"));
@@ -370,7 +427,7 @@ pub fn text(u: &Scan, wide: bool, on: Machine) -> String {
         t.line(format!("%.four = icmp uge i64 %{n}, 4"));
         t.line(String::from("br i1 %.four, label %.d0, label %.c0"));
         t.way(".a", ".more", 16);
-        t.way(".f", ".many", 33);
+        t.many();
         if wide {
             t.way(".e", ".many", 128);
         }
