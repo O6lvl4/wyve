@@ -3340,6 +3340,30 @@ LISTINGS = [(WORDS + 'if (!r.ok) { return 1; } for (String *w in r.value) { Prin
             (UP_TO + "r.value[0] = 3;", 1, "may have no value"), (UP_TO + "if (r.ok) { r.value[0] = 3; }", 1, "does not change"), (UP_TO + "if (r.ok) { [r.value addObject:3]; }", 1, "`r.value` does not change"),
             ('Result<Array<int> *> *r = [T words:@"a"]; if (r.ok) { }', 1, "`Result<Array<String *> *>`"), ('Log(@"%d", [T words:@"a"].ok);', UNSUPPORTED, "a variable of its own"), (WORDS + 'r = [T words:@"a"];', UNSUPPORTED, "a variable of its own")]
 tests["arrays in results"] = listings
+def walks():
+    rc, out = run(WYVEC, "run", HERE / "tests/walked.wyv"); expect(rc == 0 and out == (HERE / "tests/walked.txt").read_text(), out[:2000])
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text("typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { MutableArray<String *> *n = [@[@\"b\", @\"a\"] mutableCopy]; Array<int> *a = @[3, 1, 2]; " + WALKS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(WALKS, pool.map(one, range(len(WALKS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+        # a method of the program by that name is its own
+        f = Path(d) / "own.wyv"; f.write_text("@interface T\n+ (void)enumerateObjectsUsingBlock:(void (^)(int))f;\n@end\n@implementation T\n+ (void)enumerateObjectsUsingBlock:(void (^)(int))f { f(3); }\n@end\n"
+            'int main(void) { [T enumerateObjectsUsingBlock:^(int x) { Log(@"%d", x); }]; return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "3\n", out)
+WALKS = [("[a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Print(@\"%zu:%d \", i, x); if (x == 1) { *stop = YES; } }]; Log(@\"\");", 0, "0:3 1:1 \n"),
+         ('MutableDictionary<int> *d = [@{@"x": 1, @"y": 2} mutableCopy]; [d enumerateKeysAndObjectsUsingBlock:^(String *k, int v, BOOL *stop) { Print(@"%@%d", k, v); *stop = v == 1; }]; Log(@"");', 0, "x1\n"),
+         ('MutableArray<P> *ps = [MutableArray array]; [ps addObject:(P){2, @"b"}]; [ps addObject:(P){1, @"a"}]; [ps enumerateObjectsUsingBlock:^(P p, UInteger i, BOOL *stop) { Print(@"%d%@", p.k, p.name); }]; Log(@"");', 0, "2b1a\n"),
+         ('Array<int> *b = [a sortedArrayUsingComparator:^(int x, int y) { return y - x; }]; Array<int> *c = [a sortedArrayUsingSelector:@selector(compare:)]; Log(@"%d %d %d", a[0], b[1], c[0]);', 0, "3 2 1\n"),
+         ('MutableArray<String *> *q = [[n sortedArrayUsingComparator:^(String *x, String *y) { return [x compare:y]; }] mutableCopy]; [q addObject:@"!"]; Log(@"%@%@", [q componentsJoinedByString:@""], n[0]);', 0, "ab!b\n"),
+         # a block reads arrays of strings that are outside, and they can still change
+         ("int (^many)(int) = ^int(int x) { return (int)n.count + x; }; void (^add)(String *) = ^void(String *s) { [n addObject:s]; }; add(@\"z\"); Log(@\"%d %@\", many(1), n[2]);", 0, "4 z\n"),
+         ('[n sortUsingComparator:^(String *x, String *y) { [n addObject:@"q"]; return [x compare:y]; }];', 1, "`n`"),
+         ("int s = 0; [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { s += x; }];", 1, "a block gets a copy of `s`"),
+         ("[a enumerateObjectsUsingBlock:^(int x, UInteger i) { }];", 1, "BOOL *stop"), ("int k = [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { }];", 1, "a statement of its own"),
+         ("[n sortUsingSelector:@selector(length)];", 1, ""), ("[n sortUsingSelector:@selector(hasPrefix:)];", 1, "`@selector(compare:)`"),
+         ("Array<int> *b = [a sortedArrayUsingComparator:^(int x, int y) { return x - y; }]; [b addObject:3];", 1, "`b` does not change")]
+tests["blocks that walk"] = walks
+tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
 def folders():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); exe = d / "p"; rc, out = run(WYVEC, "exe", HERE / "tests/folders.wyv", "-o", exe); expect(rc == 0, out)

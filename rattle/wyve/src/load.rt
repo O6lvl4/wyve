@@ -9,6 +9,7 @@ use crate::constants::{given_in, Constants};
 use crate::lex::{as_written, is_language_name, mistake, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
+use crate::enumerate;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS};
 use crate::tree::*;
@@ -733,6 +734,12 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        for f in self.files.iter_mut() {
+            if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {
+                let ts = std::mem::take(&mut f.tokens);
+                f.tokens = enumerate::looped(ts, &|w| !own.iter().any(|o| o == w))?;
+            }
+        }
         for (of, method, place) in LIBRARY_PLACES.iter().filter(|p| !own.iter().any(|w| w == p.0 || w == p.2)) {
             for f in self.files.iter_mut() {
                 // `[File contentsOfDirectoryAtPath:…]` and `ProcessInfo.arguments`

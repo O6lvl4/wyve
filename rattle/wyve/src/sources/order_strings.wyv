@@ -1,0 +1,18 @@
+@interface WYVOrder
++ (void)strings:(WYVMutableArray<WYVString *> *)names by:(int (^)(WYVString *, WYVString *))order;
+@end
+@implementation WYVOrder
+// The numbers of the strings are put in order, those of two that are the same by where they were, and then the strings.
++ (void)strings:(WYVMutableArray<WYVString *> *)names by:(int (^)(WYVString *, WYVString *))order
+{
+    @autoreleasepool {
+        WYVMutableArray<WYVString *> *old = [WYVMutableArray array];
+        for (WYVUInteger i = 0; i < names.count; i++) { [old addObject:names[i]]; }
+        WYVMutableArray<int> *numbers = [WYVMutableArray array];
+        for (int i = 0; i < (int)old.count; i++) { [numbers addObject:i]; }
+        [numbers sortUsingComparator:^(int a, int b) { int c = order(old[(WYVUInteger)a], old[(WYVUInteger)b]); return c != 0 ? c : a - b; }];
+        [names removeAllObjects];
+        for (WYVUInteger i = 0; i < numbers.count; i++) { [names addObject:old[(WYVUInteger)numbers[i]]]; }
+    }
+}
+@end

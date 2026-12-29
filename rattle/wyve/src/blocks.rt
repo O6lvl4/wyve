@@ -590,6 +590,10 @@ impl Rewriting {
         for (x, h) in around.iter() {
             match h {
                 Held::Block(_) => {}
+                // strings lie elsewhere: a function that only reads an array of them takes it as `WYVArray<WYVString *> *`
+                Held::Growing(t) if t == "WYVString" && !grows_in(x, &body) => {
+                    captures.push((x.clone(), Held::Value(Type::Record(String::from("reading WYVString"), true, true))));
+                }
                 Held::Growing(t) if !grows_in(x, &body) => captures.push((x.clone(), Held::Array(t.clone(), false))),
                 h => captures.push((x.clone(), h.clone())),
             }
@@ -909,7 +913,8 @@ impl Rewriting {
             }
         }
         if ty == "WYVString" {
-            return unsupported(line, String::from("sorting strings by a block; `[names sort]` puts them in order by bytes"));
+            self.add(ty, String::from(sources::ORDER_STRINGS))?;
+            return self.version(place, env, line, "WYVOrder", "strings:by:", &[Expr::Var(String::from(x)), by.clone()]);
         }
         let size = self.size_of(&ty);
         self.add(ty.clone(), sources::order_for(&ty, size))?;
@@ -948,10 +953,14 @@ impl Rewriting {
                         Held::Value(Type::Value(t)) => Some(Stmt::Declare(*t, own.clone(), Expr::Var(c.clone()), l)),
                         _ => None,
                     };
-                    let name = if copy.is_some() { own } else { c };
+                    let is_copy = copy.is_some();
+                    let name = if is_copy { own } else { c };
                     copies.extend(copy);
                     ran.more.append(&mut args_of(&h, &name));
-                    kept.push((name, h));
+                    // an array stays what it is, also if this block only reads it
+                    if is_copy || lookup(env, &name).is_none() {
+                        kept.push((name, h));
+                    }
                 }
                 kept.insert(0, (String::from(x), Held::Block(ran)));
                 kept.append(env);

@@ -14,6 +14,7 @@ pub mod emit;
 pub mod emit_scan;
 pub mod emit_sme;
 pub mod emit_vec;
+pub mod enumerate;
 pub mod flatten;
 pub mod flow;
 pub mod format;
