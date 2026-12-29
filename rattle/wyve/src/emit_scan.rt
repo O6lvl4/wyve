@@ -17,8 +17,9 @@ enum Look {
     Four,
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
-    /// Of 160 or more: pass over the first 32, then over 128 at a time from where the first array is in line with the
-    /// cache, then over the last 128, though some have been seen. If all are the same this is the end
+    /// Of 160 or more: pass over the first 32, unless those before are known to be the same, then over 128 at a time from
+    /// where the first array is in line with the cache, then over the last 128, though some have been seen. If all are the
+    /// same this is the end
     Lined,
     /// All of up to 32, by loads that leave out what is not there
     Masked,
@@ -75,6 +76,8 @@ struct Text<'a> {
     /// `@scan(require, near)` and `@scan(require, order)` do without the wide loop.
     wide: bool,
     far: bool,
+    /// Have the elements before the first been looked at, and are the same? So it is in the function that `over` calls.
+    after: bool,
     out: Vec<String>,
 }
 
@@ -406,22 +409,29 @@ impl<'a> Text<'a> {
         let n = &u.n;
         // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
         let start = self.width().max(32);
+        // or, if those before are known to be the same, back among them: then none is looked at just to get in line
+        let seen = self.after || at != "0";
         self.line(format!("{l}:"));
-        self.differ(&format!("{l}a"), at, start);
-        self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
+        if !seen {
+            self.differ(&format!("{l}a"), at, start);
+            self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
+        } else {
+            self.line(format!("br label %{l}.go"));
+        }
         self.line(format!("{l}.go:"));
         for t in u.tests.iter() {
             self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
         }
         self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
         self.line(format!("%{l}.past = and i64 %{l}.place, {}", start - 1));
-        self.line(format!("%{l}.end = add i64 {at}, {start}"));
+        self.line(format!("%{l}.end = add i64 {at}, {}", if seen { 0 } else { start }));
         self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
         self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
         self.line(format!("br label %{l}.loop"));
         self.line(format!("{l}.loop:"));
         self.line(format!("%{l}.i = phi i64 [ %{l}.first, %{l}.go ], [ %{l}.i2, %{l}.on ]"));
-        self.line(format!("%{l}.more = icmp ult i64 %{l}.i, %{l}.tail"));
+        // signed: it may start before the first
+        self.line(format!("%{l}.more = icmp slt i64 %{l}.i, %{l}.tail"));
         self.line(format!("br i1 %{l}.more, label %{l}.look, label %{l}.rest"));
         self.line(format!("{l}.look:"));
         self.differ(&format!("{l}b"), &format!("%{l}.i"), 128);
@@ -433,7 +443,8 @@ impl<'a> Text<'a> {
         self.differ(&format!("{l}c"), &format!("%{l}.tail"), 128);
         self.line(format!("br i1 %{l}c.any, label %{l}.out, label %.none"));
         self.line(format!("{l}.out:"));
-        self.line(format!("%{l}.k = phi i64 [ {at}, %{l} ], [ %{l}.i, %{l}.look ], [ %{l}.i, %{l}.rest ]"));
+        let first = if seen { String::new() } else { format!("[ {at}, %{l} ], ") };
+        self.line(format!("%{l}.k = phi i64 {first}[ %{l}.i, %{l}.look ], [ %{l}.i, %{l}.rest ]"));
         self.line(format!("br label %{next}"));
     }
 
@@ -621,11 +632,11 @@ const REST: &str = "WYVBytes.rest";
 
 /// The function that `over` calls, if this scan has it: where the two differ, or `n`.
 pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
-    let t = Text { u, on, wide, far, out: Vec::new() };
+    let t = Text { u, on, wide, far, after: false, out: Vec::new() };
     match u.tests.first().map(|t| (&t.arr, &t.rhs)) {
         Some((a, Against::Array(b))) if t.hands_over() => {
             Some(format!("\ndefine private preserve_mostcc i64 @{REST}(ptr %{a}, ptr %{b}, i64 %{}) nounwind noinline {{\n.entry:\n{}}}\n",
-                u.n, text(u, false, false, on)))
+                u.n, body(u, false, false, true, on)))
         }
         _ => None,
     }
@@ -638,7 +649,7 @@ pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
 pub fn many_same(on: Machine) -> String {
     let test = Test { arr: String::from("a"), op: Op::Ne, rhs: Against::Array(String::from("b")) };
     let u = Scan { i: String::from("i"), n: String::from("n"), tests: vec![test] };
-    let mut t = Text { u: &u, on, wide: false, far: false, out: Vec::new() };
+    let mut t = Text { u: &u, on, wide: false, far: false, after: false, out: Vec::new() };
     t.line(String::from("%.few = icmp ule i64 %n, 128"));
     t.line(String::from("br i1 %.few, label %.short, label %.long"));
     t.line(String::from(".short:"));
@@ -679,8 +690,12 @@ pub fn many_same(on: Machine) -> String {
 /// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
 /// of `looks`: a length on the wrong side of one gets the stages of others.
 pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {
+    body(u, wide, far, false, on)
+}
+
+fn body(u: &Scan, wide: bool, far: bool, after: bool, on: Machine) -> String {
     let n = &u.n;
-    let mut t = Text { u, on, wide, far, out: Vec::new() };
+    let mut t = Text { u, on, wide, far, after, out: Vec::new() };
     if !wide && on.masked {
         t.line(format!("%.usual = icmp ule i64 %{n}, 32"));
         t.line(String::from("br i1 %.usual, label %.g0, label %.many"));
