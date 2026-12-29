@@ -688,14 +688,20 @@ def asked_once():
 
 
 def signed_once():
-    """One question instead of three checks, and the checks where the answer is no."""
+    """One question instead of three checks, and the checks where the answer is no, in each form that a CPU may be given."""
     with tempfile.TemporaryDirectory() as d:
-        d = Path(d); rc, ir = run(WYVEC, "build", HERE / "tests/signed.wyv"); expect(rc == 0, ir)
-        body = lambda f: ir.split(f"@Signed_{f}(", 1)[1].split("\n}\n")[0]
-        expect(body("digit_after_").count("mul i64") == 1 and body("digit_after_").count("smul.with.overflow") == 1, body("digit_after_"))
-        expect(" mul i64" not in body("square_"), body("square_"))
-        (d / "s.ll").write_text(ir); rc, out = run("clang", "-O2", "-w", HERE / "tests/signed.c", d / "s.ll", "-o", d / "s"); expect(rc == 0, out)
-        rc, out = run(d / "s"); expect(rc == 0 and ", 0 wrong" in out, out)
+        d, seen = Path(d), set()
+        for ask in "small", "under", "many":
+            rc, ir = run(WYVEC, "build", HERE / "tests/signed.wyv", env={"WYVE_ASK": ask}); expect(rc == 0, ir)
+            body = lambda f: ir.split(f"@Signed_{f}(", 1)[1].split("\n}\n")[0]
+            expect(body("digit_after_").count("mul i64") == 1 and body("digit_after_").count("smul.with.overflow") == 1, body("digit_after_"))
+            expect(" mul i64" not in body("square_"), body("square_"))
+            seen.add(body("list_count_from_onto_"))
+            (d / "s.ll").write_text(ir); rc, out = run("clang", "-O2", "-w", HERE / "tests/signed.c", d / "s.ll", "-o", d / "s"); expect(rc == 0, out)
+            rc, out = run(d / "s"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
+            rc, out = run("clang", "-O2", "-w", HERE / "tests/asking.c", d / "s.ll", "-o", d / "a"); expect(rc == 0, out)
+            rc, out = run(d / "a"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
+        expect(len(seen) == 3, "two of the forms are the same")
 
 
 def early_clang():

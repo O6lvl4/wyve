@@ -53,12 +53,18 @@ fn has_sme() -> bool {
 
 fn machine() -> emit::Machine {
     let x86 = is_x86();
-    emit::Machine { sme: has_sme(), x86, masked: is_masked(x86) }
+    let cpu = Cpu::here(x86);
+    emit::Machine { sme: has_sme(), x86, masked: cpu.is_masked(), asking: cpu.asking() }
+}
+
+/// What is compiled for this machine.
+fn improved(p: &Prog) -> Prog {
+    best(p, Cpu::here(is_x86()).asking())
 }
 
 fn program_of(files: &Files) -> Result<Program, Vec<Mistake>> {
     match files.join() {
-        Ok(j) => Ok(Program { x86: is_x86(), masked: is_masked(is_x86()), ..Program::of(j) }),
+        Ok(j) => Ok(Program { x86: is_x86(), masked: Cpu::here(is_x86()).is_masked(), ..Program::of(j) }),
         Err(m) => Err(vec![m]),
     }
 }
@@ -236,7 +242,7 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, waiting: &mut Ear
     // a smaller number is for tests: with 1, every function is a piece
     let full = setting("WYVE_PIECE").and_then(|n| n.parse().ok()).unwrap_or((total / 64).max(1500));
     let many = waiting.len();
-    let todo = emit::pieces(prog, &best(prog), full, main, many);
+    let todo = emit::pieces(prog, &improved(prog), full, main, many);
     // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
     if many > 0 && many >= todo.len() {
         let on = machine();
@@ -422,7 +428,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    let whole = || emit::emit(file, &prog, best(&prog), machine());
+    let whole = || emit::emit(file, &prog, improved(&prog), machine());
     let write = |to: Option<&str>, text: String| match to {
         Some(to) => said(fs::write(to, text), to).map(|_| 0),
         None => {
@@ -442,7 +448,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
         ("build", to) => write(to, whole()),
         // the IR with the `main` that the system calls, if there is one; `exe` adds it by itself
         ("program", Some(to)) => {
-            let q = emit::Part { linked: false, own: best(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
+            let q = emit::Part { linked: false, own: improved(&prog), copied: Vec::new(), declared: Vec::new(), prints: emit::prints(&prog), args: false, main: has_main };
             write(Some(to), emit::emit_part(file, &q, machine()))
         }
         ("header", to) => write(to, header::header(file, &header::declared(&prog, module))),
