@@ -1,6 +1,7 @@
 //! `wyvec why` and `wyvec diff`: which checks stay in what clang makes of a program, and what changed from one version to
 //! the next (from `Main.lean`).
 
+use wyve::conform::ADDED_TO_STRINGS;
 use wyve::emit;
 use wyve::lex::as_written;
 use wyve::load::{is_prelude, Files};
@@ -87,7 +88,12 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
             continue;
         }
         let vectors = kept.get(symbol).map_or(0, |k| k.1);
-        let name = format!("{}[{iface} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" });
+        let name = if iface == "WYVProgram" {
+            String::from("int main(void)")
+        } else {
+            let whose = if iface == ADDED_TO_STRINGS { "String" } else { iface.as_str() };
+            format!("{}[{whose} {selector}]", if *symbol == symbol_of(iface, true, selector) { "-" } else { "+" })
+        };
         let mut demands = Vec::new();
         match d {
             Def::Kernel(k) => {
