@@ -787,107 +787,73 @@ fn free(c: &Val, b: &Code, known: &Ranges) -> Option<Code> {
     (ROUNDS..=24).rev().find_map(rounds)
 }
 
-/// The variable that says whether an `int` did not fit, by a name that no program can write.
+/// What the numbers of the rounds have in common, by a name that no program can write.
 const LATE: &str = ".late";
-
-/// What `e` is with the numbers of 32 bits it starts from in 64, and for each step a number that is 0 if that fits `int`.
-fn wide(e: &Val, fits: &mut Vec<Val>) -> Option<Val> {
-    match e {
-        Val::Bin(Number::Int, op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul) => {
-            let (a, b) = (wide(a, fits)?, wide(b, fits)?);
-            let r = long(*op, a, b);
-            fits.push(long(Op::Shr, long(Op::Add, r.clone(), Val::Lit(Number::Int64, 1 << 31)), Val::Lit(Number::Int64, 32)));
-            Some(r)
-        }
-        Val::Var(Number::Int, _) | Val::Lit(Number::Int, _) | Val::Load(Number::Int, _, _, _) | Val::Conv(Number::Byte, Number::Int, _) => {
-            Some(Val::Conv(Number::Int, Number::Int64, Box::new(e.clone())))
-        }
-        _ => None,
-    }
-}
-
-/// `e` as it comes out if nobody asks whether it fits.
-fn round(e: &Val) -> Val {
-    match e {
-        Val::Bin(t, op, a, b) => {
-            let op = match op {
-                Op::Add => Op::Wrap,
-                Op::Sub => Op::WrapSub,
-                Op::Mul => Op::WrapMul,
-                op => *op,
-            };
-            Val::Bin(*t, op, Box::new(round(a)), Box::new(round(b)))
-        }
-        e => e.clone(),
-    }
-}
-
-fn noted(s: &Code) -> Code {
-    match s {
-        Code::Seq(a, b) => seq(noted(a), noted(b)),
-        // no jump on what is not foreseen: see `late`
-        Code::If(c, a, b) => branch(Val::Math(Number::Bool, MathOp::Unforeseen, Box::new(c.clone())), noted(a), noted(b)),
-        Code::Set(Number::Int, x, e) => {
-            let mut fits = Vec::new();
-            // in 64 bits it must not overflow itself, whatever the numbers are
-            let all: Vec<Val> = if wide(e, &mut fits).is_some() { fits.iter().map(|f| bare(f, &Vec::new())).collect() } else { Vec::new() };
-            if all.is_empty() || !all.iter().all(|f| is_shift(f)) {
-                return s.clone();
-            }
-            let was = var(Number::Int64, LATE);
-            let now = all.into_iter().fold(was, |n, f| long(Op::BitOr, n, f));
-            seq(Code::Set(Number::Int64, String::from(LATE), now), Code::Set(Number::Int, x.clone(), round(e)))
-        }
-        s => s.clone(),
-    }
-}
-
-/// Is what it shifts free of checks?
-fn is_shift(e: &Val) -> bool {
-    match e {
-        Val::Bin(_, Op::Shr, a, _) => is_clear(a),
-        _ => false,
-    }
-}
-
-/// Is there an `int` that gets its value by several checks in a row?
-fn is_slow(s: &Code) -> bool {
-    match s {
-        Code::Seq(a, b) | Code::If(_, a, b) => is_slow(a) || is_slow(b),
-        Code::Set(Number::Int, _, e) => checks(e, &mut Vec::new()) >= 2 && !is_clear(e),
-        _ => false,
-    }
-}
-
-/// `s` with the steps of `i` as they were before `loose` found that they cannot overflow.
-fn counted_up(s: &Code, i: &str) -> Code {
-    match s {
-        Code::Seq(a, b) => seq(counted_up(a, i), counted_up(b, i)),
-        Code::If(c, a, b) => branch(c.clone(), counted_up(a, i), counted_up(b, i)),
-        Code::Set(WORD, x, Val::Bin(t, Op::Wrap, a, k)) if x == i => Code::Set(WORD, x.clone(), Val::Bin(*t, Op::Add, a.clone(), k.clone())),
-        s => s.clone(),
-    }
-}
 
 /// With how many to go a loop is not for `late`. There the processor has seen enough to foresee some of the jumps.
 const FEW: usize = 120;
 
-/// `while (i < h) b` that only notes whether an `int` did not fit, and stops the program after the loop if so.
+/// `s` with no jump on what is not foreseen.
+fn unforeseen(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(unforeseen(a), unforeseen(b)),
+        Code::If(c, a, b) => branch(Val::Math(Number::Bool, MathOp::Unforeseen, Box::new(c.clone())), unforeseen(a), unforeseen(b)),
+        s => s.clone(),
+    }
+}
+
+/// The variables that it sets, each once.
+fn set_in(s: &Code, out: &mut Vec<(Number, String)>) {
+    match s {
+        Code::Seq(a, b) | Code::If(_, a, b) => {
+            set_in(a, out);
+            set_in(b, out);
+        }
+        Code::Set(t, x, _) => if !out.iter().any(|v| v.0 == *t && v.1 == *x) {
+            out.push((*t, x.clone()));
+        },
+        _ => {}
+    }
+}
+
+/// The `int`s that a check is about. How many checks stand in a row, at most?
+fn ints(s: &Code, out: &mut Vec<String>) -> usize {
+    match s {
+        Code::Seq(a, b) | Code::If(_, a, b) => ints(a, out).max(ints(b, out)),
+        Code::Set(Number::Int, _, e) if !is_clear(e) => checks(e, out),
+        _ => 0,
+    }
+}
+
+/// `while (i < h) b`, if there are few rounds: as if its `int`s stayed from 0 to 2^27, with a note of what they were. If one
+/// did not, all starts again from where it was, as `slow`.
 ///
-/// `b` only sets variables, and how often it goes round does not hang on them. So nobody can tell whether it stopped at
-/// once: what comes in between is lost, or it stops for another reason. Without the jumps of the checks LLVM can do
-/// without the others, too. With them lists of 12 bytes took 2.3 times as long as in C.
-fn late(c: &Val, b: &Code) -> Option<Code> {
+/// `b` only sets variables, so nobody can tell that it ran twice. It cannot stop where `slow` does not: up to where an
+/// `int` does not fit all is as it was, and there `slow` stops. With a jump for each check LLVM made jumps of the rest too,
+/// and lists of 12 bytes took 2.3 times as long as in C. To note for each step whether it fits took 1.9 times.
+fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
+    const T: Number = Number::Int;
     let (i, h) = below_of(c)?;
-    let (least, _) = moves(&counted_up(b, i), i)?;
-    if !is_flat(b) || !is_slow(b) || least <= 0 || !rests(b, h) {
+    let mut l = Vec::new();
+    if !is_flat(b) || ints(b, &mut l) < 2 || l.len() > 3 {
         return None;
     }
-    const L: Number = Number::Int64;
-    let note = |v: Val| Code::Set(L, String::from(LATE), v);
-    let stop = note(long(Op::Div, Val::Lit(L, 1), Val::Lit(L, 0)));
-    let all = repeat(c.clone(), noted(b));
-    Some(seq(note(Val::Lit(L, 0)), seq(all, branch(cmp(L, Op::Ne, var(L, LATE), Val::Lit(L, 0)), stop, Code::Skip))))
+    let quick = bare_code(b, &mut all_in(T, &l, (0, (1 << 27) - 1)));
+    let mut all = Vec::new();
+    set_in(b, &mut all);
+    let own: Vec<String> = all.iter().filter(|v| v.0 == T).map(|v| v.1.clone()).collect();
+    if ints(&quick, &mut Vec::new()) > 0 || !is_clear_on(&quick, &own) {
+        return None;
+    }
+    let was = |x: &String| format!(".was.{x}");
+    let int = |op: Op, a: Val, b: Val| Val::Bin(T, op, Box::new(a), Box::new(b));
+    let noted = l.iter().fold(var(T, LATE), |n, x| int(Op::BitOr, n, var(T, x)));
+    let keep = all.iter().fold(Code::Set(T, String::from(LATE), Val::Lit(T, 0)), |s, v| seq(s, Code::Set(v.0, was(&v.1), var(v.0, &v.1))));
+    let back = all.iter().fold(Code::Skip, |s, v| seq(s, Code::Set(v.0, v.1.clone(), var(v.0, &was(&v.1)))));
+    let fast = repeat(c.clone(), seq(Code::Set(T, String::from(LATE), noted), unforeseen(&quick)));
+    let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 27)), Val::Lit(T, 0));
+    let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
+    Some(branch(left(i, h, FEW), slow.clone(), few))
 }
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
@@ -909,10 +875,7 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
             }
             let Some(few) = calmly(how, c, b) else {
                 let all = repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
-                return match (late(c, b), below_of(c)) {
-                    (Some(few), Some((i, h))) => branch(left(i, h, FEW), all, few),
-                    _ => all,
-                };
+                return late(c, b, &all).unwrap_or(all);
             };
             let few = repeat(c.clone(), few);
             let few = match free(c, b, known) {

@@ -2275,7 +2275,7 @@ def said_otherwise():
         # eight rounds at once are many blocks; one after the other they are about ten
         expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
         oracle(f)
-        # with `int` there is one question after the loop, and it is asked
+        # with `int` there is one question after the loop. It sends the program back to where all is checked
         f.write_text("""@interface S
 @bounds(text: n)
 + (int)most:(const Byte *)text count:(UInteger)n;
@@ -2301,7 +2301,7 @@ def said_otherwise():
 @end
 """)
         rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
-        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" in body and body.count("!unpredictable") >= 2, body[:1500])
+        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect(".late" in body and ".was.value" in body and body.count("!unpredictable") >= 2, body[:1500])
         oracle(f)
         for text, fits in [("12,2147483590,5", True), ("12,2147483600,5", False), ("99999999999999999999", False), ("7,21474836480,1", False)]:
             f.write_text("@interface S\n+ (int)most:(String *)text;\n@end\n@implementation S\n+ (int)most:(String *)text\n{\n    int most = 0; int value = 0;\n    for (UInteger i = 0; i < text.length; i++) {\n        Byte c = text[i];\n"
