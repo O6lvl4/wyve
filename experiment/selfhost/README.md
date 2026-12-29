@@ -10,7 +10,7 @@ First steps towards a compiler that is written in its own language. `wyvec` does
 | [`constants.wyv`](constants.wyv) | [`constants.rt`](../../rattle/wyve/src/constants.rt): what `const int BYTES = 4 * WORDS;` comes to |
 
 They followed the compiler as it was in Lean, down to the words and lines of its error messages, and were held against it.
-That compiler and the scripts that compared them are gone (`83b046c` has them). Grammar that came later is not here.
+That compiler and the scripts that compared them are gone (`a40ae89` has them). Grammar that came later is not here.
 
 ```console
 $ wyvec exe experiment/selfhost/tokens.wyv -o tokens && ./tokens examples/saxpy.wyv
