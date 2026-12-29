@@ -2908,13 +2908,18 @@ impl Parser {
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
             let s = self.sig(Contracts::none())?;
-            self.expect("{")?;
-            if !s.method {
-                self.name_self(iface);
-            }
-            let body = self.stmts()?;
+            let body = self.body_of(iface, s.method)?;
             all.push((s, body));
         }
+    }
+
+    /// The body of a method, from its `{` on.
+    pub fn body_of(&mut self, iface: &str, method: bool) -> P<Vec<Stmt>> {
+        self.expect("{")?;
+        if !method {
+            self.name_self(iface);
+        }
+        self.stmts()
     }
 
     /// `@synthesize x = _x;` says what is so anyway.

@@ -172,11 +172,12 @@ impl Project {
         s.push_str(&reference(0x47, &format!("{}.xcodeproj/{EDITOR}", p.name), "lastKnownFileType = sourcecode.c.objc;"));
         s.push_str(&format!("\t\t{} = {{isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWyveEditor.a; sourceTree = BUILT_PRODUCTS_DIR; }};\n", id(0x45)));
         let prefix = format!("{}.xcodeproj/WyveLanguage.h", p.name);
-        // in this older dialect `balls[i]` is an element of a C array, even of objects. The last three flags keep the
+        // in the newer dialect `balls[i]` asks a method that the header has, which knows of what it is, and a property has its
+        // `_name`. The last three flags keep the
         // editor from storing what the `#import`s of a file bring: from there it would start to count errors anew.
         let editor = [("PRODUCT_NAME", "WyveEditor"), ("GCC_PREFIX_HEADER", prefix.as_str()), ("GCC_PRECOMPILE_PREFIX_HEADER", "NO"),
             ("CLANG_ENABLE_MODULES", "NO"), ("CLANG_ENABLE_OBJC_ARC", "NO"),
-            ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-fragile-10.5 -ferror-limit=1 -Xclang -relocatable-pch -isysroot \"\"")];
+            ("OTHER_CFLAGS", "-w -fobjc-runtime=macosx-10.15 -ferror-limit=1 -Xclang -relocatable-pch -isysroot \"\"")];
         // wyvec reads what the file imports, and keeps packages in the user's cache
         let shared = [("ALWAYS_SEARCH_USER_PATHS", "NO"), ("CLANG_ENABLE_MODULES", "YES"), ("MACOSX_DEPLOYMENT_TARGET", "13.0"),
             ("SDKROOT", "macosx"), ("SWIFT_VERSION", "5.0"), ("ENABLE_USER_SCRIPT_SANDBOXING", "NO"), ("WYVEC", p.wyvec.as_str())];
@@ -225,7 +226,7 @@ pub const CLANGD_MARK: &str = "# Made by `wyvec clangd`";
 pub fn clangd_files() -> [(&'static str, String); 3] {
     [
         (".wyve/WyveLanguage.h", String::from(sources::XCODE_LANGUAGE)),
-        (".wyve/compile_flags.txt", String::from("-xobjective-c\n-fobjc-runtime=macosx-fragile-10.5\n-w\n-ferror-limit=0\n-include\nWyveLanguage.h\n")),
+        (".wyve/compile_flags.txt", String::from("-xobjective-c\n-fobjc-runtime=macosx-10.15\n-w\n-ferror-limit=0\n-include\nWyveLanguage.h\n")),
         (".clangd", format!("{CLANGD_MARK}. Lets clangd read Wyve as Objective-C.\nIf:\n  PathMatch: .*\\.wyv\nCompileFlags:\n  CompilationDatabase: .wyve\nDiagnostics:\n  Suppress: '*'\n")),
     ]
 }

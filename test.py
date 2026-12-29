@@ -1163,7 +1163,7 @@ def xcode_project():
         lib = Path("/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib")
         for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])] if sys.platform == "darwin" else []:
             project = d / f"{name}.xcodeproj"
-            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
+            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-10.15", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
             expect("-ferror-limit=1 -Xclang -relocatable-pch -isysroot" in (project / "project.pbxproj").read_text(), "flags")
             run("xcrun", "clang", *args, "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
             records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
@@ -1180,6 +1180,14 @@ def xcode_project():
                              "- (int)one { return 1; }\n- (int)find:(int)x in:(int)y { return x; }\n- (int)go {\n    int a = 0;\n    for (int q in self.xs) { a += q + [self one]; }\n    for (B b in self.bs) { a += b.k; }\n    return [self find:a in:2];\n}\n@end\n")
                 for at, line in [("xs) {", 3), ("q + ", 11), ("one]; }", 7), ("bs) {", 4), ("b.k", 12), ("k; }\n    r", 1), ("find:a", 8)]:
                     rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
+                # an element is known by what the array holds, and a property by its `_name` too
+                f = d / "element.wyv"
+                f.write_text("@interface Ball : Struct\n@property double x;\n@property int hits;\n- (void)moveBy:(double)d;\n@end\n@implementation Ball\n- (void)moveBy:(double)d { self.x += d; _hits += 1; }\n@end\n"
+                             "@interface Team : Struct\n@property MutableArray<Ball> *balls;\n@end\n@implementation Team\n- (double)first { return self.balls[0].x; }\n- (void)go { [self.balls[0] moveBy:1]; }\n@end\n"
+                             "int main(void) {\n    MutableArray<Ball> *some = [MutableArray array];\n    some[0].hits = 2;\n    MutableArray<int> *xs = [MutableArray array];\n    int y = xs[0] + 1;\n    [xs sort];\n    return y;\n}\n")
+                for at, line in [("_hits", 3), ("x; }", 2), ("moveBy:1", 4), ("hits = 2", 3), ("some[0]", 17), ("xs[0]", 19), ("y;\n}", 20)]:
+                    rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"element.wyv {line}"), (at, out))
+                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@sort]", *args); expect(rc == 0 and "WyveLanguage.h" in out, out)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
@@ -2124,7 +2132,7 @@ def clang_reads():
         header = d / "h.h"; header.write_text(made.replace("#error Nothing is wrong here", ""))
         def wrong(f):
             """The errors in syntax, by line. So is a word clang does not know with another after it: `let x = 3;`."""
-            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-x", "objective-c", "-fblocks", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", header, "-fsyntax-only", "-ferror-limit=0",
+            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-x", "objective-c", "-fblocks", "-w", "-fobjc-runtime=macosx-10.15", "-include", header, "-fsyntax-only", "-ferror-limit=0",
                 "-fno-color-diagnostics", "-fno-caret-diagnostics", "-fdiagnostics-show-category=name", f)
             expect("fatal error" not in out and ("error:" in out or rc == 0), out)
             lines = f.read_text().split("\n"); bad = []
@@ -2140,6 +2148,13 @@ def clang_reads():
         shutil.copytree(EX, d / "examples"); shutil.copytree(HERE / "tests", d / "tests")
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
+
+def late_prelude():
+    """The bodies of prelude.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
+    text = (HERE / "rattle/wyve/src/sources/prelude.wyv").read_text()
+    whole = re.findall(r"(?m)^[-+] \(.*\n\{\n(?:.*\n)*?\}$", text); one = re.findall(r"(?m)^[-+] \([^;\n]*\{.*\}$", text)
+    heads = re.findall(r"(?m)^[-+] \([^;\n]*$", text); expect(len(heads) == len(whole) > 50, f"{len(heads)} methods, but {len(whole)} bodies")
+    bad = [b.split("\n")[0] for b in whole + one if re.search(r"\bself(\.\w+|\[[^\]]*\])*\s*([-+*/|&^]|<<|>>)?=[^=]", b)]; expect(not bad, bad)
 
 def plain_prelude():
     """The compiler reads its own text without looking for these words (`tokens` in lex.rt)."""
@@ -2998,7 +3013,7 @@ tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE 
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["the prelude is plain"] = plain_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["the prelude is plain"] = plain_prelude; tests["the prelude is read when it is called"] = late_prelude; tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available

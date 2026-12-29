@@ -22,10 +22,10 @@ has a second target, `WyveEditor`, that is never built and leads Xcode's index t
 They must be in no other target, or the editor asks that one how to read them and learns nothing.
 What is not Objective-C it reads less well:
 
-- the fields and methods of an element, as in `balls[i].speed` of an `Array` or `[balls[i] moveBy:dt]`;
-  in `for (Ball ball in balls)` those of `ball` are found
-- a variable that is an array of numbers, `Array<int> *xs`, where it is used
-- a property by its name with a `_`, as `_balance`; `self.balance` works
+- a method that returns a struct where it is called, `faster` in `[ball faster]`; what is around it is found
+- a field or method of what a dictionary holds, `ages[@"ann"].years`, and of an element of an array of a `typedef struct`.
+  Of an array it works if the struct has an `@interface`: `balls[i].speed`, `[balls[i] moveBy:dt]`
+- an array of numbers written in place and used at once, `[@[1, 2] mutableCopy]`
 
 Xcode shows no errors while you type. They come with a build.
 

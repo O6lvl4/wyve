@@ -1,0 +1,86 @@
+//! The prelude is read at each start, and a program uses little of it. So the bodies of its methods are cut out of the text
+//! before it is parsed, and each is parsed when something calls it.
+
+use crate::lex::tokens;
+use crate::parse::Parser;
+use crate::program::{Def, E};
+use crate::selves::selves_in;
+use crate::texts::on_strings;
+use crate::tree::*;
+
+/// A body that was cut out: whose it is, the line of its `{`, and its text from there on.
+#[derive(Clone)]
+pub struct Later {
+    pub iface: String,
+    pub selector: String,
+    pub method: bool,
+    pub line: u64,
+    pub text: String,
+}
+
+/// `text` with nothing in the bodies that stand between a `{` and a `}` with lines of their own, after a method's line, and
+/// those bodies. All lines stay where they are.
+pub fn outlined(text: &str) -> (String, Vec<(u64, String)>) {
+    let mut out = String::with_capacity(text.len());
+    let mut cut: Vec<(u64, String)> = Vec::new();
+    let mut open: Option<(u64, String)> = None;
+    let mut head = false;
+    let mut line: u64 = 0;
+    for l in text.split('\n') {
+        if line > 0 {
+            out.push('\n');
+        }
+        line += 1;
+        match open.take() {
+            Some((from, mut body)) => {
+                body.push('\n');
+                body.push_str(l);
+                if l == "}" {
+                    out.push('}');
+                    cut.push((from, body));
+                } else {
+                    open = Some((from, body));
+                }
+            }
+            None if head && l == "{" => {
+                out.push('{');
+                open = Some((line, String::from("{")));
+            }
+            None => out.push_str(l),
+        }
+        head = l.starts_with("- (") || l.starts_with("+ (");
+    }
+    // one that does not end is for the parser to complain of
+    if open.is_some() { (String::from(text), Vec::new()) } else { (out, cut) }
+}
+
+/// Whose the bodies are. `None` if one has no method on the line before it.
+pub fn owned(impls: &[(String, Vec<Def>, u64)], cut: Vec<(u64, String)>) -> Option<Vec<Later>> {
+    let mut out = Vec::new();
+    for (line, text) in cut {
+        let mut whose = None;
+        for (iface, defs, _) in impls.iter() {
+            if let Some((d, _)) = defs.iter().find(|d| d.0.line < line && line - d.0.line == 1) {
+                whose = Some((iface.clone(), d.selector.clone(), d.method));
+            }
+        }
+        let (iface, selector, method) = whose?;
+        out.push(Later { iface, selector, method, line, text });
+    }
+    Some(out)
+}
+
+impl Later {
+    /// What `flat` would have made of it.
+    pub fn read(&self) -> E<Vec<Stmt>> {
+        let body = match tokens(&self.text, self.line) {
+            Ok(ts) => Parser::new(ts).body_of(&self.iface, self.method),
+            Err(m) => Err(m),
+        };
+        let body = body.map_err(|mut m| {
+            m.message = format!("in the prelude: {}", m.message);
+            vec![m]
+        })?;
+        Ok(if self.method && !on_strings(&self.iface) { selves_in(&body) } else { body })
+    }
+}
