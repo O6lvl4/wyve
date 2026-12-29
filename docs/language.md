@@ -728,6 +728,38 @@ together; on text made to defeat that, its time grows with both lengths multipli
 `@scan(require, near)` is for what mostly ends within the first bytes, such as ordering two texts:
 it goes 16 bytes at a time at most, and starts sooner.
 
+## Another way for some CPUs
+
+Most of the time there is nothing to write: where one form of a loop is faster on some CPUs, wyvec
+has proven that all of its forms do the same, and takes the one that was measured to be fastest
+(with `WYVE_CPU=native`). To write one yourself, ask with `@available`:
+
+```objc
++ (Int64)total:(const int *)xs count:(UInteger)n
+{
+    if (@available(znver4, avx512f, tested)) {
+        // for these CPUs
+    } else {
+        // for all others: this is what the method means
+    }
+}
+```
+
+`else` may be missing, as in `if (@available(…)) { return …; }` with the rest below it, and `else if` and
+`!@available(…)` work too. The names are those of clang, with `_` for `-`: a CPU (`znver4`, `graniterapids`,
+`apple_m4`), an architecture (`arm64`, `x86_64`) or something that a CPU has (`avx512f`, `sme2`). There is no
+`*` as in Objective-C: the condition holds on the CPUs that are named, and on no other.
+
+**A program means the same on every CPU.** Its meaning is what it does where no `@available` holds. If wyvec
+cannot show that a way for a CPU does the same, that is an error. For now it can only where the two differ in
+nothing but what the optimizer changes. For all others, `tested` among the names lets it through. It is then
+not proven: `wyvec oracle` runs the way of every CPU and compares it with the meaning, bit for bit, on
+whatever machine it runs, as no way needs the CPU that it is for. `wyvec check` and `wyvec why` say so.
+
+Each time, the ways for all CPUs are looked at, so a mistake in one for another CPU is found on this one.
+Which way is taken is settled when the program is compiled, by `WYVE_CPU=native` or `WYVE_CPU=znver4`. Without
+it, only the architecture is known.
+
 ## What a kernel can be
 
 - One level of `for`, with `i < n` or `i + c < n`.

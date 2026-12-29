@@ -68,7 +68,9 @@ fn all() {
     let stage = std::env::args().nth(2).expect("usage: stages LIST STAGE");
     let machine = std::env::args().nth(3).unwrap_or(String::new());
     let asking = if machine.contains("under") { Asking::Under } else if machine.contains("many") { Asking::Many } else { Asking::Small };
-    let on = emit::Machine { sme: false, x86: machine.contains("x86"), masked: machine.contains("masked"), asking };
+    let x86 = machine.contains("x86");
+    let scatter = if x86 { emit::Scatter::One } else { emit::Scatter::Four };
+    let on = emit::Machine { sme: false, x86, masked: machine.contains("masked"), asking, scatter };
     for file in std::fs::read_to_string(&list).unwrap().lines() {
         let mut all = Files::none();
         let mut out = String::new();

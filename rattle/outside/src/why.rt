@@ -169,6 +169,13 @@ pub fn why(m: &Program, files: &Files, file: &str, on: emit::Machine, only: Opti
         } else {
             println!("{}: a {}. {} written, {gone} shown to be idle and gone, {} left{loops}", r.name, r.kind, plural(r.fates.len(), "check"), stays.len());
         }
+        for (_, _, qs) in m.askers().iter().filter(|a| r.name.ends_with(&format!(" {}]", a.1.selector))) {
+            for q in qs.iter() {
+                let taken = if q.holds(&m.here) { "taken" } else { "not taken" };
+                let same = if q.tested { "that it does the same is tested by `wyvec oracle`, and not proven" } else { "it does the same" };
+                println!("{}", files.fill(&as_written(&format!("  {}: {}: {taken} here; {same}", line_text(q.line), q.shown()))));
+            }
+        }
         if r.aside {
             println!("  the checks are those of the plain loops, which run only when the call does not fit the fast way");
         }

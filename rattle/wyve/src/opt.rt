@@ -2,7 +2,7 @@
 //! the other, that a sum of small numbers or a count in a loop cannot overflow, and that nothing overflows in a branch
 //! while the numbers are small.
 
-use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges};
+use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{Number, Op};
 use crate::typed::*;
@@ -459,20 +459,33 @@ fn chain(c: &Val, all: Vec<Code>, last: Code) -> Code {
     turn
 }
 
-/// So many rounds of `while (c) b` like this, or fewer if it ends before.
-fn turns(c: &Val, b: &Code, known: &mut Ranges) -> Code {
-    let all = (1..ROUNDS).map(|_| freed(b, known)).collect();
+/// `n` rounds of `while (c) b` like this, or fewer if it ends before.
+fn turns(n: usize, c: &Val, b: &Code, known: &mut Ranges) -> Code {
+    let all = (1..n).map(|_| freed(b, known)).collect();
     let last = freed(b, known);
     chain(c, all, last)
 }
 
-/// Twice as many. With half of them to go it asks whether those in `l` are below 2^31 again.
+/// How many are taken at once in a long loop, and after how many it asks again.
+const LONG: usize = 48;
+const AGAIN: usize = 12;
+
+/// `LONG` rounds. After every twelve it asks whether those in `l` are below 2^23 again.
 fn again(c: &Val, b: &Code, l: &[String], known: &mut Ranges) -> Code {
-    let mut all: Vec<Code> = (0..ROUNDS).map(|_| freed(b, known)).collect();
-    know(known, Number::Int64, l, (0, (1 << 31) - 1));
-    let rest = branch(under_of(l, 31), turns(c, b, known), Code::Skip);
-    let last = all.pop().unwrap_or(Code::Skip);
-    chain(c, all, seq(last, branch(c.clone(), rest, Code::Skip)))
+    let mut all: Vec<Code> = Vec::new();
+    for r in 1..LONG {
+        all.push(freed(b, known));
+        if r % AGAIN == 0 {
+            know(known, Number::Int64, l, SHORT);
+        }
+    }
+    let mut turn = freed(b, known);
+    while let Some(s) = all.pop() {
+        let done = all.len() + 1;
+        let rest = if done % AGAIN == 0 { branch(under_of(l, 23), turn, Code::Skip) } else { turn };
+        turn = seq(s, branch(c.clone(), rest, Code::Skip));
+    }
+    turn
 }
 
 /// What is worked out from what, where there is a check to get rid of, each once.
@@ -668,11 +681,38 @@ fn totals(s: &Code, l: &[String], out: &mut Vec<String>) {
     }
 }
 
-/// Several rounds of `while (i < h) b` if they are small and there are as many left, or else one.
+/// From 0 to 2^23.
+const SHORT: Span = (0, (1 << 23) - 1);
+
+impl Asking {
+    /// What is asked before eight rounds.
+    fn eight(self, l: &[String]) -> Val {
+        match self {
+            Asking::Under => under_of(l, 31),
+            _ => tame_of(l),
+        }
+    }
+
+    /// What the answer tells.
+    fn span(self) -> Span {
+        match self {
+            Asking::Under => (0, (1 << 31) - 1),
+            _ => (-(1 << 36), (1 << 36) - 1),
+        }
+    }
+}
+
+/// Are there `n` left?
+fn left(i: &str, h: &str, n: usize) -> Val {
+    cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(h), uv(i)), u64_of(n as u64))
+}
+
+/// Several rounds of `while (i < h) b` if they are small, or else one.
 ///
-/// This is `small` for numbers with a sign, and for the end of the loop. In `if (c == ',') { sum += v; v = 0; }
-/// else { v = v * 10 + c - 48; }` one question for eight rounds tells that nothing about `v` can overflow, and one that
-/// eight rounds are left: LLVM then drops the test of `i` in each of them, and the bounds of `s[i]`.
+/// This is `small` for numbers with a sign. In `if (c == ',') { sum += v; v = 0; } else { v = v * 10 + c - 48; }` one
+/// question for eight rounds tells that nothing about `v` can overflow. The rounds look for the end, so they do for a few
+/// as well. That there are eight left is asked only so that LLVM makes a copy that does not look: it drops the test of
+/// `i` in each of them, and the bounds of `s[i]`.
 fn calmly(how: Asking, c: &Val, b: &Code) -> Option<Code> {
     let (i, h) = below_of(c)?;
     let mut l = Vec::new();
@@ -680,28 +720,40 @@ fn calmly(how: Asking, c: &Val, b: &Code) -> Option<Code> {
     if l.is_empty() || l.len() > 3 || !is_flat(b) {
         return None;
     }
-    let below = (0, (1 << 31) - 1);
-    let mut m = Vec::new();
-    let (many, turn) = match how {
-        Asking::Small => (ROUNDS, turns(c, b, &mut all_in(Number::Int64, &l, (-(1 << 36), (1 << 36) - 1)))),
-        Asking::Under => (ROUNDS, turns(c, b, &mut all_in(Number::Int64, &l, below))),
-        Asking::Many => {
-            totals(b, &l, &mut m);
-            let mut known = all_in(Number::Int64, &l, below);
-            know(&mut known, Number::Int64, &m, (0, (1 << 61) - 1));
-            (2 * ROUNDS, again(c, b, &l, &mut known))
-        }
-    };
+    let turn = turns(ROUNDS, c, b, &mut all_in(Number::Int64, &l, how.span()));
     if !is_clear_on(&turn, &l) {
         return None;
     }
-    let asked = match how {
-        Asking::Small => branch(tame_of(&l), turn, b.clone()),
-        Asking::Under => branch(under_of(&l, 31), turn, b.clone()),
-        Asking::Many => branch(under_of(&l, 31), branch(under_of(&m, 61), turn, b.clone()), b.clone()),
-    };
-    let left = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(h), uv(i)), u64_of(many as u64));
-    Some(branch(left, asked, b.clone()))
+    let asked = branch(how.eight(&l), turn, b.clone());
+    Some(branch(left(i, h, ROUNDS), asked.clone(), asked))
+}
+
+/// For a loop with many rounds: when to take it, and its body. There what is done with a few to go hardly counts, and
+/// more code for it only got in the way.
+fn longer(how: Asking, c: &Val, b: &Code) -> Option<(Val, Code)> {
+    const L: Number = Number::Int64;
+    let (i, h) = below_of(c)?;
+    if !is_flat(b) {
+        return None;
+    }
+    let mut l = Vec::new();
+    signed(b, &mut l);
+    let many = left(i, h, LONG);
+    if how == Asking::Many {
+        let mut m = Vec::new();
+        totals(b, &l, &mut m);
+        let mut known = all_in(L, &l, SHORT);
+        know(&mut known, L, &m, (0, (1 << 61) - 1));
+        let long = again(c, b, &l, &mut known);
+        if is_clear_on(&long, &l) {
+            let last = branch(under_of(&l, 23), turns(AGAIN, c, b, &mut all_in(L, &l, SHORT)), b.clone());
+            let large = branch(tame_of(&l), turns(ROUNDS, c, b, &mut all_in(L, &l, Asking::Small.span())), b.clone());
+            let inside = branch(under_of(&l, 23), branch(under_of(&m, 61), long, b.clone()), large);
+            return Some((many.clone(), branch(many, inside, last)));
+        }
+    }
+    let turn = turns(ROUNDS, c, b, &mut all_in(L, &l, how.span()));
+    Some((many, branch(left(i, h, ROUNDS), branch(how.eight(&l), turn, b.clone()), b.clone())))
 }
 
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for.
@@ -711,12 +763,19 @@ fn rounds(how: Asking, s: &Code) -> Code {
         Code::If(c, a, b) => branch(c.clone(), rounds(how, a), rounds(how, b)),
         Code::While(c, b) => {
             if let Some(l) = small(b) {
-                let turn = turns(c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
+                let turn = turns(ROUNDS, c, b, &mut all_in(WORD, &l, (0, (1 << 32) - 1)));
                 if sums_of(&turn).is_empty() {
                     return repeat(c.clone(), branch(cmp(WORD, Op::Lt, or_of(&l), u64_of(1 << 32)), turn, easy((**b).clone())));
                 }
             }
-            repeat(c.clone(), calmly(how, c, b).unwrap_or_else(|| easy(rounds(how, b))))
+            let Some(few) = calmly(how, c, b) else {
+                return repeat(c.clone(), easy(rounds(how, b)));
+            };
+            let few = repeat(c.clone(), few);
+            match longer(how, c, b) {
+                Some((many, long)) => branch(many, repeat(c.clone(), long), few),
+                None => few,
+            }
         }
         s => s.clone(),
     }
@@ -731,6 +790,11 @@ fn briefs(s: &Code) -> Code {
         Code::Set(Number::Int64, x, e) => brief(x, e),
         s => s.clone(),
     }
+}
+
+/// The body with what is told to LLVM about its variables, which changes nothing of what it does.
+pub fn told_facts(s: &Code) -> Code {
+    opt(s, &Vec::new(), false)
 }
 
 /// What is compiled.

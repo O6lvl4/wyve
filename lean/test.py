@@ -682,9 +682,10 @@ def asked_once():
     body = ir.split("@Work_collatzBelow_(", 1)[1].split("\n}\n")[0]
     # eight rounds without a check, then one with the wider question, then one as it is written
     expect(body.count("4294967296") == 1 and body.count("shl i64") == 9 and body.count("umul.with.overflow") == 1, body)
-    # numbers with a sign: eight rounds, one with a question of its own, and the same again for the last seven
+    # numbers with a sign: a loop for long lists, with eight rounds, one with a question of its own, and the same again for
+    # the last seven, and one for short lists, where eight stand twice
     body = ir.split("@Work_sumOf_(", 1)[1].split("\n}\n")[0]
-    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (1, 10, 2), body)
+    expect((body.count("68719476736"), body.count(" mul i64"), body.count("smul.with.overflow")) == (3, 28, 4), body)
 
 
 def signed_once():
@@ -702,6 +703,50 @@ def signed_once():
             rc, out = run("clang", "-O2", "-w", HERE / "tests/asking.c", d / "s.ll", "-o", d / "a"); expect(rc == 0, out)
             rc, out = run(d / "a"); expect(rc == 0 and ", 0 wrong" in out, f"{ask}: {out}")
         expect(len(seen) == 3, "two of the forms are the same")
+
+
+def available():
+    """`@available` for a CPU: every CPU's way is looked at on this one, and may not mean something else."""
+    src = (HERE / "tests/available.wyv").read_text()
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        def says(text, cmd="check", env={}):
+            f.write_text(text); return run(WYVEC, cmd, f, env=env)
+        def one(cond, a="return x;", b="return x;", more=""): return "@interface A\n+ (int)f:(int)x;\n@end\n@implementation A\n+ (int)f:(int)x\n{\n    if (" + cond + ") { " + a + " } else { " + b + " }\n" + more + "}\n@end\n"
+        rc, out = says(src); expect(rc == 0 and "is not proven" in out and "`same:`" not in out, out)
+        rc, out = says(src, "oracle"); expect(rc == 0 and all(f"as on {c}: bit-exact" in out for c in ("znver4", "avx512f", "sme2", "apple_m1", "graniterapids")), out)
+        # a way that does something else is refused, or caught if it says `tested`
+        rc, out = says(one("@available(znver4)", "return x + 1;")); expect(rc == 1 and "error[WVN091]" in out and "a.wyv:7" in out and "@available(znver4, tested)" in out, out)
+        rc, out = says(one("@available(znver4, tested)", "return x + 1;")); expect(rc == 0, out)
+        rc, out = says(one("@available(znver4, tested)", "return x > 1000000 ? 0 : x;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
+        rc, out = says(one("!@available(znver4, tested)", "return x;", "return x + 1;"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out, out)
+        rc, out = says(src.replace("n - i >= 4", "n - i >= 3"), "oracle"); expect(rc == 1 and "as on znver4: FAILED" in out and "as on znver3: bit-exact" in out, out)
+        # which one is compiled
+        body = lambda cpus: says(one("@available(znver4, sme, tested)", "return x + 7;"), "build", {"WYVE_AVAILABLE": cpus})[1].split("@A_f_(", 1)[1].split("\n}\n")[0]
+        has = ["i32 7)" in body(c) for c in ("", "znver3", "znver4", "znver5", "sme2", "apple_m3")]
+        expect(has == [False, False, True, False, True, False], has)
+        # what is wrong on another CPU is found on this one
+        for cpu in "znver4", "apple_m4":
+            rc, out = says(one(f"@available({cpu}, tested)", "return y;")); expect(rc == 1 and "`y`" in out and f"where the CPU is {cpu}" in out, out)
+        # both ways may have a variable of the same name, and one may be used after them
+        rc, out = says(one("@available(arm64, tested)", "int r = x; y = r;", "int r = x; y = r;", "    int r = 0; return y + r;\n").replace("{\n    if", "{\n    int y = 0;\n    if"), "oracle"); expect(rc == 0, out)
+        for cond, why in [("@available(znver4, *)", "takes no `*` here"), ("@available(macOS 15)", "not for a version of macOS"), ("@available(z80)", "no CPU is called `z80`"),
+                          ("@available()", "needs a CPU"), ("@available(tested)", "needs a CPU"), ("@available(znver4) && x > 1", "whole condition"), ("x > 1 && @available(znver4)", "whole condition")]:
+            rc, out = says(one(cond)); expect(rc == 1 and why in out, f"{cond}: {out}")
+        # a method that the oracle cannot call is not passed over in silence
+        rc, out = says("@interface P : Struct\n@property int a;\n@property int b;\n@end\n@interface A\n+ (P)f:(int)x;\n@end\n@implementation A\n+ (P)f:(int)x\n{\n    P p = {x, 1};\n    if (@available(znver4, tested)) { p.b = 1; }\n    return p;\n}\n@end\n", "oracle")
+        expect(rc == 1 and "NOT compared" in out, out)
+def structs_by_cpu():
+    """What LLVM is told about a loop over structs differs with the CPU, and what the loop does never."""
+    src, seen = EX.parent / "bench/blood/work.wyv", {}
+    for way in "four", "one", "free":
+        rc, ir = run(WYVEC, "build", src, env={"WYVE_SCATTER": way}); expect(rc == 0, ir)
+        body = ir.split("@Work_move_count_by_(", 1)[1].split("\n}\n")[0]
+        loop = re.search(r"!llvm.loop !(\d+)", body)[1]; marks = re.findall(r"!(\d+)", re.search(rf"^!{loop} = distinct (.*)", ir, re.M)[1])[1:]
+        seen[way] = (body, [re.search(rf"^!{m} = (.*)", ir, re.M)[1] for m in marks])
+    expect(seen["four"][0] == seen["one"][0] == seen["free"][0], "the code differs")
+    said = {k: ["interleave.count\", i32 4" in " ".join(v[1]), "interleave.count\", i32 1" in " ".join(v[1])] for k, v in seen.items()}
+    expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
 
 
 def early_clang():
@@ -1011,12 +1056,14 @@ def products_in_pieces():
 def headers_agree():
     """What a header declares is what was compiled: clang's own idea of each declaration, against the IR."""
     clean = lambda s: [p.split()[0] for p in s.split(",") if p.strip()]   # the types, without what LLVM is told of them
-    clang, seen = os.environ.get("WYVE_CLANG", "clang"), 0
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        for f in sorted((HERE / "tests").glob("*.wyv")):
-            rc, ir = run(WYVEC, "build", f)
-            if rc: continue
+    clang = os.environ.get("WYVE_CLANG", "clang")
+    def one(f):
+        """How many it looked at in this file."""
+        rc, ir = run(WYVEC, "build", f)
+        if rc: return 0
+        seen = 0
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
             rc, out = run(WYVEC, "header", f, "-o", d / "h.h"); expect(rc == 0, f"{f.name}: {out}")
             names = [n for n in re.findall(r"^(?!typedef)\S.*?[ *](\w+)\(.*\);$", (d / "h.h").read_text(), re.M) if not n.startswith("wyve_pool")]
             (d / "h.c").write_text('#include "h.h"\n' + "".join(f"void *use{i} = (void *){n};\n" for i, n in enumerate(names)))
@@ -1024,6 +1071,8 @@ def headers_agree():
             made = {m[1]: clean(m[2]) for m in re.finditer(r'^define .*?@"?([\w$]+)"?\((.*?)\) ', ir, re.M)}
             for m in re.finditer(r"^declare (.*?) @(\w+)\((.*?)\)", c, re.M):
                 expect(made.get(m[2]) == clean(m[3]), f"{f.name}: {m[2]}({clean(m[3])}) is {made.get(m[2])}"); seen += 1
+        return seen
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: seen = sum(pool.map(one, sorted((HERE / "tests").glob("*.wyv"))))
     expect(seen > 100, seen)
 
 def headers():
@@ -1676,18 +1725,29 @@ def returning():
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{code}: {out[:300]}")
 
 NAMED = '3 [Ann|Lee] red 3\n9 [波|] red 3\n0 [No|Body] blue 2\n2 [No|Body] odd 2\n2 [No|Body] even 2\n3 [Ann|Lee] red 3\n9 [Twin|] red 4\n2 [No|Body] even 2\n70 144\nBea ee Bea Lee Ann\nred red 1\nZed 3\nLee\ne 1\nLee!\nBea!\nLee!\nLee Lee\nblue/No\neven/No\neven/No\nodd/No\nred/Ann\nred/Ann\nred/Twin\nred/波\nTwin 9\n[] 0\ngold red 波\nred 24\neven 4\nodd 2\nblue 0\nred 3.0\nAnn,Ann,No,No,No,No,Twin,波 Ann\nTwinred red\n波red red\nAnnred red\n1 Bea ee\n'
-def named():
-    for env in ({}, PIECES):
-        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
+# so many parts, as each of these is a program that is compiled
+NAMED_PARTS = 8
+
+def named_by_chance(k):
     sys.path.insert(0, str(HERE / "tests")); from random_named import program
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        for seed in range(40):
+        for seed in range(k, 40, NAMED_PARTS):
             text, want = program(seed); f.write_text(text)
             rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"seed {seed}: {out[:600]}")
-        for code, want in WITH_NAME:
+
+def named_uses(k):
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for code, want in WITH_NAME[k::NAMED_PARTS]:
             f.write_text("typedef struct { String name; int n; } P;\nint main(void)\n{\n    @autoreleasepool { P p = {@\"abc\", 1}; " + code + " }\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
+
+def named():
+    for env in ({}, PIECES):
+        rc, out = run(WYVEC, "run", HERE / "tests/named.wyv", env=env); expect(rc == 0 and out == NAMED, out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
         f.write_text('typedef struct { String name; int n; } P;\nint main(void)\n{\n    int first[2]; first[0] = 4; P p = {@"abc", 1}; @autoreleasepool { P q = p; q.name = @"d"; p.n += first[0]; }\n    p.name = [p.name stringByAppendingString:@"!"];\n    Log(@"%@ %d", p.name, p.n);\n    return 0;\n}\n')
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc! 5\n", out)      # `main` needs no pool for it
         # sorted by name: short ones, long ones, with one start, with zeros and other bytes, and in order already
@@ -2764,6 +2824,8 @@ tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE /
 tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
+tests["@available"] = available
+tests["structs by CPU"] = structs_by_cpu
 tests["small numbers with a sign"] = signed_once
 tests["loops that write few fields"] = few_fields
 tests["a small recursion is put into itself"] = put_into_itself
@@ -2788,6 +2850,9 @@ for s in METHOD_SABOTAGE[:2]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+for k in range(NAMED_PARTS):
+    tests[f"strings in structs, by chance {k}"] = lambda k=k: named_by_chance(k)
+    tests[f"strings in structs, uses {k}"] = lambda k=k: named_uses(k)
 for name in ["structs", "methods"]: tests[f"oracle: {name}.wyv in columns"] = lambda name=name: in_columns(name)
 for s in STRING_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/strings.wyv")
@@ -2814,14 +2879,30 @@ for s in SLICE_SABOTAGE:
 for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
     tests[f"example: {p.relative_to(EX)}"] = lambda p=p: example(p)
 
-# `test.py 1/2` and `test.py 2/2` do half of them each. Those on one source stay together,
-# as they share its expectations.
-if len(sys.argv) > 1:
-    part, of = map(int, sys.argv[1].split("/"))
+# `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
+# purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
+# only those.
+words_given = sys.argv[1:]
+catches = lambda n: n.startswith(("oracle catches", "C catches"))
+if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
+# How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
+# parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.
+SECONDS = {"sorting.wyv: as in C": 40, "arrays as properties": 52, "string variables": 26, "oracle: strings.wyv": 26, "headers agree": 40, "oracle: nested.wyv": 26,
+        "in pieces: sorting.wyv": 26, "small numbers with a sign": 29, "oracle: blocks.wyv": 23, "nested": 18, "formats": 43, "data": 21, "oracle: product.wyv": 20,
+        "oracle: literals.wyv": 19, "packages": 32, "evidence: airborne": 18, "oracle: pools.wyv": 18, "oracle: data.wyv": 16, "strings in structs": 15, "blocks": 35,
+        "oracle: matrix.wyv without a matrix unit": 14, "counting": 13, "widening": 13, "oracle: methods.wyv in columns": 13, "oracle: output.wyv": 12, "rows that change": 12,
+        "dictionaries of structs": 12, "oracle: product.wyv without a matrix unit": 12, "evidence: validated": 12, "oracle: matrix.wyv": 12, "files, input, arguments": 12, "grids": 11}
+SECONDS.update({f"strings in structs, by chance {k}": 25 for k in range(NAMED_PARTS)})
+tests = {n: tests[n] for n in sorted(tests, key=lambda n: -SECONDS.get(n, 0))}
+for asked_part in [a for a in words_given if "/" in a]:
+    part, of = map(int, asked_part.split("/"))
+    # those that break one source stay together, as they share its expectations
     caught = [n for n in tests if n.startswith("oracle catches")]
-    others = [n for n in tests if n not in caught]
-    chosen = set(others[part - 1::of]) | (set(caught) if part == of else set())
-    tests = {n: t for n, t in tests.items() if n in chosen}
+    parts = [[] for _ in range(of)]; sums = [0] * of
+    for group in [caught] + [[n] for n in tests if n not in caught]:
+        k = sums.index(min(sums)); parts[k] += group; sums[k] += sum(SECONDS.get(n, 1.5) for n in group)
+    tests = {n: tests[n] for n in tests if n in parts[part - 1]}
 
 took = {}
 def timed(name, t):
@@ -2837,6 +2918,6 @@ with concurrent.futures.ThreadPoolExecutor(cpus if os.environ.get("CI") else max
         try: fut.result()
         except Exception as e:
             failed += 1; print(f"FAIL {name}\n     " + str(e).replace("\n", "\n     "))
-print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:12]))
+print("the longest: " + ", ".join(f"{n} {took[n]:.0f} s" for n in sorted(took, key=took.get, reverse=True)[:20]))
 print(f"{len(tests) - failed}/{len(tests)} passed")
 sys.exit(failed != 0)

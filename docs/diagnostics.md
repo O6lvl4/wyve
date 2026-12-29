@@ -46,5 +46,6 @@ syntax errors have no code.
 | Code | Means |
 |---|---|
 | WVN090 | It stays below the share of the machine's peak that `@peak` asks for, or the machine has no matrix unit to measure |
+| WVN091 | A way for some CPUs, by `@available`, cannot be shown to do the same as the one for all others. With `tested` among the names, `wyvec oracle` compares them |
 
 Only `wyvec peak` gives this one, as it takes a measurement.
