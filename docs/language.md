@@ -656,6 +656,51 @@ pointer and no `volatile` to write.
   can reach any address.
 - A device cannot be in a struct, an array or a block yet.
 
+### Interrupts
+
+A device calls a method when something happens, as a delegate is called in Objective-C:
+
+```objc
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x1C)
+@property UInt32 clear;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+@end
+```
+
+`@interrupt(34, at: 0x09010000)` says what is so in the machine: the clock at this address sends interrupt 34. That clock is
+`self`. The method takes and returns nothing, so what the interrupted code was working on is out of its reach.
+
+What the two tell each other goes through a `Shared`. There is one of each for the whole program, `[Ticks shared]`, it starts out as
+zeros, and its properties are `atomic`: a `Byte`, a `UInt32` or a `UInt64`. `+=`, `-=`, `++` and `--` are one step here, which
+they are not in Objective-C. What reads a property and then writes it, as in `ticks.count = ticks.count * 2`, is refused. Two
+statements are two steps: an interrupt can come between them.
+
+`[Processor waitForInterrupt]` sleeps until there was one. It can return earlier, so it belongs in a loop that asks for what it
+waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
+
+`@interrupt`, `Shared` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
+the program.
+
+### Without a system
+
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 

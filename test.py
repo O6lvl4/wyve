@@ -1182,8 +1182,20 @@ def devices():
             body = code.split(f"\nWork_{f}:")[1].split(".Lfunc_end")[0]
             got = tuple(len(re.findall(rf"(?m)^\s+{op}b?\s+(?:w|x)\w+, \[", body)) for op in ("ldr", "str"))
             expect(got in ((reads, writes), (reads + 1, writes)), (f, got, body))
+        clock = (EX / "bare/clock.wyv").read_text(); up = "ticks.count += 1;"
+        for old, new, words in [
+                (up, "ticks.count = ticks.count * 2;", "read and then written"), (up, "ticks.count = [ticks count] + 1;", "read and then written"),
+                (up, "ticks.count += ticks.count;", "read and then written"), (up, 'Log(@"x");', "this program prints"), ("(atomic)", "(nonatomic)", "is `atomic`"),
+                ("Ticks *ticks = [Ticks shared];", "Ticks ticks = {1};", "one `Ticks` for the whole program"), ("clockDidFire", "clockDidFire:(int)x", "without arguments"),
+                ("- (void)start;", "@interrupt(34, at: 1)\n- (void)start;", "already calls"), ("@interface UART : Device", "@interface Z\n@interrupt(3, at: 4)\n+ (void)z;\n@end\n@implementation Z\n+ (void)z { }\n@end\n@interface UART : Device", "@interface of a `Device`")]:
+            expect(old in clock, old); rc, out = built(clock.replace(old, new)); expect(rc == REFUSED and words in out, (words, out))
+        rc, out = run(WYVEC, "exe", EX / "bare/clock.wyv", "-o", d / "x"); expect(rc == REFUSED and "--bare" in out, out)
+        rc, out = built(clock); expect(rc == 0, out); ir = (d / "t.ll").read_text()
+        expect(re.search(r"i32 34, label %n34\n", ir) and re.search(r"n34:\n.*\n  store i64 151060480", ir) and ir.count("atomicrmw add") == 1, ir)
         need = ["qemu-system-aarch64", "ld.lld", "clang"]
-        if not all(shutil.which(t) for t in need): return
+        lacks = [t for t in need if not shutil.which(t)]
+        expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
+        if lacks: return
         def boots(ll):
             rc, out = run("clang", "--target=aarch64-none-elf", "-mstrict-align", "-O2", "-ffreestanding", "-nostdlib", "-fuse-ld=lld", "-Wno-override-module", "-T", EX / "bare/virt.ld", EX / "bare/start.S", ll, "-o", d / "t.elf")
             expect(rc == 0, out)
@@ -1191,6 +1203,8 @@ def devices():
         rc, out = built(hello); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, "hello from Wyve, and no system below\n"), got)
         rc, out = built(main(rest + "int xs[3] = {1, 2, 3};\nUInteger i = uart.flags + 3;\nreturn xs[i];")); expect(rc == 0, out)
         got = boots(d / "t.ll"); expect(got[0] == 133, got)
+        for text, wanted in [(clock, (0, "tick\ntick\ntick\ndone\n")), (clock.replace(up, "ticks.count -= 1;"), (133, "tick\n")), (clock.replace("@interrupt(34", "@interrupt(35"), (133, ""))]:
+            rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == wanted, (got, wanted))
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
@@ -3379,6 +3393,8 @@ for p in [*sorted(EX.glob("*.wyv")), *sorted(EX.glob("invalid/*.wyv"))]:
 words_given = sys.argv[1:]
 catches = lambda n: n.startswith(("oracle catches", "C catches"))
 if "quick" in words_given: tests = {n: t for n, t in tests.items() if not catches(n)}
+# `boots`: the programs without a system, and it is an error if there is no QEMU to start them in
+if "boots" in words_given: tests = {"devices": devices}
 if "catches" in words_given: tests = {n: t for n, t in tests.items() if catches(n)}
 # How many seconds the longest took on a machine of GitHub's, with three others beside them. They begin first, and the
 # parts are made as long as each other by it. It need not be exact: a test that is not here counts as a short one.

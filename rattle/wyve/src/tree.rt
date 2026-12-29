@@ -1,6 +1,6 @@
 //! What the parser makes: the surface syntax.
 
-use crate::devices::Device;
+use crate::devices::{Device, Interrupt};
 use crate::lex::Token;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -211,6 +211,8 @@ pub struct Contracts {
     pub peak: Option<Goal>,
     /// `@fp(reassoc)`
     pub reassoc: bool,
+    /// `@interrupt(34, at: 0x09010000)`
+    pub interrupt: Option<(u64, u64)>,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -219,7 +221,7 @@ impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
             effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, reassoc: false, seen: Vec::new(),
+            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, seen: Vec::new(),
         }
     }
 }
@@ -329,13 +331,14 @@ pub struct Module {
     pub columnar: Vec<String>,
     /// The interfaces on `Device`, with their registers
     pub devices: Vec<Device>,
+    pub interrupts: Vec<Interrupt>,
 }
 
 impl Module {
     pub fn empty() -> Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(),
-            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(),
+            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(),
         }
     }
 }
