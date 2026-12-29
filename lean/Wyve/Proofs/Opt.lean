@@ -2210,22 +2210,17 @@ theorem calmly_ok (o : FOps) (S : CallSem) (n : Nat) {c : GE .bool} {b s : GS} (
   obtain ⟨w, h1, h2⟩ := small_ok o L f
   exact goes_ite h1 (fun hw => .inr ⟨7, _, t, by omega, calm_turns o S n 7 (.inl (Nat.le_refl _)) ht, within_all (h2 hw), rfl⟩) fun _ => goes_self
 
-theorem onward_ok (o : FOps) (S : CallSem) (n : Nat) (i h : String) (L : List String) : Onward o S n (onward i h L) L (2 ^ 31) := by
+theorem onward_ok (o : FOps) (S : CallSem) (n : Nat) (L : List String) : Onward o S n (onward L) L (2 ^ 31) := by
   intro t f
-  obtain ⟨v, hv⟩ := left_ok o i h 8 f
   obtain ⟨w, h1, h2⟩ := under31_ok o L f
-  simp only [onward, GS.eval, hv]
-  cases v with
+  simp only [onward, GS.eval, h1]
+  cases w with
   | false => exact .inl rfl
-  | true =>
-    simp only [h1]
-    cases w with
-    | false => exact .inl rfl
-    | true => exact .inr ⟨h2 rfl, rfl⟩
+  | true => exact .inr ⟨h2 rfl, rfl⟩
 
-theorem calmer_some {c : GE .bool} {b s : GS} (h : b.calmer c = some s) :
-    ∃ L M i h' t, b.calmTurn (onward i h' L) L (2 ^ 31) c 15 (L.map (·, 2 ^ 31) ++ M.map (·, 2 ^ 61)) = some t ∧
-      s = .ite (leftOf i h' 8) (.ite (underOf L 31) (.ite (underOf M 61) t b) b) b := by
+theorem calmer_some {c : GE .bool} {b s q : GS} (h : b.calmer c s = some q) :
+    ∃ L M i h' t, b.calmTurn (onward L) L (2 ^ 31) c 15 (L.map (·, 2 ^ 31) ++ M.map (·, 2 ^ 61)) = some t ∧
+      q = .ite (leftOf i h' 16) (.ite (underOf L 31) (.ite (underOf M 61) t b) b) s := by
   unfold GS.calmer at h
   split at h
   · next i h' =>
@@ -2236,31 +2231,35 @@ theorem calmer_some {c : GE .bool} {b s : GS} (h : b.calmer c = some s) :
     · exact absurd h (by simp)
   · exact absurd h (by simp)
 
-theorem calmer_binds {c : GE .bool} {b s : GS} (h : b.calmer c = some s) : s.binds = [] ∧ b.binds = [] := by
+theorem calmer_binds {c : GE .bool} {b s q : GS} (h : b.calmer c s = some q) (hs : s.binds = []) : q.binds = [] ∧ b.binds = [] := by
   obtain ⟨L, M, i, h', t, ht, rfl⟩ := calmer_some h
   obtain ⟨b1, b2⟩ := calmTurn_binds (fun t => by simp only [onward, GS.binds, List.append_nil]) 15 ht
-  exact ⟨by simp only [GS.binds, b1, b2, List.append_nil], b2⟩
+  exact ⟨by simp only [GS.binds, b1, b2, hs, List.append_nil], b2⟩
 
-theorem calmer_ok (o : FOps) (S : CallSem) (n : Nat) {c : GE .bool} {b s : GS} (h : b.calmer c = some s) (f : Frame) : Goes o S n c b s f := by
+theorem calmer_ok (o : FOps) (S : CallSem) (n : Nat) {c : GE .bool} {b s q : GS} (h : b.calmer c s = some q) (f : Frame)
+    (hs : Goes o S n c b s f) : Goes o S n c b q f := by
   obtain ⟨L, M, i, h', t, ht, rfl⟩ := calmer_some h
-  obtain ⟨v, hv⟩ := left_ok o i h' 8 f
-  refine goes_ite hv (fun _ => ?_) fun _ => goes_self
+  obtain ⟨v, hv⟩ := left_ok o i h' 16 f
+  refine goes_ite hv (fun _ => ?_) fun _ => hs
   obtain ⟨w, h1, h2⟩ := under31_ok o L f
   refine goes_ite h1 (fun hw => ?_) fun _ => goes_self
   obtain ⟨z, h3, h4⟩ := under61_ok o M f
-  exact goes_ite h3 (fun hz => .inr ⟨15, _, t, Nat.le_refl _, calm_turns o S n 15 (.inr (onward_ok o S n i h' L)) ht,
+  exact goes_ite h3 (fun hz => .inr ⟨15, _, t, Nat.le_refl _, calm_turns o S n 15 (.inr (onward_ok o S n L)) ht,
     within_front (h2 hw) (within_all (h4 hz)), rfl⟩) fun _ => goes_self
 
 /-- Whichever of the two is made for this kind of processor. -/
-theorem either_ok (o : FOps) (S : CallSem) (n : Nat) {c : GE .bool} {b s : GS} (h : (if x86 then b.calmer c else b.calmly c) = some s) (f : Frame) :
-    Goes o S n c b s f := by
+theorem either_ok (o : FOps) (S : CallSem) (n : Nat) {c : GE .bool} {b s : GS}
+    (h : (if x86 then (b.calmly c).bind (b.calmer c) else b.calmly c) = some s) (f : Frame) : Goes o S n c b s f := by
   split at h
-  · exact calmer_ok o S n h f
+  · obtain ⟨q, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+    exact calmer_ok o S n h2 f (calmly_ok o S n h1 f)
   · exact calmly_ok o S n h f
 
-theorem either_binds {c : GE .bool} {b s : GS} (h : (if x86 then b.calmer c else b.calmly c) = some s) : s.binds = [] ∧ b.binds = [] := by
+theorem either_binds {c : GE .bool} {b s : GS} (h : (if x86 then (b.calmly c).bind (b.calmer c) else b.calmly c) = some s) :
+    s.binds = [] ∧ b.binds = [] := by
   split at h
-  · exact calmer_binds h
+  · obtain ⟨q, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+    exact calmer_binds h2 (calmly_binds h1).1
   · exact calmly_binds h
 
 theorem rounds_there (o : FOps) (S : CallSem) (st : GS) : ∀ {n : Nat} {f : Frame} {r : Res},

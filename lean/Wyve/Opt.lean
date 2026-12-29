@@ -450,8 +450,8 @@ def underOf (L : List String) (n : Nat) : GE .bool := .cmp .i64 .eq (.bin .i64 .
 /-- `h - i ≥ k` -/
 def leftOf (i h : String) (k : Nat) : GE .bool := .cmp .u64 .ge (.bin .u64 .wsub (.var .u64 h) (.var .u64 i)) (.u64 (BitVec.ofNat 64 k))
 
-/-- `t` if eight rounds are left and the numbers are small. -/
-def onward (i h : String) (L : List String) (t : GS) : GS := .ite (leftOf i h 8) (.ite (underOf L 31) t .skip) .skip
+/-- `t` if the numbers are small. -/
+def onward (L : List String) (t : GS) : GS := .ite (underOf L 31) t .skip
 
 /-- Eight rounds of `while (i < h) b` if they are and there are as many left, or else one. -/
 def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
@@ -462,18 +462,18 @@ def GS.calmly (c : GE .bool) (b : GS) : Option GS :=
     else none
   | _ => none
 
-/-- The same if the numbers are from 0 to 2^31, and what they are added to is from 0 to 2^61; and then eight more if
-    that holds again and there are as many left. What is made of bytes in several steps is hardly ever below 0. AMD's
+/-- The same for sixteen, if the numbers are from 0 to 2^31, also after eight, and what they are added to is from 0 to
+    2^61. `s` is for when fewer are left. What is made of bytes in several steps is hardly ever below 0. AMD's
     newer processors are kept from other work by each question and by each check of a sum, and here they are nearly
     as few as in C. Not for Arm: without a check in it LLVM makes the branch on `c` a choice there, and each round
     then waits for the one before. -/
-def GS.calmer (c : GE .bool) (b : GS) : Option GS :=
+def GS.calmer (c : GE .bool) (b s : GS) : Option GS :=
   let L := b.signed.eraseDups
   let M := (b.totals L).eraseDups
   match c with
   | .cmp .u64 .lt (.var _ i) (.var _ h) => if !L.isEmpty && L.length ≤ 3 then
-      (b.calmTurn (onward i h L) L (2 ^ 31) c 15 (L.map (·, 2 ^ 31) ++ M.map (·, 2 ^ 61))).map fun t =>
-        .ite (leftOf i h 8) (.ite (underOf L 31) (.ite (underOf M 61) t b) b) b
+      (b.calmTurn (onward L) L (2 ^ 31) c 15 (L.map (·, 2 ^ 31) ++ M.map (·, 2 ^ 61))).map fun t =>
+        .ite (leftOf i h 16) (.ite (underOf L 31) (.ite (underOf M 61) t b) b) s
     else none
   | _ => none
 
@@ -484,7 +484,7 @@ def GS.rounds : GS → GS
     let L := b.sums.eraseDups
     if b.plain && b.forks && b.binds.isEmpty && (b.light L).binds.isEmpty && L.length ≤ 3 && b.fits L 7 (2 ^ 32) then
       .while c (.ite (.cmp .u64 .lt (orOf L) (.u64 0x100000000)) (b.turn L c 7) b.easy)
-    else match if x86 then b.calmer c else b.calmly c with
+    else match if x86 then (b.calmly c).bind (b.calmer c) else b.calmly c with
       | some b' => .while c b'
       | none => .while c b.rounds.easy
   | st => st

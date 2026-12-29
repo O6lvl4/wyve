@@ -150,7 +150,7 @@ MUTANTS = [  # (what, file, from, to)
   ("calm: more rounds than asked for", "Wyve/Opt.lean", "c 7 (L.map (·, 2 ^ 36))", "c 7 (L.map (·, 2 ^ 35))"),
   ("calm: the end is not looked for", "Wyve/Opt.lean", "fun t => .seq q (.ite c t .skip)", "fun t => .seq q t"),
   ("calm: one branch is forgotten", "Wyve/Opt.lean", "max B ((A2.lookup x).getD (2 ^ 63))", "B"),
-  ("calmer: sixteen on one answer", "Wyve/Opt.lean", "(.ite (underOf L 31) t .skip) .skip", "t .skip"),
+  ("calmer: sixteen on one answer", "Wyve/Opt.lean", ":= .ite (underOf L 31) t .skip", ":= t"),
   ("calmer: the sum may be larger", "Wyve/Opt.lean", "(.ite (underOf M 61) t b)", "(.ite (underOf M 62) t b)"),
   ("calmer: below 0 too", "Wyve/Opt.lean", ".cmp .i64 .eq (.bin .i64 .shr (joinOf L) (.i64 (BitVec.ofNat 64 n))) (.i64 0)", ".cmp .i64 .le (.bin .i64 .shr (joinOf L) (.i64 (BitVec.ofNat 64 n))) (.i64 0)"),
   ("signed: taken for a sum", "Wyve/Opt.lean", ".bin .i64 .wsub a.wrap b.wrap", ".bin .i64 .wadd a.wrap b.wrap"),
