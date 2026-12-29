@@ -125,7 +125,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
                     demands.push("@peak");
                 }
                 let kind = match f.accel {
-                    Some(Accel::Scan) | Some(Accel::Near) => "function, by vectors",
+                    Some(Accel::Scan | Accel::Near | Accel::Order) => "function, by vectors",
                     Some(_) if on.sme => "function, on the matrix unit",
                     _ => "function",
                 };

@@ -124,7 +124,7 @@ fn function_claims(f: &Fun, sme: bool, poolless: bool) -> Vec<Claim> {
     ];
     match f.accel {
         None => {}
-        Some(Accel::Scan) | Some(Accel::Near) => {
+        Some(Accel::Scan | Accel::Near | Accel::Order) => {
             out.push(theorem(String::from("many bytes at a time, it reads only live memory and returns what the loop would"), "scan_correct"));
             out.push(say("the vectors' IR spells the stages proven", "open", "trusted: emit_scan.rt"));
         }

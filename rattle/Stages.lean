@@ -73,7 +73,7 @@ def Contracts.dump (k : Contracts) : String :=
   (if k.bounds.isEmpty then "" else s!" (bounds{String.join (k.bounds.map fun (x, n) => s!" {x}:{n}")})") ++
   (if k.limits.isEmpty then "" else s!" (limit{String.join (k.limits.map fun (x, n) => s!" {x}:{n}")})") ++
   (if k.airborne then " (airborne)" else "") ++ (if k.reassoc then " (reassoc)" else "") ++
-  (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | some .near => " (scan 2)" | none => "") ++
+  (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | some .near => " (scan 2)" | some .order => " (scan 3)" | none => "") ++
   (match k.peak with | some g => s!" (peak {g.percent}{number g.size} {g.line})" | none => "")
 
 def Sig.dump (s : Sig) : String :=
@@ -214,7 +214,7 @@ def goalOf (g : Option Goal) : String := match g with | some g => s!"{g.percent}
 def paramsOf (ps : List Param) : String := String.join (ps.map fun p => s!" ({p.name} {p.ty.dump} {bitOf p.noalias})")
 
 def Fn.dump (f : Fn) : String :=
-  let accel := match f.accel with | some .outer => "outer" | some .transpose => "transpose" | some .product => "product" | some .scan => "scan" | some .near => "near" | none => "-"
+  let accel := match f.accel with | some .outer => "outer" | some .transpose => "transpose" | some .product => "product" | some .scan => "scan" | some .near => "near" | some .order => "order" | none => "-"
   s!"fn {f.line} {f.iface} {f.selector} {f.symbol}{paramsOf f.params} ret {numberOf f.ret} gives {numberOf f.gives} hands{pairsOf f.hands} also{String.join (f.also.map (" " ++ typeName ·))}" ++
   s!" effect {effectOf f.effect} bounds{pairsOf f.bounds} accel {accel} threads {f.threads} peak {goalOf f.peak}\n" ++
   String.join (f.bufs.map fun b => s!" buf {b.name} {typeName b.elem} {b.len.dump}{bytesOf b.data}\n") ++

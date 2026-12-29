@@ -154,6 +154,7 @@ fn contracts(k: &Contracts) -> String {
         Some(Accel::Product) => s.push_str(&format!(" (product {})", k.threads)),
         Some(Accel::Scan) => s.push_str(" (scan 1)"),
         Some(Accel::Near) => s.push_str(" (scan 2)"),
+        Some(Accel::Order) => s.push_str(" (scan 3)"),
         None => {}
     }
     if let Some(g) = &k.peak {
@@ -390,6 +391,7 @@ pub fn fun(f: &Fun) -> String {
         Some(Accel::Product) => "product",
         Some(Accel::Scan) => "scan",
         Some(Accel::Near) => "near",
+        Some(Accel::Order) => "order",
         None => "-",
     }, f.threads, goal(&f.peak)));
     for b in f.bufs.iter() {

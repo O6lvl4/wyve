@@ -72,7 +72,7 @@ def Contracts.dump (k : Contracts) : String :=
   (if k.bounds.isEmpty then "" else s!" (bounds{String.join (k.bounds.map fun (x, n) => s!" {x}:{n}")})") ++
   (if k.limits.isEmpty then "" else s!" (limit{String.join (k.limits.map fun (x, n) => s!" {x}:{n}")})") ++
   (if k.airborne then " (airborne)" else "") ++ (if k.reassoc then " (reassoc)" else "") ++
-  (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | some .near => " (scan 2)" | none => "") ++
+  (match k.accel with | some .outer => " (outer 1)" | some .transpose => " (transpose 1)" | some .product => s!" (product {k.threads})" | some .scan => " (scan 1)" | some .near => " (scan 2)" | some .order => " (scan 3)" | none => "") ++
   (match k.peak with | some g => s!" (peak {g.percent}{number g.size} {g.line})" | none => "")
 
 def Sig.dump (s : Sig) : String :=

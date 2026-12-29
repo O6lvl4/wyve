@@ -1019,7 +1019,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize) -> Told {
 /// save registers each time.
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
-        "WYVString__isEqualToString_" | "WYVString__orderBefore_" => "alwaysinline ",
+        "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" => "alwaysinline ",
         "WYVString__orderUneven_" => "noinline ",
         _ => "",
     }
@@ -1063,10 +1063,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints
     // may be asked for by C as well.
     let shared = if f.iface == "WYVOutput" { "weak_odr " } else if is_prelude(&f.iface) { "weak_odr hidden " } else { "" };
-    s.push_str(&format!("define {shared}{gives} @{}({params}) nounwind {}{}{}{{\n.entry:\n", f.symbol,
-        if f.accel == Some(Accel::Near) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" }));
+    s.push_str(&format!("define {shared}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", f.symbol,
+        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), if unit.is_some() { "\"target-features\"=\"+sme\" " } else { "" },
+        // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
+        if on.x86 { "align 64 " } else { "" }));
     if let Some(u) = matrix::scan(f) {
-        s.push_str(&emit_scan::text(&u, f.accel != Some(Accel::Near), on));
+        s.push_str(&emit_scan::text(&u, f.accel == Some(Accel::Scan), f.accel == Some(Accel::Order), on));
         s.push_str("}\n");
         return (s, told.marks);
     }
@@ -1640,7 +1642,7 @@ fn work_of(d: &Def) -> usize {
     let more = match d {
         Def::Fun(f) => match f.accel {
             Some(Accel::Scan) => 400,
-            Some(Accel::Near) => 250,
+            Some(Accel::Near | Accel::Order) => 250,
             _ => 0,
         },
         _ => 0,
