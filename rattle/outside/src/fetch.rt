@@ -289,8 +289,9 @@ pub fn checked(files: &mut Files, path: &str) -> S<Result<Prog, Vec<wyve::lex::M
 
 /// What a program can do outside its own memory, in words, from what it can ask for.
 fn abilities(ops: &[Sys]) -> Vec<&'static str> {
-    let all: [(&[Sys], &'static str); 5] = [
-        (&[Sys::Print], "print"), (&[Sys::OpenToRead], "read files"), (&[Sys::Create, Sys::OpenToAppend], "write files"),
+    let all: [(&[Sys], &'static str); 7] = [
+        (&[Sys::Print], "print"), (&[Sys::OpenToRead, Sys::Exists], "read files"),
+        (&[Sys::Create, Sys::OpenToAppend, Sys::MakeFolder], "write files"), (&[Sys::Remove], "remove files"), (&[Sys::Environment], "read the environment"),
         (&[Sys::Input], "read standard input"), (&[Sys::ArgumentCount, Sys::ArgumentLength, Sys::Argument], "see the program's arguments"),
     ];
     all.iter().filter(|a| ops.iter().any(|o| a.0.contains(o))).map(|a| a.1).collect()

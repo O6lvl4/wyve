@@ -510,10 +510,11 @@ pub struct Kernel {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
+    Exists, Remove, MakeFolder, Environment,
 }
 
 /// Where each is declared in the prelude.
-pub const SYSTEM: [(Sys, &str, &str); 13] = [
+pub const SYSTEM: [(Sys, &str, &str); 17] = [
     (Sys::Print, "WYVOutput", "print:"),
     (Sys::Complain, "WYVSystem", "complain:"),
     (Sys::OpenToRead, "WYVSystem", "openToRead:"),
@@ -527,6 +528,10 @@ pub const SYSTEM: [(Sys, &str, &str); 13] = [
     (Sys::ArgumentCount, "WYVSystem", "argumentCount"),
     (Sys::ArgumentLength, "WYVSystem", "argumentLength:"),
     (Sys::Argument, "WYVSystem", "argument:into:count:"),
+    (Sys::Exists, "WYVSystem", "exists:"),
+    (Sys::Remove, "WYVSystem", "remove:"),
+    (Sys::MakeFolder, "WYVSystem", "makeFolder:"),
+    (Sys::Environment, "WYVSystem", "environment:into:count:"),
 ];
 
 impl Sys {
@@ -541,12 +546,15 @@ impl Sys {
 
     /// Does it take the bytes of `text`?
     pub fn takes(self) -> bool {
-        matches!(self, Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write)
+        matches!(
+            self,
+            Sys::Print | Sys::Complain | Sys::OpenToRead | Sys::Create | Sys::OpenToAppend | Sys::Write | Sys::Exists | Sys::Remove | Sys::MakeFolder | Sys::Environment
+        )
     }
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {
