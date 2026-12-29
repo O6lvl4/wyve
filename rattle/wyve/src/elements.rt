@@ -27,6 +27,8 @@ struct Elements<'a> {
     program: &'a Program,
     /// The types that something is looked for in arrays of
     asked: Vec<String>,
+    /// The parameters of the function
+    passed: Vec<String>,
 }
 
 /// What a parameter, or a variable, of this type holds.
@@ -148,6 +150,9 @@ impl<'a> Elements<'a> {
         let of = match self.of_array(names, &var(x)) {
             Some((of, true)) if of != "WYVString" => of,
             Some((of, false)) if of != "WYVString" && !x.contains('.') && CHANGES.contains(&s) => {
+                if self.passed.contains(x) {
+                    return wrong(line, format!("`{}` is only read here: to change it, take a `WYVMutableArray`", x));
+                }
                 return wrong(line, format!("`{}` does not change; make it a `WYVMutableArray<{}>`", x, of));
             }
             _ => return Ok(None),
@@ -253,11 +258,12 @@ fn source(types: &[String]) -> String {
 impl Program {
     pub fn elements(mut self) -> E<Program> {
         let mut all = Vec::new();
-        let mut asked = Elements { program: &self, asked: Vec::new() };
+        let mut asked = Elements { program: &self, asked: Vec::new(), passed: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut out = Vec::new();
             for (d, b) in defs.iter() {
                 let mut names: Names = d.params.iter().filter_map(|p| held(&p.ty).map(|t| (p.name.clone(), t))).collect();
+                asked.passed = d.params.iter().map(|p| p.name.clone()).collect();
                 if d.method {
                     names.push((String::from("self"), n.clone()));
                 }

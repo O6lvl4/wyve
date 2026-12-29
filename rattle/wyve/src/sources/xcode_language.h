@@ -100,7 +100,11 @@ typedef bool BOOL;
 #define available(...) available(macOS 10.0, *)
 
 __attribute__((objc_root_class)) @interface Struct
++ (instancetype)alloc;
++ (instancetype)new;
+- (instancetype)init;
 @end
+@class Array<T>, MutableArray<T>;
 @interface String : Struct
 @property(readonly) UInteger length;
 - (BOOL)isEqualToString:(String *)other;
@@ -114,6 +118,11 @@ __attribute__((objc_root_class)) @interface Struct
 - (String *)lowercaseString;
 - (String *)stringByReplacingOccurrencesOfString:(String *)part withString:(String *)other;
 - (int)compare:(String *)other;
+- (String *)substringToIndex:(UInteger)end;
+- (String *)substringFromIndex:(UInteger)start;
+- (String *)stringByTrimmingWhitespace;
+- (Array<String *> *)componentsSeparatedByString:(String *)separator;
++ (String *)stringWithBytes:(const Byte *)bytes length:(UInteger)length;
 - (int)intValue;
 - (double)doubleValue;
 - (String *)substringFrom:(UInteger)start length:(UInteger)length;
@@ -131,22 +140,31 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) T lastObject;
 - (T)objectAtIndex:(UInteger)index;
 - (BOOL)containsObject:(T)object;
+@property(readonly) UInteger count;
+- (MutableArray<T> *)mutableCopy;
+- (String *)componentsJoinedByString:(String *)separator;
+- (T)objectAtIndexedSubscript:(UInteger)index;
 @end
 @interface MutableArray<T> : Array<T>
-@property(readonly) UInteger count;
+- (instancetype)initWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)array;
+- (void)setObject:(T)object atIndexedSubscript:(UInteger)index;
 + (MutableArray<T> *)arrayWithCapacity:(UInteger)capacity;
 + (MutableArray<T> *)arrayWithLength:(UInteger)length;
 - (void)addObject:(T)object;
 - (void)insertObject:(T)object atIndex:(UInteger)index;
 - (void)removeObjectAtIndex:(UInteger)index;
 - (void)replaceObjectAtIndex:(UInteger)index withObject:(T)object;
+- (void)addObjectsFromArray:(Array<T> *)others;
+- (void)sort;
+- (void)sortUsingComparator:(id)comparator;
 - (void)removeLastObject;
 - (void)removeAllObjects;
 @end
 @interface Dictionary<K, V> : Struct
 @property(readonly) UInteger count;
 - (BOOL)containsKey:(K)key;
+- (V)objectForKeyedSubscript:(K)key;
 - (K)keyAtIndex:(UInteger)index;
 - (V)valueAtIndex:(UInteger)index;
 - (Array<UInt64> *)indexesSortedByKey;
@@ -154,7 +172,15 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface MutableDictionary<K, V> : Dictionary<K, V>
 + (instancetype)dictionary;
+- (void)setObject:(V)value forKeyedSubscript:(K)key;
 - (void)removeAllObjects;
+@end
+// what `@[…]` and `@{…}` are
+@interface NSArray<T> : MutableArray<T>
++ (instancetype)arrayWithObjects:(const T[])objects count:(UInteger)count;
+@end
+@interface NSDictionary<K, V> : MutableDictionary<K, V>
++ (instancetype)dictionaryWithObjects:(const V[])values forKeys:(const K[])keys count:(UInteger)count;
 @end
 @interface File : Struct
 + (BOOL)isReadableFileAtPath:(String *)path;

@@ -1163,7 +1163,7 @@ def xcode_project():
         lib = Path("/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib")
         for name, wanted in [("Game", ["Ball.wyv", "Table.wyv", "game.wyv"]), ("Sax", ["saxpy.wyv"])] if sys.platform == "darwin" else []:
             project = d / f"{name}.xcodeproj"
-            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
+            args = ["-x", "objective-c", "-w", "-fobjc-runtime=macosx-10.15", "-ferror-limit=1", "-Xclang", "-relocatable-pch", "-isysroot", "", "-include", str(project / "WyveLanguage.h")]
             expect("-ferror-limit=1 -Xclang -relocatable-pch -isysroot" in (project / "project.pbxproj").read_text(), "flags")
             run("xcrun", "clang", *args, "-fsyntax-only", "-index-store-path", d / name / "index", project / "WyveEditor.m")
             records = {f.name.rsplit("-", 1)[0] for f in (d / name / "index").rglob("*.wyv-*")}
@@ -1180,6 +1180,14 @@ def xcode_project():
                              "- (int)one { return 1; }\n- (int)find:(int)x in:(int)y { return x; }\n- (int)go {\n    int a = 0;\n    for (int q in self.xs) { a += q + [self one]; }\n    for (B b in self.bs) { a += b.k; }\n    return [self find:a in:2];\n}\n@end\n")
                 for at, line in [("xs) {", 3), ("q + ", 11), ("one]; }", 7), ("bs) {", 4), ("b.k", 12), ("k; }\n    r", 1), ("find:a", 8)]:
                     rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"loop.wyv {line}"), (at, out))
+                # an element is known by what the array holds, and a property by its `_name` too
+                f = d / "element.wyv"
+                f.write_text("@interface Ball : Struct\n@property double x;\n@property int hits;\n- (void)moveBy:(double)d;\n@end\n@implementation Ball\n- (void)moveBy:(double)d { self.x += d; _hits += 1; }\n@end\n"
+                             "@interface Team : Struct\n@property MutableArray<Ball> *balls;\n@end\n@implementation Team\n- (double)first { return self.balls[0].x; }\n- (void)go { [self.balls[0] moveBy:1]; }\n@end\n"
+                             "int main(void) {\n    MutableArray<Ball> *some = [MutableArray array];\n    some[0].hits = 2;\n    MutableArray<int> *xs = [MutableArray array];\n    int y = xs[0] + 1;\n    [xs sort];\n    return y;\n}\n")
+                for at, line in [("_hits", 3), ("x; }", 2), ("moveBy:1", 4), ("hits = 2", 3), ("some[0]", 17), ("xs[0]", 19), ("y;\n}", 20)]:
+                    rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@{at}", *args); expect(rc == 0 and out.strip().endswith(f"element.wyv {line}"), (at, out))
+                rc, out = run(sys.executable, HERE / "tests/editor.py", lib, f"{f}@sort]", *args); expect(rc == 0 and "WyveLanguage.h" in out, out)
         if not shutil.which("xcodebuild") or run("xcodebuild", "-version")[0] != 0: return
         for name, wanted in [("Sax", "y = [0.0, 3.0, 6.0"), ("Game", "3 below 100")]:
             rc, out = run("xcodebuild", "-project", d / f"{name}.xcodeproj", "-target", name, "-configuration", "Release", f"SYMROOT={d}/b", f"OBJROOT={d}/o", "build")
@@ -1473,7 +1481,7 @@ def reading():
         ints, names = "+ (void)f:(Array<int> *)xs", "+ (void)f:(Array<String> *)xs"
         for sig, body, main, said in [
             (ints, "xs[0] = 1;", "", "cannot write"), (ints, "xs[0] += 1;", "", "cannot write"),
-            (ints, "[xs addObject:1];", "", "`xs` is only read here"), (ints, "[xs removeLastObject];", "", "`xs` is only read here"),
+            (ints, "[xs addObject:1];", "", "`xs` is only read here"), (ints, "[xs removeLastObject];", "", "`xs` is only read here"), (ints, "[xs removeObjectAtIndex:0];", "", "`xs` is only read here"),
             (ints, "[xs sort];", "", "cannot be sorted"), (ints, "[T grow:xs];", "", "needs a `MutableArray<int>`"),
             (names, '[xs addObject:@"a"];', "", "does not change"), (names, "[xs sort];", "", "does not change"), (names, "[T names:xs];", "", "needs an array that can grow"),
             (ints, "", "[T f:3];", "needs an array, by its name"), (ints, "", "Array<float> *a = @[1.0f]; [T f:a];", "does not point at"),
@@ -2124,7 +2132,7 @@ def clang_reads():
         header = d / "h.h"; header.write_text(made.replace("#error Nothing is wrong here", ""))
         def wrong(f):
             """The errors in syntax, by line. So is a word clang does not know with another after it: `let x = 3;`."""
-            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-x", "objective-c", "-fblocks", "-w", "-fobjc-runtime=macosx-fragile-10.5", "-include", header, "-fsyntax-only", "-ferror-limit=0",
+            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-x", "objective-c", "-fblocks", "-w", "-fobjc-runtime=macosx-10.15", "-include", header, "-fsyntax-only", "-ferror-limit=0",
                 "-fno-color-diagnostics", "-fno-caret-diagnostics", "-fdiagnostics-show-category=name", f)
             expect("fatal error" not in out and ("error:" in out or rc == 0), out)
             lines = f.read_text().split("\n"); bad = []
@@ -2842,7 +2850,7 @@ SYNTAX = {
     "in: setting a key": "MutableDictionary<int> *d = [MutableDictionary<int> dictionary]; for (String k in d) { d[k] = 1; }",
     "cut strings, adding": CUT + ' [ws addObject:@"c"];',
     "cut strings, sorting": CUT + " [ws sort];",
-    "setting a string": WS + ' ws[0] = @"c";',
+    "adding to a string": WS + ' ws[0] += @"c";',
     "a number among strings": WS + " [ws addObject:1];",
     "joining numbers": XS + ' String s = [xs componentsJoinedByString:@","];',
     "adding from another type": XS + " MutableArray<double> *ds = [MutableArray<double> array]; [xs addObjectsFromArray:ds];",
