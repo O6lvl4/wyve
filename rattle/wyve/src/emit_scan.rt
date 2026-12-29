@@ -16,11 +16,18 @@ enum Look {
     Once(usize),
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
+    /// Of 160 or more: pass over the first 32, then over 128 at a time from where the first array is in line with the
+    /// cache, then over the last 128, though some have been seen. If all are the same this is the end
+    Lined,
     /// All of up to 32, by loads that leave out what is not there
     Masked,
     /// The very last ones, though some have been seen
     Last(usize),
 }
+
+/// The stages for long ones that mostly are the same, or differ soon. Measured on seven kinds of x86: without lining up
+/// it took up to 1.3 times as long as `memcmp`, and with 32 at a time up to 1.6 times.
+const LINED: [Look; 3] = [Look::Lined, Look::Over(32), Look::Last(32)];
 
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
 /// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
@@ -296,9 +303,75 @@ impl<'a> Text<'a> {
         self.far && (self.on.x86 || self.on.masked)
     }
 
+    /// Has it the stages of `LINED`?
+    fn is_lined(&self) -> bool {
+        let arrays = self.u.tests.iter().all(|t| matches!(t.rhs, Against::Array(_)));
+        self.on.x86 && !self.wide && !self.far && self.is_differ() && arrays
+    }
+
+    /// `%{l}.any`: whether the two arrays differ in the `w` (32 or 128) from `at` on, with one question for all.
+    fn differ(&mut self, l: &str, at: &str, w: usize) {
+        let u = self.u;
+        for t in u.tests.iter() {
+            if let Against::Array(b) = &t.rhs {
+                for i in 0..w / 32 {
+                    self.line(format!("%{l}.at{i} = add i64 {at}, {}", 32 * i));
+                    self.load(l, &format!("{i}a"), "<32 x i8>", &t.arr, &format!("%{l}.at{i}"));
+                    self.load(l, &format!("{i}b"), "<32 x i8>", b, &format!("%{l}.at{i}"));
+                    self.line(format!("%{l}.x{i} = xor <32 x i8> %{l}.v{i}a, %{l}.v{i}b"));
+                }
+            }
+        }
+        let mut all = format!("%{l}.x0");
+        for i in 1..w / 32 {
+            self.line(format!("%{l}.o{i} = or <32 x i8> {all}, %{l}.x{i}"));
+            all = format!("%{l}.o{i}");
+        }
+        self.line(format!("%{l}.all = bitcast <32 x i8> {all} to i256"));
+        self.line(format!("%{l}.any = icmp ne i256 %{l}.all, 0"));
+    }
+
+    fn lined(&mut self, l: &str, at: &str, next: &str) {
+        let u = self.u;
+        let n = &u.n;
+        self.line(format!("{l}:"));
+        self.differ(&format!("{l}a"), at, 32);
+        self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
+        self.line(format!("{l}.go:"));
+        for t in u.tests.iter() {
+            self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
+        }
+        self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
+        self.line(format!("%{l}.past = and i64 %{l}.place, 31"));
+        self.line(format!("%{l}.end = add i64 {at}, 32"));
+        self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
+        self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
+        self.line(format!("br label %{l}.loop"));
+        self.line(format!("{l}.loop:"));
+        self.line(format!("%{l}.i = phi i64 [ %{l}.first, %{l}.go ], [ %{l}.i2, %{l}.on ]"));
+        self.line(format!("%{l}.more = icmp ult i64 %{l}.i, %{l}.tail"));
+        self.line(format!("br i1 %{l}.more, label %{l}.look, label %{l}.rest"));
+        self.line(format!("{l}.look:"));
+        self.differ(&format!("{l}b"), &format!("%{l}.i"), 128);
+        self.line(format!("br i1 %{l}b.any, label %{l}.out, label %{l}.on"));
+        self.line(format!("{l}.on:"));
+        self.line(format!("%{l}.i2 = add i64 %{l}.i, 128"));
+        self.line(format!("br label %{l}.loop"));
+        self.line(format!("{l}.rest:"));
+        self.differ(&format!("{l}c"), &format!("%{l}.tail"), 128);
+        self.line(format!("br i1 %{l}c.any, label %{l}.out, label %.none"));
+        self.line(format!("{l}.out:"));
+        self.line(format!("%{l}.k = phi i64 [ {at}, %{l} ], [ %{l}.i, %{l}.look ], [ %{l}.i, %{l}.rest ]"));
+        self.line(format!("br label %{next}"));
+    }
+
     /// Where to with more than 32
     fn to_many(&mut self) {
-        if self.is_apart() {
+        if self.is_lined() {
+            let n = self.u.n.clone();
+            self.line(format!("%.lined = icmp uge i64 %{n}, 192"));
+            self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
+        } else if self.is_apart() {
             let n = self.u.n.clone();
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
             self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
@@ -314,6 +387,9 @@ impl<'a> Text<'a> {
             self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
         } else {
             self.way(".f", ".many", 33);
+        }
+        if self.is_lined() {
+            self.stages(".l", ".many", &LINED);
         }
     }
 
@@ -360,6 +436,10 @@ impl<'a> Text<'a> {
                 self.end_loop(l, w, next);
                 (k, out)
             }
+            Look::Lined => {
+                self.lined(l, at, next);
+                (k, out)
+            }
             Look::Masked => {
                 self.masked(l, next);
                 (format!("%{n}"), String::from(l))
@@ -392,7 +472,10 @@ impl<'a> Text<'a> {
     }
 
     fn way(&mut self, name: &str, pred: &str, n: u64) {
-        let all = looks(self.wide, self.far, self.on.masked, n);
+        self.stages(name, pred, looks(self.wide, self.far, self.on.masked, n));
+    }
+
+    fn stages(&mut self, name: &str, pred: &str, all: &[Look]) {
         let mut at = String::from("0");
         let mut from = String::from(pred);
         for (i, look) in all.iter().enumerate() {

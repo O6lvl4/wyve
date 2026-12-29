@@ -55,8 +55,9 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   // the same as the list of 1 MB, a few bytes at a time: here the start and the end count
   "sum lists of 12 bytes", "sum lists of 25 bytes", "sum lists of 60 bytes",
   // the numbers of 1 to 6 digits, without a pattern
-  "sum lists of 12 bytes, mixed", "sum lists of 25 bytes, mixed", "sum lists of 60 bytes, mixed"};
-enum { LISTS = 35 };
+  "sum lists of 12 bytes, mixed", "sum lists of 25 bytes, mixed", "sum lists of 60 bytes, mixed",
+  "equal, 1000 bytes, all the same", "order, 1000 bytes, all the same"};
+enum { LISTS = 35, SAME = 41 };
 static const U sizes[] = {12, 25, 60};
 #define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(list + i, size); *out = r = h
 static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
@@ -64,6 +65,7 @@ static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
   if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
+  if (t >= SAME) { n = L; srand(7); for (U i = 0; i < n; i++) { starts[i] = rand() % 7000; lengths[i] = 1000; } }
 }
 static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const uint8_t*)"12345678,9"; const char *a = left, *b = right; const U *s = starts, *l = lengths;
 #define V *out = r =
@@ -81,8 +83,9 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
   case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
     U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
+  case SAME: case SAME + 1: b = left; // on to the next
   default:
-    if ((t - 11) / 6 % 2 == 0) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
+    if (t == SAME || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
     else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
 static I result(int t, I r) { switch (t) { case 0: return floats(y, N); case 1: { I h = 0; for (int i = 0; i < N; i++) h += (I)(balls[i].x * 16); return h; }
   case 3: { I h = 0; for (int i = 0; i < 20000; i++) h = h * 31 + xs[i]; return h; } case 10: { I h = 0; for (int i = 0; i < M * M; i++) h = h * 31 + (I)C[i]; return h; } default: return r; } }

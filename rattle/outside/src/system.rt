@@ -383,11 +383,30 @@ fn oldest(apple: bool) -> u64 {
     if apple { 17 } else { 18 }
 }
 
-/// Is the clang behind `cmd` too old? Then what to say of it.
-fn too_old(cmd: &str) -> Option<String> {
+/// The major version of the clang behind `cmd`, and the line that says it.
+fn version_of(cmd: &str) -> Option<(u64, String)> {
     let o = output(cmd, &["--version"]).ok()??;
     let line = o.out.split('\n').next()?;
     let major: u64 = line.split("clang version ").nth(1)?.split('.').next()?.parse().ok()?;
+    Some((major, String::from(line)))
+}
+
+/// Who compiles for this very machine asks for speed. The forms of loops were measured with clang 20 to 22, which make the
+/// same of them; 18 makes other code, up to 1.5 times as slow. So say so.
+pub fn slower_clang() -> Option<String> {
+    if !is_set("WYVE_CPU", "native") {
+        return None;
+    }
+    let (major, line) = version_of(&clang_path())?;
+    if major >= 20 || line.starts_with("Apple") {
+        return None;
+    }
+    Some(format!("clang {major} works, but clang 20 or later makes faster programs. WYVE_CLANG names another one"))
+}
+
+/// Is the clang behind `cmd` too old? Then what to say of it.
+fn too_old(cmd: &str) -> Option<String> {
+    let (major, line) = version_of(cmd)?;
     if major >= oldest(line.starts_with("Apple")) {
         return None;
     }
