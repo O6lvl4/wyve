@@ -429,7 +429,20 @@ impl<'a> Text<'a> {
 
     fn end_loop(&mut self, l: &str, w: usize, next: &str) {
         self.line(format!("{l}.on:"));
-        self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
+        if w == 64 && self.far && self.can_line() {
+            // from the second round on in line with the cache, where the first array is: a vector of 64 bytes lies in two
+            // lines otherwise, always. The round after the first sees some once more
+            let u = self.u;
+            for t in u.tests.iter() {
+                self.line(format!("%{l}.place = ptrtoint ptr %{} to i64", t.arr));
+            }
+            self.line(format!("%{l}.after = add i64 %{l}.k, {w}"));
+            self.line(format!("%{l}.there = add i64 %{l}.place, %{l}.after"));
+            self.line(format!("%{l}.past = and i64 %{l}.there, 63"));
+            self.line(format!("%{l}.k2 = sub i64 %{l}.after, %{l}.past"));
+        } else {
+            self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
+        }
         self.line(format!("br label %{l}"));
         self.line(format!("{l}.out:"));
         self.line(format!("br label %{next}"));
