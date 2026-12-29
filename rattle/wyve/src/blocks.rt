@@ -819,7 +819,25 @@ impl Rewriting {
             if lookup(env, f).is_none() && (f == "min" || f == "max") {
                 return wrong(line, format!("write `{}`, as in Objective-C", if f == "min" { "MIN" } else { "MAX" }));
             }
-            let known = ["log", "sin", "cos", "tan", "atan", "atan2", "tanh", "pow", "fmin", "fmax", "fmod"];
+            let of_lib = |f: &str| match f {
+                "sin" | "cos" | "tan" | "atan" | "log" | "tanh" | "exp" => 1,
+                "pow" | "atan2" => 2,
+                _ => 0,
+            };
+            let is_short = f.ends_with('f') && of_lib(&f[..f.len() - 1]) > 0;
+            let plain = if is_short { &f[..f.len() - 1] } else { f };
+            if lookup(env, f).is_none() && of_lib(plain) > 0 {
+                if args.len() != of_lib(plain) {
+                    return wrong(line, format!("`{}` takes {}, not {}", f, if of_lib(plain) == 1 { "one number" } else { "two numbers" }, args.len()));
+                }
+                let mut given = Vec::new();
+                for a in args.iter() {
+                    let a = self.expr(place, env, line, a)?;
+                    given.push(if is_short { Expr::Cast(Number::Float, Box::new(a)) } else { a });
+                }
+                return Ok(Expr::Call(String::from(LIB), String::from(plain), given));
+            }
+            let known = ["asin", "acos", "sinh", "cosh", "log2", "log10", "exp2", "cbrt", "hypot", "fmin", "fmax", "fmod"];
             let ran = match lookup(env, f) {
                 None if known.iter().any(|k| *k == f) => {
                     return unsupported(line, format!("calling `{}` is not implemented yet", f))

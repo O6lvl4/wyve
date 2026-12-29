@@ -10,6 +10,8 @@ declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)
 declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)
 ;;;; @llvm.fma.f32
 declare float @llvm.fma.f32(float, float, float)
+;;;; @llvm.fma.f64
+declare double @llvm.fma.f64(double, double, double)
 ;;;; @llvm.sqrt.f32
 declare float @llvm.sqrt.f32(float)
 ;;;; @llvm.sqrt.f64

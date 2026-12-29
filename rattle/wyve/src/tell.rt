@@ -110,7 +110,7 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             k.push((*d, v));
             if *f == MathOp::Abs { Some(format!("`{}` fits `{}`", s, shown(*t))) } else { None }
         }
-        Instr::Fma(d, _, _, _) => {
+        Instr::Fma(_, d, _, _, _) => {
             k.push((*d, String::from("fma(…)")));
             None
         }

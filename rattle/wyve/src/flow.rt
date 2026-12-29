@@ -19,7 +19,7 @@ pub enum Instr {
     Set(Number, String, Opnd),
     Bin(Number, Op, usize, Opnd, Opnd),
     Neg(Number, usize, Opnd),
-    Fma(usize, Opnd, Opnd, Opnd),
+    Fma(Number, usize, Opnd, Opnd, Opnd),
     Math(Number, MathOp, usize, Opnd),
     Conv(Number, Number, usize, Opnd),
     Bits(Number, Number, usize, Opnd),
@@ -107,11 +107,11 @@ impl Line {
                 let v = self.value(e);
                 self.put(*b, &|d| Instr::Bits(*a, *b, d, v.clone()))
             }
-            Val::Fma(a, b, c) => {
+            Val::Fma(t, a, b, c) => {
                 let a = self.value(a);
                 let b = self.value(b);
                 let c = self.value(c);
-                self.put(Number::Float, &|d| Instr::Fma(d, a.clone(), b.clone(), c.clone()))
+                self.put(*t, &|d| Instr::Fma(*t, d, a.clone(), b.clone(), c.clone()))
             }
             Val::Cmp(t, op, a, b) => {
                 let a = self.value(a);

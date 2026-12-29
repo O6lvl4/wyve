@@ -87,6 +87,9 @@ impl MathOp {
 /// The interface that `sqrt(x)` and its like are calls of until they have their types.
 pub const MATH: &str = "#math";
 
+/// The same for `sin(x)` and its like, which are methods of `WYVMath` for a `double` and for a `float`.
+pub const LIB: &str = "#lib";
+
 /// Is a call of this no call, but worked out in place?
 pub fn is_worked(iface: &str) -> bool {
     iface == "WYVBits" || iface == MATH

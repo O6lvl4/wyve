@@ -211,7 +211,27 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 void Log(id format, ...);
 void Print(id format, ...);
-float fma(float a, float b, float c);
+__attribute__((overloadable)) float fma(float a, float b, float c);
+__attribute__((overloadable)) double fma(double a, double b, double c);
+float fmaf(float a, float b, float c);
+double exp(double x);
+float expf(float x);
+double log(double x);
+float logf(float x);
+double sin(double x);
+float sinf(float x);
+double cos(double x);
+float cosf(float x);
+double tan(double x);
+float tanf(float x);
+double atan(double x);
+float atanf(float x);
+double tanh(double x);
+float tanhf(float x);
+double pow(double x, double y);
+float powf(float x, float y);
+double atan2(double y, double x);
+float atan2f(float y, float x);
 double sqrt(double x);
 float sqrtf(float x);
 double floor(double x);
