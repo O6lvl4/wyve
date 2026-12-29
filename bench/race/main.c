@@ -37,7 +37,7 @@ static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
 static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
 enum { N = 4096, T = 1 << 20, M = 256, L = 1 << 17, R = 25 };
 static float x[N], y[N], y0[N], A[M * M], B[M * M], C[M * M];
-static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T];
+static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T], uneven[T];
 static char left[8192], right[8192]; static U starts[L], lengths[L], n;
 static volatile I sink;
 enum { CC, WYVE, CPP, RS, BL, ALL };
@@ -53,10 +53,12 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   "equal, 4-7 bytes, mixed", "equal, 8-16 bytes, mixed", "equal, 17-32 bytes, mixed", "equal, 33-64 bytes, mixed", "equal, 1000 bytes, mixed", "equal, 4-32 bytes, mixed",
   "order, 4-7 bytes, mixed", "order, 8-16 bytes, mixed", "order, 17-32 bytes, mixed", "order, 33-64 bytes, mixed", "order, 1000 bytes, mixed", "order, 4-32 bytes, mixed",
   // the same as the list of 1 MB, a few bytes at a time: here the start and the end count
-  "sum lists of 12 bytes", "sum lists of 25 bytes", "sum lists of 60 bytes"};
+  "sum lists of 12 bytes", "sum lists of 25 bytes", "sum lists of 60 bytes",
+  // the numbers of 1 to 6 digits, without a pattern
+  "sum lists of 12 bytes, mixed", "sum lists of 25 bytes, mixed", "sum lists of 60 bytes, mixed"};
 enum { LISTS = 35 };
 static const U sizes[] = {12, 25, 60};
-#define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(text + i, size); *out = r = h
+#define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(list + i, size); *out = r = h
 static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
 static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
@@ -77,7 +79,8 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30))
   case 9: FOUR(V c_collatz(50000), V Work_collatzBelow_(50000), V r_collatz(50000), V b_collatz(50000))
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
-  case LISTS: case LISTS + 1: case LISTS + 2: { U size = sizes[t - LISTS]; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
+  case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
+    U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
   default:
     if ((t - 11) / 6 % 2 == 0) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
     else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
@@ -89,6 +92,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 20000; i++) src[i] = rand() - (1 << 30);
   for (int i = 0; i < M * M; i++) { A[i] = rand() % 100; B[i] = rand() % 100; }
   for (int i = 0; i < T; i++) text[i] = i % 7 == 6 ? ',' : '0' + rand() % 10;
+  for (int i = 0, k = 3; i < T; i++) if (k == 0) { uneven[i] = ','; k = 1 + rand() % 6; } else { uneven[i] = '0' + rand() % 10; k--; }
   for (int i = 0; i < 8192; i++) left[i] = right[i] = 'a' + rand() % 26;
   for (int i = 40; i < 8192; i += 97) right[i] ^= 1;
   int count = sizeof names / sizeof *names;
