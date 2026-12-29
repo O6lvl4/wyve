@@ -2275,6 +2275,39 @@ def said_otherwise():
         # eight rounds at once are many blocks; one after the other they are about ten
         expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
         oracle(f)
+        # with `int` there is one question after the loop, and it is asked
+        f.write_text("""@interface S
+@bounds(text: n)
++ (int)most:(const Byte *)text count:(UInteger)n;
+@bounds(xs: n)
++ (int)mixed:(const int *)xs count:(UInteger)n;
+@end
+@implementation S
++ (int)most:(const Byte *)text count:(UInteger)n
+{
+    int most = 0; int value = 0;
+    for (UInteger i = 0; i < n; i++) {
+        Byte c = text[i];
+        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }
+    }
+    return MAX(most, value);
+}
++ (int)mixed:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
+    return a;
+}
+@end
+""")
+        rc, ir = run(WYVEC, "build", f, env={"WYVE_CACHE": "0"}); expect(rc == 0, ir)
+        body = re.search(r"^define[^\n]*@S_most_count_\(.*?^}", ir, re.M | re.S)[0]; expect("with.overflow.i32" not in body and ".late" in body, body[:1500])
+        oracle(f)
+        for text, fits in [("12,2147483647,5", True), ("12,2147483648,5", False), ("99999999999999999999", False), ("2147483690", False)]:
+            f.write_text("@interface S\n+ (int)most:(String *)text;\n@end\n@implementation S\n+ (int)most:(String *)text\n{\n    int most = 0; int value = 0;\n    for (UInteger i = 0; i < text.length; i++) {\n        Byte c = text[i];\n"
+                "        if (c == ',') { if (value > most) { most = value; } value = 0; } else { value = value * 10 + (int)c - 48; }\n    }\n    return MAX(most, value);\n}\n@end\n"
+                f'int main(void) {{ Log(@"%d", [S most:@"{text}"]); return 0; }}\n')
+            p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode == 0) == fits and p.stdout == ("2147483647\n" if fits else ""), f"{text}: {p.returncode} {p.stdout}")
 
 def foreign():
     """Functions of C: what may be declared, and that a program can call the system by itself."""

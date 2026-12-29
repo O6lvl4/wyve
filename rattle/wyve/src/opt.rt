@@ -787,6 +787,95 @@ fn free(c: &Val, b: &Code, known: &Ranges) -> Option<Code> {
     (ROUNDS..=24).rev().find_map(rounds)
 }
 
+/// The variable that says whether an `int` did not fit, by a name that no program can write.
+const LATE: &str = ".late";
+
+/// What `e` is with the numbers of 32 bits it starts from in 64, and for each step a number that is 0 if that fits `int`.
+fn wide(e: &Val, fits: &mut Vec<Val>) -> Option<Val> {
+    match e {
+        Val::Bin(Number::Int, op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul) => {
+            let (a, b) = (wide(a, fits)?, wide(b, fits)?);
+            let r = long(*op, a, b);
+            fits.push(long(Op::Shr, long(Op::Add, r.clone(), Val::Lit(Number::Int64, 1 << 31)), Val::Lit(Number::Int64, 32)));
+            Some(r)
+        }
+        Val::Var(Number::Int, _) | Val::Lit(Number::Int, _) | Val::Load(Number::Int, _, _, _) | Val::Conv(Number::Byte, Number::Int, _) => {
+            Some(Val::Conv(Number::Int, Number::Int64, Box::new(e.clone())))
+        }
+        _ => None,
+    }
+}
+
+/// `e` as it comes out if nobody asks whether it fits.
+fn round(e: &Val) -> Val {
+    match e {
+        Val::Bin(t, op, a, b) => {
+            let op = match op {
+                Op::Add => Op::Wrap,
+                Op::Sub => Op::WrapSub,
+                Op::Mul => Op::WrapMul,
+                op => *op,
+            };
+            Val::Bin(*t, op, Box::new(round(a)), Box::new(round(b)))
+        }
+        e => e.clone(),
+    }
+}
+
+fn noted(s: &Code) -> Code {
+    match s {
+        Code::Seq(a, b) => seq(noted(a), noted(b)),
+        Code::If(c, a, b) => branch(c.clone(), noted(a), noted(b)),
+        Code::Set(Number::Int, x, e) => {
+            let mut fits = Vec::new();
+            // in 64 bits it must not overflow itself, whatever the numbers are
+            let all: Vec<Val> = if wide(e, &mut fits).is_some() { fits.iter().map(|f| bare(f, &Vec::new())).collect() } else { Vec::new() };
+            if all.is_empty() || !all.iter().all(|f| is_shift(f)) {
+                return s.clone();
+            }
+            let was = var(Number::Int64, LATE);
+            let now = all.into_iter().fold(was, |n, f| long(Op::BitOr, n, f));
+            seq(Code::Set(Number::Int64, String::from(LATE), now), Code::Set(Number::Int, x.clone(), round(e)))
+        }
+        s => s.clone(),
+    }
+}
+
+/// Is what it shifts free of checks?
+fn is_shift(e: &Val) -> bool {
+    match e {
+        Val::Bin(_, Op::Shr, a, _) => is_clear(a),
+        _ => false,
+    }
+}
+
+/// Is there an `int` that gets its value by several checks in a row?
+fn is_slow(s: &Code) -> bool {
+    match s {
+        Code::Seq(a, b) | Code::If(_, a, b) => is_slow(a) || is_slow(b),
+        Code::Set(Number::Int, _, e) => checks(e, &mut Vec::new()) >= 2 && !is_clear(e),
+        _ => false,
+    }
+}
+
+/// `while (i < h) b` that only notes whether an `int` did not fit, and stops the program after the loop if so.
+///
+/// `b` only sets variables, and how often it goes round does not hang on them. So nobody can tell whether it stopped at
+/// once: what comes in between is lost, or it stops for another reason. With a jump for each check LLVM made jumps of the
+/// rest too, and lists of 12 bytes took 2.3 times as long as in C.
+fn late(c: &Val, b: &Code) -> Option<Code> {
+    let (i, h) = below_of(c)?;
+    let (least, _) = moves(b, i)?;
+    if !is_flat(b) || !is_slow(b) || least <= 0 || !rests(b, h) {
+        return None;
+    }
+    const L: Number = Number::Int64;
+    let note = |v: Val| Code::Set(L, String::from(LATE), v);
+    let stop = note(long(Op::Div, Val::Lit(L, 1), Val::Lit(L, 0)));
+    let all = repeat(c.clone(), noted(b));
+    Some(seq(note(Val::Lit(L, 0)), seq(all, branch(cmp(L, Op::Ne, var(L, LATE), Val::Lit(L, 0)), stop, Code::Skip))))
+}
+
 /// Eight rounds of the innermost loops at once, where small numbers are worth asking for. `known` is what the variables
 /// can be before `s`.
 fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
@@ -805,6 +894,9 @@ fn rounds(how: Asking, s: &Code, known: &Ranges) -> Code {
                 }
             }
             let Some(few) = calmly(how, c, b) else {
+                if let Some(s) = late(c, b) {
+                    return s;
+                }
                 return repeat(c.clone(), easy(rounds(how, b, &Vec::new())));
             };
             let few = repeat(c.clone(), few);
