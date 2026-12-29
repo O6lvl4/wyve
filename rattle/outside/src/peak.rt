@@ -203,6 +203,9 @@ pub fn peak(p: &Prog, ir: &str, sme: bool) -> S<(bool, Vec<Mistake>)> {
     if !arm && !arch.starts_with("x86_64") {
         return Err(format!("peak knows arm64 and x86_64, not {arch}"));
     }
+    if let Some(note) = slower_clang() {
+        eprintln!("note: {note}");
+    }
     let lanes = if arm { 4 } else { 8 };
     let mut loops: Vec<Loop> = Vec::new();
     let mut wholes: Vec<Whole> = Vec::new();
