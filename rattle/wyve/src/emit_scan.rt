@@ -296,7 +296,7 @@ impl<'a> Text<'a> {
         self.line(format!("%{l}.soon = icmp ult i64 %{l}.zeros, 32"));
         self.line(format!("%{l}.sum = add i64 %{l}.zeros, %{n}"));
         self.line(format!("%{l}.late = sub i64 %{l}.sum, 64"));
-        self.line(format!("%{l}.straight = select i1 %{l}.soon, i64 %{l}.zeros, i64 %{l}.late"));
+        self.line(format!("%{l}.straight = select i1 %{l}.soon, i64 %{l}.zeros, i64 %{l}.late, !unpredictable !{{}}"));
         self.line(format!("ret i64 %{l}.straight"));
     }
 
