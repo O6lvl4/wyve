@@ -9,7 +9,7 @@ use crate::lex::{mistake, Mistake, FILE_LINES};
 use crate::matrix;
 use crate::parse::ZEROS;
 use crate::program::{Fields, E};
-use crate::surface::{mapped_all, BOX};
+use crate::surface::{mapped_all, BOX, GIVEN};
 use crate::texts::pointer;
 use crate::tree::*;
 use crate::typed::*;
@@ -2971,7 +2971,7 @@ impl<'a> Ctx<'a> {
             Stmt::Return(None, line) => {
                 let what = match &self.sig.gives {
                     Gives::Nothing => return Ok((all_then(self.closing(), Code::Ret), self.clone())),
-                    Gives::Struct(n) if n == BOX => String::from("a string"),
+                    Gives::Struct(n) if n == GIVEN => String::from("a string"),
                     Gives::Struct(n) => format!("a `{}`", n),
                     Gives::Value(_) => String::from("a value"),
                     Gives::String => String::from("a string"),
