@@ -253,6 +253,9 @@ pub fn program(p: &crate::program::Program) -> String {
     for (n, f) in p.texts.iter() {
         s.push_str(&format!("(string {} {})", n, f));
     }
+    for (n, f, t) in p.lists.iter() {
+        s.push_str(&format!("(list {} {} {})", n, f, t));
+    }
     for (n, starts, size) in p.layouts.iter() {
         s.push_str(&format!("(layout {} {:?} {})", n, starts, size));
     }

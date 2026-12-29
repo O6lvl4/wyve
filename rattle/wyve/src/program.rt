@@ -33,6 +33,8 @@ pub struct Program {
     pub parts: Vec<(String, String, String)>,
     /// The fields that are strings: in which struct, and which. `settle` moves them here from `parts`.
     pub texts: Vec<(String, String)>,
+    /// The fields that are arrays: in which struct, which, and of what. As those.
+    pub lists: Vec<(String, String, String)>,
     /// Of the structs that have some inside: where each field starts, and the size
     pub layouts: Vec<(String, Vec<u64>, u64)>,
     pub readonly: Vec<(String, String)>,
@@ -58,7 +60,7 @@ impl Program {
             structs.push((n.clone(), fields.iter().map(|f| (f.0.clone(), f.1)).collect()));
         }
         Program {
-            ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(),
+            ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
             layouts: Vec::new(), readonly: m.readonly, columnar: m.columnar, constants_of: j.constants_of, x86: false, masked: false,
         }
     }

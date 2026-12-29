@@ -522,6 +522,23 @@ The field takes 8 bytes, whatever the length. To copy a struct within a pool cop
 A string there can have up to 256 MB, and all in one pool together 64 GB; past that the program stops. A
 function that takes such structs also takes their characters, so it is best called from Wyve only.
 
+Or an array of numbers or structs, which does not change:
+
+```objc
+@interface Player : Struct
+@property Array<int> *scores;                  // empty at first
+@end
+
+player.scores = @[3, 4];                       // copies them; also a MutableArray, or what a method returns
+Player other = player;
+other.scores = @[5];                           // player.scores is still 3 and 4
+for (int s in player.scores) { sum += s; }     // as fast as over any other array
+Array<int> *scores = player.scores;            // no copy
+```
+
+To change it is to give it a new one: `player.scores[0] = 1` is an error. What was said of the memory of strings holds here, too. An
+array of strings or of arrays, a `MutableArray` and a dictionary cannot be properties yet.
+
 ## Blocks
 
 ```objc

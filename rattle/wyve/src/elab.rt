@@ -3027,6 +3027,11 @@ impl<'a> Ctx<'a> {
                 Some(s) => eb(Op::Add, ev(&v.bytes), s),
             }, v.length),
             (None, Expr::Var(a)) => (ev(a), ev(&many_of(a))),
+            // a part of another array: see `part_of`
+            (None, Expr::Binary(Op::Add, a, part)) => match (&**a, &**part) {
+                (Expr::Var(a), Expr::Binary(Op::Wrap, start, many)) => (eb(Op::Add, ev(a), (**start).clone()), (**many).clone()),
+                _ => return self.err(String::from("the name of an array is needed here")),
+            },
             _ => return self.err(String::from("the name of an array is needed here")),
         };
         let count = count_name(x);
