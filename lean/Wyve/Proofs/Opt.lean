@@ -602,9 +602,15 @@ theorem guard_ok (o : FOps) (f : Frame) (s' h' : String) : ∃ r, (GE.cmp .i64 .
   have := hp (by omega); have := hq (by omega)
   omega
 
-theorem widen_ok {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) (o : FOps) (S : CallSem) (n : Nat)
-    (f : Frame) : (GS.ite g (.while c b') (.while c b)).eval o S n f = (GS.while c b).eval o S n f := by
-  unfold GS.widen at h
+/-- While `P` holds, a round of the sum is the same without its check, and `P` holds after it. Whether it does has
+    nothing to do with any `int` or `WYVByte`. -/
+theorem widenSum_ok {c g : GE .bool} {a a' st : GS} (h : GS.widenSum c a st = some (g, a')) (o : FOps) (S : CallSem) (n : Nat) :
+    ∃ P : Frame → Prop, (∀ f, ∃ r, g.eval o f = .ok r ∧ (r = true → P f)) ∧
+      (∀ f, P f → c.eval o f = .ok true → (GS.seq a' st).eval o S n f = (GS.seq a st).eval o S n f ∧
+        ∀ f', (GS.seq a st).eval o S n f = some (.norm f') → P f') ∧
+      (∀ (f : Frame) (t : GTy) (x : String) (v : t.den), t = .i32 ∨ t = .u8 →
+        (P f → P { f with vars := f.vars.set t x v }) ∧ c.eval o { f with vars := f.vars.set t x v } = c.eval o f) := by
+  unfold GS.widenSum at h
   split at h
   case h_2 => exact absurd h (by simp)
   next i h' s s' t e i' i'' k =>
@@ -614,60 +620,96 @@ theorem widen_ok {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) 
   obtain ⟨rfl, rfl, rfl, rfl, hne, ht⟩ := hs
   simp only [Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  obtain ⟨r, hr, hroom⟩ := guard_ok o f s' h'
+  -- one round, checked or not, is the same as long as there is room for the rounds to come
+  have round : ∀ f : Frame, (-2 ^ 63 ≤ (f.vars.get .i64 s').toInt - (f.u h' - f.u i'') * 2 ^ 31 ∧
+      (f.vars.get .i64 s').toInt + (f.u h' - f.u i'') * 2 ^ 31 < 2 ^ 63) → f.u i'' < f.u h' →
+      (GS.seq (.set .i64 s' (.bin .i64 .wadd (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f =
+        (GS.seq (.set .i64 s' (.bin .i64 .add (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f ∧
+      ∀ f', (GS.seq (.set .i64 s' (.bin .i64 .add (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f = some (.norm f') →
+        -2 ^ 63 ≤ (f'.vars.get .i64 s').toInt - (f'.u h' - f'.u i'') * 2 ^ 31 ∧
+        (f'.vars.get .i64 s').toInt + (f'.u h' - f'.u i'') * 2 ^ 31 < 2 ^ 63 := by
+    intro f hP hlt
+    cases hv : e.eval o f with
+    | error x => simp [GS.eval, GE.eval, bind, Except.bind, hv, Res.ofExcept]
+    | ok v =>
+      cases hw : convert o t .i64 v with
+      | error x => simp [GS.eval, GE.eval, bind, Except.bind, hv, hw, Res.ofExcept]
+      | ok w =>
+        have hsm := small_cast ht hw
+        obtain ⟨a1, a2⟩ := signed_fits (a := f.vars.get .i64 s') (b := w) (by omega) (by omega)
+        have b1 : arith o .i64 .add (f.vars.get .i64 s') w = .ok (f.vars.get .i64 s' + w) := a1
+        have b2 : arith o .i64 .wadd (f.vars.get .i64 s') w = .ok (f.vars.get .i64 s' + w) := by simp only [arith, IOp.signed]
+        have g1 : ((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).get .u64 i'') = f.vars.get .u64 i'' := get_other (by simp)
+        have hh := (f.vars.get .u64 h').isLt
+        have c1 : arith o .u64 .add (f.vars.get .u64 i'') 1 = .ok (BitVec.ofNat 64 ((f.vars.get .u64 i'').toNat + 1)) := by
+          simp only [arith, IOp.u64]
+          have : (1 : BitVec 64).toNat = 1 := by decide
+          simp only [Frame.u] at hlt
+          rw [this, if_pos (by omega)]
+        refine ⟨by simp only [GS.eval, GE.eval, bind, Except.bind, hv, hw, b1, b2], fun f' hf' => ?_⟩
+        simp only [GS.eval, GE.eval, bind, Except.bind, hv, hw, b1, pure, Except.pure, Res.ofExcept, g1, c1,
+          Option.some.injEq, Res.norm.injEq] at hf'
+        subst hf'
+        have d1 : (((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).set .u64 i''
+            (BitVec.ofNat 64 ((f.vars.get .u64 i'').toNat + 1))).get .i64 s') = f.vars.get .i64 s' + w := by
+          by_cases hsi : s' = i''
+          · subst hsi; rw [Store.get_set_other _ _ _ _ _ _ (by simp), Store.get_set]
+          · rw [Store.get_set_ne _ _ _ _ _ _ hsi, Store.get_set]
+        simp only [Frame.u, d1, a2, Store.get_set, Store.get_set_ne _ _ _ _ _ _ hne]
+        have g2 : ((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).get .u64 h') = f.vars.get .u64 h' := get_other (by simp)
+        rw [g2, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by simp only [Frame.u] at hlt; omega)]
+        simp only [Frame.u] at hP hlt
+        omega
+  have test : ∀ f : Frame, (GE.cmp .u64 .lt (.var .u64 i'') (.var .u64 h')).eval o f = .ok true → f.u i'' < f.u h' := by
+    intro f hf
+    simpa [GE.eval, bind, Except.bind, pure, Except.pure, compare, Cmp.int, Frame.u] using hf
+  refine ⟨fun f => -2 ^ 63 ≤ (f.vars.get .i64 s').toInt - (f.u h' - f.u i'') * 2 ^ 31 ∧
+      (f.vars.get .i64 s').toInt + (f.u h' - f.u i'') * 2 ^ 31 < 2 ^ 63, fun f => ?_, fun f hP hc => round f hP (test f hc), ?_⟩
+  · obtain ⟨r, hr, hroom⟩ := guard_ok o f s' h'
+    refine ⟨r, hr, fun ht => ?_⟩
+    obtain ⟨r1, r2, r3⟩ := hroom ht
+    simp only [Frame.u]
+    omega
+  · intro f t x v ht
+    have g1 : (f.vars.set t x v).get .i64 s' = f.vars.get .i64 s' :=
+      Store.get_set_other _ _ _ _ _ _ fun e => by rcases ht with rfl | rfl <;> exact absurd e.2 (by simp)
+    have g2 (y : String) : (f.vars.set t x v).get .u64 y = f.vars.get .u64 y :=
+      get_other fun e => by rcases ht with rfl | rfl <;> exact absurd e.1 (by simp)
+    exact ⟨fun hP => by simpa only [Frame.u, g1, g2] using hP, by simp only [GE.eval, g2]⟩
+
+theorem widen_ok {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) (o : FOps) (S : CallSem) (n : Nat)
+    (f : Frame) : (GS.ite g (.while c b') (.while c b)).eval o S n f = (GS.while c b).eval o S n f := by
+  have both : ∃ P : Frame → Prop, (∀ f, ∃ r, g.eval o f = .ok r ∧ (r = true → P f)) ∧
+      (∀ f, P f → c.eval o f = .ok true → b'.eval o S n f = b.eval o S n f ∧ ∀ f', b.eval o S n f = some (.norm f') → P f') := by
+    unfold GS.widen at h
+    split at h
+    · next t x e a st =>
+      split at h
+      case isFalse => exact absurd h (by simp)
+      next ht =>
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq, Prod.exists] at h
+      obtain ⟨g', a', h, rfl, rfl⟩ := h
+      obtain ⟨P, h1, h2, h3⟩ := widenSum_ok h o S n
+      refine ⟨P, h1, fun f hP hc => ?_⟩
+      have assoc (a : GS) : (GS.seq (.seq (.set t x e) a) st).eval o S n f = match e.eval o f with
+          | .ok v => (GS.seq a st).eval o S n { f with vars := f.vars.set t x v }
+          | .error s => (GS.set t x e).eval o S n f := by
+        cases hv : e.eval o f <;> simp [GS.eval, hv, bind, Except.bind, pure, Except.pure, Res.ofExcept]
+      rw [assoc, assoc]
+      cases hv : e.eval o f with
+      | error s => exact ⟨rfl, fun f' hf' => by simp [GS.eval, hv, bind, Except.bind, Res.ofExcept] at hf'⟩
+      | ok v => exact h2 _ ((h3 f t x v ht).1 hP) (by rw [(h3 f t x v ht).2]; exact hc)
+    · simp only [Option.map_eq_some_iff, Prod.mk.injEq, Prod.exists] at h
+      obtain ⟨g', a', h, rfl, rfl⟩ := h
+      obtain ⟨P, h1, h2, _⟩ := widenSum_ok h o S n
+      exact ⟨P, h1, h2⟩
+    · exact absurd h (by simp)
+  obtain ⟨P, h1, h2⟩ := both
+  obtain ⟨r, hr, hroom⟩ := h1 f
   simp only [GS.eval, hr]
   cases r with
   | false => rfl
-  | true =>
-    obtain ⟨r1, r2, r3⟩ := hroom rfl
-    -- one round, checked or not, is the same as long as there is room for the rounds to come
-    have round : ∀ f : Frame, (-2 ^ 63 ≤ (f.vars.get .i64 s').toInt - (f.u h' - f.u i'') * 2 ^ 31 ∧
-        (f.vars.get .i64 s').toInt + (f.u h' - f.u i'') * 2 ^ 31 < 2 ^ 63) → f.u i'' < f.u h' →
-        (GS.seq (.set .i64 s' (.bin .i64 .wadd (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f =
-          (GS.seq (.set .i64 s' (.bin .i64 .add (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f ∧
-        ∀ f', (GS.seq (.set .i64 s' (.bin .i64 .add (.var .i64 s') (.conv t .i64 e))) (.set .u64 i'' (.bin .u64 .add (.var .u64 i'') (.u64 1)))).eval o S n f = some (.norm f') →
-          -2 ^ 63 ≤ (f'.vars.get .i64 s').toInt - (f'.u h' - f'.u i'') * 2 ^ 31 ∧
-          (f'.vars.get .i64 s').toInt + (f'.u h' - f'.u i'') * 2 ^ 31 < 2 ^ 63 := by
-      intro f hP hlt
-      cases hv : e.eval o f with
-      | error x => simp [GS.eval, GE.eval, bind, Except.bind, hv, Res.ofExcept]
-      | ok v =>
-        cases hw : convert o t .i64 v with
-        | error x => simp [GS.eval, GE.eval, bind, Except.bind, hv, hw, Res.ofExcept]
-        | ok w =>
-          have hsm := small_cast ht hw
-          obtain ⟨a1, a2⟩ := signed_fits (a := f.vars.get .i64 s') (b := w) (by omega) (by omega)
-          have b1 : arith o .i64 .add (f.vars.get .i64 s') w = .ok (f.vars.get .i64 s' + w) := a1
-          have b2 : arith o .i64 .wadd (f.vars.get .i64 s') w = .ok (f.vars.get .i64 s' + w) := by simp only [arith, IOp.signed]
-          have g1 : ((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).get .u64 i'') = f.vars.get .u64 i'' := get_other (by simp)
-          have hh := (f.vars.get .u64 h').isLt
-          have c1 : arith o .u64 .add (f.vars.get .u64 i'') 1 = .ok (BitVec.ofNat 64 ((f.vars.get .u64 i'').toNat + 1)) := by
-            simp only [arith, IOp.u64]
-            have : (1 : BitVec 64).toNat = 1 := by decide
-            simp only [Frame.u] at hlt
-            rw [this, if_pos (by omega)]
-          refine ⟨by simp only [GS.eval, GE.eval, bind, Except.bind, hv, hw, b1, b2], fun f' hf' => ?_⟩
-          simp only [GS.eval, GE.eval, bind, Except.bind, hv, hw, b1, pure, Except.pure, Res.ofExcept, g1, c1,
-            Option.some.injEq, Res.norm.injEq] at hf'
-          subst hf'
-          have d1 : (((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).set .u64 i''
-              (BitVec.ofNat 64 ((f.vars.get .u64 i'').toNat + 1))).get .i64 s') = f.vars.get .i64 s' + w := by
-            by_cases hsi : s' = i''
-            · subst hsi; rw [Store.get_set_other _ _ _ _ _ _ (by simp), Store.get_set]
-            · rw [Store.get_set_ne _ _ _ _ _ _ hsi, Store.get_set]
-          simp only [Frame.u, d1, a2, Store.get_set, Store.get_set_ne _ _ _ _ _ _ hne]
-          have g2 : ((f.vars.set .i64 s' (f.vars.get .i64 s' + w)).get .u64 h') = f.vars.get .u64 h' := get_other (by simp)
-          rw [g2, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by simp only [Frame.u] at hlt; omega)]
-          simp only [Frame.u] at hP hlt
-          omega
-    have test : ∀ f : Frame, (GE.cmp .u64 .lt (.var .u64 i'') (.var .u64 h')).eval o f = .ok true → f.u i'' < f.u h' := by
-      intro f hf
-      simpa [GE.eval, bind, Except.bind, pure, Except.pure, compare, Cmp.int, Frame.u] using hf
-    refine loop_same (P := fun f => -2 ^ 63 ≤ (f.vars.get .i64 s').toInt - (f.u h' - f.u i'') * 2 ^ 31 ∧
-      (f.vars.get .i64 s').toInt + (f.u h' - f.u i'') * 2 ^ 31 < 2 ^ 63)
-      (fun f hP hc => (round f hP (test f hc)).1) (fun f f' hP hc he => (round f hP (test f hc)).2 f' he) n f ?_
-    simp only [Frame.u]
-    omega
+  | true => exact loop_same (P := P) (fun f hP hc => (h2 f hP hc).1) (fun f f' hP hc he => (h2 f hP hc).2 f' he) n f (hroom rfl)
 
 /-! ### Counts -/
 
@@ -1299,6 +1341,32 @@ theorem told_binds (P : List String) (st : GS) : ∀ U, (st.told P U).binds = st
   | ite c a b iha ihb => intro U; simp only [GS.told, assumed_binds, GS.binds, iha, ihb]
   | _ => intro U; exact assumed_binds
 
+theorem widenSum_binds {c g : GE .bool} {a a' st : GS} (h : GS.widenSum c a st = some (g, a')) :
+    a'.binds = [] ∧ a.binds = [] ∧ st.binds = [] := by
+  unfold GS.widenSum at h
+  split at h
+  case h_2 => exact absurd h (by simp)
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl⟩
+  · exact absurd h (by simp)
+
+theorem widen_binds {c g : GE .bool} {b b' : GS} (h : GS.widen c b = some (g, b')) : b'.binds = [] ∧ b.binds = [] := by
+  unfold GS.widen at h
+  split at h
+  · split at h
+    · simp only [Option.map_eq_some_iff, Prod.mk.injEq, Prod.exists] at h
+      obtain ⟨_, _, h, rfl, rfl⟩ := h
+      obtain ⟨h1, h2, h3⟩ := widenSum_binds h
+      simp [GS.binds, h1, h2, h3]
+    · exact absurd h (by simp)
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq, Prod.exists] at h
+    obtain ⟨_, _, h, rfl, rfl⟩ := h
+    obtain ⟨h1, h2, h3⟩ := widenSum_binds h
+    simp [GS.binds, h1, h2, h3]
+  · exact absurd h (by simp)
+
 theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
   induction st with
   | seq a b iha ihb => intro F; simp only [GS.opt, GS.binds, iha, ihb]
@@ -1308,13 +1376,8 @@ theorem opt_binds (st : GS) : ∀ F, (st.opt F).binds = st.binds := by
     simp only [GS.opt]
     split
     · next g b' h =>
-      unfold GS.widen at h
-      split at h
-      case h_2 => exact absurd h (by simp)
-      split at h
-      · simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h; rfl
-      · exact absurd h (by simp)
+      obtain ⟨h1, h2⟩ := widen_binds h
+      simp only [GS.binds, h1, h2, List.append_nil]
     · rw [split_binds]; simp only [GS.binds, told_binds, loose_binds]; exact ih _
   | set t x e => intro F; cases t <;> first | rfl | exact brief_binds x e
   | _ => intro F; rfl
