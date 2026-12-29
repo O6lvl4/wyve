@@ -1,0 +1,3283 @@
+//! From surface syntax to functions: types, scopes, calls, and the length each access is checked against
+//! (`ElabFn.lean`). As with kernels, `verify` has the last word.
+
+use crate::blocks::{grows_in, has_block};
+use crate::constants::{common, exact, widens, worked, written, Settled};
+use crate::flatten::{filled_of, place_of, room_of};
+use crate::format::pieces_of;
+use crate::lex::{mistake, Mistake, FILE_LINES};
+use crate::matrix;
+use crate::program::{Fields, E};
+use crate::surface::{mapped_all, BOX};
+use crate::texts::pointer;
+use crate::tree::*;
+use crate::typed::*;
+use crate::walk::*;
+
+/// What the counter of a loop that `counted` has rewritten is called, before its own name.
+const COUNTER: &str = ".at.";
+
+fn is_counter(e: &Expr) -> Option<&String> {
+    match e {
+        Expr::Cast(Number::Int, x) => match &**x {
+            Expr::Var(x) if x.starts_with(COUNTER) => Some(x),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `ys + (start ? many)`, a row of an array of arrays: see `rows.rt`.
+fn row_of(e: &Expr) -> Option<(&String, &Expr, &Expr)> {
+    if let Expr::Binary(Op::Add, y, at) = e {
+        if let (Expr::Var(y), Expr::Binary(Op::Wrap, start, many)) = (&**y, &**at) {
+            return Some((y, &**start, &**many));
+        }
+    }
+    None
+}
+
+/// The name that the program has for a row or a column.
+fn before_dollar(x: &str) -> &str {
+    x.split('$').next().unwrap_or(x)
+}
+
+/// Of two types, does this one have a sign, and the other none, and no type holds the numbers of both?
+fn signed_beside(s: Number, t: Number) -> bool {
+    matches!(s, Number::Int | Number::Int64) && t == Number::UInt64
+}
+
+const COMPARED: [(&str, Op, Op); 6] = [
+    ("lt", Op::Lt, Op::Gt), ("le", Op::Le, Op::Ge), ("gt", Op::Gt, Op::Lt), ("ge", Op::Ge, Op::Le), ("eq", Op::Eq, Op::Eq), ("ne", Op::Ne, Op::Ne),
+];
+
+/// Does something happen to `x` in these, other than that its elements are read or written?
+fn is_called(x: &str, b: &[Stmt]) -> bool {
+    let one = |e: Expr| match e {
+        Expr::Call(y, _, _) => ev(if head_of(&y) == x { "#called" } else { "#other" }),
+        e => e,
+    };
+    let mut used = Vec::new();
+    uses(&mapped_all(&one, b), &mut used);
+    grows_in(x, b) || used.iter().any(|y| y == "#called")
+}
+
+/// A method that can be called.
+#[derive(Clone)]
+pub struct Callee {
+    pub iface: String,
+    pub symbol: String,
+    pub sig: Sig,
+}
+
+/// A string: `length` bytes of the array `bytes`, from `start` on.
+#[derive(Clone)]
+struct View {
+    bytes: String,
+    start: Option<Expr>,
+    length: Expr,
+}
+
+fn ev(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+fn ei(n: u64) -> Expr {
+    Expr::Int(n)
+}
+
+fn eb(op: Op, a: Expr, b: Expr) -> Expr {
+    Expr::Binary(op, Box::new(a), Box::new(b))
+}
+
+fn eat(a: &str, i: Expr) -> Expr {
+    Expr::Index(String::from(a), Box::new(i))
+}
+
+fn uv(x: &str) -> Val {
+    var(Number::UInt64, x)
+}
+
+/// The type as messages name it.
+pub fn shown(t: Number) -> &'static str {
+    match t {
+        Number::UInt64 => "WYVUInteger",
+        t => t.name(),
+    }
+}
+
+/// The type in the names of the prelude's functions that there are one of for each type.
+fn word(t: Number) -> &'static str {
+    match t {
+        Number::Int => "int",
+        Number::Int64 => "int64",
+        Number::UInt64 => "uint64",
+        Number::Float => "float",
+        Number::Double => "double",
+        Number::Byte => "byte",
+        Number::Bool => "bool",
+    }
+}
+
+fn is_float(t: Number) -> bool {
+    matches!(t, Number::Float | Number::Double)
+}
+
+fn has_bits(t: Number) -> bool {
+    matches!(t, Number::Int | Number::Int64 | Number::UInt64)
+}
+
+/// `m*k` names the product of two lengths.
+pub fn factors(x: &str) -> Option<(&str, &str)> {
+    let (a, b) = x.split_once('*')?;
+    if b.contains('*') { None } else { Some((a, b)) }
+}
+
+fn bits_op(s: &str) -> Option<(Number, Number)> {
+    match s {
+        "ofDouble:" => Some((Number::Double, Number::UInt64)),
+        "ofFloat:" => Some((Number::Float, Number::UInt64)),
+        "toDouble:" => Some((Number::UInt64, Number::Double)),
+        "toFloat:" => Some((Number::UInt64, Number::Float)),
+        _ => None,
+    }
+}
+
+fn gives_array(s: &Sig) -> Option<Number> {
+    match &s.gives {
+        Gives::Array(t) => Some(*t),
+        Gives::String => Some(Number::Byte),
+        _ => None,
+    }
+}
+
+fn gives_struct(s: &Sig) -> Option<&String> {
+    match &s.gives {
+        Gives::Struct(n) => Some(n),
+        _ => None,
+    }
+}
+
+/// The number that a call returns by itself.
+fn gives_number(s: &Sig) -> Option<Number> {
+    match &s.gives {
+        Gives::Value(t) => Some(*t),
+        _ => None,
+    }
+}
+
+fn is_call(e: &Expr) -> bool {
+    matches!(e, Expr::Call(_, _, _) | Expr::Send(_, _, _))
+}
+
+pub fn has_call(e: &Expr) -> bool {
+    match e {
+        Expr::Call(x, _, args) if x == "WYVBits" => args.iter().any(|a| has_call(a)),
+        Expr::Call(_, _, _) | Expr::Send(_, _, _) => true,
+        e => e.parts().iter().any(|a| has_call(a)),
+    }
+}
+
+pub fn reads_array(e: &Expr) -> bool {
+    e.any(&|e| matches!(e, Expr::Index(_, _)))
+}
+
+/// Is the variable `x` in it?
+fn mentions(e: &Expr, x: &str) -> bool {
+    match e {
+        Expr::Var(y) => x == y,
+        Expr::Index(_, _) | Expr::Binary(_, _, _) | Expr::Neg(_) | Expr::Not(_) | Expr::Cast(_, _) => e.parts().iter().any(|a| mentions(a, x)),
+        _ => false,
+    }
+}
+
+/// In a `? :` of plain numbers these are of the type that is needed.
+fn fit(e: &Expr, t: Number) -> Expr {
+    if is_float(t) || t == Number::Bool {
+        return e.clone();
+    }
+    let arm = |a: &Expr| match a {
+        Expr::Int(_) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
+        Expr::Neg(n) if matches!(&**n, Expr::Int(_)) => Box::new(Expr::Cast(t, Box::new(a.clone()))),
+        a => Box::new(fit(a, t)),
+    };
+    match e {
+        Expr::Cond(c, a, b) => Expr::Cond(c.clone(), arm(a), arm(b)),
+        Expr::Binary(op, a, b) if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) => eb(*op, fit(a, t), fit(b, t)),
+        e => e.clone(),
+    }
+}
+
+type Pulled = Vec<(String, Expr)>;
+
+/// What a call may change is read out of `e`, in which no calls are left, and gets names of its own: elements
+/// of arrays, and how many there are.
+fn read_first(x: &str, e: &Expr, n: &mut usize, out: &mut Pulled) -> Expr {
+    let whole = match e {
+        Expr::Index(_, _) => true,
+        Expr::Var(y) => y.ends_with(".#") || y.ends_with(".count"),
+        _ => false,
+    };
+    if whole {
+        let name = format!("{}{}", x, *n);
+        *n += 1;
+        out.push((name.clone(), e.clone()));
+        return Expr::Var(name);
+    }
+    let inside = match e {
+        Expr::Neg(_) | Expr::Cast(_, _) | Expr::Fma(_, _, _) => true,
+        Expr::Binary(op, _, _) => !matches!(op, Op::And | Op::Or),
+        Expr::Call(i, _, args) => i == "WYVBits" && args.len() == 1,
+        _ => false,
+    };
+    if !inside {
+        return e.clone();
+    }
+    let mut new = Vec::new();
+    for a in e.parts() {
+        new.push(read_first(x, a, n, out));
+    }
+    e.rebuilt(new)
+}
+
+/// Pull the calls out of `e`, innermost first and left to right, and with them `&&`, `||` and `!`, which
+/// decide what runs. The results are named `x0`, `x1`, … What is read before a call is read before it here, too.
+fn pull(x: &str, e: &Expr, n: &mut usize) -> (Pulled, Expr) {
+    let mut named = |mut calls: Pulled, e: Expr, n: &mut usize| {
+        let name = format!("{}{}", x, *n);
+        *n += 1;
+        calls.push((name.clone(), e));
+        (calls, Expr::Var(name))
+    };
+    match e {
+        Expr::Call(i, s, args) => {
+            let (calls, args) = pull_all(x, args, n);
+            let e = Expr::Call(i.clone(), s.clone(), args);
+            if i == "WYVBits" { (calls, e) } else { named(calls, e, n) }
+        }
+        Expr::Send(to, s, args) => {
+            let (mut calls, to) = pull(x, to, n);
+            let (more, args) = pull_all(x, args, n);
+            calls.extend(more);
+            named(calls, Expr::Send(Box::new(to), s.clone(), args), n)
+        }
+        Expr::Not(_) | Expr::Cond(_, _, _) | Expr::Binary(Op::And, _, _) | Expr::Binary(Op::Or, _, _) => named(Vec::new(), e.clone(), n),
+        Expr::Index(a, i) => {
+            let (calls, i) = pull(x, &fit(i, Number::UInt64), n);
+            (calls, eat(a, i))
+        }
+        Expr::Neg(_) | Expr::Cast(_, _) | Expr::Binary(_, _, _) | Expr::Fma(_, _, _) => {
+            let parts: Vec<Expr> = e.parts().into_iter().cloned().collect();
+            let (calls, parts) = pull_all(x, &parts, n);
+            (calls, e.rebuilt(parts))
+        }
+        e => (Vec::new(), e.clone()),
+    }
+}
+
+fn pull_all(x: &str, es: &[Expr], n: &mut usize) -> (Pulled, Vec<Expr>) {
+    if es.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let (mut calls, mut e) = pull(x, &es[0], n);
+    let (more, rest) = pull_all(x, &es[1..], n);
+    if more.iter().any(|c| has_call(&c.1)) {
+        e = read_first(x, &e, n, &mut calls);
+    }
+    calls.extend(more);
+    let mut all = vec![e];
+    all.extend(rest);
+    (calls, all)
+}
+
+/// The arguments' own calls first, then the call itself.
+fn pulled_call(x: &str, e: &Expr) -> (Pulled, Expr) {
+    let mut n = 0;
+    match e {
+        Expr::Call(i, s, args) => {
+            let (calls, args) = pull_all(x, args, &mut n);
+            (calls, Expr::Call(i.clone(), s.clone(), args))
+        }
+        Expr::Send(to, s, args) => {
+            let (mut calls, to) = pull(x, to, &mut n);
+            let (more, args) = pull_all(x, args, &mut n);
+            calls.extend(more);
+            (calls, Expr::Send(Box::new(to), s.clone(), args))
+        }
+        e => (Vec::new(), e.clone()),
+    }
+}
+
+/// The variables that get another value.
+fn resets(body: &[Stmt], out: &mut Vec<String>) {
+    for s in body.iter() {
+        if let Stmt::Set(x, _, _, _) = s {
+            out.push(x.clone());
+        }
+        for b in s.bodies() {
+            resets(b, out);
+        }
+    }
+}
+
+fn literals_of(e: &Expr, out: &mut Vec<Vec<u8>>) {
+    if let Expr::Text(b) = e {
+        if !out.contains(b) {
+            out.push(b.clone());
+        }
+    }
+    for a in e.parts() {
+        literals_of(a, out);
+    }
+}
+
+/// The string literals, each once.
+fn literals_in(body: &[Stmt], out: &mut Vec<Vec<u8>>) {
+    for s in body.iter() {
+        if !matches!(s, Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _)) {
+            for e in s.exprs() {
+                literals_of(e, out);
+            }
+        }
+        for b in s.bodies() {
+            literals_in(b, out);
+        }
+    }
+}
+
+/// The arrays of structs that get their memory along the way: type and name.
+fn allocated(body: &[Stmt], out: &mut Vec<(String, String)>) {
+    let mut add = |t: &String, x: &String, out: &mut Vec<(String, String)>| {
+        let new = (t.clone(), x.clone());
+        if !out.contains(&new) {
+            out.push(new);
+        }
+    };
+    for s in body.iter() {
+        match s {
+            Stmt::Pointer(t, x, _, _) => add(t, x, out),
+            Stmt::Growing(t, x, _, _) if t != "fixed" => add(t, x, out),
+            Stmt::While(_, b, _, _) => allocated(b, out),
+            s => for b in s.bodies() {
+                allocated(b, out);
+            },
+        }
+    }
+}
+
+/// Can it jump out of the block it is in?
+fn leaves(s: &Stmt) -> bool {
+    match s {
+        Stmt::Leave(_, _) => true,
+        Stmt::If(_, a, b, _) => a.iter().any(|s| leaves(s)) || b.iter().any(|s| leaves(s)),
+        Stmt::Pool(b, _) => b.iter().any(|s| leaves(s)),
+        _ => false,
+    }
+}
+
+/// Does it go round for ever, unless it returns?
+fn goes_on(s: &Stmt) -> bool {
+    match s {
+        Stmt::While(Expr::Bool(true), b, _, _) => !b.iter().any(|s| breaks(s)),
+        Stmt::If(Expr::Bool(true), a, _, _) | Stmt::Pool(a, _) => a.last().map_or(false, |s| goes_on(s)),
+        _ => false,
+    }
+}
+
+/// Is there a `break` in it that would leave what is around it?
+fn breaks(s: &Stmt) -> bool {
+    match s {
+        Stmt::Leave(stay, _) => !*stay,
+        Stmt::If(_, a, b, _) => a.iter().any(|s| breaks(s)) || b.iter().any(|s| breaks(s)),
+        Stmt::Pool(b, _) => b.iter().any(|s| breaks(s)),
+        _ => false,
+    }
+}
+
+fn and_then(a: Code, b: Code) -> Code {
+    if b == Code::Skip { a } else { seq(a, b) }
+}
+
+fn mark(line: &str) -> Code {
+    Code::Assume(format!("@{}", line), format!("@{}", line))
+}
+
+pub fn marked(line: u64, c: Code) -> Code {
+    seq(mark(&format!("{}", line)), c)
+}
+
+/// Where a struct in variables waits while a method works on it.
+fn one_of(ty: &str) -> String {
+    format!(".one.{}", ty)
+}
+
+/// A struct's array, or a `.n.` of one, that waits for a method.
+fn waiting(there: &str, f: &str) -> (String, String) {
+    let x = format!("{}.{}", there, f);
+    let n = size_name(&x);
+    (x, n)
+}
+
+#[derive(Clone)]
+struct Ctx<'a> {
+    /// Everything the module declares, itself included
+    callees: &'a [Callee],
+    sig: &'a Sig,
+    consts: &'a [(String, Expr)],
+    structs: &'a [(String, Fields)],
+    parts: &'a [(String, String, String)],
+    columnar: &'a [String],
+    /// The arrays in reach, each `@noalias` if nothing else can lead to it
+    arrays: Vec<Param>,
+    /// The length each is checked against
+    lens: Vec<(String, String)>,
+    /// Visible variables, their types, and whether they may be assigned
+    vars: Vec<(String, (Number, bool))>,
+    line: u64,
+    /// What the variables that hold pulled-out results are called
+    temp: String,
+    /// How many loops this is in
+    depth: usize,
+    /// Set to 1 by `break` and to 2 by `continue`, in a loop that has either
+    jump: Option<String>,
+    /// Arrays of structs, and variables that are one
+    records: Vec<Record>,
+    values: Vec<Record>,
+    /// Strings by name: parameters, and names for literals and parts of others
+    strings: Vec<(String, View)>,
+    /// The literals of this function, and the constants that hold them
+    literals: Vec<(Vec<u8>, String)>,
+    /// How many pools are open here
+    pools: usize,
+    /// The arrays bound along the way, and how many were open then
+    levels: Vec<(String, usize)>,
+    /// The arrays that grow, what they hold, and how many pools were open
+    growing: Vec<(String, String, usize)>,
+    /// Should every statement carry its line, for `wyvec why`?
+    marks: bool,
+    /// The array that is to receive what the next call returns
+    into: Option<Bind>,
+    /// The variable that is to receive the struct which the next call returns
+    base: Option<String>,
+    /// The variables that get another value somewhere
+    resets: Vec<String>,
+    /// What the `for (… in …)`s around this walk through
+    walked: Vec<String>,
+    /// The `const` variables
+    fixed: Vec<String>,
+}
+
+type Next<'n> = &'n dyn Fn(&Ctx, &Expr) -> E<Code>;
+
+impl<'a> Ctx<'a> {
+    fn err<T>(&self, message: String) -> E<T> {
+        Err(vec![mistake(self.line, message)])
+    }
+
+    fn err_note<T>(&self, message: String, notes: Vec<String>) -> E<T> {
+        let mut m = mistake(self.line, message);
+        m.notes = notes;
+        Err(vec![m])
+    }
+
+    fn err_code<T>(&self, code: &'static str, message: String) -> E<T> {
+        let mut m = mistake(self.line, message);
+        m.code = Some(code);
+        Err(vec![m])
+    }
+
+    fn cannot<T>(&self, message: String) -> E<T> {
+        self.cannot_note(message, Vec::new())
+    }
+
+    fn cannot_note<T>(&self, message: String, notes: Vec<String>) -> E<T> {
+        let mut m = mistake(self.line, message);
+        m.notes = notes;
+        m.unsupported = true;
+        Err(vec![m])
+    }
+
+    fn at(&self, line: u64) -> Ctx<'a> {
+        let mut c = self.clone();
+        c.line = line;
+        c
+    }
+
+    fn add_var(&mut self, x: String, t: Number, free: bool) {
+        self.vars.insert(0, (x, (t, free)));
+    }
+
+    fn with_var(&self, x: &str, t: Number) -> Ctx<'a> {
+        let mut c = self.clone();
+        c.add_var(String::from(x), t, false);
+        c
+    }
+
+    /// May `x` get another length, or another order, here? Not while a `for (… in …)` walks through it, or
+    /// through something it is a part of: the loop might not end.
+    fn still(&self, x: &str) -> E<()> {
+        for w in self.walked.iter() {
+            if w == x || w.starts_with(&format!("{}.", x)) || x.starts_with(&format!("{}.", w)) {
+                let w = before_dollar(w);
+                return self.err_note(format!("`{}` cannot change while `for (… in {})` goes through it", w, w),
+                    vec![String::from("collect the changes, and make them after the loop")]);
+            }
+        }
+        Ok(())
+    }
+
+    fn array_of_structs(&self, x: &str) -> Option<&Record> {
+        self.records.iter().find(|r| r.base == x)
+    }
+
+    /// `x`, or the array of its first field.
+    fn first_of(&self, x: &str) -> String {
+        match self.array_of_structs(x) {
+            Some(r) if !r.fields.is_empty() => r.field(&r.fields[0].0),
+            _ => String::from(x),
+        }
+    }
+
+    /// How many elements the growing array `x` has room for.
+    fn room(&self, x: &str) -> Val {
+        // the fields of a struct have the same length
+        let first = self.first_of(x);
+        let n = size_name(&first);
+        Val::Size(first, n)
+    }
+
+    /// The growing array that `x` is, or is a field of.
+    fn grown(&self, x: &str) -> Option<&String> {
+        self.growing.iter().map(|g| &g.0).find(|g| *g == x || self.records.iter().any(|r| r.base == **g && r.names().iter().any(|n| n == x)))
+    }
+
+    fn array_named(&self, x: &str) -> Option<&Param> {
+        self.arrays.iter().find(|p| p.name == x)
+    }
+
+    fn is_param(&self, x: &str) -> bool {
+        self.sig.params.iter().any(|p| p.name == x)
+    }
+
+    fn fields(&self, n: &str) -> Option<&'a Fields> {
+        lookup(self.structs, n)
+    }
+
+    /// The index `i` of `x`. An array that grows may have memory past its last element, but nothing in it:
+    /// `last - (last - i)` is `i`, and traps there. So does `i + 0 * (count - i - 1)`, which names `i` twice, but
+    /// which LLVM sees through after `i < count`.
+    fn inside(&self, x: &str, i: Expr) -> Expr {
+        let g = match self.grown(x) {
+            None => return i,
+            Some(g) => ev(&count_name(g)),
+        };
+        if matches!(i, Expr::Var(_) | Expr::Int(_)) {
+            let left = eb(Op::Sub, eb(Op::Sub, g, i.clone()), ei(1));
+            return eb(Op::Add, i, eb(Op::Mul, ei(0), left));
+        }
+        let last = eb(Op::Sub, g, ei(1));
+        eb(Op::Sub, last.clone(), eb(Op::Sub, last, i))
+    }
+
+    fn find_callee(&self, iface: &str, method: bool, selector: &str) -> Option<&'a Callee> {
+        let find = |iface: &str| self.callees.iter().find(|d| d.sig.selector == selector && d.sig.method == method && d.iface == iface);
+        match find(iface) {
+            Some(d) => Some(d),
+            None if iface == "WYVString" => find("WYVString_added"),
+            None => None,
+        }
+    }
+
+    fn may_call(&self, d: &Callee) -> bool {
+        !d.sig.is_private || d.sig.line / FILE_LINES == self.line / FILE_LINES
+    }
+
+    /// The signature, if it can be called: no message.
+    fn sig_of(&self, iface: &str, method: bool, selector: &str) -> Option<&'a Sig> {
+        self.find_callee(iface, method, selector).filter(|d| self.may_call(*d)).map(|d| &d.sig)
+    }
+
+    /// The method `selector` of an interface: the `-` one, or the `+` one.
+    fn callee(&self, iface: &str, method: bool, selector: &str) -> E<&'a Callee> {
+        if let Some(d) = self.find_callee(iface, method, selector) {
+            if !self.may_call(d) {
+                return self.err(format!("`{}` is not in the @interface of {}, so only its own file can call it", selector, iface));
+            }
+            return Ok(d);
+        }
+        if selector == "#character:" {
+            return self.err(format!("`{}` is no string, so it has no `[…]` of its own", iface));
+        }
+        if iface == "WYVBits" {
+            return self.err(format!("what `{}` of WYVBits gives goes unused here", selector));
+        }
+        if self.sig.flat.reads.iter().any(|x| x == iface) {
+            return self.err(format!("`{}` is only read here: to change it, take a `WYVMutableArray`", iface));
+        }
+        if self.callees.iter().any(|d| d.iface == iface && d.sig.selector == selector) {
+            return self.err(if method {
+                format!("`{}` is a `+` method: it is called on the type, `[{} …]`", selector, iface)
+            } else {
+                format!("`{}` is a `-` method: it needs a `{}` in front, not the type", selector, iface)
+            });
+        }
+        let first = selector.split(':').next().unwrap_or("");
+        let near = self.callees.iter().filter(|d| d.iface == iface && d.sig.first == first);
+        let notes = near.map(|d| format!("the labels of `{}` are `{}`", first, d.sig.selector)).collect();
+        self.err_note(format!("no kernel or function `{}` in @interface {}", selector, iface), notes)
+    }
+
+    /// The struct that `path` leads to from one of type `t`.
+    fn struct_inside(&self, t: &str, path: &str) -> Option<String> {
+        let mut t = String::from(t);
+        for f in path.split('.') {
+            t = self.parts.iter().find(|p| p.0 == t && p.1 == f)?.2.clone();
+        }
+        Some(t)
+    }
+
+    /// `x` is one of these, or a struct inside one: `p.ball`.
+    fn among(&self, rs: &[Record], x: &str) -> Option<Record> {
+        if let Some(r) = rs.iter().find(|r| r.base == x) {
+            return Some(r.clone());
+        }
+        for r in rs.iter() {
+            let path = match x.strip_prefix(r.base.as_str()).and_then(|p| p.strip_prefix(".")) {
+                Some(p) => p,
+                None => continue,
+            };
+            if let Some(ty) = self.struct_inside(&r.ty, path) {
+                let fields = self.fields(&ty).cloned().unwrap_or(Vec::new());
+                return Some(Record { base: String::from(x), ty, fields, columns: false, layout: None });
+            }
+        }
+        None
+    }
+
+    fn record(&self, x: &str) -> Option<Record> {
+        self.among(&self.records, x)
+    }
+
+    fn value(&self, x: &str) -> Option<Record> {
+        self.among(&self.values, x)
+    }
+
+    fn string(&self, x: &str) -> Option<&View> {
+        lookup(&self.strings, x)
+    }
+
+    /// The struct in the variable or array `x`, or `x` itself: the interface it names.
+    fn type_of(&self, x: &str) -> String {
+        if self.string(x).is_some() {
+            return String::from("WYVString");
+        }
+        match self.value(x).or(self.record(x)) {
+            Some(r) => r.ty,
+            None => String::from(x),
+        }
+    }
+
+    /// Does `x` name a struct or a string, rather than an interface?
+    fn is_value(&self, x: &str) -> bool {
+        self.string(x).is_some() || self.value(x).is_some() || self.record(x).is_some()
+    }
+
+    fn named_sig(&self, x: &str, s: &str) -> Option<&'a Sig> {
+        self.sig_of(&self.type_of(x), self.is_value(x), s)
+    }
+
+    /// The struct that a call returns, or that is made in place.
+    fn struct_of(&self, e: &Expr) -> Option<String> {
+        match e {
+            Expr::Call(n, s, _) if s == "#make" => Some(n.clone()),
+            Expr::Call(i, s, _) => gives_struct(self.named_sig(i, s)?).cloned(),
+            Expr::Send(to, s, _) => {
+                if let Expr::Index(a, _) = &**to {
+                    return gives_struct(self.sig_of(&self.type_of(a), true, s)?).cloned();
+                }
+                let n = self.struct_of(to)?;
+                match s.strip_prefix(".") {
+                    Some(path) => self.struct_inside(&n, path),
+                    None => gives_struct(self.sig_of(&n, true, s)?).cloned(),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The number that a message to this returns.
+    fn sent_to(&self, to: &Expr, s: &str) -> Option<Number> {
+        gives_number(match to {
+            Expr::Index(a, _) => self.sig_of(&self.type_of(a), true, s)?,
+            Expr::Text(_) => self.sig_of("WYVString", true, s)?,
+            to => self.sig_of(&self.struct_of(to)?, true, s)?,
+        })
+    }
+
+    /// The type an expression has by itself; an integer literal has none.
+    fn ty_of(&self, e: &Expr) -> Option<Number> {
+        match e {
+            Expr::Int(_) | Expr::Block(_, _, _) | Expr::Text(_) => None,
+            Expr::Float(_) | Expr::Fma(_, _, _) => Some(Number::Float),
+            Expr::Double(_) => Some(Number::Double),
+            Expr::Bool(_) | Expr::Not(_) => Some(Number::Bool),
+            Expr::Var(x) if x.ends_with(".#") => Some(Number::UInt64),
+            Expr::Var(x) => lookup(&self.vars, x).map(|v| v.0),
+            Expr::Index(a, _) if self.string(a).is_some() => Some(Number::Byte),
+            Expr::Index(a, _) => self.array_named(a)?.ty.elem(),
+            Expr::Neg(a) => self.ty_of(a),
+            Expr::Binary(op, a, b) => match op {
+                Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::And | Op::Or => Some(Number::Bool),
+                Op::Wrap => self.ty_of(a),
+                // as in C, how far it is shifted does not matter
+                Op::Shl | Op::Shr => worked(self.ty_of(a).or(self.ty_of(b)), None),
+                _ => worked(self.ty_of(a), self.ty_of(b)),
+            },
+            Expr::Cast(t, _) => Some(*t),
+            Expr::Cond(q, a, b) => {
+                let a = if matches!(&**a, Expr::Var(x) if x == "#same") { self.ty_of(q) } else { self.ty_of(a) };
+                common(a, self.ty_of(b)).or(Some(Number::Int))
+            }
+            Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
+            Expr::Call(i, s, _) if i == "WYVBits" => bits_op(s).map(|o| o.1),
+            Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?),
+            Expr::Send(to, s, args) => match s.strip_prefix(".") {
+                Some(f) if args.is_empty() => lookup(self.fields(&self.struct_of(to)?)?, f).copied(),
+                _ => self.sent_to(to, s),
+            },
+        }
+    }
+
+    /// The length `arr` is checked against, once its use is allowed.
+    fn array(&self, arr: &str, t: Number, write: bool) -> E<String> {
+        let p = match self.array_named(arr) {
+            Some(p) => p,
+            None => return self.err(match self.record(arr) {
+                Some(r) => format!("this is a `{}`, and {} is needed here", r.ty, shown(t)),
+                None => format!("`{}` is not defined", arr),
+            }),
+        };
+        let e = match p.ty.elem() {
+            Some(e) => e,
+            None => return self.err(format!("`{}` is not a pointer", arr)),
+        };
+        if e != t {
+            return self.err(format!("`{}` holds {}, not {}", arr, shown(e), shown(t)));
+        }
+        if write && p.ty.is_const() {
+            return self.err(format!("cannot write through `const` pointer `{}`", arr));
+        }
+        if let Some((reads, writes)) = &self.sig.contracts.effect {
+            if self.is_param(arr) {
+                let (names, verb, kind) = if write { (writes, "written", "writes") } else { (reads, "read", "reads") };
+                if !names.iter().any(|x| x == arr) {
+                    return self.err_code("WVN003", format!("effect violation: `{}` is {}, but the contract does not declare {}({})", arr, verb, kind, arr));
+                }
+            }
+        }
+        match lookup(&self.lens, arr) {
+            Some(n) => Ok(n.clone()),
+            None => self.cannot_note(format!("a function needs the length of `{}` to check its accesses", arr),
+                vec![format!("add @bounds({}: <length parameter>)", arr)]),
+        }
+    }
+
+    /// The variable `x`, as a value of the type `t`.
+    fn named(&self, t: Number, x: &str) -> E<Val> {
+        if let Some(g) = self.growing.iter().map(|g| &g.0).chain(self.sig.flat.reads.iter()).find(|g| length_name(g) == x) {
+            return self.err(format!("write `{}`: how much `{}` holds", count_name(g), g));
+        }
+        if let Some((own, _)) = lookup(&self.vars, x) {
+            if *own == t {
+                return Ok(var(t, x));
+            }
+            return self.err(format!("`{}` is {}, but {} is needed here", x, shown(*own), shown(t)));
+        }
+        if let Some(r) = self.value(x) {
+            return self.err(format!("this is a `{}`, and {} is needed here", r.ty, shown(t)));
+        }
+        if x == "nil" {
+            return self.err(String::from("there is no `nil`: a name always leads to something"));
+        }
+        if self.string(x).is_some() {
+            return self.err(format!("`{}` is a string, and {} is needed here; two strings are compared by `[a isEqualToString:b]`", x, shown(t)));
+        }
+        if x.starts_with(".c") {
+            return self.err(format!("this is a string or an array, and {} is needed here; two strings are compared by `[a isEqualToString:b]`", shown(t)));
+        }
+        self.err(format!("`{}` is not defined", x))
+    }
+
+    /// A subscript: an `int` can be one, and stops the program if it is negative.
+    fn place(&self, i: &Expr) -> Expr {
+        // see `counted`
+        if let Some(x) = is_counter(i) {
+            return ev(x);
+        }
+        match self.ty_of(i) {
+            Some(Number::Int) | Some(Number::Int64) | Some(Number::Byte) => Expr::Cast(Number::UInt64, Box::new(i.clone())),
+            _ => i.clone(),
+        }
+    }
+
+    /// `e` as a `t`. As in C it is worked out in its own type, and then made wider: `double d = a / b;` with two
+    /// `int`s has no fraction.
+    fn expr(&self, t: Number, e: &Expr) -> E<Val> {
+        let own = match self.ty_of(e) {
+            Some(s) => if widens(s, t) { Some(s) } else { None },
+            None => if is_float(t) { written(e) } else { None },
+        };
+        match own {
+            Some(s) => Ok(Val::Conv(s, t, Box::new(self.typed(s, e)?))),
+            None => self.typed(t, e),
+        }
+    }
+
+    fn boxed(&self, t: Number, e: &Expr) -> E<Box<Val>> {
+        Ok(Box::new(self.expr(t, e)?))
+    }
+
+    fn not_one<T>(&self, t: Number) -> E<T> {
+        self.err(format!("this expression is not {}", shown(t)))
+    }
+
+    /// A whole number that is written out.
+    fn whole(&self, t: Number, minus: bool, n: u64) -> E<Val> {
+        let sign = if minus { "-" } else { "" };
+        let most: u64 = match t {
+            Number::Int => (1 << 31) - 1,
+            Number::Int64 => (1 << 63) - 1,
+            Number::Byte => 255,
+            Number::UInt64 => u64::MAX,
+            Number::Float | Number::Double => {
+                let v = if minus { -(n as i128) } else { n as i128 };
+                return match exact(v, t) {
+                    Some(Settled::Float(x)) => Ok(Val::Lit(t, x.to_bits() as u64)),
+                    Some(Settled::Double(x)) => Ok(Val::Lit(t, x.to_bits())),
+                    _ => self.err(format!("no `{}` is exactly {}", t.name(), v)),
+                };
+            }
+            Number::Bool => return self.err(String::from("a `BOOL` is `YES` or `NO`, not a number")),
+        };
+        if n > most && !(minus && n == most + 1) {
+            return self.err(format!("`{}{}` does not fit `{}`", sign, n, t.name()));
+        }
+        let bits = if minus { n.wrapping_neg() } else { n };
+        Ok(Val::Lit(t, if t == Number::Int { bits & 0xffff_ffff } else { bits }))
+    }
+
+    /// `e`, which is worked out as a `t`.
+    fn typed(&self, t: Number, e: &Expr) -> E<Val> {
+        match e {
+            Expr::Int(n) => self.whole(t, false, *n),
+            Expr::Neg(a) => {
+                if let (Number::UInt64, Expr::Int(n)) = (t, &**a) {
+                    return self.err(format!("`-{}` does not fit `WYVUInteger`, which is never below 0", n));
+                }
+                if !matches!(t, Number::Int | Number::Int64 | Number::Float | Number::Double) {
+                    return self.not_one(t);
+                }
+                if let Expr::Int(n) = &**a {
+                    return self.whole(t, true, *n);
+                }
+                let v = self.boxed(t, a)?;
+                Ok(if is_float(t) { Val::Neg(t, v) } else { Val::Bin(t, Op::Sub, Box::new(Val::Lit(t, 0)), v) })
+            }
+            Expr::Float(b) => match t {
+                Number::Float => Ok(Val::Lit(t, *b as u64)),
+                Number::Double => self.err(String::from("this literal is a `float`; write `1.0` for a `double`")),
+                _ => self.not_one(t),
+            },
+            Expr::Double(b) => match t {
+                Number::Double => Ok(Val::Lit(t, *b)),
+                Number::Float => self.err(String::from("this literal is a `double`; write `1.0f` for a `float`")),
+                _ => self.not_one(t),
+            },
+            Expr::Var(x) => match x.strip_suffix(".#") {
+                Some(x) if t == Number::UInt64 => self.many(x),
+                _ => self.named(t, x),
+            },
+            Expr::Index(a, i) => self.element(t, a, i),
+            Expr::Binary(op, a, b) => self.binary(t, *op, a, b),
+            Expr::Cast(to, a) => {
+                if *to != t {
+                    return self.err(format!("this is {}, but {} is needed here", shown(*to), shown(t)));
+                }
+                // see `counted`
+                if let (Number::UInt64, Some(x)) = (t, is_counter(a)) {
+                    return Ok(var(t, x));
+                }
+                match self.ty_of(a) {
+                    Some(Number::Bool) => self.err(String::from("a `BOOL` cannot be cast; use `if`")),
+                    Some(from) if from == t => self.expr(t, a),
+                    Some(from) => Ok(Val::Conv(from, t, self.boxed(from, a)?)),
+                    None if is_float(t) => Ok(Val::Conv(Number::Int64, t, self.boxed(Number::Int64, a)?)),
+                    None => self.expr(t, a),
+                }
+            }
+            Expr::Call(i, s, args) if i == "WYVBits" => {
+                let (from, to) = match bits_op(s) {
+                    Some(o) if args.len() == 1 => o,
+                    _ => return self.err(format!("no `{}` in WYVBits, which has `ofDouble:`, `ofFloat:`, `toDouble:` and `toFloat:`", s)),
+                };
+                if to != t {
+                    return self.err(format!("`{}` gives {}, but {} is needed here", s, shown(to), shown(t)));
+                }
+                Ok(Val::Bits(from, t, self.boxed(from, &args[0])?))
+            }
+            Expr::Fma(a, b, d) if t == Number::Float => Ok(Val::Fma(self.boxed(t, a)?, self.boxed(t, b)?, self.boxed(t, d)?)),
+            Expr::Bool(yes) if t == Number::Bool => Ok(truth(*yes)),
+            Expr::Text(_) => self.err(String::from("a string cannot be used here")),
+            _ => self.not_one(t),
+        }
+    }
+
+    /// `e` as what an `if` or a loop asks. As in C, a number says yes unless it is 0.
+    fn asked(&self, e: &Expr) -> E<Val> {
+        let is_not_0 = |t: Number| -> E<Val> { Ok(Val::Cmp(t, Op::Ne, self.boxed(t, e)?, self.boxed(t, &ei(0))?)) };
+        match (self.ty_of(e), e) {
+            (Some(Number::Bool), _) => self.expr(Number::Bool, e),
+            (Some(t), _) => is_not_0(t),
+            (None, Expr::Int(n)) => Ok(truth(*n != 0)),
+            (None, Expr::Neg(_) | Expr::Binary(_, _, _)) => is_not_0(Number::Int),
+            _ => self.expr(Number::Bool, e),
+        }
+    }
+
+    /// How many elements `x` has.
+    fn many(&self, x: &str) -> E<Val> {
+        if let Some(v) = self.string(x) {
+            return self.expr(Number::UInt64, &v.length);
+        }
+        if self.growing.iter().any(|g| g.0 == x) {
+            return Ok(uv(&count_name(x)));
+        }
+        let first = self.first_of(x);
+        if lookup(&self.levels, &first).is_some() {
+            return Ok(uv(&length_name(x)));
+        }
+        let n = match lookup(&self.lens, &first) {
+            Some(n) => n,
+            None => return self.err(format!("how long `{}` is, is not known: it needs @bounds({}: <length parameter>), or it is no array", x, x)),
+        };
+        if let Some((a, b)) = factors(n) {
+            return Ok(bin(Op::Mul, uv(a), uv(b)));
+        }
+        Ok(if lookup(&self.vars, n).is_some() { uv(n) } else { Val::Size(first, n.clone()) })
+    }
+
+    fn element(&self, t: Number, a: &str, i: &Expr) -> E<Val> {
+        let i = self.place(i);
+        if let Some(v) = self.string(a) {
+            if t != Number::Byte {
+                let more = if t == Number::Int { format!("; cast it, `(int){}[…]`", a) } else { String::new() };
+                return self.err(format!("`{}` holds WYVByte, not {}{}", a, shown(t), more));
+            }
+            let i = match &v.start {
+                None => i,
+                Some(start) => {
+                    // `last - (last - i)` is `i`, and traps when that is past the end of this part
+                    let last = eb(Op::Sub, v.length.clone(), ei(1));
+                    eb(Op::Add, start.clone(), eb(Op::Sub, last.clone(), eb(Op::Sub, last, i)))
+                }
+            };
+            return self.expr(t, &eat(&v.bytes, i));
+        }
+        let len = self.array(a, t, false)?;
+        Ok(Val::Load(t, String::from(a), len, self.boxed(Number::UInt64, &self.inside(a, i))?))
+    }
+
+    fn binary(&self, t: Number, op: Op, a: &Expr, b: &Expr) -> E<Val> {
+        let byte = if t == Number::Byte { ": this is an `int`, and `(WYVByte)(…)` around it makes a byte of it" } else { "" };
+        match op {
+            Op::Add | Op::Sub | Op::Mul | Op::Div => {
+                if !has_bits(t) && !is_float(t) {
+                    return self.err(format!("{} has no arithmetic{}", shown(t), byte));
+                }
+            }
+            Op::Rem => {
+                if !has_bits(t) {
+                    return self.err(format!("{} has no `%`", shown(t)));
+                }
+            }
+            Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne => {
+                if t != Number::Bool {
+                    return self.not_one(t);
+                }
+                let t = common(self.ty_of(a), self.ty_of(b)).unwrap_or(Number::Int);
+                if t == Number::Bool && !matches!(op, Op::Eq | Op::Ne) {
+                    return self.err(String::from("`YES` and `NO` have no order; there is `==` and `!=`"));
+                }
+                return Ok(Val::Cmp(t, op, self.boxed(t, a)?, self.boxed(t, b)?));
+            }
+            Op::And | Op::Or => return self.not_one(t),
+            _ => {
+                if t == Number::UInt64 {
+                    match (op, a, b) {
+                        // see `call`
+                        (Op::Wrap, Expr::Var(x), Expr::Int(0)) => return Ok(self.room(x)),
+                        (Op::BitXor, a, Expr::Neg(one)) if matches!(&**one, Expr::Int(1)) => return Ok(Val::Bin(t, op, self.boxed(t, a)?, Box::new(u64_of(u64::MAX)))),
+                        _ => {}
+                    }
+                }
+                if !has_bits(t) {
+                    return self.err(format!("{} has no bit operations{}", shown(t), byte));
+                }
+            }
+        }
+        Ok(Val::Bin(t, op, self.boxed(t, a)?, self.boxed(t, b)?))
+    }
+
+    /// The string an expression stands for, if it is a name or a literal.
+    fn view(&self, e: &Expr) -> Option<View> {
+        match e {
+            Expr::Var(x) => self.string(x).cloned(),
+            Expr::Text(b) => {
+                let l = self.literals.iter().find(|l| l.0 == *b)?;
+                Some(View { bytes: l.1.clone(), start: None, length: ei(b.len() as u64) })
+            }
+            _ => None,
+        }
+    }
+
+    /// Refuses `e` where a format has the piece, if it is not one.
+    fn wants(&self, piece: &Piece, e: &Expr) -> E<()> {
+        let has = self.ty_of(e);
+        let (types, needs): (&[Number], &str) = match piece.plain() {
+            Piece::String | Piece::Text => (&[], "a string: a name, or `@\"…\"`"),
+            Piece::Integer => (&[Number::Int, Number::Int64, Number::Bool], "an `int` or a `WYVInt64`"),
+            Piece::Size => (&[Number::UInt64], "a `WYVUInteger`"),
+            Piece::Byte => (&[Number::Byte], "a `WYVByte`"),
+            Piece::Real(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
+            Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::Byte], "a whole number"),
+            Piece::Wide(_, _, _) => (&[], ""),
+        };
+        // what has no type of its own is made of literals alone, or is a string
+        let known = match (piece.plain(), has) {
+            (Piece::String, _) | (Piece::Text, _) => self.view(e).is_some(),
+            (_, Some(t)) => types.contains(&t),
+            (p, None) => !matches!(e, Expr::Text(_) | Expr::Var(_)) && !matches!(p, Piece::Real(_)),
+        };
+        if known {
+            return Ok(());
+        }
+        let p = piece.shown();
+        self.err(match (e, has) {
+            (Expr::Text(_), _) => format!("`{}` needs {}, not a string", p, needs),
+            (Expr::Var(y), None) if self.string(y).is_some() => format!("`{}` needs {}, but `{}` is a string; for that there is `%@`", p, needs, y),
+            (Expr::Var(y), None) => format!("`{}` needs {}, and `{}` is not one", p, needs, y),
+            (_, Some(t)) => format!("`{}` needs {}, not {}", p, needs, shown(t)),
+            (_, None) => format!("`{}` needs {}", p, needs),
+        })
+    }
+
+    /// `e`, for the piece of a format, in the variable `x`. A `BOOL` is 1 or 0, as in C.
+    fn spelled(&self, piece: &Piece, e: &Expr, x: &str) -> E<(Code, Ctx<'a>)> {
+        self.wants(piece, e)?;
+        let cast = |t: Number, e: &Expr| Expr::Cast(t, Box::new(e.clone()));
+        let part = format!("{}.b", x);
+        let own = self.ty_of(e);
+        if matches!(piece.plain(), Piece::Hex(_)) {
+            // its bits: 32 of an `int`
+            let mut whole = self.with_var(&part, Number::Int64);
+            whole.add_var(String::from(x), Number::UInt64, false);
+            let v = ev(&part);
+            let low = |mask: u64| cast(Number::UInt64, &eb(Op::BitAnd, v.clone(), ei(mask)));
+            let bits = match own {
+                Some(Number::UInt64) | Some(Number::Byte) => {
+                    return Ok((set(x, self.expr(Number::UInt64, &cast(Number::UInt64, e))?), whole));
+                }
+                Some(Number::Int64) => {
+                    let top = eb(Op::BitAnd, eb(Op::Shr, v.clone(), ei(63)), ei(1));
+                    eb(Op::BitOr, low(0x7fff_ffff_ffff_ffff), eb(Op::Shl, cast(Number::UInt64, &top), ei(63)))
+                }
+                _ => low(0xffff_ffff),
+            };
+            let first = Code::Set(Number::Int64, part.clone(), self.expr(Number::Int64, &cast(Number::Int64, e))?);
+            let code = seq(first, set(x, whole.expr(Number::UInt64, &bits)?));
+            return Ok((code, whole));
+        }
+        let t = match piece.plain() {
+            Piece::Size => Number::UInt64,
+            Piece::Byte => Number::Byte,
+            Piece::Real(_) => Number::Double,
+            _ => Number::Int64,
+        };
+        let inner = self.with_var(x, t);
+        if own == Some(Number::Bool) {
+            let one = |v: u64| Code::Set(Number::Int64, String::from(x), Val::Lit(Number::Int64, v));
+            let test = Code::Set(Number::Bool, part.clone(), self.expr(Number::Bool, e)?);
+            return Ok((seq(test, branch(var(Number::Bool, &part), one(1), one(0))), inner));
+        }
+        Ok((Code::Set(t, String::from(x), self.expr(t, &cast(t, e))?), inner))
+    }
+
+    fn closed_here<T>(&self, y: &str, notes: Vec<String>) -> E<T> {
+        self.cannot_note(format!("`{}` can only grow in the pool it is from, and another is open here", before_dollar(&head_of(y))), notes)
+    }
+
+    fn call(&self, dst: Option<(Number, String)>, iface: &str, selector: &str, args: &[Expr], method: bool) -> E<Code> {
+        let d = self.callee(iface, method, selector)?;
+        let sig = &d.sig;
+        let first = match args.first() {
+            Some(Expr::Var(x)) => Some(x),
+            _ => None,
+        };
+        if let Some(x) = first {
+            if iface == "WYVOrder" || iface == "WYVSort" {
+                self.still(x)?;
+            }
+        }
+        // an array that the callee can grow goes along with its size, and comes back
+        let mut whole: Vec<Expr> = Vec::new();
+        let mut takes: Vec<(Bind, String)> = Vec::new();
+        let mut left = args.iter();
+        let shape = &sig.flat.shape;
+        let mut at = 0;
+        while at < shape.len() {
+            let p = &shape[at].0;
+            let a = match left.next() {
+                Some(a) => a,
+                None => return self.err(format!("the arguments of `{}` do not fit: there is none for `{}`", selector, p)),
+            };
+            let (x, ty) = match sig.flat.grows.iter().find(|g| place_of(&g.0) == *p) {
+                Some(g) => (&g.0, &g.1),
+                None if sig.flat.reads.contains(p) => {
+                    // one that is only read: with how much is in it
+                    if let Some((y, start, many)) = row_of(a) {
+                        whole.push(eb(Op::Add, ev(y), start.clone()));
+                        whole.push(many.clone());
+                        at += 2;
+                        continue;
+                    }
+                    let y = match a {
+                        Expr::Var(y) => y,
+                        Expr::Binary(Op::Add, y, o) => match (&**y, &**o) {
+                            (Expr::Var(y), Expr::Int(0)) => y,
+                            _ => return self.err(format!("`{}` of `{}` needs an array, by its name", head_of(p), selector)),
+                        },
+                        _ => return self.err(format!("`{}` of `{}` needs an array, by its name", head_of(p), selector)),
+                    };
+                    whole.push(ev(y));
+                    whole.push(ev(&many_of(y)));
+                    at += 2;
+                    continue;
+                }
+                None => {
+                    if row_of(a).is_some() {
+                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `WYVArray<…> *`, which knows its `count`", head_of(p), selector));
+                    }
+                    whole.push(a.clone());
+                    at += 1;
+                    continue;
+                }
+            };
+            let what = format!("`{}` of `{}`", head_of(x), selector);
+            let y = match a {
+                Expr::Var(y) => y,
+                _ => return self.err(format!("{} needs an array that can grow, by its name", what)),
+            };
+            let (own, level) = match self.growing.iter().find(|g| g.0 == *y) {
+                Some(g) => (&g.1, g.2),
+                None => return self.err(format!("{} needs a `WYVMutableArray<{}>`, and `{}` is none", what, ty, y)),
+            };
+            self.still(y)?;
+            if own != ty {
+                // by the names that the program has for them
+                let said = |t: &String| if t == BOX { String::from("WYVString *") } else { t.clone() };
+                return self.err(format!("`{}` holds `{}`, and {} is of `{}`", before_dollar(y), said(own), what, said(ty)));
+            }
+            if self.pools != level {
+                return self.closed_here(y, vec![String::from("`{selector}` could make it grow")]);
+            }
+            let count = count_name(y);
+            if takes.iter().any(|t| t.1 == count) {
+                return self.err(format!("`{}` is passed twice, and `{}` could grow either", head_of(y), selector));
+            }
+            whole.push(a.clone());
+            whole.push(eb(Op::Wrap, a.clone(), ei(0)));
+            whole.push(ev(&count));
+            match self.array_of_structs(y) {
+                Some(r) => for (f, t) in r.fields.iter() {
+                    takes.push(((r.field(f), *t, level), count.clone()));
+                },
+                None => if let Some(t) = Number::named(ty) {
+                    takes.push(((y.clone(), t, level), count.clone()));
+                },
+            }
+            at += 3;
+        }
+        let over = left.count();
+        if over > 0 {
+            return self.err(format!("the arguments of `{}` do not fit: there are {} too many", selector, over));
+        }
+        // the block of a sort gets what is around it, and that may be the array itself
+        if let Some(x) = first {
+            if iface == "WYVOrder" && takes.iter().any(|t| t.1 == count_name(x)) {
+                return self.err(format!("`{}` cannot change while it is sorted", x));
+            }
+        }
+        if !takes.is_empty() && self.sig.contracts.effect.is_some() {
+            return self.cannot(format!("`{}` can grow an array, which no @effect can say yet", selector));
+        }
+        let mut args: Vec<Expr> = Vec::new();
+        for ((p, r), a) in shape.iter().zip(whole.iter()) {
+            match r {
+                Some(r) => self.struct_argument(sig, p, r, a, &mut args)?,
+                None if sig.flat.strings.contains(p) => match self.view(a) {
+                    Some(v) => {
+                        args.push(match v.start {
+                            None => ev(&v.bytes),
+                            Some(e) => eb(Op::Add, ev(&v.bytes), e),
+                        });
+                        args.push(v.length);
+                    }
+                    None => return self.err(format!("the argument for `{}` must be a string: a name, or `@\"…\"`", p)),
+                },
+                None => args.push(a.clone()),
+            }
+        }
+        // a pointer argument names one of our own pointers
+        let mut passed: Vec<(&Param, String)> = Vec::new();
+        let mut out: Vec<Arg> = Vec::new();
+        for (p, a) in sig.params.iter().zip(args.iter()) {
+            if let Some(t) = p.ty.scalar() {
+                out.push(Arg::Val(t, self.expr(t, a)?));
+                continue;
+            }
+            let (x, off) = self.pointed(&p.name, a)?;
+            let q = match self.array_named(&x) {
+                Some(q) => q,
+                None => return self.err(format!("`{}` is not defined", x)),
+            };
+            let of_struct = shape.iter().any(|s| s.1.as_ref().map_or(false, |r| r.names().contains(&p.name)));
+            if !of_struct && self.records.iter().any(|r| !self.columnar.contains(&r.ty) && r.names().contains(&x)) {
+                return self.err_note(format!("`{}` is not an array of its own: its values lie between the other fields", x),
+                    vec![String::from("@layout(columns) on the struct would make it one")]);
+            }
+            if q.ty.elem() != p.ty.elem() {
+                return self.err(format!("`{}` does not point at what `{}` expects", x, p.name));
+            }
+            if q.ty.is_const() && !p.ty.is_const() {
+                return self.err(format!("`{}` is `const`, but `{}` may write through `{}`", x, selector, p.name));
+            }
+            if let Some(n) = lookup(&sig.contracts.aligns, &p.name) {
+                return self.err_code("WVN051", format!("`{}` of `{}` is @align({}), but `{}` carries no @align", p.name, selector, n, x));
+            }
+            if p.noalias && !q.noalias {
+                return self.err_code("WVN050", format!("`{}` of `{}` is @noalias, but `{}` is not", p.name, selector, x));
+            }
+            if let Some((o, _)) = passed.iter().find(|o| o.1 == x && (p.noalias || o.0.noalias)) {
+                return self.err_code("WVN050", format!("`{}` is passed both as `{}` and as `{}`, and one is @noalias", x, o.name, p.name));
+            }
+            let off = match off {
+                None => u64_of(0),
+                Some(e) => self.expr(Number::UInt64, &self.place(&e))?,
+            };
+            out.push(Arg::Ptr(x.clone(), off));
+            passed.push((p, x));
+        }
+        // of an array that grows, only what is in it
+        for (p, x) in passed.iter() {
+            let comes_back = sig.flat.grows.iter().any(|g| {
+                let place = place_of(&g.0);
+                p.name == place || p.name.starts_with(&format!("{}.", place))
+            });
+            let (g, n) = match (self.grown(x), lookup(&sig.contracts.bounds, &p.name)) {
+                (Some(g), Some(n)) if !comes_back => (g, n),
+                _ => continue,
+            };
+            let given = |x: &str| sig.params.iter().zip(args.iter()).find(|q| q.0.name == x).map(|q| q.1.clone());
+            let value = |n: &str| if n == "1" { ei(1) } else { given(n).unwrap_or(ei(0)) };
+            let n = match factors(n) {
+                Some((a, b)) => eb(Op::Mul, value(a), value(b)),
+                None => value(n),
+            };
+            let off = given(&p.name).and_then(|a| pointer(&a)).and_then(|a| a.1).unwrap_or(ei(0));
+            // only what is wrong with it matters
+            self.expr(Number::UInt64, &eb(Op::Sub, eb(Op::Sub, ev(&count_name(g)), off), n))?;
+        }
+        if let Some((reads, writes)) = &self.sig.contracts.effect {
+            let (its_reads, its_writes) = match &sig.contracts.effect {
+                Some(e) => e,
+                None => return self.err_code("WVN003", format!("`{}` has no @effect, so this one cannot be shown", selector)),
+            };
+            for (names, own, verb, kind) in [(its_reads, reads, "read", "reads"), (its_writes, writes, "written", "writes")] {
+                for x in names.iter() {
+                    let a = match passed.iter().find(|p| p.0.name == *x) {
+                        Some(p) => &p.1,
+                        None => continue,
+                    };
+                    if !own.contains(a) && self.is_param(a) {
+                        return self.err_code("WVN003", format!("effect violation: `{}` is {} by `{}`, but the contract does not declare {}({})", a, verb, selector, kind, a));
+                    }
+                }
+            }
+        }
+        let mut checks: Vec<(String, String, String)> = Vec::new();
+        for (p, x) in passed.iter() {
+            let n = match lookup(&sig.contracts.bounds, &p.name) {
+                Some(n) => n,
+                None => return self.cannot(format!("calling `{}` needs @bounds on its parameter `{}`", selector, p.name)),
+            };
+            match lookup(&self.lens, x) {
+                Some(len) => checks.push((p.name.clone(), n.clone(), len.clone())),
+                None => return self.cannot(format!("passing `{}` on needs its length: add @bounds({}: <length parameter>)", x, x)),
+            }
+        }
+        let gives = gives_array(sig);
+        if gives.is_some() && self.sig.contracts.effect.is_some() {
+            return self.cannot(format!("`{}` returns an array, and what may then be written through it no @effect can say yet", selector));
+        }
+        // a returned struct goes to one variable for each field, whether it is wanted or not
+        let mut dst = dst;
+        let mut also = Vec::new();
+        if let Some(n) = gives_struct(sig) {
+            if let Some(fs) = self.fields(n) {
+                if dst.is_some() {
+                    return self.err(format!("`{}` returns a `{}`, and a number is needed here", selector, n));
+                }
+                let x = self.base.clone().unwrap_or(format!(".gone.{}", n));
+                also = fs.iter().map(|(f, t)| (*t, format!("{}.{}", x, f))).collect();
+                if !also.is_empty() {
+                    dst = Some(also.remove(0));
+                }
+            }
+        }
+        let bind = gives.map(|t| match &self.into {
+            Some(b) => b.clone(),
+            None => (format!(".drop.{}.{}", shown(t), self.pools), t, self.pools),
+        });
+        // what is returned may be a part of what was passed, and a literal of this function ends with it: one that
+        // belongs to the pool, which costs nothing, does not
+        let mut own = Vec::new();
+        if gives.is_some() {
+            for (text, l) in self.literals.iter() {
+                if !out.iter().any(|a| matches!(a, Arg::Ptr(x, _) if x == l)) {
+                    continue;
+                }
+                let y = format!("{}.{}", l, self.pools);
+                own.push(Code::Lit(self.pools, y.clone(), text.clone()));
+                for a in out.iter_mut() {
+                    if let Arg::Ptr(x, _) = a {
+                        if x == l {
+                            *x = y.clone();
+                        }
+                    }
+                }
+                let before = lookup(&self.lens, l);
+                for c in checks.iter_mut() {
+                    if Some(&c.2) == before {
+                        c.2 = size_name(&y);
+                    }
+                }
+            }
+        }
+        let names = sig.params.iter().map(|p| p.name.clone()).collect();
+        Ok(all_then(own, Code::Call(Call { dst, fun: d.symbol.clone(), ret: sig.flat.ret, names, args: out, checks, bind, takes, also })))
+    }
+
+    fn pointed(&self, p: &str, a: &Expr) -> E<(String, Option<Expr>)> {
+        match pointer(a) {
+            Some(a) => Ok(a),
+            None => self.err(format!("the argument for `{}` must be a pointer, or a pointer plus an offset", p)),
+        }
+    }
+
+    /// The fields of a struct that is passed, or the arrays of its fields.
+    fn struct_argument(&self, sig: &Sig, p: &str, r: &Record, a: &Expr, out: &mut Vec<Expr>) -> E<()> {
+        if sig.flat.values.iter().any(|v| v == p) {
+            // a struct by value is its fields
+            match a {
+                Expr::Var(x) => {
+                    let own = match self.value(x) {
+                        Some(own) => own,
+                        None => return self.err(format!("the argument for `{}` must be a `{}`, and `{}` is none", p, r.ty, x)),
+                    };
+                    if own.ty != r.ty {
+                        return self.err(format!("`{}` is a `{}`, but `{}` expects a `{}`", x, own.ty, p, r.ty));
+                    }
+                    out.extend(r.fields.iter().map(|f| Expr::Var(own.field(&f.0))));
+                }
+                Expr::Index(x, i) => {
+                    let own = match self.record(x) {
+                        Some(own) => own,
+                        None => return self.err(format!("`{}` is not an array of `{}`", x, r.ty)),
+                    };
+                    if own.ty != r.ty {
+                        return self.err(format!("`{}` holds `{}`, but `{}` expects a `{}`", x, own.ty, p, r.ty));
+                    }
+                    out.extend(r.fields.iter().map(|f| Expr::Index(own.field(&f.0), i.clone())));
+                }
+                _ => return self.err(format!("the argument for `{}` must be a `{}`: a variable, or an element of an array", p, r.ty)),
+            }
+            return Ok(());
+        }
+        let (x, off) = self.pointed(p, a)?;
+        let own = match self.array_of_structs(&x) {
+            Some(own) => own,
+            None if self.record(&x).is_some() => {
+                return self.cannot(format!("`{}` lies inside other structs, and `{}` needs an array: copy it to a variable first", x, p));
+            }
+            None if self.value(&x).is_some() => return self.err(format!("`{}` is a copy in a variable, and `{}` needs an array", x, p)),
+            None => return self.err(format!("`{}` is not an array of `{}`", x, r.ty)),
+        };
+        if own.ty != r.ty {
+            return self.err(format!("`{}` holds `{}`, but `{}` expects `{}`", x, own.ty, p, r.ty));
+        }
+        for (f, _) in r.fields.iter() {
+            let base = Expr::Var(own.field(f));
+            out.push(match &off {
+                None => base,
+                Some(e) => eb(Op::Add, base, e.clone()),
+            });
+        }
+        Ok(())
+    }
+
+    /// Is the `self` of the method `const`?
+    fn keeps_self(&self, sig: &Sig) -> bool {
+        sig.params.iter().any(|p| p.ty.is_const() && p.name.starts_with("self."))
+    }
+
+    /// A message to a struct inside another, `[ps[i].ball hit]`: its fields do not lie by themselves, so the
+    /// method works on a copy, which is copied back if it may have changed it.
+    fn invoke_inside(&self, dst: Option<(Number, String)>, r: &Record, i: &Expr, s: &str, args: &[Expr]) -> E<Code> {
+        let there = one_of(&r.ty);
+        let d = self.callee(&r.ty, true, s)?;
+        let mut all = vec![set(".of", self.expr(Number::UInt64, &self.place(i))?)];
+        let inner = self.with_var(".of", Number::UInt64);
+        let i = ev(".of");
+        for (f, t) in r.fields.iter() {
+            let (x, n) = waiting(&there, f);
+            all.push(Code::Store(*t, x, n, u64_of(0), inner.expr(*t, &eat(&r.field(f), i.clone()))?));
+        }
+        let mut given = vec![ev(&there)];
+        given.extend_from_slice(args);
+        all.push(self.call(dst, &r.ty, s, &given, true)?);
+        if !self.keeps_self(&d.sig) {
+            for (f, t) in r.fields.iter() {
+                let y = r.field(f);
+                let len = self.array(&y, *t, true)?;
+                let at = inner.expr(Number::UInt64, &self.inside(&y, i.clone()))?;
+                let (x, n) = waiting(&there, f);
+                all.push(Code::Store(*t, y, len, at, Val::Load(*t, x, n, Box::new(u64_of(0)))));
+            }
+        }
+        Ok(all_then(all, Code::Skip))
+    }
+
+    /// A call or a message. One to a struct in a variable goes to a copy in memory, which is copied back if the
+    /// method may have changed it.
+    fn invoke(&self, dst: Option<(Number, String)>, e: &Expr) -> E<Code> {
+        let on = |to: Expr, args: &[Expr]| {
+            let mut all = vec![to];
+            all.extend_from_slice(args);
+            all
+        };
+        match e {
+            Expr::Call(f, s, args) if f == "WYVFormat" => {
+                let mut c = self.clone();
+                let mut sets = Vec::new();
+                let mut given = Vec::new();
+                for (i, (p, e)) in pieces_of(s).iter().zip(args.iter()).enumerate() {
+                    if *p == Piece::String {
+                        c.wants(p, e)?;
+                        given.push(e.clone());
+                        continue;
+                    }
+                    let x = format!(".v{}", i);
+                    let (code, next) = c.spelled(p, e, &x)?;
+                    c = next;
+                    sets.push(code);
+                    given.push(Expr::Var(x));
+                }
+                sets.push(c.call(dst, "WYVFormat", s, &given, false)?);
+                Ok(all_then(sets, Code::Skip))
+            }
+            Expr::Send(to, s, args) => match &**to {
+                Expr::Index(a, i) => {
+                    let r = match self.record(a) {
+                        Some(r) => r,
+                        None => return self.err(format!("`{}` is not an array of structs", a)),
+                    };
+                    if self.array_of_structs(a).is_none() {
+                        return self.invoke_inside(dst, &r, i, s, args);
+                    }
+                    self.call(dst, &r.ty, s, &on(eb(Op::Add, ev(a), (**i).clone()), args), true)
+                }
+                Expr::Text(_) => self.call(dst, "WYVString", s, &on((**to).clone(), args), true),
+                // the result of a call, by now in a variable
+                Expr::Var(x) => {
+                    if self.value(x).is_some() {
+                        return self.invoke(dst, &Expr::Call(x.clone(), s.clone(), args.clone()));
+                    }
+                    if self.string(x).is_none() {
+                        return self.err(format!("`{}` is sent to something that is neither a struct nor a string", s));
+                    }
+                    self.call(dst, "WYVString", s, &on(ev(x), args), true)
+                }
+                _ => self.err(String::from("expected a call")),
+            },
+            Expr::Call(x, s, args) => {
+                if self.string(x).is_some() {
+                    return self.call(dst, "WYVString", s, &on(ev(x), args), true);
+                }
+                let r = match self.value(x) {
+                    Some(r) => r,
+                    None => {
+                        if self.record(x).is_some() {
+                            return self.err(format!("`{}` is an array of structs; say which one, `[{}[i] …]`", x, x));
+                        }
+                        return self.call(dst, x, s, args, false);
+                    }
+                };
+                let there = one_of(&r.ty);
+                let d = self.callee(&r.ty, true, s)?;
+                let call = self.call(dst, &r.ty, s, &on(ev(&there), args), true)?;
+                let mut out = Vec::new();
+                for (f, t) in r.fields.iter() {
+                    let (y, n) = waiting(&there, f);
+                    out.push(Code::Store(*t, y, n, u64_of(0), var(*t, &r.field(f))));
+                }
+                let out = all_then(out, call);
+                if self.keeps_self(&d.sig) {
+                    return Ok(out);
+                }
+                if r.names().iter().any(|x| lookup(&self.vars, x).map_or(false, |v| !v.1)) {
+                    let what = if self.fixed.contains(x) { "`const`" } else { "a parameter" };
+                    return self.err(format!("`{}` may change `{}`, which is {}: make a copy first, `{} copy = {};`", s, x, what, r.ty, x));
+                }
+                let mut back = Vec::new();
+                for (f, t) in r.fields.iter() {
+                    let (y, n) = waiting(&there, f);
+                    back.push(Code::Set(*t, r.field(f), Val::Load(*t, y, n, Box::new(u64_of(0)))));
+                }
+                Ok(seq(out, all_then(back, Code::Skip)))
+            }
+            _ => self.err(String::from("expected a call")),
+        }
+    }
+
+    /// The function a call or a message goes to.
+    fn target(&self, e: &Expr) -> E<&'a Callee> {
+        match e {
+            Expr::Call(x, s, _) => return self.callee(&self.type_of(x), self.is_value(x), s),
+            Expr::Send(to, s, _) => match &**to {
+                Expr::Index(x, _) | Expr::Var(x) => return self.callee(&self.type_of(x), true, s),
+                Expr::Text(_) => return self.callee("WYVString", true, s),
+                _ => {}
+            },
+            _ => {}
+        }
+        self.err(String::from("expected a call"))
+    }
+
+    /// With the array `x` of `t` bound, in the pools that are open.
+    fn bind(&mut self, x: &str, t: Number, is_const: bool, noalias: bool) {
+        let name = String::from(x);
+        self.arrays.insert(0, Param { name: name.clone(), ty: Type::Pointer(t, is_const), noalias });
+        self.lens.insert(0, (name.clone(), size_name(x)));
+        self.add_var(length_name(x), Number::UInt64, false);
+        self.levels.insert(0, (name, self.pools));
+    }
+
+    /// With a struct in the variable `x`.
+    fn hold(&mut self, x: &str, ty: &str, fields: &Fields) {
+        let r = Record { base: String::from(x), ty: String::from(ty), fields: fields.clone(), columns: false, layout: None };
+        for (f, t) in fields.iter().rev() {
+            self.add_var(r.field(f), *t, true);
+        }
+        self.values.insert(0, r);
+    }
+
+    /// What was passed to a call that returned an array may now be reached through that.
+    fn share(&mut self, g: &Code) {
+        for k in g.calls().iter() {
+            if k.bind.is_none() {
+                continue;
+            }
+            for a in k.args.iter() {
+                if let Arg::Ptr(x, _) = a {
+                    self.lose(x);
+                }
+            }
+        }
+    }
+
+    /// Something else may lead to `x` now.
+    fn lose(&mut self, x: &str) {
+        for p in self.arrays.iter_mut() {
+            if p.name == x {
+                p.noalias = false;
+            }
+        }
+    }
+
+    /// The array behind the string `x`, bound here.
+    fn bytes_of(&self, x: &str) -> String {
+        format!("{}.{}.bytes", x, self.pools)
+    }
+
+    /// With a name for the string in the array `b`.
+    fn name_string(&mut self, x: &str, b: &str) {
+        self.bind(b, Number::Byte, true, false);
+        self.strings.insert(0, (String::from(x), View { bytes: String::from(b), start: None, length: Expr::Var(length_name(b)) }));
+    }
+
+    /// The array that a string variable leads to, if the program gives it other strings later.
+    fn own_bytes(&self, x: &str) -> String {
+        format!("{}.{}.own", x, self.pools)
+    }
+
+    /// Point the string variable `x` at `v`. The characters stay where they are; but what a function that returns
+    /// a string calls so may be returned, and then a literal has to be in the caller's pool.
+    fn point(&self, x: &str, v: &View) -> E<(Code, Ctx<'a>)> {
+        let own = self.own_bytes(x);
+        let start = self.expr(Number::UInt64, v.start.as_ref().unwrap_or(&ei(0)))?;
+        let length = self.expr(Number::UInt64, &v.length)?;
+        let code = seq(set(&format!("{}.start", x), start), set(&length_name(x), length));
+        if v.bytes == own {
+            return Ok((code, self.clone()));
+        }
+        if self.sig.gives == Gives::String {
+            if let Some((text, _)) = self.literals.iter().find(|l| l.1 == v.bytes) {
+                return Ok((seq(code, Code::Lit(self.pools, own, text.clone())), self.clone()));
+            }
+        }
+        let len = match lookup(&self.lens, &v.bytes) {
+            Some(len) => len,
+            None => return self.err(String::from("this string has no known length")),
+        };
+        if factors(len).is_some() {
+            return self.cannot(String::from("a string from an array whose length is a product"));
+        }
+        let mut c = self.clone();
+        c.lose(&v.bytes);
+        Ok((seq(code, Code::Name(self.pools, Number::Byte, own, v.bytes.clone(), len.clone())), c))
+    }
+
+    /// `invoke`, for a call that returns an array.
+    fn invoke_into(&self, b: &str, t: Number, e: &Expr) -> E<Code> {
+        let mut c = self.clone();
+        c.into = Some((String::from(b), t, self.pools));
+        c.invoke(None, e)
+    }
+
+    /// One call, whose own calls have run. What it returns gets the name `x`.
+    fn run_call(&self, x: &str, e: &Expr) -> E<(Code, Ctx<'a>)> {
+        let d = self.target(e)?;
+        let mut c = self.clone();
+        if let Some(n) = gives_struct(&d.sig) {
+            c.base = Some(String::from(x));
+            let code = c.invoke(None, e)?;
+            c.base = self.base.clone();
+            c.hold(x, n, self.fields(n).unwrap_or(&Vec::new()));
+            return Ok((code, c));
+        }
+        if d.sig.gives == Gives::String {
+            let b = self.bytes_of(x);
+            let code = self.invoke_into(&b, Number::Byte, e)?;
+            c.share(&code);
+            c.name_string(x, &b);
+            return Ok((code, c));
+        }
+        match d.sig.flat.ret {
+            None => self.err(format!("`{}` returns no value", d.sig.selector)),
+            Some(t) => Ok((self.invoke(Some((t, String::from(x))), e)?, self.with_var(x, t))),
+        }
+    }
+
+    /// The fields of a struct: `balls[i]`, or a variable that holds one. An index is worked out once, ahead of the
+    /// copy, which may change what it depends on.
+    fn plain_fields(&self, ty: &str, e: &Expr) -> E<(Code, Ctx<'a>, Vec<Expr>)> {
+        match e {
+            Expr::Var(x) => if let Some(r) = self.value(x).filter(|r| r.ty == ty) {
+                return Ok((Code::Skip, self.clone(), r.names().into_iter().map(|n| Expr::Var(n)).collect()));
+            },
+            Expr::Index(a, i) => if let Some(r) = self.record(a).filter(|r| r.ty == ty) {
+                if has_call(i) {
+                    return self.cannot(String::from("a call in the index of a struct: put its result in a variable first"));
+                }
+                let is_cond = |e: &Expr| matches!(e, Expr::Cond(_, _, _));
+                let chooses = match &**i {
+                    Expr::Binary(op, a, b) => matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div) && (is_cond(a) || is_cond(b)),
+                    i => is_cond(i),
+                };
+                if chooses {
+                    return self.cannot(String::from("a `? :` in the index of a struct: put it in a variable first"));
+                }
+                let first = set(".from", self.expr(Number::UInt64, &self.place(i))?);
+                // `.from` is checked by each field's own read
+                let es = r.names().iter().map(|n| eat(n, ev(".from"))).collect();
+                return Ok((first, self.with_var(".from", Number::UInt64), es));
+            },
+            _ => {}
+        }
+        self.no_struct(ty, e)
+    }
+
+    fn no_struct<T>(&self, ty: &str, e: &Expr) -> E<T> {
+        if matches!(e, Expr::Var(x) if x == "nil") {
+            return self.err(format!("there is no `nil`: a `{}` is always there", ty));
+        }
+        self.err(format!("a `{}` is needed here: a variable, or an element of an array", ty))
+    }
+
+    /// The fields as written: a number, or a struct of its own.
+    fn written(&self, ty: &str) -> Vec<(String, Number, Option<String>)> {
+        let mut out: Vec<(String, Number, Option<String>)> = Vec::new();
+        if let Some(fs) = self.fields(ty) {
+            for (f, _) in fs.iter() {
+                let f = head_of(f);
+                if out.iter().any(|o| o.0 == f) {
+                    continue;
+                }
+                match self.parts.iter().find(|p| p.0 == ty && p.1 == f) {
+                    Some(p) => out.push((f, Number::Byte, Some(p.2.clone()))),
+                    None => {
+                        let t = lookup(fs, &f).copied().unwrap_or(Number::Int);
+                        out.push((f, t, None));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn fitted_args(&self, sig: Option<&Sig>, args: Vec<Expr>) -> Vec<Expr> {
+        let s = match sig {
+            Some(s) => s,
+            None => return args,
+        };
+        // an array that brings its length, or can grow, has more than one place in `shape`
+        let mut names = Vec::new();
+        let mut at = 0;
+        while at < s.flat.shape.len() {
+            let x = &s.flat.shape[at].0;
+            at += if s.flat.reads.contains(x) { 2 } else if s.flat.grows.iter().any(|g| place_of(&g.0) == *x) { 3 } else { 1 };
+            if x != "self" {
+                names.push(x);
+            }
+        }
+        if names.len() != args.len() {
+            return args;
+        }
+        let one = |(a, x): (Expr, &String)| match s.params.iter().find(|p| p.name == *x).and_then(|p| p.ty.scalar()) {
+            Some(t) => fit(&a, t),
+            None => a,
+        };
+        args.into_iter().zip(names).map(one).collect()
+    }
+
+    /// With each `? :` that is an argument as a value of the type of its parameter: `[T add:big ? 1 : 0]`.
+    fn fitted(&self, e: &Expr) -> Expr {
+        let all = |args: &[Expr]| -> Vec<Expr> { args.iter().map(|a| self.fitted(a)).collect() };
+        match e {
+            Expr::Call(i, s, args) if s == "#make" => {
+                let args = all(args).iter().zip(self.written(i).iter()).map(|(a, f)| fit(a, f.1)).collect();
+                Expr::Call(i.clone(), s.clone(), args)
+            }
+            Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), self.fitted_args(self.named_sig(i, s), all(args))),
+            Expr::Send(to, s, args) => {
+                let sig = self.struct_of(to).and_then(|n| self.sig_of(&n, true, s));
+                Expr::Send(Box::new(self.fitted(to)), s.clone(), self.fitted_args(sig, all(args)))
+            }
+            Expr::Binary(op, a, b) if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne) => {
+                let (a, b) = (self.fitted(a), self.fitted(b));
+                // an `int` and a `WYVUInteger`: two steps, see `run_pulled`
+                if let (Some(s), Some(t), Some(c)) = (self.ty_of(&a), self.ty_of(&b), COMPARED.iter().find(|c| c.1 == *op)) {
+                    if signed_beside(s, t) || signed_beside(t, s) {
+                        return Expr::Call(String::from("#mixed"), String::from(c.0), vec![a, b]);
+                    }
+                }
+                eb(*op, a, b)
+            }
+            e => e.with_parts(&|a| self.fitted(a)),
+        }
+    }
+
+    /// `x` as a name for `length` bytes, from `start` on if that is a variable now.
+    fn name_part(&self, x: &str, bytes: &str, moved: bool) -> Ctx<'a> {
+        let start = format!("{}.start", x);
+        let length = length_name(x);
+        let mut c = self.with_var(&length, Number::UInt64);
+        c.add_var(start.clone(), Number::UInt64, false);
+        let start = if moved { Some(Expr::Var(start)) } else { None };
+        c.strings.insert(0, (String::from(x), View { bytes: String::from(bytes), start, length: Expr::Var(length) }));
+        c
+    }
+
+    /// `x` as a name for another string, for a part of one, or for what is in an array. No characters are copied.
+    fn part(&self, x: &str, e: &Expr) -> E<Option<(Code, Ctx<'a>)>> {
+        let size = Number::UInt64;
+        let start = format!("{}.start", x);
+        let length = length_name(x);
+        if let Some(v) = self.view(e) {
+            let first = set(&length, self.expr(size, &v.length)?);
+            return Ok(Some(match &v.start {
+                None => (first, self.name_part(x, &v.bytes, false)),
+                Some(s) => (seq(first, set(&start, self.expr(size, s)?)), self.name_part(x, &v.bytes, true)),
+            }));
+        }
+        let (to, s, args) = match e {
+            Expr::Call(y, s, args) => (ev(y), s, args),
+            Expr::Send(to, s, args) => ((**to).clone(), s, args),
+            _ => return Ok(None),
+        };
+        if args.len() != 2 {
+            return Ok(None);
+        }
+        if matches!(e, Expr::Call(y, _, _) if y == "WYVString") && s == "stringWithBytes:length:" {
+            let n = &args[1];
+            let (bytes, off) = match pointer(&args[0]) {
+                Some(p) => p,
+                None => return self.err(String::from("what `stringWithBytes:length:` needs is an array of `WYVByte`")),
+            };
+            if self.array_named(&bytes).map_or(true, |p| p.ty.elem() != Some(Number::Byte)) {
+                return self.err(format!("`{}` is not an array of `WYVByte`", bytes));
+            }
+            if has_call(n) || off.as_ref().map_or(false, |e| has_call(e)) {
+                return self.cannot(String::from("a call in the bounds of a string: put its result in a variable first"));
+            }
+            let off = off.unwrap_or(ei(0));
+            let fits = if self.grown(&bytes).is_none() { Code::Skip } else {
+                set(".fits", self.expr(size, &eb(Op::Sub, eb(Op::Sub, ev(&count_name(&bytes)), off.clone()), n.clone()))?)
+            };
+            let first = set(&length, self.expr(size, n)?);
+            let code = seq(fits, seq(first, set(&start, self.expr(size, &off)?)));
+            return Ok(Some((code, self.name_part(x, &bytes, true))));
+        }
+        if s != "substringFrom:length:" {
+            return Ok(None);
+        }
+        let v = match self.view(&to) {
+            Some(v) => v,
+            None => return Ok(None),
+        };
+        let (i, n) = (&args[0], &args[1]);
+        if has_call(n) || has_call(i) {
+            return self.cannot(String::from("a call in the bounds of a string: put its result in a variable first"));
+        }
+        // `length - i - n` traps when the part does not fit
+        let rest = set(".rest", self.expr(size, &eb(Op::Sub, eb(Op::Sub, v.length.clone(), i.clone()), n.clone()))?);
+        let first = set(&length, self.expr(size, n)?);
+        let from = match &v.start {
+            None => i.clone(),
+            Some(s) => eb(Op::Add, s.clone(), i.clone()),
+        };
+        let code = seq(rest, seq(first, set(&start, self.expr(size, &from)?)));
+        Ok(Some((code, self.name_part(x, &v.bytes, true))))
+    }
+
+    /// Run the calls and the conditions in `e`, then hand the rest to `next`.
+    fn with_calls(&self, e: &Expr, next: Next) -> E<Code> {
+        let mut n = 0;
+        let (calls, e) = pull(&self.temp, &self.fitted(e), &mut n);
+        self.with_pulled(&calls, &e, next)
+    }
+
+    fn with_pulled(&self, calls: &[(String, Expr)], e: &Expr, next: Next) -> E<Code> {
+        if calls.is_empty() {
+            return next(self, e);
+        }
+        let (pre, inner) = self.run_pulled(calls)?;
+        Ok(all_then(pre, next(&inner, e)?))
+    }
+
+    /// `e` in the variable `x`, its own parts named after `temp`.
+    fn worked_into(&self, temp: String, t: Number, x: &str, e: &Expr) -> E<Code> {
+        let mut c = self.clone();
+        c.temp = temp;
+        c.with_calls(e, &|c, e| Ok(Code::Set(t, String::from(x), c.expr(t, e)?)))
+    }
+
+    /// The same for a condition.
+    fn asked_into(&self, temp: String, x: &str, e: &Expr) -> E<Code> {
+        let mut c = self.clone();
+        c.temp = temp;
+        c.with_calls(e, &|c, e| Ok(Code::Set(Number::Bool, String::from(x), c.asked(e)?)))
+    }
+
+    /// A statement's value, in a variable or a field.
+    fn assigned(&self, t: Number, x: &str, e: &Expr) -> E<Code> {
+        self.with_calls(e, &|c, e| Ok(Code::Set(t, String::from(x), c.expr(t, e)?)))
+    }
+
+    /// The calls and conditions one after the other, and the context that knows their results.
+    fn run_pulled(&self, calls: &[(String, Expr)]) -> E<(Vec<Code>, Ctx<'a>)> {
+        let mut inner = self.clone();
+        let mut pre = Vec::new();
+        for (x, e) in calls.iter() {
+            let own = format!("{}.", x);
+            let test = var(Number::Bool, x);
+            match e {
+                Expr::Call(i, tag, es) if i == "#mixed" && es.len() == 2 => {
+                    // both are worked out, the left one first. Then they are compared as the numbers they are: what is
+                    // below 0 is less than all that a `WYVUInteger` can be, and what is not can be made one
+                    let (op, turned) = match COMPARED.iter().find(|c| c.0 == tag) {
+                        Some(c) => (c.1, c.2),
+                        None => return self.err(String::from("no such comparison")),
+                    };
+                    let (s, t) = match (inner.ty_of(&es[0]), inner.ty_of(&es[1])) {
+                        (Some(s), Some(t)) => (s, t),
+                        _ => return self.err(String::from("the types of this comparison are not clear")),
+                    };
+                    let (l, r) = (format!("{}.l", x), format!("{}.r", x));
+                    let first = inner.expr(s, &es[0])?;
+                    let second = inner.expr(t, &es[1])?;
+                    pre.push(Code::Set(s, l.clone(), first));
+                    pre.push(Code::Set(t, r.clone(), second));
+                    let (signed, n, m, op) = if t == Number::UInt64 { (s, l, r, op) } else { (t, r, l, turned) };
+                    let to = |v: Val| Code::Set(Number::Bool, x.clone(), v);
+                    let below = matches!(op, Op::Lt | Op::Le | Op::Ne);
+                    let as_size = Val::Conv(signed, Number::UInt64, Box::new(var(signed, &n)));
+                    pre.push(branch(cmp(signed, Op::Lt, var(signed, &n), Val::Lit(signed, 0)), to(truth(below)), to(cmp(Number::UInt64, op, as_size, uv(&m)))));
+                    inner.add_var(x.clone(), Number::Bool, false);
+                }
+                Expr::Call(ty, s, es) if s == "#make" => {
+                    let fs = match self.fields(ty) {
+                        Some(fs) => fs,
+                        None => return self.err(format!("`{}` is not a struct", ty)),
+                    };
+                    let tops = self.written(ty);
+                    if es.len() != tops.len() {
+                        return self.err(format!("`{}` has {} fields, and this gives {}", ty, tops.len(), es.len()));
+                    }
+                    for ((f, t, inside), e) in tops.iter().zip(es.iter()) {
+                        let n = match inside {
+                            Some(n) => n,
+                            None => {
+                                pre.push(Code::Set(*t, format!("{}.{}", x, f), inner.expr(*t, e)?));
+                                continue;
+                            }
+                        };
+                        let (first, c, vs) = inner.plain_fields(n, e)?;
+                        pre.push(first);
+                        for ((g, t), v) in self.fields(n).unwrap_or(&Vec::new()).iter().zip(vs.iter()) {
+                            pre.push(Code::Set(*t, format!("{}.{}.{}", x, f, g), c.expr(*t, v)?));
+                        }
+                    }
+                    inner.hold(x, ty, fs);
+                }
+                Expr::Send(to, s, args) if args.is_empty() && s.starts_with(".") && matches!(&**to, Expr::Var(_)) => {
+                    let y = match &**to {
+                        Expr::Var(y) => y,
+                        _ => continue,
+                    };
+                    // `[text substringToIndex:n].length`
+                    if s == ".length" {
+                        if let Some(v) = inner.string(y) {
+                            pre.push(set(x, inner.expr(Number::UInt64, &v.length)?));
+                            inner.add_var(x.clone(), Number::UInt64, false);
+                            continue;
+                        }
+                    }
+                    let r = match inner.values.iter().find(|r| r.base == *y) {
+                        Some(r) => r,
+                        None => return self.err(String::from("only a struct has fields; put the result in a variable first")),
+                    };
+                    let path = &s[1..];
+                    if let Some(n) = self.struct_inside(&r.ty, path) {
+                        let none = Vec::new();
+                        let fs = self.fields(&n).unwrap_or(&none);
+                        for (f, t) in fs.iter() {
+                            pre.push(Code::Set(*t, format!("{}.{}", x, f), Val::Var(*t, format!("{}{}.{}", y, s, f))));
+                        }
+                        inner.hold(x, &n, fs);
+                        continue;
+                    }
+                    let t = match lookup(&r.fields, path) {
+                        Some(t) => *t,
+                        None => return self.err(format!("`{}` has no field `{}`", r.ty, path)),
+                    };
+                    pre.push(Code::Set(t, x.clone(), Val::Var(t, format!("{}{}", y, s))));
+                    inner.add_var(x.clone(), t, false);
+                }
+                Expr::Call(_, _, _) | Expr::Send(_, _, _) => {
+                    // a field is asked of a call's result, never of a part of a string
+                    let part = if matches!(e, Expr::Send(to, _, a) if a.is_empty() && matches!(&**to, Expr::Var(_))) { None } else { inner.part(x, e)? };
+                    let (code, c) = match part {
+                        Some(out) => out,
+                        None => inner.run_call(x, e)?,
+                    };
+                    pre.push(code);
+                    inner = c;
+                }
+                Expr::Binary(op, a, b) if matches!(op, Op::And | Op::Or) => {
+                    let a = inner.asked_into(own.clone(), x, a)?;
+                    let b = inner.asked_into(own, x, b)?;
+                    pre.push(a);
+                    pre.push(if *op == Op::And { branch(test, b, Code::Skip) } else { branch(test, Code::Skip, b) });
+                    inner.add_var(x.clone(), Number::Bool, false);
+                }
+                Expr::Cond(q, a, b) => {
+                    let t = match inner.ty_of(e) {
+                        Some(t) => t,
+                        None => return self.err(String::from("the type of this `? :` is not clear")),
+                    };
+                    let y = format!("{}.if", x);
+                    if matches!(&**a, Expr::Var(x) if x == "#same") {
+                        // a number that is written out has no type; what is no condition is told by `asked`
+                        let s = match inner.ty_of(q) {
+                            Some(s) => s,
+                            None => {
+                                inner.asked(q)?;
+                                Number::Int
+                            }
+                        };
+                        let was = format!("{}.was", x);
+                        let known = inner.with_var(&was, s);
+                        pre.push(inner.worked_into(own, s, &was, q)?);
+                        let ask = known.asked(&ev(&was))?;
+                        let same = Code::Set(t, x.clone(), known.expr(t, &ev(&was))?);
+                        pre.push(branch(ask, same, inner.worked_into(format!("{}b", x), t, x, b)?));
+                        inner.add_var(x.clone(), t, false);
+                        continue;
+                    }
+                    pre.push(inner.asked_into(own, &y, q)?);
+                    let a = inner.worked_into(format!("{}a", x), t, x, a)?;
+                    let b = inner.worked_into(format!("{}b", x), t, x, b)?;
+                    pre.push(branch(var(Number::Bool, &y), a, b));
+                    inner.add_var(x.clone(), t, false);
+                }
+                Expr::Not(a) => {
+                    pre.push(inner.asked_into(own, x, a)?);
+                    let to = |yes: bool| Code::Set(Number::Bool, x.clone(), truth(yes));
+                    pre.push(branch(test, to(false), to(true)));
+                    inner.add_var(x.clone(), Number::Bool, false);
+                }
+                Expr::Index(a, i) => {
+                    if let Some(r) = inner.array_of_structs(a).cloned() {
+                        for (f, t) in r.fields.iter() {
+                            pre.push(Code::Set(*t, format!("{}.{}", x, f), inner.expr(*t, &Expr::Index(r.field(f), i.clone()))?));
+                        }
+                        inner.hold(x, &r.ty, &r.fields);
+                        continue;
+                    }
+                    let t = match inner.ty_of(e) {
+                        Some(t) => t,
+                        None => return self.err(format!("`{}` is not an array", a)),
+                    };
+                    pre.push(Code::Set(t, x.clone(), inner.expr(t, e)?));
+                    inner.add_var(x.clone(), t, false);
+                }
+                Expr::Var(_) => {
+                    pre.push(set(x, inner.expr(Number::UInt64, e)?));
+                    inner.add_var(x.clone(), Number::UInt64, false);
+                }
+                _ => {}
+            }
+        }
+        Ok((pre, inner))
+    }
+
+    /// The same as `plain_fields` of what a call returns, too, or of a struct made in place.
+    fn fields_of(&self, ty: &str, e: &Expr) -> E<(Code, Ctx<'a>, Vec<Expr>)> {
+        if !is_call(e) {
+            return self.plain_fields(ty, e);
+        }
+        let mut n = 0;
+        let (calls, x) = pull(&self.temp, &self.fitted(e), &mut n);
+        let (pre, inner) = self.run_pulled(&calls)?;
+        let y = match &x {
+            Expr::Var(y) => y,
+            _ => return self.no_struct(ty, e),
+        };
+        let r = match inner.values.iter().find(|r| r.base == *y) {
+            Some(r) => r,
+            None => return self.err(format!("a `{}` is needed here, and this call returns none", ty)),
+        };
+        if r.ty != ty {
+            return self.err(format!("this is a `{}`, and a `{}` is needed here", r.ty, ty));
+        }
+        let es = r.names().into_iter().map(|n| Expr::Var(n)).collect();
+        Ok((all_then(pre, Code::Skip), inner, es))
+    }
+
+    fn fresh(&self, x: &str) -> E<()> {
+        let taken = self.string(x).is_some() || self.array_of_structs(x).is_some() || self.values.iter().any(|r| r.base == x)
+            || lookup(&self.vars, x).is_some() || lookup(self.consts, x).is_some() || self.array_named(x).is_some() || self.is_param(x);
+        if taken { self.err(format!("`{}` is already defined", x)) } else { Ok(()) }
+    }
+
+    fn closing(&self) -> Vec<Code> {
+        (0..self.pools).rev().map(|k| Code::Close(k)).collect()
+    }
+
+    /// A statement with a call where its parts are used more than once, as in `Ball b = balls[[T f]];`: the call
+    /// goes first, into a variable of its own. An assignment works out its right side first, as clang does,
+    /// unless it is a struct.
+    fn taken_apart(&self, s: &Stmt) -> Option<Vec<Stmt>> {
+        let runs = |e: &Expr| {
+            let mut n = 0;
+            !pull(&self.temp, e, &mut n).0.is_empty()
+        };
+        let size = Number::UInt64;
+        let x = format!(".one{}", self.vars.len());
+        let y = format!(".two{}", self.vars.len());
+        // the array of structs and its index, if that has a call
+        let of_struct = |e: &Expr| match e {
+            Expr::Index(a, i) if self.record(a).is_some() && runs(i) => Some((a.clone(), (**i).clone())),
+            _ => None,
+        };
+        match s {
+            Stmt::Assign(a, i, add, e, l) => {
+                if self.record(a).is_some() {
+                    if !runs(i) {
+                        return None;
+                    }
+                    return Some(vec![Stmt::Declare(size, x.clone(), i.clone(), *l), Stmt::Assign(a.clone(), Expr::Var(x), *add, e.clone(), *l)]);
+                }
+                if !(runs(i) || *add && has_call(e)) {
+                    return None;
+                }
+                let t = self.array_named(a)?.ty.elem()?;
+                Some(vec![
+                    Stmt::Declare(t, x.clone(), fit(e, t), *l), Stmt::Declare(size, y.clone(), i.clone(), *l),
+                    Stmt::Assign(a.clone(), Expr::Var(y), *add, Expr::Var(x), *l),
+                ])
+            }
+            Stmt::Record(ty, b, es, list, l) if es.len() == 1 => {
+                if let Expr::Index(_, _) = &es[0] {
+                    let (a, i) = of_struct(&es[0])?;
+                    return Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Record(ty.clone(), b.clone(), vec![eat(&a, Expr::Var(x))], *list, *l)]);
+                }
+                if ty != "WYVString" {
+                    return None;
+                }
+                match &es[0] {
+                    Expr::Call(z, s, args) if args.len() == 2 && (has_call(&args[0]) || has_call(&args[1])) => {
+                        let with = |args: Vec<Expr>| Stmt::Record(ty.clone(), b.clone(), vec![Expr::Call(z.clone(), s.clone(), args)], *list, *l);
+                        let second = Stmt::Declare(size, y.clone(), args[1].clone(), *l);
+                        if s == "substringFrom:length:" {
+                            return Some(vec![Stmt::Declare(size, x.clone(), args[0].clone(), *l), second, with(vec![Expr::Var(x), Expr::Var(y)])]);
+                        }
+                        if s == "stringWithBytes:length:" && !has_call(&args[0]) {
+                            return Some(vec![second, with(vec![args[0].clone(), Expr::Var(y)])]);
+                        }
+                        None
+                    }
+                    _ => None,
+                }
+            }
+            Stmt::Set(b, add, e, l) => {
+                let (a, i) = of_struct(e)?;
+                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Set(b.clone(), *add, eat(&a, Expr::Var(x)), *l)])
+            }
+            Stmt::Return(Some(e), l) => {
+                let (a, i) = of_struct(e)?;
+                Some(vec![Stmt::Declare(size, x.clone(), i, *l), Stmt::Return(Some(eat(&a, Expr::Var(x))), *l)])
+            }
+            Stmt::Loop(iv, lo, sub, hi, b, l) => {
+                // worked out again for each round, as it says
+                if !has_call(hi) {
+                    return None;
+                }
+                let step = Stmt::Set(iv.clone(), false, eb(Op::Add, ev(iv), ei(1)), *l);
+                let rounds = Stmt::While(eb(Op::Lt, loop_left(iv, *sub), hi.clone()), b.clone(), vec![step], *l);
+                Some(vec![Stmt::If(Expr::Bool(true), vec![Stmt::Declare(size, iv.clone(), ei(*lo), *l), rounds], Vec::new(), *l)])
+            }
+            _ => None,
+        }
+    }
+
+    /// `for (int i = 0; i < n; i++)` with a `WYVUInteger` that counts in the place of `i`. An `int` that counts is
+    /// asked in each round if it still fits, which keeps the loop off vectors. Here that is known before the loop: it
+    /// ends at 2^31 at the latest, and where the `int` would have grown past what it can be, the program stops as it
+    /// would have. Not if `i` changes inside, or if what it runs to may.
+    fn counted(&self, a: &[Stmt]) -> Option<(String, Vec<Stmt>)> {
+        let (i, lo, l, hi, b, step) = match a {
+            [Stmt::Declare(Number::Int, i, Expr::Int(lo), l), Stmt::While(Expr::Binary(Op::Lt, j, hi), b, step, _)] => {
+                if !matches!(&**j, Expr::Var(j) if j == i) {
+                    return None;
+                }
+                (i, *lo, *l, &**hi, b, step)
+            }
+            _ => return None,
+        };
+        match step.as_slice() {
+            [Stmt::Set(x, false, Expr::Binary(Op::Add, j, one), _)] => {
+                if x != i || !matches!(&**j, Expr::Var(j) if j == i) || !matches!(&**one, Expr::Int(1)) {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        let mut set = Vec::new();
+        sets(b, &mut set);
+        let mut declared = Vec::new();
+        declares(b, &mut declared);
+        if lo >= 1 << 31 || has_block(b) || set.contains(i) || declared.contains(i) {
+            return None;
+        }
+        let at = format!("{}{}", COUNTER, i);
+        let to = format!(".to.{}", i);
+        let b = subst_all(b, &[(i.clone(), Expr::Cast(Number::Int, Box::new(ev(&at))))]);
+        let size = Number::UInt64;
+        let most = 1 << 31;
+        // `(int)xs.count` as well: it stops the program at the first test, or never
+        let end = match hi {
+            Expr::Cast(Number::Int, x) if matches!(&**x, Expr::Var(_)) => &**x,
+            e => e,
+        };
+        let x = match end {
+            Expr::Int(n) if *n < most => return Some((i.clone(), vec![Stmt::Loop(at, lo, 0, hi.clone(), b, l)])),
+            Expr::Var(x) => x,
+            _ => return None,
+        };
+        let array = head_of(x);
+        let of_array = *x == count_name(&array) || *x == many_of(&array) || *x == length_name(&array);
+        if x.contains('.') && !of_array || set.contains(&array) || of_array && is_called(&array, &b) {
+            return None;
+        }
+        let made = match self.ty_of(hi)? {
+            Number::Int => vec![
+                Stmt::Declare(size, to.clone(), ei(0), l),
+                Stmt::If(eb(Op::Gt, hi.clone(), ei(0)), vec![Stmt::Set(to.clone(), false, Expr::Cast(size, Box::new(hi.clone())), l)], Vec::new(), l),
+                Stmt::Loop(at, lo, 0, ev(&to), b, l),
+            ],
+            Number::UInt64 => {
+                let next = Stmt::Set(at.clone(), false, eb(Op::Add, ev(&at), ei(1)), l);
+                // there it was `i++` that did not fit
+                let over = Stmt::Declare(Number::Int, format!(".over.{}", i), Expr::Cast(Number::Int, Box::new(ev(&at))), l);
+                vec![
+                    Stmt::Declare(size, to.clone(), hi.clone(), l),
+                    Stmt::If(eb(Op::Gt, ev(&to), ei(most)), vec![Stmt::Set(to.clone(), false, ei(most), l)], Vec::new(), l),
+                    Stmt::Declare(size, at.clone(), ei(lo), l),
+                    Stmt::While(eb(Op::Lt, ev(&at), ev(&to)), b, vec![next], l),
+                    Stmt::If(eb(Op::Ge, ev(&at), ei(most)), vec![over], Vec::new(), l),
+                ]
+            }
+            _ => return None,
+        };
+        Some((i.clone(), made))
+    }
+
+    /// A loop: while `test`, run `b` and then `step`. The condition is worked out into a variable ahead of each
+    /// round, unless it is a plain expression.
+    fn rounds(&self, test: &Expr, b: &[Stmt], step: Code) -> E<Code> {
+        // an array never holds more than there is room for: said once here, so that LLVM need not ask again in each round
+        let mut room = Vec::new();
+        for g in self.growing.iter() {
+            let count = count_name(&g.0);
+            if mentions(test, &count) {
+                room.push(set(".fits", bin(Op::Sub, self.room(&g.0), uv(&count))));
+            }
+        }
+        Ok(all_then(room, self.turns(test, b, step)?))
+    }
+
+    fn turns(&self, test: &Expr, b: &[Stmt], step: Code) -> E<Code> {
+        let jumps = b.iter().any(|s| leaves(s));
+        let j = format!(".j{}", self.depth);
+        let x = format!(".w{}", self.depth);
+        let mut inner = self.clone();
+        inner.depth += 1;
+        inner.jump = if jumps { Some(j.clone()) } else { None };
+        let mut n = 0;
+        if !jumps && pull(&self.temp, &self.fitted(test), &mut n).0.is_empty() {
+            let test = self.asked(test)?;
+            return Ok(Code::While(test, Box::new(and_then(inner.stmts(b)?, step))));
+        }
+        let go = |c: Code| if jumps { seq(Code::Set(Number::Int, j.clone(), Val::Lit(Number::Int, 0)), c) } else { c };
+        let ask = self.asked_into(self.temp.clone(), &x, test)?;
+        // after a `break` neither the step nor the condition is run
+        let mut next = if step == Code::Skip { ask.clone() } else { seq(step, ask.clone()) };
+        if jumps {
+            let left = cmp(Number::Int, Op::Eq, var(Number::Int, &j), Val::Lit(Number::Int, 1));
+            next = branch(left, Code::Set(Number::Bool, x.clone(), truth(false)), next);
+        }
+        let round = and_then(inner.stmts(b)?, next);
+        Ok(go(seq(ask, Code::While(var(Number::Bool, &x), Box::new(go(round))))))
+    }
+
+    /// A name for a string, or for a part of one.
+    fn string_named(&self, x: &str, es: &[Expr], list: bool, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        c.fresh(x)?;
+        // a name for (a part of) a variable that may move on stays with what that has now
+        let of_other = if x.starts_with(".") || x.ends_with(".new") || es.len() != 1 { false } else {
+            match c.part(x, &es[0])? {
+                Some((_, inner)) => inner.string(x).map_or(false, |v| v.bytes.ends_with(".own")),
+                None => false,
+            }
+        };
+        let start = format!("{}.start", x);
+        let length = length_name(x);
+        if of_other || c.resets.iter().any(|r| r == x) {
+            let new = format!("{}.new", x);
+            let (first, inner) = c.string_named(&new, es, list, line)?;
+            let v = match inner.string(&new) {
+                Some(v) => v.clone(),
+                None => return c.err(String::from("a string is needed here")),
+            };
+            let (then, inner) = inner.point(x, &v)?;
+            let own = c.own_bytes(x);
+            let mut out = c.clone();
+            out.arrays = inner.arrays.iter().filter(|p| c.array_named(&p.name).is_some()).cloned().collect();
+            out.bind(&own, Number::Byte, true, false);
+            out.add_var(length.clone(), Number::UInt64, false);
+            out.add_var(start.clone(), Number::UInt64, false);
+            out.strings.insert(0, (String::from(x), View { bytes: own, start: Some(Expr::Var(start)), length: Expr::Var(length) }));
+            return Ok((seq(first, then), out));
+        }
+        let refuse = String::from("a string here is a name, `@\"…\"`, `[name substringFrom:i length:n]` or `[WYVString stringWithBytes:array length:n]`");
+        if es.len() != 1 {
+            return c.err(refuse);
+        }
+        let e = &es[0];
+        if let Some(out) = c.part(x, e)? {
+            return Ok(out);
+        }
+        if let Expr::Send(to, s, args) = e {
+            // a part of something without a name: that gets one
+            if s == "substringFrom:length:" && args.len() == 2 {
+                let whole = format!("{}.whole", x);
+                let (first, c) = c.string_named(&whole, &[(**to).clone()], false, line)?;
+                let (then, c) = c.string_named(x, &[Expr::Call(whole, s.clone(), args.clone())], list, line)?;
+                return Ok((seq(first, then), c));
+            }
+        }
+        if !is_call(e) {
+            return c.err(refuse);
+        }
+        let (calls, e) = pulled_call(&c.temp, &c.fitted(e));
+        let b = c.bytes_of(x);
+        let code = c.with_pulled(&calls, &e, &|c, e| {
+            let d = c.target(e)?;
+            if d.sig.gives != Gives::String {
+                return c.err(format!("`{}` does not return a string", d.sig.selector));
+            }
+            c.invoke_into(&b, Number::Byte, e)
+        })?;
+        let mut out = c.clone();
+        out.share(&code);
+        out.name_string(x, &b);
+        out.add_var(length.clone(), Number::UInt64, false);
+        out.strings.insert(0, (String::from(x), View { bytes: b.clone(), start: None, length: Expr::Var(length.clone()) }));
+        Ok((seq(code, set(&length, uv(&length_name(&b)))), out))
+    }
+
+    /// A name for a new array.
+    fn array_new(&self, ty: &str, x: &str, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        c.fresh(x)?;
+        if c.sig.contracts.effect.is_some() {
+            return c.cannot(String::from("a function with an @effect cannot name new arrays yet"));
+        }
+        let length = length_name(x);
+        let fields = c.fields(ty);
+        let elem = Number::named(ty);
+        if elem.is_none() && fields.is_none() {
+            return c.err(format!("`{}` is not a type", ty));
+        }
+        let mut out = c.clone();
+        match e {
+            Expr::Call(t, s, args) if s == "alloc:" && args.len() == 1 => {
+                if t != ty {
+                    return c.err(format!("`{}` is an array of `{}`, and this allocates `{}`", x, ty, t));
+                }
+                let size = c.assigned(Number::UInt64, &length, &args[0])?;
+                if let Some(t) = elem {
+                    out.bind(x, t, false, true);
+                    return Ok((seq(size, Code::Alloc(c.pools, t, String::from(x), uv(&length))), out));
+                }
+                let fs = fields.cloned().unwrap_or(Vec::new());
+                let r = Record { base: String::from(x), ty: String::from(ty), fields: fs, columns: false, layout: None };
+                let mut all = Vec::new();
+                for (f, t) in r.fields.iter() {
+                    out.bind(&r.field(f), *t, false, true);
+                    all.push(Code::Alloc(c.pools, *t, r.field(f), uv(&length)));
+                }
+                out.records.insert(0, r);
+                out.add_var(length, Number::UInt64, false);
+                return Ok((seq(size, all_then(all, Code::Skip)), out));
+            }
+            Expr::Call(t, s, args) if s == "join:and:" && args.len() == 2 => if let (Expr::Var(p), Expr::Var(q)) = (&args[0], &args[1]) {
+                if t != ty || t != "WYVByte" {
+                    return c.err(String::from("only strings can be joined, to an array of `WYVByte`"));
+                }
+                let part = |p: &String| {
+                    let v = match c.string(p) {
+                        Some(v) => v,
+                        None => return c.err(format!("`{}` is not a string", p)),
+                    };
+                    match (&v.start, &v.length) {
+                        (None, Expr::Var(n)) if c.sig.flat.strings.contains(p) => Ok((v.bytes.clone(), n.clone())),
+                        (None, Expr::Var(_)) => c.cannot(String::from("joining strings that were not passed")),
+                        _ => c.cannot(String::from("joining a part of a string")),
+                    }
+                };
+                let (a, an) = part(p)?;
+                let (b, bn) = part(q)?;
+                let size = set(&length, bin(Op::Add, uv(&an), uv(&bn)));
+                out.bind(x, Number::Byte, false, true);
+                return Ok((seq(size, Code::Join(c.pools, String::from(x), a, an, b, bn)), out));
+            },
+            _ => {}
+        }
+        if !is_call(e) {
+            return c.err(format!("an array gets its name from `[WYVArray<{}> arrayWithLength:n]` or from a call that returns one", ty));
+        }
+        let t = match elem {
+            Some(t) => t,
+            None => return c.cannot(String::from("a returned array of structs")),
+        };
+        let (calls, e) = pulled_call(&c.temp, &c.fitted(e));
+        let code = c.with_pulled(&calls, &e, &|c, e| {
+            let d = c.target(e)?;
+            if d.sig.gives != Gives::Array(t) {
+                return c.err(format!("`{}` does not return a `{} *`", d.sig.selector, ty));
+            }
+            c.invoke_into(x, t, e)
+        })?;
+        out.share(&code);
+        out.bind(x, t, false, false);
+        Ok((code, out))
+    }
+
+    /// A variable that is a struct.
+    fn struct_new(&self, ty: &str, x: &str, es: &[Expr], list: bool, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        c.fresh(x)?;
+        let fs = match c.fields(ty) {
+            Some(fs) => fs,
+            None => return c.err(format!("`{}` is not a struct", ty)),
+        };
+        let mut out = c.clone();
+        out.hold(x, ty, fs);
+        let mut sets = Vec::new();
+        if !list {
+            if es.len() != 1 {
+                return c.err(String::from("expected one value"));
+            }
+            let (first, inner, es) = c.fields_of(ty, &es[0])?;
+            for ((f, t), e) in fs.iter().zip(es.iter()) {
+                sets.push(inner.assigned(*t, &format!("{}.{}", x, f), &fit(e, *t))?);
+            }
+            return Ok((seq(first, all_then(sets, Code::Skip)), out));
+        }
+        let tops = c.written(ty);
+        if es.len() != tops.len() {
+            return c.err(format!("`{}` has {} fields, and this gives {}", ty, tops.len(), es.len()));
+        }
+        for ((f, t, inside), e) in tops.iter().zip(es.iter()) {
+            let n = match inside {
+                Some(n) => n,
+                None => {
+                    sets.push(c.assigned(*t, &format!("{}.{}", x, f), &fit(e, *t))?);
+                    continue;
+                }
+            };
+            let (first, inner, vs) = c.fields_of(n, e)?;
+            let mut own = Vec::new();
+            for ((g, t), v) in c.fields(n).unwrap_or(&Vec::new()).iter().zip(vs.iter()) {
+                own.push(Code::Set(*t, format!("{}.{}.{}", x, f, g), inner.expr(*t, v)?));
+            }
+            sets.push(seq(first, all_then(own, Code::Skip)));
+        }
+        Ok((all_then(sets, Code::Skip), out))
+    }
+
+    fn set_var(&self, x: &str, add: bool, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
+        let mut c = self.at(line);
+        let head = head_of(x);
+        if c.fixed.contains(&head) {
+            return c.err(format!("`{}` is `const`", head));
+        }
+        if let Some(old) = c.string(x) {
+            if add {
+                return c.err(String::from("a string has no `+`; join them with `stringByAppendingString:`"));
+            }
+            if c.sig.flat.strings.iter().any(|s| s == x) {
+                return c.err(format!("cannot assign to parameter `{}`", x));
+            }
+            if old.bytes != c.own_bytes(x) {
+                return c.cannot_note(format!("another string for `{}` from inside this @autoreleasepool", x),
+                    vec![String::from("what it is given here could be gone when the pool closes")]);
+            }
+            let new = format!("{}.new", x);
+            let (first, inner) = c.string_named(&new, &[e.clone()], false, line)?;
+            let v = match inner.string(&new) {
+                Some(v) => v.clone(),
+                None => return c.err(String::from("a string is needed here")),
+            };
+            let (then, inner) = inner.point(x, &v)?;
+            let arrays = inner.arrays.iter().filter(|p| c.array_named(&p.name).is_some()).cloned().collect();
+            c.arrays = arrays;
+            return Ok((seq(first, then), c));
+        }
+        if let Some(r) = c.value(x) {
+            if add {
+                return c.err(format!("a `{}` has no `+`", r.ty));
+            }
+            let (first, inner, es) = c.fields_of(&r.ty, e)?;
+            let mut sets = Vec::new();
+            for ((f, t), e) in r.fields.iter().zip(es.iter()) {
+                sets.push(Code::Set(*t, r.field(f), inner.expr(*t, e)?));
+            }
+            return Ok((seq(first, all_then(sets, Code::Skip)), c));
+        }
+        let t = match lookup(&c.vars, x) {
+            None => return c.err(format!("`{}` is not defined", x)),
+            Some((_, false)) if c.is_param(x) => {
+                return c.err(format!("`{}` is a length in @bounds, so it cannot change: use a variable of your own", x));
+            }
+            Some((_, false)) => {
+                return c.err_code("WVN072", format!("cannot assign to loop variable `{}`: induction variables are immutable", x));
+            }
+            Some((t, true)) => *t,
+        };
+        let code = c.with_calls(&fit(e, t), &|c, e| {
+            let v = if add { c.expr(t, &eb(Op::Add, ev(x), e.clone()))? } else { c.expr(t, e)? };
+            Ok(Code::Set(t, String::from(x), v))
+        })?;
+        Ok((code, c))
+    }
+
+    fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        if c.string(a).is_some() {
+            return c.err(String::from("a string does not change; write to an array of `WYVByte`"));
+        }
+        if let Some(r) = c.record(a) {
+            if add {
+                return c.err(format!("a `{}` has no `+`", r.ty));
+            }
+            if has_call(i) {
+                return c.cannot(String::from("a call in the index of a struct: put its result in a variable first"));
+            }
+            let (first, inner, es) = c.fields_of(&r.ty, e)?;
+            let mut sets = Vec::new();
+            for ((f, t), e) in r.fields.iter().zip(es.iter()) {
+                let len = c.array(&r.field(f), *t, true)?;
+                sets.push(Code::Store(*t, r.field(f), len, uv(".to"), inner.expr(*t, e)?));
+            }
+            let to = set(".to", c.expr(Number::UInt64, &c.inside(a, c.place(i)))?);
+            return Ok((seq(first, seq(to, all_then(sets, Code::Skip))), c));
+        }
+        let t = match c.array_named(a).and_then(|p| p.ty.elem()) {
+            Some(t) => t,
+            None => return c.err(format!("`{}` is not a pointer", a)),
+        };
+        let len = c.array(a, t, true)?;
+        if has_call(i) || (add && has_call(e)) {
+            return c.cannot(String::from("a call beside an array access: put its result in a variable first"));
+        }
+        let code = c.with_calls(&fit(e, t), &|c, e| {
+            let at = c.expr(Number::UInt64, &c.inside(a, c.place(i)))?;
+            let v = if add { c.expr(t, &eb(Op::Add, eat(a, i.clone()), e.clone()))? } else { c.expr(t, e)? };
+            Ok(Code::Store(t, String::from(a), len.clone(), at, v))
+        })?;
+        Ok((code, c))
+    }
+
+    fn log(&self, parts: &[(Piece, Expr)], line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        if c.sig.contracts.effect.is_some() {
+            return c.err(String::from("printing changes the world outside, so a function that prints has no @effect"));
+        }
+        let given: Vec<Expr> = parts.iter().map(|p| c.fitted(&p.1)).collect();
+        let mut n = 0;
+        let (calls, es) = pull_all(&c.temp, &given, &mut n);
+        // every value is worked out before anything is printed
+        let code = c.with_pulled(&calls, &ei(0), &|c, _| {
+            let mut c = c.clone();
+            let mut sets = Vec::new();
+            let mut prints = Vec::new();
+            for (i, ((p, _), e)) in parts.iter().zip(es.iter()).enumerate() {
+                if matches!(p, Piece::Text | Piece::String) {
+                    if *p == Piece::String {
+                        c.wants(p, e)?;
+                    }
+                    prints.push(c.call(None, "WYVOutput", "print:", &[e.clone()], false)?);
+                    continue;
+                }
+                let x = format!(".p{}", i);
+                let (code, next) = c.spelled(p, e, &x)?;
+                c = next;
+                sets.push(code);
+                let mut args = vec![Expr::Var(x)];
+                let mut s = String::from(match p.plain() {
+                    Piece::Size => "size:",
+                    Piece::Byte => "byte:",
+                    Piece::Real(n) => {
+                        args.push(ei(*n));
+                        "number:places:"
+                    }
+                    Piece::Hex(up) => {
+                        args.push(Expr::Bool(*up));
+                        "hex:upper:"
+                    }
+                    _ => "integer:",
+                });
+                if let Piece::Wide(_, w, _) = p {
+                    s.push_str("width:flags:");
+                    args.push(ei(*w));
+                    args.push(ei(p.flags()));
+                }
+                prints.push(c.call(None, "WYVOutput", &s, &args, false)?);
+            }
+            sets.extend(prints);
+            Ok(all_then(sets, Code::Skip))
+        })?;
+        Ok((code, c))
+    }
+
+    /// A call that stands alone.
+    fn called(&self, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        if let Expr::Call(x, s, args) = e {
+            if let Some((_, ty, level)) = c.growing.iter().find(|g| g.0 == *x) {
+                c.still(x)?;
+                let count = count_name(x);
+                let code = match (s.as_str(), args.as_slice()) {
+                    ("addObject:", [e]) => c.add_to(x, ty, *level, e)?,
+                    ("removeAllObjects", []) => set(&count, u64_of(0)),
+                    ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
+                    ("sort", []) => {
+                        if Number::named(ty).is_none() {
+                            return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
+                        }
+                        c.call(None, "WYVSort", &format!("{}:count:", ty), &[ev(x), ev(&count)], false)?
+                    }
+                    ("removeLastObject", []) => set(&count, bin(Op::Sub, uv(&count), u64_of(1))),
+                    _ => return c.err(format!("an array has `addObject:`, `removeLastObject`, `removeAllObjects` and `sort`, and `{}`, and `addObjectsFromArray:`; there is no `{}`", count, s)),
+                };
+                return Ok((code, c));
+            }
+            if s == "sort" && args.is_empty() {
+                if let Some(p) = c.array_named(x) {
+                    c.still(x)?;
+                    let t = match p.ty.elem() {
+                        Some(t) => t,
+                        None => return c.err(format!("`{}` is not an array", x)),
+                    };
+                    if p.ty.is_const() {
+                        return c.err(format!("`{}` is `const`, so it cannot be sorted", x));
+                    }
+                    let n = if lookup(&c.levels, x).is_some() { length_name(x) } else {
+                        match lookup(&c.lens, x) {
+                            Some(n) => n.clone(),
+                            None => return c.err(format!("sorting `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
+                        }
+                    };
+                    if factors(&n).is_some() {
+                        return c.cannot(String::from("sorting an array whose length is a product"));
+                    }
+                    let n = if n.starts_with(".n.") { many_of(x) } else { n };
+                    let code = c.call(None, "WYVSort", &format!("{}:count:", t.name()), &[ev(x), Expr::Var(n)], false)?;
+                    return Ok((code, c));
+                }
+            }
+        }
+        let (calls, e) = pulled_call(&c.temp, &c.fitted(e));
+        let code = c.with_pulled(&calls, &e, &|c, e| c.invoke(None, e))?;
+        Ok((code, c))
+    }
+
+    /// The array must outlive the call: it was passed in, or is from the caller's pool.
+    fn lives(&self, x: &str) -> E<()> {
+        match lookup(&self.levels, x) {
+            _ if self.is_param(x) => Ok(()),
+            Some(0) => Ok(()),
+            Some(_) => self.err(String::from("what a pool holds is gone when it closes: allocate outside it what is to be returned")),
+            None => self.err(format!("`{}` is a buffer, which is freed on return; use `arrayWithLength:`", x)),
+        }
+    }
+
+    fn give_string(&self, e: &Expr) -> E<(Code, Ctx<'a>)> {
+        let (off, n) = (String::from(".ret.off"), String::from(".ret.n"));
+        let (first, v, c) = match self.view(e) {
+            Some(v) => (Code::Skip, v, self.clone()),
+            None => {
+                let (first, c) = self.string_named(".out", &[e.clone()], false, self.line)?;
+                match c.string(".out") {
+                    Some(v) => (first, v.clone(), c),
+                    None => return self.err(String::from("a string is needed here")),
+                }
+            }
+        };
+        let start = c.expr(Number::UInt64, v.start.as_ref().unwrap_or(&ei(0)))?;
+        let mut all = vec![first, seq(set(&off, start), set(&n, c.expr(Number::UInt64, &v.length)?))];
+        all.extend(c.closing());
+        if let Some((text, name)) = c.literals.iter().find(|l| l.1 == v.bytes) {
+            // a literal is always there, and gets a name that says so
+            let x = format!(".out{}", name);
+            all.push(Code::Lit(0, x.clone(), text.clone()));
+            let len = size_name(&x);
+            return Ok((all_then(all, Code::RetPart(x, len, off, n)), c));
+        }
+        if lookup(&c.levels, &v.bytes).map_or(false, |k| *k > 0) {
+            return c.err(String::from("what a pool holds is gone when it closes: make outside it the string that is to be returned"));
+        }
+        c.lives(&v.bytes)?;
+        match lookup(&c.lens, &v.bytes) {
+            Some(len) => {
+                let last = Code::RetPart(v.bytes.clone(), len.clone(), off, n);
+                Ok((all_then(all, last), c))
+            }
+            None => c.err(String::from("this string has no known length")),
+        }
+    }
+
+    fn give_array(&self, t: Number, e: &Expr) -> E<(Code, Ctx<'a>)> {
+        let c = self.clone();
+        let (off, n) = (String::from(".ret.off"), String::from(".ret.n"));
+        if is_call(e) {
+            if c.pools > 0 {
+                return c.err(String::from("what a pool holds is gone when it closes: allocate outside it what is to be returned"));
+            }
+            let (first, c) = c.array_new(t.name(), ".out", e, c.line)?;
+            let sizes = vec![first, set(&off, u64_of(0)), set(&n, uv(&length_name(".out")))];
+            return Ok((all_then(sizes, Code::RetPart(String::from(".out"), size_name(".out"), off, n)), c));
+        }
+        let (x, start) = match pointer(e) {
+            Some(p) => p,
+            None => return c.err(String::from("an array is needed here: its name, that plus an offset, or `[WYVArray<…> arrayWithLength:n]`")),
+        };
+        let p = match c.array_named(&x) {
+            Some(p) => p,
+            None => return c.err(format!("`{}` is not an array", x)),
+        };
+        if p.ty.elem() != Some(t) {
+            return c.err(format!("`{}` does not hold {}", x, shown(t)));
+        }
+        if p.ty.is_const() {
+            return c.err(format!("`{}` is `const`, and what is returned may be written to", x));
+        }
+        if c.records.iter().any(|r| r.names().contains(&x)) {
+            return c.cannot(String::from("returning a field of an array of structs"));
+        }
+        c.lives(&x)?;
+        let len = match lookup(&c.lens, &x) {
+            Some(len) => len.clone(),
+            None => return c.err(format!("returning `{}` needs its length: add @bounds({}: <length parameter>)", x, x)),
+        };
+        if factors(&len).is_some() {
+            return c.cannot(String::from("returning an array whose length is a product"));
+        }
+        let whole = Expr::Var(if c.grown(&x).is_some() { count_name(&x) } else if lookup(&c.levels, &x).is_some() { length_name(&x) } else { len.clone() });
+        let start = start.unwrap_or(ei(0));
+        if has_call(&start) {
+            return c.cannot(String::from("a call in the offset: put its result in a variable first"));
+        }
+        let mut all = vec![set(&off, c.expr(Number::UInt64, &start)?)];
+        all.push(set(&n, c.expr(Number::UInt64, &eb(Op::Sub, whole, start))?));
+        all.extend(c.closing());
+        Ok((all_then(all, Code::RetPart(x, len, off, n)), c))
+    }
+
+    fn give(&self, e: &Expr, line: u64) -> E<(Code, Ctx<'a>)> {
+        let c = self.at(line);
+        match &c.sig.gives {
+            Gives::String => return c.give_string(e),
+            Gives::Array(t) => return c.give_array(*t, e),
+            Gives::Struct(ty) => {
+                let none = Vec::new();
+                let fs = c.fields(ty).unwrap_or(&none);
+                let (first, inner, es) = c.fields_of(ty, e)?;
+                let mut all = vec![first];
+                for ((f, t), e) in fs.iter().zip(es.iter()) {
+                    all.push(Code::Set(*t, format!(".value.{}", f), inner.expr(*t, e)?));
+                }
+                let mut out: Vec<(Number, String)> = fs.iter().map(|(f, t)| (*t, format!(".value.{}", f))).collect();
+                all.extend(c.closing());
+                let last = if out.len() == 1 {
+                    Code::RetVal(out[0].0, var(out[0].0, &out[0].1))
+                } else if out.is_empty() {
+                    Code::Hand(None, Vec::new(), Vec::new())
+                } else {
+                    let first = out.remove(0);
+                    Code::Hand(Some(first), Vec::new(), out)
+                };
+                return Ok((all_then(all, last), c));
+            }
+            _ => {}
+        }
+        let t = match c.sig.flat.ret {
+            Some(t) => t,
+            None => return c.err(String::from("a `void` function returns no value")),
+        };
+        if c.pools == 0 {
+            let code = c.with_calls(e, &|c, e| Ok(Code::RetVal(t, c.expr(t, e)?)))?;
+            return Ok((code, c));
+        }
+        // the value first, as it may come from what the pools hold
+        let value = c.assigned(t, ".value", e)?;
+        Ok((seq(value, all_then(c.closing(), Code::RetVal(t, var(t, ".value")))), c))
+    }
+
+    fn stmt(&self, s: &Stmt) -> E<(Code, Ctx<'a>)> {
+        match s {
+            Stmt::Declare(t, x, e, line) => {
+                let mut c = self.at(*line);
+                c.fresh(x)?;
+                let code = c.assigned(*t, x, &fit(e, *t))?;
+                c.add_var(x.clone(), *t, true);
+                Ok((code, c))
+            }
+            // of the type that the value has: what a `switch` is about
+            Stmt::Record(ty, x, es, _, line) if ty == "#same" => {
+                let e = es.first().cloned().unwrap_or(ei(0));
+                let c = self.at(*line);
+                let t = c.ty_of(&e);
+                if t.map_or(false, |t| is_float(t)) {
+                    return c.err(String::from("a `switch` takes a whole number"));
+                }
+                self.stmt(&Stmt::Declare(t.unwrap_or(Number::Int), x.clone(), e, *line))
+            }
+            // strings and structs have their type by now: see `surface.rt`
+            Stmt::Record(ty, x, es, _, line) if ty == "#auto" => {
+                let e = es.first().cloned().unwrap_or(ei(0));
+                let c = self.at(*line);
+                match c.ty_of(&e).or(written(&e)).or(written(&eb(Op::Add, e.clone(), ei(0)))) {
+                    Some(t) => self.stmt(&Stmt::Declare(t, x.clone(), e, *line)),
+                    None => c.err(format!("the type of `{}` is not clear here: write it", x)),
+                }
+            }
+            Stmt::Record(ty, x, es, list, line) if ty == "WYVString" => self.string_named(x, es, *list, *line),
+            Stmt::Record(ty, x, es, list, line) => self.struct_new(ty, x, es, *list, *line),
+            Stmt::Pointer(ty, x, e, line) => self.array_new(ty, x, e, *line),
+            // a `const` variable, once it has its value
+            Stmt::Growing(ty, x, _, _) if ty == "fixed" => {
+                let mut c = self.clone();
+                let inside = format!("{}.", x);
+                for v in c.vars.iter_mut() {
+                    if v.0 == *x || v.0.starts_with(&inside) {
+                        v.1.1 = false;
+                    }
+                }
+                for p in c.arrays.iter_mut() {
+                    if p.name == *x || p.name.starts_with(&inside) {
+                        if let Type::Pointer(_, is_const) = &mut p.ty {
+                            *is_const = true;
+                        }
+                    }
+                }
+                c.fixed.insert(0, x.clone());
+                Ok((Code::Skip, c))
+            }
+            Stmt::Growing(ty, x, room, line) => {
+                let made = Expr::Call(ty.clone(), String::from("alloc:"), vec![room.clone()]);
+                let (code, mut c) = self.array_new(ty, x, &made, *line)?;
+                c.growing.insert(0, (x.clone(), ty.clone(), c.pools));
+                c.add_var(count_name(x), Number::UInt64, false);
+                Ok((seq(code, set(&count_name(x), u64_of(0))), c))
+            }
+            Stmt::Pool(b, line) => {
+                let mut c = self.at(*line);
+                c.pools += 1;
+                let code = c.stmts(b)?;
+                Ok((seq(Code::Open(self.pools), seq(code, Code::Close(self.pools))), self.clone()))
+            }
+            Stmt::Records(_, x, _, line) | Stmt::Buffer(_, x, _, line) => {
+                self.at(*line).err(format!("buffer `{}` must be declared before the other statements of its function", x))
+            }
+            Stmt::Set(x, add, e, line) => self.set_var(x, *add, e, *line),
+            Stmt::Assign(a, i, add, e, line) => self.assign(a, i, *add, e, *line),
+            Stmt::Log(parts, line) => self.log(parts, *line),
+            Stmt::Leave(stay, line) => match &self.jump {
+                Some(j) => Ok((Code::Set(Number::Int, j.clone(), Val::Lit(Number::Int, if *stay { 2 } else { 1 })), self.clone())),
+                None => self.at(*line).err(format!("`{}` outside a loop", if *stay { "continue" } else { "break" })),
+            },
+            Stmt::Do(e, line) => self.called(e, *line),
+            Stmt::If(q, a, b, line) => {
+                let c = self.at(*line);
+                if b.is_empty() {
+                    match q {
+                        // a block, for the names in it
+                        Expr::Bool(true) => {
+                            if let Some((i, b)) = c.counted(a) {
+                                c.fresh(&i)?;
+                                return Ok((c.stmts(&b)?, c));
+                            }
+                            return Ok((c.stmts(a)?, c));
+                        }
+                        // with nothing else to do, one test inside the other says the same without a variable
+                        Expr::Binary(Op::And, p, q) => {
+                            let inner = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
+                            return self.stmt(&Stmt::If((**p).clone(), vec![inner], Vec::new(), *line));
+                        }
+                        _ => {}
+                    }
+                }
+                let code = c.with_calls(q, &|inner, q| Ok(branch(inner.asked(q)?, c.stmts(a)?, c.stmts(b)?)))?;
+                Ok((code, c))
+            }
+            Stmt::While(q, b, step, line) => {
+                let c = self.at(*line);
+                let step = c.stmts(step)?;
+                Ok((c.rounds(q, b, step)?, c))
+            }
+            Stmt::Loop(iv, lo, sub, hi, b, line) => {
+                let c = self.at(*line);
+                c.fresh(iv)?;
+                if has_call(hi) {
+                    return c.cannot(String::from("a call in a loop bound: put its result in a variable"));
+                }
+                let mut inner = c.with_var(iv, Number::UInt64);
+                if let Some(w) = walked_by(iv) {
+                    inner.walked.insert(0, w);
+                }
+                let step = set(iv, bin(Op::Add, uv(iv), u64_of(1)));
+                let step = if c.marks { marked(*line, step) } else { step };
+                let rounds = inner.rounds(&eb(Op::Lt, loop_left(iv, *sub), hi.clone()), b, step)?;
+                Ok((seq(set(iv, u64_of(*lo)), rounds), c))
+            }
+            Stmt::Return(Some(e), line) => self.give(e, *line),
+            Stmt::Return(None, line) => {
+                let what = match &self.sig.gives {
+                    Gives::Nothing => return Ok((all_then(self.closing(), Code::Ret), self.clone())),
+                    Gives::Struct(n) if n == BOX => String::from("a string"),
+                    Gives::Struct(n) => format!("a `{}`", n),
+                    Gives::Value(_) => String::from("a value"),
+                    Gives::String => String::from("a string"),
+                    Gives::Array(_) => String::from("an array"),
+                };
+                self.at(*line).err(format!("this function returns {}", what))
+            }
+        }
+    }
+
+    /// `[x addObject:e]`. If there is no room, twice as much is taken from the pool, and what is in the array
+    /// moves there. The room it had is free again when the pool closes.
+    fn add_to(&self, x: &str, ty: &str, level: usize, e: &Expr) -> E<Code> {
+        if self.pools != level {
+            // of a dictionary, an array of its own is meant
+            return self.closed_here(x, vec![String::from("collect what is to be added, and add it after the inner @autoreleasepool")]);
+        }
+        let count = count_name(x);
+        let length = length_name(x);
+        let room = self.room(x);
+        // the elements' parts: the array, a variable for the new value
+        let mut parts: Vec<(String, String, Number)> = Vec::new();
+        let value = match self.array_of_structs(x) {
+            Some(q) => {
+                let (first, inner, es) = self.fields_of(ty, e)?;
+                let mut sets = Vec::new();
+                for ((f, t), e) in q.fields.iter().zip(es.iter()) {
+                    sets.push(Code::Set(*t, format!(".new.{}", f), inner.expr(*t, e)?));
+                }
+                parts.extend(q.fields.iter().map(|(f, t)| (q.field(f), format!(".new.{}", f), *t)));
+                seq(first, all_then(sets, Code::Skip))
+            }
+            None => {
+                let t = match Number::named(ty) {
+                    Some(t) => t,
+                    None => return self.err(format!("`{}` is not a type", ty)),
+                };
+                let v = format!(".new.{}", shown(t));
+                let value = self.assigned(t, &v, e)?;
+                parts.push((String::from(x), v, t));
+                value
+            }
+        };
+        let mut grow = vec![set(&length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)))];
+        let mut put = Vec::new();
+        for (a, v, t) in parts.iter() {
+            grow.push(Code::Grow(self.pools, *t, a.clone(), length.clone()));
+            put.push(Code::Store(*t, a.clone(), size_name(a), uv(&count), var(*t, v)));
+        }
+        let put = all_then(put, Code::Skip);
+        // in each branch by itself: where there was room, it need not be checked again
+        let test = cmp(Number::UInt64, Op::Ge, uv(&count), room);
+        Ok(all_then(vec![value, branch(test, all_then(grow, put.clone()), put), set(&count, bin(Op::Add, uv(&count), u64_of(1)))], Code::Skip))
+    }
+
+    /// `[x addObjectsFromArray:y]`: room for all of them at once, then a copy. `y` may be a string.
+    fn add_all(&self, x: &str, ty: &str, level: usize, y: &Expr) -> E<Code> {
+        if self.pools != level {
+            return self.closed_here(x, Vec::new());
+        }
+        let t = match Number::named(ty) {
+            Some(t) => t,
+            None => return self.cannot(format!("adding many `{}` at once", ty)),
+        };
+        let (from, many) = match (self.view(y), y) {
+            (Some(v), _) => (match v.start {
+                None => ev(&v.bytes),
+                Some(s) => eb(Op::Add, ev(&v.bytes), s),
+            }, v.length),
+            (None, Expr::Var(a)) => (ev(a), ev(&many_of(a))),
+            _ => return self.err(String::from("the name of an array is needed here")),
+        };
+        let count = count_name(x);
+        let length = length_name(x);
+        let room = self.room(x);
+        let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
+        let more = seq(set(&length, bin(Op::Add, room.clone(), uv(".all"))), Code::Grow(self.pools, t, String::from(x), length.clone()));
+        let all = vec![
+            set(".many", self.expr(Number::UInt64, &many)?),
+            set(".was", uv(&count)),
+            set(".all", bin(Op::Add, uv(&count), uv(".many"))),
+            branch(cmp(Number::UInt64, Op::Gt, uv(".all"), room), more, Code::Skip),
+            set(&count, uv(".all")),
+            inner.call(None, "WYVCopy", &format!("{}:to:count:", word(t)), &[from, eb(Op::Add, ev(x), ev(".was")), ev(".many")], false)?,
+        ];
+        Ok(all_then(all, Code::Skip))
+    }
+
+    fn stmts(&self, body: &[Stmt]) -> E<Code> {
+        let s = match body.first() {
+            Some(s) => s,
+            None => return Ok(Code::Skip),
+        };
+        let rest = &body[1..];
+        if let Some(mut first) = self.taken_apart(s) {
+            first.extend_from_slice(rest);
+            return self.stmts(&first);
+        }
+        let (a, c) = self.stmt(s)?;
+        let a = if self.marks { marked(s.line(), a) } else { a };
+        if rest.is_empty() {
+            return Ok(a);
+        }
+        let rest = c.stmts(rest)?;
+        Ok(seq(a, match &self.jump {
+            Some(j) if leaves(s) => branch(cmp(Number::Int, Op::Eq, var(Number::Int, j), Val::Lit(Number::Int, 0)), rest, Code::Skip),
+            _ => rest,
+        }))
+    }
+}
+
+/// What a loop compares to its end.
+fn loop_left(iv: &str, sub: u64) -> Expr {
+    if sub == 0 { ev(iv) } else { eb(Op::Add, ev(iv), ei(sub)) }
+}
+
+/// What all the functions of a program share.
+pub struct Shared<'a> {
+    pub columnar: &'a [String],
+    pub structs: &'a [(String, Fields)],
+    pub parts: &'a [(String, String, String)],
+    pub layouts: &'a [(String, Vec<u64>, u64)],
+    pub callees: &'a [Callee],
+}
+
+fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {
+    let mut m = mistake(line, String::from(message));
+    m.code = Some("WVN081");
+    m.notes = notes.iter().map(|n| String::from(*n)).collect();
+    Err(vec![m])
+}
+
+pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: bool) -> E<Fun> {
+    let k = &s.contracts;
+    let structs = all.structs;
+    if k.vectorize.is_some() || k.airborne || !k.limits.is_empty() {
+        let mut m: Mistake = mistake(line, String::from("@vectorize, @limit and @profile apply to kernels, and this uses more than a kernel may"));
+        m.unsupported = true;
+        if s.flat.shape.iter().any(|p| p.1.as_ref().map_or(false, |r| !all.columnar.contains(&r.ty))) {
+            m.notes.push(String::from("a kernel takes structs with @layout(columns), and works on their `float` fields"));
+        }
+        return Err(vec![m]);
+    }
+    if !k.aligns.is_empty() {
+        let mut m = mistake(line, String::from("@align is for kernels so far, and this uses more than a kernel may"));
+        m.unsupported = true;
+        return Err(vec![m]);
+    }
+    // a parameter is a variable like any other, but for a length, which the checks go by
+    let is_length = |x: &str| k.bounds.iter().any(|b| b.1 == x || factors(&b.1).map_or(false, |f| f.0 == x || f.1 == x));
+    let mut c = Ctx {
+        callees: all.callees, sig: s, consts, structs, parts: all.parts, columnar: all.columnar,
+        arrays: s.params.iter().filter(|p| p.ty.elem().is_some()).cloned().collect(),
+        lens: k.bounds.clone(), vars: Vec::new(), line, temp: String::from(".c"), depth: 0, jump: None,
+        records: Vec::new(), values: Vec::new(), strings: Vec::new(), literals: Vec::new(), pools: 0, levels: Vec::new(),
+        growing: Vec::new(), marks: marks && k.accel.is_none(), into: None, base: None, resets: Vec::new(),
+        walked: Vec::new(), fixed: Vec::new(),
+    };
+    for p in s.params.iter() {
+        if let Some(t) = p.ty.scalar() {
+            c.vars.push((p.name.clone(), (t, !is_length(&p.name) && !p.name.contains('.'))));
+        }
+    }
+    for (x, r) in s.flat.shape.iter() {
+        if let Some(r) = r {
+            if s.flat.values.contains(x) { c.values.push(r.clone()) } else { c.records.push(r.clone()) }
+        }
+    }
+    for x in s.flat.strings.iter() {
+        c.strings.push((x.clone(), View { bytes: format!("{}.bytes", x), start: None, length: Expr::Var(length_name(x)) }));
+    }
+    // buffers come first; their lengths may use the parameters
+    let mut bufs: Vec<Buf> = Vec::new();
+    let mut at = 0;
+    let add_buf = |c: &mut Ctx, bufs: &mut Vec<Buf>, name: String, elem: Number, len: Val, data: Vec<u8>, is_const: bool| {
+        c.arrays.push(Param { name: name.clone(), ty: Type::Pointer(elem, is_const), noalias: !is_const });
+        c.lens.push((name.clone(), size_name(&name)));
+        bufs.push(Buf { name, elem, len, data });
+    };
+    while at < body.len() {
+        let (x, len, line) = match &body[at] {
+            Stmt::Buffer(_, x, len, line) | Stmt::Records(_, x, len, line) => (x, len, *line),
+            _ => break,
+        };
+        c.line = line;
+        c.fresh(x)?;
+        let too_much = has_call(len) || reads_array(len);
+        let bad = "a buffer's length may use only the function's parameters";
+        match &body[at] {
+            Stmt::Records(ty, _, _, _) => {
+                let fields = match lookup(structs, ty) {
+                    Some(fs) => fs.clone(),
+                    None => return c.err(format!("`{}` is not a struct", ty)),
+                };
+                if too_much {
+                    return c.err(String::from(bad));
+                }
+                let r = Record { base: x.clone(), ty: ty.clone(), fields, columns: false, layout: None };
+                for (f, t) in r.fields.iter() {
+                    let len = c.expr(Number::UInt64, len)?;
+                    add_buf(&mut c, &mut bufs, r.field(f), *t, len, Vec::new(), false);
+                }
+                c.records.push(r);
+            }
+            Stmt::Buffer(t, _, _, _) => {
+                if too_much {
+                    return c.err(String::from(bad));
+                }
+                let len = c.expr(Number::UInt64, len)?;
+                add_buf(&mut c, &mut bufs, x.clone(), *t, len, Vec::new(), false);
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    let rest = &body[at..];
+    // the literals: constants, each once
+    let mut literals = Vec::new();
+    literals_in(rest, &mut literals);
+    for (i, text) in literals.into_iter().enumerate() {
+        let name = format!(".text{}", i);
+        add_buf(&mut c, &mut bufs, name.clone(), Number::Byte, u64_of(text.len() as u64), text.clone(), true);
+        c.literals.push((text, name));
+    }
+    // somewhere to put a struct from a variable, for the types that turn out to need it
+    let ones: Vec<Record> = structs.iter().map(|(ty, fs)| Record { base: one_of(ty), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None }).collect();
+    for r in ones.iter() {
+        for (f, t) in r.fields.iter() {
+            c.arrays.push(Param { name: r.field(f), ty: Type::Pointer(*t, false), noalias: true });
+            c.lens.push((r.field(f), size_name(&r.field(f))));
+        }
+        c.records.push(r.clone());
+    }
+    // the arrays it can grow get a name that can move, and all but the callers' own checks see only that
+    let mut first: Vec<Code> = Vec::new();
+    let mut hands: Vec<(String, String)> = Vec::new();
+    for (x, ty) in s.flat.grows.iter() {
+        c.fresh(x)?;
+        let mut own: Vec<(String, Number, String)> = Vec::new();
+        let fields = lookup(structs, ty);
+        match (Number::named(ty), fields) {
+            (Some(t), _) => own.push((x.clone(), t, place_of(x))),
+            (None, Some(fs)) => own.extend(fs.iter().map(|(f, t)| (format!("{}.{}", x, f), *t, format!("{}.{}", place_of(x), f)))),
+            _ => {}
+        }
+        let count = count_name(x);
+        for (y, t, from) in own.into_iter() {
+            c.bind(&y, t, false, false);
+            first.push(Code::Name(0, t, y.clone(), from, room_of(x)));
+            hands.push((y, count.clone()));
+        }
+        if let Some(fs) = fields {
+            c.records.insert(0, Record { base: x.clone(), ty: ty.clone(), fields: fs.clone(), columns: false, layout: None });
+        }
+        first.push(set(&count, uv(&filled_of(x))));
+        c.growing.insert(0, (x.clone(), ty.clone(), 0));
+        c.add_var(count, Number::UInt64, false);
+    }
+    resets(rest, &mut c.resets);
+    let mut b = c.stmts(rest)?;
+    if !hands.is_empty() {
+        b = b.handing(&hands);
+        if s.flat.ret.is_none() {
+            b = seq(b, Code::Hand(None, hands.clone(), Vec::new()));
+        }
+        b = all_then(first, b);
+    }
+    let calls = b.calls();
+    let passes = |x: &String| calls.iter().any(|k| k.args.iter().any(|a| matches!(a, Arg::Ptr(y, _) if x == y)));
+    let mut records = c.records;
+    for r in ones.iter() {
+        if r.names().iter().any(|x| passes(x)) {
+            for (f, t) in r.fields.iter() {
+                bufs.push(Buf { name: r.field(f), elem: *t, len: u64_of(1), data: Vec::new() });
+            }
+        } else {
+            records.retain(|o| o.base != r.base);
+        }
+    }
+    let mut made = Vec::new();
+    allocated(rest, &mut made);
+    for (ty, x) in made.into_iter() {
+        if let Some(fs) = lookup(structs, &ty) {
+            records.push(Record { base: x, fields: fs.clone(), ty, columns: false, layout: None });
+        }
+    }
+    let gives = gives_array(s);
+    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !body.last().map_or(false, |s| goes_on(s)) {
+        return Err(vec![mistake(line, String::from("not every path returns a value"))]);
+    }
+    for r in records.iter_mut() {
+        r.columns = all.columnar.contains(&r.ty);
+        r.layout = all.layouts.iter().find(|l| l.0 == r.ty).map(|l| (l.1.clone(), l.2));
+    }
+    let fun = Fun {
+        iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
+        gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
+        threads: k.threads, records, line, peak: k.peak.clone(), marked: false,
+    };
+    if !fun.binds_ok() {
+        return Err(vec![mistake(line, String::from("two arrays here have one name, but another type or another pool; give one of them a name of its own"))]);
+    }
+    if !fun.returns_ok() {
+        return Err(vec![mistake(line, String::from("a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"))]);
+    }
+    let product = matrix::product(&fun);
+    if fun.accel.is_some() && !matrix::is_sme(&fun) && !matrix::is_scan(&fun) {
+        return match fun.accel {
+            Some(Accel::Outer) => refused(line, "outer product required, but these are not the loops of one", &[
+                "@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` @noalias, and",
+                "for p < depth, for i < rows, for j < columns:",
+                "  c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);",
+            ]),
+            Some(Accel::Product) => refused(line, "matrix product required, but these are not the loops of one", &[
+                "@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` @noalias, and",
+                "for i < rows, for j < columns:",
+                "  float sum = 0.0f;",
+                "  for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);",
+                "  c[i * columns + j] = sum;",
+            ]),
+            Some(Accel::Scan) | Some(Accel::Near) => refused(line, "scan required, but these are not the loops of one", &[
+                "@bounds(a: n, b: n) on arrays of WYVByte, and no more than this, with one or more tests:",
+                "  for (WYVUInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }",
+                "  return n;",
+            ]),
+            _ => refused(line, "transposition required, but these are not the loops of one", &[
+                "@bounds(a: rows * columns, out: columns * rows), with `out` @noalias, and",
+                "for p < columns, for i < rows:",
+                "  out[p * rows + i] = a[i * columns + p];",
+            ]),
+        };
+    }
+    if let Some(g) = &fun.peak {
+        if product.is_none() {
+            let mut m = mistake(g.line, String::from("@peak is for a kernel that is one loop over a parameter, and for a function with @product"));
+            m.unsupported = true;
+            return Err(vec![m]);
+        }
+        if g.size.map_or(false, |n| n > 4096) {
+            return Err(vec![mistake(g.line, String::from("@peak measures products of at most 4096 rows and columns"))]);
+        }
+    }
+    if fun.threads > 1 && !product.map_or(false, |p| p.divides()) {
+        return refused(line, "the rows cannot be shared out among threads here", &[
+            "each thread gets fewer rows: their number needs a parameter to itself, which is not also that of the columns",
+            "`a`, `b` and `c` have to be three parameters",
+        ]);
+    }
+    Ok(fun)
+}

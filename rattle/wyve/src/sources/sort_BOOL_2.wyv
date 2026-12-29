@@ -1,0 +1,733 @@
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+}
++ (void)BOOLFixed8:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 8) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+}
++ (void)BOOLFixed9:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 9) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+}
++ (void)BOOLFixed10:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 10) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+}
++ (void)BOOLFixed11:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 11) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+}
++ (void)BOOLFixed12:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 12) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    BOOL v11 = xs[11];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { BOOL t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { BOOL t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { BOOL t = v3; v3 = v11; v11 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { BOOL t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+}
++ (void)BOOLFixed13:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 13) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    BOOL v11 = xs[11];
+    BOOL v12 = xs[12];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { BOOL t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { BOOL t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { BOOL t = v8; v8 = v12; v12 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { BOOL t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { BOOL t = v4; v4 = v12; v12 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { BOOL t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+}
++ (void)BOOLFixed14:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 14) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    BOOL v11 = xs[11];
+    BOOL v12 = xs[12];
+    BOOL v13 = xs[13];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { BOOL t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { BOOL t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { BOOL t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { BOOL t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { BOOL t = v9; v9 = v13; v13 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { BOOL t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { BOOL t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { BOOL t = v5; v5 = v13; v13 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { BOOL t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+}
++ (void)BOOLFixed15:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 15) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    BOOL v11 = xs[11];
+    BOOL v12 = xs[12];
+    BOOL v13 = xs[13];
+    BOOL v14 = xs[14];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { BOOL t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { BOOL t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { BOOL t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { BOOL t = v12; v12 = v14; v14 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { BOOL t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { BOOL t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { BOOL t = v10; v10 = v14; v14 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { BOOL t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { BOOL t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { BOOL t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { BOOL t = v6; v6 = v14; v14 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { BOOL t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+}
++ (void)BOOLFixed16:(const BOOL *)xs to:(BOOL *)to count:(WYVUInteger)n
+{
+    if (n != 16) { return; }
+    BOOL v0 = xs[0];
+    BOOL v1 = xs[1];
+    BOOL v2 = xs[2];
+    BOOL v3 = xs[3];
+    BOOL v4 = xs[4];
+    BOOL v5 = xs[5];
+    BOOL v6 = xs[6];
+    BOOL v7 = xs[7];
+    BOOL v8 = xs[8];
+    BOOL v9 = xs[9];
+    BOOL v10 = xs[10];
+    BOOL v11 = xs[11];
+    BOOL v12 = xs[12];
+    BOOL v13 = xs[13];
+    BOOL v14 = xs[14];
+    BOOL v15 = xs[15];
+    if (v1 < v0) { BOOL t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { BOOL t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { BOOL t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { BOOL t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { BOOL t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { BOOL t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { BOOL t = v12; v12 = v13; v13 = t; }
+    if (v15 < v14) { BOOL t = v14; v14 = v15; v15 = t; }
+    if (v2 < v0) { BOOL t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { BOOL t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { BOOL t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { BOOL t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { BOOL t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { BOOL t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { BOOL t = v12; v12 = v14; v14 = t; }
+    if (v15 < v13) { BOOL t = v13; v13 = v15; v15 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { BOOL t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { BOOL t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { BOOL t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { BOOL t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { BOOL t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { BOOL t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { BOOL t = v10; v10 = v14; v14 = t; }
+    if (v15 < v11) { BOOL t = v11; v11 = v15; v15 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { BOOL t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { BOOL t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { BOOL t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { BOOL t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { BOOL t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { BOOL t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { BOOL t = v6; v6 = v14; v14 = t; }
+    if (v15 < v7) { BOOL t = v7; v7 = v15; v15 = t; }
+    if (v8 < v4) { BOOL t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { BOOL t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { BOOL t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { BOOL t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { BOOL t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { BOOL t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { BOOL t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { BOOL t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { BOOL t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { BOOL t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { BOOL t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { BOOL t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { BOOL t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { BOOL t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { BOOL t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { BOOL t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { BOOL t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+    to[15] = v15;
+}
+
++ (void)BOOLInto:(const BOOL *)from to:(BOOL *)xs via:(BOOL *)other count:(WYVUInteger)n by:(int (^)(BOOL, BOOL))order
+{
+    if (n <= 16) { [WYVSort BOOLFixed:from to:xs count:n]; return; }
+    WYVUInteger h = n / 2;
+    [WYVSort BOOLInto:from to:other via:xs count:h by:order];
+    [WYVSort BOOLInto:from + h to:other + h via:xs + h count:n - h by:order];
+    [WYVSort BOOLJoin:other to:xs count:n by:order];
+}
++ (void)BOOLHalved:(BOOL *)xs count:(WYVUInteger)n
+{
+    BOOL via[32];
+    if (n > 32) { return; }
+    [WYVSort BOOLInto:xs to:xs via:via count:n by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)BOOLHalvedMore:(BOOL *)xs count:(WYVUInteger)n
+{
+    BOOL via[128];
+    if (n > 128) { return; }
+    [WYVSort BOOLInto:xs to:xs via:via count:n by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
+
++ (void)BOOL:(BOOL *)xs count:(WYVUInteger)n
+{
+    if (n <= 16) { [WYVSort BOOLFixed:xs to:xs count:n]; return; }
+    if (n <= 32) { [WYVSort BOOLHalved:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    BOOL first = xs[0];
+    BOOL middle = xs[n / 2];
+    BOOL last = xs[n - 1];
+    if (first > middle && middle > last) {
+        WYVUInteger falls = [WYVSort BOOLOn:xs + 1 next:xs count:n - 1 by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort BOOLMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort BOOLRun:xs count:n by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    if (run == n) { return; }
+    if (n <= 128) { [WYVSort BOOLHalvedMore:xs count:n]; return; }
+    [WYVSort BOOL:xs count:n by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)BOOLDownFew:(BOOL *)xs count:(WYVUInteger)n
+{
+    BOOL to[32];
+    if (n > 32) { return; }
+    [WYVSort BOOLInto:xs to:to via:xs count:n by:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    for (WYVUInteger k = 0; k < n; k++) { BOOL x = to[n - 1 - k]; xs[k] = x; }
+}
++ (void)BOOLDown:(BOOL *)xs count:(WYVUInteger)n
+{
+    if (n <= 32) { [WYVSort BOOLDownFew:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    BOOL first = xs[0];
+    BOOL middle = xs[n / 2];
+    BOOL last = xs[n - 1];
+    if (first < middle && middle < last) {
+        WYVUInteger falls = [WYVSort BOOLOn:xs + 1 next:xs count:n - 1 by:^(BOOL a, BOOL b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        if (falls == n - 1) { [WYVSort BOOLMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    WYVUInteger run = [WYVSort BOOLRun:xs count:n by:^(BOOL a, BOOL b) { return a > b ? -1 : a < b ? 1 : 0; }];
+    if (run == n) { return; }
+    [WYVSort BOOL:xs count:n];
+    [WYVSort BOOLMirror:xs with:xs + (n - n / 2) count:n / 2];
+}
+@end

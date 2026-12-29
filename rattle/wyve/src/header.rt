@@ -1,0 +1,272 @@
+//! What other languages see of a module: a C header, which Swift reads as well (`Header.lean`).
+
+use crate::load::is_prelude;
+use crate::program::Program;
+use crate::tree::*;
+use crate::typed::*;
+
+pub fn c_name(t: Number) -> &'static str {
+    match t {
+        Number::Float => "float",
+        Number::Int => "int",
+        Number::UInt64 => "size_t",
+        Number::Byte => "unsigned char",
+        Number::Int64 => "int64_t",
+        Number::Double => "double",
+        Number::Bool => "_Bool",
+    }
+}
+
+pub fn c_type(t: &Type) -> String {
+    match t {
+        Type::Value(t) => String::from(c_name(*t)),
+        Type::Pointer(t, is_const) => format!("{}{}*", if *is_const { "const " } else { "" }, c_name(*t)),
+        _ => String::from("void"),
+    }
+}
+
+/// Words that C or C++ keep for themselves, and Wyve does not.
+const C_WORDS: [&str; 56] = [
+    "auto", "bool", "break", "case", "catch", "char", "class", "const", "continue", "default", "delete", "do", "double",
+    "else", "enum", "extern", "false", "float", "for", "friend", "goto", "if", "inline", "int", "long", "namespace", "new",
+    "operator", "private", "protected", "public", "register", "restrict", "return", "short", "signed", "sizeof", "static",
+    "struct", "switch", "template", "this", "throw", "true", "try", "typedef", "typename", "union", "unsigned", "using",
+    "virtual", "void", "volatile", "while", "", "",
+];
+
+fn clean(x: &str) -> String {
+    x.replace(".", "_").replace("$", "_")
+}
+
+/// `text.bytes` is a name in the IR, but not in C.
+pub fn c_ident(x: &str) -> String {
+    let x = clean(x);
+    if !x.is_empty() && C_WORDS.contains(&x.as_str()) { format!("{x}_") } else { x }
+}
+
+/// Where a field's array really is, if not by itself: in which array of structs, and which field.
+pub fn home<'a>(f: &'a Fun, x: &str) -> Option<(&'a Record, usize)> {
+    f.records.iter().filter(|r| !r.columns).find_map(|r| r.names().iter().position(|n| n == x).map(|k| (r, k)))
+}
+
+/// A function as C sees it: each parameter with its type, an array of structs being one.
+pub struct Seen {
+    pub symbol: String,
+    pub title: String,
+    pub params: Vec<(String, String, Option<Type>)>,
+    pub ret: Option<Number>,
+    pub gives: Option<Number>,
+    pub notes: Vec<String>,
+    pub records: Vec<Record>,
+    pub limits: Vec<(String, u64)>,
+}
+
+fn once_each(all: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in all.into_iter() {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+fn notes_of(base: &dyn Fn(&str) -> String, bounds: &[(String, String)], params: &[Param]) -> Vec<String> {
+    let known = bounds.iter().map(|(p, n)| (base(p), n)).filter(|(p, n)| !p.starts_with("self") && *n != "1");
+    let mut out = once_each(known.map(|(p, n)| format!("`{}` has to hold {} elements.", c_ident(&p), clean(n))).collect());
+    let alone = params.iter().filter(|p| p.noalias).map(|p| format!("Nothing else passed may overlap `{}`.", c_ident(&base(&p.name))));
+    out.extend(once_each(alone.collect()));
+    out
+}
+
+/// Why C cannot call it: what it returns, or takes to let it grow, has no form that C knows.
+fn not_from_c(d: &Def) -> Option<&'static str> {
+    match d {
+        Def::Fun(f) if !f.hands.is_empty() => Some("it can make an array grow"),
+        Def::Fun(f) if !f.also.is_empty() => Some("it returns a struct"),
+        _ => None,
+    }
+}
+
+fn seen(d: &Def) -> Option<Seen> {
+    match d {
+        Def::Sys(_) => None,
+        Def::Kernel(k) => {
+            let mut notes = notes_of(&|x| String::from(x), &k.bounds, &k.params);
+            notes.extend(k.limits.iter().map(|(n, most)| format!("`{}` may be at most {most}.", c_ident(n))));
+            notes.extend(k.aligns.iter().map(|(x, n)| format!("`{}` has to begin at a multiple of {n} bytes, or the call traps.", c_ident(x))));
+            Some(Seen {
+                symbol: k.symbol.clone(), title: format!("{} {}", k.iface, k.selector), ret: None, gives: None, records: Vec::new(),
+                params: k.params.iter().map(|p| (c_ident(&p.name), c_type(&p.ty), Some(p.ty.clone()))).collect(), notes, limits: k.limits.clone(),
+            })
+        }
+        Def::Fun(f) => {
+            let mut params = Vec::new();
+            let mut records = Vec::new();
+            for p in f.params.iter() {
+                match home(f, &p.name) {
+                    None => params.push((c_ident(&p.name), c_type(&p.ty), Some(p.ty.clone()))),
+                    Some((r, 0)) => {
+                        params.push((c_ident(&r.base), format!("{}{}*", if p.ty.is_const() { "const " } else { "" }, c_ident(&r.ty)), None));
+                        records.push(r.clone());
+                    }
+                    Some(_) => {}
+                }
+            }
+            let mut notes = notes_of(&|x| home(f, x).map_or(String::from(x), |h| h.0.base.clone()), &f.bounds, &f.params);
+            if f.gives.is_some() {
+                notes.push(String::from("The result lives in the pool that is open: see `wyve_pool_open`."));
+            }
+            Some(Seen { symbol: f.symbol.clone(), title: format!("{} {}", f.iface, f.selector), ret: f.ret, gives: f.gives, records, params, notes, limits: Vec::new() })
+        }
+    }
+}
+
+/// Is it the module's own: not of the language or of other packages, nor `main`?
+fn is_ours(symbol: &str) -> bool {
+    !symbol.contains('$') && !symbol.split_once('_').map_or(false, |(n, _)| n == "WYVProgram" || is_prelude(n))
+}
+
+/// Without the methods that are not in an `@interface`: those are for their own file. `m` is the program as it was read.
+pub fn declared(p: &Prog, m: Program) -> Prog {
+    let mut hidden = Vec::new();
+    if let Ok(m) = m.conform() {
+        for (n, sigs, _) in m.ifaces.iter() {
+            hidden.extend(sigs.iter().filter(|s| s.is_private).map(|s| symbol_of(n, s.method, &s.selector)));
+        }
+    }
+    p.iter().filter(|d| !hidden.contains(&d.0)).cloned().collect()
+}
+
+pub fn seen_from_c(p: &Prog) -> Vec<Seen> {
+    p.iter().filter(|d| is_ours(&d.0) && not_from_c(&d.1).is_none()).filter_map(|d| seen(&d.1)).collect()
+}
+
+fn slice_name(t: Number) -> String {
+    format!("WYVArray_{}", match t {
+        Number::Float => "float",
+        Number::Int => "int",
+        Number::UInt64 => "uint64",
+        Number::Byte => "byte",
+        Number::Int64 => "int64",
+        Number::Double => "double",
+        Number::Bool => "bool",
+    })
+}
+
+/// One definition, though several headers may bring it.
+fn once(name: &str, text: &str) -> String {
+    format!("#ifndef {name}_DEFINED\n#define {name}_DEFINED\n{text}\n#endif\n")
+}
+
+fn function(f: &Seen) -> String {
+    let mut s = format!("/// {}\n", f.title);
+    for n in f.notes.iter() {
+        s.push_str(&format!("/// {n}\n"));
+    }
+    let twice = |x: &String| f.params.iter().filter(|p| p.0 == *x).count() > 1;
+    let params: Vec<String> = f.params.iter().enumerate().map(|(i, p)| format!("{} {}{}", p.1, p.0, if twice(&p.0) { format!("_{i}") } else { String::new() })).collect();
+    let ret = match (f.gives, f.ret) {
+        (Some(t), _) => slice_name(t),
+        (None, Some(t)) => String::from(c_name(t)),
+        _ => String::from("void"),
+    };
+    s.push_str(&format!("{ret} {}({});\n", f.symbol, if params.is_empty() { String::from("void") } else { params.join(", ") }));
+    s
+}
+
+fn size_of(t: Number) -> u64 {
+    match t {
+        Number::Byte | Number::Bool => 1,
+        Number::Int | Number::Float => 4,
+        _ => 8,
+    }
+}
+
+/// A struct. One with others inside is written out flat, with room where those end, and C checks that everything is
+/// where Wyve has it.
+fn c_struct(r: &Record) -> String {
+    let name = c_ident(&r.ty);
+    let mut s = String::from("typedef struct {\n");
+    let line = |x: &str, t: Number| format!("    {} {};\n", c_name(t), c_ident(x));
+    let (starts, size) = match &r.layout {
+        None => {
+            for (x, t) in r.fields.iter() {
+                s.push_str(&line(x, *t));
+            }
+            s.push_str(&format!("}} {name};"));
+            return s;
+        }
+        Some(l) => (&l.0, l.1),
+    };
+    let up = |n: u64, k: u64| (n + k - 1) / k * k;
+    let room = |k: usize, n: u64| if n == 0 { String::new() } else { format!("    unsigned char room_{k}[{n}];\n") };
+    let mut at = 0;
+    let mut most = 1;
+    for (k, ((x, t), start)) in r.fields.iter().zip(starts.iter()).enumerate() {
+        let b = size_of(*t);
+        if up(at, b) != *start {
+            s.push_str(&room(k, *start - at));
+        }
+        s.push_str(&line(x, *t));
+        at = *start + b;
+        most = most.max(b);
+    }
+    if up(at, most) != size {
+        s.push_str(&room(r.fields.len(), size - at));
+    }
+    s.push_str(&format!("}} {name};\n"));
+    for ((x, _), start) in r.fields.iter().zip(starts.iter()) {
+        let x = c_ident(x);
+        s.push_str(&format!("typedef char {name}_{x}_at[offsetof({name}, {x}) == {start} ? 1 : -1];\n"));
+    }
+    s.push_str(&format!("typedef char {name}_size[sizeof({name}) == {size} ? 1 : -1];"));
+    s
+}
+
+pub fn header(file: &str, p: &Prog) -> String {
+    let fns = seen_from_c(p);
+    let mut parts: Vec<String> = Vec::new();
+    let mut known: Vec<&String> = Vec::new();
+    for r in fns.iter().flat_map(|f| f.records.iter()) {
+        if !known.contains(&&r.ty) {
+            known.push(&r.ty);
+            parts.push(once(&c_ident(&r.ty), &c_struct(r)));
+        }
+    }
+    let mut slices: Vec<Number> = Vec::new();
+    for t in fns.iter().filter_map(|f| f.gives) {
+        if !slices.contains(&t) {
+            slices.push(t);
+            let name = slice_name(t);
+            parts.push(once(&name, &format!("typedef struct {{ {} *data; size_t length; }} {name};", c_name(t))));
+        }
+    }
+    if !slices.is_empty() {
+        parts.push(once("WYVE_POOL", "/// Results made between the two live until the second.\ntypedef struct { void *chunk, *top; } WYVPool;\nWYVPool wyve_pool_open(void);\nvoid wyve_pool_close(WYVPool pool);"));
+    }
+    parts.extend(fns.iter().map(|f| function(f)));
+    let mut left = String::new();
+    for (symbol, d) in p.iter() {
+        if let (true, Def::Fun(f), Some(why)) = (is_ours(symbol), d, not_from_c(d)) {
+            left.push_str(&format!("// `{} {}` is not here: {why}.\n", f.iface, f.selector));
+        }
+    }
+    if !left.is_empty() {
+        parts.push(left);
+    }
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let stem = match name.rfind('.') {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
+    };
+    let guard: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' }).collect();
+    let mut s = format!("// Made by `wyvec header` from {name}. Changes here will be lost.\n#ifndef WYVE_{guard}_H\n#define WYVE_{guard}_H\n");
+    s.push_str("#include <stddef.h>\n#include <stdint.h>\n\n#ifdef __cplusplus\n#define _Bool bool\nextern \"C\" {\n#endif\n\n");
+    for part in parts.iter() {
+        s.push_str(part);
+        s.push('\n');
+    }
+    s.push_str("#ifdef __cplusplus\n}\n#undef _Bool\n#endif\n#endif\n");
+    s
+}

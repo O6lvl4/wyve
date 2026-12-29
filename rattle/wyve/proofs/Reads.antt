@@ -1,0 +1,94 @@
+-- Nothing beyond what `reads(…)` leads to influences the result (`effect_reads` in Lean): start from two memories that
+-- agree there, and afterwards every element is either the same in both, or still what it was in each.
+mod Reads where
+from Rattle.wyve.specs.Kernel use AllKeep, Name, Named, StepsKeep, loads, puts
+from Rattle.wyve.specs.Memory use Body, Does, Env, Loc, Ops, Rounds, Runs, index, place, value
+from Rattle.wyve.types use typed-Idx as Idx, typed-Put as Put, typed-Step as Step, typed-Term as Term
+use Rattle.wyve.types as types
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front, at_bound
+from RattleGenerated.Prelude use Some, ℕ, ℤ, ◌+◌, ◌<◌, ◌≡◌, ◌≢◌, ◌⊎◌
+from Prim.Native.Nat use suc, zero
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+decided : (a b : Loc) → (a ≡ b) ⊎ (a ≢ b)
+decided a b = grind
+
+abbrev pub Reading : List Name → List (Name × Idx) → Type 0
+Reading reads all = (i : ℕ) (l : Name × Idx) → get_elem? all i ≡ Some l → Named l.0 reads
+
+front : {reads : List Name} (a b : List (Name × Idx)) → Reading reads (a ++ b) → Reading reads a
+front a b all i l found = all i l (at_front a b i (at_bound a i found) ∙ found)
+
+back : {reads : List Name} (a b : List (Name × Idx)) → Reading reads (a ++ b) → Reading reads b
+back a b all i l found = all (length a + i) l (at_back a b (length a + i) i refl ∙ found)
+
+mod _ {F : Type 0} (ops : Ops F) (env : Env F) (reads writes : List Name) where
+  abbrev pub Agree : (Loc → F) → (Loc → F) → Type 0
+  Agree m n = (a : Name) → Named a reads → (k : ℤ) → m (place ops env a k) ≡ n (place ops env a k)
+
+  same-value : (e : Term) (m n : Loc → F) (i : ℕ) → Reading reads (loads e) → Agree m n → value ops env e m i ≡ value ops env e n i
+  same-value (types.typed-Term.Lit _) _ _ _ _ _ = refl
+  same-value (types.typed-Term.Var _) _ _ _ _ _ = refl
+  same-value (types.typed-Term.Load a x) _ _ _ all agree = agree a (all 0 (a , x) refl) _
+  same-value (types.typed-Term.Bin op a b) m n i all agree =
+    rw (same-value a m n i (front (loads a) (loads b) all) agree, same-value b m n i (back (loads a) (loads b) all) agree) refl
+  same-value (types.typed-Term.Neg a) m n i all agree = ap ops.neg (same-value a m n i all agree)
+  same-value (types.Exp a) m n i all agree = ap ops.exp (same-value a m n i all agree)
+  same-value (types.typed-Term.Fma a b c) m n i all agree =
+    let more = back (loads a) (loads b ++ loads c) all in
+    rw (same-value a m n i (front (loads a) (loads b ++ loads c) all) agree, same-value b m n i (front (loads b) (loads c) more) agree,
+        same-value c m n i (back (loads b) (loads c) more) agree) refl
+
+  -- `m` and `n` are where two runs stand that started from `m0` and `n0`.
+  abbrev pub Twins : (m0 n0 m n : Loc → F) → Type 0
+  Twins m0 n0 m n = Agree m n × ((l : Loc) → (m l ≡ n l) ⊎ ((m l ≡ m0 l) × (n l ≡ n0 l)))
+
+  twins-same : (m0 n0 m n m' n' : Loc → F) → ((l : Loc) → m' l ≡ m l) → ((l : Loc) → n' l ≡ n l) → Twins m0 n0 m n → Twins m0 n0 m' n'
+  twins-same m0 n0 m n m' n' one two (agree, each) =
+    ( (λ a named k. one _ ∙ agree a named k ∙ sym (two _))
+    , λ l. elim (each l) [
+        | inl is ↦ inl (one l ∙ is ∙ sym (two l))
+        | inr kept ↦ inr (one l ∙ kept.0 , two l ∙ kept.1) ] )
+
+  twins-body : (m0 n0 : Loc → F) (all : List Put) (i : ℕ) (m n m' n' : Loc → F) → AllKeep reads writes all
+      → Body ops env all i m m' → Body ops env all i n n' → Twins m0 n0 m n → Twins m0 n0 m' n'
+  twins-body m0 n0 [] i m n m' n' _ one two twins = twins-same m0 n0 m n m' n' one two twins
+  twins-body m0 n0 (p ∷ rest) i m n m' n' keep (mid, (put, others), more) (nid, (put', others'), more') (agree, each) =
+    let to = place ops env p.arr (index ops env p.idx i) in
+    let there : mid to ≡ nid to = put ∙ same-value p.rhs m n i ((keep 0 p refl).1) agree ∙ sym put' in
+    let agree' : Agree mid nid = λ a named k. elim (decided (place ops env a k) to) [
+        | inl is ↦ subst (λ l. mid l ≡ nid l) (sym is) there
+        | inr apart ↦ others _ apart ∙ agree a named k ∙ sym (others' _ apart) ] in
+    let each' : (l : Loc) → (mid l ≡ nid l) ⊎ ((mid l ≡ m0 l) × (nid l ≡ n0 l)) = λ l. elim (decided l to) [
+        | inl is ↦ inl (subst (λ l. mid l ≡ nid l) (sym is) there)
+        | inr apart ↦ elim (each l) [
+            | inl same ↦ inl (others l apart ∙ same ∙ sym (others' l apart))
+            | inr kept ↦ inr (others l apart ∙ kept.0 , others' l apart ∙ kept.1) ] ] in
+    twins-body m0 n0 rest i mid nid m' n' (λ k q found. keep (suc k) q found) more more' (agree', each')
+
+  twins-rounds : (m0 n0 : Loc → F) (all : List Put) (c i : ℕ) (m n m' n' : Loc → F) → AllKeep reads writes all
+      → Rounds ops env all c i m m' → Rounds ops env all c i n n' → Twins m0 n0 m n → Twins m0 n0 m' n'
+  twins-rounds m0 n0 _ zero _ m n m' n' _ one two twins = twins-same m0 n0 m n m' n' one two twins
+  twins-rounds m0 n0 all (suc c) i m n m' n' keep (mid, first, more) (nid, first', more') twins =
+    twins-rounds m0 n0 all c (suc i) mid nid m' n' keep more more' (twins-body m0 n0 all i m n mid nid keep first first' twins)
+
+  twins-does : (m0 n0 : Loc → F) (s : Step) (m n m' n' : Loc → F) → AllKeep reads writes (puts s)
+      → Does ops env s m m' → Does ops env s n n' → Twins m0 n0 m n → Twins m0 n0 m' n'
+  twins-does m0 n0 (types.typed-Step.Put a) m n m' n' = twins-body m0 n0 [ a ] 0 m n m' n'
+  twins-does m0 n0 (types.typed-Step.Loop _ lo _ body _) m n m' n' = twins-rounds m0 n0 body _ lo m n m' n'
+
+  twins-runs : (m0 n0 : Loc → F) (steps : List Step) (m n m' n' : Loc → F) → StepsKeep reads writes steps
+      → Runs ops env steps m m' → Runs ops env steps n n' → Twins m0 n0 m n → Twins m0 n0 m' n'
+  twins-runs m0 n0 [] m n m' n' _ one two twins = twins-same m0 n0 m n m' n' one two twins
+  twins-runs m0 n0 (s ∷ rest) m n m' n' keep (mid, first, more) (nid, first', more') twins =
+    twins-runs m0 n0 rest mid nid m' n' (λ k t found. keep (suc k) t found) more more'
+      (twins-does m0 n0 s m n mid nid (keep 0 s refl) first first' twins)
+
+  pub effect-reads : (steps : List Step) (m n m' n' : Loc → F) → StepsKeep reads writes steps
+      → Runs ops env steps m m' → Runs ops env steps n n' → Agree m n
+      → (l : Loc) → (m' l ≡ n' l) ⊎ ((m' l ≡ m l) × (n' l ≡ n l))
+  effect-reads steps m n m' n' keep one two agree =
+    (twins-runs m n steps m n m' n' keep one two (agree , λ _. inr (refl , refl))).1

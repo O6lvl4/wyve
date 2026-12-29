@@ -1,0 +1,1299 @@
+//! The oracle: LLVM's machine code against the meaning of the program, bit for bit (from `Main.lean`; the meaning is that
+//! of `Fn.lean` and `Core.lean`). Every value here is a cell of 64 bits, with zeros where a type has fewer.
+
+use wyve::elab::factors;
+use wyve::header::{c_name, c_type, home};
+use wyve::load::is_prelude;
+use wyve::sources;
+use crate::system::*;
+use wyve::tree::*;
+use wyve::typed::*;
+use wyve::walk::{length_name, lookup};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+
+/// A block and a place in it.
+type Loc = (usize, i128);
+
+/// Something was wrong: a check that failed, or an access outside live memory, which the proofs rule out.
+struct Trap;
+
+type R<T> = Result<T, Trap>;
+
+struct Block {
+    len: u64,
+    data: Vec<u64>,
+    /// What was written past `data`, in a block too large to be there whole
+    far: BTreeMap<u64, u64>,
+}
+
+/// So many elements of a block are really there.
+const NEAR: u64 = 1 << 16;
+
+struct Mem {
+    blocks: Vec<Option<Block>>,
+    printed: Vec<u8>,
+}
+
+impl Mem {
+    fn alloc(&mut self, len: u64) -> usize {
+        self.blocks.push(Some(Block { len, data: vec![0; len.min(NEAR) as usize], far: BTreeMap::new() }));
+        self.blocks.len() - 1
+    }
+
+    fn release(&mut self, from: usize, to: usize) {
+        for b in self.blocks[from..to].iter_mut() {
+            *b = None;
+        }
+    }
+
+    fn get(&self, l: Loc) -> R<u64> {
+        match self.blocks.get(l.0) {
+            Some(Some(b)) if l.1 >= 0 && l.1 < b.len as i128 => {
+                let i = l.1 as u64;
+                Ok(if i < b.data.len() as u64 { b.data[i as usize] } else { b.far.get(&i).copied().unwrap_or(0) })
+            }
+            _ => Err(Trap),
+        }
+    }
+
+    fn set(&mut self, l: Loc, v: u64) -> R<()> {
+        match self.blocks.get_mut(l.0) {
+            Some(Some(b)) if l.1 >= 0 && l.1 < b.len as i128 => {
+                let i = l.1 as u64;
+                if i < b.data.len() as u64 {
+                    b.data[i as usize] = v;
+                } else {
+                    b.far.insert(i, v);
+                }
+                Ok(())
+            }
+            _ => Err(Trap),
+        }
+    }
+}
+
+fn float(v: u64) -> f32 {
+    f32::from_bits(v as u32)
+}
+
+fn double(v: u64) -> f64 {
+    f64::from_bits(v)
+}
+
+/// Which bits a NaN has differs from machine to machine, so all have the same here.
+fn of_float(x: f32) -> u64 {
+    if x.is_nan() { 0x7fc0_0000 } else { x.to_bits() as u64 }
+}
+
+fn of_double(x: f64) -> u64 {
+    if x.is_nan() { 0x7ff8_0000_0000_0000 } else { x.to_bits() }
+}
+
+/// `a * b + c`, rounded once. The product of two floats is exact as a `double`; the sum is rounded to odd there, which
+/// makes the second rounding come out as if it were the only one.
+fn fma(a: f32, b: f32, c: f32) -> f32 {
+    let p = a as f64 * b as f64;
+    let c = c as f64;
+    let s = p + c;
+    if !s.is_finite() {
+        return s as f32;
+    }
+    let t = s - p;
+    let rest = (p - (s - t)) + (c - t);
+    if rest == 0.0 || s.to_bits() % 2 == 1 {
+        return s as f32;
+    }
+    let bits = if (rest > 0.0) == (s > 0.0) { s.to_bits() + 1 } else { s.to_bits() - 1 };
+    f64::from_bits(bits) as f32
+}
+
+/// A cell of the type with this whole number, if it fits.
+fn fits(t: Number, n: i128) -> R<u64> {
+    let (lo, hi, mask): (i128, i128, u64) = match t {
+        Number::Int => (-(1 << 31), 1 << 31, 0xffff_ffff),
+        Number::Int64 => (-(1 << 63), 1 << 63, u64::MAX),
+        Number::UInt64 => (0, 1 << 64, u64::MAX),
+        Number::Byte => (0, 256, 255),
+        _ => return Err(Trap),
+    };
+    if lo <= n && n < hi { Ok(n as u64 & mask) } else { Err(Trap) }
+}
+
+/// The whole number in a cell, cut if it is a float.
+fn whole(t: Number, v: u64) -> R<i128> {
+    let cut = |x: f64| if x.abs() < 18446744073709551616.0 {
+        let n = x.abs() as u64 as i128;
+        Ok(if x < 0.0 { -n } else { n })
+    } else {
+        Err(Trap)
+    };
+    match t {
+        Number::Int => Ok(v as u32 as i32 as i128),
+        Number::Int64 => Ok(v as i64 as i128),
+        Number::UInt64 | Number::Byte => Ok(v as i128),
+        Number::Float => cut(float(v) as f64),
+        Number::Double => cut(double(v)),
+        Number::Bool => Err(Trap),
+    }
+}
+
+fn arith(t: Number, op: Op, a: u64, b: u64) -> R<u64> {
+    match t {
+        Number::Float => {
+            let (a, b) = (float(a), float(b));
+            return Ok(of_float(match op {
+                Op::Add => a + b,
+                Op::Sub => a - b,
+                Op::Mul => a * b,
+                Op::Div => a / b,
+                _ => return Err(Trap),
+            }));
+        }
+        Number::Double => {
+            let (a, b) = (double(a), double(b));
+            return Ok(of_double(match op {
+                Op::Add => a + b,
+                Op::Sub => a - b,
+                Op::Mul => a * b,
+                Op::Div => a / b,
+                _ => return Err(Trap),
+            }));
+        }
+        Number::Byte | Number::Bool => return Err(Trap),
+        _ => {}
+    }
+    let (width, mask) = if t == Number::Int { (32, 0xffff_ffff) } else { (64, u64::MAX) };
+    let (x, y) = (whole(t, a)?, whole(t, b)?);
+    match op {
+        Op::Add => fits(t, x + y),
+        Op::Sub => fits(t, x - y),
+        // a product of two numbers without a sign may have 128 bits
+        Op::Mul => match x.checked_mul(y) {
+            Some(n) => fits(t, n),
+            None => Err(Trap),
+        },
+        Op::Div | Op::Rem if y == 0 => Err(Trap),
+        Op::Div => fits(t, x / y),
+        Op::Rem => {
+            // where the quotient does not fit, the rest is refused too
+            fits(t, x / y)?;
+            fits(t, x % y)
+        }
+        Op::Wrap => Ok(a.wrapping_add(b) & mask),
+        Op::WrapSub => Ok(a.wrapping_sub(b) & mask),
+        Op::WrapMul => Ok(a.wrapping_mul(b) & mask),
+        Op::BitAnd => Ok(a & b),
+        Op::BitOr => Ok(a | b),
+        Op::BitXor => Ok(a ^ b),
+        Op::Shl if b < width => Ok((a << b) & mask),
+        Op::Shr if b < width => Ok((x >> b) as u64 & mask),
+        _ => Err(Trap),
+    }
+}
+
+fn order<T: PartialOrd>(op: Op, a: T, b: T) -> bool {
+    match op {
+        Op::Lt => a < b,
+        Op::Le => a <= b,
+        Op::Gt => a > b,
+        Op::Ge => a >= b,
+        Op::Eq => a == b,
+        _ => a != b,
+    }
+}
+
+fn compare(t: Number, op: Op, a: u64, b: u64) -> bool {
+    match t {
+        Number::Float => order(op, float(a), float(b)),
+        Number::Double => order(op, double(a), double(b)),
+        Number::Int => order(op, a as u32 as i32, b as u32 as i32),
+        Number::Int64 => order(op, a as i64, b as i64),
+        // there is no order between `YES` and `NO`
+        Number::Bool => matches!(op, Op::Eq | Op::Ne) && order(op, a, b),
+        _ => order(op, a, b),
+    }
+}
+
+fn convert(a: Number, b: Number, v: u64) -> R<u64> {
+    let to_float = |n: i128| {
+        let x = n.unsigned_abs() as u64 as f32;
+        if n < 0 { -x } else { x }
+    };
+    let to_double = |n: i128| {
+        let x = n.unsigned_abs() as u64 as f64;
+        if n < 0 { -x } else { x }
+    };
+    match (a, b) {
+        (Number::Float, Number::Double) => Ok(of_double(float(v) as f64)),
+        (Number::Double, Number::Float) => Ok(of_float(double(v) as f32)),
+        (a, Number::Float) => Ok(of_float(to_float(whole(a, v)?))),
+        (a, Number::Double) => Ok(of_double(to_double(whole(a, v)?))),
+        (a, b) => fits(b, whole(a, v)?),
+    }
+}
+
+fn rebits(a: Number, b: Number, v: u64) -> R<u64> {
+    match (a, b) {
+        (Number::Double, Number::UInt64) => Ok(of_double(double(v))),
+        (Number::Float, Number::UInt64) => Ok(of_float(float(v))),
+        (Number::UInt64, Number::Double) => Ok(v),
+        (Number::UInt64, Number::Float) if v < 1 << 32 => Ok(v),
+        _ => Err(Trap),
+    }
+}
+
+/// A passed argument: a value, or an address and how far past the caller's own pointer it is.
+#[derive(Clone)]
+enum Passed {
+    Val(Number, u64),
+    Ptr(Loc, u64),
+}
+
+/// The callee's view of its arguments.
+struct Args<'a> {
+    names: Vec<&'a str>,
+    all: Vec<Passed>,
+}
+
+impl<'a> Args<'a> {
+    fn find(&self, x: &str) -> Option<&Passed> {
+        self.names.iter().position(|n| *n == x).and_then(|i| self.all.get(i))
+    }
+
+    fn number(&self, x: &str) -> u64 {
+        match self.find(x) {
+            Some(Passed::Val(Number::UInt64, v)) => *v,
+            _ => 0,
+        }
+    }
+
+    /// The length `1` is one: `self` is an array of it. A product too large for 64 bits counts as the largest number.
+    fn size(&self, x: &str) -> u64 {
+        match factors(x) {
+            Some((a, b)) => self.number(a).saturating_mul(self.number(b)),
+            None if x == "1" => 1,
+            None => self.number(x),
+        }
+    }
+
+    fn ptr(&self, x: &str) -> Loc {
+        match self.find(x) {
+            Some(Passed::Ptr(l, _)) => *l,
+            _ => (0, 0),
+        }
+    }
+
+    fn value(&self, t: Number, x: &str) -> u64 {
+        match self.find(x) {
+            Some(Passed::Val(u, v)) if *u == t => *v,
+            _ => 0,
+        }
+    }
+}
+
+/// Where a call stands.
+struct Frame<'a> {
+    args: Args<'a>,
+    vars: HashMap<String, Vec<(Number, u64)>>,
+    sizes: HashMap<String, u64>,
+    ptrs: HashMap<String, Loc>,
+    gone: BTreeSet<String>,
+    /// How many pools were open when the array was bound
+    levels: HashMap<String, usize>,
+    /// The open pools, the innermost last: the first block that belongs to each
+    marks: Vec<usize>,
+}
+
+/// What a call returns.
+#[derive(Clone)]
+enum Given {
+    Nothing,
+    Val(Number, u64),
+    Array(Loc, u64),
+    /// A value, if any, arrays that may have moved, and the other values
+    Many(Option<(Number, u64)>, Vec<(Loc, u64, u64)>, Vec<(Number, u64)>),
+}
+
+/// How a statement ends, unless something was wrong: control goes on, or the call is over. `Late`: it took too long.
+enum Ends {
+    On,
+    Over(Given),
+    Late,
+}
+
+impl<'a> Frame<'a> {
+    fn var(&self, t: Number, x: &str) -> u64 {
+        match self.vars.get(x).and_then(|v| v.iter().find(|v| v.0 == t)) {
+            Some(v) => v.1,
+            None => self.args.value(t, x),
+        }
+    }
+
+    fn set(&mut self, t: Number, x: &str, v: u64) {
+        if let Some(all) = self.vars.get_mut(x) {
+            match all.iter_mut().find(|v| v.0 == t) {
+                Some(old) => old.1 = v,
+                None => all.push((t, v)),
+            }
+            return;
+        }
+        self.vars.insert(String::from(x), vec![(t, v)]);
+    }
+
+    fn size_of(&self, n: &str) -> u64 {
+        self.sizes.get(n).copied().unwrap_or(self.args.size(n))
+    }
+
+    fn ptr_of(&self, x: &str) -> Loc {
+        self.ptrs.get(x).copied().unwrap_or(self.args.ptr(x))
+    }
+
+    fn word(&self, x: &str) -> u64 {
+        self.var(Number::UInt64, x)
+    }
+
+    /// The address of `arr[i]`. An array that is gone has no elements.
+    fn at(&self, arr: &str, len: &str, i: u64) -> R<Loc> {
+        if self.gone.contains(arr) || i >= self.size_of(len) || i >= 1 << 63 {
+            return Err(Trap);
+        }
+        let l = self.ptr_of(arr);
+        Ok((l.0, l.1 + i as i128))
+    }
+
+    fn eval(&self, m: &Mem, e: &Val) -> R<u64> {
+        match e {
+            Val::Var(t, x) => Ok(self.var(*t, x)),
+            Val::Lit(_, v) => Ok(*v),
+            Val::Bin(t, op, a, b) => {
+                let a = self.eval(m, a)?;
+                arith(*t, *op, a, self.eval(m, b)?)
+            }
+            Val::Neg(t, a) => {
+                let a = self.eval(m, a)?;
+                Ok(if *t == Number::Float { of_float(-float(a)) } else { of_double(-double(a)) })
+            }
+            Val::Fma(a, b, c) => {
+                let a = self.eval(m, a)?;
+                let b = self.eval(m, b)?;
+                Ok(of_float(fma(float(a), float(b), float(self.eval(m, c)?))))
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.eval(m, a)?;
+                Ok(compare(*t, *op, a, self.eval(m, b)?) as u64)
+            }
+            Val::Conv(a, b, e) => convert(*a, *b, self.eval(m, e)?),
+            Val::Bits(a, b, e) => rebits(*a, *b, self.eval(m, e)?),
+            Val::Load(_, a, n, i) => m.get(self.at(a, n, self.eval(m, i)?)?),
+            Val::Size(a, n) => Ok(if self.gone.contains(a) { 0 } else { self.size_of(n) }),
+        }
+    }
+
+    /// Give the array `x` this place and size, with `level` pools open.
+    fn rename(&mut self, level: usize, x: &str, l: Loc, n: u64) -> R<()> {
+        if self.marks.len() != level {
+            return Err(Trap);
+        }
+        self.sizes.insert(size_name(x), n);
+        self.ptrs.insert(String::from(x), l);
+        self.gone.remove(x);
+        self.levels.insert(String::from(x), level);
+        Ok(())
+    }
+
+    /// New memory for `x`, which starts with these and goes on with zeros.
+    fn put(&mut self, m: &mut Mem, level: usize, x: &str, n: u64, cells: &[u64]) -> R<()> {
+        if self.marks.len() != level || n >= 1 << 62 {
+            return Err(Trap);
+        }
+        let b = m.alloc(n);
+        for (i, v) in cells.iter().enumerate() {
+            m.set((b, i as i128), *v)?;
+        }
+        self.rename(level, x, (b, 0), n)
+    }
+
+    fn cells(&self, m: &Mem, a: &str, n: &str, out: &mut Vec<u64>) -> R<()> {
+        for i in 0..self.size_of(n) {
+            out.push(m.get(self.at(a, n, i)?)?);
+        }
+        Ok(())
+    }
+}
+
+struct Runner<'a> {
+    p: &'a Prog,
+}
+
+impl<'a> Runner<'a> {
+    /// Calls `f`, which may go `n` deep, with so many rounds for each loop. `None`: it took too long.
+    fn call(&self, n: usize, f: &str, all: Vec<Passed>, m: &mut Mem) -> R<Option<Given>> {
+        if n == 0 {
+            return Ok(None);
+        }
+        let f = match lookup(self.p, f) {
+            None => return Err(Trap),
+            Some(Def::Fun(f)) => f,
+            Some(Def::Kernel(k)) => {
+                let args = Args { names: k.params.iter().map(|p| p.name.as_str()).collect(), all };
+                run_kernel(k, &args, m)?;
+                return Ok(Some(Given::Nothing));
+            }
+            Some(Def::Sys(op)) => return self.ask(*op, all, m).map(|g| Some(g)),
+        };
+        let mut fr = Frame {
+            args: Args { names: f.params.iter().map(|p| p.name.as_str()).collect(), all }, vars: HashMap::new(), sizes: HashMap::new(),
+            ptrs: HashMap::new(), gone: BTreeSet::new(), levels: HashMap::new(), marks: Vec::new(),
+        };
+        let first = m.blocks.len();
+        for b in f.bufs.iter() {
+            let len = fr.eval(m, &b.len)?;
+            let cells: Vec<u64> = b.data.iter().map(|c| *c as u64).collect();
+            fr.put(m, 0, &b.name, len, &cells)?;
+        }
+        let last = m.blocks.len();
+        fr.gone = f.body.binds().into_iter().map(|b| b.0).collect();
+        fr.levels.clear();
+        let given = match self.run(n, &f.body, &mut fr, m)? {
+            Ends::Late => return Ok(None),
+            Ends::Over(g) => g,
+            // falling off the end returns from a `void` function and traps in any other
+            Ends::On if f.ret.is_none() && f.gives.is_none() && f.hands.is_empty() => Given::Nothing,
+            Ends::On => return Err(Trap),
+        };
+        m.release(first, last);
+        Ok(Some(given))
+    }
+
+    /// Nothing that asks for more than to be printed is run here: any other answer is that it could not be done.
+    fn ask(&self, op: Sys, all: Vec<Passed>, m: &mut Mem) -> R<Given> {
+        let params = op.params();
+        let args = Args { names: params.iter().map(|p| p.name.as_str()).collect(), all };
+        if op.takes() {
+            let l = args.ptr("text.bytes");
+            let mut bytes = Vec::new();
+            for i in 0..args.size("text.length") {
+                bytes.push(m.get((l.0, l.1 + i as i128))? as u8);
+            }
+            m.printed.extend(bytes);
+        }
+        Ok(if op.ret().is_some() { Given::Val(Number::Int64, u64::MAX) } else { Given::Nothing })
+    }
+
+    fn run(&self, n: usize, c: &Code, f: &mut Frame, m: &mut Mem) -> R<Ends> {
+        match c {
+            Code::Skip => {}
+            Code::Seq(a, b) => return match self.run(n, a, f, m)? {
+                Ends::On => self.run(n, b, f, m),
+                end => Ok(end),
+            },
+            Code::Set(t, x, e) => {
+                let v = f.eval(m, e)?;
+                f.set(*t, x, v);
+            }
+            Code::Store(_, a, len, i, e) => {
+                let i = f.eval(m, i)?;
+                let v = f.eval(m, e)?;
+                m.set(f.at(a, len, i)?, v)?;
+            }
+            Code::If(q, a, b) => return self.run(n, if f.eval(m, q)? != 0 { a } else { b }, f, m),
+            Code::While(q, b) => {
+                for _ in 0..n {
+                    if f.eval(m, q)? == 0 {
+                        return Ok(Ends::On);
+                    }
+                    match self.run(n, b, f, m)? {
+                        Ends::On => {}
+                        end => return Ok(end),
+                    }
+                }
+                return Ok(Ends::Late);
+            }
+            Code::Ret => return Ok(Ends::Over(Given::Nothing)),
+            Code::RetVal(t, e) => return Ok(Ends::Over(Given::Val(*t, f.eval(m, e)?))),
+            Code::RetPart(a, len, off, n) => {
+                let (off, n) = (f.word(off), f.word(n));
+                if f.gone.contains(a) || off as u128 + n as u128 > f.size_of(len) as u128 {
+                    return Err(Trap);
+                }
+                let l = f.ptr_of(a);
+                return Ok(Ends::Over(Given::Array((l.0, l.1 + off as i128), n)));
+            }
+            Code::Hand(v, xs, more) => {
+                if xs.iter().any(|x| f.gone.contains(&x.0)) {
+                    return Err(Trap);
+                }
+                let value = |v: &(Number, String)| (v.0, f.var(v.0, &v.1));
+                let arrays = xs.iter().map(|(x, n)| (f.ptr_of(x), f.size_of(&size_name(x)), f.word(n))).collect();
+                return Ok(Ends::Over(Given::Many(v.as_ref().map(value), arrays, more.iter().map(value).collect())));
+            }
+            Code::Call(k) => {
+                let mut all = Vec::new();
+                for a in k.args.iter() {
+                    all.push(match a {
+                        Arg::Val(t, e) => Passed::Val(*t, f.eval(m, e)?),
+                        Arg::Ptr(x, e) => {
+                            let i = f.eval(m, e)?;
+                            let l = f.ptr_of(x);
+                            Passed::Ptr((l.0, l.1 + i as i128), i)
+                        }
+                    });
+                }
+                if k.args.iter().any(|a| matches!(a, Arg::Ptr(x, _) if f.gone.contains(x))) {
+                    return Err(Trap);
+                }
+                let args = Args { names: k.names.iter().map(|n| n.as_str()).collect(), all };
+                for (x, n, len) in k.checks.iter() {
+                    match args.find(x) {
+                        Some(Passed::Ptr(_, off)) if *off as u128 + args.size(n) as u128 <= f.size_of(len) as u128 => {}
+                        _ => return Err(Trap),
+                    }
+                }
+                let given = match self.call(n - 1, &k.fun, args.all, m)? {
+                    Some(g) => g,
+                    None => return Ok(Ends::Late),
+                };
+                receive(f, k, given)?;
+            }
+            Code::Name(k, _, x, a, an) => {
+                if f.gone.contains(a) {
+                    return Err(Trap);
+                }
+                let (l, n) = (f.ptr_of(a), f.size_of(an));
+                f.rename(*k, x, l, n)?;
+            }
+            Code::Alloc(k, _, x, e) => {
+                let n = f.eval(m, e)?;
+                f.put(m, *k, x, n, &[])?;
+            }
+            Code::Lit(k, x, b) => {
+                let cells: Vec<u64> = b.iter().map(|c| *c as u64).collect();
+                f.put(m, *k, x, cells.len() as u64, &cells)?;
+            }
+            Code::Join(k, x, a, an, b, bn) => {
+                let mut cells = Vec::new();
+                f.cells(m, a, an, &mut cells)?;
+                f.cells(m, b, bn, &mut cells)?;
+                f.put(m, *k, x, cells.len() as u64, &cells)?;
+            }
+            Code::Grow(k, _, x, n) => {
+                let (size, n) = (size_name(x), f.word(n));
+                if f.size_of(&size) > n {
+                    return Err(Trap);
+                }
+                let mut cells = Vec::new();
+                f.cells(m, x, &size, &mut cells)?;
+                f.put(m, *k, x, n, &cells)?;
+            }
+            Code::Assume(a, b) => if f.word(a) > f.word(b) {
+                return Err(Trap);
+            },
+            Code::Open(k) => {
+                if f.marks.len() != *k {
+                    return Err(Trap);
+                }
+                f.marks.push(m.blocks.len());
+            }
+            Code::Close(k) => {
+                let b = match f.marks.pop() {
+                    Some(b) if f.marks.len() == *k => b,
+                    _ => return Err(Trap),
+                };
+                m.release(b, m.blocks.len());
+                let gone: Vec<String> = f.levels.iter().filter(|l| *l.1 > *k).map(|l| l.0.clone()).collect();
+                f.gone.extend(gone);
+            }
+        }
+        Ok(Ends::On)
+    }
+}
+
+/// Go on after a call.
+fn receive(f: &mut Frame, k: &Call, given: Given) -> R<()> {
+    if let Some((x, _, level)) = &k.bind {
+        return match given {
+            Given::Array(l, n) => {
+                f.rename(*level, x, l, n)?;
+                f.set(Number::UInt64, &length_name(x), n);
+                Ok(())
+            }
+            _ => Err(Trap),
+        };
+    }
+    let (first, arrays, more) = match given {
+        Given::Val(t, v) => (Some((t, v)), Vec::new(), Vec::new()),
+        Given::Many(v, arrays, more) => (v, arrays, more),
+        _ => (None, Vec::new(), Vec::new()),
+    };
+    if let (Some((t, x)), Some((u, v))) = (&k.dst, first) {
+        if *t == u {
+            f.set(u, x, v);
+        }
+    }
+    for ((t, x), (u, v)) in k.also.iter().zip(more.into_iter()) {
+        if *t == u {
+            f.set(u, x, v);
+        }
+    }
+    if arrays.len() < k.takes.len() {
+        return Err(Trap);
+    }
+    for (((x, _, level), count), (l, n, filled)) in k.takes.iter().zip(arrays.into_iter()) {
+        f.rename(*level, x, l, n)?;
+        f.set(Number::UInt64, count, filled);
+    }
+    Ok(())
+}
+
+/// A kernel: its accesses have to be inside live memory, and to arrays with a length.
+fn run_kernel(k: &Kernel, args: &Args, m: &mut Mem) -> R<()> {
+    for s in k.body.iter() {
+        match s {
+            Step::Put(p) => run_put(p, args, 0, m)?,
+            Step::Loop(_, lo, hi, b, _) => {
+                let hi = match hi {
+                    Bound::Param(n, s) => args.size(n).saturating_sub(*s),
+                    Bound::Lit(n) => *n,
+                };
+                for i in *lo..hi {
+                    for p in b.iter() {
+                        run_put(p, args, i as i128, m)?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn place(args: &Args, a: &str, x: &Idx, i: i128) -> Loc {
+    let l = args.ptr(a);
+    (l.0, l.1 + x.off + if x.iv { i } else { 0 })
+}
+
+fn run_put(p: &Put, args: &Args, i: i128, m: &mut Mem) -> R<()> {
+    let v = term(&p.rhs, args, i, m)?;
+    m.set(place(args, &p.arr, &p.idx, i), of_float(v))
+}
+
+/// e to the power of `x`, in the steps of `exp.ll`.
+fn exp(x: f32) -> f32 {
+    let c = |b: u32| f32::from_bits(b);
+    let y = if x < c(0xC2D0_0000) { c(0xC2D0_0000) } else { x };
+    let y = if y > c(0x42B2_0000) { c(0x42B2_0000) } else { y };
+    let t = fma(y, c(0x3FB8_AA3B), c(0x4B40_0000));
+    let k = t - c(0x4B40_0000);
+    let r = fma(k, c(0xB5BF_BE8E), fma(k, c(0xBF31_7200), y));
+    let mut p = fma(r, c(0x3AB5_858D), c(0x3C09_1DEA));
+    for b in [0x3D2A_AE2F, 0x3E2A_AA48, 0x3EFF_FFFF, 0x3F80_0000, 0x3F80_0000] {
+        p = fma(p, r, c(b));
+    }
+    let n = t.to_bits().wrapping_sub(0x4B40_0000) as i32;
+    let h = n >> 1;
+    let power = |n: i32| c((n.wrapping_add(127) as u32).wrapping_mul(1 << 23));
+    p * power(h) * power(n.wrapping_sub(h))
+}
+
+fn term(e: &Term, args: &Args, i: i128, m: &Mem) -> R<f32> {
+    Ok(match e {
+        Term::Lit(b) => f32::from_bits(*b),
+        Term::Var(x) => float(args.value(Number::Float, x)),
+        Term::Load(a, x) => float(m.get(place(args, a, x, i))?),
+        Term::Bin(op, a, b) => {
+            let a = term(a, args, i, m)?;
+            let b = term(b, args, i, m)?;
+            float(arith(Number::Float, *op, of_float(a), of_float(b))?)
+        }
+        Term::Neg(a) => -term(a, args, i, m)?,
+        Term::Exp(a) => exp(term(a, args, i, m)?),
+        Term::Fma(a, b, c) => {
+            let a = term(a, args, i, m)?;
+            let b = term(b, args, i, m)?;
+            fma(a, b, term(c, args, i, m)?)
+        }
+    })
+}
+
+fn mixed(seed: u64) -> u64 {
+    ((seed as u128 * 2654435761 + 12345) % 4294967296) as u64
+}
+
+/// Values that make rounding, and so any reordering or fusing, visible.
+fn sample(seed: u64) -> f32 {
+    let h = mixed(seed);
+    let m = (h % 16777213 + 1) as f32 / 1048573.0;
+    if h / 16777216 % 2 == 0 { m } else { -m }
+}
+
+/// Mostly small integers, with the edges of the type mixed in.
+fn sample_int(seed: u64) -> i64 {
+    let h = mixed(seed) / 256;
+    let edges: [i64; 7] = [-(1 << 31), (1 << 31) - 1, -1, 0, 1, 65536, -46341];
+    if h % 11 == 0 { edges[(h / 11 % 7) as usize] } else { (h / 11 % 25) as i64 - 12 }
+}
+
+/// A cell for an element of this type.
+fn sample_cell(t: Number, seed: u64) -> u64 {
+    let h = mixed(seed) / 256;
+    match t {
+        Number::Float => of_float(sample(seed)),
+        Number::Int => sample_int(seed) as u64 & 0xffff_ffff,
+        Number::Int64 | Number::UInt64 => {
+            let edges: [i64; 5] = [i64::MIN, i64::MAX, -(1 << 31) - 1, 1 << 32, 3037000500];
+            if h % 13 == 0 { edges[(h / 13 % 5) as usize] as u64 } else { sample_int(seed) as u64 }
+        }
+        Number::Double => {
+            let edges: [f64; 11] = [2147483647.5, 2147483648.0, -2147483648.5, -2147483649.0, 9.3e18, -9.3e18, 1.9e19, 1e300, -0.75, 255.5, 256.0];
+            of_double(if h % 7 == 0 { edges[(h / 7 % 11) as usize] } else { sample(seed) as f64 * 1.1 })
+        }
+        // any byte, or often one of `,-./0123456789`, so that text has something to find in it
+        Number::Byte => match h % 5 {
+            0 => h / 5 % 256,
+            1 | 2 => 44 + h / 5 % 14,
+            _ => 32 + h / 5 % 96,
+        },
+        Number::Bool => h % 2,
+    }
+}
+
+/// A pointer parameter as C sees it: an array, or an array of structs with the model's arrays for its fields.
+struct Pointer<'a> {
+    name: String,
+    noalias: bool,
+    record: Option<&'a Record>,
+    fields: Vec<(String, Number)>,
+}
+
+fn pointers(f: &Fun) -> Vec<Pointer> {
+    let mut out = Vec::new();
+    for p in f.params.iter() {
+        if let Some(t) = p.ty.elem() {
+            match home(f, &p.name) {
+                None => out.push(Pointer { name: p.name.clone(), noalias: p.noalias, record: None, fields: vec![(p.name.clone(), t)] }),
+                Some((r, 0)) => {
+                    let fields = r.fields.iter().map(|f| (r.field(&f.0), f.1)).collect();
+                    out.push(Pointer { name: r.base.clone(), noalias: p.noalias, record: Some(r), fields });
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    out
+}
+
+/// Are there two or more, all of one type? Arrays of different types never share memory.
+fn may_overlap(free: Vec<(Option<&String>, Option<Number>)>) -> bool {
+    free.len() >= 2 && free.iter().all(|x| *x == free[0])
+}
+
+pub fn prototype(d: &Def) -> String {
+    match d {
+        Def::Kernel(k) => {
+            let types: Vec<String> = k.params.iter().map(|p| c_type(&p.ty)).collect();
+            format!("extern void {}({});\n", k.symbol, types.join(", "))
+        }
+        Def::Fun(f) if f.hands.is_empty() && f.also.is_empty() => {
+            let types: Vec<String> = f.params.iter().filter_map(|p| match home(f, &p.name) {
+                None => Some(c_type(&p.ty)),
+                Some((_, 0)) => Some(String::from("void*")),
+                Some(_) => None,
+            }).collect();
+            let ret = if f.gives.is_some() { "Slice" } else { f.ret.map_or("void", |t| c_name(t)) };
+            format!("extern {ret} {}({});\n", f.symbol, types.join(", "))
+        }
+        Def::Sys(Sys::Print) => format!("extern void {}(const unsigned char*, size_t);\n", Sys::Print.symbol()),
+        _ => String::new(),
+    }
+}
+
+/// Lengths to try: around the vector widths, and up to what `@limit` allows.
+fn sizes_for(k: &Kernel) -> Vec<u64> {
+    let mut all: Vec<u64> = (0..18).collect();
+    all.extend([31, 32, 33, 63, 64, 65, 100, 257]);
+    if let Some(l) = k.limits.iter().map(|l| l.1).min() {
+        all.retain(|n| *n < l);
+        all.push(l.min(1024));
+    }
+    all
+}
+
+fn list(m: &Mem, b: usize, len: u64, end: &str) -> String {
+    let cells: Vec<String> = (0..len).map(|i| format!("{}{end}", m.get((b, i as i128)).unwrap_or(0))).collect();
+    cells.join(",")
+}
+
+/// One call of a kernel, in C. `shared` puts every pointer that is not `@noalias` into one block, each an element further
+/// on, so that they overlap.
+fn kernel_case(k: &Kernel, case: u64, n: u64, shared: bool) -> S<String> {
+    let mut pad: u64 = 0;
+    let mut most = n;
+    for s in k.body.iter() {
+        for p in s.puts().iter() {
+            for t in p.touches().iter() {
+                pad = pad.max(t.1.off.unsigned_abs().min(1 << 62) as u64);
+            }
+        }
+        if let Step::Loop(_, _, Bound::Lit(h), _, _) = s {
+            most = most.max(*h);
+        }
+    }
+    let mut pad = pad + 16;
+    // a pointer with an `@align` has to go where it says
+    if let Some(n) = k.aligns.iter().map(|a| a.1 / 4).max() {
+        if n > 0 {
+            pad = (pad + n - 1) / n * n;
+        }
+    }
+    let shared = shared && k.aligns.is_empty();
+    let mut all = Vec::new();
+    // lengths differ from one parameter to the next, within what @limit allows
+    let mut sizes = 0;
+    let mut arrays = 0;
+    let mut free = 0;
+    let mut blocks: Vec<usize> = Vec::new();
+    for (i, p) in k.params.iter().enumerate() {
+        all.push(match &p.ty {
+            Type::Value(Number::UInt64) => {
+                let own = (n + 3 * sizes).min(lookup(&k.limits, &p.name).copied().unwrap_or(u64::MAX));
+                sizes += 1;
+                most = most.max(own);
+                Passed::Val(Number::UInt64, own)
+            }
+            Type::Pointer(_, _) => {
+                arrays += 1;
+                let l = if shared && !p.noalias { (0, pad as i128 + free) } else { (arrays, pad as i128) };
+                if !p.noalias {
+                    free += 1;
+                }
+                if !blocks.contains(&l.0) {
+                    blocks.push(l.0);
+                }
+                Passed::Ptr(l, 0)
+            }
+            _ => Passed::Val(Number::Float, of_float(sample(i as u64 + 77 + case))),
+        });
+    }
+    let len = most.saturating_add(2 * pad).saturating_add(k.params.len() as u64);
+    if len > 4096 {
+        return Err(String::from("subscripts or literal bounds too large for the oracle"));
+    }
+    let mut m = Mem { blocks: Vec::new(), printed: Vec::new() };
+    for b in 0..=k.params.len() {
+        m.alloc(len);
+        for i in 0..len {
+            let _ = m.set((b, i as i128), of_float(sample((b as u64 + 1) * 100003 + case * 7919 + i)));
+        }
+    }
+    let before: Vec<String> = blocks.iter().map(|b| list(&m, *b, len, "")).collect();
+    let args = Args { names: k.params.iter().map(|p| p.name.as_str()).collect(), all };
+    if run_kernel(k, &args, &mut m).is_err() {
+        return Err(format!("`{}` went outside its memory in the model", k.symbol));
+    }
+    let mut s = String::from("  {\n");
+    for (b, cells) in blocks.iter().zip(before.iter()) {
+        s.push_str(&format!("    static {}uint32_t b{b}[] = {{{cells}}};\n    static const uint32_t w{b}[] = {{{}}};\n",
+            if k.aligns.is_empty() { "" } else { "__attribute__((aligned(4096))) " }, list(&m, *b, len, "")));
+    }
+    let texts: Vec<String> = args.all.iter().map(|a| match a {
+        Passed::Val(Number::Float, v) => format!("bits({v}u)"),
+        Passed::Val(_, v) => format!("{v}"),
+        Passed::Ptr(l, _) => format!("(void*)((float*)b{} + {})", l.0, l.1),
+    }).collect();
+    s.push_str(&format!("    {}({});\n", k.symbol, texts.join(", ")));
+    for b in blocks.iter() {
+        s.push_str(&format!("    bad += diff(\"{} n={n}{} block {b}\", b{b}, w{b}, {len}, 4, 4, 1);\n", k.symbol, if shared { " overlapping" } else { "" }));
+    }
+    s.push_str("  }\n");
+    Ok(s)
+}
+
+fn size_of(t: Number) -> u64 {
+    match t {
+        Number::Byte | Number::Bool => 1,
+        Number::Int | Number::Float => 4,
+        _ => 8,
+    }
+}
+
+fn cell_type(t: Number) -> &'static str {
+    match size_of(t) {
+        1 => "uint8_t",
+        4 => "uint32_t",
+        _ => "uint64_t",
+    }
+}
+
+/// The last arguments of `diff`: bytes per element, and whether NaNs count as equal.
+fn kind_of(t: Number) -> String {
+    format!("{}, {}", size_of(t), if matches!(t, Number::Float | Number::Double) { 1 } else { 0 })
+}
+
+/// The type of a C struct with these fields, and what lies between them.
+fn struct_type(q: &Pointer) -> String {
+    let mut s = String::from("struct ");
+    let layout = q.record.and_then(|r| r.layout.as_ref());
+    if layout.is_some() {
+        s.push_str("__attribute__((packed)) ");
+    }
+    s.push_str("{ ");
+    let mut end = 0;
+    for (k, (_, t)) in q.fields.iter().enumerate() {
+        if let Some((starts, _)) = layout {
+            if starts[k] > end {
+                s.push_str(&format!("uint8_t p{k}[{}]; ", starts[k] - end));
+            }
+            end = starts[k] + size_of(*t);
+        }
+        s.push_str(&format!("{} f{k}; ", cell_type(*t)));
+    }
+    if let Some((_, size)) = layout {
+        if *size > end {
+            s.push_str(&format!("uint8_t end[{}]; ", size - end));
+        }
+    }
+    s.push('}');
+    s
+}
+
+const CASES: u64 = 96;
+
+/// One call in a child process, or nothing if it is still running after many rounds. Also says whether it traps.
+fn function_case(p: &Prog, f: &Fun, case: u64, shared: bool, prints: bool) -> Option<(String, bool)> {
+    let mut lens: Vec<&str> = Vec::new();
+    let mut dims: Vec<&str> = Vec::new();
+    for (_, n) in f.bounds.iter() {
+        if !lens.contains(&n.as_str()) {
+            lens.push(n);
+        }
+        let own = match factors(n) {
+            None => vec![n.as_str()],
+            Some((a, b)) => vec![a, b],
+        };
+        for d in own {
+            if !dims.contains(&d) {
+                dims.push(d);
+            }
+        }
+    }
+    let square = lens.iter().any(|n| factors(n).is_some());
+    let length = |x: &str| -> u64 {
+        let k = dims.iter().position(|d| *d == x).unwrap_or(dims.len()) as u64;
+        let all: [u64; 8] = if square { [3, 0, 1, 9, 2, 5, 4, 17] } else { [0, 1, 2, 3, 5, 8, 13, 40] };
+        all[((case + k * (1 + case / 8)) % 8) as usize]
+    };
+    let total = |n: &str| match factors(n) {
+        None if n == "1" => 1,
+        None => length(n),
+        Some((a, b)) => length(a) * length(b),
+    };
+    let len = lens.iter().map(|n| total(n)).max().unwrap_or(0) + 32 + f.params.len() as u64;
+    // which C array each pointer goes to, and where in it; its fields are blocks of their own
+    let all = pointers(f);
+    let mut place: Vec<(usize, i128)> = Vec::new();
+    let mut free = 0;
+    for (i, q) in all.iter().enumerate() {
+        place.push(if shared && !q.noalias { (0, 16 + free) } else { (i + 1, 16) });
+        if !q.noalias {
+            free += 1;
+        }
+    }
+    let block = |array: usize, field: usize| array * 32 + field + 1;
+    let find = |x: &str| -> Option<Loc> {
+        for (q, (a, at)) in all.iter().zip(place.iter()) {
+            if let Some(k) = q.fields.iter().position(|f| f.0 == x) {
+                return Some((block(*a, k), *at));
+            }
+        }
+        None
+    };
+    let mut m = Mem { blocks: Vec::new(), printed: Vec::new() };
+    m.blocks.resize_with((all.len() + 1) * 32 + 1, || None);
+    let mut passed: Vec<Passed> = Vec::new();
+    for (i, q) in f.params.iter().enumerate() {
+        let seed = i as u64 + 1 + case * 31;
+        passed.push(match &q.ty {
+            Type::Value(Number::UInt64) => Passed::Val(Number::UInt64, if dims.contains(&q.name.as_str()) {
+                length(&q.name)
+            } else if case % 13 == 0 {
+                sample_int(seed) as u64
+            } else {
+                seed * 7919 % 97
+            }),
+            Type::Value(t) => Passed::Val(*t, sample_cell(*t, seed)),
+            _ => {
+                let l = find(&q.name).unwrap_or((0, 0));
+                let t = q.ty.elem().unwrap_or(Number::Float);
+                if m.blocks[l.0].is_none() {
+                    let data = (0..len).map(|i| sample_cell(t, (l.0 as u64 + 1) * 100003 + case * 7919 + i)).collect();
+                    m.blocks[l.0] = Some(Block { len, data, far: BTreeMap::new() });
+                }
+                Passed::Ptr(l, 0)
+            }
+        });
+    }
+    // one C array per place, of structs where the pointer is to structs
+    let mut homes: Vec<(&Pointer, usize)> = Vec::new();
+    for (q, (a, _)) in all.iter().zip(place.iter()) {
+        if !homes.iter().any(|h| h.1 == *a) {
+            homes.push((q, *a));
+        }
+    }
+    let mut s = String::from("  {\n");
+    for (q, a) in homes.iter() {
+        let rows: Vec<String> = (0..len).map(|i| {
+            let row: Vec<String> = (0..q.fields.len()).map(|k| format!(".f{k}={}ull", m.get((block(*a, k), i as i128)).unwrap_or(0))).collect();
+            format!("{{{}}}", row.join(","))
+        }).collect();
+        s.push_str(&format!("    static __attribute__((aligned(16))) {} b{a}[] = {{{}}};\n", struct_type(q), rows.join(",")));
+    }
+    let mut texts: Vec<String> = Vec::new();
+    for (q, v) in f.params.iter().zip(passed.iter()) {
+        match v {
+            Passed::Val(Number::Float, v) => texts.push(format!("bits({v}u)")),
+            Passed::Val(Number::Double, v) => texts.push(format!("dbits({v}ull)")),
+            Passed::Val(t, v) => texts.push(format!("({}){v}ull", c_name(*t))),
+            Passed::Ptr(_, _) => if let Some(i) = all.iter().position(|o| o.fields[0].0 == q.name) {
+                texts.push(format!("(void*)(b{} + {})", place[i].0, place[i].1));
+            },
+        }
+    }
+    let call = format!("{}({})", f.symbol, texts.join(", "));
+    let name = format!("{} case {case}{}", f.symbol, if shared { " overlapping" } else { "" });
+    let result = match (Runner { p }).call(300, &f.symbol, passed, &mut m) {
+        Ok(None) => return None,
+        Ok(Some(g)) => Some(g),
+        Err(Trap) => None,
+    };
+    let traps = result.is_none();
+    let mut body = String::new();
+    if let Some(given) = result {
+        let mut heard = String::new();
+        if prints {
+            body.push_str("int keep = listen(); ");
+            let bytes: String = m.printed.iter().map(|b| format!("{b},")).collect();
+            heard = format!(" static const uint8_t said[] = {{{bytes}0}}; bad += heard(\"{name}\", keep, said, {});", m.printed.len());
+        }
+        body.push_str(&match given {
+            Given::Nothing | Given::Many(_, _, _) => format!("{call};{heard}"),
+            Given::Array(l, n) => {
+                let t = f.gives.unwrap_or(Number::Byte);
+                let want: Vec<String> = (0..n).map(|i| format!("{}ull", m.get((l.0, l.1 + i as i128)).unwrap_or(0))).collect();
+                let want = if n == 0 { String::from("0") } else { want.join(",") };
+                format!("Slice r = {call};{heard} const uint64_t wn = {n}ull; bad += diff(\"{name} length\", &r.n, &wn, 1, 8, 8, 0); static const {} w[] = {{{want}}}; if (!bad) bad += diff(\"{name} result\", r.p, w, {n}, {}, {});",
+                    cell_type(t), size_of(t), kind_of(t))
+            }
+            Given::Val(t, v) => format!("{} r = {call};{heard} const {} w = {v}ull; bad += diff(\"{name} result\", &r, &w, 1, sizeof r, {});", c_name(t), cell_type(t), kind_of(t)),
+        });
+        for (q, a) in homes.iter() {
+            for (k, (x, t)) in q.fields.iter().enumerate() {
+                body.push_str(&format!(" static const {} w{a}_{k}[] = {{{}}}; bad += diff(\"{name}, array of {x}\", &b{a}[0].f{k}, w{a}_{k}, {len}, sizeof *b{a}, {});",
+                    cell_type(*t), list(&m, block(*a, k), len, "ull"), kind_of(*t)));
+            }
+        }
+    } else {
+        // the model does not say what was printed before a trap
+        body = format!("{}{call};", if prints { "hush(); " } else { "" });
+    }
+    s.push_str(&format!("    fflush(stdout); pid_t pid = fork();\n    if (!pid) {{ int bad = 0; catch(); {body} fflush(stdout); _exit(bad != 0); }}\n    bad += verdict(\"{name}\", pid, {});\n  }}\n", if traps { 42 } else { 0 }));
+    Some((s, traps))
+}
+
+#[derive(Clone, Copy)]
+pub struct Tally {
+    pub runs: usize,
+    traps: usize,
+    unfinished: usize,
+    /// Functions that were not run, as they use files, input or arguments
+    outside: usize,
+}
+
+impl Tally {
+    pub fn text(&self) -> String {
+        let mut s = format!("{} runs", self.runs);
+        if self.traps > 0 {
+            s.push_str(&format!(", {} of them traps", self.traps));
+        }
+        if self.unfinished > 0 {
+            s.push_str(&format!("; {} more did not finish in the model and were left out", self.unfinished));
+        }
+        if self.outside > 0 {
+            s.push_str(&format!("; {} functions use files, input or arguments and were not run", self.outside));
+        }
+        s
+    }
+}
+
+/// Does it reach something that asks the system for more than to print?
+fn is_outside(p: &Prog, f: &Fun) -> bool {
+    wyve::whole::reach(p, vec![f.symbol.clone()]).iter().any(|g| matches!(lookup(p, g), Some(Def::Sys(op)) if *op != Sys::Print))
+}
+
+/// How many cases are worked out at the same time.
+const WORKERS: usize = 8;
+
+/// Each function with the number of the case, and whether the pointers overlap
+type Job<'a> = (&'a Fun, u64, bool);
+
+/// The cases of functions, in their order. The meaning of a program is worked out by recursion, so each thread has as much
+/// stack as the first.
+fn function_cases(p: &Prog, jobs: &[Job], prints: bool) -> Vec<Option<(String, bool)>> {
+    let many = WORKERS.min(jobs.len()).max(1);
+    let share = |k: usize| -> Vec<(usize, Option<(String, bool)>)> {
+        jobs.iter().enumerate().skip(k).step_by(many).map(|(i, (f, c, shared))| (i, function_case(p, f, *c, *shared, prints))).collect()
+    };
+    let share = &share;
+    let mut done: Vec<(usize, Option<(String, bool)>)> = std::thread::scope(|s| {
+        let running: Vec<_> = (0..many).map(|k| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, move || share(k)).unwrap()).collect();
+        running.into_iter().flat_map(|r| r.join().unwrap()).collect()
+    });
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
+/// Work out what the semantics expects of every case, as a C object that checks it. It gives up after `patience`
+/// mismatches.
+fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
+    let mut cases: Vec<String> = Vec::new();
+    let mut t = Tally { runs: 0, traps: 0, unfinished: 0, outside: 0 };
+    let prints = wyve::emit::prints(p);
+    // the prelude is the same in every program; WYVE_OWN=1 leaves it to those that test it
+    let own = matches!(std::env::var("WYVE_OWN"), Ok(v) if v == "1");
+    for (_, d) in p.iter() {
+        if let Def::Kernel(k) = d {
+            let free = k.params.iter().filter(|p| p.ty.elem().is_some() && !p.noalias).map(|p| (None, p.ty.elem())).collect();
+            let ways: &[bool] = if may_overlap(free) { &[false, true] } else { &[false] };
+            for (c, n) in sizes_for(k).into_iter().enumerate() {
+                for shared in ways.iter() {
+                    cases.push(kernel_case(k, c as u64, n, *shared)?);
+                    t.runs += 1;
+                }
+            }
+        }
+    }
+    let mut jobs: Vec<Job> = Vec::new();
+    for (_, d) in p.iter() {
+        let f = match d {
+            Def::Fun(f) => f,
+            _ => continue,
+        };
+        if is_outside(p, f) {
+            t.outside += 1;
+            continue;
+        }
+        if !f.hands.is_empty() || !f.also.is_empty() || (own && is_prelude(&f.iface)) {
+            continue;
+        }
+        let all = pointers(f);
+        let free = all.iter().filter(|q| !q.noalias).map(|q| (q.record.map(|r| &r.ty), q.fields.first().map(|f| f.1))).collect();
+        let ways: &[bool] = if may_overlap(free) { &[false, true] } else { &[false] };
+        // without parameters there is but one way to call it
+        for c in 0..if f.params.is_empty() { 1 } else { CASES } {
+            for shared in ways.iter() {
+                jobs.push((f, c, *shared));
+            }
+        }
+    }
+    for r in function_cases(p, &jobs, prints).into_iter() {
+        match r {
+            Some((s, traps)) => {
+                cases.push(s);
+                t.runs += 1;
+                t.traps += traps as usize;
+            }
+            None => t.unfinished += 1,
+        }
+    }
+    let mut s = String::from(sources::ORACLE);
+    for (_, d) in p.iter() {
+        s.push_str(&prototype(d));
+    }
+    s.push_str("int main(void) {\n  int bad = 0;\n");
+    s.push_str(&cases.join(&format!("  if (bad > {patience}) return 1;\n")));
+    s.push_str("  return bad != 0;\n}\n");
+    let (c, driver) = (dir.file("o.c"), dir.file("o.o"));
+    said(fs::write(c.as_str(), s), &c)?;
+    clang(&words(&["-O0", "-fno-strict-aliasing", "-c", "-o", &driver, &c]))?;
+    Ok((t, driver))
+}
+
+pub fn words(all: &[&str]) -> Vec<String> {
+    all.iter().map(|w| String::from(*w)).collect()
+}
+
+const LEVELS: [&str; 3] = ["-O0", "-O2", "-O3"];
+
+/// Hold each compiled object to the semantics: what was run, and whether all of it agreed.
+pub fn oracle(dir: &Folder, p: &Prog, objs: &[(&str, String)]) -> S<(Tally, bool)> {
+    let (t, driver) = expectations(dir, p, 4)?;
+    let mut ok = t.runs > 0;
+    for (label, obj) in objs.iter() {
+        let exe = dir.file(&format!("o{label}"));
+        clang(&words(&["-o", &exe, &driver, obj, "-lm"]))?;
+        let r = output(&exe, &[])?.ok_or(format!("cannot run {exe}"))?;
+        print!("{}", r.out);
+        println!("oracle {label}: {} ({})", if r.code == 0 { "bit-exact" } else { "FAILED" }, t.text());
+        ok = ok && r.code == 0;
+    }
+    Ok((t, ok))
+}
+
+pub fn levels(p: &Prog, ir: &str) -> S<bool> {
+    let dir = Folder::new()?;
+    let ll = dir.file("o.ll");
+    said(fs::write(ll.as_str(), ir), &ll)?;
+    let mut objs = Vec::new();
+    let mut running = Vec::new();
+    for opt in LEVELS {
+        let obj = dir.file(&format!("k{opt}.o"));
+        running.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &obj, &ll]))?);
+        objs.push((opt, obj));
+    }
+    for r in running {
+        r.wait()?;
+    }
+    Ok(oracle(&dir, p, &objs)?.1)
+}
+
+/// The same for IR from elsewhere, any number of files: each is held to the semantics until it fails once.
+pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
+    let dir = Folder::new()?;
+    let (t, driver) = expectations(&dir, p, 0)?;
+    let mut failed: Vec<Option<String>> = files.iter().map(|_| None).collect();
+    for opt in LEVELS {
+        let left: Vec<usize> = (0..files.len()).filter(|i| failed[*i].is_none()).collect();
+        for some in left.chunks(8) {
+            let at = |i: usize, end: &str| dir.file(&format!("other{i}{opt}{end}"));
+            let mut running = Vec::new();
+            for i in some.iter() {
+                running.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &at(*i, ".o"), "-x", "ir", files[*i]]))?);
+            }
+            for r in running {
+                r.wait()?;
+            }
+            let mut running = Vec::new();
+            for i in some.iter() {
+                running.push(Clang::start(&words(&["-o", &at(*i, ""), &driver, &at(*i, ".o"), "-lm"]))?);
+            }
+            for r in running {
+                r.wait()?;
+            }
+            let mut running = Vec::new();
+            for i in some.iter() {
+                let exe = at(*i, "");
+                running.push(start(&exe, &[], Some((&at(*i, ".out"), &at(*i, ".err")))).ok_or(format!("cannot run {exe}"))?);
+            }
+            for (i, r) in some.iter().zip(running) {
+                if r.wait() != 0 {
+                    failed[*i] = Some(format!("{}oracle {}: FAILED at {opt} ({})", text_in(&at(*i, ".out")), files[*i], t.text()));
+                }
+            }
+        }
+    }
+    let mut ok = true;
+    for (file, f) in files.iter().zip(failed.into_iter()) {
+        ok = ok && f.is_none() && t.runs > 0;
+        println!("{}", f.unwrap_or(format!("oracle {file}: bit-exact ({})", t.text())));
+    }
+    Ok(ok)
+}

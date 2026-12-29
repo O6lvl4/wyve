@@ -1,0 +1,207 @@
+//! Functions as basic blocks (`Flow.lean`). Every statement gets its own block; locals stay in named slots and
+//! registers never outlive a block, so there are no phis to get wrong. LLVM's own passes tidy this up.
+
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+/// What an instruction works on.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Opnd {
+    Reg(Number, usize),
+    Lit(Number, u64),
+}
+
+/// `Bin`, `Conv`, `Load` and `Store` trap by themselves when their check fails.
+#[derive(Clone, Debug)]
+pub enum Instr {
+    Get(Number, usize, String),
+    Size(usize, String, String),
+    Set(Number, String, Opnd),
+    Bin(Number, Op, usize, Opnd, Opnd),
+    Neg(Number, usize, Opnd),
+    Fma(usize, Opnd, Opnd, Opnd),
+    Conv(Number, Number, usize, Opnd),
+    Bits(Number, Number, usize, Opnd),
+    Cmp(Number, Op, usize, Opnd, Opnd),
+    Load(Number, usize, String, String, Opnd),
+    Store(Number, String, String, Opnd, Opnd),
+    Alloc(usize, Number, String, Opnd),
+    Lit(usize, String, Vec<u8>),
+    Join(usize, String, String, String, String, String),
+    Grow(usize, Number, String, String),
+    Assume(String, String),
+    Open(usize),
+    Close(usize),
+    Name(usize, Number, String, String, String),
+}
+
+#[derive(Clone, Debug)]
+pub enum Given {
+    Val(Number, Opnd),
+    Ptr(String, Opnd),
+}
+
+#[derive(Clone, Debug)]
+pub enum End {
+    Jump(usize),
+    Branch(Opnd, usize, usize),
+    Ret,
+    RetVal(Number, Opnd),
+    RetPart(String, String, String, String),
+    Hand(Option<(Number, String)>, Vec<(String, String)>, Vec<(Number, String)>),
+    Trap,
+    /// Check the lengths, call, keep the result, and go on at the next
+    Call(Call, Vec<Given>, usize),
+}
+
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub label: usize,
+    pub code: Vec<Instr>,
+    pub end: End,
+}
+
+/// Straight code, with its registers numbered from 0.
+pub struct Line {
+    pub code: Vec<Instr>,
+    next: usize,
+}
+
+impl Line {
+    pub fn new() -> Line {
+        Line { code: Vec::new(), next: 0 }
+    }
+
+    fn put(&mut self, t: Number, make: &dyn Fn(usize) -> Instr) -> Opnd {
+        let d = self.next;
+        self.next += 1;
+        self.code.push(make(d));
+        Opnd::Reg(t, d)
+    }
+
+    /// Code for `e`, and where its value ends up.
+    pub fn value(&mut self, e: &Val) -> Opnd {
+        match e {
+            Val::Var(t, x) => self.put(*t, &|d| Instr::Get(*t, d, x.clone())),
+            Val::Size(a, n) => self.put(Number::UInt64, &|d| Instr::Size(d, a.clone(), n.clone())),
+            Val::Lit(t, v) => Opnd::Lit(*t, *v),
+            Val::Bin(t, op, a, b) => {
+                let a = self.value(a);
+                let b = self.value(b);
+                self.put(*t, &|d| Instr::Bin(*t, *op, d, a.clone(), b.clone()))
+            }
+            Val::Neg(t, a) => {
+                let a = self.value(a);
+                self.put(*t, &|d| Instr::Neg(*t, d, a.clone()))
+            }
+            Val::Conv(a, b, e) => {
+                let v = self.value(e);
+                self.put(*b, &|d| Instr::Conv(*a, *b, d, v.clone()))
+            }
+            Val::Bits(a, b, e) => {
+                let v = self.value(e);
+                self.put(*b, &|d| Instr::Bits(*a, *b, d, v.clone()))
+            }
+            Val::Fma(a, b, c) => {
+                let a = self.value(a);
+                let b = self.value(b);
+                let c = self.value(c);
+                self.put(Number::Float, &|d| Instr::Fma(d, a.clone(), b.clone(), c.clone()))
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.value(a);
+                let b = self.value(b);
+                self.put(Number::Bool, &|d| Instr::Cmp(*t, *op, d, a.clone(), b.clone()))
+            }
+            Val::Load(t, a, n, i) => {
+                let i = self.value(i);
+                self.put(*t, &|d| Instr::Load(*t, d, a.clone(), n.clone(), i.clone()))
+            }
+        }
+    }
+}
+
+struct Blocks {
+    out: Vec<Block>,
+    next: usize,
+}
+
+impl Blocks {
+    fn fresh(&mut self) -> usize {
+        self.next += 1;
+        self.next - 1
+    }
+
+    /// Blocks that start at the label `s` and go on at the label `e`.
+    fn put(&mut self, c: &Code, s: usize, e: usize) {
+        let mut line = Line::new();
+        let mut end = End::Jump(e);
+        match c {
+            Code::Skip => {}
+            Code::Seq(a, b) => {
+                let k = self.fresh();
+                self.put(a, s, k);
+                return self.put(b, k, e);
+            }
+            Code::Set(t, x, v) => {
+                let v = line.value(v);
+                line.code.push(Instr::Set(*t, x.clone(), v));
+            }
+            Code::Store(t, a, n, i, v) => {
+                let i = line.value(i);
+                let v = line.value(v);
+                line.code.push(Instr::Store(*t, a.clone(), n.clone(), i, v));
+            }
+            Code::If(c, a, b) => {
+                let (yes, no) = (self.fresh(), self.fresh());
+                let c = line.value(c);
+                self.out.push(Block { label: s, code: line.code, end: End::Branch(c, yes, no) });
+                self.put(a, yes, e);
+                return self.put(b, no, e);
+            }
+            Code::While(c, b) => {
+                let k = self.fresh();
+                let c = line.value(c);
+                self.out.push(Block { label: s, code: line.code, end: End::Branch(c, k, e) });
+                return self.put(b, k, s);
+            }
+            Code::Ret => end = End::Ret,
+            Code::RetVal(t, v) => {
+                let v = line.value(v);
+                end = End::RetVal(*t, v);
+            }
+            Code::RetPart(a, len, off, n) => end = End::RetPart(a.clone(), len.clone(), off.clone(), n.clone()),
+            Code::Hand(v, xs, more) => end = End::Hand(v.clone(), xs.clone(), more.clone()),
+            Code::Call(k) => {
+                let mut args = Vec::new();
+                for a in k.args.iter() {
+                    args.push(match a {
+                        Arg::Val(t, e) => Given::Val(*t, line.value(e)),
+                        Arg::Ptr(x, e) => Given::Ptr(x.clone(), line.value(e)),
+                    });
+                }
+                end = End::Call(k.clone(), args, e);
+            }
+            Code::Alloc(l, t, x, n) => {
+                let n = line.value(n);
+                line.code.push(Instr::Alloc(*l, *t, x.clone(), n));
+            }
+            Code::Name(l, t, x, a, n) => line.code.push(Instr::Name(*l, *t, x.clone(), a.clone(), n.clone())),
+            Code::Lit(l, x, b) => line.code.push(Instr::Lit(*l, x.clone(), b.clone())),
+            Code::Join(l, x, a, an, b, bn) => line.code.push(Instr::Join(*l, x.clone(), a.clone(), an.clone(), b.clone(), bn.clone())),
+            Code::Grow(l, t, x, n) => line.code.push(Instr::Grow(*l, *t, x.clone(), n.clone())),
+            Code::Assume(a, b) => line.code.push(Instr::Assume(a.clone(), b.clone())),
+            Code::Open(l) => line.code.push(Instr::Open(*l)),
+            Code::Close(l) => line.code.push(Instr::Close(*l)),
+        }
+        self.out.push(Block { label: s, code: line.code, end });
+    }
+}
+
+/// Control starts at label 0; label 1 is where it falls off the end.
+pub fn blocks_of(f: &Fun) -> Vec<Block> {
+    let end = if f.ret.is_none() && f.gives.is_none() && f.hands.is_empty() { End::Ret } else { End::Trap };
+    let mut all = Blocks { out: vec![Block { label: 1, code: Vec::new(), end }], next: 2 };
+    all.put(&f.body, 0, 1);
+    all.out
+}
