@@ -1947,6 +1947,29 @@ def rows():
             f.write_text(in_main("int n = 1; WYVMutableArray<int> *xs = [@[7, 8] mutableCopy]; WYVMutableArray<WYVArray<int> *> *rows = [WYVMutableArray array]; [rows addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
 
+# forms that are worse than what they stand for, and the issue that says so
+BEHIND = {"ForIn": 227, "RowsAt": 219}
+def forms_cost():
+    """What Objective-C lets one write costs no more than the plain loop: no call, no memory and no vectors lost. This looks at what LLVM has made of the two."""
+    with tempfile.TemporaryDirectory() as d:
+        ll, opt = Path(d) / "f.ll", Path(d) / "o.ll"
+        rc, out = run(WYVEC, "build", HERE / "tests/forms.wyv", "-o", ll); expect(rc == 0, out)
+        # as `wyvec` has it compiled
+        level = re.findall(r'"([^"]+)"', re.search(r"def level : Array String := #\[(.*?)\]", (HERE / "Main.lean").read_text()).group(1))
+        rc, out = run(os.environ.get("WYVE_CLANG", "clang"), *level, "-S", "-emit-llvm", "-Wno-override-module", "-o", opt, ll); expect(rc == 0, out)
+        made = {n: b for n, b in re.findall(r'^define [^\n]*@"?F_(\w+?)_(?:count_)?"?\(.*?\{\n(.*?)^\}', opt.read_text(), re.S | re.M)}
+    names = [n[3:] for n in made if n.startswith("new")]; expect(len(names) == 9 and all("plain" + n in made for n in names), sorted(made))
+    calls = lambda b: {c for c in re.findall(r'\bcall [^\n]*?([@%][\w."$]+)\(', b) if not c.startswith("@llvm.")}
+    vectors = lambda b: bool(re.search(r"<\d+ x (?:i\d+|float|double)>", b))
+    for n in names:
+        new, plain = made["new" + n], made["plain" + n]; lost = []
+        if any(c.startswith("%") for c in calls(new)): lost.append("calls through a pointer")
+        if calls(new) - calls(plain): lost.append(f"calls {calls(new) - calls(plain)}")
+        if vectors(plain) and not vectors(new): lost.append("is not on vectors")
+        if n in BEHIND: expect(lost, f"{n} is as good as the plain form now: take it out of BEHIND, and close #{BEHIND[n]}")
+        else: expect(not lost, f"{n}: {', '.join(lost)}")
+    expect(sum(vectors(made["plain" + n]) for n in names) >= 6, "the plain forms are not on vectors either")
+
 def starred():
     rc, out = run(WYVEC, "run", HERE / "tests/starred.wyv"); expect(rc == 0 and out == "list three one one 8 ab 6 end\n", out)
     with tempfile.TemporaryDirectory() as d:
@@ -2314,6 +2337,7 @@ tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests["starts at once"] = starts_at_once
+tests["forms cost nothing"] = forms_cost
 tests |= {"rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["small numbers with a sign"] = signed_once
