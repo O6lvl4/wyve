@@ -51,11 +51,16 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   "equal, 4-7 bytes", "equal, 8-16 bytes", "equal, 17-32 bytes", "equal, 33-64 bytes", "equal, 1000 bytes", "equal, 4-32 bytes",
   "order, 4-7 bytes", "order, 8-16 bytes", "order, 17-32 bytes", "order, 33-64 bytes", "order, 1000 bytes", "order, 4-32 bytes",
   "equal, 4-7 bytes, mixed", "equal, 8-16 bytes, mixed", "equal, 17-32 bytes, mixed", "equal, 33-64 bytes, mixed", "equal, 1000 bytes, mixed", "equal, 4-32 bytes, mixed",
-  "order, 4-7 bytes, mixed", "order, 8-16 bytes, mixed", "order, 17-32 bytes, mixed", "order, 33-64 bytes, mixed", "order, 1000 bytes, mixed", "order, 4-32 bytes, mixed"};
+  "order, 4-7 bytes, mixed", "order, 8-16 bytes, mixed", "order, 17-32 bytes, mixed", "order, 33-64 bytes, mixed", "order, 1000 bytes, mixed", "order, 4-32 bytes, mixed",
+  // the same as the list of 1 MB, a few bytes at a time: here the start and the end count
+  "sum lists of 12 bytes", "sum lists of 25 bytes", "sum lists of 60 bytes"};
+enum { LISTS = 35 };
+static const U sizes[] = {12, 25, 60};
+#define EACH(f) I h = 0; for (U i = 0; i + size <= T; i += size) h += f(text + i, size); *out = r = h
 static const int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {33, 64}, {1000, 1000}, {4, 32}};
 static void prepare(int t) {
   memcpy(y, y0, sizeof y); memcpy(balls, balls0, sizeof balls); memcpy(xs, src, sizeof xs); memset(C, 0, sizeof C);
-  if (t >= 11) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
+  if (t >= 11 && t < LISTS) { const int* s = spans[(t - 11) % 6]; int mixed = t >= 23; n = mixed ? L : 8192; srand(7);
     for (U i = 0; i < n; i++) { starts[i] = mixed ? rand() % 7000 : i % 64; lengths[i] = s[0] + rand() % (s[1] - s[0] + 1); } }
 }
 static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const uint8_t*)"12345678,9"; const char *a = left, *b = right; const U *s = starts, *l = lengths;
@@ -72,6 +77,7 @@ static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const u
   case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30))
   case 9: FOUR(V c_collatz(50000), V Work_collatzBelow_(50000), V r_collatz(50000), V b_collatz(50000))
   case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
+  case LISTS: case LISTS + 1: case LISTS + 2: { U size = sizes[t - LISTS]; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
   default:
     if ((t - 11) / 6 % 2 == 0) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
     else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
