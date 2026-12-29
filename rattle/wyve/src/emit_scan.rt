@@ -666,7 +666,7 @@ impl<'a> Text<'a> {
     }
 }
 
-const REST: &str = "WYVBytes.rest";
+const REST: &str = "Wyve$Bytes.rest";
 
 /// The function that `rest_from` calls, if this scan has it: where the two differ, or `n`.
 pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
@@ -695,7 +695,7 @@ pub fn many_same(on: Machine) -> String {
     t.line(String::from("%.few = icmp ule i64 %n, 128"));
     t.line(String::from("br i1 %.few, label %.short, label %.long"));
     t.line(String::from(".short:"));
-    t.line(String::from("%.d = call i64 @WYVBytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)"));
+    t.line(String::from("%.d = call i64 @Wyve$Bytes_differenceOf_and_count_(ptr %a, ptr %b, i64 %n)"));
     t.line(String::from("%.whole = icmp eq i64 %.d, %n"));
     t.line(String::from("ret i1 %.whole"));
     t.line(String::from(".long:"));

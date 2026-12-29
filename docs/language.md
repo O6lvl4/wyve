@@ -147,6 +147,9 @@ These names are the language's, and no type of a program can have one; nor `Stru
 a type of your own by such a name goes before them, wherever it is seen. Up to 0.3 all of them began
 with `WYV`. `python3 tools/drop_prefix.py <folder>` rewrites older sources.
 
+What comes with the language is a package, `Wyve`, to the compiler. A program sees the names above and those this text tells of; what
+they are made of has names that cannot be written in a program. So any other name is free, and no package can be called `Wyve`.
+
 `UInteger` is to Wyve what `NSUInteger` is to Objective-C: another name for `UInt64` where an
 address has 64 bits, which is every machine that Wyve runs on so far. There the two mix without
 a cast. Where an address has 32 bits they would be two types, so code that is to run there as well

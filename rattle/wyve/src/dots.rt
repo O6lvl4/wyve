@@ -8,7 +8,7 @@ use crate::surface::{mapped, Holds};
 use crate::tree::*;
 use crate::walk::*;
 
-const TEXT: &str = "WYVString";
+const TEXT: &str = "Wyve$String";
 /// Before the type of what an array holds
 const MANY: &str = "[]";
 
@@ -59,7 +59,7 @@ impl Program {
     fn takes(&self, ty: &str, method: bool, f: &str) -> bool {
         let own = match (ty, method) {
             (TEXT, true) => ["uppercaseString", "lowercaseString", "intValue", "doubleValue", "stringByTrimmingWhitespace"].contains(&f),
-            ("WYVProcessInfo", false) => f == "argumentCount",
+            ("Wyve$ProcessInfo", false) => f == "argumentCount",
             _ => false,
         };
         own || self.sig(ty, method, f).is_some()

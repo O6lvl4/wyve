@@ -8,7 +8,7 @@ use crate::walk::*;
 
 /// What the parser says that such an array holds
 pub const LETTERS: &str = "$letters";
-const BYTE: &str = "WYVByte";
+const BYTE: &str = "Wyve$Byte";
 /// Where `sources/library/Mutable.wyv` has what is more than adding at the end
 const EDIT: &str = "MutableStrings";
 
@@ -29,7 +29,7 @@ fn count(known: &Known, x: &str) -> Expr {
 }
 
 fn text_of(known: &Known, x: &str) -> Expr {
-    Expr::Call(String::from("WYVString"), String::from("stringWithBytes:length:"), vec![var(x), count(known, x)])
+    Expr::Call(String::from("Wyve$String"), String::from("stringWithBytes:length:"), vec![var(x), count(known, x)])
 }
 
 struct Letters {
@@ -94,7 +94,7 @@ impl Letters {
                 }
                 self.made += 1;
                 let name = format!(".added{}", self.made);
-                Some(vec![Stmt::Record(String::from("WYVString"), name.clone(), vec![e.clone()], false, line), add(Expr::Var(name))])
+                Some(vec![Stmt::Record(String::from("Wyve$String"), name.clone(), vec![e.clone()], false, line), add(Expr::Var(name))])
             }
             ("insertString:atIndex:", [e, i]) => edit("insert:at:in:", vec![e.clone(), i.clone(), var(x)]),
             ("deleteCharactersInRange:", [r]) => edit("replace:with:in:", vec![r.clone(), Expr::Text(Vec::new()), var(x)]),

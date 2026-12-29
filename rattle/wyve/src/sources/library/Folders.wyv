@@ -10,7 +10,7 @@
     while (YES) {
         // each name with a 0 behind it
         Byte *all = [MutableArray<Byte> arrayWithLength:room];
-        Int64 size = [WYVSystem folder:path into:all count:room];
+        Int64 size = [Wyve$System folder:path into:all count:room];
         if (size < 0) { return [Result error:NotReadable]; }
         // a folder can grow between two looks at it
         if ((UInteger)size > room) { room = (UInteger)size * 2; continue; }

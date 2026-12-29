@@ -29,7 +29,7 @@
     to[5] = v5;
     to[6] = v6;
 }
-+ (void)doubleFixed8:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed8:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 8) { return; }
     double v0 = xs[0];
@@ -73,7 +73,7 @@
     to[6] = v6;
     to[7] = v7;
 }
-+ (void)doubleFixed9:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed9:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 9) { return; }
     double v0 = xs[0];
@@ -123,7 +123,7 @@
     to[7] = v7;
     to[8] = v8;
 }
-+ (void)doubleFixed10:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed10:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 10) { return; }
     double v0 = xs[0];
@@ -179,7 +179,7 @@
     to[8] = v8;
     to[9] = v9;
 }
-+ (void)doubleFixed11:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed11:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 11) { return; }
     double v0 = xs[0];
@@ -243,7 +243,7 @@
     to[9] = v9;
     to[10] = v10;
 }
-+ (void)doubleFixed12:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed12:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 12) { return; }
     double v0 = xs[0];
@@ -313,7 +313,7 @@
     to[10] = v10;
     to[11] = v11;
 }
-+ (void)doubleFixed13:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed13:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 13) { return; }
     double v0 = xs[0];
@@ -391,7 +391,7 @@
     to[11] = v11;
     to[12] = v12;
 }
-+ (void)doubleFixed14:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed14:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 14) { return; }
     double v0 = xs[0];
@@ -476,7 +476,7 @@
     to[12] = v12;
     to[13] = v13;
 }
-+ (void)doubleFixed15:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed15:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 15) { return; }
     double v0 = xs[0];
@@ -569,7 +569,7 @@
     to[13] = v13;
     to[14] = v14;
 }
-+ (void)doubleFixed16:(const double *)xs to:(double *)to count:(WYVUInteger)n
++ (void)doubleFixed16:(const double *)xs to:(double *)to count:(Wyve$UInteger)n
 {
     if (n != 16) { return; }
     double v0 = xs[0];
@@ -669,65 +669,65 @@
     to[15] = v15;
 }
 
-+ (void)doubleInto:(const double *)from to:(double *)xs via:(double *)other count:(WYVUInteger)n by:(int (^)(double, double))order
++ (void)doubleInto:(const double *)from to:(double *)xs via:(double *)other count:(Wyve$UInteger)n by:(int (^)(double, double))order
 {
-    if (n <= 16) { [WYVSort doubleFixed:from to:xs count:n]; return; }
-    WYVUInteger h = n / 2;
-    [WYVSort doubleInto:from to:other via:xs count:h by:order];
-    [WYVSort doubleInto:from + h to:other + h via:xs + h count:n - h by:order];
-    [WYVSort doubleJoin:other to:xs count:n by:order];
+    if (n <= 16) { [Wyve$Sort doubleFixed:from to:xs count:n]; return; }
+    Wyve$UInteger h = n / 2;
+    [Wyve$Sort doubleInto:from to:other via:xs count:h by:order];
+    [Wyve$Sort doubleInto:from + h to:other + h via:xs + h count:n - h by:order];
+    [Wyve$Sort doubleJoin:other to:xs count:n by:order];
 }
-+ (void)doubleHalved:(double *)xs count:(WYVUInteger)n
++ (void)doubleHalved:(double *)xs count:(Wyve$UInteger)n
 {
     double via[32];
     if (n > 32) { return; }
-    [WYVSort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    [Wyve$Sort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
 }
-+ (void)doubleHalvedMore:(double *)xs count:(WYVUInteger)n
++ (void)doubleHalvedMore:(double *)xs count:(Wyve$UInteger)n
 {
     double via[128];
     if (n > 128) { return; }
-    [WYVSort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    [Wyve$Sort doubleInto:xs to:xs via:via count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
 }
 
-+ (void)double:(double *)xs count:(WYVUInteger)n
++ (void)double:(double *)xs count:(Wyve$UInteger)n
 {
-    if (n <= 16) { [WYVSort doubleFixed:xs to:xs count:n]; return; }
-    if (n <= 32) { [WYVSort doubleHalved:xs count:n]; return; }
+    if (n <= 16) { [Wyve$Sort doubleFixed:xs to:xs count:n]; return; }
+    if (n <= 32) { [Wyve$Sort doubleHalved:xs count:n]; return; }
     // turned round? equal numbers are the same, so they may be as well
     double first = xs[0];
     double middle = xs[n / 2];
     double last = xs[n - 1];
     if (first > middle && middle > last) {
-        WYVUInteger falls = [WYVSort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
-        if (falls == n - 1) { [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+        Wyve$UInteger falls = [Wyve$Sort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        if (falls == n - 1) { [Wyve$Sort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
     }
-    WYVUInteger run = [WYVSort doubleRun:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    Wyve$UInteger run = [Wyve$Sort doubleRun:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
     if (run == n) { return; }
-    if (n <= 128) { [WYVSort doubleHalvedMore:xs count:n]; return; }
-    [WYVSort double:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    if (n <= 128) { [Wyve$Sort doubleHalvedMore:xs count:n]; return; }
+    [Wyve$Sort double:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
 }
-+ (void)doubleDownFew:(double *)xs count:(WYVUInteger)n
++ (void)doubleDownFew:(double *)xs count:(Wyve$UInteger)n
 {
     double to[32];
     if (n > 32) { return; }
-    [WYVSort doubleInto:xs to:to via:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
-    for (WYVUInteger k = 0; k < n; k++) { double x = to[n - 1 - k]; xs[k] = x; }
+    [Wyve$Sort doubleInto:xs to:to via:xs count:n by:^(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    for (Wyve$UInteger k = 0; k < n; k++) { double x = to[n - 1 - k]; xs[k] = x; }
 }
-+ (void)doubleDown:(double *)xs count:(WYVUInteger)n
++ (void)doubleDown:(double *)xs count:(Wyve$UInteger)n
 {
-    if (n <= 32) { [WYVSort doubleDownFew:xs count:n]; return; }
+    if (n <= 32) { [Wyve$Sort doubleDownFew:xs count:n]; return; }
     // turned round? equal numbers are the same, so they may be as well
     double first = xs[0];
     double middle = xs[n / 2];
     double last = xs[n - 1];
     if (first < middle && middle < last) {
-        WYVUInteger falls = [WYVSort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
-        if (falls == n - 1) { [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+        Wyve$UInteger falls = [Wyve$Sort doubleOn:xs + 1 next:xs count:n - 1 by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        if (falls == n - 1) { [Wyve$Sort doubleMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
     }
-    WYVUInteger run = [WYVSort doubleRun:xs count:n by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
+    Wyve$UInteger run = [Wyve$Sort doubleRun:xs count:n by:^(double a, double b) { return a > b ? -1 : a < b ? 1 : 0; }];
     if (run == n) { return; }
-    [WYVSort double:xs count:n];
-    [WYVSort doubleMirror:xs with:xs + (n - n / 2) count:n / 2];
+    [Wyve$Sort double:xs count:n];
+    [Wyve$Sort doubleMirror:xs with:xs + (n - n / 2) count:n / 2];
 }
 @end

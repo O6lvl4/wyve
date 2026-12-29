@@ -314,12 +314,12 @@ fn check_contracts(s: &Sig, is_known: bool) -> E<()> {
             Some((a, b)) => is_size(a) && is_size(b),
         };
         if !ok {
-            return coded("WVN070", s.line, format!("@bounds length `{}` must be a WYVUInteger parameter", n), Vec::new());
+            return coded("WVN070", s.line, format!("@bounds length `{}` must be a Wyve$UInteger parameter", n), Vec::new());
         }
     }
     for (n, _) in k.limits.iter() {
         if !is_size(n) {
-            return wrong(s.line, format!("@limit names `{}`, which is not a WYVUInteger parameter", n));
+            return wrong(s.line, format!("@limit names `{}`, which is not a Wyve$UInteger parameter", n));
         }
     }
     Ok(())
@@ -360,12 +360,9 @@ fn elab_kernel(iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64) -> 
     Ok(k)
 }
 
-/// Is it a part of the prelude?
+/// Is it the program's own, and not of a package, nor made from a method by the compiler?
 fn is_own(symbol: &str) -> bool {
-    match symbol.split_once('_') {
-        Some((n, rest)) => !is_prelude(n) || rest.starts_with('1'),
-        None => true,
-    }
+    !symbol.contains('$')
 }
 
 pub fn calls_of(d: &Def) -> Vec<String> {
@@ -503,7 +500,7 @@ impl Program {
         for (at, def) in done.into_iter() {
             out.push((places[at].0.clone(), def));
         }
-        let own: Vec<String> = out.iter().map(|d| d.0.clone()).filter(|x| !x.contains('$') && is_own(x)).collect();
+        let own: Vec<String> = out.iter().map(|d| d.0.clone()).filter(|x| is_own(x)).collect();
         if own.is_empty() {
             return wrong(1, String::from("no kernels"));
         }
@@ -525,7 +522,7 @@ impl Program {
                 if !f.verify(&p) {
                     let mut m = mistake(f.line, String::from("a call here is to a kernel that cannot be called yet"));
                     m.unsupported = true;
-                    m.notes.push(String::from("a callable kernel has @bounds on every array, and takes no other `WYVUInteger`"));
+                    m.notes.push(String::from("a callable kernel has @bounds on every array, and takes no other `Wyve$UInteger`"));
                     refused.push(m);
                 }
             }

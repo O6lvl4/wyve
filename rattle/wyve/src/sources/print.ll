@@ -128,7 +128,7 @@ now:
   ret void
 }
 
-define weak_odr void @WYVOutput_print_(ptr %text.bytes, i64 %text.length) nounwind {
+define weak_odr void @Wyve$Output_print_(ptr %text.bytes, i64 %text.length) nounwind {
   %used = load i64, ptr @wyve_out_used
   %then = add i64 %used, %text.length
   %fits = icmp ule i64 %then, 65536
