@@ -983,27 +983,29 @@ impl Parser {
         Ok(names.into_iter().map(|x| (x, ty, of.clone())).collect())
     }
 
-    /// `@property (nonatomic) float x, y;`, and whether it is `readonly`.
-    fn property(&mut self) -> P<(Vec<Field>, bool)> {
+    /// `@property (nonatomic) float x, y;`, and whether it is `readonly`, and `strong`.
+    fn property(&mut self) -> P<(Vec<Field>, bool, bool)> {
         self.skip();
-        let mut locked = false;
+        let (mut locked, mut strong) = (false, false);
         if self.took("(") {
             let mut attributes = vec![self.next()];
             while self.took(",") {
                 attributes.push(self.next());
             }
-            let mut held: Option<Mistake> = None;
+            let mut held: Option<(Mistake, String)> = None;
             for a in attributes {
                 match a.kind {
                     Kind::Word(n) => {
                         let wrong = mistake(a.line, format!("`{}` has no meaning here: a struct is a value, so nothing is retained, copied or locked", n));
                         match n.as_str() {
-                            // right for a string, which never changes
-                            "copy" | "strong" => {
-                                if held.is_none() {
-                                    held = Some(wrong);
+                            // whether each struct has a string, or an array, of its own; the one without either
+                            "copy" | "strong" => match &held {
+                                Some(h) if h.1 != n => return fail(a.line, String::from("a property is either `copy` or `strong`")),
+                                _ => {
+                                    strong = n == "strong";
+                                    held = Some((wrong, n));
                                 }
-                            }
+                            },
                             "nonatomic" | "assign" | "readwrite" | "nonnull" | "nullable" => {}
                             "readonly" => locked = true,
                             _ => return Err(wrong),
@@ -1013,13 +1015,16 @@ impl Parser {
                 }
             }
             self.expect(")")?;
-            if let Some(wrong) = held {
+            if let Some((wrong, _)) = held {
+                if strong && self.is_word("WYVMutableArray") {
+                    return fail(wrong.line, String::from("`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own"));
+                }
                 if !["WYVString", "WYVArray", "WYVMutableArray"].iter().any(|t| self.is_word(t)) {
                     return Err(wrong);
                 }
             }
         }
-        Ok((self.field_line()?, locked))
+        Ok((self.field_line()?, locked, strong))
     }
 
     // Expressions
@@ -2805,17 +2810,20 @@ impl Parser {
         }
     }
 
-    /// The methods up to `@end`, and the properties among them, with whether each is `readonly`.
-    fn iface(&mut self, m: &mut Module) -> P<(Vec<Sig>, Vec<Field>, Vec<String>)> {
+    /// The methods up to `@end`, and the properties among them, which are `readonly`, and which `strong`.
+    fn iface(&mut self, m: &mut Module) -> P<(Vec<Sig>, Vec<Field>, Vec<String>, Vec<String>)> {
         let mut sigs = Vec::new();
         let mut fields = Vec::new();
-        let mut locked = Vec::new();
+        let (mut locked, mut strong) = (Vec::new(), Vec::new());
         loop {
             if self.declaration(m)? {
                 continue;
             }
             if self.peek().kind == Kind::At(String::from("property")) {
-                let (mut more, is_locked) = self.property()?;
+                let (mut more, is_locked, is_strong) = self.property()?;
+                if is_strong {
+                    strong.extend(more.iter().map(|f| f.0.clone()));
+                }
                 if is_locked {
                     for f in more.iter() {
                         locked.push(f.0.clone());
@@ -2831,7 +2839,7 @@ impl Parser {
                     return fail(t.line, String::from("contract without a kernel declaration"));
                 }
                 self.skip();
-                return Ok((sigs, fields, locked));
+                return Ok((sigs, fields, locked, strong));
             }
             sigs.push(self.sig(c)?);
             self.expect(";")?;
@@ -2971,7 +2979,7 @@ impl Parser {
                 self.name("the name of the category")?;
             }
             self.expect(")")?;
-            let (mut sigs, fields, locked) = self.iface(m)?;
+            let (mut sigs, fields, locked, _) = self.iface(m)?;
             for f in locked {
                 m.readonly.push((String::new(), f));
             }
@@ -2997,13 +3005,14 @@ impl Parser {
                 return fail(line, format!("the fields of `{}` are properties: `@property float x;` for each, or `typedef struct {{ float x; }} {};` if it has no methods", n, n));
             }
         }
-        let (sigs, fields, locked) = self.iface(m)?;
+        let (sigs, fields, locked, strong) = self.iface(m)?;
         if !is_struct && !fields.is_empty() {
             return fail(line, format!("only a struct has properties: `@interface {} : WYVStruct`", n));
         }
         for f in locked {
             m.readonly.push((n.clone(), f));
         }
+        m.shared.extend(strong.into_iter().map(|f| (n.clone(), f)));
         if is_struct {
             with_struct(m, &n, fields, line, "properties")?;
         }

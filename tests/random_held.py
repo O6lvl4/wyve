@@ -125,4 +125,6 @@ def program(seed):
     for _ in range(4): show()
     lines.append('Log(@"%zu %d", q.zs.count, [T sum:q.zs]);'); out.append(f'{len(env["q"]["zs"])} {sum(env["q"]["zs"])}')
     first = "P a = [P new]; P b = [P new]; Q q = [Q new]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:a]; [ps addObject:b];"
-    return HEAD + "int main(void)\n{\n    " + "\n    ".join([first, *lines, "return 0;"]) + "\n}\n", "\n".join(out) + "\n"
+    # an array that all copies of a struct have together, and one for each, come to the same
+    head = HEAD.replace("@property Array<int> *ys", "@property (strong) Array<int> *ys") if seed % 3 == 0 else HEAD
+    return head + "int main(void)\n{\n    " + "\n    ".join([first, *lines, "return 0;"]) + "\n}\n", "\n".join(out) + "\n"

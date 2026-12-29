@@ -545,7 +545,16 @@ for (int s in player.scores) { sum += s; }     // as fast as over any other arra
 Array<int> *scores = player.scores;            // no copy
 ```
 
-To change it is to give it a new one: `player.scores[0] = 1` is an error. What was said of the memory of strings holds here, too.
+To change it is to give it a new one: `player.scores[0] = 1` is an error. As with `copy` in Objective-C, each struct has an array of its
+own, and a new one goes where the old one was if there is room: a loop can replace it for as long as it likes. For an array that is set once
+and copied with its struct again and again, there is `strong`:
+
+```objc
+@property (strong) Array<int> *scores;         // a copy of the struct has the same array
+```
+
+Copies of the struct are then as cheap as if there were no array, but one that was replaced stays in memory until the pool closes. What a
+program does is the same either way. `copy` can be written too, and is what a property is without either.
 
 A `MutableArray` can be a property as well, and is changed where it is:
 

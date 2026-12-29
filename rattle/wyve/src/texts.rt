@@ -2298,8 +2298,23 @@ impl Program {
         Ok(self)
     }
 
-    /// The program without arrays in structs.
+    /// The program without arrays in structs. Each struct owns its arrays, but those that are `strong`. So one that does not
+    /// change is held like one that does, and a new one goes to where the old one was. That nothing changes it is seen to first.
     pub fn listed(mut self) -> E<Program> {
+        let shared = std::mem::take(&mut self.shared);
+        let is_owned = |l: &(String, String, String)| !l.2.starts_with("+") && !shared.iter().any(|f| f.0 == l.0 && f.1 == l.1);
+        if self.lists.iter().any(|l| is_owned(l)) {
+            self.clone().unlisted()?;
+            for l in self.lists.iter_mut() {
+                if is_owned(l) {
+                    l.2 = format!("+{}", l.2);
+                }
+            }
+        }
+        self.unlisted()
+    }
+
+    fn unlisted(mut self) -> E<Program> {
         let types = without_twice(self.lists.iter().map(|l| l.2.clone()).collect());
         for t in types.iter() {
             let name = list_name(element_of(t), t.starts_with("+"));
