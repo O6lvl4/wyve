@@ -1,7 +1,5 @@
 {
-  "Darwin-arm64": {
-    "building 11 programs": 1.1
-  },
+  "Darwin-arm64": {},
   "Linux-x86_64": {
     "building 11 programs": 1.16,
     "move 4096 structs": 1.12,
