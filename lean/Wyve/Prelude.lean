@@ -178,12 +178,14 @@ def preludeText : String := "
 {
     WYVUInteger n = self.length;
     if (n != other.length) { return NO; }
-    // as numbers that overlap: no loop, and no branch on where they differ
-    if (n > 16) {
+    // as numbers that overlap: no loop, and no branch on where they differ or on which length up to 32 it is
+    if (n >= 8) {
         if (n > 32) { return [WYVBytes same:self.bytes and:other.bytes count:n]; }
-        return (([self eight] ^ [other eight]) | ([[self substringFromIndex:8] eight] ^ [[other substringFromIndex:8] eight]) | ([[self substringFromIndex:n - 16] eight] ^ [[other substringFromIndex:n - 16] eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0;
+        WYVUInteger last = n - 8;
+        WYVUInteger second = last < 8 ? last : 8;
+        WYVUInteger third = last < 8 ? 0 : last - 8;
+        return (([self eight] ^ [other eight]) | ([[self substringFromIndex:second] eight] ^ [[other substringFromIndex:second] eight]) | ([[self substringFromIndex:third] eight] ^ [[other substringFromIndex:third] eight]) | ([[self substringFromIndex:last] eight] ^ [[other substringFromIndex:last] eight])) == 0;
     }
-    if (n >= 8) { return (([self eight] ^ [other eight]) | ([[self substringFromIndex:n - 8] eight] ^ [[other substringFromIndex:n - 8] eight])) == 0; }
     if (n >= 4) { return (([self fourInOrder] ^ [other fourInOrder]) | ([[self substringFromIndex:n - 4] fourInOrder] ^ [[other substringFromIndex:n - 4] fourInOrder])) == 0; }
     return [WYVBytes same:self.bytes and:other.bytes count:n];
 }
