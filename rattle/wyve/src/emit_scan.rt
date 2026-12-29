@@ -17,8 +17,9 @@ enum Look {
     Four,
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
-    /// Of 160 or more: pass over the first 32, then over 128 at a time from where the first array is in line with the
-    /// cache, then over the last 128, though some have been seen. If all are the same this is the end
+    /// Of 128 or more: pass over the first 128, then over as many at a time from the last place before that where the first
+    /// array is in line with the cache, then over the last 128, though some have been seen. If all are the same this is
+    /// the end
     Lined,
     /// All of up to 32, by loads that leave out what is not there
     Masked,
@@ -404,18 +405,18 @@ impl<'a> Text<'a> {
     fn lined(&mut self, l: &str, at: &str, next: &str) {
         let u = self.u;
         let n = &u.n;
-        // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
-        let start = self.width().max(32);
+        // in line with vectors, or on Arm with two of them
+        let wide = self.width().max(32);
         self.line(format!("{l}:"));
-        self.differ(&format!("{l}a"), at, start);
+        self.differ(&format!("{l}a"), at, 128);
         self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
         self.line(format!("{l}.go:"));
         for t in u.tests.iter() {
             self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
         }
         self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
-        self.line(format!("%{l}.past = and i64 %{l}.place, {}", start - 1));
-        self.line(format!("%{l}.end = add i64 {at}, {start}"));
+        self.line(format!("%{l}.past = and i64 %{l}.place, {}", wide - 1));
+        self.line(format!("%{l}.end = add i64 {at}, 128"));
         self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
         self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
         self.line(format!("br label %{l}.loop"));
@@ -441,7 +442,7 @@ impl<'a> Text<'a> {
     fn to_many(&mut self) {
         if self.is_lined() {
             let n = self.u.n.clone();
-            self.line(format!("%.lined = icmp uge i64 %{n}, 160"));
+            self.line(format!("%.lined = icmp uge i64 %{n}, 128"));
             self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
         } else if self.is_lined_order() {
             let n = self.u.n.clone();
