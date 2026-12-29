@@ -14,10 +14,15 @@ pub struct Parser {
     pub changed: Vec<(usize, Token)>,
 }
 
-const KEYWORDS: [&str; 22] = [
-    "for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "WYVUInt64", "int",
+const KEYWORDS: [&str; 23] = [
+    "auto", "for", "return", "const", "void", "float", "double", "char", "long", "WYVByte", "WYVInt64", "WYVUInt64", "int",
     "BOOL", "YES", "NO", "if", "else", "while", "shuffle", "break", "continue", "goto",
 ];
+
+/// C23's word for a type that follows from the value, and clang's older one
+fn is_auto(word: &str) -> bool {
+    word == "auto" || word == "__auto_type"
+}
 
 /// The values of a struct inside another, in braces, and one by its name: `surface.rt`.
 pub const BRACES: &str = "#braces";
@@ -1720,6 +1725,9 @@ impl Parser {
                 Kind::Word(n) => n.clone(),
                 _ => String::new(),
             };
+            if is_auto(&ty) {
+                return fail(line, format!("here the type has to be written: `for (int {name} in …)`"));
+            }
             // no loop inside it has a variable of the same name
             let xs = format!(".these-{}", name);
             let mut body = if self.is("@[") {
@@ -1749,6 +1757,9 @@ impl Parser {
                 Kind::Word(n) => n.clone(),
                 _ => String::new(),
             };
+            if is_auto(&ty) {
+                return fail(line, format!("here the type has to be written: `for (int {name} in …)`"));
+            }
             self.at += 4;
             let xs = format!(".these-{}", name);
             let made = Stmt::Pointer(ty, xs.clone(), self.expr()?, line);
@@ -1791,7 +1802,7 @@ impl Parser {
             type_named(first.line, &ty, "type")?;
         }
         // `for (Ball b in balls)`
-        if !ty.is_empty() && (self.word_at(2, "in") || (value.is_none() && self.some_word_at(1))) {
+        if !ty.is_empty() && (self.word_at(2, "in") || (value.is_none() && !is_auto(&ty) && self.some_word_at(1))) {
             self.skip();
             let x = self.name("a loop variable")?;
             if !self.is_word("in") {
@@ -1805,6 +1816,7 @@ impl Parser {
             let element = Expr::Index(a.clone(), boxed(var(&i)));
             let mut body = vec![match value {
                 Some(t) => Stmt::Declare(t, x, element, line),
+                None if is_auto(&ty) => Stmt::Record(String::from("#auto"), x, vec![element], false, line),
                 None => {
                     let e = if ty == "WYVString" { Expr::Call(a.clone(), String::from("#at:"), vec![var(&i)]) } else { element };
                     Stmt::Record(ty, x, vec![e], false, line)
@@ -1815,7 +1827,7 @@ impl Parser {
         }
         let mut start = if self.took(";") {
             Vec::new()
-        } else if value.is_some() {
+        } else if value.is_some() || is_auto(&ty) {
             self.stmt()?
         } else {
             let s = self.steps(line)?;
@@ -2359,7 +2371,7 @@ impl Parser {
                 self.expect(";")?;
                 return Ok(vec![Stmt::Return(e, line)]);
             }
-            "__auto_type" => {
+            "auto" | "__auto_type" => {
                 self.skip();
                 let x = self.name("a variable name")?;
                 self.expect("=")?;
