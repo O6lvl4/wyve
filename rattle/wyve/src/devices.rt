@@ -25,6 +25,8 @@ pub struct Place {
     pub registers: Vec<Register>,
     /// If it is a `Shared`
     pub shared: bool,
+    /// Those of a `Shared` that are `nonatomic`: only there under `@synchronized`, or while an interrupt is seen to
+    pub guarded: Vec<String>,
     /// Where it starts among all that is shared, which `driven` finds
     pub start: u64,
 }
@@ -48,11 +50,23 @@ pub struct Interrupt {
     pub line: u64,
 }
 
-/// The device and the register in `uart.data`, for the variables in `env`.
+/// What `@synchronized (x)` is until `driven`: an `if` that asks this of `x`.
+pub const SYNCHRONIZED: &str = "#synchronized";
+
+/// What holds for a method while it is looked through.
+struct Around<'a> {
+    ds: &'a [Device],
+    locked: &'a [(String, String)],
+    interrupts: &'a [Interrupt],
+    /// Does an interrupt call it? No other one comes until it is done.
+    interrupted: bool,
+}
+
+/// The device and the register in `uart.data`, for the variables in `env`, and if it is atomic.
 fn register<'a>(ds: &'a [Device], env: &[(String, String)], path: &str) -> Option<(String, &'a Register, bool)> {
     let (x, f) = path.split_once('.')?;
     let d = lookup(ds, lookup(env, x)?)?;
-    Some((String::from(x), d.registers.iter().find(|r| r.0 == f)?, d.shared))
+    Some((String::from(x), d.registers.iter().find(|r| r.0 == f)?, d.shared && !d.guarded.iter().any(|g| g == f)))
 }
 
 fn place(x: &str, r: &Register) -> Expr {
@@ -119,11 +133,110 @@ fn owner<'a>(env: &'a [(String, String)], p: &'a str) -> &'a str {
     }
 }
 
-fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)], body: &[Stmt]) -> E<Vec<Stmt>> {
+/// Does it end before its last statement, by a `return`, or by a `break` or `continue` of a loop around it?
+fn leaves(in_loop: bool, body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Return(_, _) => true,
+        Stmt::Leave(_, _) => !in_loop,
+        Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _) => s.bodies().iter().any(|b| leaves(true, b)),
+        s => s.bodies().iter().any(|b| leaves(in_loop, b)),
+    })
+}
+
+/// The line of the first `@synchronized` in it.
+fn synchronized_at(body: &[Stmt]) -> Option<u64> {
+    body.iter().find_map(|s| match s {
+        Stmt::If(Expr::Call(n, _, _), _, _, l) if n == SYNCHRONIZED => Some(*l),
+        s => s.bodies().iter().find_map(|b| synchronized_at(b)),
+    })
+}
+
+impl Around<'_> {
+    /// Is `x.f` something that is guarded, with nothing around that guards it? `held` are the types that are.
+    fn bare(&self, env: &[(String, String)], held: &[String], p: &str) -> Option<(String, String)> {
+        let (x, f) = p.split_once('.')?;
+        let t = lookup(env, x)?;
+        let d = lookup(self.ds, t)?;
+        if self.interrupted || held.contains(t) || !d.guarded.iter().any(|g| g == f) { None } else { Some((String::from(x), String::from(f))) }
+    }
+
+    fn seen(&self, env: &[(String, String)], held: &[String], p: &str, line: u64) -> E<()> {
+        match self.bare(env, held, p) {
+            None => Ok(()),
+            Some((x, f)) => {
+                let mut m = crate::lex::mistake(line, format!("`{f}` is `nonatomic`, and an interrupt could come in the middle"));
+                m.notes.push(format!("`@synchronized ({x}) {{ … }}` around it makes interrupts wait"));
+                Err(vec![m])
+            }
+        }
+    }
+
+    /// Is this the call of a method that is for an interrupt?
+    fn calls_one(&self, env: &[(String, String)], e: &Expr) -> Option<&Interrupt> {
+        self.interrupts.iter().find(|i| match e {
+            Expr::Call(x, s, _) => *s == i.selector && lookup(env, x) == Some(&i.iface),
+            // whatever it is sent to: what that is, is known only later
+            Expr::Send(_, s, _) => *s == i.selector,
+            Expr::Var(p) => p.split_once('.').map_or(false, |(x, s)| s == i.selector && lookup(env, x) == Some(&i.iface)),
+            _ => false,
+        })
+    }
+
+    fn allowed(&self, env: &[(String, String)], held: &[String], e: &Expr, line: u64) -> E<()> {
+        if let Some(i) = self.calls_one(env, e) {
+            return wrong(line, format!("`{}` is for interrupt {} to call: put what both need in another method", i.selector, i.number));
+        }
+        match e {
+            Expr::Var(p) => self.seen(env, held, p, line)?,
+            Expr::Call(x, f, all) if all.is_empty() => self.seen(env, held, &format!("{x}.{f}"), line)?,
+            _ => {}
+        }
+        for a in e.parts() {
+            self.allowed(env, held, a, line)?;
+        }
+        Ok(())
+    }
+
+    /// `@synchronized (x) { … }`: interrupts wait until its end, and then it is again as it was before.
+    fn synchronized(&self, env: &[(String, String)], held: &[String], x: &str, body: &[Stmt], l: u64) -> E<Stmt> {
+        let t = match lookup(env, x) {
+            Some(t) if lookup(self.ds, t).map_or(false, |d| d.shared) => t.clone(),
+            _ => return wrong(l, format!("`{x}` is no `Shared`, so no interrupt can change it, and there is nothing to wait for")),
+        };
+        if leaves(false, body) {
+            return unsupported(l, String::from("leaving `@synchronized` in the middle: note what was found in a variable, and leave after its `}`"));
+        }
+        if any_expr(body, &|e| matches!(e, Expr::Call(p, s, _) if p == "WYVProcessor" && s == "waitForInterrupt")) {
+            return wrong(l, String::from("this would wait for ever: inside of `@synchronized` no interrupt is seen to"));
+        }
+        let was = format!(".held{}", held.len());
+        let mut inner = held.to_vec();
+        inner.push(t);
+        let mut all = vec![Stmt::Declare(Number::UInt64, was.clone(), ask(true, String::from("hold"), Vec::new()), l)];
+        all.append(&mut in_body(self, &inner, env, body)?);
+        all.push(Stmt::Do(ask(true, String::from("release:"), vec![Expr::Var(was)]), l));
+        Ok(Stmt::If(Expr::Bool(true), all, Vec::new(), l))
+    }
+}
+
+fn in_body(around: &Around, held: &[String], env: &[(String, String)], body: &[Stmt]) -> E<Vec<Stmt>> {
+    let (ds, locked) = (around.ds, around.locked);
     let mut env = env.to_vec();
     let mut out = Vec::new();
     for s in body.iter() {
         let l = s.line();
+        if let Stmt::If(Expr::Call(n, _, on), inner, _, _) = s {
+            if let (SYNCHRONIZED, [Expr::Var(x)]) = (n.as_str(), on.as_slice()) {
+                out.push(around.synchronized(&env, held, x, inner, l)?);
+                continue;
+            }
+        }
+        for e in s.exprs() {
+            around.allowed(&env, held, e, l)?;
+        }
+        if let Stmt::Set(p, _, _, _) = s {
+            around.seen(&env, held, p, l)?;
+        }
         let braces = match s {
             Stmt::Record(t, _, _, true, _) if lookup(ds, t).is_some() => Some(t.clone()),
             _ => None,
@@ -167,7 +280,7 @@ fn in_body(ds: &[Device], locked: &[(String, String)], env: &[(String, String)],
         }
         let mut bodies = Vec::new();
         for b in s.bodies() {
-            bodies.push(in_body(ds, locked, &inside, b)?);
+            bodies.push(in_body(around, held, &inside, b)?);
         }
         let s = match s.rebuilt(es, bodies) {
             // `UART *uart` is one device, and no array of them
@@ -226,7 +339,10 @@ impl Program {
     /// Without devices: `readonly` is seen to here, as after this no register is a property any more.
     pub fn driven(mut self) -> E<Program> {
         if self.devices.is_empty() {
-            return Ok(self);
+            return match self.impls.iter().flat_map(|i| i.1.iter()).find_map(|d| synchronized_at(&d.1)) {
+                Some(l) => wrong(l, String::from("`@synchronized` is for a `Shared`, and there is none: everything else has one place that uses it at a time")),
+                None => Ok(self),
+            };
         }
         let mut ds = std::mem::take(&mut self.devices);
         let mut start = 0;
@@ -267,7 +383,10 @@ impl Program {
                 }
                 let mut d = d.clone();
                 one_each(&ds, &mut d);
-                out.push((d, in_body(&ds, &self.readonly, &env, &b)?));
+                let interrupted = d.method && self.interrupts.iter().any(|i| i.iface == *n && i.selector == d.selector);
+                let around = Around { ds: &ds, locked: &self.readonly, interrupts: &self.interrupts, interrupted };
+                let b = in_body(&around, &[], &env, &b)?;
+                out.push((d, b));
             }
             impls.push((n.clone(), out, *l));
         }

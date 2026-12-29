@@ -67,6 +67,8 @@
 // The same for what is `Shared`, each in one step.
 @interface WYVShared
 + (WYVUInt64)place;
++ (WYVUInt64)hold;
++ (void)release:(WYVUInt64)value;
 + (WYVUInt64)read8:(WYVUInt64)address;
 + (void)write8:(WYVUInt64)value to:(WYVUInt64)address;
 + (void)add8:(WYVUInt64)value to:(WYVUInt64)address;

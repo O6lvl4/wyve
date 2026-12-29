@@ -513,12 +513,13 @@ pub enum Sys {
     /// A register of so many bits
     DeviceRead(u64), DeviceWrite(u64),
     /// Where all is that is shared, and one step with some of it
-    SharedPlace, SharedRead(u64), SharedWrite(u64), SharedAdd(u64), SharedSubtract(u64),
+    /// `SharedHold` makes interrupts wait, and says whether they did before, for `SharedRelease`.
+    SharedHold, SharedRelease, SharedPlace, SharedRead(u64), SharedWrite(u64), SharedAdd(u64), SharedSubtract(u64),
     Wait,
 }
 
 /// Where each is declared in the prelude.
-pub const SYSTEM: [(Sys, &str, &str); 33] = [
+pub const SYSTEM: [(Sys, &str, &str); 35] = [
     (Sys::Print, "WYVOutput", "print:"),
     (Sys::Complain, "WYVSystem", "complain:"),
     (Sys::OpenToRead, "WYVSystem", "openToRead:"),
@@ -539,6 +540,8 @@ pub const SYSTEM: [(Sys, &str, &str); 33] = [
     (Sys::DeviceWrite(32), "WYVDevice", "write32:to:"),
     (Sys::DeviceWrite(64), "WYVDevice", "write64:to:"),
     (Sys::SharedPlace, "WYVShared", "place"),
+    (Sys::SharedHold, "WYVShared", "hold"),
+    (Sys::SharedRelease, "WYVShared", "release:"),
     (Sys::SharedRead(8), "WYVShared", "read8:"),
     (Sys::SharedWrite(8), "WYVShared", "write8:to:"),
     (Sys::SharedAdd(8), "WYVShared", "add8:to:"),
@@ -579,6 +582,7 @@ impl Sys {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
             Sys::DeviceRead(_) | Sys::SharedRead(_) => &[("address", Number::UInt64)],
+            Sys::SharedRelease => &[("value", Number::UInt64)],
             Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) => &[("value", Number::UInt64), ("address", Number::UInt64)],
             _ => &[],
         }
@@ -586,8 +590,8 @@ impl Sys {
 
     pub fn ret(self) -> Option<Number> {
         match self {
-            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait => None,
-            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace => Some(Number::UInt64),
+            Sys::Print | Sys::Complain | Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::SharedRelease | Sys::Wait => None,
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::SharedPlace | Sys::SharedHold => Some(Number::UInt64),
             _ => Some(Number::Int64),
         }
     }
@@ -598,7 +602,7 @@ impl Sys {
 
     /// Does it only make sense where no system is below?
     pub fn is_bare(self) -> bool {
-        matches!(self, Sys::SharedPlace | Sys::SharedRead(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait)
+        matches!(self, Sys::SharedPlace | Sys::SharedHold | Sys::SharedRelease | Sys::SharedRead(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait)
     }
 
     pub fn params(self) -> Vec<Param> {

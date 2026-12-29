@@ -794,6 +794,10 @@ pub fn program_tokens(own: &[String], ts: &[Token]) -> Result<Vec<Token>, Mistak
         }
         let core = CORE_WORDS.iter().find(|w| w.0 == n);
         let word = core.or(HELPER_WORDS.iter().find(|w| w.0 == n && !own.iter().any(|o| o == n)));
+        // what these are made of is the compiler's own business
+        if word.is_some() && (n == "Device" || n == "Shared") && i > 0 && ts[i - 1].is_symbol("[") {
+            return Err(mistake(t.line, format!("`{n}` is what others are built on: `@interface Name : {n}`, and then a message to `Name`")));
+        }
         let kind = word.map_or(t.kind.clone(), |w| Kind::Word(String::from(w.1)));
         out.push(Token { kind, line: t.line });
     }

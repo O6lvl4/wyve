@@ -16,6 +16,7 @@ This takes LLVM's `lld`, which Apple's clang does not bring along. On Debian it 
 - [`hello.wyv`](hello.wyv): the program. The port is a [device](../../docs/language.md#devices).
 - [`clock.wyv`](clock.wyv): three ticks, a second apart, each from an [interrupt](../../docs/language.md#interrupts). It is built
   and run in the same way.
+- [`bounce.wyv`](bounce.wyv): two values that an interrupt changes together, and that are read together.
 - [`start.S`](start.S): the first instructions, which make a stack and call `main`, and what an interrupt goes through before it gets
   to its method. What `main` returns is what QEMU
   ends with. If a check fails, such as an index past the end, that is 133.
