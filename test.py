@@ -555,6 +555,8 @@ SCAN_SABOTAGE += [
   ("scan: found one late", re.compile(r"(%\S+\.first = lshr i64 \S+), 2"), r"\1, 1"),
   ("scan: found in the wrong half", re.compile(r"(%\.f0\.none0 = icmp) eq"), r"\1 ne"),
   ("scan: the second half's start", re.compile(r"(%\.f0\.base = select i1 \S+ i64) 16"), r"\1 8"),
+  ("scan: handed over too early", "%.until = select i1 %.far, i64 288", "%.until = select i1 %.far, i64 256", "compare"),
+  ("scan: the rest misplaced", "%.over.r = add i64 %.over.r0, 256", "%.over.r = add i64 %.over.r0, 224", "compare"),
 ]
 # For CPUs that are not this one, but it holds everywhere: see `Near`.
 MASKED_SABOTAGE = [

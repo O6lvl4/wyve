@@ -552,8 +552,6 @@ impl<'a> Text<'a> {
     }
 }
 
-/// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
-/// of `looks`: a length on the wrong side of one gets the stages of others.
 const REST: &str = "WYVBytes.rest";
 
 /// The function that `over` calls, if this scan has it: where the two differ, or `n`.
@@ -568,6 +566,8 @@ pub fn rest(u: &Scan, wide: bool, far: bool, on: Machine) -> Option<String> {
     }
 }
 
+/// The body of the function, for one length of each kind that is told apart. The questions asked here have to be those
+/// of `looks`: a length on the wrong side of one gets the stages of others.
 pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {
     let n = &u.n;
     let mut t = Text { u, on, wide, far, out: Vec::new() };
