@@ -1044,7 +1044,10 @@ def prelude : String :=
   let look := ") {\n        WYVUInteger i = [WYVBytes nearDifferenceOf:"
   match near with
   | .steps => if x86 then preludeText.replace ("    if (n > 16" ++ look) ("    if (n >= 8 && n <= 32) { return [self orderShort:other]; }\n    if (n > 16" ++ look) else preludeText
-  | .masked => preludeText.replace ("    if (n > 16" ++ look) ("    if (n > 0" ++ look)
+  | .masked =>
+    -- and there 64 bytes at a time are as good for the first ones, when it is asked whether two are the same
+    let first := "    if (n > 64) {\n        // most long ones"
+    (preludeText.replace ("    if (n > 16" ++ look) ("    if (n > 0" ++ look)).replace first ("    if (n > 64) { return [WYVBytes nearDifferenceOf:a and:b count:n] == n; }\n" ++ first)
 
 /-- What the dictionaries use, for the programs that have one: see `Wyve.Dictionary`. -/
 def preludeTables : String :=
