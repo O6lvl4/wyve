@@ -10,7 +10,7 @@ from pathlib import Path
 HERE, ROOT = Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]
 WYVEC = ROOT / "lean/.lake/build/bin/wyvec"
 WORDS = ["x", "y", "Ball", "int", "float", "WYVUInt64", "WYVUInteger", "WYVInteger", "WYVInt32", "char", "size_t", "void", "for", "in", "YES", "NO", "true", "false", "fma", "alloc", "WYVArray", "arrayWithLength", "self", "bool", "double", "BOOL",
-         "WYVByte", "WYVInt64", "short", "long", "unsigned", "return", "const", "if", "else", "while", "shuffle", "break", "continue", "out", "inout", "oneway", "bycopy", "byref", "goto", "sizeof", "extern", "struct", "alloc", "init", "new"]
+         "WYVByte", "WYVInt64", "short", "long", "unsigned", "return", "const", "if", "else", "while", "shuffle", "break", "continue", "out", "inout", "oneway", "bycopy", "byref", "goto", "sizeof", "extern", "struct", "alloc", "init", "new", "super", "self", "nonnull", "_Nullable", "instancetype", "id", "initWithX", "__auto_type"]
 PIECES = [*WORDS, "0", "7", "0x10", "1.5", "2.0f", '@"é"', '@""', *"+-*/%<>=(){}[];,:&|^!~.?", *"()[]:,.", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "+=", "++", "--", "@try", "@protocol", "@[", "@{", "@end", '#import "a.wyv"', "\n"]
 BINARY = ["+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "^", "&&", "||", "<<", ">>"]
 
@@ -27,6 +27,8 @@ def expression(r, depth):
     many = lambda least=0: ", ".join(e() for _ in range(r.randint(least, 3)))
     if depth <= 0: return r.choice([name, name, lambda: str(r.randrange(99)), lambda: "1.5", lambda: "2.0f", lambda: '@"a"', lambda: "YES", lambda: f"{name()}.{name()}"])()
     return r.choice([
+        lambda: f"{e()} ?: {e()}", lambda: f"[[{r.choice(['Ball', 'T', 'int', name()])} alloc] {r.choice(['init', 'init', 'initWithX:' + e(), 'initWithX:' + e() + ' y:' + e(), name()])}]", lambda: f"[{r.choice(['super', 'self', name()])} {r.choice(['init', 'alloc', 'new', 'init:' + e()])}]",
+        lambda: f"{name()}[{e()}][{e()}]{r.choice(['', '[' + e() + ']', '.' + name()])}", lambda: f"[{name()}[{e()}][{e()}] {name()}]",
         lambda: f"{e()} {r.choice(BINARY)} {e()}", lambda: f"{e()} {r.choice(BINARY)} {e()} {r.choice(BINARY)} {e()}", lambda: f"({e()})", lambda: f"{r.choice('-!~')}{e()}", lambda: f"{e()} ? {e()} : {e()}",
         lambda: f"({r.choice(['int', 'double', 'BOOL', 'long', name()])}){e()}", lambda: f"({name()}){{{many(1)}}}", lambda: f"({name()}){braces(r, depth - 1)}", lambda: f"{e()}{r.choice([chr(43) * 2, chr(45) * 2])}" if r.random() < .15 else e(), lambda: r.choice(["++", "&", "sizeof"]) + e() if r.random() < .15 else e(), lambda: f"{name()}({many()}{r.choice(['', '', ','])})", lambda: f"fma({e()}, {e()}, {e()})",
         lambda: f"{name()}[{e()}]{r.choice(['', '.' + name(), '.' + name() + '[' + e() + ']'])}", lambda: f"{name()}.{name()}[{e()}]", lambda: "[WYVString stringWithFormat:" + ("".join(format_of(r, e)) if r.random() < .95 else e()) + "]" + r.choice(["", "", ".length"]), lambda: f"[{r.choice([name(), 'int', '[a b]', '@\"t\"', name() + '[' + e() + ']', '(' + e() + ')'])} {name()}]{r.choice(['', '.' + name()])}",
@@ -59,13 +61,21 @@ def statement(r, depth):
         lambda: "const " + r.choice(["x = 1;", "{ }", "int x;", "int x = 1, y;", "Ball x, y = 1;", "WYVString *s;", "WYVString *s = a, *t;", "Ball Ball;", "for (;;) { }", "switch (x) { }", f"WYVString s = {e()};", f"WYVString *s = {e()};", f"WYVString *const s = {e()};", f"WYVArray<int> *xs = @[1, 2];", "const int x = 1;", "WYVArray<int> *xs = f;", "[a b];", "WYVMutableArray<int> *xs = [WYVMutableArray<int> array];"]), lambda: f"{kind} {name()}[{e()}];", lambda: f"{kind} *{name()} = {e()};", lambda: f"Ball {name()} = {r.choice([e(), '{' + e() + ', ' + e() + '}'])};", log, log,
         lambda: f"WYVArray<{kind}> *{name()} = {r.choice([e(), '@[' + listed() + ']'])};", lambda: f"WYVMutableArray<{kind}> *{name()} = " + r.choice([f"[WYVMutableArray<{r.choice([kind, kind, 'int'])}> {r.choice(['array', 'arrayWithCapacity:' + e(), name()])}]", f"[@[{listed()}] {r.choice(['mutableCopy', name()])}]", e(), "@[1]"]) + ";",
         lambda: f"WYVDictionary<{kind}> *d = {r.choice(['@{' + pairs() + '}', e()])};", lambda: f"WYVMutableDictionary<{kind}> *d = " + r.choice([f"[@{{{pairs()}}} {r.choice(['mutableCopy', name()])}]", f"[WYVMutableDictionary<{r.choice([kind, kind, 'int'])}> {r.choice(['dictionary', 'dictionary', name()])}]", "@{}"]) + ";", lambda: f"{name()}{r.choice([' ', ';', ' x'])};"]
+    sets = lambda: r.choice(["=", "=", "+=", "*=", "|=", "%="])
+    left = lambda: r.choice([name(), name(), f"{name()}.{name()}", f"{name()}[{r.choice(['1', 'i + 1', 'i', e(), 'i][2', 'f(x)'])}]", f"{name()}[i].{name()}", e()])
+    rows = lambda d: "{" + ", ".join(rows(d - 1) if d > 0 and r.random() < .9 else e() for _ in range(r.randint(0, 3))) + r.choice(["", "", ","]) + "}"
+    block = lambda: r.choice(["^(int a, int b) { return a; }", "^{ }", name(), "^int (int a) { return a; }", e()])
+    simple += [lambda: f"{left()} = " + "".join(f"{left()} {sets()} " for _ in range(r.randint(0, 2))) + f"{e()};", lambda: ", ".join(change() for _ in range(r.randint(1, 3))) + ";", lambda: f"{r.choice(['int', 'Ball', 'float', 'WYVString *'])} {name()} = {left()} {sets()} {e()}" + r.choice(["", f", {name()} = {left()} = {e()}"]) + ";",
+        lambda: f"{r.choice(['int', 'Ball', 'WYVString *'])} {name()}" + "".join(f"[{r.choice(['2', '3', e(), ''])}]" for _ in range(r.randint(2, 3))) + r.choice(["", "", " = {0}", " = " + rows(1), " = " + rows(2), " = 1"]) + r.choice(["", f", {name()}"]) + ";",
+        lambda: f"{r.choice(['', '', 'const '])}__auto_type {name()} = {e()};", lambda: f"{r.choice(['', 'const '])}{r.choice(['int', 'void', 'Ball', name()])} (^{r.choice([name(), name(), ''])})({r.choice(['', 'void', 'int, int', 'int a, Ball b', 'int *'])}) {r.choice(['', name() + ' '])}{r.choice(['= ' + block(), '= ' + block(), ''])};",
+        lambda: f"Ball *{name()} = {r.choice(['[[Ball alloc] init]', '[Ball new]', '[[Ball alloc] initWithX:3].x', '[[T alloc] init]', '[T new]'])};", lambda: r.choice(["self = [super init];", f"_x = {e()};", "self = nil;"])]
     if depth <= 0: return r.choice(simple)()
     def switch():
         cases = "".join(r.choice([f"case {r.choice([str(r.randrange(4)), chr(39) + 'a' + chr(39), '-1', '0x1', '~1', '1 ^ -1', e()])}: ", f"case {r.randrange(4)}: ", "default: " if r.random() < .4 else "case 7: "]) + r.choice(["", many(2) + " break; ", many(2) + " break; ", many(1) + " return 1; ", "{ " + many(1) + " break; } ", many(2)]) for _ in range(r.randint(0, 4)))
         return f"switch ({e()}) {{ {cases}}}"
     start = lambda: r.choice(["", "int i = 0", "WYVUInteger i = 0", "WYVUInteger i = 3", "WYVUInteger i = 0, j = 1", change(), change() + ", " + change()])
     test = lambda: r.choice(["", e(), "i < n", "i < n", "i + 4 < n", "i + 18446744073709551615 < n", "i + 18446744073709551613 < xs.count"]); step = lambda: r.choice(["", "i++", "i++", "++i", "i = i + 1", "i += 1", "i += i + 1", "i--", change(), change() + ", " + change()])
-    return r.choice(simple[:3] + [lambda: f"if ({e()}) {body()}" + r.choice(["", " else " + body(), " else " + body()])] * 2 + [lambda: f"for ({start()}; {test()}; {step()}) {body()}"] * 4 + [switch] * 4 + [lambda: f"while ({r.choice([e(), str(r.randrange(3))])}) {body()}", lambda: f"do {body()} while ({r.choice([e(), e(), str(r.randrange(2)), chr(33) + e(), chr(126) + e()])});", lambda: f"if ({r.randrange(2)}) {body()}", lambda: f"for (WYVUInteger i; i < {e()}; i++) {body()}", lambda: f"@autoreleasepool {{ {many()} }}", lambda: f"{{ {many()} }}",
+    return r.choice(simple[:3] + [lambda: f"if ({e()}) {body()}" + r.choice(["", " else " + body(), " else " + body()])] * 2 + [lambda: f"for ({start()}; {test()}; {step()}) {body()}"] * 4 + [switch] * 4 + [lambda: f"while ({r.choice([e(), str(r.randrange(3))])}) {body()}", lambda: f"do {body()} while ({r.choice([e(), e(), str(r.randrange(2)), chr(33) + e(), chr(126) + e()])});", lambda: f"if ({r.randrange(2)}) {body()}", lambda: r.choice(["if (self = [super init])", "if ((self = [super init]))", "if ((self = [super init])", f"if (({e()}))", f"if ({name()} = {e()})", f"if (self == {e()})"]) + " " + body() + r.choice(["", " else " + body()]), lambda: f"for (WYVUInteger i; i < {e()}; i++) {body()}", lambda: f"@autoreleasepool {{ {many()} }}", lambda: f"{{ {many()} }}",
         lambda: f"for ({kind} {name()} in {r.choice([name(), name() + '.' + name(), '@[' + listed() + ']', '[T f]', '[' + name() + ' a:' + e() + ']', '[a b].' + name(), '@[' + listed() + '].' + name()])}) {body()}"])()
 
 def module(r):
@@ -75,11 +85,11 @@ def module(r):
     word = lambda: r.choice(["int", "int", "float", "WYVUInt64", "BOOL", "Ball", "WYVString"]) if not odd(.06) else r.choice([*WORDS, "WYVDictionary", "_Bool"])
     some = lambda f, a, b, s=", ": s.join(f() for _ in range(r.randint(a, b)))
     block = lambda: f"{r.choice(['void', 'int', word()])} (^{'x' if odd() else ''})({r.choice(['void', '', some(lambda: word() + r.choice(['', ' a', ' b', ' *' if odd(.1) else '']), 0, 3)])})"
-    type = lambda: r.choice([word, word, lambda: word() + " *", lambda: "const " + word() + r.choice([" *", " *", ""]), block, lambda: r.choice(["", "", "const "]) + f"{r.choice(['WYVArray', 'WYVMutableArray', 'WYVMutableDictionary'])}<{r.choice(['', '', '', 'WYVString *, ', 'WYVString, '])}{word()}>{'' if odd() else ' *'}"])()
+    type = lambda: r.choice([word, word, lambda: "nonnull " + word() + " *", lambda: "nullable WYVString *", lambda: word() + " * _Nullable", lambda: word() + " *", lambda: "const " + word() + r.choice([" *", " *", ""]), block, lambda: r.choice(["", "", "const "]) + f"{r.choice(['WYVArray', 'WYVMutableArray', 'WYVMutableDictionary'])}<{r.choice(['', '', '', 'WYVString *, ', 'WYVString, '])}{word()}>{'' if odd() else ' *'}"])()
     param = lambda: f"({'@noalias ' if odd(.2) else ''}{'@other ' if odd(.01) else ''}{type()}){name()}"
     def signature():
-        ret = r.choice(["void", "int", word(), word() + " *", f"WYVArray<{word()}> *"])
-        return f"{r.choice('++-')} ({ret}){r.choice(['f', 'go', 'sum', 'in', 'for'])}" + (":" + param() + "".join(f" {r.choice(['with', 'of', ''])}:{param()}" for _ in range(r.randint(0, 2))) if r.random() < .7 else "")
+        ret = r.choice(["void", "int", "instancetype", "id", "nonnull instancetype", "WYVString * _Nonnull", word(), word() + " *", f"WYVArray<{word()}> *"])
+        return f"{r.choice('++-')} ({ret}){r.choice(['f', 'go', 'sum', 'in', 'for', 'init', 'initWithX'])}" + (":" + param() + "".join(f" {r.choice(['with', 'of', ''])}:{param()}" for _ in range(r.randint(0, 2))) if r.random() < .7 else "")
     def contract():
         n = lambda: str(r.choice([1, 2, 4, 8, 16, 1024] if not odd(.1) else [0, 3, 9, 64, 101, 2048, 67108864, 67108865]))
         k = r.choice(["effect", "vectorize", "bounds", "limit", "peak", "profile", "outer", "product", "scan", "transpose"] if not odd() else ["other", "property", "noalias", "class"])
@@ -98,16 +108,24 @@ def module(r):
             lambda: f"typedef {word()} {r.choice([name(), name(), '* ' + name() if odd(.2) else name()])};", lambda: f"typedef {word()} (^{name() if not odd() else ''})({some(word, 0, 2)});", lambda: "typedef NS_ENUM(int, X) { A };" if odd(.2) else ";"])()
     between = lambda: other() + " " if odd(.12) else ""
     T = lambda: r.choice(["T", "U", "V", "W", "Ball", "Cube"])
-    struct = lambda: f"@interface {T()} : {'WYVStruct' if not odd() else name()}\n" + ("{ int x; }" if odd() else "") + some(lambda: between() + r.choice([lambda: f"@property {r.choice(['', '(nonatomic) ', '(nonatomic, assign) ', '(readonly)' if odd(.1) else '', '(strong)' if odd(.1) else '', '(3)' if odd(.1) else ''])}{fields()}"] * 2 + [lambda: contracts() + signature() + ";"])(), 1, 4, "\n") + "\n@end"
+    struct = lambda: f"@interface {T()} : {'WYVStruct' if not odd() else name()}\n" + ("{ int x; }" if odd() else "") + some(lambda: between() + r.choice([lambda: f"@property {r.choice(['', '(nonatomic) ', '(nonatomic, assign) ', '(nonnull) ', '(nonatomic, nullable) ', '(readonly)' if odd(.1) else '', '(strong)' if odd(.1) else '', '(3)' if odd(.1) else ''])}{fields()}"] * 2 + [lambda: contracts() + signature() + ";"])(), 1, 4, "\n") + "\n@end"
     plain = lambda: f"@interface {T()}{r.choice(['', '', '', ' ()', ' (Name)' if odd(.1) else ''])}\n" + some(lambda: between() + contracts() + signature() + ";", 0, 3, "\n") + ("@property int q;" if odd() else "") + (contract() if odd() else "") + "\n@end"
+    synthesized = lambda: f"@synthesize {some(lambda: r.choice(['a', 'b', 'a = _a', 'b = _b', 'a = b', 'c = _c', name(), 'a = ' + name()]), 1, 3)}{r.choice([';', ';', ';', ''])}\n"
     body = lambda: "{ " + some(lambda: r.choice(["[self f];", "xs[self] = 1;", "f(self); return (self);", 'WYVDictionary<int> *d = @{@"a": 1}; [self f];', "return [self g:[self h]];", statement(r, r.randint(0, 1))]), 0, 2, " ") + " }"
-    made = lambda: f"@implementation {T()}\n" + some(lambda: between() + (contract() if odd(.02) else "") + signature() + " " + body(), 0, 3, "\n") + "\n@end"
+    made = lambda: f"@implementation {T()}\n" + some(lambda: between() + (synthesized() if odd(.15) else "") + (contract() if odd(.02) else "") + signature() + " " + body(), 0, 3, "\n") + "\n@end"
     layout = lambda: f"@layout({r.choice(['columns', 'columns', 'rows', name() if odd(.2) else 'rows'])}) " + r.choice([struct, struct, other, plain])()
     program = lambda: f"int {'main' if not odd() else name()}({r.choice(['void', 'void', '', 'int argc' if odd(.2) else 'void'])}) {body()}"
     return some(lambda: r.choice([struct, plain, plain, made, made, made, other, other, other, layout, program, lambda: r.choice(["@protocol P", "extern int x;", "struct S { int x; };", "@import Foo;", '#import "a.wyv"', "@end", "x"]) if odd(.2) else ";"])(), 1, 5, "\n")
 
 # What the random texts seldom come to.
 SELDOM = [
+    "@interface B : WYVStruct\n@property (nonnull) int a, b;\n- (instancetype)initWithA:(int)a;\n- (id)init;\n- (id)other;\n@end\n@implementation B\n@synthesize a = _a, b;\n- (instancetype)initWithA:(int)a { self = [super init]; if ((self = [super init])) { _a = a; } else return self; if (self = [self init]) x++; return self; }\n@end",
+    "@interface B : WYVStruct\n@property int a;\n@end\n@implementation B\n@synthesize a = b;\n@end", "@interface B : WYVStruct\n@property int a;\n@end\n@implementation B\n@synthesize a, c;\n@end", "@implementation B\n@synthesize 3;\n@end", "@implementation B\n@synthesize a = ;\n@end", "@implementation B\n@synthesize a, c = _c;\n@end", "@implementation B\n@synthesize a = _b\n;@end",
+    "int xs[2][3] = {{1, 2, 3}, {4}}, ys[][2] = {{1}}, zs[2][2][2] = {{{1}, {2, 3}}, {}}; int a[1][2] = {0}; int b[][2] = {0}; }", "Ball bs[2][1] = {{{1, 2}}, {{.x = 1}}}, c; int a[2][2] = {{1}, 2}; }", "int a[][2]; }",
+    "a[i][j + 1] = b[1][2][3] = c.d[2] = e[1].f = 3; a[f(x)] = b = 1; a = b[f(x)] = 1; a = b[i][j][k] = 1; a = b[i % 2] = 1; a = 3 = 4; a = b += c *= 2; }", "int a = b = c = 1, d = e = 2; Ball b = c = d, e; WYVString *s = t = @\"a\", *u; }",
+    "void (^f)(void) = ^{ x++; }; int (^)(int, Ball) g = f; const int (^h)(int a) = ^(int a) { return a; }; __auto_type x = 1; const __auto_type y = f; int (^for)(int) = g; int (^k)(int); }", "int (^k)(int) = 3; }", "int (^)(int) for = f; }",
+    "Ball *b = [[Ball alloc] init]; }", "Ball *b = [Ball new]; Ball *b = [Ball new:1]; }", "Ball b = [[Ball alloc] make]; }", "Ball b = [Ball alloc]; Ball b = [a.b alloc]; }", "x = [super make]; }", "x = [super init]; x = [super.a init]; x = [super init:1]; }",
+    "x = a ?: b ?: c; x = [a[1][2] f]; x = a[1][2].y; x = a[1][2].y[3]; if (a = 3) x++; while (a = b) x++; }", "a = 1, b++, c[1] = 2; ++a, b = 1; }",
     "WYVMutableDictionary<WYVString *, int> *d = [[WYVMutableDictionary<int> alloc] 3]; }", "WYVMutableDictionary<int> *d = [[WYVMutableDictionary alloc] for]; }",
     "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<WYVString *, int> alloc] init]; }", "WYVMutableDictionary<int> *d = [[WYVMutableDictionary<float> alloc] init]; }",
     "switch (x) { case (T){.x = 1, {2}}: break; case (T){.x = 1, {2}}: break; } }", "switch (x) { case (T){.x = 1}: break; case (T){.y = 1}: break; case (T){1}: break; } }",

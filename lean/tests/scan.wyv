@@ -3,6 +3,8 @@
 @interface Scan
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
+@bounds(a: n, b: n) @scan(require, near)
++ (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n) @scan(require)
 + (WYVUInteger)find:(WYVByte)c in:(const WYVByte *)a count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
@@ -20,6 +22,12 @@
 @end
 
 @implementation Scan
+
++ (WYVUInteger)nearDifferenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
+{
+    for (WYVUInteger i = 0; i < n; i++) { if (a[i] != b[i]) { return i; } }
+    return n;
+}
 
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
