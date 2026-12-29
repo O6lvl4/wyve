@@ -71,10 +71,12 @@
     // `k` steps of ln 2, in the lowest bits of `s`, and the power of 2 in two halves, which both are a `float`
     float s = fma(x, 1.44269502f, 12582912.0f);
     float k = s - 12582912.0f;
-    float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
-    float z = r * r;
-    float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z * z, p, fma(z, fma(r, 0.166665196f, 0.49999997f), r));
+    // what is left, in steps, and what 1 / ln 2 has more than a `float` holds, times x: that goes into the first two
+    // coefficients, so nothing waits for it
+    float t = fma(x, 1.44269502f, -k);
+    float z = t * t;
+    float p = fma(z, 0.000153211557f, fma(t, 0.00133901834f, 0.00961852632f));
+    p = fma(z * z, p, fma(z, fma(t, 0.0555036217f, fma(x, 3.2069658e-09f, 0.240226477f)), fma(t, fma(x, 9.25334742e-09f, 0.693147182f), x * 1.33497577e-08f)));
     WYVUInt64 n = [WYVBits ofFloat:s];
     float a = [WYVBits toFloat:(((n >> 1) + 127) & 255) << 23];
     float b = [WYVBits toFloat:(((n >> 1) + (n & 1) + 127) & 255) << 23];
@@ -93,10 +95,12 @@
     // `k` steps of ln 2, in the lowest bits of `s`, and the power of 2 in two halves, which both are a `float`
     float s = fma(x, 1.44269502f, 12582912.0f);
     float k = s - 12582912.0f;
-    float r = fma(k, -1.42860677e-06f, fma(k, -0.693145752f, x));
-    float z = r * r;
-    float p = fma(z, 0.00138490053f, fma(r, 0.00836894847f, 0.0416700207f));
-    p = fma(z * z, p, fma(z, fma(r, 0.166665196f, 0.49999997f), r));
+    // what is left, in steps, and what 1 / ln 2 has more than a `float` holds, times x: that goes into the first two
+    // coefficients, so nothing waits for it
+    float t = fma(x, 1.44269502f, -k);
+    float z = t * t;
+    float p = fma(z, 0.000153211557f, fma(t, 0.00133901834f, 0.00961852632f));
+    p = fma(z * z, p, fma(z, fma(t, 0.0555036217f, fma(x, 3.2069658e-09f, 0.240226477f)), fma(t, fma(x, 9.25334742e-09f, 0.693147182f), x * 1.33497577e-08f)));
     float a = [WYVBits toFloat:(([WYVBits ofFloat:s] + 127) & 255) << 23];
     return fma(p, a, a);
 }

@@ -100,3 +100,11 @@ for i in range(N):
     v=mpf(2)**(mpf(i)/128); h=float(v); s.append(f'{{0x{b(h)-(i<<45):x},0x{b(float((v-mpf(h))/v)):x}}}')
 print('static const U ET[128][2]={'+',\n'.join(s)+'};')
 hh=log(2)/128; L1=rnd(hh,45+7) ; print(f'#define LNH {float(hh).hex()}\n#define LNL {float(hh-mpf(float(hh))).hex()}\n#define INVL {float(1/hh).hex()}')
+
+print("== expf: 2^t - 1 - t ln 2 = t^2 * (these), off by a part of 2^t")
+G=lambda t:((exp(t*log(2))-1-t*log(2))/t**2) if abs(t)>mpf(10)**-20 else log(2)**2/2
+H=mpf('0.5')*mpf('1.0002')
+c,e=remez(G,lambda t:t*t/exp(t*log(2))+mpf(2)**-20,4,-H,H)
+print(['%.9g'%float(x) for x in c],'2^%.1f'%float(log(e,2)))
+lo=1/log(2)-mpf(float.fromhex('0x1.715476p0'))
+print('what 1 / ln 2 has more than a float, for the first two:',['%.9g'%float(x) for x in (lo*log(2),lo*log(2)**2,lo*log(2)**3/2)])
