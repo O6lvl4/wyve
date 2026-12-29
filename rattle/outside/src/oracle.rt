@@ -216,6 +216,9 @@ fn whole(t: Number, v: u64) -> R<i128> {
 
 /// `sqrt(x)` and its like.
 fn math(t: Number, f: MathOp, v: u64) -> R<u64> {
+    if f.is_hint() {
+        return Ok(v);
+    }
     let of = |x: f64| match f {
         MathOp::Sqrt => x.sqrt(),
         MathOp::Floor => x.floor(),

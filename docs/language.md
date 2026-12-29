@@ -270,8 +270,8 @@ Memory that lives longer comes from a pool:
 
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. There is no `alloc`, as nothing
-is owned by a variable. A function may return an array of plain values, a part of one, or a string,
-but not a buffer of its own, nor an array of structs yet. Pointers cannot be stored, and a
+is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
+but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
 array cannot be freed early.
 
@@ -280,7 +280,7 @@ An array that grows is from a pool too:
 ```objc
 MutableArray<int> *found = [MutableArray<int> array];
 for (UInteger i = 0; i < n; i++) { if (xs[i] > 0) { [found addObject:xs[i]]; } }
-return found;                                   // to the caller as `Array<int> *`, found.count long
+return found;                                   // to the caller, found.count long
 ```
 
 `T` is a plain type or a struct. Besides `addObject:` there are `removeLastObject`,
@@ -321,9 +321,27 @@ A function can grow what it is passed, and the caller sees it. The same goes for
 [Words count:line into:seen];
 ```
 
-Such a method can return a number, a struct or a string, but not an array yet: let it take another one to put it in.
+Such a function cannot have an `@effect`, or be called from C yet.
 
-Such a function cannot return an array, have an `@effect`, or be called from C yet.
+A method returns arrays and dictionaries as in Objective-C:
+
+```objc
++ (Array<String *> *)longer:(UInteger)n in:(Array<String *> *)words {
+    MutableArray<String *> *found = [MutableArray array];
+    for (String *w in words) { if (w.length > n) { [found addObject:w]; } }
+    return found;                               // the caller has this very one: nothing is copied
+}
+
+Array<String *> *some = [Words longer:3 in:words];
+[Words longer:3 in:words].count; [Words longer:3 in:words][0]; [[Words longer:3 in:words] lastObject];
+for (String *w in [Words longer:3 in:words]) { … }
+```
+
+What is returned is the caller's own: later changes of what it was made from do not show in it. It lies in the caller's pool,
+also if it was made in an `@autoreleasepool` of the method. An array that is made in the method and returned at its end is not
+copied; `return self.items;` copies. `Array<T> *` cannot be given to a `MutableArray<T> *`; `[[… f] mutableCopy]` can. Such a call
+cannot stand after `&&`, `||` or `?`, or in the condition of a loop: give what it returns a name first. C cannot call these
+methods, but for those that return an array of numbers of their own.
 
 One that only reads takes an `Array<T> *`, as with `NSArray` and `NSMutableArray`. It can be passed
 either kind, and any array whose length is known. How much is in it comes along, so there is no `@bounds`.
@@ -371,7 +389,7 @@ String *all = [names componentsJoinedByString:@", "];
 ```
 
 Their bytes are copied, into one piece of memory for the whole array. A string in it can be read
-but not replaced, and functions cannot return such an array: they fill one they are passed.
+but not replaced.
 
 A string that was taken out, `String *first = names[0];`, stays as it is when the array is sorted, emptied or filled again, and so
 does the key of a dictionary. For that, the bytes of what is removed stay in memory until the pool closes: a program that adds and removes
@@ -984,6 +1002,27 @@ whatever machine it runs, as no way needs the CPU that it is for. `wyvec check` 
 Each time, the ways for all CPUs are looked at, so a mistake in one for another CPU is found on this one.
 Which way is taken is settled when the program is compiled, by `WYVE_CPU=native` or `WYVE_CPU=znver4`. Without
 it, only the architecture is known.
+
+## Saying how a jump goes
+
+LLVM decides whether an `if` becomes a jump or an instruction that picks one of two values. A jump costs nothing if
+the processor foresees which way it goes, and a lot if it does not. What you know of the data can be said, in the
+words that clang has:
+
+```objc
+// half of them are below 0, in no order
+int size = __builtin_unpredictable(x < 0) ? -x : x;
+
+// a comma is rare
+if (__builtin_expect(c == ',', NO)) { … }
+```
+
+`__builtin_expect(…)` takes what the condition mostly is, `YES` or `NO`. Both go around the whole condition of an `if`
+or of `? :`, and nowhere else: elsewhere there is no jump of their own, and wyvec says so. The condition of a loop
+takes none.
+
+They change no result, only how long it takes. **They are no orders:** LLVM may do the same as without them. So
+measure before and after.
 
 ## What a kernel can be
 

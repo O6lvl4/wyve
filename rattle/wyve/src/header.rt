@@ -1,5 +1,6 @@
 //! What other languages see of a module: a C header, which Swift reads as well.
 
+use crate::given::INTO;
 use crate::program::Program;
 use crate::results::RESULT;
 use crate::tree::*;
@@ -82,6 +83,7 @@ fn notes_of(base: &dyn Fn(&str) -> String, bounds: &[(String, String)], params: 
 /// Why C cannot call it: what it returns, or takes to let it grow, has no form that C knows.
 fn not_from_c(d: &Def) -> Option<&'static str> {
     match d {
+        Def::Fun(f) if f.selector.ends_with(INTO) => Some("C has no form for what it returns"),
         Def::Fun(f) if !f.hands.is_empty() => Some("it can make an array grow"),
         Def::Fun(f) if !f.also.is_empty() => Some("it returns a struct"),
         _ => None,
@@ -249,7 +251,7 @@ pub fn header(file: &str, p: &Prog) -> String {
     let mut left = String::new();
     for (symbol, d) in p.iter() {
         if let (true, Def::Fun(f), Some(why)) = (is_ours(symbol), d, not_from_c(d)) {
-            left.push_str(&format!("// `{} {}` is not here: {why}.\n", f.iface, f.selector));
+            left.push_str(&format!("// `{} {}` is not here: {why}.\n", f.iface, f.selector.trim_end_matches(INTO)));
         }
     }
     if !left.is_empty() {

@@ -104,6 +104,11 @@ fn tell(k: &mut Known, i: &Instr) -> Option<String> {
             k.push((*d, v));
             None
         }
+        Instr::Math(_, f, d, a) if f.is_hint() => {
+            let v = operand(k, a);
+            k.push((*d, v));
+            None
+        }
         Instr::Math(t, f, d, a) => {
             let v = format!("{}({})", f.name(), operand(k, a));
             let s = shorter(&v);

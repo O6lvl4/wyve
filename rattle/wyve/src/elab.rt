@@ -766,6 +766,7 @@ impl<'a> Ctx<'a> {
             }
             Expr::Call(i, _, _) if i == "#mixed" => Some(Number::Bool),
             Expr::Call(i, s, _) if i == "Wyve$Bits" => bits_op(s).map(|o| o.1),
+            Expr::Call(_, _, _) if hint_of(e).is_some() => Some(Number::Bool),
             Expr::Call(i, s, args) if i == MATH => Some(match (s == "abs", args.first().and_then(|a| self.ty_of(a))) {
                 (true, t) => worked(t, None).unwrap_or(Number::Int),
                 (false, Some(Number::Float)) => Number::Float,
@@ -981,6 +982,9 @@ impl<'a> Ctx<'a> {
             Some(f) => f,
             None => return self.err(format!("there is no `{}`", s)),
         };
+        if f.is_hint() {
+            return if t == Number::Bool { Ok(Val::Math(t, f, Box::new(self.asked(a)?))) } else { self.not_one(t) };
+        }
         let own = self.ty_of(a);
         if f == MathOp::Abs {
             match own {
@@ -2110,10 +2114,14 @@ impl<'a> Ctx<'a> {
                         inner.add_var(x.clone(), t, false);
                         continue;
                     }
+                    // what is said of the condition is said of the jump, not where the condition is worked out
+                    let (said, q) = hint_of(q).map_or((None, &**q), |h| (Some(h.0), h.1));
+                    let ask = var(Number::Bool, &y);
+                    let ask = said.map_or(ask.clone(), |f| Val::Math(Number::Bool, f, Box::new(ask)));
                     pre.push(inner.asked_into(own, &y, q)?);
                     let a = inner.worked_into(format!("{}a", x), t, x, a)?;
                     let b = inner.worked_into(format!("{}b", x), t, x, b)?;
-                    pre.push(branch(var(Number::Bool, &y), a, b));
+                    pre.push(branch(ask, a, b));
                     inner.add_var(x.clone(), t, false);
                 }
                 Expr::Not(a) => {
@@ -2890,6 +2898,11 @@ impl<'a> Ctx<'a> {
     }
 
     fn stmt(&self, s: &Stmt) -> E<(Code, Ctx<'a>)> {
+        if s.exprs().iter().any(|e| says_nothing(e, matches!(s, Stmt::If(_, _, _, _)))) {
+            return refused(s.line(), "this says nothing here", &[
+                "`__builtin_unpredictable` and `__builtin_expect` are about a jump, so they go around the whole condition of an `if` or of `? :`",
+                "`if (__builtin_unpredictable(a < b && c)) { … }`"]);
+        }
         match s {
             Stmt::Declare(t, x, e, line) => {
                 let mut c = self.at(*line);
@@ -3035,7 +3048,7 @@ impl<'a> Ctx<'a> {
                     Gives::Struct(n) => format!("a `{}`", n),
                     Gives::Value(_) => String::from("a value"),
                     Gives::String => String::from("a string"),
-                    Gives::Array(_) => String::from("an array"),
+                    Gives::Array(_) | Gives::Held(_, _) => String::from("an array"),
                 };
                 self.at(*line).err(format!("this function returns {}", what))
             }
@@ -3355,6 +3368,17 @@ pub struct Shared<'a> {
     pub parts: &'a [(String, String, String)],
     pub layouts: &'a [(String, Vec<u64>, u64)],
     pub callees: &'a [Callee],
+}
+
+/// Is there a hint in `e` that no jump would get? `whole`: is `e` all that an `if` asks?
+fn says_nothing(e: &Expr, whole: bool) -> bool {
+    if let Some((_, c)) = hint_of(e) {
+        return !whole || says_nothing(c, false);
+    }
+    match e {
+        Expr::Cond(q, a, b) => says_nothing(q, true) || says_nothing(a, false) || says_nothing(b, false),
+        e => e.parts().iter().any(|a| says_nothing(a, false)),
+    }
 }
 
 fn refused<T>(line: u64, message: &str, notes: &[&str]) -> E<T> {

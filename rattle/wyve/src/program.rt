@@ -57,6 +57,8 @@ pub struct Program {
     pub masked: bool,
     /// The bodies of the prelude's methods that are not read yet: in `impls` those have none
     pub later: Vec<Later>,
+    /// The methods that return an array which they are given: see `given.rt`
+    pub giving: Vec<crate::given::Giving>,
 }
 
 impl Program {
@@ -75,7 +77,7 @@ impl Program {
         Program {
             ifaces: m.ifaces, impls: m.impls, extensions: m.extensions, structs, parts, texts: Vec::new(), lists: Vec::new(),
             layouts: Vec::new(), readonly: m.readonly, shared: m.shared, owns_strings: false, columnar: m.columnar, devices: m.devices, interrupts: m.interrupts, here: Vec::new(), constants_of: j.constants_of, x86: false, masked: false,
-            later: Vec::new(),
+            later: Vec::new(), giving: Vec::new(),
         }
     }
 

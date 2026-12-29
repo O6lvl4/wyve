@@ -1,6 +1,7 @@
 //! The lexer, down to the words and lines of its messages.
 
 use crate::conform::ADDED_TO_STRINGS;
+use crate::given::INTO;
 use crate::number::literal_bits;
 use crate::results::RESULT;
 
@@ -705,6 +706,23 @@ pub fn is_language_name(name: &str) -> bool {
     CORE_WORDS.iter().chain(HELPER_WORDS.iter()).any(|w| *w == name) || PACKAGE.strip_suffix('$') == Some(name)
 }
 
+/// Without the names that the compiler gives to what a call returns: see `given.rt`.
+fn unhidden(text: &str) -> String {
+    let mut text = text.replace(INTO, "");
+    for (name, said) in [("given$", "what the call returns"), ("returned$", "what is returned"), ("other$", "what is returned"), ("made$", "what is returned"), ("these$", "what the loop goes through")] {
+        while let Some(i) = text.find(name) {
+            let rest = &text[i + name.len()..];
+            let rest = rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let before = &text[..i];
+            text = match (before.strip_suffix('`'), rest.strip_prefix('`')) {
+                (Some(b), Some(r)) => format!("{b}{said}{r}"),
+                _ => format!("{before}{said}{rest}"),
+            };
+        }
+    }
+    text
+}
+
 /// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
     // `Wyve$Result_String` was written `Result<String *> *`
@@ -714,7 +732,7 @@ pub fn as_written(text: &str) -> String {
         let end = p.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(p.len());
         plain.push_str(&format!("Result<{}>{}", &p[..end], &p[end..]));
     }
-    plain.replace(PACKAGE, "")
+    unhidden(&plain).replace(PACKAGE, "")
 }
 
 /// The tokens of a text whose first line has the number `line`, with an `End` after them, as they are written.
