@@ -274,7 +274,7 @@ impl Program {
         t == "WYVString" || self.fields(t).is_some()
     }
 
-    /// What `__auto_type` stands for if `e` is a string or a struct. The types of numbers are only known later.
+    /// What `auto` stands for if `e` is a string or a struct. The types of numbers are only known later.
     fn type_of_made(&self, env: &Holds, e: &Expr) -> Option<String> {
         let known = match e {
             Expr::Text(_) => Some(String::from("WYVString")),

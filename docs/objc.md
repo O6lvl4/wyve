@@ -8,7 +8,7 @@ decision and not an accident. What is not here and does not work as in Objective
 Interfaces, categories, class extensions, methods and messages, `self`, properties with `nonatomic`, `readonly`, `copy`, `strong` and
 `assign`, `_x`, getters and setters as calls or with a dot, `typedef struct`, `{1, 2}`, `{.x = 1}`, `(Point){1, 2}`, `{0}`, enumerations, `const`,
 `static … const`, `if (n)`, `while (1)`, `if`, `for`, `for … in`, `while`, `do`, `switch`, `? :`, blocks as arguments and in variables, `int xs[2][3]`,
-`Array<Array<int> *> *`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
+`Array<Array<int> *> *`, `auto`, `__auto_type`, `@autoreleasepool`, `@"…"`, `@[…]`, `@{…}`,
 subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self = [super init]`,
 `@synthesize`, `nonnull` and `nullable`, `a ?: b`, `a = b += 1`, `#import "…"`, `#pragma mark`.
 

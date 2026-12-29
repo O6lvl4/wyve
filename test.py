@@ -2138,6 +2138,16 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+IN_AUTO = [("const auto x = 3; x = 4;", "`x` is `const`"), ("auto x;", "expected"), ("auto q = gone;", "type of `q` is not clear"), ("int auto = 3;", "expected a variable name"),
+    ("for (auto x in @[@1, @2]) { }", "the type has to be written")]
+def autos():
+    """`auto` as in C23: in a declaration, with `const`, and in both kinds of loops."""
+    rc, out = run(WYVEC, "run", HERE / "tests/auto.wyv"); expect(rc == 0 and out == "3 0.5 5000000001 10 0.50 wyve\n32\n1\n2\na 1\nbc 2\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for body, says in IN_AUTO:
+            f.write_text(in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{body}: {out}")
+
 OLD_NAMES = {'WYVString *s = @"a";': "write `String`", 'WYVLog(@"a");': "write `Log`", "WYVUInteger n = 1;": "write `UInteger`", "typedef WYV_ENUM(int, A) { X };": "typedef enum : int",
     "WYV_ASSUME_NONNULL_BEGIN": "take this line out", "UInteger n = -1;": "does not fit `UInteger`", "Byte b = 300;": "does not fit `Byte`", "String *s = 3;": "[String stringWithBytes:"}
 def names():
@@ -2912,7 +2922,7 @@ tests |= {"replaced again and again": replaced, "growing in an inner pool": oute
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
 tests |= {"rows by number": rows_at, "oracle: rowsat.wyv": lambda: oracle(HERE / "tests/rowsat.wyv"), "totals": totals, "oracle: totals.wyv": lambda: oracle(HERE / "tests/totals.wyv")}
-tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
+tests["auto"] = autos; tests["oracle: auto.wyv"] = lambda: oracle(HERE / "tests/auto.wyv"); tests["names"] = names; tests["oracle: names.wyv"] = lambda: oracle(HERE / "tests/names.wyv"); tests["forms cost nothing"] = forms_cost; tests["clang reads the syntax"] = clang_reads
 tests |= {"rows that change": grown_rows, "oracle: growrows.wyv": lambda: oracle(HERE / "tests/growrows.wyv"), "rows": rows, "oracle: rows.wyv": lambda: oracle(HERE / "tests/rows.wyv"), "grids": grids, "oracle: grids.wyv": lambda: oracle(HERE / "tests/grids.wyv")}
 tests["a clang that waits"] = early_clang
 tests["@available"] = available

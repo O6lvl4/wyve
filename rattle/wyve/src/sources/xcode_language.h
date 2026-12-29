@@ -72,6 +72,10 @@ typedef int Int32;
 typedef Int64 Integer;
 typedef UInt64 UInteger;
 typedef bool BOOL;
+// `auto x = 3;` is C23's, and C++'s
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
+#define auto __auto_type
+#endif
 #define YES ((BOOL)1)
 #define NO ((BOOL)0)
 
