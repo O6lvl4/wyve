@@ -140,7 +140,7 @@
     return [WYVBytes restSame:a + 96 and:b + 96 count:n - 96];
 }
 
-// What comes after the first 96 bytes, with more than 160 left.
+// What comes after the first 96 bytes, with more than 160 left. On x86 without masked loads: after 128, with more than as many left.
 + (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     return [WYVBytes nearDifferenceOf:a and:b count:n] == n;

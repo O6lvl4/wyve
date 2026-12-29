@@ -17,7 +17,7 @@ enum Look {
     Four,
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
-    /// Of 160 or more: pass over the first 32, then over 128 at a time from where the first array is in line with the
+    /// Of 160 or more (128 if it `strides`): pass over the first 32 (or 64, or 128), then over 128 at a time from where the first array is in line with the
     /// cache, then over the last 128, though some have been seen. If all are the same this is the end
     Lined,
     /// All of up to 32, by loads that leave out what is not there
@@ -347,6 +347,12 @@ impl<'a> Text<'a> {
         self.can_line() && !self.far
     }
 
+    /// Is a long one what it is for? On x86 without masked loads that is asked first then, and the first 128 are compared while
+    /// it gets in line with the cache: one round less for all of the equality's lengths that were tried.
+    fn strides(&self) -> bool {
+        self.is_lined() && self.on.x86 && !self.on.masked
+    }
+
     /// Or those of `LINED_ORDER`? On Arm the order of short ones took up to 1.6 times as long with this beside them.
     fn is_lined_order(&self) -> bool {
         self.can_line() && self.far && self.on.x86 && !self.on.masked
@@ -405,7 +411,8 @@ impl<'a> Text<'a> {
         let u = self.u;
         let n = &u.n;
         // the first ones, up to where the first array is in line with vectors, or on Arm with two of them
-        let start = self.width().max(32);
+        let wide = self.width().max(32);
+        let start = if self.strides() { 128 } else { wide };
         self.line(format!("{l}:"));
         self.differ(&format!("{l}a"), at, start);
         self.line(format!("br i1 %{l}a.any, label %{l}.out, label %{l}.go"));
@@ -414,7 +421,7 @@ impl<'a> Text<'a> {
             self.line(format!("%{l}.start = getelementptr inbounds i8, ptr %{}, i64 {at}", t.arr));
         }
         self.line(format!("%{l}.place = ptrtoint ptr %{l}.start to i64"));
-        self.line(format!("%{l}.past = and i64 %{l}.place, {}", start - 1));
+        self.line(format!("%{l}.past = and i64 %{l}.place, {}", wide - 1));
         self.line(format!("%{l}.end = add i64 {at}, {start}"));
         self.line(format!("%{l}.first = sub i64 %{l}.end, %{l}.past"));
         self.line(format!("%{l}.tail = sub i64 %{n}, 128"));
@@ -439,7 +446,9 @@ impl<'a> Text<'a> {
 
     /// Where to with more than 32
     fn to_many(&mut self) {
-        if self.is_lined() {
+        if self.strides() {
+            self.line(String::from("br label %.f0"));
+        } else if self.is_lined() {
             let n = self.u.n.clone();
             self.line(format!("%.lined = icmp uge i64 %{n}, 160"));
             self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
@@ -644,6 +653,11 @@ pub fn text(u: &Scan, wide: bool, far: bool, on: Machine) -> String {
         t.way(".g", ".entry", 8);
         t.many();
     } else {
+        if t.strides() {
+            t.line(format!("%.lined = icmp uge i64 %{n}, 128"));
+            t.line(String::from("br i1 %.lined, label %.l0, label %.shorter"));
+            t.line(String::from(".shorter:"));
+        }
         t.line(format!("%.long = icmp uge i64 %{n}, 16"));
         t.line(String::from("br i1 %.long, label %.more, label %.short"));
         t.line(String::from(".more:"));

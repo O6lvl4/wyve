@@ -286,6 +286,8 @@ impl Program {
             if self.masked {
                 text = text.replace("    if (n != other.length) { return NO; }\n", sources::SHORT_SAME);
             } else {
+                // there the scan compares 128 while it gets in line with the cache, so none have to be seen twice
+                text = text.replace("restSame:a + 96 and:b + 96 count:n - 96", "restSame:a + 128 and:b + 128 count:n - 128");
                 // telling whether two are the same goes one way for all of 8 to 32 bytes
                 let more = ") {\n        if (n > 32)";
                 text = text.replace(&format!("    if (n > 16{}", more), &format!("    if (n >= 8{}", more));
