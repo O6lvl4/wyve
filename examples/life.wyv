@@ -1,0 +1,35 @@
+// Conway's Game of Life on a board whose edges meet: an array with two lengths, and a block in a variable.
+//
+//   $ wyvec run life.wyv
+
+const int ROWS = 6, COLUMNS = 8;
+
+int main(void)
+{
+    // a glider
+    int cells[ROWS][COLUMNS] = {{0, 1, 0}, {0, 0, 1}, {1, 1, 1}};
+    int next[ROWS][COLUMNS];
+
+    BOOL (^lives)(int, int) = ^(int alive, int around) { return around == 3 || (alive && around == 2); };
+
+    for (int step = 0; step <= 8; step++) {
+        if (step % 4 == 0) {
+            WYVLog(@"step %d", step);
+            for (int i = 0; i < ROWS; i++) {
+                for (int j = 0; j < COLUMNS; j++) WYVPrint(@"%@", cells[i][j] ? @"#" : @".");
+                WYVLog(@"");
+            }
+        }
+        for (int i = 0; i < ROWS; i++) {
+            for (int j = 0; j < COLUMNS; j++) {
+                int around = -cells[i][j];
+                for (int di = ROWS - 1; di <= ROWS + 1; di++) {
+                    for (int dj = COLUMNS - 1; dj <= COLUMNS + 1; dj++) around += cells[(i + di) % ROWS][(j + dj) % COLUMNS];
+                }
+                next[i][j] = lives(cells[i][j], around) ? 1 : 0;
+            }
+        }
+        for (int i = 0; i < ROWS; i++) for (int j = 0; j < COLUMNS; j++) cells[i][j] = next[i][j];
+    }
+    return 0;
+}

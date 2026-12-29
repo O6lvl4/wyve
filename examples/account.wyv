@@ -1,0 +1,67 @@
+// Objects as in Objective-C: an `init`, properties that only the object itself changes, and a category.
+//
+//   $ wyvec run account.wyv
+
+@interface Account : WYVStruct
+@property (nonatomic, copy, readonly) WYVString *owner;
+@property (nonatomic, readonly) WYVInteger balance;
+@property (nonatomic) WYVInteger limit;
+- (instancetype)initWithOwner:(WYVString *)owner;
+- (instancetype)initWithOwner:(WYVString *)owner balance:(WYVInteger)balance;
+- (void)deposit:(WYVInteger)amount;
+- (BOOL)withdraw:(WYVInteger)amount;
+@end
+
+@implementation Account
+
+- (instancetype)initWithOwner:(WYVString *)owner { return [self initWithOwner:owner balance:0]; }
+
+- (instancetype)initWithOwner:(WYVString *)owner balance:(WYVInteger)balance
+{
+    self = [super init];
+    if (self) {
+        _owner = owner;
+        _balance = balance;
+        _limit = 500;
+    }
+    return self;
+}
+
+- (void)deposit:(WYVInteger)amount { _balance += amount; }
+
+- (BOOL)withdraw:(WYVInteger)amount
+{
+    if (amount > self.limit || amount > self.balance) return NO;
+    _balance -= amount;
+    return YES;
+}
+
+@end
+
+@interface Account (Printing)
+- (WYVString *)summary;
+@end
+
+@implementation Account (Printing)
+- (WYVString *)summary { return [WYVString stringWithFormat:@"%@ has %d", self.owner, self.balance]; }
+@end
+
+int main(void)
+{
+    Account ann = [[Account alloc] initWithOwner:@"Ann" balance:1000];
+    Account ben = [[Account alloc] initWithOwner:@"Ben"];
+
+    WYVInteger amount = 300;
+    if ([ann withdraw:amount]) [ben deposit:amount];
+    WYVLog(@"%@, %@", ann.summary, ben.summary);
+
+    WYVLog(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+    ann.limit = 1000;
+    WYVLog(@"%@", [ann withdraw:600] ? @"done" : @"over the limit");
+
+    // an object is a value, so this is another account from here on
+    Account copy = ann;
+    [copy deposit:1];
+    WYVLog(@"%@, %@", [ann summary], [copy summary]);
+    return 0;
+}

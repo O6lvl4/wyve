@@ -23,7 +23,7 @@ typedef struct { WYVUInteger group, value; } Columns;
 + (WYVUInteger)endOfField:(WYVString *)line from:(WYVUInteger)at;
 + (WYVString *)field:(WYVUInteger)k of:(WYVString *)line;
 + (WYVUInteger)column:(WYVString *)name of:(WYVString *)line;
-+ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<Group> *)groups;
++ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<WYVString *, Group> *)groups;
 @end
 
 @implementation Csv
@@ -41,7 +41,7 @@ typedef struct { WYVUInteger group, value; } Columns;
 + (WYVUInteger)endOfField:(WYVString *)line from:(WYVUInteger)at
 {
     WYVUInteger i = at;
-    BOOL quoted = NO;
+    BOOL quoted;
     while (i < line.length && (quoted || line[i] != ',')) {
         if (line[i] == '"') { quoted = !quoted; }
         i++;
@@ -73,7 +73,7 @@ typedef struct { WYVUInteger group, value; } Columns;
 }
 
 // Every line but the first.
-+ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<Group> *)groups
++ (void)add:(WYVString *)text columns:(Columns)columns to:(WYVMutableDictionary<WYVString *, Group> *)groups
 {
     WYVUInteger at = [Csv firstLine:text].length + 1;
     while (at < text.length) {
@@ -105,13 +105,13 @@ int main(void)
     if (columns.group > head.length) { WYVLog(@"there is no column %@", group); return 1; }
     if (columns.value > head.length) { WYVLog(@"there is no column %@", value); return 1; }
 
-    WYVMutableDictionary<Group> *groups = [WYVMutableDictionary<Group> dictionary];
+    WYVMutableDictionary<WYVString *, Group> *groups = [WYVMutableDictionary dictionary];
     [Csv add:text columns:columns to:groups];
 
-    WYVMutableArray<Group> *order = [WYVMutableArray<Group> array];
-    for (WYVUInteger i = 0; i < groups.count; i++) {
-        Group g = [groups valueAtIndex:i];
-        g.name = [groups keyAtIndex:i];
+    WYVMutableArray<Group> *order = [WYVMutableArray array];
+    for (WYVString *name in groups) {
+        Group g = groups[name];
+        g.name = name;
         [order addObject:g];
     }
     [order sortUsingComparator:^(Group a, Group b) { return a.sum > b.sum ? -1 : a.sum < b.sum ? 1 : 0; }];

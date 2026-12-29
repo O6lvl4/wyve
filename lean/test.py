@@ -1974,7 +1974,9 @@ WITH_VARIABLE = [('s = @"x"; WYVLog(@"%@", s);', "x\n"), ('s += @"x";', "!a stri
 
 # what each program in examples/ prints; the kernels alone run on sample data
 EXAMPLES = {"matmul": "58 64\n139 154\n", "transpose": "1 4\n2 5\n3 6\n", "activation": "0.0 0.0 0.0 0.5 3.0 \n-1.0 -0.5 0.0 0.5 1.0 \n", "pipeline": "6 12 18 24 \n",
-    "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n"}
+    "bitwise": "227 240\n3 14 0 15 \n", "types": "3.50 6.25\n0 2 3\n2147483648 A 1\n2147483647 1073741823.5\n",
+    "account": "Ann has 700, Ben has 300\nover the limit\ndone\nAnn has 100, Ann has 101\n", "route": "Airport > Bridge > Castle > East Gate\nFair: no way\n",
+    "life": "".join(f"step {4 * k}\n" + "".join("".join("#" if (i - k, j - k) in {(0, 1), (1, 2), (2, 0), (2, 1), (2, 2)} else "." for j in range(8)) + "\n" for i in range(6)) for k in range(3))}
 KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
 WAITING = []        # for what the language does not have yet
 def examples():
