@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE, ROOT = Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]
 WYVEC = ROOT / "lean/.lake/build/bin/wyvec"
-PIECES = ["int", "usize", "self", "_x1", "e5", "f", "x", "YES", "@", "@YES", "@1", "@1a", "@interface", "@[", "@{", '@"', '"', "'", "''", "'a'", "'é'", "'あ'",
+PIECES = ["_Nonnull", "__nullable", "WYV_ASSUME_NONNULL_END", "nonnull", "nullable", "(nonnull ", "instancetype", "(instancetype)", "- (id)init", "+ (id)init", "-(id)f", "WYVString *", "const", "@implementation B ", "int", "usize", "self", "_x1", "e5", "f", "x", "YES", "@", "@YES", "@1", "@1a", "@interface", "@[", "@{", '@"', '"', "'", "''", "'a'", "'é'", "'あ'",
           r"'\n'", r"'\''", r"'\q'", r"'\é'", "'\\'", "\\", r"\n", r"\"", r"\é", '@"a b"', '@"é\\t"', '@""', "é", "波", "😀", "$", "`", "\n", "\n\n", " ", "  ", "\t", "\r\n",
           "#pragma mark", "#pragma mark - a", "#pragma  mark b\n", "#pragma markx", "#pragma", "//", "/*", "*/", "/", "*", "/**/", "/* a\nb */", "// c\n", "#", "#import", '#import "a.wyv"', '#import ""', '#import"b"', "#x", "#import \"c", ".", "..", "?", ":", ";", ",",
           "0", "00", "007", "08", "0179", "01777777777777777777777", "02000000000000000000000", "0.5F", "1F", ".5e3", ".5f", "@\"a\" @\"b\"", "1", "12", "0x", "0X1f", "0xg", "0xffffffffffffffff", "0x10000000000000000", "0x00000000000000000001", "18446744073709551615", "18446744073709551616",

@@ -97,7 +97,8 @@ typedef struct {
 // Each reads one token from `at`, adds it, and says where the next one may begin. After a mistake
 // that is past the end of the text.
 @interface Lexer
-+ (BOOL)isString:(WYVString *)text at:(WYVArray<Token> *)tokens;
++ (WYVString *)word:(Token)token of:(WYVString *)text;
++ (void)tidy:(WYVString *)text tokens:(WYVMutableArray<Token> *)tokens from:(WYVUInteger)first;
 + (BOOL)read:(WYVString *)text into:(WYVMutableArray<Token> *)tokens strings:(WYVMutableArray<WYVByte> *)strings;
 + (WYVUInteger)add:(Kind)kind from:(WYVUInteger)start length:(WYVUInteger)length value:(WYVUInt64)value line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens;
 + (WYVUInteger)fail:(Mistake)mistake in:(WYVString *)text from:(WYVUInteger)start length:(WYVUInteger)length line:(WYVUInteger)line to:(WYVMutableArray<Token> *)tokens;
@@ -328,24 +329,76 @@ typedef struct {
     return [self fail:MistakeUnexpected in:text from:at length:[Letter bytesFrom:text[at]] line:line to:tokens];
 }
 
-// Whether the last token is the name of the type of strings.
-+ (BOOL)isString:(WYVString *)text at:(WYVArray<Token> *)tokens
+// What it says; nothing for a string, whose bytes are elsewhere.
++ (WYVString *)word:(Token)token of:(WYVString *)text
 {
-    if (tokens.count == 0) { return NO; }
-    Token last = tokens[tokens.count - 1];
-    if (last.kind != KindWord || last.length != 9) { return NO; }
-    WYVString *word = [text substringFrom:last.start length:last.length];
-    return [word isEqualToString:@"WYVString"];
+    if (token.kind == KindString) return @"";
+    return [text substringFrom:token.start length:token.length];
 }
 
-// NO after a mistake, which is the last token then. `WYVString *s` becomes `WYVString s`, and `WYVString *const s`
-// becomes `const WYVString s`.
+// From token `first` on, words that say no more than what is so anyway are gone after this. `instancetype` is the type whose methods these are, and so
+// is the `id` of an older `init`. `WYVString *s` becomes `WYVString s`, and `WYVString *const s` becomes `const WYVString s`.
++ (void)tidy:(WYVString *)text tokens:(WYVMutableArray<Token> *)tokens from:(WYVUInteger)first
+{
+    WYVUInteger kept = first;
+    BOOL starred, inType;
+    Token here;
+    for (WYVUInteger i = first; i < tokens.count; i++) {
+        Token t = tokens[i], last;
+        if (kept > first) last = tokens[kept - 1];
+        // nearly all begin with something else than what is looked for here
+        WYVByte c = t.kind == KindWord || t.kind == KindSymbol ? text[t.start] : 0;
+        BOOL looks = t.kind == KindSymbol ? c == '*' : last.kind == KindDirective || c == '_' || c == 'W' || c == 'n' || c == 'i' || c == 'c';
+        if (!looks) {
+            starred = NO;
+            if (kept < i) tokens[kept] = t;
+            kept++;
+            continue;
+        }
+        WYVString *word = [self word:t of:text];
+        WYVString *before = kept > first ? [self word:last of:text] : @"";
+        if (t.kind == KindWord) {
+            BOOL names = kept > first && last.kind == KindDirective && ([before isEqualToString:@"interface"] || [before isEqualToString:@"implementation"]);
+            if (names) { here = t; inType = YES; }
+            BOOL idle;
+            for (WYVString *other in @[@"_Nonnull", @"_Nullable", @"__nonnull", @"__nullable", @"WYV_ASSUME_NONNULL_BEGIN", @"WYV_ASSUME_NONNULL_END"]) {
+                if ([word isEqualToString:other]) idle = YES;
+            }
+            if (idle) continue;
+            BOOL opened = last.kind == KindSymbol && [before isEqualToString:@"("];
+            Token next = tokens[i + 1];
+            BOOL may = [word isEqualToString:@"nonnull"] || [word isEqualToString:@"nullable"];
+            if (opened && may && next.kind == KindWord) continue;
+            BOOL own = [word isEqualToString:@"instancetype"], older = [word isEqualToString:@"id"];
+            if (opened && inType && (own || older) && kept > first + 1 && next.kind == KindSymbol && [[self word:next of:text] isEqualToString:@")"]) {
+                WYVString *sign = [self word:tokens[kept - 2] of:text];
+                BOOL isSign = tokens[kept - 2].kind == KindSymbol;
+                BOOL minus = isSign && [sign isEqualToString:@"-"], plus = isSign && [sign isEqualToString:@"+"];
+                BOOL begins = tokens[i + 2].kind == KindWord && [[self word:tokens[i + 2] of:text] hasPrefix:@"init"];
+                if ((own && (minus || plus)) || (older && minus && begins)) { t.start = here.start; t.length = here.length; }
+            }
+        }
+        BOOL isString = kept > first && last.kind == KindWord && [before isEqualToString:@"WYVString"];
+        if (isString && !starred && t.kind == KindSymbol && [word isEqualToString:@"*"]) { starred = YES; continue; }
+        if (isString && starred && t.kind == KindWord && [word isEqualToString:@"const"]) {
+            tokens[kept - 1] = t;
+            tokens[kept] = last;
+            kept++;
+            continue;
+        }
+        starred = NO;
+        tokens[kept] = t;
+        kept++;
+    }
+    while (tokens.count > kept) [tokens removeLastObject];
+}
+
+// NO after a mistake, which is the last token then.
 + (BOOL)read:(WYVString *)text into:(WYVMutableArray<Token> *)tokens strings:(WYVMutableArray<WYVByte> *)strings
 {
     WYVUInteger at = 0;
     WYVUInteger line = 1;
-    WYVUInteger size = text.length;
-    BOOL starred = NO;
+    WYVUInteger size = text.length, first = tokens.count;
     while (at < size) {
         WYVByte c = text[at];
         WYVByte next = at + 1 < size ? text[at + 1] : 0;
@@ -371,18 +424,7 @@ typedef struct {
             WYVUInteger end = [self endOfWord:text from:at];
             WYVString *word = [text substringFrom:at length:end - at];
             if ([word isEqualToString:@"usize"]) { at = [self fail:MistakeOldName in:text from:at length:0 line:line to:tokens]; }
-            else {
-                BOOL turned = starred && [word isEqualToString:@"const"] && [self isString:text at:tokens];
-                at = [self add:KindWord from:at length:end - at value:0 line:line to:tokens];
-                if (turned) {
-                    WYVUInteger last = tokens.count - 1;
-                    Token type = tokens[last - 1];
-                    Token fixed = tokens[last];
-                    tokens[last - 1] = fixed;
-                    tokens[last] = type;
-                }
-                else { starred = NO; }
-            }
+            else at = [self add:KindWord from:at length:end - at value:0 line:line to:tokens];
         }
         else if (c == '0' && (next == 'x' || next == 'X')) { at = [self hexadecimal:text at:at line:line to:tokens]; }
         else if ([Letter isDigit:c] || (c == '.' && [Letter isDigit:next])) { at = [self number:text at:at line:line to:tokens]; }
@@ -390,11 +432,11 @@ typedef struct {
         else if (c == '@') { at = [self atSign:text at:at line:line to:tokens]; }
         else if (c == '#') { at = [self directive:text at:at line:line to:tokens]; }
         else if (c == '\'') { at = [self character:text at:at line:line to:tokens]; }
-        else if (c == '*' && next != '=' && !starred && [self isString:text at:tokens]) { starred = YES; at++; }
-        else { starred = NO; at = [self symbol:text at:at line:line to:tokens]; }
+        else at = [self symbol:text at:at line:line to:tokens];
     }
     if (at > size) { return NO; }
     [self add:KindEnd from:size length:0 value:0 line:line to:tokens];
+    [self tidy:text tokens:tokens from:first];
     return YES;
 }
 
