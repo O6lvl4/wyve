@@ -6,11 +6,10 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
-          grep -qm1 avx512bw /proc/cpuinfo || exit 0
           clang -O3 -march=native -w m.c -o m -lm && ./m

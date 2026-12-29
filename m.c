@@ -1,35 +1,52 @@
-#include <stddef.h>
 #include <immintrin.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-typedef uint64_t U; typedef const uint8_t* P; typedef __m256i V; enum { L = 1 << 17 };
+typedef uint64_t U; typedef uint8_t B;
 #define NI __attribute__((noinline))
-#define TZ(x) ((int)_tzcnt_u32(x))
-#define LOAD __mmask32 k = _bzhi_u32(-1, n); V x = _mm256_maskz_loadu_epi8(k, a), y = _mm256_maskz_loadu_epi8(k, b);
-NI int o_c(P a, P b, U n) { return memcmp(a, b, n); }
-// a question, and the two bytes once more: today's
-NI int o_now(P a, P b, U n) { if (n > 32) return 9; LOAD unsigned d = _mm256_mask_cmpneq_epu8_mask(k, x, y); if (__builtin_expect(!d, 1)) return 0; unsigned i = TZ(d); return a[i] < b[i] ? -1 : 1; }
-// which comes first, one that is less or one that is more: no question
-NI int o_tz(P a, P b, U n) { if (n > 32) return 9; LOAD int l = TZ(_mm256_cmplt_epu8_mask(x, y)), g = TZ(_mm256_cmpgt_epu8_mask(x, y)); return (l > g) - (l < g); }
-// the lowest bit alone is less than another one that is higher; none is 0, so take 1 off first
-NI int o_low(P a, P b, U n) { if (n > 32) return 9; LOAD unsigned l = _mm256_cmplt_epu8_mask(x, y), g = _mm256_cmpgt_epu8_mask(x, y); l = _blsi_u32(l) - 1; g = _blsi_u32(g) - 1; return (l > g) - (l < g); }
-// the first that differs, and whether it is one that is less
-NI int o_and(P a, P b, U n) { if (n > 32) return 9; LOAD unsigned d = _mm256_cmpneq_epu8_mask(x, y), l = _mm256_cmplt_epu8_mask(x, y); unsigned f = _blsi_u32(d); return (f != 0) - 2 * ((f & l) != 0); }
-NI int o_two(P a, P b, U n) { if (n > 32) return 9; LOAD unsigned d = _mm256_cmpneq_epu8_mask(x, y), l = _mm256_cmplt_epu8_mask(x, y); return (int)((d != 0) - 2 * (int)(((d & -d) & l) != 0)); }
-static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
-static uint8_t left[8192] __attribute__((aligned(64))), right[8192] __attribute__((aligned(64))); static U starts[L], lengths[L];
-typedef int F(P, P, U); static int cmpd(const void* a, const void* b) { double x = *(double*)a, y = *(double*)b; return (x > y) - (x < y); }
-static volatile long sink;
-int main(void) {
-  F* f[] = {o_c, o_now, o_tz, o_low, o_and, o_two}; const char* names[] = {"c", "now", "tz", "low", "and", "two"}; enum { K = 6 };
-  srand(1); long bad = 0; for (int q = 0; q < 2000000; q++) { uint8_t x[32], y[32]; int n = rand() % 33; for (int i = 0; i < n; i++) x[i] = y[i] = rand(); for (int z = rand() % 4; z && n; z--) y[rand() % n] = rand(); int c = memcmp(x, y, n); c = (c > 0) - (c < 0); for (int w = 1; w < K; w++) bad += f[w](x, y, n) != c; }
-  printf("lab %ld wrong\n", bad);
-  for (int i = 0; i < 8192; i++) left[i] = right[i] = 'a' + rand() % 26; for (int i = 40; i < 8192; i += 97) right[i] ^= 1;
-  int spans[][2] = {{4, 7}, {8, 16}, {17, 32}, {4, 32}, {1, 32}};
-  for (int s = 0; s < 10; s++) { int lo = spans[s % 5][0], hi = spans[s % 5][1], fixed = s >= 5; srand(7); int n = fixed ? 8192 / 8 : L; for (int i = 0; i < n; i++) { starts[i] = fixed ? i % 64 : rand() % 7000; lengths[i] = lo + rand() % (hi - lo + 1); }
-    double t[K][25]; long got[K]; int reps = L / n;
-    for (int r = 0; r < 25; r++) for (int j = 0; j < K; j++) { int w = (j + r) % K; long h = 0; double a = now(); F* g = f[w]; for (int z = 0; z < reps; z++) for (int i = 0; i < n; i++) { int v = g(left + starts[i], right + starts[i], lengths[i]); h += (v > 0) - (v < 0); } t[w][r] = (now() - a) / L; got[w] = h; sink = h; }
-    printf("lab %2d-%d%s", lo, hi, fixed ? " repeated" : "         "); for (int j = 0; j < K; j++) { qsort(t[j], 25, 8, cmpd); if (j) printf("  %s %.2f%s", names[j], t[j][12] / t[0][12], got[j] == got[0] ? "" : "WRONG"); else printf("  c %.2f ns", t[0][12]); } puts(""); } }
+#define IN static inline __attribute__((always_inline))
+IN __m256i L(const B*p){return _mm256_loadu_si256((const __m256i*)p);}
+IN __m256i X(const B*a,const B*b){return _mm256_xor_si256(L(a),L(b));}
+IN int four(const B*a,const B*b){__m256i d=_mm256_or_si256(_mm256_or_si256(X(a,b),X(a+32,b+32)),_mm256_or_si256(X(a+64,b+64),X(a+96,b+96)));return _mm256_testz_si256(d,d);}
+#ifdef __AVX512BW__
+IN int two(const B*a,const B*b){__m512i d=_mm512_ternarylogic_epi64(_mm512_xor_si512(_mm512_loadu_si512(a),_mm512_loadu_si512(b)),_mm512_loadu_si512(a+64),_mm512_loadu_si512(b+64),0xF6);return _mm512_test_epi64_mask(d,d)==0;}
+#else
+#define two four
+#endif
+// as today: a function of its own, asks the size again, 32 bytes once more
+NI int rest_now(const B*a,const B*b,U n){
+  if(n<160) return memcmp(a,b,n)==0;
+  __m256i d=X(a,b); if(!_mm256_testz_si256(d,d)) return 0;
+  U i=32-((U)a&31); for(;i<n-128;i+=128) if(!four(a+i,b+i)) return 0;
+  return four(a+n-128,b+n-128);}
+IN int now_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128); return rest_now(a+96,b+96,n-96);}
+// straight on from the last place in line with the cache that has been compared
+#define REST(name,Q,line,attr) attr int name(const B*a,const B*b,U n){ U i=128-((U)a&(line-1)); do { if(!Q(a+i,b+i)) return 0; i+=128; } while(i<n-128); return Q(a+n-128,b+n-128);}
+REST(on32,four,32,NI) REST(on64,two,64,NI) REST(in32,four,32,IN) REST(in64,two,64,IN) REST(l64,four,64,NI)
+#define WAY(w,r) IN int w##_(const B*a,const B*b,U n){ if(!two(a,b)) return 0; if(n<=256) return two(a+n-128,b+n-128); return r(a,b,n);}
+WAY(out32,on32) WAY(out64,on64) WAY(put32,in32) WAY(put64,in64) WAY(line64,l64)
+IN int c_(const B*a,const B*b,U n){return memcmp(a,b,n)==0;}
+#define RUN(w) NI U r_##w(const B*a,const B*b,const U*s,const U*l,U n){U r=0;for(U i=0;i<n;i++) r+=w##_(a+s[i],b+s[i],l[i]);return r;}
+#define ALL(F) F(c) F(now) F(out32) F(out64) F(put32) F(put64) F(line64)
+ALL(RUN)
+typedef U(*W)(const B*,const B*,const U*,const U*,U);
+#define P(w) r_##w,
+#define N(w) #w,
+static W ws[]={ALL(P)}; static const char*ns[]={ALL(N)};
+enum{K=7,CNT=100};
+static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e9+t.tv_nsec;}
+static B a_[8192+64],b_[8192+64];
+int main(void){
+  B*a=(B*)(((U)a_+63)&~63ull),*b=(B*)(((U)b_+63)&~63ull); srand(1);
+  for(int i=0;i<8192;i++) a[i]=b[i]='a'+rand()%26;
+  // every way finds every difference
+  for(U n=129;n<700;n+=7) for(U at=0;at<n;at++) for(int k=0;k<K;k++){ U s=(n*5+at)%64,l=n; b[s+at]^=1; if(ws[k](a,b,&s,&l,1)!=0){printf("WRONG %s n=%lu at=%lu\n",ns[k],n,at);return 1;} b[s+at]^=1; if(ws[k](a,b,&s,&l,1)!=1){printf("WRONG same %s\n",ns[k]);return 1;} }
+  struct{const char*n;U lo,hi;int self;}cs[]={{"1000 itself",1000,1000,1},{"1000 a copy",1000,1000,0},{"300-1000 itself",300,1000,1},{"300-1000 copy",300,1000,0},{"257-400 itself",257,400,1},{"2000 itself",2000,2000,1}};
+  printf("equal: %-15s","ns");for(int k=0;k<K;k++)printf("%9s",ns[k]);puts("");
+  for(int c=0;c<6;c++){ U s[CNT],l[CNT]; srand(7); for(int i=0;i<CNT;i++){s[i]=rand()%6000;l[i]=cs[c].lo+rand()%(cs[c].hi-cs[c].lo+1);}
+    double best[K]; for(int k=0;k<K;k++)best[k]=1e18; volatile U sink=0;
+    for(int r=0;r<400;r++)for(int k=0;k<K;k++){double t=now();for(int j=0;j<20;j++)sink+=ws[k](a,cs[c].self?a:b,s,l,CNT);t=(now()-t)/20/CNT;if(t<best[k])best[k]=t;}
+    printf("equal: %-16s",cs[c].n);for(int k=0;k<K;k++)printf("%8.2f ",best[k]);printf(" |");for(int k=1;k<K;k++)printf(" %.2f",best[k]/best[0]);puts("");}
+}
