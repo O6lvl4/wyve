@@ -18,12 +18,12 @@ use wyve::tree::*;
 use wyve::typed::*;
 use wyve::walk::lookup;
 use outside::why::{compared, plural, reports, why, Report};
-use wyve::xcode::{swift_sample, Project};
+use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 
 const VERSION: &str = "0.3.0";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 13] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec exe <file.wyv> -o <program>\n       wyvec lib <file.wyv> -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -549,6 +549,23 @@ fn xcode(out: &str, files: &Files, prog: &Prog, declared: &Prog) -> S<i32> {
     Ok(0)
 }
 
+/// Make what clangd needs to read the Wyve files in `folder` and below.
+fn clangd(folder: &str) -> S<i32> {
+    let config = join(folder, ".clangd");
+    if exists(&config) && !said(fs::read_to_string(config.as_str()), &config)?.starts_with(CLANGD_MARK) {
+        return Err(format!("`{config}` is there already, and not made by `wyvec clangd`. Move it away, run this again, and add what was in it after a line `---`"));
+    }
+    for (path, text) in clangd_files().iter() {
+        let to = join(folder, path);
+        if let Some(d) = parent(&to) {
+            said(fs::create_dir_all(d.as_str()), &d)?;
+        }
+        said(fs::write(to.as_str(), text), &to)?;
+    }
+    println!("{config}: clangd now reads the .wyv files here; have your editor take them for Objective-C");
+    Ok(0)
+}
+
 /// All Wyve files of a commit, in a folder of their own. Nothing of the repository is run.
 fn files_at(dir: &str, root: &str, commit: &str) -> S<()> {
     let names = tool("git", &["-C", root, "ls-tree", "-r", "-z", "--name-only", "--end-of-options", commit])?;
@@ -668,6 +685,8 @@ fn command_line() {
         ["fetch"] => ends(fetch::own_package().and_then(|root| fetch::fetch(&root)).map(|_| 0), 1),
         ["add", a] => ends(fetch::own_package().and_then(|root| fetch::add(&root, a, None)).map(|_| 0), 1),
         ["add", a, v] => ends(fetch::own_package().and_then(|root| fetch::add(&root, a, Some(*v))).map(|_| 0), 1),
+        ["clangd"] => ends(clangd("."), 1),
+        ["clangd", folder] => ends(clangd(folder), 1),
         ["diff", f] => ends(diff(f, "HEAD"), 2),
         ["diff", f, since] => ends(diff(f, since), 2),
         [c, f] if !["evidence", "exe", "lib", "xcode", "program"].contains(c) => (*c, *f, None),
