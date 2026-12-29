@@ -693,6 +693,15 @@ impl Asking {
         }
     }
 
+    /// With how many to go a loop counts as long. On an Apple CPU a list of 48 to 64 bytes took 1.1 times the time of the
+    /// short way as a long one, and up to 80 is no better. On those of AMD and Intel it is the short way that takes longer.
+    fn start(self) -> usize {
+        match self {
+            Asking::Small => 80,
+            _ => LONG,
+        }
+    }
+
     /// What the answer tells.
     fn span(self) -> Span {
         match self {
@@ -738,8 +747,9 @@ fn longer(how: Asking, c: &Val, b: &Code) -> Option<(Val, Code)> {
     }
     let mut l = Vec::new();
     signed(b, &mut l);
-    let many = left(i, h, LONG);
+    let start = left(i, h, how.start());
     if how == Asking::Many {
+        let many = left(i, h, LONG);
         let mut m = Vec::new();
         totals(b, &l, &mut m);
         let mut known = all_in(L, &l, SHORT);
@@ -749,11 +759,11 @@ fn longer(how: Asking, c: &Val, b: &Code) -> Option<(Val, Code)> {
             let last = branch(under_of(&l, 23), turns(AGAIN, c, b, &mut all_in(L, &l, SHORT)), b.clone());
             let large = branch(tame_of(&l), turns(ROUNDS, c, b, &mut all_in(L, &l, Asking::Small.span())), b.clone());
             let inside = branch(under_of(&l, 23), branch(under_of(&m, 61), long, b.clone()), large);
-            return Some((many.clone(), branch(many, inside, last)));
+            return Some((start, branch(many, inside, last)));
         }
     }
     let turn = turns(ROUNDS, c, b, &mut all_in(L, &l, how.span()));
-    Some((many, branch(left(i, h, ROUNDS), branch(how.eight(&l), turn, b.clone()), b.clone())))
+    Some((start, branch(left(i, h, ROUNDS), branch(how.eight(&l), turn, b.clone()), b.clone())))
 }
 
 /// The most rounds in a row that need no check if they start from `known`, from eight to 24.
