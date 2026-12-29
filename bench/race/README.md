@@ -19,7 +19,22 @@ rounding gives other results, and Wyve does it only where it is asked for. The c
 
 Run it on a quiet Mac before a change to the compiler goes in: that is the race that counts. CI runs
 it with `--report`: its machines are shared and differ from run to run, so there only a wrong result
-is an error, and the times are there to read. The Linux list in `debts.json` is from one such run.
+is an error, and the times are there to read. The Linux list in
+`debts.json` has the worst of six machines, by AMD and Intel, with and without AVX-512: on most of
+them less is lost.
 
 `fibonacci` is not a measure of how fast calls are: the compiler puts one copy of a small
 recursive function into itself, and LLVM then sees that two of the calls ask the same.
+
+## Did a change make it faster?
+
+    python3 bench/race/versus.py develop my-branch
+
+This builds both and races them against each other in turns. Two runs of `race.py` do not tell,
+unless they are on the same quiet machine. For Linux, start the workflow `versus`, which does it
+on four machines:
+
+    gh workflow run versus -f before=develop -f after=my-branch
+
+Look at all the cases, not only at the one that was meant: a way to compare strings that made one
+case 1.3 times faster made others up to three times slower.
