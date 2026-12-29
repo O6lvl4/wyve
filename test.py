@@ -2314,9 +2314,15 @@ def held():
     rc, out = run(WYVEC, "run", HERE / "tests/held.wyv"); expect(rc == 0 and out == HELD_SAYS, out)
     with tempfile.TemporaryDirectory() as d:
         def one(k):
-            (body, want), f = WITH_HELD[k], Path(d) / f"a{k}.wyv"; f.write_text(HELD.replace("MAIN", body)); rc, out = run(WYVEC, "run", f)
+            (body, want), f = WITH_HELD[k // 2], Path(d) / f"a{k}.wyv"
+            f.write_text((HELD.replace("@property Array<", "@property (strong) Array<") if k % 2 else HELD).replace("MAIN", body)); rc, out = run(WYVEC, "run", f)
             expect((rc != 0 and want[1:] in out and "WYV" not in out) if want.startswith("!") else (rc == 0 and out.strip() == want.strip()), f"{body}: {rc} {out[:400]}")
-        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_HELD))))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(2 * len(WITH_HELD))))
+        for how, want in [("strong", None), ("copy", None), ("nonatomic, strong", None), ("copy, strong", "either `copy` or `strong`")]:
+            f = Path(d) / "how.wyv"; f.write_text(f"@interface P : Struct\n@property ({how}) Array<int> *xs;\n@end\n" + in_main("P a = [P new];")); rc, out = run(WYVEC, "check", f)
+            expect(rc == REFUSED and want in out if want else rc == 0, (how, out))
+        f.write_text("@interface P : Struct\n@property (strong) MutableArray<int> *xs;\n@end\n" + in_main("P a = [P new];")); rc, out = run(WYVEC, "check", f)
+        expect(rc == REFUSED and "would be one array in two structs" in out, out)
         # each by itself: nothing else in the program asks for what the library has for it
         f = Path(d) / "alone.wyv"
         for kind, value, shown in [("int", "@[1, 2]", "%d"), ("Byte", "@[1, 2]", "%d"), ("BOOL", "@[NO, YES]", "%d"), ("double", "@[1.0, 2.0]", "%.0f"), ("UInteger", "@[1, 2]", "%zu"), ("Int64", "@[1, 2]", "%lld"), ("float", "@[1.0f, 2.0f]", "%.0f")]:
@@ -2510,14 +2516,15 @@ def outer_pools():
             expect(rc == 0 and ("wyve_pool_aside" in ir) == moves, (body, rc, len(ir)))
 
 REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1;", "p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0];",
-    "if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0];", "P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0];", "p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0];", "p = [p with:i]; p.xs[0] = 1; sum += p.xs[0];"]
+    "if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0];", "P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0];", "p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0];", "p = [p with:i]; p.xs[0] = 1; sum += p.xs[0];",
+    "p.ys = @[1, i]; sum += p.ys[0];", "p.ys = w; ps[0] = p; sum += ps[0].ys[0];", "P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0];"]
 def replaced():
     """A property that gets another array again and again needs no more memory for it, in main and in a method."""
     with tempfile.TemporaryDirectory() as d:
         def one(k):
             f, e = Path(d) / f"a{k}.wyv", Path(d) / f"a{k}"
             loop = "for (int i = 0; i < 2000000; i++) { @autoreleasepool { " + REPLACED[k] + " } }"
-            f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
+            f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
                 "- (P)with:(int)i { P q = self; q.xs[0] = i; return q; }\n- (int)run { P p = self; int sum = 0; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; "
                 "MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; " + loop.replace("p = [p with:i]", "p = [self with:i]") + " return sum; }\n@end\n"
                 "int main(void) { P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0; "

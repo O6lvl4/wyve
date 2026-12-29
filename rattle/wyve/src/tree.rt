@@ -288,6 +288,8 @@ pub struct Module {
     pub structs: Vec<(String, Vec<Field>)>,
     /// The properties that are `readonly`: of which struct, and which
     pub readonly: Vec<(String, String)>,
+    /// And those that are `strong`: a copy of the struct has the same string, or array
+    pub shared: Vec<(String, String)>,
     /// The structs with `@layout(columns)`
     pub columnar: Vec<String>,
 }
@@ -296,7 +298,7 @@ impl Module {
     pub fn empty() -> Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(),
-            structs: Vec::new(), readonly: Vec::new(), columnar: Vec::new(),
+            structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(),
         }
     }
 }

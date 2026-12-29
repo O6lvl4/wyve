@@ -88,4 +88,5 @@ def program(seed):
     for _ in range(4): show(body, 0)
     first = "MutableArray<int> *a = [MutableArray array]; MutableArray<int> *b = [MutableArray array]; MutableArray<I> *is = [MutableArray array]; P p = [P new]; P q = [P new];\n" \
             "    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];\n    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; MutableDictionary<String *, String *> *e = [MutableDictionary dictionary];"
-    return HEAD + "int main(void)\n{\n    " + first + "\n" + "\n".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"
+    head = HEAD.replace("@property Array<int> *ys", "@property (strong) Array<int> *ys") if seed % 3 == 0 else HEAD
+    return head + "int main(void)\n{\n    " + first + "\n" + "\n".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"
