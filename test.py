@@ -2283,6 +2283,8 @@ def said_otherwise():
 + (int)mixed:(const int *)xs count:(UInteger)n;
 @bounds(xs: n)
 + (int)leaps:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)pairs:(const int *)xs count:(UInteger)n;
 @end
 @implementation S
 + (int)most:(const Byte *)text count:(UInteger)n
@@ -2303,7 +2305,14 @@ def said_otherwise():
 + (int)leaps:(const int *)xs count:(UInteger)n
 {
     int a = 1; int b = 0;
-    for (UInteger i = 0; i < n; i++) { a = a * 3 + xs[i] - b; b = b + 1; if (a < 0) { i = i + (UInteger)(b & 1); } }
+    UInteger i = 0;
+    while (i < n) { a = a * 3 + xs[i] - b; b = b + 1; if (a < 0) { i = i + (UInteger)(b & 1); } i++; }
+    return a;
+}
++ (int)pairs:(const int *)xs count:(UInteger)n
+{
+    int a = 1; int b = 0;
+    for (UInteger i = 0; i < n; i += 2) { a = a * 3 + xs[i] - b; b = b + 1; if (a > 1000 || a < -1000) { a = a - xs[i] * 2 - 7; } }
     return a;
 }
 @end

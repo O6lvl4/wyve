@@ -825,23 +825,20 @@ fn ints(s: &Code, out: &mut Vec<String>) -> usize {
     }
 }
 
-/// Does `x` grow each time `s` is done, whatever the other variables are? None: something else happens to it too.
-fn climbs(s: &Code, x: &str) -> Option<bool> {
+/// By how much `x` grows each time `s` is done, if that is the same whatever the other variables are.
+fn climbs(s: &Code, x: &str) -> Option<u64> {
     match s {
         Code::Set(WORD, y, Val::Bin(_, Op::Add | Op::Wrap, a, k)) if y == x && is_var(a, x) => match &**k {
-            Val::Lit(_, k) if *k >= 1 && *k <= 1 << 16 => Some(true),
+            Val::Lit(_, k) if *k <= 8 => Some(*k),
             _ => None,
         },
         Code::Set(WORD, y, _) if y == x => None,
-        Code::Seq(a, b) => {
-            let first = climbs(a, x)?;
-            Some(climbs(b, x)? || first)
-        }
+        Code::Seq(a, b) => Some(climbs(a, x)? + climbs(b, x)?),
         Code::If(_, a, b) => {
             let first = climbs(a, x)?;
-            Some(climbs(b, x)? && first)
+            if climbs(b, x)? == first { Some(first) } else { None }
         }
-        _ => Some(false),
+        _ => Some(0),
     }
 }
 
@@ -849,13 +846,13 @@ fn climbs(s: &Code, x: &str) -> Option<bool> {
 /// did not, all starts again from where it was, as `slow`.
 ///
 /// `b` only sets variables, so nobody can tell that it ran twice. It cannot stop where `slow` does not: up to where an
-/// `int` does not fit all is as it was, and there `slow` stops. It ends, as `i` grows whatever the `int`s are. With a jump for each check LLVM made jumps of the rest too,
+/// `int` does not fit all is as it was, and there `slow` stops. It ends, as `i` grows by 1 whatever the `int`s are. With a jump for each check LLVM made jumps of the rest too,
 /// and lists of 12 bytes took 2.3 times as long as in C. To note for each step whether it fits took 1.9 times.
 fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     const T: Number = Number::Int;
     let (i, h) = below_of(c)?;
     let mut l = Vec::new();
-    if !is_flat(b) || climbs(b, i) != Some(true) || ints(b, &mut l) < 2 || l.len() > 3 {
+    if !is_flat(b) || climbs(b, i) != Some(1) || ints(b, &mut l) < 2 || l.len() > 3 {
         return None;
     }
     let quick = bare_code(b, &mut all_in(T, &l, (-(1 << 27), (1 << 27) - 1)));
@@ -871,7 +868,10 @@ fn late(c: &Val, b: &Code, slow: &Code) -> Option<Code> {
     let noted = l.iter().fold(var(T, LATE), |n, x| int(Op::BitOr, n, moved(x)));
     let keep = all.iter().fold(Code::Set(T, String::from(LATE), Val::Lit(T, 0)), |s, v| seq(s, Code::Set(v.0, was(&v.1), var(v.0, &v.1))));
     let back = all.iter().fold(Code::Skip, |s, v| seq(s, Code::Set(v.0, v.1.clone(), var(v.0, &was(&v.1)))));
-    let fast = repeat(c.clone(), seq(Code::Set(T, String::from(LATE), noted), unforeseen(&quick)));
+    let turn = seq(Code::Set(T, String::from(LATE), noted), unforeseen(&quick));
+    // four at a time, which makes up for the note: so there is one question of the loop's for four of the body's
+    let four = seq(seq(turn.clone(), turn.clone()), seq(turn.clone(), turn.clone()));
+    let fast = seq(repeat(left(i, h, 4), four), repeat(c.clone(), turn));
     let large = cmp(T, Op::Ne, int(Op::Shr, var(T, LATE), Val::Lit(T, 28)), Val::Lit(T, 0));
     let few = seq(keep, seq(fast, branch(large, seq(back, slow.clone()), Code::Skip)));
     Some(branch(left(i, h, FEW), slow.clone(), few))
