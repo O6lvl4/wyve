@@ -130,9 +130,10 @@ inductive Look
 /-- The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long
     arrays end early, so the first ones are looked at before the wide loop starts. Without `wide`, there is
     none, and not the question whether there are enough for it either. `near` is for a CPU that loses much
-    where it cannot foretell a length. -/
+    where it cannot foretell a length; the ones that have masked loads have vectors of 64 bytes too. -/
 def scanCode (wide : Bool) (near : Near) (n : Nat) : List Look :=
   if wide = false ∧ near = .masked ∧ n ≤ 32 then [.masked] else
+  if wide = false ∧ near = .masked ∧ 64 < n then [.over 64, .last 64] else
   if wide = true ∧ 128 ≤ n then [.once 16, .once 16, .skim 64, .over 32, .last 32] else if 32 < n then [.over 32, .last 32]
   else if 16 ≤ n then [.once 16, .last 16] else if 8 ≤ n then [.once 8, .last 8]
   else if 4 ≤ n then [.once 4, .last 4] else [.each 1]

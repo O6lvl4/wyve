@@ -194,6 +194,14 @@ theorem runLooks_first {ok p : Nat → Bool} {n : Nat} (wide : Bool) (near : Nea
     rw [e]; exact ⟨n, rfl, done h3 h2⟩
   split
   · simp only [runLooks]
+    rcases over_sound (p := p) hok (w := 64) (by omega) (n + 1) 0 (by omega) (by omega) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; simp only
+    rcases last_sound (p := p) (g := n) hok (w := 64) (by omega) h3 h1 h2 with ⟨a, e, h⟩ | ⟨k, e, _, h2, h3⟩
+    · rw [e]; exact ⟨a, rfl, h⟩
+    rw [e]; exact ⟨n, rfl, done h3 h2⟩
+  split
+  · simp only [runLooks]
     rcases once_sound (p := p) (w := 16) (g := n) hok (Nat.zero_le n) start with ⟨a, e, h⟩ | ⟨k, e, h1, h2, _⟩
     · rw [e]; exact ⟨a, rfl, h⟩
     rw [e]; simp only

@@ -51,9 +51,10 @@ def maskOf (l m hit : String) : List String :=
     to turn that around before the jump would have it wait. -/
 def foundIn (l at_ : String) (w : Nat) (on : String) (differ : Bool := false) : List String :=
   let leave := ["br label %.here"]
-  if oneBit && w > 1 then
+  -- 64 at a time are only for x86; on Arm it is what tests do
+  if oneBit && w > 1 || w = 64 then
     [s!"%{l}.bits = bitcast <{w} x i1> %{l}.hit to i{w}", s!"%{l}.any = icmp ne i{w} %{l}.bits, 0",
-     s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.m = zext i{w} %{l}.bits to i64",
+     s!"br i1 %{l}.any, label %{l}.found, label %{on}", s!"{l}.found:", if w = 64 then s!"%{l}.m = add i64 %{l}.bits, 0" else s!"%{l}.m = zext i{w} %{l}.bits to i64",
      s!"%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 true)", s!"%{l}.r = add i64 {at_}, %{l}.zeros"] ++ leave else
   if w = 1 then [s!"br i1 %{l}.hit, label %{l}.found, label %{on}", s!"{l}.found:", s!"%{l}.r = add i64 {at_}, 0"] ++ leave else
   if w = 32 then
@@ -139,7 +140,8 @@ def Scan.text (u : Scan) (wide : Bool) : String :=
   let way (name pred : String) (n : Nat) := u.stages (!wide) name pred 0 "0" (scanCode wide near n)
   let few := [".few:", s!"%.four = icmp uge i64 %{u.n}, 4", "br i1 %.four, label %.d0, label %.c0"]
   let lines := (if !wide && near = .masked then
-      [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.f0"] ++ way ".g" ".entry" 8 ++ way ".f" ".entry" 33
+      [s!"%.usual = icmp ule i64 %{u.n}, 32", "br i1 %.usual, label %.g0, label %.many", ".many:",
+        s!"%.most = icmp ugt i64 %{u.n}, 64", "br i1 %.most, label %.h0, label %.f0"] ++ way ".g" ".entry" 8 ++ way ".f" ".many" 33 ++ way ".h" ".many" 65
     else
     [s!"%.long = icmp uge i64 %{u.n}, 16", "br i1 %.long, label %.more, label %.short",
      ".more:", s!"%.one = icmp ule i64 %{u.n}, 32", "br i1 %.one, label %.a0, label %.many", ".many:"] ++
