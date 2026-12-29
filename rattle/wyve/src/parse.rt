@@ -644,11 +644,49 @@ impl Parser {
         }
     }
 
+    /// `WYVArray<int> *` between the `<` and `>` of an array is `[int]`: `Rows.lean`, here `rows.rt`.
+    fn row_type(&mut self, keys: bool) -> P<Option<String>> {
+        let l = self.line();
+        let n = match self.peek().kind {
+            Kind::Word(n) if self.symbol_at(1, "<") => n,
+            _ => return Ok(None),
+        };
+        match n.as_str() {
+            "WYVMutableArray" => return unsupported(l, "an array of arrays that can grow themselves"),
+            "WYVMutableDictionary" | "WYVDictionary" => return unsupported(l, "an array of dictionaries"),
+            "WYVArray" => {}
+            _ => return Ok(None),
+        }
+        self.skip();
+        self.skip();
+        let t = self.next();
+        let ty = match t.kind {
+            Kind::Word(ty) => ty,
+            _ => return fail(t.line, String::from("expected what the arrays hold")),
+        };
+        if self.is("<") {
+            return unsupported(l, "an array of arrays of arrays");
+        }
+        if not_here(&ty).is_some() {
+            type_named(t.line, &ty, "type")?;
+        }
+        self.expect(">")?;
+        self.expect("*")?;
+        if keys {
+            return unsupported(self.line(), "a dictionary of arrays");
+        }
+        self.expect(">")?;
+        Ok(Some(format!("[{ty}]")))
+    }
+
     /// What stands between `<` and `>` after the name of a container.
     fn held(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
         if keys {
             self.key_type();
+        }
+        if let Some(ty) = self.row_type(keys)? {
+            return Ok(ty);
         }
         let t = self.next();
         match t.kind {
@@ -669,6 +707,9 @@ impl Parser {
         self.expect("<")?;
         if keys {
             self.key_type();
+        }
+        if let Some(ty) = self.row_type(keys)? {
+            return Ok(ty);
         }
         let t = self.next();
         match t.kind {
@@ -838,6 +879,9 @@ impl Parser {
                     Gives::String
                 } else if n == "WYVArray" {
                     let held = self.holds()?;
+                    if held.starts_with("[") {
+                        return unsupported(t.line, "a method that returns an array of arrays (it can take one to put them in)");
+                    }
                     let ty = type_named(t.line, &held, "element type")?;
                     self.expect("*")?;
                     Gives::Array(ty)
@@ -1095,7 +1139,11 @@ impl Parser {
             Kind::Symbol(s) => match s.as_str() {
                 "[" => self.message(line),
                 "(" => self.bracketed(),
-                "@[" => fail(line, String::from("give this array a name first: `WYVArray<int> *xs = @[…];`")),
+                // a row of an array of arrays; anywhere else `rows.rt` asks for a name
+                "@[" => {
+                    self.skip();
+                    Ok(Expr::Call(String::from("#list"), String::new(), self.listed_exprs("]")?))
+                }
                 "@{" => fail(line, String::from("give this dictionary a name first: `WYVDictionary<int> *d = @{…};`")),
                 "^" => self.block_expr(line),
                 _ => fail(line, format!("expected an expression, found `{}`", s)),
@@ -1383,7 +1431,7 @@ impl Parser {
         let count = es.len() as u64;
         let (ty, x) = (String::from(ty), String::from(x));
         let mut out = Vec::new();
-        if changes || ty == "WYVString" {
+        if changes || ty == "WYVString" || ty.starts_with("[") {
             out.push(Stmt::Growing(ty, x.clone(), Expr::Int(if count > 8 { count } else { 8 }), line));
             for e in es {
                 out.push(Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), line));
@@ -1578,12 +1626,52 @@ impl Parser {
             body.push(self.for_loop(line)?);
             return Ok(block(body, line));
         }
+        // `for (int x in rows[i])`
+        if self.at + 2 < self.tokens.len() && self.some_word_at(1) && self.word_at(3, "in") && self.some_word_at(4) && self.symbol_at(5, "[") {
+            let head: Vec<Token> = self.tokens[self.at..self.at + 4].to_vec();
+            let name = match &head[2].kind {
+                Kind::Word(n) => n.clone(),
+                _ => return fail(head[2].line, String::from("expected a loop variable")),
+            };
+            let ty = match &head[1].kind {
+                Kind::Word(n) => n.clone(),
+                _ => String::new(),
+            };
+            self.at += 4;
+            let xs = format!(".these-{}", name);
+            let made = Stmt::Pointer(ty, xs.clone(), self.expr()?, line);
+            self.at -= 5;
+            let start = self.at;
+            for (i, t) in head.into_iter().enumerate() {
+                self.overwrite(start + i, t);
+            }
+            self.overwrite(start + 4, Token { kind: Kind::Word(xs), line });
+            let round = self.for_loop(line)?;
+            return Ok(block(vec![made, round], line));
+        }
         self.expect("(")?;
         let first = self.peek();
         let ty = match &first.kind {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
+        // `for (WYVArray<int> *row in rows)`
+        if ty == "WYVArray" {
+            self.skip();
+            let ty = self.holds()?;
+            self.expect("*")?;
+            let x = self.name("a loop variable")?;
+            if !self.is_word("in") {
+                return fail(line, format!("for the rows of an array, write `for (WYVArray<{ty}> *{x} in …)`"));
+            }
+            self.skip();
+            let a = self.name("an array")?;
+            self.expect(")")?;
+            let i = format!(".each.{a}.{x}");
+            let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
+            body.append(&mut self.body()?);
+            return Ok(Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line));
+        }
         let value = Number::named(&ty);
         if not_here(&ty).is_some() {
             type_named(first.line, &ty, "type")?;
