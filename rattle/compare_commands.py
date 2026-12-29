@@ -34,7 +34,9 @@ if sys.argv[1] == "run":
     wyvec, tree = os.path.abspath(sys.argv[2]), Path(sys.argv[3]).resolve()
     files = sorted(str(f.relative_to(tree)) for d in ["examples", "lean/tests", "bench"] for f in (tree / d).rglob("*.wyv") if f.name != "Package.wyv")
     commands = [["check"], ["build"], ["header"], ["run"], ["exe", "-o", "OUT", "pieces"]] if len(sys.argv) < 6 else [["why"], ["xcode", "-o", "OUT"], ["oracle"]]
-    with ThreadPoolExecutor(3) as pool: done = dict(pool.map(lambda j: one(wyvec, tree, *j), [(f, c) for f in files for c in commands]))
+    # this one takes 11 GB
+    small = "SMALL" in os.environ
+    with ThreadPoolExecutor(3) as pool: done = dict(pool.map(lambda j: one(wyvec, tree, *j), [(f, c) for f in files for c in commands if not (small and c[0] == "oracle" and Path(f).name == "sorting.wyv")]))
     Path(sys.argv[4]).write_text(json.dumps(done, indent=1)); print(len(files), "files,", len(done), "commands")
 else:
     a, b = (json.loads(Path(p).read_text()) for p in sys.argv[2:4]); bad = 0
