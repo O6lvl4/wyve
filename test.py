@@ -1099,6 +1099,33 @@ def clang_diagnostics():
     expect(rc == 1 and re.search(rf"(?m)^{re.escape(str(f))}:\d+: error: .* \[WVN050\]$", out) and "-->" not in out, out)
     rc, out = run(WYVEC, "--diagnostics=clang", "check", "no-such.wyv"); expect(rc == 1 and out.startswith("error: wyvec: "), out)
 
+def debugger():
+    """`--debug`: the same results, nothing changed without it, and lines and variables where LLDB can be asked."""
+    source = HERE / "tests/debugged.wyv"
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d).resolve(); shutil.copy(source, d); f = d / "debugged.wyv"
+        rc, out = run(WYVEC, "exe", f, "--debug", "-o", d / "p"); expect(rc == 0, out)
+        rc, out = run(d / "p"); expect(rc != 0 and out == "4.5 11 4.0\n", (rc, out))
+        rc, ir = run(WYVEC, "build", f, "--program"); expect("!dbg" not in ir and "DILocation" not in ir, "lines without --debug")
+        # programs and kernels of all kinds, each as without it
+        for name in ["life", "route", "account", "csvsum"]:
+            rc, out = run(WYVEC, "exe", EX / f"{name}.wyv", "--debug", "-o", d / "q"); expect(rc == 0, out)
+            rc, out = run(WYVEC, "exe", EX / f"{name}.wyv", "-o", d / "r"); expect(rc == 0, out)
+            expect(run(d / "q") == run(d / "r"), name)
+        for name in ["saxpy", "align", "stencil", "matmul", "transpose"]:
+            rc, out = run(WYVEC, "build", EX / f"{name}.wyv", "--program", "--debug", "-o", d / "k.ll"); expect(rc == 0, out)
+            rc, out = run(os.environ.get("CC", "clang"), "-O0", "-Wno-override-module", "-c", d / "k.ll", "-o", d / "k.o"); expect(rc == 0 and "invalid debug info" not in out, out)
+        if sys.platform != "darwin" or run("xcrun", "-f", "lldb")[0] != 0: return
+        asks = ["b debugged.wyv:10", "b debugged.wyv:22", "b debugged.wyv:29", "run", "p self.x", "p d", "c", "c", "p x[i]", "breakpoint disable 2", "c", "c", "p total", "p i",
+                "breakpoint disable 3", "c", "bt", "up", "p k"]
+        # after the check has failed, LLDB would wait for more from the keyboard
+        (d / "asks").write_text("\n".join([*asks, "quit"]) + "\n")
+        out = subprocess.run(["xcrun", "lldb", "-b", "-s", d / "asks", d / "p"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60).stdout
+        said = re.findall(r"^\(lldb\) p (.*)\n\(.*\) (.*)$", out, re.M)
+        expect(said == [("self.x", "4.5"), ("d", "1.5"), ("x[i]", "2"), ("total", "0"), ("i", "1"), ("k", "5")], out)
+        # the check that fails stops on its line, and the way back is known
+        expect(re.search(r"frame #1: .*\+\[Work pick:from:\] at debugged.wyv:31\n.*frame #2: .*main at debugged.wyv:45", out), out)
+
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
     with tempfile.TemporaryDirectory() as d:
@@ -2897,7 +2924,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
-tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
+tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
     for name in "scan", "compare", "strings": tests[f"as in C: {name}.wyv, scanned by {how}"] = lambda name=name, how=how: as_in_c(name, {"WYVE_SCAN": how})

@@ -164,9 +164,9 @@ fn block_in(line: &str) -> Option<&str> {
     line.strip_suffix(":").filter(|l| l.starts_with(".L"))
 }
 
-/// Give every check a trap of its own. A block without a mark is on the line of the first one that goes to it.
-pub fn separate(ir: &str) -> (String, Vec<Check>) {
-    // the lines on which blocks start, found by following the branches until nothing is new
+/// The lines on which blocks start, found by following the branches until nothing is new. A block without a mark is on the
+/// line of the first one that goes to it.
+pub fn starts(ir: &str) -> BTreeMap<String, String> {
     let mut starts: BTreeMap<String, String> = BTreeMap::new();
     for _ in 0..50 {
         let mut again = false;
@@ -203,6 +203,12 @@ pub fn separate(ir: &str) -> (String, Vec<Check>) {
             break;
         }
     }
+    starts
+}
+
+/// Give every check a trap of its own.
+pub fn separate(ir: &str) -> (String, Vec<Check>) {
+    let starts = starts(ir);
     let mut out: Vec<String> = Vec::new();
     let mut checks: Vec<Check> = Vec::new();
     let mut own: Vec<String> = Vec::new();

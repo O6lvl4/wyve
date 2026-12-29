@@ -5,6 +5,7 @@ pub mod available;
 pub mod blocks;
 pub mod conform;
 pub mod constants;
+pub mod debug;
 pub mod elab;
 pub mod emit;
 pub mod emit_scan;

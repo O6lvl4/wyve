@@ -1,0 +1,47 @@
+// Stopped in by the test `debugger`, which knows the numbers of the lines.
+@interface Ball : Struct
+@property double x;
+@property int hits;
+- (void)moveBy:(double)d;
+@end
+@implementation Ball
+- (void)moveBy:(double)d {
+    self.x += d;
+    self.hits += 1;
+}
+@end
+@interface Work
+@effect(reads(x, y), writes(y))
+@bounds(x: n, y: n)
++ (void)scale:(float)a of:(const float *restrict)x onto:(float *restrict)y count:(UInteger)n;
++ (int)pick:(int)k from:(Array<int> *)xs;
+@end
+@implementation Work
++ (void)scale:(float)a of:(const float *restrict)x onto:(float *restrict)y count:(UInteger)n {
+    for (UInteger i = 0; i < n; i++) {
+        y[i] = a * x[i] + y[i];
+    }
+}
++ (int)pick:(int)k from:(Array<int> *)xs {
+    int total = 0;
+    for (int i = 0; i < 4; i++) {
+        if (i == 2) { continue; }
+        total += i;
+    }
+    int found = xs[k];
+    return total + found;
+}
+@end
+int main(void) {
+    float x[3];
+    float y[3];
+    Ball b = {3, 0};
+    [b moveBy:1.5];
+    x[1] = 2;
+    [Work scale:2 of:x onto:y count:3];
+    MutableArray<int> *xs = [MutableArray array];
+    [xs addObject:7];
+    Log(@"%.1f %d %.1f", b.x, [Work pick:0 from:xs], y[1]);
+    Log(@"%d", [Work pick:5 from:xs]);
+    return 0;
+}

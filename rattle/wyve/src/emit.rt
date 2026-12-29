@@ -40,7 +40,7 @@ fn float_text(b: u32) -> String {
     hex64(if v.is_nan() { 0x7ff8_0000_0000_0000 } else { (v as f64).to_bits() })
 }
 
-fn text_of(t: Number) -> &'static str {
+pub fn text_of(t: Number) -> &'static str {
     match t {
         Number::Int => "i32",
         Number::UInt64 | Number::Int64 => "i64",
