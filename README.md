@@ -12,7 +12,8 @@ the optimizer needs to know: which arrays never overlap, what a function writes,
 each array is. The compiler checks it, and passes it on to LLVM. If a loop must be
 vectorized and cannot be, the build fails and says why.
 
-The checker is written in Lean 4, and the checker that runs is the one that is proven.
+The compiler was written twice. `wyvec` is in [Rattle](rattle/README.md). `wyvec-lean`, the one before it, is in Lean 4: there
+the checker that runs is the one that is proven. The two are held to give the same output, on every change.
 
 ```objc
 @interface Mix
@@ -98,7 +99,10 @@ $ ./wyvec-macos-arm64/wyvec --version
 The macOS one is not notarized. Fetched with `curl` it runs; fetched with a browser, macOS stops it
 at first.
 
-To build it, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan):
+Beside `wyvec` lies `wyvec-lean`, the compiler in Lean. It takes the same commands.
+
+To build that one, you also need Lean 4, installed through [elan](https://github.com/leanprover/elan). How the one in
+Rattle is built is in [`rattle/`](rattle/README.md).
 
 ```console
 $ git clone https://github.com/wyve-lang/wyve && cd wyve/lean
@@ -142,6 +146,11 @@ Proven in Lean, for all inputs:
 - A function never touches memory that is not live. For a kernel, that needs `@bounds`.
 - Memory that a contract does not list under `writes(…)` is not modified.
 
+These theorems are about the compiler in Lean, `wyvec-lean`. For the one in Rattle, `wyvec`, less is proven so far: that it
+does nothing undefined itself, and some of what its checks of kernels find. That it gives what the one in Lean gives is
+tested, on this repository's programs and on thousands of damaged copies of them, and not proven. Nothing is proven about
+the Rattle compiler's own code generator for Arm, which makes `wyvec` for the Mac.
+
 Trusted: the parser, the printer that spells the result as LLVM IR, LLVM itself, and callers
 from other languages keeping the contracts. `wyvec oracle` tests the printer and LLVM, which
 is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full list.
@@ -151,7 +160,7 @@ is not a proof. [docs/proofs.md](docs/proofs.md) has the theorems and the full l
 Wyve is experimental, and the language still changes. What the compiler does not support, it
 refuses by name. Not there yet: Windows.
 
-The compiler is in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
+The compiler is in `rattle/`, and the one before it, which stays for now, in `lean/`. An earlier one, in Racket, was removed after `c3ee6be`. It had
 contracts that this one does not have yet, such as `@tile`, `@parallel`, `@batch` and `@simd`. The
 [release binaries](https://github.com/wyve-lang/wyve/releases) up to v0.0.7 are of that one.
 
