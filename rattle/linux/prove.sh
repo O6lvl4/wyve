@@ -6,7 +6,8 @@ rattle=$(realpath "$1"); mkdir -p "$2"; work=$(realpath "$2"); shift 2
 source=$work/source commit=$(cat "$rattle/COMMIT")
 if [ "$(cat "$work/source.commit" 2>/dev/null)" != "$commit" ]; then
   git init -q "$source"; cd "$source"
-  git sparse-checkout set --no-cone /rattle/logic/ /rattle/library/ /rattle/bazel/ /rattle/antt/ /antt/lib/ /antt/port/ /x86-model/x86/antt/ /x86-model/x86-user/antt/
+  git sparse-checkout set --no-cone /rattle/logic/ /rattle/library/ /rattle/bazel/ /rattle/antt/ /antt/lib/ /antt/port/ /x86-model/x86/antt/ /x86-model/x86-user/antt/ \
+    '/antt/third_party/*/lib/' '/antt/third_party/*/port/' '/antt/third_party/*/src/' '/antt/third_party/*/overrides/' /rattle/third_party/ /x86-model/third_party/
   git fetch -q --depth 1 --filter=blob:none https://github.com/wyve-lang/rattle "$commit"; git checkout -q FETCH_HEAD; cd - > /dev/null
   echo "$commit" > "$work/source.commit"
 fi
