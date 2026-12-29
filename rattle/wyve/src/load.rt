@@ -691,11 +691,11 @@ impl Files {
         let mut users = Vec::new();
         for k in 0..count {
             let mut is_user = false;
-            for (method, of) in LIBRARY_RESULTS.iter() {
+            for (method, of, star) in LIBRARY_RESULTS.iter() {
                 if !own.iter().any(|w| w == method) && self.files[k].tokens.iter().any(|t| t.is_word(method)) {
                     is_user = true;
                     if !found.iter().any(|f: &(String, bool)| f.0 == *of) {
-                        found.push((String::from(*of), false));
+                        found.push((String::from(*of), *star));
                     }
                 }
             }

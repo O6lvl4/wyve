@@ -97,8 +97,9 @@ int main(void)
     String *path = [ProcessInfo argumentAtIndex:1];
     String *group = [ProcessInfo argumentAtIndex:2];
     String *value = [ProcessInfo argumentAtIndex:3];
-    if (![File isReadableFileAtPath:path]) { Log(@"cannot read %@", path); return 1; }
-    String *text = [String stringWithContentsOfFile:path];
+    Result<String *> *file = [String stringWithContentsOfFile:path];
+    if (!file.ok) { Log(@"cannot read %@", path); return 1; }
+    String *text = file.value;
 
     String *head = [Csv withoutReturn:[Csv firstLine:text]];
     Columns columns = {[Csv column:group of:head], [Csv column:value of:head]};
