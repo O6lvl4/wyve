@@ -1,0 +1,101 @@
+// Three ticks, a second apart, each from an interrupt. README.md says how to run it.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells `main`.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"tick\n"];
+
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    Ticks *ticks = [Ticks shared];
+    while (ticks.count < 3) {
+        [Processor waitForInterrupt];
+    }
+
+    UART *uart = [UART at:0x09000000];
+    [uart print:@"done\n"];
+    return 0;
+}

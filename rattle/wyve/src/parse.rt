@@ -2,7 +2,7 @@
 
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
-use crate::devices::{Register, PLACE};
+use crate::devices::{Interrupt, Place, Register, PLACE};
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
@@ -573,6 +573,21 @@ impl Parser {
                 "bounds" => c.bounds = self.pairs(line, &name, None)?.0,
                 "align" => c.aligns = self.pairs(line, &name, Some("a number of bytes"))?.1,
                 "limit" => c.limits = self.pairs(line, &name, Some("a number"))?.1,
+                "interrupt" => {
+                    self.expect("(")?;
+                    let number = self.number("the number of the interrupt")?;
+                    if number > 65535 {
+                        return fail(line, String::from("the number of an interrupt is up to 65535"));
+                    }
+                    self.expect(",")?;
+                    let a = self.name("`at`")?;
+                    if a != "at" {
+                        return fail(line, format!("unknown argument `{}` of @interrupt (expected `at`)", a));
+                    }
+                    self.expect(":")?;
+                    c.interrupt = Some((number, self.number("where the device is that sends it")?));
+                    self.expect(")")?;
+                }
                 "fp" => {
                     self.expect("(")?;
                     let what = self.name("`reassoc`")?;
@@ -1173,7 +1188,7 @@ impl Parser {
             }
             Kind::Text(b) => {
                 self.skip();
-                Ok(Expr::Text(b))
+                self.field_of(Expr::Text(b))
             }
             Kind::Word(n) if n == "YES" || n == "NO" => {
                 self.skip();
@@ -3125,9 +3140,11 @@ impl Parser {
             return with_other(line, format!("duplicate @interface {}", n), other);
         }
         let is_struct = self.took(":");
-        if is_struct && self.is_word("WYVDevice") {
-            self.skip();
-            return self.device(m, n, line);
+        for (base, shared) in [("WYVDevice", false), ("WYVShared", true)] {
+            if is_struct && self.is_word(base) {
+                self.skip();
+                return self.device(m, n, line, shared);
+            }
         }
         if is_struct {
             let base = self.name("`WYVStruct`")?;
@@ -3153,13 +3170,35 @@ impl Parser {
         Ok(())
     }
 
-    /// `@interface UART : Device`: where each register is, in front of the methods.
-    fn device(&mut self, m: &mut Module, n: String, line: u64) -> P<()> {
+    /// `@property (atomic) UInt32 ticks;` of a `Shared`, without the `atomic`: there it is so, as in Objective-C, unless one
+    /// says otherwise.
+    fn atomic(&mut self) -> P<()> {
+        if !self.symbol_at(1, "(") {
+            return Ok(());
+        }
+        let at = self.at + 2;
+        match self.tokens.get(at).map(|t| (t.kind.clone(), t.line)) {
+            Some((Kind::Word(w), l)) if w == "nonatomic" => {
+                fail(l, String::from("what is `Shared` is `atomic`: an interrupt may come at any time"))
+            }
+            Some((Kind::Word(w), _)) if w == "atomic" => {
+                self.tokens[at].kind = Kind::Word(String::from("assign"));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// `@interface UART : Device`: where each register is, in front of the methods. Or the same for a `Shared`.
+    fn device(&mut self, m: &mut Module, n: String, line: u64, shared: bool) -> P<()> {
         let mut regs: Vec<Register> = Vec::new();
         let mut at = 0;
         loop {
             let t = self.peek();
             let moved = t.kind == Kind::At(String::from("offset"));
+            if moved && shared {
+                return fail(t.line, String::from("@offset is for a `Device`: where something is in memory is up to the compiler"));
+            }
             if moved {
                 self.skip();
                 self.expect("(")?;
@@ -3172,12 +3211,19 @@ impl Parser {
                 }
                 break;
             }
+            if shared {
+                self.atomic()?;
+            }
             let (fields, locked, _) = self.property()?;
+            if shared && locked {
+                return fail(t.line, String::from("a `readonly` property of a `Shared` would be zero for ever"));
+            }
             for (f, ty, of) in fields {
                 let bits = match (ty, of.as_ref().map(|s| s.as_str())) {
                     (Number::Byte, None) => 8,
                     (_, Some("UInt32")) => 32,
                     (Number::UInt64, None) => 64,
+                    _ if shared => return fail(t.line, format!("`{f}` is shared, so it is a `Byte`, a `UInt32` or a `UInt64`: a processor changes these in one step")),
                     _ => return fail(t.line, format!("the register `{f}` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits")),
                 };
                 let size = bits / 8;
@@ -3199,14 +3245,24 @@ impl Parser {
             }
         }
         if regs.is_empty() {
-            return fail(line, format!("the device `{n}` has no registers: `@property UInt32 data;`"));
+            return fail(line, if shared { format!("`{n}` has nothing to share: `@property (atomic) UInteger count;`") } else { format!("the device `{n}` has no registers: `@property UInt32 data;`") });
         }
         let (sigs, fields, _, _) = self.iface(m)?;
         if !fields.is_empty() {
-            return fail(line, format!("the registers of `{n}` go before its methods"));
+            return fail(line, format!("the {} of `{n}` go before its methods", if shared { "properties" } else { "registers" }));
         }
         with_struct(m, &n, vec![(String::from(PLACE), Number::UInt64, None)], line, "registers")?;
-        m.devices.push((n.clone(), regs));
+        for s in sigs.iter().filter(|s| !shared && s.contracts.interrupt.is_some()) {
+            let (number, at) = s.contracts.interrupt.unwrap_or((0, 0));
+            if !s.method || !s.params.is_empty() || s.gives != Gives::Nothing {
+                return fail(s.line, format!("nobody is there to give `{}` something, or to take it: an interrupt calls a `- (void)` method without arguments", s.selector));
+            }
+            if let Some(other) = m.interrupts.iter().find(|i| i.number == number) {
+                return with_other(s.line, format!("interrupt {number} already calls `{}` of `{}`", other.selector, other.iface), other.line);
+            }
+            m.interrupts.push(Interrupt { number, at, iface: n.clone(), selector: s.selector.clone(), line: s.line });
+        }
+        m.devices.push((n.clone(), Place { registers: regs, shared, start: 0 }));
         m.ifaces.push((n, sigs, line));
         Ok(())
     }

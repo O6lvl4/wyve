@@ -101,6 +101,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define scan(...) WYV_CONTRACT
 #define fp(...) WYV_CONTRACT
 #define offset(...) WYV_CONTRACT
+#define interrupt(...) WYV_CONTRACT
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -114,6 +115,14 @@ __attribute__((objc_root_class)) @interface Struct
 @interface Device : Struct
 /// The device of this type at an address
 + (instancetype)at:(unsigned long long)address;
+@end
+/// There is one of it for the whole program, interrupts included, and its properties are atomic.
+@interface Shared : Struct
++ (instancetype)shared;
+@end
+@interface Processor : Struct
+/// Sleeps until the next interrupt has been seen to. It may come back earlier, so ask again for what is waited for.
++ (void)waitForInterrupt;
 @end
 @class Array<T>, MutableArray<T>;
 @interface String : Struct
@@ -227,6 +236,12 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @interface File : Struct
 + (BOOL)isReadableFileAtPath:(String *)path;
++ (BOOL)fileExistsAtPath:(String *)path;
++ (BOOL)removeItemAtPath:(String *)path;
++ (BOOL)createDirectoryAtPath:(String *)path;
+@end
+@interface Environment : Struct
++ (Result<String *> *)valueForName:(String *)name;
 @end
 @interface Input : Struct
 + (String *)readToEnd;

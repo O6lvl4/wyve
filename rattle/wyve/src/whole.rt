@@ -290,10 +290,14 @@ fn placed_first(structs: &[(String, Fields)], consts: &[(String, Expr)], s: &Sig
 }
 
 /// What the contracts of one interface name has to be there.
-fn check_contracts(s: &Sig) -> E<()> {
+/// `is_known`: it is one that an interrupt calls
+fn check_contracts(s: &Sig, is_known: bool) -> E<()> {
     let is_pointer = |p: &str| s.params.iter().any(|q| q.name == p && q.ty.elem().is_some());
     let is_size = |n: &str| s.params.iter().any(|q| q.name == n && q.ty == Type::Value(Number::UInt64));
     let k = &s.contracts;
+    if k.interrupt.is_some() && !is_known {
+        return wrong(s.line, String::from("@interrupt is for a method in the @interface of a `Device`, the one that sends it"));
+    }
     if let Some((reads, writes)) = &k.effect {
         for p in reads.iter().chain(writes.iter()) {
             if !is_pointer(p) {
@@ -407,7 +411,7 @@ impl Program {
                     e.notes.push(String::from("types are not part of a method's name: another method needs other labels"));
                     return Err(vec![e]);
                 }
-                check_contracts(s)?;
+                check_contracts(s, m.interrupts.iter().any(|i| i.iface == *iface && i.selector == s.selector))?;
                 if let Some(op) = SYSTEM.iter().find(|o| o.1 == iface && o.2 == s.selector) {
                     out.push((op.0.symbol(), Def::Sys(op.0)));
                     continue;
