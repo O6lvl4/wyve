@@ -1,0 +1,741 @@
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+}
++ (void)Wyve$ByteFixed8:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 8) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+}
++ (void)Wyve$ByteFixed9:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 9) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+}
++ (void)Wyve$ByteFixed10:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 10) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+}
++ (void)Wyve$ByteFixed11:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 11) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+}
++ (void)Wyve$ByteFixed12:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 12) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    Wyve$Byte v11 = xs[11];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { Wyve$Byte t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { Wyve$Byte t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { Wyve$Byte t = v3; v3 = v11; v11 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { Wyve$Byte t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+}
++ (void)Wyve$ByteFixed13:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 13) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    Wyve$Byte v11 = xs[11];
+    Wyve$Byte v12 = xs[12];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { Wyve$Byte t = v10; v10 = v11; v11 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { Wyve$Byte t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { Wyve$Byte t = v8; v8 = v12; v12 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { Wyve$Byte t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { Wyve$Byte t = v4; v4 = v12; v12 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { Wyve$Byte t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+}
++ (void)Wyve$ByteFixed14:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 14) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    Wyve$Byte v11 = xs[11];
+    Wyve$Byte v12 = xs[12];
+    Wyve$Byte v13 = xs[13];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { Wyve$Byte t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { Wyve$Byte t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { Wyve$Byte t = v9; v9 = v11; v11 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { Wyve$Byte t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { Wyve$Byte t = v9; v9 = v13; v13 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { Wyve$Byte t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { Wyve$Byte t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { Wyve$Byte t = v5; v5 = v13; v13 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { Wyve$Byte t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+}
++ (void)Wyve$ByteFixed15:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 15) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    Wyve$Byte v11 = xs[11];
+    Wyve$Byte v12 = xs[12];
+    Wyve$Byte v13 = xs[13];
+    Wyve$Byte v14 = xs[14];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { Wyve$Byte t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { Wyve$Byte t = v12; v12 = v13; v13 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { Wyve$Byte t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { Wyve$Byte t = v12; v12 = v14; v14 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { Wyve$Byte t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { Wyve$Byte t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { Wyve$Byte t = v10; v10 = v14; v14 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { Wyve$Byte t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { Wyve$Byte t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { Wyve$Byte t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { Wyve$Byte t = v6; v6 = v14; v14 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { Wyve$Byte t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+}
++ (void)Wyve$ByteFixed16:(const Wyve$Byte *)xs to:(Wyve$Byte *)to count:(Wyve$UInteger)n
+{
+    if (n != 16) { return; }
+    Wyve$Byte v0 = xs[0];
+    Wyve$Byte v1 = xs[1];
+    Wyve$Byte v2 = xs[2];
+    Wyve$Byte v3 = xs[3];
+    Wyve$Byte v4 = xs[4];
+    Wyve$Byte v5 = xs[5];
+    Wyve$Byte v6 = xs[6];
+    Wyve$Byte v7 = xs[7];
+    Wyve$Byte v8 = xs[8];
+    Wyve$Byte v9 = xs[9];
+    Wyve$Byte v10 = xs[10];
+    Wyve$Byte v11 = xs[11];
+    Wyve$Byte v12 = xs[12];
+    Wyve$Byte v13 = xs[13];
+    Wyve$Byte v14 = xs[14];
+    Wyve$Byte v15 = xs[15];
+    if (v1 < v0) { Wyve$Byte t = v0; v0 = v1; v1 = t; }
+    if (v3 < v2) { Wyve$Byte t = v2; v2 = v3; v3 = t; }
+    if (v5 < v4) { Wyve$Byte t = v4; v4 = v5; v5 = t; }
+    if (v7 < v6) { Wyve$Byte t = v6; v6 = v7; v7 = t; }
+    if (v9 < v8) { Wyve$Byte t = v8; v8 = v9; v9 = t; }
+    if (v11 < v10) { Wyve$Byte t = v10; v10 = v11; v11 = t; }
+    if (v13 < v12) { Wyve$Byte t = v12; v12 = v13; v13 = t; }
+    if (v15 < v14) { Wyve$Byte t = v14; v14 = v15; v15 = t; }
+    if (v2 < v0) { Wyve$Byte t = v0; v0 = v2; v2 = t; }
+    if (v3 < v1) { Wyve$Byte t = v1; v1 = v3; v3 = t; }
+    if (v6 < v4) { Wyve$Byte t = v4; v4 = v6; v6 = t; }
+    if (v7 < v5) { Wyve$Byte t = v5; v5 = v7; v7 = t; }
+    if (v10 < v8) { Wyve$Byte t = v8; v8 = v10; v10 = t; }
+    if (v11 < v9) { Wyve$Byte t = v9; v9 = v11; v11 = t; }
+    if (v14 < v12) { Wyve$Byte t = v12; v12 = v14; v14 = t; }
+    if (v15 < v13) { Wyve$Byte t = v13; v13 = v15; v15 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    if (v4 < v0) { Wyve$Byte t = v0; v0 = v4; v4 = t; }
+    if (v5 < v1) { Wyve$Byte t = v1; v1 = v5; v5 = t; }
+    if (v6 < v2) { Wyve$Byte t = v2; v2 = v6; v6 = t; }
+    if (v7 < v3) { Wyve$Byte t = v3; v3 = v7; v7 = t; }
+    if (v12 < v8) { Wyve$Byte t = v8; v8 = v12; v12 = t; }
+    if (v13 < v9) { Wyve$Byte t = v9; v9 = v13; v13 = t; }
+    if (v14 < v10) { Wyve$Byte t = v10; v10 = v14; v14 = t; }
+    if (v15 < v11) { Wyve$Byte t = v11; v11 = v15; v15 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    if (v8 < v0) { Wyve$Byte t = v0; v0 = v8; v8 = t; }
+    if (v9 < v1) { Wyve$Byte t = v1; v1 = v9; v9 = t; }
+    if (v10 < v2) { Wyve$Byte t = v2; v2 = v10; v10 = t; }
+    if (v11 < v3) { Wyve$Byte t = v3; v3 = v11; v11 = t; }
+    if (v12 < v4) { Wyve$Byte t = v4; v4 = v12; v12 = t; }
+    if (v13 < v5) { Wyve$Byte t = v5; v5 = v13; v13 = t; }
+    if (v14 < v6) { Wyve$Byte t = v6; v6 = v14; v14 = t; }
+    if (v15 < v7) { Wyve$Byte t = v7; v7 = v15; v15 = t; }
+    if (v8 < v4) { Wyve$Byte t = v4; v4 = v8; v8 = t; }
+    if (v9 < v5) { Wyve$Byte t = v5; v5 = v9; v9 = t; }
+    if (v10 < v6) { Wyve$Byte t = v6; v6 = v10; v10 = t; }
+    if (v11 < v7) { Wyve$Byte t = v7; v7 = v11; v11 = t; }
+    if (v4 < v2) { Wyve$Byte t = v2; v2 = v4; v4 = t; }
+    if (v5 < v3) { Wyve$Byte t = v3; v3 = v5; v5 = t; }
+    if (v8 < v6) { Wyve$Byte t = v6; v6 = v8; v8 = t; }
+    if (v9 < v7) { Wyve$Byte t = v7; v7 = v9; v9 = t; }
+    if (v12 < v10) { Wyve$Byte t = v10; v10 = v12; v12 = t; }
+    if (v13 < v11) { Wyve$Byte t = v11; v11 = v13; v13 = t; }
+    if (v2 < v1) { Wyve$Byte t = v1; v1 = v2; v2 = t; }
+    if (v4 < v3) { Wyve$Byte t = v3; v3 = v4; v4 = t; }
+    if (v6 < v5) { Wyve$Byte t = v5; v5 = v6; v6 = t; }
+    if (v8 < v7) { Wyve$Byte t = v7; v7 = v8; v8 = t; }
+    if (v10 < v9) { Wyve$Byte t = v9; v9 = v10; v10 = t; }
+    if (v12 < v11) { Wyve$Byte t = v11; v11 = v12; v12 = t; }
+    if (v14 < v13) { Wyve$Byte t = v13; v13 = v14; v14 = t; }
+    to[0] = v0;
+    to[1] = v1;
+    to[2] = v2;
+    to[3] = v3;
+    to[4] = v4;
+    to[5] = v5;
+    to[6] = v6;
+    to[7] = v7;
+    to[8] = v8;
+    to[9] = v9;
+    to[10] = v10;
+    to[11] = v11;
+    to[12] = v12;
+    to[13] = v13;
+    to[14] = v14;
+    to[15] = v15;
+}
+
++ (void)Wyve$ByteInto:(const Wyve$Byte *)from to:(Wyve$Byte *)xs via:(Wyve$Byte *)other count:(Wyve$UInteger)n by:(int (^)(Wyve$Byte, Wyve$Byte))order
+{
+    if (n <= 16) { [Wyve$Sort Wyve$ByteFixed:from to:xs count:n]; return; }
+    Wyve$UInteger h = n / 2;
+    [Wyve$Sort Wyve$ByteInto:from to:other via:xs count:h by:order];
+    [Wyve$Sort Wyve$ByteInto:from + h to:other + h via:xs + h count:n - h by:order];
+    [Wyve$Sort Wyve$ByteJoin:other to:xs count:n by:order];
+}
++ (void)Wyve$ByteHalved:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    Wyve$Byte via[32];
+    if (n > 32) { return; }
+    [Wyve$Sort Wyve$ByteInto:xs to:xs via:via count:n by:^(Wyve$Byte a, Wyve$Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
++ (void)Wyve$ByteHalvedMore:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    Wyve$Byte via[320];
+    if (n > 320) { return; }
+    [Wyve$Sort Wyve$ByteInto:xs to:xs via:via count:n by:^(Wyve$Byte a, Wyve$Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+}
+
++ (void)Wyve$Byte:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    if (n <= 16) { [Wyve$Sort Wyve$ByteFixed:xs to:xs count:n]; return; }
+    if (n <= 32) { [Wyve$Sort Wyve$ByteHalved:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    Wyve$Byte first = xs[0];
+    Wyve$Byte middle = xs[n / 2];
+    Wyve$Byte last = xs[n - 1];
+    if (first > middle && middle > last) {
+        Wyve$UInteger falls = [Wyve$Sort Wyve$ByteOn:xs + 1 next:xs count:n - 1 by:^(Wyve$Byte a, Wyve$Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+        if (falls == n - 1) { [Wyve$Sort Wyve$ByteMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    Wyve$UInteger run = [Wyve$Sort Wyve$ByteRun:xs count:n by:^(Wyve$Byte a, Wyve$Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    if (run == n) { return; }
+    if (n <= 320) { [Wyve$Sort Wyve$ByteHalvedMore:xs count:n]; return; }
+    [Wyve$Sort Wyve$ByteCounted:xs count:n];
+}
++ (void)Wyve$ByteDownFew:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    Wyve$Byte to[32];
+    if (n > 32) { return; }
+    [Wyve$Sort Wyve$ByteInto:xs to:to via:xs count:n by:^(Wyve$Byte a, Wyve$Byte b) { return a < b ? -1 : a > b ? 1 : 0; }];
+    for (Wyve$UInteger k = 0; k < n; k++) { Wyve$Byte x = to[n - 1 - k]; xs[k] = x; }
+}
++ (void)Wyve$ByteDown:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    if (n <= 32) { [Wyve$Sort Wyve$ByteDownFew:xs count:n]; return; }
+    // turned round? equal numbers are the same, so they may be as well
+    Wyve$Byte first = xs[0];
+    Wyve$Byte middle = xs[n / 2];
+    Wyve$Byte last = xs[n - 1];
+    if (first < middle && middle < last) {
+        Wyve$UInteger falls = [Wyve$Sort Wyve$ByteOn:xs + 1 next:xs count:n - 1 by:^(Wyve$Byte a, Wyve$Byte b) { return a > b ? -1 : a < b ? 1 : 0; }];
+        if (falls == n - 1) { [Wyve$Sort Wyve$ByteMirror:xs with:xs + (n - n / 2) count:n / 2]; return; }
+    }
+    Wyve$UInteger run = [Wyve$Sort Wyve$ByteRun:xs count:n by:^(Wyve$Byte a, Wyve$Byte b) { return a > b ? -1 : a < b ? 1 : 0; }];
+    if (run == n) { return; }
+    [Wyve$Sort Wyve$Byte:xs count:n];
+    [Wyve$Sort Wyve$ByteMirror:xs with:xs + (n - n / 2) count:n / 2];
+}
+
++ (void)Wyve$ByteCounted:(Wyve$Byte *)xs count:(Wyve$UInteger)n
+{
+    Wyve$UInteger counts[256];
+    for (Wyve$UInteger i = 0; i < n; i++) { counts[(Wyve$UInteger)xs[i]] += 1; }
+    Wyve$UInteger at = 0;
+    for (Wyve$UInteger i = 0; i < 256; i++) {
+        Wyve$UInteger c = counts[i];
+        if (c > 0) { [Wyve$Sort Wyve$ByteSet:xs + at count:c to:(Wyve$Byte)i]; at += c; }
+    }
+}
++ (void)Wyve$ByteSet:(Wyve$Byte *)xs count:(Wyve$UInteger)n to:(Wyve$Byte)value { for (Wyve$UInteger i = 0; i < n; i++) { xs[i] = value; } }
+@end

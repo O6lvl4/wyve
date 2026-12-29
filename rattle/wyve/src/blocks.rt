@@ -222,7 +222,7 @@ fn body_of(toks: &[Token]) -> Result<Vec<Stmt>, Mistake> {
 /// Whether a block puts whole numbers in order, upwards or downwards. Those that it calls equal are then
 /// the same number, so any sort will do.
 fn plain_order(ps: &[(String, String)], body: &[Token]) -> Option<bool> {
-    let whole = matches!(ps[0].0.as_str(), "int" | "WYVInt64" | "WYVUInt64" | "WYVByte");
+    let whole = matches!(ps[0].0.as_str(), "int" | "Wyve$Int64" | "Wyve$UInt64" | "Wyve$Byte");
     if !whole || ps[0].1 == ps[1].1 {
         return None;
     }
@@ -460,7 +460,7 @@ fn text_order(structs: &[(String, Fields)], ps: &[(String, String)], body: &[Tok
     let mut start = vec![name("commonStart", line), sym(":", line)];
     start.append(&mut path(y, line));
     Some(vec![
-        ask(vec![one.clone(), (String::from("WYVUInt64"), from.clone())], vec![name("firstEightFrom", line), sym(":", line), name(&from, line)]),
+        ask(vec![one.clone(), (String::from("Wyve$UInt64"), from.clone())], vec![name("firstEightFrom", line), sym(":", line), name(&from, line)]),
         ask(vec![one.clone(), (t.clone(), String::from(b))], start),
         ask(vec![one], vec![name("length", line)]),
     ])
@@ -545,7 +545,7 @@ impl Rewriting {
         }
         let mut m = parsed(&text)?;
         self.orders.push(name);
-        match self.ifaces.iter_mut().find(|i| i.0 == "WYVOrder") {
+        match self.ifaces.iter_mut().find(|i| i.0 == "Wyve$Order") {
             Some(i) => {
                 for j in m.ifaces.iter() {
                     i.1.extend_from_slice(&j.1);
@@ -896,10 +896,10 @@ impl Rewriting {
         if let Some((ps, body, _)) = written {
             if let Some(up) = plain_order(ps, body) {
                 self.sorted(&ty);
-                return Ok(Expr::Call(String::from("WYVSort"), format!("{}{}:count:", ty, if up { "" } else { "Down" }), all(Vec::new())));
+                return Ok(Expr::Call(String::from("Wyve$Sort"), format!("{}{}:count:", ty, if up { "" } else { "Down" }), all(Vec::new())));
             }
         }
-        if ty == "WYVString" {
+        if ty == "Wyve$String" {
             return unsupported(line, String::from("sorting strings by a block; `[names sort]` puts them in order by bytes"));
         }
         let size = self.size_of(&ty);
@@ -908,17 +908,17 @@ impl Rewriting {
             // by a number that each has: that is worked out once
             if let Some(key) = key_order(&self.structs, ps, body, l) {
                 self.add(format!("{} by number", ty), sources::keyed(&ty, size))?;
-                self.sorted("WYVUInt64");
-                return self.version(place, env, line, "WYVOrder", &format!("{}Keyed:count:by:key:", ty), &all(vec![by.clone(), key]));
+                self.sorted("Wyve$UInt64");
+                return self.version(place, env, line, "Wyve$Order", &format!("{}Keyed:count:by:key:", ty), &all(vec![by.clone(), key]));
             }
             if let Some(mut asked) = text_order(&self.structs, ps, body, l) {
-                self.add(String::from("WYVStart"), sources::order_for("WYVStart", 16))?;
+                self.add(String::from("Wyve$Start"), sources::order_for("Wyve$Start", 16))?;
                 self.add(format!("{} by text", ty), sources::by_text(&ty))?;
                 asked.insert(0, by.clone());
-                return self.version(place, env, line, "WYVOrder", &format!("{}ByText:count:by:start:common:size:", ty), &all(asked));
+                return self.version(place, env, line, "Wyve$Order", &format!("{}ByText:count:by:start:common:size:", ty), &all(asked));
             }
         }
-        self.version(place, env, line, "WYVOrder", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
+        self.version(place, env, line, "Wyve$Order", &format!("{}:count:by:", ty), &all(vec![by.clone()]))
     }
 
     /// `int (^more)(int) = …;` gives the block a name. As in Objective-C it keeps what the numbers, strings
@@ -995,7 +995,7 @@ impl Rewriting {
                 Stmt::Record(t, x, _, _, _) if t != "#same" && t != "#auto" => Some((x, Held::Value(Type::Record(t.clone(), false, false)))),
                 Stmt::Records(t, x, _, _) => Some((x, array(t))),
                 Stmt::Buffer(t, x, _, _) => Some((x, array(&String::from(t.name())))),
-                Stmt::Pointer(t, x, _, _) if t == "WYVString" || t == "mutable WYVString" => Some((x, Held::Growing(String::from("WYVString")))),
+                Stmt::Pointer(t, x, _, _) if t == "Wyve$String" || t == "mutable Wyve$String" => Some((x, Held::Growing(String::from("Wyve$String")))),
                 Stmt::Pointer(t, x, _, _) => Some((x, array(t))),
                 // a block may read it
                 Stmt::Growing(t, x, _, _) if t == "fixed" => match lookup(&env, x) {

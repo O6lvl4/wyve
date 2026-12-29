@@ -11,7 +11,7 @@ use crate::walk::*;
 /// follows `{`.
 type Names = Vec<(String, String)>;
 
-const FIND: &str = "WYVFind";
+const FIND: &str = "Wyve$Find";
 const CHANGES: [&str; 9] = [
     "addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:",
     "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:",
@@ -98,9 +98,9 @@ impl<'a> Elements<'a> {
             _ => return None,
         };
         let ty = lookup(names, d)?.strip_prefix("{")?;
-        let ty = if ty == BOX { "WYVString" } else { ty };
+        let ty = if ty == BOX { "Wyve$String" } else { ty };
         match f {
-            "allKeys" => Some((String::from(d), String::from("WYVString"), "keyAtIndex:")),
+            "allKeys" => Some((String::from(d), String::from("Wyve$String"), "keyAtIndex:")),
             "allValues" => Some((String::from(d), String::from(ty), "valueAtIndex:")),
             _ => None,
         }
@@ -112,7 +112,7 @@ impl<'a> Elements<'a> {
         let count = || var(&format!("{}.count", d));
         let add = Expr::Call(String::from(x), String::from("addObject:"), vec![Expr::Call(d.clone(), String::from(*one), vec![var(".nth")])]);
         // as `@[…]` is made: see `Parser::made`
-        if !changes && ty != "WYVString" {
+        if !changes && ty != "Wyve$String" {
             let place = Expr::Call(ty.clone(), String::from("alloc:"), vec![count()]);
             let put = Stmt::Assign(String::from(x), var(".nth"), false, Expr::Call(d.clone(), String::from(*one), vec![var(".nth")]), line);
             return vec![
@@ -205,7 +205,7 @@ impl<'a> Elements<'a> {
             }
         }
         if let (Some(_), "indexOfObject:", Expr::Var(all)) = (self.all_of(names, &to), s, &to) {
-            return unsupported(line, format!("looking for a place in `{}`: give it a name first, `WYVArray<…> *all = {};`", all, all));
+            return unsupported(line, format!("looking for a place in `{}`: give it a name first, `Wyve$Array<…> *all = {};`", all, all));
         }
         // of the keys of a dictionary there need not be a copy for these
         if let (Some((d, _, "keyAtIndex:")), [v]) = (self.all_of(names, &to), args.as_slice()) {
@@ -224,7 +224,7 @@ impl<'a> Elements<'a> {
             ("firstObject", []) => self.at(&to, Expr::Int(0)),
             ("lastObject", []) => self.at(&to, last(self.many(&to))),
             ("containsObject:" | "indexOfObject:", [v]) => {
-                if Number::named(&of).is_none() && of != "WYVString" {
+                if Number::named(&of).is_none() && of != "Wyve$String" {
                     return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of));
                 }
                 let place = s == "indexOfObject:";
@@ -249,12 +249,12 @@ impl<'a> Elements<'a> {
             return Ok(Some(Stmt::Assign(x.clone(), k, false, v, line)));
         }
         let of = match self.of_array(names, &var(x)) {
-            Some((of, true)) if of != "WYVString" || s == "removeObject:" => of,
-            Some((of, false)) if of != "WYVString" && !x.contains('.') && CHANGES.contains(&s) => {
+            Some((of, true)) if of != "Wyve$String" || s == "removeObject:" => of,
+            Some((of, false)) if of != "Wyve$String" && !x.contains('.') && CHANGES.contains(&s) => {
                 if self.passed.contains(x) {
-                    return wrong(line, format!("`{}` is only read here: to change it, take a `WYVMutableArray`", x));
+                    return wrong(line, format!("`{}` is only read here: to change it, take a `Wyve$MutableArray`", x));
                 }
-                return wrong(line, format!("`{}` does not change; make it a `WYVMutableArray<{}>`", x, of));
+                return wrong(line, format!("`{}` does not change; make it a `Wyve$MutableArray<{}>`", x, of));
             }
             _ => return Ok(None),
         };
@@ -298,7 +298,7 @@ impl<'a> Elements<'a> {
             ("removeObject:", [e]) => {
                 let same = match Number::named(&of) {
                     Some(_) => both(Op::Eq, element(var(".i")), var(".one")),
-                    None if of == "WYVString" => {
+                    None if of == "Wyve$String" => {
                         Expr::Send(Box::new(Expr::Call(x.clone(), String::from("#at:"), vec![var(".i")])), String::from("isEqualToString:"), vec![var(".one")])
                     }
                     None => return unsupported(line, format!("looking for a `{}`: a struct has no order and no equality of its own; go through the array", of)),
@@ -349,7 +349,7 @@ impl<'a> Elements<'a> {
                     e => (e.clone(), false),
                 };
                 if let Some(all) = self.all_of(&names, &from) {
-                    let held = |t: &str| if t == "WYVString" { String::from("WYVString *") } else { String::from(t) };
+                    let held = |t: &str| if t == "Wyve$String" { String::from("Wyve$String *") } else { String::from(t) };
                     if all.1 != bare {
                         return wrong(line, format!("this gives an array of `{}`, and `{}` is one of `{}`", held(&all.1), x, held(bare)));
                     }
@@ -372,7 +372,7 @@ impl<'a> Elements<'a> {
                         let mut body = body.clone();
                         if let Some(first) = body.first_mut() {
                             let i = || var(&to);
-                            let e = if all.1 == "WYVString" { Expr::Call(copy.clone(), String::from("#at:"), vec![i()]) } else { Expr::Index(copy.clone(), Box::new(i())) };
+                            let e = if all.1 == "Wyve$String" { Expr::Call(copy.clone(), String::from("#at:"), vec![i()]) } else { Expr::Index(copy.clone(), Box::new(i())) };
                             *first = first.rebuilt(vec![e], Vec::new());
                         }
                         let mut made = self.gathered(&copy, &all, false, line);
@@ -396,7 +396,7 @@ impl<'a> Elements<'a> {
             let s = &match (s, es.first()) {
                 // `auto at = [xs indexOfObject:e];`
                 (Stmt::Record(t, x, _, list, line), Some(Expr::Call(i, m, _))) if t == "#auto" && i == FIND && m.ends_with(":placeOf:") => {
-                    Stmt::Record(String::from("WYVResult_UInteger"), x.clone(), Vec::new(), *list, *line)
+                    Stmt::Record(String::from("Wyve$Result_UInteger"), x.clone(), Vec::new(), *list, *line)
                 }
                 _ => s.clone(),
             };
@@ -404,7 +404,7 @@ impl<'a> Elements<'a> {
             let here = match s {
                 Stmt::Record(t, x, _, _, _) if !t.starts_with('#') => Some((x, t.clone())),
                 Stmt::Records(t, x, _, _) => Some((x, format!("[{}", t))),
-                Stmt::Pointer(t, x, _, _) if t == "mutable WYVString" => Some((x, String::from("[+WYVString"))),
+                Stmt::Pointer(t, x, _, _) if t == "mutable Wyve$String" => Some((x, String::from("[+Wyve$String"))),
                 Stmt::Pointer(t, x, _, _) if !t.contains(' ') => Some((x, format!("[{}", t))),
                 Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x, format!("{{{}", &t["dictionary ".len()..]))),
                 Stmt::Growing(t, x, _, _) if !t.contains(' ') && t != "fixed" && t != "frozen" => Some((x, format!("[+{}", t))),
@@ -422,9 +422,9 @@ impl<'a> Elements<'a> {
 /// The functions that look for something, one for each type.
 fn source(types: &[(String, bool)]) -> String {
     let sig = |(t, place): &(String, bool)| {
-        let held = if t == "WYVString" { "WYVString *" } else { t.as_str() };
-        let (gives, label) = if *place { ("WYVResult_UInteger", "placeOf") } else { ("BOOL", "contains") };
-        format!("+ ({}){}:(WYVArray<{}> *)xs {}:({})one", gives, t, held, label, held)
+        let held = if t == "Wyve$String" { "Wyve$String *" } else { t.as_str() };
+        let (gives, label) = if *place { ("Wyve$Result_UInteger", "placeOf") } else { ("BOOL", "contains") };
+        format!("+ ({}){}:(Wyve$Array<{}> *)xs {}:({})one", gives, t, held, label, held)
     };
     let mut s = format!("@interface {}\n", FIND);
     for t in types.iter() {
@@ -432,10 +432,10 @@ fn source(types: &[(String, bool)]) -> String {
     }
     s.push_str(&format!("@end\n@implementation {}\n", FIND));
     for t in types.iter() {
-        let same = if t.0 == "WYVString" { "[xs[i] isEqualToString:one]" } else { "xs[i] == one" };
+        let same = if t.0 == "Wyve$String" { "[xs[i] isEqualToString:one]" } else { "xs[i] == one" };
         // a result is its error, of which `NotFound` is the first, and the value
-        let (found, none) = if t.1 { ("(WYVResult_UInteger){0, i}", "(WYVResult_UInteger){1}") } else { ("YES", "NO") };
-        s.push_str(&format!("{}\n{{\n    for (WYVUInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return {}; }} }}\n    return {};\n}}\n", sig(t), same, found, none));
+        let (found, none) = if t.1 { ("(Wyve$Result_UInteger){0, i}", "(Wyve$Result_UInteger){1}") } else { ("YES", "NO") };
+        s.push_str(&format!("{}\n{{\n    for (Wyve$UInteger i = 0; i < xs.count; i++) {{ if ({}) {{ return {}; }} }}\n    return {};\n}}\n", sig(t), same, found, none));
     }
     s.push_str("@end\n");
     s

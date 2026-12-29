@@ -1,10 +1,10 @@
-//! Strings in structs. A field `WYVString name` is one number: where its characters are in an
+//! Strings in structs. A field `Wyve$String name` is one number: where its characters are in an
 //! array of characters, the *text*, times 2^28, plus how many there are. So 0 is the empty string, and a copy
 //! of a struct that stays with the same text is a copy of numbers. A text only gets longer, which keeps every
 //! such number good for as long as the text is there. After this nothing knows about such fields:
 //!
-//!     p.name              [WYVTable text:p.name of:text count:text.count]
-//!     p.name = s;         p.name = [WYVTable put:s into:text];
+//!     p.name              [Wyve$Table text:p.name of:text count:text.count]
+//!     p.name = s;         p.name = [Wyve$Table put:s into:text];
 //!     Player q = p;       the same, or if `q` is with another text, its strings are put into that
 //!
 //! Which text a variable or an array is with is worked out here, by name:
@@ -14,13 +14,13 @@
 //!     .chars              made by `main`, or comes from the caller, for a function that puts new strings in
 //!                         what it was passed or in what it returns; it can make the text longer
 //!
-//! A field `WYVArray<int> *xs` is a number like that, and its text is an array of `int`, `.items_int`. Everything here is
+//! A field `Wyve$Array<int> *xs` is a number like that, and its text is an array of `int`, `.items_int`. Everything here is
 //! done once for each type of element, and then for strings.
 //!
-//! A field `WYVMutableArray<int> *xs` is a number in another way: each has a place of its own in the text, `.rooms_int`, with
+//! A field `Wyve$MutableArray<int> *xs` is a number in another way: each has a place of its own in the text, `.rooms_int`, with
 //! room for more. A copy of a struct then needs copies of its arrays, unless neither of the two changes while both are there.
 //!
-//! So it is for a field `WYVArray<int> *ys` or `WYVString *name` that is not `strong`: each struct has its own, which gets a new value
+//! So it is for a field `Wyve$Array<int> *ys` or `Wyve$String *name` that is not `strong`: each struct has its own, which gets a new value
 //! where the old one was. What the first part says is so for those that are `strong`, and for strings in arrays and dictionaries.
 //! Strings that structs own are in a text `.names`, and `sources/names.wyv` says what their numbers mean.
 
@@ -236,14 +236,14 @@ fn unmarked(e: &Expr) -> (&Expr, &str) {
 /// An array with nothing in it.
 fn is_new_array(e: &Expr) -> bool {
     match e {
-        Expr::Call(x, f, _) if x == "WYVMutableArray" => f == "array" || f == "new" || f == "arrayWithCapacity:",
-        Expr::Send(x, f, _) => matches!(&**x, Expr::Call(x, make, _) if x == "WYVMutableArray" && make == "#make") && (f == "init" || f == "initWithCapacity:"),
+        Expr::Call(x, f, _) if x == "Wyve$MutableArray" => f == "array" || f == "new" || f == "arrayWithCapacity:",
+        Expr::Send(x, f, _) => matches!(&**x, Expr::Call(x, make, _) if x == "Wyve$MutableArray" && make == "#make") && (f == "init" || f == "initWithCapacity:"),
         _ => false,
     }
 }
 
 fn names_string(x: &str, body: &[Stmt]) -> bool {
-    body.iter().any(|s| matches!(s, Stmt::Record(ty, y, _, _, _) if ty == "WYVString" && y == x) || s.bodies().iter().any(|b| names_string(x, b)))
+    body.iter().any(|s| matches!(s, Stmt::Record(ty, y, _, _, _) if ty == "Wyve$String" && y == x) || s.bodies().iter().any(|b| names_string(x, b)))
 }
 
 /// Does it take something out of an array that is not in a struct?
@@ -263,7 +263,7 @@ fn has_choice(e: &Expr) -> bool {
 
 /// A sort moves elements between arrays that are all with one text.
 fn one_text(iface: &str) -> bool {
-    iface == "WYVOrder"
+    iface == "Wyve$Order"
 }
 
 /// `p.name.length` without the end.
@@ -298,7 +298,7 @@ fn var(x: &str) -> Expr {
 }
 
 fn table(s: &str, args: Vec<Expr>) -> Expr {
-    Expr::Call(String::from("WYVTable"), String::from(s), args)
+    Expr::Call(String::from("Wyve$Table"), String::from(s), args)
 }
 
 fn both(op: Op, a: Expr, b: Expr) -> Expr {
@@ -365,7 +365,7 @@ impl<'a> Texts<'a> {
 
     /// What lies in a text.
     fn holding(&self) -> String {
-        self.shapes.elem.clone().unwrap_or(String::from("WYVByte"))
+        self.shapes.elem.clone().unwrap_or(String::from("Wyve$Byte"))
     }
 
     /// Are there arrays at hand that can change?
@@ -387,9 +387,9 @@ impl<'a> Texts<'a> {
         self.sigs.iter().find(|m| m.0 .0 == n && m.0 .1 == method && m.0 .2 == s).map(|m| &m.1)
     }
 
-    /// Where `[i s]` is, if `i` is an interface: a program adds methods to `WYVString` in one of its own.
+    /// Where `[i s]` is, if `i` is an interface: a program adds methods to `Wyve$String` in one of its own.
     fn place_of<'b>(&self, i: &'b str, s: &str) -> &'b str {
-        if i == "WYVString" && self.sig_of(ADDED_TO_STRINGS, false, s).is_some() { ADDED_TO_STRINGS } else { i }
+        if i == "Wyve$String" && self.sig_of(ADDED_TO_STRINGS, false, s).is_some() { ADDED_TO_STRINGS } else { i }
     }
 
     fn does_grow(&self, m: &Method) -> bool {
@@ -845,7 +845,7 @@ impl<'a> Texts<'a> {
 
     /// What the library has for strings that are shared, or for those that each struct has for itself.
     fn library(&self, s: &str, args: Vec<Expr>) -> Expr {
-        Expr::Call(String::from(if self.change() { "WYVNames" } else { "WYVTable" }), String::from(s), args)
+        Expr::Call(String::from(if self.change() { "Wyve$Names" } else { "Wyve$Table" }), String::from(s), args)
     }
 
     fn string_in(&mut self, h: &str, v: Expr) -> E<Expr> {
@@ -914,7 +914,7 @@ impl<'a> Texts<'a> {
     /// Why the array `x`, or something in it, is not changed.
     fn fixed<T>(&self, x: &str) -> E<T> {
         let x = x.split('$').next().unwrap_or(x);
-        wrong(self.line, format!("`{}` is an `WYVArray`, which does not change: give the property a new one", x))
+        wrong(self.line, format!("`{}` is an `Wyve$Array`, which does not change: give the property a new one", x))
     }
 
     fn not_there<T>(&self, x: &str, f: &str) -> E<T> {
@@ -1193,7 +1193,7 @@ impl<'a> Texts<'a> {
                     if es.is_empty() {
                         return Ok(Expr::Int(0));
                     }
-                    return wrong(self.line, format!("give this array a name first: `WYVArray<{}> *xs = @[…];`", of));
+                    return wrong(self.line, format!("give this array a name first: `Wyve$Array<{}> *xs = @[…];`", of));
                 }
                 Expr::Var(x) if x == "nil" => return self.refuse("there is no `nil`: an array that is a property is always there, and `@[]` empties it"),
                 e if is_new_array(e) => return Ok(Expr::Int(0)),
@@ -1209,7 +1209,7 @@ impl<'a> Texts<'a> {
             // a part of the text for another kind of array
             let is_part = matches!(e, Expr::Binary(Op::Add, a, b) if matches!(&**a, Expr::Var(_)) && matches!(&**b, Expr::Binary(Op::Wrap, _, _)));
             if is_number && !is_part || matches!(e, Expr::Text(_)) || matches!(e, Expr::Call(_, s, _) if s == "#make") {
-                return wrong(self.line, format!("an `WYVArray<{}> *` is needed here", of));
+                return wrong(self.line, format!("an `Wyve$Array<{}> *` is needed here", of));
             }
             let all = self.expr(e)?;
             return self.into_text(all, want);
@@ -1238,7 +1238,7 @@ impl<'a> Texts<'a> {
         let all = vec![v, self.longer(want)?];
         Ok(match &self.shapes.elem {
             None => self.library("put:into:", all),
-            Some(e) => Expr::Call(String::from(if self.change() { "WYVRooms" } else { "WYVLists" }), format!("put{}:into:", e), all),
+            Some(e) => Expr::Call(String::from(if self.change() { "Wyve$Rooms" } else { "Wyve$Lists" }), format!("put{}:into:", e), all),
         })
     }
 
@@ -1250,11 +1250,11 @@ impl<'a> Texts<'a> {
                 let bits = if self.of_lists() { 28 } else { 27 };
                 both(Op::Shl, both(Op::Shr, old, Expr::Int(bits)), Expr::Int(bits))
             }
-            Expr::Call(rooms, f, mut all) if rooms == "WYVRooms" && f.starts_with("put") && all.len() == 2 => {
+            Expr::Call(rooms, f, mut all) if rooms == "Wyve$Rooms" && f.starts_with("put") && all.len() == 2 => {
                 all.insert(1, old);
                 Expr::Call(rooms, format!("set{}:over:into:", self.holding()), all)
             }
-            Expr::Call(names, f, mut all) if names == "WYVNames" && f == "put:into:" && all.len() == 2 => {
+            Expr::Call(names, f, mut all) if names == "Wyve$Names" && f == "put:into:" && all.len() == 2 => {
                 all.insert(1, old);
                 Expr::Call(names, String::from("set:over:into:"), all)
             }
@@ -1273,7 +1273,7 @@ impl<'a> Texts<'a> {
             _ => return Ok(None),
         };
         if !is_const {
-            return wrong(self.line, format!("this is an `WYVArray`, which does not change, and `{}` may write through `{}`", m.2, x));
+            return wrong(self.line, format!("this is an `Wyve$Array`, which does not change, and `{}` may write through `{}`", m.2, x));
         }
         let all = self.expr(a)?;
         if let Expr::Binary(Op::Add, h, part) = &all {
@@ -1518,12 +1518,12 @@ impl<'a> Texts<'a> {
         let home = self.home(h);
         let text = self.longer(&home)?;
         let of = self.holding();
-        let rooms = |s: String, all: Vec<Expr>| Expr::Call(String::from("WYVRooms"), s, all);
+        let rooms = |s: String, all: Vec<Expr>| Expr::Call(String::from("Wyve$Rooms"), s, all);
         Ok(match (f, all) {
             ("addObject:", [e]) => rooms(format!("add{}:to:into:", of), vec![self.expr(e)?, v, text]),
             ("addObjectsFromArray:", [xs]) => {
                 if matches!(xs, Expr::Call(list, _, _) if list == "#list") {
-                    return wrong(self.line, format!("give this array a name first: `WYVArray<{}> *xs = @[…];`", of));
+                    return wrong(self.line, format!("give this array a name first: `Wyve$Array<{}> *xs = @[…];`", of));
                 }
                 rooms(format!("all{}:to:into:", of), vec![self.expr(xs)?, v, text])
             }
@@ -1686,7 +1686,7 @@ impl<'a> Texts<'a> {
                         }
                         if self.is_alias(a) {
                             let x = a.split('$').next().unwrap_or(a);
-                            return wrong(l, format!("`{}` is an `WYVArray`, which does not change: make it a `WYVMutableArray<…>`", x));
+                            return wrong(l, format!("`{}` is an `Wyve$Array`, which does not change: make it a `Wyve$MutableArray<…>`", x));
                         }
                         self.expect_own(&h)?;
                         return self.write_into(&h, "", var(a), i, *add, e, l);
@@ -1717,7 +1717,7 @@ impl<'a> Texts<'a> {
                     }
                     Some((h, d, Got::Text)) => {
                         if d.single {
-                            return self.refuse("a string does not change; write to an array of `WYVByte`");
+                            return self.refuse("a string does not change; write to an array of `Wyve$Byte`");
                         }
                         if *add {
                             return self.refuse(no_plus);
@@ -1876,7 +1876,7 @@ fn is_given(p: &str, path: &str, b: &[Stmt]) -> bool {
     })
 }
 
-/// With `[p.xs addObject:e]` and the like as something that gives `p.xs` a value, and `WYVMutableArray<int> *xs = p.xs;` as `p.xs`
+/// With `[p.xs addObject:e]` and the like as something that gives `p.xs` a value, and `Wyve$MutableArray<int> *xs = p.xs;` as `p.xs`
 /// by another name, before anyone asks which methods change `self`.
 fn mutated(fields: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
     let is_field = |x: &str| x.contains('.') && x.rsplit('.').next().map_or(false, |f| fields.iter().any(|g| g == f));
@@ -1922,7 +1922,7 @@ fn mutated(fields: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
     Ok(out)
 }
 
-// Names for arrays in structs. `WYVArray<int> *xs = p.xs;` copies nothing: `xs` is a struct with that one field, and its number
+// Names for arrays in structs. `Wyve$Array<int> *xs = p.xs;` copies nothing: `xs` is a struct with that one field, and its number
 // the same.
 impl<'a> Texts<'a> {
     /// The arrays in structs whose length is asked for whenever `e` is worked out.
@@ -2209,7 +2209,7 @@ impl<'a> Texts<'a> {
         }
     }
 
-    // Strings that each struct has for itself: `WYVString *s = p.name;` copies nothing while `p` stays as it is.
+    // Strings that each struct has for itself: `Wyve$String *s = p.name;` copies nothing while `p` stays as it is.
 
     /// The structs that the string `e` may be a part of a string in.
     fn looks(&self, e: &Expr, out: &mut Vec<Expr>) {
@@ -2260,7 +2260,7 @@ impl<'a> Texts<'a> {
 
     /// Is `x` a variable, or a parameter, that holds a string?
     fn is_string(&self, x: &str, whole: &[Stmt]) -> bool {
-        let is_text = |ty: &Type| matches!(ty, Type::Record(n, _, _) if n == "WYVString");
+        let is_text = |ty: &Type| matches!(ty, Type::Record(n, _, _) if n == "Wyve$String");
         names_string(x, whole) || self.sig_of(&self.own.0, self.own.1, &self.own.2).map_or(false, |s| s.params.iter().any(|p| p.name == x && is_text(&p.ty)))
     }
 
@@ -2295,7 +2295,7 @@ impl<'a> Texts<'a> {
                 };
                 let during = [alone(&e)];
                 let kept = |all: Vec<Expr>| all.into_iter().zip(t.sig.params.iter()).map(|(a, p)| {
-                    let is_string = matches!(&p.ty, Type::Record(n, _, _) if n == "WYVString") || matches!(&p.ty, Type::Pointer(Number::Byte, _));
+                    let is_string = matches!(&p.ty, Type::Record(n, _, _) if n == "Wyve$String") || matches!(&p.ty, Type::Pointer(Number::Byte, _));
                     if is_string && !self.lasts(&a, &during) { copy(a) } else { a }
                 }).collect();
                 match e {
@@ -2312,10 +2312,10 @@ impl<'a> Texts<'a> {
             };
             es = es.iter().map(|e| mapped(&given, &mapped(&passed, e))).collect();
             match s {
-                Stmt::Record(ty, _, _, false, _) if ty == "WYVString" && es.len() == 1 && !self.lasts(&es[0], rest) => es[0] = copy(es[0].clone()),
+                Stmt::Record(ty, _, _, false, _) if ty == "Wyve$String" && es.len() == 1 && !self.lasts(&es[0], rest) => es[0] = copy(es[0].clone()),
                 // it may have been declared outside a loop
                 Stmt::Set(x, false, _, _) if self.is_string(x, whole) && !self.lasts(&es[0], whole) => es[0] = copy(es[0].clone()),
-                Stmt::Pointer(ty, _, _, _) if ty == "WYVByte" && !self.lasts(&es[0], rest) => {
+                Stmt::Pointer(ty, _, _, _) if ty == "Wyve$Byte" && !self.lasts(&es[0], rest) => {
                     let one = |e: Expr| {
                         let mut all = Vec::new();
                         if e.parts().is_empty() || matches!(e, Expr::Index(_, _)) {
@@ -2363,7 +2363,7 @@ impl<'a> Texts<'a> {
                 let asks = |e: &Expr| has_choice(e);
                 let is_loop = matches!(s, Stmt::While(_, _, _, _) | Stmt::Loop(_, _, _, _, _, _));
                 if is_loop || !self.comes_unchanged(&args[k], &others) || !matches!(args[k], Expr::Var(_)) && es.iter().any(asks) {
-                    return unsupported(l, String::from("an array in a struct that may change in the method that it is passed to: give it a name first, as in `WYVArray<int> *xs = p.xs;`"));
+                    return unsupported(l, String::from("an array in a struct that may change in the method that it is passed to: give it a name first, as in `Wyve$Array<int> *xs = p.xs;`"));
                 }
                 let own = format!(".passed{}.{}", out.len(), l);
                 out.push(Stmt::Growing(self.holding(), own.clone(), Expr::Int(8), l));
@@ -2471,7 +2471,7 @@ impl<'a> Texts<'a> {
 }
 
 pub fn on_strings(iface: &str) -> bool {
-    iface == "WYVString" || iface == ADDED_TO_STRINGS
+    iface == "Wyve$String" || iface == ADDED_TO_STRINGS
 }
 
 /// With `self.x` as `self[0].x` in the methods of structs.
@@ -2621,62 +2621,62 @@ fn element_of(t: &str) -> &str {
     t.strip_prefix("+").unwrap_or(t)
 }
 
-const ROOMS: [(&str, &str); 5] = [("+ (WYVUInteger)addT:(T)one to:(WYVUInteger)v into:(WYVMutableArray<T> *)text", "
+const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
-    WYVUInteger n = v & 268435455;
-    WYVUInteger k = (v >> 28) & 31;
+    Wyve$UInteger n = v & 268435455;
+    Wyve$UInteger k = (v >> 28) & 31;
     // with no room at all this is 2, and the place that begins at 0 may be another's
-    if (k > 0 && n < ((WYVUInteger)2 << k)) { text[((v >> 33) << 2) + n] = one; return v + 1; }
-    return [WYVRooms moreT:one to:v into:text];
+    if (k > 0 && n < ((Wyve$UInteger)2 << k)) { text[((v >> 33) << 2) + n] = one; return v + 1; }
+    return [Wyve$Rooms moreT:one to:v into:text];
 }
-"), ("+ (WYVUInteger)moreT:(T)one to:(WYVUInteger)v into:(WYVMutableArray<T> *)text", "
+"), ("+ (Wyve$UInteger)moreT:(T)one to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
-    WYVUInteger n = v & 268435455;
-    WYVUInteger k = (v >> 28) & 31;
-    WYVUInteger start = (v >> 33) << 2;
-    WYVUInteger wanted = (WYVUInteger)2 << (k + 1);
+    Wyve$UInteger n = v & 268435455;
+    Wyve$UInteger k = (v >> 28) & 31;
+    Wyve$UInteger start = (v >> 33) << 2;
+    Wyve$UInteger wanted = (Wyve$UInteger)2 << (k + 1);
     // these stop a program with an array, or a text, that is too long
-    WYVUInteger a = 134217728 - wanted;
-    WYVUInteger b = 8589934588 - text.count;
+    Wyve$UInteger a = 134217728 - wanted;
+    Wyve$UInteger b = 8589934588 - text.count;
     // the last one can stay where it is
     if (k == 0 || start + n != text.count) {
-        WYVUInteger to = text.count;
-        for (WYVUInteger i = 0; i < n; i++) { T moved = text[start + i]; [text addObject:moved]; }
+        Wyve$UInteger to = text.count;
+        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; [text addObject:moved]; }
         start = to;
     }
-    for (WYVUInteger i = n; i < wanted; i++) { [text addObject:one]; }
+    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:one]; }
     return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
 }
-"), ("+ (WYVUInteger)allT:(WYVArray<T> *)xs to:(WYVUInteger)v into:(WYVMutableArray<T> *)text", "
+"), ("+ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
-    WYVUInteger now = v;
-    for (T one in xs) { now = [WYVRooms addT:one to:now into:text]; }
+    Wyve$UInteger now = v;
+    for (T one in xs) { now = [Wyve$Rooms addT:one to:now into:text]; }
     return now;
 }
-"), ("+ (WYVUInteger)setT:(WYVArray<T> *)xs over:(WYVUInteger)v into:(WYVMutableArray<T> *)text", "
+"), ("+ (Wyve$UInteger)setT:(Wyve$Array<T> *)xs over:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
 {
-    WYVUInteger k = (v >> 28) & 31;
-    if (k > 0 && xs.count <= ((WYVUInteger)2 << k)) {
+    Wyve$UInteger k = (v >> 28) & 31;
+    if (k > 0 && xs.count <= ((Wyve$UInteger)2 << k)) {
         // it may be the same one, but never a later part of it
-        WYVUInteger start = (v >> 33) << 2;
-        for (WYVUInteger i = 0; i < xs.count; i++) { text[start + i] = xs[i]; }
+        Wyve$UInteger start = (v >> 33) << 2;
+        for (Wyve$UInteger i = 0; i < xs.count; i++) { text[start + i] = xs[i]; }
         return ((v >> 28) << 28) | xs.count;
     }
-    return [WYVRooms putT:xs into:text];
+    return [Wyve$Rooms putT:xs into:text];
 }
-"), ("+ (WYVUInteger)putT:(WYVArray<T> *)xs into:(WYVMutableArray<T> *)text", "
+"), ("+ (Wyve$UInteger)putT:(Wyve$Array<T> *)xs into:(Wyve$MutableArray<T> *)text", "
 {
-    WYVUInteger n = xs.count;
+    Wyve$UInteger n = xs.count;
     if (n == 0) { return 0; }
-    WYVUInteger a = 134217728 - n;
-    WYVUInteger k = 1;
-    while (((WYVUInteger)2 << k) < n) { k += 1; }
-    WYVUInteger to = text.count;
-    WYVUInteger b = 8589934588 - to;
+    Wyve$UInteger a = 134217728 - n;
+    Wyve$UInteger k = 1;
+    while (((Wyve$UInteger)2 << k) < n) { k += 1; }
+    Wyve$UInteger to = text.count;
+    Wyve$UInteger b = 8589934588 - to;
     T last = xs[n - 1];
     for (T one in xs) { [text addObject:one]; }
-    WYVUInteger wanted = (WYVUInteger)2 << k;
-    for (WYVUInteger i = n; i < wanted; i++) { [text addObject:last]; }
+    Wyve$UInteger wanted = (Wyve$UInteger)2 << k;
+    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:last]; }
     return ((to >> 2) << 33) | (k << 28) | n;
 }
 ")];
@@ -2690,14 +2690,14 @@ fn rooms_source(types: &[String]) -> String {
     }
     // `T` is the only word with that letter
     let of = |text: &str, t: &str| text.replace("T", element_of(t));
-    let mut s = String::from("\n@interface WYVRooms\n+ (WYVUInteger)less:(WYVUInteger)v;\n");
+    let mut s = String::from("\n@interface Wyve$Rooms\n+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n");
     for t in types.iter() {
         for (sig, _) in ROOMS.iter() {
             s.push_str(&format!("{};\n", of(sig, t)));
         }
     }
-    s.push_str("@end\n@implementation WYVRooms\n+ (WYVUInteger)less:(WYVUInteger)v\n{\n");
-    s.push_str("    // stops a program that takes something out of an empty one\n    WYVUInteger left = (v & 268435455) - 1;\n");
+    s.push_str("@end\n@implementation Wyve$Rooms\n+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n");
+    s.push_str("    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n");
     s.push_str("    return ((v >> 28) << 28) | left;\n}\n");
     for t in types.iter() {
         for (sig, body) in ROOMS.iter() {
@@ -2717,19 +2717,19 @@ pub fn lists_source(lists: &[(String, String, String)]) -> String {
     if types.is_empty() {
         return rooms;
     }
-    let sig = |t: &str| format!("+ (WYVUInteger)put{t}:(WYVArray<{t}> *)xs into:(WYVMutableArray<{t}> *)text");
+    let sig = |t: &str| format!("+ (Wyve$UInteger)put{t}:(Wyve$Array<{t}> *)xs into:(Wyve$MutableArray<{t}> *)text");
     let mut s = rooms;
-    s.push_str("\n@interface WYVLists\n");
+    s.push_str("\n@interface Wyve$Lists\n");
     for t in types.iter() {
         s.push_str(&format!("{};\n", sig(t)));
     }
-    s.push_str("@end\n@implementation WYVLists\n");
+    s.push_str("@end\n@implementation Wyve$Lists\n");
     for t in types.iter() {
         let at_once = t != "BOOL" && Number::named(t).is_some();
         let add = if at_once { String::from("[text addObjectsFromArray:xs];") } else { format!("for ({t} one in xs) {{ [text addObject:one]; }}") };
         s.push_str(&sig(t));
-        s.push_str("\n{\n    WYVUInteger n = xs.count;\n    if (n == 0) { return 0; }\n    WYVUInteger at = text.count;\n");
-        s.push_str("    WYVUInteger a = 268435455 - n;\n    WYVUInteger b = 68719476735 - at;\n    ");
+        s.push_str("\n{\n    Wyve$UInteger n = xs.count;\n    if (n == 0) { return 0; }\n    Wyve$UInteger at = text.count;\n");
+        s.push_str("    Wyve$UInteger a = 268435455 - n;\n    Wyve$UInteger b = 68719476735 - at;\n    ");
         s.push_str(&add);
         s.push_str("\n    return (at << 28) | n;\n}\n");
     }

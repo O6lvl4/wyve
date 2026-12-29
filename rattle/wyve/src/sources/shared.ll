@@ -1,48 +1,48 @@
-;;;; WYVShared_place
+;;;; Wyve$Memory_place
 
 @wyve_shared = internal global [4096 x i8] zeroinitializer, align 16
 
-define weak_odr i64 @WYVShared_place() nounwind alwaysinline {
+define weak_odr i64 @Wyve$Memory_place() nounwind alwaysinline {
   ret i64 ptrtoint (ptr @wyve_shared to i64)
 }
 
-;;;; WYVShared_hold
+;;;; Wyve$Memory_hold
 
 ; the memory is named so that nothing is moved out of what is between the two
-define weak_odr i64 @WYVShared_hold() nounwind alwaysinline {
+define weak_odr i64 @Wyve$Memory_hold() nounwind alwaysinline {
   %was = call i64 asm sideeffect "mrs $0, daif\0Amsr daifset, #2", "=r,~{memory}"()
   ret i64 %was
 }
 
-;;;; WYVShared_release_
+;;;; Wyve$Memory_release_
 
-define weak_odr void @WYVShared_release_(i64 %value) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_release_(i64 %value) nounwind alwaysinline {
   call void asm sideeffect "msr daif, $0", "r,~{memory}"(i64 %value)
   ret void
 }
 
-;;;; WYVProcessor_waitForInterrupt
+;;;; Wyve$Processor_waitForInterrupt
 
 declare void @llvm.aarch64.hint(i32)
 
 ; `wfe`, and not `wfi`: coming back from an interrupt counts as an event, so one that came just before is not missed
-define weak_odr void @WYVProcessor_waitForInterrupt() nounwind alwaysinline {
+define weak_odr void @Wyve$Processor_waitForInterrupt() nounwind alwaysinline {
   call void @llvm.aarch64.hint(i32 2)
   ret void
 }
 
-;;;; WYVShared_read8_
+;;;; Wyve$Memory_read8_
 
-define weak_odr i64 @WYVShared_read8_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Memory_read8_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load atomic i8, ptr %p seq_cst, align 1
   %r = zext i8 %v to i64
   ret i64 %r
 }
 
-;;;; WYVShared_write8_to_
+;;;; Wyve$Memory_write8_to_
 
-define weak_odr void @WYVShared_write8_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_write8_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 255
   br i1 %large, label %trap, label %fine
 fine:
@@ -55,9 +55,9 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_add8_to_
+;;;; Wyve$Memory_add8_to_
 
-define weak_odr void @WYVShared_add8_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_add8_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 255
   br i1 %large, label %trap, label %fine
 fine:
@@ -74,9 +74,9 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_subtract8_from_
+;;;; Wyve$Memory_subtract8_from_
 
-define weak_odr void @WYVShared_subtract8_from_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_subtract8_from_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 255
   br i1 %large, label %trap, label %fine
 fine:
@@ -92,18 +92,18 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_read32_
+;;;; Wyve$Memory_read32_
 
-define weak_odr i64 @WYVShared_read32_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Memory_read32_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load atomic i32, ptr %p seq_cst, align 4
   %r = zext i32 %v to i64
   ret i64 %r
 }
 
-;;;; WYVShared_write32_to_
+;;;; Wyve$Memory_write32_to_
 
-define weak_odr void @WYVShared_write32_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_write32_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 4294967295
   br i1 %large, label %trap, label %fine
 fine:
@@ -116,9 +116,9 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_add32_to_
+;;;; Wyve$Memory_add32_to_
 
-define weak_odr void @WYVShared_add32_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_add32_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 4294967295
   br i1 %large, label %trap, label %fine
 fine:
@@ -135,9 +135,9 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_subtract32_from_
+;;;; Wyve$Memory_subtract32_from_
 
-define weak_odr void @WYVShared_subtract32_from_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_subtract32_from_(i64 %value, i64 %address) nounwind alwaysinline {
   %large = icmp ugt i64 %value, 4294967295
   br i1 %large, label %trap, label %fine
 fine:
@@ -153,17 +153,17 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_read64_
+;;;; Wyve$Memory_read64_
 
-define weak_odr i64 @WYVShared_read64_(i64 %address) nounwind alwaysinline {
+define weak_odr i64 @Wyve$Memory_read64_(i64 %address) nounwind alwaysinline {
   %p = inttoptr i64 %address to ptr
   %v = load atomic i64, ptr %p seq_cst, align 8
   ret i64 %v
 }
 
-;;;; WYVShared_write64_to_
+;;;; Wyve$Memory_write64_to_
 
-define weak_odr void @WYVShared_write64_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_write64_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %v = add i64 %value, 0
   br label %fine
 fine:
@@ -172,9 +172,9 @@ fine:
   ret void
 }
 
-;;;; WYVShared_add64_to_
+;;;; Wyve$Memory_add64_to_
 
-define weak_odr void @WYVShared_add64_to_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_add64_to_(i64 %value, i64 %address) nounwind alwaysinline {
   %v = add i64 %value, 0
   br label %fine
 fine:
@@ -190,9 +190,9 @@ trap:
   unreachable
 }
 
-;;;; WYVShared_subtract64_from_
+;;;; Wyve$Memory_subtract64_from_
 
-define weak_odr void @WYVShared_subtract64_from_(i64 %value, i64 %address) nounwind alwaysinline {
+define weak_odr void @Wyve$Memory_subtract64_from_(i64 %value, i64 %address) nounwind alwaysinline {
   %v = add i64 %value, 0
   br label %fine
 fine:

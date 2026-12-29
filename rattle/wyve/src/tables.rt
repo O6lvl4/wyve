@@ -2,7 +2,7 @@
 //! looks at a function:
 //!
 //!     sums.keys    the bytes of all keys. They stay where they are, also those of keys that are gone, as a
-//!                  `WYVString *` that was taken from here has no others
+//!                  `Wyve$String *` that was taken from here has no others
 //!     sums.ends    where key `i` is in there, times 2^28, plus how long it is; key 0 is none, and 0
 //!     sums.values  the value of key `i`; that of none is 0
 //!     sums.slots   the hash table: for each slot, a key's number, or 0
@@ -89,7 +89,7 @@ fn index(a: &str, i: Expr) -> Expr {
 }
 
 fn table(s: &str, args: Vec<Expr>) -> Expr {
-    Expr::Call(String::from("WYVTable"), String::from(s), args)
+    Expr::Call(String::from("Wyve$Table"), String::from(s), args)
 }
 
 /// The arrays, each with how much is in it.
@@ -119,7 +119,7 @@ pub fn block(b: Vec<Stmt>, line: u64) -> Stmt {
     Stmt::If(Expr::Bool(true), b, Vec::new(), line)
 }
 
-/// `[WYVTable find:key …]`: its number, or 0.
+/// `[Wyve$Table find:key …]`: its number, or 0.
 fn find_key(d: &str, key: Expr) -> Expr {
     let mut args = vec![key];
     args.append(&mut counted(&[&part(d, "keys"), &part(d, "ends"), &part(d, "slots")]));
@@ -151,7 +151,7 @@ fn place_of(text: Expr, keys: &str) -> Expr {
 /// `names[i] = text;`
 fn placed(names: &str, text: Expr, i: Expr, line: u64) -> Vec<Stmt> {
     vec![
-        Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
+        Stmt::Record(String::from("Wyve$String"), String::from(".k"), vec![text], false, line),
         declare(".at", i, line),
         declare(".to", place_of(var(".k"), &part(names, "keys")), line),
         Stmt::Assign(part(names, "ends"), bin(Op::Add, var(".at"), Expr::Int(1)), false, var(".to"), line),
@@ -168,7 +168,7 @@ fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Opti
     }
     let mut note = vec![var(".at"), var(".from")];
     note.append(&mut counted(&[&keys, &ends, &slots]));
-    all.push(Stmt::Record(String::from("WYVString"), String::from(".k"), vec![key], false, line));
+    all.push(Stmt::Record(String::from("Wyve$String"), String::from(".k"), vec![key], false, line));
     all.push(declare(".at", find_key(d, var(".k")), line));
     let new = vec![
         Stmt::Set(String::from(".at"), false, many(&ends), line),
@@ -187,7 +187,7 @@ fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Opti
             Vec::new(),
             line,
         ),
-        call("WYVTable", "note:from:keys:used:ends:count:slots:room:", note, line),
+        call("Wyve$Table", "note:from:keys:used:ends:count:slots:room:", note, line),
     ];
     all.push(Stmt::If(bin(Op::Eq, var(".at"), Expr::Int(0)), new, Vec::new(), line));
     all.push(last);
@@ -197,8 +197,8 @@ fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Opti
 /// A new array of strings, with none in it.
 fn no_strings(d: &str, line: u64) -> Vec<Stmt> {
     vec![
-        Stmt::Growing(String::from("WYVByte"), part(d, "keys"), Expr::Int(64), line),
-        Stmt::Growing(String::from("WYVUInt64"), part(d, "ends"), Expr::Int(8), line),
+        Stmt::Growing(String::from("Wyve$Byte"), part(d, "keys"), Expr::Int(64), line),
+        Stmt::Growing(String::from("Wyve$UInt64"), part(d, "ends"), Expr::Int(8), line),
         push(&part(d, "ends"), Expr::Int(0), line),
     ]
 }
@@ -237,8 +237,8 @@ fn frozen<T>(x: &str, kind: &str, line: u64) -> E<T> {
     wrong(line, format!("`{}` does not change; make it a `{}`", x, kind))
 }
 
-const DICTIONARY: &str = "WYVMutableDictionary";
-const STRINGS: &str = "WYVMutableArray<WYVString *>";
+const DICTIONARY: &str = "Wyve$MutableDictionary";
+const STRINGS: &str = "Wyve$MutableArray<Wyve$String *>";
 
 impl<'a> Tables<'a> {
     fn lookup(&self, x: &str) -> Option<&Table> {
@@ -302,7 +302,7 @@ impl<'a> Tables<'a> {
                     continue;
                 }
             };
-            let cannot = || wrong(line, format!("`{}` is a `WYVDictionary`, which cannot be passed yet; make it a `WYVMutableDictionary`", x));
+            let cannot = || wrong(line, format!("`{}` is a `Wyve$Dictionary`, which cannot be passed yet; make it a `Wyve$MutableDictionary`", x));
             match self.lookup(x) {
                 Some(Table::Values(_, false) | Table::Structs(_, false)) => return cannot(),
                 Some(Table::Values(_, true)) => {
@@ -473,7 +473,7 @@ impl<'a> Tables<'a> {
         let first = match field {
             Field::Number(t) => Stmt::Declare(t, v, fit(t, &e), line),
             Field::Text if add => return wrong(line, String::from("a string has no `+`; join them with `stringByAppendingString:`")),
-            Field::Text => Stmt::Record(String::from("WYVString"), v, vec![e], false, line),
+            Field::Text => Stmt::Record(String::from("Wyve$String"), v, vec![e], false, line),
             Field::Struct(t) if add => return wrong(line, format!("a `{}` has no `+`", t)),
             Field::Struct(t) => Stmt::Record(t, v, vec![e], false, line),
             Field::None => return wrong(line, lacks(ty, path.strip_prefix(".").unwrap_or(path))),
@@ -527,7 +527,7 @@ impl<'a> Tables<'a> {
         let each = |a: &str| Stmt::Loop(String::from(".j"), 0, 0, var(".left"), vec![down(a)], line);
         let gone = |a: &str| call(a, "removeLastObject", Vec::new(), line);
         block(vec![
-            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![key], false, line),
+            Stmt::Record(String::from("Wyve$String"), String::from(".k"), vec![key], false, line),
             declare(".at", table("drop:keys:used:ends:count:slots:room:", find), line),
             Stmt::If(bin(Op::Ne, var(".at"), Expr::Int(0)), vec![
                 declare(".left", bin(Op::Sub, bin(Op::Sub, many(&ends), Expr::Int(1)), var(".at")), line),
@@ -602,7 +602,7 @@ impl<'a> Tables<'a> {
                     ("addObject:", 1) => {
                         let text = self.expr(line, &args[0])?;
                         Ok(vec![block(vec![
-                            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![text], false, line),
+                            Stmt::Record(String::from("Wyve$String"), String::from(".k"), vec![text], false, line),
                             declare(".to", place_of(var(".k"), &keys), line),
                             push(&ends, var(".to"), line),
                         ], line)])
@@ -637,7 +637,7 @@ impl<'a> Tables<'a> {
                         let to = || bin(Op::Sub, bin(Op::Add, var(".at"), var(".left")), var(".j"));
                         let move_one = Stmt::Assign(ends.clone(), bin(Op::Add, to(), Expr::Int(1)), false, index(&ends, to()), line);
                         Ok(vec![block(vec![
-                            Stmt::Record(String::from("WYVString"), String::from(".k"), vec![self.expr(line, &args[0])?], false, line),
+                            Stmt::Record(String::from("Wyve$String"), String::from(".k"), vec![self.expr(line, &args[0])?], false, line),
                             declare(".at", self.expr(line, &args[1])?, line),
                             declare(".left", bin(Op::Sub, bin(Op::Sub, many(&ends), Expr::Int(1)), var(".at")), line),
                             declare(".to", place_of(var(".k"), &keys), line),
@@ -647,7 +647,7 @@ impl<'a> Tables<'a> {
                         ], line)])
                     }
                     ("removeLastObject", 0) => Ok(vec![call(&ends, "removeLastObject", Vec::new(), line)]),
-                    ("sort", 0) => Ok(vec![call("WYVTable", "sort:used:ends:count:", counted(&[&keys, &ends]), line)]),
+                    ("sort", 0) => Ok(vec![call("Wyve$Table", "sort:used:ends:count:", counted(&[&keys, &ends]), line)]),
                     _ => plain(),
                 }
             }
@@ -656,7 +656,7 @@ impl<'a> Tables<'a> {
     }
 
     fn growing(&self, ty: &str, x: &str, room: &Expr, line: u64) -> E<Vec<Stmt>> {
-        if ty == "WYVString" {
+        if ty == "Wyve$String" {
             return Ok(no_strings(x, line));
         }
         if ty == "frozen" {
@@ -677,8 +677,8 @@ impl<'a> Tables<'a> {
         let slots = part(x, "slots");
         let grow = |a: String, t: &str, n: u64| Stmt::Growing(String::from(t), a, Expr::Int(n), line);
         let mut out = vec![
-            grow(part(x, "keys"), "WYVByte", 64), grow(part(x, "ends"), "WYVUInt64", 8), grow(values.clone(), held, 8),
-            grow(slots.clone(), "WYVUInt64", 16),
+            grow(part(x, "keys"), "Wyve$Byte", 64), grow(part(x, "ends"), "Wyve$UInt64", 8), grow(values.clone(), held, 8),
+            grow(slots.clone(), "Wyve$UInt64", 16),
         ];
         out.append(&mut emptied(x, &values, blank, line));
         out.push(Stmt::Loop(String::from(".j"), 0, 0, Expr::Int(16), vec![push(&slots, Expr::Int(0), line)], line));
@@ -688,14 +688,14 @@ impl<'a> Tables<'a> {
     fn stmt(&self, s: &Stmt) -> E<Vec<Stmt>> {
         match s {
             Stmt::Growing(ty, x, room, l) => self.growing(ty, x, room, *l),
-            Stmt::Pointer(ty, x, e, l) if ty == "WYVString" || ty == "mutable WYVString" => {
+            Stmt::Pointer(ty, x, e, l) if ty == "Wyve$String" || ty == "mutable Wyve$String" => {
                 let (text, by) = match splitting(e) {
                     Some(f) => f,
-                    None => return wrong(*l, String::from("an array of strings is made by `[WYVMutableArray<WYVString *> array]` or `[text componentsSeparatedByString:@\",\"]`")),
+                    None => return wrong(*l, String::from("an array of strings is made by `[Wyve$MutableArray<Wyve$String *> array]` or `[text componentsSeparatedByString:@\",\"]`")),
                 };
                 let args = vec![self.expr(*l, &text)?, self.expr(*l, &by)?, var(&part(x, "keys")), var(&part(x, "ends"))];
                 let mut out = no_strings(x, *l);
-                out.push(call("WYVTable", "split:by:to:ends:", args, *l));
+                out.push(call("Wyve$Table", "split:by:to:ends:", args, *l));
                 Ok(out)
             }
             Stmt::Assign(a, i, add, e, l) => Ok(vec![self.assign(a, i, *add, e, *l)?]),
@@ -727,11 +727,11 @@ impl<'a> Tables<'a> {
                         Some(Table::Structs(s, _)) => Table::Structs(s.clone(), false),
                         _ => Table::Strings(false),
                     })),
-                    ("WYVString", _) => Some((x, Table::Strings(true))),
+                    ("Wyve$String", _) => Some((x, Table::Strings(true))),
                     _ => None,
                 },
-                Stmt::Pointer(ty, x, _, _) if ty == "WYVString" => Some((x, Table::Strings(false))),
-                Stmt::Pointer(ty, x, _, _) if ty == "mutable WYVString" => Some((x, Table::Strings(true))),
+                Stmt::Pointer(ty, x, _, _) if ty == "Wyve$String" => Some((x, Table::Strings(false))),
+                Stmt::Pointer(ty, x, _, _) if ty == "mutable Wyve$String" => Some((x, Table::Strings(true))),
                 _ => None,
             };
             if let Some((x, t)) = new {
@@ -742,10 +742,10 @@ impl<'a> Tables<'a> {
     }
 }
 
-/// What a parameter is a dictionary of, or `WYVString` for an array of those.
+/// What a parameter is a dictionary of, or `Wyve$String` for an array of those.
 fn table_kind(p: &Param) -> Option<&str> {
     match &p.ty {
-        Type::Record(t, _, _) if t == "growing WYVString" || t == "reading WYVString" => Some("WYVString"),
+        Type::Record(t, _, _) if t == "growing Wyve$String" || t == "reading Wyve$String" => Some("Wyve$String"),
         Type::Record(t, _, _) => t.strip_prefix("dictionary "),
         _ => None,
     }
@@ -768,9 +768,9 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
             }
         };
         let is_const = matches!(p.ty, Type::Record(_, _, true));
-        let mut arrays = vec![(part(&p.name, "keys"), "WYVByte"), (part(&p.name, "ends"), "WYVUInt64")];
+        let mut arrays = vec![(part(&p.name, "keys"), "Wyve$Byte"), (part(&p.name, "ends"), "Wyve$UInt64")];
         let is = match Number::named(t) {
-            _ if t == "WYVString" => Table::Strings(!is_const),
+            _ if t == "Wyve$String" => Table::Strings(!is_const),
             Some(n) => {
                 arrays.push((part(&p.name, "values"), t));
                 Table::Values(n, true)
@@ -781,8 +781,8 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
             }
             None => return unsupported(s.line, format!("a dictionary of `{}`", t)),
         };
-        if t != "WYVString" {
-            arrays.push((part(&p.name, "slots"), "WYVUInt64"));
+        if t != "Wyve$String" {
+            arrays.push((part(&p.name, "slots"), "Wyve$UInt64"));
         }
         all.push((p.name.clone(), is));
         for (name, t) in arrays {
@@ -810,8 +810,8 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
 /// Is there one anywhere in it? Then the program needs the part of the prelude they use.
 pub fn has_table(body: &[Stmt]) -> bool {
     body.iter().any(|s| match s {
-        Stmt::Growing(t, _, _, _) => t.starts_with("dictionary ") || t == "WYVString",
-        Stmt::Pointer(t, _, _, _) => t == "WYVString" || t == "mutable WYVString",
+        Stmt::Growing(t, _, _, _) => t.starts_with("dictionary ") || t == "Wyve$String",
+        Stmt::Pointer(t, _, _, _) => t == "Wyve$String" || t == "mutable Wyve$String",
         Stmt::While(_, b, _, _) => has_table(b),
         s => s.bodies().iter().any(|b| has_table(b)),
     })
@@ -853,7 +853,7 @@ fn lengths_in(not: &[String], body: &[Stmt]) -> Vec<Stmt> {
 fn of_struct(body: &[Stmt], out: &mut Vec<String>) {
     for s in body.iter() {
         match s {
-            Stmt::Record(t, x, _, _, _) if t != "WYVString" && t != "#same" && t != "#auto" => out.push(x.clone()),
+            Stmt::Record(t, x, _, _, _) if t != "Wyve$String" && t != "#same" && t != "#auto" => out.push(x.clone()),
             Stmt::While(_, b, _, _) => of_struct(b, out),
             s => {
                 for b in s.bodies() {
