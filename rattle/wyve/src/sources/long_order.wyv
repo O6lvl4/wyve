@@ -1,6 +1,5 @@
     if (n > 32) {
-        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n > 256 ? 128 : n];
-        if (n > 256 && i == 128) { return [WYVBytes restOrder:self.bytes and:other.bytes count:n]; }
+        WYVUInteger i = [WYVBytes orderDifferenceOf:self.bytes and:other.bytes count:n];
         if (n > 32 && n <= 64) {
             WYVUInteger k = i < n ? i : 0;
             int above = self[k] > other[k] ? 1 : 0;

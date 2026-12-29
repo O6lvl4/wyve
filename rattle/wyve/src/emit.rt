@@ -1087,7 +1087,7 @@ fn told_of(t: &Text, blocks: &[Block], md: usize, on: Machine) -> Told {
 fn in_place(symbol: &str) -> &'static str {
     match symbol {
         "WYVString__isEqualToString_" | "WYVString__orderBefore_" | "WYVString__orderShort_" | "WYVBytes_manySame_and_count_" => "alwaysinline ",
-        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" | "WYVBytes_restOrder_and_count_" => "noinline ",
+        "WYVString__orderUneven_" | "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "noinline ",
         _ => "",
     }
 }
@@ -1096,7 +1096,7 @@ fn in_place(symbol: &str) -> &'static str {
 /// strings, would keep all in memory and load it again for each string, whether it comes to the call or not.
 fn keeping(symbol: &str) -> &'static str {
     match symbol {
-        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" | "WYVBytes_restOrder_and_count_" => "preserve_mostcc ",
+        "WYVBytes_same_and_count_" | "WYVBytes_restSame_and_count_" => "preserve_mostcc ",
         _ => "",
     }
 }

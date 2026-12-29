@@ -109,8 +109,6 @@
 + (BOOL)manySame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n)
 + (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
-@bounds(a: n, b: n)
-+ (int)restOrder:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 @bounds(a: n, b: n) @scan(require)
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n;
 // the same for two that mostly differ soon
@@ -171,15 +169,6 @@
 + (BOOL)restSame:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
 {
     return [WYVBytes nearDifferenceOf:a and:b count:n] == n;
-}
-
-// The order of more than 256 on x86, of which the first 128 are the same.
-+ (int)restOrder:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
-{
-    if (n <= 256) { return 0; }
-    WYVUInteger i = 96 + [WYVBytes nearDifferenceOf:a + 96 and:b + 96 count:n - 96];
-    if (i < n) { return a[i] < b[i] ? -1 : 1; }
-    return 0;
 }
 
 + (WYVUInteger)differenceOf:(const WYVByte *)a and:(const WYVByte *)b count:(WYVUInteger)n
