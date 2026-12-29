@@ -10,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: grep -m1 'model name' /proc/cpuinfo; clang -O3 -march=native m.c -o m && ./m
+      - run: grep -m1 'model name' /proc/cpuinfo; clang -O3 -march=native -w m.c w.ll -o m && ./m
