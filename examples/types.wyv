@@ -4,20 +4,20 @@
 
 @interface Numbers
 @bounds(x: n, y: n)
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(UInteger)n;
++ (void)add:(const double *)x times:(double)a to:(double *restrict)y count:(UInteger)n;
 @bounds(x: n, y: n)
-+ (void)round:(const float *)x into:(@noalias int *)y count:(UInteger)n;
++ (void)round:(const float *)x into:(int *restrict)y count:(UInteger)n;
 @end
 
 @implementation Numbers
 
-+ (void)add:(const double *)x times:(double)a to:(@noalias double *)y count:(UInteger)n
++ (void)add:(const double *)x times:(double)a to:(double *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] += a * x[i]; }
 }
 
 // for numbers that are not below 0; one that does not fit an `int` stops the program
-+ (void)round:(const float *)x into:(@noalias int *)y count:(UInteger)n
++ (void)round:(const float *)x into:(int *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = (int)(x[i] + 0.5f); }
 }

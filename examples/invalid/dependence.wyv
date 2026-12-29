@@ -14,14 +14,14 @@
 
 @effect(reads(x), writes(x))
 @vectorize(require, width: 8)
-+ (void)scan:(@noalias float *)x
++ (void)scan:(float *restrict)x
        count:(UInteger)n;
 
 @end
 
 @implementation PrefixSum
 
-+ (void)scan:(@noalias float *)x
++ (void)scan:(float *restrict)x
        count:(UInteger)n
 {
     for (UInteger i = 1; i < n; i++) {

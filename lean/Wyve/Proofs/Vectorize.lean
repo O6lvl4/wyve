@@ -8,7 +8,7 @@ import Wyve.Proofs.Memory
   store) before moving to the next statement.
 
   Pointers may overlap. What rules out harm is `Apart`, the exact meaning of
-  the `@noalias` the caller agreed to: it speaks only of elements the kernel
+  the `restrict` the caller agreed to: it speaks only of elements the kernel
   really touches.
 -/
 namespace Wyve
@@ -49,9 +49,9 @@ theorem Clear.tail {env : Env F} {i : Int} {is : List Int} {a b : Assign}
     (h : Clear env (i :: is) a b) : Clear env is a b :=
   fun x hx y hy => h x (by simp [hx]) y (by simp [hy])
 
-/-- What the caller promises by `@noalias`: among the elements the kernel
+/-- What the caller promises by `restrict`: among the elements the kernel
     touches, a written one is never reached through another pointer when either
-    of the two pointers is `@noalias`. -/
+    of the two pointers is `restrict`. -/
 def Kernel.Apart (k : Kernel) (env : Env F) (steps : List (Assign × Int)) : Prop :=
   ∀ s ∈ steps, ∀ t ∈ steps, ∀ u ∈ t.1.touches, u.1 ≠ s.1.arr →
     (k.isNoalias s.1.arr || k.isNoalias u.1) = true →
@@ -207,7 +207,7 @@ theorem iters_nodup (lo hi : Nat) : (iters lo hi).Nodup := by
   exact (List.nodup_range' (step := 1)).map _ (fun _ _ h e => h (Int.ofNat.inj e))
 
 /-- Every loop of a kernel that passed `verify` may be vectorized so, for any
-    caller that keeps its `@noalias` promise. -/
+    caller that keeps its `restrict` promise. -/
 theorem verified_vectorize_exact (k : Verified) (v : Vectorize) (hv : k.1.vectorize = some v)
     (o : Ops F) (env : Env F) (hap : k.1.Apart env (k.1.body.flatMap (Stmt.steps env)))
     (iv : String) (lo : Nat) (hi : Bound) (body : List Assign) (ln : Nat)

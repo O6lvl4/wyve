@@ -2,7 +2,7 @@ typedef struct { float x; float speed; int hits; } Ball;
 
 @interface Work
 @effect(reads(x, y), writes(y)) @vectorize(require) @bounds(x: n, y: n)
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(UInteger)n;
++ (void)scale:(float)a of:(const float *restrict)x onto:(float *restrict)y count:(UInteger)n;
 @bounds(balls: n)
 + (void)move:(Ball *)balls count:(UInteger)n by:(float)dt;
 @bounds(xs: n)
@@ -21,7 +21,7 @@ typedef struct { float x; float speed; int hits; } Ball;
 @end
 
 @implementation Work
-+ (void)scale:(float)a of:(@noalias const float *)x onto:(@noalias float *)y count:(UInteger)n
++ (void)scale:(float)a of:(const float *restrict)x onto:(float *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = a * x[i] + y[i]; }
 }

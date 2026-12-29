@@ -22,17 +22,17 @@
 
 @effect(reads(x, w), writes(y))
 @simd
-+ (void)bf:(@noalias const float *)x
-          w:(@noalias const float *)w
-          y:(@noalias float *)y;
++ (void)bf:(const float *restrict)x
+          w:(const float *restrict)w
+          y:(float *restrict)y;
 
 @end
 
 @implementation Butterfly
 
-+ (void)bf:(@noalias const float *)x
-          w:(@noalias const float *)w
-          y:(@noalias float *)y
++ (void)bf:(const float *restrict)x
+          w:(const float *restrict)w
+          y:(float *restrict)y
 {
     float4 data = x[0 : 4];
     float4 tw   = w[0 : 4];

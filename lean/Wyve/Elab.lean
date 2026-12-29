@@ -140,7 +140,7 @@ def aliasDiags (k : Kernel) (body : List Assign) : List Diag := Id.run do
         if q == a.arr || k.isNoalias q || k.isNoalias a.arr then continue
         if seen.contains (q, a.arr) || seen.contains (a.arr, q) then continue
         seen := (a.arr, q) :: seen
-        out := out ++ [{ code := "WVN012", line := a.line, msg := s!"vectorization required, but cannot prove `{a.arr}` and `{q}` do not alias", notes := ["add @noalias to the parameter declarations"] }]
+        out := out ++ [{ code := "WVN012", line := a.line, msg := s!"vectorization required, but cannot prove `{a.arr}` and `{q}` do not alias", notes := ["add `restrict` to the parameter declarations"] }]
   return out
 
 def divDiags (k : Kernel) : List Diag :=
@@ -394,7 +394,7 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       if (consts.lookup p.name).isSome then err d.line s!"`{p.name}` is already defined as a constant"
     let some s := (sigs.find? (·.isSame d)).or (sigs.find? (·.selector == d.selector))
       | err d.line s!"kernel `{d.selector}` has no contract surface: no matching declaration in @interface {iface}" "WVN001"
-    unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method && s.contracts.aligns == d.contracts.aligns do
+    unless s.params == d.params && s.ret == d.ret && s.gives == d.gives && s.givesString == d.givesString && s.givesStruct == d.givesStruct && s.method == d.method do
       err d.line s!"signature of `{d.selector}` does not match its declaration in @interface {iface}" "WVN002"
         [s!"declared at {lineText s.line}"]
     let symbol := symbolOf iface s.method s.selector

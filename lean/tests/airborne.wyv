@@ -8,24 +8,24 @@
 @bounds(src: n, dst: n)
 @limit(n: 256)
 @vectorize(require, width: 4)
-+ (void)blur:(@noalias const float *)src
-         dst:(@noalias float *)dst
++ (void)blur:(const float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n;
 
 @profile(airborne)
 @effect(reads(src), writes(dst))
 @bounds(src: n, dst: n)
 @limit(n: 256)
-+ (void)copy:(@noalias const float *)src
-         dst:(@noalias float *)dst
++ (void)copy:(const float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n;
 
 @end
 
 @implementation Air
 
-+ (void)blur:(@noalias const float *)src
-         dst:(@noalias float *)dst
++ (void)blur:(const float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n
 {
     for (UInteger i = 1; i + 1 < n; i++) {
@@ -33,8 +33,8 @@
     }
 }
 
-+ (void)copy:(@noalias const float *)src
-         dst:(@noalias float *)dst
++ (void)copy:(const float *restrict)src
+         dst:(float *restrict)dst
        count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

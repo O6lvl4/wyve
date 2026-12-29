@@ -6,25 +6,25 @@
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require)
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
             rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
 
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
 @product(require, threads: 2)
-+ (void)multiplyTogether:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiplyTogether:(const float *)a by:(const float *)b into:(float *restrict)c
                     rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
 
 @effect(reads(a, b), writes(c))
 @bounds(a: m * k, b: k * n, c: m * n)
-+ (void)multiplySlowly:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiplySlowly:(const float *)a by:(const float *)b into:(float *restrict)c
                   rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n;
 
 @end
 
 @implementation Textbook
 
-+ (void)multiplyTogether:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiplyTogether:(const float *)a by:(const float *)b into:(float *restrict)c
                     rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
 {
     for (UInteger i = 0; i < m; i++) {
@@ -38,7 +38,7 @@
     }
 }
 
-+ (void)multiply:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiply:(const float *)a by:(const float *)b into:(float *restrict)c
             rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
 {
     for (UInteger i = 0; i < m; i++) {
@@ -52,7 +52,7 @@
     }
 }
 
-+ (void)multiplySlowly:(const float *)a by:(const float *)b into:(@noalias float *)c
++ (void)multiplySlowly:(const float *)a by:(const float *)b into:(float *restrict)c
                   rows:(UInteger)m inner:(UInteger)k columns:(UInteger)n
 {
     for (UInteger i = 0; i < m; i++) {

@@ -662,7 +662,7 @@ def ProductFn.whole (k : ProductFn) (vs : List ArgV) (m : Mem Cell) : Whole :=
   let env := bindEnv k.fn.names vs
   { M := n k.u.rows, K := n k.u.inner, N := n k.u.cols, a := env.ptr k.u.a, b := env.ptr k.u.b, c := env.ptr k.u.c, m }
 
-/-- What `@noalias` on `c` promises: no element of `a` or `b` is one of `c`. -/
+/-- What `restrict` on `c` promises: no element of `a` or `b` is one of `c`. -/
 structure Whole.Apart (B : Whole) : Prop where
   a : ∀ i p, i < B.M → p < B.K → ¬ B.InC (B.a.up (i * B.K + p))
   b : ∀ p j, p < B.K → j < B.N → ¬ B.InC (B.b.up (p * B.N + j))
@@ -731,7 +731,7 @@ theorem product_done (p : Prog) (o : FOps) (hz : o.lit 0 = 0) (k : ProductFn) (f
   exact call_plain hl hb hr hgv hh k.shape e (one d' d0)
 
 /-- **The matrix unit multiplies as the textbook does.** For a caller that keeps its `@bounds`
-    and `@noalias` promises, and matrices of any size, the call of the source returns, and the
+    and `restrict` promises, and matrices of any size, the call of the source returns, and the
     program for the matrix unit, on vectors of any length `w` and with any limit `small`, whatever its registers and the
     room for its copies held before, touches only live memory and leaves everywhere but in the
     copies exactly what the source leaves. All that is asked of `float` arithmetic is that the

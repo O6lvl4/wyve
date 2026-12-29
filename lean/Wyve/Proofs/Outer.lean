@@ -35,7 +35,7 @@ structure Stage (t : Nat → Nat → Nat) (m : Mem Cell) : Prop where
   done : ∀ i j, i < B.R → j < B.C → m.get (B.atC i j) = B.acc o i j (t i j)
   rest : ∀ l, (∀ i j, i < B.R → j < B.C → l ≠ B.atC i j) → m.get l = B.m.get l
 
-/-- What the bounds, `@noalias` and the guard give. -/
+/-- What the bounds, `restrict` and the guard give. -/
 structure Good : Prop where
   fit : B.T + B.C ≤ B.S
   va : ∀ p i, p < B.D → i < B.R → B.m.valid (B.atA p i) = true
@@ -587,7 +587,7 @@ def OuterFn.block (k : OuterFn) (vs : List ArgV) (m : Mem Cell) : Patch :=
   { R := n k.u.rows, C := n k.u.cols, D := n k.u.depth, S := n k.u.stride, T := n k.u.col,
     a := env.ptr k.u.a, b := env.ptr k.u.b, c := env.ptr k.u.c, m }
 
-/-- What `@noalias` on `c` promises: no element of `a` or `b` that is used is one
+/-- What `restrict` on `c` promises: no element of `a` or `b` that is used is one
     of the block's own. -/
 structure Patch.Apart (B : Patch) : Prop where
   a : ∀ p i i' j', p < B.D → i < B.R → i' < B.R → j' < B.C → B.atA p i ≠ B.atC i' j'
@@ -625,7 +625,7 @@ theorem call_plain {p : Prog} {o : FOps} {fn : Fn} {f : String} (hl : p.lookup f
     Option.map, closeBufs, em, rel]
 
 /-- **The matrix unit does what the source says.** For a caller that keeps its
-    `@bounds` and `@noalias` promises, and a block that passes the guard, the
+    `@bounds` and `restrict` promises, and a block that passes the guard, the
     program for the matrix unit, on vectors of any length `w` and whatever its
     registers held before, touches only live memory and leaves exactly the memory
     that the call of the source leaves, which returns. -/

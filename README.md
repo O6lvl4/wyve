@@ -21,16 +21,16 @@ over the releases: [two compilers](#two-compilers).
 @effect(reads(input, output), writes(output))
 @bounds(input: n, output: n)
 @vectorize(require, width: 8)
-+ (void)add:(@noalias const float *)input
++ (void)add:(const float *restrict)input
    scaledBy:(float)gain
-         to:(@noalias float *)output
+         to:(float *restrict)output
       count:(UInteger)n;
 @end
 
 @implementation Mix
-+ (void)add:(@noalias const float *)input
++ (void)add:(const float *restrict)input
    scaledBy:(float)gain
-         to:(@noalias float *)output
+         to:(float *restrict)output
       count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
@@ -61,7 +61,7 @@ master[3] = 0.50
 Pass `voice` as both input and output, and it does not compile:
 
 ```
-error[WVN050]: `voice` is passed both as `input` and as `output`, and one is @noalias
+error[WVN050]: `voice` is passed both as `input` and as `output`, and one is `restrict`
   --> mix.wyv:29
 ```
 
@@ -162,7 +162,7 @@ Proven for the one in Rattle, about the meaning of the source:
   only on what `reads(…)` names.
 - An accepted kernel with `@bounds` touches only live memory, if its caller passes buffers that long.
 - Vectorizing an accepted kernel with `@vectorize` gives exactly the scalar result, if its caller
-  keeps the `@noalias` promise.
+  keeps the `restrict` promise.
 - The library that holds the compiler has no undefined behavior, whatever source it is given. This is
   about Rattle's intermediate representation, and does not cover the part that calls C.
 

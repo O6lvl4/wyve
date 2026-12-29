@@ -2,20 +2,20 @@
 @interface Exp
 @bounds(x: n, y: n)
 @vectorize(require)
-+ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n;
++ (void)all:(const float *restrict)x into:(float *restrict)y count:(UInteger)n;
 @bounds(x: n, y: n)
 @vectorize(require)
-+ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(UInteger)n;
++ (void)gauss:(const float *restrict)x into:(float *restrict)y scale:(float)s count:(UInteger)n;
 + (float)one:(float)x;
 + (float)twice:(float)x plus:(int)n;
 @end
 
 @implementation Exp
-+ (void)all:(@noalias const float *)x into:(@noalias float *)y count:(UInteger)n
++ (void)all:(const float *restrict)x into:(float *restrict)y count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { y[i] = exp(x[i]); }
 }
-+ (void)gauss:(@noalias const float *)x into:(@noalias float *)y scale:(float)s count:(UInteger)n
++ (void)gauss:(const float *restrict)x into:(float *restrict)y scale:(float)s count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {
         float d = x[i] * s;

@@ -12,14 +12,14 @@
 @interface Overflow
 
 @effect(writes(y))
-+ (void)f:(@noalias float *)y
++ (void)f:(float *restrict)y
     count:(UInteger)n;
 
 @end
 
 @implementation Overflow
 
-+ (void)f:(@noalias float *)y
++ (void)f:(float *restrict)y
     count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) {

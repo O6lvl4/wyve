@@ -13,7 +13,7 @@
 
 @effect(reads(c), writes(c))
 @tile(i: 32, j: 32)
-+ (void)step:(@noalias float *)c
++ (void)step:(float *restrict)c
            m:(UInteger)m
            n:(UInteger)n;
 
@@ -21,7 +21,7 @@
 
 @implementation Relax
 
-+ (void)step:(@noalias float *)c
++ (void)step:(float *restrict)c
            m:(UInteger)m
            n:(UInteger)n
 {

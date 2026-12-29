@@ -143,7 +143,7 @@ theorem airborne_limited (k : Verified) (h : k.1.airborne = true) :
 def SliceApart (p : Loc) (n₁ : Nat) (q : Loc) (n₂ : Nat) : Prop :=
   p.1 ≠ q.1 ∨ p.2 + n₁ ≤ q.2 ∨ q.2 + n₂ ≤ p.2
 
-/-- With every length declared, `@noalias` asks no more of the caller than
+/-- With every length declared, `restrict` asks no more of the caller than
     slices that do not meet: different allocations, or different parts of one. -/
 theorem airborne_apart (k : Verified) (h : k.1.airborne = true) (env : Env F)
     (hs : ∀ a b n₁ n₂, a ≠ b → (k.1.isNoalias a || k.1.isNoalias b) = true →

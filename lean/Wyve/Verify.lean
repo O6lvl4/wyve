@@ -92,7 +92,7 @@ def Kernel.isNoalias (k : Kernel) (p : String) : Bool :=
   k.params.any fun q => q.name == p && q.noalias
 
 /-- In a loop that is to be vectorized, a written array and any other touched
-    array need one `@noalias` between them. -/
+    array need one `restrict` between them. -/
 def Kernel.separated (k : Kernel) (body : List Assign) : Bool :=
   body.all fun a => body.all fun b => b.touches.all fun u =>
     u.1 == a.arr || k.isNoalias a.arr || k.isNoalias u.1

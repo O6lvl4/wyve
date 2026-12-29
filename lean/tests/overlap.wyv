@@ -1,4 +1,4 @@
-// No @noalias: the caller may pass overlapping buffers, and the result is the
+// No restrict: the caller may pass overlapping buffers, and the result is the
 // one the source order gives.
 
 @interface Overlap

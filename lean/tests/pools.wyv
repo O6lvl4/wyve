@@ -22,7 +22,7 @@ typedef struct {
 + (UInteger)depth:(UInteger)n;
 + (String *)path:(UInteger)n;
 @bounds(xs: n)
-+ (void)double:(@noalias int *)xs count:(UInteger)n;
++ (void)double:(int *restrict)xs count:(UInteger)n;
 + (int)useAfter:(UInteger)n;
 @bounds(balls: n)
 + (void)hit:(Ball *)balls count:(UInteger)n by:(Int64)k;
@@ -162,7 +162,7 @@ typedef struct {
     return [[Pools path:n - 1] stringByAppendingString:[Pools spell:n * 7]];
 }
 
-+ (void)double:(@noalias int *)xs count:(UInteger)n
++ (void)double:(int *restrict)xs count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { xs[i] = xs[i] * 2; }
 }
