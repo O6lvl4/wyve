@@ -7,10 +7,12 @@
 //! end of the items, with room for twice as many. There `row` stands for `rows[i]`, whatever that has by then: as in
 //! Objective-C the two are one array.
 
+use crate::blocks::{grows_in, has_block};
 use crate::grid::{both, try_parts, wide, within};
 use crate::lex::Kind;
 use crate::parse::{blank_of, AT};
 use crate::program::*;
+use crate::surface::{mapped, mapped_all};
 use crate::tree::*;
 use crate::walk::*;
 
@@ -460,10 +462,145 @@ fn block(body: Vec<Stmt>, line: u64) -> Stmt {
     Stmt::If(Expr::Bool(true), body, Vec::new(), line)
 }
 
+// Rows that a loop goes through by number
+//
+// `for (j = 0; j < rows[i].count; j++) { … rows[i][j] … }` asks in each round where row `i` begins and how long it is, which
+// keeps the loop off vectors. While neither `i` nor `rows` changes in there, the row can have a name, as if
+// `WYVArray<int> *row = rows[i];` stood before the loop. The test asks for `rows[i]` whatever happens, so if there is no
+// such row the program stops in the same place.
+
+/// The first of the rows `x[i]`, by the names `x` and `i`, that are asked for whenever `e` is worked out.
+fn asked(rs: &Rows, e: &Expr) -> Option<(String, String)> {
+    let row = match e {
+        Expr::Index(..) => e,
+        Expr::Send(x, _, all) if all.is_empty() => &**x,
+        Expr::Binary(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne, a, b) => {
+            return asked(rs, a).or_else(|| asked(rs, b));
+        }
+        Expr::Cast(_, a) => return asked(rs, a),
+        _ => return None,
+    };
+    if let Expr::Index(a, i) = row {
+        if let (Some((x, Row::Rows(..), _)), Expr::Var(i)) = (at(rs, a), &**i) {
+            if !i.contains('.') {
+                return Some((String::from(x), i.clone()));
+            }
+        }
+    }
+    None
+}
+
+/// Do they put another row in the place of one of `x`?
+fn replaces(x: &str, body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Assign(a, _, _, _, _) if head_of(a) == x) || s.bodies().iter().any(|b| replaces(x, b)))
+}
+
+/// The row `rows[i]` that gets the name `row`.
+struct Naming {
+    ty: String,
+    rows: String,
+    i: String,
+    row: String,
+}
+
+impl Naming {
+    /// For the loop with the test `test`, the counter `j` and these statements; none if the row may change.
+    fn of(rs: &Rows, test: &Expr, j: Option<&String>, bodies: &[&Vec<Stmt>]) -> Option<Naming> {
+        let (rows, i) = asked(rs, test)?;
+        let ty = match at(rs, &rows) {
+            Some((_, Row::Rows(t, _, false), _)) => t.clone(),
+            _ => return None,
+        };
+        if j == Some(&i) {
+            return None;
+        }
+        for b in bodies.iter() {
+            let (mut set, mut declared) = (Vec::new(), Vec::new());
+            sets(b, &mut set);
+            declares(b, &mut declared);
+            if has_block(b) || set.contains(&i) || declared.iter().any(|y| *y == i || *y == rows) || grows_in(&rows, b) || replaces(&rows, b) {
+                return None;
+            }
+        }
+        let row = format!("{rows}$at${i}");
+        Some(Naming { ty, rows, i, row })
+    }
+
+    fn is_i(&self, e: &Expr) -> bool {
+        matches!(e, Expr::Var(i) if *i == self.i)
+    }
+
+    fn said(&self, e: Expr) -> Expr {
+        match &e {
+            Expr::Index(a, i) if head_of(a) == self.rows => {
+                let rest = &a[self.rows.len()..];
+                if let Expr::Call(at, _, is) = &**i {
+                    if let (true, [i, k]) = (at == AT, is.as_slice()) {
+                        if self.is_i(i) {
+                            return index(format!("{}{rest}", self.row), k.clone());
+                        }
+                    }
+                }
+                if self.is_i(i) && is_count(rest) {
+                    return named(count_name(&self.row));
+                }
+            }
+            Expr::Send(x, f, all) if all.is_empty() && is_count(&format!(".{f}")) => if let Expr::Index(a, i) = &**x {
+                if *a == self.rows && self.is_i(i) {
+                    return named(count_name(&self.row));
+                }
+            },
+            _ => {}
+        }
+        e
+    }
+
+    fn expr(&self, e: &Expr) -> Expr {
+        mapped(&|e| self.said(e), e)
+    }
+
+    fn body(&self, b: &[Stmt]) -> Vec<Stmt> {
+        mapped_all(&|e| self.said(e), b)
+    }
+
+    /// The loop, after the row has its name.
+    fn before(self, s: Stmt, line: u64) -> Stmt {
+        let row = Stmt::Pointer(self.ty, self.row, index(self.rows, named(self.i)), line);
+        block(vec![row, s], line)
+    }
+}
+
+/// A loop, with the row it goes through named before it, if it is one of those.
+fn with_row(rs: &Rows, s: &Stmt) -> Option<Stmt> {
+    match s {
+        Stmt::Loop(j, lo, sub, hi, b, l) => {
+            let r = Naming::of(rs, hi, Some(j), &[b])?;
+            let s = Stmt::Loop(j.clone(), *lo, *sub, r.expr(hi), r.body(b), *l);
+            Some(r.before(s, *l))
+        }
+        Stmt::If(Expr::Bool(true), both, none, l) if none.is_empty() => match both.as_slice() {
+            [first @ Stmt::Declare(_, j, Expr::Int(_) | Expr::Var(_), _), Stmt::While(c, b, u, m)] => {
+                let r = Naming::of(rs, c, Some(j), &[b, u])?;
+                let s = Stmt::While(r.expr(c), r.body(b), r.body(u), *m);
+                Some(r.before(block(vec![first.clone(), s], *l), *l))
+            }
+            _ => None,
+        },
+        Stmt::While(c, b, u, l) => {
+            let r = Naming::of(rs, c, None, &[b, u])?;
+            let s = Stmt::While(r.expr(c), r.body(b), r.body(u), *l);
+            Some(r.before(s, *l))
+        }
+        _ => None,
+    }
+}
+
 fn stmts(rs: &Rows, body: &[Stmt]) -> E<Vec<Stmt>> {
     let mut rs = rs.clone();
     let mut out = Vec::new();
     for s in body.iter() {
+        let with_row = with_row(&rs, s);
+        let s = with_row.as_ref().unwrap_or(s);
         let l = s.line();
         match s {
             Stmt::Growing(frozen, x, _, _) if frozen == "frozen" => {
