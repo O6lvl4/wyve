@@ -91,6 +91,7 @@ def Module.stage (m : Module) : String :=
   all m.impls (fun (n, defs, l) => s!"(implementation {l} {n}{all defs fun (s, b) => s!"{s.dump} {dumpAll b}\n"})\n") ++
   all m.structs (fun (n, fs) => s!"(struct {n}{all fs fun (f, t) => s!" {f}:{typeName t}"})\n") ++
   all m.parts (fun (n, f, t) => s!"(part {n} {f} {t})") ++ all m.texts (fun (n, f) => s!"(string {n} {f})") ++
+  all m.lists (fun (n, f, t) => s!"(list {n} {f} {t})") ++
   all m.layouts (fun (n, os, size) => s!"(layout {n} {os} {size})") ++
   all m.constsOf.zipIdx fun (v, k) => s!"\n{k}:{all v fun (n, e) => s!" {n}={e.dump}"}"
 
@@ -118,12 +119,12 @@ def flatOf (m : Module) : E Module := do
       let (d, ds) ← d.tables shapes
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
-  let m ← { m with impls, ifaces }.texted
+  let m ← (← { m with impls, ifaces }.listed).texted
   let copied (e : SExpr) : SExpr := match e with | .call "WYVString" "stringWithBytes:length:" _ => .send e "stringByAppendingString:" [.string []] | e => e
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, b.map (SStmt.mapped copied)), l)
   let m : Module := { m with impls }
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
-  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ (if tables || !m.lists.isEmpty || has (·.hasCopy) then preludeCopy else "") ++ listsSource (m.lists.map (·.2.2)).eraseDups) with
     | .ok q =>
       let own := (q.ifaces.lookup "WYVString").map (·.1) |>.getD []
       for s in (m.ifaces.lookup addedToStrings).map (·.1) |>.getD [] do
@@ -267,7 +268,7 @@ def stageOf (stage : String) (m : Module) : E String := do
         return (d, ← tablesIn ds b), l)
     let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
     let m : Module := { m with impls, ifaces }
-    let m ← if stage == "tabled" then pure m else m.texted
+    let m ← if stage == "tabled" then pure m else pure (← (← m.listed).texted)
     return s!"{m.stage}\ntables {tables}"
   return s!"{m.stage}\nsorts {" ".intercalate sorts}"
 end Wyve

@@ -89,7 +89,7 @@ def Module.boxed (m : Module) : Module :=
   let any : Bool := (ifaces ++ extensions).any (fun ((_, sigs, _) : String × List Sig × Nat) => sigs.any uses) || impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => uses d.1 || d.2.any (·.boxes)
   -- a method that can make an array longer returns a string in one, too: see `Texts.boxes`
   let returned : Bool := impls.any fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.any fun d => d.1.givesString &&
-    (d.1.takesBlock || m.parts.any (·.2.2 == "WYVString") || d.1.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "growing " || t.startsWith "dictionary " | _ => false)
+    (d.1.takesBlock || (m.parts.any fun p => p.2.2 == "WYVString" || p.2.2.startsWith "[") || d.1.params.any fun p => match p.ty with | .record t _ _ => t.startsWith "growing " || t.startsWith "dictionary " | _ => false)
   if !(any || returned) || (m.structs.lookup boxName).isSome then m else
   { m with structs := m.structs ++ [(boxName, [(boxField, .u64)])], parts := m.parts ++ [(boxName, boxField, "WYVString")], ifaces := m.ifaces ++ [(boxName, [], 1)] }
 where

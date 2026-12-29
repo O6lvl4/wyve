@@ -948,10 +948,23 @@ impl Parser {
         }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
-                let made = n == "WYVArray" || n == "WYVMutableArray" || n == "WYVMutableDictionary";
+                if n == "WYVMutableArray" || n == "WYVMutableDictionary" || n == "WYVDictionary" {
+                    return unsupported(line, &format!("a `{}` in a struct", n));
+                }
+                // see `texts.rt`, too
+                if n == "WYVArray" {
+                    let of = self.holds()?;
+                    if of == "WYVString" || of.starts_with("[") {
+                        return unsupported(line, "an array of strings or arrays in a struct");
+                    }
+                    self.expect("*")?;
+                    let names = self.names("a field name")?;
+                    self.expect(";")?;
+                    return Ok(names.into_iter().map(|x| (x, Number::UInt64, Some(format!("[{}]", of)))).collect());
+                }
                 if n == "WYVString" {
                     (Number::UInt64, Some(n))
-                } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) && !made {
+                } else if may_be_struct(&n) && !is_keyword(&n) && !is_other_bool(&n) {
                     (Number::Byte, Some(n))
                 } else {
                     (type_named(line, &n, "a field of type")?, None)
@@ -998,7 +1011,7 @@ impl Parser {
             }
             self.expect(")")?;
             if let Some(wrong) = held {
-                if !self.is_word("WYVString") {
+                if !self.is_word("WYVString") && !self.is_word("WYVArray") {
                     return Err(wrong);
                 }
             }
@@ -1195,7 +1208,9 @@ impl Parser {
             if y != x && self.took("[") {
                 let i = self.expr()?;
                 self.expect("]")?;
-                return Ok(Expr::Send(boxed(Expr::Index(y, boxed(e))), String::from("#character:"), vec![i]));
+                let inside = self.field(String::new())?;
+                let there = Expr::Send(boxed(Expr::Index(y, boxed(e))), String::from("#character:"), vec![i]);
+                return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
             }
             return Ok(Expr::Index(y, boxed(e)));
         }
@@ -1204,7 +1219,7 @@ impl Parser {
         if y != x && self.took("[") {
             let e = self.expr()?;
             self.expect("]")?;
-            return Ok(Expr::Index(y, boxed(e)));
+            return Ok(Expr::Index(self.field(y)?, boxed(e)));
         }
         Ok(Expr::Var(y))
     }
@@ -1561,7 +1576,18 @@ impl Parser {
             self.expect("]")?;
             index = Some(self.more(i)?);
         }
-        let n = self.field(n)?;
+        let mut n = self.field(n)?;
+        // `p.xs[i] = …`; whether that can be is known once the types are
+        if n.contains('.') && self.is("[") {
+            if index.is_some() {
+                return fail(line, format!("what is in `{}` of an element does not change: give it a new one", n));
+            }
+            self.skip();
+            let i = self.expr()?;
+            self.expect("]")?;
+            n = self.field(n)?;
+            index = Some(i);
+        }
         let now = match &index {
             Some(i) => Expr::Index(n.clone(), boxed(i.clone())),
             None => var(&n),

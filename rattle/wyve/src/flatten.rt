@@ -10,7 +10,7 @@ use crate::program::*;
 use crate::sources;
 use crate::surface::mapped_all;
 use crate::tables::has_copy;
-use crate::texts::{on_strings, with_selves};
+use crate::texts::{lists_source, on_strings, with_selves};
 use crate::tree::*;
 use crate::selves::changing_in;
 use crate::walk::*;
@@ -296,9 +296,10 @@ impl Program {
         if tables {
             text.push_str(sources::PRELUDE_TABLES);
         }
-        if tables || self.has(&has_copy) {
+        if tables || !self.lists.is_empty() || self.has(&has_copy) {
             text.push_str(sources::PRELUDE_COPY);
         }
+        text.push_str(&lists_source(&self.lists));
         let q = parsed(&text)?;
         let added = self.iface("WYVString_added").map_or(Vec::new(), |i| i.1.clone());
         if let Some(own) = q.ifaces.iter().find(|i| i.0 == "WYVString") {
@@ -369,7 +370,7 @@ impl Program {
         }
         let (p, sorts) = self.unfolded()?;
         let (p, tables) = p.measured().tabled()?;
-        let mut p = p.texted()?.copied();
+        let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
         p.with_prelude(tables, &sorts)?;
         for (i, (n, _)) in p.structs.iter().enumerate() {

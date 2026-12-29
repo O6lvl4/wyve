@@ -14,7 +14,7 @@ partial def Module.filled (m : Module) (type : String) (es : List SExpr) : List 
       | e, _ => e
     let zero (f : String) (t : GTy) : SExpr := match inside f with
       | some "WYVString" => .string []
-      | some inner => .call inner "#make" (m.filled inner [])
+      | some inner => if inner.startsWith "[" then .int 0 else .call inner "#make" (m.filled inner [])
       | none => blankOf t
     let names := fields.map (·.1)
     let rec place (at_ : Nat) (known : List (String × SExpr)) : List SExpr → Option (List (String × SExpr))

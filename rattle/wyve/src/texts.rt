@@ -13,13 +13,20 @@
 //!     .chars.x            comes along with the parameter `x`, which is only read, or keeps to its strings
 //!     .chars              made by `main`, or comes from the caller, for a function that puts new strings in
 //!                         what it was passed or in what it returns; it can make the text longer
+//!
+//! A field `WYVArray<int> *xs` is a number like that, and its text is an array of `int`, `.items_int`. Everything here is
+//! done once for each type of element, and then for strings.
 
-use crate::conform::ADDED_TO_STRINGS;
+use crate::blocks::{grows_in, has_block};
+use crate::conform::{renamed_all, ADDED_TO_STRINGS};
+use crate::grid;
+use crate::parse::AT;
 use crate::lex::mistake;
 use crate::program::*;
-use crate::selves::{changing_in, selves_in};
+use crate::rows::{is_pure, part_of};
+use crate::selves::{changes_self, changing_in, selves_in};
 use crate::tables::{block, none_of};
-use crate::surface::{BOX, BOX_FIELD};
+use crate::surface::{mapped_all, BOX, BOX_FIELD};
 use crate::tree::*;
 use crate::walk::*;
 
@@ -37,6 +44,8 @@ enum Got {
     Struct(String),
     Text,
     Length,
+    /// A field of an element of an array
+    Item(String),
     Other,
 }
 
@@ -46,6 +55,10 @@ pub struct Shapes {
     structs: Vec<(String, Fields)>,
     parts: Vec<(String, String, String)>,
     texts: Vec<(String, String)>,
+    /// The fields in `texts` are no strings but arrays of this
+    elem: Option<String>,
+    /// The fields that are arrays
+    lists: Vec<(String, String)>,
     /// The methods that write to `self`
     changing: Vec<(String, String)>,
 }
@@ -62,7 +75,13 @@ fn without_twice(all: Vec<String>) -> Vec<String> {
 
 impl Shapes {
     pub fn of(p: &Program) -> Shapes {
-        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), changing: p.changing() }
+        let lists = p.lists.iter().map(|l| (l.0.clone(), l.1.clone())).collect();
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, lists, changing: p.changing() }
+    }
+
+    /// Is this field an array?
+    pub fn is_list(&self, ty: &str, f: &str) -> bool {
+        matches!(self.walk_to(&self.lists, ty, &path_of(f)), Got::Text)
     }
 
     pub fn has(&self, ty: &str) -> bool {
@@ -74,13 +93,19 @@ impl Shapes {
     }
 
     fn walk(&self, ty: &str, path: &[&str]) -> Got {
+        self.walk_to(&self.texts, ty, path)
+    }
+
+    fn walk_to(&self, texts: &[(String, String)], ty: &str, path: &[&str]) -> Got {
         let mut ty = ty;
         for (i, f) in path.iter().enumerate() {
-            if self.texts.iter().any(|t| t.0 == ty && t.1 == *f) {
+            if texts.iter().any(|t| t.0 == ty && t.1 == *f) {
                 return match &path[i + 1..] {
                     [] => Got::Text,
                     ["length"] | ["#"] => Got::Length,
-                    _ => Got::Other,
+                    _ if self.elem.is_none() => Got::Other,
+                    ["count"] => Got::Length,
+                    rest => Got::Item(rest.join(".")),
                 };
             }
             match self.parts.iter().find(|p| p.0 == ty && p.1 == *f) {
@@ -96,7 +121,7 @@ impl Shapes {
         match self.walk(ty, &path) {
             Got::Struct(s) => Field::Struct(s),
             Got::Text => Field::Text,
-            Got::Length => Field::None,
+            Got::Length | Got::Item(_) => Field::None,
             Got::Other => match lookup(&self.structs, ty).and_then(|fs| lookup(fs, f)) {
                 Some(t) => Field::Number(*t),
                 None => Field::None,
@@ -168,14 +193,9 @@ enum Flow {
     Fresh(String, usize),
 }
 
-const CALLER: &str = ".chars";
-
-fn level_text(n: usize) -> String {
-    if n == 0 { String::from(CALLER) } else { format!(".chars{}", n) }
-}
-
-fn param_text(x: &str) -> String {
-    format!(".chars.{}", x)
+/// A struct with nothing but an array of `ty`.
+fn list_name(ty: &str) -> String {
+    format!("$list-{}", ty)
 }
 
 /// A sort moves elements between arrays that are all with one text.
@@ -218,6 +238,15 @@ fn table(s: &str, args: Vec<Expr>) -> Expr {
     Expr::Call(String::from("WYVTable"), String::from(s), args)
 }
 
+fn both(op: Op, a: Expr, b: Expr) -> Expr {
+    Expr::Binary(op, Box::new(a), Box::new(b))
+}
+
+/// Where the array with the number `v` begins, and with `length_of` how much is in it.
+fn start_of(v: Expr) -> Expr {
+    both(Op::Shr, v, Expr::Int(28))
+}
+
 fn length_of(v: Expr) -> Expr {
     Expr::Binary(Op::BitAnd, Box::new(v), Box::new(Expr::Int((1 << 28) - 1)))
 }
@@ -255,6 +284,31 @@ fn path_of(x: &str) -> Vec<&str> {
 }
 
 impl<'a> Texts<'a> {
+    /// What the names of the texts begin with, and that of the caller's.
+    fn caller(&self) -> String {
+        match &self.shapes.elem {
+            None => String::from(".chars"),
+            Some(e) => format!(".items_{}", e),
+        }
+    }
+
+    fn level_text(&self, n: usize) -> String {
+        if n == 0 { self.caller() } else { format!("{}{}", self.caller(), n) }
+    }
+
+    fn param_text(&self, x: &str) -> String {
+        format!("{}.{}", self.caller(), x)
+    }
+
+    /// What lies in a text.
+    fn holding(&self) -> String {
+        self.shapes.elem.clone().unwrap_or(String::from("WYVByte"))
+    }
+
+    fn of_lists(&self) -> bool {
+        self.shapes.elem.is_some()
+    }
+
     fn at(&self, x: &str) -> Option<(String, Holder, Got)> {
         let path = path_of(x);
         let d = lookup(&self.holders, path[0])?;
@@ -381,11 +435,11 @@ impl<'a> Texts<'a> {
     /// The text that a parameter is with.
     fn home_of(&self, m: &Method, x: &str, h: &Holder) -> String {
         if one_text(&m.0) {
-            param_text("all")
+            self.param_text("all")
         } else if self.does_grow(m) && h.param == Some(true) {
-            String::from(CALLER)
+            self.caller()
         } else {
-            param_text(x)
+            self.param_text(x)
         }
     }
 
@@ -398,9 +452,10 @@ impl<'a> Texts<'a> {
             }
         }
         let mut out = without_twice(out);
-        out.retain(|x| x != CALLER);
+        let caller = self.caller();
+        out.retain(|x| *x != caller);
         if self.does_grow(m) {
-            out.push(String::from(CALLER));
+            out.push(caller);
         }
         out
     }
@@ -611,9 +666,9 @@ impl<'a> Texts<'a> {
                 }
             }
             let home = match outside.as_slice() {
-                [o] if fresh.is_empty() || (o == CALLER && fresh.iter().all(|n| *n == 0)) => o.clone(),
-                [] if fresh.iter().all(|n| *n == least) => level_text(least),
-                _ => level_text(h.level),
+                [o] if fresh.is_empty() || (*o == self.caller() && fresh.iter().all(|n| *n == 0)) => o.clone(),
+                [] if fresh.iter().all(|n| *n == least) => self.level_text(least),
+                _ => self.level_text(h.level),
             };
             homes.push((x.clone(), home));
         }
@@ -643,8 +698,9 @@ impl<'a> Texts<'a> {
 
     /// The text `h`, to put a string into.
     fn longer(&mut self, h: &str) -> E<Expr> {
-        if h == level_text(self.level) {
-            if h == CALLER && one_text(&self.own.0) {
+        let caller = self.caller();
+        if h == self.level_text(self.level) {
+            if h == caller && one_text(&self.own.0) {
                 return self.refuse("a sort that makes strings (a bug in wyvec)");
             }
             self.uses(h);
@@ -652,8 +708,8 @@ impl<'a> Texts<'a> {
         }
         // a parameter that turns out to get new strings: the function takes a `.chars`, and is looked at again
         if self.level == 0 && !self.does_grow(&self.own) {
-            self.uses(CALLER);
-            return Ok(var(CALLER));
+            self.uses(&caller);
+            return Ok(var(&caller));
         }
         self.cannot(
             String::from("a new string for a struct or a dictionary from outside this @autoreleasepool"),
@@ -664,19 +720,100 @@ impl<'a> Texts<'a> {
     fn home(&self, x: &str) -> String {
         match lookup(&self.homes, x) {
             Some(h) => h.clone(),
-            None => level_text(self.level),
+            None => self.level_text(self.level),
         }
     }
 
-    fn string_in(&mut self, h: &str, v: Expr) -> Expr {
-        self.uses(h);
-        table("text:of:count:", vec![v, var(h), var(&count_name(h))])
+    /// Is it a struct with nothing but an array, which stands for the array?
+    fn stands(&self, x: &str) -> Option<&Holder> {
+        let name = list_name(self.shapes.elem.as_ref()?);
+        lookup(&self.holders, x).filter(|h| h.ty == name)
     }
 
-    fn byte_in(&mut self, h: &str, i: Expr, v: Expr) -> Expr {
+    fn is_alias(&self, x: &str) -> bool {
+        self.stands(&head_of(x)).is_some()
+    }
+
+    /// Where the array with the number `v` begins, and how much is in it. One with a name of its own has both in variables, so
+    /// that a loop over it is as fast as over any other.
+    fn view(&self, v: &Expr) -> (Expr, Expr) {
+        if let Expr::Var(y) = v {
+            let own = head_of(y);
+            if self.stands(&own).map_or(false, |h| h.param.is_none()) {
+                return (var(&format!("{}$from", own)), var(&format!("{}$many", own)));
+            }
+        }
+        (start_of(v.clone()), length_of(v.clone()))
+    }
+
+    fn named(&self, v: &Expr) -> E<()> {
+        if is_pure(v) { Ok(()) } else { self.cannot(String::from("an array in a struct that has no name: put the struct in a variable first"), None) }
+    }
+
+    fn string_in(&mut self, h: &str, v: Expr) -> E<Expr> {
+        self.uses(h);
+        if self.of_lists() {
+            self.named(&v)?;
+            let (start, many) = self.view(&v);
+            return Ok(part_of(h, start, many));
+        }
+        Ok(table("text:of:count:", vec![v, var(h), var(&count_name(h))]))
+    }
+
+    fn byte_in(&mut self, h: &str, i: Expr, v: Expr) -> E<Expr> {
         let home = self.home(h);
+        if self.of_lists() {
+            return self.item(&home, "", v, i);
+        }
         self.uses(&home);
-        table("byte:in:of:count:", vec![i, v, var(&home), var(&count_name(&home))])
+        Ok(table("byte:in:of:count:", vec![i, v, var(&home), var(&count_name(&home))]))
+    }
+
+    /// Element `i` of the array with the number `v` in the text `h`, or a field of it.
+    fn item(&mut self, h: &str, field: &str, v: Expr, i: Expr) -> E<Expr> {
+        self.uses(h);
+        self.named(&v)?;
+        let (start, many) = self.view(&v);
+        // the counter of a `for (… in xs)` goes no further than there are some, and `xs` stays what it is
+        let known = match (&v, &i) {
+            (Expr::Var(y), Expr::Var(k)) => walked_by(k).map_or(false, |own| *y == format!("{}{}", own, in_box())),
+            _ => false,
+        };
+        let i = if known { i } else { grid::within(self.line, &many, &i)? };
+        let a = if field.is_empty() { String::from(h) } else { format!("{}.{}", h, field) };
+        Ok(index(&a, both(Op::Add, start, i)))
+    }
+
+    /// Is it an array in a struct?
+    fn is_list(&self, e: &Expr) -> bool {
+        self.of_lists() && match e {
+            Expr::Var(y) => matches!(self.at(y), Some((_, d, Got::Text)) if d.single),
+            Expr::Index(_, i) if matches!(&**i, Expr::Call(at, _, _) if at == AT) => false,
+            Expr::Index(a, _) => matches!(self.at(a), Some((_, d, Got::Text)) if !d.single),
+            Expr::Send(to, s, args) if args.is_empty() => match (s.strip_prefix("."), self.type_of(to)) {
+                (Some(f), Some(n)) => matches!(self.shapes.walk(&n, &path_of(f)), Got::Text),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Why the array `x`, or something in it, is not changed.
+    fn fixed<T>(&self, x: &str) -> E<T> {
+        let x = x.split('$').next().unwrap_or(x);
+        wrong(self.line, format!("`{}` is an `WYVArray`, which does not change: give the property a new one", x))
+    }
+
+    /// Is it no message to such an array? None of them would do anything.
+    fn unlisted(&self, e: &Expr) -> E<()> {
+        match e {
+            Expr::Call(x, _, _) if self.is_list(&var(x)) => self.fixed(x),
+            Expr::Send(to, _, _) if self.is_list(to) => self.fixed(match &**to {
+                Expr::Index(a, _) => a,
+                _ => "it",
+            }),
+            _ => Ok(()),
+        }
     }
 
     fn exprs(&mut self, es: &[Expr]) -> E<Vec<Expr>> {
@@ -688,7 +825,7 @@ impl<'a> Texts<'a> {
     }
 
     fn made_here(&mut self, e: &Expr) -> E<Expr> {
-        let want = level_text(self.level);
+        let want = self.level_text(self.level);
         Ok(self.made(e, &want)?.0)
     }
 
@@ -701,9 +838,9 @@ impl<'a> Texts<'a> {
             Expr::Var(x) => Ok(match self.at(x) {
                 Some((h, _, Got::Text)) => {
                     let home = self.home(&h);
-                    self.string_in(&home, e.clone())
+                    self.string_in(&home, e.clone())?
                 }
-                Some((_, _, Got::Length)) => length_of(var(&no_length(x))),
+                Some((_, _, Got::Length)) => self.view(&var(&no_length(x))).1,
                 _ => e.clone(),
             }),
             Expr::Index(a, i) => {
@@ -711,13 +848,20 @@ impl<'a> Texts<'a> {
                 Ok(match self.at(a) {
                     Some((h, d, Got::Text)) => {
                         if d.single {
-                            self.byte_in(&h, i, var(a))
+                            self.byte_in(&h, i, var(a))?
                         } else {
                             let home = self.home(&h);
-                            self.string_in(&home, index(a, i))
+                            self.string_in(&home, index(a, i))?
                         }
                     }
                     Some((_, _, Got::Length)) => length_of(index(&no_length(a), i)),
+                    Some((h, d, Got::Item(f))) => {
+                        if !d.single {
+                            return wrong(self.line, format!("`{}` is an array: say which one, `{}[i]…`", h, h));
+                        }
+                        let home = self.home(&h);
+                        self.item(&home, &f, var(&a[..a.len() - f.len() - 1]), i)?
+                    }
                     _ => index(a, i),
                 })
             }
@@ -741,6 +885,17 @@ impl<'a> Texts<'a> {
                         send(send((**to).clone(), &in_box(), Vec::new()), s, args.clone())
                     });
                 }
+                // `balls[i].xs[j].speed`
+                if let (true, Some(f), Expr::Send(there, at, k)) = (self.of_lists(), s.strip_prefix("."), &**to) {
+                    if let ("#character:", [k], Expr::Index(a, i)) = (at.as_str(), k.as_slice(), &**there) {
+                        if let Some((h, _, Got::Text)) = self.at(a) {
+                            let i = self.expr(i)?;
+                            let k = self.expr(k)?;
+                            let home = self.home(&h);
+                            return self.item(&home, f, index(a, i), k);
+                        }
+                    }
+                }
                 if let Expr::Index(a, _) = &**to {
                     if let Some((_, _, Got::Text)) = self.at(a) {
                         return self.message(to, s, args);
@@ -748,10 +903,10 @@ impl<'a> Texts<'a> {
                 }
                 if let Some(n) = self.type_of(to) {
                     if let Some(f) = s.strip_prefix(".") {
-                        let want = level_text(self.level);
+                        let want = self.level_text(self.level);
                         let (to, h) = self.made(to, &want)?;
                         return Ok(match self.shapes.walk(&n, &path_of(f)) {
-                            Got::Text => self.string_in(&h, send(to, s, Vec::new())),
+                            Got::Text => self.string_in(&h, send(to, s, Vec::new()))?,
                             Got::Length => length_of(send(to, &no_length(s), Vec::new())),
                             _ => send(to, s, Vec::new()),
                         });
@@ -781,13 +936,18 @@ impl<'a> Texts<'a> {
         if s == "#character:" && args.len() == 1 {
             if let Expr::Index(a, i) = to {
                 if let Some((h, _, _)) = self.at(a) {
+                    if self.of_lists() {
+                        let i = self.expr(i)?;
+                        let k = self.expr(&args[0])?;
+                        return self.byte_in(&h, k, index(a, i));
+                    }
                     let k = self.expr(&args[0])?;
                     let i = self.expr(i)?;
-                    return Ok(self.byte_in(&h, k, index(a, i)));
+                    return self.byte_in(&h, k, index(a, i));
                 }
             }
         }
-        if s == "length" && args.is_empty() {
+        if (s == "length" || s == "count" && self.of_lists()) && args.is_empty() {
             return Ok(length_of(match to {
                 Expr::Index(a, i) => index(a, self.expr(i)?),
                 e => e.clone(),
@@ -859,11 +1019,32 @@ impl<'a> Texts<'a> {
                 }
             }
         }
+        if let Some(of) = &self.shapes.elem {
+            let is_nothing = |e: &Expr| matches!(e, Expr::Int(0));
+            match e {
+                Expr::Int(0) => return Ok(Expr::Int(0)),
+                Expr::Cast(_, a) if is_nothing(a) => return Ok(Expr::Int(0)),
+                Expr::Call(list, _, es) if list == "#list" => {
+                    if es.is_empty() {
+                        return Ok(Expr::Int(0));
+                    }
+                    return wrong(self.line, format!("give this array a name first: `WYVArray<{}> *xs = @[…];`", of));
+                }
+                _ => {}
+            }
+        }
         let is_number = match e {
             Expr::Int(_) | Expr::Neg(_) | Expr::Float(_) | Expr::Double(_) | Expr::Bool(_) | Expr::Not(_) | Expr::Cast(_, _) => true,
             Expr::Binary(op, _, _) => !matches!(op, Op::Rem | Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr),
             _ => false,
         };
+        if let Some(of) = &self.shapes.elem {
+            if is_number || matches!(e, Expr::Text(_)) || matches!(e, Expr::Call(_, s, _) if s == "#make") {
+                return wrong(self.line, format!("an `WYVArray<{}> *` is needed here", of));
+            }
+            let all = self.expr(e)?;
+            return self.into_text(all, want);
+        }
         if is_number {
             return self.refuse("a string is needed here");
         }
@@ -876,11 +1057,42 @@ impl<'a> Texts<'a> {
             if h == want {
                 return Ok(v);
             }
-            let text = self.string_in(&h, v);
-            return Ok(table("put:into:", vec![text, self.longer(want)?]));
+            let text = self.string_in(&h, v)?;
+            return self.into_text(text, want);
         }
         let text = self.expr(e)?;
-        Ok(table("put:into:", vec![text, self.longer(want)?]))
+        self.into_text(text, want)
+    }
+
+    /// The number that a string, or an array, has once it is put into the text `want`.
+    fn into_text(&mut self, v: Expr, want: &str) -> E<Expr> {
+        let all = vec![v, self.longer(want)?];
+        Ok(match &self.shapes.elem {
+            None => table("put:into:", all),
+            Some(e) => Expr::Call(String::from("WYVLists"), format!("put{}:into:", e), all),
+        })
+    }
+
+    /// The array `a` for the parameter `x` of `m`, if that takes only a pointer: how many there are comes as a number, if at all.
+    fn passed(&mut self, m: &Method, sig: &Sig, x: &str, a: &Expr) -> E<Option<Expr>> {
+        if !self.is_list(a) {
+            return Ok(None);
+        }
+        let is_const = match sig.params.iter().find(|p| p.name == x).map(|p| &p.ty) {
+            Some(Type::Record(n, true, c)) if !n.contains(' ') => *c,
+            Some(Type::Pointer(_, c)) => *c,
+            _ => return Ok(None),
+        };
+        if !is_const {
+            return wrong(self.line, format!("this is an `WYVArray`, which does not change, and `{}` may write through `{}`", m.2, x));
+        }
+        let all = self.expr(a)?;
+        if let Expr::Binary(Op::Add, h, part) = &all {
+            if let Expr::Binary(Op::Wrap, start, _) = &**part {
+                return Ok(Some(both(Op::Add, (**h).clone(), (**start).clone())));
+            }
+        }
+        Ok(Some(all))
     }
 
     /// A call, with the texts that go along.
@@ -918,6 +1130,10 @@ impl<'a> Texts<'a> {
         let mut out: Vec<Expr> = Vec::new();
         let mut me: Option<Expr> = None;
         for (x, a) in given.iter() {
+            if let Some(a) = self.passed(&t.method, &t.sig, x, a)? {
+                out.push(a);
+                continue;
+            }
             let mut with: Option<(Holder, String)> = None;
             let new = match lookup(&holders, x) {
                 None => self.expr(a)?,
@@ -958,7 +1174,7 @@ impl<'a> Texts<'a> {
             if ours.len() > 1 {
                 return self.cannot(format!("what `{}` puts strings into comes from different places here", t.method.2), Some("make them in the same @autoreleasepool"));
             }
-            if x == CALLER {
+            if x == self.caller() {
                 if let Some(h) = ours.first() {
                     result = h.clone();
                 } else {
@@ -989,8 +1205,8 @@ impl<'a> Texts<'a> {
         }
         for f in self.shapes.within(ty) {
             let v = format!("{}.{}", x, f);
-            let from = self.string_in(h, var(&v));
-            let put = table("put:into:", vec![from, self.longer(want)?]);
+            let from = self.string_in(h, var(&v))?;
+            let put = self.into_text(from, want)?;
             out.push(Stmt::Set(v, false, put, line));
         }
         Ok(out)
@@ -1008,13 +1224,80 @@ impl<'a> Texts<'a> {
         Ok(vec![block(all, line)])
     }
 
+    fn made_name(&self) -> String {
+        format!(".made{}-{}", self.level, self.holding())
+    }
+
+    /// An array without a name gets one, `.made`, before it is put into a struct by `last`.
+    fn unnamed(&mut self, e: &Expr, line: u64, last: &dyn Fn(Expr) -> Stmt) -> E<Option<Vec<Stmt>>> {
+        let of = match &self.shapes.elem {
+            Some(t) => t.clone(),
+            None => return Ok(None),
+        };
+        let x = self.made_name();
+        let mut all = Vec::new();
+        match e {
+            Expr::Call(list, _, es) if list == "#list" => {
+                if es.is_empty() {
+                    return Ok(None);
+                }
+                let room = Expr::Call(of.clone(), String::from("alloc:"), vec![Expr::Int(es.len() as u64)]);
+                all.push(Stmt::Pointer(of, x.clone(), room, line));
+                for (i, e) in es.iter().enumerate() {
+                    all.push(Stmt::Assign(x.clone(), Expr::Int(i as u64), false, e.clone(), line));
+                }
+            }
+            Expr::Call(_, s, _) if s == "#make" => return Ok(None),
+            Expr::Call(i, _, _) if self.at(i).is_some() && self.target(e).is_none() => return Ok(None),
+            Expr::Send(_, s, _) if s.starts_with('.') => return Ok(None),
+            Expr::Call(_, _, _) | Expr::Send(_, _, _) => all.push(Stmt::Pointer(of, x.clone(), e.clone(), line)),
+            _ => return Ok(None),
+        }
+        all.push(last(var(&x)));
+        Ok(Some(self.stmt(&block(all, line))?))
+    }
+
+    /// `return p.xs;`: the caller gets an array of its own, as a part of a text is for reading.
+    fn copy_out(&mut self, e: &Expr, l: u64) -> E<Vec<Stmt>> {
+        let out = format!(".out{}-{}", self.level, self.holding());
+        let all = self.expr(e)?;
+        let add = |s: &str, e: Expr| Stmt::Do(Expr::Call(out.clone(), String::from(s), vec![e]), l);
+        let mut copy = add("addObjectsFromArray:", all.clone());
+        if let (Expr::Binary(Op::Add, h, part), "BOOL") = (&all, self.holding().as_str()) {
+            if let (Expr::Var(h), Expr::Binary(Op::Wrap, start, many)) = (&**h, &**part) {
+                let one = index(h, both(Op::Add, (**start).clone(), var(".j")));
+                copy = Stmt::Loop(String::from(".j"), 0, 0, (**many).clone(), vec![add("addObject:", one)], l);
+            }
+        }
+        let made = Stmt::Growing(self.holding(), out.clone(), Expr::Int(8), l);
+        Ok(vec![block(vec![made, copy, Stmt::Return(Some(var(&out)), l)], l)])
+    }
+
     fn stmt(&mut self, s: &Stmt) -> E<Vec<Stmt>> {
         let l = s.line();
         self.line = l;
-        let no_plus = "a string has no `+`; join them with `stringByAppendingString:`";
+        let no_plus = if self.of_lists() { "an array has no `+`" } else { "a string has no `+`; join them with `stringByAppendingString:`" };
         match s {
             Stmt::Record(ty, x, es, list, _) if self.shapes.has(ty) => {
                 let want = self.home(x);
+                if self.stands(x).is_some() {
+                    if es.len() != 1 {
+                        return Ok(vec![s.clone()]);
+                    }
+                    let number = match &es[0] {
+                        Expr::Call(_, m, es) if m == "#make" && es.len() == 1 => es[0].clone(),
+                        Expr::Var(y) => var(&format!("{}{}", y, in_box())),
+                        e => send(e.clone(), &in_box(), Vec::new()),
+                    };
+                    let whole = self.put(&number, &want)?;
+                    let v = var(&format!("{}{}", x, in_box()));
+                    let made = Expr::Call(ty.clone(), String::from("#make"), vec![whole]);
+                    return Ok(vec![
+                        Stmt::Record(ty.clone(), x.clone(), vec![made], false, l),
+                        Stmt::Declare(Number::UInt64, format!("{}$from", x), start_of(v.clone()), l),
+                        Stmt::Declare(Number::UInt64, format!("{}$many", x), length_of(v), l),
+                    ]);
+                }
                 if *list {
                     return Ok(vec![Stmt::Record(ty.clone(), x.clone(), self.fields(ty, es, &want)?, true, l)]);
                 }
@@ -1035,16 +1318,31 @@ impl<'a> Texts<'a> {
                     return self.with(&ty, e, &home, l, &|e| Stmt::Set(x.clone(), false, e, l));
                 }
                 Some((h, _, Got::Text)) => {
+                    if let Some(all) = self.unnamed(e, l, &|e| Stmt::Set(x.clone(), *add, e, l))? {
+                        return Ok(all);
+                    }
                     if *add {
                         return self.refuse(no_plus);
                     }
                     let home = self.home(&h);
                     return Ok(vec![Stmt::Set(x.clone(), false, self.put(e, &home)?, l)]);
                 }
-                Some((_, _, Got::Length)) => return self.refuse("the length of a string does not change"),
+                Some((_, _, Got::Item(_))) => return self.fixed(x),
+                Some((_, _, Got::Length)) => return if self.of_lists() { self.fixed(x) } else { self.refuse("the length of a string does not change") },
                 _ => {}
             },
             Stmt::Assign(a, i, add, e, _) => {
+                if let (true, Some((_, d, Got::Text))) = (self.of_lists(), self.at(a)) {
+                    if d.single {
+                        return self.fixed(a);
+                    }
+                    if let Some(all) = self.unnamed(e, l, &|e| Stmt::Assign(a.clone(), (*i).clone(), *add, e, l))? {
+                        return Ok(all);
+                    }
+                    if *add {
+                        return self.refuse(no_plus);
+                    }
+                }
                 let i = self.expr(i)?;
                 match self.at(a) {
                     Some((h, d, Got::Struct(ty))) => {
@@ -1064,7 +1362,8 @@ impl<'a> Texts<'a> {
                         let home = self.home(&h);
                         return Ok(vec![Stmt::Assign(a.clone(), i, false, self.put(e, &home)?, l)]);
                     }
-                    Some((_, _, Got::Length)) => return self.refuse("the length of a string does not change"),
+                    Some((_, _, Got::Item(_))) => return self.fixed(a),
+                    Some((_, _, Got::Length)) => return if self.of_lists() { self.fixed(a) } else { self.refuse("the length of a string does not change") },
                     _ => return Ok(vec![Stmt::Assign(a.clone(), i, *add, self.expr(e)?, l)]),
                 }
             }
@@ -1074,6 +1373,7 @@ impl<'a> Texts<'a> {
                     let home = self.home(&h);
                     return self.with(&ty, &args[0], &home, l, &add);
                 }
+                self.unlisted(&Expr::Call(x.clone(), m.clone(), Vec::new()))?;
                 return Ok(vec![add(self.expr(&args[0])?)]);
             }
             Stmt::Do(Expr::Call(x, m, args), _) if m == "addObjectsFromArray:" && args.len() == 1 => {
@@ -1091,7 +1391,10 @@ impl<'a> Texts<'a> {
                     return Ok(vec![Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![self.expr(&args[0])?]), l)]);
                 }
             }
-            Stmt::Do(e, _) if self.boxed(e) => return Ok(vec![Stmt::Do(self.made_here(e)?, l)]),
+            Stmt::Do(e, _) if self.boxed(e) => {
+                self.unlisted(e)?;
+                return Ok(vec![Stmt::Do(self.made_here(e)?, l)]);
+            }
             Stmt::Return(Some(e), _) => {
                 let boxed = self.boxed(e);
                 let boxes = self.boxes(&self.own);
@@ -1104,22 +1407,29 @@ impl<'a> Texts<'a> {
                     e.clone()
                 };
                 let e = &made;
+                if self.is_list(e) {
+                    return self.copy_out(e, l);
+                }
                 if let Some(ty) = self.type_of(e) {
-                    return self.with(&ty, e, CALLER, l, &|e| Stmt::Return(Some(e), l));
+                    let caller = self.caller();
+                    return self.with(&ty, e, &caller, l, &|e| Stmt::Return(Some(e), l));
                 }
             }
             Stmt::Pool(b, _) => {
                 self.level += 1;
                 let mut b = self.stmts(b)?;
-                let h = level_text(self.level);
+                let h = self.level_text(self.level);
                 self.level -= 1;
                 if self.used.contains(&h) {
                     self.used.retain(|u| *u != h);
-                    b.insert(0, Stmt::Growing(String::from("WYVByte"), h, Expr::Int(64), l));
+                    b.insert(0, Stmt::Growing(self.holding(), h, Expr::Int(64), l));
                 }
                 return Ok(vec![Stmt::Pool(b, l)]);
             }
             _ => {}
+        }
+        if let Stmt::Do(e, _) = s {
+            self.unlisted(e)?;
         }
         let mut es = Vec::new();
         for e in s.exprs() {
@@ -1138,6 +1448,168 @@ impl<'a> Texts<'a> {
             out.append(&mut self.stmt(s)?);
         }
         Ok(out)
+    }
+}
+
+/// An array in a struct that gets a name.
+struct Alias {
+    /// The array by the name it has, `p.xs`, or `xs` that was declared as that
+    from: String,
+    /// The struct that stands for it
+    own: String,
+}
+
+impl Alias {
+    fn name(&self, y: &str) -> String {
+        match y.strip_prefix(self.from.as_str()) {
+            Some(rest) if rest.is_empty() || rest.starts_with('.') => format!("{}{}{}", self.own, in_box(), rest),
+            _ => String::from(y),
+        }
+    }
+
+    fn body(&self, b: &[Stmt]) -> Vec<Stmt> {
+        renamed_all(&|y| self.name(y), b)
+    }
+}
+
+// Names for arrays in structs. `WYVArray<int> *xs = p.xs;` copies nothing: `xs` is a struct with that one field, and its number
+// the same.
+impl<'a> Texts<'a> {
+    /// The arrays in structs whose length is asked for whenever `e` is worked out.
+    fn asked(&self, e: &Expr, out: &mut Vec<String>) {
+        match e {
+            Expr::Var(x) => if let Some((_, d, Got::Length)) = self.at(x) {
+                if d.single && !self.is_alias(x) {
+                    out.push(no_length(x));
+                }
+            },
+            Expr::Binary(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne, a, b) => {
+                self.asked(a, out);
+                self.asked(b, out);
+            }
+            Expr::Cast(_, a) => self.asked(a, out),
+            _ => {}
+        }
+    }
+
+    /// Is the struct `p` the same all the time in `b`?
+    fn stays(&self, p: &str, b: &[Stmt]) -> bool {
+        let (mut set, mut declared) = (Vec::new(), Vec::new());
+        sets(b, &mut set);
+        declares(b, &mut declared);
+        if has_block(b) || set.iter().any(|x| x == p) || declared.iter().any(|x| x == p) || grows_in(p, b) {
+            return false;
+        }
+        // a message to `p`, or to a struct in it, as one to `self`
+        let me = |x: &str| if head_of(x) == p { format!("self{}", &x[p.len()..]) } else { String::from(x) };
+        let to_self = |e: Expr| match e {
+            Expr::Call(x, f, all) if head_of(&x) == "self" => send(index("self", Expr::Int(0)), &f, all),
+            e => e,
+        };
+        let changes = |f: &str| self.shapes.changing.iter().any(|c| c.1 == f);
+        !changes_self(&changes, &mapped_all(&to_self, &renamed_all(&me, b)))
+    }
+
+    /// A name for the array `from`, and what declares it with the value `e`.
+    fn naming(&mut self, from: &str, e: Expr, line: u64) -> (Alias, Stmt) {
+        let own = format!("{}$list{}", from.replace(".", "$"), self.holders.len());
+        let ty = list_name(&self.holding());
+        self.holders.insert(0, (own.clone(), Holder { ty: ty.clone(), single: true, level: 0, param: None }));
+        let made = Expr::Call(ty.clone(), String::from("#make"), vec![e]);
+        let named = Stmt::Record(ty, own.clone(), vec![made], false, line);
+        (Alias { from: String::from(from), own }, named)
+    }
+
+    /// The names given in `b` are only known there.
+    fn aliased_in(&mut self, b: &[Stmt]) -> Vec<Stmt> {
+        let before = self.holders.clone();
+        let out = self.aliased(b.to_vec());
+        self.holders = before;
+        out
+    }
+
+    /// A loop up to `p.xs.count`: while `p` stays what it is in there, `p.xs` can have a name.
+    fn counted(&mut self, s: &Stmt, test: &Expr, b: &[Stmt]) -> Stmt {
+        let mut all = Vec::new();
+        self.asked(test, &mut all);
+        let found = all.into_iter().find(|x| self.stays(&head_of(x), b));
+        let line = s.line();
+        let (named, s) = match &found {
+            None => (None, s.clone()),
+            Some(x) => {
+                let (alias, named) = self.naming(x, var(x), line);
+                (Some(named), alias.body(&[s.clone()]).remove(0))
+            }
+        };
+        let s = match &s {
+            Stmt::Loop(i, lo, sub, hi, b, l) => Stmt::Loop(i.clone(), *lo, *sub, hi.clone(), self.aliased_in(b), *l),
+            Stmt::While(c, b, u, l) => Stmt::While(c.clone(), self.aliased_in(b), self.aliased_in(u), *l),
+            s => s.clone(),
+        };
+        match named {
+            None => s,
+            Some(named) => block(vec![named, s], line),
+        }
+    }
+
+    /// `for (… in p.xs)`: as in Objective-C, this asks for `p.xs` once.
+    fn walked(&mut self, i: &str, h: &str, b: &[Stmt], l: u64) -> Option<Stmt> {
+        walked_by(i)?;
+        let x = no_length(h);
+        if b.is_empty() || !self.is_list(&var(&x)) {
+            return None;
+        }
+        let (alias, named) = if self.is_alias(&x) {
+            (Alias { from: String::from("$"), own: head_of(&x) }, None)
+        } else {
+            let (alias, named) = self.naming(&x, var(&x), l);
+            (alias, Some(named))
+        };
+        // the counter says by its name that it goes no further than there are some
+        let j = format!(".each.{}.{}", alias.own, i.rsplit('.').next().unwrap_or(""));
+        let mut body = alias.body(&b[..1]);
+        body.append(&mut self.aliased_in(&b[1..]));
+        let body = subst_all(&body, &[(String::from(i), var(&j))]);
+        let s = Stmt::Loop(j, 0, 0, var(&alias.name(h)), body, l);
+        Some(match named {
+            None => s,
+            Some(named) => block(vec![named, s], l),
+        })
+    }
+
+    fn aliased(&mut self, body: Vec<Stmt>) -> Vec<Stmt> {
+        let mut rest = body;
+        let mut out = Vec::new();
+        while !rest.is_empty() {
+            let s = rest.remove(0);
+            out.push(match &s {
+                Stmt::Pointer(ty, x, e, l) if self.shapes.elem.as_ref() == Some(ty) && self.is_list(e) => {
+                    let (alias, named) = self.naming(x, e.clone(), *l);
+                    rest.retain(|s| !matches!(s, Stmt::Growing(t, y, _, _) if t == "fixed" && y == x));
+                    rest = alias.body(&rest);
+                    named
+                }
+                Stmt::If(c, a, b, l) => Stmt::If(c.clone(), self.aliased_in(a), self.aliased_in(b), *l),
+                Stmt::Loop(i, lo, sub, hi, b, l) => {
+                    let walked = match hi {
+                        Expr::Var(h) if *lo == 0 && *sub == 0 => self.walked(i, h, b, *l),
+                        _ => None,
+                    };
+                    match walked {
+                        Some(s) => s,
+                        None => self.counted(&s, hi, b),
+                    }
+                }
+                Stmt::While(c, b, u, _) => {
+                    let mut all = b.clone();
+                    all.extend(u.iter().cloned());
+                    self.counted(&s, c, &all)
+                }
+                Stmt::Pool(b, l) => Stmt::Pool(self.aliased_in(b), *l),
+                s => s.clone(),
+            });
+        }
+        out
     }
 }
 
@@ -1171,6 +1643,19 @@ impl<'a> Texts<'a> {
     /// One function, and whether it needs a `.chars`.
     fn function(&mut self, s: &Sig, body: &[Stmt]) -> E<(Vec<Stmt>, bool)> {
         self.holders = self.params(&self.own, s);
+        let mut named = None;
+        if self.of_lists() {
+            let params = self.holders.clone();
+            let mut more = Vec::new();
+            self.declared(0, body, &mut more);
+            self.holders.append(&mut more);
+            named = Some(self.aliased(body.to_vec()));
+            self.holders = params;
+        }
+        let body = match &named {
+            Some(b) => b.as_slice(),
+            None => body,
+        };
         let homes = self.holders.iter().map(|h| (h.0.clone(), self.home_of(&self.own, &h.0, &h.1))).collect();
         let mut more = Vec::new();
         self.declared(0, body, &mut more);
@@ -1178,14 +1663,15 @@ impl<'a> Texts<'a> {
         self.homes = homes;
         self.settle_homes(body);
         let mut body = self.stmts(body)?;
-        let needs = self.used.iter().any(|u| u == CALLER);
+        let caller = self.caller();
+        let needs = self.used.contains(&caller);
         // `main` has no caller to get one from: it makes its own, after the buffers, which come first
         if needs && self.own.2 == "main" {
             let mut i = 0;
             while i < body.len() && matches!(body[i], Stmt::Buffer(_, _, _, _) | Stmt::Records(_, _, _, _)) {
                 i += 1;
             }
-            body.insert(i, Stmt::Growing(String::from("WYVByte"), String::from(CALLER), Expr::Int(64), s.line));
+            body.insert(i, Stmt::Growing(self.holding(), caller, Expr::Int(64), s.line));
             return Ok((body, false));
         }
         Ok((body, needs))
@@ -1201,10 +1687,10 @@ impl<'a> Texts<'a> {
             return unsupported(s.line, String::from("an @effect on a function with strings in structs"));
         }
         for x in extra {
-            let ty = if x == CALLER {
-                Type::Record(String::from("growing WYVByte"), true, false)
+            let ty = if x == self.caller() {
+                Type::Record(format!("growing {}", self.holding()), true, false)
             } else {
-                Type::Record(String::from("reading WYVByte"), true, true)
+                Type::Record(format!("reading {}", self.holding()), true, true)
             };
             out.params.push(Param { name: x, ty, noalias: false });
         }
@@ -1236,18 +1722,42 @@ impl Program {
     }
 
     /// The program without strings in structs.
-    pub fn texted(mut self) -> E<Program> {
+    pub fn texted(self) -> E<Program> {
         if self.texts.is_empty() {
             return Ok(self);
         }
         let shapes = Shapes::of(&self);
+        self.without(&shapes)
+    }
+
+    /// The program without arrays in structs.
+    pub fn listed(mut self) -> E<Program> {
+        let types = without_twice(self.lists.iter().map(|l| l.2.clone()).collect());
+        for t in types.iter() {
+            self.structs.push((list_name(t), vec![(String::from(BOX_FIELD), Number::UInt64)]));
+            self.lists.push((list_name(t), String::from(BOX_FIELD), t.clone()));
+            self.ifaces.push((list_name(t), Vec::new(), 1));
+        }
+        for t in types {
+            let mut shapes = Shapes::of(&self);
+            shapes.texts = self.lists.iter().filter(|l| l.2 == t).map(|l| (l.0.clone(), l.1.clone())).collect();
+            shapes.elem = Some(t);
+            self = self.without(&shapes)?;
+        }
+        Ok(self)
+    }
+
+    /// The program without the strings, or the arrays, that `shapes` has.
+    fn without(mut self, shapes: &Shapes) -> E<Program> {
         let method = |n: &String, s: &Sig| (n.clone(), s.method, s.selector.clone());
+        // once, when the strings are seen to
+        let boxed = |grows: &[Method], n: &str, s: &Sig| if shapes.elem.is_some() { s.clone() } else { in_a_box(grows, n, s) };
         // those that make a text longer are only known in the end
         let sigs_with = |grows: &[Method]| {
             let mut sigs: Vec<(Method, Sig)> = Vec::new();
             for (n, all, _) in self.ifaces.iter() {
                 for s in all.iter() {
-                    sigs.push((method(n, s), in_a_box(grows, n, s)));
+                    sigs.push((method(n, s), boxed(grows, n, s)));
                 }
             }
             sigs
@@ -1259,7 +1769,7 @@ impl Program {
             for (n, defs, _) in self.impls.iter() {
                 for (d, b) in defs.iter() {
                     let own = method(n, d);
-                    let needs = at_hand(&shapes, &sigs, &grows, own.clone(), d.line).function(d, b)?.1;
+                    let needs = at_hand(shapes, &sigs, &grows, own.clone(), d.line).function(d, b)?.1;
                     if needs && !more.contains(&own) {
                         more.push(own);
                     }
@@ -1273,17 +1783,42 @@ impl Program {
         }
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
-                let mut t = at_hand(&shapes, &sigs, &grows, method(n, d), d.line);
-                let sig = t.sig(&in_a_box(&grows, n, d))?;
+                let mut t = at_hand(shapes, &sigs, &grows, method(n, d), d.line);
+                let sig = t.sig(&boxed(&grows, n, d))?;
                 *b = t.function(d, b)?.0;
                 *d = sig;
             }
         }
         for (n, all, _) in self.ifaces.iter_mut() {
             for s in all.iter_mut() {
-                *s = at_hand(&shapes, &sigs, &grows, method(n, s), s.line).sig(&in_a_box(&grows, n, s))?;
+                *s = at_hand(shapes, &sigs, &grows, method(n, s), s.line).sig(&boxed(&grows, n, s))?;
             }
         }
         Ok(self)
     }
+}
+
+/// What puts an array into a text, for each type of element. As for a string, the program stops if there is too much.
+pub fn lists_source(lists: &[(String, String, String)]) -> String {
+    let types = without_twice(lists.iter().map(|l| l.2.clone()).collect());
+    if types.is_empty() {
+        return String::new();
+    }
+    let sig = |t: &str| format!("+ (WYVUInteger)put{t}:(WYVArray<{t}> *)xs into:(WYVMutableArray<{t}> *)text");
+    let mut s = String::from("\n@interface WYVLists\n");
+    for t in types.iter() {
+        s.push_str(&format!("{};\n", sig(t)));
+    }
+    s.push_str("@end\n@implementation WYVLists\n");
+    for t in types.iter() {
+        let at_once = t != "BOOL" && Number::named(t).is_some();
+        let add = if at_once { String::from("[text addObjectsFromArray:xs];") } else { format!("for ({t} one in xs) {{ [text addObject:one]; }}") };
+        s.push_str(&sig(t));
+        s.push_str("\n{\n    WYVUInteger n = xs.count;\n    if (n == 0) { return 0; }\n    WYVUInteger at = text.count;\n");
+        s.push_str("    WYVUInteger a = 268435455 - n;\n    WYVUInteger b = 68719476735 - at;\n    ");
+        s.push_str(&add);
+        s.push_str("\n    return (at << 28) | n;\n}\n");
+    }
+    s.push_str("@end\n");
+    s
 }

@@ -1871,6 +1871,8 @@ partial def FCtx.addAll (c : FCtx) (x type : String) (level : Nat) (y : SExpr) :
   let (from', many) ← match c.view y, y with
     | some v, _ => pure (match v.start with | none => SExpr.var v.bytes | some s => .bin .add (.var v.bytes) s, v.length)
     | none, .var a => pure (.var a, .var (manyOf a))
+    -- a part of another array: see `partOf`
+    | none, .bin .add (.var a) (.bit .wadd start many) => pure (.bin .add (.var a) start, many)
     | none, _ => err c.line s!"the name of an array is needed here"
   let (count, room, all) := (GE.var .u64 (countName x), c.room x, GE.var .u64 ".all")
   let inner := { c with vars := (".was", .u64, false) :: (".many", .u64, false) :: c.vars }

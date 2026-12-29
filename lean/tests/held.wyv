@@ -1,0 +1,41 @@
+// Arrays as properties. A copy of a struct has an array of its own.
+@interface Player : Struct
+@property String *name;
+@property Array<int> *items;
+@property int score;
+@end
+@interface Player ()
+- (int)total;
+- (void)give:(Array<int> *)xs;
++ (Player)with:(int)n;
++ (int)sum:(Array<int> *)xs;
+@end
+@implementation Player
+- (int)total { int s = 0; for (int x in self.items) { s += x; } return s; }
+- (void)give:(Array<int> *)xs { self.items = xs; }
++ (Player)with:(int)n { Player p = [Player new]; Array<int> *xs = @[n, n + 1]; p.items = xs; p.name = @"made"; return p; }
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
+@end
+int main(void)
+{
+    Player a = [Player new];
+    Log(@"%zu", a.items.count);
+    a.items = @[3, 4, 5];
+    Player b = a;
+    b.items = @[7];
+    Log(@"%zu %d %d %d", a.items.count, a.items[2], b.items[0], [a total]);
+    [b give:a.items];
+    Log(@"%d %d", [b total], [Player sum:b.items]);
+    Array<int> *xs = a.items;
+    a.items = @[];
+    Log(@"%zu %d %zu", xs.count, xs[1], a.items.count);
+    MutableArray<Player> *ps = [MutableArray array];
+    [ps addObject:b];
+    [ps addObject:[Player with:10]];
+    for (Player p in ps) { for (int x in p.items) { Print(@"%d ", x); } }
+    Log(@"%zu %d %@", ps[1].items.count, ps[1].items[1], ps[1].name);
+    ps[0].items = xs;
+    ps[0].items = @[1, 2];
+    Log(@"%d %d", [ps[0] total], [ps[1] total]);
+    return 0;
+}
