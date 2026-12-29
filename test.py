@@ -371,6 +371,8 @@ INLINE = {  # name: (source, exit code, WVN code)
   "format: string as %zu": (text("String a = [String stringWithFormat:@\"%zu\", s];"), REFUSED, None),
   "format: unknown":    (text("String a = [String stringWithFormat:@\"%s\", s];"), REFUSED, None),
   "format: no literal": (text("String a = [String stringWithFormat:s];"), REFUSED, None),
+  "inside: a call": ("int main(void) { return (int)[WYVSystem close:3]; }", REFUSED, None),
+  "inside: in a block": ("int main(void) { MutableArray<int> *a = [MutableArray<int> array]; [a sortUsingComparator:^(int x, int y) { return [WYVSystem close:3] > 0; }]; return 0; }", REFUSED, None),
   "format: the language's own": ("@interface WYVFormat\n@end\n" + text("return;"), REFUSED, None),
   "return: a literal's join": (text("return;", more="+ (String)h:(String)s;\n").replace("@implementation T", "@implementation T\n+ (String)h:(String)s { String x = @\"x\"; return [x stringByAppendingString:s]; }"), OK, None),
   "log: ok":            (text("Log(@\"%@ %d %zu %f %.3f %c %% %d\", s, -1, n, 1.0f, 2.0, b[0], n > 1);"), OK, None),
@@ -1190,13 +1192,22 @@ def devices():
         clock = (EX / "bare/clock.wyv").read_text(); up = "ticks.count += 1;"
         for old, new, words in [
                 (up, "ticks.count = ticks.count * 2;", "read and then written"), (up, "ticks.count = [ticks count] + 1;", "read and then written"),
-                (up, "ticks.count += ticks.count;", "read and then written"), (up, 'Log(@"x");', "this program prints"), ("(atomic)", "(nonatomic)", "is `atomic`"),
+                (up, "ticks.count += ticks.count;", "read and then written"), (up, 'Log(@"x");', "this program prints"), ("(atomic)", "(nonatomic)", "`count` is `nonatomic`"),
+                ("[clock start];", "[clock start]; [clock clockDidFire];", "is for interrupt 34 to call"), ("[clock start];", "[[Clock at:0x09010000] clockDidFire];", "is for interrupt 34 to call"),
+                ("[clock start];", "[Device write32:1 to:5];", "what others are built on"), ("[clock start];", "[Shared release:0];", "what others are built on"),
                 ("Ticks *ticks = [Ticks shared];", "Ticks ticks = {1};", "one `Ticks` for the whole program"), ("clockDidFire", "clockDidFire:(int)x", "without arguments"),
                 ("- (void)start;", "@interrupt(34, at: 1)\n- (void)start;", "already calls"), ("@interface UART : Device", "@interface Z\n@interrupt(3, at: 4)\n+ (void)z;\n@end\n@implementation Z\n+ (void)z { }\n@end\n@interface UART : Device", "@interface of a `Device`")]:
             expect(old in clock, old); rc, out = built(clock.replace(old, new)); expect(rc == REFUSED and words in out, (words, out))
         rc, out = run(WYVEC, "exe", EX / "bare/clock.wyv", "-o", d / "x"); expect(rc == REFUSED and "--bare" in out, out)
         rc, out = built(clock); expect(rc == 0, out); ir = (d / "t.ll").read_text()
         expect(re.search(r"i32 34, label %n34\n", ir) and re.search(r"n34:\n.*\n  store i64 151060480", ir) and ir.count("atomicrmw add") == 1, ir)
+        bounce = (EX / "bare/bounce.wyv").read_text(); line = "            x = ball.x;\n"
+        for old, new, words in [
+                ("[uart printDigit:x]", "[uart printDigit:ball.x]", "`x` is `nonatomic`"), ("[uart printDigit:x]", "[uart printDigit:[ball x]]", "`x` is `nonatomic`"), ("    return 0;", "    ball.y = 3;\n    return 0;", "`y` is `nonatomic`"),
+                (line, line + "if (x > 9) { return 1; }", "leaving `@synchronized`"), (line, line + "if (x > 9) { break; }", "leaving `@synchronized`"),
+                (line, line + "[Processor waitForInterrupt];", "wait for ever"), ("@synchronized (ball)", "@synchronized (uart)", "is no `Shared`")]:
+            expect(old in bounce, old); rc, out = built(bounce.replace(old, new)); expect(rc in (REFUSED, UNSUPPORTED) and words in out, (words, out))
+        rc, out = built("int main(void) { int x = 1; @synchronized (x) { x = 2; } return x; }"); expect(rc == REFUSED and "there is none" in out, out)
         need = ["qemu-system-aarch64", "ld.lld", "clang"]
         lacks = [t for t in need if not shutil.which(t)]
         expect(not lacks or "boots" not in sys.argv, f"not here: {lacks}")
@@ -1210,6 +1221,11 @@ def devices():
         got = boots(d / "t.ll"); expect(got[0] == 133, got)
         for text, wanted in [(clock, (0, "tick\ntick\ntick\ndone\n")), (clock.replace(up, "ticks.count -= 1;"), (133, "tick\n")), (clock.replace("@interrupt(34", "@interrupt(35"), (133, ""))]:
             rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == wanted, (got, wanted))
+        # an interrupt that is made on purpose: under `@synchronized` it has to wait, and without it does not
+        force = "    UInteger seen = 0; UInteger a = 0; UInteger b = 0;\n    @synchronized (ball) {\n        a = ball.moves;\n        distributor.pending = 4;\n        for (UInteger i = 0; i < 100000; i++) { b = ball.moves; }\n    }\n    while (ball.moves == 0) { }\n    [uart printDigit:a]; [uart printDigit:b]; [uart printDigit:ball.moves];\n    return 0;\n"
+        waits = bounce.replace("@offset(0x822)", "@offset(0x204)\n@property UInt32 pending;\n@offset(0x822)").replace("    [clock start];\n", "").replace("    UInteger seen = 0;\n", force)
+        for text, wanted in [(bounce, "1 2\n2 4\n3 6\n"), (waits, "001"), (waits.replace("@synchronized (ball) {", "if (YES) {", 1), "011")]:
+            rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, wanted), (got, wanted))
 
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""

@@ -2,7 +2,7 @@
 
 use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
-use crate::devices::{Interrupt, Place, Register, PLACE};
+use crate::devices::{SYNCHRONIZED, Interrupt, Place, Register, PLACE};
 use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
@@ -2320,6 +2320,15 @@ impl Parser {
                 let body = self.stmts()?;
                 Ok(vec![Stmt::Pool(body, line)])
             }
+            Kind::At(n) if n == "synchronized" => {
+                self.skip();
+                self.expect("(")?;
+                let x = self.name("a variable with something that is `Shared`")?;
+                self.expect(")")?;
+                self.expect("{")?;
+                let body = self.stmts()?;
+                Ok(vec![Stmt::If(Expr::Call(String::from(SYNCHRONIZED), String::new(), vec![Expr::Var(x)]), body, Vec::new(), line)])
+            }
             Kind::At(n) if ["try", "throw", "catch", "finally"].contains(&n.as_str()) => {
                 fail(line, String::from("there are no exceptions: a method returns what went wrong, and what must not happen stops the program"))
             }
@@ -3170,28 +3179,32 @@ impl Parser {
         Ok(())
     }
 
-    /// `@property (atomic) UInt32 ticks;` of a `Shared`, without the `atomic`: there it is so, as in Objective-C, unless one
-    /// says otherwise.
-    fn atomic(&mut self) -> P<()> {
+    /// `@property (atomic) UInt32 ticks;` of a `Shared`, without the `atomic`: there it is so, as in Objective-C, unless it
+    /// says `nonatomic`. Does it?
+    fn atomic(&mut self) -> P<bool> {
         if !self.symbol_at(1, "(") {
-            return Ok(());
+            return Ok(false);
         }
-        let at = self.at + 2;
-        match self.tokens.get(at).map(|t| (t.kind.clone(), t.line)) {
-            Some((Kind::Word(w), l)) if w == "nonatomic" => {
-                fail(l, String::from("what is `Shared` is `atomic`: an interrupt may come at any time"))
-            }
-            Some((Kind::Word(w), _)) if w == "atomic" => {
+        let (mut says, mut not) = (false, false);
+        let mut at = self.at + 2;
+        while at < self.tokens.len() && !self.tokens[at].is_symbol(")") {
+            if self.tokens[at].is_word("atomic") {
                 self.tokens[at].kind = Kind::Word(String::from("assign"));
-                Ok(())
+                says = true;
             }
-            _ => Ok(()),
+            not = not || self.tokens[at].is_word("nonatomic");
+            at += 1;
         }
+        if says && not {
+            return fail(self.line(), String::from("a property is either `atomic` or `nonatomic`"));
+        }
+        Ok(not)
     }
 
     /// `@interface UART : Device`: where each register is, in front of the methods. Or the same for a `Shared`.
     fn device(&mut self, m: &mut Module, n: String, line: u64, shared: bool) -> P<()> {
         let mut regs: Vec<Register> = Vec::new();
+        let mut guarded: Vec<String> = Vec::new();
         let mut at = 0;
         loop {
             let t = self.peek();
@@ -3211,9 +3224,7 @@ impl Parser {
                 }
                 break;
             }
-            if shared {
-                self.atomic()?;
-            }
+            let is_guarded = shared && self.atomic()?;
             let (fields, locked, _) = self.property()?;
             if shared && locked {
                 return fail(t.line, String::from("a `readonly` property of a `Shared` would be zero for ever"));
@@ -3240,6 +3251,9 @@ impl Parser {
                 if locked {
                     m.readonly.push((n.clone(), f.clone()));
                 }
+                if is_guarded {
+                    guarded.push(f.clone());
+                }
                 regs.push((f, bits, at));
                 at += size;
             }
@@ -3262,7 +3276,7 @@ impl Parser {
             }
             m.interrupts.push(Interrupt { number, at, iface: n.clone(), selector: s.selector.clone(), line: s.line });
         }
-        m.devices.push((n.clone(), Place { registers: regs, shared, start: 0 }));
+        m.devices.push((n.clone(), Place { registers: regs, shared, guarded, start: 0 }));
         m.ifaces.push((n, sigs, line));
         Ok(())
     }

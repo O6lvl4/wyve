@@ -1,0 +1,122 @@
+// A ball that an interrupt moves, and that `main` reads: where it is takes two numbers, which are always of the same moment.
+
+/// The serial port of QEMU's `virt` machine, a PL011.
+@interface UART : Device
+@property UInt32 data;
+@offset(0x18)
+@property (readonly) UInt32 flags;
+
+- (void)print:(String *)text;
+- (void)printDigit:(UInteger)digit;
+@end
+
+@implementation UART
+
+- (void)print:(String *)text
+{
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((self.flags & 0x20) != 0) { }
+        self.data = text[i];
+    }
+}
+
+- (void)printDigit:(UInteger)digit
+{
+    while ((self.flags & 0x20) != 0) { }
+    self.data = 48 + digit;
+}
+
+@end
+
+@interface Ball : Shared
+@property (atomic) UInteger moves;
+// only inside of `@synchronized`, and in what an interrupt calls
+@property (nonatomic) UInteger x;
+@property (nonatomic) UInteger y;
+@end
+
+/// A PL031, which counts seconds, and sends interrupt 34 when it gets to `alarm`.
+@interface Clock : Device
+@property (readonly) UInt32 now;
+@property UInt32 alarm;
+@offset(0x10)
+@property UInt32 enabled;
+@offset(0x1C)
+@property UInt32 clear;
+
+- (void)start;
+@interrupt(34, at: 0x09010000)
+- (void)clockDidFire;
+@end
+
+@implementation Clock
+
+- (void)start
+{
+    self.alarm = self.now + 1;
+    self.enabled = 1;
+}
+
+- (void)clockDidFire
+{
+    self.clear = 1;
+    self.alarm = self.now + 1;
+
+    Ball *ball = [Ball shared];
+    ball.x += 1;
+    ball.y = ball.x * 2;
+    ball.moves += 1;
+}
+
+@end
+
+/// The two halves of a GICv2, which hands interrupts to the processor.
+@interface Distributor : Device
+@property UInt32 enabled;
+@offset(0x104)
+@property UInt32 lines32To63;
+@offset(0x822)
+@property Byte processorsOf34;
+@end
+
+@interface Receiver : Device
+@property UInt32 enabled;
+@property UInt32 lowestPriority;
+@end
+
+int main(void)
+{
+    Distributor *distributor = [Distributor at:0x08000000];
+    distributor.processorsOf34 = 1;
+    distributor.lines32To63 = 1 << 2;
+    distributor.enabled = 1;
+
+    Receiver *receiver = [Receiver at:0x08010000];
+    receiver.lowestPriority = 0xFF;
+    receiver.enabled = 1;
+
+    Clock *clock = [Clock at:0x09010000];
+    [clock start];
+
+    UART *uart = [UART at:0x09000000];
+    Ball *ball = [Ball shared];
+    UInteger seen = 0;
+    while (seen < 3) {
+        while (ball.moves == seen) {
+            [Processor waitForInterrupt];
+        }
+        seen = ball.moves;
+
+        UInteger x = 0;
+        UInteger y = 0;
+        @synchronized (ball) {
+            x = ball.x;
+            y = ball.y;
+        }
+        [uart printDigit:x];
+        [uart print:@" "];
+        [uart printDigit:y];
+        [uart print:@"\n"];
+    }
+    return 0;
+}
