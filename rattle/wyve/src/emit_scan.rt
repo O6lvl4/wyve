@@ -13,8 +13,6 @@ enum Look {
     Each(usize),
     /// If so many are left: the same, but only once
     Once(usize),
-    /// The first 128, by one question, and where the first that passes is without another one
-    Four,
     /// While more than so many are left: the same. So some are always left for `Last`
     Over(usize),
     /// Of 160 or more: pass over the first 32, unless those before are known to be the same, then over 128 at a time from
@@ -30,11 +28,6 @@ enum Look {
 /// The stages for long ones that mostly are the same, or differ soon. Measured on seven kinds of x86: without lining up
 /// it took up to 1.3 times as long as `memcmp`, and with 32 at a time up to 1.6 times.
 const LINED: [Look; 3] = [Look::Lined, Look::Over(32), Look::Last(32)];
-
-/// The same for the order of 288 or more, without masked loads. Most that differ do so early, but who knows in which 32: with a
-/// question for each of the first four, strings that differ somewhere in the first 97 took 1.1 times as long as with
-/// `memcmp`. With masked loads all of this is put in place where strings are compared, and got slower there.
-const LINED_ORDER: [Look; 4] = [Look::Four, Look::Lined, Look::Over(32), Look::Last(32)];
 
 /// The stages for `n` elements. Up to 32 there is no loop, so nothing to foretell. Most searches in long arrays end
 /// early, so the first ones are looked at before the wide loop starts. A CPU with masked loads has vectors of 64 bytes
@@ -307,31 +300,71 @@ impl<'a> Text<'a> {
         self.line(format!("ret i64 %{l}.straight"));
     }
 
-    /// The bits of 128 are two numbers of 64. Which of them has the first is chosen, not asked. Only for x86.
-    fn four(&mut self, l: &str, at: &str, next: &str) {
-        self.line(format!("{l}:"));
-        for (half, x, y) in [("lo", "a", "b"), ("hi", "c", "d")] {
-            for (i, x) in [x, y].iter().enumerate() {
-                let from = if half == "lo" { 32 * i } else { 64 + 32 * i };
-                self.line(format!("%{l}{x}.at = add i64 {at}, {from}"));
-                self.vector(&format!("{l}{x}"), &format!("%{l}{x}.at"), 32);
-                self.line(format!("%{l}{x}.bits = bitcast <32 x i1> %{l}{x}.hit to i32"));
-                self.line(format!("%{l}{x}.m = zext i32 %{l}{x}.bits to i64"));
-            }
-            self.line(format!("%{l}{y}.up = shl i64 %{l}{y}.m, 32"));
-            self.line(format!("%{l}.{half} = or i64 %{l}{x}.m, %{l}{y}.up"));
+    /// `%{l}.m`: a bit for each of the 64 from `at` on that passes. Only where a CPU has such bits, or in tests.
+    fn bits_of(&mut self, l: &str, at: &str) {
+        if self.on.masked {
+            self.vector(l, at, 64);
+            return self.line(format!("%{l}.m = bitcast <64 x i1> %{l}.hit to i64"));
         }
-        self.line(format!("%{l}.both = or i64 %{l}.lo, %{l}.hi"));
-        self.line(format!("%{l}.any = icmp ne i64 %{l}.both, 0"));
-        self.line(format!("%{l}.k = add i64 {at}, 128"));
-        self.if_any(l, next);
-        self.line(format!("%{l}.soon = icmp ne i64 %{l}.lo, 0"));
-        self.line(format!("%{l}.m = select i1 %{l}.soon, i64 %{l}.lo, i64 %{l}.hi, !unpredictable !{{}}"));
-        self.line(format!("%{l}.base = select i1 %{l}.soon, i64 0, i64 64, !unpredictable !{{}}"));
-        self.zeros(l);
-        self.line(format!("%{l}.first = add i64 %{l}.base, %{l}.zeros"));
-        self.line(format!("%{l}.r = add i64 {at}, %{l}.first"));
+        for (x, from) in [("a", 0), ("b", 32)] {
+            self.line(format!("%{l}{x}.at = add i64 {at}, {from}"));
+            self.vector(&format!("{l}{x}"), &format!("%{l}{x}.at"), 32);
+            self.line(format!("%{l}{x}.bits = bitcast <32 x i1> %{l}{x}.hit to i32"));
+            self.line(format!("%{l}{x}.m = zext i32 %{l}{x}.bits to i64"));
+        }
+        self.line(format!("%{l}.up = shl i64 %{l}b.m, 32"));
+        self.line(format!("%{l}.m = or i64 %{l}a.m, %{l}.up"));
+    }
+
+    /// `%{l}.r`: the first that passes of the 64 from `at` on and of the 64 from `then` on. Which of them has it is
+    /// chosen, not asked. If none passes it is 64 after `then`.
+    fn first_of(&mut self, l: &str, at: &str, then: &str) {
+        self.line(format!("%{l}.soon = icmp ne i64 %{l}x.m, 0"));
+        self.line(format!("%{l}.m = select i1 %{l}.soon, i64 %{l}x.m, i64 %{l}y.m, !unpredictable !{{}}"));
+        self.line(format!("%{l}.base = select i1 %{l}.soon, i64 {at}, i64 {then}, !unpredictable !{{}}"));
+        self.line(format!("%{l}.zeros = call i64 @llvm.cttz.i64(i64 %{l}.m, i1 false)"));
+        self.line(format!("%{l}.r = add i64 %{l}.base, %{l}.zeros"));
+    }
+
+    /// The order of more than 64. Up to 128 are looked at in two halves that may overlap, without a jump on whether they
+    /// differ. Of more, the first 128 by one question: most that differ do so there. Then up to 256 once more in two
+    /// halves. With a question for each 32 or 64, 129 to 300 bytes that are the same took 1.16 to 1.76 times as long as
+    /// `memcmp`: how many questions there are, nobody foresees.
+    fn longer(&mut self) {
+        let n = self.u.n.clone();
+        self.line(String::from(".longer:"));
+        self.line(format!("%.late = sub i64 %{n}, 64"));
+        self.line(format!("%.upto = icmp ule i64 %{n}, 128"));
+        self.line(String::from("br i1 %.upto, label %.p, label %.q"));
+        self.line(String::from(".p:"));
+        self.bits_of(".px", "0");
+        self.bits_of(".py", "%.late");
+        self.first_of(".p", "0", "%.late");
+        self.line(String::from("ret i64 %.p.r"));
+        self.line(String::from(".q:"));
+        self.bits_of(".qx", "0");
+        self.bits_of(".qy", "64");
+        self.line(String::from("%.q.both = or i64 %.qx.m, %.qy.m"));
+        self.line(String::from("%.q.any = icmp ne i64 %.q.both, 0"));
+        self.if_any(".q", ".then");
+        self.first_of(".q", "0", "64");
         self.line(String::from("br label %.here"));
+        self.line(String::from(".then:"));
+        self.line(format!("%.two = icmp ule i64 %{n}, 256"));
+        self.line(String::from("br i1 %.two, label %.t, label %.beyond"));
+        self.line(String::from(".t:"));
+        self.line(format!("%.t.k = sub i64 %{n}, 128"));
+        self.bits_of(".tx", "%.t.k");
+        self.bits_of(".ty", "%.late");
+        self.first_of(".t", "%.t.k", "%.late");
+        self.line(String::from("ret i64 %.t.r"));
+        self.line(String::from(".beyond:"));
+        if self.hands_over() {
+            self.rest_from(128);
+        } else {
+            self.line(String::from("br label %.l0"));
+            self.stages(".l", ".beyond", "128", &LINED);
+        }
     }
 
     /// On x86, up to 64 may go another way than what is longer.
@@ -350,21 +383,21 @@ impl<'a> Text<'a> {
         self.can_line() && !self.far
     }
 
-    /// Or those of `LINED_ORDER`? On Arm the order of short ones took up to 1.6 times as long with this beside them.
-    fn is_lined_order(&self) -> bool {
-        self.can_line() && self.far && self.on.x86 && !self.on.masked
+    /// Does it go by `longer`? On Arm the order of short ones took up to 1.6 times as long with this beside them.
+    fn in_halves(&self) -> bool {
+        self.is_apart() && self.can_line()
     }
 
     /// Does the order hand the rest over after 256? Most that differ do so before that. The rest goes 128 at a time, in a
-    /// function of its own, as the order of short ones got slower with it beside them. On x86 without masked loads
-    /// `LINED_ORDER` is as good.
+    /// function of its own, as the order of short ones got slower with it beside them. On x86 without masked loads it
+    /// is as good in place. By `longer` it is after 128.
     fn hands_over(&self) -> bool {
         self.can_line() && self.far && (!self.on.x86 || self.on.masked) && self.u.tests.len() == 1
     }
 
-    /// The loop of the first 256 then, and how many it takes at once.
-    fn first_loop(&self) -> (&'static str, usize) {
-        if self.on.masked { (".h0", 64) } else { (".f0", 32) }
+    /// Does it do so after a loop over the first 256, and not by `longer`?
+    fn has_first_loop(&self) -> bool {
+        self.hands_over() && !self.in_halves()
     }
 
     /// How many bytes the vectors have with which a long one goes: as many as those that most have, or 64 where these are
@@ -452,28 +485,15 @@ impl<'a> Text<'a> {
     fn to_many(&mut self) {
         if self.is_lined() {
             let n = self.u.n.clone();
-            self.line(format!("%.lined = icmp uge i64 %{n}, 160"));
-            self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
-        } else if self.is_lined_order() {
-            let n = self.u.n.clone();
-            self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
-            self.line(String::from("br i1 %.most, label %.longer, label %.s0"));
-            self.line(String::from(".longer:"));
-            self.line(format!("%.lined = icmp uge i64 %{n}, 288"));
+            self.line(format!("%.lined = icmp uge i64 %{n}, {}", if self.after { 128 } else { 160 }));
             self.line(String::from("br i1 %.lined, label %.l0, label %.f0"));
         } else if self.is_apart() {
             let n = self.u.n.clone();
             self.line(format!("%.most = icmp ugt i64 %{n}, 64"));
-            if self.hands_over() {
-                self.line(String::from("br i1 %.most, label %.longer, label %.s0"));
-                self.line(String::from(".longer:"));
-                self.until();
-                self.line(String::from("br label %.h0"));
-            } else {
-                self.line(format!("br i1 %.most, label %{}0, label %.s0", if self.on.masked { ".h" } else { ".f" }));
-            }
+            let long = if self.in_halves() { ".longer" } else if self.on.masked { ".h0" } else { ".f0" };
+            self.line(format!("br i1 %.most, label %{long}, label %.s0"));
         } else {
-            if self.hands_over() {
+            if self.has_first_loop() {
                 self.until();
             }
             self.line(String::from("br label %.f0"));
@@ -483,29 +503,33 @@ impl<'a> Text<'a> {
     /// Where the first loop ends: a round before that it stops by itself.
     fn until(&mut self) {
         let n = self.u.n.clone();
-        let (_, w) = self.first_loop();
         self.line(format!("%.far = icmp uge i64 %{n}, 512"));
-        self.line(format!("%.until = select i1 %.far, i64 {}, i64 %{n}", 256 + w));
+        self.line(format!("%.until = select i1 %.far, i64 288, i64 %{n}"));
     }
 
     /// Past the first 256 of 512 or more.
     fn over(&mut self, next: &str) {
-        let u = self.u;
-        self.line(format!("{}.out:", self.first_loop().0));
+        self.line(String::from(".f0.out:"));
         self.line(format!("br i1 %.far, label %.over, label %{next}"));
         self.line(String::from(".over:"));
+        self.rest_from(256);
+    }
+
+    /// Those before `from` are the same: ask the function for the rest.
+    fn rest_from(&mut self, from: u64) {
+        let u = self.u;
         for t in u.tests.iter() {
             if let Against::Array(b) = &t.rhs {
-                self.line(format!("%.over.a = getelementptr inbounds i8, ptr %{}, i64 256", t.arr));
-                self.line(format!("%.over.b = getelementptr inbounds i8, ptr %{b}, i64 256"));
+                self.line(format!("%.over.a = getelementptr inbounds i8, ptr %{}, i64 {from}", t.arr));
+                self.line(format!("%.over.b = getelementptr inbounds i8, ptr %{b}, i64 {from}"));
             }
         }
-        self.line(format!("%.over.n = sub i64 %{}, 256", u.n));
+        self.line(format!("%.over.n = sub i64 %{}, {from}", u.n));
         self.line(format!("%.over.r0 = call preserve_mostcc i64 @{REST}(ptr %.over.a, ptr %.over.b, i64 %.over.n)"));
         self.line(String::from("%.over.any = icmp ult i64 %.over.r0, %.over.n"));
         self.line(String::from("br i1 %.over.any, label %.over.found, label %.none"));
         self.line(String::from(".over.found:"));
-        self.line(String::from("%.over.r = add i64 %.over.r0, 256"));
+        self.line(format!("%.over.r = add i64 %.over.r0, {from}"));
         self.line(String::from("br label %.here"));
     }
 
@@ -513,16 +537,16 @@ impl<'a> Text<'a> {
     fn many(&mut self) {
         if self.is_apart() {
             self.straight(".s0");
-            let from = if self.is_lined_order() || self.hands_over() { ".longer" } else { ".many" };
-            self.way(if self.on.masked { ".h" } else { ".f" }, from, 65);
-            if self.is_lined_order() {
-                self.stages(".l", from, &LINED_ORDER);
+            if self.in_halves() {
+                self.longer();
+            } else {
+                self.way(if self.on.masked { ".h" } else { ".f" }, ".many", 65);
             }
         } else {
             self.way(".f", ".many", 33);
         }
         if self.is_lined() {
-            self.stages(".l", ".many", &LINED);
+            self.stages(".l", ".many", "0", &LINED);
         }
     }
 
@@ -530,7 +554,7 @@ impl<'a> Text<'a> {
         let n = self.u.n.clone();
         self.line(format!("{l}:"));
         self.line(format!("%{l}.k = phi i64 [ {at}, %{pred} ], [ %{l}.k2, %{l}.on ]"));
-        let n = if self.hands_over() && l == self.first_loop().0 { String::from(".until") } else { n };
+        let n = if self.has_first_loop() && l == ".f0" { String::from(".until") } else { n };
         self.line(format!("%{l}.left = sub i64 %{n}, %{l}.k"));
         self.line(format!("%{l}.fits = icmp {fits} i64 %{l}.left, {w}"));
         self.line(format!("br i1 %{l}.fits, label %{l}.look, label %{l}.out"));
@@ -542,7 +566,7 @@ impl<'a> Text<'a> {
         self.line(format!("{l}.on:"));
         self.line(format!("%{l}.k2 = add i64 %{l}.k, {w}"));
         self.line(format!("br label %{l}"));
-        if self.hands_over() && l == self.first_loop().0 {
+        if self.has_first_loop() && l == ".f0" {
             return self.over(next);
         }
         self.line(format!("{l}.out:"));
@@ -572,10 +596,6 @@ impl<'a> Text<'a> {
                 }
                 self.end_loop(l, w, next);
                 (k, out)
-            }
-            Look::Four => {
-                self.four(l, at, next);
-                (k, String::from(l))
             }
             Look::Lined => {
                 self.lined(l, at, next);
@@ -613,11 +633,11 @@ impl<'a> Text<'a> {
     }
 
     fn way(&mut self, name: &str, pred: &str, n: u64) {
-        self.stages(name, pred, looks(self.wide, self.far, self.on.masked, n));
+        self.stages(name, pred, "0", looks(self.wide, self.far, self.on.masked, n));
     }
 
-    fn stages(&mut self, name: &str, pred: &str, all: &[Look]) {
-        let mut at = String::from("0");
+    fn stages(&mut self, name: &str, pred: &str, at: &str, all: &[Look]) {
+        let mut at = String::from(at);
         let mut from = String::from(pred);
         for (i, look) in all.iter().enumerate() {
             let next = if i + 1 == all.len() { String::from(".none") } else { format!("{name}{}", i + 1) };

@@ -568,6 +568,11 @@ MASKED_SABOTAGE = [
   ("scan: masked, one too many", re.compile(r"(%\.g0\.not = shl i64) -1"), r"\1 -2"),
   ("scan: masked, one not seen", re.compile(r"%\.g0\.low = trunc i64 (\S+) to i32"), r"%.g0.fewer = lshr i64 \1, 1\n  %.g0.low = trunc i64 %.g0.fewer to i32"),
   ("scan: masked, all loaded", re.compile(r"(@llvm.masked.load.v32i8.p0\(ptr \S+, i32 1, <32 x i1>) %\.g0\.k"), r"\1 splat (i1 true)"),
+  ("order: a gap between the halves", "%.upto = icmp ule i64 %n, 128", "%.upto = icmp ule i64 %n, 130", "compare"),
+  ("order: the later half first", "%.p.soon = icmp ne", "%.p.soon = icmp eq", "compare"),
+  ("order: the last 128 begin too soon", "%.t.k = sub i64 %n, 128", "%.t.k = sub i64 %n, 129", "compare"),
+  ("order: the first 128 misplaced", "%.q.base = select i1 %.q.soon, i64 0, i64 64", "%.q.base = select i1 %.q.soon, i64 0, i64 32", "compare"),
+  ("order: the rest misplaced", "%.over.r = add i64 %.over.r0, 128", "%.over.r = add i64 %.over.r0, 96", "compare"),
 ]
 OUTPUT_SABOTAGE = [
   ("print: one byte only", "[ %text.length, %.entry ]", "[ 1, %.entry ]"),
