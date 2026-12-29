@@ -6,7 +6,7 @@
 //! compile, the interface `World` of `Physics` is called `Physics$World`, so names in two packages never meet.
 
 use crate::constants::{given_in, Constants};
-use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES};
+use crate::lex::{as_written, is_language_name, mistake, own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token, FILE_LINES, PACKAGE};
 use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::results;
@@ -1105,6 +1105,7 @@ impl Files {
             text = text.replace(&format!("{}/", d), "");
         }
         text = text.replace("WYVString_added", "String");
+        text = text.replace(PACKAGE, "");
         for p in self.packages.iter() {
             text = text.replace(&format!("{}$", p.unique), "");
         }
