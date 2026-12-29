@@ -51,6 +51,9 @@ def IOp.span : IOp → Span → Span → Option Span
 /-- The same without its check. -/
 def IOp.bare : IOp → IOp | .add => .wadd | .sub => .wsub | .mul => .wmul | op => op
 
+/-- Without a sign, these give no more than what they start from. -/
+def IOp.shrinks : IOp → Bool | .sub | .div | .rem | .shr => true | _ => false
+
 /-- The result of `a op b`, if it fits whatever they are. -/
 def fitting (t : GTy) (op : IOp) (a b : Span) : Option Span := if t.counts then (op.span a b).filter (·.within t) else none
 
@@ -60,7 +63,9 @@ def GE.range (A : Ranges) : {t : GTy} → GE t → Span
   | _, .i64 v => (v.toInt, v.toInt)
   | _, .u64 v => (v.toNat, v.toNat)
   | _, .u8 v => (v.toNat, v.toNat)
-  | _, .bin t op a b => (fitting t op (a.range A) (b.range A)).getD t.span
+  | _, .bin t op a b => match fitting t op (a.range A) (b.range A) with
+    | some s => s
+    | none => if t == .u64 && op.shrinks then (0, (a.range A).2) else t.span
   | _, .conv a b e => if a.isWhole && b.isWhole && (e.range A).within b then e.range A else b.span
   | t, _ => t.span
 

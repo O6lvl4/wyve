@@ -188,6 +188,26 @@ theorem convert_int (o : FOps) {a b : GTy} (ha : a.isWhole = true) (hb : b.isWho
       · exact absurd h (by simp))
   | _ => simp [GTy.isWhole] at hb
 
+theorem shrinks_ok (o : FOps) {op : IOp} (hs : op.shrinks = true) {x y v : BitVec 64} (h : arith o .u64 op x y = .ok v) : v.toNat ≤ x.toNat := by
+  have fit {r : Nat} (hr : r ≤ x.toNat) (h : (if r < 2 ^ 64 then Except.ok (BitVec.ofNat 64 r) else .error Stop.trap) = .ok v) : v.toNat ≤ x.toNat := by
+    split at h
+    · next hr' => cases h; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hr']; exact hr
+    · exact absurd h (by simp)
+  cases op with
+  | sub => simp only [arith, IOp.u64] at h; split at h
+           · exact absurd h (by simp)
+           · exact fit (Nat.sub_le _ _) h
+  | div => simp only [arith, IOp.u64] at h; split at h
+           · exact absurd h (by simp)
+           · exact fit (Nat.div_le_self _ _) h
+  | rem => simp only [arith, IOp.u64] at h; split at h
+           · exact absurd h (by simp)
+           · exact fit (Nat.mod_le _ _) h
+  | shr => simp only [arith, IOp.u64] at h; split at h
+           · cases h; rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; exact Nat.div_le_self _ _
+           · exact absurd h (by simp)
+  | _ => exact absurd hs (by simp [IOp.shrinks])
+
 /-- What `e` comes to is in its range. -/
 theorem range_ok {o : FOps} {f : Frame} {A : Ranges} (hA : f.In A) {t : GTy} (e : GE t) : ∀ {v : t.den}, e.eval o f = .ok v → (e.range A).has (t.int v) := by
   induction e with
@@ -198,7 +218,22 @@ theorem range_ok {o : FOps} {f : Frame} {A : Ranges} (hA : f.In A) {t : GTy} (e 
     simp only [GE.eval, bind, Except.bind] at h
     simp only [GE.range]
     cases hf : fitting t op (a.range A) (b.range A) with
-    | none => exact int_span t v
+    | none =>
+      simp only
+      split
+      · next hs =>
+        simp only [Bool.and_eq_true, beq_iff_eq] at hs
+        obtain ⟨rfl, hs⟩ := hs
+        cases h1 : a.eval o f with
+        | error => rw [h1] at h; exact absurd h (by simp)
+        | ok x =>
+          cases h2 : b.eval o f with
+          | error => rw [h1, h2] at h; exact absurd h (by simp)
+          | ok y =>
+            rw [h1, h2] at h
+            have := shrinks_ok o hs h; have := (iha h1).2
+            simp only [Span.has, GTy.int] at *; omega
+      · exact int_span t v
     | some s =>
       cases h1 : a.eval o f with
       | error => rw [h1] at h; exact absurd h (by simp)
