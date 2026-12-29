@@ -68,6 +68,8 @@ pub struct Shapes {
     changes: bool,
     /// The fields that are arrays
     lists: Vec<(String, String)>,
+    /// Is anything ever taken out of an array?
+    removes: bool,
     /// The methods that write to `self`
     changing: Vec<(String, String)>,
 }
@@ -85,7 +87,7 @@ fn without_twice(all: Vec<String>) -> Vec<String> {
 impl Shapes {
     pub fn of(p: &Program) -> Shapes {
         let lists = p.lists.iter().map(|l| (l.0.clone(), l.1.clone())).collect();
-        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, changing: p.changing() }
+        Shapes { structs: p.structs.clone(), parts: p.parts.clone(), texts: p.texts.clone(), elem: None, changes: false, lists, removes: p.impls.iter().any(|i| i.1.iter().any(|d| removes(&d.1))), changing: p.changing() }
     }
 
     /// Is this field an array?
@@ -244,6 +246,16 @@ fn names_string(x: &str, body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Record(ty, y, _, _, _) if ty == "WYVString" && y == x) || s.bodies().iter().any(|b| names_string(x, b)))
 }
 
+/// Does it take something out of an array that is not in a struct?
+fn removes(b: &[Stmt]) -> bool {
+    let takes = |e: &Expr| matches!(e, Expr::Call(x, f, _) if x != CHANGE && (f == "removeLastObject" || f == "removeAllObjects"));
+    b.iter().any(|s| s.exprs().iter().any(|e| takes(e)) || s.bodies().iter().any(|b| removes(b)))
+}
+
+fn uses_slot(e: &Expr) -> bool {
+    matches!(e, Expr::Var(x) if x.starts_with(".slot.")) || e.parts().iter().any(|a| uses_slot(a))
+}
+
 /// Is some of it worked out only if the rest says so?
 fn has_choice(e: &Expr) -> bool {
     matches!(e, Expr::Binary(Op::And | Op::Or, _, _)) || matches!(e, Expr::Call(x, _, _) if x.starts_with('#') && x != "#make") || e.parts().iter().any(|a| has_choice(a))
@@ -326,6 +338,8 @@ struct Texts<'a> {
     line: u64,
     /// The texts that were used
     used: Vec<String>,
+    /// The `m$…` from the pass for another kind of field that have the strings, or arrays, of a struct that stays
+    passing: Vec<String>,
 }
 
 fn path_of(x: &str) -> Vec<&str> {
@@ -930,7 +944,7 @@ impl<'a> Texts<'a> {
     /// Is it a struct that stays where it is, so that a copy of it needs arrays of its own?
     fn is_kept(&self, e: &Expr) -> bool {
         self.change() && !one_text(&self.own.0) && match e {
-            Expr::Var(x) => !x.starts_with("m$"),
+            Expr::Var(x) => !x.starts_with("m$") || self.passing.contains(x),
             Expr::Index(_, _) => true,
             Expr::Send(to, s, all) => all.is_empty() && s.starts_with('.') && self.is_kept(to),
             _ => false,
@@ -1393,7 +1407,20 @@ impl<'a> Texts<'a> {
         // what a method gives back is made in the pool that is open, and goes from there to where the old one is
         let here = self.level_text(self.level);
         let is_new = self.change() && dest.is_some() && here != want && self.target(e).is_some();
+        // nothing in it is read from where it goes
+        let mut read = Vec::new();
+        self.looks(e, &mut read);
         let (e, h) = self.made(e, if is_new { &here } else { want })?;
+        let e = match (e, dest) {
+            (Expr::Call(n, make, es), Some(there)) if self.change() && make == "#make" && read.is_empty() => {
+                let fields = self.shapes.written(&n);
+                let es = if fields.len() != es.len() { es } else {
+                    es.into_iter().zip(fields.iter()).map(|(e, f)| if matches!(self.shapes.walk(&n, &[f.as_str()]), Got::Text) { self.over(e, there(f)) } else { e }).collect()
+                };
+                Expr::Call(n, make, es)
+            }
+            (e, _) => e,
+        };
         if h == want && !own || !self.shapes.has_text(ty) {
             return Ok(vec![last(e)]);
         }
@@ -1405,6 +1432,26 @@ impl<'a> Texts<'a> {
         let mut all = vec![Stmt::Record(String::from(ty), m.clone(), vec![e], false, line)];
         all.append(&mut self.moved(&m, ty, &h, want, own, dest, line)?);
         all.push(last(var(&m)));
+        Ok(vec![block(all, line)])
+    }
+
+    /// `[x addObject:e]` for structs. Where one was removed, the array still has the numbers of its strings, or arrays, which are
+    /// nobody's now: the new ones go to their places.
+    fn adding(&mut self, x: &str, ty: &str, e: &Expr, home: &str, line: u64) -> E<Vec<Stmt>> {
+        let add = |e: Expr| Stmt::Do(Expr::Call(String::from(x), String::from("addObject:"), vec![e]), line);
+        if !self.change() || !self.shapes.removes {
+            return self.with(ty, e, home, line, None, &add);
+        }
+        let slot = |f: &str| format!(".slot.{}", f);
+        let mut all = self.with(ty, e, home, line, Some(&|f| var(&slot(f))), &add)?;
+        if let [Stmt::Do(Expr::Call(_, _, args), _)] = all.as_slice() {
+            if !args.iter().any(|a| uses_slot(a)) {
+                return Ok(all);
+            }
+        }
+        for f in self.shapes.within(ty) {
+            all.insert(0, Stmt::Record(String::from("#slot"), slot(&f), vec![var(&format!("{}.{}", x, f))], false, line));
+        }
         Ok(vec![block(all, line)])
     }
 
@@ -1581,6 +1628,18 @@ impl<'a> Texts<'a> {
                 if es.len() != 1 {
                     return Ok(vec![s.clone()]);
                 }
+                if self.change() && x.starts_with("m$") {
+                    self.passing.retain(|y| y != x);
+                    self.homes.retain(|h| h.0 != *x);
+                    // on its way to where it is copied: one copy will do
+                    let passes = self.is_kept(&es[0]);
+                    let (e, h) = self.made(&es[0], &want)?;
+                    self.homes.insert(0, (x.clone(), h));
+                    if passes {
+                        self.passing.push(x.clone());
+                    }
+                    return Ok(vec![Stmt::Record(ty.clone(), x.clone(), vec![e], false, l)]);
+                }
                 let (e, own) = match unmarked(&es[0]) {
                     (e, LENT) => (e, false),
                     (e, OWN) => (e, true),
@@ -1672,7 +1731,7 @@ impl<'a> Texts<'a> {
                 let add = |e: Expr| Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![e]), l);
                 if let Some((h, _, Got::Struct(ty))) = self.at(x) {
                     let home = self.home(&h);
-                    return self.with(&ty, &args[0], &home, l, None, &add);
+                    return self.adding(x, &ty, &args[0], &home, l);
                 }
                 if self.is_text(x) {
                     return self.fixed(x);
@@ -1687,8 +1746,7 @@ impl<'a> Texts<'a> {
                             return Ok(vec![s.clone()]);
                         }
                         let one = index(y, var(".j"));
-                        let add = |e: Expr| Stmt::Do(Expr::Call(x.clone(), String::from("addObject:"), vec![e]), l);
-                        let body = self.with(&ty, &one, &home, l, None, &add)?;
+                        let body = self.adding(x, &ty, &one, &home, l)?;
                         return Ok(vec![Stmt::Loop(String::from(".j"), 0, 0, var(&many_of(y)), body, l)]);
                     }
                     return Ok(vec![Stmt::Do(Expr::Call(x.clone(), m.clone(), vec![self.expr(&args[0])?]), l)]);
@@ -2119,7 +2177,7 @@ fn path_to(x: &str, field: &str) -> String {
 
 /// Of a function at hand.
 fn at_hand<'a>(shapes: &'a Shapes, sigs: &'a [(Method, Sig)], grows: &'a [Method], own: Method, line: u64) -> Texts<'a> {
-    Texts { shapes, sigs, grows, own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new() }
+    Texts { shapes, sigs, grows, own, holders: Vec::new(), homes: Vec::new(), level: 0, line, used: Vec::new(), passing: Vec::new() }
 }
 
 impl<'a> Texts<'a> {

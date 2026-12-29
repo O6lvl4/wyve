@@ -2849,6 +2849,22 @@ impl<'a> Ctx<'a> {
                 self.stmt(&Stmt::Declare(t.unwrap_or(Number::Int), x.clone(), e, *line))
             }
             // strings and structs have their type by now: see `surface.rt`
+            // what an array of numbers that grows has where the next one goes, or 0 if there is no room: see `texts.rt`
+            Stmt::Record(ty, x, es, _, line) if ty == "#slot" => {
+                let mut c = self.at(*line);
+                let a = match es.first() {
+                    Some(Expr::Var(a)) => a.clone(),
+                    _ => return c.err(String::from("the name of an array is needed here")),
+                };
+                let of = match c.grown(&a) {
+                    Some(g) => count_name(g),
+                    None => return c.err(format!("`{}` does not grow", a)),
+                };
+                c.add_var(x.clone(), Number::UInt64, false);
+                let test = cmp(Number::UInt64, Op::Lt, uv(&of), c.room(&a));
+                let there = Val::Load(Number::UInt64, a.clone(), size_name(&a), Box::new(uv(&of)));
+                Ok((branch(test, set(x, there), set(x, u64_of(0))), c))
+            }
             Stmt::Record(ty, x, es, _, line) if ty == "#auto" => {
                 let e = es.first().cloned().unwrap_or(ei(0));
                 let c = self.at(*line);

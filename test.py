@@ -2547,7 +2547,10 @@ def owned_strings():
 REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1;", "p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0];",
     "if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0];", "P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0];", "p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0];", "p = [p with:i]; p.xs[0] = 1; sum += p.xs[0];",
     "p.ys = @[1, i]; sum += p.ys[0];", "p.ys = w; ps[0] = p; sum += ps[0].ys[0];", "P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0];",
-    "p.s = [String stringWithFormat:@\"%d\", i]; sum += p.s.length > 0 ? 1 : 0;", "ps[0].s = @\"abc\"; p.s = [ps[0].s substringFromIndex:1]; sum += (int)p.s.length - 1;"]
+    "p.s = [String stringWithFormat:@\"%d\", i]; sum += p.s.length > 0 ? 1 : 0;", "ps[0].s = @\"abc\"; p.s = [ps[0].s substringFromIndex:1]; sum += (int)p.s.length - 1;",
+    # an array that is emptied and filled again: the places of what was in it are used again
+    "[ps removeAllObjects]; P q = [P new]; q.s = @\"abc\"; q.ys = w; [ps addObject:q]; sum += (int)ps.count;", "[ps removeLastObject]; [ps addObject:p]; [ps addObject:p]; [ps removeLastObject]; sum += (int)ps.count;",
+    "[ps removeAllObjects]; P q = p; q.s = @\"abcdefgh\"; [ps addObject:q]; ps[0] = q; sum += (int)ps[0].s.length - 7;"]
 def replaced():
     """A property that gets another array again and again needs no more memory for it, in main and in a method."""
     with tempfile.TemporaryDirectory() as d:
