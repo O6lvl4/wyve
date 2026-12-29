@@ -301,17 +301,38 @@ impl Program {
         Ok((out, starts, up(at, align), align))
     }
 
+    /// Is there no string and no array in the struct, nor in those inside it? The elements would have a text of their own.
+    fn is_flat(&self, deep: usize, ty: &str) -> bool {
+        deep > 0 && !self.texts.iter().any(|t| t.0 == ty) && !self.lists.iter().any(|l| l.0 == ty)
+            && self.parts.iter().filter(|p| p.0 == ty).all(|p| self.is_flat(deep - 1, &p.2))
+    }
+
     /// Puts the fields of the structs inside others in their place.
     pub fn settle(mut self) -> E<Program> {
         let mut parts = Vec::new();
         for p in std::mem::take(&mut self.parts) {
             if p.2 == "WYVString" {
                 self.texts.push((p.0, p.1));
+            } else if let Some(t) = p.2.strip_prefix("[") {
+                let of = String::from(t.strip_suffix("]").unwrap_or(t));
+                self.lists.push((p.0, p.1, of));
             } else {
                 parts.push(p);
             }
         }
         self.parts = parts;
+        for (n, f, t) in self.lists.iter() {
+            if Number::named(t).is_some() {
+                continue;
+            }
+            let line = self.iface(n).map_or(1, |i| i.2);
+            if self.fields(t).is_none() {
+                return wrong(line, format!("`{}` is not a type", t));
+            }
+            if !self.is_flat(self.structs.len() + 1, t) {
+                return unsupported(line, format!("`{}`, an array in a struct, of structs that have strings or arrays themselves", f));
+            }
+        }
         if !self.texts.is_empty() {
             // what strings are sorted by
             let fields = vec![(String::from("key"), Number::UInt64), (String::from("place"), Number::UInt64)];

@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! `wyvec`, written again in Rattle. The one in `lean/` is what it is held against, and what is shipped.
+//! `wyvec`, written again in Rattle. The one in `lean/` is what it is held against.
 
 pub mod blocks;
 pub mod conform;
@@ -24,6 +24,7 @@ pub mod opt;
 pub mod packages;
 pub mod parse;
 pub mod program;
+pub mod range;
 pub mod reassoc;
 pub mod rows;
 pub mod selves;

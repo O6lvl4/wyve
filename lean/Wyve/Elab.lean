@@ -249,7 +249,18 @@ partial def Module.spread (m : Module) (seen : List String) (n : String) : E (Fi
 /-- Puts the fields of the structs inside others in their place. -/
 def Module.settle (m : Module) : E Module := do
   let (texts, parts) := m.parts.partition (·.2.2 == "WYVString")
-  let m := { m with parts, texts := texts.map fun (n, f, _) => (n, f),
+  let (lists, parts) := parts.partition (·.2.2.startsWith "[")
+  let lists := lists.map fun (n, f, t) => (n, f, ((t.drop 1).dropEnd 1).toString)
+  for (n, f, t) in lists do
+    let line := ((m.ifaces.lookup n).map (·.2)).getD 1
+    if (typeNames.lookup t).isNone then
+      if (m.structs.lookup t).isNone then err line s!"`{t}` is not a type"
+      -- the elements would have a text, or an array, of their own
+      let rec plain : Nat → String → Bool
+        | 0, _ => false
+        | k + 1, t => !(texts.any (·.1 == t) || lists.any (·.1 == t)) && (parts.filter (·.1 == t)).all fun (_, _, s) => plain k s
+      unless plain (m.structs.length + 1) t do err line (unsupported := true) s!"`{f}`, an array in a struct, of structs that have strings or arrays themselves"
+  let m := { m with parts, lists, texts := texts.map fun (n, f, _) => (n, f),
                     -- see `Sorting.byText`
                     structs := if texts.isEmpty then m.structs else m.structs ++ [("WYVStart", [("key", .u64), ("place", .u64)])] }
   if m.parts.isEmpty then return m
@@ -327,14 +338,15 @@ def elabProg (m : Module) (marks : Bool := false) : E Prog := do
       let (d, ds) ← d.tables shapes
       return (d, ← tablesIn ds b), l)
   let ifaces ← if !tables then pure m.ifaces else m.ifaces.mapM fun ((n, sigs, l) : String × List Sig × Nat) => return (n, ← sigs.mapM fun s => return (← s.tables shapes).1, l)
-  let m ← { m with impls, ifaces }.texted
+  let m ← { m with impls, ifaces }.listed
+  let m ← m.texted
   -- as in Objective-C, a string made of bytes is not changed when they are
   let copied (e : SExpr) : SExpr := match e with | .call "WYVString" "stringWithBytes:length:" _ => .send e "stringByAppendingString:" [.string []] | e => e
   let impls := m.impls.map fun ((n, defs, l) : String × List (Sig × List SStmt) × Nat) => (n, defs.map fun ((d, b) : Sig × List SStmt) => (d, b.map (SStmt.mapped copied)), l)
   let m : Module := { m with impls }
   let formats := (m.impls.flatMap fun ((_, defs, _) : String × List (Sig × List SStmt) × Nat) => defs.flatMap fun d => d.2.flatMap (·.formats)).eraseDups
   let mine := m.impls.length
-  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ if tables || has (·.hasCopy) then preludeCopy else "") with
+  let m ← match parse (prelude ++ formatSource formats ++ (if tables then preludeTables else "") ++ (if tables || !m.lists.isEmpty || has (·.hasCopy) then preludeCopy else "") ++ listsSource (m.lists.map (·.2.2)).eraseDups) with
     | .ok q =>
       let own := (q.ifaces.lookup "WYVString").map (·.1) |>.getD []
       for s in (m.ifaces.lookup addedToStrings).map (·.1) |>.getD [] do
