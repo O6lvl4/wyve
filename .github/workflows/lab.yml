@@ -10,4 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: grep -m1 'model name' /proc/cpuinfo; for a in "" "-falign-loops=64"; do echo "way $a"; clang -O3 -march=native -w $a m.c w.ll -o m && ./m; done
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo
+          for a in "" "-falign-loops=64"; do echo "way $a"
+            for n in $(cut -d' ' -f1 names); do clang -O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w $a -c w$n.ll -o w$n.o; objcopy --redefine-sym Work_sumOf_=w$n w$n.o; objcopy --keep-global-symbol=w$n w$n.o; done
+            clang -O3 -march=native -w $a m.c w?.o -o m && ./m && ./m; done

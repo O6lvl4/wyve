@@ -1,0 +1,10 @@
+0 base
+1 8,31,pos,one
+2 8,sum,one
+3 8,nest
+4 8,31,pos,nest
+5 16,sum,again,one
+6 16,31,sum,again,one
+7 16,31,pos,sum,again,one
+8 16,31,pos,sum,again
+9 16,sum,again,nest

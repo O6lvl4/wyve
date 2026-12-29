@@ -7,7 +7,6 @@ typedef uint64_t U; typedef int64_t I; typedef const uint8_t* P;
 #define NI __attribute__((noinline))
 #define T __builtin_trap()
 #define ADD(a,b) if(__builtin_expect(__builtin_add_overflow(a,b,&a),0))T
-I Work_sumOf_(P,U);
 NI I c_sum(P s,U n){I sum=0,v=0;for(U i=0;i<n;i++)if(s[i]==',') {sum+=v;v=0;}else v=v*10+s[i]-48;return sum+v;}
 #define SMALL(v) ((U)((v)+(1ll<<36))>>37==0)
 #define SLOW {uint8_t c=s[i];if(c==','){ADD(sum,v);v=0;}else{if(__builtin_mul_overflow(v,10,&v))T;I d=c;ADD(v,d);I m=-48;ADD(v,m);}i++;}
@@ -49,7 +48,7 @@ NI I flat16b(P s,U n){I sum=0,v=0;U i=0;while(i<n){if(n-i>=16&&POS(v)&&EX((U)sum
 NI I sgn16b(P s,U n){I sum=0,v=0;U i=0,e=n<16?0:n-15;while(i<n){while(i<e&&EX(S32(v))&&SUM61){EIGHTQ if(!EX(S32(v)))break;EIGHTQ}if(i<n)SLOW}ADD(sum,v);return sum;}
 NI I flats(P s,U n){I sum=0,v=0;U i=0;while(i<n){if(n-i>=16&&EX(S32(v))&&SUM61){EIGHTQ if(EX(S32(v))){EIGHTQ}}else SLOW}ADD(sum,v);return sum;}
 typedef struct{const char*n;I(*f)(P,U);}F;
-static F v[]={{"c",c_sum},{"wyve",Work_sumOf_},{"last",last},{"pos16b",pos16b},{"flat16b",flat16b},{"sgn16b",sgn16b},{"flats",flats}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
+I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);I w5(P,U);I w6(P,U);I w7(P,U);I w8(P,U);I w9(P,U);static F v[]={{"c",c_sum},{"last",last},{"pos16b",pos16b},{"both16",both16},{"W_base",w0},{"W_8_31_pos_one",w1},{"W_8_sum_one",w2},{"W_8_nest",w3},{"W_8_31_pos_nest",w4},{"W_16_sum_again_one",w5},{"W_16_31_sum_again_one",w6},{"W_16_31_pos_sum_again_one",w7},{"W_16_31_pos_sum_again",w8},{"W_16_sum_again_nest",w9}};enum{K=sizeof v/sizeof*v,R=61,N=1<<20};
 static uint8_t t[N];static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e6+q.tv_nsec/1e3;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static void race(const char*w){static double d[K][R];I want=c_sum(t,N);for(int r=0;r<R;r++)for(int j=0;j<K;j++){int k=(j+r)%K;double x=now();I g=v[k].f(t,N);d[k][r]=now()-x;if(g!=want){printf("WRONG %s\n",v[k].n);exit(1);}}
