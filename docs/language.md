@@ -174,7 +174,7 @@ in hexadecimal or as `'a'`.
 - `test ? a : b` works out only the side it takes.
 - `a ?: b` is `a` unless that is 0, and works `a` out once. `a = b = 0;` sets both, the last one first.
 - `auto x = e;` has the type of `e`, as in C23, and `const auto x = e;` does not change. So do `for (auto x in xs)` and
-  `for (auto i = 0; …)`. `__auto_type` is the same.
+  `for (auto i = 0; …)`. An element that does not change is `for (const auto x in xs)`. `__auto_type` is the same.
 - `x += e;`, the same with any other operator, `x++;` and `x--;` are statements, not values.
 - `if`/`else`, `for`, `while`, `do … while`, `switch`, `break`, `continue`, `return`, and recursion.
 - `[text length]` and `[xs count]` are the length of a string or of any array.
