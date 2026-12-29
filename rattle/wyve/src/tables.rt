@@ -15,6 +15,7 @@ use crate::surface::{BOX, BOX_FIELD};
 use crate::texts::{Field, Shapes};
 use crate::tree::*;
 use crate::walk::*;
+use crate::lex::mistake;
 
 #[derive(Clone, PartialEq)]
 pub enum Table {
@@ -484,6 +485,12 @@ impl<'a> Tables<'a> {
         }
         match self.inside(a) {
             Some((d, _, false, _)) => frozen(&d, DICTIONARY, line),
+            Some((_, s, _, f)) if self.shapes.is_list(&s, &f) => {
+                let mut m = mistake(line, format!("giving an array to a `{}` in a dictionary", s));
+                m.unsupported = true;
+                m.notes.push(String::from("take it out, change it, and put it back"));
+                Err(vec![m])
+            }
             Some((d, s, _, f)) => self.put_struct(&d, &s, &format!(".{}", f), self.shapes.field(&s, &f), i, add, e, line),
             None => Ok(Stmt::Assign(String::from(a), i, add, e, line)),
         }
