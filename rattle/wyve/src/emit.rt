@@ -354,6 +354,10 @@ impl<'a> Text<'a> {
     fn worked(&mut self, t: Number, f: MathOp, d: &str, a: &str, tag: &str) {
         let ty = text_of(t);
         let name = f.name();
+        if f.is_hint() {
+            // what it says stands at the jump: see `said_of`
+            return self.line(format!("{d} = or i1 {a}, false"));
+        }
         if f == MathOp::Abs {
             let least = if ty == "i32" { "-2147483648" } else { "-9223372036854775808" };
             self.line(format!("%.o{tag} = icmp eq {ty} {a}, {least}"));
@@ -1096,6 +1100,19 @@ fn asks_rare(b: &Block) -> Option<bool> {
     }
 }
 
+/// What the program says of the condition of this jump. The weights are those that clang takes.
+fn said_of(b: &Block) -> Option<&'static str> {
+    match (&b.end, b.code.last()) {
+        (End::Branch(Opnd::Reg(_, c), _, _), Some(Instr::Math(_, f, d, _))) if c == d => match f {
+            MathOp::Unforeseen => Some(", !unpredictable !{}"),
+            MathOp::Mostly => Some(", !prof !{!\"branch_weights\", i32 2000, i32 1}"),
+            MathOp::Seldom => Some(", !prof !{!\"branch_weights\", i32 1, i32 2000}"),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// `c ? a : b`, or an `if` that goes on either way. In `orderShort:` and `orderBefore:` it is where two strings differ, and in `sinf(x)` and
 /// its like that depends on the number, half of the time
 /// one and half of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
@@ -1397,7 +1414,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>) -> (String, Vec<String>) {
         if let (Some((_, end)), Some(last)) = (told.ends.iter().find(|e| e.0 == b.label), t.out.last_mut()) {
             last.push_str(end);
         }
-        if let (true, Some(last)) = ((f.iface == "WYVMath" || matches!(f.symbol.as_str(), "WYVString__orderShort_" | "WYVString__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
+        if let (Some(said), Some(last)) = (said_of(b), t.out.last_mut()) {
+            last.push_str(said);
+        } else if let (true, Some(last)) = ((f.iface == "WYVMath" || matches!(f.symbol.as_str(), "WYVString__orderShort_" | "WYVString__orderBefore_")) && is_choice(b, &blocks), t.out.last_mut()) {
             last.push_str(", !unpredictable !{}");
         }
     }

@@ -2248,6 +2248,26 @@ def clang_reads():
         files = sorted([*(d / "examples").glob("*.wyv"), *(d / "tests").glob("*.wyv"), *(d / "tests/import").rglob("*.wyv")]); expect(len(files) > 80, len(files))
         bad = [l.replace(f"{d}/", "") for f in files for l in wrong(f)]; expect(not bad, "not Objective-C's syntax:\n" + "\n".join(bad[:20]))
 
+def hints():
+    """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
+    f = HERE / "tests/hints.wyv"
+    p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "30 206 6 22\n"), p.stdout + p.stderr)
+    oracle(f)
+    rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
+    def said(name):
+        body = re.search(r"^define [^\n]*@Hints_" + name + r"_?\w*\(.*?^}", ir, re.M | re.S)[0]
+        return [l for l in body.split("\n") if l.startswith("  br i1") and ("!unpredictable" in l or "2000" in l)]
+    for name, n, what in [("picked", 1, "!unpredictable !{}"), ("seldom", 1, "i32 1, i32 2000}"), ("mostly", 1, "i32 2000, i32 1}"), ("both", 2, "!unpredictable !{}"), ("number", 1, "!unpredictable !{}")]:
+        got = said(name); expect(len(got) == n and all(l.endswith(what) for l in got), f"{name}: {got}")
+    # LLVM takes the words for what they are, or it would drop them without one
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "h.ll").write_text(ir); rc, out = run("clang", "-O2", "-Wno-override-module", "-S", "-emit-llvm", "-o", "-", Path(d) / "h.ll"); expect(rc == 0 and "!unpredictable" in out and '"branch_weights"' in out, out[-600:])
+    for body, note in [("BOOL b = __builtin_unpredictable(1 < 2);", "whole condition"), ("int a = 0; if (a == 0 && __builtin_expect(a < 2, NO)) { a = 1; }", "whole condition"),
+                       ("int a = 0; while (__builtin_expect(a < 2, YES)) { a += 1; }", "whole condition"), ("int a = 0; if (!__builtin_expect(a < 2, YES)) { a = 1; }", "whole condition"),
+                       ("int a = 0; if (__builtin_expect(a, 2)) { a = 1; }", "`YES` or `NO`"), ("int a = 0; if (__builtin_unpredictable(a, 2)) { a = 1; }", "takes one")]:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.wyv").write_text(in_main(body)); rc, out = run(WYVEC, "check", Path(d) / "t.wyv"); expect(rc == REFUSED and note in out, f"{body}: {out}")
+
 def late_prelude():
     """The bodies of prelude.wyv and math.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
     text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math"))
@@ -3107,6 +3127,7 @@ for s in [("buffer not zeroed", re.compile(r"call ptr @calloc\(i64 (%\S+), i64 4
 for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "everyday", "types", "structs", "methods", "strings", "flags", "output", "format", "pools", "growing", "scan", "product"]: tests[f"{name}.wyv: as in C"] = lambda name=name: as_in_c(name)
 tests["products of all shapes"] = whole_products
 tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
+tests["hints about jumps"] = hints
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
