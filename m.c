@@ -6,13 +6,13 @@
 typedef uint64_t U; typedef int64_t I; typedef const uint8_t* P;
 __attribute__((noinline)) I c_sum(P s,U n){I sum=0,v=0;for(U i=0;i<n;i++)if(s[i]==','){sum+=v;v=0;}else v=v*10+s[i]-48;return sum+v;}
 I w0(P,U);I w1(P,U);I w2(P,U);I w3(P,U);I w4(P,U);
-static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"many",w0},{"many_one",w1},{"under",w2},{"under_one",w3},{"small_one",w4}};enum{K=6};
+static struct{const char*n;I(*f)(P,U);}v[]={{"c",c_sum},{"many_0",w0},{"many_24",w1},{"many_8",w2},{"under_0",w3},{"under_24",w4}};enum{K=6};
 static double now(void){struct timespec q;clock_gettime(CLOCK_MONOTONIC,&q);return q.tv_sec*1e9+q.tv_nsec;}
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return(x>y)-(x<y);}
 static uint8_t t[1<<20];
 int main(void){
-  U ns[]={12,25,60,1<<20};int ds[]={6};
-  for(int di=0;di<1;di++)for(int a=0;a<4;a++){
+  U ns[]={5,12,25,40,60,1<<20};int ds[]={1,3,6,0};
+  for(int di=0;di<4;di++)for(int a=0;a<6;a++){
     srand(1);U n=ns[a];int d=ds[di];
     for(U i=0,k=0;i<sizeof t;i++){if(k==0&&i){t[i]=',';k=d?d:1+rand()%6;}else{if(k==0)k=d?d:3;t[i]='1'+rand()%9;k--;}}
     static double e[K][61];U z=n<5000?(1u<<18)/n:1;
