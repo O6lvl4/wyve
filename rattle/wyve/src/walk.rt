@@ -1,6 +1,6 @@
 //! Going through trees: what is directly in an expression or a statement, and the same with each part changed.
 
-use crate::lex::Kind;
+use crate::lex::{Kind, Token};
 use crate::tree::*;
 
 impl Expr {
@@ -83,8 +83,10 @@ impl Expr {
             }),
             Expr::Block(_, body, _) => {
                 for t in body.iter() {
-                    if let Kind::Word(x) = &t.kind {
-                        out.push(x.clone());
+                    match &t.kind {
+                        Kind::Word(x) => out.push(x.clone()),
+                        Kind::Said(facts) => uses(facts, out),
+                        _ => {}
                     }
                 }
             }
@@ -193,6 +195,44 @@ impl Stmt {
 /// Is there an expression in the statements, however deep, that is so?
 pub fn any_expr(body: &[Stmt], f: &dyn Fn(&Expr) -> bool) -> bool {
     body.iter().any(|s| s.exprs().iter().any(|e| e.any(f)) || s.bodies().iter().any(|b| any_expr(b, f)))
+}
+
+/// What is known of a name around a block, as a statement at the start of the block. The bodies of blocks are read late, when
+/// an array of arrays is several arrays already: the pass that made it so takes this away again when it comes to the block.
+pub fn fact(what: &str, x: &str, of: Vec<Expr>, line: u64) -> Stmt {
+    Stmt::Do(Expr::Call(String::from(what), String::from(x), of), line)
+}
+
+/// The body of a block with these before it, and those of the blocks in it.
+pub fn with_facts(body: &[Token], facts: &[Stmt], line: u64) -> Vec<Token> {
+    let said = Token { kind: Kind::Said(facts.to_vec()), line };
+    let mut out = vec![said.clone()];
+    // after `^`, `^int`, `^(int a)` or both
+    let mut opens = false;
+    let mut depth = 0;
+    for t in body.iter() {
+        out.push(t.clone());
+        match &t.kind {
+            Kind::Symbol("^") => {
+                opens = true;
+                depth = 0;
+            }
+            Kind::Symbol("(") => depth += 1,
+            Kind::Symbol(")") => depth -= 1,
+            Kind::Symbol("{") if opens && depth == 0 => {
+                out.push(said.clone());
+                opens = false;
+            }
+            Kind::Word(_) => {}
+            _ => opens = opens && depth > 0,
+        }
+    }
+    out
+}
+
+/// Is the name in there?
+pub fn says(body: &[Token], x: &str) -> bool {
+    body.iter().any(|t| t.is_word(x))
 }
 
 /// Every name in the statements that may be a variable.

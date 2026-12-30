@@ -427,7 +427,8 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take and return such an array. A block cannot see one from outside yet.
+Methods can take and return such an array. A block sees one from outside, its rows, and an array like `int cells[2][3]`. It can write to an element where a
+method could, but not yet add to such an array, take from it or sort a row.
 
 Where the rows are to change as well, both are a `MutableArray`:
 
