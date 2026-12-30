@@ -7,6 +7,7 @@
 #import "passes/Aliased.wyv"
 #import "passes/Dots.wyv"
 #import "passes/Closed.wyv"
+#import "passes/Heap.wyv"
 #import "passes/Driven.wyv"
 
 @interface Stage
@@ -22,6 +23,7 @@
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
+    if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
     return NO;

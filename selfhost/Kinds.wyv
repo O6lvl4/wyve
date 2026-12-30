@@ -93,7 +93,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 @end
 
 /// One of the numbers and strings that an element of an array is made of: the way to it, its type, how `Wyve$Heap` calls that, and where it is.
-@interface Piece : Struct
+@interface Part : Struct
 @property String *path;
 @property String *type;
 @property String *how;
@@ -103,7 +103,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 /// What a number or a struct in an array is made of. A number has one piece, without a path.
 @interface Element : Object
 @property (copy) String *name;
-@property (strong) MutableArray<Piece> *pieces;
+@property (strong) MutableArray<Part> *pieces;
 /// The structs in it, each with its type; what is in those is in `pieces`
 @property (strong) MutableArray<NamePair> *inner;
 /// How the pieces are put together, with `#2` for the third
@@ -114,8 +114,8 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 - (BOOL)isOne;
 - (UInt64)kindSize;
 - (UInt64)kindStrong;
-- (String *)read:(Piece)p at:(String *)i;
-- (String *)put:(Piece)p at:(String *)i of:(String *)e;
+- (String *)read:(Part)p at:(String *)i;
+- (String *)put:(Part)p at:(String *)i of:(String *)e;
 - (String *)reading:(String *)i;
 - (String *)writing:(String *)i;
 - (String *)texts:(String *)i new:(BOOL)new;
@@ -163,17 +163,17 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 
 @implementation Element
 - (instancetype)init { self.name = @""; self.shape = @"#0"; self.pieces = [MutableArray array]; self.inner = [MutableArray array]; return self; }
-- (BOOL)hasTexts { for (Piece p in self.pieces) { if ([p.how isEqualToString:@"Text"]) { return YES; } } return NO; }
+- (BOOL)hasTexts { for (Part p in self.pieces) { if ([p.how isEqualToString:@"Text"]) { return YES; } } return NO; }
 - (BOOL)isOne { return self.pieces.count == 1 && self.pieces[0].path.length == 0; }
 /// The size of the array, which is an object, and what tells `heap.ll` how to free it
 - (UInt64)kindSize { return [self hasTexts] ? 48 : 32; }
 - (UInt64)kindStrong { return [self hasTexts] ? 65534 * 65536 : 65536; }
-- (String *)read:(Piece)p at:(String *)i
+- (String *)read:(Part)p at:(String *)i
 {
     if ([p.how isEqualToString:@"Text"]) { return [String stringWithFormat:@"[Wyve$Objects stringAt:all offset:%@ * %llu + %llu]", i, self.size, p.at]; }
     return [String stringWithFormat:@"[Wyve$Heap read%@:all offset:%@ * %llu + %llu]", p.how, i, self.size, p.at];
 }
-- (String *)put:(Piece)p at:(String *)i of:(String *)e
+- (String *)put:(Part)p at:(String *)i of:(String *)e
 {
     if ([p.how isEqualToString:@"Text"]) { return [String stringWithFormat:@"[Wyve$Heap giveAt:all offset:%@ * %llu + %llu string:%@];", i, self.size, p.at, e]; }
     return [String stringWithFormat:@"[Wyve$Heap write%@:%@ at:all offset:%@ * %llu + %llu];", p.how, e, i, self.size, p.at];
@@ -195,14 +195,14 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
 - (String *)writing:(String *)i
 {
     MutableArray<String *> *all = [MutableArray array];
-    for (Piece p in self.pieces) { String *e = [self isOne] ? @"e" : [@"e." stringByAppendingString:p.path]; [all addObject:[self put:p at:i of:e]]; }
+    for (Part p in self.pieces) { String *e = [self isOne] ? @"e" : [@"e." stringByAppendingString:p.path]; [all addObject:[self put:p at:i of:e]]; }
     return [all componentsJoinedByString:@" "];
 }
 /// What a new place has in it are no strings yet, and those of one that goes are freed.
 - (String *)texts:(String *)i new:(BOOL)new
 {
     MutableArray<String *> *all = [MutableArray array];
-    for (Piece p in self.pieces) {
+    for (Part p in self.pieces) {
         if (![p.how isEqualToString:@"Text"]) { continue; }
         if (new) { [all addObject:[String stringWithFormat:@"[Wyve$Heap writeUInt64:0 at:all offset:%@ * %llu + %llu];", i, self.size, p.at]]; }
         else { [all addObject:[String stringWithFormat:@"[Wyve$Heap giveAt:all offset:%@ * %llu + %llu string:@\"\"];", i, self.size, p.at]]; }
@@ -219,7 +219,7 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
     String *said = @"";
     if (hasTexts) {
         UInt64 bits = 0;
-        for (Piece p in self.pieces) { if ([p.how isEqualToString:@"Text"]) { bits += (UInt64)1 << (p.at / 8); } }
+        for (Part p in self.pieces) { if ([p.how isEqualToString:@"Text"]) { bits += (UInt64)1 << (p.at / 8); } }
         said = [String stringWithFormat:@"[Wyve$Heap writeUInt64:%llu at:list offset:32]; [Wyve$Heap writeUInt64:%llu at:list offset:40];", words, bits];
     }
     // the head of each, and what it does
@@ -272,13 +272,13 @@ typedef enum { NumberSeat, StrongSeat, WeakSeat, TextSeat } SeatKind;
         [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list remove:(%@)e", of]];
         [does addObject:[String stringWithFormat:@"Wyve$UInt64 k = %@; while (k > 0) { k -= 1; if (%@k%@) { [%@ in:list removeAt:k]; } }", count, start, end, whose]];
     } else {
-        for (Piece p in self.pieces) {
+        for (Part p in self.pieces) {
             [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i %@:(%@)e", [Rows setter:p.path], p.type]];
             [does addObject:[String stringWithFormat:@"%@ %@", there, [self put:p at:@"i" of:@"e"]]];
         }
         for (NamePair one in self.inner) {
             MutableArray<String *> *puts = [MutableArray array]; String *way = [one.first stringByAppendingString:@"."];
-            for (Piece p in self.pieces) { if ([p.path hasPrefix:way]) { [puts addObject:[self put:p at:@"i" of:[@"e." stringByAppendingString:[p.path substringFromIndex:way.length]]]]; } }
+            for (Part p in self.pieces) { if ([p.path hasPrefix:way]) { [puts addObject:[self put:p at:@"i" of:[@"e." stringByAppendingString:[p.path substringFromIndex:way.length]]]]; } }
             [heads addObject:[String stringWithFormat:@"(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i %@:(%@)e", [Rows setter:one.first], one.second]];
             [does addObject:[String stringWithFormat:@"%@ %@", there, [puts componentsJoinedByString:@" "]]];
         }
