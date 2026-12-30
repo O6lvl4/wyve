@@ -3463,6 +3463,30 @@ WALKS = [("[a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { Prin
          ("[n sortUsingSelector:@selector(length)];", 1, ""), ("[n sortUsingSelector:@selector(hasPrefix:)];", 1, "`@selector(compare:)`"),
          ("Array<int> *b = [a sortedArrayUsingComparator:^(int x, int y) { return x - y; }]; [b addObject:3];", 1, "`b` does not change")]
 tests["blocks that walk"] = walks
+def gatherings():
+    """Sets of strings."""
+    rc, out = run(WYVEC, "run", HERE / "tests/gathered.wyv"); expect(rc == 0 and out == (HERE / "tests/gathered.txt").read_text(), out[:2000])
+    top = ('@interface T\n+ (void)grow:(MutableSet<String *> *)s;\n+ (Set<String *> *)make;\n@end\n@implementation T\n+ (void)grow:(MutableSet<String *> *)s { [s addObject:@"g"]; }\n'
+           '+ (Set<String *> *)make { MutableSet<String *> *s = [MutableSet set]; [s addObject:@"m"]; return s; }\n@end\nint main(void) { @autoreleasepool { MutableSet<String *> *m = [MutableSet set]; Set<String *> *f = [Set setWithArray:@[@"a", @"b"]]; ')
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + GATHERINGS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(GATHERINGS, pool.map(one, range(len(GATHERINGS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+        f = Path(d) / "own.wyv"; f.write_text('typedef struct { int k; } Set;\nint main(void) { Set s = {4}; Log(@"%d", s.k); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "4\n", out)
+CHANGELESS = "`f` does not change"
+GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGELESS), ('void (^g)(int) = ^void(int x) { [f addObject:@"q"]; }; g(1);', 1, CHANGELESS), ("[f removeAllObjects];", 1, CHANGELESS),
+              ("MutableSet<String *> *n;", 1, "needs a set"), ('m[@"a"] = YES;', 1, "`[m addObject:…]`"), ("[m addObject:3];", 1, ""), ("MutableSet<int> *n = [MutableSet set];", UNSUPPORTED, "a set of anything but strings"),
+              ("[m unionSet:[Set setWithArray:@[@\"a\"]]];", UNSUPPORTED, "give it to a variable first"), ('[m addObject:@"z"]; for (String *x in m) { [m addObject:@"y"]; }', 1, "cannot change while"),
+              # what is in it stays in the order in which it came
+              ('[m addObject:@"z"]; [m addObject:@"c"]; [m addObject:@"z"]; [m addObject:@"a"]; for (String *x in m) { Print(@"%@", x); } for (String *x in m.allObjects) { Print(@"%@", x); } Log(@" %zu %@", m.allObjects.count, m.allObjects[1]);', 0, "zcazca 3 c\n"),
+              ('Set<String *> *s = [T make]; Log(@"%zu %d %zu", s.count, [s containsObject:@"m"], T.make.count);', 0, "1 1 1\n"),
+              ('MutableString *t = [@"k" mutableCopy]; [m addObject:t]; [t appendString:@"z"]; Log(@"%d %d", [m containsObject:@"k"], [m containsObject:t]);', 0, "1 0\n"),
+              ('MutableSet<String *> *n = [MutableSet setWithSet:f]; [n addObject:@"c"]; Log(@"%zu %zu", n.count, f.count);', 0, "3 2\n"),
+              ('MutableDictionary<BOOL> *d = [MutableDictionary dictionary]; d[@"x"] = NO; Log(@"%d %d", d[@"x"], [d containsKey:@"x"]);', 0, "0 1\n"),
+              ('MutableDictionary<int> *d = [@{@"b": 1, @"a": 2} mutableCopy]; Array<String *> *k = [d.allKeys sortedArrayUsingSelector:@selector(compare:)]; Log(@"%@", [k componentsJoinedByString:@""]);', 0, "ab\n")]
+tests["sets"] = gatherings
+tests["oracle: gathered.wyv"] = lambda: oracle(HERE / "tests/gathered.wyv")
 tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
 def folders():
     with tempfile.TemporaryDirectory() as d:
