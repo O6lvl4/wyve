@@ -323,9 +323,27 @@ impl Program {
         out
     }
 
+    /// `spread` says the same of the structs that nobody makes one of.
+    fn not_in_itself(&self, seen: &[String], n: &str) -> E<()> {
+        for (f, _) in self.fields(n).into_iter().flatten() {
+            let Some(s) = self.part(n, f).filter(|s| self.fields(s).is_some()) else { continue };
+            if s == n || seen.contains(s) {
+                return wrong(self.iface(n).map_or(1, |i| i.2), format!("a `{s}` cannot be inside itself: `{n}` has one as `{f}`"));
+            }
+            let mut deeper = seen.to_vec();
+            deeper.push(String::from(n));
+            self.not_in_itself(&deeper, s)?;
+        }
+        Ok(())
+    }
+
     /// `P p = {[Wyve$MutableArray array], names};` is `P p = {{}, {}}; p.names = names;` for an array of strings or a dictionary: a struct
     /// has one of these by itself, and it can be told what is in it.
     pub fn braced(mut self) -> E<Program> {
+        // all of one that is in itself would have no end
+        for (n, _) in self.structs.iter() {
+            self.not_in_itself(&[], n)?;
+        }
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
             all.push((n.clone(), defs.iter().map(|(d, b)| (d.clone(), self.put_later(b))).collect(), *line));
