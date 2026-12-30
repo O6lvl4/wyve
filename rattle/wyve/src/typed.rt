@@ -915,8 +915,11 @@ pub struct Foreign {
     pub params: Vec<Param>,
     pub ret: Option<Number>,
     pub bounds: Vec<(String, String)>,
-    /// Which of the numbers stand for something of C's, that has to be there
+    /// Which of the numbers stand for something of C's, that has to be there; and with `& ` in front, where C puts one
     pub objects: Vec<String>,
+    /// Where an address has 32 bits: which of the numbers are a `size_t` of C, and is what it returns one?
+    pub sizes: Vec<String>,
+    pub gives_size: bool,
     /// Does it return where something is?
     pub gives_place: bool,
     pub line: u64,

@@ -2,7 +2,8 @@
 //!
 //! `UInteger` keeps its 64 bits there, and so does every slot in memory that has a number or an address, so a program does the
 //! same as elsewhere. What differs is how C is called: its `size_t` has 32 bits. Between the two are the functions of
-//! `sources/wasi.ll`. One that gets memory says that there is none, if it is asked for more than an address can tell.
+//! `sources/wasi.ll`. One that gets memory says that there is none, if it is asked for more than an address can tell. A function
+//! of C that the program declares is called as it is, with 32 bits for a `UInteger`: see `Foreign`.
 
 use std::collections::BTreeSet;
 use crate::emit::{emit_part, prints, uses_args, Machine, Part, Scatter};
@@ -14,6 +15,9 @@ use crate::walk::lookup;
 /// What WASI's library has as it is elsewhere
 const ALIKE: [&str; 16] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock",
     "open", "creat", "close", "lseek", "access", "remove", "mkdir", "opendir", "readdir", "closedir"];
+
+/// In front of the name of a function that the program itself calls, until those that Wyve calls have got theirs.
+pub const REAL: &str = "c.";
 
 /// A call of the system, for WASI. How a file is to be opened is said by other numbers there. And there is no `dup`, with which
 /// the number that the system has for a file is taken out of what `fopen` gives; so a file to append to is opened by its number.
@@ -43,9 +47,14 @@ fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
     let own = sources::declarations();
     let mut missing = Vec::new();
     let mut over = Vec::new();
+    let mut real = Vec::new();
     let mut s = String::from("target triple = \"wasm32-unknown-wasip1\"\n");
     for l in ir.split('\n') {
         if let Some(name) = declared(l) {
+            if let Some(name) = name.strip_prefix(REAL) {
+                real.push((format!("@{name}("), l.replacen(REAL, "", 1)));
+                continue;
+            }
             if let Some(b) = bridges.iter().find(|b| b.0 == name) {
                 over.push(*b);
                 continue;
@@ -67,6 +76,14 @@ fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
     for (_, text) in over.iter() {
         s.push_str(text);
         s.push('\n');
+    }
+    // Wyve may have declared the same one
+    for (name, text) in real.into_iter() {
+        if !s.split('\n').any(|l| l.starts_with("declare ") && l.contains(name.as_str())) {
+            s.push_str(&text);
+            s.push('\n');
+        }
+        s = s.replace(&format!("@{REAL}{}", &name[1..]), &name);
     }
     if !s.contains("declare void @llvm.trap()") {
         s.push_str("declare void @llvm.trap()\n");

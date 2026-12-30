@@ -266,8 +266,8 @@ pub struct Contracts {
     pub symbol: Option<String>,
     /// `@link("sqlite3")`: the library that has it
     pub link: Option<String>,
-    /// Of a function of C, what `without_objects` finds: which numbers stand for something that has to be there, and whether it
-    /// returns where something is
+    /// Of a function of C, what `without_objects` finds: which numbers stand for something that has to be there, with `& ` in front
+    /// of the name if C puts one there, and whether it returns where something is
     pub objects: Vec<String>,
     pub gives_place: bool,
     /// `@async`: how many values it gives, when `without_waits` has counted them

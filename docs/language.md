@@ -1018,7 +1018,8 @@ $ wasmtime hello.wasm
 An address has 32 bits there, and so have [`Integer` and `UInteger`](#types). One that asks for more memory than there can be is
 stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
 wait are not there yet, and `wyvec` refuses a program that needs them.
-A function of C that takes a `size_t` takes a `UInt32` there.
+For a [function of C](#functions-of-c) a `UInteger` is a `size_t` there too, but an array of them has 64 bits for each: where C takes a
+`size_t *`, an array of `UInt32` is needed. A `long` of C has 32 bits there, and is an `Integer`.
 
 ## Functions of C
 
@@ -1031,7 +1032,7 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 
 @symbol("write")
 @bounds(bytes: count)
-+ (Int64)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
++ (Integer)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
 @end
 
 [POSIX file:1 write:bytes count:n];
@@ -1041,8 +1042,8 @@ An interface on `CLibrary` is a set of functions that C has, and the only way to
 - There is no `@implementation`: what the function does is up to C.
 - It takes and returns numbers, `BOOL` and strings, and takes arrays of numbers. For every array `@bounds` says how long it has to be,
   and it is not called with less.
-- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, a `Byte` its `uint8_t`. A `long` of C has 64
-  bits on macOS and Linux.
+- An `int` is C's `int`, an `Int64` its `int64_t`, a `UInteger` its `size_t`, an `Integer` its `ssize_t`, a `Byte`
+  its `uint8_t`. A `long` of C has 64 bits on macOS and Linux.
 
 **Nothing can check what C does**, nor that the declaration is what C has: a wrong type, or an array that C writes beyond its
 `@bounds`, is not found. A function with `...`, such as `printf`, cannot be declared, and no error says so. Of a package,

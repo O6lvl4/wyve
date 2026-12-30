@@ -6774,6 +6774,75 @@ def wasi_words():
             f.write_text(main('Log(@"on"); ' + line + ' Log(@"past %zu %d %zu", a, i, w);')); rc, out = for_wasi(f, ll); expect(rc == 0, (line, out))
             got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"on\n", True), (line, got))
 
+C_IN_32_BITS = """@interface C : CLibrary
+@symbol("write")
+@bounds(bytes: count)
++ (Integer)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@symbol("own_sum")
+@bounds(xs: n)
++ (UInteger)sum:(const UInt32 *)xs count:(UInteger)n plus:(UInt64)more;
+@symbol("strlen")
++ (UInteger)lengthOf:(String *)text;
+@end
+@interface Thing : CObject
+@symbol("free")
+- (void)dealloc;
+@symbol("own_get")
+- (int)get;
+@end
+@interface Make : CLibrary
+@symbol("own_make")
++ (int)make:(int)n into:(Thing **)thing;
+@end
+int main(void)
+{
+    Byte xs[] = {72, 105, 10};
+    if ([C file:1 write:xs count:3] != 3) { return 1; }
+    UInt32 ys[] = {4000000000, 5, 6};
+    Log(@"%zu %zu", [C sum:ys count:3 plus:5000000000], [C lengthOf:@"hello"]);
+    Thing *t;
+    for (int i = 0; i < 3; i++) { if ([Make make:i into:&t] == 0) { Log(@"%d", [t get]); } }
+    return 0;
+}
+"""
+OWN_IN_32_BITS = """target triple = "wasm32-unknown-wasip1"
+declare ptr @malloc(i32)
+define i32 @own_sum(ptr %xs, i32 %n, i64 %more) {
+  %p = getelementptr i32, ptr %xs, i32 %n
+  %q = getelementptr i32, ptr %p, i32 -1
+  %last = load i32, ptr %q
+  %high = lshr i64 %more, 32
+  %h = trunc i64 %high to i32
+  %a = add i32 %last, %h
+  %r = add i32 %a, -100
+  ret i32 %r
+}
+define i32 @own_make(i32 %n, ptr %out) {
+  %p = call ptr @malloc(i32 4)
+  store i32 %n, ptr %p
+  store ptr %p, ptr %out
+  ret i32 0
+}
+define i32 @own_get(ptr %t) {
+  %r = load i32, ptr %t
+  ret i32 %r
+}
+"""
+def wasi_c():
+    """For C a `UInteger` is a `size_t` in WebAssembly too, and an `Integer` a `ssize_t`; also of a function that Wyve itself calls."""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll, own = Path(d) / "a.wyv", Path(d) / "a.ll", Path(d) / "own.ll"
+        f.write_text(C_IN_32_BITS); own.write_text(OWN_IN_32_BITS); rc, out = for_wasi(f, ll); expect(rc == 0, out); ir = ll.read_text()
+        for line in ("declare i32 @write(i32, ptr, i32)", "declare i32 @strlen(ptr)", "declare i32 @own_sum(ptr, i32, i64)"): expect(ir.count(line) == 1, line)
+        expect("@c." not in ir, "a name that is not C's")
+        for says, rest in (("const UInteger *", REFUSED), ("UInteger *", REFUSED), ("const UInt64 *", OK), ("const Integer *", OK)):
+            f.write_text(f'@interface C : CLibrary\n@symbol("f")\n@bounds(xs: n)\n+ (int)f:({says})xs count:(UInteger)n;\n@end\nint main(void) {{ return 0; }}\n')
+            rc, out = run(WYVEC, "check", f, "--target", "wasm32-wasip1"); expect(rc == rest and (rc == OK or "C's `size_t` has 32" in out and "$" not in out), (says, out))
+            rc, out = run(WYVEC, "check", f); expect(rc == OK, out)
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")): return
+        rc, out = run("llvm-irlink", ll, own, "--target", "wasm32-wasip1", "-o", ll.with_suffix(".wasm")); expect(rc == 0, out)
+        got = in_wasi(ll.with_suffix(".wasm"), cwd=d); expect(got == (0, b"Hi\n4294967203 5\n0\n1\n2\n", False), got)
+
 def wasi_files():
     """Files, folders, input, arguments and the environment in WebAssembly: each program beside the one for here, each in a folder of its own."""
     many = [f"name-{i}" for i in range(3000)]; data = bytes((i * i + 7 * i) % 251 for i in range(3000001))
@@ -6908,7 +6977,7 @@ divided = set(tests)
 
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words, "wasi: functions of C": wasi_c} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 late = [n for n in tests if n not in divided and "wasi" not in words_given]
