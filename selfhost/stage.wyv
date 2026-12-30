@@ -22,6 +22,7 @@
 #import "passes/Lettered.wyv"
 #import "passes/Listed.wyv"
 #import "passes/Nested.wyv"
+#import "passes/Surface.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -37,6 +38,8 @@
     if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
     if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
+    if ([pass isEqualToString:@"boxed"]) { [Boxed run:p]; return YES; }
+    if ([pass isEqualToString:@"braced"]) { [Braced run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
@@ -52,6 +55,7 @@
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
+    if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     return NO;

@@ -1,0 +1,856 @@
+// What Objective-C lets one leave out where a value is written: a struct gets a value for every field, and `c ? a : b` of two strings or structs is
+// an `if`. And before that dictionaries of strings, which are dictionaries of structs that have a string and nothing else, so that what is known of
+// strings in structs holds here as well. Does what `braced`, `boxed` and `surfaced` in `surface.rt` do.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Statements.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Written.wyv"
+#import "Dots.wyv"
+#import "Heap.wyv"
+
+/// Dictionaries of strings. `$text` is a string that is a value of one, as a struct. `$given` is the struct in which a method that can make an array
+/// longer returns a string; it owns none, as it is only passed on.
+@interface Boxed : Object
++ (void)run:(Flat *)p;
+/// Is it a dictionary of these, whatever its keys are?
++ (BOOL)isBoxes:(String *)type;
++ (BOOL)is:(String *)x among:(Array<String *> *)names;
++ (void)drop:(String *)x from:(MutableArray<String *> *)names;
++ (String *)path:(String *)a with:(Array<String *> *)names;
++ (BOOL)isValue:(Expr *)e with:(Array<String *> *)names;
++ (Expr *)parts:(Expr *)e with:(Array<String *> *)names;
++ (Expr *)expression:(Expr *)e with:(Array<String *> *)names;
++ (String *)type:(String *)t;
++ (void)statements:(Array<Stmt *> *)body with:(Array<String *> *)names out:(MutableArray<Stmt *> *)out;
++ (void)change:(Sig *)s;
++ (BOOL)takes:(Sig *)s;
++ (BOOL)canGrow:(Sig *)s;
+@end
+
+/// An array of strings or a dictionary in the braces of a struct: `P p = {[MutableArray array], names};` is `P p = {{}, {}}; p.names = names;`, as a
+/// struct has one of these by itself, and it can be told what is in it.
+@interface Braced : Object
+@property (strong) Flat *program;
++ (void)run:(Flat *)p;
+/// The name of the field in `{.x = 1}`, or an empty one
++ (String *)fieldNamed:(Expr *)e;
++ (BOOL)isBraces:(Expr *)e;
++ (BOOL)isMade:(Expr *)e;
++ (BOOL)isZero:(Array<Expr *> *)es;
++ (UInteger)place:(String *)f in:(Named *)n;
++ (BOOL)isPutLater:(String *)type;
++ (BOOL)isNothingYet:(Expr *)e;
++ (Expr *)make:(String *)type of:(Array<Expr *> *)es;
+- (void)empty:(String *)type of:(Array<Expr *> *)es path:(String *)path later:(MutableArray<Stmt *> *)later line:(UInteger)line out:(MutableArray<Expr *> *)out;
+- (Expr *)expression:(Expr *)e;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (void)check:(String *)n seen:(Array<String *> *)seen;
+@end
+
+/// A statement in front of another one, which gives `name` a value: `type` is empty for a number.
+@interface Fronted : Object
+@property (copy) String *type;
+@property (copy) String *name;
+@property (strong) Stmt *made;
+@end
+@implementation Fronted
+@end
+
+/// What the names in reach hold is in a `Scope`: the name of a struct, or `Wyve$String`. An array goes by what is in it, and `xs[]` is known as well.
+@interface Surfaced : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+/// The method returns a string or a struct, which are no values that a machine chooses between.
+@property BOOL gives;
++ (void)run:(Flat *)p;
+/// Of a call: which argument may be a choice that goes into an array or into an object; one behind the last if there is none
++ (UInteger)chosen:(Expr *)call;
++ (BOOL)isCall:(Expr *)e;
++ (BOOL)isField:(Expr *)e;
++ (String *)several:(String *)x;
++ (String *)heldIn:(String *)type;
++ (void)pointers:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (Expr *)lengths:(Array<String *> *)arrays in:(Expr *)e;
++ (void)lengths:(Array<String *> *)arrays into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (BOOL)isFromSuper:(Expr *)e;
++ (void)starting:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
++ (Stmt *)block:(UInteger)line;
+- (void)fill:(String *)type of:(Array<Expr *> *)es out:(MutableArray<Expr *> *)out;
+- (Expr *)filled:(String *)type of:(Array<Expr *> *)es;
+- (Expr *)filling:(Expr *)e;
+- (void)filling:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (Field)field:(String *)f of:(String *)type;
+- (BOOL)hasField:(String *)f of:(String *)type;
+- (Sig *)sig:(String *)selector of:(String *)type;
+- (BOOL)hasMethod:(String *)f of:(String *)type;
+- (BOOL)isOnlyField:(String *)f of:(String *)type;
+- (Expr *)either:(Expr *)e;
+- (Expr *)eithers:(Expr *)e;
+- (BOOL)isHeld:(String *)type;
+- (String *)held:(String *)type;
+- (String *)givenBy:(Sig *)s;
+- (String *)made:(Expr *)e;
+- (String *)setter:(String *)selector of:(String *)type;
+- (BOOL)elementHolds:(String *)a;
+- (String *)seen:(Expr *)e;
+- (String *)path:(String *)x;
+- (BOOL)isText:(Expr *)e;
+- (String *)atTheEnd:(Expr *)e;
+- (String *)reached:(String *)path subscripts:(UInteger)subscripts;
+- (BOOL)isChoice:(Expr *)e;
+- (BOOL)addsChoice:(Expr *)call;
+- (BOOL)hasChoice:(Expr *)e argument:(BOOL)isArgument;
+- (BOOL)hasLateChoice:(Expr *)e late:(BOOL)late argument:(BOOL)isArgument;
+- (BOOL)asksLate:(Expr *)e;
+- (Expr *)opened:(Expr *)e late:(BOOL)late;
+- (BOOL)isOwn:(String *)x;
+- (BOOL)acts:(Expr *)e;
+- (Number)number:(Expr *)e;
+- (Expr *)name:(Expr *)e line:(UInteger)line into:(MutableArray<Fronted *> *)named;
+- (void)unchosen:(Array<Expr *> *)es argument:(BOOL)isArgument line:(UInteger)line into:(MutableArray<Fronted *> *)named out:(MutableArray<Expr *> *)out;
+- (Stmt *)when:(Expr *)choice then:(Stmt *)a or:(Stmt *)b line:(UInteger)line;
+- (void)again:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)choose:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (BOOL)log:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)one:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (void)method:(Method *)m of:(String *)name;
+@end
+
+@implementation Boxed
++ (BOOL)isBoxes:(String *)type { return [type hasPrefix:@"dictionary "] && [[Holds valueIn:[type substringFromIndex:11]] isEqualToString:@"$text"]; }
++ (BOOL)is:(String *)x among:(Array<String *> *)names { for (String *n in names) { if ([n isEqualToString:x]) { return YES; } } return NO; }
++ (void)drop:(String *)x from:(MutableArray<String *> *)names
+{
+    for (UInteger i = names.count; i > 0; i--) { if ([names[i - 1] isEqualToString:x]) { [names removeObjectAtIndex:i - 1]; } }
+}
+/// `d` as `d.$is`, and `d.length` as `d.$is.length`
++ (String *)path:(String *)a with:(Array<String *> *)names
+{
+    String *d = [Walk head:a]; String *rest = [a substringFromIndex:d.length];
+    if (![Boxed is:d among:names] || [rest isEqualToString:@".$is"] || [rest hasPrefix:@".$is."]) { return a; }
+    return [String stringWithFormat:@"%@.$is%@", d, rest];
+}
++ (BOOL)isValue:(Expr *)e with:(Array<String *> *)names
+{
+    return e.kind == CallExpr && [e.selector isEqualToString:@"valueAtIndex:"] && e.parts.count == 1 && [Boxed is:e.name among:names];
+}
++ (Expr *)parts:(Expr *)e with:(Array<String *> *)names
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Boxed expression:a with:names]]; }
+    return [Ways rebuilt:e parts:parts];
+}
+/// With `d[key]` as the string in there. What is so already stays as it is, as the bodies of blocks are read later than the rest.
++ (Expr *)expression:(Expr *)e with:(Array<String *> *)names
+{
+    if (e.kind == IndexExpr) { Expr *new = [Boxed parts:e with:names]; new.name = [Boxed path:e.name with:names]; return new; }
+    if ([Boxed isValue:e with:names]) { return [Expr send:@".$is" to:[Boxed parts:e with:names]]; }
+    if (e.kind != SendExpr || ![Boxed isValue:e.parts[0] with:names]) { return [Boxed parts:e with:names]; }
+    // what is sent to one
+    BOOL isThere = [e.selector isEqualToString:@".$is"] || [e.selector hasPrefix:@".$is."]; BOOL isField = !isThere && [e.selector hasPrefix:@"."];
+    Expr *there = [Boxed parts:e.parts[0] with:names];
+    Expr *new = [Expr send:isField ? [@".$is" stringByAppendingString:e.selector] : e.selector to:isThere || isField ? there : [Expr send:@".$is" to:there]];
+    for (UInteger i = 1; i < e.parts.count; i++) { [new.parts addObject:[Boxed expression:e.parts[i] with:names]]; }
+    return new;
+}
++ (String *)type:(String *)t
+{
+    return [t hasPrefix:@"dictionary "] && [t hasSuffix:@"Wyve$String"] ? [[t substringToIndex:t.length - 11] stringByAppendingString:@"$text"] : t;
+}
+/// A dictionary is there from where it is declared on.
++ (void)statements:(Array<Stmt *> *)body with:(Array<String *> *)names out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<String *> *ds = [names mutableCopy];
+    for (Stmt *s in body) {
+        MutableArray<String *> *inner = [ds mutableCopy];
+        if (s.kind == LoopStmt) { [Boxed drop:s.name from:inner]; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Boxed expression:e with:ds]]; }
+        [Boxed statements:s.body with:inner out:new.body]; [Boxed statements:s.other with:inner out:new.other];
+        if (s.kind == GrowingStmt) { new.type = [Boxed type:s.type]; }
+        if (s.kind == AssignStmt) { new.name = [Boxed path:s.name with:ds]; }
+        String *x = [Scope declaredBy:s];
+        if (x.length > 0) {
+            BOOL isBoxes = s.kind == GrowingStmt && [Boxed isBoxes:new.type];
+            if (isBoxes) { [ds addObject:x]; } else { [Boxed drop:x from:ds]; }
+        }
+        [out addObject:new];
+    }
+}
++ (void)change:(Sig *)s { for (Param *p in s.params) { p.typeName = [Boxed type:p.typeName]; } }
++ (BOOL)takes:(Sig *)s { for (Param *p in s.params) { if ([Boxed isBoxes:p.typeName]) { return YES; } } return NO; }
++ (BOOL)canGrow:(Sig *)s
+{
+    for (Param *p in s.params) { if ([p.typeName hasPrefix:@"^"] || [p.typeName hasPrefix:@"growing "] || [p.typeName hasPrefix:@"dictionary "]) { return YES; } }
+    return NO;
+}
++ (void)run:(Flat *)p
+{
+    BOOL needed = NO; BOOL hasStrings = NO; BOOL returned = NO;
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { [Boxed change:s]; if ([Boxed takes:s]) { needed = YES; } } }
+    for (Named *n in p.extensions) { for (Sig *s in n.sigs) { [Boxed change:s]; if ([Boxed takes:s]) { needed = YES; } } }
+    for (Four f in p.parts) { if ([f.c isEqualToString:@"Wyve$String"] || [f.c hasPrefix:@"["]) { hasStrings = YES; } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            [Boxed change:m.sig];
+            MutableArray<String *> *names = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
+            for (Param *q in m.sig.params) { if ([Boxed isBoxes:q.typeName]) { [names addObject:q.name]; } }
+            [Boxed statements:m.body with:names out:body];
+            m.body = body;
+            if (names.count > 0 || [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { return s.kind == GrowingStmt && [Boxed isBoxes:s.type]; }]) { needed = YES; }
+            // a method that can make an array longer returns a string in one, too: see `texts.rt`
+            if (m.sig.gift == StringGiven && (hasStrings || [Boxed canGrow:m.sig])) { returned = YES; }
+        }
+    }
+    for (int k = 0; k < 2; k++) {
+        String *name = k == 0 ? @"$text" : @"$given";
+        if (!(needed || (k == 1 && returned)) || [p structNamed:name]) { continue; }
+        Named *box = [Named called:name line:0]; [box.fields addObject:(Field){.name = @"$is", .number = UInt64Number, .of = @""}];
+        [p.structs addObject:box];
+        [p.parts addObject:(Four){.a = name, .b = @"$is", .c = @"Wyve$String"}];
+        [p.interfaces addObject:[Named called:name line:1]];
+    }
+}
+@end
+
+@implementation Braced
++ (BOOL)isMade:(Expr *)e { return e.kind == CallExpr && [e.selector isEqualToString:@"#make"]; }
++ (BOOL)isBraces:(Expr *)e { return [Braced isMade:e] && [e.name isEqualToString:@"#braces"]; }
++ (String *)fieldNamed:(Expr *)e { return [Braced isMade:e] && e.parts.count == 1 && [e.name hasPrefix:@"#field "] ? [e.name substringFromIndex:7] : @""; }
+/// `{0}` is C's way to say that all of it is zero, whatever comes first.
++ (BOOL)isZero:(Array<Expr *> *)es { return es.count == 1 && es[0].kind == IntExpr && es[0].number == 0; }
++ (UInteger)place:(String *)f in:(Named *)n
+{
+    for (UInteger i = 0; i < n.fields.count; i++) { if ([n.fields[i].name isEqualToString:f]) { return i; } }
+    return n.fields.count;
+}
+/// Is a property of this kind an array of strings or a dictionary?
++ (BOOL)isPutLater:(String *)type
+{
+    return [type hasPrefix:@"Wyve$Map_"] || [type hasPrefix:@"Wyve$KeptMap_"] || [type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"];
+}
++ (BOOL)isNothingYet:(Expr *)e
+{
+    if (e.kind != CallExpr || e.parts.count > 0) { return NO; }
+    BOOL isNew = [e.selector isEqualToString:@"new"];
+    if ([e.name isEqualToString:@"Wyve$MutableArray"]) { return isNew || [e.selector isEqualToString:@"array"]; }
+    if ([e.name isEqualToString:@"Wyve$MutableDictionary"]) { return isNew || [e.selector isEqualToString:@"dictionary"]; }
+    if ([e.name isEqualToString:@"Wyve$MutableSet"] || [e.name isEqualToString:@"Wyve$Set"]) { return isNew || [e.selector isEqualToString:@"set"]; }
+    return NO;
+}
++ (Expr *)make:(String *)type of:(Array<Expr *> *)es
+{
+    Expr *e = [Expr call:type selector:@"#make"];
+    for (Expr *a in es) { [e.parts addObject:a]; }
+    return e;
+}
+/// The values in the braces of a `type`, in which arrays of strings and dictionaries are empty. What they are to have goes to `later`, if there is
+/// somebody who puts it there.
+- (void)empty:(String *)type of:(Array<Expr *> *)es path:(String *)path later:(MutableArray<Stmt *> *)later line:(UInteger)line out:(MutableArray<Expr *> *)out
+{
+    Named *n = [self.program structNamed:type];
+    if (!n) { [out addObjectsFromArray:es]; return; }
+    if ([Braced isZero:es]) { return; }
+    UInteger at = 0;
+    for (Expr *e in es) {
+        String *named = [Braced isMade:e] && e.parts.count == 1 && [e.name hasPrefix:@"#field "] ? e.name : @""; Expr *value = e;
+        if (named.length > 0) { at = [Braced place:[named substringFromIndex:7] in:n]; value = e.parts[0]; }
+        String *field = at < n.fields.count ? n.fields[at].name : @""; String *inside = [self.program partOf:type field:field];
+        String *there = [String stringWithFormat:@"%@.%@", path, field];
+        at += 1;
+        if ([Braced isBraces:value]) {
+            MutableArray<Expr *> *deeper = [MutableArray array]; [self empty:inside of:value.parts path:there later:later line:line out:deeper];
+            value = [Braced make:value.name of:deeper];
+        } else if ([Braced isPutLater:inside]) {
+            BOOL isNothing = [Braced isNothingYet:value];
+            if (!isNothing && later) { [later addObject:[Stmt set:there to:value line:line]]; }
+            if (isNothing || later) { value = [Expr call:@"#braces" selector:@"#make"]; }
+        }
+        if (named.length > 0) { Expr *whole = [Expr call:named selector:@"#make"]; [whole.parts addObject:value]; [out addObject:whole]; } else { [out addObject:value]; }
+    }
+}
+/// What is inside first
+- (Expr *)expression:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self expression:a]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (![Braced isMade:new] || ![self.program structNamed:new.name]) { return new; }
+    MutableArray<Expr *> *es = [MutableArray array]; [self empty:new.name of:new.parts path:@"" later:nil line:0 out:es];
+    return [Braced make:new.name of:es];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        MutableArray<Stmt *> *later = [MutableArray array]; MutableArray<Expr *> *es = [MutableArray array];
+        if (s.kind == RecordStmt && s.flag) { [self empty:s.type of:s.exprs path:s.name later:later line:s.line out:es]; } else { [es addObjectsFromArray:s.exprs]; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in es) { [new.exprs addObject:[self expression:e]]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new];
+        for (Stmt *l in later) { [out addObject:[Stmt set:l.name to:[self expression:l.exprs[0]] line:l.line]]; }
+    }
+}
+/// `spread` says the same of the structs that nobody makes one of.
+- (void)check:(String *)n seen:(Array<String *> *)seen
+{
+    Flat *p = self.program; Named *all = [p structNamed:n];
+    if (!all) { return; }
+    for (Field f in all.fields) {
+        String *s = [p partOf:n field:f.name];
+        if (s.length == 0 || ![p structNamed:s]) { continue; }
+        if ([s isEqualToString:n] || [Boxed is:s among:seen]) {
+            Named *face = [p interfaceNamed:n];
+            [p wrong:[String stringWithFormat:@"a `%@` cannot be inside itself: `%@` has one as `%@`", s, n, f.name] line:face ? face.line : 1];
+            return;
+        }
+        MutableArray<String *> *deeper = [seen mutableCopy]; [deeper addObject:n];
+        [self check:s seen:deeper];
+        if (p.mistakes.count > 0) { return; }
+    }
+}
++ (void)run:(Flat *)p
+{
+    Braced *b = [[Braced alloc] init]; b.program = p; MutableArray<String *> *none = [MutableArray array];
+    // all of one that is in itself would have no end
+    for (Named *n in p.structs) { [b check:n.name seen:none]; if (p.mistakes.count > 0) { return; } }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) { MutableArray<Stmt *> *body = [MutableArray array]; [b statements:m.body out:body]; m.body = body; }
+    }
+}
+@end
+
+@implementation Surfaced
++ (BOOL)isCall:(Expr *)e { return e.kind == CallExpr || e.kind == SendExpr; }
+/// `b.x` for a `b` that is no name
++ (BOOL)isField:(Expr *)e { return e.kind == SendExpr && e.parts.count == 1; }
+/// In what is known of the names, whether `x` is an array or a dictionary: the type that goes with `x` is that of what is in it.
++ (String *)several:(String *)x { return [x stringByAppendingString:@"[]"]; }
+/// What an array or a dictionary that is a property holds, or nothing
++ (String *)heldIn:(String *)type
+{
+    if ([type hasPrefix:@"["]) {
+        UInteger from = 1; UInteger to = type.length;
+        while (from < to && type[from] == '+') { from += 1; }
+        while (to > from && type[to - 1] == ']') { to -= 1; }
+        return [type substringFrom:from length:to - from];
+    }
+    if ([type hasPrefix:@"Wyve$Texts_"] || [type hasPrefix:@"Wyve$KeptTexts_"]) { return @"Wyve$String"; }
+    return [type hasPrefix:@"Wyve$Map_"] ? [type substringFromIndex:9] : [type hasPrefix:@"Wyve$KeptMap_"] ? [type substringFromIndex:13] : @"";
+}
++ (UInteger)chosen:(Expr *)call
+{
+    UInteger none = call.parts.count; UInteger k = 0; String *s = call.selector;
+    if (![Surfaced isCall:call]) { return none; }
+    if ([s isEqualToString:@"replaceObjectAtIndex:withObject:"]) { k = 1; }
+    else if ([s isEqualToString:@"giveAt:offset:string:"]) { k = 2; }
+    else if (![s isEqualToString:@"addObject:"] && ![s isEqualToString:@"insertObject:atIndex:"]) { return none; }
+    if (call.kind == SendExpr) { k += 1; }
+    return k < none && call.parts[k].kind == CondExpr ? k : none;
+}
+/// `[Array<int> arrayWithLength:n]` and `@[1, 2]` have a `count` like any array. One of strings has only that.
++ (void)pointers:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == PointerStmt && ![s.type hasSuffix:@"Wyve$String"]) { [out addObject:s.name]; }
+        [Surfaced pointers:s.body into:out]; [Surfaced pointers:s.other into:out];
+    }
+}
+/// `xs[i].count` is a field of what is in it, and is left alone.
++ (Expr *)lengths:(Array<String *> *)arrays in:(Expr *)e
+{
+    if (e.kind == VarExpr && [e.name hasSuffix:@".count"]) {
+        String *a = [e.name substringToIndex:e.name.length - 6];
+        return [Boxed is:a among:arrays] ? [Ways variable:[a stringByAppendingString:@".length"]] : e;
+    }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[Surfaced lengths:arrays in:a]]; }
+    return [Ways rebuilt:e parts:parts];
+}
++ (void)lengths:(Array<String *> *)arrays into:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:[Surfaced lengths:arrays in:e]]; }
+        [Surfaced lengths:arrays into:s.body out:new.body]; [Surfaced lengths:arrays into:s.other out:new.other];
+        [out addObject:new];
+    }
+}
++ (BOOL)isFromSuper:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"super"] && [e.selector isEqualToString:@"init"] && e.parts.count == 0; }
++ (Stmt *)block:(UInteger)line { return [Stmt when:[Expr make:BoolExpr number:1] line:line]; }
+/// In an `init` there always is a `self`, made of zeros by `alloc`: `self = [super init]` does nothing, and `if (self)` is so.
++ (void)starting:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == SetStmt && !s.flag && [s.name isEqualToString:@"self"] && [Surfaced isFromSuper:s.exprs[0]]) { continue; }
+        if (s.kind == DoStmt && [Surfaced isFromSuper:s.exprs[0]]) { continue; }
+        if (s.kind != IfStmt) { [out addObject:s]; continue; }
+        Expr *c = s.exprs[0]; BOOL there = [c isName:@"self"]; BOOL gone = c.kind == NotExpr && [c.parts[0] isName:@"self"];
+        if (c.kind == BinaryExpr && (c.op == Equal || c.op == NotEqual) && [c.parts[0] isName:@"self"] && [c.parts[1] isName:@"nil"]) {
+            there = c.op == NotEqual; gone = !there;
+        }
+        Stmt *new = there || gone ? [Surfaced block:s.line] : [Stmt when:c line:s.line];
+        if (!gone) { [Surfaced starting:s.body out:new.body]; } else { [Surfaced starting:s.other out:new.body]; }
+        if (!there && !gone) { [Surfaced starting:s.other out:new.other]; }
+        [out addObject:new];
+    }
+}
+
+/// One value for each field of a `type`: those that are given, in their order or by name, and zero for the others
+- (void)fill:(String *)type of:(Array<Expr *> *)es out:(MutableArray<Expr *> *)out
+{
+    Named *n = [self.program structNamed:type];
+    if (!n) { [out addObjectsFromArray:es]; return; }
+    MutableArray<Expr *> *known = [MutableArray array]; MutableArray<int> *has = [MutableArray array]; Expr *none = [Expr make:IntExpr number:0];
+    for (UInteger i = 0; i < n.fields.count; i++) { [known addObject:none]; [has addObject:0]; }
+    UInteger at = 0;
+    if (![Braced isZero:es]) {
+        for (Expr *e in es) {
+            Expr *value = e;
+            if ([Braced isMade:e] && e.parts.count == 1 && [e.name hasPrefix:@"#field "]) { at = [Braced place:[Braced fieldNamed:e] in:n]; value = e.parts[0]; }
+            // too many, or a name that is not there: it is told where the struct is made
+            if (at >= n.fields.count) { [out addObjectsFromArray:es]; return; }
+            known[at] = value; has[at] = 1; at += 1;
+        }
+    }
+    MutableArray<Expr *> *nothing = [MutableArray array];
+    for (UInteger i = 0; i < n.fields.count; i++) {
+        Field f = n.fields[i]; String *inside = [self.program partOf:type field:f.name]; Expr *e = known[i];
+        if (has[i] == 1) { [out addObject:inside.length > 0 && [Braced isBraces:e] ? [self filled:inside of:e.parts] : e]; }
+        else if ([inside isEqualToString:@"Wyve$String"]) { [out addObject:[Ways text:@""]]; }
+        else if ([inside hasPrefix:@"["]) { [out addObject:none]; }
+        else if (inside.length > 0) { [out addObject:[self filled:inside of:nothing]]; }
+        else { [out addObject:[Flow blank:f.number]]; }
+    }
+}
+- (Expr *)filled:(String *)type of:(Array<Expr *> *)es
+{
+    MutableArray<Expr *> *all = [MutableArray array]; [self fill:type of:es out:all];
+    return [Braced make:type of:all];
+}
+- (Expr *)filling:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self filling:a]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    return [Braced isMade:new] ? [self filled:new.name of:new.parts] : new;
+}
+/// First from the outside, as only there it is known what the braces inside are for
+- (void)filling:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    for (Stmt *s in body) {
+        MutableArray<Expr *> *es = [MutableArray array];
+        if (s.kind == RecordStmt && s.flag) { [self fill:s.type of:s.exprs out:es]; } else { [es addObjectsFromArray:s.exprs]; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in es) { [new.exprs addObject:[self filling:e]]; }
+        [self filling:s.body out:new.body]; [self filling:s.other out:new.other];
+        [out addObject:new];
+    }
+}
+
+- (Field)field:(String *)f of:(String *)type
+{
+    Named *n = [self.program structNamed:type];
+    if (n) { for (Field g in n.fields) { if ([g.name isEqualToString:f]) { return g; } } }
+    return (Field){.name = @"", .number = NoNumber, .of = @""};
+}
+- (BOOL)hasField:(String *)f of:(String *)type { return [self field:f of:type].name.length > 0; }
+- (Sig *)sig:(String *)selector of:(String *)type
+{
+    for (Named *n in self.program.interfaces) { if ([n.name isEqualToString:type]) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    for (Named *n in self.program.extensions) { if ([n.name isEqualToString:type]) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return s; } } } }
+    return nil;
+}
+/// Also those that are only in an @implementation
+- (BOOL)hasMethod:(String *)f of:(String *)type
+{
+    Flat *p = self.program;
+    for (Named *n in p.interfaces) { if ([n.name isEqualToString:type]) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:f]) { return YES; } } } }
+    for (Named *n in p.extensions) { if ([n.name isEqualToString:type]) { for (Sig *s in n.sigs) { if (s.isMethod && [s.selector isEqualToString:f]) { return YES; } } } }
+    for (Named *n in p.implementations) { if ([n.name isEqualToString:type]) { for (Method *m in n.methods) { if (m.sig.isMethod && [m.sig.selector isEqualToString:f]) { return YES; } } } }
+    return NO;
+}
+- (BOOL)isOnlyField:(String *)f of:(String *)type { return [self hasField:f of:type] && ![self hasMethod:f of:type]; }
+/// `[b x]` is `b.x`, and `b.twice` is `[b twice]`, whichever of the two `b` has.
+- (Expr *)either:(Expr *)e
+{
+    if (e.kind == CallExpr && e.parts.count == 0) {
+        BOOL isKnown = [self.scope knows:e.name];
+        if (!isKnown && [e.selector isEqualToString:@"new"] && [self.program structNamed:e.name] && ![self sig:@"new" of:e.name]) {
+            MutableArray<Expr *> *none = [MutableArray array]; Expr *zeros = [self filled:e.name of:none];
+            return [self hasMethod:@"init" of:e.name] ? [Expr send:@"init" to:zeros] : zeros;
+        }
+        return isKnown && [self isOnlyField:e.selector of:[self.scope held:e.name]] ? [Ways variable:[String stringWithFormat:@"%@.%@", e.name, e.selector]] : e;
+    }
+    if ([Surfaced isField:e]) {
+        Expr *to = e.parts[0];
+        // `@"abc".length`
+        if (to.kind == TextExpr && [e.selector isEqualToString:@".length"]) { return [Expr send:@"length" to:to]; }
+        // `[[Ball alloc] init]` and `[Ball new]`, without an `init` of its own, are a struct of zeros
+        if ([Braced isMade:to] && [e.selector isEqualToString:@"init"]) { return [self.program structNamed:to.name] && ![self hasMethod:@"init" of:to.name] ? to : e; }
+        if (to.kind == IndexExpr && [self isOnlyField:e.selector of:[self.scope held:to.name]]) {
+            Expr *new = [Ways rebuilt:to parts:to.parts]; new.name = [String stringWithFormat:@"%@.%@", to.name, e.selector];
+            return new;
+        }
+        return e;
+    }
+    if (e.kind != VarExpr) { return e; }
+    String *x = [Walk head:e.name];
+    if (x.length == e.name.length || ![self.scope knows:x]) { return e; }
+    String *f = [e.name substringFromIndex:x.length + 1]; String *type = [self.scope held:x];
+    return ![f containsString:@"."] && ![self hasField:f of:type] && [self hasMethod:f of:type] ? [Expr call:x selector:f] : e;
+}
+- (Expr *)eithers:(Expr *)e
+{
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self eithers:a]]; }
+    return [self either:[Ways rebuilt:e parts:parts]];
+}
+
+- (BOOL)isHeld:(String *)type { return [type isEqualToString:@"Wyve$String"] || [self.program structNamed:type] != nil; }
+/// The type, if it is a string or a struct
+- (String *)held:(String *)type { return [self isHeld:type] ? type : @""; }
+- (String *)givenBy:(Sig *)s { return !s ? @"" : s.gift == StringGiven ? @"Wyve$String" : s.gift == StructGiven ? s.of : @""; }
+/// What `auto` stands for if `e` is a string or a struct. The types of numbers are only known later.
+- (String *)made:(Expr *)e
+{
+    if (e.kind == TextExpr) { return @"Wyve$String"; }
+    if (e.kind == VarExpr || e.kind == IndexExpr) { return [self held:[self.scope held:e.name]]; }
+    if (e.kind == SendExpr) { return [Braced isMade:e.parts[0]] && [e.selector hasPrefix:@"init"] ? [self held:e.parts[0].name] : @""; }
+    if (e.kind != CallExpr) { return @""; }
+    if ([Braced isMade:e] || ([e.selector isEqualToString:@"new"] && e.parts.count == 0)) { return [self held:e.name]; }
+    // a string that an object has: the library is not among the interfaces yet
+    if ([e.name isEqualToString:@"Wyve$Objects"] && [e.selector isEqualToString:@"stringAt:offset:"]) { return @"Wyve$String"; }
+    // the first one that is declared, whether it is of this name or of what the variable of this name holds
+    BOOL isKnown = [self.scope knows:e.name]; String *type = [self.scope held:e.name]; Flat *p = self.program;
+    for (Named *n in p.interfaces) {
+        if (![n.name isEqualToString:e.name] && !(isKnown && [n.name isEqualToString:type])) { continue; }
+        for (Sig *s in n.sigs) { if ([s.selector isEqualToString:e.selector]) { return [self held:[self givenBy:s]]; } }
+    }
+    for (Named *n in p.extensions) {
+        if (![n.name isEqualToString:e.name] && !(isKnown && [n.name isEqualToString:type])) { continue; }
+        for (Sig *s in n.sigs) { if ([s.selector isEqualToString:e.selector]) { return [self held:[self givenBy:s]]; } }
+    }
+    return @"";
+}
+/// The field that `setX:` sets, if there is no such method
+- (String *)setter:(String *)selector of:(String *)type
+{
+    if (![selector hasPrefix:@"set"] || ![selector hasSuffix:@":"] || selector.length < 5) { return @""; }
+    String *f = [selector substringFrom:3 length:selector.length - 4];
+    if (f[0] >= 'A' && f[0] <= 'Z') { f = [[[f substringToIndex:1] lowercaseString] stringByAppendingString:[f substringFromIndex:1]]; }
+    for (Named *n in self.program.interfaces) { if ([n.name isEqualToString:type]) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:selector]) { return @""; } } } }
+    return [self hasField:f of:type] ? f : @"";
+}
+/// What is at the end of `x.a.b`, or nothing
+- (String *)path:(String *)x
+{
+    String *head = [Walk head:x]; String *type = [self.scope held:head];
+    if (head.length == x.length || ![self.scope knows:head]) { return type; }
+    for (String *f in [[x substringFromIndex:head.length + 1] componentsSeparatedByString:@"."]) { type = [self.program partOf:type field:f]; if (type.length == 0) { return @""; } }
+    return type;
+}
+/// Does `xs[i]`, or `xs[i].name`, hold a string or a struct?
+- (BOOL)elementHolds:(String *)a { return [self isHeld:[self path:a]]; }
+- (BOOL)isText:(Expr *)e { return [[self seen:e] isEqualToString:@"Wyve$String"]; }
+/// The string or the struct that it is, as far as that is plain to see
+- (String *)seen:(Expr *)e
+{
+    // a name of the compiler's own starts with a dot
+    if (e.kind == VarExpr) { return [self held:[self.scope knows:e.name] ? [self.scope held:e.name] : [self path:e.name]]; }
+    if (e.kind == CondExpr) { String *a = [self seen:e.parts[1]]; return a.length > 0 ? a : [self seen:e.parts[2]]; }
+    // what the methods of a string give, as in `[[s uppercaseString] substringFromIndex:1]`
+    if ([Surfaced isCall:e] && [Dots givesText:e.selector]) {
+        if (e.kind == SendExpr ? [self isText:e.parts[0]] : [e.name isEqualToString:@"Wyve$String"] || [self isText:[Ways variable:e.name]]) { return @"Wyve$String"; }
+    }
+    String *made = [self made:e];
+    return made.length > 0 ? made : [self held:[self atTheEnd:e]];
+}
+/// What is in `q.ps[0]`, `qs[0].d[@"k"]` or `qs[0].ps[1].name`: an element of an array or a dictionary that is a property
+- (String *)atTheEnd:(Expr *)e
+{
+    // what is in a dictionary is asked for by a method of the struct that it is by now
+    if (e.kind == CallExpr) { return [e.name containsString:@"."] ? [self givenBy:[self sig:e.selector of:[self reached:e.name subscripts:0]]] : @""; }
+    BOOL isAsked = e.kind == SendExpr && ![e.selector hasPrefix:@"."] && !([e.selector isEqualToString:@"#character:"] && e.parts.count == 2);
+    Way *w = [Ways of:isAsked ? e.parts[0] : e];
+    if (!w) { return @""; }
+    String *type = [self reached:w.name subscripts:w.subscripts.count];
+    return isAsked ? [self givenBy:[self sig:e.selector of:type]] : type;
+}
+/// What is at the end of these names, which are together: each array or dictionary among them has one of the subscripts.
+- (String *)reached:(String *)path subscripts:(UInteger)subscripts
+{
+    String *head = [Walk head:path]; String *type = [self.scope held:head]; UInteger open = [self.scope knows:[Surfaced several:head]] ? 1 : 0;
+    if (![self.scope knows:head]) { return @""; }
+    if (head.length < path.length) {
+        for (String *f in [[path substringFromIndex:head.length + 1] componentsSeparatedByString:@"."]) {
+            String *of = [Surfaced heldIn:type];
+            if (of.length > 0) { type = of; open += 1; }
+            type = [self.program partOf:type field:f];
+            if (type.length == 0) { return @""; }
+        }
+    }
+    if (open < subscripts) { type = [Surfaced heldIn:type]; open += 1; }
+    return open == subscripts ? type : @"";
+}
+
+- (BOOL)isChoice:(Expr *)e { return e.kind == CondExpr && [self seen:e].length > 0; }
+/// Is one of two strings, or structs, put into an array or an object here?
+- (BOOL)addsChoice:(Expr *)call
+{
+    UInteger k = [Surfaced chosen:call];
+    if (k == call.parts.count) { return NO; }
+    if (call.kind == CallExpr && ([call.selector isEqualToString:@"giveAt:offset:string:"] || [self isHeld:[self.scope held:call.name]])) { return YES; }
+    return [self seen:call.parts[k]].length > 0;
+}
+/// Is there a choice between strings, or structs, that is an argument? Not where it may be that nobody asks for it.
+- (BOOL)hasChoice:(Expr *)e argument:(BOOL)isArgument
+{
+    if (e.kind == CondExpr) { return isArgument && [self isChoice:e]; }
+    if (e.kind == BlockExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or))) { return NO; }
+    for (Expr *a in e.parts) { if ([self hasChoice:a argument:[Surfaced isCall:e]]) { return YES; } }
+    return NO;
+}
+/// Is one of these where it may be that nobody asks for it, or where it is asked for again and again? `late` says that `e` is there.
+- (BOOL)hasLateChoice:(Expr *)e late:(BOOL)late argument:(BOOL)isArgument
+{
+    if (e.kind == BlockExpr) { return NO; }
+    if (late && isArgument && [self isChoice:e]) { return YES; }
+    BOOL inside = late || [self asksLate:e];
+    for (Expr *a in e.parts) { if ([self hasLateChoice:a late:inside argument:[Surfaced isCall:e]]) { return YES; } }
+    return NO;
+}
+/// Of a choice between strings an `if` is made, see `one:out:`.
+- (BOOL)asksLate:(Expr *)e { return (e.kind == BinaryExpr && (e.op == And || e.op == Or)) || (e.kind == CondExpr && [self seen:e].length == 0); }
+/// `n > 1 && [s isEqualToString:b ? x : y]` is `n > 1 && (b ? [s isEqualToString:x] : [s isEqualToString:y])`: there is no place in front of the
+/// statement where the name for what is chosen could be. Where something would then happen in another order, it stays.
+- (Expr *)opened:(Expr *)e late:(BOOL)late
+{
+    if (e.kind == BlockExpr) { return e; }
+    BOOL inside = late || [self asksLate:e]; MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { [parts addObject:[self opened:a late:inside]]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if (!late || ![Surfaced isCall:new]) { return new; }
+    for (UInteger k = 0; k < parts.count; k++) {
+        Expr *choice = parts[k];
+        if ([self isChoice:choice]) {
+            if ([self acts:choice.parts[0]]) { return new; }
+            for (UInteger i = 0; i < k; i++) { if ([self acts:parts[i]]) { return new; } }
+            Expr *both = [Expr make:CondExpr of:choice.parts[0]];
+            for (UInteger i = 1; i < 3; i++) {
+                MutableArray<Expr *> *all = [parts mutableCopy]; all[k] = choice.parts[i];
+                [both.parts addObject:[self opened:[Ways rebuilt:new parts:all] late:YES]];
+            }
+            return both;
+        }
+    }
+    return new;
+}
+- (BOOL)isOwn:(String *)x
+{
+    if ([x hasPrefix:@"#"] || [x hasPrefix:@"Wyve$"] || ([x containsString:@"."] && [self isText:[Ways variable:x]])) { return NO; }
+    String *head = [Walk head:x]; String *type = [self.scope held:head];
+    return ![self.scope knows:head] || (type.length > 0 && ![type isEqualToString:@"Wyve$String"]);
+}
+/// Does it call a method of the program, which may do more than give something back?
+- (BOOL)acts:(Expr *)e
+{
+    if (e.kind == CallExpr && ![e.selector isEqualToString:@"#make"] && [self isOwn:e.name]) { return YES; }
+    if (e.kind == SendExpr && ![self isText:e.parts[0]]) { return YES; }
+    for (Expr *a in e.parts) { if ([self acts:a]) { return YES; } }
+    return NO;
+}
+/// The number that a method gives or a field is, if that is plain to see
+- (Number)number:(Expr *)e
+{
+    if (e.kind == CallExpr) {
+        Named *n = [self.program interfaceNamed:[self.scope knows:e.name] ? [self.scope held:e.name] : e.name];
+        if (n) { for (Sig *s in n.sigs) { if ([s.selector isEqualToString:e.selector]) { return s.gift == NumberGiven ? s.number : NoNumber; } } }
+        return NoNumber;
+    }
+    if (e.kind != VarExpr) { return NoNumber; }
+    UInteger at = e.name.length;
+    while (at > 0 && e.name[at - 1] != '.') { at -= 1; }
+    if (at == 0) { return NoNumber; }
+    String *type = [self seen:[Ways variable:[e.name substringToIndex:at - 1]]]; String *f = [e.name substringFromIndex:at];
+    // a string or a struct in it has a number there, too, which says nothing
+    return type.length == 0 || [self.program partOf:type field:f].length > 0 ? NoNumber : [self field:f of:type].number;
+}
+/// A name for `e` in front of the statement, if it is plain to see what it is; else `e`
+- (Expr *)name:(Expr *)e line:(UInteger)line into:(MutableArray<Fronted *> *)named
+{
+    Number number = [self number:e]; String *type = [self seen:e];
+    if (number == NoNumber && type.length == 0) { return e; }
+    UInteger n = named.count; BOOL isTaken = YES; String *x = @"";
+    while (isTaken) {
+        x = [String stringWithFormat:@".chosen%lu", n]; n += 1;
+        isTaken = [self.scope knows:x];
+        for (Fronted *o in named) { if ([o.name isEqualToString:x]) { isTaken = YES; } }
+    }
+    Fronted *new = [[Fronted alloc] init]; new.name = x; new.type = number == NoNumber ? type : @"";
+    new.made = number == NoNumber ? [Stmt make:RecordStmt type:type name:x of:e line:line] : [Stmt declare:number name:x of:e line:line];
+    [named addObject:new];
+    return [Ways variable:x];
+}
+/// `es`, worked out from left to right, with a name for each such choice, and for what may do something before the last of them
+- (void)unchosen:(Array<Expr *> *)es argument:(BOOL)isArgument line:(UInteger)line into:(MutableArray<Fronted *> *)named out:(MutableArray<Expr *> *)out
+{
+    UInteger count = 0;
+    for (UInteger k = 0; k < es.count; k++) { if ([self hasChoice:es[k] argument:isArgument]) { count = k + 1; } }
+    for (UInteger k = 0; k < es.count; k++) {
+        Expr *e = es[k];
+        if (k >= count) { [out addObject:e]; continue; }
+        BOOL isChoice = e.kind == CondExpr && [self hasChoice:e argument:isArgument];
+        if (!isChoice) {
+            MutableArray<Expr *> *parts = [MutableArray array]; [self unchosen:e.parts argument:[Surfaced isCall:e] line:line into:named out:parts];
+            e = [Ways rebuilt:e parts:parts];
+        }
+        BOOL isNamed = isChoice || (k + 1 < count && [self acts:e]);
+        if (!isNamed && e.kind == VarExpr && [e.name containsString:@"."]) {
+            // a field, too, may be another one after what is chosen
+            for (UInteger i = k + 1; i < count; i++) { if ([self acts:es[i]]) { isNamed = YES; } }
+        }
+        [out addObject:isNamed ? [self name:e line:line into:named] : e];
+    }
+}
+
+- (Stmt *)when:(Expr *)choice then:(Stmt *)a or:(Stmt *)b line:(UInteger)line
+{
+    Stmt *s = [Stmt when:choice.parts[0] line:line]; [s.body addObject:a]; [s.other addObject:b];
+    return s;
+}
+- (void)again:(Stmt *)s out:(MutableArray<Stmt *> *)out { MutableArray<Stmt *> *all = [MutableArray array]; [all addObject:s]; [self statements:all out:out]; }
+/// `c ? a : b` of strings or structs as an `if`. NO if there is none.
+- (BOOL)choose:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    if (s.exprs.count == 0) { return NO; }
+    Expr *e = s.exprs[s.exprs.count - 1]; UInteger l = s.line;
+    if (s.kind == DoStmt) {
+        // `[names addObject:n > 5 ? @"a" : @"b"];`
+        if (![self addsChoice:e]) { return NO; }
+        UInteger k = [Surfaced chosen:e]; Expr *choice = e.parts[k];
+        MutableArray<Expr *> *a = [e.parts mutableCopy]; a[k] = choice.parts[1]; MutableArray<Expr *> *b = [e.parts mutableCopy]; b[k] = choice.parts[2];
+        [self again:[self when:choice then:[Stmt doing:[Ways rebuilt:e parts:a] line:l] or:[Stmt doing:[Ways rebuilt:e parts:b] line:l] line:l] out:out];
+        return YES;
+    }
+    if (e.kind != CondExpr) { return NO; }
+    if (s.kind == RecordStmt && !s.flag && s.exprs.count == 1) {
+        Stmt *first = [Stmt make:RecordStmt name:s.name line:l]; first.type = s.type; first.flag = ![s.type isEqualToString:@"Wyve$String"];
+        MutableArray<Expr *> *none = [MutableArray array];
+        if (first.flag) { [self fill:s.type of:none out:first.exprs]; } else { [first.exprs addObject:[Ways text:@""]]; }
+        [out addObject:first];
+        UInteger count = [self.scope count]; [self.scope add:s.name as:s.type];
+        [self again:[self when:e then:[Stmt set:s.name to:e.parts[1] line:l] or:[Stmt set:s.name to:e.parts[2] line:l] line:l] out:out];
+        [self.scope forget:count];
+        return YES;
+    }
+    // a variable, or a property as in `p.name = b ? [T name:1] : [T name:2];`
+    BOOL isSet = s.kind == SetStmt && !s.flag && [self seen:[Ways variable:s.name]].length > 0;
+    BOOL isPut = s.kind == AssignStmt && !s.flag && ([self elementHolds:s.name] || [self seen:e].length > 0);
+    if (!isSet && !isPut && !(s.kind == ReturnStmt && self.gives)) { return NO; }
+    Stmt *a = [Walk copy:s]; Stmt *b = [Walk copy:s];
+    if (isPut) { [a.exprs addObject:s.exprs[0]]; [b.exprs addObject:s.exprs[0]]; }
+    [a.exprs addObject:e.parts[1]]; [b.exprs addObject:e.parts[2]];
+    [self again:[self when:e then:a or:b line:l] out:out];
+    return YES;
+}
+- (BOOL)log:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    MutableArray<Stmt *> *first = [MutableArray array]; Stmt *said = [Walk copy:s];
+    for (UInteger k = 0; k < s.exprs.count; k++) {
+        Expr *e = s.exprs[k];
+        if (e.kind == CondExpr && [Things takesString:s.pieces[k]]) {
+            String *x = [String stringWithFormat:@".said%lu", k];
+            [first addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:s.line]]; [said.exprs addObject:[Ways variable:x]];
+        } else { [said.exprs addObject:e]; }
+    }
+    if (first.count == 0) { return NO; }
+    Stmt *all = [Surfaced block:s.line]; [self statements:first out:all.body]; [all.body addObject:said]; [out addObject:all];
+    return YES;
+}
+- (void)one:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    if ([self choose:s out:out] || (s.kind == LogStmt && [self log:s out:out])) { return; }
+    if (s.kind == DoStmt && [Surfaced isCall:s.exprs[0]]) {
+        Expr *e = s.exprs[0];
+        if (e.kind == CallExpr && e.parts.count == 1) {
+            String *f = [self setter:e.selector of:[self.scope held:e.name]];
+            if (f.length > 0) { [out addObject:[Stmt set:[String stringWithFormat:@"%@.%@", e.name, f] to:e.parts[0] line:s.line]]; return; }
+        }
+        if (e.kind == SendExpr && e.parts.count == 2 && e.parts[0].kind == IndexExpr) {
+            Expr *to = e.parts[0]; String *f = [self setter:e.selector of:[self.scope held:to.name]];
+            if (f.length > 0) { [out addObject:[[[Stmt make:AssignStmt name:[String stringWithFormat:@"%@.%@", to.name, f] line:s.line] with:to.parts[0]] with:e.parts[1]]]; return; }
+        }
+    }
+    Stmt *new = [Walk copy:s]; [new.exprs addObjectsFromArray:s.exprs];
+    [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+    [out addObject:new];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    UInteger count = [self.scope count];
+    for (Stmt *was in body) {
+        String *type = was.type;
+        if (was.kind == RecordStmt && [type isEqualToString:@"#auto"] && was.exprs.count == 1) { String *made = [self made:was.exprs[0]]; if (made.length > 0) { type = made; } }
+        Stmt *s = [Walk copy:was]; s.type = type;
+        s.body = was.body; s.other = was.other;
+        for (Expr *e in was.exprs) { [s.exprs addObject:[self eithers:e]]; }
+        // `[s stringByAppendingString:b ? @"x" : @"y"]`: what is chosen gets a name in front of the statement
+        BOOL again = s.kind == WhileStmt || s.kind == LoopStmt; BOOL isLate = NO;
+        for (Expr *e in s.exprs) { if ([self hasLateChoice:e late:again argument:NO]) { isLate = YES; } }
+        if (isLate) { MutableArray<Expr *> *es = [MutableArray array]; for (Expr *e in s.exprs) { [es addObject:[self opened:e late:again]]; } s.exprs = es; }
+        BOOL takesChoice = s.kind == DoStmt && [Surfaced isCall:s.exprs[0]] && [Surfaced chosen:s.exprs[0]] < s.exprs[0].parts.count;
+        if (!takesChoice && !again) {
+            // `P p = {b ? [T name:1] : [T name:2], 1};`
+            MutableArray<Fronted *> *named = [MutableArray array]; MutableArray<Expr *> *es = [MutableArray array];
+            [self unchosen:s.exprs argument:s.kind == RecordStmt && s.flag line:s.line into:named out:es];
+            if (named.count > 0) {
+                s.exprs = es;
+                for (Fronted *n in named) { [self one:n.made out:out]; [self.scope add:n.name as:n.type]; }
+            }
+        }
+        [self one:s out:out];
+        BOOL isSeveral = s.kind == RecordsStmt || s.kind == PointerStmt || s.kind == GrowingStmt;
+        if (isSeveral) { [self.scope add:[Surfaced several:s.name] as:@""]; }
+        if (s.kind == RecordStmt || isSeveral) {
+            if (![type isEqualToString:@"frozen"] && ![type isEqualToString:@"fixed"] && ![type hasPrefix:@"#"]) { [self.scope add:s.name as:[Holds structIn:type]]; }
+        }
+        if (s.kind == DeclareStmt || s.kind == BufferStmt) { [self.scope add:s.name as:@""]; }
+    }
+    [self.scope forget:count];
+}
+- (void)method:(Method *)m of:(String *)name
+{
+    Sig *d = m.sig; MutableArray<Stmt *> *begun = [MutableArray array]; MutableArray<Stmt *> *body = [MutableArray array];
+    if (d.isMethod && [d.selector hasPrefix:@"init"] && d.gift == StructGiven && [d.of isEqualToString:name]) { [Surfaced starting:m.body out:begun]; }
+    else { [begun addObjectsFromArray:m.body]; }
+    MutableArray<String *> *arrays = [MutableArray array]; [Surfaced pointers:begun into:arrays];
+    if (arrays.count > 0) { [Surfaced lengths:arrays into:begun out:body]; } else { [body addObjectsFromArray:begun]; }
+    // the first of a name counts
+    self.scope = [[Scope alloc] init];
+    for (UInteger i = d.params.count; i > 0; i--) {
+        Param *p = d.params[i - 1];
+        if (p.typeName.length == 0) { continue; }
+        [self.scope add:p.name as:[Holds structIn:p.typeName]];
+        if (p.isPointer) { [self.scope add:[Surfaced several:p.name] as:@""]; }
+    }
+    if (d.isMethod) { [self.scope add:@"self" as:name]; }
+    self.gives = d.gift == StringGiven || d.gift == StructGiven;
+    MutableArray<Stmt *> *full = [MutableArray array]; [self filling:body out:full];
+    MutableArray<Stmt *> *plain = [MutableArray array]; [self statements:full out:plain];
+    m.body = plain;
+}
++ (void)run:(Flat *)p
+{
+    Surfaced *s = [[Surfaced alloc] init]; s.program = p;
+    for (Named *n in p.implementations) { for (Method *m in n.methods) { [s method:m of:n.name]; } }
+}
+@end
