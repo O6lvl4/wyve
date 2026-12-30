@@ -875,7 +875,7 @@ fn minus(e: &Val) -> Option<(&Val, &Val)> {
 
 /// The subscript of an array that may have more room than elements, as `inside` in elab.rt writes it: the variable with the count, and
 /// what the subscript is where it is below that. Else working it out stops the program.
-fn below_count(at: &Val) -> Option<(&Val, &Val)> {
+pub fn below_count(at: &Val) -> Option<(&Val, &Val)> {
     let one = u64_of(1);
     let (count, at) = match at {
         // i + 0 * (count - i - 1)
