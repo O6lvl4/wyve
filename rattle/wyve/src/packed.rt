@@ -105,6 +105,32 @@ pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
     (s + (1 << 31)) as u64
 }
 
+/// What a function that looks for the largest goes through: the words after `most` or `least` say it.
+pub fn kind_of(how: &str) -> Number {
+    match how.split_once('_') {
+        Some((MOST | LEAST, "long")) => Number::Int64,
+        Some((MOST | LEAST, "double")) => Number::Double,
+        Some((MOST | LEAST, "float")) => Number::Float,
+        _ => T,
+    }
+}
+
+/// Its name, if there is one for these.
+pub fn place_name(more: bool, t: Number) -> Option<String> {
+    let how = if more { MOST } else { LEAST };
+    Some(match t {
+        T => String::from(how),
+        Number::Int64 => format!("{how}_long"),
+        Number::Double => format!("{how}_double"),
+        Number::Float => format!("{how}_float"),
+        _ => return None,
+    })
+}
+
+pub fn is_place(how: &str) -> bool {
+    how == MOST || how == LEAST || kind_of(how) != T
+}
+
 /// Where the first of the largest `xs` is, times 2^32, and that number, or 2^64 - 1 if none is larger than `than`. The same for the least.
 pub fn placed(how: &str, xs: &[i32], than: i32) -> u64 {
     let more = |a: i32, b: i32| if how == MOST { a > b } else { a < b };
@@ -116,6 +142,59 @@ pub fn placed(how: &str, xs: &[i32], than: i32) -> u64 {
         }
     }
     said
+}
+
+/// That of numbers of 64 bits and of floats, eight or sixteen at a time: just the place, times 2^32. What is not a number is not larger
+/// than another, and none is larger than that.
+fn place_of_others(how: &str) -> String {
+    let t = kind_of(how);
+    let more = how.starts_with(MOST);
+    let (e, n) = match t {
+        Number::Int64 => ("i64", 8),
+        Number::Double => ("double", 8),
+        _ => ("float", 16),
+    };
+    let v = format!("<{n} x {e}>");
+    let (over, same) = match (t, more) {
+        (Number::Int64, true) => ("icmp sgt", "icmp eq"),
+        (Number::Int64, false) => ("icmp slt", "icmp eq"),
+        (_, true) => ("fcmp ogt", "fcmp oeq"),
+        _ => ("fcmp olt", "fcmp oeq"),
+    };
+    let mut s = format!("\ndefine internal i64 @wyve_packed_{how}(ptr nocapture readonly %x0, {e} %c0, i64 %n) nounwind alwaysinline {{\nstart:\n");
+    let mut line = |l: String| s.push_str(&format!("  {l}\n"));
+    line(format!("%one = insertelement {v} poison, {e} %c0, i64 0"));
+    line(format!("%than = shufflevector {v} %one, {v} poison, <{n} x i32> zeroinitializer"));
+    line(format!("%end = sub i64 %n, {}", 2 * n));
+    line(String::from("br label %loop"));
+    s.push_str("loop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n");
+    for k in 0..2 {
+        s.push_str(&format!("  %a{k} = phi {v} [ %than, %start ], [ %b{k}, %loop ]\n"));
+    }
+    for k in 0..2 {
+        s.push_str(&format!("  %i{k} = add nuw i64 %i, {}\n  %p{k} = getelementptr inbounds {e}, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align {}\n", n * k, if e == "float" { 4 } else { 8 }));
+        s.push_str(&format!("  %o{k} = {over} {v} %e{k}, %a{k}\n  %b{k} = select <{n} x i1> %o{k}, {v} %e{k}, {v} %a{k}\n"));
+    }
+    // the last turn begins two of these before the end
+    s.push_str(&format!("  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, {}\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\n", 2 * n));
+    s.push_str(&format!("all:\n  %o = {over} {v} %b0, %b1\n  %m{n} = select <{n} x i1> %o, {v} %b0, {v} %b1\n"));
+    // the larger of each two, until one is left
+    let mut k = n;
+    while k > 1 {
+        let h = k / 2;
+        let half = |from: usize| (from..from + h).map(|j| format!("i32 {j}")).collect::<Vec<String>>().join(", ");
+        s.push_str(&format!("  %l{h} = shufflevector <{k} x {e}> %m{k}, <{k} x {e}> poison, <{h} x i32> <{}>\n", half(0)));
+        s.push_str(&format!("  %h{h} = shufflevector <{k} x {e}> %m{k}, <{k} x {e}> poison, <{h} x i32> <{}>\n", half(h)));
+        s.push_str(&format!("  %u{h} = {over} <{h} x {e}> %l{h}, %h{h}\n  %m{h} = select <{h} x i1> %u{h}, <{h} x {e}> %l{h}, <{h} x {e}> %h{h}\n"));
+        k = h;
+    }
+    s.push_str(&format!("  %best = extractelement <1 x {e}> %m1, i64 0\n  %is.more = {over} {e} %best, %c0\n  br i1 %is.more, label %find, label %none\n"));
+    s.push_str("none:\n  ret i64 -1\n");
+    s.push_str(&format!("find:\n  %two = insertelement {v} poison, {e} %best, i64 0\n  %like = shufflevector {v} %two, {v} poison, <{n} x i32> zeroinitializer\n  %close = sub i64 %n, {n}\n  br label %look\n"));
+    s.push_str(&format!("look:\n  %j = phi i64 [ 0, %find ], [ %then, %look ]\n  %q = getelementptr inbounds {e}, ptr %x0, i64 %j\n  %f = load {v}, ptr %q, align {}\n", if e == "float" { 4 } else { 8 }));
+    s.push_str(&format!("  %is = {same} {v} %f, %like\n  %any = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %is)\n  %far = add nuw i64 %j, {n}\n  %then = call i64 @llvm.umin.i64(i64 %far, i64 %close)\n  br i1 %any, label %found, label %look\n"));
+    s.push_str(&format!("found:\n  %bits = bitcast <{n} x i1> %is to i{n}\n  %k = call i{n} @llvm.cttz.i{n}(i{n} %bits, i1 true)\n  %k64 = zext i{n} %k to i64\n  %at = add i64 %j, %k64\n  %said = shl i64 %at, 32\n  ret i64 %said\n}}\n"));
+    s
 }
 
 /// The same with sixteen at a time, for 32 and more: the last ones are taken once more if they are no sixteen.
@@ -441,6 +520,9 @@ fn fours(k: i32) -> String {
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
     if how == MOST || how == LEAST {
         return place_of(how);
+    }
+    if is_place(how) {
+        return place_of_others(how);
     }
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
