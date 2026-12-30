@@ -7111,6 +7111,29 @@ def own_pools():
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
 tests["own pools"] = own_pools
 
+def own_pools_structs():
+    """The same for what the structs of a method have in their arrays and strings: this took 3 GB."""
+    t = 0
+    for i in range(20000):
+        k = i % 60; found = len(f"n{k // 2}") + len(f"box of {k}") + k + 1 if k < 50 else -50
+        t = (t + 3051 + 6102 + found) % 1000003
+    want = f"862 41 box of 78 n39 n78\n7 5 box of 5 6\n18 -10 1416 52 120\n41 n0\n{t}\n"
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools_structs.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+            if sys.platform == "darwin":
+                most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+                expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own pools of structs"] = own_pools_structs
+
+def loop_without_a_type():
+    """`for (* *x in xs)` is told of where it stands."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text("int main(void)\n{\n    MutableArray<int> *xs = [MutableArray array];\n    for (* *x in xs) { }\n    return 0;\n}\n")
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "expected a variable, found `*`" in out and "a.wyv:4" in out and "$" not in out, (rc, out))
+tests["a loop without a type"] = loop_without_a_type
+
 def own_arrays_structs():
     """The array of an object, given to a method of a struct that changes it, against a model with lists."""
     r = {"all": 0, "own": []}; fixed, parts, numbers, next_fixed, next_numbers = [], [], [], [], []
