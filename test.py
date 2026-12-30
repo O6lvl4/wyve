@@ -9,6 +9,11 @@ WYVEC = Path(os.environ.get("WYVEC", HERE / "build/wyvec")).resolve()
 OK, REFUSED, UNSUPPORTED = 0, 1, 3
 os.environ["WYVE_CACHE"] = ""
 
+if sys.platform == "linux":
+    # Many programs here are meant to stop with a signal. For each of them the system would write down all of its memory, which kept some machines
+    # of CI busy for ten minutes. If that goes to a program, as on Ubuntu, a limit of 0 does not turn it off: 1 does.
+    import resource; resource.setrlimit(resource.RLIMIT_CORE, (1, 1) if resource.getrlimit(resource.RLIMIT_CORE)[1] != 0 else (0, 0))
+
 def run(*args, env={}):
     # the tests are about what `exe` and `lib` make; `quick_builds` is about the other
     if len(args) > 2 and args[:2] == (WYVEC, "run") and "--quick" not in args: args = (*args, "--release")
