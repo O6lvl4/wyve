@@ -651,7 +651,7 @@ int main(void)
 int main(void)
 {
     @autoreleasepool {
-        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:(BOOL)1]; [xs addObject:(BOOL)0];
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
         [xs sortUsingComparator:^(BOOL a, BOOL b) { return a < b ? -1 : a > b ? 1 : 0; }];
         Log(@"%zu", xs.count);
     }
@@ -681,7 +681,7 @@ int main(void)
 int main(void)
 {
     @autoreleasepool {
-        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:(BOOL)1]; [xs addObject:(BOOL)0];
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
         [xs sortUsingComparator:^(BOOL a, BOOL b) { return a > b ? -1 : a < b ? 1 : 0; }];
         Log(@"%zu", xs.count);
     }
@@ -711,7 +711,7 @@ int main(void)
 int main(void)
 {
     @autoreleasepool {
-        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:(BOOL)1]; [xs addObject:(BOOL)0];
+        MutableArray<BOOL> *xs = [MutableArray array]; [xs addObject:YES]; [xs addObject:NO];
         [xs sortUsingComparator:^(BOOL a, BOOL b) { return a <= b ? -1 : 1; }];
         Log(@"%zu", xs.count);
     }
@@ -1962,10 +1962,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -1991,10 +1992,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2020,10 +2022,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2049,10 +2052,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2078,10 +2082,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2107,10 +2112,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2136,10 +2142,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2165,10 +2172,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2194,10 +2202,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2223,10 +2232,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2252,10 +2262,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2281,10 +2292,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2310,10 +2322,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2339,10 +2352,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2368,10 +2382,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2397,10 +2412,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2426,10 +2442,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2455,10 +2472,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2484,10 +2502,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2513,10 +2532,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2542,10 +2562,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2571,10 +2592,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2600,10 +2622,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2629,10 +2652,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2658,10 +2682,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2687,10 +2712,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2716,10 +2742,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2745,10 +2772,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2774,10 +2802,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2803,10 +2832,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -2832,10 +2862,11 @@ int main(void)
 @property String *name;
 @end
 @interface T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n);
+@bounds(xs: n)
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body;
 @end
 @implementation T
-+ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body bounds(xs, n) { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
++ (void)each:(const int *)xs count:(UInteger)n do:(void (^)(int))body { for (UInteger i = 0; i < n; i++) { body(xs[i]); } }
 @end
 int main(void)
 {
@@ -3721,7 +3752,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -3753,7 +3784,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 - (void)go { [self ask:^(int x) { Log(@"%d %d", x, self.size); }]; }
 @end
 @interface Ball : Struct
@@ -3786,7 +3817,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 - (void)go { [self ask:^(int x) { Log(@"%d %d", x, _size); }]; }
 @end
 @interface Ball : Struct
@@ -3819,7 +3850,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 - (void)go { [self ask:^(int _size) { Log(@"%d", _size); }]; }
 @end
 @interface Ball : Struct
@@ -3852,7 +3883,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 - (void)go { [self ask:^(int x) { self.size = x; }]; }
 @end
 @interface Ball : Struct
@@ -3885,7 +3916,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 - (void)go { auto q = self.size; auto r = [self sum:2]; [self ask:^(int x) { Log(@"%d", x + q + r); }]; }
 @end
 @interface Ball : Struct
@@ -3917,7 +3948,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -3948,7 +3979,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -3979,7 +4010,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -4010,7 +4041,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -4041,7 +4072,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
@@ -4072,7 +4103,7 @@ int main(void)
 @end
 @implementation Cup
 - (void)ask:(void (^)(int))body { body(self.size); }
-- (int)sum:(int)n { __block int k = 0; return k + n; }
+- (int)sum:(int)n { return self.size + n; }
 @end
 @interface Ball : Struct
 @property int x;
