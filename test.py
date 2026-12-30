@@ -4331,6 +4331,8 @@ CARRIED = [("__block int s = 0; " + EACH_X + 'if (x == 1) { return; } s += x * (
            ("__block int s = 0; " + EACH_X + "s += x; }]; int (^f)(int) = ^(int x) { return x + s; };", 1, "only the blocks of `enumerateObjectsUsingBlock:`"),
            ('Log(@"%d %g %d %lld", xs.firstObject.intValue, [xs[1] doubleValue], [[xs firstObject] boolValue], [d[@"a"] longLongValue]);', 0, "3 1 1 3\n"),
            ('int (^f)(int) = ^(int x) { return [xs[0] intValue] + x.intValue; }; Log(@"%d %d", f(1), [@"12" intValue]);', 0, "4 12\n"),
+           ('int c[] = {3, 4, 5}, m[3][4]; int s = 0; for (int i = 0; i < sizeof(c) / sizeof(c[0]); i++) { s += c[i]; } Log(@"%d %zu %zu %zd", s, sizeof(c) / sizeof(*c), sizeof(m) / sizeof(m[0]), (Integer)-5);', 0, "12 3 3 -5\n"),
+           ('int c[4]; Log(@"%zu", sizeof(c) / 4);', 1, "How many there are in `int xs[4]`"),
            ('Array<K> *ks = @[(K){3, @"7"}]; Log(@"%d %d %d", [ks[0].k intValue], [ks[0].n intValue], ks[0].n.intValue);', 0, "3 7 7\n"),
            ('int s = 0; for (Number *n in xs) s += [n intValue]; Number *b = @2.5; Log(@"%d %g", s, b.doubleValue);', 0, "6 2.5\n"), ("Array<Number *> *q = @[@1];", 1, "there is no `Number`"),
            ('A a = [A new]; a.k = 4; [a.ds addObject:@2.5]; Array<A> *all = @[a]; Log(@"%@ %@ %@ %g %g", a, [a description], all, [a sum], [a mean]);', 0, '<4> <4> (\n    "<4>"\n) 4.5 4.5\n'),

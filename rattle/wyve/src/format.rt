@@ -6,9 +6,9 @@ use crate::tree::{Expr, Piece};
 /// Text, or what is to be filled in.
 pub type Part = Result<Vec<u8>, Piece>;
 
-const KINDS: [(&str, Piece); 21] = [
+const KINDS: [(&str, Piece); 22] = [
     ("d", Piece::Integer), ("i", Piece::Integer), ("ld", Piece::Integer), ("li", Piece::Integer),
-    ("lld", Piece::Integer), ("lli", Piece::Integer), ("zu", Piece::Size), ("lu", Piece::Size), ("u", Piece::Size),
+    ("lld", Piece::Integer), ("lli", Piece::Integer), ("zd", Piece::Integer), ("zu", Piece::Size), ("lu", Piece::Size), ("u", Piece::Size),
     ("llu", Piece::Size), ("c", Piece::Byte), ("f", Piece::Real(6)), ("g", Piece::Short(6)), ("x", Piece::Hex(false)),
     ("lx", Piece::Hex(false)), ("llx", Piece::Hex(false)), ("zx", Piece::Hex(false)), ("X", Piece::Hex(true)),
     ("lX", Piece::Hex(true)), ("llX", Piece::Hex(true)), ("zX", Piece::Hex(true)),

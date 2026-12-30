@@ -26,7 +26,7 @@ fn both(op: Op, a: Expr, b: Expr) -> Expr {
 }
 
 /// The place of the last of `many`: it stops the program if there is none.
-fn last(many: Expr) -> Expr {
+pub fn last(many: Expr) -> Expr {
     both(Op::Sub, many, Expr::Int(1))
 }
 

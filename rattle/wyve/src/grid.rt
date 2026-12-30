@@ -112,6 +112,8 @@ fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
         }
         Expr::Call(x, s, _) if lookup(g, x).is_some() && (s == "count" || s == "length") => several(x, s),
         Expr::Var(x) if lookup(g, &head_of(x)).is_some() && *x == format!("{}.count", head_of(x)) => several(&head_of(x), "count"),
+        // `sizeof(xs) / sizeof(xs[0])` of `int xs[2][3]` is 2
+        Expr::Var(x) if x.strip_suffix(".#").and_then(|x| lookup(g, x)).map_or(false, |sizes| !sizes.is_empty()) => Ok(wide(&lookup(g, x.strip_suffix(".#").unwrap()).unwrap()[0])),
         Expr::Block(ps, body, l) => {
             let mut facts = Vec::new();
             for (i, (x, sizes)) in g.iter().enumerate() {
