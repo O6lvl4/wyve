@@ -1,26 +1,27 @@
 #include <stdint.h>
 #include <stddef.h>
-#include <stdlib.h>
-typedef size_t UInteger;typedef int64_t Int64;typedef uint8_t Byte;
-#define MIN(a,b) ((a)<(b)?(a):(b))
-#define MAX(a,b) ((a)>(b)?(a):(b))
-int c_sum(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;}
-int c_dot(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i] * ys[i]; } return s;}
-Int64 c_sumsq64(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){Int64 s = 0; for (UInteger i = 0; i < n; i++) { s += (Int64)xs[i] * xs[i]; } return s;}
-Int64 c_sum64(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){Int64 s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;}
-int c_sumabs(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += abs(xs[i]); } return s;}
-int c_sumdiff(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += abs(xs[i] - ys[i]); } return s;}
-int c_sumbytes(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += bs[i]; } return s;}
-int c_countif(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > 100) { s += 1; } } return s;}
-int c_sumif(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > 100) { s += xs[i]; } } return s;}
-int c_max(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int m = xs[0]; for (UInteger i = 1; i < n; i++) { if (xs[i] > m) { m = xs[i]; } } return m;}
-int c_argmax(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int m = 0; for (UInteger i = 1; i < n; i++) { if (xs[i] > xs[(UInteger)m]) { m = (int)i; } } return m;}
-int c_add(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; } return 0;}
-int c_scale(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; } return 0;}
-int c_mean2(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] + ys[i]) / 2; } return 0;}
-int c_prefix(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; out[i] = s; } return s;}
-float c_fdot(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){float s = 0; for (UInteger i = 0; i < n; i++) { s += fs[i] * gs[i]; } return s;}
-int c_clamp(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { out[i] = MIN(MAX(xs[i], -100), 100); } return 0;}
-int c_reverse(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { out[i] = xs[n - 1 - i]; } return 0;}
-int c_same(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){for (UInteger i = 0; i < n; i++) { if (xs[i] != xs[i + 0]) { return 0; } } return 1;}
-int c_bubble(const int*restrict xs,const int*restrict ys,const Byte*restrict bs,const float*restrict fs,const float*restrict gs,int*restrict out,UInteger n){int s = 0; for (UInteger i = 1; i < n; i++) { if (xs[i] < xs[i - 1]) { s += 1; } } return s;}
+typedef int64_t Int64; typedef uint32_t UInt32; typedef uint8_t Byte; typedef size_t UInteger;
+int64_t c_i64sum(const int64_t*restrict xs,const int64_t*restrict ys,int64_t*restrict out,size_t n){Int64 s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;}
+int c_i64add(const int64_t*restrict xs,const int64_t*restrict ys,int64_t*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; } return 0;}
+int64_t c_i64max(const int64_t*restrict xs,const int64_t*restrict ys,int64_t*restrict out,size_t n){Int64 m = xs[0]; for (UInteger i = 0; i < n; i++) { if (xs[i] > m) { m = xs[i]; } } return m;}
+size_t c_i64where(const int64_t*restrict xs,const int64_t*restrict ys,int64_t*restrict out,size_t n){UInteger m = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > xs[m]) { m = i; } } return m;}
+int64_t c_i64if(const int64_t*restrict xs,const int64_t*restrict ys,int64_t*restrict out,size_t n){Int64 s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > 100) { s += xs[i]; } } return s;}
+uint32_t c_u32sum(const uint32_t*restrict xs,const uint32_t*restrict ys,uint32_t*restrict out,size_t n){UInt32 s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;}
+int c_u32add(const uint32_t*restrict xs,const uint32_t*restrict ys,uint32_t*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; } return 0;}
+uint8_t c_bytemax(const uint8_t*restrict xs,const uint8_t*restrict ys,uint8_t*restrict out,size_t n){Byte m = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > m) { m = xs[i]; } } return m;}
+int c_bytexor(const uint8_t*restrict xs,const uint8_t*restrict ys,uint8_t*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = (Byte)(xs[i] ^ ys[i]); } return 0;}
+int c_bytecount(const uint8_t*restrict xs,const uint8_t*restrict ys,uint8_t*restrict out,size_t n){int s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] == 7) { s += 1; } } return s;}
+double c_dsum(const double*restrict xs,const double*restrict ys,double*restrict out,size_t n){double s = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; } return s;}
+int c_dadd(const double*restrict xs,const double*restrict ys,double*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; } return 0;}
+int c_daxpy(const double*restrict xs,const double*restrict ys,double*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3.0 + ys[i]; } return 0;}
+double c_dmax(const double*restrict xs,const double*restrict ys,double*restrict out,size_t n){double m = xs[0]; for (UInteger i = 0; i < n; i++) { if (xs[i] > m) { m = xs[i]; } } return m;}
+size_t c_dwhere(const double*restrict xs,const double*restrict ys,double*restrict out,size_t n){UInteger m = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > xs[m]) { m = i; } } return m;}
+size_t c_fwhere(const float*restrict xs,const float*restrict ys,float*restrict out,size_t n){UInteger m = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > xs[m]) { m = i; } } return m;}
+int c_ineg(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = -xs[i]; } return 0;}
+int c_icond(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = xs[i] > ys[i] ? xs[i] : ys[i]; } return 0;}
+int c_istep(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){int s = 0; for (UInteger i = 0; i < n; i += 2) { s += xs[i]; } return s;}
+int c_idown(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){int s = 0; for (UInteger i = n; i > 0; i--) { s += xs[i - 1]; } return s;}
+int c_intidx(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){int s = 0; for (int i = 0; i < (int)n; i++) { s += xs[i]; } return s;}
+int c_fill(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = 7; } return 0;}
+int c_iota(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){for (UInteger i = 0; i < n; i++) { out[i] = (int)i; } return 0;}
+int c_diffs(const int*restrict xs,const int*restrict ys,int*restrict out,size_t n){for (UInteger i = 1; i < n; i++) { out[i] = xs[i] - xs[i - 1]; } return 0;}
