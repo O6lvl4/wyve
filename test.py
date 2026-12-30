@@ -4799,7 +4799,8 @@ tests["objects beside strings"] = objects_beside_strings
 tests["arrays of objects"] = object_arrays
 def object_arrays_by_chance():
     sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
-    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+    # in the program of seed 7005 only a variable that is not used any more has an object that another one sees
+    for seed, many in ((1, 25), (2, 25), (7005, 4)): same, says = check(WYVEC, seed, many); expect(same, says)
 tests["arrays of objects by chance"] = object_arrays_by_chance
 def arrays_in_objects():
     """An array of numbers or structs as a property of an object: the object has it, and a variable gets a copy."""
