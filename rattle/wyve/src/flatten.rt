@@ -605,7 +605,7 @@ impl Program {
     pub fn flat(self) -> E<(Program, usize)> {
         self.named_apart()?;
         let (p, sorts) = self.unfolded()?;
-        let (p, tables) = p.mutated()?.with_mine()?.measured().tabled()?;
+        let (p, tables) = p.with_counts().mutated()?.with_mine()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
         let mine = p.impls.len();
         p.with_prelude(tables, &sorts)?;

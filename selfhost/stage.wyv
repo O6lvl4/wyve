@@ -30,6 +30,7 @@
 #import "passes/Literals.wyv"
 #import "passes/Mapped.wyv"
 #import "passes/Mine.wyv"
+#import "passes/Mutated.wyv"
 #import "passes/Nested.wyv"
 #import "passes/Owned.wyv"
 #import "passes/Prelude.wyv"
@@ -38,6 +39,7 @@
 #import "passes/Settled.wyv"
 #import "passes/Surface.wyv"
 #import "passes/Tabled.wyv"
+#import "passes/Texts.wyv"
 #import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
@@ -78,9 +80,11 @@
     if ([pass isEqualToString:@"handed"]) { [Handed run:p]; return YES; }
     if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
     if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
+    if ([pass isEqualToString:@"listed"]) { [Texts listed:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
     if ([pass isEqualToString:@"measured"]) { [Measured run:p]; return YES; }
+    if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
     if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     if ([pass isEqualToString:@"no_waits"]) { [Waits none:p]; return YES; }
     if ([pass isEqualToString:@"owned"]) { [Owned run:p]; return YES; }
@@ -92,6 +96,7 @@
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
     if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
     if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
+    if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
     if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
     if ([pass isEqualToString:@"with_prelude"]) { [Prelude run:p]; return YES; }

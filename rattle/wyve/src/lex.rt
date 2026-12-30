@@ -799,6 +799,12 @@ fn unhidden(text: &str) -> String {
 
 /// A message with the names as programs have them: `Wyve$String` inside of the compiler is `String`.
 pub fn as_written(text: &str) -> String {
+    if text.contains(".count$") {
+        let plain = crate::counts::as_written(text);
+        if plain != text {
+            return as_written(&plain);
+        }
+    }
     if text.contains("Wyve$Wide") {
         return as_written(&text.replace("Wyve$Wide", "Wyve$UInt64"));
     }

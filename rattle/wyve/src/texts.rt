@@ -2270,6 +2270,11 @@ fn declared_in(s: &Stmt, level: usize) -> Option<(String, String)> {
     })
 }
 
+/// The variable that `s` declares
+pub fn declared_name(s: &Stmt) -> Option<String> {
+    declared_in(s, 0).map(|d| d.0)
+}
+
 /// A name that is known cannot be declared again, whatever it is: also not further inside.
 fn declared_once(known: &mut Vec<String>, body: &[Stmt]) -> E<()> {
     let before = known.len();
