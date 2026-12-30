@@ -291,7 +291,7 @@ INLINE = {  # name: (source, exit code, WVN code)
   "struct: by value":     (struct("return;", params="(P)p", bounds=""), OK, None),
   "struct: inherits":     (struct("return;", base="Q"), REFUSED, None),
   "struct: field twice":  (struct("return;", fields="float x; int x;"), REFUSED, None),
-  "struct: no fields":    (struct("return;", fields=""), REFUSED, None),
+  "struct: no fields":    ("typedef struct { } P;\nint main(void) { return 0; }\n", REFUSED, None),
   "struct: pointer field": (struct("return;", fields="float *x;"), UNSUPPORTED, None),
   "struct: buffer":       (struct("P b[n]; b[0] = p[0]; [T f:b count:n];"), OK, None),
   "method: ok":           (method("[p[0] moveBy:1.0f]; P a = p[0]; [a moveBy:[a twice]]; p[0] = a;"), OK, None),
@@ -1742,7 +1742,7 @@ def private():
         for text, said in [
             (q("+ (int)f:(const int)x;", "+ (int)f:(const int)x { x += 1; return x; }"), "`x` is `const`"), (q("+ (int)f;", "+ (int)g { return 1; }"), "never implemented"), (q("", "+ (int)g { return 1; }\n+ (int)g { return 2; }"), "implemented twice"),
             (q("+ (int)f:(int)a;", "+ (int)f:(float)b { return 1; }"), "does not match its declaration"), (q("@bounds(a: n)\n+ (int)f:(const int *)a n:(UInteger)n;", "+ (int)f:(const int *)b n:(UInteger)m { return b[m]; }"), None),
-            (q("", "", "@interface Q ()\n@property int x;\n@end\n"), "belong in the first @interface"), (q("", "", "@interface Q (More\n@end\n"), "expected `)`"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
+            (q("", "", "@interface Q (More)\n@property int x;\n@end\n"), "a category adds no properties"), (q("", "", "@interface Q (More\n@end\n"), "expected `)`"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
             ("typedef int A;\ntypedef float A;\n", "`A` is already defined"), ("typedef long A;\n", "`long` differs"), ("typedef int *A;\n", "another name for a pointer"), ('const String N = 3;\n', "`N` is a `String`"), ('const String N = @"a"; const int M = N;\n', "`M` is a `int`"),
         ]:
             f.write_text(text); rc, out = run(WYVEC, "check", f); expect((rc in (1, 3) and said in out) if said else rc == 0, f"{text}: {rc} {out}")
@@ -2805,7 +2805,7 @@ def hints():
 
 def late_prelude():
     """The bodies of prelude.wyv and math.wyv are cut out by the lines of their braces, and nothing asks whether they write to `self`."""
-    text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math"))
+    text = "".join((HERE / f"rattle/wyve/src/sources/{f}.wyv").read_text() for f in ("prelude", "math", "math_tables"))
     whole = re.findall(r"(?m)^[-+] \(.*\n\{\n(?:.*\n)*?\}$", text); one = re.findall(r"(?m)^[-+] \([^;\n]*\{.*\}$", text)
     heads = re.findall(r"(?m)^[-+] \([^;\n]*$", text); expect(len(heads) == len(whole) > 50, f"{len(heads)} methods, but {len(whole)} bodies")
     bad = [b.split("\n")[0] for b in whole + one if re.search(r"\bself(\.\w+|\[[^\]]*\])*\s*([-+*/|&^]|<<|>>)?=[^=]", b)]; expect(not bad, bad)
@@ -3280,9 +3280,9 @@ REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p
 def replaced():
     """A property that gets another array again and again needs no more memory for it, in main and in a method."""
     with tempfile.TemporaryDirectory() as d:
-        def one(k):
-            f, e = Path(d) / f"a{k}.wyv", Path(d) / f"a{k}"
-            loop = "for (int i = 0; i < 2000000; i++) { @autoreleasepool { " + REPLACED[k] + " } }"
+        def most(k, n):
+            f, e = Path(d) / f"a{k}_{n}.wyv", Path(d) / f"a{k}_{n}"
+            loop = f"for (int i = 0; i < {n}; i++) " + "{ @autoreleasepool { " + REPLACED[k] + " } }"
             f.write_text("@interface P : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@property String *s;\n@property int n;\n@end\n@interface P ()\n- (P)with:(int)i;\n- (int)run;\n@end\n@implementation P\n"
                 "- (P)with:(int)i { P q = self; q.xs[0] = i; return q; }\n- (int)run { P p = self; int sum = 0; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; "
                 "MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; " + loop.replace("p = [p with:i]", "p = [self with:i]") + " return sum; }\n@end\n"
@@ -3290,9 +3290,11 @@ def replaced():
                 + loop + ' Log(@"%d %d", sum, [p run]); return 0; }\n')
             rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REPLACED[k], out))
             p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
-            # on Linux this counts what Python had when it started the program; each new place would come to 160 MB and more
-            most = used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
-            expect(status == 0 and out == "2000000 2000000\n" and most < 100, (REPLACED[k], status, out, f"{most:.0f} MB"))
+            expect(status == 0 and out == f"{n} {n}\n", (REPLACED[k], status, out))
+            return used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
+        def one(k):
+            # on Linux both count what Python had when it started them, so only the difference says something
+            few, many = most(k, 1000), most(k, 2000000); expect(many - few < 30, (REPLACED[k], f"{few:.0f} and {many:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(REPLACED))))
 
 def starred():
@@ -3994,6 +3996,19 @@ def objc_lines():
         f.write_text(in_main(" ".join(f'Log(@"%d", [@"{a}" compare:@"{b}" options:{x}]);' for a, b, *_ in OPTIONS for x in o))); rc, out = run(WYVEC, "run", f)
         expect(rc == 0 and out.split() == [str(w) for _, _, *want in OPTIONS for w in want], out)
         f.write_text(in_main("unichar c = 3;")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "write `Byte`" in out, out)
+CLASS_BAD = [("@property int n;", "@interface C ()\n@property int n;\n@end", "", "already a property"), ("@property (readonly) int n;", "@interface C ()\n@property (readwrite) int n;\n@end", "C c = [C new]; c.n = 5;", "is `readonly`"),
+             ("@property int n;", "@implementation C { int count; }\n@end", "", "begins with `_`"), ("@property int n;", "@interface C ()\n@property (readonly) int m;\n@end", "C c = [C new]; c.m = 5;", "is `readonly`")]
+def class_extras():
+    """Properties in a class extension, variables of a class, and a class without either."""
+    rc, out = run(WYVEC, "run", HERE / "tests/class_extras.wyv")
+    expect(rc == 0 and out == "Not enough money\n 1. +100.00 Salary\n 2. -30.50 Books\nBalance: 69.50\nHello, you 2 1 5 30\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for first, more, main, says in CLASS_BAD:
+            f.write_text(f"@interface C : Struct\n{first}\n@end\n{more}\n" + in_main(main)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, (more, main, out))
+        (Path(d) / "c.wyv").write_text("@interface C : Struct\n@property int n;\n@end\n@implementation C\n@end\n")
+        f.write_text('#import "c.wyv"\n@interface C ()\n@property int m;\n@end\n' + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "in the file with its first @interface" in out, out)
+tests |= {"class extensions with properties": class_extras, "oracle: class_extras.wyv": lambda: oracle(HERE / "tests/class_extras.wyv")}
 tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():

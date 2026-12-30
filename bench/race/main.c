@@ -24,7 +24,8 @@ void b_scale(float, const float*, U, float*, U), b_move(Ball*, U, float), b_sort
 U b_primes(U), b_find(const uint8_t*, U, const uint8_t*, U), b_collatz(U), b_hash(const uint8_t*, U), b_equal(const char*, U, const char*, U, const U*, U, const U*, U);
 I b_sum(const uint8_t*, U), b_fib(int32_t), b_total(const int32_t*, U), b_order(const char*, U, const char*, U, const U*, U, const U*, U);
 // what numbers.wyv, rival.c and rival.rs have for each function: of an array, and one after the other
-#define EACH_NUMBER(X) X(sin, double, -100, 100) X(cos, double, -100, 100) X(tan, double, -100, 100) X(exp, double, -50, 50) X(log, double, 0.001, 100) X(atan, double, -10, 10) X(tanh, double, -5, 5) X(pow, double, 0.001, 100) X(atan2, double, -10, 10) X(sinf, float, -100, 100) X(expf, float, -50, 50) X(powf, float, 0.001, 100)
+#define EACH_NUMBER(X) X(sin, double, -100, 100) X(cos, double, -100, 100) X(tan, double, -100, 100) X(exp, double, -50, 50) X(log, double, 0.001, 100) X(atan, double, -10, 10) X(tanh, double, -5, 5) X(pow, double, 0.001, 100) X(atan2, double, -10, 10) X(sinf, float, -100, 100) X(expf, float, -50, 50) X(powf, float, 0.001, 100) \
+  X(asin, double, -1, 1) X(acos, double, -1, 1) X(sinh, double, -5, 5) X(cosh, double, -5, 5) X(log2, double, 0.001, 100) X(log10, double, 0.001, 100) X(exp2, double, -50, 50) X(cbrt, double, -100, 100) X(hypot, double, -10, 10) X(fmod, double, -100, 100)
 #define DECLARE(f, t, lo, hi) void c_##f(const t*, const t*, t*, U), r_##f(const t*, const t*, t*, U), Numbers_##f##_and_into_count_(const t*, const t*, t*, U); \
   t c_##f##_chain(const t*, const t*, U), r_##f##_chain(const t*, const t*, U), Numbers_##f##Chain_and_count_(const t*, const t*, U);
 EACH_NUMBER(DECLARE)

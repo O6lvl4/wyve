@@ -48,6 +48,46 @@
 + (void)powf:(const float *)x and:(const float *)y into:(float *restrict)out count:(UInteger)n;
 @bounds(x: n, y: n)
 + (float)powfChain:(const float *)x and:(const float *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)asin:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)asinChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)acos:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)acosChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)sinh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)sinhChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)cosh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)coshChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)log2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)log2Chain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)log10:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)log10Chain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)exp2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)exp2Chain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)cbrt:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)cbrtChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)hypot:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)hypotChain:(const double *)x and:(const double *)y count:(UInteger)n;
+@bounds(x: n, y: n, out: n)
++ (void)fmod:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n;
+@bounds(x: n, y: n)
++ (double)fmodChain:(const double *)x and:(const double *)y count:(UInteger)n;
 @end
 
 @implementation Numbers
@@ -169,6 +209,106 @@
 {
     float last = 0;
     for (UInteger i = 0; i < n; i++) { last = pow(x[i] + last * 1e-30f, y[i]); }
+    return last;
+}
++ (void)asin:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = asin(x[i]); }
+}
++ (double)asinChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = asin(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)acos:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = acos(x[i]); }
+}
++ (double)acosChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = acos(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)sinh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = sinh(x[i]); }
+}
++ (double)sinhChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = sinh(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)cosh:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = cosh(x[i]); }
+}
++ (double)coshChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = cosh(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)log2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = log2(x[i]); }
+}
++ (double)log2Chain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = log2(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)log10:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = log10(x[i]); }
+}
++ (double)log10Chain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = log10(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)exp2:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = exp2(x[i]); }
+}
++ (double)exp2Chain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = exp2(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)cbrt:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = cbrt(x[i]); }
+}
++ (double)cbrtChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = cbrt(x[i] + last * 1e-30); }
+    return last;
+}
++ (void)hypot:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = hypot(x[i], y[i]); }
+}
++ (double)hypotChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = hypot(x[i] + last * 1e-30, y[i]); }
+    return last;
+}
++ (void)fmod:(const double *)x and:(const double *)y into:(double *restrict)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = fmod(x[i], y[i]); }
+}
++ (double)fmodChain:(const double *)x and:(const double *)y count:(UInteger)n
+{
+    double last = 0;
+    for (UInteger i = 0; i < n; i++) { last = fmod(x[i] + last * 1e-30, y[i]); }
     return last;
 }
 @end
