@@ -3667,27 +3667,32 @@ fn keeps_to_itself(iface: &str, s: &Sig) -> bool {
         && s.params.iter().all(|p| matches!(&p.ty, Type::Value(_) | Type::Pointer(_, true) | Type::Record(_, _, true)))
 }
 
-/// Does it take memory that stays when it returns?
-fn leaves_memory(b: &Code) -> bool {
+/// Does it take memory that stays when it returns, if what it calls does as `leaves` says?
+pub fn leaves_memory(b: &Code, leaves: &dyn Fn(&crate::typed::Call) -> bool) -> bool {
     let mut found = false;
     b.each(&mut |c| match c {
         Code::Alloc(0, _, _, _) | Code::Join(0, _, _, _, _, _) | Code::Grow(0, _, _, _) => found = true,
-        Code::Call(c) => found = found || matches!(&c.bind, Some((_, _, 0))) || c.takes.iter().any(|t| t.0.2 == 0),
+        Code::Call(c) => found = found || leaves(c),
         _ => {}
     });
     found
 }
 
-/// The function of a method. What it makes for itself goes when it returns, as with ARC: it has a pool of its own then, which nobody can
-/// tell but by the memory.
-pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<Fun> {
+/// Is what it gives for the outermost pool of who calls it?
+fn is_outermost(c: &crate::typed::Call) -> bool {
+    matches!(&c.bind, Some((_, _, 0))) || c.takes.iter().any(|t| t.0.2 == 0)
+}
+
+/// The function of a method, and, where that may be of use, the same with a pool of its own: what it makes for itself goes when it
+/// returns then, as with ARC, which nobody can tell but by the memory. Which of them it is, the whole program says.
+pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks) -> E<(Fun, Option<Fun>)> {
     let f = elab_in(all, consts, iface, symbol, s, body, line, marks, false)?;
-    if keeps_to_itself(iface, s) && leaves_memory(&f.body) {
-        if let Ok(g) = elab_in(all, consts, iface, symbol, s, body, line, marks, true) {
-            return Ok(g);
-        }
-    }
-    Ok(f)
+    let own = if keeps_to_itself(iface, s) && leaves_memory(&f.body, &is_outermost) {
+        elab_in(all, consts, iface, symbol, s, body, line, marks, true).ok()
+    } else {
+        None
+    };
+    Ok((f, own))
 }
 
 fn elab_in(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &str, s: &Sig, body: &[Stmt], line: u64, marks: Marks, has_pool: bool) -> E<Fun> {
