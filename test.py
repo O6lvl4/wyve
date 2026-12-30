@@ -3275,6 +3275,13 @@ def owned_strings():
         f.write_text("@interface P : Struct\n@property String *s;\n@end\n@interface T\n+ (int)f:(P)p;\n@end\n@implementation T\n+ (int)f:(P)p { p.s = @\"a\"; return 1; }\n@end\n" + in_main("P p = [P new]; [T f:p];"))
         rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "use a variable of your own" in out, out)
 
+def most_of(exe):
+    """How a program ends, the most memory it had, in MB, and what it prints. On Linux that counts what the one had that started it, and
+    this file is large: so a small Python does that."""
+    small = "import os, subprocess, sys; p = subprocess.Popen(sys.argv[1:]); _, status, used = os.wait4(p.pid, 0); p.returncode = status; print(status, used.ru_maxrss, file=sys.stderr)"
+    p = subprocess.run([sys.executable, "-I", "-c", small, str(exe)], capture_output=True, text=True); status, used = p.stderr.split()[-2:]
+    return int(status), int(used) * (1 if sys.platform == "darwin" else 1024) / 1e6, p.stdout
+
 REPLACED = ["p.xs = w; sum += p.xs[0];", "ps[0].xs = w; sum += ps[0].xs[0];", "p.xs = @[i, 2, 3]; sum += p.xs[0] - i + 1;", "p.xs = @[]; [p.xs addObject:1]; [p.xs addObject:i]; sum += p.xs[0];",
     "if (i % 2 == 0) { p.xs = w; } else { p.xs = @[1]; } sum += p.xs[0];", "P q = p; q.n = i; p = q; p.xs = w; sum += p.xs[0];", "p.xs[0] = 1; ps[0] = p; sum += ps[0].xs[0];", "p = [p with:i]; p.xs[0] = 1; sum += p.xs[0];",
     "p.ys = @[1, i]; sum += p.ys[0];", "p.ys = w; ps[0] = p; sum += ps[0].ys[0];", "P q = p; if (i % 2 == 0) { q.ys = w; } else { q.ys = p.xs; } p = q; sum += p.ys[0];",
@@ -3294,9 +3301,8 @@ def replaced():
                 "int main(void) { P p = [P new]; p.xs = @[1, 2, 3]; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; MutableArray<int> *w = [@[1, 2, 3] mutableCopy]; int sum = 0; "
                 + loop + ' Log(@"%d %d", sum, [p run]); return 0; }\n')
             rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REPLACED[k], out))
-            p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
-            # on Linux this counts what Python had when it started the program; each new place would come to 160 MB and more
-            most = used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6
+            status, most, out = most_of(e)
+            # each new place would come to 160 MB and more
             expect(status == 0 and out == "2000000 2000000\n" and most < 100, (REPLACED[k], status, out, f"{most:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(REPLACED))))
 
@@ -4716,9 +4722,7 @@ def reused_memory():
                 f.write_text('int main(void) { MutableArray<String *> *names = [MutableArray array]; [names addObject:@"first"]; MutableDictionary<int> *d = [MutableDictionary dictionary]; UInteger n = 0; '
                              f"for (int i = 0; i < {n}; i++) {{ @autoreleasepool {{ " + REUSED[k] + ' } } Log(@"%zu %zu", names.count, d.count); return 0; }')
                 rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REUSED[k], out))
-                p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
-                expect(status == 0 and out == "1 0\n", (REUSED[k], status, out)); most.append(used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6)
-            # on Linux both count what Python had when it started them, so only the difference says something
+                status, used, out = most_of(e); expect(status == 0 and out == "1 0\n", (REUSED[k], status, out)); most.append(used)
             expect(most[1] - most[0] < 20, (REUSED[k], f"{most[0]:.0f} and {most[1]:.0f} MB"))
         with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
 LYING = [("f.xs[4] = 1;", "there is no element 4"), ("Log(@\"%d\", f.xs[9]);", "there is no element 9"), ("int i = 4; f.xs[i] = 1;", 133), ("int i = -1; Log(@\"%d\", f.xs[i]);", 133),
@@ -4751,8 +4755,7 @@ def nested_memory():
         used = []
         for n in ("1000", "200000"):
             f.write_text(text.replace("N;", n + ";")); rc, out = run(WYVEC, "exe", f, "-o", Path(d) / n); expect(rc == 0, out)
-            before = subprocess.Popen([str(Path(d) / n)], stdout=subprocess.PIPE); said = before.stdout.read(); _, status, use = os.wait4(before.pid, 0); before.returncode = status
-            expect(status == 0 and said == b"2 abc\n", f"{status} {said}"); used.append(use.ru_maxrss)
+            status, most, said = most_of(Path(d) / n); expect(status == 0 and said == "2 abc\n", f"{status} {said}"); used.append(most)
         expect(used[1] < used[0] * 1.5, f"{used}")
 
 def maps_whole():
