@@ -16,9 +16,17 @@ use crate::typed::*;
 
 const T: Number = Number::Int;
 
+/// The same for numbers of 64 bits
+pub const ENOUGH_LONG: u64 = 128;
+
 /// With so many to go it is worth it. To add is quick without the mark as well.
 pub fn enough(how: &str) -> u64 {
-    if matches!(how, "x0_x1_add" | "x0_x1_sub") { 128 } else { 80 }
+    match kind_of(how) {
+        Number::Int64 => ENOUGH_LONG,
+        Number::UInt32 => 256,
+        _ if matches!(how, "x0_x1_add" | "x0_x1_sub") => 128,
+        _ => 80,
+    }
 }
 /// As many products are tried first
 pub const FIRST: u64 = 256;
@@ -37,6 +45,55 @@ const SIZES: &str = "sizes";
 const SIZES_BESIDE: &str = "sizes_beside";
 const SIZES_LONG: &str = "sizes_long";
 const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
+/// Before the words for numbers that are no `int`s: of 64 bits, or without a sign. These only add and take away
+const LONG: &str = "long";
+const UNSIGNED: &str = "unsigned";
+
+/// The words for numbers of this type.
+pub fn named_for(t: Number, how: &str) -> String {
+    match t {
+        Number::Int64 => format!("{LONG}_{how}"),
+        Number::UInt32 => format!("{UNSIGNED}_{how}"),
+        _ => String::from(how),
+    }
+}
+
+/// The words after that, if there is such a type.
+pub fn of_others(how: &str) -> Option<&str> {
+    match how.split_once('_') {
+        Some((LONG | UNSIGNED, words)) => Some(words),
+        _ => None,
+    }
+}
+
+/// What becomes of them for one element. `None`: something does not fit.
+pub fn worked_of_others(how: &str, xs: &[u64], with: &[u64]) -> Option<u64> {
+    let long = kind_of(how) == Number::Int64;
+    let read = |x: u64| if long { x as i64 as i128 } else { x as u32 as i128 };
+    let (lo, hi) = if long { (i64::MIN as i128, i64::MAX as i128) } else { (0, u32::MAX as i128) };
+    let mut all: Vec<i128> = Vec::new();
+    for word in of_others(how)?.split('_') {
+        let number = word[1..].parse::<u64>().unwrap_or(0);
+        match word.as_bytes()[0] {
+            b'x' => all.push(read(xs[number as usize])),
+            b'c' => all.push(read(with[number as usize])),
+            b'k' => all.push(read(number)),
+            _ => {
+                let b = all.pop()?;
+                let r = match word {
+                    "twice" => b + b,
+                    "add" => all.pop()? + b,
+                    _ => all.pop()? - b,
+                };
+                if r < lo || r > hi {
+                    return None;
+                }
+                all.push(r);
+            }
+        }
+    }
+    all.pop().map(|x| if long { x as i64 as u64 } else { x as u64 })
+}
 
 pub fn sizes_name(t: Number, beside: bool) -> String {
     String::from(match (t, beside) {
@@ -137,7 +194,8 @@ pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
 /// What a function that looks for the largest goes through: the words after `most` or `least` say it.
 pub fn kind_of(how: &str) -> Number {
     match how.split_once('_') {
-        Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) => Number::Int64,
+        Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) | Some((LONG, _)) => Number::Int64,
+        Some((UNSIGNED, _)) => Number::UInt32,
         Some((MOST | LEAST, "double")) => Number::Double,
         Some((MOST | LEAST, "float")) => Number::Float,
         _ => T,
@@ -157,7 +215,7 @@ pub fn place_name(more: bool, t: Number) -> Option<String> {
 }
 
 pub fn is_place(how: &str) -> bool {
-    how == MOST || how == LEAST || kind_of(how) != T
+    how == MOST || how == LEAST || kind_of(how) != T && of_others(how).is_none()
 }
 
 /// Where the first of the largest `xs` is, times 2^32, and that number, or 2^64 - 1 if none is larger than `than`. The same for the least.
@@ -348,6 +406,10 @@ impl Words {
         self.all.push(format!("k{}", k as u32));
     }
 
+    pub fn known_long(&mut self, k: u64) {
+        self.all.push(format!("k{k}"));
+    }
+
     pub fn held(&mut self, e: &Val) {
         let k = match self.with.iter().position(|x| x == e) {
             Some(k) => k,
@@ -444,6 +506,7 @@ const MARKS: usize = 4;
 /// The text of a function, line by line.
 struct Lines {
     out: String,
+    of: Number,
     arm: bool,
     n: usize,
     /// How many are taken by one instruction
@@ -456,7 +519,15 @@ struct Lines {
 
 impl Lines {
     fn v(&self) -> String {
-        vector(self.each, "i32")
+        vector(self.each, self.ty())
+    }
+
+    fn ty(&self) -> &'static str {
+        if self.of == Number::Int64 { "i64" } else { "i32" }
+    }
+
+    fn size(&self) -> usize {
+        if self.of == Number::Int64 { 8 } else { 4 }
     }
 
     fn line(&mut self, s: &str) {
@@ -495,8 +566,10 @@ impl Lines {
     /// `a + b` or `a - b`, marked if it does not fit.
     fn asked(&mut self, minus: bool, a: &str, b: &str) -> String {
         if self.arm {
-            let name = if minus { "sqsub" } else { "sqadd" };
-            return self.set(&format!("call {V} asm sideeffect \"{name} $0.4s, $1.4s, $2.4s\", \"=w,w,w\"({V} {a}, {V} {b})"));
+            let sign = if self.of == Number::UInt32 { "u" } else { "s" };
+            let name = if minus { "sub" } else { "add" };
+            let (v, n) = (self.v(), if self.of == Number::Int64 { "2d" } else { "4s" });
+            return self.set(&format!("call {v} asm sideeffect \"{sign}q{name} $0.{n}, $1.{n}, $2.{n}\", \"=w,w,w\"({v} {a}, {v} {b})"));
         }
         let v = self.v();
         let r = self.set(&format!("{} {v} {a}, {b}", if minus { "sub" } else { "add" }));
@@ -574,9 +647,9 @@ impl Lines {
 
     /// The four elements at `%i + k` of an array.
     fn loaded(&mut self, x: &str, k: usize) -> String {
-        let at = self.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i{k}"));
+        let at = self.set(&format!("getelementptr inbounds {}, ptr {x}, i64 %i{k}", self.ty()));
         let v = self.v();
-        self.set(&format!("load {v}, ptr {at}, align 4"))
+        self.set(&format!("load {v}, ptr {at}, align {}", self.size()))
     }
 
     /// The same number as often as one instruction takes some.
@@ -605,8 +678,8 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
     let arm = arm && few.is_none() && span.is_none();
-    let mut w = Lines { out: String::new(), arm, n: 0, mark: 0, span: None, each: if x86 && how != DOT { 8 } else { 4 } };
-    let words: Vec<&str> = few.or(span).unwrap_or(how).split('_').collect();
+    let mut w = Lines { out: String::new(), of: kind_of(how), arm, n: 0, mark: 0, span: None, each: if kind_of(how) == Number::Int64 { 2 } else if x86 && how != DOT { 8 } else { 4 } };
+    let words: Vec<&str> = few.or(span).or(of_others(how)).unwrap_or(how).split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
     let sum = sum_of(how);
@@ -615,7 +688,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     let (arrays, held) = if dot { (2, 1) } else { (count(b'x'), count(b'c').max(least)) };
     let to = if dot || sum.is_some() { "" } else { "ptr %o, " };
     let xs: String = (0..arrays).map(|k| format!("ptr nocapture readonly %x{k}, ")).collect();
-    let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
+    let cs: String = (0..held).map(|k| format!("{} %c{k}, ", w.ty())).collect();
     w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({to}{xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
     if let Some((bits, long, words)) = sum {
         sum_rounds(&mut w, &Terms { words, arrays, held: (if long { 0 } else { 1 }, held), long, bits }, x86);
@@ -648,7 +721,7 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
 
 fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     let (v, each) = (w.v(), w.each);
-    w.line("%bytes = shl i64 %n, 2");
+    w.line(&format!("%bytes = mul i64 %n, {}", w.size()));
     w.line("%last = sub i64 %bytes, 1");
     w.line("%to = ptrtoint ptr %o to i64");
     let mut apart = String::from("true");
@@ -669,8 +742,8 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.label("fine");
     let mut with = Vec::new();
     for k in 0..held {
-        let one = w.set(&format!("insertelement {v} poison, i32 %c{k}, i64 0"));
-        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, {v} zeroinitializer")));
+        let one = w.set(&format!("insertelement {v} poison, {} %c{k}, i64 0", w.ty()));
+        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, <{each} x i32> zeroinitializer")));
     }
     w.line(&format!("br i1 {same}, label %over, label %loop"));
     w.label("over");
@@ -687,8 +760,8 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
         gives.push(four(w, words, &xs, &with));
     }
     for (k, r) in gives.iter().enumerate() {
-        let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{k}"));
-        w.line(&format!("store {v} {r}, ptr {at}, align 4"));
+        let at = w.set(&format!("getelementptr inbounds {}, ptr %o, i64 %i{k}", w.ty()));
+        w.line(&format!("store {v} {r}, ptr {at}, align {}", w.size()));
     }
     w.line("%next = add nuw i64 %i0, 16");
     w.line("%more = icmp ult i64 %next, %n");
@@ -875,6 +948,7 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
             }
             b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
             b'c' => all.push(with[number() as usize].clone()),
+            b'k' if w.of == Number::Int64 => all.push(splat_of(w.each, w.ty(), word[1..].parse::<u64>().unwrap_or(0) as i64)),
             b'k' => all.push(w.all_of(number())),
             c @ (b'l' | b'h') => {
                 let x = all[all.len() - 1].clone();
@@ -1121,7 +1195,11 @@ fn vector(n: usize, ty: &str) -> String {
 }
 
 fn splat(n: usize, k: i64) -> String {
-    if n == 1 { format!("{k}") } else { format!("<{}>", vec![format!("i32 {k}"); n].join(", ")) }
+    splat_of(n, "i32", k)
+}
+
+fn splat_of(n: usize, ty: &str, k: i64) -> String {
+    if n == 1 { format!("{k}") } else { format!("<{}>", vec![format!("{ty} {k}"); n].join(", ")) }
 }
 
 /// All of them with `op`, two and two, so that none waits for long.

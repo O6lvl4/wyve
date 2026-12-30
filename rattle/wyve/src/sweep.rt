@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
+use crate::packed::{enough, is_known_division, named_for, sum_marks, Words, BRIEF, DOT, FIRST, SPAN};
 use crate::parallel::WITHIN;
 use crate::range::{bare, either, is_whole, range, span_of, within, Ranges};
 use crate::typed::*;
@@ -1765,7 +1765,8 @@ fn in_rows(w: &Sweep, i: &str, s: &str, body: &Code, b: &Code) -> Code {
     let first = |then: Code| all_then(vec![set_word(END, end.clone()), set_word(CAP, u64_of(SWEEP)), set_word(BIG_FROM, uv(i)), put(t, BIG, lit(t, 0)), put(t, note, lit(t, 0))], then);
     let turns = |body: &Code, bits: u32, or: Code| seq(repeat(below(END), body.clone()), branch(small(bits), branch(near.clone(), fine.clone(), slowly.clone()), or));
     let any = turns(body, 52, slowly.clone());
-    if t != L || w.factors {
+    // on x86 it gained nothing for long rows, and cost a tenth or two for short ones
+    if t != L || w.factors || !w.pairs {
         return seq(set_word(CAP, u64_of(SWEEP)), repeat(below(UNTIL), first(any)));
     }
     let is_long = cmp(WORD, Op::Ge, left(), u64_of(LONG_SURE));
@@ -1964,6 +1965,11 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             words_of(f, w, a, out)?;
             out.math(*m)?;
         }
+        Val::Neg(T, a) => {
+            out.known(0);
+            words_of(f, w, a, out)?;
+            out.op(Op::Sub)?;
+        }
         Val::Bin(T, op, a, b) => {
             let mut steps = Vec::new();
             let x = steps_of(e, &mut steps);
@@ -1988,6 +1994,36 @@ fn words_of(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
             words_of(f, w, a, out)?;
             words_of(f, w, b, out)?;
             out.op(*op)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// The words for `e`, a number of 64 bits or one without a sign, for which there are only sums and differences.
+fn other_words_of(f: &Fun, w: &mut Sweep, t: Number, e: &Val, out: &mut Words) -> Option<()> {
+    match e {
+        Val::Load(u, a, n, at) if *u == t => out.element(element_of(f, w, a, n, at)?),
+        Val::Lit(u, k) if *u == t => out.known_long(*k),
+        Val::Var(u, _) if *u == t && w.rests(e) => out.held(e),
+        Val::Neg(L, a) => {
+            out.known_long(0);
+            other_words_of(f, w, t, a, out)?;
+            out.op(Op::Sub)?;
+        }
+        Val::Bin(u, op @ (Op::Add | Op::Sub), a, b) if *u == t => {
+            other_words_of(f, w, t, a, out)?;
+            other_words_of(f, w, t, b, out)?;
+            out.op(*op)?;
+        }
+        // one way or the other round
+        Val::Bin(u, Op::Mul, a, b) if *u == t => {
+            let (x, k) = match (&**a, &**b) {
+                (x @ Val::Load(_, _, _, _), Val::Lit(_, k)) | (Val::Lit(_, k), x @ Val::Load(_, _, _, _)) if *k >= 2 && *k <= 5 => (x, *k as i32),
+                _ => return None,
+            };
+            other_words_of(f, w, t, x, out)?;
+            out.times(k);
         }
         _ => return None,
     }
@@ -2054,11 +2090,15 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
         _ => (None, one),
     };
     match one {
-        Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
+        Code::Store(t, a, n, at, e) if w.totals.is_empty() && (*t == T || w.pairs && (*t == L || *t == U)) => {
             let to = element_of(f, w, a, n, at)?;
             let mut words = Words::new();
-            words_of(f, w, e, &mut words)?;
-            let how = words.text()?;
+            if *t == T {
+                words_of(f, w, e, &mut words)?;
+            } else {
+                other_words_of(f, w, *t, e, &mut words)?;
+            }
+            let how = named_for(*t, &words.text()?);
             if words.from.is_empty() {
                 return None;
             }
