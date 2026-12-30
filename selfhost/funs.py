@@ -47,6 +47,40 @@ def statement(r, names):
     other = f" else {{ {statement(r, names[:])} }}" if r.random() < .5 else ""
     return f'if ({expression(r, r.choice(["BOOL", t]), 2)}) {{ {statement(r, names[:])} }}{other}'
 
+def block(r, names, loops, deep):
+    """Statements in braces, with loops in loops, and ways out of them"""
+    own, out = names[:], []
+    one = lambda: r.choice(["a", "3", "xs[c]", "grow[c]", "v.x", "a + 1", "ps[1].x", "p[0]", "l", *own])
+    # most of it is right, so that what comes after it is looked at, too
+    asks = lambda: r.choice(["f", f"{one()} > {one()}", f"{one()} % 2 == 0", "xs.count > c", "h < 2", "s[0] == 65", "grow.count > c"] + [f"!(a < {one()})", "a > 1 && f"] * (r.random() < .1)) if r.random() < .97 else expression(r, "BOOL", 1)
+    does = lambda: r.choice([f"a {r.choice(['+=', '-=', '='])} {one()};", f"l = a * {one()};", "c += 1;", "h += 0.5;", "f = a > 2;", f"int m{r.randrange(100000)} = {one()};"]) if r.random() < .97 else statement(r, own)
+    for _ in range(r.randint(1, 3)):
+        q, i = r.random(), f"i{r.randrange(100000)}"
+        inner = lambda more, *known: block(r, own + list(known), loops + more, deep - 1)
+        if deep == 0 or q < .25: out.append(does())
+        elif q < .5:
+            to = r.choice(["3", "a", "n", "c", "xs.count", "grow.count", "grow.count", "(int)grow.count", "(int)xs.count", "s.length", "ps.count", "b", "2147483648", "v.x", "a + 1"]); step = r.choice([f"{i}++"] * 5 + [f"{i} += 2", f"{i} = {i} - 1"])
+            t = "int" if to in ("3", "a", "(int)xs.count", "(int)grow.count", "v.x", "a + 1") or r.random() < .3 else r.choice(["UInteger", "int"])
+            out.append(f'for ({t} {i} = {r.choice("0012")}; {i} {r.choice(["<"] * 6 + ["<=", "!="])} {to}; {step}) {inner(1, *([i] if t == "int" else []))}')
+        elif q < .56: out.append(f"for (int x{i} in xs) {inner(1, 'x' + i)}" if r.random() < .8 else f"for (P x{i} in ps) {inner(1, 'x' + i + '.x')}")
+        elif q < .66: out.append(f'while ({r.choice([asks(), "YES", f"({asks()} && {asks()})"])}) {inner(1)}')
+        elif q < .7: out.append(f'do {inner(1)} while ({asks()});')
+        elif q < .75: out.append(f'@autoreleasepool {inner(0)}')
+        elif q < .8: out.append(inner(0))
+        elif q < .85: out.append(f'if ({asks()} && {asks()}) {inner(0)}')
+        elif q < .9: out.append(f'if ({asks()} || {asks()}) {{ return {r.choice(["0", "a", "-1", "1 + a"])}; }}')
+        else: out.append(f'if ({asks()}) {{ {does()} {r.choice(["break", "continue"]) if loops or r.random() < .1 else "return 0"}; }}')
+    return "{ " + " ".join(out) + " }"
+
+def looping(seed):
+    """The same with loops. Fewer functions, so that one mistake does not hide the others"""
+    r, declared, bodies = random.Random(seed), [], []
+    for i in range(25):
+        head = f"+ (int)f{i}:{PARAMS} grow:(MutableArray<int> *)grow" + r.choice(["", " all:(MutableArray<P> *)all"]); declared.append(f"@bounds(p: n)\n{head};")
+        arrays = "".join(r.sample(["int k[4]; ", "const int t[] = {1, -2, 3}; ", "const double u[2] = {1, 2.5}; ", "P q[3]; ", "Byte m[n + 1]; ", "const float w1[] = {-1.5f, %s}; " % r.choice(["3", "3", "16777217"])], r.choice([0, 0, 1, 2])))
+        bodies.append(f"{head} {{ {arrays}int l = 1; {block(r, [], 0, 3)} {r.choice(['return a;'] * 12 + ['', 'while (YES) { }'])} }}")
+    return "\n".join(["@interface P : Struct\n@property int x;\n@property double y;\n@end\n@interface T", *declared, "@end\n@implementation T", *bodies, "@end"])
+
 def made(seed):
     r, declared, bodies = random.Random(seed), [], []
     for i in range(25):
@@ -62,7 +96,7 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)]
+    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
