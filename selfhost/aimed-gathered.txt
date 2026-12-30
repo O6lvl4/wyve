@@ -1,0 +1,254 @@
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    for (String *x in s) { Log(@"%@", x); } for (int x in n) { Log(@"%d", x); } Log(@"%d %d", (int)s.count, (int)s.allObjects.count);
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    Set<String *> *u = [Set setWithObjects:@"a", @"b", nil]; [s unionSet:u]; [s minusSet:u]; [s intersectSet:u]; if ([s isSubsetOfSet:u] && ![s isEqualToSet:u]) { Log(@"%d", [u intersectsSet:s] ? 1 : 0); }
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    Set<int> *m = [T odd:7]; [n unionSet:m]; if ([n containsObject:3]) { Log(@"%d %d", [T size:n], [m isSubsetOfSet:n] ? 1 : 0); } [n removeObject:3]; [n removeAllObjects];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    [T fill:s]; Array<String *> *all = s.allObjects; for (String *x in s.allObjects) { Log(@"%@", x); } Log(@"%@", all[0]); [s addObjectsFromArray:@[@"p", @"q"]];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    Set<String *> *u = [s copy]; [T fill:u];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    Set<String *> *u = [s copy]; [u addObject:@"x"];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    [s unionSet:n];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    [n unionSet:s];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    s[@"a"] = 3;
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    if ([[Set setWithObject:@"a"] containsObject:@"a"]) { Log(@"x"); }
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    if ([n isEqualToSet:s]) { Log(@"x"); }
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    void (^f)(int) = ^(int x) { [n addObject:x]; if ([n containsObject:x]) { Log(@"%d", (int)n.count); } }; f(4); f(5);
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    void (^f)(int) = ^(int x) { MutableSet<int> *m = [MutableSet set]; [m addObject:x]; [m unionSet:[T odd:3]]; for (int y in m) { Log(@"%d", y); } }; f(4);
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    MutableSet<double> *d = [MutableSet set];
+    return 0;
+}
+//////// 
+@interface T
++ (void)fill:(MutableSet<String *> *)s;
++ (int)size:(Set<int> *)s;
++ (Set<int> *)odd:(int)n;
+@end
+@implementation T
++ (void)fill:(MutableSet<String *> *)s { [s addObject:@"filled"]; }
++ (int)size:(Set<int> *)s { return (int)s.count; }
++ (Set<int> *)odd:(int)n { MutableSet<int> *s = [MutableSet set]; for (int i = 1; i < n; i += 2) { [s addObject:i]; } return s; }
+@end
+int main(void)
+{
+    MutableSet<String *> *s = [MutableSet set]; MutableSet<int> *n = [MutableSet set]; [s addObject:@"a"]; [n addObject:3];
+    { int s = 3; Log(@"%d", s); } MutableSet<UInt64> *w = [MutableSet set]; [w addObject:7]; MutableSet<UInt64> *v = [w mutableCopy]; [v intersectSet:w]; Log(@"%d", (int)v.count);
+    return 0;
+}

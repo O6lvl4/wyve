@@ -10,6 +10,9 @@
 @interface Holds
 /// The last word of `growing Ball`
 + (String *)structIn:(String *)type;
+/// The type of the keys in `int, float`, or `@""` where they are strings, and what is held by them
++ (String *)keyIn:(String *)held;
++ (String *)valueIn:(String *)held;
 /// The variables of the method `s` of `name`
 + (Scope *)passed:(Sig *)s to:(String *)name;
 /// What is known after `s`
@@ -25,6 +28,18 @@
     UInteger at = 0;
     for (UInteger i = 0; i < type.length; i++) { if (type[i] == ' ') { at = i + 1; } }
     return [type substringFromIndex:at];
+}
++ (String *)keyIn:(String *)held
+{
+    String *value = [Holds valueIn:held];
+    if (value.length == held.length) { return @""; }
+    String *key = [held substringToIndex:held.length - value.length - 2];
+    return [Numbers named:key] == NoNumber ? @"" : key;
+}
++ (String *)valueIn:(String *)held
+{
+    for (UInteger i = 0; i + 1 < held.length; i++) { if (held[i] == ',' && held[i + 1] == ' ') { return [held substringFromIndex:i + 2]; } }
+    return held;
 }
 + (Scope *)passed:(Sig *)s to:(String *)name
 {
@@ -88,9 +103,7 @@
     Expr *nth = [Ways variable:@".nth"]; Stmt *loop = [Stmt make:LoopStmt name:@".nth" line:line];
     Expr *add = [Expr call:x selector:@"addObject:"]; String *many = [from stringByAppendingString:@".#"];
     if (isKeyed) {
-        UInteger at = 0;
-        while (at + 1 < of.length) { if (of[at] == ',' && of[at + 1] == ' ') { break; } at += 1; }
-        String *value = at + 1 < of.length ? [of substringFromIndex:at + 2] : of; Expr *key = [[Expr call:from selector:@"keyAtIndex:"] with:nth];
+        String *value = [Holds valueIn:of]; Expr *key = [[Expr call:from selector:@"keyAtIndex:"] with:nth];
         // the strings of one are looked after where they are read by their key
         Expr *one = [[Expr call:from selector:@"valueAtIndex:"] with:nth];
         if ([value isEqualToString:@"Wyve$String"]) { one = [[Expr make:IndexExpr name:from] with:key]; }

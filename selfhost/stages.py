@@ -15,7 +15,8 @@ MANY = int(sys.argv[4]) if len(sys.argv) > 4 else 3000
 # the passes there are, from the tool itself, and each a second time where the compiler has it twice
 PASSES = sys.argv[5:] or re.findall(r'isEqualToString:@"(\w+)"\]\) \{ \[', (ROOT / "selfhost/stage.wyv").read_text())
 ORDER = (ROOT / "rattle/dump/stages.rt").read_text()
-PASSES += [p + "2" for p in PASSES if f'"{p}2"' in ORDER]
+AGAIN = ("2", "_in_blocks")
+PASSES += [p + how for how in AGAIN for p in PASSES if f'"{p}{how}"' in ORDER]
 WORDS = re.compile(r'@"(?:[^"\\\\]|\\\\.)*"|//[^\n]*|\w+|\s+|.', re.S)
 EACH = 250
 
@@ -40,7 +41,7 @@ def held(n, files, d):
     folder = Path(d) / f"out{n}"; folder.mkdir(); seen = {}
     subprocess.run([DUMP, "stage", ",".join(PASSES), str(folder), *map(str, files)], stdout=subprocess.DEVNULL, check=True, timeout=600)
     for p in PASSES:
-        mine = subprocess.run([STAGE, p, str(folder), str(len(files))], capture_output=True, timeout=600)
+        mine = subprocess.run([STAGE, str(ROOT / "rattle/wyve/src/sources"), p, str(folder), str(len(files))], capture_output=True, timeout=600)
         # a program has lines with `== interfaces` in it, so its own line has a mark
         parts = dict(x.split(b"\n", 1) for x in (b"\n" + mine.stdout).split(b"\n@@ ")[1:] if b"\n" in x)
         went = changed = wrong = 0
@@ -78,5 +79,5 @@ with tempfile.TemporaryDirectory() as d:
     if bad.result(): sys.exit(bad.result())
     for p, (went, changed, wrong) in total.items(): print(f"{p}: {went} programs, the same; {changed} are changed by it, {wrong} have a mistake")
     # the second time there is only what comes out of blocks left to do, and for some passes that is nothing
-    never = [p for p, x in total.items() if not x[1] and not p.endswith("2")]
+    never = [p for p, x in total.items() if not x[1] and not p.endswith(AGAIN)]
     if never: sys.exit(f"nothing here is changed by {', '.join(never)}, which says nothing about it")

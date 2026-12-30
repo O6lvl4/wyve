@@ -50,7 +50,7 @@ is run on what was before, and has to make of it what is after, down to the mist
 To write one:
 
 1. Say on #512 which one you take. Its name is the one in [`stages.rt`](../rattle/dump/stages.rt).
-2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv).
+2. Write `passes/Name.wyv`, with `+ (void)run:(Flat *)p`, and add it to `Stage` in [`stage.wyv`](stage.wyv), in the order of the names, so that two of these do not conflict.
    [`Computed.wyv`](passes/Computed.wyv) is one that works on declarations, [`Called.wyv`](passes/Called.wyv) one on statements, and
    [`Aliased.wyv`](passes/Aliased.wyv) one that has to know the variables.
 3. An `Expr` or a `Stmt` is in several places at once: make a new one instead of changing it (`[Walk copy:s]`, `[Ways rebuilt:e parts:parts]`).

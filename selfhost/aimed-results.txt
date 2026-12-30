@@ -1,0 +1,364 @@
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (r.ok) { Log(@"%d", r.value); } else { Log(@"%d", (int)r.error); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    Log(@"%d", r.value);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (!r.ok) { return 1; } Log(@"%d", r.value); r = [T half:3]; if (r.error == NotANumber) { Log(@"odd"); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (!r.ok) { return 1; } r = [T half:3]; Log(@"%d", r.value);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    Result<int> *q = [T half:8]; if (r.ok && q.ok) { Log(@"%d", r.value + q.value); } if (!r.ok || r.value > 1) { k = 1; } int z = r.ok ? r.value : 3; Log(@"%d %d", z, k);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    Result<int> *q = [T half:8]; if (r.ok || q.ok) { Log(@"%d", r.value); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    [T half:2];
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if ([T half:2].ok) { Log(@"%d", (int)[T half:3].error); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    Log(@"%d", [T half:2].value);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    while (r.ok) { Log(@"%d", r.value); r = [T half:r.value]; }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (!r.ok) { return 1; } while (k < 3) { Log(@"%d", r.value); r = [T half:k]; k += 1; }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (!r.ok) { return 1; } for (int i = 0; i < 3; i++) { Log(@"%d", r.value + i); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (r.ok) { void (^f)(int) = ^(int x) { Log(@"%d", r.value); }; f(1); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    r.value = 3;
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    Result<P> *p = [T person:1]; if (p.ok) { Log(@"%d %@", p.value.a, p.value.name); } Log(@"%@", p.value.name);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (r.error != 0) { return 1; } Log(@"%d", r.value); { int r = 2; Log(@"%d", r); }
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    if (r.ok) { k = 1; } else { return 1; } Log(@"%d", r.value);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    @autoreleasepool { if (!r.ok) { return 1; } } Log(@"%d %d", r.value, [T use:r]);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    for (int i = 0; i < 3; i++) { Result<int> *q = [T half:i]; if (!q.ok) { continue; } Log(@"%d", q.value); } Log(@"%d", [r valueOr:3]);
+    return 0;
+}
+//////// 
+typedef struct { int a; String *name; } P;
+@interface Q : Struct
+@property Result<int> *r;
+@end
+@implementation Q
+@end
+@interface T
++ (Result<int> *)half:(int)n;
++ (Result<P> *)person:(int)n;
++ (int)use:(Result<int> *)r;
+@end
+@implementation T
++ (Result<int> *)half:(int)n { return n % 2 == 0 ? [Result value:n / 2] : [Result error:NotANumber]; }
++ (Result<P> *)person:(int)n { if (n < 0) { return [Result error:NotFound]; } P p = {n, @"x"}; return [Result value:p]; }
++ (int)use:(Result<int> *)r { if (!r.ok) { return 0; } return r.value; }
+@end
+int main(void)
+{
+    Result<int> *r = [T half:4]; int k = 0;
+    
+    return 0;
+}
