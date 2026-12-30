@@ -50,7 +50,7 @@ fn new_one(kind: &str, of: &str, x: &str, line: u64) -> Stmt {
 }
 
 fn shown(kind: &str, of: &str) -> String {
-    let star = if of == "Wyve$String" { " *" } else { "" };
+    let star = if of.ends_with("Wyve$String") { " *" } else { "" };
     match (kind, of.strip_prefix('[').map(|t| t.trim_end_matches(']'))) {
         ("dictionary", _) => format!("Wyve$MutableDictionary<{of}{star}> *"),
         (_, Some(t)) => match t.strip_prefix('+') {
@@ -430,7 +430,7 @@ pub fn filled(kind: &str, of: &str, e: &Expr, out: &str, line: u64) -> Vec<Stmt>
     let add = |e: Expr| Stmt::Do(Expr::Call(String::from(out), String::from("addObject:"), vec![e]), line);
     let (count, one) = if kind == "dictionary" {
         // the strings of one are looked after where they are read by their key
-        let value = if of == "Wyve$String" { Expr::Index(from.clone(), Box::new(ask("keyAtIndex:"))) } else { ask("valueAtIndex:") };
+        let value = if keys_of(of).1 == "Wyve$String" { Expr::Index(from.clone(), Box::new(ask("keyAtIndex:"))) } else { ask("valueAtIndex:") };
         (format!("{from}.count"), Stmt::Assign(String::from(out), ask("keyAtIndex:"), false, value, line))
     } else if of == "Wyve$String" {
         (many_of(&from), add(ask("#at:")))
