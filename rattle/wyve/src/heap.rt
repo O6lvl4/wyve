@@ -101,6 +101,15 @@ struct Heap {
     /// What arrays of objects hold that is a number, and the fields of the structs that others hold
     numbers: Vec<String>,
     fields: Vec<(String, String)>,
+    /// The methods that are needed once more, for an array of an object: of which type, the selector, whether it has a `self`, and
+    /// which of what it takes are such arrays
+    wanted: std::cell::RefCell<Vec<(String, String, bool, Vec<usize>)>>,
+}
+
+/// The selector of a method for arrays of objects, those at `which`: `[Lexer read:s into:parser.tokens]`
+fn for_own(selector: &str, which: &[usize]) -> String {
+    let all: Vec<String> = which.iter().map(|i| i.to_string()).collect();
+    format!("{}$own{}:", selector.strip_suffix(':').unwrap_or(selector), all.join("_"))
 }
 
 /// What holds in one method.
@@ -502,6 +511,47 @@ impl Heap {
     }
 }
 
+impl Heap {
+    /// One method, with numbers for the objects.
+    fn settle(&self, n: &String, def: &mut Def) -> E<()> {
+        let heap = self;
+        let (d, b) = (&mut def.0, &mut def.1);
+        let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
+        if d.contracts.task.is_some() && matches!(&d.gives, Gives::Struct(t) if heap.in_result(t).is_some()) {
+            return unsupported(d.line, String::from("an object in an `@async` method"));
+        }
+        let mut env: Env = d.params.iter().map(|p| (p.name.clone(), match &p.ty {
+            Type::Record(t, _, _) => heap.object(t).map(|t| String::from(t)),
+            _ => None,
+        })).collect();
+        if d.method && of.is_none() {
+            env.push((kind_of("self"), Some(n.clone())));
+        }
+        for p in d.params.iter() {
+            if let Type::Record(t, _, _) = &p.ty {
+                if t.starts_with('^') {
+                    env.insert(0, (format!("^{}", p.name), Some(t.clone())));
+                } else if heap.object(t).is_none() && !t.contains(' ') {
+                    env.insert(0, (kind_of(&p.name), Some(t.clone())));
+                }
+                if let Some(t) = heap.in_result(t) {
+                    env.insert(0, (value_of(&p.name), Some(String::from(t))));
+                }
+            }
+        }
+        if let Some(t) = &of {
+            env.push((String::from("self"), Some(t.clone())));
+            if d.selector.starts_with("init") {
+                *b = starting_self(b);
+            }
+        }
+        let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
+        *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
+        *d = heap.plain(n, d)?;
+        Ok(())
+    }
+}
+
 impl Method<'_> {
     /// What is asked of a string of an object, without a copy where that can be: `[n.name isEqualToString:s]`, or `n.name.length`.
     fn of_text(&self, from: Expr, p: &Place, selector: &str, mut all: Vec<Expr>) -> Expr {
@@ -875,10 +925,7 @@ impl Method<'_> {
                 (Some(t), Some(w)) if t != w => return wrong(line, format!("this takes a `{w}`, and not a `{t}`")),
                 (Some(t), None) if has_values(t) => {
                     let changes = s.and_then(|s| s.params.get(i)).is_some_and(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")));
-                    if changes {
-                        return wrong(line, format!("this would change a copy of an array of an object: give a copy a name first, `[… mutableCopy]`, or give it the object"));
-                    }
-                    out.push((self.copied(a.0, t), None));
+                    out.push(if changes { a } else { (self.copied(a.0, t), None) });
                 }
                 (Some(t), None) => return wrong(line, format!("this takes no `{t}`")),
                 (None, Some(w)) => return wrong(line, format!("this takes a `{w}`")),
@@ -886,6 +933,41 @@ impl Method<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// The selector for what is given to the method `s` of `of`: of a version of it, if that takes a `MutableArray<int> *` and gets one that an
+    /// object has. Nothing is copied then.
+    fn version(&self, of: Option<&str>, s: Option<&Sig>, selector: &str, given: &[Typed], line: u64) -> E<String> {
+        let mut which = Vec::new();
+        for (i, g) in given.iter().enumerate() {
+            let wants = match s.and_then(|s| s.params.get(i)).map(|p| &p.ty) {
+                Some(Type::Record(w, _, _)) => w.strip_prefix("growing "),
+                _ => None,
+            };
+            if let (Some(w), Some(t)) = (wants, g.1.as_ref().filter(|t| has_values(t))) {
+                if held_in(t) != Some(w) {
+                    return wrong(line, format!("this takes a `{}{w} *`, and not a `{t} *`", crate::lists::VALUES));
+                }
+                if !does_change(t) {
+                    return wrong(line, format!("an `{t} *` does not change, and this would change it: `[… mutableCopy]` makes one that does"));
+                }
+                which.push(i);
+            }
+        }
+        if which.is_empty() {
+            return Ok(String::from(selector));
+        }
+        let (of, s) = match (of, s) {
+            (Some(of), Some(s)) => (String::from(of), s),
+            _ => return unsupported(line, String::from("giving the array of an object to a method that changes it, where it is not plain whose method that is,")),
+        };
+        let new = for_own(selector, &which);
+        let one = (of, String::from(selector), s.method, which);
+        let mut wanted = self.heap.wanted.borrow_mut();
+        if !wanted.contains(&one) {
+            wanted.push(one);
+        }
+        Ok(new)
     }
 
     /// `e` for `%@`: of an object it is what its `description` returns.
@@ -962,6 +1044,7 @@ impl Method<'_> {
         }
         if let Some(s) = self.heap.declared(&ty, selector, true) {
             let mut given = self.arguments(env, Some(s), all, line)?;
+            let selector = &self.version(Some(&ty), Some(s), selector, &given, line)?;
             let gives = self.heap.given(&s.gives);
             given.insert(0, to);
             let mut before = vec![whole];
@@ -1256,6 +1339,8 @@ impl Method<'_> {
                     return wrong(line, format!("`{to}` declares no `+ {selector}`"));
                 }
                 let given = self.arguments(env, s, all, line)?;
+                let is_there = lookup(env, to).is_none() && self.heap.declared(to, selector, false).is_some();
+                let selector = &self.version(if is_there { Some(to.as_str()) } else { None }, s, selector, &given, line)?;
                 self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Call(to.clone(), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
@@ -1282,6 +1367,7 @@ impl Method<'_> {
                 }
                 let s = self.called(env, None, selector).map_err(|m| at_line(m, line))?;
                 let given = self.arguments(env, s, all, line)?;
+                self.version(None, s, selector, &given, line)?;
                 let gives = s.and_then(|s| self.heap.given(&s.gives));
                 Ok((Expr::Send(boxed(made.0), selector.clone(), given.into_iter().map(|g| g.0).collect()), gives))
             }
@@ -2129,41 +2215,42 @@ impl Program {
         let is_parallel = self.impls.iter().any(|i| !i.0.starts_with("Wyve$") && i.1.iter().any(|d| any_expr(&d.1, &cores)));
         let heap = Heap {
             kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86, parts: self.parts.clone(), keeps: self.keeps.clone(), is_parallel, numbers, fields,
+            wanted: std::cell::RefCell::new(Vec::new()),
         };
+        let written = if held.is_empty() { Vec::new() } else { self.impls.clone() };
         for (n, defs, _) in self.impls.iter_mut() {
-            for (d, b) in defs.iter_mut() {
-                let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
-                if d.contracts.task.is_some() && matches!(&d.gives, Gives::Struct(t) if heap.in_result(t).is_some()) {
-                    return unsupported(d.line, String::from("an object in an `@async` method"));
+            for d in defs.iter_mut() {
+                heap.settle(n, d)?;
+            }
+        }
+        // a version may need others
+        let mut at = 0;
+        loop {
+            let (of, selector, method, which) = match heap.wanted.borrow().get(at) {
+                Some(w) => w.clone(),
+                None => break,
+            };
+            at += 1;
+            let found = written.iter().filter(|i| i.0 == of).flat_map(|i| i.1.iter()).find(|d| d.0.method == method && d.0.selector == selector);
+            let mut one = match found {
+                Some(d) => d.clone(),
+                None => return wrong(self.iface(&of).map_or(1, |i| i.2), format!("`{selector}` of `{of}` gets the array of an object to change, and is not written here")),
+            };
+            one.0.selector = for_own(&selector, &which);
+            if one.0.params.len() == 1 {
+                one.0.first = String::from(one.0.selector.trim_end_matches(':'));
+            }
+            for i in which.iter() {
+                if let Type::Record(t, _, _) = &mut one.0.params[*i].ty {
+                    *t = format!("{}{}", crate::lists::VALUES, struct_in(t));
                 }
-                let mut env: Env = d.params.iter().map(|p| (p.name.clone(), match &p.ty {
-                    Type::Record(t, _, _) => heap.object(t).map(|t| String::from(t)),
-                    _ => None,
-                })).collect();
-                if d.method && of.is_none() {
-                    env.push((kind_of("self"), Some(n.clone())));
-                }
-                for p in d.params.iter() {
-                    if let Type::Record(t, _, _) = &p.ty {
-                        if t.starts_with('^') {
-                            env.insert(0, (format!("^{}", p.name), Some(t.clone())));
-                        } else if heap.object(t).is_none() && !t.contains(' ') {
-                            env.insert(0, (kind_of(&p.name), Some(t.clone())));
-                        }
-                        if let Some(t) = heap.in_result(t) {
-                            env.insert(0, (value_of(&p.name), Some(String::from(t))));
-                        }
-                    }
-                }
-                if let Some(t) = &of {
-                    env.push((String::from("self"), Some(t.clone())));
-                    if d.selector.starts_with("init") {
-                        *b = starting_self(b);
-                    }
-                }
-                let m = Method { heap: &heap, of, gives: &d.gives, is_task: d.contracts.task.is_some() || d.contracts.here, is_version: d.selector.contains(crate::protocols::VERSION) };
-                *b = m.body(&env, &Vec::new(), 0, 0, &[], b)?;
-                *d = heap.plain(n, d)?;
+            }
+            if let Some(i) = self.ifaces.iter_mut().find(|i| i.0 == of) {
+                i.1.push(one.0.clone());
+            }
+            heap.settle(&of, &mut one)?;
+            if let Some(i) = self.impls.iter_mut().find(|i| i.0 == of) {
+                i.1.push(one);
             }
         }
         for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()).chain(self.protocols.iter_mut()) {

@@ -1139,7 +1139,8 @@ to search with a block, is not there yet.
 
 Arrays of numbers, of strings, and of structs of those can be properties as well: `@property (strong) MutableArray<int> *lines;`. The object has the array: `lexer.lines[i]`,
 `[lexer.lines addObject:3]` and `for (int x in lexer.lines)` are about that one, and two objects can have the same. A variable of such a type is an array of its own as
-everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too. What
+everywhere, so it gets a copy: `Array<int> *xs = lexer.lines;`, or `[lexer.lines mutableCopy]` for one that changes. A method that takes an `Array<int> *` gets a copy too.
+One that takes a `MutableArray<int> *` gets the array itself, `[Lexer read:source into:parser.tokens]`, and changes it: the compiler makes a version of the method for that. What
 would change a copy unnoticed is an error.
 
 A dictionary of objects is an object in the same way, `MutableDictionary<String *, Node *> *`, as a variable and as a property. `d[@"a"]` is `nil` where there is no such key.
