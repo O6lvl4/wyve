@@ -44,7 +44,7 @@ fn bare(e: &Expr) -> Expr {
 /// A new array or dictionary `x`.
 fn new_one(kind: &str, of: &str, x: &str, line: u64) -> Stmt {
     match kind {
-        "dictionary" => Stmt::Growing(format!("dictionary {of}"), String::from(x), Expr::Int(0), line),
+        "dictionary" | "keys" => Stmt::Growing(format!("dictionary {of}"), String::from(x), Expr::Int(0), line),
         _ => Stmt::Growing(String::from(of), String::from(x), Expr::Int(8), line),
     }
 }
@@ -513,7 +513,7 @@ fn any_stmt(body: &[Stmt], f: &dyn Fn(&Stmt) -> bool) -> bool {
 }
 
 fn does_grow(s: &Sig) -> bool {
-    s.params.iter().any(|p| matches!(&p.ty, Type::Record(n, _, _) if n.starts_with("growing ") || n.starts_with("dictionary ")))
+    s.params.iter().any(|p| matches!(&p.ty, Type::Record(n, _, _) if n.starts_with("growing ")) || matches!(&p.ty, Type::Record(n, _, false) if n.starts_with("dictionary ")))
 }
 
 /// Does it return an array of numbers that is only read there? What it gives has to be one of its own.

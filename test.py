@@ -1795,6 +1795,14 @@ def blocks_and_self():
                                        ("", f"[[T one] each:{none}];", 1, "more than one type"), ("", "B b; [b each:^(int i, int j) { }];", 1, "this block is a"), ("", f"[B each:{none}];", 1, "takes no block")]:
             f.write_text(SELF_AND_BLOCKS.replace("BODY", body).replace("MAIN", main)); rc, out = run(WYVEC, "run", f); expect(rc == code and want in out, f"{body}{main}: {rc} {out}")
 
+def reading_dictionaries():
+    """A method takes a `Dictionary` that it only reads, also one that can change where it is from; and `indexesSortedByValue` of strings."""
+    rc, out = run(WYVEC, "run", HERE / "tests/reading_dictionaries.wyv"); expect(rc == 0 and out == '3 11 133 215\nex\nin\n9\n14\n5\n4\n0\n4= 6=fig 5=pea 1=pear 3=pear 2=plum \n', out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "d.wyv"; head = "@interface T\n+ (int)read:(Dictionary<int> *)d;\n+ (void)change:(MutableDictionary<int> *)d;\n@end\n@implementation T\n+ (int)read:(Dictionary<int> *)d { BODY return (int)d.count; }\n+ (void)change:(MutableDictionary<int> *)d { }\n@end\n"
+        for body, main, says in [('d[@"a"] = 1;', "", "`d` does not change"), ("[d removeAllObjects];", "", "`d` does not change"), ("[T change:d];", "", "needs an array that can grow"), ("", "[T change:e];", "needs an array that can grow"), ("", "[T read:e];", None)]:
+            f.write_text(head.replace("BODY", body) + in_main('Dictionary<int> *e = @{@"a": 1}; ' + main)); rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc == 1 and says in out, f"{body}{main}: {rc} {out}")
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -2224,7 +2232,7 @@ def worded():
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
         for code, want in [('[T g:d]; Log(@"%zu", d.count);', None), ('d[@"a"] = 1;', "a string here is"), ('d[@"a"] += @"b";', "a string has no `+`"), ('int k = d[@"a"];', "is a string"), ("[T f:d];", "`d` holds `String *`"), ("[T g:n];", "do not fit"),
-                           ("[d addObject:@\"a\"];", "a dictionary of strings has"), ("[d indexesSortedByValue];", "sorting a dictionary by strings"), ('@autoreleasepool { d[@"a"] = @"b"; }', None),
+                           ("[d addObject:@\"a\"];", "a dictionary of strings has"), ("[d indexesSortedByValue];", "give it a name first"), ('@autoreleasepool { d[@"a"] = @"b"; }', None),
                            ('Dictionary<String *> *c = @{@"a": @"b"}; c[@"a"] = @"c";', "`c` does not change"), ('for (String *k in d) d[k] = @"x";', "cannot change while"), ('d[@"a"].is = @"b";', "has no field `is`"), ('int k = d[@"a"].foo;', "has no field `foo`"), ('n[@"a"] = d[@"a"];', "is a string")]:
             f.write_text(before + in_main("MutableDictionary<String *> *d = [MutableDictionary dictionary]; MutableDictionary<int> *n = [MutableDictionary dictionary]; " + code))
             rc, out = run(WYVEC, "check", f); expect(rc == 0 if want is None else rc in (REFUSED, UNSUPPORTED) and want in out and "$" not in out, code + out)
@@ -3700,7 +3708,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

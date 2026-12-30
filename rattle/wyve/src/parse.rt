@@ -956,7 +956,12 @@ impl Parser {
             return Ok(Type::Record(format!("reading {}", held), true, true));
         }
         if n == "Wyve$Dictionary" {
-            return unsupported(line, "a `Wyve$Dictionary` as a parameter; `Wyve$MutableDictionary` can be one. This");
+            if is_const {
+                return fail(line, String::from("a `Wyve$Dictionary` is only read as it is: leave out the `const`"));
+            }
+            let held = self.held(true)?;
+            self.expect("*")?;
+            return Ok(Type::Record(format!("dictionary {held}"), true, true));
         }
         if may_be_struct(&n) {
             if self.is("(") && self.symbol_at(1, "^") {
