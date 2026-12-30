@@ -8,6 +8,7 @@
 use crate::emit::code_weight;
 use crate::lex::mistake;
 use crate::program::{unsupported, wrong, E};
+use crate::range::range;
 use crate::tree::*;
 use crate::typed::*;
 use crate::walk::lookup;
@@ -415,6 +416,20 @@ pub fn shared_out(mut p: Prog) -> E<Prog> {
 /// has `h` more than that.
 pub fn opened(p: &mut Prog) {
     let mut more = Vec::new();
+    let mut leaves = Vec::new();
+    for (k, (_, d)) in p.iter().enumerate() {
+        if let Def::Fun(f) = d {
+            if f.iface == PARALLEL && f.selector.starts_with("leaf") {
+                let small = round_of(p, f).map_or(false, |(g, _)| gives_small(g));
+                leaves.push((k, wrapping(&f.body, small)));
+            }
+        }
+    }
+    for (k, body) in leaves {
+        if let Def::Fun(f) = &mut p[k].1 {
+            f.body = body;
+        }
+    }
     for (_, d) in p.iter() {
         let Def::Fun(f) = d else { continue };
         if f.within.is_empty() {
@@ -439,10 +454,63 @@ pub fn opened(p: &mut Prog) {
     p.append(&mut more);
 }
 
+/// Are all numbers that it gives so small that 1024 of them fit an `Int64`?
+fn gives_small(g: &Fun) -> bool {
+    let (mut all, mut some) = (true, false);
+    g.body.each(&mut |c| if let Code::RetVal(Number::Int64, e) = c {
+        let s = range(e, &Vec::new());
+        some = true;
+        all = all && s.0 >= -(1i128 << 52) && s.1 <= 1i128 << 52;
+    });
+    all && some
+}
+
+fn wraps(e: &Val, sums: bool) -> Val {
+    let of = |a: &Val| Box::new(wraps(a, sums));
+    match e {
+        Val::Bin(t, op, a, b) if *t == Number::UInt64 || sums && *t == Number::Int64 => {
+            let op = match op {
+                Op::Add => Op::Wrap,
+                Op::Sub => Op::WrapSub,
+                op => *op,
+            };
+            Val::Bin(*t, op, of(a), of(b))
+        }
+        Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
+        Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
+        e => e.clone(),
+    }
+}
+
+/// A `leaf…` of `parallel.wyv` without the checks that never stop it: there `i < to` and `to - i >= 8` where it goes on by up to
+/// 8, and no more than 1024 numbers are added up. `sums`: these are `gives_small`.
+fn wrapping(c: &Code, sums: bool) -> Code {
+    let of = |e: &Val| wraps(e, sums);
+    match c {
+        Code::Seq(a, b) => Code::Seq(Box::new(wrapping(a, sums)), Box::new(wrapping(b, sums))),
+        Code::Set(t, x, e) => Code::Set(*t, x.clone(), of(e)),
+        Code::If(c, a, b) => Code::If(of(c), Box::new(wrapping(a, sums)), Box::new(wrapping(b, sums))),
+        Code::While(c, b) => Code::While(of(c), Box::new(wrapping(b, sums))),
+        Code::RetVal(t, e) => Code::RetVal(*t, of(e)),
+        Code::Call(k) => Code::Call(Call { args: k.args.iter().map(|a| match a {
+            Arg::Val(t, e) => Arg::Val(*t, of(e)),
+            a => a.clone(),
+        }).collect(), ..k.clone() }),
+        c => c.clone(),
+    }
+}
+
+/// Does it only add, and never take away?
+fn only_adds(e: &Val) -> bool {
+    !matches!(e, Val::Bin(_, Op::Sub, _, _)) && e.parts().iter().all(|a| only_adds(a))
+}
+
 fn without_in(e: &Val, arrays: &[String]) -> Val {
     let of = |a: &Val| Box::new(without_in(a, arrays));
     match e {
-        Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), if arrays.contains(a) { String::from(WITHIN) } else { n.clone() }, of(i)),
+        // `i + 3` is within, so it fits
+        Val::Load(t, a, _, i) if arrays.contains(a) => Val::Load(*t, a.clone(), String::from(WITHIN), if only_adds(i) { Box::new(wraps(i, false)) } else { of(i) }),
+        Val::Load(t, a, n, i) => Val::Load(*t, a.clone(), n.clone(), of(i)),
         Val::Bin(t, op, a, b) => Val::Bin(*t, *op, of(a), of(b)),
         Val::Cmp(t, op, a, b) => Val::Cmp(*t, *op, of(a), of(b)),
         Val::Neg(t, a) => Val::Neg(*t, of(a)),
