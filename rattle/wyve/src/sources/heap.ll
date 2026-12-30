@@ -944,6 +944,12 @@ define linkonce_odr void @Wyve$Heap_bytesAt_into_count_(i64 %address, ptr %into,
   ret void
 }
 
+; an element that is not there, or an object of another type
+define linkonce_odr i64 @Wyve$Heap_stop_(i64 %object) nounwind alwaysinline {
+  call void @llvm.trap()
+  unreachable
+}
+
 define linkonce_odr i64 @Wyve$Heap_there_(i64 %object) nounwind alwaysinline {
   %none = icmp eq i64 %object, 0
   br i1 %none, label %trap, label %fine
