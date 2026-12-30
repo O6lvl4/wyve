@@ -781,7 +781,7 @@ Array<int> *before = player.items;             // and this stays as it is now
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
 there, as in `for (Player p in players)`. It has all of the methods above, and can be passed to a method that takes a
-`MutableArray`. For `sort` take a copy, `[player.items mutableCopy]`, and put it back.
+`MutableArray`. `[player.items sort]`, also with a comparator, sorts a copy and puts that back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
@@ -821,7 +821,7 @@ for (String *s in player.names) { … }
 [Words longest:player.names];                  // is passed a copy
 ```
 
-For what sorts it by a block, take a copy, `[player.names mutableCopy]`, and put it back.
+`[player.names sort]` and `sortUsingComparator:` put it in order.
 
 The elements can have strings, arrays and dictionaries themselves, as deep as you like. Each struct still has its own:
 

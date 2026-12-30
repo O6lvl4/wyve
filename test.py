@@ -3248,7 +3248,7 @@ WITH_MOVABLE = [
     ('MutableArray<int> *m = a.xs; [m addObject:4]; m[0] = 1; Log(@"%zu %d %zu", a.xs.count, a.xs[0], m.count);', '4 1 4'),
     ('MutableArray<int> *m = a.xs; for (int x in m) { Print(@"%d", x); }', '567'),
     ('MutableArray<int> *m = [a.xs mutableCopy]; m[0] = 1; [m sort]; a.xs = m; Log(@"%d %d", a.xs[0], ps[0].xs[0]);', '1 5'),
-    ('[a.xs sort];', '!take a copy'),
+    ('a.xs = @[3, 1, 2]; [a.xs sort]; Log(@"%d %d %d", a.xs[0], a.xs[2], ps[0].xs[0]);', '1 3 5'),
     ('int (^g)(void) = ^{ return a.xs[0]; }; a.xs[0] = 1; Log(@"%d", g());', '5'),
     ('void (^g)(void) = ^{ [a.xs addObject:1]; }; g();', '!error'),
     ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = a; a.xs[0] = 1; P b = d[@"a"]; b.xs[1] = 2; P c = d[@"a"]; Log(@"%d %d", c.xs[0], c.xs[1]);', '5 6'),
@@ -4919,7 +4919,7 @@ WITH_NAMES_IN = [
     ('MutableArray<String *> *x = p.n;', '!take a copy'),
     ('[p.n frob];', '!frob'),
     ('[p.n addObject:@"a"]; [p.n addObject:@"bb"]; [ps addObject:p]; [ps[i].n replaceObjectAtIndex:1 withObject:@"R"]; [ps[i].n addObjectsFromArray:@[@"u", ps[i].n[1]]]; Log(@"%@", [ps[0].n componentsJoinedByString:@","]);', 'a,R,u,R'),
-    ('[p.n addObject:@"a"]; [p.n addObject:@"bb"]; [p.n sortUsingComparator:^(String *a, String *b) { return [b compare:a]; }];', '!put it back'),
+    ('[p.n addObject:@"a"]; [p.n addObject:@"bb"]; [p.n sortUsingComparator:^(String *a, String *b) { return [b compare:a]; }]; Log(@"%@", p.n[0]);', 'bb'),
     ('p.f = @[@"a"]; [p.f replaceObjectAtIndex:0 withObject:@"R"];', '!does not change'),
     ('[p.n addObject:@"a"]; [p.n addObject:@"bb"]; if (p.n.count == 2 && p.n[0].length == 1) { Log(@"%lu %@", p.n.count * 2, p.n[p.n.count - 1]); }', '4 bb'),
     ('[p.n addObject:@"a"]; [p.n addObject:@"bb"]; [p.xs addObject:3]; p.k = p.xs[0]; [p.xs addObject:(int)p.n.count]; Log(@"%d %d", p.k, p.xs[1]);', '3 2'),
@@ -5769,6 +5769,42 @@ def lent_arrays():
         # nothing is copied: a million are added to one of a million
         f.write_text(LENT_ARRAYS + "int main(void) { P p; for (int i = 0; i < 1000000; i++) { [U add:i to:p.xs]; } Log(@\"%zu\", p.xs.count); return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1000000\n", out)
 
+SORTED_IN_PLACE = """typedef struct { int a; int b; } B;
+@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@property MutableArray<B> *bs;
+@property MutableArray<MutableArray<int> *> *rows;
+@property Array<int> *kept;
+- (void)order;
+@end
+@implementation P
+- (void)order { [self.xs sort]; [self.names sort]; }
+@end
+"""
+SORTED_IN_PLACE_MAIN = """int main(void) { P p; [p.xs addObject:4]; [p.xs addObject:2]; [p.xs addObject:3]; [p.names addObject:@"b"]; [p.names addObject:@"a"]; B b = {1, 2}; [p.bs addObject:b]; b.a = 0; [p.bs addObject:b]; [p.rows addObject:@[9, 8]]; p.kept = @[2, 1]; MutableArray<P> *v = [MutableArray array]; [v addObject:p]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; """
+WITH_SORTED_IN_PLACE = [
+    ('[p.xs sort]; Log(@"%d %d %d", p.xs[0], p.xs[2], v[0].xs[0]);', '2 4 4'),
+    ('[v[0].xs sort]; Log(@"%d %d", v[0].xs[0], p.xs[0]);', '2 4'),
+    ('[p.xs sortUsingComparator:^(int a, int b) { return b - a; }]; Log(@"%d %d", p.xs[0], p.xs[2]);', '4 2'),
+    ('[p.names sort]; [v[i].names sort]; Log(@"%@ %@", p.names[0], v[0].names[1]);', 'a b'),
+    ('[p.bs sortUsingComparator:^(B x, B y) { return x.a - y.a; }]; Log(@"%d", p.bs[0].a);', '0'),
+    ('[p.rows[0] sort]; [v[0].rows[0] sort]; Log(@"%d %d", p.rows[0][0], v[0].rows[0][0]);', '8 8'),
+    ('[d[@"a"].xs sort]; Log(@"%d", d[@"a"].xs[0]);', '2'),
+    ('[p order]; Log(@"%d %@", p.xs[0], p.names[0]);', '2 a'),
+    ('[p.kept sort];', '!does not change'),
+    ('int s = -1; [p.xs sortUsingComparator:^(int a, int b) { return s * (a - b); }]; Log(@"%d", p.xs[0]);', '4'),
+    ('[p.names sortUsingComparator:^(String *a, String *b) { return [b compare:a]; }]; Log(@"%@", p.names[0]);', 'b'),
+    ('[v[0].bs sortUsingComparator:^(B x, B y) { return x.a - y.a; }]; Log(@"%d %d", v[0].bs[0].a, p.bs[0].a);', '0 1'),
+]
+def sorted_in_place():
+    """`[p.xs sort]`, by a block too, for each kind of array in a struct, and wherever that is."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_SORTED_IN_PLACE[j], Path(d) / f"g{j}.wyv"; f.write_text(SORTED_IN_PLACE + SORTED_IN_PLACE_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_SORTED_IN_PLACE))))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5901,6 +5937,7 @@ for s in COLUMN_SABOTAGE:
 tests["returned dictionaries"] = returned_dictionaries
 tests["arrays of structs in structs as arguments"] = parts_as_arguments
 tests["arrays in structs for methods that change them"] = lent_arrays
+tests["arrays in structs, sorted"] = sorted_in_place
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)
