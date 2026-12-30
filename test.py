@@ -3797,6 +3797,25 @@ foxes 3 FOXES
 14588890
 """
 
+def had_at_once():
+    """An object that a `strong` property gets on every way is not noted when it is made, and any other is."""
+    head = "@interface N : Object\n@property int key;\n@property (strong) N *next;\n@end\n@implementation N\n@end\nint main(void)\n{\n    N *a = [[N alloc] init];\n    for (int i = 0; i < 9; i++) {\n        @autoreleasepool {\n"
+    ways = {
+        "N *m = [[N alloc] init]; m.key = i; a.next = m;": 1,
+        "a.next = [[N alloc] init];": 1,
+        "N *m = [[N alloc] init]; if (i > 3) { a.next = m; } else { a.next.next = m; }": 1,
+        "N *m = [[N alloc] init]; if (i > 3) { a.next = m; }": 2,
+        "N *m = [[N alloc] init]; if (i > 3) { break; } a.next = m;": 2,
+        "N *m = [[N alloc] init]; m = a; a.next = m;": 2,
+        "N *m = [[N alloc] init]; m.next = a;": 2,
+    }
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"
+        for way, notes in ways.items():
+            src.write_text(head + f"            {way}\n        }}\n    }}\n    return 0;\n}}\n")
+            rc, out = run(WYVEC, "build", src); main = out[out.index("@WYVProgram_main"):]; main = main[:main.index("\n}\n")]
+            expect(rc == 0 and main.count("@Wyve$Heap_note_(") == notes, f"{way}: {main.count('@Wyve$Heap_note_(')}")
+
 def strings_of_objects():
     """Each object has its own strings, and they go with it."""
     with tempfile.TemporaryDirectory() as d:
@@ -3923,7 +3942,7 @@ def objects_refused():
         src.write_text(head + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"before\"); n.left.key = 3; Log(@\"after\"); return 0; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc != 0 and "before" in out and "after" not in out, f"{rc} {out}")
 
-tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects}
+tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects, "had at once": had_at_once}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
