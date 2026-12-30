@@ -6807,6 +6807,17 @@ def kinds_of_objects():
         f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
 tests["kinds of objects"] = kinds_of_objects
 
+def says_nil():
+    """A program that stops at `nil` says so, after what it has printed. One that stops for another reason does not."""
+    top = "@interface M : Object\n@property (strong) MutableArray<int> *kinds;\n- (int)go;\n@end\n@implementation M\n- (int)go { return 1; }\n@end\nint main(void)\n{\n    M *m = [[M alloc] init]; Log(@\"before\"); "
+    ways = [('Log(@"%zu", m.kinds.count);', True), ("[m.kinds addObject:3];", True), ('M *n = nil; Log(@"%d", [n go]);', True), ('m.kinds = [MutableArray array]; Log(@"%d", m.kinds[2]);', False), ('int k = (int)m.go - 1; Log(@"%d", 3 / k);', False)]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + "\n    return 0;\n}\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (line, nil), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc in (132, 133) and out.startswith("before\nwyve: a property of `nil`" if nil else "before\nwyvec: the program was stopped"), (line, rc, out))
+tests["a stop at nil says so"] = says_nil
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
