@@ -1145,6 +1145,25 @@ fn sum_words(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
     Some(())
 }
 
+/// The words for the one of the two that a comparison is of: what is there needs no check, so that it is what the program compares.
+fn compared(f: &Fun, w: &mut Sweep, e: &Val, out: &mut Words) -> Option<()> {
+    match e {
+        Val::Load(T, a, n, at) => out.element(element_of(f, w, a, n, at)?),
+        Val::Lit(T, k) => out.known(*k),
+        Val::Var(T, _) if w.stays(e) => out.held(e),
+        _ => return None,
+    }
+    Some(())
+}
+
+/// `if (c) { s += e; }`: the condition and the statement in it.
+fn of_some(s: &Code) -> Option<(&Val, &Code)> {
+    let Code::If(c, then, or) = s else { return None };
+    let mut rest = Vec::new();
+    listed(or, &mut rest);
+    if rest.is_empty() { Some((c, only_one(then)?)) } else { None }
+}
+
 /// The statement of a body that does nothing else. Marks and what is told to LLVM do nothing.
 fn only_one(s: &Code) -> Option<&Code> {
     let mut all = Vec::new();
@@ -1160,7 +1179,12 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let sixteens = |n: Val| bin(Op::BitAnd, n, u64_of(!15));
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(how))), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
-    match only_one(body)? {
+    let one = only_one(body)?;
+    let (some, one) = match of_some(one) {
+        Some((c, s)) if matches!(s, Code::Set(T, _, _)) => (Some(c), s),
+        _ => (None, one),
+    };
+    match one {
         // only on Arm is there a mark
         Code::Store(T, a, n, at, e) if w.totals.is_empty() && w.pairs => {
             let to = element_of(f, w, a, n, at)?;
@@ -1195,7 +1219,18 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
                 words.with.push(var(T, s));
                 let e = added(s, e)?;
                 sum_words(f, w, e, &mut words)?;
-                if let Val::Bin(T, Op::Mul, a, b) = e {
+                if let Some(c) = some {
+                    let Val::Cmp(T, op, a, b) = c else { return None };
+                    // the same with the two in the other order
+                    let (op, a, b) = match op {
+                        Op::Lt => (Op::Gt, b, a),
+                        Op::Le => (Op::Ge, b, a),
+                        op => (*op, a, b),
+                    };
+                    compared(f, w, a, &mut words)?;
+                    compared(f, w, b, &mut words)?;
+                    words.only_where(op)?;
+                } else if let Val::Bin(T, Op::Mul, a, b) = e {
                     if let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) {
                         both = Some(vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?]);
                     }
