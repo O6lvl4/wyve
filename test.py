@@ -4540,6 +4540,14 @@ tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: 
 def fields_before_a_choice():
     """What is chosen gets a name in front of the statement, and so do the fields before it: a string is no number."""
     rc, out = run(WYVEC, "run", HERE / "tests/fields_before_a_choice.wyv"); expect(rc == 0 and out == "ab-\nab 0 7 AB\ncd-CD\ncd 1 8 none\ncd-AB\n1 AB\n", out)
+    # both of them made by a format
+    code = ('@interface T\n+ (int)say:(String *)s n:(int)n;\n+ (int)go:(String *)q b:(BOOL)b;\n@end\n@implementation T\n+ (int)say:(String *)s n:(int)n { Log(@"%@ %d", s, n); return n; }\n'
+            '+ (int)go:(String *)q b:(BOOL)b { [T say:b ? [String stringWithFormat:@"a%@", q] : [String stringWithFormat:@"b%@", q] n:3];\n'
+            'String *s = [q stringByAppendingString:b ? [String stringWithFormat:@"%d", 4] : [String stringWithFormat:@"%@!", q]]; Log(@"%@", s);\n'
+            'return b && [T say:b ? [String stringWithFormat:@"%d", 1] : [String stringWithFormat:@"%d", 2] n:5] > 0 ? 1 : 0; }\n@end\nint main(void) { Log(@"%d %d", [T go:@"x" b:YES], [T go:@"y" b:NO]); return 0; }\n')
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(code)
+        for how in ([], ["--quick"]): rc, out = run(WYVEC, "run", f, *how); expect(rc == 0 and out == "ax 3\nx4\n1 5\nby 3\nyy!\n1 0\n", out)
 
 tests["fields before a choice"] = fields_before_a_choice
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}

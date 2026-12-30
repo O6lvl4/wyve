@@ -32,6 +32,7 @@ enum When {
 
 struct Literals<'a> {
     program: &'a Program,
+    methods: &'a Methods,
     count: u64,
     /// Has a method been called in this statement by now?
     acted: bool,
@@ -191,8 +192,7 @@ pub fn declare(names: &mut Names, s: &Stmt) {
 impl<'a> Literals<'a> {
     /// What the method `s` of `ty` takes as its argument `k`. If it is not known of what, all methods of that name have to take the same.
     fn takes(&self, ty: Option<&String>, s: &str, k: usize) -> Option<String> {
-        let mut all = self.program.ifaces.iter().chain(self.program.extensions.iter()).filter(|i| ty.map_or(true, |t| *t == i.0))
-            .flat_map(|i| i.1.iter()).filter(|m| m.selector == s).map(|m| m.params.get(k).and_then(|p| held(&p.ty)));
+        let mut all = self.methods.named(s).into_iter().filter(|m| ty.map_or(true, |t| t == m.0)).map(|m| m.1.params.get(k).and_then(|p| held(&p.ty)));
         let first = all.next()??;
         if all.all(|t| t.as_ref() == Some(&first)) { Some(first) } else { None }
     }
@@ -270,7 +270,7 @@ impl<'a> Literals<'a> {
 
     /// May working it out do more than read? A block may do anything, and so may a method of the program or one that asks the system.
     fn calls(&self, names: &Names, e: &Expr) -> bool {
-        let own = |s: &String| self.program.ifaces.iter().chain(self.program.extensions.iter()).any(|i| i.1.iter().any(|m| m.selector == *s));
+        let own = |s: &String| self.methods.has(s);
         e.any(&|e| match e {
             Expr::Block(_, _, _) => true,
             _ if is_literal(e) => false,
@@ -584,7 +584,8 @@ impl Program {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let mut l = Literals { program: &self, count: 0, acted: false, read: false, made: Vec::new() };
+        let methods = Methods::declared(&self, true);
+        let mut l = Literals { program: &self, methods: &methods, count: 0, acted: false, read: false, made: Vec::new() };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {
