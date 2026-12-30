@@ -8,12 +8,12 @@ use crate::load::is_prelude;
 use crate::parse::line_text;
 use crate::program::{wrong, Fields, Program, E};
 use crate::surface::mapped_all;
+use crate::texts::{at_once, weight};
 use crate::tree::*;
 use crate::typed::*;
 use crate::verify::verify;
 use crate::waits::{HERE, TEXT_OF_TASK};
 use crate::walk::*;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn coded<T>(code: &'static str, line: u64, message: String, notes: Vec<String>) -> E<T> {
@@ -545,8 +545,9 @@ impl Program {
             }
         }
         let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, narrow: m.narrow };
-        let pooled: RefCell<BTreeMap<String, Fun>> = RefCell::new(BTreeMap::new());
-        let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def)> {
+        let mut pooled: BTreeMap<String, Fun> = BTreeMap::new();
+        // and the same with a pool of its own, if that may be of use
+        let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def, Option<Fun>)> {
             let sigs = match m.iface(iface) {
                 Some(i) => &i.1,
                 None => return coded("WVN001", line, format!("@implementation {} has no @interface", iface), Vec::new()),
@@ -574,28 +575,34 @@ impl Program {
             if s.contracts.vectorize.is_some() || s.contracts.airborne || !s.contracts.limits.is_empty() {
                 body = body.into_iter().map(without_locals).collect();
             }
+            let mut with_pool = None;
             let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 {
                     let (f, own) = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?;
                     let fit = |f: Fun| if m.narrow { crate::wide::plain(f) } else { f };
-                    if let Some(f) = own {
-                        pooled.borrow_mut().insert(symbol.clone(), fit(f));
-                    }
+                    with_pool = own.map(fit);
                     Def::Fun(fit(f))
                 }
             } else {
                 Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
             };
-            Ok((symbol, def))
+            Ok((symbol, def, with_pool))
         };
         let (own, theirs) = m.impls.split_at(mine.min(m.impls.len()));
+        // each by itself, and what is wrong is told of in the order of the program
+        let each: Vec<(&String, u64, &Sig, &Vec<Stmt>)> = own.iter().flat_map(|(iface, defs, line)| defs.iter().map(move |d| (iface, *line, &d.0, &d.1))).collect();
+        let mut own_made = at_once(&each, &|e| weight(e.3), &|e| define(e.0, e.1, e.2, e.3)).into_iter();
         for (iface, defs, line) in own.iter() {
             if defs.is_empty() && m.iface(iface).is_none() {
                 return coded("WVN001", *line, format!("@implementation {} has no @interface", iface), Vec::new());
             }
-            for (d, body) in defs.iter() {
-                let (symbol, def) = define(iface, *line, d, body)?;
+            for (d, _) in defs.iter() {
+                let Some(made) = own_made.next() else { continue };
+                let (symbol, def, with_pool) = made?;
+                if let Some(f) = with_pool {
+                    pooled.insert(symbol.clone(), f);
+                }
                 if out.iter().any(|o| o.0 == symbol) {
                     return wrong(d.line, format!("`{}` of {} is implemented twice", d.shown(), iface));
                 }
@@ -614,21 +621,28 @@ impl Program {
         }
         let mut done: BTreeMap<usize, Def> = BTreeMap::new();
         let mut todo: Vec<String> = out.iter().flat_map(|d| calls_of(&d.1)).collect();
-        while let Some(f) = todo.pop() {
-            let at = match known.get(&f) {
-                Some(at) => *at,
-                None => continue,
-            };
-            if done.contains_key(&at) {
-                continue;
+        loop {
+            let mut next: Vec<usize> = todo.iter().filter_map(|f| known.get(f)).copied().filter(|at| !done.contains_key(at)).collect();
+            next.sort();
+            next.dedup();
+            if next.is_empty() {
+                break;
             }
-            let (_, iface, line, d, body) = &places[at];
-            let (_, def) = match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
-                Some(l) => define(iface, *line, d, &l.read()?)?,
-                None => define(iface, *line, d, body)?,
+            let read = |at: &usize| {
+                let (_, iface, line, d, body) = &places[*at];
+                match m.later.iter().find(|l| l.iface == **iface && l.selector == d.selector && l.method == d.method) {
+                    Some(l) => define(iface, *line, d, &l.read()?),
+                    None => define(iface, *line, d, body),
+                }
             };
-            todo.extend(calls_of(&def));
-            done.insert(at, def);
+            // how long one is that is only read now is not known: more than most
+            let made = at_once(&next, &|at| weight(places[*at].4).max(20), &read);
+            todo.clear();
+            for (at, made) in next.into_iter().zip(made) {
+                let def = made?.1;
+                todo.extend(calls_of(&def));
+                done.insert(at, def);
+            }
         }
         // in the order in which they stand there
         for (at, def) in done.into_iter() {
@@ -641,7 +655,7 @@ impl Program {
         // of the prelude and of other packages, what is used
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
-        with_pools(&mut out, pooled.into_inner());
+        with_pools(&mut out, pooled);
         // here, so that `why` and a debugger are shown the same program
         // a debugger shows what an object holds in each of its methods
         let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };

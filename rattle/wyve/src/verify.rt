@@ -288,8 +288,9 @@ impl Fun {
 }
 
 pub fn verify(p: &Prog) -> bool {
-    p.iter().all(|d| match &d.1 {
+    let one = |d: &(String, Def)| match &d.1 {
         Def::Fun(f) => f.typed(p) && f.together(p) && f.verify(p),
         _ => true,
-    })
+    };
+    crate::texts::at_once(p, &|d| crate::emit::def_weight(&d.1), &one).into_iter().all(|ok| ok)
 }
