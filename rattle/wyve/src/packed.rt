@@ -3,7 +3,9 @@
 //! On Arm `sqadd` adds four `int`s, and if a sum does not fit it sets a mark in the processor, which stays until it is taken away.
 //! Where all fit it gives what `add` gives. So a loop over arrays needs nothing but the instructions that C has as well, and at
 //! its end the mark is read once. LLVM knows these instructions, but not the mark: where it is asked for, they stand as they are.
-//! Reading the mark takes about as long as 60 rounds, so this is for loops with more to go.
+//! Something else may have left the mark before. If what is read is still there after the loop, that is no trouble: the rounds are
+//! taken once more, the slow way. Only if they were written over what they read is the mark asked about before as well. Reading it
+//! takes about as long as 60 rounds.
 //!
 //! What is worked out for one element is written as words, one after the other: `x0` is the element of the first array, `c0` the
 //! first number that stays, `k5` a known one, and `add` takes the last two and gives what they come to. The function that does it
@@ -14,8 +16,12 @@ use crate::typed::*;
 
 const T: Number = Number::Int;
 
-/// With so many to go it is worth it.
-pub const ENOUGH: u64 = 256;
+/// With so many to go it is worth it. To add is quick without the mark as well.
+pub fn enough(how: &str) -> u64 {
+    if matches!(how, "x0_x1_add" | "x0_x1_sub") { 128 } else { 80 }
+}
+/// As many products are tried first
+pub const FIRST: u64 = 256;
 /// The words that add up products, which are not of one element
 pub const DOT: &str = "dot";
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
@@ -281,7 +287,7 @@ impl Lines {
         self.asked(low, x, &fours(far));
     }
 
-    /// The mark before the loop. If it is there from before, it is taken away, and nothing else that the register holds.
+    /// The mark before the loop. If it is there from before, it is taken away.
     fn begin(&mut self, next: &str) {
         if !self.arm {
             self.line(&format!("br label %{next}"));
@@ -292,9 +298,17 @@ impl Lines {
         self.line("%was.set = icmp ne i64 %was.bit, 0");
         self.line(&format!("br i1 %was.set, label %clear, label %{next}, !prof !{{!\"branch_weights\", i32 1, i32 1000}}"));
         self.label("clear");
-        self.line("%was.not = and i64 %was, -134217729");
-        self.line("call void asm sideeffect \"msr fpsr, $0\", \"r,~{memory}\"(i64 %was.not)");
+        self.clear();
         self.line(&format!("br label %{next}"));
+    }
+
+    /// Takes the mark away, and nothing else that the register holds.
+    fn clear(&mut self) {
+        if self.arm {
+            let f = self.set("call i64 asm sideeffect \"mrs $0, fpsr\", \"=r,~{memory}\"()");
+            let not = self.set(&format!("and i64 {f}, -134217729"));
+            self.line(&format!("call void asm sideeffect \"msr fpsr, $0\", \"r,~{{memory}}\"(i64 {not})"));
+        }
     }
 
     /// An `i1`: was something marked?
@@ -320,8 +334,9 @@ fn fours(k: i32) -> String {
     format!("<i32 {k}, i32 {k}, i32 {k}, i32 {k}>")
 }
 
-/// The function with these words. It gives 0, 1 if something does not fit, and 2 if nothing was done, as an array that is written
-/// lies in another one that is read, and not at its beginning: then one round may need what one before it wrote.
+/// The function with these words. It gives 0 if all is done, and 1 if something does not fit. If it gives 2, the rounds have to be
+/// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
+/// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool) -> String {
     let mut w = Lines { out: String::new(), arm, n: 0 };
     let words: Vec<&str> = how.split('_').collect();
@@ -350,6 +365,7 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.line("%last = sub i64 %bytes, 1");
     w.line("%to = ptrtoint ptr %o to i64");
     let mut apart = String::from("true");
+    let mut same = String::from("false");
     for k in 0..arrays {
         let at = w.set(&format!("ptrtoint ptr %x{k} to i64"));
         let far = w.set(&format!("sub i64 %to, {at}"));
@@ -357,6 +373,8 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
         let less = w.set(&format!("sub i64 {far}, 1"));
         let fine = w.set(&format!("icmp uge i64 {less}, %last"));
         apart = w.set(&format!("and i1 {apart}, {fine}"));
+        let one = w.set(&format!("icmp eq i64 {far}, 0"));
+        same = w.set(&format!("or i1 {same}, {one}"));
     }
     w.line(&format!("br i1 {apart}, label %fine, label %out"));
     w.label("fine");
@@ -365,9 +383,11 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
         let one = w.set(&format!("insertelement {V} poison, i32 %c{k}, i64 0"));
         with.push(w.set(&format!("shufflevector {V} {one}, {V} poison, {V} zeroinitializer")));
     }
+    w.line(&format!("br i1 {same}, label %over, label %loop"));
+    w.label("over");
     w.begin("loop");
     w.label("loop");
-    w.line(if w.arm { "%i0 = phi i64 [ 0, %fine ], [ 0, %clear ], [ %next, %loop ]" } else { "%i0 = phi i64 [ 0, %fine ], [ %next, %loop ]" });
+    w.line(&format!("%i0 = phi i64 [ 0, %fine ], [ 0, %over ], {}[ %next, %loop ]", if w.arm { "[ 0, %clear ], " } else { "" }));
     for k in 1..4 {
         w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
     }
@@ -386,8 +406,16 @@ fn rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.line("br i1 %more, label %loop, label %done");
     w.label("done");
     let odd = w.end();
-    w.line(&format!("%said = zext i1 {odd} to i64"));
-    w.line("ret i64 %said");
+    w.line(&format!("br i1 {odd}, label %odd, label %fits"));
+    w.label("fits");
+    w.line("ret i64 0");
+    w.label("odd");
+    w.line(&format!("br i1 {same}, label %stop, label %again"));
+    w.label("stop");
+    w.line("ret i64 1");
+    w.label("again");
+    w.clear();
+    w.line("br label %out");
     w.label("out");
     w.line("ret i64 2");
 }
@@ -444,13 +472,11 @@ fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String
 }
 
 fn dot_rounds(w: &mut Lines) {
-    w.begin("row");
-    let first = |v: &str| if w.arm { format!("[ {v}, %start ], [ {v}, %clear ]") } else { format!("[ {v}, %start ]") };
-    let (from, sum, bad) = (first("0"), first("%c0"), first("0"));
+    w.line("br label %row");
     w.label("row");
-    w.line(&format!("%at = phi i64 {from}, [ %next, %added ]"));
-    w.line(&format!("%s = phi i32 {sum}, [ %s2, %added ]"));
-    w.line(&format!("%bad = phi i32 {bad}, [ %bad2, %added ]"));
+    w.line("%at = phi i64 [ 0, %start ], [ %next, %added ]");
+    w.line("%s = phi i32 [ %c0, %start ], [ %s2, %added ]");
+    w.line("%bad = phi i32 [ 0, %start ], [ %bad2, %added ]");
     // below 0 if it is not from -2^30 to 2^30
     w.line("%moved = add i32 %s, 1073741824");
     w.line("%bad2 = or i32 %bad, %moved");
@@ -498,8 +524,12 @@ fn dot_rounds(w: &mut Lines) {
     let odd = w.end();
     w.line("%large = icmp slt i32 %bad2, 0");
     let not = w.set(&format!("or i1 {odd}, %large"));
+    w.line(&format!("br i1 {not}, label %again, label %fits"));
+    w.label("fits");
     w.line("%high = xor i32 %s2, -2147483648");
     w.line("%wide = zext i32 %high to i64");
-    w.line(&format!("%said = select i1 {not}, i64 {NOT_SMALL}, i64 %wide"));
-    w.line("ret i64 %said");
+    w.line("ret i64 %wide");
+    w.label("again");
+    w.clear();
+    w.line(&format!("ret i64 {NOT_SMALL}"));
 }

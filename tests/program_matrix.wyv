@@ -1,0 +1,43 @@
+// Matrices that make others: products, powers and turned around.
+@interface Matrix : Struct
+@property (readonly) UInteger rows;
+@property (readonly) UInteger columns;
+@property MutableArray<double> *data;
++ (instancetype)identity:(UInteger)n;
+- (instancetype)initWithRows:(UInteger)r columns:(UInteger)c;
+- (double)row:(UInteger)i column:(UInteger)j;
+- (void)set:(double)v row:(UInteger)i column:(UInteger)j;
+- (Matrix)times:(Matrix)o;
+- (Matrix)transposed;
+- (Matrix)power:(int)n;
+- (String *)description;
+@end
+@implementation Matrix
+- (instancetype)initWithRows:(UInteger)r columns:(UInteger)c { self = [super init]; if (self) { _rows = r; _columns = c; for (UInteger i = 0; i < r * c; i++) { [_data addObject:0]; } } return self; }
++ (instancetype)identity:(UInteger)n { Matrix m = [[Matrix alloc] initWithRows:n columns:n]; for (UInteger i = 0; i < n; i++) { [m set:1 row:i column:i]; } return m; }
+- (double)row:(UInteger)i column:(UInteger)j { return self.data[i * self.columns + j]; }
+- (void)set:(double)v row:(UInteger)i column:(UInteger)j { self.data[i * self.columns + j] = v; }
+- (Matrix)times:(Matrix)o {
+    Matrix m = [[Matrix alloc] initWithRows:self.rows columns:o.columns];
+    for (UInteger i = 0; i < self.rows; i++) for (UInteger j = 0; j < o.columns; j++) {
+        double s = 0;
+        for (UInteger k = 0; k < self.columns; k++) { s += [self row:i column:k] * [o row:k column:j]; }
+        [m set:s row:i column:j];
+    }
+    return m;
+}
+- (Matrix)transposed { Matrix m = [[Matrix alloc] initWithRows:self.columns columns:self.rows]; for (UInteger i = 0; i < self.rows; i++) { for (UInteger j = 0; j < self.columns; j++) { [m set:[self row:i column:j] row:j column:i]; } } return m; }
+- (Matrix)power:(int)n { if (n == 0) { return [Matrix identity:self.rows]; } Matrix half = [self power:n / 2]; Matrix all = [half times:half]; return n % 2 == 1 ? [all times:self] : all; }
+- (String *)description {
+    MutableArray<String *> *lines = [MutableArray array];
+    for (UInteger i = 0; i < self.rows; i++) { MutableArray<String *> *l = [MutableArray array]; for (UInteger j = 0; j < self.columns; j++) { [l addObject:[String stringWithFormat:@"%.0f", [self row:i column:j]]]; } [lines addObject:[l componentsJoinedByString:@" "]]; }
+    return [lines componentsJoinedByString:@"; "];
+}
+@end
+int main(void) {
+    Matrix f = [[Matrix alloc] initWithRows:2 columns:2]; [f set:1 row:0 column:0]; [f set:1 row:0 column:1]; [f set:1 row:1 column:0];
+    Log(@"%@ | %@", f, [f power:10]);
+    Matrix a = [[Matrix alloc] initWithRows:2 columns:3]; for (UInteger i = 0; i < 6; i++) { a.data[i] = (double)i; }
+    Log(@"%@ | %@ | %@", a, [a transposed], [a times:[a transposed]]);
+    return 0;
+}

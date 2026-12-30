@@ -3163,7 +3163,45 @@ impl Parser {
     }
 
     /// A statement that begins with a word.
+    /// `MutableSet<int> *a = …, *b = …;` as a declaration for each.
+    fn one_by_one(&mut self) {
+        let (mut k, mut depth) = (self.at, 0);
+        // the type, up to its `*`
+        while let Some(t) = self.tokens.get(k) {
+            match &t.kind {
+                Kind::Symbol("<") => depth += 1,
+                Kind::Symbol(">") => depth -= 1,
+                Kind::Symbol(">>") => depth -= 2,
+                Kind::Symbol("*") if depth == 0 => break,
+                Kind::Symbol(";") => return,
+                _ => {}
+            }
+            k += 1;
+        }
+        let ty: Vec<Token> = self.tokens[self.at..k.min(self.tokens.len())].to_vec();
+        while let Some(t) = self.tokens.get(k) {
+            let next_is_star = self.tokens.get(k + 1).map_or(false, |t| t.is_symbol("*"));
+            match &t.kind {
+                Kind::Symbol("(" | "[" | "{" | "@[" | "@{" | "@(") => depth += 1,
+                Kind::Symbol(")" | "]" | "}") if depth == 0 => return,
+                Kind::Symbol(")" | "]" | "}") => depth -= 1,
+                Kind::Symbol(";") if depth == 0 => return,
+                Kind::Symbol(",") if depth == 0 && next_is_star => {
+                    let line = t.line;
+                    self.tokens[k].kind = Kind::Symbol(";");
+                    self.tokens.splice(k + 1..k + 1, ty.iter().map(|t| Token { kind: t.kind.clone(), line }));
+                    return;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+    }
+
     fn word_stmt(&mut self, n: &str, line: u64) -> P<Vec<Stmt>> {
+        if matches!(n, "Wyve$MutableString" | "Wyve$MutableDictionary" | "Wyve$Dictionary" | "Wyve$MutableSet" | "Wyve$Set") {
+            self.one_by_one();
+        }
         match n {
             "switch" => {
                 self.skip();

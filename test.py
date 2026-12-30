@@ -6231,6 +6231,10 @@ PROGRAMS = {
     'program_trie': '1 0 0\ncar cart cat; do dog; 0\n5 9\n',
     'program_stats': '9.375 9.375\n 0 ##\n 5 #\n10 ##\n15 #\n3 4.92 18.0\n',
     'program_shapes': 'circle 12.0, box 6.0, square 16.0 = 34.0\n4 12 26\n',
+    'program_json': '{"a":[1,2.5,-3],"b":{"c":null,"d":true},"e":"hi"} 0 9\n[] 0 1\n[1,2] 1 3\n[[],{}] 0 3\n',
+    'program_order': 'trousers belt shoes shirt tie jacket\n1 0 4\n2 1 3 8\n',
+    'program_settings': 'example.org 80 7 none\n2 line 5: bad line\n8080 0 host,port\n',
+    'program_matrix': '1 1; 1 0 | 89 55; 55 34\n0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
@@ -6322,6 +6326,16 @@ def named_anyhow():
             'ms[0].ins[0].w -= 2; ms[0].ins[0].w *= 3; ms[0].ins[0].w--; ms[0].ins[0].w |= 8; ms[0].ins[0].w <<= 1; ms[0].ns[0] -= 2; ms[0].ns[0] *= 3; ms[0].ns[0]--; Log(@"%d %d %d", ms[0].ins[0].w, ms[0].ns[0], m.ins[0].w);'))
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "56 20 9\n", out)
 
+def several_names():
+    """`T *a = …, *b = …;` for dictionaries, sets and strings that change, as for arrays."""
+    lines = [("MutableSet<int> *a = [MutableSet set], *b = [MutableSet set]; [b addObject:1]; [a addObject:1];", "count", 2), ("Set<int> *a = [Set setWithArray:@[@1, @4]], *b = [Set setWithArray:@[@2]];", "count", 3),
+             ('MutableDictionary<String *, int> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary], *c = [a mutableCopy]; b[@"k"] = 1; c[@"k"] = 2; a[@"j"] = (int)c.count;', "count", 2),
+             ('Dictionary<String *, int> *a = @{@"k": @1, @"l": @2}, *b = @{@"k": @2};', "count", 3), ('MutableDictionary<String *, MutableArray<int> *> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary]; [a[@"k"] addObject:4];', "count", 1),
+             ('MutableString *a = [MutableString stringWithFormat:@"%d, %d", 1, 2], *b = [MutableString string]; [b appendString:@"q"];', "length", 5)]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"n{k}.wyv"; l, n, want = lines[k]; f.write_text(in_main(f'{l} Log(@"%lu", a.{n} + b.{n});')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"{want}\n", (l, rc, out[:400]))
+        with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(len(lines))))
+
 def copies_into_properties():
     """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
     types = ["typedef struct { int a; int b; } T;", "@interface T : Struct\n@property String *s;\n@end", "@interface T : Struct\n@property MutableArray<int> *ys;\n@property String *s;\n@end"]
@@ -6357,7 +6371,7 @@ int main(void) { CALLS return 0; }
         def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
         with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
 
-tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "properties of any name": named_anyhow, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "properties of any name": named_anyhow, "several names at once": several_names, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
@@ -6813,6 +6827,32 @@ def wasi_products():
         expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
 
 tests["wasi"] = wasi
+def range_at_once():
+    """`removeObjectsInRange:` on an array that is a property takes all of them out in one step, and stops the program past the end."""
+    src = """@interface P : Struct
+@property MutableArray<int> *xs;
+- (void)cut:(int)n;
+@end
+@implementation P
+- (void)cut:(int)n { [self.xs removeObjectsInRange:MakeRange((UInteger)n, self.xs.count - (UInteger)n)]; }
+@end
+int main(void) { @autoreleasepool {
+    P p = [P new]; for (int i = 0; i < 100000; i++) { [p.xs addObject:i]; }
+    [p.xs removeObjectsInRange:MakeRange(2, 3)]; Log(@"%zu %d %d %d", p.xs.count, p.xs[1], p.xs[2], p.xs[99996]);
+    [p cut:4]; [p.xs addObject:77]; Log(@"%zu %d %d", p.xs.count, p.xs[3], p.xs[4]); [p cut:0]; Log(@"%zu", p.xs.count);
+    MORE
+} return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for more, stops in (("", False), ("[p.xs removeObjectsInRange:MakeRange(0, 1)];", True), ("[p.xs addObject:1]; [p.xs removeObjectsInRange:MakeRange(1, 1)];", True)):
+            f.write_text(src.replace("MORE", more))
+            for how in ([], ["--quick"]):
+                rc, out = run(WYVEC, "run", f, *how); expect(out.startswith("99997 1 5 99999\n5 6 77\n0\n") and (rc != 0) == stops, f"{more} {how}: {rc} {out[:300]}")
+        f.write_text(src.replace("MORE", "")); rc, out = run(WYVEC, "build", f, "-o", Path(d) / "a.ll"); expect(rc == 0, out)
+        expect("less_by" in (Path(d) / "a.ll").read_text(), "one by one")
+tests["a range taken out at once"] = range_at_once
+
 def block_objects():
     """Blocks that get and return objects, and the right method where two structs have one of the same name."""
     want = "1 2 3 4 5 6 7 \n6 1\n4 4 3 9 12 15 21 \n1 -2 3 -4 5 -6 7 \n2 3 4 5 6 7 \n15\n8 4\n7 7\n108 4 0\nn1\nn2\nn3\n0\n7 7\n0 2\n1 5\n1\n2\n3\n1 2 3 4\n"

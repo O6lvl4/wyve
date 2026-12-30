@@ -1,0 +1,37 @@
+// What comes before what, with a set of what was seen, and what sets do with one another.
+@interface Graph : Struct
+@property MutableDictionary<String *, MutableArray<String *> *> *to;
+@property MutableSet<String *> *seen;
+- (void)from:(String *)a to:(String *)b;
+- (void)visit:(String *)n order:(MutableArray<String *> *)out;
+- (BOOL)reaches:(String *)a from:(String *)b;
+@end
+@implementation Graph
+- (void)from:(String *)a to:(String *)b { [self.to[a] addObject:b]; }
+- (void)visit:(String *)n order:(MutableArray<String *> *)out {
+    if ([self.seen containsObject:n]) { return; }
+    [self.seen addObject:n];
+    for (String *m in self.to[n]) { [self visit:m order:out]; }
+    [out insertObject:n atIndex:0];
+}
+- (BOOL)reaches:(String *)a from:(String *)b {
+    MutableArray<String *> *out = [MutableArray array];
+    [self.seen removeAllObjects];
+    [self visit:b order:out];
+    return [out containsObject:a];
+}
+@end
+int main(void) {
+    Graph g = [Graph new];
+    [g from:@"shirt" to:@"tie"]; [g from:@"tie" to:@"jacket"]; [g from:@"trousers" to:@"shoes"]; [g from:@"trousers" to:@"belt"]; [g from:@"belt" to:@"jacket"];
+    MutableArray<String *> *order = [MutableArray array];
+    for (String *n in @[@"shirt", @"trousers"]) { [g visit:n order:order]; }
+    Log(@"%@", [order componentsJoinedByString:@" "]);
+    Log(@"%d %d %lu", [g reaches:@"jacket" from:@"trousers"], [g reaches:@"tie" from:@"trousers"], g.seen.count);
+    MutableSet<int> *odd = [MutableSet set], *small = [MutableSet set];
+    for (int i = 0; i < 10; i++) { if (i % 2 == 1) { [odd addObject:i]; } if (i < 5) { [small addObject:i]; } }
+    MutableSet<int> *both = [odd mutableCopy]; [both intersectSet:small];
+    [small minusSet:odd]; [odd unionSet:small];
+    Log(@"%lu %d %lu %lu", both.count, [both containsObject:3], small.count, odd.count);
+    return 0;
+}
