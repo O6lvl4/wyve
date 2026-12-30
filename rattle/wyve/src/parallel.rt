@@ -285,7 +285,7 @@ fn loud(p: &Prog, symbol: &str, seen: &mut Vec<String>) -> Option<&'static str> 
         Def::C(_) => return Some("is a function of C, and nobody knows what it does"),
         Def::Sys(op) => return if op.is_shared() { None } else { Some("reaches out of the program") },
     };
-    if f.iface == PARALLEL {
+    if has_rounds(f) {
         return Some("is a parallel loop itself");
     }
     let mut why = None;

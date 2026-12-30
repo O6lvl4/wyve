@@ -116,6 +116,9 @@ __attribute__((objc_root_class)) @interface Struct
 /// The rounds of a loop, by several threads if it is long enough
 @interface Parallel : Struct
 + (void)forCount:(UInteger)count body:(void (^)(UInteger i))body;
+/// The same to the last bit with any number of threads
++ (double)sumFloat64Count:(UInteger)count body:(double (^)(UInteger i))body;
++ (Int64)sumInt64Count:(UInteger)count body:(Int64 (^)(UInteger i))body;
 @end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct
