@@ -179,6 +179,9 @@ pub struct Fun {
     pub threads: u64,
     /// If it goes through the rounds of a loop that several threads may do at once: see `parallel.rt`
     pub apart: Option<Apart>,
+    /// If it goes from one number to another and gives each `i` to a block: the arrays of which the block only touches `i` to
+    /// `i + h`, with that `h`. One question for all of them is enough, and `opened` makes a copy that asks no other
+    pub within: Vec<(String, u64)>,
     /// Which of the arrays, parameters and buffers, are fields of the same structs
     pub records: Vec<Record>,
     pub line: u64,
@@ -405,6 +408,8 @@ impl Fun {
         }
         let calls = self.body.calls();
         let names = self.body.named();
+        // no array of bytes leads into one of numbers: a pointer is neither cast nor stored
+        let holding = |all: &[String], t: Number| -> Vec<String> { all.iter().filter(|x| self.elem(x).map_or(true, |u| u == t)).cloned().collect() };
         loop {
             let before = tied.len();
             for (x, a) in names.iter() {
@@ -414,15 +419,13 @@ impl Fun {
             }
             for c in calls.iter() {
                 if let Some(b) = &c.bind {
-                    if !tied.contains(&b.0) && c.passes(&tied, false) {
+                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), false) {
                         tied.push(b.0.clone());
                     }
                 }
-                if !c.takes.is_empty() && c.passes(&tied, true) {
-                    for (b, _) in c.takes.iter() {
-                        if !tied.contains(&b.0) {
-                            tied.push(b.0.clone());
-                        }
+                for (b, _) in c.takes.iter() {
+                    if !tied.contains(&b.0) && c.passes(&holding(&tied, b.1), true) {
+                        tied.push(b.0.clone());
                     }
                 }
             }

@@ -28,6 +28,8 @@
 @bounds(values: count)
 + (Wyve$UInt64)uint64At:(Wyve$UInteger)k in:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count;
 @bounds(values: count)
++ (Wyve$UInt32)uint32At:(Wyve$UInteger)k in:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count;
+@bounds(values: count)
 + (float)floatAt:(Wyve$UInteger)k in:(const float *)values count:(Wyve$UInteger)count;
 @bounds(values: count)
 + (double)doubleAt:(Wyve$UInteger)k in:(const double *)values count:(Wyve$UInteger)count;
@@ -41,6 +43,8 @@
 + (Wyve$Array<Wyve$UInteger> *)int64Order:(const Wyve$Int64 *)values count:(Wyve$UInteger)count;
 @bounds(values: count)
 + (Wyve$Array<Wyve$UInteger> *)uint64Order:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count;
+@bounds(values: count)
++ (Wyve$Array<Wyve$UInteger> *)uint32Order:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count;
 @bounds(values: count)
 + (Wyve$Array<Wyve$UInteger> *)floatOrder:(const float *)values count:(Wyve$UInteger)count;
 @bounds(values: count)
@@ -191,6 +195,7 @@
 + (int)intAt:(Wyve$UInteger)k in:(const int *)values count:(Wyve$UInteger)count { return values[k]; }
 + (Wyve$Int64)int64At:(Wyve$UInteger)k in:(const Wyve$Int64 *)values count:(Wyve$UInteger)count { return values[k]; }
 + (Wyve$UInt64)uint64At:(Wyve$UInteger)k in:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count { return values[k]; }
++ (Wyve$UInt32)uint32At:(Wyve$UInteger)k in:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count { return values[k]; }
 + (float)floatAt:(Wyve$UInteger)k in:(const float *)values count:(Wyve$UInteger)count { return values[k]; }
 + (double)doubleAt:(Wyve$UInteger)k in:(const double *)values count:(Wyve$UInteger)count { return values[k]; }
 + (Wyve$Byte)byteAt:(Wyve$UInteger)k in:(const Wyve$Byte *)values count:(Wyve$UInteger)count { return values[k]; }
@@ -254,6 +259,35 @@
     return order;
 }
 + (Wyve$Array<Wyve$UInteger> *)uint64Order:(const Wyve$UInt64 *)values count:(Wyve$UInteger)count
+{
+    Wyve$UInteger n = 0;
+    if (count > 0) { n = count - 1; }
+    Wyve$UInteger *order = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:n];
+    Wyve$UInteger *next = [Wyve$MutableArray<Wyve$UInteger> arrayWithLength:n];
+    for (Wyve$UInteger i = 0; i < n; i++) { order[i] = i; }
+    Wyve$UInteger width = 1;
+    while (width < n) {
+        Wyve$UInteger from = 0;
+        while (from < n) {
+            Wyve$UInteger middle = n;
+            if (n - from > width) { middle = from + width; }
+            Wyve$UInteger end = n;
+            if (n - middle > width) { end = middle + width; }
+            Wyve$UInteger i = from;
+            Wyve$UInteger j = middle;
+            for (Wyve$UInteger k = 0; k < end - from; k++) {
+                BOOL right = i == middle;
+                if (i < middle && j < end) { Wyve$UInteger a = order[j]; Wyve$UInteger b = order[i]; right = values[a + 1] < values[b + 1]; }
+                if (right) { next[from + k] = order[j]; j += 1; } else { next[from + k] = order[i]; i += 1; }
+            }
+            from = end;
+        }
+        for (Wyve$UInteger i = 0; i < n; i++) { order[i] = next[i]; }
+        width = width * 2;
+    }
+    return order;
+}
++ (Wyve$Array<Wyve$UInteger> *)uint32Order:(const Wyve$UInt32 *)values count:(Wyve$UInteger)count
 {
     Wyve$UInteger n = 0;
     if (count > 0) { n = count - 1; }

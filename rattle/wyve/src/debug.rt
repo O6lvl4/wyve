@@ -43,7 +43,7 @@ fn plain(ty: &str) -> &str {
 fn bits_of(t: Number) -> u64 {
     match t {
         Number::Byte | Number::Bool => 8,
-        Number::Int | Number::Float => 32,
+        Number::Int | Number::UInt32 | Number::Float => 32,
         _ => 64,
     }
 }
@@ -71,6 +71,7 @@ impl<'a> Book<'a> {
             Number::Float => ("float", "float"),
             Number::Double => ("double", "float"),
             Number::Byte => ("Byte", "unsigned_char"),
+            Number::UInt32 => ("UInt32", "unsigned"),
             Number::Bool => ("BOOL", "boolean"),
         };
         self.add(format!("!DIBasicType(name: \"{name}\", size: {}, encoding: DW_ATE_{kind})", bits_of(t)))
@@ -184,6 +185,7 @@ fn slot_of(place: &str) -> Option<(Number, &str)> {
     let (t, x) = place.strip_prefix("%.s.")?.split_once('.')?;
     let t = match t {
         "i32" => Number::Int,
+        "uint" => Number::UInt32,
         "i64" => Number::UInt64,
         "long" => Number::Int64,
         "float" => Number::Float,

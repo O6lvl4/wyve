@@ -191,6 +191,7 @@ fn fits(t: Number, n: i128) -> R<u64> {
         Number::Int64 => (-(1 << 63), 1 << 63, u64::MAX),
         Number::UInt64 => (0, 1 << 64, u64::MAX),
         Number::Byte => (0, 256, 255),
+        Number::UInt32 => (0, 1 << 32, 0xffff_ffff),
         _ => return Err(Trap),
     };
     if lo <= n && n < hi { Ok(n as u64 & mask) } else { Err(Trap) }
@@ -207,7 +208,7 @@ fn whole(t: Number, v: u64) -> R<i128> {
     match t {
         Number::Int => Ok(v as u32 as i32 as i128),
         Number::Int64 => Ok(v as i64 as i128),
-        Number::UInt64 | Number::Byte => Ok(v as i128),
+        Number::UInt64 | Number::UInt32 | Number::Byte => Ok(v as i128),
         Number::Float => cut(float(v) as f64),
         Number::Double => cut(double(v)),
         Number::Bool => Err(Trap),
@@ -273,7 +274,7 @@ fn arith(t: Number, op: Op, a: u64, b: u64) -> R<u64> {
         Number::Byte | Number::Bool => return Err(Trap),
         _ => {}
     }
-    let (width, mask) = if t == Number::Int { (32, 0xffff_ffff) } else { (64, u64::MAX) };
+    let (width, mask) = if matches!(t, Number::Int | Number::UInt32) { (32, 0xffff_ffff) } else { (64, u64::MAX) };
     let (x, y) = (whole(t, a)?, whole(t, b)?);
     match op {
         Op::Add => fits(t, x + y),
@@ -585,7 +586,7 @@ impl<'a> Runner<'a> {
             let len = fr.eval(m, &b.len)?;
             let size = match b.elem {
                 Number::Byte | Number::Bool => 1,
-                Number::Int | Number::Float => 4,
+                Number::Int | Number::UInt32 | Number::Float => 4,
                 _ => 8,
             };
             let cells: Vec<u64> = b.data.chunks(size).map(|c| c.iter().rev().fold(0, |n, b| n << 8 | *b as u64)).collect();
@@ -890,7 +891,7 @@ fn sample_cell(t: Number, seed: u64) -> u64 {
     let h = mixed(seed) / 256;
     match t {
         Number::Float => of_float(sample(seed)),
-        Number::Int => sample_int(seed) as u64 & 0xffff_ffff,
+        Number::Int | Number::UInt32 => sample_int(seed) as u64 & 0xffff_ffff,
         Number::Int64 | Number::UInt64 => {
             let edges: [i64; 5] = [i64::MIN, i64::MAX, -(1 << 31) - 1, 1 << 32, 3037000500];
             if h % 13 == 0 { edges[(h / 13 % 5) as usize] as u64 } else { sample_int(seed) as u64 }
@@ -1063,7 +1064,7 @@ fn kernel_case(k: &Kernel, case: u64, n: u64, shared: bool) -> S<String> {
 fn size_of(t: Number) -> u64 {
     match t {
         Number::Byte | Number::Bool => 1,
-        Number::Int | Number::Float => 4,
+        Number::Int | Number::UInt32 | Number::Float => 4,
         _ => 8,
     }
 }
@@ -1308,8 +1309,8 @@ fn function_cases(p: &Prog, jobs: &[Job], prints: bool) -> Vec<Option<(String, b
 }
 
 /// Work out what the semantics expects of every case, as a C object that checks it. It gives up after `patience`
-/// mismatches.
-fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
+/// mismatches. Without `made`, what was made for a block is only run by those that call it.
+fn expectations(dir: &Folder, p: &Prog, patience: usize, made: bool) -> S<(Tally, String)> {
     let mut cases: Vec<String> = Vec::new();
     let mut t = Tally { runs: 0, traps: 0, unfinished: 0, outside: 0 };
     let prints = wyve::emit::prints(p);
@@ -1333,7 +1334,7 @@ fn expectations(dir: &Folder, p: &Prog, patience: usize) -> S<(Tally, String)> {
     let mut jobs: Vec<Job> = Vec::new();
     for (_, d) in p.iter() {
         let f = match d {
-            Def::Fun(f) => f,
+            Def::Fun(f) if made || !wyve::emit::is_made(d) => f,
             _ => continue,
         };
         if is_outside(p, f) {
@@ -1383,8 +1384,8 @@ pub fn words(all: &[&str]) -> Vec<String> {
 const LEVELS: [&str; 3] = ["-O0", "-O2", "-O3"];
 
 /// Hold each compiled object to the semantics: what was run, and whether all of it agreed.
-pub fn oracle(dir: &Folder, p: &Prog, objs: &[(&str, String)]) -> S<(Tally, bool)> {
-    let (t, driver) = expectations(dir, p, 4)?;
+pub fn oracle(dir: &Folder, p: &Prog, objs: &[(&str, String)], made: bool) -> S<(Tally, bool)> {
+    let (t, driver) = expectations(dir, p, 4, made)?;
     let mut ok = t.runs > 0;
     for (label, obj) in objs.iter() {
         let exe = dir.file(&format!("o{label}"));
@@ -1400,7 +1401,7 @@ pub fn oracle(dir: &Folder, p: &Prog, objs: &[(&str, String)]) -> S<(Tally, bool
 pub fn levels(p: &Prog, ir: &str) -> S<bool> {
     let dir = Folder::new()?;
     let ll = dir.file("o.ll");
-    said(fs::write(ll.as_str(), ir), &ll)?;
+    said(fs::write(ll.as_str(), emit::opened(ir)), &ll)?;
     let mut objs = Vec::new();
     let mut running = Vec::new();
     for opt in LEVELS {
@@ -1411,13 +1412,17 @@ pub fn levels(p: &Prog, ir: &str) -> S<bool> {
     for r in running {
         r.wait()?;
     }
-    Ok(oracle(&dir, p, &objs)?.1)
+    Ok(oracle(&dir, p, &objs, true)?.1)
 }
 
 /// The same for IR from elsewhere, any number of files: each is held to the semantics until it fails once.
 pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
     let dir = Folder::new()?;
-    let (t, driver) = expectations(&dir, p, 0)?;
+    let (t, driver) = expectations(&dir, p, 0, true)?;
+    for (i, f) in files.iter().enumerate() {
+        let to = dir.file(&format!("other{i}.ll"));
+        said(fs::write(to.as_str(), emit::opened(&said(fs::read_to_string(*f), f)?)), &to)?;
+    }
     let mut failed: Vec<Option<String>> = files.iter().map(|_| None).collect();
     for opt in LEVELS {
         let left: Vec<usize> = (0..files.len()).filter(|i| failed[*i].is_none()).collect();
@@ -1425,7 +1430,7 @@ pub fn others(p: &Prog, files: &[&str]) -> S<bool> {
             let at = |i: usize, end: &str| dir.file(&format!("other{i}{opt}{end}"));
             let mut running = Vec::new();
             for i in some.iter() {
-                running.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &at(*i, ".o"), "-x", "ir", files[*i]]))?);
+                running.push(Clang::start(&words(&[opt, "-c", "-Wno-override-module", "-o", &at(*i, ".o"), &dir.file(&format!("other{i}.ll"))]))?);
             }
             for r in running {
                 r.wait()?;
@@ -1463,13 +1468,13 @@ pub fn every_cpu(m: &Program, file: &str, on: emit::Machine) -> S<bool> {
     let dir = Folder::new()?;
     let one = |r: Result<Prog, Vec<Mistake>>| r.map_err(|ms| ms.into_iter().map(|m| m.message).collect::<Vec<String>>().join("; "));
     let base = one(m.clone().on(&[]).checked())?;
-    let (t, driver) = expectations(&dir, &base, 4)?;
+    let (t, driver) = expectations(&dir, &base, 4, true)?;
     let mut ok = true;
     for (cpu, has) in m.cpus() {
         // that all of them are allowed was looked at before
         let p = one(m.clone().on(&has).checked_here())?;
         let ll = dir.file("cpu.ll");
-        said(fs::write(ll.as_str(), emit::emit(file, &p, best(&p, on.asking), on)), &ll)?;
+        said(fs::write(ll.as_str(), emit::opened(&emit::emit(file, &p, best(&p, on.asking), on))), &ll)?;
         let mut failed = Vec::new();
         // all of them at the same time
         let file = |opt: &str, what: &str| dir.file(&format!("cpu{opt}{what}"));

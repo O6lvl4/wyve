@@ -11,6 +11,7 @@ use crate::packages::*;
 use crate::parse::{fail, Parser, P};
 use crate::enumerate;
 use crate::maps;
+use crate::nested;
 use crate::results;
 use crate::sources::{LIBRARY, LIBRARY_PLACES, LIBRARY_RESULTS, LIBRARY_VALUES};
 use crate::conform::renamed_all;
@@ -431,6 +432,46 @@ fn enums_of(ts: &[Token]) -> Vec<(String, u64)> {
     out
 }
 
+/// Each `switch` without a `default`: its line, and the name that each `case` has, if it is only that.
+fn switches_of(ts: &[Token]) -> Vec<(u64, Vec<Option<String>>)> {
+    let mut out = Vec::new();
+    for i in 0..ts.len() {
+        if !ts[i].is_word("switch") || !is_symbol(ts, i + 1, "(") {
+            continue;
+        }
+        let mut cases = Vec::new();
+        let mut has_default = false;
+        // how many `(`, `[` and `{` are open, and whether the braces of the `switch` itself have begun
+        let mut deep = 0;
+        let mut inside = false;
+        let mut j = i + 1;
+        while j < ts.len() {
+            match &ts[j].kind {
+                Kind::Symbol(s) if matches!(*s, "(" | "[" | "{" | "@[" | "@{") => {
+                    inside = inside || deep == 0 && *s == "{";
+                    deep += 1;
+                }
+                Kind::Symbol(s) if matches!(*s, ")" | "]" | "}") => {
+                    deep -= 1;
+                    if deep == 0 && inside {
+                        break;
+                    }
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "case" => {
+                    cases.push(word(ts, j + 1).filter(|_| is_symbol(ts, j + 2, ":")).cloned());
+                }
+                Kind::Word(w) if inside && deep == 1 && w == "default" => has_default = true,
+                _ => {}
+            }
+            j += 1;
+        }
+        if !has_default {
+            out.push((ts[i].line, cases));
+        }
+    }
+    out
+}
+
 /// Another word for a type: the word, what it stands for, and its line.
 type Alias = (String, Vec<Token>, u64);
 
@@ -745,7 +786,7 @@ impl Files {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w)));
+                is_user = maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
             }
             if has_own {
                 if is_user {
@@ -1190,10 +1231,51 @@ impl Files {
             }
             views.push(view);
         }
+        self.no_name_forgotten(&module, &seen, &values)?;
         self.with_arrays(&mut module, &views)?;
         values.truncate(own);
         let file_of = module.defs.iter().map(|d| (d.line / FILE_LINES) as usize).collect();
         Ok(Joined { module, constants: values, constants_in: file_of, constants_of: views })
+    }
+
+    /// A `switch` whose cases are names of one enumeration has all of them, or a `default`. `seen` says which constant a name is in
+    /// each file. This looks at the words, as those in a block are not read yet.
+    fn no_name_forgotten(&self, module: &Module, seen: &[HashMap<String, usize>], values: &[(String, Expr)]) -> P<()> {
+        if module.enums.is_empty() {
+            return Ok(());
+        }
+        for (k, f) in self.files.iter().enumerate() {
+            for (line, cases) in switches_of(&f.tokens) {
+                let found: Option<Vec<usize>> = cases.iter().map(|c| c.as_ref().and_then(|c| seen[k].get(c)).copied()).collect();
+                let found = match found {
+                    Some(all) if !all.is_empty() => all,
+                    _ => continue,
+                };
+                let all = match module.enums.iter().find(|e| found.iter().all(|i| e.contains(i))) {
+                    Some(all) => all,
+                    None => continue,
+                };
+                // two names can be the same number
+                let mut lacks: Vec<usize> = Vec::new();
+                for i in all.iter() {
+                    if !found.iter().chain(lacks.iter()).any(|j| values[*j].1 == values[*i].1) {
+                        lacks.push(*i);
+                    }
+                }
+                if !lacks.is_empty() {
+                    let mut names: Vec<String> = lacks.iter().map(|i| format!("`{}`", module.defs[*i].name)).collect();
+                    let more = names.len();
+                    if more > 6 {
+                        names.truncate(5);
+                        names.push(format!("{} more", more - 5));
+                    }
+                    let last = names.pop().unwrap_or_default();
+                    let names = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
+                    return Err(mistake(line, format!("this `switch` has nothing for {names}: add a `case`, or a `default`")));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Each method gets the constant arrays that it uses. `views` has the numbers and strings that each file sees.

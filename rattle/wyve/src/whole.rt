@@ -366,6 +366,13 @@ fn is_own(symbol: &str) -> bool {
 }
 
 pub fn calls_of(d: &Def) -> Vec<String> {
+    if let Def::Fun(f) = d {
+        if !f.within.is_empty() {
+            let mut all: Vec<String> = f.body.calls().iter().map(|c| c.fun.clone()).collect();
+            all.push(format!("{}{}", f.symbol, crate::parallel::INSIDE));
+            return all;
+        }
+    }
     match d {
         Def::Fun(f) => f.body.calls().into_iter().map(|c| c.fun).collect(),
         _ => Vec::new(),

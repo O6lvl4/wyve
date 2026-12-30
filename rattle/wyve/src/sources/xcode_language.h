@@ -116,6 +116,9 @@ __attribute__((objc_root_class)) @interface Struct
 /// The rounds of a loop, by several threads if it is long enough
 @interface Parallel : Struct
 + (void)forCount:(UInteger)count body:(void (^)(UInteger i))body;
+/// The same to the last bit with any number of threads
++ (double)sumFloat64Count:(UInteger)count body:(double (^)(UInteger i))body;
++ (Int64)sumInt64Count:(UInteger)count body:(Int64 (^)(UInteger i))body;
 @end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct
@@ -435,6 +438,8 @@ __attribute__((overloadable)) Int64 abs(Int64 x);
 #define UINT64_MAX __UINT64_MAX__
 #define UIntegerMax __UINT64_MAX__
 #define UINT8_MAX 255
+#define UINT32_MAX 4294967295u
+#define UINT_MAX UINT32_MAX
 #define INFINITY __builtin_huge_valf()
 #define NAN __builtin_nanf("")
 #define FLT_MAX __FLT_MAX__

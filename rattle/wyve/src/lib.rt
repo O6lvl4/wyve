@@ -33,6 +33,7 @@ pub mod matrix;
 pub mod number;
 pub mod objects;
 pub mod mutable;
+pub mod nested;
 pub mod opt;
 pub mod packages;
 pub mod parallel;

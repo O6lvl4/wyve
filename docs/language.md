@@ -136,6 +136,7 @@ Packages are kept in `~/.cache/wyve/packages`, or where `WYVE_PACKAGES` says.
 | `UInteger`, `Integer` | Unsigned and signed, as wide as an address. Lengths and subscripts are `UInteger` |
 | `UInt64`, `Int64` | Unsigned and signed, 64 bits on every machine |
 | `int`, `Int32` | Signed, 32 bits on every machine. Two names for one type |
+| `UInt32` | Unsigned, 32 bits on every machine. Beside an `int` both become an `Int64` |
 | `Byte` | 0 to 255. Can be compared, stored and cast, but not added |
 | `float`, `double` | `1.0f` is a `float`, `1.0` a `double` |
 | `BOOL` | `YES` or `NO`, and never a number |
@@ -236,8 +237,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
-As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
-`switch` does not say which of its names are missing.
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -458,7 +459,7 @@ A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObj
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.
 
-`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
+`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`. When something is taken out of one of these, the last one goes to its
 place. There are none of structs, and none in a struct.
 
 ## Dictionaries
@@ -497,7 +498,7 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64` or `Byte`.
+The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc
 MutableDictionary<int, int> *seen = [MutableDictionary dictionary];
@@ -704,8 +705,9 @@ player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
 
-It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
-`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+It has what every dictionary has but the sorted indexes. A method that takes a `Dictionary` gets it as it is, `[Words total:player.wins]`, and nothing
+is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
+what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array of strings can be a property in the same way:
 
@@ -729,10 +731,26 @@ The elements can have strings, arrays and dictionaries themselves, as deep as yo
 [team.players addObject:player];               // copies `player`, with what is in it
 team.players[0].name = @"Ann";
 [team.players[0].items addObject:3];
+for (int item in team.players[0].items) { … }   // as they are when the loop begins
 Team other = team;                             // has players of its own
 ```
 
-A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
+A struct cannot have an array of its own kind.
+
+An array of arrays can be a property as well, two deep:
+
+```objc
+@property MutableArray<MutableArray<int> *> *rows;
+
+[grid.rows addObject:@[1, 2, 3]];              // copies the row
+grid.rows[0][1] = 5;
+[grid.rows[0] addObject:4];
+for (Array<int> *row in grid.rows) { … }
+grid.rows = @[@[1], @[2, 3]];
+```
+
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
+struct in a variable first, and then back.
 
 ## Devices
 
@@ -947,7 +965,7 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function.
+function. What is made for a block has no name outside of the module, so nothing is left of it where it was put in place.
 
 A `-` method can take one as well, `[shelf each:^(int i) { … }]`. A block in a method reads `self` and `_x`: as a struct is a value, it has a copy
 of what `self` is when the block is made, and cannot change it. It can return a string or a struct, too: `String *(^name)(int) = ^(int i) { … };`.
@@ -1027,8 +1045,8 @@ parameter keeps the string it was passed.
 | | Takes |
 |---|---|
 | `%@` | `String *` |
-| `%d` | `int`, `Int64`, or `BOOL` as 1 or 0 |
-| `%zu` | `UInteger` |
+| `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
+| `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
 | `%c` | `Byte` |
@@ -1165,6 +1183,22 @@ The rounds may be done by several threads at once, and what comes out is what th
 - **A small loop stays on its thread**, and costs one comparison more than a plain one. A longer one is started here, and shared
   out when it has taken some microseconds. So `n` can be anything.
 - If a check stops one round, the program stops.
+
+### Sums
+
+```objc
+double dot = [Parallel sumFloat64Count:n body:^double(UInteger i) { return xs[i] * ys[i]; }];
+Int64 total = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }];
+```
+
+**The result has the same bits with any number of threads, on any machine.** How `n` is cut up is part of the meaning, and nothing else
+decides it: pieces of at most 1,024 numbers (4,096 of `Int64`), each added in eight lanes (sixteen) that are joined by halves, and then the pieces in pairs. So a sum of
+`double` is not what a plain loop gives to the last bit, and is usually closer to the true one, as less is lost in rounding.
+
+An `Int64` sum that does not fit stops the program, also where only a part of it does not fit. The block gives the value to add, and
+cannot write to arrays.
+
+### Threads
 
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.

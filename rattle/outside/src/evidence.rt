@@ -252,7 +252,7 @@ pub fn evidence(file: &str, files: &Files, out: &str, p: &Prog, ir: &str, talk: 
     let dir = Folder::new()?;
     let honored = talk(&dir)?;
     let obj = dir.file("k.o");
-    let (tally, exact) = oracle(&dir, p, &[("-O2", obj.clone())])?;
+    let (tally, exact) = oracle(&dir, p, &[("-O2", obj.clone())], false)?;
     let nm = tool("nm", &["-u", &obj])?;
     let externals: Vec<&str> = nm.split('\n').map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     let (ll, o) = (to("kernels.ll"), to("kernels.o"));

@@ -13,6 +13,7 @@ use crate::system::*;
 use wyve::tell::{separate, survivors, unmarked};
 use wyve::tree::*;
 use wyve::typed::*;
+use std::collections::BTreeSet;
 use std::fs;
 
 /// A check, or the same one in several copies of a loop.
@@ -63,7 +64,7 @@ pub fn reports(dir: &str, m: &Program, file: &str, on: emit::Machine) -> S<Vec<R
     let prog = m.clone().checked().map_err(marked)?;
     let all = opt_marked(&m.clone().elab(Marks::Lines).map_err(marked)?, on.asking);
     let prints = emit::prints(&prog);
-    let part = |own: Prog| emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), prints, args: false, main: false };
+    let part = |own: Prog| emit::Part { linked: false, own, copied: Vec::new(), declared: Vec::new(), reached: BTreeSet::new(), prints, args: false, main: false };
     let mut plain = all.clone();
     for (_, d) in plain.iter_mut() {
         if let Def::Fun(f) = d {

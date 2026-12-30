@@ -5,6 +5,7 @@
 use crate::conform::struct_in;
 use crate::given::INTO;
 use crate::lex::{mistake, Kind, Token};
+use crate::nested::{self, is_row};
 use crate::parse::{INSIDE, P};
 use crate::program::*;
 use crate::tree::*;
@@ -20,8 +21,10 @@ pub const KEPT_TEXTS: &str = "Wyve$KeptTexts_";
 
 /// `@{…}` where a property gets it: keys and values, one after the other
 pub const KEYS: &str = "#keys";
+/// In the name of a version of a method, before which argument is a dictionary in a struct
+pub const HELD: &str = "$held";
 /// Before the type of what an array holds
-const MANY: &str = "[]";
+pub const MANY: &str = "[]";
 
 pub fn is_map(ty: &str) -> bool {
     ty.starts_with(MAP) || ty.starts_with(KEPT) || is_texts(ty)
@@ -86,6 +89,12 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
             i += 6;
             continue;
         }
+        if let Some((mut ty, end)) = nested::spelled(&ts, i, found)? {
+            out.append(&mut told);
+            out.append(&mut ty);
+            i = end;
+            continue;
+        }
         let changes = ts.get(i).map_or(false, |t| t.is_word("MutableDictionary"));
         if !(changes || ts.get(i).map_or(false, |t| t.is_word("Dictionary"))) || !is(&ts, i + 1, "<") {
             out.append(&mut told);
@@ -131,10 +140,23 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
     Ok(out)
 }
 
+/// The struct for an array of strings, as the type of a property.
+pub fn spelled_texts(changes: bool, found: &mut Vec<(String, String)>) -> String {
+    let name = format!("{}String", if changes { TEXTS } else { KEPT_TEXTS });
+    if !found.iter().any(|f| f.0 == name) {
+        found.push((name.clone(), String::from("String")));
+    }
+    name
+}
+
 /// The structs for these.
 pub fn source(found: &[(String, String)]) -> String {
     let mut out = String::new();
-    for (name, of) in found.iter() {
+    let mut all = found.to_vec();
+    for (name, of) in found.iter().filter(|f| is_row(&f.0)) {
+        out.push_str(&nested::source(name, of, &mut all));
+    }
+    for (name, of) in all.iter().filter(|f| !is_row(&f.0)) {
         if is_texts(name) {
             out.push_str(&include_str!("sources/texts.wyv").replace("KEEPING", include_str!("sources/map_text.wyv")).replace("TEXTS", name));
             continue;
@@ -143,7 +165,7 @@ pub fn source(found: &[(String, String)]) -> String {
         let held = if is_text { "UInteger" } else { of.as_str() };
         let none = match held {
             "BOOL" => String::from("BOOL none = NO;"),
-            "int" | "Integer" | "UInteger" | "Int32" | "Int64" | "UInt64" | "Byte" | "float" | "double" => format!("{held} none = 0;"),
+            "int" | "Integer" | "UInteger" | "Int32" | "Int64" | "UInt64" | "UInt32" | "Byte" | "float" | "double" => format!("{held} none = 0;"),
             _ => format!("{held} none;"),
         };
         let mut text = String::from(include_str!("sources/map.wyv"));
@@ -169,7 +191,7 @@ pub fn source(found: &[(String, String)]) -> String {
     out
 }
 
-type Holds = Vec<(String, String)>;
+pub type Holds = Vec<(String, String)>;
 
 fn var(x: &str) -> Expr {
     Expr::Var(String::from(x))
@@ -224,6 +246,37 @@ const OWN_TEXT: [&str; 15] = ["put:at:", "textAt:", "first", "last", "many", "ad
 struct Maps<'a> {
     program: &'a Program,
     count: u64,
+    /// The versions of methods that are needed
+    wanted: std::cell::RefCell<Vec<Version>>,
+}
+
+/// A method that takes a dictionary only to read it is there once more for one that is a property: that is a struct, and passing it
+/// copies no more than a few numbers. The interface, whether it is a `-` one, the selector, and the struct for each such argument.
+#[derive(Clone, PartialEq)]
+struct Version {
+    iface: String,
+    method: bool,
+    selector: String,
+    given: Vec<(usize, String)>,
+}
+
+impl Version {
+    /// What it is called: `total$held0Wyve$Map_int:` for `total:`
+    fn name(&self) -> String {
+        let (first, rest) = self.selector.split_once(':').unwrap_or((self.selector.as_str(), ""));
+        let given: Vec<String> = self.given.iter().map(|g| format!("{HELD}{}{}", g.0, g.1)).collect();
+        format!("{first}{}:{rest}", given.concat())
+    }
+
+    fn sig(&self, s: &Sig) -> Sig {
+        let mut s = s.clone();
+        s.selector = self.name();
+        s.first = String::from(s.selector.split(':').next().unwrap_or(""));
+        for (k, ty) in self.given.iter() {
+            s.params[*k].ty = Type::Record(ty.clone(), false, false);
+        }
+        s
+    }
 }
 
 impl<'a> Maps<'a> {
@@ -242,6 +295,11 @@ impl<'a> Maps<'a> {
             open = false;
         }
         let mut path = String::from(head);
+        // one that was passed; in the methods of a dictionary itself `self` is a struct like any other
+        if is_map(&ty) && head != "self" && !element {
+            let rest: Vec<&str> = parts.collect();
+            return Some((path, ty, rest.join(".")));
+        }
         while let Some(f) = parts.next() {
             ty = self.program.part(&ty, f)?.clone();
             path = format!("{path}.{f}");
@@ -327,8 +385,12 @@ impl<'a> Maps<'a> {
         if matches!(&e, Expr::Call(k, _, _) if k == KEYS) {
             return wrong(line, String::from("give this dictionary a name first: `Wyve$Dictionary<int> *d = @{…};`"));
         }
-        if let Expr::Call(_, _, args) | Expr::Send(_, _, args) = &e {
-            if args.iter().any(|a| self.whole(env, a).is_some()) {
+        if let Expr::Call(_, s, args) | Expr::Send(_, s, args) = &e {
+            // this comes here twice
+            if !s.contains(HELD) && args.iter().any(|a| self.whole(env, a).is_some()) {
+                if let Some(e) = self.passing(env, &e) {
+                    return Ok(e);
+                }
                 return unsupported(line, String::from("a dictionary of a struct as an argument: give the method a copy, `Wyve$MutableDictionary<…> *d = [… mutableCopy];`"));
             }
         }
@@ -368,6 +430,64 @@ impl<'a> Maps<'a> {
             }
             _ => e,
         })
+    }
+
+    /// A call that is passed dictionaries of structs, to the version of the method for them. `None`: it may change them, or it is not
+    /// plain to see which method that is.
+    fn passing(&self, env: &Holds, e: &Expr) -> Option<Expr> {
+        let (iface, method, s, args) = match e {
+            Expr::Call(x, s, args) => match lookup(env, &head_of(x)) {
+                None if !x.contains('.') => (x.clone(), false, s, args),
+                None => return None,
+                Some(_) => (self.struct_at(env, x, false)?, true, s, args),
+            },
+            Expr::Send(to, s, args) => match &**to {
+                Expr::Index(x, _) => (self.struct_at(env, x, true)?, true, s, args),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let sig = self.program.impls.iter().filter(|i| i.0 == iface).flat_map(|i| i.1.iter()).map(|d| &d.0).find(|d| d.method == method && d.selector == *s)?;
+        if sig.params.len() != args.len() || sig.contracts.effect.is_some() {
+            return None;
+        }
+        let mut given = Vec::new();
+        for (k, (p, a)) in sig.params.iter().zip(args.iter()).enumerate() {
+            let ty = match self.whole(env, a) {
+                Some(ty) => ty,
+                None => continue,
+            };
+            match &p.ty {
+                Type::Record(t, true, true) if !is_texts(&ty) && t.strip_prefix("dictionary ") == Some(self.held_in(&ty).as_str()) => given.push((k, ty)),
+                _ => return None,
+            }
+        }
+        let v = Version { iface, method, selector: s.clone(), given };
+        let name = v.name();
+        let mut wanted = self.wanted.borrow_mut();
+        if !wanted.contains(&v) {
+            wanted.push(v);
+        }
+        Some(match e {
+            Expr::Send(to, _, _) => Expr::Send(to.clone(), name, args.clone()),
+            Expr::Call(x, _, _) => Expr::Call(x.clone(), name, args.clone()),
+            _ => return None,
+        })
+    }
+
+    /// The struct that `x` is, or `x[i]`.
+    fn struct_at(&self, env: &Holds, x: &str, element: bool) -> Option<String> {
+        let mut parts = x.split('.');
+        let ty = lookup(env, parts.next()?)?;
+        let mut ty = match (ty.strip_prefix(MANY), element) {
+            (Some(t), true) => String::from(t),
+            (None, false) => ty.clone(),
+            _ => return None,
+        };
+        for f in parts {
+            ty = self.program.part(&ty, f)?.clone();
+        }
+        if ty.is_empty() || ty.starts_with('[') { None } else { Some(ty) }
     }
 
     /// What is asked of an array of strings in a struct. `None`: this is something else.
@@ -704,24 +824,7 @@ impl<'a> Maps<'a> {
                 bodies.push(self.stmts(&env, b)?);
             }
             out.push(s.rebuilt(es, bodies));
-            let here = match s {
-                Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => {
-                    let ty = match es.first() {
-                        Some(Expr::Index(a, _)) => lookup(&env, a).and_then(|t| t.strip_prefix(MANY)).map(|t| String::from(t)),
-                        Some(Expr::Var(a)) => lookup(&env, a).cloned(),
-                        _ => None,
-                    };
-                    Some((x.clone(), ty.unwrap_or(String::new())))
-                }
-                Stmt::Record(t, x, _, _, _) => Some((x.clone(), struct_in(t))),
-                Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
-                Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x.clone(), t.clone())),
-                Stmt::Pointer(t, x, _, _) if t.starts_with("dictionary ") || t.starts_with("keys ") => Some((x.clone(), format!("dictionary {}", struct_in(t)))),
-                Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), format!("{MANY}{}", struct_in(t)))),
-                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
-                _ => None,
-            };
-            if let Some(h) = here {
+            if let Some(h) = after(&env, s) {
                 env.insert(0, h);
             }
         }
@@ -729,8 +832,29 @@ impl<'a> Maps<'a> {
     }
 }
 
+/// The name that `s` gives, and what it is.
+pub fn after(env: &Holds, s: &Stmt) -> Option<(String, String)> {
+    match s {
+        Stmt::Record(t, x, es, _, _) if t == "#auto" || t == "#same" => {
+            let ty = match es.first() {
+                Some(Expr::Index(a, _)) => lookup(env, a).and_then(|t| t.strip_prefix(MANY)).map(|t| String::from(t)),
+                Some(Expr::Var(a)) => lookup(env, a).cloned(),
+                _ => None,
+            };
+            Some((x.clone(), ty.unwrap_or(String::new())))
+        }
+        Stmt::Record(t, x, _, _, _) => Some((x.clone(), struct_in(t))),
+        Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => None,
+        Stmt::Growing(t, x, _, _) if t.starts_with("dictionary ") => Some((x.clone(), t.clone())),
+        Stmt::Pointer(t, x, _, _) if t.starts_with("dictionary ") || t.starts_with("keys ") => Some((x.clone(), format!("dictionary {}", struct_in(t)))),
+        Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => Some((x.clone(), format!("{MANY}{}", struct_in(t)))),
+        Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => Some((x.clone(), String::new())),
+        _ => None,
+    }
+}
+
 /// The variables that a method begins with.
-fn passed(iface: &str, s: &Sig) -> Holds {
+pub fn passed(iface: &str, s: &Sig) -> Holds {
     let mut env: Holds = Vec::new();
     for p in s.params.iter() {
         env.push((p.name.clone(), match &p.ty {
@@ -755,13 +879,41 @@ impl Program {
             return Ok(self);
         }
         let mut all = Vec::new();
-        let mut m = Maps { program: &self, count: 0 };
+        let mut m = Maps { program: &self, count: 0, wanted: std::cell::RefCell::new(Vec::new()) };
         for (n, defs, line) in self.impls.iter() {
             let mut new = Vec::new();
             for (d, b) in defs.iter() {
                 new.push((d.clone(), m.stmts(&passed(n, d), b)?));
             }
             all.push((n.clone(), new, *line));
+        }
+        // a version may need others
+        let mut made: Vec<(Version, Sig)> = Vec::new();
+        loop {
+            let v = match m.wanted.borrow().get(made.len()) {
+                Some(v) => v.clone(),
+                None => break,
+            };
+            let i = match self.impls.iter().position(|i| i.0 == v.iface && i.1.iter().any(|d| d.0.method == v.method && d.0.selector == v.selector)) {
+                Some(i) => i,
+                None => break,
+            };
+            let mut new = None;
+            for (d, b) in self.impls[i].1.iter().filter(|d| d.0.method == v.method && d.0.selector == v.selector) {
+                let sig = v.sig(d);
+                let b = m.stmts(&passed(&v.iface, &sig), b)?;
+                new = Some((sig, b));
+            }
+            if let Some((sig, b)) = new {
+                made.push((v, sig.clone()));
+                all[i].1.push((sig, b));
+            }
+        }
+        for (v, sig) in made {
+            match self.ifaces.iter_mut().find(|i| i.0 == v.iface) {
+                Some(i) => i.1.push(sig),
+                None => self.ifaces.push((v.iface, vec![sig], 1)),
+            }
         }
         self.impls = all;
         Ok(self)
