@@ -786,6 +786,22 @@ def structs_by_cpu():
     expect(said == {"four": [True, False], "one": [False, True], "free": [False, False]}, said)
 
 
+def shared_by_threads():
+    """What is `Shared` between threads: no step is lost, and what is under `@synchronized` is never seen half done. In one piece and in many."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for piece in ("", "1"):
+            lib = d / "s.o"; rc, out = run(WYVEC, "lib", HERE / "tests/shared.wyv", "-o", lib, env={"WYVE_PIECE": piece} if piece else {}); expect(rc == 0, out)
+            subprocess.run(["clang", "-O1", HERE / "tests/shared.c", lib, "-lm", "-lpthread", "-o", d / "s"], check=True)
+            for _ in range(3): rc, out = run(d / "s"); expect((rc, out) == (0, "800000 3200000 0\n"), f"{piece}: {rc} {out}")
+        f = d / "t.wyv"; f.write_text("@interface Ticks : Shared\n@property (atomic) UInteger count;\n@end\nint main(void) { [Ticks shared].count += 3; Log(@\"%zu\", [Ticks shared].count); return 0; }\n")
+        rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3\n"), out)
+        for line, note in [("[Ticks shared].count = [Ticks shared].count * 2;", "in between"), ("[Ticks shared].fly = 2;", "")]:
+            f.write_text("@interface Ticks : Shared\n@property (atomic) UInteger count;\n@end\nint main(void) { " + line + " return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and note in out, out)
+        f.write_text("int main(void) { [Processor waitForInterrupt]; return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 1 and "without a system" in out, out)
+        f.write_text("@interface Pair : Shared\n@property (atomic) UInt32 a;\n@property (nonatomic) UInteger b;\n@end\nint main(void) { return (int)[Pair shared].b; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "is `nonatomic`" in out, out)
+
+
 def without_gather():
     """How a table is read differs with the CPU, and what comes out never."""
     with tempfile.TemporaryDirectory() as d:
@@ -3393,6 +3409,7 @@ tests["oracle: small.wyv"] = lambda: oracle(HERE / "tests/small.wyv")
 tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
+tests["shared by threads"] = shared_by_threads
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}

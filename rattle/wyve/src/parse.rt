@@ -2607,6 +2607,18 @@ impl Parser {
                     self.expect(";")?;
                     Ok(vec![s])
                 }
+                // `[Ticks shared].count += 1;` gives it a name first
+                "[" if self.some_word_at(1) && self.word_at(2, "shared") && self.symbol_at(3, "]") && self.symbol_at(4, ".") => {
+                    self.skip();
+                    let ty = self.name("something that is `Shared`")?;
+                    let x = String::from("shared$");
+                    self.overwrite(self.at + 1, Token { kind: Kind::Word(x.clone()), line });
+                    self.skip();
+                    let all = Expr::Call(ty.clone(), String::from("shared"), Vec::new());
+                    let s = self.change(line)?;
+                    self.expect(";")?;
+                    Ok(vec![block(vec![Stmt::Pointer(ty, x, all, line), s], line)])
+                }
                 "[" => {
                     let e = self.expr()?;
                     self.expect(";")?;

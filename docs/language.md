@@ -782,13 +782,17 @@ Where several values only make sense together, they are `nonatomic`, and `@synch
 
 In Objective-C `nonatomic` is a promise to be careful. Here a `nonatomic` property of a `Shared` is refused anywhere but inside of
 `@synchronized` on it, and in the method that an interrupt calls, as no other one comes until that is done. This is also why nothing
-else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. This is for one processor:
-interrupts wait, other processors would not.
+else can call such a method. The braces cannot be left by `return`, or by a `break` of a loop around them. With `--bare` this is for one
+processor: interrupts wait, other processors would not.
 
 `[Processor waitForInterrupt]` sleeps until there was one. It can return earlier, so it belongs in a loop that asks for what it
 waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
 
-`@interrupt`, `Shared` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
+In a program with a system the same `Shared` is for threads: a step is one step for all of them, in one order that all see alike, and
+`@synchronized` has the other threads wait. There is one lock for everything that is `Shared`, so two threads can never wait for each
+other for ever. Wyve starts no threads by itself yet: they are those of a program in C that calls a library made of this.
+
+`@interrupt` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
 the program.
 
 ### Without a system
