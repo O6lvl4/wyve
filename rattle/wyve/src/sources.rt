@@ -70,7 +70,7 @@ pub fn sets_for(t: Number) -> String {
 
 /// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
 pub fn numbers_for(t: Number) -> String {
-    let small = matches!(t, Number::Int | Number::Byte);
+    let small = matches!(t, Number::Int | Number::UInt32 | Number::Byte);
     let hash = if small {
         "Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
     } else {

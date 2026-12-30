@@ -33,5 +33,7 @@ int main(void) {
     UInt32 raw[4]; for (int k = 0; k < 4; k++) { raw[k] = (UInt32)k * 1000000000; } raw[3] += 1; Log(@"%u", raw[3]); UInt32 out[4]; raw[3] = 1; [T twice:raw to:out count:4]; Log(@"%u %u", out[2], out[3]);
     UInt32 (^inc)(UInt32) = ^(UInt32 x) { return x + b; }; Log(@"%u", inc(a)); auto t = a; t++; t -= 2; Log(@"%u", t); switch (b) { case 3: Log(@"three"); break; default: break; } if (b) { Log(@"yes"); }
     Array<Array<UInt32> *> *rows = @[@[1], @[a, b]]; Log(@"%u %@", rows[1][0], [String stringWithFormat:@"%08x|%12u|%-4u|", a, a, b]); while (b > 0) { b--; } Log(@"%u", b);
+    MutableDictionary<UInt32, String *> *names = [MutableDictionary dictionary]; names[4000000000] = @"big"; UInt32 k = 7; names[k] = @"seven"; for (int j = 0; j < 100; j++) { names[(UInt32)j * 40000000] = @"many"; } Log(@"%@ %@ %@ %zu", names[4000000000], names[7], names[3960000000], names.count);
+    MutableSet<UInt32> *seen = [MutableSet set]; [seen addObject:k]; [seen addObject:4000000000]; [seen addObject:7]; Log(@"%zu %d %d", seen.count, [seen containsObject:4000000000], [seen containsObject:8]);
     return 0;
 }

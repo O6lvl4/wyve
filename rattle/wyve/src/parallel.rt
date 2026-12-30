@@ -98,11 +98,11 @@ impl Round<'_> {
                 }
                 Some(Spot { by: None, rest: Rest::Named(x.clone()) })
             }
-            Val::Lit(Number::UInt64 | Number::Byte, n) => Some(exactly(*n as i128)),
+            Val::Lit(Number::UInt64 | Number::UInt32 | Number::Byte, n) => Some(exactly(*n as i128)),
             Val::Lit(Number::Int, n) => Some(exactly(*n as u32 as i32 as i128)),
             Val::Lit(Number::Int64, n) => Some(exactly(*n as i64 as i128)),
             // it stops where the value does not fit
-            Val::Conv(Number::Byte | Number::Int | Number::Int64 | Number::UInt64, Number::UInt64, a) => self.spot(a, known),
+            Val::Conv(Number::Byte | Number::Int | Number::Int64 | Number::UInt32 | Number::UInt64, Number::UInt64, a) => self.spot(a, known),
             Val::Bin(Number::UInt64, Op::Add, a, b) => {
                 let (a, b) = (self.spot(a, known)?, self.spot(b, known)?);
                 let by = match (a.by, b.by) {
