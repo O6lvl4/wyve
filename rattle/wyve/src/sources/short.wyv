@@ -31,23 +31,40 @@
         Wyve$Byte plain[400];
         Wyve$Byte digits[400];
         Wyve$UInteger many = 0;
+        BOOL below = NO, more = NO;
         // `near` may be a little off: then there is a digit too many or too few
-        for (int round = 0; round < 4; round++) {
+        for (int round = 0; round < 6; round++) {
             Wyve$Int64 places = n - 1 - e;
             Wyve$UInteger after = 0;
             if (places > 0) { after = (Wyve$UInteger)places; }
-            Wyve$UInteger at = [Wyve$Output spell:plain size:400 number:a places:after];
+            // of a whole number that gets fewer digits than it has, the rest is only looked at below, so that nothing is rounded twice
+            double shown = a;
+            if (places < 0 && a < 9007199254740992.0) { shown = (double)(Wyve$Int64)a; more = shown != a; }
+            Wyve$UInteger at = [Wyve$Output spell:plain size:400 number:shown places:after];
             many = 0;
             for (Wyve$UInteger i = at; i < 400; i++) {
                 if (plain[i] != '.' && (many > 0 || plain[i] != '0')) { digits[many] = plain[i]; many += 1; }
             }
-            if (places < 0) { e = (Wyve$Int64)many - 1; break; }
-            if (many == most) { break; }
+            if (places < 0) {
+                if (more && many <= most) {
+                    // 999.9996 has too many digits only once it is rounded: that gives 1000
+                    if (!below) { below = YES; e -= 1; continue; }
+                    digits[0] = '1'; many = 1; e = n; break;
+                }
+                e = (Wyve$Int64)many - 1; break;
+            }
+            if (many == most) {
+                // A one and zeros may come from a number that was taken for one ten times as large, and so was rounded a digit too
+                // early: 9.9996e-06 with five digits. Then there are enough digits with an exponent less.
+                BOOL ten = e != 0 && !below && digits[0] == '1';
+                for (Wyve$UInteger i = 1; i < many && ten; i++) { if (digits[i] != '0') { ten = NO; } }
+                if (!ten) { break; }
+                below = YES; e -= 1; continue;
+            }
             if (many > most) { e += 1; } else { e -= 1; }
         }
         // a whole number with more digits: to the nearest, and from halfway to the even one
         if (many > most) {
-            BOOL more = NO;
             for (Wyve$UInteger i = most + 1; i < many; i++) { if (digits[i] != '0') { more = YES; } }
             Wyve$Byte next = digits[most];
             BOOL up = next > '5' || (next == '5' && (more || (digits[most - 1] & 1) == 1));
