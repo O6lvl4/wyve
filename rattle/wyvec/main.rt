@@ -28,7 +28,7 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 19] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "wasi", "check-wasi"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] -o <program>\n       wyvec build <file.wyv> --bare [--heap] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -452,7 +452,7 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
-fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: bool) -> S<i32> {
+fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
     let wasm = cmd == "wasi" || cmd == "check-wasi";
     let cmd = if cmd == "check-wasi" { "check" } else { cmd };
     let mut files = Files { narrow: wasm, ..Files::none() };
@@ -507,7 +507,10 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, as_clang: boo
         }
     };
     let has_main = lookup(&prog, MAIN).is_some();
-    let links = links_of(&module);
+    let mut links = links_of(&module);
+    if whole_libc {
+        links.push(String::from("-static"));
+    }
     match (cmd, opt) {
         ("check", _) => {
             let kernels = prog.iter().filter(|d| matches!(&d.1, Def::Kernel(_))).count();
@@ -848,6 +851,19 @@ fn command_line() {
             quick = !quick;
         }
     }
+    // the libraries of C go into the program: it starts faster, and needs none where it runs
+    let is_exe = args.first().map_or(false, |a| a == "exe");
+    let whole_libc = match args.iter().skip(1).position(|a| is_exe && a == "--static") {
+        Some(k) => {
+            args.remove(k + 1);
+            true
+        }
+        None => false,
+    };
+    if whole_libc && is_mac() {
+        eprintln!("wyvec: `--static` is for Linux: macOS has its system library only as a shared one");
+        std::process::exit(1);
+    }
     let all: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let others_ir = if all.len() > 3 { all[3..].join("\n") } else { String::new() };
     let (cmd, file, opt) = match all.as_slice() {
@@ -879,7 +895,7 @@ fn command_line() {
         eprintln!("{USAGE}");
         2
     } else {
-        match dispatch(cmd, file, opt, quick, as_clang) {
+        match dispatch(cmd, file, opt, quick, whole_libc, as_clang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}wyvec: {e}", if as_clang { "error: " } else { "" });

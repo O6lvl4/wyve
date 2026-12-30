@@ -1462,6 +1462,11 @@ impl<'a> Texts<'a> {
 
     /// The array `a` for the parameter `x` of `m`, if that takes only a pointer: how many there are comes as a number, if at all.
     fn passed(&mut self, m: &Method, sig: &Sig, x: &str, a: &Expr) -> E<Option<Expr>> {
+        // `self.bytes + n`: the array from its element `n` on
+        let (a, from) = match a {
+            Expr::Binary(Op::Add, list, n) if self.is_list(list) => (&**list, Some(&**n)),
+            a => (a, None),
+        };
         if !self.is_list(a) {
             return Ok(None);
         }
@@ -1475,11 +1480,22 @@ impl<'a> Texts<'a> {
         }
         let all = self.expr(a)?;
         if let Expr::Binary(Op::Add, h, part) = &all {
-            if let Expr::Binary(Op::Wrap, start, _) = &**part {
-                return Ok(Some(both(Op::Add, (**h).clone(), (**start).clone())));
+            if let Expr::Binary(Op::Wrap, start, many) = &**part {
+                let start = match from {
+                    None => (**start).clone(),
+                    // `many - (many - n)` is `n`, and stops where the array has fewer
+                    Some(n) => {
+                        let n = self.expr(n)?;
+                        both(Op::Add, (**start).clone(), both(Op::Sub, (**many).clone(), both(Op::Sub, (**many).clone(), n)))
+                    }
+                };
+                return Ok(Some(both(Op::Add, (**h).clone(), start)));
             }
         }
-        Ok(Some(all))
+        match from {
+            None => Ok(Some(all)),
+            Some(_) => wrong(self.line, String::from("only an array that is a property is passed from one of its elements on")),
+        }
     }
 
     /// Of `v[i].balls[j]`, or `p.balls[j].place`, where the balls are the arrays that are seen to: where these are, and what it is.
@@ -2156,6 +2172,9 @@ fn declared_as<'b>(s: &'b Stmt, is_shape: &dyn Fn(&str) -> bool) -> Option<(&'b 
     Some((x, if is_shape(ty) { kind_of(ty, single) } else { String::new() }))
 }
 
+/// What comes between the name of a variable and its number, where others have the same name
+pub const AS: &str = "$as";
+
 /// `body` with another name for a variable whose name stood for another kind first. `now` says what the names mean where it begins, the
 /// innermost first.
 fn by_kind(kinds: &Kinds, now: Vec<(String, String)>, body: &[Stmt]) -> Vec<Stmt> {
@@ -2174,7 +2193,7 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
                 return Some((x.clone(), y.clone()));
             }
             let k = lookup(kinds, &x)?.iter().position(|w| *w == kind)?;
-            Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}$as{k}") }))
+            Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}{AS}{k}") }))
         });
         let mut inside = now.clone();
         if let (Stmt::Loop(..), Some(n)) = (s, &new) {
@@ -2226,6 +2245,30 @@ fn declared_in(s: &Stmt, level: usize) -> Option<(String, String)> {
     })
 }
 
+/// A name that is known cannot be declared again, whatever it is: also not further inside.
+fn declared_once(known: &mut Vec<String>, body: &[Stmt]) -> E<()> {
+    let before = known.len();
+    for s in body.iter() {
+        let new = declared_in(s, 0).map(|d| d.0).filter(|x| !x.starts_with('.') && !x.contains('$'));
+        if let Some(x) = &new {
+            if known.contains(x) {
+                return wrong(s.line(), format!("`{x}` is already defined"));
+            }
+        }
+        let is_loop = matches!(s, Stmt::Loop(..));
+        known.extend(new.clone().filter(|_| is_loop));
+        for b in s.bodies() {
+            declared_once(known, b)?;
+        }
+        if is_loop && new.is_some() {
+            known.pop();
+        }
+        known.extend(new.filter(|_| !is_loop));
+    }
+    known.truncate(before);
+    Ok(())
+}
+
 fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
     for s in body.iter() {
         if let Some((x, kind)) = declared_in(s, level) {
@@ -2246,9 +2289,11 @@ fn kinds_in(level: usize, body: &[Stmt], out: &mut Kinds) {
 impl Program {
     /// With a name of its own for each variable that shares one with another kind of variable, so that no pass after this one can take
     /// one for the other.
-    pub fn apart(mut self) -> Program {
+    pub fn apart(mut self) -> E<Program> {
         for (_, defs, _) in self.impls.iter_mut() {
-            for (_, b) in defs.iter_mut() {
+            for (d, b) in defs.iter_mut() {
+                let mut known = d.params.iter().map(|p| p.name.clone()).collect();
+                declared_once(&mut known, b)?;
                 let mut kinds: Kinds = Vec::new();
                 kinds_in(0, b, &mut kinds);
                 // the names of the compiler's own are made for one variable each
@@ -2258,7 +2303,7 @@ impl Program {
                 }
             }
         }
-        self
+        Ok(self)
     }
 }
 

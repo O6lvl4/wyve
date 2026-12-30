@@ -1,0 +1,1189 @@
+// The declarations of the parser: all that stands outside of methods. Does what the rest of `parse.rt` does. What it says of a mistake: see
+// `Parser.wyv`.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+
+/// Is a property `readonly`, and is it `strong`?
+@interface Traits : Struct
+@property BOOL locked;
+@property BOOL strong;
+@end
+
+@interface Files
++ (BOOL)is:(UInteger)a sameAs:(UInteger)b;
++ (String *)otherAt:(UInteger)line;
+@end
+@implementation Files
+/// Lines of the first file are numbered from 1, those of the next from 2^32 on, and so on
++ (BOOL)is:(UInteger)a sameAs:(UInteger)b { return a >> 32 == b >> 32; }
+/// The note that says where the other one is, with a mark for places if that is in another file than the first
++ (String *)otherAt:(UInteger)line
+{
+    if (line >> 32 == 0) { return [String stringWithFormat:@"the other is at line %zu", line]; }
+    return [String stringWithFormat:@"the other is at line ⟦%zu:%zu⟧", line >> 32, line & 0xffffffff];
+}
+@end
+
+@interface Parser (Declarations)
+- (BOOL)isAt:(String *)word;
+- (UInt64)count:(String *)what;
+- (void)names:(String *)what into:(MutableArray<String *> *)out;
+- (BOOL)hasTwice:(Array<String *> *)names;
+- (BOOL)isOwnType:(String *)n;
+// contracts
+- (void)effect:(Contracts *)c line:(UInteger)line;
+- (void)vectorize:(Contracts *)c line:(UInteger)line;
+- (void)pairs:(Contracts *)c what:(String *)what line:(UInteger)line;
+- (void)peak:(Contracts *)c line:(UInteger)line;
+- (void)accel:(Contracts *)c name:(String *)name line:(UInteger)line;
+- (void)contract:(Contracts *)c name:(String *)name line:(UInteger)line;
+- (Contracts *)contracts;
+// methods
+- (Param *)param:(MutableArray<String *> *)fixed;
+- (Gives)gift;
+- (Sig *)sig:(Contracts *)contracts;
+- (void)checkC:(Sig *)s object:(BOOL)object;
+- (void)checkNotC:(Array<Sig *> *)sigs;
+// properties
+- (void)fieldLine:(MutableArray<Field> *)out;
+- (Traits)heapProperty:(MutableArray<Field> *)out;
+- (Traits)property:(MutableArray<Field> *)out;
+- (void)accessorsOf:(String *)type;
+// constants
+- (void)numbers:(Number)n line:(UInteger)line into:(MutableArray<Named *> *)out;
+- (void)texts:(String *)x line:(UInteger)line into:(MutableArray<Named *> *)out;
+- (void)constants:(Module *)m;
+- (void)add:(String *)name number:(Number)n value:(Expr *)value line:(UInteger)line to:(Module *)m;
+- (void)enumeration:(Module *)m line:(UInteger)line;
+- (void)enumHead;
+- (void)typedef:(Module *)m line:(UInteger)line;
+- (BOOL)declaration:(Module *)m;
+// what an interface and an implementation have
+- (void)interface:(Module *)m into:(Named *)all locked:(MutableArray<String *> *)locked strong:(MutableArray<String *> *)strong;
+- (void)implementation:(Module *)m into:(Named *)all;
+- (void)forwarding:(Module *)m type:(String *)type;
+- (void)ownVariables:(MutableArray<Field> *)out;
+- (void)nameSelf:(String *)type;
+- (void)synthesize:(Module *)m type:(String *)type line:(UInteger)line;
+- (void)accessible:(Module *)m;
+- (void)moduleInto:(Module *)m;
+- (void)kept:(MutableArray<String *> *)out;
+- (void)keeping:(Module *)m type:(String *)n line:(UInteger)line;
+- (void)protocol:(Module *)m line:(UInteger)line;
+- (void)protocolProperty:(Module *)m into:(Named *)all;
+- (void)layout:(Module *)m line:(UInteger)line;
+- (void)extension:(Module *)m name:(String *)n line:(UInteger)line;
+- (void)interface:(Module *)m line:(UInteger)line;
+- (void)heapInterface:(Module *)m name:(String *)n line:(UInteger)line;
+- (void)libraryInterface:(Module *)m name:(String *)n object:(BOOL)object line:(UInteger)line;
+- (BOOL)atomic;
+- (void)device:(Module *)m name:(String *)n shared:(BOOL)shared line:(UInteger)line;
+- (void)registers:(Module *)m of:(Place *)d line:(UInteger)line;
+- (void)main:(Module *)m line:(UInteger)line;
+- (void)moreFields:(Array<Field> *)fields of:(String *)n to:(Module *)m line:(UInteger)line;
+- (void)addStruct:(String *)n fields:(Array<Field> *)fields what:(String *)what to:(Module *)m line:(UInteger)line;
+@end
+@implementation Parser (Declarations)
+- (BOOL)isAt:(String *)word { return self.at < self.tokens.count && self.tokens[self.at].kind == AtToken && [self.tokens[self.at].text isEqualToString:word]; }
+- (UInt64)count:(String *)what
+{
+    Token t = [self next];
+    if (t.kind != IntToken) { [self wrong:[String stringWithFormat:@"expected %@, found %@", what, [t shown]] line:t.line]; }
+    return t.number;
+}
+- (void)names:(String *)what into:(MutableArray<String *> *)out
+{
+    [out addObject:[self name:what]];
+    while ([self took:@","]) { [out addObject:[self name:what]]; }
+}
+- (BOOL)hasTwice:(Array<String *> *)names
+{
+    for (UInteger i = 1; i < names.count; i++) { for (UInteger j = 0; j < i; j++) { if ([names[i] isEqualToString:names[j]]) { return YES; } } }
+    return NO;
+}
+/// May it be the name of a struct, where a type stands?
+- (BOOL)isOwnType:(String *)n { return [Known mayBeStruct:n] && ![Known isKeyword:n] && ![n isEqualToString:@"bool"] && ![n isEqualToString:@"_Bool"]; }
+
+// Contracts
+
+- (void)effect:(Contracts *)c line:(UInteger)line
+{
+    BOOL reads = NO; BOOL writes = NO; BOOL twice = NO; c.hasEffect = YES;
+    [self expect:@"("];
+    while (YES) {
+        UInteger at = [self ahead:0].line; String *kind = [self name:@"`reads` or `writes`"]; BOOL isRead = [kind isEqualToString:@"reads"];
+        if (!isRead && ![kind isEqualToString:@"writes"]) { [self wrong:[String stringWithFormat:@"unknown effect clause `%@` (expected `reads` or `writes`)", kind] line:at]; }
+        [self expect:@"("];
+        MutableArray<String *> *names = [MutableArray array];
+        if (![self is:@")"]) { [self names:@"a parameter name" into:names]; }
+        [self expect:@")"];
+        if (isRead ? reads : writes) { twice = YES; }
+        else if (isRead) { for (String *n in names) { [c.reads addObject:n]; } reads = YES; }
+        else { for (String *n in names) { [c.writes addObject:n]; } writes = YES; }
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@")"];
+    if (twice) { [self wrong:@"duplicate clause in @effect" line:line]; }
+}
+- (void)vectorize:(Contracts *)c line:(UInteger)line
+{
+    MutableArray<String *> *seen = [MutableArray array]; c.vectorizes = YES;
+    [self expect:@"("];
+    while (YES) {
+        UInteger at = [self ahead:0].line; String *k = [self name:@"a @vectorize argument"]; BOOL isWidth = [k isEqualToString:@"width"];
+        if (isWidth || [k isEqualToString:@"interleave"]) {
+            [self expect:@":"];
+            UInt64 n = [self count:[String stringWithFormat:@"a number after `%@:`", k]];
+            if (n == 0 || n > 1024 || (n & (n - 1)) != 0) { [self wrong:[String stringWithFormat:@"`%@` must be a power of two between 1 and 1024", k] line:at]; }
+            if (isWidth) { c.width = n; } else { c.interleave = n; }
+        } else if (![k isEqualToString:@"require"]) { [self unsupported:[String stringWithFormat:@"@vectorize(%@)", k] line:at]; }
+        [seen addObject:k];
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@")"];
+    if ([self hasTwice:seen]) { [self wrong:@"duplicate argument in @vectorize" line:line]; }
+    if (![seen containsObject:@"require"]) { [self unsupported:@"@vectorize without `require`" line:line]; }
+}
+/// `(x: item, y: item)` with distinct names: the lengths of `@bounds`, or the numbers of the others
+- (void)pairs:(Contracts *)c what:(String *)what line:(UInteger)line
+{
+    MutableArray<String *> *names = [MutableArray array];
+    [self expect:@"("];
+    while (YES) {
+        String *x = [self name:@"a parameter name"]; [self expect:@":"];
+        [names addObject:x];
+        if ([what isEqualToString:@"bounds"]) {
+            // `n`, or `m * n` for a matrix
+            NamePair p = [NamePair new]; p.first = x; p.second = [self name:@"a length parameter"];
+            if ([self took:@"*"]) { p.second = [String stringWithFormat:@"%@*%@", p.second, [self name:@"a length parameter"]]; }
+            [c.bounds addObject:p];
+        } else {
+            BOOL aligns = [what isEqualToString:@"align"]; Count n = [Count new]; n.name = x; n.count = [self count:aligns ? @"a number of bytes" : @"a number"];
+            if (aligns) { [c.aligns addObject:n]; } else { [c.limits addObject:n]; }
+        }
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@")"];
+    if ([self hasTwice:names]) { [self wrong:[@"duplicate name in @" stringByAppendingString:what] line:line]; }
+}
+- (void)peak:(Contracts *)c line:(UInteger)line
+{
+    [self expect:@"("];
+    UInt64 percent = [self count:@"a percentage"]; [self expect:@"%"];
+    if (percent < 1 || percent > 100) { [self wrong:@"@peak takes 1% to 100%" line:line]; }
+    if ([self took:@","]) {
+        String *a = [self name:@"`at`"];
+        if (![a isEqualToString:@"at"]) { [self wrong:[String stringWithFormat:@"unknown argument `%@` of @peak (expected `at`)", a] line:line]; }
+        [self expect:@":"];
+        c.peakSize = [self count:@"a number of elements"];
+        if (c.peakSize < 1 || c.peakSize > 67108864) { [self wrong:@"@peak measures with 1 to 67108864 elements" line:line]; }
+    }
+    [self expect:@")"];
+    c.peak = percent; c.peakLine = line;
+}
+- (void)accel:(Contracts *)c name:(String *)name line:(UInteger)line
+{
+    BOOL isProduct = [name isEqualToString:@"product"]; BOOL isScan = [name isEqualToString:@"scan"];
+    Accel which = isProduct ? ProductAccel : isScan ? ScanAccel : [name isEqualToString:@"outer"] ? OuterAccel : TransposeAccel;
+    [self expect:@"("];
+    String *k = [self name:@"`require`"];
+    if (![k isEqualToString:@"require"]) { [self wrong:[String stringWithFormat:@"unknown argument `%@` of @%@ (expected `require`)", k, name] line:line]; }
+    if (isProduct && [self took:@","]) {
+        String *a = [self name:@"`threads`"];
+        if (![a isEqualToString:@"threads"]) { [self wrong:[String stringWithFormat:@"unknown argument `%@` of @product (expected `threads`)", a] line:line]; }
+        [self expect:@":"];
+        c.threads = [self count:@"a number"];
+        if (c.threads < 1 || c.threads > 8) { [self wrong:@"@product takes 1 to 8 threads" line:line]; }
+    }
+    if (isScan && [self took:@","]) {
+        // `order` is for the strings' own methods, and so is not offered
+        String *a = [self name:@"`near`"];
+        if ([a isEqualToString:@"near"]) { which = NearAccel; }
+        else if ([a isEqualToString:@"order"]) { which = OrderAccel; }
+        else { [self wrong:[String stringWithFormat:@"unknown argument `%@` of @scan (expected `near`)", a] line:line]; }
+    }
+    [self expect:@")"];
+    if (c.accel != NoAccel) { [self wrong:@"@outer, @transpose, @product and @scan exclude each other" line:line]; }
+    c.accel = which;
+}
+- (void)contract:(Contracts *)c name:(String *)name line:(UInteger)line
+{
+    if ([name isEqualToString:@"effect"]) { [self effect:c line:line]; return; }
+    if ([name isEqualToString:@"vectorize"]) { [self vectorize:c line:line]; return; }
+    if ([name isEqualToString:@"bounds"] || [name isEqualToString:@"align"] || [name isEqualToString:@"limit"]) { [self pairs:c what:name line:line]; return; }
+    if ([name isEqualToString:@"peak"]) { [self peak:c line:line]; return; }
+    if ([name isEqualToString:@"async"]) { c.isTask = YES; return; }
+    if ([name isEqualToString:@"outer"] || [name isEqualToString:@"transpose"] || [name isEqualToString:@"product"] || [name isEqualToString:@"scan"]) { [self accel:c name:name line:line]; return; }
+    BOOL isSymbol = [name isEqualToString:@"symbol"];
+    if ([name isEqualToString:@"interrupt"]) {
+        [self expect:@"("];
+        c.interrupts = YES; c.interrupt = [self count:@"the number of the interrupt"];
+        if (c.interrupt > 65535) { [self wrong:@"the number of an interrupt is up to 65535" line:line]; }
+        [self expect:@","];
+        String *a = [self name:@"`at`"];
+        if (![a isEqualToString:@"at"]) { [self wrong:[String stringWithFormat:@"unknown argument `%@` of @interrupt (expected `at`)", a] line:line]; }
+        [self expect:@":"];
+        c.interruptAt = [self count:@"where the device is that sends it"];
+    } else if (isSymbol || [name isEqualToString:@"link"]) {
+        [self expect:@"("];
+        Token t = [self next]; BOOL fits = t.text.length > 0;
+        if (t.kind != TextToken) { [self wrong:isSymbol ? @"@symbol takes the name of a function of C: `@symbol(\"write\")`" : @"@link takes the name of a library of C: `@link(\"sqlite3\")`" line:line]; }
+        for (UInteger i = 0; i < t.text.length; i++) {
+            Byte b = t.text[i];
+            if (![Letters isInWord:b] && (isSymbol || (b != '-' && b != '+' && b != '.'))) { fits = NO; }
+        }
+        if (fits && (isSymbol ? [Letters isDigit:t.text[0]] : t.text[0] == '-')) { fits = NO; }
+        if (isSymbol) {
+            if (!fits) { [self wrong:[String stringWithFormat:@"`%@` is no name of a function of C", t.text] line:line]; }
+            if ([t.text isEqualToString:@"main"] || [t.text hasPrefix:@"wyve_"]) { [self wrong:[String stringWithFormat:@"`%@` belongs to the program itself", t.text] line:line]; }
+            c.symbol = t.text;
+        } else {
+            // it goes to the linker as `-lsqlite3`
+            if (!fits) { [self wrong:[String stringWithFormat:@"`%@` is no name of a library: without `lib` before it and without what comes after, as in `@link(\"sqlite3\")`", t.text] line:line]; }
+            c.link = t.text;
+        }
+    } else if ([name isEqualToString:@"fp"]) {
+        [self expect:@"("];
+        String *what = [self name:@"`reassoc`"];
+        if (![what isEqualToString:@"reassoc"]) { [self unsupported:[String stringWithFormat:@"@fp(%@)", what] line:line]; }
+        c.reassoc = YES;
+    } else if ([name isEqualToString:@"profile"]) {
+        [self expect:@"("];
+        String *p = [self name:@"a profile name"];
+        if (![p isEqualToString:@"airborne"]) { [self wrong:[String stringWithFormat:@"unknown profile `%@` (expected `airborne`)", p] line:line]; }
+        c.airborne = YES;
+    } else { [self unsupported:[String stringWithFormat:@"contract `@%@`", name] line:line]; }
+    [self expect:@")"];
+}
+- (Contracts *)contracts
+{
+    Contracts *c = [Contracts none];
+    while (YES) {
+        Token t = [self ahead:0];
+        if (t.kind != AtToken || [t.text isEqualToString:@"end"]) { return c; }
+        [self skip:1];
+        if ([c.seen containsObject:t.text]) { [self wrong:[@"duplicate @" stringByAppendingString:t.text] line:t.line]; }
+        [c.seen addObject:t.text];
+        [self contract:c name:t.text line:t.line];
+    }
+    return c;
+}
+
+// Methods
+
+/// A parameter. Its name goes to `fixed` if it is a value that is `const`.
+- (Param *)param:(MutableArray<String *> *)fixed
+{
+    Type type = [Type new];
+    [self expect:@"("];
+    Token t = [self ahead:0];
+    if (t.kind == AtToken) {
+        if ([t.text isEqualToString:@"noalias"]) { [self wrong:@"write `restrict` for `@noalias`, after the `*` as in C: `(float *restrict)x`" line:t.line]; }
+        if ([t.text isEqualToString:@"align"]) { [self wrong:@"`@align` goes before the method, as `@bounds` does: `@align(x: 64)`" line:t.line]; }
+        [self unsupported:[String stringWithFormat:@"parameter qualifier `@%@`", t.text] line:t.line];
+    }
+    BOOL isConst = [t isWord:@"const"]; UInteger on = isConst ? 1 : 0; BOOL isAny = [self isWord:@"id" on:on] && [self is:@"<" on:on + 1];
+    if (isAny) {
+        [self skip:on + 1];
+        MutableArray<String *> *all = [MutableArray array]; [self kept:all];
+        if (all.count > 1) { [self unsupported:@"an `id` with more than one protocol" line:t.line]; }
+        if ([self is:@"*"]) { [self wrong:[String stringWithFormat:@"an `id<%@>` has no `*`: `(id<%@>)x`", all[0], all[0]] line:t.line]; }
+        type.name = [@"id " stringByAppendingString:all[0]]; type.isConst = isConst;
+    } else { type = [self type]; }
+    Param *p = [Param of:type]; p.noalias = [self isWord:@"restrict"];
+    if (p.noalias) { [self skip:1]; }
+    [self expect:@")"];
+    if (p.noalias && !p.isPointer) { [self wrong:@"`restrict` applies to pointers only" line:t.line]; }
+    p.name = [self name:@"a parameter name"];
+    if (isConst && !isAny && !p.isPointer && ![p.typeName isEqualToString:@"Wyve$String"]) { [fixed addObject:p.name]; }
+    return p;
+}
+/// What a method returns, between the brackets
+- (Gives)gift
+{
+    Gives g = [Gives new]; Token t = [self next]; String *n = t.text;
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected a return type, found %@", [t shown]] line:t.line]; return g; }
+    if ([n isEqualToString:@"void"]) { return g; }
+    if ([n isEqualToString:@"Wyve$String"]) { g.kind = StringGiven; return g; }
+    BOOL reads = [n isEqualToString:@"Wyve$Array"]; BOOL keys = [n isEqualToString:@"Wyve$Dictionary"];
+    if (reads || [n isEqualToString:@"Wyve$MutableArray"]) {
+        g.name = [self holds:NO]; [self expect:@"*"];
+        g.number = reads ? [Numbers named:g.name] : NoNumber;
+        if (g.number != NoNumber) { g.kind = NumberArray; g.name = @""; } else { g.kind = HeldGift; g.how = reads ? @"reading" : @"growing"; }
+        return g;
+    }
+    if (keys || [n isEqualToString:@"Wyve$MutableDictionary"]) { g.kind = HeldGift; g.how = keys ? @"keys" : @"dictionary"; g.name = [self holds:YES]; [self expect:@"*"]; return g; }
+    if ([n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) { g.kind = HeldGift; g.how = @"dictionary"; g.name = [self member:n]; [self expect:@"*"]; return g; }
+    if ([self isOwnType:n]) {
+        if ([self is:@")"]) { g.kind = StructGiven; g.name = n; return g; }
+        if ([self took:@"*"]) { g.kind = StructGiven; g.name = [@"* " stringByAppendingString:n]; return g; }
+    }
+    g.number = [self number:n what:@"return type" line:t.line];
+    g.kind = [self took:@"*"] ? NumberArray : NumberGiven;
+    return g;
+}
+/// `+ (void)label:(type)name …`, after its contracts
+- (Sig *)sig:(Contracts *)contracts
+{
+    Sig *s = [Sig named:@"" line:[self ahead:0].line]; s.contracts = contracts;
+    s.isMethod = [self took:@"-"];
+    if (!s.isMethod) { [self expect:@"+"]; }
+    [self expect:@"("]; [s give:[self gift]]; [self expect:@")"];
+    s.first = [self label];
+    String *selector = s.first; MutableArray<String *> *names = [MutableArray array]; MutableArray<String *> *fixed = [MutableArray array];
+    while ([self is:@":"]) {
+        [self skip:1];
+        selector = [selector stringByAppendingString:@":"];
+        Param *p = [self param:fixed];
+        [names addObject:p.name]; [s.params addObject:p];
+        // as in Objective-C, all labels but the first can be left out: `+ (int)from:(int)a :(int)b`
+        if ([self is:@":"]) { continue; }
+        if (![self isSomeWordOn:0]) { break; }
+        selector = [selector stringByAppendingString:[self label]];
+        if (![self is:@":"]) { [self expect:@":"]; }
+    }
+    s.selector = selector;
+    for (String *x in fixed) { [s.fixed addObject:x]; }
+    if ([self hasTwice:names]) { [self wrong:@"duplicate parameter name" line:s.line]; }
+    for (Count a in contracts.aligns) {
+        if (a.count < 4 || a.count > 4096 || (a.count & (a.count - 1)) != 0) { [self wrong:@"@align takes a power of two, from 4 to 4096" line:s.line]; }
+        BOOL found = NO;
+        for (Param *p in s.params) { if ([p.name isEqualToString:a.name] && p.number != NoNumber && p.isPointer) { found = YES; } }
+        if (!found) { [self wrong:[String stringWithFormat:@"@align applies to arrays only, and `%@` is no parameter that is one", a.name] line:s.line]; }
+    }
+    return s;
+}
+/// May a method be a function of C? What C gets is numbers, strings, arrays with their lengths, and what is its own.
+- (void)checkC:(Sig *)s object:(BOOL)object
+{
+    Contracts *k = s.contracts;
+    if (k.symbol.length == 0) { [self wrong:[String stringWithFormat:@"which function of C is `%@`? Say it above, as `@symbol(\"write\")`", s.selector] line:s.line]; }
+    if (s.isMethod && !object) { [self wrong:[String stringWithFormat:@"a function of C has no `self`: write `%@` with `+`", s.selector] line:s.line]; }
+    for (String *c in k.seen) {
+        if (![c isEqualToString:@"symbol"] && ![c isEqualToString:@"bounds"] && ![c isEqualToString:@"link"]) { [self wrong:[String stringWithFormat:@"@%@ is about what a method does, and nobody here can check what C does", c] line:s.line]; }
+    }
+    for (Param *p in s.params) {
+        if (p.number == NoNumber || !p.isPointer) { continue; }
+        BOOL found = NO;
+        for (NamePair b in k.bounds) { if ([b.first isEqualToString:p.name]) { found = YES; } }
+        if (!found) { [self wrong:[String stringWithFormat:@"how long has `%@` to be? C does not say, so it is said here: `@bounds(%@: count)`", p.name, p.name] line:s.line]; }
+    }
+    BOOL fits = s.gift == NothingGiven || s.gift == NumberGiven || s.gift == StringGiven || (s.gift == StructGiven && [s.of hasPrefix:@"* "]);
+    if (!fits) { [self unsupported:@"to get anything but a number, a string or a `CObject` from C" line:s.line]; }
+}
+- (void)checkNotC:(Array<Sig *> *)sigs
+{
+    for (Sig *s in sigs) {
+        if (s.contracts.symbol.length > 0 || s.contracts.link.length > 0) { [self wrong:@"@symbol is for the functions of C, in an `@interface` on `CLibrary` or `CObject`" line:s.line]; }
+    }
+}
+
+// Properties
+
+/// `float x, y;`
+- (void)fieldLine:(MutableArray<Field> *)out
+{
+    UInteger line = [self ahead:0].line;
+    if ([self is:@"*"]) { [self unsupported:@"a pointer in a struct" line:line]; }
+    Token t = [self next]; String *n = t.text; Field f = [Field new];
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected the type of a field, found %@", [t shown]] line:line]; return; }
+    if ([n hasPrefix:@"any$"]) { [self unsupported:@"an `id<…>` in a struct: an `Object` can have one. This" line:line]; }
+    if ([n isEqualToString:@"Wyve$MutableDictionary"] || [n isEqualToString:@"Wyve$Dictionary"] || [n isEqualToString:@"Wyve$MutableString"] || [n isEqualToString:@"Wyve$Set"] || [n isEqualToString:@"Wyve$MutableSet"]) {
+        [self unsupported:[String stringWithFormat:@"a `%@` in a struct", n] line:line];
+    }
+    BOOL reads = [n isEqualToString:@"Wyve$Array"];
+    if (reads || [n isEqualToString:@"Wyve$MutableArray"]) {
+        String *of = [self holds:NO];
+        if ([of isEqualToString:@"Wyve$String"] || [of hasPrefix:@"["]) { [self unsupported:@"an array of strings or arrays in a struct" line:line]; }
+        [self expect:@"*"];
+        f.number = UInt64Number; f.of = [String stringWithFormat:@"[%@%@]", reads ? @"" : @"+", of];
+    } else {
+        if ([n isEqualToString:@"Wyve$String"]) { f.number = UInt64Number; f.of = n; }
+        else if ([self isOwnType:n]) { f.number = ByteNumber; f.of = n; }
+        else { f.number = [self number:n what:@"a field of type" line:line]; }
+        if ([self is:@"*"]) { [self unsupported:@"a pointer in a struct" line:line]; }
+    }
+    MutableArray<String *> *names = [MutableArray array]; [self names:@"a field name" into:names]; [self expect:@";"];
+    for (String *x in names) { f.name = x; [out addObject:f]; }
+}
+/// `@property (weak) Node *parent;` of an `Object`
+- (Traits)heapProperty:(MutableArray<Field> *)out
+{
+    Traits made = [Traits new]; String *how = @"";
+    [self skip:1];
+    if ([self took:@"("]) {
+        while (YES) {
+            Token a = [self next]; String *n = a.text;
+            if (a.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected an attribute of the property, found %@", [a shown]] line:a.line]; }
+            else if ([n isEqualToString:@"readonly"]) { made.locked = YES; }
+            else if ([n isEqualToString:@"strong"] || [n isEqualToString:@"retain"]) { how = @"strong"; }
+            else if ([n isEqualToString:@"weak"] || [n isEqualToString:@"copy"]) { how = n; }
+            else if ([n isEqualToString:@"getter"] || [n isEqualToString:@"setter"]) { [self unsupported:[String stringWithFormat:@"`%@` of an `Object`", n] line:a.line]; }
+            else if ([n isEqualToString:@"unsafe_unretained"]) { [self wrong:@"`weak` is what is safe, and as quick: it is empty when the object is gone" line:a.line]; }
+            else if ([n isEqualToString:@"atomic"]) { [self wrong:@"nothing locks an object: `atomic` is for what is `Wyve$Shared`" line:a.line]; }
+            else {
+                Array<String *> *fine = @[@"nonatomic", @"readwrite", @"assign", @"nullable", @"nonnull"];
+                if (![fine containsObject:n]) { [self wrong:[String stringWithFormat:@"`%@` has no meaning here", n] line:a.line]; }
+            }
+            if (![self took:@","]) { break; }
+        }
+        [self expect:@")"];
+    }
+    Token t = [self ahead:0]; UInteger line = t.line; String *n = t.kind == WordToken ? t.text : @""; BOOL isWeak = [how isEqualToString:@"weak"]; Field f = [Field new]; f.number = UInt64Number;
+    MutableArray<String *> *names = [MutableArray array];
+    BOOL isObject = n.length > 0 && [self is:@"*" on:1] && [Known mayBeStruct:n] && ![Known isKeyword:n] && ![n hasPrefix:@"Wyve$"]; BOOL reads = [n isEqualToString:@"Wyve$Array"];
+    // as nobody can change a string, `strong` is the same as `copy`
+    if ([n isEqualToString:@"Wyve$String"]) {
+        if (isWeak) { [self wrong:@"a string is a value, so nobody else has it that it could go with: leave out `weak`" line:line]; }
+        [self skip:1]; [self names:@"a name for the property" into:names]; [self expect:@";"];
+        f.of = @"text";
+        for (String *x in names) { f.name = x; [out addObject:f]; }
+        return made;
+    }
+    if (isObject) {
+        if ([how isEqualToString:@"copy"]) { [self wrong:@"`copy` is for strings: an object is had by `strong`, or seen by `weak`" line:line]; }
+        [self skip:1];
+        f.of = [String stringWithFormat:@"%@ %@", how.length > 0 ? how : @"strong", n];
+    } else if (reads || [n isEqualToString:@"Wyve$MutableArray"]) {
+        [self skip:1];
+        String *of = [self holds:NO];
+        if ([of hasPrefix:@"["]) { [self unsupported:@"an array of arrays in an `Object`" line:line]; }
+        // `copy` is what is done anyway with an array that comes from a variable
+        f.of = [String stringWithFormat:@"%@ %@%@", isWeak ? @"weak" : @"strong", reads ? @"fixv$" : @"vals$", of];
+    } else {
+        if ([self is:@"*" on:1] || [self is:@"<" on:1]) { [self unsupported:@"a dictionary in an `Object`" line:line]; }
+        if (how.length > 0) { [self wrong:@"`strong` and `weak` are for objects, and this is a value" line:line]; }
+        UInteger before = out.count;
+        [self fieldLine:out];
+        for (UInteger i = before; i < out.count; i++) { if (out[i].of.length > 0) { [self unsupported:@"a struct in an `Object`" line:line]; } }
+        return made;
+    }
+    while (YES) {
+        [self expect:@"*"];
+        f.name = [self name:@"a name for the property"];
+        [out addObject:f];
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@";"];
+    return made;
+}
+/// `@property (nonatomic) float x, y;`
+- (Traits)property:(MutableArray<Field> *)out
+{
+    [self skip:1];
+    Traits made = [Traits new]; UInteger line = [self ahead:0].line; Accessor acc = [Accessor new]; UInteger before = out.count;
+    if ([self took:@"("]) {
+        MutableArray<Token> *attributes = [MutableArray array];
+        while (YES) {
+            Token a = [self next]; BOOL gets = [a isWord:@"getter"];
+            if ([self is:@"="] && (gets || [a isWord:@"setter"])) {
+                [self skip:1];
+                String *n = [self name:@"the name of a method"];
+                if (gets) { acc.getter = n; } else { [self expect:@":"]; acc.setter = n; }
+            } else { [attributes addObject:a]; }
+            if (![self took:@","]) { break; }
+        }
+        UInteger then = self.at; String *held = @""; String *why = @""; UInteger whyLine = 0;
+        for (Token a in attributes) {
+            String *n = a.text;
+            if (a.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected an attribute of the property, found %@", [a shown]] line:a.line]; continue; }
+            String *no = [String stringWithFormat:@"`%@` has no meaning here: a struct is a value, so nothing is retained, copied or locked", n];
+            if ([n isEqualToString:@"class"]) { [self wrong:@"there are no variables outside of methods, so a class has no properties" line:a.line]; }
+            else if ([n isEqualToString:@"weak"] || [n isEqualToString:@"unsafe_unretained"]) { [self wrong:[String stringWithFormat:@"nothing here becomes `nil`, so there is nothing for `%@` to do", n] line:a.line]; }
+            else if ([n isEqualToString:@"atomic"]) { [self wrong:@"a struct is a value, and nothing locks it: `atomic` is for what is `Wyve$Shared`" line:a.line]; }
+            else if ([n isEqualToString:@"copy"] || [n isEqualToString:@"strong"] || [n isEqualToString:@"retain"]) {
+                // whether each struct has a string, or an array, of its own; the one without either
+                BOOL copies = [n isEqualToString:@"copy"];
+                if (held.length > 0 && [held isEqualToString:@"copy"] != copies) { [self wrong:@"a property is either `copy` or `strong`" line:a.line]; }
+                made.strong = !copies; held = n; why = no; whyLine = a.line;
+            } else if ([n isEqualToString:@"readonly"]) { made.locked = YES; }
+            else {
+                Array<String *> *fine = @[@"nonatomic", @"assign", @"readwrite", @"nonnull", @"nullable"];
+                if (![fine containsObject:n]) { [self wrong:no line:a.line]; }
+            }
+        }
+        if (![self failed]) { self.at = then; }
+        [self expect:@")"];
+        if (held.length > 0) {
+            BOOL grows = [self isWord:@"Wyve$MutableArray"];
+            if (made.strong && grows) { [self wrong:@"`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own" line:whyLine]; }
+            BOOL isHeld = grows || [self isWord:@"Wyve$String"] || [self isWord:@"Wyve$Array"]; Token t = [self ahead:0];
+            // an object, in Objective-C. Here it is a value, so either word says what is so anyway
+            BOOL isStruct = t.kind == WordToken && [self isOwnType:t.text] && ![t.text hasPrefix:@"Wyve$"];
+            if (!isHeld && !isStruct) { [self wrong:why line:whyLine]; }
+            made.strong = made.strong && isHeld;
+        }
+    }
+    [self fieldLine:out];
+    if ((acc.getter.length == 0 && acc.setter.length == 0) || [self failed]) { return made; }
+    if (out.count != before + 1) { [self wrong:@"`getter=` and `setter=` name the methods of one property" line:line]; return made; }
+    Field f = out[before];
+    if (made.locked && acc.setter.length > 0) { [self wrong:[String stringWithFormat:@"`%@` is `readonly`, so it has no setter", f.name] line:line]; }
+    if ([f.of hasPrefix:@"["] || [f.of hasPrefix:@"{"]) { [self unsupported:@"`getter=` or `setter=` of an array or a dictionary" line:line]; }
+    acc.field = f.name; acc.type = f.of.length > 0 ? f.of : [Numbers nameOf:f.number]; acc.line = line;
+    [self.accessors addObject:acc];
+    return made;
+}
+/// The accessors that were read last belong to this type
+- (void)accessorsOf:(String *)type { for (UInteger i = 0; i < self.accessors.count; i++) { if (self.accessors[i].of.length == 0) { self.accessors[i].of = type; } } }
+
+// Constants
+
+/// `days[12] = {31, 28}, more[] = {1};`, after the type. What is left out is 0.
+- (void)numbers:(Number)n line:(UInteger)line into:(MutableArray<Named *> *)out
+{
+    MutableArray<Stmt *> *all = [MutableArray array]; [self variables:[Numbers nameOf:n] line:line into:all];
+    if ([self failed]) { return; }
+    for (Stmt *s in all) {
+        if (s.kind == BufferStmt) { Named *a = [Named called:s.name line:line]; [a.body addObject:s]; [out addObject:a]; }
+        else if (s.kind == AssignStmt) { for (Named *a in out) { if ([a.name isEqualToString:s.name]) { [a.body addObject:s]; break; } } }
+        else { [self wrong:@"declare arrays and numbers apart from each other" line:line]; return; }
+    }
+    for (Named *a in out) {
+        if (a.body.count == 1) { [self wrong:[String stringWithFormat:@"`%@` is a constant, and needs what is in it: `= {1, 2}`", a.name] line:line]; }
+        Expr *length = a.body[0].exprs[0];
+        if (length.kind == IntExpr) {
+            for (UInteger i = a.body.count - 1; i < MIN(length.number, 65536); i++) { [a.body addObject:[[[Stmt make:AssignStmt name:a.name line:line] with:[Flow number:i]] with:[Flow blank:n]]]; }
+        }
+        [a.body addObject:[Flow mark:@"fixed" name:a.name line:line]];
+    }
+}
+/// `names[] = {@"a", @"b"};`, after `static String *const`
+- (void)texts:(String *)x line:(UInteger)line into:(MutableArray<Named *> *)out
+{
+    [self expect:@"["];
+    Expr *length = [self is:@"]"] ? nil : [self expression]; Expr *all = [Expr call:@"" selector:@""]; Expr *made = [Expr call:@"#written" selector:@""];
+    [self expect:@"]"];
+    if (![self took:@"="]) { [self wrong:[String stringWithFormat:@"`%@` is a constant, and needs what is in it: `= {@\"a\", @\"b\"}`", x] line:line]; }
+    [self expect:@"{"]; [self list:@"}" into:all]; [self expect:@";"];
+    [made.parts addObject:length == nil ? [Flow number:all.parts.count] : length];
+    for (Expr *e in all.parts) { [made.parts addObject:e]; }
+    Named *a = [Named called:x line:line]; [a.body addObject:[Stmt make:PointerStmt type:@"Wyve$String" name:x of:made line:line]];
+    [out addObject:a];
+}
+- (void)add:(String *)name number:(Number)n value:(Expr *)value line:(UInteger)line to:(Module *)m
+{
+    for (Constant *c in m.constants) {
+        if ([c.name isEqualToString:name] && [Files is:c.line sameAs:line]) { [self wrong:[String stringWithFormat:@"`%@` is already defined", name] line:line]; return; }
+    }
+    Constant *c = [Constant new]; c.name = name; c.number = n; c.value = value; c.line = line;
+    [m.constants addObject:c];
+}
+/// `const int x = 1, y = 2;`. As in C, `static` may be there too, and the type come first.
+- (void)constants:(Module *)m
+{
+    UInteger line = [self ahead:0].line; BOOL isConst = NO; BOOL found = NO; Number type = NoNumber;
+    while ([self isSomeWordOn:0]) {
+        Token t = [self ahead:0];
+        if ([t.text isEqualToString:@"const"]) { isConst = YES; }
+        else if (![t.text isEqualToString:@"static"]) {
+            if (found) { break; }
+            found = YES;
+            if (![t.text isEqualToString:@"Wyve$String"]) {
+                if ([Known mayBeStruct:t.text] && ![t.text isEqualToString:@"bool"] && ![t.text isEqualToString:@"_Bool"]) {
+                    [self wrong:[String stringWithFormat:@"a constant is a number, a `BOOL` or a `Wyve$String`, and `%@` is none of these", t.text] line:t.line];
+                }
+                type = [self number:t.text what:@"constant of type" line:t.line];
+            }
+        }
+        [self skip:1];
+    }
+    if (!found) { Token t = [self ahead:0]; [self wrong:[String stringWithFormat:@"expected the type of a constant, found %@", [t shown]] line:line]; }
+    while (YES) {
+        UInteger at = [self ahead:0].line; String *x = [self name:@"a name for the constant"];
+        if ([self is:@"("]) { [self wrong:[String stringWithFormat:@"a function belongs to an @implementation: `+ (int)%@:(int)n`", x] line:at]; }
+        if (!isConst) { [self wrong:[String stringWithFormat:@"a variable outside of methods is not there, only a constant: `const int %@ = 1;`", x] line:at]; }
+        if ([self is:@"["]) {
+            MutableArray<Named *> *made = [MutableArray array];
+            if (type == NoNumber) { [self texts:x line:at into:made]; } else { self.at -= 1; [self numbers:type line:at into:made]; }
+            if ([self failed]) { return; }
+            for (Named *a in made) {
+                BOOL twice = NO;
+                for (Named *b in m.arrays) { if ([b.name isEqualToString:a.name] && [Files is:b.line sameAs:at]) { twice = YES; } }
+                for (Constant *b in m.constants) { if ([b.name isEqualToString:a.name] && [Files is:b.line sameAs:at]) { twice = YES; } }
+                if (twice) { [self wrong:[String stringWithFormat:@"`%@` is already defined", a.name] line:at]; }
+                [m.arrays addObject:a];
+            }
+            return;
+        }
+        [self expect:@"="];
+        Expr *value = [self expression];
+        if ([self failed]) { return; }
+        [self add:x number:type value:value line:at to:m];
+        if (![self took:@","]) { [self expect:@";"]; return; }
+    }
+}
+/// `{ A, B = 5, C }`, of an enumeration
+- (void)enumeration:(Module *)m line:(UInteger)line
+{
+    String *before = @"";
+    [self expect:@"{"];
+    while (![self failed] && ![self is:@"}"]) {
+        UInteger at = [self ahead:0].line; String *x = [self name:@"a name"]; Expr *value = nil;
+        if ([self took:@"="]) { value = [self expression]; }
+        else if (before.length > 0) { value = [Expr make:Add of:[Flow var:before] and:[Flow number:1]]; }
+        else { value = [Flow number:0]; }
+        if ([self failed]) { return; }
+        [self add:x number:IntNumber value:value line:at to:m];
+        before = x;
+        if (![self took:@","]) { break; }
+    }
+    [self expect:@"}"];
+    if (before.length == 0) { [self wrong:@"this enumeration has no values" line:line]; }
+}
+/// What follows `enum`: a name that C lets one put there, and what it is made of, if they are there
+- (void)enumHead
+{
+    if ([self isSomeWordOn:0]) { [self skip:1]; }
+    if (![self took:@":"]) { return; }
+    Token t = [self next];
+    if (![t isWord:@"int"]) { [self wrong:@"an enumeration is of `int`" line:t.line]; }
+}
+/// What comes after `typedef`
+- (void)typedef:(Module *)m line:(UInteger)line
+{
+    Token t = [self next]; String *n = t.text;
+    if (t.kind != WordToken) { [self wrong:[String stringWithFormat:@"expected a type, found %@", [t shown]] line:line]; return; }
+    if ([n isEqualToString:@"struct"]) {
+        // the name that C lets one put here is not needed
+        if (![self is:@"{"]) { [self name:@"`{`"]; }
+        [self expect:@"{"];
+        MutableArray<Field> *fields = [MutableArray array];
+        while (![self failed] && ![self took:@"}"]) { [self fieldLine:fields]; }
+        String *x = [self name:@"the name of the struct"]; [self expect:@";"];
+        Named *other = [m interfaceNamed:x];
+        if (other != nil) { [self wrong:[@"duplicate struct " stringByAppendingString:x] line:line note:[Files otherAt:other.line]]; }
+        [self addStruct:x fields:fields what:@"fields" to:m line:line];
+        [m.interfaces addObject:[Named called:x line:line]];
+        return;
+    }
+    if ([n isEqualToString:@"enum"]) {
+        [self enumHead];
+        Members e = [Members new]; e.first = m.constants.count;
+        [self enumeration:m line:line];
+        e.count = m.constants.count - e.first; [m.enums addObject:e];
+        if ([self is:@";"]) { [self wrong:@"this enumeration has no name after its `}`" line:line]; }
+        [self skip:1]; [self expect:@";"];
+        return;
+    }
+    if ([n isEqualToString:@"NS_ENUM"]) { [self wrong:@"there is no `NS_ENUM`: write `typedef enum : int { NameFirst, NameSecond = 5 } Name;`" line:line]; }
+    // another name for a type, which is gone by now where it is used
+    if ([Known insteadOf:n].length > 0 || [n isEqualToString:@"bool"] || [n isEqualToString:@"_Bool"]) { [self number:n what:@"type" line:t.line]; }
+    if ([self is:@"("]) { [self blockType:n named:YES]; }
+    else {
+        if ([self is:@"*"] || [self is:@"<"]) { [self unsupported:@"another name for a pointer" line:line]; }
+        [self name:@"a name for the type"];
+    }
+    [self expect:@";"];
+}
+/// What can be at the top of a file and between methods. NO if it is something else.
+- (BOOL)declaration:(Module *)m
+{
+    if ([self took:@";"]) { return YES; }
+    Token t = [self ahead:0]; String *n = t.text;
+    if ([self isAt:@"class"]) {
+        // an interface can be used before it is declared, so this says nothing new
+        MutableArray<String *> *names = [MutableArray array];
+        [self skip:1]; [self names:@"the name of an interface" into:names]; [self expect:@";"];
+        return YES;
+    }
+    if (t.kind != WordToken) { return NO; }
+    if ([n isEqualToString:@"typedef"]) { [self skip:1]; [self typedef:m line:t.line]; return YES; }
+    if ([n isEqualToString:@"enum"]) { [self skip:1]; [self enumHead]; [self enumeration:m line:t.line]; [self expect:@";"]; return YES; }
+    BOOL starts = ([Numbers named:n] != NoNumber || [n isEqualToString:@"Wyve$String"]) && ![self isWord:@"main" on:1] && ![self is:@"(" on:1];
+    if (!starts && ![n isEqualToString:@"const"] && ![n isEqualToString:@"static"]) { return NO; }
+    [self constants:m];
+    return YES;
+}
+
+// What an interface and an implementation have
+
+/// The methods up to `@end`, and the properties among them, which are `readonly`, and which `strong`
+- (void)interface:(Module *)m into:(Named *)all locked:(MutableArray<String *> *)locked strong:(MutableArray<String *> *)strong
+{
+    while (![self failed]) {
+        if ([self declaration:m]) { continue; }
+        if ([self isAt:@"property"]) {
+            MutableArray<Field> *fields = [MutableArray array]; Traits t = [Traits new];
+            if (self.onHeap) { t = [self heapProperty:fields]; } else { t = [self property:fields]; }
+            for (Field f in fields) {
+                if (t.strong) { [strong addObject:f.name]; }
+                if (t.locked) { [locked addObject:f.name]; }
+                [all.fields addObject:f];
+            }
+            continue;
+        }
+        Contracts *c = [self contracts];
+        if ([self isAt:@"end"]) {
+            if (c.seen.count > 0) { [self wrong:@"contract without a kernel declaration" line:[self ahead:0].line]; }
+            [self skip:1];
+            return;
+        }
+        [all.sigs addObject:[self sig:c]]; [self expect:@";"];
+    }
+}
+- (void)implementation:(Module *)m into:(Named *)all
+{
+    while (![self failed]) {
+        if ([self declaration:m]) { continue; }
+        Token t = [self ahead:0];
+        if (t.kind == AtToken) {
+            if ([t.text isEqualToString:@"end"]) { [self skip:1]; return; }
+            if (![t.text isEqualToString:@"synthesize"]) { [self wrong:[String stringWithFormat:@"`@%@` belongs on the @interface declaration", t.text] line:t.line]; return; }
+            [self synthesize:m type:all.name line:t.line];
+            continue;
+        }
+        if ([self is:@"-"] && [self is:@"(" on:1] && [self isWord:@"id" on:2] && [self is:@")" on:3] && [self isWord:@"forwardingTargetForSelector" on:4]) { [self forwarding:m type:all.name]; continue; }
+        Method *one = [Method with:[self sig:[Contracts none]]];
+        self.gives = [one.sig gives];
+        [self expect:@"{"];
+        if (!one.sig.isMethod) { [self nameSelf:all.name]; }
+        [self statements:NO into:one.body];
+        [all.methods addObject:one];
+    }
+}
+/// `- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }`: no method, but what the type says of its protocols
+- (void)forwarding:(Module *)m type:(String *)type
+{
+    UInteger line = [self ahead:0].line; String *only = @"it can only return one property, `{ return self.engine; }`, as where a message goes is known when compiling. Anything else";
+    [self skip:5]; [self expect:@":"]; [self expect:@"("];
+    if (![[self name:@"`SEL`"] isEqualToString:@"SEL"]) { [self wrong:@"it is `- (id)forwardingTargetForSelector:(SEL)selector`" line:line]; }
+    [self expect:@")"]; [self name:@"a parameter name"]; [self expect:@"{"];
+    if (![self isWord:@"return"]) { [self unsupported:only line:line]; }
+    [self skip:1];
+    Expr *e = [self expression]; String *to = @"";
+    if (e.kind == VarExpr && [e.name hasPrefix:@"self."]) { to = [e.name substringFromIndex:5]; }
+    else if (e.kind == VarExpr && [e.name hasPrefix:@"_"]) { to = [e.name substringFromIndex:1]; }
+    else { [self unsupported:only line:line]; }
+    if ([to containsString:@"."]) { [self unsupported:only line:line]; }
+    [self expect:@";"];
+    if (![self took:@"}"]) { [self unsupported:only line:line]; }
+    for (NamePair f in m.forwards) { if ([f.first isEqualToString:type]) { [self wrong:[String stringWithFormat:@"`%@` says twice where its messages go", type] line:line note:[Files otherAt:f.line]]; } }
+    NamePair f = [NamePair new]; f.first = type; f.second = to; f.line = line;
+    [m.forwards addObject:f];
+}
+/// `{ int _count; MutableArray<int> *_values; }`: properties that only methods see, by the names that they would have there anyway
+- (void)ownVariables:(MutableArray<Field> *)out
+{
+    [self expect:@"{"];
+    while (![self failed] && ![self took:@"}"]) {
+        // `@private` and its like
+        if ([self isAt:@"private"] || [self isAt:@"protected"] || [self isAt:@"public"] || [self isAt:@"package"]) { [self skip:1]; continue; }
+        UInteger line = [self ahead:0].line; MutableArray<Field> *all = [MutableArray array];
+        [self fieldLine:all];
+        for (Field f in all) {
+            if (f.name.length < 2 || ![f.name hasPrefix:@"_"]) { [self wrong:[String stringWithFormat:@"a variable of a class begins with `_`, so that it is plain what `%@` is: `_%@`", f.name, f.name] line:line]; }
+            else { Field own = f; own.name = [f.name substringFromIndex:1]; [out addObject:own]; }
+        }
+    }
+}
+/// `[self f]` in a `+` method calls one of the same interface. This is for the body that comes next.
+- (void)nameSelf:(String *)type
+{
+    UInteger depth = 1;
+    for (UInteger i = self.at; i < self.tokens.count; i++) {
+        Token t = self.tokens[i];
+        if (i > self.at && [t isWord:@"self"] && [self.tokens[i - 1] isSymbol:@"["]) { t.text = type; [self overwrite:i with:t]; }
+        if ([Known opens:t]) { depth += 1; }
+        if ([t isSymbol:@"}"]) { depth -= 1; if (depth == 0) { return; } }
+    }
+}
+/// `@synthesize x = _x;` says what is so anyway
+- (void)synthesize:(Module *)m type:(String *)type line:(UInteger)line
+{
+    MutableArray<NamePair> *all = [MutableArray array];
+    [self skip:1];
+    while (YES) {
+        NamePair p = [NamePair new]; p.first = [self name:@"a property"];
+        if ([self took:@"="]) { p.second = [self name:@"a name"]; }
+        [all addObject:p];
+        if (![self took:@","]) { break; }
+    }
+    if ([self failed]) { return; }
+    UInteger then = self.at;
+    for (NamePair p in all) {
+        if (p.second.length > 0 && ![p.second isEqualToString:[@"_" stringByAppendingString:p.first]]) { [self wrong:[String stringWithFormat:@"the methods of `%@` know `%@` as `_%@`, and by no other name", type, p.first, p.first] line:line]; }
+        Named *s = [m structNamed:type]; BOOL found = s == nil;
+        if (s != nil) { for (Field f in s.fields) { if ([f.name isEqualToString:p.first]) { found = YES; } } }
+        if (!found) { [self wrong:[String stringWithFormat:@"`%@` has no property `%@`", type, p.first] line:line]; }
+    }
+    if (![self failed]) { self.at = then; }
+    [self expect:@";"];
+}
+/// The methods that `getter=` and `setter=` name, but those that the program has written itself
+- (void)accessible:(Module *)m
+{
+    // a class without any has one that nobody can name, as each object has to be somewhere
+    for (Named *s in m.structs) { if (s.fields.count == 0) { Field f = [Field new]; f.name = @"nothing$"; f.number = ByteNumber; [s.fields addObject:f]; } }
+    for (Accessor a in self.accessors) {
+        for (UInteger k = 0; k < 2; k++) {
+            BOOL gets = k == 0;
+            if ((gets ? a.getter.length : a.setter.length) == 0) { continue; }
+            String *selector = a.getter; String *sig = [String stringWithFormat:@"- (%@)%@", a.type, a.getter]; String *body = [String stringWithFormat:@"{ return self.%@; }", a.field];
+            if (!gets) { selector = [a.setter stringByAppendingString:@":"]; sig = [String stringWithFormat:@"- (void)%@:(%@)value", a.setter, a.type]; body = [String stringWithFormat:@"{ self.%@ = value; }", a.field]; }
+            BOOL declared = NO; BOOL written = NO; String *text = @"";
+            for (Named *i in m.interfaces) { if ([i.name isEqualToString:a.of]) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { declared = YES; } } } }
+            for (Named *i in m.extensions) { if ([i.name isEqualToString:a.of]) { for (Sig *s in i.sigs) { if (s.isMethod && [s.selector isEqualToString:selector]) { declared = YES; } } } }
+            for (Named *i in m.implementations) { if ([i.name isEqualToString:a.of]) { for (Method *d in i.methods) { if (d.sig.isMethod && [d.sig.selector isEqualToString:selector]) { written = YES; } } } }
+            if (!declared) { text = [String stringWithFormat:@"@interface %@ (Accessors) %@; @end ", a.of, sig]; }
+            if (!written) { text = [String stringWithFormat:@"%@@implementation %@ (Accessors) %@ %@ @end", text, a.of, sig, body]; }
+            Lexer lexer = [Lexer new]; lexer.text = text; lexer.line = a.line; lexer.inside = YES;
+            if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
+            Parser p = [Parser new];
+            for (Token t in lexer.tokens) { [p.tokens addObject:t]; }
+            [p moduleInto:m];
+            if ([p failed]) { [self wrong:p.why line:p.whyLine note:p.note]; return; }
+        }
+    }
+    [self.accessors removeAllObjects];
+}
+/// What is in a file, after what is in those before it
+- (void)moduleInto:(Module *)m
+{
+    while (![self failed]) {
+        if ([self declaration:m]) { continue; }
+        Token t = [self next]; UInteger line = t.line; String *n = t.text;
+        if (t.kind == EndToken) { if (![self failed]) { [self accessible:m]; } return; }
+        if (t.kind == AtToken) {
+            if ([n isEqualToString:@"interface"]) { [self interface:m line:line]; continue; }
+            if ([n isEqualToString:@"layout"]) { [self layout:m line:line]; continue; }
+            if ([n isEqualToString:@"protocol"]) { [self protocol:m line:line]; continue; }
+            if ([n isEqualToString:@"import"]) { [self wrong:@"an `@import` goes before everything else in a file" line:line]; }
+            if ([n isEqualToString:@"implementation"]) {
+                Named *all = [Named called:[self name:@"an implementation name"] line:line];
+                if ([self took:@"("]) { [self name:@"the name of the category"]; [self expect:@")"]; }
+                if ([self is:@"{"]) { MutableArray<Field> *fields = [MutableArray array]; [self ownVariables:fields]; [self moreFields:fields of:all.name to:m line:line]; }
+                [self implementation:m into:all];
+                [m.implementations addObject:all];
+                continue;
+            }
+        }
+        if (t.kind == ImportToken) { [self wrong:@"an `#import` goes before everything else in a file" line:line]; }
+        if ([t isWord:@"int"]) { [self main:m line:line]; continue; }
+        if ([t isWord:@"extern"]) { [self wrong:@"there is no `extern`: what another file has comes with `#import \"file.wyv\"`, and a function of C is a method of an `@interface` on `CLibrary`" line:line]; }
+        if ([t isWord:@"struct"]) { [self wrong:@"a struct is written `typedef struct { … } Name;`, and then goes by its name alone" line:line]; }
+        [self wrong:[String stringWithFormat:@"expected @interface, @implementation or a constant, found %@", [t shown]] line:line];
+    }
+}
+
+// Protocols
+
+/// `<Player, Other>`
+- (void)kept:(MutableArray<String *> *)out { [self expect:@"<"]; [self names:@"the name of a protocol" into:out]; [self expect:@">"]; }
+/// The protocols that the type `n` says it keeps
+- (void)keeping:(Module *)m type:(String *)n line:(UInteger)line
+{
+    MutableArray<String *> *all = [MutableArray array]; [self kept:all];
+    for (String *p in all) {
+        for (NamePair k in m.keeps) { if ([k.first isEqualToString:n] && [k.second isEqualToString:p]) { [self wrong:[String stringWithFormat:@"`%@` says twice that it is a `%@`", n, p] line:line]; } }
+        NamePair k = [NamePair new]; k.first = n; k.second = p; k.line = line;
+        [m.keeps addObject:k];
+    }
+}
+- (void)protocolProperty:(Module *)m into:(Named *)all
+{
+    UInteger line = [self ahead:0].line; UInteger start = self.at; MutableArray<Field> *fields = [MutableArray array];
+    Traits t = [self property:fields];
+    if ([self failed]) {
+        // `@property (strong) Node *next;`, as an interface on `Object` has it
+        String *why = self.why; UInteger whyLine = self.whyLine; String *note = self.note;
+        self.why = @""; self.at = start; [fields removeAllObjects];
+        t = [self heapProperty:fields];
+        if ([self failed]) { self.why = why; self.whyLine = whyLine; self.note = note; return; }
+    }
+    for (Accessor a in self.accessors) { if (a.of.length == 0) { [self unsupported:@"`getter=` and `setter=` in a protocol" line:line]; } }
+    for (Field f in fields) {
+        Sig *s = [Sig named:f.name line:line]; Gives g = [Gives new]; s.isMethod = YES; BOOL plain = YES;
+        for (UInteger i = 0; i < f.of.length; i++) { if (![Letters isInWord:f.of[i]] && f.of[i] != '$') { plain = NO; } }
+        if (f.of.length == 0) { g.kind = NumberGiven; g.number = f.number; }
+        else if ([f.of isEqualToString:@"Wyve$String"] || [f.of isEqualToString:@"text"]) { g.kind = StringGiven; }
+        else if ([f.of hasPrefix:@"strong "]) { g.kind = StructGiven; g.name = [@"* " stringByAppendingString:[f.of substringFromIndex:7]]; }
+        else if ([f.of hasPrefix:@"weak "]) { g.kind = StructGiven; g.name = [@"* " stringByAppendingString:[f.of substringFromIndex:5]]; }
+        else if (plain) { g.kind = StructGiven; g.name = f.of; }
+        else { [self unsupported:@"an array or a dictionary as a property in a protocol" line:line]; }
+        [s give:g];
+        for (Sig *o in all.sigs) { if ([o.selector isEqualToString:f.name]) { [self wrong:[String stringWithFormat:@"`- %@` is twice in the protocol `%@`", f.name, all.name] line:line note:[Files otherAt:o.line]]; } }
+        NamePair a = [NamePair new]; a.first = all.name; a.second = f.name; a.isLocked = t.locked;
+        [m.asked addObject:a]; [all.sigs addObject:s];
+    }
+}
+/// `@protocol Player … @end`, after its first word
+- (void)protocol:(Module *)m line:(UInteger)line
+{
+    Named *all = [Named called:[self name:@"the name of the protocol"] line:line]; MutableArray<String *> *others = [MutableArray array]; BOOL isOptional = NO;
+    if ([self is:@";"] || [self is:@","]) {
+        // that there will be one goes without saying
+        while ([self took:@","]) { [self name:@"the name of a protocol"]; }
+        [self expect:@";"];
+        return;
+    }
+    if ([self is:@"<"]) { [self kept:others]; }
+    Named *other = [m interfaceNamed:all.name];
+    if (other == nil) { for (Named *p in m.protocols) { if ([p.name isEqualToString:all.name]) { other = p; break; } } }
+    if (other != nil) { [self wrong:[String stringWithFormat:@"`%@` is already defined", all.name] line:line note:[Files otherAt:other.line]]; }
+    while (![self failed]) {
+        UInteger at = [self ahead:0].line;
+        if ([self isAt:@"end"]) {
+            [self skip:1];
+            for (String *p in others) { NamePair k = [NamePair new]; k.first = all.name; k.second = p; k.line = line; [m.keeps addObject:k]; }
+            [m.protocols addObject:all];
+            return;
+        }
+        if ([self isAt:@"required"]) { isOptional = NO; [self skip:1]; continue; }
+        if ([self isAt:@"optional"]) { isOptional = YES; [self skip:1]; continue; }
+        if ([self isAt:@"property"]) {
+            if (isOptional) { [self unsupported:@"a property that is `@optional`" line:at]; }
+            [self protocolProperty:m into:all];
+            continue;
+        }
+        Contracts *c = [self contracts];
+        for (String *w in c.seen) {
+            if (![w isEqualToString:@"bounds"] && ![w isEqualToString:@"effect"]) { [self wrong:[String stringWithFormat:@"a protocol says `@bounds` and `@effect` of its methods; `@%@` is up to each type", w] line:at]; }
+        }
+        Sig *s = [self sig:c];
+        if (!s.isMethod) { [self unsupported:@"a `+` method in a protocol" line:s.line]; }
+        for (Param *p in s.params) { if ([p.typeName hasPrefix:@"id "]) { [self unsupported:@"an `id<…>` in a method of a protocol" line:s.line]; } }
+        for (Sig *o in all.sigs) { if ([o.selector isEqualToString:s.selector]) { [self wrong:[String stringWithFormat:@"`- %@` is twice in the protocol `%@`", s.selector, all.name] line:s.line note:[Files otherAt:o.line]]; } }
+        if (isOptional) { NamePair o = [NamePair new]; o.first = s.selector; o.line = s.line; [m.optional addObject:o]; }
+        [all.sigs addObject:s]; [self expect:@";"];
+    }
+}
+
+// Interfaces
+
+/// `@layout(columns)`: the next one is the struct that this is about
+- (void)layout:(Module *)m line:(UInteger)line
+{
+    [self expect:@"("];
+    String *how = [self name:@"`columns` or `rows`"]; BOOL columns = [how isEqualToString:@"columns"]; String *no = @"@layout goes before the @interface or the `typedef` of a struct";
+    if (!columns && ![how isEqualToString:@"rows"]) { [self wrong:[String stringWithFormat:@"unknown layout `%@` (expected `columns` or `rows`)", how] line:line]; }
+    [self expect:@")"];
+    if ([self isAt:@"interface"] && [self isSomeWordOn:1] && [self is:@":" on:2]) { if (columns) { [m.columnar addObject:[self ahead:1].text]; } return; }
+    if (![self isWord:@"typedef"] || ![self isWord:@"struct" on:1]) { [self wrong:no line:line]; return; }
+    if (!columns) { return; }
+    UInteger known = m.structs.count;
+    [self declaration:m];
+    for (UInteger i = known; i < m.structs.count; i++) { [m.columnar addObject:m.structs[i].name]; }
+}
+/// `@interface Name (Category)`, or `@interface Name ()`, after its `(`
+- (void)extension:(Module *)m name:(String *)n line:(UInteger)line
+{
+    BOOL isCategory = ![self is:@")"]; Named *all = [Named called:n line:line]; MutableArray<String *> *locked = [MutableArray array]; MutableArray<String *> *strong = [MutableArray array];
+    if (isCategory) { [self name:@"the name of the category"]; }
+    [self expect:@")"];
+    if ([self is:@"<"]) {
+        MutableArray<String *> *kept = [MutableArray array]; [self kept:kept];
+        for (String *p in kept) { NamePair k = [NamePair new]; k.first = n; k.second = p; k.line = line; [m.keeps addObject:k]; }
+    }
+    [self interface:m into:all locked:locked strong:strong];
+    if (isCategory && all.fields.count > 0) { [self wrong:[String stringWithFormat:@"a category adds no properties to `%@`: put them in its @interface, or in `@interface %@ ()`", n, n] line:line]; }
+    if ([self failed]) { return; }
+    for (String *f in locked) { NamePair r = [NamePair new]; r.first = isCategory ? @"" : n; r.second = f; [m.readonly addObject:r]; }
+    for (String *f in strong) { NamePair r = [NamePair new]; r.first = n; r.second = f; [m.shared addObject:r]; }
+    [self moreFields:all.fields of:n to:m line:line];
+    [self accessorsOf:n]; [self checkNotC:all.sigs];
+    for (Sig *s in all.sigs) { s.isPrivate = !isCategory; }
+    [all.fields removeAllObjects];
+    [m.extensions addObject:all];
+}
+/// `@interface Node : Object`
+- (void)heapInterface:(Module *)m name:(String *)n line:(UInteger)line
+{
+    Named *all = [Named called:n line:line]; Named *class = [Named called:n line:line]; MutableArray<String *> *locked = [MutableArray array]; MutableArray<String *> *names = [MutableArray array];
+    if ([self is:@"<"]) { [self keeping:m type:n line:line]; }
+    self.onHeap = YES;
+    [self interface:m into:all locked:locked strong:names];
+    self.onHeap = NO;
+    [self checkNotC:all.sigs];
+    for (String *f in locked) { NamePair r = [NamePair new]; r.first = n; r.second = f; [m.readonly addObject:r]; }
+    [names removeAllObjects];
+    for (Field f in all.fields) { [names addObject:f.name]; [class.fields addObject:f]; }
+    if ([self hasTwice:names]) { [self wrong:[String stringWithFormat:@"two properties of `%@` have the same name", n] line:line]; }
+    [all.fields removeAllObjects];
+    [m.heap addObject:class]; [m.interfaces addObject:all];
+}
+/// An interface on `CLibrary`, or on `CObject`
+- (void)libraryInterface:(Module *)m name:(String *)n object:(BOOL)object line:(UInteger)line
+{
+    Named *all = [Named called:n line:line]; MutableArray<String *> *locked = [MutableArray array]; MutableArray<String *> *strong = [MutableArray array]; BOOL closes = NO;
+    [self interface:m into:all locked:locked strong:strong];
+    if (all.fields.count > 0) {
+        if (object) { [self wrong:[String stringWithFormat:@"a `CObject` has no properties: only C knows what is in a `%@`", n] line:line]; }
+        else { [self wrong:[String stringWithFormat:@"a `CLibrary` has no properties: `%@` is a set of functions", n] line:line]; }
+    }
+    for (Sig *s in all.sigs) {
+        [self checkC:s object:object];
+        if (s.isMethod && [s.selector isEqualToString:@"dealloc"] && s.gift == NothingGiven) { closes = YES; }
+    }
+    if (object) {
+        if (!closes) { [self wrong:[String stringWithFormat:@"which function of C closes a `%@`? It is called where the scope of one ends", n] line:line note:@"`@symbol(\"sqlite3_close\")` and `- (void)dealloc;`"]; }
+        [m.objects addObject:n];
+    }
+    [m.interfaces addObject:all];
+}
+- (void)interface:(Module *)m line:(UInteger)line
+{
+    String *n = [self name:@"an interface name"];
+    if ([self took:@"("]) { [self extension:m name:n line:line]; return; }
+    Named *other = [m interfaceNamed:n];
+    if (other != nil) { [self wrong:[@"duplicate @interface " stringByAppendingString:n] line:line note:[Files otherAt:other.line]]; }
+    for (Named *p in m.protocols) { if ([p.name isEqualToString:n]) { [self wrong:[String stringWithFormat:@"`%@` is already a protocol", n] line:line note:[Files otherAt:p.line]]; } }
+    BOOL isStruct = [self took:@":"];
+    if (isStruct) {
+        BOOL isShared = [self isWord:@"Wyve$Shared"]; BOOL isObject = [self isWord:@"Wyve$CObject"];
+        if (isShared || [self isWord:@"Wyve$Device"]) { [self skip:1]; [self device:m name:n shared:isShared line:line]; return; }
+        if ([self isWord:@"Wyve$Object"]) { [self skip:1]; [self heapInterface:m name:n line:line]; return; }
+        if (isObject || [self isWord:@"Wyve$CLibrary"]) { [self skip:1]; [self libraryInterface:m name:n object:isObject line:line]; return; }
+        String *base = [self name:@"`Wyve$Struct`"];
+        if (![base isEqualToString:@"Wyve$Struct"]) { [self wrong:[String stringWithFormat:@"`%@` cannot be built on: there is no inheritance, only `Wyve$Struct` for a struct", base] line:line]; }
+    }
+    if ([self is:@"<"]) {
+        if (isStruct) { [self keeping:m type:n line:line]; }
+        else {
+            MutableArray<String *> *kept = [MutableArray array]; [self kept:kept]; String *p = kept[0];
+            [self wrong:[String stringWithFormat:@"only a struct or an object can be a `%@`, as nothing else is a value that is passed: `@interface %@ : Wyve$Struct <%@>`", p, n, p] line:line];
+        }
+    }
+    Named *all = [Named called:n line:line]; MutableArray<String *> *locked = [MutableArray array]; MutableArray<String *> *strong = [MutableArray array];
+    if (isStruct && [self is:@"{"]) { MutableArray<Field> *own = [MutableArray array]; [self ownVariables:own]; for (Field f in own) { [all.fields addObject:f]; } }
+    [self interface:m into:all locked:locked strong:strong];
+    [self checkNotC:all.sigs];
+    if (!isStruct && all.fields.count > 0) { [self wrong:[String stringWithFormat:@"only a struct has properties: `@interface %@ : Wyve$Struct`", n] line:line]; }
+    if ([self failed]) { return; }
+    for (String *f in locked) { NamePair r = [NamePair new]; r.first = n; r.second = f; [m.readonly addObject:r]; }
+    for (String *f in strong) { NamePair r = [NamePair new]; r.first = n; r.second = f; [m.shared addObject:r]; }
+    [self accessorsOf:n];
+    if (isStruct) { [self addStruct:n fields:all.fields what:@"properties" to:m line:line]; }
+    [all.fields removeAllObjects];
+    [m.interfaces addObject:all];
+}
+
+// Devices, and what is shared
+
+/// `@property (atomic) UInt32 ticks;` of a `Shared`, without the `atomic`: there it is so, as in Objective-C, unless it says `nonatomic`.
+/// Does it?
+- (BOOL)atomic
+{
+    if (![self is:@"(" on:1]) { return NO; }
+    BOOL says = NO; BOOL not = NO;
+    for (UInteger at = self.at + 2; at < self.tokens.count && ![self.tokens[at] isSymbol:@")"]; at++) {
+        if ([self.tokens[at] isWord:@"atomic"]) { self.tokens[at].text = @"assign"; says = YES; }
+        if ([self.tokens[at] isWord:@"nonatomic"]) { not = YES; }
+    }
+    if (says && not) { [self wrong:@"a property is either `atomic` or `nonatomic`" line:[self ahead:0].line]; }
+    return not;
+}
+/// Where each register is, in front of the methods. Or the same for a `Shared`.
+- (void)registers:(Module *)m of:(Place *)d line:(UInteger)line
+{
+    UInt64 at = 0; BOOL shared = d.isShared;
+    while (![self failed]) {
+        UInteger here = [self ahead:0].line; BOOL moved = [self isAt:@"offset"];
+        if (moved && shared) { [self wrong:@"@offset is for a `Device`: where something is in memory is up to the compiler" line:here]; }
+        if (moved) { [self skip:1]; [self expect:@"("]; at = [self count:@"how many bytes from the start of the device"]; [self expect:@")"]; }
+        if (![self isAt:@"property"]) {
+            if (moved) { [self wrong:@"@offset goes before the @property of a register" line:here]; }
+            return;
+        }
+        BOOL isGuarded = shared && [self atomic]; MutableArray<Field> *fields = [MutableArray array]; Traits t = [self property:fields];
+        for (Accessor a in self.accessors) { if (a.of.length == 0) { [self wrong:@"`getter=` and `setter=` are for the properties of a struct" line:here]; } }
+        if (shared && t.locked) { [self wrong:@"a `readonly` property of a `Shared` would be zero for ever" line:here]; }
+        if ([self failed]) { return; }
+        for (Field f in fields) {
+            UInt64 size = 0;
+            if (f.of.length == 0) { size = f.number == ByteNumber ? 1 : f.number == UInt32Number ? 4 : f.number == UInt64Number || f.number == WideNumber ? 8 : 0; }
+            if (size == 0) {
+                if (shared) { [self wrong:[String stringWithFormat:@"`%@` is shared, so it is a `Byte`, a `UInt32` or a `UInt64`: a processor changes these in one step", f.name] line:here]; }
+                else { [self wrong:[String stringWithFormat:@"the register `%@` is a `Byte`, a `UInt32` or a `UInt64`: other types say nothing of its bits", f.name] line:here]; }
+                return;
+            }
+            if (moved && at % size != 0) { [self wrong:[String stringWithFormat:@"`%@` has %llu bytes, so it is at a multiple of that, and %llu is none", f.name, size, at] line:here]; return; }
+            at = (at + size - 1) / size * size;
+            for (Register r in d.registers) { if (at < r.at + r.bits / 8 && r.at < at + size) { [self wrong:[String stringWithFormat:@"`%@` is where `%@` is", f.name, r.name] line:here]; } }
+            for (Register r in d.registers) { if ([r.name isEqualToString:f.name]) { [self wrong:[String stringWithFormat:@"duplicate register in `%@`", d.name] line:here]; } }
+            if (t.locked) { NamePair r = [NamePair new]; r.first = d.name; r.second = f.name; [m.readonly addObject:r]; }
+            if (isGuarded) { [d.guarded addObject:f.name]; }
+            Register r = [Register new]; r.name = f.name; r.bits = size * 8; r.at = at;
+            [d.registers addObject:r];
+            at += size;
+        }
+    }
+}
+- (void)device:(Module *)m name:(String *)n shared:(BOOL)shared line:(UInteger)line
+{
+    Place *d = [Place new]; d.name = n; d.isShared = shared; d.registers = [MutableArray array]; d.guarded = [MutableArray array];
+    [self registers:m of:d line:line];
+    if (d.registers.count == 0) {
+        if (shared) { [self wrong:[String stringWithFormat:@"`%@` has nothing to share: `@property (atomic) UInteger count;`", n] line:line]; }
+        else { [self wrong:[String stringWithFormat:@"the device `%@` has no registers: `@property UInt32 data;`", n] line:line]; }
+    }
+    Named *all = [Named called:n line:line]; MutableArray<String *> *locked = [MutableArray array]; MutableArray<String *> *strong = [MutableArray array];
+    [self interface:m into:all locked:locked strong:strong];
+    if (all.fields.count > 0) { [self wrong:[String stringWithFormat:@"the %@ of `%@` go before its methods", shared ? @"properties" : @"registers", n] line:line]; }
+    Field place = [Field new]; place.name = @"$at"; place.number = UInt64Number; MutableArray<Field> *fields = [MutableArray array]; [fields addObject:place];
+    [self addStruct:n fields:fields what:@"registers" to:m line:line];
+    for (Sig *s in all.sigs) {
+        if (shared || !s.contracts.interrupts) { continue; }
+        if (!s.isMethod || s.params.count > 0 || s.gift != NothingGiven) {
+            [self wrong:[String stringWithFormat:@"nobody is there to give `%@` something, or to take it: an interrupt calls a `- (void)` method without arguments", s.selector] line:s.line];
+        }
+        Interrupt i = [Interrupt new]; i.number = s.contracts.interrupt; i.at = s.contracts.interruptAt; i.type = n; i.selector = s.selector; i.line = s.line;
+        for (Interrupt o in m.interrupts) {
+            if (o.number == i.number) { [self wrong:[String stringWithFormat:@"interrupt %llu already calls `%@` of `%@`", o.number, o.selector, o.type] line:s.line note:[Files otherAt:o.line]]; }
+        }
+        [m.interrupts addObject:i];
+    }
+    [m.devices addObject:d]; [m.interfaces addObject:all];
+}
+/// `int main(void) { … }`: a method like any other to the rest, on an interface of its own
+- (void)main:(Module *)m line:(UInteger)line
+{
+    Token name = [self next];
+    if (![name isWord:@"main"]) { [self wrong:@"the one function outside an @implementation is `int main(void)`" line:name.line]; }
+    [self expect:@"("];
+    if ([self isWord:@"void"]) { [self skip:1]; }
+    if (![self is:@")"]) { [self unsupported:@"arguments of `main`" line:name.line]; }
+    [self expect:@")"]; [self expect:@"{"];
+    Sig *s = [Sig named:@"main" line:line]; s.gift = NumberGiven; s.number = IntNumber;
+    Method *one = [Method with:s]; [self statements:NO into:one.body];
+    // as in C, reaching the end of `main` is fine
+    if (one.body.count == 0 || one.body[one.body.count - 1].kind != ReturnStmt) { [one.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:[Flow number:0]]]; }
+    Named *other = [m interfaceNamed:@"WYVProgram"];
+    if (other != nil) { [self wrong:@"there are two `main`s" line:line note:[Files otherAt:other.line]]; }
+    Named *i = [Named called:@"WYVProgram" line:line]; [i.sigs addObject:s]; [m.interfaces addObject:i];
+    Named *d = [Named called:@"WYVProgram" line:line]; [d.methods addObject:one]; [m.implementations addObject:d];
+}
+/// Properties from an `@interface Name ()`, or the variables of an @implementation, after those of the first @interface. In the same file, so
+/// that all that sees the struct sees how large it is.
+- (void)moreFields:(Array<Field> *)fields of:(String *)n to:(Module *)m line:(UInteger)line
+{
+    if (fields.count == 0) { return; }
+    Named *first = [m interfaceNamed:n]; Named *s = [m structNamed:n]; BOOL isHere = NO;
+    if (first != nil) { isHere = [Files is:first.line sameAs:line]; }
+    if (!isHere) { [self wrong:[String stringWithFormat:@"more properties of `%@` belong in the file with its first @interface, as they say how large it is", n] line:line]; }
+    if (s == nil) { [self wrong:[String stringWithFormat:@"`%@` is no class with properties: that is `@interface %@ : Struct`", n, n] line:line]; }
+    if ([self failed]) { return; }
+    for (Field f in fields) {
+        BOOL found = NO; BOOL same = NO; BOOL locked = NO;
+        for (Field g in s.fields) { if (!found && [g.name isEqualToString:f.name]) { found = YES; same = g.number == f.number && [g.of isEqualToString:f.of]; } }
+        for (NamePair r in m.readonly) { if ([r.first isEqualToString:n] && [r.second isEqualToString:f.name]) { locked = YES; } }
+        if (!found) { [s.fields addObject:f]; }
+        // `readonly` for others, and `readwrite` here: only the methods may change it, by `self.x`, too
+        else if (same && locked) { NamePair r = [NamePair new]; r.first = [n stringByAppendingString:@" own"]; r.second = f.name; [m.readonly addObject:r]; }
+        else { [self wrong:[String stringWithFormat:@"`%@` is already a property of `%@`", f.name, n] line:line]; }
+    }
+}
+- (void)addStruct:(String *)n fields:(Array<Field> *)fields what:(String *)what to:(Module *)m line:(UInteger)line
+{
+    Named *s = [Named called:n line:line]; MutableArray<String *> *names = [MutableArray array];
+    if (fields.count == 0 && [what isEqualToString:@"fields"]) { [self wrong:[String stringWithFormat:@"the struct `%@` has no %@", n, what] line:line]; }
+    for (Field f in fields) { [names addObject:f.name]; [s.fields addObject:f]; }
+    if ([self hasTwice:names]) { [self wrong:[String stringWithFormat:@"duplicate field in `%@`", n] line:line]; }
+    if ([Numbers named:n] != NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is already a type", n] line:line]; }
+    [m.structs addObject:s];
+}
+@end

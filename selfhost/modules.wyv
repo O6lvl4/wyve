@@ -1,0 +1,101 @@
+// Reads each file as a whole, and prints all that the parser makes of it, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Declarations.wyv"
+#import "Show.wyv"
+
+@interface ShowModule
++ (void)gives:(Gives)g into:(MutableString *)out;
++ (void)names:(Array<String *> *)all into:(MutableString *)out;
++ (void)sig:(Sig *)s into:(MutableString *)out;
++ (void)fields:(Array<Field> *)all into:(MutableString *)out;
++ (void)pairs:(String *)what of:(Array<NamePair> *)all;
++ (void)interfaces:(String *)what of:(Array<Named *> *)all;
++ (void)file:(String *)path;
++ (void)module:(Module *)m;
+@end
+@implementation ShowModule
++ (void)gives:(Gives)g into:(MutableString *)out { [out appendFormat:@" gives %d %@ %@ %@", (int)g.kind, [Numbers nameOf:g.number], g.how, g.name]; }
++ (void)names:(Array<String *> *)all into:(MutableString *)out { [out appendString:@" ["]; for (String *n in all) { [out appendFormat:@"%@,", n]; } [out appendString:@"]"]; }
++ (void)sig:(Sig *)s into:(MutableString *)out
+{
+    Contracts *c = s.contracts;
+    [out appendFormat:@"  %zu %@ %@ %@", s.line, s.isMethod ? @"-" : @"+", s.selector, s.first];
+    [ShowModule gives:[s gives] into:out];
+    for (Param *p in s.params) { [out appendFormat:@" (%@ %@ %@ %d %d %d)", p.name, [Numbers nameOf:p.number], p.typeName, p.isPointer, p.isConst, p.noalias]; }
+    [ShowModule names:s.fixed into:out]; [out appendFormat:@" %d", s.isPrivate];
+    [ShowModule names:c.seen into:out];
+    if (c.hasEffect) { [out appendString:@" effect"]; [ShowModule names:c.reads into:out]; [ShowModule names:c.writes into:out]; }
+    if (c.vectorizes) { [out appendFormat:@" vectorize %llu %llu", c.width, c.interleave]; }
+    for (NamePair b in c.bounds) { [out appendFormat:@" bounds %@ %@", b.first, b.second]; }
+    for (Count b in c.limits) { [out appendFormat:@" limit %@ %llu", b.name, b.count]; }
+    for (Count b in c.aligns) { [out appendFormat:@" align %@ %llu", b.name, b.count]; }
+    if (c.interrupts) { [out appendFormat:@" interrupt %llu %llu", c.interrupt, c.interruptAt]; }
+    [out appendFormat:@" %d %d %llu %llu %llu %zu %d %d %@ %@", c.airborne, (int)c.accel, c.threads, c.peak, c.peakSize, c.peakLine, c.reassoc, c.isTask, c.symbol, c.link];
+}
++ (void)fields:(Array<Field> *)all into:(MutableString *)out { for (Field f in all) { [out appendFormat:@" (%@ %@ %@)", f.name, [Numbers nameOf:f.number], f.of]; } }
++ (void)pairs:(String *)what of:(Array<NamePair> *)all { for (NamePair p in all) { Log(@"%@ %@ %@ %zu %d", what, p.first, p.second, p.line, p.isLocked); } }
++ (void)interfaces:(String *)what of:(Array<Named *> *)all
+{
+    MutableString *out = [MutableString string];
+    for (Named *n in all) {
+        Log(@"%@ %@ %zu", what, n.name, n.line);
+        for (Sig *s in n.sigs) { [out setString:@""]; [ShowModule sig:s into:out]; Log(@"%@", out); }
+    }
+}
++ (void)module:(Module *)m
+{
+    MutableString *out = [MutableString string];
+    [ShowModule interfaces:@"interface" of:m.interfaces];
+    for (Named *n in m.implementations) {
+        Log(@"implementation %@ %zu", n.name, n.line);
+        for (Method *d in n.methods) { [out setString:@""]; [ShowModule sig:d.sig into:out]; [out appendString:@" "]; [Show statements:d.body into:out]; Log(@"%@", out); }
+    }
+    [ShowModule interfaces:@"extension" of:m.extensions];
+    for (Constant *c in m.constants) { [out setString:@""]; [out appendFormat:@"constant %@ %@ %zu ", c.name, [Numbers nameOf:c.number], c.line]; [Show expression:c.value into:out]; Log(@"%@", out); }
+    for (Named *n in m.arrays) { [out setString:@""]; [out appendFormat:@"array %@ %zu ", n.name, n.line]; [Show statements:n.body into:out]; Log(@"%@", out); }
+    for (Members e in m.enums) { Log(@"enum %zu %zu", e.first, e.count); }
+    for (Named *n in m.structs) { [out setString:@""]; [out appendFormat:@"struct %@", n.name]; [ShowModule fields:n.fields into:out]; Log(@"%@", out); }
+    [ShowModule pairs:@"readonly" of:m.readonly]; [ShowModule pairs:@"shared" of:m.shared];
+    for (String *n in m.columnar) { Log(@"columnar %@", n); }
+    for (Place *d in m.devices) {
+        [out setString:@""]; [out appendFormat:@"device %@ %d", d.name, d.isShared];
+        for (Register r in d.registers) { [out appendFormat:@" (%@ %llu %llu)", r.name, r.bits, r.at]; }
+        [ShowModule names:d.guarded into:out]; Log(@"%@", out);
+    }
+    for (Interrupt i in m.interrupts) { Log(@"interrupt %llu %llu %@ %@ %zu", i.number, i.at, i.type, i.selector, i.line); }
+    for (Named *n in m.heap) { [out setString:@""]; [out appendFormat:@"heap %@ %zu", n.name, n.line]; [ShowModule fields:n.fields into:out]; Log(@"%@", out); }
+    for (String *n in m.objects) { Log(@"object %@", n); }
+    [ShowModule interfaces:@"protocol" of:m.protocols];
+    [ShowModule pairs:@"keeps" of:m.keeps]; [ShowModule pairs:@"asked" of:m.asked]; [ShowModule pairs:@"optional" of:m.optional]; [ShowModule pairs:@"forward" of:m.forwards];
+}
++ (void)file:(String *)path
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1;
+    if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); return; }
+    Namer n = [Namer new];
+    if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); return; }
+    Parser p = [Parser new]; BOOL begins = YES;
+    // what the first lines import is looked at elsewhere
+    for (Token t in n.tokens) { if (t.kind != ImportToken) { begins = NO; } if (!begins) { [p.tokens addObject:t]; } }
+    Module *m = [Module empty];
+    [p moduleInto:m];
+    if (p.why.length > 0) { Log(@"%zu wrong %@ | %@", p.whyLine, p.why, p.note); return; }
+    [ShowModule module:m];
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [ShowModule file:given[k]]; } }
+    return 0;
+}

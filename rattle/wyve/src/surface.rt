@@ -499,7 +499,7 @@ impl Program {
             }
             Expr::Cond(_, a, b) => self.seen_as(env, a).or(self.seen_as(env, b)),
             // what the methods of a string give, as in `[[s uppercaseString] substringFromIndex:1]`
-            Expr::Call(x, f, _) if gives_text(f) && (x == "Wyve$String" || lookup(env, x).map_or(false, |t| t == "Wyve$String")) => Some(String::from("Wyve$String")),
+            Expr::Call(x, f, _) if gives_text(f) && (x == "Wyve$String" || self.seen_as(env, &Expr::Var(x.clone())).map_or(false, |t| t == "Wyve$String")) => Some(String::from("Wyve$String")),
             Expr::Send(to, f, _) if gives_text(f) && self.seen_as(env, to).map_or(false, |t| t == "Wyve$String") => Some(String::from("Wyve$String")),
             e => self.type_of_made(env, e),
         }.filter(|t| self.is_held(t))
@@ -567,8 +567,9 @@ impl Program {
 
     /// Does it call a method of the program, which may do more than give something back?
     fn acts(&self, env: &Holds, e: &Expr) -> bool {
-        let is_own = |x: &str| !x.starts_with('#') && !x.starts_with("Wyve$") && lookup(env, &head_of(x)).map_or(true, |t| !t.is_empty() && t != "Wyve$String");
-        matches!(e, Expr::Call(x, s, _) if s != "#make" && is_own(x)) || matches!(e, Expr::Send(_, _, _)) || e.parts().into_iter().any(|a| self.acts(env, a))
+        let is_text = |e: &Expr| self.seen_as(env, e).map_or(false, |t| t == "Wyve$String");
+        let is_own = |x: &str| !(x.contains('.') && is_text(&Expr::Var(String::from(x)))) && !x.starts_with('#') && !x.starts_with("Wyve$") && lookup(env, &head_of(x)).map_or(true, |t| !t.is_empty() && t != "Wyve$String");
+        matches!(e, Expr::Call(x, s, _) if s != "#make" && is_own(x)) || matches!(e, Expr::Send(to, _, _) if !is_text(to)) || e.parts().into_iter().any(|a| self.acts(env, a))
     }
 
     /// A name for `e` in front of the statement, if it is plain to see what it is.

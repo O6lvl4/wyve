@@ -3,67 +3,14 @@
 #import "Lexer.wyv"
 #import "Names.wyv"
 #import "Tree.wyv"
-#import "Format.wyv"
 #import "Parser.wyv"
 #import "Statements.wyv"
+#import "Show.wyv"
 
-@interface Show
-+ (void)token:(Token)t into:(MutableString *)out;
-+ (void)expression:(Expr *)e into:(MutableString *)out;
-+ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out;
+@interface Reader
 + (void)file:(String *)path;
 @end
-@implementation Show
-+ (void)token:(Token)t into:(MutableString *)out
-{
-    [out appendFormat:@" %zu", t.line];
-    switch (t.kind) {
-        case EndToken: [out appendString:@"$"]; break;
-        case TextToken: [out appendFormat:@"\"%@", [Format hexadecimal:t.text]]; break;
-        case IntToken: case FloatToken: case DoubleToken: [out appendFormat:@"#%llu", t.number]; break;
-        default: [out appendFormat:@":%@", t.text]; break;
-    }
-}
-+ (void)expression:(Expr *)e into:(MutableString *)out
-{
-    switch (e.kind) {
-        case IntExpr: [out appendFormat:@"%llu", e.number]; return;
-        case FloatExpr: [out appendFormat:@"f%llu", e.number]; return;
-        case DoubleExpr: [out appendFormat:@"d%llu", e.number]; return;
-        case BoolExpr: [out appendString:e.number == 1 ? @"YES" : @"NO"]; return;
-        case TextExpr: [out appendFormat:@"\"%@", [Format hexadecimal:e.name]]; return;
-        case VarExpr: [out appendFormat:@"`%@", e.name]; return;
-        case IndexExpr: [out appendFormat:@"(at %@", e.name]; break;
-        case BinaryExpr: [out appendFormat:@"(%@", [Numbers signOf:e.op]]; break;
-        case NegExpr: [out appendString:@"(neg"]; break;
-        case NotExpr: [out appendString:@"(not"]; break;
-        case FmaExpr: [out appendString:@"(fma"]; break;
-        case CondExpr: [out appendString:@"(if"]; break;
-        case CastExpr: [out appendFormat:@"(as %@", [Numbers nameOf:e.type]]; break;
-        case CallExpr: [out appendFormat:@"(call %@ %@", e.name, e.selector]; break;
-        case SendExpr: [out appendFormat:@"(send %@", e.selector]; break;
-        case BlockExpr:
-            [out appendFormat:@"(block %zu", e.line];
-            for (BlockParam p in e.params) { [out appendFormat:@" %@ %@,", p.type, p.name]; }
-            for (Token t in e.body) { [Show token:t into:out]; }
-            break;
-    }
-    for (Expr *p in e.parts) { [out appendString:@" "]; [Show expression:p into:out]; }
-    [out appendString:@")"];
-}
-+ (void)statements:(Array<Stmt *> *)all into:(MutableString *)out
-{
-    Array<String *> *names = @[@"log", @"assign", @"set", @"declare", @"when", @"while", @"return", @"do", @"leave", @"record", @"records", @"pointer", @"growing", @"pool", @"buffer", @"loop"];
-    [out appendString:@"{"];
-    for (Stmt *s in all) {
-        [out appendFormat:@" (%@ %zu %@ %@ %@ %d %llu %llu", names[(int)s.kind], s.line, s.name, s.type, [Numbers nameOf:s.number], s.flag, s.low, s.sub];
-        for (String *p in s.pieces) { [out appendFormat:@" %@", p]; }
-        for (Expr *e in s.exprs) { [out appendString:@" "]; [Show expression:e into:out]; }
-        if (s.kind == IfStmt || s.kind == WhileStmt || s.kind == PoolStmt || s.kind == LoopStmt) { [out appendString:@" "]; [Show statements:s.body into:out]; [Show statements:s.other into:out]; }
-        [out appendString:@")"];
-    }
-    [out appendString:@"}"];
-}
+@implementation Reader
 + (void)file:(String *)path
 {
     Result<String *> *text = [String stringWithContentsOfFile:path];
@@ -101,6 +48,6 @@
 int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments;
-    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Show file:given[k]]; } }
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Reader file:given[k]]; } }
     return 0;
 }

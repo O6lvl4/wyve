@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, Write};
 use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
 use wyve::parse::Parser;
-use wyve::tree::{Expr, Gives, Number, Stmt, Type};
+use wyve::tree::{Accel, Expr, Field, Gives, Module, Number, Sig, Stmt, Type};
 
 fn hexadecimal(text: &[u8]) -> String {
     text.iter().map(|b| format!("{b:02x}")).collect()
@@ -162,11 +162,149 @@ fn show_all(tokens: Vec<Token>, out: &mut String) {
     }
 }
 
+fn names(all: &[String]) -> String {
+    let mut out = String::from(" [");
+    for n in all.iter() {
+        out.push_str(&format!("{n},"));
+    }
+    out + "]"
+}
+
+fn show_sig(s: &Sig, out: &mut String) {
+    let c = &s.contracts;
+    out.push_str(&format!("  {} {} {} {}", s.line, if s.method { "-" } else { "+" }, s.selector, s.first));
+    out.push_str(&match &s.gives {
+        Gives::Nothing => String::from(" gives 0 none  "),
+        Gives::Value(n) => format!(" gives 1 {}  ", n.name()),
+        Gives::Array(n) => format!(" gives 2 {}  ", n.name()),
+        Gives::String => String::from(" gives 3 none  "),
+        Gives::Struct(n) => format!(" gives 4 none  {n}"),
+        Gives::Held(how, n) => format!(" gives 5 none {how} {n}"),
+    });
+    for p in s.params.iter() {
+        let (number, name, pointer, fixed) = match &p.ty {
+            Type::Value(n) => (n.name(), "", false, false),
+            Type::Pointer(n, fixed) => (n.name(), "", true, *fixed),
+            Type::Record(n, pointer, fixed) => ("none", n.as_str(), *pointer, *fixed),
+        };
+        out.push_str(&format!(" ({} {number} {name} {} {} {})", p.name, pointer as u8, fixed as u8, p.noalias as u8));
+    }
+    out.push_str(&format!("{} {}{}", names(&s.fixed), s.is_private as u8, names(&c.seen)));
+    if let Some((reads, writes)) = &c.effect {
+        out.push_str(&format!(" effect{}{}", names(reads), names(writes)));
+    }
+    if let Some((width, interleave)) = &c.vectorize {
+        out.push_str(&format!(" vectorize {} {}", width.unwrap_or(0), interleave.unwrap_or(0)));
+    }
+    for b in c.bounds.iter() {
+        out.push_str(&format!(" bounds {} {}", b.0, b.1));
+    }
+    for b in c.limits.iter() {
+        out.push_str(&format!(" limit {} {}", b.0, b.1));
+    }
+    for b in c.aligns.iter() {
+        out.push_str(&format!(" align {} {}", b.0, b.1));
+    }
+    if let Some((number, at)) = &c.interrupt {
+        out.push_str(&format!(" interrupt {number} {at}"));
+    }
+    let accel = match c.accel {
+        None => 0,
+        Some(Accel::Outer) => 1,
+        Some(Accel::Transpose) => 2,
+        Some(Accel::Product) => 3,
+        Some(Accel::Scan) => 4,
+        Some(Accel::Near) => 5,
+        Some(Accel::Order) => 6,
+    };
+    let (percent, size, line) = c.peak.as_ref().map_or((0, 0, 0), |g| (g.percent, g.size.unwrap_or(0), g.line));
+    let word = |s: &Option<String>| s.clone().unwrap_or_default();
+    out.push_str(&format!(" {} {accel} {} {percent} {size} {line} {} {} {} {}", c.airborne as u8, c.threads, c.reassoc as u8, c.task.is_some() as u8, word(&c.symbol), word(&c.link)));
+}
+
+fn show_interfaces(what: &str, all: &[(String, Vec<Sig>, u64)], out: &mut String) {
+    for (n, sigs, line) in all.iter() {
+        out.push_str(&format!("{what} {n} {line}\n"));
+        for s in sigs.iter() {
+            show_sig(s, out);
+            out.push('\n');
+        }
+    }
+}
+
+fn show_fields(all: &[Field], out: &mut String) {
+    for (n, ty, of) in all.iter() {
+        out.push_str(&format!(" ({n} {} {})", ty.name(), of.clone().unwrap_or_default()));
+    }
+    out.push('\n');
+}
+
+fn show_module(m: &Module, out: &mut String) {
+    show_interfaces("interface", &m.ifaces, out);
+    for (n, defs, line) in m.impls.iter() {
+        out.push_str(&format!("implementation {n} {line}\n"));
+        for (s, body) in defs.iter() {
+            show_sig(s, out);
+            out.push(' ');
+            show_all_of(body, out);
+            out.push('\n');
+        }
+    }
+    show_interfaces("extension", &m.extensions, out);
+    for c in m.defs.iter() {
+        out.push_str(&format!("constant {} {} {} ", c.name, c.ty.map_or("none", |n| n.name()), c.line));
+        show(&c.value, out);
+        out.push('\n');
+    }
+    for (n, line, body) in m.arrays.iter() {
+        out.push_str(&format!("array {n} {line} "));
+        show_all_of(body, out);
+        out.push('\n');
+    }
+    for e in m.enums.iter() {
+        out.push_str(&format!("enum {} {}\n", e.first().copied().unwrap_or(0), e.len()));
+    }
+    for (n, fields) in m.structs.iter() {
+        out.push_str(&format!("struct {n}"));
+        show_fields(fields, out);
+    }
+    let mut pair = |what: &str, a: &str, b: &str, line: u64, locked: bool| out.push_str(&format!("{what} {a} {b} {line} {}\n", locked as u8));
+    m.readonly.iter().for_each(|p| pair("readonly", &p.0, &p.1, 0, false));
+    m.shared.iter().for_each(|p| pair("shared", &p.0, &p.1, 0, false));
+    for n in m.columnar.iter() {
+        out.push_str(&format!("columnar {n}\n"));
+    }
+    for (n, d) in m.devices.iter() {
+        out.push_str(&format!("device {n} {}", d.shared as u8));
+        for r in d.registers.iter() {
+            out.push_str(&format!(" ({} {} {})", r.0, r.1, r.2));
+        }
+        out.push_str(&format!("{}\n", names(&d.guarded)));
+    }
+    for i in m.interrupts.iter() {
+        out.push_str(&format!("interrupt {} {} {} {} {}\n", i.number, i.at, i.iface, i.selector, i.line));
+    }
+    for c in m.heap.iter() {
+        out.push_str(&format!("heap {} {}", c.name, c.line));
+        show_fields(&c.fields, out);
+    }
+    for n in m.objects.iter() {
+        out.push_str(&format!("object {n}\n"));
+    }
+    show_interfaces("protocol", &m.protocols, out);
+    let mut pair = |what: &str, a: &str, b: &str, line: u64, locked: bool| out.push_str(&format!("{what} {a} {b} {line} {}\n", locked as u8));
+    m.keeps.iter().for_each(|p| pair("keeps", &p.0, &p.1, p.2, false));
+    m.asked.iter().for_each(|p| pair("asked", &p.0, &p.1, 0, p.2));
+    m.optional.iter().for_each(|p| pair("optional", &p.0, "", p.1, false));
+    m.forwards.iter().for_each(|p| pair("forward", &p.0, &p.1, p.2, false));
+}
+
 fn main() {
     let exprs = env::args().nth(1).is_some_and(|a| a == "exprs");
     let mut out = String::new();
     let mut inside = false;
-    let mut names = exprs;
+    let modules = env::args().nth(1).is_some_and(|a| a == "modules");
+    let mut names = exprs || modules;
     let mut narrow = false;
     let mut own: Vec<String> = Vec::new();
     let mut args = env::args().skip(2);
@@ -208,6 +346,15 @@ fn main() {
                 continue;
             }
         };
+        if modules {
+            // what the first lines import is looked at elsewhere
+            let first = tokens.iter().position(|t| !matches!(t.kind, Kind::Import(_))).unwrap_or(0);
+            match Parser::new(tokens[first..].to_vec()).module() {
+                Ok(m) => show_module(&m, &mut out),
+                Err(m) => out.push_str(&format!("{} wrong {} | {}\n", m.line, m.message, m.notes.join(" "))),
+            }
+            continue;
+        }
         if exprs {
             show_all(tokens, &mut out);
             continue;

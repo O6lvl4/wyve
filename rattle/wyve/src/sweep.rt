@@ -295,7 +295,8 @@ pub fn brought(s: &Code, known: &mut Vec<String>, set: &[(Number, String)], out:
             let mut or = known.clone();
             brought(b, &mut or, set, out);
             // what only one of them sets may still be from the round before
-            known.extend(then.into_iter().filter(|x| or.contains(x)));
+            let both: Vec<String> = then.into_iter().filter(|x| or.contains(x) && !known.contains(x)).collect();
+            known.extend(both);
         }
         _ => {}
     }

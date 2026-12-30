@@ -173,7 +173,8 @@ INLINE = {  # name: (source, exit code, WVN code)
     "peak: past the limit": (src(loop("x[i] = s;"), "@limit(n: 100) @peak(50%, at: 101)"), REFUSED, None),
     "peak: two loops":    (src(loop("x[i] = s;") + loop("x[i] = s;"), "@peak(50%)"), UNSUPPORTED, None),
     "peak: a function":   (text("return;", "@peak(50%)"), UNSUPPORTED, None),
-  "nested loop":       (src(loop(loop("x[i] = s;"))), UNSUPPORTED, None),
+  "nested loop":       (src(loop("for (UInteger j = 0; j < n; j++) { x[j] = s; }")), UNSUPPORTED, None),
+  "nested loop, one name": (src(loop(loop("x[i] = s;"))), REFUSED, None),
   "bounds: canonical":       (src(loop("x[i] = y[i];"), B), OK, None),
   "bounds: ahead":           (src(loop("x[i] = y[i + 1];"), B), REFUSED, "WVN070"),
   "bounds: ahead, narrowed": (src(bloop("i + 1 < n", "x[i] = y[i + 1];"), B), OK, None),
@@ -6253,6 +6254,8 @@ PROGRAMS = {
     'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
     'chosen_late': '001 7 1\n010 7 2\n011 6 4\n110 5 6\n0 1 11\nzx\n1\n2 2\nyes\n',
+    'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
+    'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -6698,7 +6701,7 @@ tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_
 RESULT_OBJECTS = '@interface Node : Object\n@property int key;\n@property (strong) Node *left;\n@property (weak) Node *up;\n@end\n@implementation Node\n@end\n@interface Other : Object\n@property int k;\n@end\n@implementation Other\n@end\n@interface U\n+ (Result<Node *> *)make:(int)k;\n+ (Result<Node *> *)churn:(int)k;\n+ (Result<Node *> *)pool:(int)k;\n+ (int)drain:(int)k;\n+ (int)two:(Result<Node *> *)r and:(int)k;\n@end\n@implementation U\n+ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }\n+ (Result<Node *> *)churn:(int)k { int s = [U drain:k]; return [U make:s]; }\n+ (Result<Node *> *)pool:(int)k { return [U make:k]; }\n+ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }\n+ (int)two:(Result<Node *> *)r and:(int)k { int d = [U drain:k]; return r.ok ? r.value.key + d : d; }\n@end\n'
 def result_objects():
     """A result with an object in it, which stays as long as somebody can look at it."""
-    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n"
+    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n6\n"
     rc, out = run(WYVEC, "run", HERE / "tests/result_objects.wyv"); expect((rc, out) == (0, want), (rc, out))
     wrong = [
         ('Result<Node *> *r = [U make:4]; Log(@"%d", r.value.key);', '`r` may have no value here'),
@@ -7094,6 +7097,77 @@ def large_pages():
             rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
             expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
 tests["large pages"] = large_pages
+
+def static_programs():
+    """With `--static` a program needs no library where it runs, and does the same."""
+    with tempfile.TemporaryDirectory() as d:
+        a, b = Path(d) / "a", Path(d) / "b"; rc, out = run(WYVEC, "exe", HERE / "tests/dates.wyv", "--static", "-o", a)
+        if sys.platform == "darwin": expect(rc == 1 and "`--static` is for Linux" in out and not a.exists(), out); return
+        expect((rc, out) == (0, ""), out); rc, out = run(WYVEC, "exe", HERE / "tests/dates.wyv", "-o", b); expect(rc == 0, out)
+        expect(run(a) == run(b), run(a)); expect(b"ld-linux" in b.read_bytes() and b"ld-linux" not in a.read_bytes()[:4096], "it asks for a library")
+        rc, out = run(WYVEC, "exe", HERE / "tests/waits.wyv", "--quick", "--static", "-o", a); expect((rc, out) == (0, ""), out)
+        rc, out = run(a); expect((rc, out) == (0, (HERE / "tests/waits.txt").read_text()), out)
+tests["static programs"] = static_programs
+
+def array_from_a_place():
+    """`self.bytes + n` is the array from its element `n` on, not from behind its end. It is not written through: that was lost."""
+    src = """@interface K
+@bounds(b: n)
++ (int)sum:(const Byte *)b count:(UInteger)n;
+@bounds(b: n)
++ (void)fill:(Byte *)b count:(UInteger)n;
+@end
+@implementation K
++ (int)sum:(const Byte *)b count:(UInteger)n { int s = 0; for (UInteger i = 0; i < n; i++) { s = s * 10 + (int)b[i]; } return s; }
++ (void)fill:(Byte *)b count:(UInteger)n { for (UInteger i = 0; i < n; i++) { b[i] = 'x'; } }
+@end
+@interface P : Struct
+@property MutableArray<Byte> *bytes;
+- (int)from:(UInteger)at;
+- (int)more:(UInteger)at;
+@end
+@implementation P
+- (int)from:(UInteger)at { return [K sum:self.bytes + at count:3]; }
+- (int)more:(UInteger)at { [self.bytes addObject:9]; return [K sum:self.bytes + at count:3]; }
+@end
+int main(void) { @autoreleasepool {
+    P o = [P new], p = [P new];
+    for (int i = 0; i < 8; i++) { [o.bytes addObject:0]; [p.bytes addObject:(Byte)i]; }
+    Log(@"%d %d %d", [p from:0], [p from:3], [p from:5]); Log(@"%d %d", [p more:3], [p more:7]);
+    LAST
+} return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src.replace("LAST", "")); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "12 345 567\n345 799\n"), (rc, out))
+        f.write_text(src.replace("LAST", 'Log(@"%d", [p from:11]);')); rc, out = run(WYVEC, "run", f); expect(rc in (132, 133), (rc, out))
+        for before in ("", "[self.bytes addObject:9]; "):
+            f.write_text(src.replace("LAST", "").replace("return [K sum:self.bytes + at count:3]; }\n- ", before + "[K fill:self.bytes + at count:3]; return 0; }\n- ")); rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and "may write through `b`" in out, (rc, out))
+tests["an array from one of its places on"] = array_from_a_place
+
+DECLARED = ["int a = 1;", 'String *a = @"s";', "P a = {1};", "MutableArray<int> *a = [MutableArray array];", "Array<int> *a = @[1];", "MutableDictionary<int> *a = [MutableDictionary dictionary];", "int a[2] = {1, 2};"]
+def declared_once():
+    """A name is not declared again where it is known, whatever the two are. One after the other they may have the same."""
+    top = "@interface P : Struct\n@property int k;\n@end\n"
+    pairs = [(x, y) for x in DECLARED for y in DECLARED]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            x, y = pairs[k]; out = []
+            for n, body in enumerate([f"{x} if (YES) {{ {y} }}", f"{x} {y}", f"for (int a = 0; a < 1; a++) {{ {y} }}", f"{{ {x} }} {{ {y} }}", f"{{ {x} }} {y}", f"{{ {x} }} int (^f)(int) = ^int(int a) {{ return a; }}; Log(@\"%d\", f(1));"]):
+                f = Path(d) / f"{k}_{n}.wyv"; f.write_text(top + in_main(body)); out.append((body, n, *run(WYVEC, "check", f)))
+            return out
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for body, n, rc, out in (x for xs in pool.map(one, range(len(pairs))) for x in xs):
+                expect(rc != 0 and "`a` is already defined" in out if n < 3 else rc == 0, (body, rc, out))
+tests["a name is declared once"] = declared_once
+
+def cores_in_one_form():
+    """Loops on several cores do the same in a program that `run` builds, where each loop has one form."""
+    with tempfile.TemporaryDirectory() as d:
+        for how in ([], ["--quick"]):
+            exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/cores.wyv", *how, "-o", exe); expect(rc == 0, out)
+            rc, out = run(exe); expect((rc, out) == (0, "6000015.0 12000000\n"), out)
+tests["cores in one form"] = cores_in_one_form
 
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
