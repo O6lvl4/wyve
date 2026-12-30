@@ -895,7 +895,7 @@ impl Files {
                 let before = maps.len();
                 let ts = std::mem::take(&mut self.files[k].tokens);
                 self.files[k].tokens = maps::spelled(ts, &mut maps)?;
-                is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w)));
+                is_user = is_user || maps.len() > before || self.files[k].tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if maps::is_map(w) || nested::is_row(w) || crate::groups::is_group(w) || crate::records::is_record(w)));
             }
             if has_own {
                 if is_user {

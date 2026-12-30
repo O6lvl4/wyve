@@ -108,6 +108,13 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
+/// The length of an array without room for `.all`: twice as long, or as long as that if it is more. All of it is cleared, so
+/// more than that costs time.
+fn longer(length: &str, room: &Val) -> Code {
+    let twice = set(length, bin(Op::Add, bin(Op::Mul, room.clone(), u64_of(2)), u64_of(8)));
+    seq(twice, branch(cmp(Number::UInt64, Op::Lt, uv(length), uv(".all")), set(length, uv(".all")), Code::Skip))
+}
+
 pub fn word(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
@@ -3182,7 +3189,7 @@ impl<'a> Ctx<'a> {
         let length = length_name(x);
         let room = self.room(x);
         let inner = self.with_var(".many", Number::UInt64).with_var(".was", Number::UInt64);
-        let more = seq(set(&length, bin(Op::Add, room.clone(), uv(".all"))), Code::Grow(level, t, String::from(x), length.clone()));
+        let more = seq(longer(&length, &room), Code::Grow(level, t, String::from(x), length.clone()));
         let all = vec![
             set(".many", self.expr(Number::UInt64, &many)?),
             set(".was", uv(&count)),

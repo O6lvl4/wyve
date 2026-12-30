@@ -516,6 +516,37 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
+A method that changes it can also return a number, as in `BOOL ok = [accounts[name] withdraw:30.0];`. It is sent before the rest of the statement, so not
+behind a `&&`. An array or a dictionary in the struct is changed there as well: `[groups[name].sums addObject:3];`, `groups[name].sums[0] = 4;`.
+
+Or arrays, which puts things into groups:
+
+```objc
+MutableDictionary<String *, MutableArray<int> *> *byName = [MutableDictionary dictionary];
+[byName[name] addObject:3];                          // makes an array for a key that is new
+if (!byName[@"Bo"]) { byName[@"Bo"] = @[1, 2]; }
+for (String *key in byName) { for (int x in byName[key]) { … } }
+```
+
+In Objective-C the second line does nothing for a new key, as `byName[name]` is `nil` there. Each key has an array of its own: `byName[a] = byName[b];`
+copies what is in it. The arrays in a `MutableDictionary<String *, Array<int> *> *` do not change, and a key gets another one as a whole.
+A method that takes a `Dictionary<String *, Array<int> *> *` can be passed either. `[byName[key] sort]`, and to insert or remove an element,
+take a copy of the array first.
+
+And an array can hold dictionaries:
+
+```objc
+Array<Dictionary<String *, String *> *> *people = @[@{@"name": @"Ann", @"at": @"Oslo"}, @{@"name": @"Bo"}];
+for (Dictionary<String *, String *> *one in people) { Log(@"%@", one[@"name"]); }
+
+MutableArray<MutableDictionary<String *, int> *> *rows = [MutableArray array];
+[rows addObject:@{@"a": 1}];                         // a copy, which can change
+rows[0][@"b"] = 2;
+for (MutableDictionary<String *, int> *row in rows) { row[@"c"] = 3; }   // changes those in the array
+```
+
+Each place has a dictionary of its own, too. A name outside of a loop, `Dictionary<String *, int> *first = rows[0];`, keeps what is there at that time.
+
 The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64`, `UInt32` or `Byte`.
 
 ```objc
@@ -531,6 +562,9 @@ Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
 `[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. Where the keys are strings,
 the others keep their order, so it takes longer the more keys there are.
+
+What a method or a computed property returns can be asked right there: `s.values[key]`, `for (String *key in s.values)`. If the method only
+returns a property, nothing is copied. `Dictionary<int> *e = d;` is another name for `d`, as with an array.
 
 `d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
 the keys are from, which `for (String *key in d)` cannot:
@@ -994,11 +1028,12 @@ root.left = [[Node alloc] initWithKey:3];
 root.left.parent = root;
 Node *at = root;
 while (at && at.key != key) { at = key < at.key ? at.left : at.right; }
+for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 ```
 
-- `Node *n;` and a property start empty. `if (n)` and `if (!n)` ask, and `==` asks whether two are the same one. A property of nothing
-  stops the program, if what is read is used,
-  and so does a message to nothing. In Objective-C both would give 0.
+- `Node *n;` and a property start empty, which is `nil`: `n.left = nil;` empties one, and a method can take and return it. `if (n)` and
+  `n != nil` ask, and `==` asks whether two are the same one. Nothing else can be `nil`.
+- A property of `nil` stops the program, if what is read is used, and so does a message to `nil`. Objective-C goes on with 0.
 - What a `strong` property has stays, and a property that says neither is `strong`. What is `weak` is empty when the object is gone.
 - An object that no `strong` property has goes at the end of the `@autoreleasepool`, but not while a variable sees it that is still used.
   Where there is none around it, it stays until the program ends, so a loop that makes and drops many needs one inside.
@@ -1070,7 +1105,7 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
 
-There is no `nil`, and no variable outside a function: a pointer always leads
+Only an [object](#objects) can be `nil`, and there is no variable outside a function: any other pointer always leads
 somewhere, and what a function does depends on what it is passed.
 
 ## Protocols

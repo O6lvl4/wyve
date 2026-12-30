@@ -2303,20 +2303,22 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
-        // `for (Wyve$Array<int> *row in rows)`
-        if ty == "Wyve$Array" || ty == "Wyve$MutableArray" {
+        // `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
+        let keyed = ty == "Wyve$Dictionary" || ty == "Wyve$MutableDictionary";
+        if ty == "Wyve$Array" || ty == "Wyve$MutableArray" || keyed {
             let kind = ty;
             self.skip();
-            let ty = self.holds()?;
+            let ty = if keyed { self.holds_by(true)? } else { self.holds()? };
             self.expect("*")?;
             let x = self.name("a loop variable")?;
             if !self.is_word("in") {
-                return fail(line, format!("for the rows of an array, write `for ({kind}<{ty}> *{x} in …)`"));
+                let what = if keyed { "dictionaries" } else { "rows" };
+                return fail(line, format!("for the {what} of an array, write `for ({kind}<{ty}> *{x} in …)`"));
             }
             self.skip();
             // `for (… in [T f])` gives it a name
             let mut before = Vec::new();
-            let a = if self.is("[") {
+            let a = if self.is("[") && !keyed {
                 let a = format!("these${x}");
                 let own = if kind == "Wyve$MutableArray" { "+" } else { "" };
                 before.push(Stmt::Pointer(format!("[{own}{ty}]"), a.clone(), self.expr()?, line));
@@ -2327,7 +2329,12 @@ impl Parser {
             };
             self.expect(")")?;
             let i = format!(".each.{a}.{x}");
-            let ty = if kind == "Wyve$MutableArray" { format!("mutable {ty}") } else { ty };
+            let ty = match kind.as_str() {
+                "Wyve$MutableArray" => format!("mutable {ty}"),
+                "Wyve$Dictionary" => format!("keys {ty}"),
+                "Wyve$MutableDictionary" => format!("dictionary {ty}"),
+                _ => ty,
+            };
             let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(a.clone(), boxed(var(&i))), line)];
             body.append(&mut self.body()?);
             let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{a}.#")), body, line);
@@ -2367,7 +2374,8 @@ impl Parser {
         }
         let mut start = if self.took(";") {
             Vec::new()
-        } else if value.is_some() || is_auto(&ty) {
+        } else if value.is_some() || is_auto(&ty) || (may_be_struct(&ty) && !is_keyword(&ty) && self.symbol_at(1, "*") && !self.word_at(3, "in")) {
+            // also `Node *n = list.first`, of an object
             self.stmt()?
         } else {
             let s = self.steps(line)?;
@@ -2716,12 +2724,21 @@ impl Parser {
         Some(out)
     }
 
+    /// `*a = x, *b, *c = y;`, after the type
+    fn pointers(&mut self, ty: &str, line: u64) -> P<Vec<Stmt>> {
+        let mut all = vec![self.pointer(ty, line)?];
+        while self.took(",") {
+            all.push(self.pointer(ty, line)?);
+        }
+        Ok(all)
+    }
+
     fn pointer(&mut self, ty: &str, line: u64) -> P<Stmt> {
         self.expect("*")?;
         let x = self.name("a name for the array")?;
-        if self.is(";") && may_be_struct(ty) && ty != "Wyve$String" {
+        if (self.is(";") || (self.is(",") && self.symbol_at(1, "*"))) && may_be_struct(ty) && ty != "Wyve$String" {
             // `Database *db;` has nothing in it yet; for any other type `without_objects` refuses it
-            self.skip();
+            self.declared()?;
             return Ok(Stmt::Pointer(String::from(ty), x, Expr::Call(String::from(NOTHING), String::new(), Vec::new()), line));
         }
         if !self.took("=") {
@@ -3234,7 +3251,7 @@ impl Parser {
         if let Some(ty) = Number::named(n) {
             self.skip();
             if self.is("*") {
-                return Ok(vec![self.pointer(n, line)?]);
+                return self.pointers(n, line);
             }
             if self.is("(") {
                 return fail(line, String::from("a block cannot be kept in a variable: write it where it is passed"));
@@ -3261,7 +3278,7 @@ impl Parser {
                 self.expect("*")?;
                 let x = self.name("a name for the dictionary")?;
                 self.expect("=")?;
-                if self.is("[") && !self.word_at(1, "Wyve$Dictionary") && !self.word_at(1, "Wyve$MutableDictionary") {
+                if self.is_element() || self.is_path() || self.is("[") && !self.word_at(1, "Wyve$Dictionary") && !self.word_at(1, "Wyve$MutableDictionary") {
                     let e = self.expr()?;
                     self.expect(";")?;
                     return Ok(vec![Stmt::Pointer(format!("keys {ty}"), x, e, line)]);
@@ -3302,7 +3319,7 @@ impl Parser {
         }
         if self.symbol_at(1, "*") {
             self.skip();
-            return Ok(vec![self.pointer(n, line)?]);
+            return self.pointers(n, line);
         }
         if self.some_word_at(1) {
             self.skip();
@@ -3548,6 +3565,24 @@ impl Parser {
         Ok(out)
     }
 
+    /// Is it `d;`, or `s.values;`?
+    fn is_path(&self) -> bool {
+        let mut past = 1;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        self.some_word_at(0) && self.symbol_at(past, ";")
+    }
+
+    /// Is it `v[…]`, or `b.v[…]`?
+    fn is_element(&self) -> bool {
+        let mut past = 1;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        self.some_word_at(0) && self.symbol_at(past, "[")
+    }
+
     /// `Wyve$MutableDictionary<int> *x = …;`
     fn dictionary(&mut self, line: u64) -> P<Vec<Stmt>> {
         self.skip();
@@ -3563,8 +3598,9 @@ impl Parser {
             self.expect(";")?;
             return Ok(made);
         }
+        let is_one = self.is_element() || self.is_path();
         // from a call that returns one
-        if self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
+        if is_one || self.is("[") && !self.word_at(1, "Wyve$MutableDictionary") && !(self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableDictionary")) {
             let e = self.expr()?;
             self.expect(";")?;
             return Ok(vec![Stmt::Pointer(format!("dictionary {ty}"), x, e, line)]);
