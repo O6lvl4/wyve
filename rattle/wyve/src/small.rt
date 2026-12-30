@@ -7,7 +7,7 @@
 //!
 //! The numbers that are read must not be written to meanwhile. So it is asked first whether the arrays lie apart.
 
-use crate::freed::{Nest, Use};
+use crate::freed::{Again, Nest, Use};
 use crate::packed::{SIZES, SIZES_BESIDE};
 use crate::parallel::WITHIN;
 use crate::sweep::reads;
@@ -343,7 +343,7 @@ fn region(all: &[&Use]) -> (Val, Val) {
 
 /// What comes before the loops and sets `SMALL` to 1 if all is small, and the loops for then. Only where all places are known to be
 /// within already. `ints` are those that stay as they are, with what is known of them: nothing, so they may not be worked with.
-pub fn small_nest(n: &Nest) -> Option<(Code, Code)> {
+pub fn small_nest(n: &Nest, arm: bool) -> Option<(Code, Code)> {
     let mut read: Vec<&String> = Vec::new();
     for u in n.uses.iter().filter(|u| !u.writes && u.of == T) {
         if !read.contains(&&u.array) {
@@ -365,7 +365,14 @@ pub fn small_nest(n: &Nest) -> Option<(Code, Code)> {
     let of = |a: &String| n.uses.iter().filter(|u| u.array == *a).collect::<Vec<&Use>>();
     if !read.iter().all(|a| {
         let all = of(a);
-        all.iter().any(|u| u.again) || all.len() >= 3
+        // On x86 the questions take less time, as more fit into a vector: down 4 rows, or along 3 numbers, to look at all of them
+        // before took up to twice as long as to ask
+        all.len() >= 3 || all.iter().any(|u| match u.again {
+            Again::Once => false,
+            Again::Down => arm,
+            Again::Along(Some(k)) => arm || k > 4,
+            Again::Along(None) | Again::Always => true,
+        })
     }) {
         return None;
     }

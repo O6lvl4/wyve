@@ -976,7 +976,7 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             }
             if let Some(n) = known_nest(c, b) {
                 let quick = rounds(f, how, &n.all, &Vec::new());
-                let quick = match small_nest(&n) {
+                let quick = match small_nest(&n, how == Asking::Pairs) {
                     Some((first, calm)) => seq(first, branch(cmp(WORD, Op::Eq, uv(SMALL), u64_of(1)), calm, quick)),
                     None => quick,
                 };
