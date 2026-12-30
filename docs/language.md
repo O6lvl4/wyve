@@ -702,6 +702,7 @@ The elements can have strings, arrays and dictionaries themselves, as deep as yo
 [team.players addObject:player];               // copies `player`, with what is in it
 team.players[0].name = @"Ann";
 [team.players[0].items addObject:3];
+for (int item in team.players[0].items) { … }   // as they are when the loop begins
 Team other = team;                             // has players of its own
 ```
 

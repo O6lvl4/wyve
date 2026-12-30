@@ -105,10 +105,21 @@ impl<'a> Given<'a> {
             // of an element of an array
             Expr::Index(x, _) => {
                 let mut parts = x.split('.');
-                let held = lookup(names, parts.next()?)?.strip_prefix('[')?;
-                let mut ty = String::from(held.trim_start_matches("+"));
-                for f in parts {
-                    ty = self.program.part(&ty, f)?.clone();
+                let mut ty = lookup(names, parts.next()?)?.clone();
+                // the array that the subscript is for: the name itself, or a property on the way, as in `m.balls[i].sums`
+                let mut inside = false;
+                loop {
+                    if let (false, Some(held)) = (inside, ty.clone().strip_prefix('[')) {
+                        ty = String::from(held.trim_start_matches("+").trim_end_matches(']'));
+                        inside = true;
+                    }
+                    match parts.next() {
+                        Some(f) => ty = self.program.part(&ty, f)?.clone(),
+                        None => break,
+                    }
+                }
+                if !inside {
+                    return None;
                 }
                 Some(ty)
             }

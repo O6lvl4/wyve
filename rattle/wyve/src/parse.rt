@@ -2068,8 +2068,12 @@ impl Parser {
             body.push(self.for_loop(line)?);
             return Ok(block(body, line));
         }
-        // `for (int x in rows[i])`
-        if self.at + 2 < self.tokens.len() && self.some_word_at(1) && self.word_at(3, "in") && self.some_word_at(4) && self.symbol_at(5, "[") {
+        // `for (int x in rows[i])`, and `m.balls[i].hits`
+        let mut past = 5;
+        while self.symbol_at(past, ".") && self.some_word_at(past + 1) {
+            past += 2;
+        }
+        if self.at + 2 < self.tokens.len() && self.some_word_at(1) && self.word_at(3, "in") && self.some_word_at(4) && self.symbol_at(past, "[") {
             let head: Vec<Token> = self.tokens[self.at..self.at + 4].to_vec();
             let name = match &head[2].kind {
                 Kind::Word(n) => n.clone(),
