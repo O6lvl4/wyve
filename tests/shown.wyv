@@ -1,0 +1,21 @@
+int main(void)
+{
+    Array<int> *a = @[3, 1, -2]; Array<int> *none = @[]; Log(@"%@", a); Log(@"%@", none);
+    Array<String *> *s = @[@"b", @"a b", @"x\"y", @"", @"a-b", @"a_b", @"a.b", @"1", @"\\", @"\n", @"tab\t", @"it's"]; Log(@"%@", s);
+    Dictionary<String *, int> *d = @{@"k": 1, @"a": -2, @"two words": 3}; Log(@"%@", d);
+    Dictionary<int, String *> *n = @{5: @"x y"}; Log(@"%@", n);
+    MutableDictionary<String *, String *> *e = [MutableDictionary dictionary]; Log(@"%@", e);
+    MutableSet<int> *t = [MutableSet set]; [t addObject:7]; Log(@"%@", t);
+    Array<double> *v = @[0.3, 1e15, 1e16, 1e17, 123456789012345678.0, 1e-4, 1e-5, 0.00012345, 5e-324, 1.7976931348623157e308, 100.0, 123456.789, 1e21, 2.5e-7, 9007199254740993.0, 1.5, 0.1 + 0.2, -0.75, 9.9999999999999995e22, 9999999999999999.0];
+    Log(@"%@", v);
+    Array<float> *f = @[0.1f, 1.0f / 3.0f, 16777216.0f, 1e10f, 1e-5f, 0.3f + 0.6f, 1e7f, 123456792.0f]; Log(@"%@", f);
+    Array<BOOL> *b = @[YES, NO]; Log(@"%@", b);
+    UInt64 seed = 9; MutableArray<double> *many = [MutableArray array];
+    for (int i = 0; i < 500; i++) {
+        seed = seed ^ (seed << 13); seed = seed ^ (seed >> 7); seed = seed ^ (seed << 17);
+        double x = [Bits toDouble:seed]; if (x == x) { [many addObject:x]; }
+        [many addObject:(double)(seed % 1000000) / 1000.0]; [many addObject:(double)(seed >> 8)];
+    }
+    Log(@"%@", many);
+    return 0;
+}

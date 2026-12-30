@@ -11,7 +11,7 @@ use crate::tree::*;
 use crate::walk::*;
 
 /// The variables and what they hold: as in `elements.rt`
-type Names = Vec<(String, String)>;
+pub type Names = Vec<(String, String)>;
 
 const LIST: &str = "#list";
 const SET: &str = "Wyve$Set";
@@ -78,6 +78,27 @@ fn told(es: &[Expr]) -> Option<&'static str> {
     if es.iter().all(|e| one(e) == Some(first)) { Some(first) } else { None }
 }
 
+/// `d.allKeys` and `d.allValues`: the same as what a variable for them holds.
+fn all_of(names: &Names, e: &Expr) -> Option<String> {
+    let Expr::Var(x) = e else { return None };
+    let (d, all) = x.rsplit_once('.')?;
+    let (by, of) = keys_of(lookup(names, d)?.strip_prefix("{")?);
+    match all {
+        _ if of == MEMBER || of == FIXED => None,
+        "allKeys" => Some(format!("[{}", by.map_or(TEXT, |t| t.name()))),
+        "allValues" => Some(format!("[{of}")),
+        _ => None,
+    }
+}
+
+/// The same as what a variable holds, if this is `@[…]` or one of those.
+fn written(names: &Names, e: &Expr) -> Option<String> {
+    match e {
+        Expr::Call(l, _, all) if l == LIST => told(all).map(|t| format!("[{t}")),
+        e => all_of(names, e),
+    }
+}
+
 /// Of a set as a dictionary: what an array for it has, and a set that goes with it.
 fn of_set(ty: &str) -> Option<(String, String)> {
     let (by, member) = keys_of(ty.strip_prefix("{")?);
@@ -88,6 +109,24 @@ fn of_set(ty: &str) -> Option<(String, String)> {
         Some(t) => (format!("[{}", t.name()), format!("{{{}, {FIXED}", t.name())),
         None => (format!("[{TEXT}"), format!("{{{FIXED}")),
     })
+}
+
+/// The variable that this declares, and what it holds.
+pub fn declared_by(s: &Stmt) -> Option<(String, String)> {
+    let here = match s {
+        Stmt::Record(t, x, _, _, _) => Some((x, if t.starts_with('#') { String::from("?") } else { t.clone() })),
+        Stmt::Growing(t, _, _, _) if t == "fixed" || t == "frozen" => None,
+        Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) => Some((x, match t.split_once(' ') {
+            Some(("dictionary" | "keys", of)) => format!("{{{of}"),
+            Some((_, of)) => format!("[+{of}"),
+            None => format!("[{t}"),
+        })),
+        Stmt::Records(t, x, _, _) => Some((x, format!("[{t}"))),
+        Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
+        Stmt::Declare(_, x, _, _) => Some((x, String::from("?"))),
+        _ => None,
+    };
+    here.map(|(x, t)| (x.clone(), t))
 }
 
 impl<'a> Literals<'a> {
@@ -125,6 +164,16 @@ impl<'a> Literals<'a> {
     fn named(&mut self, e: Expr, want: &str, when: When, first: &mut Vec<Stmt>, line: u64) -> E<Expr> {
         let grows = want.starts_with("[+") || want.ends_with(MEMBER) || (want.starts_with('{') && !is_made_set(&e) && want.ends_with(FIXED));
         let of = String::from(want.trim_start_matches(|c| c == '[' || c == '{'));
+        if let Expr::Var(_) = &e {
+            // `d.allKeys`, which a call before it may change
+            if want.starts_with("[+") || of.starts_with('[') || self.acted || when != When::Now {
+                return Ok(e);
+            }
+            self.count += 1;
+            let x = format!("literal${}", self.count);
+            first.push(Stmt::Pointer(of, x.clone(), e, line));
+            return Ok(var(&x));
+        }
         let Expr::Call(l, m, all) = &e else { return Ok(e) };
         let is_list = l == LIST;
         if grows || of.starts_with('[') || is_list != want.starts_with('[') || (is_made_set(&e) && !want.ends_with(FIXED)) {
@@ -192,13 +241,12 @@ impl<'a> Literals<'a> {
             let when = if lazy(k) { later } else { when };
             let a = self.expr(names, a, when, first, line)?;
             let want = match e {
-                Expr::Call(_, s, _) if is_literal(&a) => self.wants(names, to, s, k),
+                // `%@` shows it
+                Expr::Call(f, _, _) if f == "Wyve$Format" => written(names, &a),
+                Expr::Call(_, s, _) if is_literal(&a) || all_of(names, &a).is_some() => self.wants(names, to, s, k),
                 // what it is sent to is the first
                 Expr::Send(_, s, _) if k > 0 && is_literal(&a) => self.wants(names, None, s, k - 1),
-                Expr::Send(_, s, _) if !s.starts_with('.') => match &a {
-                    Expr::Call(l, _, all) if l == LIST => told(all).map(|t| format!("[{t}")),
-                    _ => None,
-                },
+                Expr::Send(_, s, _) if !s.starts_with('.') && is_literal(&a) => written(names, &a),
                 _ => None,
             };
             es.push(match want {
@@ -271,7 +319,11 @@ impl<'a> Literals<'a> {
             self.acted = false;
             let when = if matches!(s, Stmt::While(_, _, _, _)) { When::Again } else { When::Now };
             for e in s.exprs() {
-                es.push(self.expr(&names, e, when, &mut out, line)?);
+                let e = self.expr(&names, e, when, &mut out, line)?;
+                es.push(match written(&names, &e).filter(|_| matches!(s, Stmt::Log(_, _))) {
+                    Some(t) => self.named(e, &t, when, &mut out, line)?,
+                    None => e,
+                });
             }
             let mut new = Vec::new();
             for b in s.bodies() {
@@ -316,22 +368,7 @@ impl<'a> Literals<'a> {
                 }
             }
             out.push(new);
-            let here = match s {
-                Stmt::Record(t, x, _, _, _) => Some((x, if t.starts_with('#') { String::from("?") } else { t.clone() })),
-                Stmt::Growing(t, _, _, _) if t == "fixed" || t == "frozen" => None,
-                Stmt::Growing(t, x, _, _) | Stmt::Pointer(t, x, _, _) => Some((x, match t.split_once(' ') {
-                    Some(("dictionary" | "keys", of)) => format!("{{{of}"),
-                    Some((_, of)) => format!("[+{of}"),
-                    None => format!("[{t}"),
-                })),
-                Stmt::Records(t, x, _, _) => Some((x, format!("[{t}"))),
-                Stmt::Buffer(t, x, _, _) => Some((x, format!("[{}", t.name()))),
-                Stmt::Declare(_, x, _, _) => Some((x, String::from("?"))),
-                _ => None,
-            };
-            if let Some((x, t)) = here {
-                names.insert(0, (x.clone(), t));
-            }
+            names.splice(0..0, declared_by(s));
         }
         Ok(out)
     }
@@ -340,7 +377,7 @@ impl<'a> Literals<'a> {
 impl Program {
     /// The program with a name for each literal that is passed. This is done twice, as the bodies of blocks are read later.
     pub fn without_literals(mut self) -> E<Program> {
-        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
+        let is_one = |e: &Expr| is_literal(e) || matches!(e, Expr::Var(x) if x.ends_with(".allKeys") || x.ends_with(".allValues")) || matches!(e, Expr::Call(_, s, _) if ["addEntriesFromDictionary:", "addObjectsFromArray:", "setArray:", "removeObjectsInArray:", "removeObjectsInRange:"].contains(&s.as_str()));
         if !self.has(&|b| any_expr(b, &is_one)) {
             return Ok(self);
         }

@@ -1044,7 +1044,7 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `String *` |
+| `%@` | `String *`, an array, a dictionary, a set, or a struct with a `- (String *)description` |
 | `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
@@ -1053,6 +1053,18 @@ parameter keeps the string it was passed.
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
 `%-8.2f`, `%08x`. The widest is 999.
+
+`%@` shows an array, a dictionary or a set as Foundation does, and so do `[xs description]` and `xs.description`:
+
+```objc
+Log(@"%@", ages);        // {
+                         //     Ann = 31;
+                         //     "Bo B" = 27;
+                         // }
+```
+
+What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
+Foundation. Arrays of arrays cannot be shown yet.
 
 `stringWithFormat:` makes a string of the same, in the open pool:
 

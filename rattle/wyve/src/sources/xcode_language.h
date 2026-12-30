@@ -224,6 +224,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)setString:(String *)other;
 @end
 @interface Array<T> : Struct
+@property(readonly) String *description;
 @property(readonly) UInteger length;
 @property(readonly) T firstObject;
 @property(readonly) T lastObject;
@@ -270,6 +271,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)removeAllObjects;
 @end
 @interface Dictionary<K, V> : Struct
+@property(readonly) String *description;
 @property(readonly) UInteger count;
 - (BOOL)containsKey:(K)key;
 - (V)objectForKeyedSubscript:(K)key;
@@ -292,6 +294,7 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @class MutableSet<T>;
 @interface Set<T> : Struct
+@property(readonly) String *description;
 + (instancetype)set;
 + (instancetype)setWithArray:(Array<T> *)objects;
 + (instancetype)setWithSet:(Set<T> *)other;

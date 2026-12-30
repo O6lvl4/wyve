@@ -1,0 +1,247 @@
+//! `Log(@"%@", xs)`: arrays, dictionaries and sets are shown as in Foundation, and a struct by its `- (String *)description`. What shows
+//! them is written here, in Wyve, once for each type that a program shows.
+
+use crate::blocks::parsed;
+use crate::elements::held;
+use crate::format::pieces_of;
+use crate::literals::{declared_by, Names};
+use crate::program::*;
+use crate::sets::{FIXED, MEMBER};
+use crate::sources;
+use crate::tree::*;
+use crate::walk::*;
+
+const TEXT: &str = "Wyve$String";
+/// The first time, and for what is in blocks
+const HOW: [&str; 2] = ["Wyve$Describe", "Wyve$DescribeInside"];
+const SAY: &str = "description";
+
+struct Describe<'a> {
+    program: &'a Program,
+    /// What is shown, as in `Names`: `[int`, `{int, Ball` or `{$member`
+    asked: Vec<String>,
+    how: &'static str,
+}
+
+impl<'a> Describe<'a> {
+    fn says(&self, ty: &str) -> bool {
+        self.program.ifaces.iter().chain(self.program.extensions.iter()).any(|i| i.0 == ty && i.1.iter().any(|m| m.method && m.selector == SAY && m.gives == Gives::String))
+    }
+
+    fn type_of(&self, names: &Names, x: &str) -> Option<String> {
+        let mut parts = x.split('.');
+        let mut ty = lookup(names, parts.next()?)?.clone();
+        for f in parts {
+            ty = self.program.part(&ty, f)?.clone();
+        }
+        Some(ty)
+    }
+
+    /// Can a value of this type be shown? If not, why.
+    fn check(&self, ty: &str, line: u64) -> E<()> {
+        if ty == TEXT || Number::named(ty).is_some() || self.says(ty) {
+            return Ok(());
+        }
+        if ty.starts_with('[') {
+            return unsupported(line, String::from("showing an array of arrays with `%@`"));
+        }
+        wrong(line, format!("`%@` shows a `{ty}` by its `- (String *)description`, and it has none"))
+    }
+
+    /// What `%@` shows of `e`, if that is no string.
+    fn shown(&mut self, names: &Names, e: &Expr, line: u64) -> E<Option<Expr>> {
+        let ty = match e {
+            Expr::Var(x) => self.type_of(names, x),
+            Expr::Index(a, _) if !a.contains('.') => {
+                let ty = lookup(names, a).map(|t| t.as_str());
+                let of = match ty.and_then(|t| t.strip_prefix("{")) {
+                    Some(held) => Some(keys_of(held).1),
+                    None => ty.and_then(|t| t.strip_prefix("[")).map(|t| t.trim_start_matches('+')),
+                };
+                of.filter(|t| self.program.iface(t).is_some()).map(|t| String::from(t))
+            }
+            // a call that returns a struct
+            Expr::Call(x, s, _) => {
+                let to = self.type_of(names, x).unwrap_or(x.clone());
+                let gives = self.program.ifaces.iter().chain(self.program.extensions.iter()).filter(|i| i.0 == to).flat_map(|i| i.1.iter()).find(|m| m.selector == *s).map(|m| &m.gives);
+                match gives {
+                    Some(Gives::Struct(n)) => Some(n.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let Some(ty) = ty else { return Ok(None) };
+        if ty.starts_with('[') || ty.starts_with('{') {
+            let ty = ty.replace("[+", "[").replace(FIXED, MEMBER);
+            let of = if ty.starts_with('{') { keys_of(&ty[1..]).1 } else { &ty[1..] };
+            if of != MEMBER {
+                self.check(of, line)?;
+            }
+            let k = match self.asked.iter().position(|a| *a == ty) {
+                Some(k) => k,
+                None => {
+                    self.asked.push(ty);
+                    self.asked.len() - 1
+                }
+            };
+            return Ok(Some(Expr::Call(String::from(self.how), format!("the{k}:"), vec![e.clone()])));
+        }
+        if ty == TEXT || ty == "?" || self.program.iface(&ty).is_none() {
+            return Ok(None);
+        }
+        self.check(&ty, line)?;
+        Ok(Some(match e {
+            Expr::Var(x) if !x.contains('.') => Expr::Call(x.clone(), String::from(SAY), Vec::new()),
+            e => Expr::Send(Box::new(e.clone()), String::from(SAY), Vec::new()),
+        }))
+    }
+
+    fn expr(&mut self, names: &Names, e: &Expr, line: u64) -> E<Expr> {
+        let mut es = Vec::new();
+        for a in e.parts() {
+            es.push(self.expr(names, a, line)?);
+        }
+        let e = e.rebuilt(es);
+        // `[xs description]` and `xs.description`
+        let whole = match &e {
+            Expr::Call(x, s, all) if s == SAY && all.is_empty() => Some(x.clone()),
+            Expr::Var(x) => x.strip_suffix(".description").map(|x| String::from(x)),
+            _ => None,
+        };
+        if let Some(x) = whole {
+            if self.type_of(names, &x).is_some_and(|t| t.starts_with('[') || t.starts_with('{')) {
+                return Ok(self.shown(names, &Expr::Var(x), line)?.unwrap_or(e));
+            }
+        }
+        if let Expr::Call(f, s, all) = &e {
+            if f == "Wyve$Format" {
+                let mut new = Vec::new();
+                for (p, a) in pieces_of(s).iter().zip(all.iter()) {
+                    let one = if p.takes_string() { self.shown(names, a, line)? } else { None };
+                    new.push(one.unwrap_or(a.clone()));
+                }
+                return Ok(Expr::Call(f.clone(), s.clone(), new));
+            }
+        }
+        Ok(e)
+    }
+
+    fn body(&mut self, names: &Names, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut names = names.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let line = s.line();
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.expr(&names, e, line)?);
+            }
+            if let Stmt::Log(parts, _) = s {
+                for (p, e) in parts.iter().zip(es.iter_mut()) {
+                    if p.0.takes_string() {
+                        if let Some(new) = self.shown(&names, e, line)? {
+                            *e = new;
+                        }
+                    }
+                }
+            }
+            let mut new = Vec::new();
+            for b in s.bodies() {
+                new.push(self.body(&names, b)?);
+            }
+            out.push(s.rebuilt(es, new));
+            names.splice(0..0, declared_by(s));
+        }
+        Ok(out)
+    }
+}
+
+/// What a value of this type is in an array: an expression of the string for `x`.
+fn one(ty: &str, x: &str) -> String {
+    let text = match Number::named(ty) {
+        Some(Number::Bool) => return format!("({x} ? @\"1\" : @\"0\")"),
+        Some(Number::Double) => format!("[Wyve$Shown number:{x} digits:16]"),
+        Some(Number::Float) => format!("[Wyve$Shown number:(double){x} digits:7]"),
+        Some(Number::UInt64) => format!("[Wyve$String stringWithFormat:@\"%zu\", {x}]"),
+        Some(_) => format!("[Wyve$String stringWithFormat:@\"%lld\", (Wyve$Int64){x}]"),
+        None if ty == TEXT => String::from(x),
+        None => format!("[{x} description]"),
+    };
+    format!("[Wyve$Shown quoted:{text}]")
+}
+
+fn starred(ty: &str) -> String {
+    if ty == TEXT { String::from("Wyve$String *") } else { String::from(ty) }
+}
+
+/// The methods that show these.
+fn source(asked: &[String], how: &str, shown: &str) -> String {
+    let mut heads = String::new();
+    let mut bodies = String::new();
+    for (k, ty) in asked.iter().enumerate() {
+        let (held, by, open, shut) = match ty.strip_prefix("{") {
+            Some(held) => match keys_of(held) {
+                (by, MEMBER) => (format!("Wyve$Set<{}> *", starred(by.map_or(TEXT, |t| t.name()))), None, "{(\\n", ")}"),
+                (by, of) => {
+                    let key = by.map_or(TEXT, |t| t.name());
+                    (format!("Wyve$Dictionary<{}, {}> *", starred(key), starred(of)), Some((key, of)), "{\\n", "}")
+                }
+            },
+            None => (format!("Wyve$Array<{}> *", starred(&ty[1..])), None, "(\\n", ")"),
+        };
+        let head = format!("+ (Wyve$String *)the{k}:({held})all");
+        let lines = match by {
+            Some((key, of)) => {
+                let keys = if key == TEXT { "[all.allKeys sortedArrayUsingSelector:@selector(compare:)]" } else { "all" };
+                let value = if Number::named(of).is_some() || of == TEXT { one(of, "all[key]") } else { format!("[Wyve$Shown quoted:[all[key] description]]") };
+                format!("for ({}key in {keys}) {{ [lines addObject:[Wyve$String stringWithFormat:@\"    %@ = %@;\\n\", {}, {value}]]; }}\n\
+                    return [Wyve$String stringWithFormat:@\"{open}%@{shut}\", [lines componentsJoinedByString:@\"\"]];", spaced(key), one(key, "key"))
+            }
+            None => {
+                let of = match ty.strip_prefix("{") {
+                    Some(held) => keys_of(held).0.map_or(TEXT, |t| t.name()),
+                    None => &ty[1..],
+                };
+                format!("for ({}x in all) {{ [lines addObject:{}]; }}\nif (lines.count == 0) {{ return @\"{open}{shut}\"; }}\n\
+                    return [Wyve$String stringWithFormat:@\"{open}    %@\\n{shut}\", [lines componentsJoinedByString:@\",\\n    \"]];", spaced(of), one(of, "x"))
+            }
+        };
+        heads.push_str(&format!("{head};\n"));
+        bodies.push_str(&format!("{head}\n{{\nWyve$MutableArray<Wyve$String *> *lines = [Wyve$MutableArray array];\n{lines}\n}}\n"));
+    }
+    format!("{shown}\n@interface {how}\n{heads}@end\n@implementation {how}\n{bodies}@end\n")
+}
+
+/// The type in front of the name of a variable.
+fn spaced(ty: &str) -> String {
+    if ty == TEXT { starred(ty) } else { format!("{ty} ") }
+}
+
+impl Program {
+    /// The program with strings where `%@` got something else. This is done twice, as the bodies of blocks are read later.
+    pub fn described(mut self) -> E<Program> {
+        let how = if self.iface(HOW[0]).is_some() { HOW[1] } else { HOW[0] };
+        let shown = if self.iface("Wyve$Shown").is_some() { "" } else { sources::SHOWN };
+        let mut d = Describe { program: &self, asked: Vec::new(), how };
+        let mut all = Vec::new();
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (s, b) in defs.iter() {
+                let mut names: Names = s.params.iter().filter_map(|p| held(&p.ty).map(|t| (p.name.clone(), t))).collect();
+                if s.method {
+                    names.push((String::from("self"), n.clone()));
+                }
+                new.push((s.clone(), d.body(&names, b)?));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        let asked = d.asked;
+        self.impls = all;
+        if !asked.is_empty() {
+            let made = parsed(&source(&asked, how, shown))?;
+            self.ifaces.extend(made.ifaces);
+            self.impls.extend(made.impls);
+        }
+        Ok(self)
+    }
+}

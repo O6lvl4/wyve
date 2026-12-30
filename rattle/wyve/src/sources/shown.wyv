@@ -1,0 +1,95 @@
+// What `%@` shows of numbers and strings in an array or a dictionary, as in Foundation.
+@interface Wyve$Shown
++ (Wyve$String *)quoted:(Wyve$String *)s;
++ (Wyve$String *)number:(double)x digits:(Wyve$UInteger)most;
+@end
+@implementation Wyve$Shown
+// Only what is letters and digits goes without quotes. Other letters than those of ASCII stay readable, which they do not in Foundation.
++ (Wyve$String *)quoted:(Wyve$String *)s
+{
+    BOOL plain = s.length > 0;
+    for (Wyve$UInteger i = 0; i < s.length; i++) {
+        Wyve$Byte c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) { plain = NO; }
+    }
+    if (plain) { return s; }
+    Wyve$MutableArray<Wyve$Byte> *all = [Wyve$MutableArray arrayWithCapacity:s.length + 2];
+    [all addObject:'"'];
+    for (Wyve$UInteger i = 0; i < s.length; i++) {
+        Wyve$Byte c = s[i];
+        if (c == '"' || c == '\\') { [all addObject:'\\']; }
+        if (c == '\n') { [all addObject:'\\']; c = 'n'; }
+        if (c == '\t') { [all addObject:'\\']; c = 't'; }
+        [all addObject:c];
+    }
+    [all addObject:'"'];
+    return [Wyve$String stringWithBytes:all length:all.count];
+}
+// `%.16g`: so many digits at most, exactly rounded, without zeros at the end
++ (Wyve$String *)number:(double)x digits:(Wyve$UInteger)most
+{
+    if (x != x) { return @"nan"; }
+    if (x == 0.0) { return 1.0 / x < 0.0 ? @"-0" : @"0"; }
+    double a = fabs(x);
+    if (a == 1.0 / 0.0) { return x < 0.0 ? @"-inf" : @"inf"; }
+    Wyve$Int64 e = 0;
+    double near = a;
+    while (near >= 10.0) { near = near / 10.0; e += 1; }
+    while (near < 1.0) { near = near * 10.0; e -= 1; }
+    Wyve$Int64 n = (Wyve$Int64)most;
+    Wyve$Byte text[400];
+    Wyve$Byte digits[400];
+    Wyve$UInteger many = 0;
+    // `near` may be a little off: then there is a digit too many or too few
+    for (int round = 0; round < 4; round++) {
+        Wyve$Int64 places = n - 1 - e;
+        Wyve$UInteger at = [Wyve$Output spell:text size:400 number:a places:places > 0 ? (Wyve$UInteger)places : 0];
+        many = 0;
+        for (Wyve$UInteger i = at; i < 400; i++) {
+            if (text[i] != '.' && (many > 0 || text[i] != '0')) { digits[many] = text[i]; many += 1; }
+        }
+        if (places < 0) { e = (Wyve$Int64)many - 1; break; }
+        if (many == most) { break; }
+        if (many > most) { e += 1; } else { e -= 1; }
+    }
+    // a whole number with more digits: to the nearest, and from halfway to the even one
+    if (many > most) {
+        BOOL more = NO;
+        for (Wyve$UInteger i = most + 1; i < many; i++) { if (digits[i] != '0') { more = YES; } }
+        Wyve$Byte next = digits[most];
+        BOOL up = next > '5' || (next == '5' && (more || (digits[most - 1] & 1) == 1));
+        many = most;
+        if (up) {
+            Wyve$UInteger i = most;
+            while (i > 0 && digits[i - 1] == '9') { digits[i - 1] = '0'; i -= 1; }
+            if (i > 0) { digits[i - 1] = (Wyve$Byte)(digits[i - 1] + 1); } else { digits[0] = '1'; e += 1; }
+        }
+    }
+    while (many > 1 && digits[many - 1] == '0') { many -= 1; }
+    Wyve$MutableArray<Wyve$Byte> *all = [Wyve$MutableArray array];
+    if (x < 0.0) { [all addObject:'-']; }
+    if (e < -4 || e >= n) {
+        [all addObject:digits[0]];
+        if (many > 1) { [all addObject:'.']; }
+        for (Wyve$UInteger i = 1; i < many; i++) { [all addObject:digits[i]]; }
+        [all addObject:'e'];
+        [all addObject:(Wyve$Byte)(e < 0 ? '-' : '+')];
+        Wyve$Int64 size = e < 0 ? -e : e;
+        if (size >= 100) { [all addObject:(Wyve$Byte)(48 + size / 100)]; }
+        [all addObject:(Wyve$Byte)(48 + size / 10 % 10)];
+        [all addObject:(Wyve$Byte)(48 + size % 10)];
+        return [Wyve$String stringWithBytes:all length:all.count];
+    }
+    if (e < 0) {
+        [all addObject:'0'];
+        [all addObject:'.'];
+        for (Wyve$Int64 i = e + 1; i < 0; i++) { [all addObject:'0']; }
+    }
+    for (Wyve$UInteger i = 0; i < many; i++) {
+        if (e >= 0 && (Wyve$Int64)i == e + 1) { [all addObject:'.']; }
+        [all addObject:digits[i]];
+    }
+    for (Wyve$Int64 i = (Wyve$Int64)many; i <= e; i++) { [all addObject:'0']; }
+    return [Wyve$String stringWithBytes:all length:all.count];
+}
+@end

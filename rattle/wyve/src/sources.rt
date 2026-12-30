@@ -70,6 +70,9 @@ pub fn order_for(ty: &str, size: u64) -> String {
     )
 }
 
+/// What `%@` shows of numbers and strings in an array
+pub const SHOWN: &str = include_str!("sources/shown.wyv");
+
 /// What is about two sets of these numbers.
 pub fn sets_for(t: Number) -> String {
     of(include_str!("sources/number_sets.wyv"), t.name())
