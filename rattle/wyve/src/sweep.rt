@@ -425,8 +425,12 @@ impl<'a> Sweep<'a> {
                     _ => return None,
                 };
                 let few = format!(".few.{x}");
-                self.starts.push(put(T, &few, lit(T, 0)));
-                self.ends.push(put(*t, x, of(*t, Op::Wrap, var(*t, x), Val::Conv(T, *t, Box::new(var(T, &few))))));
+                let start = put(T, &few, lit(T, 0));
+                // both ways of a branch may count
+                if !self.starts.contains(&start) {
+                    self.starts.push(start);
+                    self.ends.push(put(*t, x, of(*t, Op::Wrap, var(*t, x), Val::Conv(T, *t, Box::new(var(T, &few))))));
+                }
                 put(T, &few, int(Op::Wrap, var(T, &few), lit(T, k)))
             }
             Code::Set(t @ (L | WORD), x, e) if is_long_sum(self, x, *t, e) => {
