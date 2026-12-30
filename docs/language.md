@@ -1021,6 +1021,7 @@ wyve_heap_end = .;
 - An object with all of its properties has at most 4008 bytes. The objects of a kind that are gone leave their room to others of the
   same size.
 - It is for one processor.
+- On a Cortex-M it takes little at a time, so that 16 KB are enough for a small program.
 
 For a Cortex-M there is `--target`, with or without `--heap`: `thumbv7em-none-eabihf` for a Cortex-M4 or M7 with a unit for floats,
 `thumbv7m-none-eabi` for a Cortex-M3, and `thumbv6m-none-eabi` for a Cortex-M0. See
