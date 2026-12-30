@@ -15,8 +15,9 @@ use crate::walk::*;
 /// The one field of a device, by a name that no program can write.
 pub const PLACE: &str = "$at";
 
-/// A register: its name, how many bits it has, and how many bytes from the start of the device it is.
-pub type Register = (String, u64, u64);
+/// A register: its name, how many bits it has, and how many bytes from the start of the device it is;
+/// and whether it is a `UInt64` where that is no `UInteger`: see `wide.rt`.
+pub type Register = (String, u64, u64, bool);
 
 pub type Device = (String, Place);
 
@@ -80,14 +81,15 @@ fn ask(shared: bool, selector: String, args: Vec<Expr>) -> Expr {
 
 fn read(x: &str, r: &Register, shared: bool) -> Expr {
     let e = ask(shared, format!("read{}:", r.1), vec![place(x, r)]);
-    of_width(r.1, e)
+    of_width(r, e)
 }
 
 /// What was read, as the type that the property has.
-fn of_width(bits: u64, e: Expr) -> Expr {
-    match bits {
+fn of_width(r: &Register, e: Expr) -> Expr {
+    match r.1 {
         8 => Expr::Cast(Number::Byte, Box::new(e)),
         32 => Expr::Cast(Number::UInt32, Box::new(e)),
+        _ if r.3 => Expr::Cast(Number::Wide, Box::new(e)),
         _ => e,
     }
 }
@@ -111,7 +113,7 @@ fn in_expr(ds: &[Device], env: &[(String, String)], e: &Expr) -> Expr {
         let all = ask(true, String::from("place"), Vec::new());
         let at = d.1.start + r.2;
         let e = ask(true, format!("read{}:", r.1), vec![if at == 0 { all } else { Expr::Binary(Op::Add, Box::new(all), Box::new(Expr::Int(at))) }]);
-        return of_width(r.1, e);
+        return of_width(r, e);
     }
     match e {
         Expr::Var(p) => match register(ds, env, p) {
@@ -390,6 +392,13 @@ impl Program {
         let mut ds = std::mem::take(&mut self.devices);
         let mut start = 0;
         for (n, d) in ds.iter_mut() {
+            // a `UInteger` has 32 bits there, and one that is shared stops at the end of those
+            for r in d.registers.iter_mut().filter(|r| self.narrow && r.1 == 64 && !r.3) {
+                if !d.shared {
+                    return wrong(self.iface(n).map_or(1, |i| i.2), format!("the register `{}` is a `UInteger`, which has 32 bits here: say `UInt32` or `UInt64`", r.0));
+                }
+                r.1 = 32;
+            }
             if d.shared {
                 d.start = start;
                 start += (d.size() + 7) / 8 * 8;
