@@ -1829,6 +1829,180 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     }
 }
 
+/// A loop in which some places are not known, but how far they can be: that is asked once, before it.
+struct Bounded<'a, 'b> {
+    w: &'b mut Sweep<'a>,
+    /// Those that go up by no more than so much in a round, and whether one is read after that
+    counters: Vec<(String, u64, bool)>,
+    /// What has to hold before the loop, with `.rounds` of it
+    asks: Vec<Val>,
+}
+
+const ROUNDS_LEFT: &str = ".rounds";
+
+impl<'a, 'b> Bounded<'a, 'b> {
+    /// The same subscript, and whether it is known to be within once all has been asked.
+    fn there(&mut self, a: &str, n: &str, at: &Val) -> (Val, bool) {
+        if let Some(at) = self.w.place(a, n, at) {
+            return (at, true);
+        }
+        let size = Val::Size(String::from(a), String::from(n));
+        let ask = |all: &mut Vec<Val>, e: Val| if !all.contains(&e) {
+            all.push(e);
+        };
+        if let Val::Var(WORD, x) = at {
+            if let Some((x, k, late)) = self.counters.iter().find(|c| c.0 == *x) {
+                // before the last round it has gone up in all others
+                let rounds = if *late { uv(ROUNDS_LEFT) } else { bin(Op::WrapSub, uv(ROUNDS_LEFT), u64_of(1)) };
+                let last = bin(Op::Wrap, uv(x), bin(Op::WrapMul, rounds, u64_of(*k)));
+                ask(&mut self.asks, cmp(WORD, Op::Lt, uv(x), u64_of(1 << 62)));
+                ask(&mut self.asks, cmp(WORD, Op::Lt, last, size));
+                return (at.clone(), true);
+            }
+        }
+        let most = range(at, &Vec::new());
+        let at = self.value(at);
+        if most.0 >= 0 && most.1 < 1 << 16 && !matches!(at, Val::Lit(_, _)) {
+            ask(&mut self.asks, cmp(WORD, Op::Lt, u64_of(most.1 as u64), size));
+            return (at, true);
+        }
+        (at, false)
+    }
+
+    fn value(&mut self, e: &Val) -> Val {
+        match e {
+            Val::Load(t, a, n, at) => {
+                let (at, known) = self.there(a, n, at);
+                Val::Load(*t, a.clone(), if known { String::from(WITHIN) } else { n.clone() }, Box::new(at))
+            }
+            Val::Bin(t, op, a, b) => {
+                let a = self.value(a);
+                of(*t, *op, a, self.value(b))
+            }
+            Val::Cmp(t, op, a, b) => {
+                let a = self.value(a);
+                cmp(*t, *op, a, self.value(b))
+            }
+            Val::Neg(t, a) => Val::Neg(*t, Box::new(self.value(a))),
+            Val::Math(t, f, a) => Val::Math(*t, *f, Box::new(self.value(a))),
+            Val::Conv(a, b, e) => Val::Conv(*a, *b, Box::new(self.value(e))),
+            e => e.clone(),
+        }
+    }
+
+    fn body(&mut self, s: &Code) -> Code {
+        match s {
+            Code::Set(WORD, x, Val::Bin(WORD, Op::Add, a, k)) if self.counters.iter().any(|c| c.0 == *x) => Code::Set(WORD, x.clone(), bin(Op::Wrap, (**a).clone(), (**k).clone())),
+            Code::Set(t, x, e) => Code::Set(*t, x.clone(), self.value(e)),
+            Code::Store(t, a, n, at, e) => {
+                let (at, known) = self.there(a, n, at);
+                let e = self.value(e);
+                Code::Store(*t, a.clone(), if known { String::from(WITHIN) } else { n.clone() }, at, e)
+            }
+            Code::Seq(a, b) => {
+                let a = self.body(a);
+                joined(a, self.body(b))
+            }
+            Code::If(c, a, b) => {
+                let c = self.value(c);
+                let a = self.body(a);
+                branch(c, a, self.body(b))
+            }
+            s => s.clone(),
+        }
+    }
+}
+
+/// Is `x` read at a place of an array after it has been set, in the order in which it is written?
+fn read_late(s: &Code, x: &str, set: &mut bool, late: &mut bool) {
+    fn places(e: &Val, x: &str) -> bool {
+        matches!(e, Val::Load(_, _, _, at) if reads(at, x)) || e.parts().into_iter().any(|e| places(e, x))
+    }
+    match s {
+        Code::Seq(a, b) => {
+            read_late(a, x, set, late);
+            read_late(b, x, set, late);
+        }
+        Code::If(c, a, b) => {
+            *late = *late || *set && places(c, x);
+            read_late(a, x, set, late);
+            read_late(b, x, set, late);
+        }
+        Code::Set(_, y, e) => {
+            *late = *late || *set && places(e, x);
+            *set = *set || y == x;
+        }
+        Code::Store(_, _, _, at, e) => *late = *late || *set && (reads(at, x) || places(e, x)),
+        _ => {}
+    }
+}
+
+/// `while (c) b` with places that are asked about once: `ys[bs[i]] += 1`, where a `Byte` is at most 255, and `ys[j] = xs[i]; j += 1;`
+/// in a branch, where `j` is at most as many further as there are rounds. All else is asked as it is written. `rest` makes the loops.
+pub fn bounded(c: &Val, b: &Code, signs: bool, pairs: bool, rest: &dyn Fn(&Val, &Code) -> Code) -> Option<Code> {
+    let (i, 0, h) = until(c)? else { return None };
+    let all = without_step(b, i)?;
+    let mut count = 0;
+    if !is_simple(&all, &mut count) || count == 0 || count > 24 {
+        return None;
+    }
+    let mut set: Vec<(Number, String)> = Vec::new();
+    each_set(&all, &mut |t, x, _| if !set.iter().any(|v| v.1 == *x) {
+        set.push((t, x.clone()));
+    });
+    if set.iter().any(|v| v.1 == *i) {
+        return None;
+    }
+    let mut counters = Vec::new();
+    for (t, x) in set.iter() {
+        let mut most = 0;
+        let mut goes_up = *t == WORD;
+        each_set(&all, &mut |_, y, e| if y == x {
+            match e {
+                Val::Bin(WORD, Op::Add, a, k) if is_var(a, x) => match &**k {
+                    Val::Lit(WORD, k @ 1..=64) => most = most.max(*k),
+                    _ => goes_up = false,
+                },
+                _ => goes_up = false,
+            }
+        });
+        if goes_up {
+            let (mut is_set, mut late) = (false, false);
+            read_late(&all, x, &mut is_set, &mut late);
+            counters.push((x.clone(), most * times(&all, x), late));
+        }
+    }
+    let mut w = Sweep {
+        i, set, totals: Vec::new(), longs: Vec::new(), plain: Vec::new(), big: None, narrow: false, products: false, pairs, beside: Vec::new(), ways: Vec::new(), counts: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
+        factors: false, starts: Vec::new(), ends: Vec::new(),
+    };
+    if !w.rests(h) {
+        return None;
+    }
+    let (body, asks) = {
+        let mut b = Bounded { w: &mut w, counters, asks: Vec::new() };
+        let body = b.body(&all);
+        (body, b.asks)
+    };
+    // LLVM knows as much of the rest
+    if asks.is_empty() || !w.before.is_empty() {
+        return None;
+    }
+    let next = set_word(i, bin(Op::Wrap, uv(i), u64_of(1)));
+    let quick = rest(&cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), &seq(body, next));
+    let mut fine = set_word(FINE, u64_of(1));
+    for e in asks {
+        fine = branch(e, fine, Code::Skip);
+    }
+    let fine = all_within(&w, fine);
+    let mut first: Vec<Code> = w.beside.iter().enumerate().map(|(k, e)| set_word(&beside_name(k), e.clone())).collect();
+    first.push(set_word(ROUNDS_LEFT, bin(Op::WrapSub, uv(UNTIL), uv(i))));
+    first.push(branch(cmp(WORD, Op::Lt, uv(UNTIL), u64_of(1 << 40)), fine, Code::Skip));
+    let look = branch(cmp(WORD, Op::Lt, uv(i), uv(UNTIL)), all_then(first, Code::Skip), Code::Skip);
+    let slow = rest(c, b);
+    Some(seq(set_word(FINE, u64_of(0)), seq(set_word(UNTIL, h.clone()), seq(look, branch(cmp(WORD, Op::Eq, uv(FINE), u64_of(1)), quick, slow)))))
+}
+
 /// How many rounds of a search are looked at together.
 const LOOK: u64 = 16;
 /// So many are looked at one by one first, as it may be close: a look at sixteen takes as long as four of those.
