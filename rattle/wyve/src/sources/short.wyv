@@ -1,0 +1,108 @@
+// `%g`, and `%@` in so many places
+@interface Wyve$Short
+@bounds(text: size)
++ (Wyve$UInteger)spell:(Wyve$Byte *)text size:(Wyve$UInteger)size number:(double)x digits:(Wyve$UInteger)wanted;
++ (void)number:(double)x digits:(Wyve$UInteger)digits width:(Wyve$UInteger)width flags:(int)flags;
++ (void)text:(Wyve$String *)text width:(Wyve$UInteger)width flags:(int)flags;
+@end
+@implementation Wyve$Short
+// So many digits at most, exactly rounded, without zeros at the end. Where it starts: it ends where `text` does.
++ (Wyve$UInteger)spell:(Wyve$Byte *)text size:(Wyve$UInteger)size number:(double)x digits:(Wyve$UInteger)wanted
+{
+    Wyve$Byte all[60];
+    Wyve$UInteger length = 0;
+    double a = x;
+    if (x < 0.0 || (x == 0.0 && 1.0 / x < 0.0)) { a = -x; all[0] = '-'; length = 1; }
+    if (x != x) {
+        all[0] = 'n'; all[1] = 'a'; all[2] = 'n'; length = 3;
+    } else if (a == 1.0 / 0.0) {
+        all[length] = 'i'; all[length + 1] = 'n'; all[length + 2] = 'f'; length += 3;
+    } else if (a == 0.0) {
+        all[length] = '0'; length += 1;
+    } else {
+        Wyve$UInteger most = wanted;
+        if (most == 0) { most = 1; }
+        if (most > 20) { most = 20; }
+        Wyve$Int64 n = (Wyve$Int64)most;
+        Wyve$Int64 e = 0;
+        double near = a;
+        while (near >= 10.0) { near = near / 10.0; e += 1; }
+        while (near < 1.0) { near = near * 10.0; e -= 1; }
+        Wyve$Byte plain[400];
+        Wyve$Byte digits[400];
+        Wyve$UInteger many = 0;
+        // `near` may be a little off: then there is a digit too many or too few
+        for (int round = 0; round < 4; round++) {
+            Wyve$Int64 places = n - 1 - e;
+            Wyve$UInteger after = 0;
+            if (places > 0) { after = (Wyve$UInteger)places; }
+            Wyve$UInteger at = [Wyve$Output spell:plain size:400 number:a places:after];
+            many = 0;
+            for (Wyve$UInteger i = at; i < 400; i++) {
+                if (plain[i] != '.' && (many > 0 || plain[i] != '0')) { digits[many] = plain[i]; many += 1; }
+            }
+            if (places < 0) { e = (Wyve$Int64)many - 1; break; }
+            if (many == most) { break; }
+            if (many > most) { e += 1; } else { e -= 1; }
+        }
+        // a whole number with more digits: to the nearest, and from halfway to the even one
+        if (many > most) {
+            BOOL more = NO;
+            for (Wyve$UInteger i = most + 1; i < many; i++) { if (digits[i] != '0') { more = YES; } }
+            Wyve$Byte next = digits[most];
+            BOOL up = next > '5' || (next == '5' && (more || (digits[most - 1] & 1) == 1));
+            many = most;
+            if (up) {
+                Wyve$UInteger i = most;
+                while (i > 0 && digits[i - 1] == '9') { digits[i - 1] = '0'; i -= 1; }
+                if (i > 0) { digits[i - 1] = (Wyve$Byte)(digits[i - 1] + 1); } else { digits[0] = '1'; e += 1; }
+            }
+        }
+        while (many > 1 && digits[many - 1] == '0') { many -= 1; }
+        if (e < -4 || e >= n) {
+            all[length] = digits[0]; length += 1;
+            if (many > 1) { all[length] = '.'; length += 1; }
+            for (Wyve$UInteger i = 1; i < many; i++) { all[length] = digits[i]; length += 1; }
+            all[length] = 'e'; length += 1;
+            Wyve$Int64 power = e;
+            if (e < 0) { power = -e; all[length] = '-'; } else { all[length] = '+'; }
+            length += 1;
+            if (power >= 100) { all[length] = (Wyve$Byte)(48 + power / 100); length += 1; }
+            all[length] = (Wyve$Byte)(48 + power / 10 % 10); length += 1;
+            all[length] = (Wyve$Byte)(48 + power % 10); length += 1;
+        } else {
+            if (e < 0) {
+                all[length] = '0'; all[length + 1] = '.'; length += 2;
+                for (Wyve$Int64 i = e + 1; i < 0; i++) { all[length] = '0'; length += 1; }
+            }
+            for (Wyve$UInteger i = 0; i < many; i++) {
+                if (e >= 0 && (Wyve$Int64)i == e + 1) { all[length] = '.'; length += 1; }
+                all[length] = digits[i]; length += 1;
+            }
+            for (Wyve$Int64 i = (Wyve$Int64)many; i <= e; i++) { all[length] = '0'; length += 1; }
+        }
+    }
+    if (length > size) { return size; }
+    Wyve$UInteger start = size - length;
+    for (Wyve$UInteger i = 0; i < length; i++) { text[start + i] = all[i]; }
+    return start;
+}
++ (void)number:(double)x digits:(Wyve$UInteger)digits width:(Wyve$UInteger)width flags:(int)flags
+{
+    Wyve$Byte text[60];
+    Wyve$UInteger at = [Wyve$Short spell:text size:60 number:x digits:digits];
+    Wyve$String *whole = [Wyve$String stringWithBytes:text + at length:60 - at];
+    [Wyve$Output pad:whole width:width flags:flags];
+}
++ (void)text:(Wyve$String *)text width:(Wyve$UInteger)width flags:(int)flags
+{
+    Wyve$Byte spaces[1000];
+    Wyve$UInteger left = 0;
+    if (width > text.length && width <= 1000) { left = width - text.length; }
+    for (Wyve$UInteger i = 0; i < left; i++) { spaces[i] = ' '; }
+    Wyve$String *room = [Wyve$String stringWithBytes:spaces length:left];
+    if ((flags & 1) == 0) { [Wyve$Output print:room]; }
+    [Wyve$Output print:text];
+    if ((flags & 1) == 1) { [Wyve$Output print:room]; }
+}
+@end

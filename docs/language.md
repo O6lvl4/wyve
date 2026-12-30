@@ -182,6 +182,8 @@ in hexadecimal or as `'a'`.
   least one, which has no opposite.
 - `M_PI`, `M_E`, `M_SQRT2` and the others of C, `INT_MAX`, `INT_MIN`, `INT64_MAX`, `IntegerMax`, `UIntegerMax`, `DBL_MAX`,
   `FLT_EPSILON`, `INFINITY` and `NAN` are there without an `@import`. A constant of your own with such a name goes before it.
+- `asin`, `acos`, `sinh`, `cosh`, `log2`, `log10`, `exp2`, `cbrt` and `hypot(x, y)` are less than one unit in the last place off, and there with an `f` for
+  a `float`. `fmin(x, y)` and `fmax(x, y)` leave out what is not a number, which `MIN` and `MAX` do not.
 - `fmod(x, y)` and `fmodf(x, y)` give what is left of `x`, exactly, as in C. `arc4random()` and `arc4random_uniform(n)` give a `UInteger` that nobody
   can guess, below 2^32 or below `n`. `exit(code);` ends the program after what was printed is out; nothing behind it is reached.
 - `sin`, `cos`, `tan`, `atan`, `atan2(y, x)`, `exp`, `log`, `tanh` and `pow(x, y)` give a `float` for `float`s and else a
@@ -238,7 +240,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
-all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -303,7 +306,7 @@ found.firstObject; found.lastObject; [found objectAtIndex:0];
 [[found indexOfObject:4] valueOr:0];            // a `Result<UInteger> *`: the first that is equal, or the error `NotFound`
 [found removeObject:4];                         // all that are equal
 [found exchangeObjectAtIndex:0 withObjectAtIndex:1];
-[found isEqualToArray:other];                   // as many, and each equal to the one in its place
+[found isEqualToArray:other];                   // as many, and each equal to the one in its place; `isEqual:` does the same
 Array<int> *part = [found subarrayWithRange:MakeRange(1, 2)];   // a copy, with a name or after `return`
 Array<int> *more = [found arrayByAddingObject:7];               // so are these, and arrayByAddingObjectsFromArray:
 Array<int> *turned = [[found reverseObjectEnumerator] allObjects];
@@ -312,6 +315,16 @@ for (int x in [found reverseObjectEnumerator]) { … }            // from the en
 [found removeObjectsInArray:other];                             // all that are equal to one of those
 [found setArray:other];
 ```
+
+A block picks what stays, and a dictionary gives its keys in the order of its values:
+
+```objc
+Array<int> *large = [found filteredArrayUsingPredicate:[Predicate predicateWithBlock:^BOOL(int x) { return x > 3; }]];
+Array<String *> *best = [sums keysSortedByValueUsingComparator:^(double a, double b) { return b > a ? 1 : b < a ? -1 : 0; }];
+```
+
+Such an array needs no name where it is used at once: `[[xs arrayByAddingObject:3] lastObject]`, `[T sum:[xs sortedArrayUsingSelector:@selector(compare:)]]`. As with a
+literal, it has to have one where it would be made at another time.
 
 An array has no `nil` in it, so `firstObject` and `lastObject` trap if it is empty. Structs cannot be looked for or compared. Arrays of arrays do not have these methods yet.
 
@@ -427,7 +440,8 @@ rows[1] = @[4];                                      // a row can be replaced, b
 
 A row can hold numbers, structs or strings. All rows lie in one piece of memory, one after the other, so `Array<int> *row = rows[i];` costs
 nothing, and `row` stays as it is whatever happens to `rows`. For that, a row that was removed or replaced takes up its memory until the pool closes.
-Methods can take and return such an array. A block cannot see one from outside yet.
+Methods can take and return such an array. A block sees one from outside, its rows, and an array like `int cells[2][3]`. It can write to an element where a
+method could, but not yet add to such an array, take from it or sort a row.
 
 Where the rows are to change as well, both are a `MutableArray`:
 
@@ -624,6 +638,22 @@ players[i].ball = p.ball;
 
 What lies inside other structs is not an array of its own, so `players.ball` cannot be passed as one.
 
+A `typedef struct` can have arrays of numbers with a fixed length. Their elements lie in the struct, as in C, so a copy of it copies them:
+
+```objc
+typedef struct { int xs[4]; int k; } Four;
+
+Four f = {{1, 2, 3, 4}, 5};
+Four g = f;                                     // with elements of its own
+g.xs[i] += f.xs[0];
+fours[j].xs[i] = 7;
+```
+
+The program stops if there is no element `i`. The length is a number, or a constant of the same file that is one, and at most 16: an element whose
+place is only known at run time is looked for among all of them, so `f.xs[2]` costs nothing and `f.xs[i]` more the longer the array is. For more, and for a
+property, as Objective-C has none that is a C array, there is `MutableArray<int> *`. `for (int x in f.xs)`, two lengths, and passing `f.xs` as an array are
+not there yet.
+
 A field can be a string:
 
 ```objc
@@ -698,10 +728,11 @@ So can a dictionary, of numbers, strings, or structs:
 ```objc
 @property MutableDictionary<int> *wins;        // empty at first
 @property Dictionary<String *> *colours;       // only gets another as a whole
+@property MutableDictionary<int, String *> *byNumber;
 
 player.wins[@"Ann"] += 1;
 players[i].wins[@"Bob"] = 3;
-for (String *who in player.wins.allKeys) { … }
+for (String *who in player.wins) { … }
 player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
@@ -1029,8 +1060,11 @@ What is passed is a copy, as with any struct. Its type has to be plain to see: a
 
 A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
 
-Not there yet: an array, a variable or a property of `id<Player>`, `@optional`, `@property` and `+` methods in a protocol, a protocol
-that takes in another, and a category that adds one to a type.
+A protocol can have properties, `@property (nonatomic, readonly) String *name;`. A type has one if it has such a property, or a method of that name; without
+`readonly`, one that can be set. `@protocol Loud <Named>` takes in what `Named` declares, so what is `Loud` is `Named` as well. And a category can say it of a
+struct that is there: `@interface Dot (Names) <Named>`.
+
+Not there yet: an array, a variable or a property of `id<Player>`, and `@optional` and `+` methods in a protocol.
 
 ## Results
 
@@ -1088,15 +1122,29 @@ parameter keeps the string it was passed.
 
 | | Takes |
 |---|---|
-| `%@` | `String *` |
+| `%@` | `String *`, an array, a dictionary, a set, or a struct with a `- (String *)description` |
 | `%d` | `int`, `Int64`, `UInt32`, or `BOOL` as 1 or 0 |
 | `%zu`, `%u` | `UInteger`, `UInt32` |
 | `%x`, `%X` | A whole number, in hexadecimal |
 | `%f`, `%.2f` | `float`, `double` |
+| `%g`, `%.3g` | The same with 6 or so many digits at most, as in `0.1` and `1e+06` |
 | `%c` | `Byte` |
 
 A number takes a width and the flags `-`, `0`, `+` and space before its letter, as in C: `%5d`,
-`%-8.2f`, `%08x`. The widest is 999.
+`%-8.2f`, `%08x`. The widest is 999. A string takes a width and `-`, to put a table in columns: `%-8@`,
+`%8@`. The width counts bytes, as `length` does. Foundation ignores a width for `%@`.
+
+`%@` shows an array, a dictionary or a set as Foundation does, and so do `[xs description]` and `xs.description`:
+
+```objc
+Log(@"%@", ages);        // {
+                         //     Ann = 31;
+                         //     "Bo B" = 27;
+                         // }
+```
+
+What is not only letters and digits is in quotes. A dictionary whose keys are strings is in their order. Letters outside of ASCII stay readable, which they do not in
+Foundation. Arrays of arrays cannot be shown yet.
 
 `stringWithFormat:` makes a string of the same, in the open pool:
 
@@ -1118,7 +1166,8 @@ the nearest `double`, as in C. The other string methods are in [`prelude.wyv`](.
 `stringByReplacingOccurrencesOfString:withString:` replaces it from the start on, and leaves what it put there alone; it finds "" nowhere.
 `uppercaseString` and `lowercaseString` change the letters of ASCII, and no others: `é` stays `é`. `[s characterAtIndex:i]` is `s[i]`, a byte
 and not a character of Unicode.
-`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well.
+`capitalizedString` and `caseInsensitiveCompare:` know the letters of ASCII as well. `[a compare:b options:NumericSearch]` puts `file9` before
+`file10`; `CaseInsensitiveSearch | NumericSearch` does both. `[a isEqual:b]` is `[a isEqualToString:b]`, and `[a copy]` is `a`.
 
 `[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
 
@@ -1247,6 +1296,47 @@ cannot write to arrays.
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
+## Work that waits
+
+```objc
+@interface Network
+@async
++ (User)userFor:(int)number;
+@end
+
+@implementation Network
++ (User)userFor:(int)number
+{
+    await [Async sleepForTimeInterval:0.1];
+    return (User){number};
+}
+@end
+
+int main(void)
+{
+    auto user = [Network userFor:1];          // starts
+    auto other = [Network userFor:2];         // starts, at the same time
+    User third = await [Network userFor:3];   // starts, and waits
+    Log(@"%d %d %d", (await user).id, (await other).id, third.id);
+    return 0;
+}
+```
+
+`@async` goes over the declaration. A call runs until it has to wait, and then its caller goes on. What it gives is an `Async<User> *`,
+which `auto` leaves out, and `await` makes a `User` of it. So a forgotten `await` is a wrong type, as any other.
+
+- **What a scope starts ends with the scope.** Where one is left early, what still waits is stopped, with all that it started itself. A task
+  that nobody waits for is an error, and it cannot be returned.
+- Only an `@async` method and `main` can start something and wait. While `main` waits, the others go on.
+- `await` may stand anywhere in a statement, and what it waits for is done before the rest of that statement. In the condition of a loop,
+  after `&&`, `||` and `?`, in a block and within `@autoreleasepool`, it is refused.
+
+All of it runs on one thread, so between two `await`s nothing else changes what a method sees. For work on many cores there are
+[parallel loops](#parallel-loops), which an `@async` method can use.
+
+**Not yet:** strings and arrays as parameters and results, making strings within an `@async` method, arrays of tasks, methods with `-`,
+several threads, and waiting for files or the network. There is only `sleepForTimeInterval:` to wait for so far.
+
 ## Contracts
 
 Contracts go before a declaration in the `@interface`, except `restrict`, which is part of a
@@ -1268,6 +1358,7 @@ parameter's type as in C, `(float *restrict)x`, and `@layout`, which goes before
 | `@scan(require)` | function | Looks through bytes a vector at a time |
 | `@peak(90%, at: 4096)` | both | `wyvec peak` fails if it does not reach 90% of what the machine can do. For a kernel of one loop, or with `@product` |
 | `@layout(columns)` | struct | One array per field |
+| `@async` | method with `+` | A call only starts it, and `await` gives what it returns: see [Work that waits](#work-that-waits) |
 
 `@product`, `@outer` and `@transpose` take exact loop shapes, shown in
 [`product.wyv`](../tests/product.wyv) and [`matrix.wyv`](../tests/matrix.wyv). The

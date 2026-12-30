@@ -1,0 +1,35 @@
+// Lines that programs in Objective-C are full of.
+@interface Task : Struct
+@property (nonatomic, copy) String *title;
+@property (nonatomic, getter=isDone) BOOL done;
+- (instancetype)initWithTitle:(String *)title;
+@end
+@implementation Task
+- (instancetype)initWithTitle:(String *)title
+{
+    if (self = [super init]) { _title = [title copy]; }
+    return self;
+}
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        Task task = [[Task alloc] initWithTitle:@"Write"];
+        String *kept = [task.title copy];
+        task.title = @"Read";
+        Log(@"%@ %@", kept, task.title);
+        Array<int> *a = @[@1, @2], *b = @[@1, @2], *c = @[@2];
+        Log(@"%d %d %d %d", [a isEqual:b], [a isEqual:c], [kept isEqual:@"Write"], [@"x" isEqual:task.title]);
+        MutableDictionary<String *, int> *counts = [MutableDictionary dictionaryWithCapacity:a.count * 8];
+        counts[@"one"] = 1;
+        MutableArray<String *> *files = [@[@"file10", @"File9", @"file1"] mutableCopy];
+        [files sortUsingComparator:^(String *x, String *y) { return [x compare:y options:CaseInsensitiveSearch | NumericSearch]; }];
+        Log(@"%zu %@ %d", counts.count, [files componentsJoinedByString:@" "], [@"b" compare:@"A" options:CaseInsensitiveSearch] == OrderedDescending);
+        Array<int> *copied = [a copy];
+        MutableArray<int> *grown = [a mutableCopy];
+        [grown addObject:3];
+        Log(@"%zu %zu", copied.count, grown.count);
+    }
+    return 0;
+}

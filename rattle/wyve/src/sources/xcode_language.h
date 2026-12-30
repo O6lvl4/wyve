@@ -104,6 +104,9 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define interrupt(...) WYV_CONTRACT
 #define symbol(...) WYV_CONTRACT
 #define link(...) WYV_CONTRACT
+#define async WYV_CONTRACT
+// clang takes `await x` for `x`, and so may complain about its type
+#define await
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -119,6 +122,11 @@ __attribute__((objc_root_class)) @interface Struct
 /// The same to the last bit with any number of threads
 + (double)sumFloat64Count:(UInteger)count body:(double (^)(UInteger i))body;
 + (Int64)sumInt64Count:(UInteger)count body:(Int64 (^)(UInteger i))body;
+@end
+/// What an `@async` method gives: `await` it
+@interface Async<T> : Struct
+/// Others go on meanwhile
++ (void)sleepForTimeInterval:(double)seconds;
 @end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct
@@ -206,6 +214,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start;
 - (String *)stringByAppendingFormat:(String *)format, ...;
 - (String *)stringByTrimmingCharactersInSet:(CharacterSet *)set;
+- (Array<String *> *)componentsSeparatedByCharactersInSet:(CharacterSet *)set;
 + (Result<String *> *)stringWithContentsOfFile:(String *)path;
 - (Result<Integer> *)parseInteger;
 - (Result<double> *)parseDouble;
@@ -223,7 +232,12 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)replaceCharactersInRange:(Range)range withString:(String *)other;
 - (void)setString:(String *)other;
 @end
+// what `filteredArrayUsingPredicate:` takes: a block that says which elements stay
+@interface Predicate : Struct
++ (Predicate *)predicateWithBlock:(id)block;
+@end
 @interface Array<T> : Struct
+@property(readonly) String *description;
 @property(readonly) UInteger length;
 @property(readonly) T firstObject;
 @property(readonly) T lastObject;
@@ -239,6 +253,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (Array<T> *)arrayByAddingObject:(T)object;
 - (Array<T> *)arrayByAddingObjectsFromArray:(Array<T> *)others;
 - (Turned<T> *)reverseObjectEnumerator;
+- (Array<T> *)filteredArrayUsingPredicate:(Predicate *)predicate;
 - (Array<T> *)sortedArrayUsingSelector:(SEL)comparator;
 - (void)enumerateObjectsUsingBlock:(void (^)(T object, UInteger index, BOOL *stop))block;
 - (T)objectAtIndexedSubscript:(UInteger)index;
@@ -270,11 +285,14 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)removeAllObjects;
 @end
 @interface Dictionary<K, V> : Struct
+@property(readonly) String *description;
 @property(readonly) UInteger count;
 - (BOOL)containsKey:(K)key;
 - (V)objectForKeyedSubscript:(K)key;
 - (V)objectForKey:(K)key;
 @property(readonly) Array<K> *allKeys;
+- (Array<K> *)keysSortedByValueUsingComparator:(id)comparator;
+- (Array<K> *)keysSortedByValueUsingSelector:(SEL)comparator;
 - (void)enumerateKeysAndObjectsUsingBlock:(void (^)(K key, V value, BOOL *stop))block;
 @property(readonly) Array<V> *allValues;
 - (K)keyAtIndex:(UInteger)index;
@@ -292,6 +310,7 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 @class MutableSet<T>;
 @interface Set<T> : Struct
+@property(readonly) String *description;
 + (instancetype)set;
 + (instancetype)setWithArray:(Array<T> *)objects;
 + (instancetype)setWithSet:(Set<T> *)other;
@@ -394,6 +413,28 @@ double atan2(double y, double x);
 float atan2f(float y, float x);
 double fmod(double x, double y);
 float fmodf(float x, float y);
+double asin(double x);
+float asinf(float x);
+double acos(double x);
+float acosf(float x);
+double sinh(double x);
+float sinhf(float x);
+double cosh(double x);
+float coshf(float x);
+double log2(double x);
+float log2f(float x);
+double log10(double x);
+float log10f(float x);
+double exp2(double x);
+float exp2f(float x);
+double cbrt(double x);
+float cbrtf(float x);
+double hypot(double x, double y);
+float hypotf(float x, float y);
+double fmin(double x, double y);
+float fminf(float x, float y);
+double fmax(double x, double y);
+float fmaxf(float x, float y);
 void exit(int code) __attribute__((noreturn));
 UInteger arc4random(void);
 UInteger arc4random_uniform(UInteger n);

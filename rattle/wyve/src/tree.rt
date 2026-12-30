@@ -161,6 +161,8 @@ pub enum Piece {
     Integer,
     Size,
     Real(u64),
+    /// `%.6g`: so many digits at most, and `e+20` where that is shorter
+    Short(u64),
     Byte,
     Hex(bool),
     /// `%-5d`: in so many places. The flags are 1 for `-`, 2 for `0`, 4 for `+` and 8 for a space.
@@ -252,6 +254,10 @@ pub struct Contracts {
     /// returns where something is
     pub objects: Vec<String>,
     pub gives_place: bool,
+    /// `@async`: how many values it gives, when `without_waits` has counted them
+    pub task: Option<u64>,
+    /// The way of an `@async` method for who waits at once: it gives what it returns, and is written into its caller
+    pub here: bool,
     /// Directives seen, to refuse a repeated one
     pub seen: Vec<String>,
 }
@@ -260,7 +266,7 @@ impl Contracts {
     pub fn none() -> Contracts {
         Contracts {
             effect: None, vectorize: None, bounds: Vec::new(), limits: Vec::new(), aligns: Vec::new(), airborne: false,
-            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, link: None, objects: Vec::new(), gives_place: false, seen: Vec::new(),
+            accel: None, threads: 1, peak: None, reassoc: false, interrupt: None, symbol: None, link: None, objects: Vec::new(), gives_place: false, task: None, here: false, seen: Vec::new(),
         }
     }
 }
@@ -381,8 +387,10 @@ pub struct Module {
     /// The interfaces on `CObject`
     pub objects: Vec<String>,
     pub protocols: Vec<(String, Vec<Sig>, u64)>,
-    /// Which struct says that it is which of those, and where
+    /// Which struct, or which other protocol, says that it is which of those, and where
     pub keeps: Vec<(String, String, u64)>,
+    /// The methods of those that are properties: of which, the name, and whether it may only be read
+    pub asked: Vec<(String, String, bool)>,
 }
 
 impl Module {
@@ -390,7 +398,7 @@ impl Module {
         Module {
             ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
-            protocols: Vec::new(), keeps: Vec::new(),
+            protocols: Vec::new(), keeps: Vec::new(), asked: Vec::new(),
         }
     }
 }

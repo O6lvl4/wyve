@@ -28,7 +28,7 @@ enum Known {
 type Env = Vec<(String, Known)>;
 
 /// Those that are open, each with its type.
-type Open = Vec<(String, String)>;
+pub type Open = Vec<(String, String)>;
 
 struct Objects {
     all: Vec<String>,

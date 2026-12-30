@@ -1134,7 +1134,7 @@ impl<'a> Ctx<'a> {
             Piece::Integer => (&[Number::Int, Number::Int64, Number::UInt32, Number::Bool], "an `int` or a `Wyve$Int64`"),
             Piece::Size => (&[Number::UInt64, Number::UInt32], "a `Wyve$UInteger`"),
             Piece::Byte => (&[Number::Byte], "a `Wyve$Byte`"),
-            Piece::Real(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
+            Piece::Real(_) | Piece::Short(_) => (&[Number::Float, Number::Double], "a `float` or a `double`"),
             Piece::Hex(_) => (&[Number::Int, Number::Int64, Number::UInt64, Number::UInt32, Number::Byte], "a whole number"),
             Piece::Wide(_, _, _) => (&[], ""),
         };
@@ -1142,7 +1142,7 @@ impl<'a> Ctx<'a> {
         let known = match (piece.plain(), has) {
             (Piece::String, _) | (Piece::Text, _) => self.view(e).is_some(),
             (_, Some(t)) => types.contains(&t),
-            (p, None) => !matches!(e, Expr::Text(_) | Expr::Var(_)) && !matches!(p, Piece::Real(_)),
+            (p, None) => !matches!(e, Expr::Text(_) | Expr::Var(_)) && !matches!(p, Piece::Real(_) | Piece::Short(_)),
         };
         if known {
             return Ok(());
@@ -1187,7 +1187,7 @@ impl<'a> Ctx<'a> {
         let t = match piece.plain() {
             Piece::Size => Number::UInt64,
             Piece::Byte => Number::Byte,
-            Piece::Real(_) => Number::Double,
+            Piece::Real(_) | Piece::Short(_) => Number::Double,
             _ => Number::Int64,
         };
         let inner = self.with_var(x, t);
@@ -1896,7 +1896,9 @@ impl<'a> Ctx<'a> {
         let all = |args: &[Expr]| -> Vec<Expr> { args.iter().map(|a| self.fitted(a)).collect() };
         match e {
             Expr::Call(i, s, args) if s == "#make" => {
-                let args = all(args).iter().zip(self.written(i).iter()).map(|(a, f)| fit(a, f.1)).collect();
+                let tops = self.written(i);
+                // too many of them stay, so that it is told
+                let args = all(args).into_iter().enumerate().map(|(k, a)| tops.get(k).map_or(a.clone(), |f| fit(&a, f.1))).collect();
                 Expr::Call(i.clone(), s.clone(), args)
             }
             Expr::Call(i, s, args) => Expr::Call(i.clone(), s.clone(), self.fitted_args(self.named_sig(i, s), all(args))),
@@ -2719,11 +2721,22 @@ impl<'a> Ctx<'a> {
                     prints.push(c.call(None, "Wyve$Output", "print:", &[e.clone()], false)?);
                     continue;
                 }
+                if let (true, Piece::Wide(_, w, _)) = (p.takes_string(), p) {
+                    c.wants(p, e)?;
+                    prints.push(c.call(None, "Wyve$Short", "text:width:flags:", &[e.clone(), ei(*w), ei(p.flags())], false)?);
+                    continue;
+                }
                 let x = format!(".p{}", i);
                 let (code, next) = c.spelled(p, e, &x)?;
                 c = next;
                 sets.push(code);
                 let mut args = vec![Expr::Var(x)];
+                if let Piece::Short(n) = p.plain() {
+                    let width = if let Piece::Wide(_, w, _) = p { *w } else { 0 };
+                    args.extend([ei(*n), ei(width), ei(p.flags())]);
+                    prints.push(c.call(None, "Wyve$Short", "number:digits:width:flags:", &args, false)?);
+                    continue;
+                }
                 let mut s = String::from(match p.plain() {
                     Piece::Size => "size:",
                     Piece::Byte => "byte:",
@@ -2761,6 +2774,8 @@ impl<'a> Ctx<'a> {
                     ("addObject:", [e]) => c.add_to(x, ty, *level, e)?,
                     ("removeAllObjects", []) => set(&count, u64_of(0)),
                     ("addObjectsFromArray:", [y]) => c.add_all(x, ty, *level, y)?,
+                    // of itself, for the prelude: see `ROOMS`
+                    ("add$part:count:", [start, many]) => c.add_all(x, ty, *level, &crate::rows::part_of(x, start.clone(), many.clone()))?,
                     ("sort", []) => {
                         if Number::named(ty).is_none() {
                             return c.cannot(format!("sorting an array of `{}` by itself; `sortUsingComparator:` takes a block that says how", ty));
@@ -2930,6 +2945,7 @@ impl<'a> Ctx<'a> {
             Some(t) => t,
             None => return c.err(String::from("a `void` function returns no value")),
         };
+        let e = &fit(e, t);
         if c.pools == 0 {
             let code = c.with_calls(e, &|c, e| Ok(Code::RetVal(t, c.expr(t, e)?)))?;
             return Ok((code, c));
@@ -3222,6 +3238,8 @@ impl<'a> Ctx<'a> {
             "pow" => "to:",
             "atan2" => "x:",
             "fmod" => "by:",
+            "hypot" => "and:",
+            "fmin" | "fmax" => "or:",
             _ => "",
         };
         Expr::Call(String::from("Wyve$Math"), format!("{}:{}", first, rest), args)
@@ -3610,8 +3628,27 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
+    // a pool belongs to the thread, and others would open and close theirs while this one waits
+    let mut pooled = false;
+    fun.body.each(&mut |c| pooled = pooled || match c {
+        Code::Alloc(_, _, _, _) | Code::Join(_, _, _, _, _, _) | Code::Grow(_, _, _, _) | Code::Open(_, _) => true,
+        Code::Call(c) => c.bind.is_some() || !c.takes.is_empty(),
+        _ => false,
+    });
+    let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.names().contains(&b.name)).map_or(1, |r| r.fields.len() as u64);
+    let wide = fun.bufs.iter().any(|b| b.data.is_empty() && !matches!(&b.len, Val::Lit(_, n) if *n <= 4096 / bytes(b)));
+    if (fun.task.is_some() || fun.here) && wide {
+        let mut m = mistake(line, String::from("an array of more than 4096 bytes, or of a length that is not known here, in an `@async` method"));
+        m.unsupported = true;
+        return Err(vec![m]);
+    }
+    if (fun.task.is_some() || fun.here) && pooled {
+        let mut m = mistake(line, String::from("making strings or arrays in an `@async` method: do it in a method without `@async`, and call that. It"));
+        m.unsupported = true;
+        return Err(vec![m]);
+    }
     if !fun.binds_ok() {
         return Err(vec![mistake(line, String::from("two arrays here have one name, but another type or another pool; give one of them a name of its own"))]);
     }
