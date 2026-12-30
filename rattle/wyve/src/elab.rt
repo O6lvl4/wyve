@@ -3348,7 +3348,7 @@ impl<'a> Ctx<'a> {
                     None => return self.err(format!("`{}` is not a type", ty)),
                 };
                 let v = format!(".new.{}", shown(t));
-                let value = self.assigned(t, &v, e)?;
+                let value = self.assigned(t, &v, &fit(e, t))?;
                 parts.push((String::from(x), v, t));
                 value
             }
