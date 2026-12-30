@@ -2219,15 +2219,15 @@ NO_PLAYERS = {
     "several": (PLAYER + SPEAKER + bus("return [to play:x];") + "int main(void) { Speaker s = {2.0f}; MutableArray<Speaker> *a = [MutableArray array]; [Bus send:1.0f to:a]; return 0; }\n", 1, 'holds several'),
     "no such protocol": (SPEAKER + "int main(void) { Speaker s = {2.0f};  return 0; }\n", 1, 'there is no `@protocol Player`'),
     "no such protocol 2": ("@interface Speaker : Struct\n@property float gain;\n@end\n@implementation Speaker\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n" + bus("return [to play:x];"), 1, 'there is no `@protocol Player`'),
-    "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct can be a `Player`'),
+    "no struct": (PLAYER + "@interface X <Player>\n@end\n", 1, 'only a struct or an object can be a `Player`'),
     "twice": (PLAYER + PLAYER + SPEAKER + bus("return [to play:x];"), 1, 'already defined'),
     "name of a struct": (PLAYER + "@interface Player : Struct \n@property float gain;\n@end\n@implementation Player\n- (float)play:(float)x { return x * _gain; }\n- (float)own { return 1; }\n@end\n", 1, 'already a protocol'),
-    "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'only the type of a parameter'),
-    "array": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; MutableArray<id<Player>> *p = [MutableArray array]; return 0; }\n", 1, 'only the type of a parameter'),
+    "variable": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; id<Player> p = s; return 0; }\n", 1, 'no object is a `Player`'),
+    "array": (PLAYER + SPEAKER + "int main(void) { Speaker s = {2.0f}; MutableArray<id<Player>> *p = [MutableArray array]; return 0; }\n", 1, 'an `id<Player>` can be a parameter'),
     "star": (PLAYER + SPEAKER + bus("return 0;", "id<Player> *"), 1, 'has no `*`'),
     "two": (PLAYER + SPEAKER + bus("return 0;", "id<Player, Player>"), 3, 'more than one protocol'),
-    "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'only the type of a parameter'),
-    "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 1, 'only the type of a parameter'),
+    "returned": (PLAYER + SPEAKER + "@interface Y\n+ (id<Player>)y;\n@end\n", 1, 'no object is a `Player`'),
+    "property": (PLAYER + SPEAKER + "@interface Y : Struct\n@property id<Player> y;\n@end\n", 3, 'an `id<…>` in a struct'),
     "optional": ("@protocol Q\n@optional\n- (void)x;\n@end\n", 3, '`@optional`'),
     "plus": ("@protocol Q\n+ (void)x;\n@end\n", 3, '`+` method in a protocol'),
     "vectorize": ("@protocol Q\n@vectorize(require)\n- (void)x;\n@end\n", 1, 'is up to each type'),
@@ -2244,7 +2244,7 @@ NO_PLAYERS = {
     'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
     "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
     'parents differ': ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (float)id2;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'with other types'),
-    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct can be a `Named`'),
+    'category of none': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface X\n@end\n@implementation X\n@end\n@interface X (Y) <Named>\n@end\nint main(void) { return 0; }\n', 1, 'only a struct or an object can be a `Named`'),
     'array': ('@protocol A\n@property Array<int> *xs;\n@end\nint main(void) { return 0; }\n', 3, 'as a property in a protocol'),
     'getter': ('@protocol A\n@property (getter=isOn) BOOL on;\n@end\nint main(void) { return 0; }\n', 3, 'in a protocol'),
     'set it': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int id2;\n@end\n@implementation S\n\n@end\n@interface T\n+ (void)t:(id<Named>)a;\n@end\n@implementation T\n+ (void)t:(id<Named>)a { a.id2 = 3; }\n@end\nint main(void) { return 0; }\n', 1, 'cannot be changed here'),
@@ -2256,6 +2256,7 @@ def protocols():
     want = "8.0 4.5\n3.5 3.0\nspeaker\ntape\n3.0 3.0\n2.0\n1.0\n1.0 5.0\n12\n12.0 0.5\n3.5 3.5 2.5\n7.0\n"
     rc, out = run(WYVEC, "run", HERE / "tests/protocols.wyv"); expect(rc == 0 and out == want, out)
     rc, out = run(WYVEC, "run", HERE / "tests/protocols_more.wyv"); expect(rc == 0 and out == "left 4\n12.0\nside B 6\n5.5\ndot 3\n348\n", out)
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_objects.wyv"); expect(rc == 0 and out == "15 200 6\n2 20\ndiesel\nelectric\nbadge\ndiesel\ncar\n335\n35\n3 50\n", out)
     clang = os.environ.get("WYVE_CLANG", "clang")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -4509,8 +4510,75 @@ tests["objects: nil"] = no_object
 def objects_by_chance():
     """The same steps in Python, which counts owners as Objective-C does."""
     sys.path.insert(0, str(HERE / "tests")); from random_objects import check
-    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+    for seed, protocol in ((1, False), (2, False), (3, "protocol"), (4, "any")): same, says = check(WYVEC, seed, 25, protocol); expect(same, says)
 tests["objects by chance"] = objects_by_chance
+def objects_by_protocol():
+    """An object as an `id<Engine>`: `nil` can be passed and asked for, and a message to it stops. A struct is never `nil`."""
+    top = "@protocol Engine\n@property int used;\n- (int)power;\n@end\n@interface D : Object <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power { return 5; }\n@end\n"
+    gauge = "@interface G : Struct <Engine>\n@property int used;\n@end\n@implementation G\n- (int)power { return 6; }\n@end\n"
+    asks = "@interface T\n+ (int)of:(id<Engine>)e;\n@end\n@implementation T\n+ (int)of:(id<Engine>)e { CODE }\n@end\n"
+    main = "int main(void) { D *d = [[D alloc] init]; Log(@\"%d\", [T of:d]); Log(@\"%d\", CALL); return 0; }\n"
+    ways = [
+        ("", "return [e power];", "[T of:nil]", None, "5\n"),
+        ("", "return e == nil ? 1 : [e power];", "[T of:nil]", 0, "5\n1\n"),
+        ("", "if (!e) { return 2; } return e && [e power] > 4 ? 3 : 4;", "[T of:nil]", 0, "3\n2\n"),
+        (gauge, "if (e) { return e == nil ? 1 : [e power]; } return 2;", "[T of:[[G alloc] init]]", 0, "5\n6\n"),
+        ("", "e.used = 7; e.used += 1; return e.used;", "d.used", 0, "8\n8\n"),
+        (gauge, "e.used = 7; return 1;", "0", 1, "a `G` is one too, and a struct is passed as a copy"),
+        ("@interface X : Object\n@end\n@implementation X\n@end\n", "return 1;", "[T of:[[X alloc] init]]", 1, "`X` does not say that it is a `Engine`"),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            more, code, call, _, _ = ways[k]; f = Path(d) / f"{k}.wyv"; f.write_text(top + more + asks.replace("CODE", code) + main.replace("CALL", call)); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
+                expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
+tests["objects by protocol"] = objects_by_protocol
+def any_object():
+    """`id<Engine>` as a property, a variable and a result: which type it is, is known as it runs, and no table is asked."""
+    rc, out = run(WYVEC, "run", HERE / "tests/protocols_any.wyv")
+    want = "1 1 0\n9 1041\n29 2 2\n41 7\n16 25\n20 pair pair\nother 5\npair 4\npair 4\n41 17 18\n1 0 1 1\n1\n38 6 1\n1\n"; expect(rc not in (0, 1) and out.startswith(want) and "\n0\n" not in out, f"{rc} {out}")
+    top = "@protocol Engine\n@property int used;\n- (int)power;\n@end\n@interface D : Object <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power { return 5; }\n@end\n"
+    top += "@interface G : Struct <Engine>\n@property int used;\n@end\n@implementation G\n- (int)power { return 6; }\n@end\n@interface X : Object\n@property (strong) id<Engine> e;\n@end\n@implementation X\n@end\n"
+    top += "@interface K\n+ (int)of:(id<Engine>)e;\n@end\n@implementation K\n+ (int)of:(id<Engine>)e { return [e power]; }\n@end\n"
+    ways = [("x.e = d; x.e.used = 8; Log(@\"%d %d %d\", [K of:g], [K of:x.e], d.used);", 0, "6 5 8\n"), ("x.e = x;", 1, "`X` does not say that it is a `Engine`"), ("x.e = 3;", 1, "this is no object, and an `id<Engine>` is one"),
+        ("x.e = g;", 1, "this is no object, and an `id<Engine>` is one"), ("x.e = d; D *y = x.e;", 1, "this is a `id<Engine>`, and not a `D`"), ("[x.e go];", 1, "has no `- go`"),
+        ("Log(@\"%d\", x.e.size);", 1, "`id<Engine>` has no property `size`"), ("Log(@\"%d\", x.e == x);", 1, "is never a"), ("id<Other> a = d;", 1, "there is no `@protocol Other`"),
+        ("Array<id<Engine>> *a = @[d];", 1, "")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + "int main(void) { D *d = [[D alloc] init]; X *x = [[X alloc] init]; G g = {1}; " + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (out == says if rc == 0 else says in out) and "any$" not in out, f"{code}: {rc} {out}")
+tests["objects: any of a protocol"] = any_object
+def by_dot():
+    """`car.lost` calls a method that has a pool: what that lets go is held, as with `[car lost]`."""
+    rc, out = run(WYVEC, "run", HERE / "tests/objects_by_dot.wyv"); expect(rc == 0 and out == "1 1 70\n2 2 80\n6 12 3 90\n5 5 70\n6 6 80\n6 12 7 90\n", out)
+tests["objects: a method by a dot"] = by_dot
+def forwarding():
+    """`forwardingTargetForSelector:` writes the methods that are missing, and what it says is all it can say."""
+    rc, out = run(WYVEC, "run", HERE / "tests/forwarding.wyv"); expect(rc not in (0, 1) and out.startswith("memory 3 3 20\n5 3 20\n9 7 4\n10 memory\n2 0.0\n"), f"{rc} {out}")
+    top = "@protocol Engine\n@property int used;\n- (int)power:(int)x;\n@end\n@interface D : BASE <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * 5; }\n@end\n"
+    car = "@interface Car : Object KEEPS\n@property (strong) D *engine;\n@property int size;\n@end\n@implementation Car\nBODY\n@end\nint main(void) { return 0; }\n"
+    to = "- (id)forwardingTargetForSelector:(SEL)s { CODE }"
+    ways = [("<Engine>", to.replace("CODE", "return self.engine;"), 0, ""), ("<Engine>", to.replace("CODE", "return _engine;"), 0, ""), ("<Engine>", "", 1, "has no `- used`, `- power:`"),
+        ("", to.replace("CODE", "return self.engine;"), 1, "keeps no protocol"), ("<Engine>", to.replace("CODE", "return self.size;"), 1, "has no property `size` that is an object"),
+        ("<Engine>", to.replace("CODE", "return self.motor;"), 1, "has no property `motor`"), ("<Engine>", to.replace("CODE", "if (self.size) { return self.engine; } return nil;"), 3, "only return one property"),
+        ("<Engine>", to.replace("CODE", "return self.engine;") * 2, 1, "says twice")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top.replace("BASE", "Object") + car.replace("KEEPS", ways[k][0]).replace("BODY", ways[k][1])); return run(WYVEC, "check", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (keeps, body, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and says in out, f"{keeps} {body}: {rc} {out}")
+        # a struct that passes on is the struct that it passes on to; what it would set would be a copy
+        struct = "@protocol Engine\n- (int)power:(int)x;\n@end\n@interface D : Struct <Engine>\n@property int used;\n@end\n@implementation D\n- (int)power:(int)x { return x * _used; }\n@end\n@interface Car : Struct <Engine>\n@property D engine;\n@end\n@implementation Car\n" + to.replace("CODE", "return self.engine;") + "\n@end\n@interface T\n+ (int)of:(Car)c x:(int)x;\n@end\n@implementation T\n+ (int)of:(Car)c x:(int)x { return CALL; }\n@end\n"; bodies = []
+        f = Path(d) / "s.wyv"
+        for call in ("[c power:x]", "[c.engine power:x]"):
+            f.write_text(struct.replace("CALL", call)); rc, out = run(WYVEC, "build", f, "-o", Path(d) / "s.ll"); expect(rc == 0, out)
+            rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-O2", "-S", "-emit-llvm", "-Wno-override-module", "-o", "-", Path(d) / "s.ll"); expect(rc == 0, out)
+            bodies.append(re.sub(r"%[\w.$]+", "%", re.sub(r"^[\w.$]+:.*\n", "", re.search(r"^define [^\n]*@T_of_x_\(.*?^}", out, re.M | re.S)[0], flags=re.M)))
+        expect("call i32" not in bodies[0] and bodies[0] == bodies[1], "\n".join(bodies))
+        f.write_text(top.replace("BASE", "Struct") + car.replace(": Object KEEPS", ": Struct <Engine>").replace("(strong) D *", "D ").replace("BODY", to.replace("CODE", "return self.engine;")))
+        rc, out = run(WYVEC, "check", f); expect(rc == 1 and "has no `- used`" in out, f"{rc} {out}")
+tests["forwarding"] = forwarding
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:
