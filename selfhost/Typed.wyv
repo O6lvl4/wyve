@@ -1,0 +1,605 @@
+// Functions as they are checked: every value has its type, and every access the length it is checked against. What `typed.rt` has, and a way to
+// write that down and read it, as `rattle/dump/typed.rt` does.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Format.wyv"
+
+/// `BitsVal`: the bits of a float as a number, or the float with these bits. `SizeVal`: how many elements an array has, none if it is gone.
+/// `EightVal`: eight slots of a hash table at once, from the first part on. With a second part, the hash that is looked for, and without it how
+/// many of them are taken
+typedef enum { VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal } ValKind;
+
+/// A value
+@interface Val : Object
+@property ValKind kind;
+/// Its type, for a `CmpVal` that of what is compared, and for a `ConvVal` or `BitsVal` what it was
+@property Number type;
+/// What a `ConvVal` or `BitsVal` becomes
+@property Number to;
+@property Op op;
+/// A variable, an array, or `sqrt` and its like
+@property (copy) String *name;
+/// The parameter that says how long the array is
+@property (copy) String *limit;
+/// A literal, as its bits
+@property UInt64 bits;
+@property (strong) MutableArray<Val *> *parts;
++ (Val *)make:(ValKind)kind type:(Number)t;
++ (Val *)var:(Number)t name:(String *)x;
++ (Val *)lit:(Number)t bits:(UInt64)n;
++ (Val *)count:(UInt64)n;
+/// Of `UInt64`s
++ (Val *)make:(Op)op of:(Val *)a and:(Val *)b;
++ (Val *)compare:(Number)t with:(Op)op of:(Val *)a and:(Val *)b;
++ (Val *)truth:(BOOL)yes;
++ (Val *)load:(Number)t from:(String *)a length:(String *)n at:(Val *)i;
++ (Val *)size:(String *)a length:(String *)n;
++ (Val *)from:(Number)s to:(Number)t of:(Val *)a;
+- (BOOL)isSame:(Val *)other;
+@end
+
+/// A name with a type: a variable, or an array and what it holds
+@interface Typed : Struct
+@property Number type;
+@property String *name;
+/// Of an array that is bound: how many pools are open
+@property UInteger level;
+@end
+
+/// An argument: a value, or one of the caller's own pointers, moved on by `value`
+@interface Argument : Object
+@property BOOL isPointer;
+@property Number type;
+@property (copy) String *name;
+@property (strong) Val *value;
++ (Argument *)of:(Val *)v type:(Number)t;
++ (Argument *)pointer:(String *)p by:(Val *)v;
+@end
+
+/// That the callee's pointer `name` of length `limit` lies within the `within` elements the caller knows of
+@interface Fits : Struct
+@property String *name;
+@property String *limit;
+@property String *within;
+@end
+
+/// An array that the callee could grow and hands back, and the variable for how much is in it
+@interface Taken : Struct
+@property Number type;
+@property String *name;
+@property UInteger level;
+@property String *amount;
+@end
+
+@interface Calling : Object
+/// Is there a variable for the result, or an array for a returned one?
+@property BOOL hasResult;
+@property BOOL hasArray;
+@property (strong) MutableArray<Typed> *result;
+@property (strong) MutableArray<Typed> *array;
+@property (copy) String *symbol;
+/// The callee's result type and parameter names
+@property Number gives;
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Argument *> *args;
+@property (strong) MutableArray<Fits> *checks;
+@property (strong) MutableArray<Taken> *takes;
+/// The variables for the fields of a returned struct after the first
+@property (strong) MutableArray<Typed> *also;
+/// The pointer the caller passes for the callee's parameter `x`; empty if it is none
+- (String *)passed:(String *)x;
+@end
+
+/// `PartCode` returns the part of the array `name` that starts at the variable `from` and has the variable `amount` elements. `HandCode` returns
+/// variables, and hands back arrays. `NameCode`: `name` is another name for all of `of`. `BytesCode`: it names constant bytes. `JoinCode`: it is
+/// new memory with all of `of`, and then all of `with`. `GrowCode`: it moves to where there is room for as many as `amount` says. `AssumeCode` says that
+/// `name` is at most `of`. `OpenCode` and `CloseCode` are of a pool, with the arrays from outside it that may grow in it.
+typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCode, HandCode, CallCode, NameCode, AllocCode, BytesCode, JoinCode, GrowCode,
+               AssumeCode, OpenCode, CloseCode } CodeKind;
+
+/// One statement of a function. What comes one after the other is an array of them: in Rattle that is a `Seq`, and nothing is a `Skip`.
+@interface Code : Object
+@property CodeKind kind;
+@property Number type;
+@property (copy) String *name;
+@property (copy) String *of;
+@property (copy) String *with;
+/// The names of lengths and of variables with numbers: of `of` or `name`, and of `with`
+@property (copy) String *limit;
+@property (copy) String *other;
+@property (copy) String *amount;
+/// Which pool, from the outside
+@property UInteger level;
+/// Is there something that a `HandCode` returns?
+@property BOOL gives;
+/// The value; for a `StoreCode` the place comes first
+@property (strong) MutableArray<Val *> *values;
+@property (strong) MutableArray<Code *> *body;
+@property (strong) MutableArray<Code *> *otherwise;
+@property (strong) MutableArray<Byte> *bytes;
+/// What a pool keeps, and what a `HandCode` returns: the value first, if there is one, and then the other fields
+@property (strong) MutableArray<Typed> *kept;
+/// The arrays that are handed back, each with the variable for how much is in it
+@property (strong) MutableArray<NamePair> *arrays;
+@property (strong) Calling *call;
++ (Code *)make:(CodeKind)kind;
++ (Code *)set:(Number)t name:(String *)x to:(Val *)v;
++ (Code *)store:(Number)t into:(String *)a length:(String *)n at:(Val *)i value:(Val *)v;
++ (Code *)when:(Val *)test;
++ (Code *)calling:(Calling *)c;
+/// Does every way through these return?
++ (BOOL)ends:(Array<Code *> *)all;
+/// What an array's length is called; no name of a source can start with a dot.
++ (String *)size:(String *)x;
+@end
+
+/// The arrays or variables that a struct is, one for each field
+@interface Fields : Object
+@property (copy) String *name;
+@property (copy) String *type;
+@property (strong) MutableArray<Typed> *all;
+/// `@layout(columns)`: the fields really are arrays of their own
+@property BOOL isColumns;
+/// With structs inside: where each field starts, and the size of the whole
+@property BOOL hasLayout;
+@property (strong) MutableArray<UInt64> *starts;
+@property UInt64 size;
+- (String *)field:(String *)f;
+/// Is `x` one of its names?
+- (BOOL)has:(String *)x;
+@end
+
+/// What `flatten` finds of how a method is passed what it gets: numbers, and arrays of numbers
+@interface Shape : Object
+@property Number gives;
+@property (strong) MutableArray<Number> *also;
+/// The parameters as they are written, and in `structs` those of them that are structs
+@property (strong) MutableArray<NamePair> *params;
+@property (strong) MutableArray<Fields *> *structs;
+@property (strong) MutableArray<String *> *values;
+@property (strong) MutableArray<String *> *strings;
+/// The arrays that the method can grow, and what they hold
+@property (strong) MutableArray<NamePair> *grows;
+@property (strong) MutableArray<String *> *reads;
+@end
+
+/// `int name[count];` at the top of a function, or a constant with what it starts with
+@interface Buffer : Object
+@property (copy) String *name;
+@property Number type;
+@property (strong) Val *count;
+@property (strong) MutableArray<Byte> *bytes;
+@end
+
+@interface Fun : Object
+@property (copy) String *interface;
+@property (copy) String *selector;
+@property (copy) String *symbol;
+@property (strong) MutableArray<Param *> *params;
+@property Number gives;
+/// What a returned array holds; such a function does not give a number
+@property Number givesArray;
+@property (strong) MutableArray<NamePair> *hands;
+/// Of a returned struct, the fields after the first
+@property (strong) MutableArray<Number> *also;
+@property BOOL hasEffect;
+@property (strong) MutableArray<String *> *reads;
+@property (strong) MutableArray<String *> *writes;
+@property (strong) MutableArray<NamePair> *bounds;
+@property (strong) MutableArray<Buffer *> *buffers;
+@property (strong) MutableArray<Code *> *body;
+/// 0 for none, as in `Accel`
+@property UInt64 accel;
+@property UInt64 threads;
+@property BOOL isTask;
+@property UInt64 task;
+@property BOOL isHere;
+/// Does it go through rounds that several threads may do at once? The arrays they write to, and about how much one has to do
+@property BOOL isApart;
+@property (strong) MutableArray<String *> *written;
+@property UInt64 weight;
+@property (strong) MutableArray<Count> *within;
+/// Which of the arrays it can grow have no other name anywhere
+@property (strong) MutableArray<String *> *alone;
+@property (strong) MutableArray<Fields *> *records;
+@property UInteger line;
+@property UInt64 peak;
+@property UInt64 peakSize;
+@property UInteger peakLine;
+@property BOOL isMarked;
+@end
+
+@interface Reading (Typed)
+- (Number)type;
+- (Param *)param;
+- (void)pairs:(MutableArray<NamePair> *)out;
+- (void)typed:(MutableArray<Typed> *)out;
+- (Fields *)fields;
+- (Shape *)shape;
+- (Val *)value;
+- (Calling *)calling;
+- (void)codes:(MutableArray<Code *> *)out;
+- (Code *)code;
+- (Fun *)function;
+@end
+
+@interface Writer (Typed)
++ (void)yes:(BOOL)b;
++ (void)type:(Number)t;
++ (void)param:(Param *)p;
++ (void)pairs:(Array<NamePair> *)all;
++ (void)typed:(Array<Typed> *)all;
++ (void)bytes:(Array<Byte> *)all;
++ (void)fields:(Fields *)r;
++ (void)shape:(Shape *)f;
++ (void)value:(Val *)v;
++ (void)calling:(Calling *)c;
++ (void)codes:(Array<Code *> *)all;
++ (void)code:(Code *)c;
++ (void)function:(Fun *)f;
+@end
+
+/// The words for the kinds, in their order
+@interface Words
++ (UInteger)find:(String *)w in:(Array<String *> *)all;
++ (ValKind)value:(String *)w;
++ (String *)ofValue:(ValKind)k;
++ (CodeKind)code:(String *)w;
++ (String *)ofCode:(CodeKind)k;
+@end
+
+@implementation Words
++ (UInteger)find:(String *)w in:(Array<String *> *)all { for (UInteger i = 0; i < all.count; i++) { if ([all[i] isEqualToString:w]) { return i; } } return 0; }
++ (ValKind)value:(String *)w
+{
+    Array<ValKind> *all = @[VarVal, LitVal, BinVal, NegVal, FmaVal, MathVal, CmpVal, ConvVal, BitsVal, LoadVal, SizeVal, EightVal];
+    return all[[Words find:w in:@[@"var", @"lit", @"bin", @"neg", @"fma", @"math", @"cmp", @"conv", @"bits", @"load", @"size", @"eight"]]];
+}
++ (String *)ofValue:(ValKind)k
+{
+    switch (k) {
+        case VarVal: return @"var"; case LitVal: return @"lit"; case BinVal: return @"bin"; case NegVal: return @"neg"; case FmaVal: return @"fma"; case MathVal: return @"math";
+        case CmpVal: return @"cmp"; case ConvVal: return @"conv"; case BitsVal: return @"bits"; case LoadVal: return @"load"; case SizeVal: return @"size"; case EightVal: return @"eight";
+    }
+}
++ (CodeKind)code:(String *)w
+{
+    Array<CodeKind> *all = @[SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCode, HandCode, CallCode, NameCode, AllocCode, BytesCode, JoinCode, GrowCode, AssumeCode, OpenCode, CloseCode];
+    return all[[Words find:w in:@[@"set", @"store", @"if", @"while", @"ret", @"give", @"part", @"hand", @"call", @"name", @"alloc", @"bytes", @"join", @"grow", @"assume", @"open", @"close"]]];
+}
++ (String *)ofCode:(CodeKind)k
+{
+    switch (k) {
+        case SetCode: return @"set"; case StoreCode: return @"store"; case IfCode: return @"if"; case WhileCode: return @"while"; case RetCode: return @"ret"; case GiveCode: return @"give";
+        case PartCode: return @"part"; case HandCode: return @"hand"; case CallCode: return @"call"; case NameCode: return @"name"; case AllocCode: return @"alloc"; case BytesCode: return @"bytes";
+        case JoinCode: return @"join"; case GrowCode: return @"grow"; case AssumeCode: return @"assume"; case OpenCode: return @"open"; case CloseCode: return @"close";
+    }
+}
+@end
+
+@implementation Val
+- (instancetype)init { self.name = @""; self.limit = @""; self.op = NoOp; self.parts = [MutableArray array]; return self; }
++ (Val *)make:(ValKind)kind type:(Number)t { Val *v = [[Val alloc] init]; v.kind = kind; v.type = t; return v; }
++ (Val *)var:(Number)t name:(String *)x { Val *v = [Val make:VarVal type:t]; v.name = x; return v; }
++ (Val *)lit:(Number)t bits:(UInt64)n { Val *v = [Val make:LitVal type:t]; v.bits = n; return v; }
++ (Val *)count:(UInt64)n { return [Val lit:UInt64Number bits:n]; }
++ (Val *)make:(Op)op of:(Val *)a and:(Val *)b { Val *v = [Val make:BinVal type:UInt64Number]; v.op = op; [v.parts addObject:a]; [v.parts addObject:b]; return v; }
++ (Val *)compare:(Number)t with:(Op)op of:(Val *)a and:(Val *)b { Val *v = [Val make:CmpVal type:t]; v.op = op; [v.parts addObject:a]; [v.parts addObject:b]; return v; }
++ (Val *)truth:(BOOL)yes { return [Val compare:UInt64Number with:yes ? Equal : NotEqual of:[Val count:0] and:[Val count:0]]; }
++ (Val *)load:(Number)t from:(String *)a length:(String *)n at:(Val *)i { Val *v = [Val make:LoadVal type:t]; v.name = a; v.limit = n; [v.parts addObject:i]; return v; }
++ (Val *)size:(String *)a length:(String *)n { Val *v = [Val make:SizeVal type:UInt64Number]; v.name = a; v.limit = n; return v; }
++ (Val *)from:(Number)s to:(Number)t of:(Val *)a { Val *v = [Val make:ConvVal type:s]; v.to = t; [v.parts addObject:a]; return v; }
+- (BOOL)isSame:(Val *)other
+{
+    if (self.kind != other.kind || self.type != other.type || self.to != other.to || self.op != other.op || self.bits != other.bits || self.parts.count != other.parts.count) { return NO; }
+    if (![self.name isEqualToString:other.name] || ![self.limit isEqualToString:other.limit]) { return NO; }
+    for (UInteger i = 0; i < self.parts.count; i++) { if (![self.parts[i] isSame:other.parts[i]]) { return NO; } }
+    return YES;
+}
+@end
+
+@implementation Argument
++ (Argument *)of:(Val *)v type:(Number)t { Argument *a = [[Argument alloc] init]; a.type = t; a.name = @""; a.value = v; return a; }
++ (Argument *)pointer:(String *)p by:(Val *)v { Argument *a = [[Argument alloc] init]; a.isPointer = YES; a.name = p; a.value = v; return a; }
+@end
+
+@implementation Calling
+- (instancetype)init
+{
+    self.symbol = @""; self.result = [MutableArray array]; self.array = [MutableArray array]; self.names = [MutableArray array]; self.args = [MutableArray array];
+    self.checks = [MutableArray array]; self.takes = [MutableArray array]; self.also = [MutableArray array];
+    return self;
+}
+- (String *)passed:(String *)x
+{
+    for (UInteger i = 0; i < MIN(self.names.count, self.args.count); i++) { if ([self.names[i] isEqualToString:x]) { Argument *a = self.args[i]; return a.isPointer ? a.name : @""; } }
+    return @"";
+}
+@end
+
+@implementation Code
+- (instancetype)init
+{
+    self.name = @""; self.of = @""; self.with = @""; self.limit = @""; self.other = @""; self.amount = @""; self.values = [MutableArray array]; self.body = [MutableArray array];
+    self.otherwise = [MutableArray array]; self.bytes = [MutableArray array]; self.kept = [MutableArray array]; self.arrays = [MutableArray array];
+    return self;
+}
++ (Code *)make:(CodeKind)kind { Code *c = [[Code alloc] init]; c.kind = kind; return c; }
++ (Code *)set:(Number)t name:(String *)x to:(Val *)v { Code *c = [Code make:SetCode]; c.type = t; c.name = x; [c.values addObject:v]; return c; }
++ (Code *)store:(Number)t into:(String *)a length:(String *)n at:(Val *)i value:(Val *)v
+{
+    Code *c = [Code make:StoreCode]; c.type = t; c.name = a; c.limit = n; [c.values addObject:i]; [c.values addObject:v];
+    return c;
+}
++ (Code *)when:(Val *)test { Code *c = [Code make:IfCode]; [c.values addObject:test]; return c; }
++ (Code *)calling:(Calling *)call { Code *c = [Code make:CallCode]; c.call = call; return c; }
++ (BOOL)ends:(Array<Code *> *)all
+{
+    for (Code *c in all) {
+        if (c.kind == RetCode || c.kind == GiveCode || c.kind == PartCode || c.kind == HandCode) { return YES; }
+        if (c.kind == IfCode) { if ([Code ends:c.body] && [Code ends:c.otherwise]) { return YES; } }
+    }
+    return NO;
+}
++ (String *)size:(String *)x { return [@".n." stringByAppendingString:x]; }
+@end
+
+@implementation Fields
+- (instancetype)init { self.name = @""; self.type = @""; self.all = [MutableArray array]; self.starts = [MutableArray array]; return self; }
+- (String *)field:(String *)f { return [String stringWithFormat:@"%@.%@", self.name, f]; }
+- (BOOL)has:(String *)x
+{
+    if (![x hasPrefix:[self.name stringByAppendingString:@"."]]) { return NO; }
+    String *f = [x substringFromIndex:self.name.length + 1];
+    for (Typed t in self.all) { if ([t.name isEqualToString:f]) { return YES; } }
+    return NO;
+}
+@end
+
+@implementation Shape
+- (instancetype)init
+{
+    self.also = [MutableArray array]; self.params = [MutableArray array]; self.structs = [MutableArray array]; self.values = [MutableArray array]; self.strings = [MutableArray array];
+    self.grows = [MutableArray array]; self.reads = [MutableArray array];
+    return self;
+}
+@end
+
+@implementation Buffer
+- (instancetype)init { self.name = @""; self.bytes = [MutableArray array]; return self; }
+@end
+
+@implementation Fun
+- (instancetype)init
+{
+    self.interface = @""; self.selector = @""; self.symbol = @""; self.params = [MutableArray array]; self.hands = [MutableArray array]; self.also = [MutableArray array];
+    self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.bounds = [MutableArray array]; self.buffers = [MutableArray array]; self.body = [MutableArray array];
+    self.written = [MutableArray array]; self.within = [MutableArray array]; self.alone = [MutableArray array]; self.records = [MutableArray array]; self.threads = 1;
+    return self;
+}
+@end
+
+@implementation Reading (Typed)
+- (Number)type { String *w = [self word]; return [Numbers named:w]; }
+- (Param *)param
+{
+    Param *p = [Param of:[Type new]]; p.name = [self word]; p.number = [self type]; p.typeName = [self word]; p.isPointer = [self yes]; p.isConst = [self yes]; p.noalias = [self yes];
+    return p;
+}
+- (void)pairs:(MutableArray<NamePair> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair p = [NamePair new]; p.first = [self word]; p.second = [self word]; [out addObject:p]; } }
+- (void)typed:(MutableArray<Typed> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; [out addObject:t]; } }
+- (Fields *)fields
+{
+    Fields *r = [[Fields alloc] init]; r.name = [self word]; r.type = [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; [r.all addObject:t]; }
+    r.isColumns = [self yes]; r.hasLayout = [self yes];
+    if (r.hasLayout) { count = [self number]; for (UInt64 i = 0; i < count; i++) { UInt64 at = [self number]; [r.starts addObject:at]; } r.size = [self number]; }
+    return r;
+}
+- (Shape *)shape
+{
+    Shape *s = [[Shape alloc] init]; s.gives = [self type]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Number t = [self type]; [s.also addObject:t]; }
+    count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        NamePair p = [NamePair new]; p.first = [self word]; p.isLocked = [self yes];
+        if (p.isLocked) { Fields *r = [self fields]; p.second = r.type; [s.structs addObject:r]; } else { p.second = @""; }
+        [s.params addObject:p];
+    }
+    [self names:s.values]; [self names:s.strings]; [self pairs:s.grows]; [self names:s.reads];
+    return s;
+}
+- (Val *)value
+{
+    ValKind kind = [Words value:[self word]]; int parts = 0;
+    if (kind == SizeVal) { String *a = [self word]; String *n = [self word]; return [Val size:a length:n]; }
+    if (kind == EightVal) {
+        Val *e = [Val make:kind type:UInt64Number]; e.name = [self word]; e.limit = [self word]; BOOL hashed = [self yes];
+        for (int i = 0; i < (hashed ? 2 : 1); i++) { Val *p = [self value]; [e.parts addObject:p]; }
+        return e;
+    }
+    Val *v = [Val make:kind type:[self type]];
+    switch (kind) {
+        case VarVal: v.name = [self word]; break;
+        case LitVal: v.bits = [self number]; break;
+        case BinVal: case CmpVal: v.op = [Numbers opOf:[self word]]; parts = 2; break;
+        case NegVal: parts = 1; break;
+        case FmaVal: parts = 3; break;
+        case MathVal: v.name = [self word]; parts = 1; break;
+        case ConvVal: case BitsVal: v.to = [self type]; parts = 1; break;
+        case LoadVal: v.name = [self word]; v.limit = [self word]; parts = 1; break;
+        case SizeVal: case EightVal: break;
+    }
+    for (int i = 0; i < parts; i++) { Val *p = [self value]; [v.parts addObject:p]; }
+    return v;
+}
+- (Calling *)calling
+{
+    Calling *c = [[Calling alloc] init]; c.hasResult = [self yes];
+    if (c.hasResult) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; [c.result addObject:t]; }
+    c.symbol = [self word]; c.gives = [self type]; [self names:c.names]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        BOOL isPointer = [[self word] isEqualToString:@"ptr"]; Number t = NoNumber; String *x = @"";
+        if (isPointer) { x = [self word]; } else { t = [self type]; }
+        Val *v = [self value]; Argument *a = isPointer ? [Argument pointer:x by:v] : [Argument of:v type:t]; [c.args addObject:a];
+    }
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { Fits f = [Fits new]; f.name = [self word]; f.limit = [self word]; f.within = [self word]; [c.checks addObject:f]; }
+    c.hasArray = [self yes];
+    if (c.hasArray) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; t.level = [self number]; [c.array addObject:t]; }
+    count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Taken t = [Taken new]; t.name = [self word]; t.type = [self type]; t.level = [self number]; t.amount = [self word]; [c.takes addObject:t]; }
+    [self typed:c.also];
+    return c;
+}
+- (void)codes:(MutableArray<Code *> *)out { UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Code *c = [self code]; [out addObject:c]; } }
+- (Code *)code
+{
+    Code *c = [Code make:[Words code:[self word]]]; int values = 0;
+    switch (c.kind) {
+        case SetCode: c.type = [self type]; c.name = [self word]; values = 1; break;
+        case StoreCode: c.type = [self type]; c.name = [self word]; c.limit = [self word]; values = 2; break;
+        case IfCode: case WhileCode: values = 1; break;
+        case GiveCode: c.type = [self type]; values = 1; break;
+        case PartCode: c.name = [self word]; c.limit = [self word]; c.of = [self word]; c.amount = [self word]; break;
+        case HandCode:
+            c.gives = [self yes];
+            if (c.gives) { Typed t = [Typed new]; t.type = [self type]; t.name = [self word]; [c.kept addObject:t]; }
+            [self pairs:c.arrays]; [self typed:c.kept];
+            break;
+        case CallCode: c.call = [self calling]; break;
+        case NameCode: c.level = [self number]; c.type = [self type]; c.name = [self word]; c.of = [self word]; c.limit = [self word]; break;
+        case AllocCode: c.level = [self number]; c.type = [self type]; c.name = [self word]; values = 1; break;
+        case BytesCode: { c.level = [self number]; c.name = [self word]; String *b = [self bytes]; for (UInteger i = 0; i < b.length; i++) { [c.bytes addObject:b[i]]; } break; }
+        case JoinCode: c.level = [self number]; c.name = [self word]; c.of = [self word]; c.limit = [self word]; c.with = [self word]; c.other = [self word]; break;
+        case GrowCode: c.level = [self number]; c.type = [self type]; c.name = [self word]; c.amount = [self word]; break;
+        case AssumeCode: c.name = [self word]; c.of = [self word]; break;
+        case OpenCode: case CloseCode: {
+            c.level = [self number]; UInt64 count = [self number];
+            for (UInt64 i = 0; i < count; i++) { Typed t = [Typed new]; t.name = [self word]; t.type = [self type]; [c.kept addObject:t]; }
+            break;
+        }
+        case RetCode: break;
+    }
+    for (int i = 0; i < values; i++) { Val *v = [self value]; [c.values addObject:v]; }
+    if (c.kind == IfCode || c.kind == WhileCode) { [self codes:c.body]; }
+    if (c.kind == IfCode) { [self codes:c.otherwise]; }
+    return c;
+}
+- (Fun *)function
+{
+    Fun *f = [[Fun alloc] init]; f.interface = [self word]; f.selector = [self word]; f.symbol = [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Param *p = [self param]; [f.params addObject:p]; }
+    f.gives = [self type]; f.givesArray = [self type]; [self pairs:f.hands]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Number t = [self type]; [f.also addObject:t]; }
+    f.hasEffect = [self yes]; if (f.hasEffect) { [self names:f.reads]; [self names:f.writes]; }
+    [self pairs:f.bounds]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        Buffer *b = [[Buffer alloc] init]; b.name = [self word]; b.type = [self type]; b.count = [self value]; String *data = [self bytes];
+        for (UInteger k = 0; k < data.length; k++) { [b.bytes addObject:data[k]]; }
+        [f.buffers addObject:b];
+    }
+    [self codes:f.body]; f.accel = [self number]; f.threads = [self number]; f.isTask = [self yes]; if (f.isTask) { f.task = [self number]; }
+    f.isHere = [self yes]; f.isApart = [self yes]; if (f.isApart) { [self names:f.written]; f.weight = [self number]; }
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { Count w = [Count new]; w.name = [self word]; w.count = [self number]; [f.within addObject:w]; }
+    [self names:f.alone]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Fields *r = [self fields]; [f.records addObject:r]; }
+    f.line = [self number]; f.peak = [self number]; f.peakSize = [self number]; f.peakLine = [self number]; f.isMarked = [self yes];
+    return f;
+}
+@end
+
+@implementation Writer (Typed)
++ (void)yes:(BOOL)b { [Writer number:b ? 1 : 0]; }
++ (void)type:(Number)t { [Writer text:[Numbers nameOf:t]]; }
++ (void)param:(Param *)p { [Writer text:p.name]; [Writer type:p.number]; [Writer text:p.typeName]; [Writer yes:p.isPointer]; [Writer yes:p.isConst]; [Writer yes:p.noalias]; }
++ (void)pairs:(Array<NamePair> *)all { [Writer number:all.count]; for (NamePair p in all) { [Writer text:p.first]; [Writer text:p.second]; } }
++ (void)typed:(Array<Typed> *)all { [Writer number:all.count]; for (Typed t in all) { [Writer type:t.type]; [Writer text:t.name]; } }
++ (void)bytes:(Array<Byte> *)all { [Writer text:[Format hexadecimal:[String stringWithBytes:all length:all.count]]]; }
++ (void)fields:(Fields *)r
+{
+    [Writer text:r.name]; [Writer text:r.type]; [Writer number:r.all.count];
+    for (Typed t in r.all) { [Writer text:t.name]; [Writer type:t.type]; }
+    [Writer yes:r.isColumns]; [Writer yes:r.hasLayout];
+    if (r.hasLayout) { [Writer number:r.starts.count]; for (UInt64 at in r.starts) { [Writer number:at]; } [Writer number:r.size]; }
+}
++ (void)shape:(Shape *)s
+{
+    [Writer type:s.gives]; [Writer number:s.also.count]; for (Number t in s.also) { [Writer type:t]; }
+    [Writer number:s.params.count]; UInteger k = 0;
+    for (NamePair p in s.params) { [Writer text:p.first]; [Writer yes:p.isLocked]; if (p.isLocked) { [Writer fields:s.structs[k]]; k += 1; } }
+    [Writer names:s.values]; [Writer names:s.strings]; [Writer pairs:s.grows]; [Writer names:s.reads];
+}
++ (void)value:(Val *)v
+{
+    [Writer text:[Words ofValue:v.kind]];
+    if (v.kind != SizeVal && v.kind != EightVal) { [Writer type:v.type]; }
+    switch (v.kind) {
+        case VarVal: case MathVal: [Writer text:v.name]; break;
+        case LitVal: [Writer number:v.bits]; break;
+        case BinVal: case CmpVal: [Writer text:[Numbers signOf:v.op]]; break;
+        case ConvVal: case BitsVal: [Writer type:v.to]; break;
+        case LoadVal: case SizeVal: [Writer text:v.name]; [Writer text:v.limit]; break;
+        case EightVal: [Writer text:v.name]; [Writer text:v.limit]; [Writer yes:v.parts.count > 1]; break;
+        case NegVal: case FmaVal: break;
+    }
+    for (Val *p in v.parts) { [Writer value:p]; }
+}
++ (void)calling:(Calling *)c
+{
+    [Writer yes:c.hasResult]; if (c.hasResult) { [Writer type:c.result[0].type]; [Writer text:c.result[0].name]; }
+    [Writer text:c.symbol]; [Writer type:c.gives]; [Writer names:c.names]; [Writer number:c.args.count];
+    for (Argument *a in c.args) { if (a.isPointer) { [Writer text:@"ptr"]; [Writer text:a.name]; } else { [Writer text:@"val"]; [Writer type:a.type]; } [Writer value:a.value]; }
+    [Writer number:c.checks.count]; for (Fits f in c.checks) { [Writer text:f.name]; [Writer text:f.limit]; [Writer text:f.within]; }
+    [Writer yes:c.hasArray]; if (c.hasArray) { [Writer text:c.array[0].name]; [Writer type:c.array[0].type]; [Writer number:c.array[0].level]; }
+    [Writer number:c.takes.count]; for (Taken t in c.takes) { [Writer text:t.name]; [Writer type:t.type]; [Writer number:t.level]; [Writer text:t.amount]; }
+    [Writer typed:c.also];
+}
++ (void)codes:(Array<Code *> *)all { [Writer number:all.count]; for (Code *c in all) { [Writer code:c]; } }
++ (void)code:(Code *)c
+{
+    [Writer text:[Words ofCode:c.kind]];
+    switch (c.kind) {
+        case SetCode: [Writer type:c.type]; [Writer text:c.name]; break;
+        case StoreCode: [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.limit]; break;
+        case GiveCode: [Writer type:c.type]; break;
+        case PartCode: [Writer text:c.name]; [Writer text:c.limit]; [Writer text:c.of]; [Writer text:c.amount]; break;
+        case HandCode: {
+            [Writer yes:c.gives]; if (c.gives) { [Writer type:c.kept[0].type]; [Writer text:c.kept[0].name]; }
+            [Writer pairs:c.arrays]; UInteger first = c.gives ? 1 : 0; [Writer number:c.kept.count - first];
+            for (UInteger i = first; i < c.kept.count; i++) { [Writer type:c.kept[i].type]; [Writer text:c.kept[i].name]; }
+            break;
+        }
+        case CallCode: [Writer calling:c.call]; break;
+        case NameCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.of]; [Writer text:c.limit]; break;
+        case AllocCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; break;
+        case BytesCode: [Writer number:c.level]; [Writer text:c.name]; [Writer bytes:c.bytes]; break;
+        case JoinCode: [Writer number:c.level]; [Writer text:c.name]; [Writer text:c.of]; [Writer text:c.limit]; [Writer text:c.with]; [Writer text:c.other]; break;
+        case GrowCode: [Writer number:c.level]; [Writer type:c.type]; [Writer text:c.name]; [Writer text:c.amount]; break;
+        case AssumeCode: [Writer text:c.name]; [Writer text:c.of]; break;
+        case OpenCode: case CloseCode: [Writer number:c.level]; [Writer number:c.kept.count]; for (Typed t in c.kept) { [Writer text:t.name]; [Writer type:t.type]; } break;
+        case IfCode: case WhileCode: case RetCode: break;
+    }
+    for (Val *v in c.values) { [Writer value:v]; }
+    if (c.kind == IfCode || c.kind == WhileCode) { [Writer codes:c.body]; }
+    if (c.kind == IfCode) { [Writer codes:c.otherwise]; }
+}
++ (void)function:(Fun *)f
+{
+    [Writer text:f.interface]; [Writer text:f.selector]; [Writer text:f.symbol]; [Writer number:f.params.count];
+    for (Param *p in f.params) { [Writer param:p]; }
+    [Writer type:f.gives]; [Writer type:f.givesArray]; [Writer pairs:f.hands]; [Writer number:f.also.count];
+    for (Number t in f.also) { [Writer type:t]; }
+    [Writer yes:f.hasEffect]; if (f.hasEffect) { [Writer names:f.reads]; [Writer names:f.writes]; }
+    [Writer pairs:f.bounds]; [Writer number:f.buffers.count];
+    for (Buffer *b in f.buffers) { [Writer text:b.name]; [Writer type:b.type]; [Writer value:b.count]; [Writer bytes:b.bytes]; }
+    [Writer codes:f.body]; [Writer number:f.accel]; [Writer number:f.threads]; [Writer yes:f.isTask]; if (f.isTask) { [Writer number:f.task]; }
+    [Writer yes:f.isHere]; [Writer yes:f.isApart]; if (f.isApart) { [Writer names:f.written]; [Writer number:f.weight]; }
+    [Writer number:f.within.count]; for (Count w in f.within) { [Writer text:w.name]; [Writer number:w.count]; }
+    [Writer names:f.alone]; [Writer number:f.records.count];
+    for (Fields *r in f.records) { [Writer fields:r]; }
+    [Writer number:f.line]; [Writer number:f.peak]; [Writer number:f.peakSize]; [Writer number:f.peakLine]; [Writer yes:f.isMarked];
+}
+@end
