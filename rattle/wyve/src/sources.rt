@@ -63,6 +63,23 @@ pub fn order_for(ty: &str, size: u64) -> String {
     )
 }
 
+/// What is about two sets of these numbers.
+pub fn sets_for(t: Number) -> String {
+    of(include_str!("sources/number_sets.wyv"), t.name())
+}
+
+/// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
+pub fn numbers_for(t: Number) -> String {
+    let small = matches!(t, Number::Int | Number::Byte);
+    let hash = if small {
+        "Wyve$UInt64 h = ((Wyve$UInt64)((Wyve$Int64)key & 0xFFFFFFFF) * 0x9E3779B1) & 0xFFFFFFFF; return h ^ (h >> 16);"
+    } else {
+        "Wyve$UInt64 h = ((Wyve$UInt64)(key & 0xFFFFFFFF) * 0x9E3779B1) ^ ((Wyve$UInt64)((key >> 32) & 0xFFFFFFFF) * 0x85EBCA77); return (h ^ (h >> 32)) & 0xFFFFFFFF;"
+    };
+    of(include_str!("sources/numbers.wyv"), t.name()).replace("HASH", hash)
+        .replace("SAME", if small { "" } else { " && keys[k] == key" }).replace("FOUND", if small { "" } else { " && keys[here] == key" })
+}
+
 /// The same for strings.
 pub const ORDER_STRINGS: &str = include_str!("sources/order_strings.wyv");
 
@@ -100,6 +117,11 @@ pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
 pub const EXP: &str = include_str!("sources/exp.ll");
+
+/// The methods that take the block of a parallel loop
+pub const PARALLEL: &str = include_str!("sources/parallel.wyv");
+pub const LOOP: &str = include_str!("sources/loop.ll");
+pub const CORES: &str = include_str!("sources/cores.ll");
 
 pub const C: &str = include_str!("sources/c.ll");
 

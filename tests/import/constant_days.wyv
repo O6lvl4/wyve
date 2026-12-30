@@ -1,0 +1,4 @@
+// Constant arrays that ../constant_arrays.wyv uses.
+const int LONGEST = 31;
+static const int days[12] = {LONGEST, 28, LONGEST};
+static String *const short_[] = {@"Mon", @"Tue"};

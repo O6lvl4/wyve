@@ -35,6 +35,7 @@ pub mod mutable;
 pub mod nested;
 pub mod opt;
 pub mod packages;
+pub mod parallel;
 pub mod parse;
 pub mod program;
 pub mod range;

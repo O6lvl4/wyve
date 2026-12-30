@@ -10,6 +10,7 @@
 //! An array of strings is the first two of these. In a dictionary of structs the values are `sums$values`,
 //! an array of those, as any that a program has; key 0 has one with zeros in it.
 
+use crate::parse::WRITTEN;
 use crate::program::*;
 use crate::surface::{BOX, BOX_FIELD};
 use crate::texts::{Field, Shapes};
@@ -29,6 +30,8 @@ pub enum Table {
 pub struct Tables<'a> {
     pub shapes: &'a Shapes,
     pub all: Vec<(String, Table)>,
+    /// Those of `all` whose keys are numbers. Of these `ends` has the keys themselves, and there is no `keys`
+    pub by: Vec<(String, Option<Number>)>,
 }
 
 const STRINGS_OPS: &str = "an array of strings has `names[i]`, `names.count`, `names[i] = …`, `addObject:`, `insertObject:atIndex:`, `removeObjectAtIndex:`, `removeLastObject`, `removeAllObjects`, `sort` and `componentsJoinedByString:`";
@@ -158,6 +161,22 @@ fn placed(names: &str, text: Expr, i: Expr, line: u64) -> Vec<Stmt> {
     ]
 }
 
+/// What has the functions for keys of this type: `sources/numbers.wyv`
+pub fn numbers_of(t: Number) -> String {
+    format!("Wyve$Numbers{}", t.name())
+}
+
+/// The same as `with_key`, for a number.
+fn with_number(t: Number, d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Option<Stmt>, last: Stmt) -> Stmt {
+    let mut all: Vec<Stmt> = first.into_iter().collect();
+    let place = vec![var(".k"), var(&part(d, "ends")), var(&part(d, "slots"))];
+    all.push(Stmt::Declare(t, String::from(".k"), fit(t, &key), line));
+    all.push(declare(".at", Expr::Call(numbers_of(t), String::from("place:keys:slots:"), place), line));
+    all.push(Stmt::If(bin(Op::Eq, var(".at"), many(values)), vec![push(values, none, line)], Vec::new(), line));
+    all.push(last);
+    block(all, line)
+}
+
 /// First `first`, and then `last` with `.at`, the number of the key, which is there from now on, with
 /// `none` for a value if it was not before.
 fn with_key(d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Option<Stmt>, last: Stmt) -> Stmt {
@@ -203,6 +222,38 @@ fn no_strings(d: &str, line: u64) -> Vec<Stmt> {
     ]
 }
 
+/// A constant array of strings: their bytes, and where each ends, are a part of the program.
+fn written(x: &str, all: &[Expr], line: u64) -> Vec<Stmt> {
+    let many = if let Expr::Int(n) = &all[0] { *n } else { 0 };
+    let mut bytes: Vec<u64> = Vec::new();
+    let mut ends: Vec<u64> = vec![0];
+    for k in 0..many as usize {
+        // as `put:into:` of `prelude_tables.wyv` has it: where it begins, and in 28 bits how long it is
+        ends.push(match all.get(k + 1) {
+            Some(Expr::Text(b)) if !b.is_empty() => {
+                let at = bytes.len() as u64;
+                bytes.extend(b.iter().map(|b| *b as u64));
+                (at << 28) | b.len() as u64
+            }
+            _ => 0,
+        });
+    }
+    if bytes.is_empty() {
+        bytes.push(0);
+    }
+    let mut out = Vec::new();
+    for (t, a, data) in [(Number::Byte, part(x, "keys"), bytes), (Number::UInt64, part(x, "ends"), ends)] {
+        let size = data.len() as u64;
+        out.push(Stmt::Buffer(t, a.clone(), Expr::Int(size), line));
+        for (i, n) in data.into_iter().enumerate() {
+            out.push(Stmt::Assign(a.clone(), Expr::Int(i as u64), false, Expr::Int(n), line));
+        }
+        out.push(Stmt::Growing(String::from("fixed"), a.clone(), Expr::Int(0), line));
+        out.push(Stmt::Declare(Number::UInt64, count_name(&a), Expr::Int(size), line));
+    }
+    out
+}
+
 /// `[text componentsSeparatedByString:@","]`, which is the text and what it is cut at.
 fn splitting(e: &Expr) -> Option<(Expr, Expr)> {
     let what = "componentsSeparatedByString:";
@@ -243,6 +294,36 @@ const STRINGS: &str = "Wyve$MutableArray<Wyve$String *>";
 impl<'a> Tables<'a> {
     fn lookup(&self, x: &str) -> Option<&Table> {
         lookup(&self.all, x)
+    }
+
+    fn key_type(&self, d: &str) -> Option<Number> {
+        lookup(&self.by, d).copied().flatten()
+    }
+
+    /// The number of the key, or 0.
+    fn find(&self, d: &str, key: Expr) -> Expr {
+        match self.key_type(d) {
+            Some(t) => {
+                let mut args = vec![fit(t, &key)];
+                args.append(&mut counted(&[&part(d, "ends"), &part(d, "slots")]));
+                Expr::Call(numbers_of(t), String::from("find:in:count:slots:room:"), args)
+            }
+            None => find_key(d, key),
+        }
+    }
+
+    fn key(&self, d: &str, i: Expr) -> Expr {
+        match self.key_type(d) {
+            Some(_) => index(&part(d, "ends"), bin(Op::Add, Expr::Cast(Number::UInt64, Box::new(i)), Expr::Int(1))),
+            None => key_at(d, i),
+        }
+    }
+
+    fn with(&self, d: &str, values: &str, none: Expr, key: Expr, line: u64, first: Option<Stmt>, last: Stmt) -> Stmt {
+        match self.key_type(d) {
+            Some(t) => with_number(t, d, values, none, key, line, first, last),
+            None => with_key(d, values, none, key, line, first, last),
+        }
     }
 
     /// `d.ball.x`, as a field in the dictionary `d` of structs.
@@ -307,11 +388,16 @@ impl<'a> Tables<'a> {
             match self.lookup(x) {
                 Some(Table::Values(_, changes)) => {
                     for p in ["keys", "ends", "values", "slots"].iter() {
-                        out.push(given(part(x, p), *changes));
+                        if *p != "keys" || self.key_type(x).is_none() {
+                            out.push(given(part(x, p), *changes));
+                        }
                     }
                 }
                 Some(Table::Structs(_, changes)) => {
-                    for a in [part(x, "keys"), part(x, "ends"), structs_of(x), part(x, "slots")] {
+                    if self.key_type(x).is_none() {
+                        out.push(given(part(x, "keys"), *changes));
+                    }
+                    for a in [part(x, "ends"), structs_of(x), part(x, "slots")] {
                         out.push(given(a, *changes));
                     }
                 }
@@ -353,10 +439,10 @@ impl<'a> Tables<'a> {
             Expr::Index(a, i) => {
                 let i = self.expr(line, i)?;
                 match self.lookup(a) {
-                    Some(Table::Structs(_, _)) => return Ok(index(&structs_of(a), find_key(a, i))),
+                    Some(Table::Structs(_, _)) => return Ok(index(&structs_of(a), self.find(a, i))),
                     Some(Table::Strings(_)) => return Ok(key_at(a, i)),
                     Some(Table::Values(t, _)) => {
-                        let mut args = vec![find_key(a, i)];
+                        let mut args = vec![self.find(a, i)];
                         args.append(&mut counted(&[&part(a, "values")]));
                         return Ok(table(&format!("{}At:in:count:", word_of(*t)), args));
                     }
@@ -367,7 +453,7 @@ impl<'a> Tables<'a> {
                     if !is_length && matches!(self.shapes.field(&s, &f), Field::None) {
                         return wrong(line, lacks(&s, &f));
                     }
-                    return Ok(index(&format!("{}.{}", structs_of(&d), f), find_key(&d, i)));
+                    return Ok(index(&format!("{}.{}", structs_of(&d), f), self.find(&d, i)));
                 }
                 // `names[i].length`
                 if let Some(names) = a.strip_suffix(".length") {
@@ -440,8 +526,12 @@ impl<'a> Tables<'a> {
                     all.push(one());
                     return Ok(table("join:used:ends:count:by:", all));
                 }
-                ("containsKey:", 1) => return Ok(bin(Op::Ne, find_key(d, one()), Expr::Int(0))),
-                ("keyAtIndex:", 1) => return Ok(key_at(d, one())),
+                ("containsKey:", 1) => return Ok(bin(Op::Ne, self.find(d, one()), Expr::Int(0))),
+                ("keyAtIndex:", 1) => return Ok(self.key(d, one())),
+                ("indexesSortedByKey", 0) if self.key_type(d).is_some() => {
+                    let word = self.key_type(d).map_or("int", |t| word_of(t));
+                    return Ok(table(&format!("{word}Order:count:"), counted(&[&ends])));
+                }
                 ("indexesSortedByKey", 0) => return Ok(table("sortKeys:used:ends:count:", counted(&[&keys, &ends]))),
                 ("valueAtIndex:", 1) => {
                     let i = bin(Op::Add, one(), Expr::Int(1));
@@ -480,7 +570,7 @@ impl<'a> Tables<'a> {
         };
         let values = structs_of(d);
         let last = Stmt::Assign(format!("{}{}", values, path), var(".at"), add, var("$v"), line);
-        Ok(with_key(d, &values, self.shapes.zero(ty), key, line, Some(first), last))
+        Ok(self.with(d, &values, self.shapes.zero(ty), key, line, Some(first), last))
     }
 
     fn assign(&self, a: &str, i: &Expr, add: bool, e: &Expr, line: u64) -> E<Stmt> {
@@ -492,7 +582,7 @@ impl<'a> Tables<'a> {
                 let values = part(a, "values");
                 let first = Stmt::Declare(*t, String::from(".v"), e, line);
                 let last = Stmt::Assign(values.clone(), var(".at"), add, var(".v"), line);
-                return Ok(with_key(a, &values, none_of(*t), i, line, Some(first), last));
+                return Ok(self.with(a, &values, none_of(*t), i, line, Some(first), last));
             }
             Some(Table::Strings(false)) => return frozen(a, STRINGS, line),
             Some(Table::Strings(_)) if add => return wrong(line, String::from("a string has no `+`; join them with `stringByAppendingString:`")),
@@ -520,6 +610,20 @@ impl<'a> Tables<'a> {
             Some(Table::Structs(_, _)) => structs_of(d),
             _ => part(d, "values"),
         };
+        if let Some(t) = self.key_type(d) {
+            let mut find = vec![var(".k")];
+            find.append(&mut counted(&[&ends, &slots]));
+            let fill = |a: &str| Stmt::Assign(String::from(a), var(".at"), false, index(a, var(".last")), line);
+            let gone = |a: &str| call(a, "removeLastObject", Vec::new(), line);
+            return block(vec![
+                Stmt::Declare(t, String::from(".k"), fit(t, &key), line),
+                declare(".at", Expr::Call(numbers_of(t), String::from("drop:in:count:slots:room:"), find), line),
+                Stmt::If(bin(Op::Ne, var(".at"), Expr::Int(0)), vec![
+                    declare(".last", bin(Op::Sub, many(&ends), Expr::Int(1)), line),
+                    fill(&ends), fill(&values), gone(&ends), gone(&values),
+                ], Vec::new(), line),
+            ], line);
+        }
         let mut find = vec![var(".k")];
         find.append(&mut counted(&[&keys, &ends, &slots]));
         let to = |n: u64| bin(Op::Add, bin(Op::Add, var(".at"), var(".j")), Expr::Int(n));
@@ -581,7 +685,7 @@ impl<'a> Tables<'a> {
                 let values = structs_of(&d);
                 let to = index(&format!("{}{}", values, &a[d.len()..]), var(".at"));
                 let last = Stmt::Do(Expr::Send(Box::new(to), s.clone(), args), line);
-                Ok(vec![with_key(&d, &values, self.shapes.zero(&own), self.expr(line, i)?, line, None, last)])
+                Ok(vec![self.with(&d, &values, self.shapes.zero(&own), self.expr(line, i)?, line, None, last)])
             }
             Expr::Call(d, s, args) => {
                 let changes = match self.lookup(d) {
@@ -666,6 +770,7 @@ impl<'a> Tables<'a> {
             Some(t) => t,
             None => return Ok(vec![Stmt::Growing(String::from(ty), String::from(x), self.expr(line, room)?, line)]),
         };
+        let (by, held) = keys_of(held);
         let (values, blank) = match Number::named(held) {
             Some(t) => (part(x, "values"), none_of(t)),
             None if self.shapes.has(held) => (structs_of(x), self.shapes.zero(held)),
@@ -676,10 +781,13 @@ impl<'a> Tables<'a> {
         };
         let slots = part(x, "slots");
         let grow = |a: String, t: &str, n: u64| Stmt::Growing(String::from(t), a, Expr::Int(n), line);
-        let mut out = vec![
-            grow(part(x, "keys"), "Wyve$Byte", 64), grow(part(x, "ends"), "Wyve$UInt64", 8), grow(values.clone(), held, 8),
-            grow(slots.clone(), "Wyve$UInt64", 16),
-        ];
+        let mut out = match by {
+            Some(t) => vec![grow(part(x, "ends"), t.name(), 8), grow(values.clone(), held, 8), grow(slots.clone(), "Wyve$UInt64", 16)],
+            None => vec![
+                grow(part(x, "keys"), "Wyve$Byte", 64), grow(part(x, "ends"), "Wyve$UInt64", 8), grow(values.clone(), held, 8),
+                grow(slots.clone(), "Wyve$UInt64", 16),
+            ],
+        };
         out.append(&mut emptied(x, &values, blank, line));
         out.push(Stmt::Loop(String::from(".j"), 0, 0, Expr::Int(16), vec![push(&slots, Expr::Int(0), line)], line));
         Ok(out)
@@ -689,6 +797,11 @@ impl<'a> Tables<'a> {
         match s {
             Stmt::Growing(ty, x, room, l) => self.growing(ty, x, room, *l),
             Stmt::Pointer(ty, x, e, l) if ty == "Wyve$String" || ty == "mutable Wyve$String" => {
+                if let Expr::Call(how, _, all) = e {
+                    if how == WRITTEN {
+                        return Ok(written(x, all, *l));
+                    }
+                }
                 let (text, by) = match splitting(e) {
                     Some(f) => f,
                     None => return wrong(*l, String::from("an array of strings is made by `[Wyve$MutableArray<Wyve$String *> array]` or `[text componentsSeparatedByString:@\",\"]`")),
@@ -718,8 +831,8 @@ impl<'a> Tables<'a> {
             out.append(&mut self.stmt(s)?);
             let new = match s {
                 Stmt::Growing(ty, x, _, _) => match (ty.as_str(), ty.strip_prefix("dictionary ")) {
-                    (_, Some(t)) => match Number::named(t) {
-                        None if self.shapes.has(t) => Some((x, Table::Structs(String::from(t), true))),
+                    (_, Some(t)) => match Number::named(keys_of(t).1) {
+                        None if self.shapes.has(keys_of(t).1) => Some((x, Table::Structs(String::from(keys_of(t).1), true))),
                         n => Some((x, Table::Values(n.unwrap_or(Number::Int), true))),
                     },
                     ("frozen", _) => Some((x, match self.lookup(x) {
@@ -735,6 +848,12 @@ impl<'a> Tables<'a> {
                 _ => None,
             };
             if let Some((x, t)) = new {
+                let by = match s {
+                    Stmt::Growing(ty, _, _, _) if ty == "frozen" => self.key_type(x),
+                    Stmt::Growing(ty, _, _, _) => ty.strip_prefix("dictionary ").and_then(|t| keys_of(t).0),
+                    _ => None,
+                };
+                self.by.insert(0, (x.clone(), by));
                 self.all.insert(0, (x.clone(), t));
             }
         }
@@ -758,6 +877,7 @@ pub fn sig_has_table(s: &Sig) -> bool {
 /// A dictionary as a parameter is four arrays that can grow; an array of strings is two, that can or cannot.
 pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
     let mut all: Vec<(String, Table)> = Vec::new();
+    let mut keyed = Vec::new();
     let mut params = Vec::new();
     for p in s.params.iter() {
         let t = match table_kind(p) {
@@ -768,7 +888,12 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
             }
         };
         let is_const = matches!(p.ty, Type::Record(_, _, true));
-        let mut arrays = vec![(part(&p.name, "keys"), "Wyve$Byte"), (part(&p.name, "ends"), "Wyve$UInt64")];
+        let (by, t) = keys_of(t);
+        let mut arrays = match by {
+            Some(k) => vec![(part(&p.name, "ends"), k.name())],
+            None => vec![(part(&p.name, "keys"), "Wyve$Byte"), (part(&p.name, "ends"), "Wyve$UInt64")],
+        };
+        keyed.push((p.name.clone(), by));
         let is = match Number::named(t) {
             _ if t == "Wyve$String" => Table::Strings(!is_const),
             Some(n) => {
@@ -796,7 +921,9 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
         let mut new = Vec::new();
         for x in reads.iter() {
             if lookup(&all, x).is_some() {
-                new.push(part(x, "keys"));
+                if lookup(&keyed, x).copied().flatten().is_none() {
+                    new.push(part(x, "keys"));
+                }
                 new.push(part(x, "ends"));
             } else {
                 new.push(x.clone());
@@ -804,7 +931,7 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
         }
         *reads = new;
     }
-    Ok((out, Tables { shapes, all }))
+    Ok((out, Tables { shapes, all, by: keyed }))
 }
 
 /// Is there one anywhere in it? Then the program needs the part of the prelude they use.

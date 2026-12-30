@@ -1,0 +1,30 @@
+// Constant arrays outside of methods. Tested by `constant arrays` in test.py.
+#import "import/constant_days.wyv"
+const int COUNT = 2; const String *LAST = @"häh";
+static String *const names[] = {@"a", @"", LAST};
+const String *few[4] = {@"x"};
+const double halves[] = {0.5, 1, -2.5}, more[3] = {1};
+const BOOL odd[] = {NO, YES, NO, YES}; const Byte marks[COUNT] = {'a', 200};
+static const Int64 big[] = {-9223372036854775807, 5000000000}; const float f[] = {1.5f};
+const int grid[2][3] = {{1, 2, 3}, {4, 5, 6}};
+@interface T
++ (int)sum:(Array<int> *)xs;
+@bounds(xs: n) + (int)raw:(const int *)xs count:(UInteger)n;
++ (String *)all:(Array<String *> *)xs;
++ (int)shadow:(int)days;
++ (int)looped;
+@end
+@implementation T
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (int)raw:(const int *)xs count:(UInteger)n { return xs[0]; }
++ (String *)all:(Array<String *> *)xs { return [xs componentsJoinedByString:@"|"]; }
++ (int)shadow:(int)days { return days; }
++ (int)looped { int s = 0; for (int d in days) { s += d; } for (int i = 0; i < 12; i++) { s += days[i]; } int (^at)(int) = ^(int i) { return days[i] + (int)names[i].length; }; return s + at(0); }
+@end
+int main(void) {
+    Log(@"%d %d %d %d", days[1], days[11], [T shadow:3], [T looped]);
+    Log(@"%@ %@ %zu %zu", names[0], names[2], names[1].length, names.count); for (String *n in names) { Print(@"<%@>", n); } Log(@"%@%zu", few[0], few.count);
+    Log(@"%.1f %.1f %.1f %.1f %d%d %d %d %.1f", halves[0], halves[1], halves[2], more[2], odd[0], odd[3], (int)marks[1], big[0], f[0]);
+    Log(@"%d %d %@ %@", [T sum:days], [T raw:days count:12], [T all:names], short_[1]); Log(@"%d", grid[1][2]);
+    return 0;
+}

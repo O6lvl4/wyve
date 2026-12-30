@@ -69,6 +69,8 @@ pub const AT: &str = "#at";
 /// The subscripts of `ps[i].xs[j]`, where it is changed
 pub const INSIDE: &str = "#inside";
 pub const GRID: &str = "#grid";
+/// How many strings a constant array has, and those that are written out
+pub const WRITTEN: &str = "#written";
 
 /// What `x -= e` does.
 fn changing(sign: &str) -> Option<Op> {
@@ -776,11 +778,23 @@ impl Parser {
     // Types and signatures
 
     /// In `Wyve$Dictionary<Wyve$String *, int> *` the first, which is always the same and may be left out.
-    fn key_type(&mut self) {
+    /// Of a number it is what comes before the type of the values: `int, `.
+    fn key_type(&mut self) -> P<String> {
         if self.word_at(0, "Wyve$String") && self.symbol_at(1, ",") {
             self.skip();
             self.skip();
         }
+        let n = match self.peek().kind {
+            Kind::Word(n) if self.symbol_at(1, ",") => n,
+            _ => return Ok(String::new()),
+        };
+        match Number::named(&n) {
+            Some(t) if KEY_TYPES.contains(&t) => {}
+            _ => return unsupported(self.line(), &format!("a dictionary with `{n}` for keys: they are strings or whole numbers")),
+        }
+        self.skip();
+        self.skip();
+        Ok(format!("{n}, "))
     }
 
     /// `Wyve$Array<int> *` between the `<` and `>` of an array is `[int]`: `rows.rt`.
@@ -824,9 +838,7 @@ impl Parser {
     /// What stands between `<` and `>` after the name of a container.
     fn held(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
-        if keys {
-            self.key_type();
-        }
+        let by = if keys { self.key_type()? } else { String::new() };
         if let Some(ty) = self.row_type(keys)? {
             return Ok(ty);
         }
@@ -834,7 +846,7 @@ impl Parser {
         match t.kind {
             Kind::Word(n) => {
                 self.expect(">")?;
-                Ok(n)
+                Ok(by + &n)
             }
             _ => fail(t.line, String::from("expected what it holds")),
         }
@@ -847,9 +859,7 @@ impl Parser {
 
     fn holds_by(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
-        if keys {
-            self.key_type();
-        }
+        let by = if keys { self.key_type()? } else { String::new() };
         if let Some(ty) = self.row_type(keys)? {
             return Ok(ty);
         }
@@ -860,7 +870,7 @@ impl Parser {
                     type_named(t.line, &n, "type")?;
                 }
                 self.expect(">")?;
-                Ok(n)
+                Ok(by + &n)
             }
             _ => fail(t.line, String::from("expected what the array holds")),
         }
@@ -1804,7 +1814,7 @@ impl Parser {
         }
         self.copied(changes, line, "@{…}")?;
         for i in 0..es.len() {
-            if matches!(es[i].0, Expr::Text(_)) && es[..i].iter().any(|e| e.0 == es[i].0) {
+            if matches!(es[i].0, Expr::Text(_) | Expr::Int(_)) && es[..i].iter().any(|e| e.0 == es[i].0) {
                 return fail(line, String::from("a key is in here twice"));
             }
         }
@@ -3152,15 +3162,18 @@ impl Parser {
     }
 
     /// `<Wyve$String *>` behind the name of a set, and what the dictionary for it holds.
-    fn member(&mut self, n: &str) -> P<&'static str> {
+    fn member(&mut self, n: &str) -> P<String> {
         let line = self.line();
         if !self.is("<") {
             return fail(line, format!("a set of what? `{n}<Wyve$String *> *` says it"));
         }
-        if self.holds()? != "Wyve$String" {
-            return unsupported(line, "a set of anything but strings");
-        }
-        Ok(if n == "Wyve$Set" { FIXED } else { MEMBER })
+        let of = self.holds()?;
+        let by = match Number::named(&of) {
+            _ if of == "Wyve$String" => String::new(),
+            Some(t) if KEY_TYPES.contains(&t) => format!("{of}, "),
+            _ => return unsupported(line, &format!("a set of `{of}`: it can hold strings and whole numbers")),
+        };
+        Ok(by + if n == "Wyve$Set" { FIXED } else { MEMBER })
     }
 
     /// `MutableSet<String *> *s = [MutableSet set];`, or with something in it from the start
@@ -3289,6 +3302,59 @@ impl Parser {
         }
     }
 
+    /// `days[12] = {31, 28}, more[] = {1};`, after the type: each as it is in a method, where it is a part of the program if all of it is
+    /// written out. So what is left out is 0 here, too.
+    fn numbers(&mut self, ty: Number, line: u64) -> P<Vec<(String, Vec<Stmt>)>> {
+        let mut out: Vec<(String, Vec<Stmt>)> = Vec::new();
+        for s in self.variables(ty.name(), Some(ty), line)? {
+            match &s {
+                Stmt::Buffer(_, x, _, _) => out.push((x.clone(), vec![s.clone()])),
+                Stmt::Assign(x, _, _, _, _) => {
+                    if let Some(a) = out.iter_mut().find(|a| a.0 == *x) {
+                        a.1.push(s.clone());
+                    }
+                }
+                _ => return fail(line, String::from("declare arrays and numbers apart from each other")),
+            }
+        }
+        for (x, body) in out.iter_mut() {
+            if body.len() == 1 {
+                return fail(line, format!("`{}` is a constant, and needs what is in it: `= {{1, 2}}`", x));
+            }
+            if let Some(Stmt::Buffer(_, _, Expr::Int(n), _)) = body.first() {
+                let n = *n;
+                for i in body.len() as u64 - 1..n.min(1 << 16) {
+                    let none = match ty {
+                        Number::Bool => Expr::Bool(false),
+                        Number::Float => Expr::Float(0),
+                        Number::Double => Expr::Double(0),
+                        _ => Expr::Int(0),
+                    };
+                    body.push(Stmt::Assign(x.clone(), Expr::Int(i), false, none, line));
+                }
+            }
+            body.push(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), line));
+        }
+        Ok(out)
+    }
+
+    /// `names[] = {@"a", @"b"};`, after `static String *const`
+    fn texts(&mut self, x: String, line: u64) -> P<(String, Vec<Stmt>)> {
+        self.expect("[")?;
+        let length = if self.is("]") { None } else { Some(self.expr()?) };
+        self.expect("]")?;
+        if !self.took("=") {
+            return fail(line, format!("`{}` is a constant, and needs what is in it: `= {{@\"a\", @\"b\"}}`", x));
+        }
+        self.expect("{")?;
+        let es = self.listed_exprs("}")?;
+        self.expect(";")?;
+        let mut all = vec![length.unwrap_or(Expr::Int(es.len() as u64))];
+        all.extend(es);
+        let made = Stmt::Pointer(String::from("Wyve$String"), x.clone(), Expr::Call(String::from(WRITTEN), String::new(), all), line);
+        Ok((x, vec![made]))
+    }
+
     /// `const int x = 1, y = 2;`. As in C, `static` may be there too, and the type come first.
     fn constants(&mut self, m: &mut Module) -> P<()> {
         let line = self.line();
@@ -3327,7 +3393,20 @@ impl Parser {
                 return fail(at, format!("a variable outside of methods is not there, only a constant: `const int {} = 1;`", x));
             }
             if self.is("[") {
-                return fail(at, String::from("an array cannot be a constant; one that is declared in a method can be `const`"));
+                let made = match ty {
+                    Some(ty) => {
+                        self.at -= 1;
+                        self.numbers(ty, at)?
+                    }
+                    None => vec![self.texts(x, at)?],
+                };
+                for (x, body) in made {
+                    if m.arrays.iter().any(|a| a.0 == x && a.1 / FILE_LINES == at / FILE_LINES) || m.defs.iter().any(|d| d.name == x && d.line / FILE_LINES == at / FILE_LINES) {
+                        return fail(at, format!("`{}` is already defined", x));
+                    }
+                    m.arrays.push((x, at, body));
+                }
+                return Ok(());
             }
             self.expect("=")?;
             let value = self.expr()?;

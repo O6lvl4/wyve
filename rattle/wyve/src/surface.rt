@@ -14,7 +14,11 @@ pub const BOX: &str = "$text";
 /// The struct in which a method that can make an array longer returns a string. It owns none, as it is only passed on.
 pub const GIVEN: &str = "$given";
 pub const BOX_FIELD: &str = "$is";
-const BOXES: &str = "dictionary $text";
+
+/// Is it a dictionary of these, whatever its keys are?
+fn is_boxes(t: &str) -> bool {
+    t.strip_prefix("dictionary ").is_some_and(|held| keys_of(held).1 == BOX)
+}
 
 // Dictionaries of strings
 
@@ -51,7 +55,10 @@ fn boxed_expr(ds: &[String], e: &Expr) -> Expr {
 }
 
 fn boxed_type(t: &str) -> String {
-    String::from(if t == "dictionary Wyve$String" { BOXES } else { t })
+    match t.strip_suffix("Wyve$String") {
+        Some(by) if t.starts_with("dictionary ") => format!("{by}{BOX}"),
+        _ => String::from(t),
+    }
 }
 
 /// Statements one after the other: a dictionary is there from where it is declared on.
@@ -72,7 +79,7 @@ fn boxed_in(ds: &[String], body: &[Stmt]) -> Vec<Stmt> {
             // said of one that is there already
             Stmt::Growing(t, _, _, _) if t == "frozen" || t == "fixed" => {}
             Stmt::Growing(t, x, _, _) => {
-                if t == BOXES {
+                if is_boxes(t) {
                     ds.push(x.clone());
                 } else {
                     ds.retain(|d| d != x);
@@ -89,7 +96,7 @@ fn boxed_in(ds: &[String], body: &[Stmt]) -> Vec<Stmt> {
 
 /// Is one made anywhere in them?
 fn makes_boxes(body: &[Stmt]) -> bool {
-    body.iter().any(|s| matches!(s, Stmt::Growing(t, _, _, _) if t == BOXES) || s.bodies().iter().any(|b| makes_boxes(b)))
+    body.iter().any(|s| matches!(s, Stmt::Growing(t, _, _, _) if is_boxes(t)) || s.bodies().iter().any(|b| makes_boxes(b)))
 }
 
 fn type_of(p: &Param) -> &str {
@@ -100,7 +107,7 @@ fn type_of(p: &Param) -> &str {
 }
 
 fn takes_boxes(s: &Sig) -> bool {
-    s.params.iter().any(|p| type_of(p) == BOXES)
+    s.params.iter().any(|p| is_boxes(type_of(p)))
 }
 
 fn box_sig(s: &mut Sig) {
@@ -121,7 +128,7 @@ impl Program {
         for (_, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 box_sig(d);
-                let ds: Vec<String> = d.params.iter().filter(|p| type_of(p) == BOXES).map(|p| p.name.clone()).collect();
+                let ds: Vec<String> = d.params.iter().filter(|p| is_boxes(type_of(p))).map(|p| p.name.clone()).collect();
                 *b = boxed_in(&ds, b);
             }
         }

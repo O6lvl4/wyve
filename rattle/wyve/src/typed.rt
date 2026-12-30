@@ -149,6 +149,15 @@ pub struct Buf {
     pub data: Vec<u8>,
 }
 
+/// A loop whose rounds do not meet.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Apart {
+    /// The arrays that its rounds write to. It is not known here whether they overlap others
+    pub written: Vec<String>,
+    /// About how much one round has to do
+    pub weight: u64,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Fun {
     pub iface: String,
@@ -168,6 +177,8 @@ pub struct Fun {
     pub body: Code,
     pub accel: Option<Accel>,
     pub threads: u64,
+    /// If it goes through the rounds of a loop that several threads may do at once: see `parallel.rt`
+    pub apart: Option<Apart>,
     /// Which of the arrays, parameters and buffers, are fields of the same structs
     pub records: Vec<Record>,
     pub line: u64,
@@ -615,6 +626,11 @@ impl Sys {
     /// Does it only make sense where no system is below?
     pub fn is_bare(self) -> bool {
         matches!(self, Sys::SharedPlace | Sys::SharedHold | Sys::SharedRelease | Sys::SharedRead(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) | Sys::Wait)
+    }
+
+    /// Is it a step with something that is `Shared`?
+    pub fn is_shared(self) -> bool {
+        self.is_bare() && self != Sys::Wait
     }
 
     /// Is there something that it could do on one processor only?
