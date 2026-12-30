@@ -28,7 +28,7 @@ use wyve::xcode::{clangd_files, swift_sample, Project, CLANGD_MARK};
 const VERSION: &str = "0.5.1";
 const MAIN: &str = "WYVProgram_main";
 const COMMANDS: [&str; 21] = ["check", "build", "talk", "run", "oracle", "peak", "evidence", "exe", "lib", "header", "xcode", "program", "why", "debug", "debug-program", "bare", "bare-heap", "bare-thumb", "bare-thumb-heap", "wasi", "check-narrow"];
-const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
+const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-o out.ll | --ir other.ll …]\n       wyvec run <file.wyv> [--release]\n       wyvec exe <file.wyv> [--debug | --quick] [--static] -o <program>\n       wyvec build <file.wyv> --bare [--heap] [--target thumbv7em-none-eabihf | thumbv7m-none-eabi | thumbv6m-none-eabi] -o <out.ll>\n       wyvec build <file.wyv> --target wasm32-wasip1 -o <out.ll>\n       wyvec lib <file.wyv> [--quick] -o <library.dylib|.so|.o>\n       wyvec header <file.wyv> [-o out.h]\n       wyvec xcode <file.wyv> -o <Name.xcodeproj>\n       wyvec clangd [folder]\n       wyvec evidence <file.wyv> -o <dir>\n       wyvec why <file.wyv> [function] | wyvec diff <file.wyv> [commit or other.wyv]\n       wyvec add <address> [version] | wyvec fetch\n       wyvec --version\n       wyvec --diagnostics=clang … writes errors as clang does, for editors";
 
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
@@ -465,7 +465,7 @@ fn run(dir: &Folder, file: &str, prog: &Prog, links: &[String], quick: bool, ir:
     Ok(if honored && code == 0 { 0 } else { 1 })
 }
 
-fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
+fn dispatch(cmd: &str, file: &str, opt: Option<&str>, target: &str, quick: bool, whole_libc: bool, as_clang: bool) -> S<i32> {
     let thumb = ["bare-thumb", "bare-thumb-heap"].contains(&cmd);
     // an address has 32 bits
     let narrow = thumb || cmd == "wasi" || cmd == "check-narrow";
@@ -571,7 +571,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, quick: bool, whole_libc: b
                 text = bare::with_heap(&text, thumb);
             }
             if thumb {
-                text = bare::for_thumb(&text);
+                text = bare::for_thumb(&text, target);
             }
             let needs = system_needs(&prog, &text, heap);
             for n in needs.iter() {
@@ -907,9 +907,9 @@ fn command_line() {
         ["build", f, "--program", "-o", o] => ("program", *f, Some(*o)),
         ["build", f, "--bare", "-o", o] => ("bare", *f, Some(*o)),
         ["build", f, "--bare", "--heap", "-o", o] => ("bare-heap", *f, Some(*o)),
-        ["check", f, "--target", "wasm32-wasip1" | bare::THUMB] => ("check-narrow", *f, None),
-        ["build", f, "--bare", "--target", bare::THUMB, "-o", o] => ("bare-thumb", *f, Some(*o)),
-        ["build", f, "--bare", "--heap", "--target", bare::THUMB, "-o", o] => ("bare-thumb-heap", *f, Some(*o)),
+        ["check", f, "--target", t] if *t == "wasm32-wasip1" || bare::is_thumb(t) => ("check-narrow", *f, None),
+        ["build", f, "--bare", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb", *f, Some(*o)),
+        ["build", f, "--bare", "--heap", "--target", t, "-o", o] if bare::is_thumb(t) => ("bare-thumb-heap", *f, Some(*o)),
         ["build", f, "--target", "wasm32-wasip1", "-o", o] => ("wasi", *f, Some(*o)),
         ["build", f, "--program", "--debug", "-o", o] => ("debug-program", *f, Some(*o)),
         ["exe", f, "--debug", "-o", o] => ("debug", *f, Some(*o)),
@@ -917,11 +917,12 @@ fn command_line() {
         ["oracle", f, "--ir", _, ..] => ("oracle", *f, Some(others_ir.as_str())),
         _ => ("", "", None),
     };
+    let target = all.iter().position(|a| *a == "--target").and_then(|k| all.get(k + 1)).map_or("", |t| *t);
     let code = if !COMMANDS.contains(&cmd) {
         eprintln!("{USAGE}");
         2
     } else {
-        match dispatch(cmd, file, opt, quick, whole_libc, as_clang) {
+        match dispatch(cmd, file, opt, target, quick, whole_libc, as_clang) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("{}wyvec: {e}", if as_clang { "error: " } else { "" });

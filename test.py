@@ -1437,6 +1437,13 @@ def cortex_m():
         for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
             rc, out = built(text, *how); expect(rc == 0, out); ir = (d / "t.ll").read_text()
             expect(ir.startswith(f'target triple = "{thumb}"\n') and "aarch64" not in ir and "daif" not in ir and "atomic i64" not in ir and not re.search(r"atomicrmw \w+ ptr \S+ i64", ir), "not for this processor")
+        # a Cortex-M3 has the same steps, and a Cortex-M0 none that both reads and writes: LLVM would call a library for what is atomic
+        for other in ("thumbv7m-none-eabi", "thumbv6m-none-eabi"):
+            for text, how in [(clock, []), (steps, []), (memory, ["--heap"])]:
+                rc, out = built(text, *how); expect(rc == 0, out); same = (d / "t.ll").read_text().split("\n", 1)[1]
+                rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", *how, "--target", other, "-o", d / "o.ll"); expect(rc == 0, out); first, ir = (d / "o.ll").read_text().split("\n", 1)
+                expect(first == f'target triple = "{other}"' and (ir == same) == (other == "thumbv7m-none-eabi" or "atomic" not in same) and (other != "thumbv6m-none-eabi" or "atomic" not in ir), (other, first))
+        rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", "--target", "thumbv5-none-eabi", "-o", d / "o.ll"); expect(rc == 2, out)
         rc, out = built(memory); expect(rc == REFUSED and "memory from a pool" in out, out)
         rc, out = built(clock.replace(up, up + "        MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;\n"), "--heap"); expect(rc == REFUSED and "takes memory" in out, out)
         wide = clock.replace("UInteger seen = 0;", "UInteger seen = 0; UInt64 w = 5; seen = w;")

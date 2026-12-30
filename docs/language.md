@@ -1022,10 +1022,11 @@ wyve_heap_end = .;
   same size.
 - It is for one processor.
 
-For a Cortex-M4 or M7 with a unit for floats there is `--target thumbv7em-none-eabihf`, with or without `--heap`:
+For a Cortex-M there is `--target`, with or without `--heap`: `thumbv7em-none-eabihf` for a Cortex-M4 or M7 with a unit for floats,
+`thumbv7m-none-eabi` for a Cortex-M3, and `thumbv6m-none-eabi` for a Cortex-M0. See
 [`examples/cortex-m`](../examples/cortex-m/README.md). An address has 32 bits there, and so have [`Integer` and `UInteger`](#types).
 `wyvec check f.wyv --target thumbv7em-none-eabihf` asks for the same on any machine. A step with a `UInt64` of a `Shared`
-keeps interrupts waiting for that moment, as the processor has none of 64 bits; one with a `UInteger` or a `UInt32` does not.
+keeps interrupts waiting for that moment, as the processor has none of 64 bits; one with a `UInteger` or a `UInt32` does not, but on a Cortex-M0, which has no such step at all.
 
 ### WebAssembly
 
