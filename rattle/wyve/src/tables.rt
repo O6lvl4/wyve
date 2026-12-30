@@ -748,7 +748,7 @@ impl<'a> Tables<'a> {
         let slots = part(x, "slots");
         let grow = |a: String, t: &str, n: u64| Stmt::Growing(String::from(t), a, Expr::Int(n), line);
         let mut out = match by {
-            Some(t) => vec![grow(part(x, "ends"), t.name(), 8), grow(values.clone(), held, 8), grow(slots.clone(), "int", 16)],
+            Some(t) => vec![grow(part(x, "ends"), t.name(), 8), grow(values.clone(), held, 8), grow(slots.clone(), "Wyve$UInt64", 16)],
             None => vec![
                 grow(part(x, "keys"), "Wyve$Byte", 64), grow(part(x, "ends"), "Wyve$UInt64", 8), grow(values.clone(), held, 8),
                 grow(slots.clone(), "Wyve$UInt64", 16),
@@ -868,7 +868,7 @@ pub fn sig_tables<'a>(shapes: &'a Shapes, s: &Sig) -> E<(Sig, Tables<'a>)> {
             None => return unsupported(s.line, format!("a dictionary of `{}`", t)),
         };
         if t != "Wyve$String" {
-            arrays.push((part(&p.name, "slots"), if by.is_some() { "int" } else { "Wyve$UInt64" }));
+            arrays.push((part(&p.name, "slots"), "Wyve$UInt64"));
         }
         all.push((p.name.clone(), is));
         for (name, t) in arrays {

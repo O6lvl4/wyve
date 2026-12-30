@@ -1,83 +1,92 @@
 
 // Dictionaries whose keys are numbers: there is one of these for each type of key. `keys[0]` is none, so key `k` is the one that has the
-// number `k`, and a slot has the number of a key, or 0. There always is a slot without one.
+// number `k`. A slot has the hash of a key times 2^32, plus the number of that key, or 0: so few keys have to be looked at. There always
+// is a slot with 0.
 @interface Wyve$NumbersTYPE
-+ (Wyve$UInteger)hash:(TYPE)key;
++ (Wyve$UInt64)hash:(TYPE)key;
 @bounds(keys: count, slots: room)
-+ (Wyve$UInteger)find:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(const int *)slots room:(Wyve$UInteger)room;
++ (Wyve$UInteger)find:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(const Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 @bounds(keys: count, slots: room)
-+ (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(int *)slots room:(Wyve$UInteger)room;
-+ (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<int> *)slots;
++ (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
++ (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots;
 @bounds(keys: count, slots: room)
-+ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(int *)slots room:(Wyve$UInteger)room;
++ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room;
 @end
 @implementation Wyve$NumbersTYPE
-+ (Wyve$UInteger)hash:(TYPE)key
+// in 32 bits
++ (Wyve$UInt64)hash:(TYPE)key
 {
     HASH
-    return h ^ (h >> 32);
 }
 // The number of the key, or 0.
-+ (Wyve$UInteger)find:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(const int *)slots room:(Wyve$UInteger)room
++ (Wyve$UInteger)find:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(const Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
-    Wyve$UInteger at = [Wyve$NumbersTYPE hash:key] & (room - 1);
+    Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
+    Wyve$UInteger at = h & (room - 1);
     while (slots[at] != 0) {
-        Wyve$UInteger k = (Wyve$UInteger)slots[at];
-        if (keys[k] == key) { return k; }
+        Wyve$UInteger k = slots[at] & 0xFFFFFFFF;
+        if (slots[at] >> 32 == hSAME) { return k; }
         at = (at + 1) & (room - 1);
     }
     return 0;
 }
 // Gives all keys a slot.
-+ (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(int *)slots room:(Wyve$UInteger)room
++ (void)note:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
     for (Wyve$UInteger i = 0; i < room; i++) { slots[i] = 0; }
     for (Wyve$UInteger k = 1; k < count; k++) {
-        Wyve$UInteger at = [Wyve$NumbersTYPE hash:keys[k]] & (room - 1);
+        Wyve$UInt64 h = [Wyve$NumbersTYPE hash:keys[k]];
+        Wyve$UInteger at = h & (room - 1);
         while (slots[at] != 0) { at = (at + 1) & (room - 1); }
-        slots[at] = (int)k;
+        slots[at] = h << 32 | k;
     }
 }
 // The number of the key, which is there from now on.
-+ (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<int> *)slots
++ (Wyve$UInteger)place:(TYPE)key keys:(Wyve$MutableArray<TYPE> *)keys slots:(Wyve$MutableArray<Wyve$UInt64> *)slots
 {
     // never more than half full, so that a search soon ends
     if ((keys.count + 1) * 2 > slots.count) {
         Wyve$UInteger more = slots.count;
+        // this stops a program with too many keys for their numbers
+        Wyve$UInteger left = 4294967295 - keys.count;
         for (Wyve$UInteger i = 0; i < more; i++) { [slots addObject:0]; }
         [Wyve$NumbersTYPE note:keys count:keys.count slots:slots room:slots.count];
     }
     Wyve$UInteger last = slots.count - 1;
-    Wyve$UInteger at = [Wyve$NumbersTYPE hash:key] & last;
+    Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
+    Wyve$UInteger at = h & last;
     while (slots[at] != 0) {
-        Wyve$UInteger k = (Wyve$UInteger)slots[at];
-        if (keys[k] == key) { return k; }
+        Wyve$UInteger k = slots[at] & 0xFFFFFFFF;
+        if (slots[at] >> 32 == hSAME) { return k; }
         at = (at + 1) & last;
     }
-    slots[at] = (int)keys.count;
+    slots[at] = h << 32 | keys.count;
     [keys addObject:key];
     return keys.count - 1;
 }
 // Takes a key out of the slots, and gives its number, or 0. The last key gets that number.
-+ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(int *)slots room:(Wyve$UInteger)room
++ (Wyve$UInteger)drop:(TYPE)key in:(const TYPE *)keys count:(Wyve$UInteger)count slots:(Wyve$UInt64 *)slots room:(Wyve$UInteger)room
 {
     Wyve$UInteger last = room - 1;
-    Wyve$UInteger hole = [Wyve$NumbersTYPE hash:key] & last;
-    while (slots[hole] != 0 && keys[(Wyve$UInteger)slots[hole]] != key) { hole = (hole + 1) & last; }
-    if (slots[hole] == 0) { return 0; }
-    Wyve$UInteger k = (Wyve$UInteger)slots[hole];
-    Wyve$UInteger moved = [Wyve$NumbersTYPE hash:keys[count - 1]] & last;
-    while (slots[moved] != (int)(count - 1)) { moved = (moved + 1) & last; }
-    slots[moved] = (int)k;
-    // what comes after the hole moves into it, unless a search for it begins after the hole. Key `k` is still the one that goes,
-    // so the last one is looked up where it was
+    Wyve$UInteger k = 0;
+    Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
+    Wyve$UInteger hole = h & last;
+    while (k == 0) {
+        if (slots[hole] == 0) { return 0; }
+        Wyve$UInteger here = slots[hole] & 0xFFFFFFFF;
+        if (slots[hole] >> 32 == hFOUND) { k = here; } else { hole = (hole + 1) & last; }
+    }
+    Wyve$UInt64 g = [Wyve$NumbersTYPE hash:keys[count - 1]];
+    Wyve$UInt64 whole = g << 32 | (count - 1);
+    Wyve$UInteger moved = g & last;
+    while (slots[moved] != whole) { moved = (moved + 1) & last; }
+    slots[moved] = g << 32 | k;
+    // what comes after the hole moves into it, unless a search for it begins after the hole
     Wyve$UInteger at = (hole + 1) & last;
     while (slots[at] != 0) {
-        Wyve$UInteger j = (Wyve$UInteger)slots[at];
-        if (j == k) { j = count - 1; }
-        Wyve$UInteger home = [Wyve$NumbersTYPE hash:keys[j]] & last;
-        if (((at + room - home) & last) >= ((at + room - hole) & last)) {
-            slots[hole] = slots[at];
+        Wyve$UInt64 v = slots[at];
+        if (((at + room - ((v >> 32) & last)) & last) >= ((at + room - hole) & last)) {
+            slots[hole] = v;
             hole = at;
         }
         at = (at + 1) & last;
