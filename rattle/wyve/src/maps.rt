@@ -35,7 +35,7 @@ pub fn is_map(ty: &str) -> bool {
     ty.starts_with(MAP) || ty.starts_with(KEPT) || is_texts(ty)
 }
 
-fn is_texts(ty: &str) -> bool {
+pub fn is_texts(ty: &str) -> bool {
     ty.starts_with(TEXTS) || ty.starts_with(KEPT_TEXTS)
 }
 

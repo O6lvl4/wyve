@@ -1,0 +1,414 @@
+//! `[U add:6 to:p.xs]`, where the method changes the array that it is passed, and that is one in a struct. An array in a struct is
+//! no array of its own: `texts.rt` has all of them in one. So there is a version of the method that gets the struct, or what that is
+//! in with the subscripts, and in which `xs` is `p.xs`, written out. Nothing is copied.
+//!
+//! What cannot be done to an array in a struct, such as sorting it, is done to a copy that is then put back.
+
+use crate::called::instead;
+use crate::conform::renamed_all;
+use crate::load::is_prelude;
+use crate::maps::{after, is_texts, passed, Holds, HELD, MANY};
+use crate::nested::way_to;
+use crate::parse::INSIDE;
+use crate::program::*;
+use crate::records::{typed_in, with_loops};
+use crate::texts::way_of;
+use crate::tree::*;
+use crate::walk::*;
+
+/// What a method may do to an array wherever that is.
+const ANYWHERE: [&str; 13] = ["addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:",
+    "replaceObjectAtIndex:withObject:", "removeObject:", "exchangeObjectAtIndex:withObjectAtIndex:", "containsObject:", "objectAtIndex:", "count", "#at:"];
+
+/// One that is wanted: the interface and the method, the arguments that are such arrays, each with its path and how many subscripts
+/// it has, and what they are in: its type, as for a variable.
+#[derive(Clone, PartialEq)]
+struct Wanted {
+    iface: String,
+    method: bool,
+    selector: String,
+    lent: Vec<(usize, String, usize)>,
+    of: String,
+}
+
+/// An argument like that.
+struct Lent {
+    place: usize,
+    head: String,
+    path: String,
+    ways: Vec<Expr>,
+}
+
+struct Lending<'a> {
+    program: &'a Program,
+    wanted: Vec<Wanted>,
+    count: u64,
+}
+
+fn var(x: &str) -> Expr {
+    Expr::Var(String::from(x))
+}
+
+fn is_of(x: &str, y: &str) -> bool {
+    y.strip_prefix(x).map_or(false, |m| m.is_empty() || m.starts_with('.'))
+}
+
+/// Is `x`, all of it or something in it, in `e`?
+fn says(x: &str, e: &Expr) -> bool {
+    let here = match e {
+        Expr::Var(y) | Expr::Index(y, _) | Expr::Call(y, _, _) => is_of(x, y),
+        // what is in a block is only read later
+        Expr::Block(_, _, _) => true,
+        _ => false,
+    };
+    here || e.parts().iter().any(|a| says(x, a))
+}
+
+/// Is what is asked of the array `x` in `e` something that can be asked of one in a struct?
+fn fits(x: &str, e: &Expr) -> bool {
+    let here = match e {
+        Expr::Call(y, f, _) if y == x => ANYWHERE.contains(&f.as_str()),
+        Expr::Block(_, _, _) => false,
+        _ => true,
+    };
+    here && e.parts().iter().all(|a| fits(x, a))
+}
+
+fn all_fits(x: &str, b: &[Stmt]) -> bool {
+    // another name for it is seen to before
+    b.iter().all(|s| !matches!(s, Stmt::Pointer(_, _, Expr::Var(y), _) if y == x) && !matches!(s, Stmt::Set(y, _, _, _) if y == x) && !matches!(s, Stmt::Return(Some(Expr::Var(y)), _) if y == x)
+        && s.exprs().iter().all(|e| fits(x, e)) && s.bodies().iter().all(|b| all_fits(x, b)))
+}
+
+fn is_said(x: &str, b: &[Stmt]) -> bool {
+    b.iter().any(|s| matches!(s, Stmt::Set(y, _, _, _) | Stmt::Assign(y, _, _, _, _) if is_of(x, y)) || s.exprs().iter().any(|e| says(x, e))
+        || s.bodies().iter().any(|b| is_said(x, b)))
+}
+
+/// Is it a struct itself, and no array or dictionary of some?
+fn is_single(ty: &str) -> bool {
+    !ty.starts_with(MANY) && !ty.starts_with("dictionary ")
+}
+
+impl Wanted {
+    fn name(&self, k: usize) -> String {
+        let first = self.selector.split(':').next().unwrap_or("");
+        format!("{first}{HELD}{k}")
+    }
+}
+
+impl<'a> Lending<'a> {
+    fn sig(&self, iface: &str, method: bool, selector: &str) -> Option<&'a Sig> {
+        let p = self.program;
+        p.impls.iter().filter(|i| i.0 == iface).flat_map(|i| i.1.iter()).map(|d| &d.0).find(|d| d.method == method && d.selector == selector)
+    }
+
+    /// The type at the end of a way, which has `ways` subscripts. `None`: it does not have that many.
+    fn at_end(&self, env: &Holds, x: &str, ways: usize) -> Option<String> {
+        let mut parts = x.split('.');
+        let mut ty = lookup(env, parts.next()?)?.clone();
+        let mut left = ways;
+        if !is_single(&ty) {
+            left = left.checked_sub(1)?;
+            ty = String::from(ty.strip_prefix(MANY).unwrap_or(keys_of(ty.strip_prefix("dictionary ").unwrap_or("")).1));
+        }
+        for f in parts {
+            if let Some(of) = ty.clone().strip_prefix('[') {
+                left = left.checked_sub(1)?;
+                ty = String::from(of.trim_start_matches('+').trim_end_matches(']'));
+            }
+            ty = typed_in(self.program, &ty, f)?;
+        }
+        if left == 0 { Some(ty) } else { None }
+    }
+
+    /// The array of `of` in a struct that `e` is, if that can grow.
+    fn lent(&self, env: &Holds, place: usize, of: &str, e: &Expr) -> Option<Lent> {
+        let (x, ways) = match e {
+            Expr::Var(x) => (x.clone(), Vec::new()),
+            e => way_of(e)?,
+        };
+        let (head, path) = x.split_once('.')?;
+        let ty = self.at_end(env, &x, ways.len())?;
+        let fits = if of == "Wyve$String" { is_texts(&ty) && ty.starts_with(crate::maps::TEXTS) } else { ty == format!("[+{of}]") || ty == format!("[+{of}") };
+        if fits { Some(Lent { place, head: String::from(head), path: String::from(path), ways }) } else { None }
+    }
+
+    /// The method that is called, with what is sent to it: nothing if it belongs to an interface.
+    fn called(&self, env: &Holds, e: &Expr) -> Option<(String, Option<Expr>, &'a Sig, Vec<Lent>)> {
+        let (iface, to, s, args) = match e {
+            Expr::Call(x, s, args) if !x.contains('.') && lookup(env, x).is_none() => (x.clone(), None, s, args),
+            Expr::Call(x, s, args) => (self.at_end(env, x, 0)?, Some(var(x)), s, args),
+            Expr::Send(to, s, args) => {
+                let (x, ways) = way_of(to)?;
+                let ty = self.at_end(env, &x, ways.len())?;
+                let ty = ty.strip_prefix('[').map_or(ty.clone(), |t| String::from(t.trim_start_matches('+').trim_end_matches(']')));
+                (ty, Some((**to).clone()), s, args)
+            }
+            _ => return None,
+        };
+        if is_prelude(&iface) {
+            return None;
+        }
+        let sig = self.sig(&iface, to.is_some(), s)?;
+        let mut all = Vec::new();
+        for (k, (p, a)) in sig.params.iter().zip(args.iter()).enumerate() {
+            if let Type::Record(t, true, false) = &p.ty {
+                if let Some(of) = t.strip_prefix("growing ") {
+                    all.extend(self.lent(env, k, of, a));
+                }
+            }
+        }
+        if all.is_empty() { None } else { Some((iface, to, sig, all)) }
+    }
+
+    /// The call of a version of the method. `None`: there cannot be one.
+    fn version(&mut self, env: &Holds, e: &Expr) -> Option<Expr> {
+        let (iface, to, sig, all) = self.called(env, e)?;
+        let (Expr::Call(_, _, args) | Expr::Send(_, _, args)) = e else { return None };
+        let head = all[0].head.clone();
+        let of = lookup(env, &head)?.clone();
+        if all.iter().any(|l| l.head != head) || sig.contracts != Contracts::none() {
+            return None;
+        }
+        // what they are in arrives once, and by no other name
+        let own = |k: usize| all.iter().any(|l| l.place == k);
+        if args.iter().enumerate().any(|(k, a)| !own(k) && matches!(a, Expr::Var(x) if *x == head)) {
+            return None;
+        }
+        let single = is_single(&of);
+        let same = matches!(&to, Some(Expr::Var(x)) if *x == head);
+        if to.as_ref().map_or(false, |t| says(&head, t)) && !(single && same) || single && to.is_some() && !same {
+            return None;
+        }
+        let body = self.program.impls.iter().filter(|i| i.0 == iface).flat_map(|i| i.1.iter()).find(|d| d.0.method == sig.method && d.0.selector == sig.selector).map(|d| &d.1)?;
+        if all.iter().any(|l| !all_fits(&sig.params[l.place].name, body)) || single && !sig.method && is_said("self", body) {
+            return None;
+        }
+        let w = Wanted { iface, method: sig.method, selector: sig.selector.clone(), lent: all.iter().map(|l| (l.place, l.path.clone(), l.ways.len())).collect(), of };
+        let k = match self.wanted.iter().position(|o| *o == w) {
+            Some(k) => k,
+            None => {
+                self.wanted.push(w.clone());
+                self.wanted.len() - 1
+            }
+        };
+        let mut new = Vec::new();
+        for (k, a) in args.iter().enumerate() {
+            let Some(l) = all.iter().find(|l| l.place == k) else {
+                new.push(a.clone());
+                continue;
+            };
+            if !single && all[0].place == k {
+                new.push(var(&head));
+            }
+            for (j, i) in l.ways.iter().enumerate() {
+                new.push(if j == 0 && w.of.starts_with("dictionary ") { i.clone() } else { crate::grid::wide(i) });
+            }
+        }
+        let name = labelled(&w.name(k), new.len());
+        Some(match (single, to) {
+            (true, _) => Expr::Call(head, name, new),
+            (false, Some(Expr::Var(x))) => Expr::Call(x, name, new),
+            (false, Some(to)) => Expr::Send(Box::new(to), name, new),
+            (false, None) => Expr::Call(w.iface.clone(), name, new),
+        })
+    }
+
+    /// The method that is wanted, and whose it is.
+    fn made(&self, k: usize, w: &Wanted) -> E<Option<(String, Sig, Vec<Stmt>)>> {
+        let found = self.program.impls.iter().filter(|i| i.0 == w.iface).flat_map(|i| i.1.iter()).find(|d| d.0.method == w.method && d.0.selector == w.selector);
+        let Some((sig, body)) = found else { return Ok(None) };
+        let single = is_single(&w.of);
+        let mut new = sig.clone();
+        new.params = Vec::new();
+        let mut body = body.clone();
+        let holder = if single { String::from("self") } else { format!("{}$of", sig.params[w.lent[0].0].name) };
+        let value = |name: String, ty: Type| Param { name, ty, noalias: false };
+        let mut env: Holds = vec![(holder.clone(), w.of.clone())];
+        for (j, p) in sig.params.iter().enumerate() {
+            let Some((_, path, ways)) = w.lent.iter().find(|l| l.0 == j) else {
+                new.params.push(p.clone());
+                continue;
+            };
+            if !single && w.lent[0].0 == j {
+                let ty = w.of.strip_prefix(MANY).map_or(w.of.clone(), |t| format!("growing {t}"));
+                new.params.push(value(holder.clone(), Type::Record(ty, true, false)));
+            }
+            let mut all = Vec::new();
+            for i in 0..*ways {
+                let x = format!("{}$k{i}", p.name);
+                let ty = match w.of.strip_prefix("dictionary ") {
+                    Some(t) if i == 0 => keys_of(t).0.map_or(Type::Record(String::from("Wyve$String"), false, false), |t| Type::Value(t)),
+                    _ => Type::Value(Number::UInt64),
+                };
+                env.push((x.clone(), String::new()));
+                all.push(var(&x));
+                new.params.push(value(x, ty));
+            }
+            let there = format!("{holder}.{path}");
+            body = if all.is_empty() {
+                let r = p.name.as_str();
+                let name = |x: &str| {
+                    let y = x.strip_prefix(".each.").unwrap_or(x);
+                    match y.strip_prefix(r) {
+                        Some(more) if more.is_empty() || more.starts_with('.') => format!("{}{there}{more}", &x[..x.len() - y.len()]),
+                        _ => String::from(x),
+                    }
+                };
+                with_loops(&name, &renamed_all(&name, &body))
+            } else {
+                let Some(way) = way_to(self.program, &env, &there, &all) else { return Ok(None) };
+                instead(&p.name, &way, &body)?
+            };
+        }
+        new.method = w.method || single;
+        new.selector = labelled(&w.name(k), new.params.len());
+        new.first = w.name(k);
+        let whose = if single { w.of.clone() } else { w.iface.clone() };
+        Ok(Some((whose, new, body)))
+    }
+
+    fn expr(&mut self, env: &Holds, e: &Expr) -> Expr {
+        let mut es = Vec::new();
+        for a in e.parts() {
+            es.push(self.expr(env, a));
+        }
+        let e = e.rebuilt(es);
+        self.version(env, &e).unwrap_or(e)
+    }
+
+    /// The call `e` with a copy of each such array, what makes these, and what puts them back.
+    fn copying(&mut self, env: &Holds, e: &Expr, line: u64) -> E<Option<(Vec<Stmt>, Expr, Vec<Stmt>)>> {
+        let Some((_, to, sig, all)) = self.called(env, e) else { return Ok(None) };
+        let (Expr::Call(_, _, args) | Expr::Send(_, _, args)) = e else { return Ok(None) };
+        let mut new = args.clone();
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        for l in all.iter() {
+            let others = args.iter().enumerate().any(|(k, a)| k != l.place && says(&l.head, a) && !matches!(&sig.params[k].ty, Type::Value(_)));
+            if others || to.as_ref().map_or(false, |t| says(&l.head, t)) {
+                return unsupported(line, format!("`{}.{}` for a method that changes it, and `{}` for the same method: take a copy, `[… mutableCopy]`, and put it back", l.head, l.path, l.head));
+            }
+            self.count += 1;
+            let t = format!("lent${}", self.count);
+            let of = match &sig.params[l.place].ty {
+                Type::Record(t, _, _) => String::from(t.strip_prefix("growing ").unwrap_or(t)),
+                _ => return Ok(None),
+            };
+            // each subscript is worked out once
+            let is_key = lookup(env, &l.head).map_or(false, |t| t.starts_with("dictionary "));
+            let mut ways = Vec::new();
+            for (j, i) in l.ways.iter().enumerate() {
+                if matches!(i, Expr::Int(_) | Expr::Text(_)) || matches!(i, Expr::Var(x) if !x.contains('.')) {
+                    ways.push(i.clone());
+                    continue;
+                }
+                if j == 0 && is_key {
+                    return unsupported(line, String::from("a key that is worked out, for an array that a method changes: put the key in a variable first"));
+                }
+                self.count += 1;
+                let x = format!("at$l{}", self.count);
+                before.push(crate::elements::place(&x, i.clone(), line));
+                ways.push(var(&x));
+            }
+            let x = format!("{}.{}", l.head, l.path);
+            let from = if ways.is_empty() { Some(var(&x)) } else { way_to(self.program, env, &x, &ways) };
+            let copy = match from {
+                Some(Expr::Var(x)) => Expr::Call(x, String::from("mutableCopy"), Vec::new()),
+                Some(from) => Expr::Send(Box::new(from), String::from("mutableCopy"), Vec::new()),
+                None => return Ok(None),
+            };
+            before.push(Stmt::Pointer(format!("mutable {of}"), t.clone(), copy, line));
+            after.push(match ways.len() {
+                0 => Stmt::Set(x, false, var(&t), line),
+                1 => Stmt::Assign(x, ways.remove(0), false, var(&t), line),
+                _ => Stmt::Assign(x, Expr::Call(String::from(INSIDE), String::new(), ways), false, var(&t), line),
+            });
+            new[l.place] = var(&t);
+        }
+        let e = match e {
+            Expr::Call(x, s, _) => Expr::Call(x.clone(), s.clone(), new),
+            Expr::Send(to, s, _) => Expr::Send(to.clone(), s.clone(), new),
+            e => e.clone(),
+        };
+        Ok(Some((before, e, after)))
+    }
+
+    fn stmts(&mut self, env: &Holds, body: &[Stmt]) -> E<Vec<Stmt>> {
+        let mut env = env.clone();
+        let mut out = Vec::new();
+        for s in body.iter() {
+            let line = s.line();
+            let mut es = Vec::new();
+            for e in s.exprs() {
+                es.push(self.expr(&env, e));
+            }
+            let mut bodies = Vec::new();
+            for b in s.bodies() {
+                bodies.push(self.stmts(&env, b)?);
+            }
+            let mut put_back = Vec::new();
+            if let Stmt::Do(_, _) | Stmt::Declare(_, _, _, _) | Stmt::Set(_, _, _, _) | Stmt::Record(_, _, _, _, _) = s {
+                if es.len() == 1 {
+                    if let Some((mut before, e, after)) = self.copying(&env, &es[0], line)? {
+                        out.append(&mut before);
+                        es = vec![e];
+                        put_back = after;
+                    }
+                }
+            }
+            out.push(s.rebuilt(es, bodies));
+            out.append(&mut put_back);
+            if let Some(h) = after(&env, s) {
+                env.insert(0, h);
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// `add:a:a:` for `add` and three arguments.
+fn labelled(first: &str, many: usize) -> String {
+    if many == 0 { String::from(first) } else { format!("{first}:{}", "a:".repeat(many - 1)) }
+}
+
+impl Program {
+    pub fn lending(mut self) -> E<Program> {
+        let takes = |s: &Sig| s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, true, false) if t.starts_with("growing ")));
+        if !self.impls.iter().any(|i| !is_prelude(&i.0) && i.1.iter().any(|d| takes(&d.0))) {
+            return Ok(self);
+        }
+        let mut all = Vec::new();
+        let mut l = Lending { program: &self, wanted: Vec::new(), count: 0 };
+        for (n, defs, line) in self.impls.iter() {
+            let mut new = Vec::new();
+            for (d, b) in defs.iter() {
+                new.push((d.clone(), l.stmts(&passed(n, d), b)?));
+            }
+            all.push((n.clone(), new, *line));
+        }
+        // a version may need others
+        let mut sigs = Vec::new();
+        let mut k = 0;
+        while k < l.wanted.len() {
+            let w = l.wanted[k].clone();
+            if let Some((whose, sig, b)) = l.made(k, &w)? {
+                let b = l.stmts(&passed(&whose, &sig), &b)?;
+                sigs.push((whose.clone(), sig.clone()));
+                match all.iter_mut().find(|i| i.0 == whose) {
+                    Some(i) => i.1.push((sig, b)),
+                    None => all.push((whose, vec![(sig, b)], w.lent.len() as u64)),
+                }
+            }
+            k += 1;
+        }
+        self.impls = all;
+        for (n, sig) in sigs {
+            match self.ifaces.iter_mut().find(|i| i.0 == n) {
+                Some(i) => i.1.push(sig),
+                None => self.ifaces.push((n, vec![sig], 1)),
+            }
+        }
+        Ok(self)
+    }
+}

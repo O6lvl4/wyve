@@ -5391,7 +5391,7 @@ WITH_PART_AS_ARGUMENT = [
     ('b.fixed = b.p; Log(@"%d", [U two:b.fixed and:b.p]);', '55'),
     ('@autoreleasepool { Log(@"%d", [U f:b.v]); }', '312'),
     ('B c = b; [c.v removeLastObject]; Log(@"%d %d", [U f:b.v], [U f:c.v]);', '312 151'),
-    ('[U grow:b.p];', '!needs an array that can grow'),
+    ('UInteger n = b.p.count; [U grow:b.p]; Log(@"%lu", b.p.count - n);', '1'),
     ('Log(@"%d", [U f:b.p]);', '!this array holds `P`'),
 ]
 def parts_as_arguments():
@@ -5656,6 +5656,119 @@ def names_down(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NAMES_DOWN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 24, CHANCE_PARTS)))
 
+DEEP_MESSAGES = """@interface A : Struct
+@property MutableArray<int> *xs;
+@property int n;
+- (void)up;
+@end
+@implementation A
+- (void)up { self.n += 1; [self.xs addObject:self.n]; }
+@end
+@interface P : Struct
+@property A a;
+@end
+@implementation P
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+- (void)all;
+@end
+@implementation Q
+- (void)all { [self.ps[0].a up]; for (UInteger i = 0; i < self.ps.count; i++) { [self.ps[i].a up]; } }
+@end
+@interface U
++ (void)go:(MutableArray<Q> *)v;
++ (void)key:(MutableDictionary<Q> *)d;
+@end
+@implementation U
++ (void)go:(MutableArray<Q> *)v { [v[0].ps[0].a up]; [v[0] all]; }
++ (void)key:(MutableDictionary<Q> *)d { [d[@"a"].ps[0].a up]; }
+@end
+int main(void) { P p; Q q; [q.ps addObject:p]; [q all]; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; [U go:v]; MutableDictionary<Q> *d = [MutableDictionary dictionary]; d[@"a"] = q; [U key:d]; Log(@"%d %zu %d %zu %d", q.ps[0].a.n, v[0].ps[0].a.xs.count, v[0].ps[0].a.xs[4], d[@"a"].ps[0].a.xs.count, d[@"a"].ps[0].a.n); return 0; }
+"""
+LENT_ARRAYS = """@interface P : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<int> *ys;
+@property MutableArray<String *> *names;
+@property int n;
+- (void)put:(int)v to:(MutableArray<int> *)to;
+- (void)twice:(int)v;
+@end
+@interface Q : Struct
+@property MutableArray<P> *ps;
+@property P one;
+@end
+@implementation Q
+@end
+@interface U
++ (void)add:(int)v to:(MutableArray<int> *)xs;
++ (int)pop:(MutableArray<int> *)xs;
++ (void)down:(int)n to:(MutableArray<int> *)xs;
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b;
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b;
++ (void)order:(MutableArray<int> *)xs;
++ (void)say:(String *)s in:(MutableArray<String *> *)names;
++ (void)grow:(MutableArray<P> *)ps with:(P)p;
++ (void)bump:(MutableArray<int> *)xs;
+@end
+@implementation U
++ (void)add:(int)v to:(MutableArray<int> *)xs { [xs addObject:v]; }
++ (int)pop:(MutableArray<int> *)xs { int x = xs.lastObject; [xs removeLastObject]; return x; }
++ (void)down:(int)n to:(MutableArray<int> *)xs { if (n == 0) { return; } [xs addObject:n]; [U down:n - 1 to:xs]; }
++ (void)from:(MutableArray<int> *)a to:(MutableArray<int> *)b { while (a.count > 0) { [b addObject:a.lastObject]; [a removeLastObject]; } }
++ (void)all:(Array<int> *)a to:(MutableArray<int> *)b { for (int x in a) { [b addObject:x]; } }
++ (void)order:(MutableArray<int> *)xs { [xs sort]; }
++ (void)say:(String *)s in:(MutableArray<String *> *)names { [names addObject:s]; names[0] = s; }
++ (void)grow:(MutableArray<P> *)ps with:(P)p { [ps addObject:p]; ps[0].n = 5; }
++ (void)bump:(MutableArray<int> *)xs { for (UInteger i = 0; i < xs.count; i++) { xs[i] += 1; xs[i]++; } for (int x in xs) { Print(@"%d,", x); } }
+@end
+@implementation P
+- (void)put:(int)v to:(MutableArray<int> *)to { [to addObject:v + self.n]; }
+- (void)twice:(int)v { [U add:v to:self.xs]; [self put:v to:self.xs]; }
+@end
+"""
+LENT_ARRAYS_MAIN = """int main(void) { P p; p.n = 1; [p.xs addObject:4]; [p.xs addObject:2]; Q q; [q.ps addObject:p]; q.one = p; MutableArray<Q> *v = [MutableArray array]; [v addObject:q]; MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = p; int i = 0; """
+WITH_LENT_ARRAYS = [
+    ('[U add:6 to:p.xs]; Log(@"%zu %d", p.xs.count, p.xs[2]);', '3 6'),
+    ('[U add:6 to:q.ps[0].xs]; Log(@"%zu %zu", q.ps[0].xs.count, p.xs.count);', '3 2'),
+    ('[U add:6 to:v[0].ps[i].xs]; [U add:7 to:v[i].ps[0].xs]; Log(@"%zu %d", v[0].ps[0].xs.count, v[0].ps[0].xs[3]);', '4 7'),
+    ('[U add:6 to:q.one.xs]; Log(@"%zu", q.one.xs.count);', '3'),
+    ('[U add:6 to:d[@"a"].xs]; [U add:6 to:d[@"new"].xs]; Log(@"%zu %zu", d[@"a"].xs.count, d[@"new"].xs.count);', '3 1'),
+    ('int x = [U pop:p.xs]; Log(@"%d %zu", x, p.xs.count);', '2 1'),
+    ('Log(@"%d %d", [U pop:p.xs], [U pop:q.ps[0].xs]); Log(@"%zu", p.xs.count);', '2 2\n1'),
+    ('[U down:3 to:p.xs]; Log(@"%zu %d", p.xs.count, p.xs[4]);', '5 1'),
+    ('[U from:p.xs to:p.ys]; Log(@"%zu %zu %d", p.xs.count, p.ys.count, p.ys[0]);', '0 2 2'),
+    ('[U from:v[0].ps[0].xs to:v[0].ps[0].ys]; Log(@"%zu %zu", v[0].ps[0].xs.count, v[0].ps[0].ys.count);', '0 2'),
+    ('P r; [U from:p.xs to:r.xs]; Log(@"%zu %zu", p.xs.count, r.xs.count);', '0 2'),
+    ('[U all:p.xs to:p.ys]; [U all:p.xs to:p.xs]; Log(@"%zu %zu", p.xs.count, p.ys.count);', '4 2'),
+    ('[U order:p.xs]; Log(@"%d %d", p.xs[0], p.xs[1]);', '2 4'),
+    ('[U order:v[0].ps[0].xs]; Log(@"%d %d", v[0].ps[0].xs[0], v[0].ps[0].xs[1]);', '2 4'),
+    ('[p twice:9]; Log(@"%zu %d %d", p.xs.count, p.xs[2], p.xs[3]);', '4 9 10'),
+    ('[p put:9 to:p.xs]; [p put:9 to:q.ps[0].xs]; Log(@"%zu %zu %d", p.xs.count, q.ps[0].xs.count, q.ps[0].xs[2]);', '3 3 10'),
+    ('[p put:9 to:q.one.xs]; Log(@"%zu", q.one.xs.count);', '3'),
+    ('[U say:@"z" in:p.names]; [U say:@"y" in:p.names]; Log(@"%@ %@ %zu", p.names[0], p.names[1], p.names.count);', 'y y 2'),
+    ('[U say:@"z" in:v[0].ps[0].names]; Log(@"%@", v[0].ps[0].names[0]);', 'z'),
+    ('[U grow:q.ps with:p]; Log(@"%zu %d", q.ps.count, q.ps[0].n);', '2 5'),
+    ('[U grow:v[0].ps with:p]; Log(@"%zu %d", v[0].ps.count, v[0].ps[0].n);', '2 5'),
+    ('[U bump:p.xs]; [U bump:v[0].ps[0].xs]; Log(@"%d", p.xs[0]);', '6,4,6,4,6'),
+    ('@autoreleasepool { [U add:6 to:p.xs]; [U add:7 to:v[0].ps[0].xs]; } Log(@"%d %d", p.xs[2], v[0].ps[0].xs[2]);', '6 7'),
+    ('[U add:(int)p.xs.count to:p.xs]; Log(@"%d", p.xs[2]);', '2'),
+    ('MutableArray<int> *w = [MutableArray array]; [U add:6 to:w]; [U add:6 to:p.xs]; Log(@"%zu %zu", w.count, p.xs.count);', '1 3'),
+    ('P c = p; [U add:6 to:c.xs]; Log(@"%zu %zu", c.xs.count, p.xs.count);', '3 2'),
+    ('if ([U pop:p.xs] == 2) { Log(@"%zu", p.xs.count); }', '1'),
+    ('p.xs = [p.xs copy]; [U from:p.xs to:q.one.ys]; [q.one put:3 to:p.xs]; Log(@"%zu %zu", p.xs.count, q.one.ys.count);', '1 2'),
+]
+def lent_arrays():
+    """An array in a struct for a method that changes it: that one is changed. The random programs are in `ways down`."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_LENT_ARRAYS[j], Path(d) / f"g{j}.wyv"; f.write_text(LENT_ARRAYS + LENT_ARRAYS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out and "$" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_LENT_ARRAYS))))
+        f = Path(d) / "m.wyv"; f.write_text(DEEP_MESSAGES); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2 5 5 3 3\n", out)
+        # nothing is copied: a million are added to one of a million
+        f.write_text(LENT_ARRAYS + "int main(void) { P p; for (int i = 0; i < 1000000; i++) { [U add:i to:p.xs]; } Log(@\"%zu\", p.xs.count); return 0; }\n"); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1000000\n", out)
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5787,6 +5900,7 @@ for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 tests["returned dictionaries"] = returned_dictionaries
 tests["arrays of structs in structs as arguments"] = parts_as_arguments
+tests["arrays in structs for methods that change them"] = lent_arrays
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)

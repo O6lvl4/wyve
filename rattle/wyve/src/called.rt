@@ -198,6 +198,11 @@ fn held(e: &Expr, hold: &mut dyn FnMut(&Expr) -> Expr) -> Expr {
     }
 }
 
+/// `b` with `way` for the array `r`.
+pub fn instead(r: &str, way: &Expr, b: &[Stmt]) -> E<Vec<Stmt>> {
+    Called { count: 0 }.written_out(r, way, b)
+}
+
 impl Program {
     /// The program without other names for arrays in elements that may change by them.
     pub fn called(mut self) -> E<Program> {

@@ -1181,6 +1181,11 @@ impl<'a> Texts<'a> {
                 Ok(Expr::Call(i.clone(), s.clone(), args))
             }
             Expr::Send(to, s, args) => {
+                // a message that changes one of these is written to where they all are
+                if let Some((h, _)) = self.through(to).filter(|t| self.shapes.is_changing(&t.1, s)) {
+                    let home = self.home(&h);
+                    self.writes(&home);
+                }
                 if self.boxed(to) && !s.starts_with(in_box().as_str()) {
                     return self.expr(&if s.starts_with('.') {
                         Expr::Send(to.clone(), format!("{}{}", in_box(), s), args.clone())
@@ -1435,6 +1440,33 @@ impl<'a> Texts<'a> {
             }
         }
         Ok(Some(all))
+    }
+
+    /// Of `v[i].balls[j]`, or `p.balls[j].place`, where the balls are the arrays that are seen to: where these are, and what it is.
+    fn through(&self, e: &Expr) -> Option<(String, String)> {
+        let elem = self.shapes.elem.clone().filter(|t| self.shapes.has(t))?;
+        match e {
+            Expr::Send(there, at, _) if at == "#character:" && self.is_list(there) => match &**there {
+                Expr::Index(a, _) => Some((self.head(a), elem)),
+                _ => None,
+            },
+            Expr::Index(a, _) => match self.at_one(a)? {
+                (h, d, Got::Text) if d.single => Some((h, elem)),
+                (h, d, Got::Item(f)) if d.single => match self.shapes.walk(&elem, &path_of(&f)) {
+                    Got::Struct(t) => Some((h, t)),
+                    _ => None,
+                },
+                _ => None,
+            },
+            Expr::Send(to, f, none) if f.starts_with('.') && none.is_empty() => {
+                let (h, t) = self.through(to)?;
+                match self.shapes.walk(&t, &path_of(&f[1..])) {
+                    Got::Struct(t) => Some((h, t)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// A call, with the texts that go along.
@@ -2840,7 +2872,7 @@ pub fn with_selves(impls: &[(String, Vec<Def>, u64)]) -> Vec<(String, Vec<Def>, 
 impl Program {
     /// The methods that write to `self`.
     pub fn changing(&self) -> Vec<(String, String)> {
-        changing_in(&with_selves(&self.impls), &self.parts)
+        changing_in(&with_selves(&self.impls), &self.parts, &self.lists)
     }
 
     /// The program without strings in structs.

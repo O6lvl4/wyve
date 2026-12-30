@@ -205,7 +205,7 @@ fn var(x: &str) -> Expr {
 }
 
 /// With `name` for the names of loops, too, which say what they go through.
-fn with_loops(name: &dyn Fn(&str) -> String, b: &[Stmt]) -> Vec<Stmt> {
+pub fn with_loops(name: &dyn Fn(&str) -> String, b: &[Stmt]) -> Vec<Stmt> {
     b.iter().map(|s| {
         let s = s.rebuilt(s.exprs().into_iter().cloned().collect(), s.bodies().into_iter().map(|b| with_loops(name, b)).collect());
         match s {

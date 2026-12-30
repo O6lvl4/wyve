@@ -780,8 +780,8 @@ Array<int> *before = player.items;             // and this stays as it is now
 ```
 
 As a struct is a value, each has an array of its own: a copy of the struct copies it, but where neither of the two changes while both are
-there, as in `for (Player p in players)`. It has all of the methods above; for `sort`, or for
-a method that takes a `MutableArray`, take a copy, `[player.items mutableCopy]`, and put it back.
+there, as in `for (Player p in players)`. It has all of the methods above, and can be passed to a method that takes a
+`MutableArray`. For `sort` take a copy, `[player.items mutableCopy]`, and put it back.
 
 An array that is given to the property goes where the old one was, if there is room. So a loop can replace it for as long as it
 likes, and needs no more memory than for the longest one. What a method is passed stays what it was: in `[player take:player.items]`
@@ -806,7 +806,8 @@ is copied. For one that takes a `MutableDictionary`, or for another name, take a
 what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array that is a property is an argument for an `Array` as it is, `[Bank total:self.accounts]`, also one of structs, whatever these have in them. Nothing is
-copied. Where a method takes a `MutableArray`, take a copy and put it back.
+copied. Where a method takes a `MutableArray` it is changed where it is, `[Bank add:5 to:self.accounts[i].entries]`, and nothing is copied either, unless the
+method sorts it or uses it in a block.
 
 An array of strings can be a property in the same way:
 
