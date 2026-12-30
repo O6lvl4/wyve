@@ -1178,9 +1178,9 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             if w.pairs {
                 return Some(from(&how, many));
             }
-            // only on Arm is there a mark. Elsewhere this is for short ones: LLVM asks first whether a loop is long enough for its vectors
+            // only on Arm is there a mark. Elsewhere this is for the shortest: from 32 on what LLVM makes of the loop is faster
             let some = |then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(SOME)), then, Code::Skip);
-            Some(some(branch(cmp(WORD, Op::Le, left.clone(), u64_of(FIRST)), many, Code::Skip)))
+            Some(some(branch(cmp(WORD, Op::Lt, left.clone(), u64_of(2 * SOME)), many, Code::Skip)))
         }
         Code::Set(t @ (T | L), s, e) if w.totals.as_slice() == [s.clone()] => {
             let long = *t == L;
