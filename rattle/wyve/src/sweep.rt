@@ -902,7 +902,9 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), few, slowly));
     // what it was at last is where the next row begins, and so 0 in the first one
     let is_long = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE));
-    let try_few = branch(is_long, branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), set_word(CAP, u64_of(TRY)), Code::Skip), Code::Skip);
+    // On Arm a short one does not try whether none is below 0, as in `in_runs`
+    let sure = if w.pairs { next(1) } else { Code::Skip };
+    let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
     seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
 }
 
