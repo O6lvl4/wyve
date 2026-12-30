@@ -1,0 +1,18 @@
+@interface N : Object
+@property int key;
+@end
+@implementation N
+@end
+int main(void)
+{
+    int sum = 0;
+    for (int t = 0; t < 20000; t++) {
+        @autoreleasepool {
+            MutableArray<N *> *all = [MutableArray array];
+            for (int i = 0; i < 1000; i++) { N *n = [[N alloc] init]; n.key = i; [all addObject:n]; }
+            sum = (sum + all[t % 1000].key) & 1048575;
+        }
+    }
+    Log(@"%d", sum);
+    return 0;
+}

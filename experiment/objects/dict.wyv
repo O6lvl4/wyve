@@ -1,0 +1,25 @@
+@interface N : Object
+@property int key;
+@end
+@implementation N
+@end
+int main(void)
+{
+    MutableArray<String *> *names = [MutableArray array];
+    for (int i = 0; i < 1000; i++) { [names addObject:[String stringWithFormat:@"name%d", i * 7919 % 100003]]; }
+    MutableDictionary<String *, N *> *d = [MutableDictionary dictionary];
+    MutableDictionary<int> *plain = [MutableDictionary dictionary];
+    for (int i = 0; i < 1000; i++) { N *n = [[N alloc] init]; n.key = i; d[names[i]] = n; plain[names[i]] = i; }
+    int s = 0;
+    double a = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 10000; t++) { for (int i = 0; i < 1000; i++) { s ^= d[names[i]].key; } }
+    double b = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 10000; t++) { for (int i = 0; i < 1000; i++) { s ^= plain[names[i]]; } }
+    double c = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 1000; t++) { @autoreleasepool { MutableDictionary<String *, N *> *e = [MutableDictionary dictionary]; for (int i = 0; i < 1000; i++) { e[names[i]] = d[names[i]]; } s ^= (int)e.count; } }
+    double f = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 1000; t++) { MutableDictionary<int> *e = [MutableDictionary dictionary]; for (int i = 0; i < 1000; i++) { e[names[i]] = i; } s ^= (int)e.count; }
+    double g = [[ProcessInfo processInfo] systemUptime];
+    Log(@"%d: look %.1f, plain %.1f; put %.1f, plain %.1f ns", s, (b - a) * 100, (c - b) * 100, (f - c) * 1000, (g - f) * 1000);
+    return 0;
+}

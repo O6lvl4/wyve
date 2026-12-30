@@ -1,0 +1,43 @@
+@protocol Shape
+- (int)area;
+@end
+@interface Square : Object <Shape>
+@property int w;
+@property int h;
+@end
+@implementation Square
+- (int)area { return self.w * self.w; }
+@end
+@interface Oblong : Object <Shape>
+@property int w;
+@property int h;
+@end
+@implementation Oblong
+- (int)area { return self.w * self.h; }
+@end
+@interface Link : Object
+@property (strong) id<Shape> shape;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+int main(void)
+{
+    Link *all;
+    Int64 x = 12345;
+    for (int i = 0; i < 2000; i++) {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        int r = (int)(x / 4096);
+        Link *l = [[Link alloc] init];
+        if (r % 2 == 0) { Square *q = [[Square alloc] init]; q.w = r % 7 + 1; q.h = r % 5 + 1; l.shape = q; }
+        if (r % 2 == 1) { Oblong *q = [[Oblong alloc] init]; q.w = r % 7 + 1; q.h = r % 5 + 1; l.shape = q; }
+        l.next = all;
+        all = l;
+    }
+    int sum = 0;
+    for (int t = 0; t < 100000; t++) {
+        for (Link *l = all; l; l = l.next) { sum = (sum + [l.shape area]) & 1048575; }
+    }
+    Log(@"%d", sum);
+    return 0;
+}

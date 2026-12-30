@@ -1,0 +1,14 @@
+@interface N : Object
+@property int key;
+@end
+@implementation N
+@end
+int main(void)
+{
+    MutableArray<N *> *all = [MutableArray array];
+    for (int i = 0; i < 2000; i++) { N *n = [[N alloc] init]; n.key = i * 7 % 1000; [all addObject:n]; }
+    int sum = 0;
+    for (int t = 0; t < 200000; t++) { for (N *n in all) { sum = (sum + n.key) & 1048575; } if (t % 1000 == 0) { all[t % 2000].key = t % 77; } }
+    Log(@"%d", sum);
+    return 0;
+}

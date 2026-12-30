@@ -1,0 +1,36 @@
+@interface N : Object
+@property (strong) MutableArray<int> *xs;
+@end
+@implementation N
+@end
+@interface T
++ (int)own:(N *)n;
++ (int)plain:(Array<int> *)xs;
++ (int)fill:(N *)n;
++ (int)fillPlain;
+@end
+@implementation T
++ (int)own:(N *)n { int s = 0; for (int x in n.xs) { s ^= x; } return s; }
++ (int)plain:(Array<int> *)xs { int s = 0; for (int x in xs) { s ^= x; } return s; }
++ (int)fill:(N *)n { n.xs = [MutableArray array]; for (int i = 0; i < 1000; i++) { [n.xs addObject:i]; } return n.xs[999]; }
++ (int)fillPlain { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 1000; i++) { [xs addObject:i]; } return xs[999]; }
+@end
+int main(void)
+{
+    N *n = [[N alloc] init];
+    n.xs = [MutableArray array];
+    for (int i = 0; i < 4096; i++) { [n.xs addObject:i * 7 % 1000]; }
+    MutableArray<int> *xs = [n.xs mutableCopy];
+    int s = 0;
+    double a = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 40000; t++) { s ^= [T own:n]; n.xs[t % 4096] = t; }
+    double b = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 40000; t++) { s ^= [T plain:xs]; xs[t % 4096] = t; }
+    double c = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 40000; t++) { @autoreleasepool { s ^= [T fill:n]; } }
+    double d = [[ProcessInfo processInfo] systemUptime];
+    for (int t = 0; t < 40000; t++) { s ^= [T fillPlain]; }
+    double e = [[ProcessInfo processInfo] systemUptime];
+    Log(@"%d: walk %.3f, plain %.3f; add %.3f, plain %.3f ns", s, (b - a) / 0.16384, (c - b) / 0.16384, (d - c) / 0.04, (e - d) / 0.04);
+    return 0;
+}
