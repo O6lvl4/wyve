@@ -134,6 +134,10 @@ declare <32 x i8> @llvm.masked.load.v32i8.p0(ptr, i32 immarg, <32 x i1>, <32 x i
 declare void @llvm.aarch64.isb(i32)
 ;;;; @pthread_mutex_init
 declare i32 @pthread_mutex_init(ptr, ptr)
+;;;; @os_unfair_lock_lock
+declare void @os_unfair_lock_lock(ptr)
+;;;; @os_unfair_lock_unlock
+declare void @os_unfair_lock_unlock(ptr)
 ;;;; @pthread_mutex_lock
 declare i32 @pthread_mutex_lock(ptr)
 ;;;; @pthread_mutex_unlock

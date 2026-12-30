@@ -227,22 +227,32 @@ struct Maps<'a> {
 }
 
 impl<'a> Maps<'a> {
-    /// `x` up to the dictionary in it, that one's type, and what comes after. `element`: it is of one in an array, `x[i]`.
+    /// `x` up to the dictionary in it, that one's type, and what comes after. `element`: it is of one in an array, `x[i]`, where
+    /// the array is what `x` begins with, or a property on the way: `m.balls.sums` with `i` for `m.balls[i].sums`.
     fn split(&self, env: &Holds, x: &str, element: bool) -> Option<(String, String, String)> {
         let mut parts = x.split('.');
         let head = parts.next()?;
         let mut ty = lookup(env, head)?.clone();
+        let mut open = element;
         if let Some(t) = ty.clone().strip_prefix(MANY) {
             if !element {
                 return None;
             }
             ty = String::from(t);
+            open = false;
         }
         let mut path = String::from(head);
         while let Some(f) = parts.next() {
             ty = self.program.part(&ty, f)?.clone();
             path = format!("{path}.{f}");
+            if let (true, Some(t)) = (open, ty.clone().strip_prefix('[')) {
+                ty = String::from(t.trim_start_matches('+').trim_end_matches(']'));
+                open = false;
+            }
             if is_map(&ty) {
+                if open {
+                    return None;
+                }
                 let rest: Vec<&str> = parts.collect();
                 return Some((path, ty, rest.join(".")));
             }
@@ -283,7 +293,7 @@ impl<'a> Maps<'a> {
     }
 
     fn is_many(&self, env: &Holds, x: &str) -> bool {
-        lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY))
+        lookup(env, &head_of(x)).map_or(false, |t| t.starts_with(MANY)) || self.split(env, x, false).is_none() && self.split(env, x, true).is_some()
     }
 
     fn message(&self, to: Expr, s: &str, args: Vec<Expr>) -> Expr {
@@ -743,14 +753,6 @@ impl Program {
         let has_keys = self.impls.iter().any(|i| i.1.iter().any(|d| any_expr(&d.1, &named)));
         if !has_keys && !self.parts.iter().any(|p| is_map(&p.2)) {
             return Ok(self);
-        }
-        for p in self.parts.iter().filter(|p| is_map(&p.0) && p.1 == "kValues") {
-            let of = p.2.trim_start_matches("[+").trim_end_matches(']');
-            if self.parts.iter().any(|q| q.0 == of) {
-                // where the property is written
-                let line = self.parts.iter().find(|q| q.2 == p.0).and_then(|q| self.iface(&q.0)).map_or(1, |i| i.2);
-                return unsupported(line, format!("a dictionary in a struct, of `{of}`, which has strings, arrays or structs itself"));
-            }
         }
         let mut all = Vec::new();
         let mut m = Maps { program: &self, count: 0 };

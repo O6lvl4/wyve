@@ -62,7 +62,7 @@ fn machine() -> emit::Machine {
 fn machine_for(unit: bool) -> emit::Machine {
     let x86 = is_x86();
     let cpu = Cpu::here(x86);
-    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(), scatter: cpu.scatter(x86), mac: is_mac() }
+    emit::Machine { sme: unit && has_sme(), x86, masked: cpu.is_masked(), full: cpu.is_full(), asking: cpu.asking(), scatter: cpu.scatter(x86), mac: is_mac(), bare: false }
 }
 
 /// Has it something that a matrix unit could do?
@@ -480,8 +480,8 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
     if ["check", "build", "lib", "exe"].contains(&cmd) && !goals.is_empty() {
         eprintln!("note: @peak of {} is not looked at here: only `wyvec peak` measures it", goals.join(", "));
     }
-    if !["check", "bare", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_bare()))) {
-        eprintln!("wyvec: `Shared`, `Processor` and `@interrupt` are for programs without a system: `wyvec build {file} --bare -o <out.ll>`");
+    if !["check", "bare", "header"].contains(&cmd) && (!module.interrupts.is_empty() || prog.iter().any(|d| matches!(&d.1, Def::Sys(op) if op.is_for_interrupts()))) {
+        eprintln!("wyvec: `Processor` and `@interrupt` are for programs without a system: `wyvec build {file} --bare -o <out.ll>`");
         waiting.cancel();
         return Ok(1);
     }
@@ -514,7 +514,7 @@ fn dispatch(cmd: &str, file: &str, opt: Option<&str>, as_clang: bool) -> S<i32> 
             write(Some(to), emit::emit_part(file, &q, machine_for(wants_unit(&prog))))
         }
         ("bare", Some(to)) => {
-            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, ..machine_for(false) };
+            let plain = emit::Machine { sme: false, x86: false, masked: false, full: false, bare: true, ..machine_for(false) };
             let q = emit::Part { linked: false, own: best(&prog, plain.asking), copied: Vec::new(), declared: Vec::new(), prints: false, args: false, main: has_main };
             let mut text = emit::emit_part(file, &q, plain);
             text.push_str(&interrupts(&module));

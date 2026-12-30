@@ -112,6 +112,11 @@ fn is_simple(e: &Expr) -> bool {
     }
 }
 
+/// What says that an array of `ty` does not change from there on.
+fn unchanging(ty: &str) -> &'static str {
+    if ty == "Wyve$String" || ty.starts_with('[') { "frozen" } else { "fixed" }
+}
+
 fn is_keyword(n: &str) -> bool {
     KEYWORDS.iter().any(|k| *k == n)
 }
@@ -959,9 +964,17 @@ impl Parser {
             return Ok(Type::Record(format!("reading {}", held), true, true));
         }
         if n == "Wyve$Dictionary" {
-            return unsupported(line, "a `Wyve$Dictionary` as a parameter; `Wyve$MutableDictionary` can be one. This");
+            if is_const {
+                return fail(line, String::from("a `Wyve$Dictionary` is only read as it is: leave out the `const`"));
+            }
+            let held = self.held(true)?;
+            self.expect("*")?;
+            return Ok(Type::Record(format!("dictionary {held}"), true, true));
         }
         if may_be_struct(&n) {
+            if self.is("(") && self.symbol_at(1, "^") {
+                return self.block_type(&n, false);
+            }
             // a struct, if it is anything; that is settled once the whole file is read
             let pointer = self.took("*");
             if pointer && self.took("*") {
@@ -1390,7 +1403,7 @@ impl Parser {
         if self.took("(") {
             if x != "fma" && x != "fmaf" {
                 let args = self.listed_exprs(")")?;
-                return Ok(Expr::Call(format!("^{}", x), String::new(), args));
+                return self.field_of(Expr::Call(format!("^{}", x), String::new(), args));
             }
             let a = self.expr()?;
             self.expect(",")?;
@@ -1422,7 +1435,16 @@ impl Parser {
         if y != x && self.took("[") {
             let e = self.expr()?;
             self.expect("]")?;
-            return Ok(Expr::Index(self.field(y)?, boxed(e)));
+            let z = self.field(y.clone())?;
+            // `p.balls[i].hits[j]`
+            if z != y && self.took("[") {
+                let i = self.expr()?;
+                self.expect("]")?;
+                let inside = self.field(String::new())?;
+                let there = Expr::Send(boxed(Expr::Index(z, boxed(e))), String::from("#character:"), vec![i]);
+                return Ok(if inside.is_empty() { there } else { Expr::Send(boxed(there), inside, Vec::new()) });
+            }
+            return Ok(Expr::Index(z, boxed(e)));
         }
         Ok(Expr::Var(y))
     }
@@ -1512,6 +1534,8 @@ impl Parser {
             }
             // `[[a trimmed] intValue]`
             Kind::Symbol(s) if s == "[" || s == "@[" || s == "(" => to = Some(self.unary()?),
+            // `[name(3) length]`, where `name` is a block
+            Kind::Word(_) if self.symbol_at(1, "(") => to = Some(self.unary()?),
             Kind::Word(n) if n == "Wyve$Array" => {
                 self.skip();
                 let no = "an `Wyve$Array` does not change, so nothing could fill one of zeros: write";
@@ -1858,9 +1882,18 @@ impl Parser {
             self.skip();
             let i = self.expr()?;
             self.expect("]")?;
-            n = self.field(n)?;
+            let whole = self.field(n.clone())?;
+            let is_inner = whole != n && index.is_none() && self.took("[");
+            n = whole;
             index = Some(match index {
                 Some(first) => Expr::Call(String::from(INSIDE), String::new(), vec![first, i]),
+                // `p.balls[i].hits[j] = …`
+                None if is_inner => {
+                    let j = self.expr()?;
+                    self.expect("]")?;
+                    n = self.field(n)?;
+                    Expr::Call(String::from(INSIDE), String::new(), vec![i, j])
+                }
                 None => i,
             });
         }
@@ -2328,7 +2361,32 @@ impl Parser {
         Ok(Stmt::Log(out, line))
     }
 
-    /// `*x = e;`, after the type.
+    /// `x` as an array of its own with the part `range` of `whole`, which is a name, or gets one.
+    fn cut(&self, ty: &str, x: &str, whole: Result<String, Expr>, range: &Expr, changes: bool, line: u64) -> Vec<Stmt> {
+        let part = format!("range${x}");
+        let mut out = vec![Stmt::Record(String::from("Range"), part.clone(), vec![range.clone()], false, line)];
+        let from = match whole {
+            Ok(y) => y,
+            Err(e) => {
+                let y = format!("whole${x}");
+                out.push(Stmt::Pointer(String::from(ty), y.clone(), e, line));
+                y
+            }
+        };
+        let (start, many) = (var(&format!("{part}.location")), var(&format!("{part}.length")));
+        // stops the program if it is not all inside
+        let left = binary(Op::Sub, binary(Op::Sub, var(&format!("{from}.count")), many.clone()), start.clone());
+        out.push(Stmt::Declare(Number::UInt64, format!("left${x}"), left, line));
+        out.push(Stmt::Growing(String::from(ty), String::from(x), many.clone(), line));
+        let one = Expr::Index(from, boxed(binary(Op::Add, start, var(".nth"))));
+        let add = Stmt::Do(Expr::Call(String::from(x), String::from("addObject:"), vec![one]), line);
+        out.push(Stmt::Loop(String::from(".nth"), 0, 0, many, vec![add], line));
+        if !changes {
+            out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
+        }
+        out
+    }
+
     /// `x` as an array that is made by `sortedArrayUsingComparator:`: a copy, which is then put in order.
     fn ordered(&self, ty: &str, x: &str, e: &Expr, changes: bool, line: u64) -> Option<Vec<Stmt>> {
         let copy = String::from("mutableCopy");
@@ -2340,6 +2398,14 @@ impl Parser {
         let sort = match s.as_str() {
             SORTED_BY => "sortUsingComparator:",
             SORTED => "sort",
+            "subarrayWithRange:" => {
+                let whole = match e {
+                    Expr::Send(to, _, _) => Err((**to).clone()),
+                    Expr::Call(y, _, _) => Ok(y.clone()),
+                    _ => return None,
+                };
+                return Some(self.cut(ty, x, whole, &args[0], changes, line));
+            }
             _ => return None,
         };
         let mut out = vec![
@@ -2347,8 +2413,7 @@ impl Parser {
             Stmt::Do(Expr::Call(String::from(x), String::from(sort), args.clone()), line),
         ];
         if !changes {
-            let how = if ty == "Wyve$String" || ty.starts_with('[') { "frozen" } else { "fixed" };
-            out.push(Stmt::Growing(String::from(how), String::from(x), Expr::Int(0), line));
+            out.push(Stmt::Growing(String::from(unchanging(ty)), String::from(x), Expr::Int(0), line));
         }
         Some(out)
     }
@@ -2573,6 +2638,18 @@ impl Parser {
                     self.expect(";")?;
                     Ok(vec![s])
                 }
+                // `[Ticks shared].count += 1;` gives it a name first
+                "[" if self.some_word_at(1) && self.word_at(2, "shared") && self.symbol_at(3, "]") && self.symbol_at(4, ".") => {
+                    self.skip();
+                    let ty = self.name("something that is `Shared`")?;
+                    let x = String::from("shared$");
+                    self.overwrite(self.at + 1, Token { kind: Kind::Word(x.clone()), line });
+                    self.skip();
+                    let all = Expr::Call(ty.clone(), String::from("shared"), Vec::new());
+                    let s = self.change(line)?;
+                    self.expect(";")?;
+                    Ok(vec![block(vec![Stmt::Pointer(ty, x, all, line), s], line)])
+                }
                 "[" => {
                     let e = self.expr()?;
                     self.expect(";")?;
@@ -2757,6 +2834,22 @@ impl Parser {
                 }
                 let e = if self.is(";") { None } else { Some(self.expr()?) };
                 self.expect(";")?;
+                // `return [xs subarrayWithRange:r];`, or a sorted copy
+                let of = match &self.gives {
+                    Gives::Held(kind, ty) if kind == "reading" || kind == "growing" => Some(ty.clone()),
+                    Gives::Array(t) => Some(String::from(t.name())),
+                    _ => None,
+                };
+                if let (Some(ty), Some(e)) = (of, &e) {
+                    let made = match e {
+                        Expr::Send(to, s, _) if s == "mutableCopy" => &**to,
+                        e => e,
+                    };
+                    if let Some(mut all) = self.ordered(&ty, "made$", made, true, line) {
+                        all.push(Stmt::Return(Some(var("made$")), line));
+                        return Ok(vec![block(all, line)]);
+                    }
+                }
                 return Ok(vec![Stmt::Return(e, line)]);
             }
             "auto" | "__auto_type" => {
