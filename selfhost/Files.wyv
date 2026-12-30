@@ -104,7 +104,7 @@
 }
 @end
 
-@interface Files : Object
+@interface Loader : Object
 @property (strong) MutableArray<Source *> *files;
 @property (strong) MutableArray<Package *> *packages;
 /// The folder with what the compiler has in Wyve, `rattle/wyve/src/sources`
@@ -155,7 +155,7 @@
 - (void)circles;
 + (String *)storeFolder;
 @end
-@implementation Files
+@implementation Loader
 - (instancetype)init
 {
     self.sources = @""; self.store = @""; self.why = @""; self.note = @""; self.files = [MutableArray array]; self.packages = [MutableArray array]; self.locked = [MutableArray array]; self.givenNames = [MutableArray array]; self.givenTexts = [MutableArray array]; self.own = [MutableArray array];
@@ -208,7 +208,7 @@
     for (String *n in names) {
         if ([self failed]) { return; }
         String *full = [Path join:folder with:n]; String *here = [path stringByAppendingString:n];
-        if ([Files isFolder:full]) { [self filesUnder:full path:[here stringByAppendingString:@"/"] into:lines]; continue; }
+        if ([Loader isFolder:full]) { [self filesUnder:full path:[here stringByAppendingString:@"/"] into:lines]; continue; }
         String *text = [self textOf:full];
         [lines addObject:[String stringWithFormat:@"%@\n%@", here, [Hash of:text]]];
     }
@@ -243,7 +243,7 @@
     for (UInteger k = 0; k < self.packages.count; k++) { if ([self.packages[k].real isEqualToString:real]) { return k; } }
     UInteger j = [self add:[Path join:shown with:@"Package.wyv"] real:[Path join:real with:@"Package.wyv"] package:0 has:NO];
     if ([self failed]) { return 0; }
-    UInteger line = [Files firstLine:j]; Manifest m = [Manifests read:self.files[j].text line:line];
+    UInteger line = [Loader firstLine:j]; Manifest m = [Manifests read:self.files[j].text line:line];
     if (m.why.length > 0) { return [self wrong:m.why line:m.whyLine note:m.note]; }
     if ([Names isCore:m.name] || [Names isHelper:m.name] || [m.name isEqualToString:@"Wyve"]) { return [self wrong:[String stringWithFormat:@"`%@` is the language's own name", m.name] line:line]; }
     UInteger same = 0;
@@ -281,7 +281,7 @@
         return [self add:shown real:shown package:0 has:NO];
     }
     if (![File fileExistsAtPath:shown]) { return [self wrong:none line:line]; }
-    if ([Files isFolder:shown]) { return [self wrong:[String stringWithFormat:@"`%@` is a folder", shown] line:line]; }
+    if ([Loader isFolder:shown]) { return [self wrong:[String stringWithFormat:@"`%@` is a folder", shown] line:line]; }
     // some systems find it by another spelling, and others do not
     String *real = [self realOf:shown]; String *folder = [Path parent:shown or:@"."];
     MutableArray<String *> *there = [MutableArray array]; [self namesIn:folder into:there];
@@ -367,7 +367,7 @@
 - (void)imports:(UInteger)k
 {
     Source *f = self.files[k];
-    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Files firstLine:k];
+    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Loader firstLine:k];
     if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
     Parser p = [Parser new];
     for (Token t in lexer.tokens) { [p.tokens addObject:t]; }
@@ -548,7 +548,7 @@
     String *made = [Resulter source:r.found objects:objects]; String *held = [h source:texts]; String *fixed = [Holder fixedSource:h.fixed];
     Source *f = [[Source alloc] init]; f.shown = @"<wyvec>/Results.wyv"; f.real = @"<wyvec>/Results.wyv"; f.text = [String stringWithFormat:@"%@%@%@", made, held, fixed];
     for (UInteger k = 0; k < count; k++) { [f.sees addObject:k]; }
-    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Files firstLine:count]; lexer.inside = YES;
+    Lexer lexer = [Lexer new]; lexer.text = f.text; lexer.line = [Loader firstLine:count]; lexer.inside = YES;
     if (![lexer readAll]) { return [self wrong:lexer.why line:lexer.whyLine]; }
     [f take:lexer.tokens];
     [self.files addObject:f];
@@ -574,7 +574,7 @@
             if (j == self.files.count) {
                 Source *more = [[Source alloc] init]; more.shown = shown; more.real = shown; more.text = [self textOf:[self.sources stringByAppendingFormat:@"/library/%@", name]];
                 if (results > 0) { [more.sees addObject:results - 1]; }
-                Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Files firstLine:j]; lexer.inside = YES;
+                Lexer lexer = [Lexer new]; lexer.text = more.text; lexer.line = [Loader firstLine:j]; lexer.inside = YES;
                 if (![lexer readAll]) { [self wrong:lexer.why line:lexer.whyLine]; return; }
                 Resulter r = [Resulter new];
                 if (![r read:lexer.tokens]) { [self wrong:r.why line:r.whyLine]; return; }
@@ -656,7 +656,7 @@
     if ([self failed]) { return; }
     [self add:path real:real package:0 has:NO];
     if ([self failed]) { return; }
-    self.store = [Files storeFolder]; self.hasStore = self.store.length > 0;
+    self.store = [Loader storeFolder]; self.hasStore = self.store.length > 0;
     UInteger p = [self packageOf:[Path tidy:[Path parent:path or:@"."]] real:[Path parent:real or:@"/"]];
     if ([self failed]) { return; }
     if (p > 0) {

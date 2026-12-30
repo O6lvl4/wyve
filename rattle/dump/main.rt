@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump loads [--narrow] <file>…`, `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
+//! What a part of the compiler makes of a file, for `selfhost/` to be held against: `dump joined <file>…`, `dump loads [--narrow] <file>…`, `dump packages <file>…`, `dump passes <file>…`, `dump modules <file>…`, `dump exprs <file>…`, and
 //! `dump tokens [--inside] [--names [--narrow] [--own <type>]…] <file>…`.
 
 use std::env;
@@ -447,7 +447,30 @@ fn show_loads(path: &str, narrow: bool, out: &mut String) {
     }
 }
 
+/// The one module that a program with all that it imports makes.
+fn show_joined(path: &str, out: &mut String) {
+    let mut all = load::Files::none();
+    let made = all.load(path).and_then(|_| all.parsed().map_err(load::Stop::Wrong));
+    match made {
+        Ok(m) => {
+            show_module(&m, out);
+            for (n, line) in m.anys.iter() {
+                out.push_str(&format!("any {n} {line}\n"));
+            }
+            for (n, line) in m.rows.iter() {
+                out.push_str(&format!("row {n} {line}\n"));
+            }
+        }
+        Err(load::Stop::System(_)) => out.push_str("system\n"),
+        Err(load::Stop::Wrong(m)) => {
+            let (shown, line) = all.found_at(&m, path);
+            out.push_str(&format!("{shown}:{line} wrong {} | {}\n", m.message, m.notes.join(" ")));
+        }
+    }
+}
+
 fn main() {
+    let as_joined = env::args().nth(1).is_some_and(|a| a == "joined");
     let as_loads = env::args().nth(1).is_some_and(|a| a == "loads");
     let as_packages = env::args().nth(1).is_some_and(|a| a == "packages");
     let passes = env::args().nth(1).is_some_and(|a| a == "passes");
@@ -480,6 +503,11 @@ fn main() {
                 continue;
             }
             _ => {}
+        }
+        if as_joined {
+            out.push_str(&format!("== {path}\n"));
+            show_joined(&path, &mut out);
+            continue;
         }
         if as_loads {
             out.push_str(&format!("== {path}\n"));

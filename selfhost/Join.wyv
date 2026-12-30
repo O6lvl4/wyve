@@ -1,0 +1,413 @@
+// One module from all files of a program, in which each interface goes by its name in the program. Does what `parsed` in `load.rt` does, with the
+// last changes to the tokens, from `lists.rt` and `protocols.rt`. What the constants come to is worked out later.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+#import "Declarations.wyv"
+#import "Scan.wyv"
+#import "Files.wyv"
+#import "Written.wyv"
+
+/// A name for a type that a file has: what an interface is called in the program, or the tokens that another word stands for
+@interface Word : Object
+@property (copy) String *name;
+@property (copy) String *called;
+@property UInteger line;
+@property (strong) MutableArray<Token> *tokens;
+/// These, as far as its own file knows them
+@property (strong) MutableArray<Token> *made;
+- (instancetype)init;
+@end
+@implementation Word
+- (instancetype)init
+{
+    self.name = @""; self.called = @""; self.tokens = [MutableArray array]; self.made = [MutableArray array];
+    return self;
+}
+@end
+
+/// The names of one file, and what it sees of all, in the order in which they are looked for
+@interface FileNames : Object
+@property (strong) MutableArray<Word *> *types;
+@property (strong) MutableArray<Word *> *words;
+- (instancetype)init;
+@end
+@implementation FileNames
+- (instancetype)init { self.types = [MutableArray array]; self.words = [MutableArray array]; return self; }
+@end
+
+/// A number for each name, or 0. An `Object` has no dictionaries yet.
+@interface NameTable : Object
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<UInteger> *values;
+/// Where a name is in `names`, and 1. There are twice as many as names, at least.
+@property (strong) MutableArray<UInteger> *slots;
+- (instancetype)init;
+- (UInteger)slotOf:(String *)name;
+- (UInteger)of:(String *)name;
+- (void)set:(String *)name to:(UInteger)value;
+@end
+@implementation NameTable
+- (instancetype)init
+{
+    self.names = [MutableArray array]; self.values = [MutableArray array]; self.slots = [MutableArray array];
+    for (int i = 0; i < 64; i++) { [self.slots addObject:0]; }
+    return self;
+}
+- (UInteger)slotOf:(String *)name
+{
+    UInt64 h = 2166136261;
+    for (UInteger i = 0; i < name.length; i++) { h = ((h ^ (UInt64)name[i]) * 16777619) & 0xffffffff; }
+    UInteger at = h % self.slots.count;
+    while (self.slots[at] > 0 && ![self.names[self.slots[at] - 1] isEqualToString:name]) { at = (at + 1) % self.slots.count; }
+    return at;
+}
+- (UInteger)of:(String *)name
+{
+    UInteger k = self.slots[[self slotOf:name]];
+    return k == 0 ? 0 : self.values[k - 1];
+}
+- (void)set:(String *)name to:(UInteger)value
+{
+    UInteger at = [self slotOf:name]; UInteger k = self.slots[at];
+    if (k > 0) { self.values[k - 1] = value; return; }
+    [self.names addObject:name]; [self.values addObject:value]; self.slots[at] = self.names.count;
+    if (self.names.count * 2 <= self.slots.count) { return; }
+    UInteger size = self.slots.count * 2;
+    [self.slots removeAllObjects];
+    for (UInteger i = 0; i < size; i++) { [self.slots addObject:0]; }
+    for (UInteger i = 0; i < self.names.count; i++) { UInteger there = [self slotOf:self.names[i]]; self.slots[there] = i + 1; }
+}
+@end
+
+@interface View : Object
+@property (strong) MutableArray<Word *> *words;
+/// Whose each is, as a message says it
+@property (strong) MutableArray<String *> *whose;
+/// What it is called here
+@property (strong) MutableArray<String *> *names;
+/// The first by a name, and 1
+@property (strong) NameTable *first;
+/// How many have the name
+@property (strong) NameTable *times;
+- (instancetype)init;
+- (void)put:(String *)name word:(Word *)w of:(String *)whose;
+- (Word *)find:(String *)name;
+- (void)putAll:(Array<Word *> *)all by:(Import *)i after:(UInteger)own of:(String *)whose;
+- (BOOL)isName:(String *)name at:(UInteger)i;
+@end
+@implementation View
+- (instancetype)init
+{
+    self.words = [MutableArray array]; self.whose = [MutableArray array]; self.names = [MutableArray array]; self.first = [[NameTable alloc] init]; self.times = [[NameTable alloc] init];
+    return self;
+}
+- (void)put:(String *)name word:(Word *)w of:(String *)whose
+{
+    [self.words addObject:w]; [self.whose addObject:whose]; [self.names addObject:name];
+    if ([self.first of:name] == 0) { [self.first set:name to:self.words.count]; }
+    [self.times set:name to:[self.times of:name] + 1];
+}
+/// Those of another package, by the names that the import gives them. One cannot get in the way of the first `own`, which are of this package.
+- (void)putAll:(Array<Word *> *)all by:(Import *)i after:(UInteger)own of:(String *)whose
+{
+    Array<String *> *from = i.from; Array<String *> *as = i.as;
+    for (Word *w in all) {
+        String *name = w.name; BOOL known = NO;
+        for (UInteger x = 0; x < from.count; x++) { if (!known && [from[x] isEqualToString:w.name]) { name = as[x]; known = YES; } }
+        UInteger there = [self.first of:name];
+        if (there == 0 || there > own) { [self put:name word:w of:whose]; }
+    }
+}
+- (BOOL)isName:(String *)name at:(UInteger)i { return [self.names[i] isEqualToString:name]; }
+/// `nil` if there is none
+- (Word *)find:(String *)name
+{
+    UInteger k = [self.first of:name];
+    if (k == 0) { return nil; }
+    return self.words[k - 1];
+}
+@end
+
+@interface Joiner : Object
+@property (strong) Loader *files;
+@property (strong) MutableArray<FileNames *> *names;
+/// In which file an interface is, and 1
+@property (strong) NameTable *everywhere;
+@property (strong) Module *module;
+@property (copy) String *why;
+@property UInteger whyLine;
+@property (copy) String *note;
+- (instancetype)init;
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note;
++ (BOOL)isPrelude:(String *)name;
+- (String *)call:(String *)name in:(Source *)f;
+- (void)namesOf:(UInteger)k;
+- (View *)view:(UInteger)k words:(BOOL)words;
+- (void)spell:(Token)t deep:(int)deep words:(View *)words types:(View *)types into:(Word *)out;
+- (void)parse;
+- (void)parseFile:(UInteger)k;
+- (void)rename:(UInteger)k types:(View *)types words:(View *)words into:(MutableArray<Token> *)out;
++ (BOOL)namesType:(Array<Token> *)ts at:(UInteger)i;
++ (BOOL)has:(Array<Token> *)ts constant:(String *)name;
+- (void)lists:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (void)objects:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (void)misplaced:(Array<Token> *)ts;
+@end
+@implementation Joiner
+- (instancetype)init
+{
+    self.names = [MutableArray array]; self.everywhere = [[NameTable alloc] init]; self.why = @""; self.note = @""; self.module = [Module empty];
+    return self;
+}
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note
+{
+    if (self.why.length > 0) { return; }
+    self.why = [Written message:why]; self.whyLine = line; self.note = note;
+}
+/// The interfaces that every program has
++ (BOOL)isPrelude:(String *)name
+{
+    return [@[@"Wyve$String", @"Wyve$Bytes", @"Wyve$Output", @"Wyve$System", @"Wyve$Table", @"Wyve$Sort", @"Wyve$Lists", @"Wyve$Rooms", @"Wyve$Names", @"Wyve$Find", @"Wyve$Copy", @"Wyve$Order", @"Wyve$File", @"Wyve$Input", @"Wyve$ProcessInfo", @"Wyve$Bits", @"Wyve$Math", @"Wyve$Format", @"Wyve$Registers", @"Wyve$Memory", @"Wyve$Heap", @"Wyve$Objects", @"Wyve$Processor", @"Wyve$FromC", @"Wyve$Parallel", @"Wyve$Async", @"Wyve$Tasks", @"Wyve$Short", @"Wyve$Eight"] containsObject:name];
+}
+/// What an interface of this file is called in the program
+- (String *)call:(String *)name in:(Source *)f
+{
+    Source *first = self.files.files[0];
+    if (!f.hasPackage || (first.hasPackage && first.package == f.package) || [Joiner isPrelude:name]) { return name; }
+    return [String stringWithFormat:@"%@$%@", self.files.packages[f.package].unique, name];
+}
+- (void)namesOf:(UInteger)k
+{
+    Source *f = self.files.files[k]; FileNames *all = [[FileNames alloc] init]; Array<Token> *ts = f.tokens;
+    MutableArray<UInteger> *at = [MutableArray array]; [Scan interfaces:ts into:at];
+    for (UInteger i in at) {
+        Word *w = [[Word alloc] init]; w.name = ts[i].text; w.called = [self call:ts[i].text in:f]; w.line = ts[i].line;
+        [all.types addObject:w]; [self.everywhere set:w.name to:k + 1];
+    }
+    MutableArray<Alias> *aliases = [MutableArray array]; [Scan aliases:ts into:aliases];
+    for (Alias a in aliases) {
+        Word *w = [[Word alloc] init]; w.name = ts[a.name].text; w.line = ts[a.name].line;
+        if (a.isBlock) { for (UInteger i = a.from; i < a.name; i++) { [w.tokens addObject:ts[i]]; } }
+        for (UInteger i = a.isBlock ? a.name + 1 : a.from; i < a.to; i++) { [w.tokens addObject:ts[i]]; }
+        [all.words addObject:w];
+    }
+    // an enumeration is another word for `int`
+    [at removeAllObjects]; [Scan enums:ts into:at];
+    for (UInteger i in at) {
+        Word *w = [[Word alloc] init]; w.name = ts[i].text; w.line = ts[i].line;
+        [w.tokens addObject:[Scan word:@"int" line:w.line]]; [w.made addObject:[Scan word:@"int" line:w.line]];
+        [all.words addObject:w];
+    }
+    [self.names addObject:all];
+}
+/// What file `k` sees of the types, or of the other words for them. Its own package comes first.
+- (View *)view:(UInteger)k words:(BOOL)words
+{
+    Source *f = self.files.files[k]; View *v = [[View alloc] init];
+    MutableArray<UInteger> *near = [MutableArray array]; [near addObject:k];
+    for (UInteger j in f.sees) { [near addObject:j]; }
+    for (UInteger j in near) {
+        FileNames *n = self.names[j]; Source *g = self.files.files[j];
+        if (words) { for (Word *w in n.words) { [v put:w.name word:w of:g.shown]; } } else { for (Word *w in n.types) { [v put:w.name word:w of:g.shown]; } }
+    }
+    UInteger own = v.words.count;
+    for (Import *i in f.packages) {
+        Package *p = self.files.packages[i.to];
+        String *whose = [String stringWithFormat:@"the package `%@`", i.package];
+        for (UInteger j in p.face) {
+            FileNames *n = self.names[j];
+            if (words) { [v putAll:n.words by:i after:own of:whose]; } else { [v putAll:n.types by:i after:own of:whose]; }
+        }
+    }
+    return v;
+}
+/// Another word, made out as far as its own file knows it
+- (void)spell:(Token)t deep:(int)deep words:(View *)words types:(View *)types into:(Word *)out
+{
+    if (deep == 0 || t.kind != WordToken) { [out.made addObject:t]; return; }
+    Word *w = [words find:t.text];
+    if (w) {
+        for (Token one in w.tokens) { [self spell:one deep:deep - 1 words:words types:types into:out]; }
+        return;
+    }
+    Word *type = [types find:t.text];
+    if (type) { [out.made addObject:[Scan word:type.called line:t.line]]; return; }
+    [out.made addObject:t];
+}
+/// Does the token between these two name an interface or a struct, going by its place?
++ (BOOL)namesType:(Array<Token> *)ts at:(UInteger)i
+{
+    if (i == 0 || ts[i - 1].kind != SymbolToken || i + 1 >= ts.count) { return NO; }
+    if (![@[@"[", @"(", @";", @"{", @"}"] containsObject:ts[i - 1].text]) { return NO; }
+    return ts[i + 1].kind == WordToken || [ts[i + 1] isSymbol:@"*"];
+}
++ (BOOL)has:(Array<Token> *)ts constant:(String *)name
+{
+    BOOL inside = NO;
+    for (UInteger i = 0; i < ts.count; i++) {
+        if (inside && [ts[i] isWord:name] && [Scan is:@"=" in:ts at:i + 1]) { return YES; }
+        if ([ts[i] isWord:@"const"]) { inside = YES; } else if ([ts[i] isSymbol:@";"]) { inside = NO; }
+    }
+    return NO;
+}
+/// The tokens of a file with each name of a type as the program has it
+- (void)rename:(UInteger)k types:(View *)types words:(View *)words into:(MutableArray<Token> *)out
+{
+    Source *f = self.files.files[k]; Array<Token> *ts = f.tokens;
+    // in a `typedef` of a name, which is over with its `;`
+    BOOL naming = NO;
+    for (UInteger i = 0; i < ts.count; i++) {
+        Token t = ts[i];
+        if ([t isWord:@"typedef"] && [Scan hasWord:ts at:i + 1] && ![ts[i + 1] isWord:@"struct"] && ![ts[i + 1] isWord:@"enum"]) { naming = YES; }
+        if ([t isSymbol:@";"]) { naming = NO; }
+        if (t.kind != WordToken || naming) { [out addObject:t]; continue; }
+        String *n = t.text; String *name = n;
+        BOOL dot = i > 0 && [ts[i - 1] isSymbol:@"."]; BOOL colon = [Scan is:@":" in:ts at:i + 1];
+        BOOL declares = i > 0 && ts[i - 1].kind == AtToken && [ts[i - 1].text isEqualToString:@"interface"];
+        // a label and a field are no interface, whatever they are called
+        if (!dot && (!colon || declares)) {
+            UInteger at = [types.first of:n];
+            if (at > 0) {
+                name = types.words[at - 1].called;
+                if ([types.times of:n] > 1) {
+                    for (UInteger x = at; x < types.words.count; x++) {
+                        if (![types isName:n at:x] || [types.words[x].called isEqualToString:name]) { continue; }
+                        [self wrong:[String stringWithFormat:@"`%@` is both in %@ and in %@", n, types.whose[at - 1], types.whose[x]] line:t.line
+                               note:@"`@import Package (Name as OtherName);` gives one of them another name in this file"];
+                        return;
+                    }
+                }
+            } else if ([Joiner namesType:ts at:i] && [self.everywhere of:n] > 0) {
+                Source *g = self.files.files[[self.everywhere of:n] - 1]; String *whose = [@"declared in " stringByAppendingString:g.shown];
+                if (g.hasPackage && (!f.hasPackage || g.package != f.package)) { whose = [String stringWithFormat:@"in the package `%@`", self.files.packages[g.package].name]; }
+                [self wrong:[String stringWithFormat:@"`%@` is %@, which this file does not import", n, whose] line:t.line note:@""];
+                return;
+            }
+        }
+        BOOL isLabel = colon && !(i > 0 && ([ts[i - 1] isSymbol:@"["] || [ts[i - 1] isSymbol:@"("]));
+        Word *w = [words find:name];
+        if (!dot && !isLabel) {
+            if (w) {
+                for (Token one in w.made) { Token put = one; put.line = t.line; [out addObject:put]; }
+                continue;
+            }
+        }
+        [out addObject:[Scan word:name line:t.line]];
+    }
+}
+/// `MutableArray<Node *> *` as the parser wants it: `list$Node`
+- (void)lists:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i]; String *start = @""; UInteger end = 0; String *of = @"";
+        if (t.kind == WordToken && [t.text hasPrefix:@"Wyve$"] && [Scan is:@"<" in:ts at:i + 1]) {
+            if ([t.text isEqualToString:@"Wyve$MutableArray"]) { start = @"list$"; } else if ([t.text isEqualToString:@"Wyve$Array"]) { start = @"kept$"; }
+            else if ([t.text isEqualToString:@"Wyve$MutableDictionary"]) { start = @"dict$"; } else if ([t.text isEqualToString:@"Wyve$Dictionary"]) { start = @"dicf$"; }
+        }
+        if (start.length > 0) {
+            // the type of the keys may be left out, and a string has no `*` here any more
+            UInteger at = [start hasPrefix:@"dic"] && [Scan isWord:@"Wyve$String" in:ts at:i + 2] && [Scan is:@"," in:ts at:i + 3] ? i + 4 : i + 2;
+            // what it holds, and where that ends
+            BOOL isId = [Scan isWord:@"id" in:ts at:at] && [Scan is:@"<" in:ts at:at + 1]; BOOL two = [Scan is:@">>" in:ts at:at + 3];
+            if (isId && (two || ([Scan is:@">" in:ts at:at + 3] && [Scan is:@">" in:ts at:at + 4]))) {
+                if ([Scan hasWord:ts at:at + 2]) {
+                    of = [@"any$" stringByAppendingString:ts[at + 2].text]; end = two ? at + 4 : at + 5;
+                    [self.module.anys addObject:(NamePair){.first = ts[at + 2].text, .line = t.line}];
+                }
+            } else if ([Scan hasWord:ts at:at] && ![ts[at].text hasPrefix:@"Wyve$"] && [Scan is:@"*" in:ts at:at + 1] && [Scan is:@">" in:ts at:at + 2]) { of = ts[at].text; end = at + 3; }
+        }
+        if (end == 0) { [out addObject:t]; i += 1; continue; }
+        String *name = [start stringByAppendingString:of];
+        [self.module.rows addObject:(NamePair){.first = name, .line = t.line}];
+        [out addObject:[Scan word:name line:t.line]]; i = end;
+    }
+}
+/// `id<Engine> e = car.engine;`, and so a property and what a method returns: the parser reads it as `any$Engine *e`
+- (void)objects:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    UInteger i = 0;
+    while (i < ts.count) {
+        Token t = ts[i];
+        if (i < 2 || ![t isWord:@"id"] || ![Scan is:@"<" in:ts at:i + 1] || ![Scan hasWord:ts at:i + 2] || ![Scan is:@">" in:ts at:i + 3]) { [out addObject:t]; i += 1; continue; }
+        String *name = ts[i + 2].text; Token b = ts[i - 1]; BOOL opened = [b isSymbol:@"("];
+        BOOL starts = [b isSymbol:@";"] || [b isSymbol:@"{"] || [b isSymbol:@"}"] || [b isSymbol:@")"] || (b.kind == AtToken && [b.text isEqualToString:@"property"]);
+        if (opened && [ts[i - 2] isWord:@"for"] && ([Scan is:@"=" in:ts at:i + 5] || [Scan isWord:@"in" in:ts at:i + 5])) { starts = YES; }
+        BOOL isResult = opened && ([ts[i - 2] isSymbol:@"-"] || [ts[i - 2] isSymbol:@"+"]) && [Scan is:@")" in:ts at:i + 4];
+        if (!(starts && [Scan hasWord:ts at:i + 4]) && !isResult) { [out addObject:t]; i += 1; continue; }
+        [self.module.anys addObject:(NamePair){.first = name, .line = t.line}];
+        [out addObject:[Scan word:[@"any$" stringByAppendingString:name] line:t.line]]; [out addObject:[Scan symbol:@"*" line:t.line]];
+        i += 4;
+    }
+}
+/// Is an `id<Player>` written that is not the type of a parameter?
+- (void)misplaced:(Array<Token> *)ts
+{
+    for (UInteger i = 1; i < ts.count; i++) {
+        if (![ts[i] isWord:@"id"] || ![Scan is:@"<" in:ts at:i + 1] || ![Scan hasWord:ts at:i + 2]) { continue; }
+        UInteger open = [ts[i - 1] isWord:@"const"] ? i - 1 : i;
+        // `:(id<Player>)to`
+        if (open > 1 && [ts[open - 1] isSymbol:@"("] && [ts[open - 2] isSymbol:@":"]) { continue; }
+        String *n = ts[i + 2].text;
+        [self wrong:[String stringWithFormat:@"an `id<%@>` can be a parameter, `(id<%@>)x`, or an object: a property of an `Object`, a variable, or what a method returns", n, n] line:ts[i].line note:@""];
+        return;
+    }
+}
+- (void)parseFile:(UInteger)k
+{
+    Source *f = self.files.files[k]; Source *first = self.files.files[0]; Array<Token> *own = f.tokens;
+    if (k > 0 && (f.hasPackage != first.hasPackage || (f.hasPackage && f.package != first.package))) {
+        for (UInteger i = 0; i < own.count; i++) {
+            if ([own[i] isWord:@"int"] && [Scan isWord:@"main" in:own at:i + 1]) { [self wrong:@"a package with an `int main(void)` in its folder is a program, and cannot be imported" line:own[i].line note:@""]; return; }
+        }
+    }
+    for (Import *i in f.packages) {
+        Package *p = self.files.packages[i.to];
+        for (String *n in i.from) {
+            BOOL has = NO;
+            for (UInteger j in p.face) {
+                FileNames *there = self.names[j]; Source *g = self.files.files[j];
+                for (Word *w in there.types) { if ([w.name isEqualToString:n]) { has = YES; } }
+                if ([Joiner has:g.tokens constant:n]) { has = YES; }
+            }
+            if (!has) { [self wrong:[String stringWithFormat:@"`%@` has no `%@`", i.package, n] line:i.line note:@""]; return; }
+        }
+    }
+    View *types = [self view:k words:NO]; View *words = [self view:k words:YES]; FileNames *mine = self.names[k];
+    for (Word *w in mine.words) {
+        if ([words.times of:w.name] > 1 || [types.first of:w.name] > 0 || [Numbers named:w.name] != NoNumber) { [self wrong:[String stringWithFormat:@"`%@` is already defined", w.name] line:w.line note:@""]; return; }
+    }
+    MutableArray<Token> *renamed = [MutableArray array]; [self rename:k types:types words:words into:renamed];
+    if (self.why.length > 0) { return; }
+    MutableArray<Token> *listed = [MutableArray array]; [self lists:renamed into:listed];
+    MutableArray<Token> *ts = [MutableArray array]; [self objects:listed into:ts];
+    [self misplaced:ts];
+    if (self.why.length > 0) { return; }
+    Parser p = [Parser new];
+    for (Token t in ts) { [p.tokens addObject:t]; }
+    [p moduleInto:self.module];
+    if (p.why.length > 0) { [self wrong:p.why line:p.whyLine note:p.note]; }
+}
+/// One module of all the files comes into `module`. Its constants are as written.
+- (void)parse
+{
+    UInteger count = self.files.files.count;
+    for (UInteger k = 0; k < count; k++) { [self namesOf:k]; }
+    // what the other words stand for is what their own file sees by it
+    for (UInteger k = 0; k < count; k++) {
+        FileNames *mine = self.names[k]; BOOL any = NO;
+        for (Word *w in mine.words) { if (w.made.count == 0) { any = YES; } }
+        if (!any) { continue; }
+        View *types = [self view:k words:NO]; View *words = [self view:k words:YES];
+        for (Word *w in mine.words) {
+            if (w.made.count > 0) { continue; }
+            for (Token t in w.tokens) { [self spell:t deep:16 words:words types:types into:w]; }
+        }
+    }
+    for (UInteger k = 0; k < count; k++) { [self parseFile:k]; if (self.why.length > 0) { return; } }
+}
+@end
