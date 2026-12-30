@@ -1,0 +1,88 @@
+// Reads an expression and a type from every token of each file, and prints what they are, as `rattle/dump` does: the two have to print the same.
+
+#import "Lexer.wyv"
+#import "Names.wyv"
+#import "Tree.wyv"
+#import "Format.wyv"
+#import "Parser.wyv"
+
+@interface Show
++ (void)token:(Token)t into:(MutableString *)out;
++ (void)expression:(Expr *)e into:(MutableString *)out;
++ (String *)numberNamed:(Number)n;
++ (void)file:(String *)path;
+@end
+@implementation Show
++ (String *)numberNamed:(Number)n
+{
+    Array<String *> *all = @[@"none", @"int", @"Wyve$UInt64", @"float", @"double", @"Wyve$Byte", @"Wyve$Int64", @"BOOL", @"Wyve$UInt32", @"Wyve$Wide"];
+    return all[(int)n];
+}
++ (void)token:(Token)t into:(MutableString *)out
+{
+    [out appendFormat:@" %zu", t.line];
+    switch (t.kind) {
+        case EndToken: [out appendString:@"$"]; break;
+        case TextToken: [out appendFormat:@"\"%@", [Format hexadecimal:t.text]]; break;
+        case IntToken: case FloatToken: case DoubleToken: [out appendFormat:@"#%llu", t.number]; break;
+        default: [out appendFormat:@":%@", t.text]; break;
+    }
+}
++ (void)expression:(Expr *)e into:(MutableString *)out
+{
+    switch (e.kind) {
+        case IntExpr: [out appendFormat:@"%llu", e.number]; return;
+        case FloatExpr: [out appendFormat:@"f%llu", e.number]; return;
+        case DoubleExpr: [out appendFormat:@"d%llu", e.number]; return;
+        case BoolExpr: [out appendString:e.number == 1 ? @"YES" : @"NO"]; return;
+        case TextExpr: [out appendFormat:@"\"%@", [Format hexadecimal:e.name]]; return;
+        case VarExpr: [out appendFormat:@"`%@", e.name]; return;
+        case IndexExpr: [out appendFormat:@"(at %@", e.name]; break;
+        case BinaryExpr: [out appendFormat:@"(%@", [Numbers signOf:e.op]]; break;
+        case NegExpr: [out appendString:@"(neg"]; break;
+        case NotExpr: [out appendString:@"(not"]; break;
+        case FmaExpr: [out appendString:@"(fma"]; break;
+        case CondExpr: [out appendString:@"(if"]; break;
+        case CastExpr: [out appendFormat:@"(as %@", [Show numberNamed:e.type]]; break;
+        case CallExpr: [out appendFormat:@"(call %@ %@", e.name, e.selector]; break;
+        case SendExpr: [out appendFormat:@"(send %@", e.selector]; break;
+        case BlockExpr:
+            [out appendFormat:@"(block %zu", e.line];
+            for (BlockParam p in e.params) { [out appendFormat:@" %@ %@,", p.type, p.name]; }
+            for (Token t in e.body) { [Show token:t into:out]; }
+            break;
+    }
+    for (Expr *p in e.parts) { [out appendString:@" "]; [Show expression:p into:out]; }
+    [out appendString:@")"];
+}
++ (void)file:(String *)path
+{
+    Result<String *> *text = [String stringWithContentsOfFile:path];
+    if (!text.ok) { Log(@"%@: cannot be read", path); return; }
+    Log(@"== %@", path);
+    Lexer lexer = [Lexer new]; lexer.text = text.value; lexer.line = 1;
+    if (![lexer readAll]) { Log(@"%zu wrong %@", lexer.whyLine, lexer.why); return; }
+    Namer n = [Namer new];
+    if (![n read:lexer.tokens]) { Log(@"%zu wrong %@", n.whyLine, n.why); return; }
+    Parser p = [Parser new]; MutableString *out = [MutableString string];
+    for (Token t in n.tokens) { [p.tokens addObject:t]; }
+    for (UInteger at = 0; at < n.tokens.count; at++) {
+        [p reset:at]; [out setString:@""];
+        Expr *e = [p expression];
+        if (p.why.length > 0) { [out appendFormat:@"%zu e %zu wrong %@ | %@", at, p.whyLine, p.why, p.note]; }
+        else { [out appendFormat:@"%zu e to %zu ", at, p.at]; [Show expression:e into:out]; }
+        Log(@"%@", out);
+        [p reset:at];
+        Type t = [p type];
+        if (p.why.length > 0) { Log(@"%zu t %zu wrong %@ | %@", at, p.whyLine, p.why, p.note); }
+        else { Log(@"%zu t to %zu %@ %@ %d %d", at, p.at, [Show numberNamed:t.number], t.name, t.isPointer, t.isConst); }
+    }
+}
+@end
+
+int main(void)
+{
+    Array<String *> *given = ProcessInfo.arguments;
+    for (UInteger k = 1; k < given.count; k++) { @autoreleasepool { [Show file:given[k]]; } }
+    return 0;
+}

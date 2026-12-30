@@ -71,7 +71,7 @@ fill:
   %c.high = getelementptr i8, ptr %c, i64 16
   %at = getelementptr i8, ptr %c, i64 32
   store ptr %at, ptr %c.high
-  ret ptr %c
+LARGE  ret ptr %c
 trap:
   call void @llvm.trap()
   unreachable

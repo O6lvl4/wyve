@@ -1,6 +1,6 @@
 //! A whole program, from what `flat` gives to what is checked.
 
-use crate::elab::{elab_fn, factors, has_call, reads_array, Callee, Marks, Shared};
+use crate::elab::{elab_fn, factors, has_call, leaves_memory, reads_array, Callee, Marks, Shared};
 use crate::flatten::first_at;
 use crate::kernel::elab_step;
 use crate::lex::{mistake, Mistake, FILE_LINES};
@@ -13,7 +13,8 @@ use crate::typed::*;
 use crate::verify::verify;
 use crate::waits::{HERE, TEXT_OF_TASK};
 use crate::walk::*;
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn coded<T>(code: &'static str, line: u64, message: String, notes: Vec<String>) -> E<T> {
     let mut m = mistake(line, message);
@@ -435,6 +436,40 @@ fn falling_all(body: &[Stmt]) -> Vec<Stmt> {
     }).collect()
 }
 
+/// Each method that would leave memory to who calls it, and for which there is one with a pool of its own, becomes that one. Reading a
+/// part of a string takes no memory, and is no reason for a pool.
+fn with_pools(p: &mut Prog, mut pooled: BTreeMap<String, Fun>) {
+    if pooled.is_empty() {
+        return;
+    }
+    let system: BTreeSet<String> = p.iter().filter(|d| matches!(d.1, Def::Sys(_))).map(|d| d.0.clone()).collect();
+    let mut leaving: BTreeSet<String> = BTreeSet::new();
+    let leaves = |f: &Fun, leaving: &BTreeSet<String>| {
+        leaves_memory(&f.body, &|c| leaving.contains(&c.fun) || (c.bind.is_some() || !c.takes.is_empty()) && system.contains(&c.fun))
+    };
+    loop {
+        let more: Vec<String> = p.iter().filter(|(name, d)| match d {
+            Def::Fun(f) => !leaving.contains(name) && !pooled.contains_key(name) && leaves(f, &leaving),
+            _ => false,
+        }).map(|d| d.0.clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        leaving.extend(more);
+    }
+    for (name, d) in p.iter_mut() {
+        let has = match d {
+            Def::Fun(f) => leaves(f, &leaving),
+            _ => false,
+        };
+        if has {
+            if let Some(f) = pooled.remove(name) {
+                *d = Def::Fun(f);
+            }
+        }
+    }
+}
+
 impl Program {
     /// The program before the check. With `marks`, a copy for `why` that would not pass it.
     /// With what the program names of the prelude. If that is not enough, or there is a mistake to tell of, with all of it.
@@ -480,8 +515,25 @@ impl Program {
                         Gives::Value(t) => Some(t),
                         _ => None,
                     };
+                    let mut params = s.params.clone();
+                    let mut sizes = Vec::new();
+                    if m.narrow {
+                        for p in params.iter_mut() {
+                            match &p.ty {
+                                Type::Value(Number::UInt64) if !p.name.ends_with(".length") && !s.contracts.objects.contains(&p.name) => sizes.push(p.name.clone()),
+                                Type::Pointer(Number::UInt64, _) if !s.contracts.objects.contains(&format!("& {}", p.name)) => {
+                                    let mut e = mistake(s.line, format!("`{}` is an array of `UInteger`, which has 64 bits for each here, and C's `size_t` has 32", p.name));
+                                    e.notes.push(String::from("take an array of `UInt32` for a `size_t *` of C, or one of `UInt64` for a `uint64_t *`"));
+                                    return Err(vec![e]);
+                                }
+                                _ => {}
+                            }
+                            crate::wide::param(p);
+                        }
+                    }
+                    let gives_size = m.narrow && ret == Some(Number::UInt64) && !s.contracts.gives_place;
                     let f = Foreign {
-                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params: s.params.clone(), ret,
+                        iface: iface.clone(), selector: s.selector.clone(), name: name.clone(), params, ret: ret.map(crate::wide::n), sizes, gives_size,
                         bounds: s.contracts.bounds.clone(), objects: s.contracts.objects.clone(), gives_place: s.contracts.gives_place, line: s.line,
                     };
                     out.push((symbol_of(iface, false, &s.selector), Def::C(f)));
@@ -493,6 +545,7 @@ impl Program {
             }
         }
         let shared = Shared { columnar: &m.columnar, structs: &m.structs, parts: &m.parts, layouts: &m.layouts, callees: &callees, narrow: m.narrow };
+        let pooled: RefCell<BTreeMap<String, Fun>> = RefCell::new(BTreeMap::new());
         let define = |iface: &String, line: u64, d: &Sig, body: &[Stmt]| -> E<(String, Def)> {
             let sigs = match m.iface(iface) {
                 Some(i) => &i.1,
@@ -524,8 +577,12 @@ impl Program {
             let def = if needs_fn(&m.columnar, s, &body) || s.contracts.accel.is_some() || s.contracts.task.is_some() || s.contracts.here {
                 let body = placed_first(&m.structs, consts, s, math_called(&body))?;
                 {
-                    let f = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?;
-                    Def::Fun(if m.narrow { crate::wide::plain(f) } else { f })
+                    let (f, own) = elab_fn(&shared, consts, iface, &symbol, s, &body, d.line, marks)?;
+                    let fit = |f: Fun| if m.narrow { crate::wide::plain(f) } else { f };
+                    if let Some(f) = own {
+                        pooled.borrow_mut().insert(symbol.clone(), fit(f));
+                    }
+                    Def::Fun(fit(f))
                 }
             } else {
                 Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
@@ -584,6 +641,7 @@ impl Program {
         // of the prelude and of other packages, what is used
         let used = reach(&out, own);
         out.retain(|d| used.contains(&d.0));
+        with_pools(&mut out, pooled.into_inner());
         // here, so that `why` and a debugger are shown the same program
         // a debugger shows what an object holds in each of its methods
         let out = if matches!(marks, Marks::None) { crate::unused::left_out(out) } else { out };

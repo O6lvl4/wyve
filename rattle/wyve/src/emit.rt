@@ -2208,7 +2208,7 @@ fn twice(f: &Fun, text: String, on: Machine) -> String {
 
 /// What C gets for each parameter, and how: a type and a value. Two are one for a string, of which C gets a copy that ends in 0.
 /// `before` and `after` stand around the call.
-fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, String)> {
+fn for_c(f: &Foreign, on: Machine, before: &mut String, after: &mut String) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for p in f.params.iter() {
         if let (Some(x), true) = (p.name.strip_suffix(".bytes"), p.ty.scalar().is_none()) {
@@ -2218,7 +2218,15 @@ fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, S
         } else if f.objects.contains(&p.name) {
             before.push_str(&format!("  %.c.{0} = call ptr @wyve_c_there(i64 %{0})\n", p.name));
             out.push((String::from("ptr"), format!("%.c.{}", p.name)));
+        } else if f.sizes.contains(&p.name) {
+            // a `UInteger` is below 2^32 there
+            before.push_str(&format!("  %.c.{0} = trunc i64 %{0} to i32\n", p.name));
+            out.push((String::from("i32"), format!("%.c.{}", p.name)));
         } else if !p.name.ends_with(".length") {
+            if on.wasm && f.objects.contains(&format!("& {}", p.name)) {
+                // C puts 32 bits there, and Wyve reads 64
+                after.push_str(&format!("  %.c.{0} = load i32, ptr %{0}\n  %.c.{0}.w = zext i32 %.c.{0} to i64\n  store i64 %.c.{0}.w, ptr %{0}\n", p.name));
+            }
             out.push((p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), format!("%{}", p.name)));
         }
     }
@@ -2226,21 +2234,23 @@ fn for_c(f: &Foreign, before: &mut String, after: &mut String) -> Vec<(String, S
 }
 
 fn returned_by_c(f: &Foreign) -> String {
-    if f.gives_place { String::from("ptr") } else { returned(f.ret) }
+    if f.gives_place { String::from("ptr") } else if f.gives_size { String::from("i32") } else { returned(f.ret) }
 }
 
 /// A function of C, called by the name that the rest of a program knows it by. What C leaves to who calls it, as the
 /// widening of a `BOOL`, is done here, and `in place` it costs nothing.
-fn foreign_text(d: &Def, f: &Foreign) -> String {
+fn foreign_text(d: &Def, f: &Foreign, on: Machine) -> String {
+    let name = if on.wasm { format!("{}{}", crate::wasi::REAL, f.name) } else { f.name.clone() };
     let type_of = |p: &Param| p.ty.scalar().map_or(String::from("ptr"), |t| passed(t));
     let list: Vec<String> = f.params.iter().map(|p| format!("{} %{}", type_of(p), p.name)).collect();
     let (mut before, mut after) = (String::new(), String::new());
-    let args: Vec<String> = for_c(f, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
+    let args: Vec<String> = for_c(f, on, &mut before, &mut after).into_iter().map(|a| format!("{} {}", a.0, a.1)).collect();
     let (list, args, ret) = (list.join(", "), args.join(", "), returned(d.ret()));
     let end = match f.ret {
-        None => format!("  call void @{}({args})\n{after}  ret void", f.name),
-        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", f.name),
-        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", f.name, text_of(t)),
+        None => format!("  call void @{}({args})\n{after}  ret void", name),
+        Some(_) if f.gives_place => format!("  %.p = call ptr @{}({args})\n{after}  %.r = ptrtoint ptr %.p to i64\n  ret i64 %.r", name),
+        Some(_) if f.gives_size => format!("  %.p = call i32 @{}({args})\n{after}  %.r = zext i32 %.p to i64\n  ret i64 %.r", name),
+        Some(t) => format!("  %.r = call {ret} @{}({args})\n{after}  ret {} %.r", name, text_of(t)),
     };
     format!("\n; C's `{}`\ndefine weak_odr hidden {ret} @{}({list}) nounwind alwaysinline {{\n.entry:\n{before}{end}\n}}\n", f.name, symbol_of(&f.iface, false, &f.selector))
 }
@@ -2406,7 +2416,7 @@ fn def_text(d: &Def, on: Machine, md: usize, whole: bool, near: Near) -> (String
             }
             emit_fn(f, on, if whole { Some(md) } else { None }, near)
         }
-        Def::C(f) => (foreign_text(d, f), Vec::new()),
+        Def::C(f) => (foreign_text(d, f, on), Vec::new()),
         Def::Sys(_) => (String::new(), Vec::new()),
     }
 }
@@ -2498,7 +2508,8 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     if names.iter().any(|n| n.starts_with("wyve_pool_")) {
         let keeps = names.contains("wyve_pool_aside");
         let (raw, moves) = (names.contains("wyve_pool_alloc_raw"), keeps || names.contains("wyve_pool_stretch"));
-        add(sources::POOL, &mut names, &mut more);
+        let is_linux = !on.mac && !on.wasm && !on.bare;
+        add(&sources::POOL.replace("LARGE", if is_linux { sources::POOL_LARGE } else { "" }), &mut names, &mut more);
         if raw {
             add(sources::POOL_RAW, &mut names, &mut more);
         }
@@ -2594,10 +2605,10 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     let mut declared: Vec<&str> = Vec::new();
     for (_, d) in q.own.iter().chain(q.copied.iter()) {
         if let Def::C(f) = d {
-            if !declared.contains(&f.name.as_str()) && !sources::declarations().iter().any(|d| d.0[1..] == *f.name) {
+            if !declared.contains(&f.name.as_str()) && (on.wasm || !sources::declarations().iter().any(|d| d.0[1..] == *f.name)) {
                 declared.push(&f.name);
-                let types: Vec<String> = for_c(f, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
-                more.push(format!("\ndeclare {} @{}({})\n", returned_by_c(f), f.name, types.join(", ")));
+                let types: Vec<String> = for_c(f, on, &mut String::new(), &mut String::new()).into_iter().map(|a| a.0).collect();
+                more.push(format!("\ndeclare {} @{}{}({})\n", returned_by_c(f), if on.wasm { crate::wasi::REAL } else { "" }, f.name, types.join(", ")));
             }
         }
     }

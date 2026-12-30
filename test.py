@@ -6779,6 +6779,75 @@ def wasi_words():
             f.write_text(main('Log(@"on"); ' + line + ' Log(@"past %zu %d %zu", a, i, w);')); rc, out = for_wasi(f, ll); expect(rc == 0, (line, out))
             got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"on\n", True), (line, got))
 
+C_IN_32_BITS = """@interface C : CLibrary
+@symbol("write")
+@bounds(bytes: count)
++ (Integer)file:(int)file write:(const Byte *)bytes count:(UInteger)count;
+@symbol("own_sum")
+@bounds(xs: n)
++ (UInteger)sum:(const UInt32 *)xs count:(UInteger)n plus:(UInt64)more;
+@symbol("strlen")
++ (UInteger)lengthOf:(String *)text;
+@end
+@interface Thing : CObject
+@symbol("free")
+- (void)dealloc;
+@symbol("own_get")
+- (int)get;
+@end
+@interface Make : CLibrary
+@symbol("own_make")
++ (int)make:(int)n into:(Thing **)thing;
+@end
+int main(void)
+{
+    Byte xs[] = {72, 105, 10};
+    if ([C file:1 write:xs count:3] != 3) { return 1; }
+    UInt32 ys[] = {4000000000, 5, 6};
+    Log(@"%zu %zu", [C sum:ys count:3 plus:5000000000], [C lengthOf:@"hello"]);
+    Thing *t;
+    for (int i = 0; i < 3; i++) { if ([Make make:i into:&t] == 0) { Log(@"%d", [t get]); } }
+    return 0;
+}
+"""
+OWN_IN_32_BITS = """target triple = "wasm32-unknown-wasip1"
+declare ptr @malloc(i32)
+define i32 @own_sum(ptr %xs, i32 %n, i64 %more) {
+  %p = getelementptr i32, ptr %xs, i32 %n
+  %q = getelementptr i32, ptr %p, i32 -1
+  %last = load i32, ptr %q
+  %high = lshr i64 %more, 32
+  %h = trunc i64 %high to i32
+  %a = add i32 %last, %h
+  %r = add i32 %a, -100
+  ret i32 %r
+}
+define i32 @own_make(i32 %n, ptr %out) {
+  %p = call ptr @malloc(i32 4)
+  store i32 %n, ptr %p
+  store ptr %p, ptr %out
+  ret i32 0
+}
+define i32 @own_get(ptr %t) {
+  %r = load i32, ptr %t
+  ret i32 %r
+}
+"""
+def wasi_c():
+    """For C a `UInteger` is a `size_t` in WebAssembly too, and an `Integer` a `ssize_t`; also of a function that Wyve itself calls."""
+    with tempfile.TemporaryDirectory() as d:
+        f, ll, own = Path(d) / "a.wyv", Path(d) / "a.ll", Path(d) / "own.ll"
+        f.write_text(C_IN_32_BITS); own.write_text(OWN_IN_32_BITS); rc, out = for_wasi(f, ll); expect(rc == 0, out); ir = ll.read_text()
+        for line in ("declare i32 @write(i32, ptr, i32)", "declare i32 @strlen(ptr)", "declare i32 @own_sum(ptr, i32, i64)"): expect(ir.count(line) == 1, line)
+        expect("@c." not in ir, "a name that is not C's")
+        for says, rest in (("const UInteger *", REFUSED), ("UInteger *", REFUSED), ("const UInt64 *", OK), ("const Integer *", OK)):
+            f.write_text(f'@interface C : CLibrary\n@symbol("f")\n@bounds(xs: n)\n+ (int)f:({says})xs count:(UInteger)n;\n@end\nint main(void) {{ return 0; }}\n')
+            rc, out = run(WYVEC, "check", f, "--target", "wasm32-wasip1"); expect(rc == rest and (rc == OK or "C's `size_t` has 32" in out and "$" not in out), (says, out))
+            rc, out = run(WYVEC, "check", f); expect(rc == OK, out)
+        if not all(shutil.which(t) for t in ("llvm-irlink", "node")): return
+        rc, out = run("llvm-irlink", ll, own, "--target", "wasm32-wasip1", "-o", ll.with_suffix(".wasm")); expect(rc == 0, out)
+        got = in_wasi(ll.with_suffix(".wasm"), cwd=d); expect(got == (0, b"Hi\n4294967203 5\n0\n1\n2\n", False), got)
+
 def wasi_files():
     """Files, folders, input, arguments and the environment in WebAssembly: each program beside the one for here, each in a folder of its own."""
     many = [f"name-{i}" for i in range(3000)]; data = bytes((i * i + 7 * i) % 251 for i in range(3000001))
@@ -6903,6 +6972,27 @@ def kinds_of_objects():
         f.write_text(top + "int main(void)\n{\n    " + 'id<Expr> e = [U make:1]; Add *a = (Add *)e; Log(@"not here %d", a == nil);' + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1) and out.startswith("wyvec: the program was stopped"), (rc, out))
 tests["kinds of objects"] = kinds_of_objects
 
+def own_pools():
+    """What a method makes for itself goes when it returns, and what it gives to others stays."""
+    s = 0
+    for t in range(100000): s = (s + (999 ^ t) + (t % 1100 + 1 if t % 1100 < 1000 else t)) % 1000003
+    at = sum_ = 0; lines = []
+    for _ in range(50):
+        for n in range(1, 38):
+            at += 1
+            if at % 100 == 0: break
+        sum_ = sum_ * 3 % 10007 + (n if at % 100 == 0 else -37) + 40
+        if at >= 100: lines.append(f"stopped at token number {at // 100 * 100 - 1}")
+    lines += [f"{sum_ + 7} {at} {at + 31} down 30", *(f"token number {i}. {i} TOKEN NUMBER {i}" for i in range(0, 1400, 111)), "down 30", str(s)]
+    want = f"51999 name 299 of many name 17 of many! name 5 of many 300\nm3 m299 v297 m299-x 4 set 299\n2.0 3819000\n" + "\n".join(lines) + "\n"
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/own_pools.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, want), out)
+        if sys.platform == "darwin":
+            most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
+            expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
+tests["own pools"] = own_pools
+
 def choices_of_numbers():
     # a number that does not fit is told of as it is without the choice
     top = "int main(void) { UInt64 n = 4096; BOOL one = YES; Log(@\"%llu\", "
@@ -6940,6 +7030,16 @@ int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); 
         f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
 tests["return what a literal is asked"] = asks_a_literal
 
+def large_pages():
+    """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""
+    src = "int main(void) { @autoreleasepool { MutableArray<int> *xs = [MutableArray array]; for (int i = 0; i < 3000000; i++) { [xs addObject:i]; } Log(@\"%zu %d\", xs.count, xs[2999999]); } return 0; }\n"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(src); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "3000000 2999999\n"), (rc, out))
+        for target, asks in (([], sys.platform == "linux"), (["--target", "wasm32-wasip1"], False)):
+            rc, out = run(WYVEC, "build", f, *target, "-o", Path(d) / "a.ll"); expect(rc == 0, out); ir = (Path(d) / "a.ll").read_text()
+            expect(("@madvise(" in ir) == asks and "LARGE" not in ir, f"{target}: madvise {'@madvise(' in ir}")
+tests["large pages"] = large_pages
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does
@@ -6976,7 +7076,7 @@ divided = set(tests)
 
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files, "wasi: products": wasi_products, "wasi: words of 32 bits": wasi_words, "wasi: functions of C": wasi_c} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 late = [n for n in tests if n not in divided and "wasi" not in words_given]
