@@ -148,6 +148,9 @@ pub const ASYNC: &str = include_str!("sources/async.ll");
 /// The pool that a task has for itself
 pub const ASYNC_POOL: &str = include_str!("sources/async_pool.ll");
 
+/// The objects of a program: see `heap.rt`.
+pub const HEAP: &str = include_str!("sources/heap.ll");
+
 pub const C: &str = include_str!("sources/c.ll");
 
 pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");

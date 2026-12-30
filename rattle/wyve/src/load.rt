@@ -21,9 +21,9 @@ use crate::walk::*;
 use std::collections::HashMap;
 use std::fs;
 
-pub const PRELUDE_NAMES: [&str; 26] = [
+pub const PRELUDE_NAMES: [&str; 27] = [
     "Wyve$String", "Wyve$Bytes", "Wyve$Output", "Wyve$System", "Wyve$Table", "Wyve$Sort", "Wyve$Lists", "Wyve$Rooms", "Wyve$Names", "Wyve$Find", "Wyve$Copy", "Wyve$Order", "Wyve$File",
-    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async", "Wyve$Tasks",
+    "Wyve$Input", "Wyve$ProcessInfo", "Wyve$Bits", "Wyve$Math", "Wyve$Format", "Wyve$Registers", "Wyve$Memory", "Wyve$Heap", "Wyve$Processor", "Wyve$FromC", "Wyve$Parallel", "Wyve$Async", "Wyve$Tasks",
     "Wyve$Short",
 ];
 

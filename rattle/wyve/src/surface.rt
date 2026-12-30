@@ -565,7 +565,7 @@ fn pointers(body: &[Stmt], out: &mut Vec<String>) {
 }
 
 /// In an `init` there always is a `self`, made of zeros by `alloc`: `self = [super init]` does nothing, and `if (self)` is so.
-fn starting_self(body: &[Stmt]) -> Vec<Stmt> {
+pub fn starting_self(body: &[Stmt]) -> Vec<Stmt> {
     let is = |e: &Expr, n: &str| matches!(e, Expr::Var(x) if x == n);
     let from_super = |e: &Expr| matches!(e, Expr::Call(x, s, all) if x == "super" && s == "init" && all.is_empty());
     let mut out = Vec::new();

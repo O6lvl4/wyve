@@ -2287,6 +2287,9 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
         }
         add(&sources::LOOP.replace("CORES", cores).replace("PAUSE", pause).replace("CLOCK", if on.mac { "6" } else { "1" }), &mut names, &mut more);
     }
+    if names.iter().any(|n| n.starts_with("Wyve$Heap_")) {
+        add(sources::HEAP, &mut names, &mut more);
+    }
     if names.contains("wyve_expf") {
         add(sources::EXP, &mut names, &mut more);
     }
