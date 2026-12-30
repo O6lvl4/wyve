@@ -6827,6 +6827,32 @@ def wasi_products():
         expect(rc == 0 and int(n) > 5000 and bad.strip() == "[]", (rc, out[:400]))
 
 tests["wasi"] = wasi
+def range_at_once():
+    """`removeObjectsInRange:` on an array that is a property takes all of them out in one step, and stops the program past the end."""
+    src = """@interface P : Struct
+@property MutableArray<int> *xs;
+- (void)cut:(int)n;
+@end
+@implementation P
+- (void)cut:(int)n { [self.xs removeObjectsInRange:MakeRange((UInteger)n, self.xs.count - (UInteger)n)]; }
+@end
+int main(void) { @autoreleasepool {
+    P p = [P new]; for (int i = 0; i < 100000; i++) { [p.xs addObject:i]; }
+    [p.xs removeObjectsInRange:MakeRange(2, 3)]; Log(@"%zu %d %d %d", p.xs.count, p.xs[1], p.xs[2], p.xs[99996]);
+    [p cut:4]; [p.xs addObject:77]; Log(@"%zu %d %d", p.xs.count, p.xs[3], p.xs[4]); [p cut:0]; Log(@"%zu", p.xs.count);
+    MORE
+} return 0; }
+"""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for more, stops in (("", False), ("[p.xs removeObjectsInRange:MakeRange(0, 1)];", True), ("[p.xs addObject:1]; [p.xs removeObjectsInRange:MakeRange(1, 1)];", True)):
+            f.write_text(src.replace("MORE", more))
+            for how in ([], ["--quick"]):
+                rc, out = run(WYVEC, "run", f, *how); expect(out.startswith("99997 1 5 99999\n5 6 77\n0\n") and (rc != 0) == stops, f"{more} {how}: {rc} {out[:300]}")
+        f.write_text(src.replace("MORE", "")); rc, out = run(WYVEC, "build", f, "-o", Path(d) / "a.ll"); expect(rc == 0, out)
+        expect("less_by" in (Path(d) / "a.ll").read_text(), "one by one")
+tests["a range taken out at once"] = range_at_once
+
 def block_objects():
     """Blocks that get and return objects, and the right method where two structs have one of the same name."""
     want = "1 2 3 4 5 6 7 \n6 1\n4 4 3 9 12 15 21 \n1 -2 3 -4 5 -6 7 \n2 3 4 5 6 7 \n15\n8 4\n7 7\n108 4 0\nn1\nn2\nn3\n0\n7 7\n0 2\n1 5\n1\n2\n3\n1 2 3 4\n"
