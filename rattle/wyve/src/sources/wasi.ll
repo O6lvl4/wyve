@@ -148,3 +148,40 @@ define internal i32 @wyve_wasi_clock_gettime(i32 %clock, ptr %out) nounwind {
   store i64 %l, ptr %at
   ret i32 %r
 }
+;;;; llvm.umul.with.overflow.i64
+declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)
+
+; WebAssembly has no instruction that says whether a product of 64 bits fits, and LLVM calls a function that works out 128. Two
+; numbers of up to 32 bits always fit, and rows times columns are such numbers.
+define internal {i64, i1} @wyve_wasi_llvm.umul.with.overflow.i64(i64 %a, i64 %b) nounwind alwaysinline {
+  %both = or i64 %a, %b
+  %small = icmp ult i64 %both, 4294967296
+  br i1 %small, label %fits, label %ask
+fits:
+  %p = mul nuw i64 %a, %b
+  %one = insertvalue {i64, i1} {i64 0, i1 false}, i64 %p, 0
+  ret {i64, i1} %one
+ask:
+  %other = call {i64, i1} @llvm.umul.with.overflow.i64(i64 %a, i64 %b)
+  ret {i64, i1} %other
+}
+
+;;;; llvm.smul.with.overflow.i64
+declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
+
+; The same with a sign: from -2^31 to 2^31 - 1
+define internal {i64, i1} @wyve_wasi_llvm.smul.with.overflow.i64(i64 %a, i64 %b) nounwind alwaysinline {
+  %a.up = add i64 %a, 2147483648
+  %b.up = add i64 %b, 2147483648
+  %both = or i64 %a.up, %b.up
+  %small = icmp ult i64 %both, 4294967296
+  br i1 %small, label %fits, label %ask
+fits:
+  %p = mul nsw i64 %a, %b
+  %one = insertvalue {i64, i1} {i64 0, i1 false}, i64 %p, 0
+  ret {i64, i1} %one
+ask:
+  %other = call {i64, i1} @llvm.smul.with.overflow.i64(i64 %a, i64 %b)
+  ret {i64, i1} %other
+}
+
