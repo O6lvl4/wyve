@@ -9,7 +9,7 @@ I S_sum_count_from_(const I *, U, I), S_both_and_count_(const I *, const I *, U)
 void S_add_by_count_(I *, I, U), S_less_by_count_(I *, I, U), S_turn_in_count_(I *, I, U), S_next_count_(I *, U), S_put_and_into_count_(const I *, const I *, I *, U);
 void S_grid_into_size_rows_cols_by_(const I *, I *, U, U, U, I), S_rows_into_size_rows_cols_(const I *, I *, U, U, U), S_scale_size_rows_cols_by_(double *, U, U, U, double);
 I S_many_over_count_(const I *, I, U), S_some_over_count_(const I *, I, U), S_dot_with_count_(const I *, const I *, U), S_steps_count_(const I *, U), S_means_count_(const I *, U);
-void S_times_by_count_(I *, I, U), S_products_and_into_count_(const I *, const I *, I *, U), S_turned_over_count_(I *, I, U); int64_t S_long_over_count_from_(const I *, I, U, int64_t); double S_mixed_count_(const I *, U);
+void S_times_by_count_(I *, I, U), S_products_and_into_count_(const I *, const I *, I *, U), S_turned_over_count_(I *, I, U); int64_t S_long_over_count_from_(const I *, I, U, int64_t); double S_mixed_count_(const I *, U); U S_counts_over_count_from_(const I *, I, U, U);
 #define MUL(p, q, r) (__builtin_mul_overflow(p, q, r))
 static sigjmp_buf stopped;
 static void stop(int s) { siglongjmp(stopped, 1); }
@@ -24,7 +24,7 @@ int main(void) {
   signal(SIGTRAP, stop); signal(SIGILL, stop); signal(SIGABRT, stop);
   long both[2] = {0, 0};
   for (int k = 0; k < 120000; k++) {
-    int how = rnd() % 5, which = rnd() % 22; int64_t far = 0, long_got = 0, long_want = 0; double whole = 0, part = 0; U n = rnd() % 8 == 0 ? rnd() % M : rnd() % 100; I c = number(rnd() % 5), s = number(rnd() % 5), got = 0, want = 0; int bad = 0;
+    int how = rnd() % 5, which = rnd() % 23; int64_t far = 0, long_got = 0, long_want = 0; double whole = 0, part = 0; U n = rnd() % 8 == 0 ? rnd() % M : rnd() % 100; I c = number(rnd() % 5), s = number(rnd() % 5), got = 0, want = 0; int bad = 0;
     for (U i = 0; i < n; i++) { x[i] = number(how); y[i] = number(how); z[i] = 0; t[i] = rnd(); d[i] = i; }
     if (n && rnd() % 4 == 0) { I edge = rnd() % 2 ? INT32_MAX - (I)(rnd() % 3) : INT32_MIN + (I)(rnd() % 3); x[rnd() % n] = edge; if (rnd() % 2) c = (I)(rnd() % 7) - 3; }
     if (which == 0 && rnd() % 3 == 0) s = INT32_MAX - (I)(rnd() % 5000);
@@ -55,6 +55,7 @@ int main(void) {
       case 19: long_want = far; for (U i = 0; i < n && !bad; i++) if (x[i] > c) { I w; bad = SUB(x[i], 1, &w) || ADD(long_want, (int64_t)w, &long_want); } break;
       case 20: for (U i = 0; i < n && !bad; i++) bad = a[i] > c ? ADD(a[i], 5, &a[i]) : SUB(0, a[i], &a[i]); break;
       case 21: { I last = 7, t = 0; for (U i = 0; i < n && !bad; i++) { bad = ADD(t, x[i], &t); whole += last; last = x[i]; } whole += t; break; }
+      case 22: { U low = 0; far = rnd() % 3 ? rnd() : -1 - (int64_t)(rnd() % 300); U w = far; for (U i = 0; i < n && !bad; i++) { U more = x[i] > c ? 1 : 2; low += more - 1; bad = __builtin_add_overflow(w, more, &w); } if (!bad) bad = __builtin_add_overflow(w, low * 10, &w); long_want = w; break; }
     }
     int trapped = sigsetjmp(stopped, 1);
     if (!trapped) switch (which) {
@@ -80,6 +81,7 @@ int main(void) {
       case 19: long_got = S_long_over_count_from_(x, c, n, far); break;
       case 20: S_turned_over_count_(x, c, n); break;
       case 21: part = S_mixed_count_(x, n); break;
+      case 22: long_got = S_counts_over_count_from_(x, c, n, far); break;
     }
     both[bad]++;
     if (trapped != bad) { printf("%d of %d numbers of kind %d: %s\n", which, (int)n, how, bad ? "went on" : "stopped"); return 1; }

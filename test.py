@@ -864,6 +864,25 @@ def sweeps():
         d = Path(d); rc, out = run(WYVEC, "lib", HERE / "tests/sweeps.wyv", "-o", d / "s.o"); expect(rc == 0, out)
         subprocess.run(["clang", "-O1", "-w", HERE / "tests/sweeps.c", d / "s.o", "-lm", "-o", d / "s"], check=True)
         rc, out = run(d / "s"); expect((rc, out) == (0, "same, and stopped\n"), f"{rc} {out}")
+        # a count from 0 cannot go over, and is still one in 32 bits
+        src = d / "count.wyv"
+        src.write_text("""@interface C
+@bounds(xs: n)
++ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n;
+@end
+@implementation C
++ (UInteger)over:(int)k in:(const int *)xs count:(UInteger)n { UInteger s = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > k) { s += 1; } } return s; }
+@end
+int main(void)
+{
+    int xs[1003];
+    for (int i = 0; i < 1003; i++) { xs[i] = i % 10; }
+    Log(@"%lu %lu %lu", [C over:4 in:xs count:1003], [C over:-1 in:xs count:1003], [C over:2 in:xs count:7]);
+    return 0;
+}
+""")
+        rc, out = run(WYVEC, "run", src); expect((rc, out) == (0, "500 1003 4\n"), f"{rc} {out}")
+        rc, out = run(WYVEC, "build", src); expect(rc == 0 and "..few." in out, "the count is not in 32 bits")
 
 
 def without_gather():
