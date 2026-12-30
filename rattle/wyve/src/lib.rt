@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 //! `wyvec`, as a library.
 
+pub mod alone;
 pub mod available;
 pub mod blocks;
 pub mod conform;
