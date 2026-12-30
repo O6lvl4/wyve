@@ -442,9 +442,26 @@ define internal void @{symbol}.small({params}) nounwind {{
 ", a = u.a, b = u.b, c = u.c, m = u.rows, k = u.inner, n = u.cols)
 }
 
-/// Take that if there are fewer multiplications than `WORTH`, or go on.
-pub fn small_guard(u: &Product, symbol: &str, args: &str) -> String {
-    format!("  %.few.a = mul i64 %{}, %{}\n  %.few.b = mul i64 %.few.a, %{}\n  %.few = icmp ult i64 %.few.b, {WORTH}\n  br i1 %.few, label %.few.go, label %.not.few\n.few.go:\n  call void @{symbol}.small({args})\n  ret void\n.not.few:\n", u.rows, u.inner, u.cols)
+/// With so few it is always quicker, and up to `WORTH` too, but for whole vectors of columns: those the copies do in half the time.
+const FEW: u64 = 130;
+
+/// Take that if there are few multiplications, or go on. A matrix unit takes longer to get ready than any of this does.
+pub fn small_guard(u: &Product, symbol: &str, args: &str, unit: bool) -> String {
+    let mut t = Text::new();
+    let work = t.top(&mul(mul(arg(&u.rows), arg(&u.inner)), arg(&u.cols)));
+    let mut few = t.value(format!("icmp ult i64 {work}, {WORTH}"));
+    if !unit {
+        let least = t.value(format!("icmp ult i64 {work}, {FEW}"));
+        let narrow = t.value(format!("icmp ult i64 %{}, 16", u.cols));
+        let either = t.value(format!("or i1 {least}, {narrow}"));
+        few = t.value(format!("and i1 {few}, {either}"));
+    }
+    t.line(format!("br i1 {few}, label %.few, label %.not.few"));
+    t.line(String::from(".few:"));
+    t.line(format!("call void @{symbol}.small({args})"));
+    t.line(String::from("ret void"));
+    t.line(String::from(".not.few:"));
+    lines_of(&t.lines).replace("%.t", "%.few.t")
 }
 
 /// Take it if there is enough to do, or go on to the loops.
@@ -452,7 +469,7 @@ pub fn guard_text(u: &Product, symbol: &str, args: &str) -> String {
     let mut t = Text::new();
     // a product that is too large for 64 bits may look small; the loops are right as well
     let work = t.top(&mul(mul(arg(&u.rows), arg(&u.inner)), arg(&u.cols)));
-    let mut all = t.value(format!("icmp uge i64 {work}, {WORTH}"));
+    let mut all = t.value(format!("icmp uge i64 {work}, {FEW}"));
     for (a, b) in u.guard().iter() {
         let a = t.top(a);
         let b = t.top(b);
