@@ -3596,7 +3596,7 @@ def gatherings():
         f = Path(d) / "own.wyv"; f.write_text('typedef struct { int k; } Set;\nint main(void) { Set s = {4}; Log(@"%d", s.k); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "4\n", out)
 CHANGELESS = "`f` does not change"
 GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGELESS), ('void (^g)(int) = ^void(int x) { [f addObject:@"q"]; }; g(1);', 1, CHANGELESS), ("[f removeAllObjects];", 1, CHANGELESS),
-              ("MutableSet<String *> *n;", 1, "needs a set"), ('m[@"a"] = YES;', 1, "`[m addObject:…]`"), ("[m addObject:3];", 1, ""), ("MutableSet<int> *n = [MutableSet set];", UNSUPPORTED, "a set of anything but strings"),
+              ("MutableSet<String *> *n;", 1, "needs a set"), ('m[@"a"] = YES;', 1, "`[m addObject:…]`"), ("[m addObject:3];", 1, ""), ("MutableSet<double> *n = [MutableSet set];", UNSUPPORTED, "a set of `double`"),
               ("[m unionSet:[Set setWithArray:@[@\"a\"]]];", UNSUPPORTED, "give it to a variable first"), ('[m addObject:@"z"]; for (String *x in m) { [m addObject:@"y"]; }', 1, "cannot change while"),
               # what is in it stays in the order in which it came
               ('[m addObject:@"z"]; [m addObject:@"c"]; [m addObject:@"z"]; [m addObject:@"a"]; for (String *x in m) { Print(@"%@", x); } for (String *x in m.allObjects) { Print(@"%@", x); } Log(@" %zu %@", m.allObjects.count, m.allObjects[1]);', 0, "zcazca 3 c\n"),
@@ -3608,6 +3608,30 @@ GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGEL
 tests["sets"] = gatherings
 tests["oracle: gathered.wyv"] = lambda: oracle(HERE / "tests/gathered.wyv")
 tests["oracle: walked.wyv"] = lambda: oracle(HERE / "tests/walked.wyv")
+def number_sets():
+    """Sets of numbers. The first has what Foundation says of the same changes."""
+    rc, out = run(WYVEC, "run", HERE / "tests/number_sets.wyv"); expect(rc == 0 and out == (HERE / "tests/number_sets.txt").read_text(), out[:2000])
+    top = ('@interface T\n+ (void)grow:(MutableSet<int> *)s;\n+ (Set<int> *)make;\n@end\n@implementation T\n+ (void)grow:(MutableSet<int> *)s { [s addObject:7]; }\n'
+           '+ (Set<int> *)make { MutableSet<int> *s = [MutableSet set]; [s addObject:4]; return s; }\n@end\n'
+           'int main(void) { @autoreleasepool { MutableSet<int> *s = [MutableSet set]; Set<int> *f = [Set setWithArray:@[3, 1, 3]]; ')
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; f.write_text(top + NUMBER_SETS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(NUMBER_SETS, pool.map(one, range(len(NUMBER_SETS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+NUMBER_SETS = [
+    ('for (int x in f) { Print(@"%d ", x); } for (int x in f.allObjects) { Print(@"%d ", x); } Log(@"%zu", f.count);', 0, "3 1 3 1 2\n"),
+    ('[T grow:s]; Set<int> *m = [T make]; Log(@"%zu %d %d %zu", s.count, [s containsObject:7], [m containsObject:4], T.make.count);', 0, "1 1 1 1\n"),
+    ('MutableSet<Int64> *w = [MutableSet set]; [w addObject:-10000000000]; [w addObject:10000000000]; Log(@"%zu %d %d", w.count, [w containsObject:-10000000000], [w containsObject:0]);', 0, "2 1 0\n"),
+    # both kinds in one program
+    ('MutableSet<String *> *t = [MutableSet set]; [t addObject:@"a"]; MutableSet<String *> *v = [t mutableCopy]; [v unionSet:t]; [s unionSet:f]; Log(@"%zu %zu", s.count, v.count);', 0, "2 1\n"),
+    ('Array<int> *a = @[1, 2, 1]; [a enumerateObjectsUsingBlock:^(int x, UInteger i, BOOL *stop) { if ([s containsObject:x]) { Print(@"again %d ", x); } [s addObject:x]; }]; Log(@"%zu", s.count);', 0, "again 1 2\n"),
+    ('[s addObject:@"a"];', 1, "a string"), ("[f addObject:4];", 1, "make it a `MutableSet<int>`"), ("[T grow:f];", 1, "`f` does not change"),
+    ("MutableSet<Int64> *t = [MutableSet set]; [s unionSet:t];", 1, "`s` is a set of `int`, and `t` one of `Int64`"),
+    ("MutableSet<String *> *t = [MutableSet set]; BOOL b = [s isEqualToSet:t];", 1, "`s` is a set of `int`, and `t` one of `String *`"),
+    ("for (int x in s) { [s addObject:x]; }", 1, "cannot change while"), ("s[1] = YES;", 1, "is a set")]
+tests["number sets"] = number_sets
+tests["oracle: number_sets.wyv"] = lambda: oracle(HERE / "tests/number_sets.wyv")
 def number_keys():
     """Dictionaries with numbers for keys. The first has what Foundation says of the same changes."""
     rc, out = run(WYVEC, "run", HERE / "tests/number_keys.wyv"); expect(rc == 0 and out == (HERE / "tests/number_keys.txt").read_text(), out[:2000])

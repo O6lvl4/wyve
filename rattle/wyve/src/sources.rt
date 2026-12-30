@@ -63,6 +63,11 @@ pub fn order_for(ty: &str, size: u64) -> String {
     )
 }
 
+/// What is about two sets of these numbers.
+pub fn sets_for(t: Number) -> String {
+    of(include_str!("sources/number_sets.wyv"), t.name())
+}
+
 /// What a dictionary needs whose keys are numbers of this type. Two that are no longer than the hash never have the same.
 pub fn numbers_for(t: Number) -> String {
     let small = matches!(t, Number::Int | Number::Byte);

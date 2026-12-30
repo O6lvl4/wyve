@@ -3055,15 +3055,18 @@ impl Parser {
     }
 
     /// `<Wyve$String *>` behind the name of a set, and what the dictionary for it holds.
-    fn member(&mut self, n: &str) -> P<&'static str> {
+    fn member(&mut self, n: &str) -> P<String> {
         let line = self.line();
         if !self.is("<") {
             return fail(line, format!("a set of what? `{n}<Wyve$String *> *` says it"));
         }
-        if self.holds()? != "Wyve$String" {
-            return unsupported(line, "a set of anything but strings");
-        }
-        Ok(if n == "Wyve$Set" { FIXED } else { MEMBER })
+        let of = self.holds()?;
+        let by = match Number::named(&of) {
+            _ if of == "Wyve$String" => String::new(),
+            Some(t) if KEY_TYPES.contains(&t) => format!("{of}, "),
+            _ => return unsupported(line, &format!("a set of `{of}`: it can hold strings and whole numbers")),
+        };
+        Ok(by + if n == "Wyve$Set" { FIXED } else { MEMBER })
     }
 
     /// `MutableSet<String *> *s = [MutableSet set];`, or with something in it from the start
