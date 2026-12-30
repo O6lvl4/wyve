@@ -301,6 +301,8 @@ pub fn methods_of_values(t: &Element) -> String {
         String::new()
     };
     one(&format!("({of})in:(Wyve$UInt64)list at:(Wyve$UInt64)i"), &format!("{there} {}", read("i")));
+    // where it is: good until the array changes
+    one("(Wyve$UInt64)in:(Wyve$UInt64)list spot:(Wyve$UInt64)i", &format!("{there} return all + {};", at("i")));
     one(&format!("({of})last:(Wyve$UInt64)list"), &format!("Wyve$UInt64 n = {count}; if (n == 0) {{ [Wyve$Heap stop:0]; }} return [{whose} in:list at:n - 1];"));
     one(&format!("({of})first:(Wyve$UInt64)list"), &format!("return [{whose} in:list at:0];"));
     one(&format!("(Wyve$UInt64)in:(Wyve$UInt64)list add:({of})e"), &format!(
