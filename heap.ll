@@ -11,7 +11,6 @@ define void @Bench_put_key_(i64 %root, i32 %k) nounwind align 64 {
   %.s.i64..c0.0 = alloca i64
   %.s.i1..c0 = alloca i1
   %.s.i64..c0 = alloca i64
-  %.s.i64..c1 = alloca i64
   %.s.i64.m = alloca i64
   store i64 %root, ptr %.s.i64.root
   store i32 %k, ptr %.s.i32.k
@@ -20,7 +19,6 @@ define void @Bench_put_key_(i64 %root, i32 %k) nounwind align 64 {
   store i64 0, ptr %.s.i64..c0.0
   store i1 false, ptr %.s.i1..c0
   store i64 0, ptr %.s.i64..c0
-  store i64 0, ptr %.s.i64..c1
   store i64 0, ptr %.s.i64.m
   br label %.L0
 .L1:
@@ -72,37 +70,32 @@ define void @Bench_put_key_(i64 %root, i32 %k) nounwind align 64 {
   br label %.L16
 .L16:
   %.r16.0 = load i64, ptr %.s.i64..c0
-  %.v16 = call i64 @Wyve$Heap_note_(i64 %.r16.0)
-  store i64 %.v16, ptr %.s.i64..c1
-  br label %.L17
-.L17:
-  %.r17.0 = load i64, ptr %.s.i64..c1
-  store i64 %.r17.0, ptr %.s.i64.m
+  store i64 %.r16.0, ptr %.s.i64.m
   br label %.L15
 .L15:
   %.r15.0 = load i32, ptr %.s.i32.k
   %.r15.1 = load i64, ptr %.s.i64.m
   call void @Wyve$Heap_writeInt32_at_offset_(i32 %.r15.0, i64 %.r15.1, i64 24)
+  br label %.L17
+.L17:
+  %.r17.0 = load i32, ptr %.s.i32.k
+  %.o17.1 = icmp slt i32 %.r17.0, 0
+  br i1 %.o17.1, label %.trap, label %.go17.1
+.go17.1:
+  %.r17.1 = add i32 %.r17.0, 0
+  %.z17.2 = icmp eq i32 3, 0
+  br i1 %.z17.2, label %.trap, label %.go17.2
+.go17.2:
+  %.r17.2 = udiv i32 %.r17.1, 3
+  %.r17.3 = load i64, ptr %.s.i64.m
+  call void @Wyve$Heap_writeUInt32_at_offset_(i32 %.r17.2, i64 %.r17.3, i64 28)
   br label %.L18
 .L18:
-  %.r18.0 = load i32, ptr %.s.i32.k
-  %.o18.1 = icmp slt i32 %.r18.0, 0
-  br i1 %.o18.1, label %.trap, label %.go18.1
-.go18.1:
-  %.r18.1 = add i32 %.r18.0, 0
-  %.z18.2 = icmp eq i32 3, 0
-  br i1 %.z18.2, label %.trap, label %.go18.2
-.go18.2:
-  %.r18.2 = udiv i32 %.r18.1, 3
-  %.r18.3 = load i64, ptr %.s.i64.m
-  call void @Wyve$Heap_writeUInt32_at_offset_(i32 %.r18.2, i64 %.r18.3, i64 28)
+  %.r18.0 = load i64, ptr %.s.i64.m
+  %.r18.1 = load i64, ptr %.s.i64.at
+  call void @Wyve$Heap_own_at_offset_(i64 %.r18.0, i64 %.r18.1, i64 8)
   br label %.L19
 .L19:
-  %.r19.0 = load i64, ptr %.s.i64.m
-  %.r19.1 = load i64, ptr %.s.i64.at
-  call void @Wyve$Heap_own_at_offset_(i64 %.r19.0, i64 %.r19.1, i64 8)
-  br label %.L20
-.L20:
   ret void
 .L14:
   br label %.L7
@@ -110,95 +103,90 @@ define void @Bench_put_key_(i64 %root, i32 %k) nounwind align 64 {
   %.r7.0 = load i64, ptr %.s.i64.at
   %.v7 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r7.0, i64 8)
   store i64 %.v7, ptr %.s.i64..c0
-  br label %.L21
-.L21:
-  %.r21.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r21.0, ptr %.s.i64.at
+  br label %.L20
+.L20:
+  %.r20.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r20.0, ptr %.s.i64.at
   br label %.L2, !llvm.loop !0
 .L6:
   %.r6.0 = load i64, ptr %.s.i64.at
   %.v6 = call i32 @Wyve$Heap_readInt32_offset_(i64 %.r6.0, i64 24)
   store i32 %.v6, ptr %.s.i32..c0
-  br label %.L22
+  br label %.L21
+.L21:
+  %.r21.0 = load i32, ptr %.s.i32.k
+  %.r21.1 = load i32, ptr %.s.i32..c0
+  %.r21.2 = icmp sgt i32 %.r21.0, %.r21.1
+  br i1 %.r21.2, label %.L22, label %.L23
 .L22:
-  %.r22.0 = load i32, ptr %.s.i32.k
-  %.r22.1 = load i32, ptr %.s.i32..c0
-  %.r22.2 = icmp sgt i32 %.r22.0, %.r22.1
-  br i1 %.r22.2, label %.L23, label %.L24
-.L23:
-  %.r23.0 = load i64, ptr %.s.i64.at
-  %.v23 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r23.0, i64 16)
-  store i64 %.v23, ptr %.s.i64..c0.0
-  br label %.L27
-.L27:
-  %.r27.0 = load i64, ptr %.s.i64..c0.0
-  %.r27.1 = icmp ne i64 %.r27.0, 0
-  store i1 %.r27.1, ptr %.s.i1..c0
+  %.r22.0 = load i64, ptr %.s.i64.at
+  %.v22 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r22.0, i64 16)
+  store i64 %.v22, ptr %.s.i64..c0.0
   br label %.L26
 .L26:
-  %.r26.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r26.0, label %.L29, label %.L30
-.L29:
-  %.r29.0 = icmp ne i64 0, 0
-  store i1 %.r29.0, ptr %.s.i1..c0
-  br label %.L28
-.L30:
-  %.r30.0 = icmp eq i64 0, 0
-  store i1 %.r30.0, ptr %.s.i1..c0
-  br label %.L28
-.L28:
-  %.r28.0 = load i1, ptr %.s.i1..c0
-  br i1 %.r28.0, label %.L31, label %.L32
-.L31:
-  %.v31 = call i64 @Wyve$Heap_make_size_strong_(i64 126, i64 32, i64 2)
-  store i64 %.v31, ptr %.s.i64..c0
-  br label %.L34
-.L34:
-  %.r34.0 = load i64, ptr %.s.i64..c0
-  %.v34 = call i64 @Wyve$Heap_note_(i64 %.r34.0)
-  store i64 %.v34, ptr %.s.i64..c1
-  br label %.L35
-.L35:
-  %.r35.0 = load i64, ptr %.s.i64..c1
-  store i64 %.r35.0, ptr %.s.i64.m
-  br label %.L33
-.L33:
-  %.r33.0 = load i32, ptr %.s.i32.k
-  %.r33.1 = load i64, ptr %.s.i64.m
-  call void @Wyve$Heap_writeInt32_at_offset_(i32 %.r33.0, i64 %.r33.1, i64 24)
-  br label %.L36
-.L36:
-  %.r36.0 = load i32, ptr %.s.i32.k
-  %.o36.1 = icmp slt i32 %.r36.0, 0
-  br i1 %.o36.1, label %.trap, label %.go36.1
-.go36.1:
-  %.r36.1 = add i32 %.r36.0, 0
-  %.z36.2 = icmp eq i32 3, 0
-  br i1 %.z36.2, label %.trap, label %.go36.2
-.go36.2:
-  %.r36.2 = udiv i32 %.r36.1, 3
-  %.r36.3 = load i64, ptr %.s.i64.m
-  call void @Wyve$Heap_writeUInt32_at_offset_(i32 %.r36.2, i64 %.r36.3, i64 28)
-  br label %.L37
-.L37:
-  %.r37.0 = load i64, ptr %.s.i64.m
-  %.r37.1 = load i64, ptr %.s.i64.at
-  call void @Wyve$Heap_own_at_offset_(i64 %.r37.0, i64 %.r37.1, i64 16)
-  br label %.L38
-.L38:
-  ret void
-.L32:
+  %.r26.0 = load i64, ptr %.s.i64..c0.0
+  %.r26.1 = icmp ne i64 %.r26.0, 0
+  store i1 %.r26.1, ptr %.s.i1..c0
   br label %.L25
 .L25:
-  %.r25.0 = load i64, ptr %.s.i64.at
-  %.v25 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r25.0, i64 16)
-  store i64 %.v25, ptr %.s.i64..c0
-  br label %.L39
-.L39:
-  %.r39.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r39.0, ptr %.s.i64.at
-  br label %.L2, !llvm.loop !1
+  %.r25.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r25.0, label %.L28, label %.L29
+.L28:
+  %.r28.0 = icmp ne i64 0, 0
+  store i1 %.r28.0, ptr %.s.i1..c0
+  br label %.L27
+.L29:
+  %.r29.0 = icmp eq i64 0, 0
+  store i1 %.r29.0, ptr %.s.i1..c0
+  br label %.L27
+.L27:
+  %.r27.0 = load i1, ptr %.s.i1..c0
+  br i1 %.r27.0, label %.L30, label %.L31
+.L30:
+  %.v30 = call i64 @Wyve$Heap_make_size_strong_(i64 126, i64 32, i64 2)
+  store i64 %.v30, ptr %.s.i64..c0
+  br label %.L33
+.L33:
+  %.r33.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r33.0, ptr %.s.i64.m
+  br label %.L32
+.L32:
+  %.r32.0 = load i32, ptr %.s.i32.k
+  %.r32.1 = load i64, ptr %.s.i64.m
+  call void @Wyve$Heap_writeInt32_at_offset_(i32 %.r32.0, i64 %.r32.1, i64 24)
+  br label %.L34
+.L34:
+  %.r34.0 = load i32, ptr %.s.i32.k
+  %.o34.1 = icmp slt i32 %.r34.0, 0
+  br i1 %.o34.1, label %.trap, label %.go34.1
+.go34.1:
+  %.r34.1 = add i32 %.r34.0, 0
+  %.z34.2 = icmp eq i32 3, 0
+  br i1 %.z34.2, label %.trap, label %.go34.2
+.go34.2:
+  %.r34.2 = udiv i32 %.r34.1, 3
+  %.r34.3 = load i64, ptr %.s.i64.m
+  call void @Wyve$Heap_writeUInt32_at_offset_(i32 %.r34.2, i64 %.r34.3, i64 28)
+  br label %.L35
+.L35:
+  %.r35.0 = load i64, ptr %.s.i64.m
+  %.r35.1 = load i64, ptr %.s.i64.at
+  call void @Wyve$Heap_own_at_offset_(i64 %.r35.0, i64 %.r35.1, i64 16)
+  br label %.L36
+.L36:
+  ret void
+.L31:
+  br label %.L24
 .L24:
+  %.r24.0 = load i64, ptr %.s.i64.at
+  %.v24 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r24.0, i64 16)
+  store i64 %.v24, ptr %.s.i64..c0
+  br label %.L37
+.L37:
+  %.r37.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r37.0, ptr %.s.i64.at
+  br label %.L2, !llvm.loop !1
+.L23:
   ret void
 .trap:
   call void @llvm.trap()
@@ -1287,12 +1275,7 @@ define i64 @Bench_queue_(i64 %n) nounwind align 64 {
   br label %.L20
 .L20:
   %.r20.0 = load i64, ptr %.s.i64..c0
-  %.v20 = call i64 @Wyve$Heap_note_(i64 %.r20.0)
-  store i64 %.v20, ptr %.s.i64..c1
-  br label %.L21
-.L21:
-  %.r21.0 = load i64, ptr %.s.i64..c1
-  store i64 %.r21.0, ptr %.s.i64.m
+  store i64 %.r20.0, ptr %.s.i64.m
   br label %.L19
 .L19:
   %.r19.0 = load i64, ptr %.s.i64.i
@@ -1302,69 +1285,69 @@ define i64 @Bench_queue_(i64 %n) nounwind align 64 {
   %.r19.1 = add i64 %.r19.0, 0
   %.r19.2 = load i64, ptr %.s.i64.m
   call void @Wyve$Heap_writeInt64_at_offset_(i64 %.r19.1, i64 %.r19.2, i64 16)
+  br label %.L21
+.L21:
+  %.r21.0 = load i64, ptr %.s.i64.m
+  %.r21.1 = load i64, ptr %.s.i64.last
+  call void @Wyve$Heap_own_at_offset_(i64 %.r21.0, i64 %.r21.1, i64 8)
   br label %.L22
 .L22:
   %.r22.0 = load i64, ptr %.s.i64.m
-  %.r22.1 = load i64, ptr %.s.i64.last
-  call void @Wyve$Heap_own_at_offset_(i64 %.r22.0, i64 %.r22.1, i64 8)
+  store i64 %.r22.0, ptr %.s.i64.last
   br label %.L23
 .L23:
-  %.r23.0 = load i64, ptr %.s.i64.m
-  store i64 %.r23.0, ptr %.s.i64.last
-  br label %.L24
-.L24:
-  %.r24.0 = load i64, ptr %.s.i64.head
-  %.v24 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r24.0, i64 8)
-  store i64 %.v24, ptr %.s.i64..c0
-  br label %.L26
-.L26:
-  %.r26.0 = load i64, ptr %.s.i64..c0
-  store i64 %.r26.0, ptr %.s.i64.f
+  %.r23.0 = load i64, ptr %.s.i64.head
+  %.v23 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r23.0, i64 8)
+  store i64 %.v23, ptr %.s.i64..c0
   br label %.L25
 .L25:
-  %.r25.0 = load i64, ptr %.s.i64.f
-  %.v25 = call i64 @Wyve$Heap_readInt64_offset_(i64 %.r25.0, i64 16)
-  store i64 %.v25, ptr %.s.long..c0
-  br label %.L28
-.L28:
-  %.r28.0 = load i64, ptr %.s.long.s
-  %.r28.1 = load i64, ptr %.s.long..c0
-  %.w28.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r28.0, i64 %.r28.1)
-  %.o28.2 = extractvalue {i64, i1} %.w28.2, 1
-  br i1 %.o28.2, label %.trap, label %.go28.2
-.go28.2:
-  %.r28.2 = extractvalue {i64, i1} %.w28.2, 0
-  store i64 %.r28.2, ptr %.s.long.s
+  %.r25.0 = load i64, ptr %.s.i64..c0
+  store i64 %.r25.0, ptr %.s.i64.f
+  br label %.L24
+.L24:
+  %.r24.0 = load i64, ptr %.s.i64.f
+  %.v24 = call i64 @Wyve$Heap_readInt64_offset_(i64 %.r24.0, i64 16)
+  store i64 %.v24, ptr %.s.long..c0
   br label %.L27
 .L27:
-  %.r27.0 = load i64, ptr %.s.i64.f
-  %.v27 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r27.0, i64 8)
-  store i64 %.v27, ptr %.s.i64..c0
-  br label %.L30
-.L30:
-  %.r30.0 = load i64, ptr %.s.i64..c0
-  %.r30.1 = load i64, ptr %.s.i64.head
-  call void @Wyve$Heap_own_at_offset_(i64 %.r30.0, i64 %.r30.1, i64 8)
+  %.r27.0 = load i64, ptr %.s.long.s
+  %.r27.1 = load i64, ptr %.s.long..c0
+  %.w27.2 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %.r27.0, i64 %.r27.1)
+  %.o27.2 = extractvalue {i64, i1} %.w27.2, 1
+  br i1 %.o27.2, label %.trap, label %.go27.2
+.go27.2:
+  %.r27.2 = extractvalue {i64, i1} %.w27.2, 0
+  store i64 %.r27.2, ptr %.s.long.s
+  br label %.L26
+.L26:
+  %.r26.0 = load i64, ptr %.s.i64.f
+  %.v26 = call i64 @Wyve$Heap_readUInt64_offset_(i64 %.r26.0, i64 8)
+  store i64 %.v26, ptr %.s.i64..c0
   br label %.L29
 .L29:
-  %.r29.0 = load i64, ptr %.s.i64.head
-  call void @Wyve$Heap_hold_(i64 %.r29.0)
+  %.r29.0 = load i64, ptr %.s.i64..c0
+  %.r29.1 = load i64, ptr %.s.i64.head
+  call void @Wyve$Heap_own_at_offset_(i64 %.r29.0, i64 %.r29.1, i64 8)
+  br label %.L28
+.L28:
+  %.r28.0 = load i64, ptr %.s.i64.head
+  call void @Wyve$Heap_hold_(i64 %.r28.0)
+  br label %.L30
+.L30:
+  %.r30.0 = load i64, ptr %.s.i64.last
+  call void @Wyve$Heap_hold_(i64 %.r30.0)
   br label %.L31
 .L31:
-  %.r31.0 = load i64, ptr %.s.i64.last
-  call void @Wyve$Heap_hold_(i64 %.r31.0)
+  %.r31.0 = load i64, ptr %.s.i64..mark1_0
+  call void @Wyve$Heap_drain_(i64 %.r31.0)
   br label %.L32
 .L32:
-  %.r32.0 = load i64, ptr %.s.i64..mark1_0
-  call void @Wyve$Heap_drain_(i64 %.r32.0)
+  %.r32.0 = load i64, ptr %.s.i64.head
+  call void @Wyve$Heap_release_(i64 %.r32.0)
   br label %.L33
 .L33:
-  %.r33.0 = load i64, ptr %.s.i64.head
+  %.r33.0 = load i64, ptr %.s.i64.last
   call void @Wyve$Heap_release_(i64 %.r33.0)
-  br label %.L34
-.L34:
-  %.r34.0 = load i64, ptr %.s.i64.last
-  call void @Wyve$Heap_release_(i64 %.r34.0)
   br label %.L16
 .L16:
   %.d16.0 = load {ptr, ptr}, ptr %.mark.0
@@ -1960,7 +1943,7 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
 }
 
 ; What was noted since goes, if nobody has it now, and with it what only that had.
-define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind noinline {
+define linkonce_odr void @Wyve$Heap_drain_(i64 %mark) nounwind inlinehint {
   %h = call ptr @llvm.threadlocal.address.p0(ptr @wyve_heap)
   %p.many = getelementptr i8, ptr %h, i64 8
   br label %next
