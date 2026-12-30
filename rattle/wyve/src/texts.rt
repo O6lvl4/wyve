@@ -2727,15 +2727,20 @@ fn path_to(x: &str, field: &str) -> String {
     String::from(if field.is_empty() { x } else { &x[..x.len() - field.len() - 1] })
 }
 
-/// How many statements there are, those in others counted for each that they are in.
-fn weight(body: &[Stmt]) -> usize {
-    body.iter().map(|s| 1 + s.bodies().iter().map(|b| 2 * weight(b)).sum::<usize>()).sum()
+/// How much work a body is: how many statements it has. One that is in many others counts for more, as what is around it is looked
+/// at, too.
+pub fn weight(body: &[Stmt]) -> usize {
+    weight_at(0, body)
+}
+
+fn weight_at(level: usize, body: &[Stmt]) -> usize {
+    body.iter().map(|s| 4 + level + s.bodies().iter().map(|b| weight_at(level + 1, b)).sum::<usize>()).sum()
 }
 
 /// `f` of each, on several threads if it is much. What comes out is in the same order.
-fn at_once<T: Sync, R: Send>(all: &[T], weight: &(dyn Fn(&T) -> usize + Sync), f: &(dyn Fn(&T) -> R + Sync)) -> Vec<R> {
+pub fn at_once<T: Sync, R: Send>(all: &[T], weight: &(dyn Fn(&T) -> usize + Sync), f: &(dyn Fn(&T) -> R + Sync)) -> Vec<R> {
     let mut heavy: Vec<(usize, usize)> = all.iter().enumerate().map(|(i, x)| (weight(x), i)).collect();
-    if heavy.iter().map(|h| h.0).sum::<usize>() < 400 {
+    if heavy.iter().map(|h| h.0).sum::<usize>() < 1000 {
         return all.iter().map(|x| f(x)).collect();
     }
     // the heaviest first, each to who has least
