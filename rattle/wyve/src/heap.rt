@@ -1267,7 +1267,7 @@ impl Method<'_> {
                     (_, None) => return wrong(line, format!("only an object can be taken for a `{t} *`, and this is none")),
                 };
                 if self.is_version && !is_any(&is) && is != *t && self.heap.kind(t).is_some() {
-                    return Ok((Expr::Cond(Box::new(is_there(e)), Box::new(ask("there:", vec![int(0)])), Box::new(int(0))), Some(t.clone())));
+                    return Ok((Expr::Cond(Box::new(is_there(e)), Box::new(ask("stop:", vec![int(0)])), Box::new(int(0))), Some(t.clone())));
                 }
                 Ok((match self.heap.number(&is, t, line)? {
                     Some(k) => Expr::Call(String::from(ANYS), String::from("as$:"), vec![e, int(k)]),
@@ -1913,7 +1913,7 @@ fn beside(counts: bool) -> (Vec<Sig>, Vec<Def>) {
     let there = || is_there(address(var("e"), OBJECT));
     let is_one = || two(Op::Eq, two(Op::Shr, var("e"), int(ABOVE)), var("kind"));
     all.push((numbered("is$:", &["e", "kind"], Gives::Value(Number::Bool)), vec![Stmt::Return(Some(two(Op::And, there(), is_one())), 1)]));
-    let stops = Stmt::Do(ask("there:", vec![int(0)]), 1);
+    let stops = Stmt::Do(ask("stop:", vec![int(0)]), 1);
     all.push((numbered("as$:", &["e", "kind"], Gives::Value(Number::UInt64)), vec![
         Stmt::If(two(Op::And, there(), Expr::Not(Box::new(is_one()))), vec![stops], Vec::new(), 1),
         Stmt::Return(Some(address(var("e"), OBJECT)), 1),
@@ -1939,7 +1939,7 @@ impl Program {
         let mut classes = self.heap.clone();
         // a dictionary has an array of its keys, and one of numbers
         if let Some(r) = self.rows.iter().find(|r| is_keyed(&r.0)) {
-            let fields = ["Wyve$String", "Wyve$UInt32"].iter().map(|n| (String::from(*n), Number::UInt64, Some(format!("strong {}{n}", crate::lists::VALUES)))).collect();
+            let fields = ["Wyve$String", "Wyve$UInt64"].iter().map(|n| (String::from(*n), Number::UInt64, Some(format!("strong {}{n}", crate::lists::VALUES)))).collect();
             classes.push(Class { name: String::from("Wyve$Dictionary"), fields, line: r.1 });
         }
         for c in classes.iter() {
@@ -2133,7 +2133,7 @@ impl Program {
                     answering.push(answer);
                     // it was asked, but may be another by now: that stops the program, as `nil` does
                     if of.len() < every.len() {
-                        body.insert(0, Stmt::If(is_one, Vec::new(), vec![Stmt::Do(ask("there:", vec![int(0)]), s.line)], s.line));
+                        body.insert(0, Stmt::If(is_one, Vec::new(), vec![Stmt::Do(ask("stop:", vec![int(0)]), s.line)], s.line));
                     }
                 }
                 defs.push((s.clone(), body));

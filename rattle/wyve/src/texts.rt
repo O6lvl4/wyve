@@ -264,6 +264,23 @@ const MUTATORS: [&str; 5] = ["addObject:", "addObjectsFromArray:", "add$text:", 
 /// `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it.
 pub const CHANGE: &str = "#change";
 
+/// So many of the last elements are taken out at once.
+const FEWER: &str = "less$by:";
+
+/// `for (i < n) { [p.xs removeLastObject]; }`, which is what `removeObjectsInRange:` ends with, as one change.
+fn fewer(s: &Stmt) -> Option<Stmt> {
+    let Stmt::Loop(_, 0, 0, n @ Expr::Var(_), b, _) = s else { return None };
+    let by = |e: &Expr| match e {
+        Expr::Call(how, f, all) if how == CHANGE && f == "removeLastObject" && all.is_empty() => Some(Expr::Call(how.clone(), String::from(FEWER), vec![n.clone()])),
+        _ => None,
+    };
+    match b.as_slice() {
+        [Stmt::Set(x, add, e, l)] => by(e).map(|e| Stmt::Set(x.clone(), *add, e, *l)),
+        [Stmt::Assign(a, i @ (Expr::Var(_) | Expr::Int(_)), add, e, l)] => by(e).map(|e| Stmt::Assign(a.clone(), i.clone(), *add, e, *l)),
+        _ => None,
+    }
+}
+
 /// A struct that is only read while the copy of it is there, so that both can have one array.
 const LENT: &str = "#lent";
 
@@ -1761,6 +1778,7 @@ impl<'a> Texts<'a> {
             // the characters of a string, for `sources/map_text.wyv`
             ("add$text:", [s]) => rooms(String::from("text:to:into:"), vec![self.expr(s)?, v, text]),
             ("removeLastObject", []) => rooms(String::from("less:"), vec![v]),
+            (FEWER, [n]) => rooms(String::from("less:by:"), vec![v, self.expr(n)?]),
             ("removeAllObjects", []) => both(Op::Pack, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
             _ => return self.not_there("xs", f),
         })
@@ -1768,6 +1786,9 @@ impl<'a> Texts<'a> {
 
     /// `[p.xs addObject:e]` and the like, or `None`.
     fn change_of(&mut self, s: &Stmt, l: u64) -> E<Option<Vec<Stmt>>> {
+        if let Some(one) = fewer(s) {
+            return self.change_of(&one, l);
+        }
         // the same to an array in an element of `p.balls`: another pass sees to it, once it is known where the element is
         if let Stmt::Assign(a, i, add, e, _) = s {
             let ways: Vec<Expr> = match i {
@@ -3335,7 +3356,6 @@ impl Apart {
 fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
     let mut out = Vec::new();
     for s in body.iter() {
-        let mut new = s.clone();
         let mut all: Vec<Apart> = Vec::new();
         if matches!(s, Stmt::Loop(..) | Stmt::While(..)) {
             let (mut said, mut adds) = (Vec::new(), Vec::new());
@@ -3358,6 +3378,7 @@ fn kept_apart(ty: &str, n: &mut usize, body: &[Stmt]) -> Vec<Stmt> {
             out.push(s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies));
             continue;
         }
+        let mut new = s.clone();
         let l = s.line();
         let mut first = Vec::new();
         let mut last = Vec::new();
@@ -3408,10 +3429,13 @@ const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteg
     // the last one can stay where it is
     if (k == 0 || start + n != text.count) {
         Wyve$UInteger to = text.count;
-        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; [text addObject:moved]; }
+        [text add$room:n];
+        for (Wyve$UInteger i = 0; i < n; i++) { T moved = text[start + i]; text[to + i] = moved; }
         start = to;
     }
-    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:one]; }
+    // nobody reads what is after the last one
+    [text add$room:wanted - n];
+    text[start + n] = one;
     return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
 }
 "), ("+ (Wyve$UInteger)allT:(Wyve$Array<T> *)xs to:(Wyve$UInteger)v into:(Wyve$MutableArray<T> *)text", "
@@ -3440,16 +3464,13 @@ const ROOMS: [(&str, &str); 5] = [("+ (Wyve$UInteger)addT:(T)one to:(Wyve$UInteg
     while (((Wyve$UInteger)2 << k) < n) { k += 1; }
     Wyve$UInteger to = text.count;
     Wyve$UInteger b = 8589934588 - to;
-    T last = xs[n - 1];
     for (T one in xs) { [text addObject:one]; }
-    Wyve$UInteger wanted = (Wyve$UInteger)2 << k;
-    for (Wyve$UInteger i = n; i < wanted; i++) { [text addObject:last]; }
+    [text add$room:((Wyve$UInteger)2 << k) - n];
     return ((to >> 2) << 33) | (k << 28) | n;
 }
 ")];
 
-/// `moreT:to:into:` for numbers, which are copied all at once. What has no room left has half of what it is to get, so that
-/// a second copy of it fills the rest.
+/// `moreT:to:into:` for numbers, which are copied all at once.
 const MORE_NUMBERS: &str = "
 {
     Wyve$UInteger n = v & 268435455;
@@ -3465,8 +3486,8 @@ const MORE_NUMBERS: &str = "
         if (n > 0) { [text add$part:start count:n]; }
         start = to;
     }
-    if (n > 0) { [text add$part:start count:wanted - n]; text[start + n] = one; }
-    else { for (Wyve$UInteger i = 0; i < wanted; i++) { [text addObject:one]; } }
+    [text add$room:wanted - n];
+    text[start + n] = one;
     return ((start >> 2) << 33) | ((k + 1) << 28) | (n + 1);
 }
 ";
@@ -3506,7 +3527,7 @@ fn rooms_source(types: &[String], less: bool) -> String {
     let of = |text: &str, t: &str| text.replace("T", element_of(t));
     let mut s = String::from("\n@interface Wyve$Rooms\n");
     if less {
-        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n");
+        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v;\n+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n;\n");
     }
     for t in types.iter() {
         for (sig, _) in ROOMS.iter() {
@@ -3528,6 +3549,7 @@ fn rooms_source(types: &[String], less: bool) -> String {
         s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n");
         s.push_str("    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n");
         s.push_str("    return ((v >> 28) << 28) | left;\n}\n");
+        s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v by:(Wyve$UInteger)n\n{\n    Wyve$UInteger left = (v & 268435455) - n;\n    return ((v >> 28) << 28) | left;\n}\n");
     }
     for t in types.iter() {
         for (sig, body) in ROOMS.iter() {
