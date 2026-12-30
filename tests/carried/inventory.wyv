@@ -1,0 +1,62 @@
+typedef enum : int { CategoryTool, CategoryFood, CategoryToy } Category;
+@interface Item : Struct
+@property (nonatomic, copy) String *name;
+@property (nonatomic) Category category;
+@property (nonatomic) int count;
+@property (nonatomic) double price;
+- (instancetype)initWithName:(String *)name category:(Category)category count:(int)count price:(double)price;
+- (double)total;
+@end
+@implementation Item
+- (instancetype)initWithName:(String *)name category:(Category)category count:(int)count price:(double)price {
+    self = [super init];
+    if (self) { _name = name; _category = category; _count = count; _price = price; }
+    return self;
+}
+- (double)total { return self.count * self.price; }
+- (String *)description { return [String stringWithFormat:@"%@ x%d", self.name, self.count]; }
+@end
+@interface Inventory : Struct
+@property (nonatomic) MutableArray<Item> *items;
+- (void)add:(Item )item;
+- (Array<Item> *)itemsInCategory:(Category)category;
+- (double)total;
+@end
+@implementation Inventory
+- (instancetype)init { self = [super init]; if (self) { _items = [MutableArray array]; } return self; }
+- (void)add:(Item )item { [self.items addObject:item]; }
+- (Array<Item> *)itemsInCategory:(Category)category {
+    MutableArray<Item> *found = [MutableArray array];
+    for (Item item in self.items) { if (item.category == category) { [found addObject:item]; } }
+    return found;
+}
+- (double)total { double sum = 0; for (Item item in self.items) { sum += [item total]; } return sum; }
+@end
+@interface Names
++ (String *)of:(Category)c;
+@end
+@implementation Names
++ (String *)of:(Category)c {
+    switch (c) { case CategoryTool: return @"Tool"; case CategoryFood: return @"Food"; case CategoryToy: return @"Toy"; }
+    return @"?";
+}
+@end
+int main(void) { @autoreleasepool {
+    Inventory all = [[Inventory alloc] init];
+    [all add:[[Item alloc] initWithName:@"Hammer" category:CategoryTool count:3 price:12.5]];
+    [all add:[[Item alloc] initWithName:@"Apple" category:CategoryFood count:40 price:0.25]];
+    [all add:[[Item alloc] initWithName:@"Robot" category:CategoryToy count:2 price:49.99]];
+    [all add:[[Item alloc] initWithName:@"Saw" category:CategoryTool count:1 price:20]];
+    for (Category c = CategoryTool; c <= CategoryToy; c++) {
+        Array<Item> *some = [all itemsInCategory:c];
+        Log(@"%@: %lu", [Names of:c], some.count);
+        for (Item item in some) { Log(@"  %@ %.2f", item, [item total]); }
+    }
+    Array<Item> *sorted = [all.items sortedArrayUsingComparator:^ComparisonResult(Item a, Item b) {
+        if (a.total > b.total) return OrderedAscending;
+        if (a.total < b.total) return OrderedDescending;
+        return [a.name compare:b.name];
+    }];
+    for (Item item in sorted) { Log(@"%@ %.2f", item.name, item.total); }
+    Log(@"Total %.2f", [all total]);
+} return 0; }

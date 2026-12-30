@@ -1,0 +1,72 @@
+@interface Calculator : Struct
+@property (nonatomic, copy) String *text;
+@property (nonatomic) UInteger position;
+@property (nonatomic) BOOL failed;
+- (instancetype)initWithText:(String *)text;
+- (double)evaluate;
+@end
+@interface Calculator ()
+- (double)sum;
+@end
+@implementation Calculator
+- (instancetype)initWithText:(String *)text {
+    if ((self = [super init])) { _text = text; _position = 0; _failed = NO; }
+    return self;
+}
+- (Byte)next {
+    while (self.position < self.text.length && [self.text characterAtIndex:self.position] == ' ') { self.position++; }
+    if (self.position < self.text.length) { return [self.text characterAtIndex:self.position]; }
+    return 0;
+}
+- (double)number {
+    Byte c = [self next];
+    if (c == '(') {
+        self.position++;
+        double value = [self sum];
+        if ([self next] != ')') { self.failed = YES; return 0; }
+        self.position++;
+        return value;
+    }
+    if (c == '-') { self.position++; return -[self number]; }
+    UInteger start = self.position;
+    while (self.position < self.text.length) {
+        Byte d = [self.text characterAtIndex:self.position];
+        if (!((d >= '0' && d <= '9') || d == '.')) break;
+        self.position++;
+    }
+    if (self.position == start) { self.failed = YES; return 0; }
+    return [[self.text substringWithRange:MakeRange(start, self.position - start)] doubleValue];
+}
+- (double)product {
+    double value = [self number];
+    while (YES) {
+        Byte c = [self next];
+        if (c == '*') { self.position++; value *= [self number]; }
+        else if (c == '/') { self.position++; value /= [self number]; }
+        else return value;
+    }
+}
+- (double)sum {
+    double value = [self product];
+    while (YES) {
+        Byte c = [self next];
+        if (c == '+') { self.position++; value += [self product]; }
+        else if (c == '-') { self.position++; value -= [self product]; }
+        else return value;
+    }
+}
+- (double)evaluate {
+    double value = [self sum];
+    if ([self next] != 0) { self.failed = YES; }
+    return value;
+}
+@end
+int main(void) { @autoreleasepool {
+    Array<String *> *lines = @[@"1 + 2 * 3", @"(1 + 2) * 3", @"10 / 4 - 1", @"-(2 + 3) * 2.5", @"2 * (3", @"7 7"];
+    for (String *line in lines) {
+        Calculator c = [[Calculator alloc] initWithText:line];
+        double value = [c evaluate];
+        if (c.failed) { Log(@"%@ -> error at %lu", line, c.position); }
+        else { Log(@"%@ = %g", line, value); }
+    }
+} return 0; }

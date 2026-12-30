@@ -40,7 +40,7 @@ pub struct Accessor {
 /// What Objective-C says of a variable that a block or a counter needs to know, and why it is not here.
 fn not_needed(word: &str) -> Option<&'static str> {
     Some(match word {
-        "__block" => "there is no `__block`: a block gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary",
+        "__block" => "`__block` is for the blocks of `enumerateObjectsUsingBlock:` and the like: any other gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary",
         "__weak" | "__unsafe_unretained" => "nothing here becomes `nil`, and nothing is counted: leave it out",
         "__strong" | "__autoreleasing" => "leave it out: whatever has a name stays as long as the name does",
         _ => return None,
@@ -66,6 +66,11 @@ pub const THE_SAME: &str = "#same";
 
 /// The room of an array that starts with so many zeros in it.
 pub const ZEROS: &str = "#zeros";
+
+/// The one field of a class without properties.
+pub const BLANK: &str = "nothing$";
+/// After the name of a class, in the list of what is `readonly`: its own methods may change this one by `self.x`.
+pub const OWN: &str = " own";
 
 /// Several subscripts, and several lengths: `grid.rt`.
 pub const AT: &str = "#at";
@@ -3875,6 +3880,30 @@ impl Parser {
         }
     }
 
+    /// `{ int _count; MutableArray<int> *_values; }` of an @implementation, or of an @interface: properties that only methods see, by
+    /// the names that they would have there anyway.
+    fn own_variables(&mut self) -> P<Vec<Field>> {
+        self.expect("{")?;
+        let mut all = Vec::new();
+        while !self.took("}") {
+            // `@private` and its like
+            if let Kind::At(n) = &self.peek().kind {
+                if n == "private" || n == "protected" || n == "public" || n == "package" {
+                    self.skip();
+                    continue;
+                }
+            }
+            let line = self.line();
+            for (x, ty, of) in self.field_line()? {
+                match x.strip_prefix('_') {
+                    Some(plain) if !plain.is_empty() => all.push((String::from(plain), ty, of)),
+                    _ => return fail(line, format!("a variable of a class begins with `_`, so that it is plain what `{x}` is: `_{x}`")),
+                }
+            }
+        }
+        Ok(all)
+    }
+
     /// The body of a method, from its `{` on.
     pub fn body_of(&mut self, iface: &str, method: bool) -> P<Vec<Stmt>> {
         self.expect("{")?;
@@ -3917,6 +3946,10 @@ impl Parser {
 
     /// The methods that `getter=` and `setter=` name, but those that the program has written itself.
     fn accessible(&mut self, m: &mut Module) -> P<()> {
+        // a class without any has one that nobody can name, as each object has to be somewhere
+        for s in m.structs.iter_mut().filter(|s| s.1.is_empty()) {
+            s.1.push((String::from(BLANK), Number::Byte, None));
+        }
         for a in std::mem::take(&mut self.accessors) {
             let mut all = Vec::new();
             if let Some(g) = &a.getter {
@@ -3959,6 +3992,10 @@ impl Parser {
                     if self.took("(") {
                         self.name("the name of the category")?;
                         self.expect(")")?;
+                    }
+                    if self.is("{") {
+                        let fields = self.own_variables()?;
+                        more_fields(m, &n, fields, line)?;
                     }
                     let defs = self.implementation(m, &n)?;
                     m.impls.push((n, defs, line));
@@ -4105,12 +4142,17 @@ impl Parser {
                     m.keeps.push((n.clone(), p, line));
                 }
             }
-            let (mut sigs, fields, locked, _) = self.iface(m)?;
-            for f in locked {
-                m.readonly.push((String::new(), f));
+            let (mut sigs, fields, locked, strong) = self.iface(m)?;
+            if category && !fields.is_empty() {
+                return fail(line, format!("a category adds no properties to `{n}`: put them in its @interface, or in `@interface {n} ()`"));
             }
-            if !fields.is_empty() {
-                return fail(line, format!("the properties of `{}` belong in the first @interface, as they say how large it is", n));
+            for f in locked {
+                m.readonly.push((if category { String::new() } else { n.clone() }, f));
+            }
+            m.shared.extend(strong.into_iter().map(|f| (n.clone(), f)));
+            more_fields(m, &n, fields, line)?;
+            for a in self.accessors.iter_mut().filter(|a| a.of.is_empty()) {
+                a.of = n.clone();
             }
             not_of_c(&sigs)?;
             for s in sigs.iter_mut() {
@@ -4161,9 +4203,6 @@ impl Parser {
             if base != "Wyve$Struct" {
                 return fail(line, format!("`{}` cannot be built on: there is no inheritance, only `Wyve$Struct` for a struct", base));
             }
-            if self.is("{") {
-                return fail(line, format!("the fields of `{}` are properties: `@property float x;` for each, or `typedef struct {{ float x; }} {};` if it has no methods", n, n));
-            }
         }
         if self.is("<") {
             for p in self.kept()? {
@@ -4176,7 +4215,10 @@ impl Parser {
                 m.keeps.push((n.clone(), p, line));
             }
         }
-        let (sigs, fields, locked, strong) = self.iface(m)?;
+        let mut own = if is_struct && self.is("{") { self.own_variables()? } else { Vec::new() };
+        let (sigs, mut fields, locked, strong) = self.iface(m)?;
+        own.append(&mut fields);
+        let fields = own;
         not_of_c(&sigs)?;
         if !is_struct && !fields.is_empty() {
             return fail(line, format!("only a struct has properties: `@interface {} : Wyve$Struct`", n));
@@ -4348,13 +4390,40 @@ fn counts_up(start: &[Stmt], step: &[Stmt]) -> Option<(String, u64)> {
     None
 }
 
+/// Properties from an `@interface Name ()`, or the variables of an @implementation, after those of the first @interface. In the same
+/// file, so that all that sees the struct sees how large it is.
+fn more_fields(m: &mut Module, n: &str, fields: Vec<Field>, line: u64) -> P<()> {
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let first = declared(m, n);
+    if first.map_or(true, |l| l / FILE_LINES != line / FILE_LINES) {
+        return fail(line, format!("more properties of `{n}` belong in the file with its first @interface, as they say how large it is"));
+    }
+    let at = match m.structs.iter().position(|s| s.0 == n) {
+        Some(at) => at,
+        None => return fail(line, format!("`{n}` is no class with properties: that is `@interface {n} : Struct`")),
+    };
+    for f in fields {
+        match m.structs[at].1.iter().find(|g| g.0 == f.0) {
+            // `readonly` for others, and `readwrite` here: only the methods may change it, by `self.x`, too
+            Some(old) if old.1 == f.1 && old.2 == f.2 && m.readonly.iter().any(|r| r.0 == n && r.1 == f.0) => {
+                m.readonly.push((format!("{n}{OWN}"), f.0));
+            }
+            Some(_) => return fail(line, format!("`{}` is already a property of `{n}`", f.0)),
+            None => m.structs[at].1.push(f),
+        }
+    }
+    Ok(())
+}
+
 /// The line of the interface with this name.
 fn declared(m: &Module, n: &str) -> Option<u64> {
     m.ifaces.iter().find(|i| i.0 == n).map(|i| i.2)
 }
 
 fn with_struct(m: &mut Module, n: &str, fields: Vec<Field>, line: u64, what: &str) -> P<()> {
-    if fields.is_empty() {
+    if fields.is_empty() && what == "fields" {
         return fail(line, format!("the struct `{}` has no {}", n, what));
     }
     let names: Vec<String> = fields.iter().map(|f| f.0.clone()).collect();
