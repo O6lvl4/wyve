@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::parallel::WITHIN;
+use crate::parallel::{without, WITHIN};
 use crate::range::range;
 use crate::typed::*;
 use crate::tree::{MathOp, Number, Op};
@@ -1052,6 +1052,94 @@ fn in_runs(s: &str, i: &str, what: &What, b: &Code) -> Code {
     let long = seq(next(0), set_word(CAP, u64_of(TRY)));
     let first = branch(cmp(WORD, Op::Lt, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE)), short, long);
     seq(first, repeat(below(UNTIL), seq(row, seq(set_word(END, bin(Op::Wrap, uv(i), uv(ROW))), turn))))
+}
+
+/// Every element that is loaded in `e`: of which array, against which length, and where.
+fn each_load(e: &Val, f: &mut dyn FnMut(&String, &String, &Val)) {
+    if let Val::Load(_, a, n, i) = e {
+        f(a, n, i);
+    }
+    for p in e.parts() {
+        each_load(p, f);
+    }
+}
+
+/// `if (xs[i] > xs[m]) { m = i; }` in a loop `while (i < h)`: `m` is only ever set to an `i` that is below `h`. So if it is at first, and
+/// no array has fewer than `h`, all is within, and need not be asked in each round. What to ask before, and `b` without the questions.
+pub fn remembered(c: &Val, b: &Code) -> Option<(Vec<Val>, Code)> {
+    let (i, less, h) = until(c)?;
+    let Val::Var(WORD, end) = h else { return None };
+    if less > 0 {
+        return None;
+    }
+    let body = without_step(b, i)?;
+    let mut count = 0;
+    if !is_simple(&body, &mut count) {
+        return None;
+    }
+    let mut set: Vec<(Number, String, bool)> = Vec::new();
+    each_set(&body, &mut |t, x, e| {
+        let from_i = match (t, e) {
+            (T, Val::Conv(WORD, T, e)) => is_var(e, i),
+            (WORD, e) => is_var(e, i),
+            _ => false,
+        };
+        match set.iter_mut().find(|v| v.1 == *x) {
+            Some(v) => v.2 = v.2 && from_i,
+            None => set.push((t, x.clone(), from_i)),
+        }
+    });
+    if set.iter().any(|v| v.1 == *i || v.1 == *end) {
+        return None;
+    }
+    let kept = |at: &Val| match at {
+        Val::Conv(T, WORD, m) => set.iter().find(|v| v.0 == T && v.2 && is_var(m, &v.1)),
+        m => set.iter().find(|v| v.0 == WORD && v.2 && is_var(m, &v.1)),
+    };
+    // each array, its length, whether all of its places are such, and those that are remembered
+    let mut arrays: Vec<(String, String, bool)> = Vec::new();
+    let mut marks: Vec<(Number, String)> = Vec::new();
+    let mut look = |a: &String, n: &String, at: &Val| {
+        let m = kept(at);
+        let fine = n != WITHIN && (is_var(at, i) || m.is_some());
+        if let Some(m) = m {
+            if !marks.iter().any(|x| x.1 == m.1) {
+                marks.push((m.0, m.1.clone()));
+            }
+        }
+        match arrays.iter_mut().find(|x| x.0 == *a) {
+            Some(x) => x.2 = x.2 && fine && x.1 == *n,
+            None => arrays.push((a.clone(), n.clone(), fine)),
+        }
+    };
+    body.each(&mut |s| match s {
+        Code::Set(_, _, e) | Code::If(e, _, _) => each_load(e, &mut look),
+        Code::Store(_, a, n, at, e) => {
+            look(a, n, at);
+            each_load(at, &mut look);
+            each_load(e, &mut look);
+        }
+        _ => {}
+    });
+    arrays.retain(|a| a.2);
+    if marks.is_empty() || arrays.is_empty() {
+        return None;
+    }
+    let mut asks = Vec::new();
+    for (a, n, _) in arrays.iter() {
+        asks.push(cmp(WORD, Op::Le, h.clone(), Val::Size(a.clone(), n.clone())));
+    }
+    for (t, m) in marks.iter() {
+        let at = if *t == T {
+            asks.push(cmp(T, Op::Ge, var(T, m), lit(T, 0)));
+            Val::Conv(T, WORD, Box::new(var(T, m)))
+        } else {
+            uv(m)
+        };
+        asks.push(cmp(WORD, Op::Lt, at, h.clone()));
+    }
+    let names: Vec<String> = arrays.into_iter().map(|a| a.0).collect();
+    Some((asks, without(b, &names)))
 }
 
 /// How many rounds of a search are looked at together.

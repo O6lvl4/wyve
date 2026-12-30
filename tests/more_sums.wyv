@@ -5,6 +5,9 @@
 @end
 
 @interface MoreSums
+// where the largest is, from a place on that may be outside
+@bounds(xs: n)
++ (int)largest:(const int *)xs count:(UInteger)n from:(int)start until:(UInteger)end;
 // these are not next to each other
 @bounds(ps: n, xs: n)
 + (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n;
@@ -47,6 +50,12 @@
 @end
 
 @implementation MoreSums
++ (int)largest:(const int *)xs count:(UInteger)n from:(int)start until:(UInteger)end
+{
+    int m = start;
+    for (UInteger i = 0; i < end; i++) { if (xs[i] > xs[(UInteger)m]) { m = (int)i; } }
+    return m;
+}
 + (int)spots:(const Spot *)ps with:(const int *)xs count:(UInteger)n
 {
     int s = 0;
