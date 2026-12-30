@@ -482,8 +482,8 @@ fn wraps(e: &Val, sums: bool) -> Val {
     }
 }
 
-/// A `leaf…` of `parallel.wyv` without the checks that never stop it: there `i < to` and `to - i >= 8` where it goes on by up to
-/// 8, and no more than 4096 numbers are added up. `sums`: these are `gives_small`.
+/// A `leaf…` of `parallel.wyv` without the checks that never stop it: there `i < to` and `to - i >= 16` (8 for `double`) where it
+/// goes on by up to as many, and no more than 4096 numbers are added up. `sums`: these are `gives_small`.
 fn wrapping(c: &Code, sums: bool) -> Code {
     let of = |e: &Val| wraps(e, sums);
     match c {

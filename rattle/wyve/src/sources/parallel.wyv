@@ -113,13 +113,14 @@
     return [Wyve$Parallel partInt64:from to:from + half body:body] + [Wyve$Parallel partInt64:from + half to:to body:body];
 }
 
-// Eight sums side by side, for vectors of any size, and then the halves of those.
+// Sixteen sums side by side: with eight, a CPU that adds four vectors at a time waits for the ones before.
 + (Wyve$Int64)leafInt64:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(Wyve$Int64 (^)(Wyve$UInteger i))body
 {
     Wyve$Int64 s0 = 0; Wyve$Int64 s1 = 0; Wyve$Int64 s2 = 0; Wyve$Int64 s3 = 0; Wyve$Int64 s4 = 0; Wyve$Int64 s5 = 0; Wyve$Int64 s6 = 0; Wyve$Int64 s7 = 0;
+    Wyve$Int64 s8 = 0; Wyve$Int64 s9 = 0; Wyve$Int64 s10 = 0; Wyve$Int64 s11 = 0; Wyve$Int64 s12 = 0; Wyve$Int64 s13 = 0; Wyve$Int64 s14 = 0; Wyve$Int64 s15 = 0;
     Wyve$UInteger i = from;
     while (i < to) {
-        if (to - i < 8) { break; }
+        if (to - i < 16) { break; }
         s0 += body(i + 0);
         s1 += body(i + 1);
         s2 += body(i + 2);
@@ -128,11 +129,19 @@
         s5 += body(i + 5);
         s6 += body(i + 6);
         s7 += body(i + 7);
-        i += 8;
+        s8 += body(i + 8);
+        s9 += body(i + 9);
+        s10 += body(i + 10);
+        s11 += body(i + 11);
+        s12 += body(i + 12);
+        s13 += body(i + 13);
+        s14 += body(i + 14);
+        s15 += body(i + 15);
+        i += 16;
     }
     Wyve$Int64 rest = 0;
     while (i < to) { rest += body(i); i += 1; }
-    return (((s0 + s4) + (s2 + s6)) + ((s1 + s5) + (s3 + s7))) + rest;
+    return ((((s0 + s8) + (s4 + s12)) + ((s2 + s10) + (s6 + s14))) + (((s1 + s9) + (s5 + s13)) + ((s3 + s11) + (s7 + s15)))) + rest;
 }
 
 @end
