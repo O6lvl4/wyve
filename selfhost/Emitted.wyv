@@ -1,0 +1,1242 @@
+// The text of a checked function for LLVM. Does what `flow.rt` and the first half of `emit.rt` do, for a function as it is checked, without what the
+// optimizer makes of it. Every statement gets a block of its own, the variables stay in memory, and no register outlives its block; LLVM tidies
+// that up. What may trap is its test, a branch to `.trap`, and a label to go on from. Every name made here starts with a dot, which none of a
+// source can.
+//
+// In Rattle a block is a list of instructions first, and then text. Here the text is written at once: `value:` writes what works a value out, and
+// gives back what it is called.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Functions.wyv"
+
+/// A field of an array of structs
+@interface FieldHome : Object
+@property (strong) Fields *record;
+@property UInteger at;
+@end
+@implementation FieldHome
+@end
+
+/// Where the arrays of a function really are: a field's is that of its struct
+@interface Homes : Object
+@property (strong) MutableDictionary<String *, FieldHome *> *all;
++ (Homes *)of:(Fun *)f;
+- (String *)base:(String *)x;
+/// Does it stand for all fields of its struct, if it is one?
+- (BOOL)isFirst:(String *)x;
+@end
+@implementation Homes
++ (Homes *)of:(Fun *)f
+{
+    Homes *h = [[Homes alloc] init]; h.all = [MutableDictionary dictionary];
+    for (Fields *r in f.records) {
+        // in columns it is an array like any other
+        if (r.isColumns) { continue; }
+        for (UInteger i = 0; i < r.all.count; i++) {
+            String *x = [String stringWithFormat:@"%@.%@", r.name, r.all[i].name];
+            if ([h.all objectForKey:x]) { continue; }
+            FieldHome *one = [[FieldHome alloc] init]; one.record = r; one.at = i; h.all[x] = one;
+        }
+    }
+    return h;
+}
+- (String *)base:(String *)x { FieldHome *h = self.all[x]; return h ? h.record.name : x; }
+- (BOOL)isFirst:(String *)x { FieldHome *h = self.all[x]; return !h || h.at == 0; }
+@end
+
+/// An array that a function gets by its place: the how manieth of those it hands back, and what it is called
+@interface ArrayPlace : Struct
+@property UInteger at;
+@property String *name;
+@end
+/// A parameter that is a part of what a place holds: of which array, and which part
+@interface PlacePart : Struct
+@property String *name;
+@property UInteger array;
+@property UInteger part;
+@end
+/// How a function that is called gets its arrays
+@interface PlacedCall : Object
+@property (strong) MutableArray<UInteger> *arrays;
+@property (strong) MutableArray<PlacePart> *parts;
+- (instancetype)init;
+/// The place of the parameter `x`, and 1; or 0
+- (UInteger)find:(String *)x;
+@end
+@implementation PlacedCall
+- (instancetype)init { self.arrays = [MutableArray array]; self.parts = [MutableArray array]; return self; }
+- (UInteger)find:(String *)x { for (UInteger i = 0; i < self.parts.count; i++) { if ([self.parts[i].name isEqualToString:x]) { return i + 1; } } return 0; }
+@end
+/// Constant bytes, and the array that is given them
+@interface LiteralBytes : Object
+@property (copy) String *name;
+@property (strong) MutableArray<Byte> *bytes;
+@end
+@implementation LiteralBytes
+@end
+/// What a pool keeps, each array of structs once
+@interface KeptArray : Struct
+@property String *name;
+@property UInt64 bytes;
+@property BOOL isAlone;
+@end
+
+@interface Emitted : Object
+/// All functions, by their symbols
+@property (strong) MutableDictionary<String *, Fun *> *near;
+@property BOOL isX86;
+@property (strong) Fun *f;
+@property (strong) Homes *homes;
+/// Every statement, those in loops and branches after what they are in
+@property (strong) MutableArray<Code *> *each;
+@property (strong) MutableArray<ArrayPlace> *places;
+@property (strong) MutableDictionary<String *, PlacedCall *> *placed;
+@property (strong) MutableArray<Typed> *binds;
+@property (strong) NameTable *bound;
+/// What an array holds, as the place in `kinds` and 1
+@property (strong) NameTable *elements;
+@property (strong) MutableArray<Number> *kinds;
+/// The arrays with two names, and those that are never null
+@property (strong) NameTable *shared;
+@property (strong) NameTable *steady;
+@property (strong) MutableArray<LiteralBytes *> *literals;
+@property (strong) MutableArray<String *> *lines;
+/// The block, and how many labels, instructions of the block and registers of it there are
+@property UInteger label;
+@property UInteger labels;
+@property UInteger count;
+@property UInteger registers;
++ (Emitted *)of:(Array<Fun *> *)all;
+/// Its text, or `@""` if there is something in it that is not written in Wyve yet
+- (String *)function:(Fun *)f;
+@end
+
+/// How types are written, and what is known of a function by its name
+@interface Spelled
++ (String *)type:(Number)t;
++ (UInt64)bytes:(Number)t;
++ (String *)stored:(Number)t;
++ (String *)passed:(Number)t;
++ (String *)returned:(Number)t;
++ (String *)all:(Number)first more:(Array<Number> *)more;
++ (BOOL)bytes:(Array<Byte> *)a same:(Array<Byte> *)b;
++ (BOOL)isFloat:(Number)t;
++ (BOOL)isSigned:(Number)t;
++ (String *)name:(Op)op;
++ (String *)literal:(UInt64)n type:(Number)t;
++ (String *)hexadecimal:(UInt64)n;
++ (String *)slot:(Number)t name:(String *)x;
++ (String *)word:(String *)x;
+/// A length: a parameter, a buffer's, or a product worked out on entry
++ (String *)length:(String *)n;
+/// Where the `*` of a product of two is, or 0
++ (UInteger)product:(String *)n;
++ (String *)record:(Fields *)r;
++ (UInt64)recordBytes:(Fields *)r;
++ (BOOL)isNumber:(String *)s;
++ (UInt64)number:(String *)s;
++ (BOOL)isValue:(Param *)p;
++ (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out;
++ (UInteger)labels:(Array<Code *> *)all;
+/// Is it at most one statement, after which it goes on?
++ (BOOL)goesOn:(Array<Code *> *)all;
++ (UInteger)pools:(Array<Code *> *)each;
++ (UInteger)weight:(Val *)v;
++ (UInteger)weightOf:(Array<Code *> *)each;
++ (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each;
++ (void)places:(Fun *)f homes:(Homes *)h into:(MutableArray<ArrayPlace> *)out;
++ (UInteger)part:(String *)x of:(Array<ArrayPlace> *)places;
++ (String *)inPlace:(String *)symbol;
++ (String *)keeping:(String *)symbol;
++ (String *)wholeLoad:(String *)symbol;
+@end
+@implementation Spelled
++ (String *)type:(Number)t
+{
+    switch (t) {
+        case IntNumber: case UInt32Number: return @"i32";
+        case UInt64Number: case Int64Number: case WideNumber: return @"i64";
+        case FloatNumber: return @"float";
+        case DoubleNumber: return @"double";
+        case BoolNumber: return @"i1";
+        case ByteNumber: return @"i8";
+        case NoNumber: return @"void";
+    }
+}
++ (UInt64)bytes:(Number)t { return t == ByteNumber || t == BoolNumber ? 1 : t == IntNumber || t == UInt32Number || t == FloatNumber ? 4 : 8; }
+/// An element in memory. A `BOOL` there is a byte, as C's `_Bool` is.
++ (String *)stored:(Number)t { return t == BoolNumber ? @"i8" : [Spelled type:t]; }
+/// How a value crosses a call: C leaves widening a `Byte` or a `BOOL` to whoever passes it, and to whoever returns it.
++ (String *)passed:(Number)t { String *s = [Spelled type:t]; return t == ByteNumber || t == BoolNumber ? [s stringByAppendingString:@" zeroext"] : s; }
++ (String *)returned:(Number)t { String *s = [Spelled type:t]; return t == ByteNumber || t == BoolNumber ? [@"zeroext " stringByAppendingString:s] : s; }
++ (String *)all:(Number)first more:(Array<Number> *)more
+{
+    MutableString *s = [MutableString stringWithString:@"{"]; [s appendString:[Spelled type:first]];
+    for (Number t in more) { [s appendString:@", "]; [s appendString:[Spelled type:t]]; }
+    [s appendString:@"}"]; return [s copy];
+}
++ (BOOL)bytes:(Array<Byte> *)a same:(Array<Byte> *)b { if (a.count != b.count) { return NO; } for (UInteger i = 0; i < a.count; i++) { if (a[i] != b[i]) { return NO; } } return YES; }
++ (BOOL)isFloat:(Number)t { return t == FloatNumber || t == DoubleNumber; }
++ (BOOL)isSigned:(Number)t { return t == IntNumber || t == Int64Number; }
++ (String *)name:(Op)op
+{
+    switch (op) {
+        case Add: case WrapAdd: return @"add"; case Sub: case WrapSub: return @"sub"; case Mul: case WrapMul: return @"mul"; case Div: return @"div"; case Rem: return @"rem";
+        case BitAnd: case And: return @"and"; case BitOr: case Or: return @"or"; case BitXor: return @"xor"; case ShiftLeft: case Pack: return @"shl"; case ShiftRight: case Unpack: return @"shr";
+        case Less: return @"lt"; case LessEqual: return @"le"; case Greater: return @"gt"; case GreaterEqual: return @"ge"; case Equal: return @"eq"; case NotEqual: return @"ne";
+        case Least: return @"min"; case Most: return @"max"; case Like: return @"copysign"; case NoOp: return @"";
+    }
+}
++ (String *)hexadecimal:(UInt64)n { return [String stringWithFormat:@"0x%016X", n]; }
++ (String *)literal:(UInt64)n type:(Number)t
+{
+    if (t == IntNumber || t == UInt32Number) { UInt64 low = n & 0xffffffff; return low >= 0x80000000 ? [String stringWithFormat:@"-%zu", 0x100000000 - low] : [String stringWithFormat:@"%zu", low]; }
+    if (t == Int64Number && n >> 63 == 1) { return [String stringWithFormat:@"-%zu", ~n + 1]; }
+    // LLVM spells a `float` as the bits of the equal `double`
+    if (t == FloatNumber) { float x = [Bits toFloat:n & 0xffffffff]; return [Spelled hexadecimal:x != x ? 0x7ff8000000000000 : [Bits ofDouble:(double)x]]; }
+    if (t == DoubleNumber) { return [Spelled hexadecimal:n]; }
+    return [String stringWithFormat:@"%zu", n];
+}
+/// A variable's place on the stack. Scopes may use one name for different types.
++ (String *)slot:(Number)t name:(String *)x { return [String stringWithFormat:@"%%.s.%@.%@", t == Int64Number ? @"long" : t == UInt32Number ? @"uint" : [Spelled type:t], x]; }
++ (String *)word:(String *)x { return [@"%.s.i64." stringByAppendingString:x]; }
++ (UInteger)product:(String *)n
+{
+    UInteger at = 0; UInteger stars = 0;
+    for (UInteger i = 0; i < n.length; i++) { if (n[i] == '*') { stars += 1; at = i; } }
+    return stars == 1 ? at : 0;
+}
++ (String *)length:(String *)n
+{
+    if ([n isEqualToString:@"1"]) { return n; }
+    UInteger at = [Spelled product:n];
+    return at == 0 ? [@"%" stringByAppendingString:n] : [String stringWithFormat:@"%%.size.%@.%@", [n substringToIndex:at], [n substringFromIndex:at + 1]];
+}
+/// A struct as LLVM lays it out, which is as C does.
++ (String *)record:(Fields *)r
+{
+    if (r.hasLayout) { return [String stringWithFormat:@"[%zu x i8]", r.size]; }
+    MutableArray<String *> *all = [MutableArray array];
+    for (Typed t in r.all) { [all addObject:[Spelled stored:t.type]]; }
+    return [String stringWithFormat:@"{ %@ }", [all componentsJoinedByString:@", "]];
+}
++ (UInt64)recordBytes:(Fields *)r
+{
+    if (r.hasLayout) { return r.size; }
+    UInt64 n = 0; UInt64 most = 1;
+    for (Typed t in r.all) { UInt64 k = [Spelled bytes:t.type]; n = (n + k - 1) / k * k + k; most = MAX(most, k); }
+    return (n + most - 1) / most * most;
+}
++ (BOOL)isNumber:(String *)s { for (UInteger i = 0; i < s.length; i++) { if (s[i] < '0' || s[i] > '9') { return NO; } } return s.length > 0; }
++ (UInt64)number:(String *)s { UInt64 n = 0; for (UInteger i = 0; i < s.length; i++) { n = n * 10 + (UInt64)(s[i] - '0'); } return n; }
++ (BOOL)isValue:(Param *)p { return !p.isPointer && p.typeName.length == 0; }
++ (void)each:(Array<Code *> *)all into:(MutableArray<Code *> *)out
+{
+    for (Code *c in all) {
+        [out addObject:c];
+        if (c.kind == IfCode || c.kind == WhileCode) { [Spelled each:c.body into:out]; }
+        if (c.kind == IfCode) { [Spelled each:c.otherwise into:out]; }
+    }
+}
+/// How many labels `put:from:to:` takes for these
++ (UInteger)labels:(Array<Code *> *)all
+{
+    UInteger n = all.count == 0 ? 0 : all.count - 1;
+    for (Code *c in all) {
+        if (c.kind == IfCode) { n += 2 + [Spelled labels:c.body] + [Spelled labels:c.otherwise]; }
+        if (c.kind == WhileCode) { n += 1 + [Spelled labels:c.body]; }
+    }
+    return n;
+}
++ (BOOL)goesOn:(Array<Code *> *)all
+{
+    if (all.count != 1) { return all.count == 0; }
+    switch (all[0].kind) {
+        case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case CallCode: return NO;
+        default: return YES;
+    }
+}
++ (UInteger)pools:(Array<Code *> *)each { UInteger most = 0; for (Code *c in each) { if (c.kind == OpenCode) { most = MAX(most, c.level + 1); } } return most; }
++ (UInteger)weight:(Val *)v
+{
+    UInteger n = 1;
+    switch (v.kind) {
+        case BinVal: case CmpVal: n = 3; break;
+        case NegVal: case MathVal: case ConvVal: case BitsVal: n = 2; break;
+        case LoadVal: n = 5; break;
+        case EightVal: n = 12; break;
+        case VarVal: case LitVal: case FmaVal: case SizeVal: break;
+    }
+    for (Val *p in v.parts) { n += [Spelled weight:p]; }
+    return n;
+}
+/// About how much there is to compile
++ (UInteger)weightOf:(Array<Code *> *)each
+{
+    UInteger n = 0;
+    for (Code *c in each) {
+        for (Val *v in c.values) { if (c.kind != AllocCode) { n += [Spelled weight:v]; } }
+        n += c.kind == IfCode || c.kind == WhileCode ? 3 : c.kind == SetCode || c.kind == GiveCode ? 1 : 5;
+        if (c.kind == CallCode) { for (Argument *a in c.call.args) { n += [Spelled weight:a.value] + 2; } n += 4 * c.call.checks.count; }
+    }
+    return n;
+}
+/// Does it get a copy of itself to call? Small ones do that call themselves.
++ (BOOL)isTwice:(Fun *)f each:(Array<Code *> *)each
+{
+    BOOL again = NO;
+    for (Code *c in each) {
+        if (c.kind == BytesCode || c.kind == OpenCode) { return NO; }
+        if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { again = YES; }
+    }
+    return again && f.buffers.count == 0 && f.accel == 0 && !f.isTask && !f.isMarked && [Spelled weightOf:each] <= 80;
+}
+/// The arrays that `f` gets by their places. From three on that it can grow, a function gets for each only the place where the caller keeps it:
+/// three values in and three back for each are more than there are registers.
++ (void)places:(Fun *)f homes:(Homes *)h into:(MutableArray<ArrayPlace> *)out
+{
+    if (f.hands.count < 3 || f.isTask || f.isHere || f.accel != 0 || f.isApart || f.within.count > 0) { return; }
+    MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    if ([Spelled isTwice:f each:each]) { return; }
+    MutableSet<String *> *there = [MutableSet set]; for (Param *p in f.params) { [there addObject:[h base:p.name]]; }
+    UInteger at = 0;
+    for (NamePair x in f.hands) {
+        if (![h isFirst:x.first]) { continue; }
+        String *name = [h base:x.first]; BOOL all = YES;
+        for (String *w in @[@".in.", @".room.", @".had."]) { all = all && [there containsObject:[w stringByAppendingString:name]]; }
+        if (all) { ArrayPlace p = [ArrayPlace new]; p.at = at; p.name = name; [out addObject:p]; }
+        at += 1;
+    }
+    if (out.count < 3) { [out removeAllObjects]; }
+}
+/// 1 and three times which of the places it is of, and which part; or 0
++ (UInteger)part:(String *)x of:(Array<ArrayPlace> *)places
+{
+    for (UInteger i = 0; i < places.count; i++) {
+        String *name = places[i].name;
+        if ([x isEqualToString:[@".in." stringByAppendingString:name]]) { return 3 * i + 1; }
+        if ([x isEqualToString:[@".room." stringByAppendingString:name]]) { return 3 * i + 2; }
+        if ([x isEqualToString:[@".had." stringByAppendingString:name]]) { return 3 * i + 3; }
+    }
+    return 0;
+}
+/// Methods of the language that are always put in place, or never: see `in_place` in `emit.rt`
++ (String *)inPlace:(String *)symbol
+{
+    for (String *w in @[@"Wyve$String__isEqualToString_", @"Wyve$String__compare_", @"Wyve$String__orderBefore_", @"Wyve$String__orderShort_", @"Wyve$String__orderOfFew_",
+                        @"Wyve$Bytes_manySame_and_count_", @"Wyve$Bytes_nearDifferenceOf_and_count_"]) { if ([symbol isEqualToString:w]) { return @"alwaysinline "; } }
+    for (String *w in @[@"Wyve$String__orderUneven_", @"Wyve$Bytes_same_and_count_", @"Wyve$Bytes_restSame_and_count_"]) { if ([symbol isEqualToString:w]) { return @"noinline "; } }
+    if (![symbol hasPrefix:@"Wyve$Math_"]) { return @""; }
+    String *name = [symbol substringFromIndex:10];
+    return [name hasPrefix:@"table"] ? @"alwaysinline " : [name hasPrefix:@"far"] || [name hasPrefix:@"odd"] ? @"noinline " : @"inlinehint ";
+}
+/// Those that keep the registers of who calls them
++ (String *)keeping:(String *)symbol
+{
+    return [symbol isEqualToString:@"Wyve$Bytes_same_and_count_"] || [symbol isEqualToString:@"Wyve$Bytes_restSame_and_count_"] ? @"preserve_mostcc " : @"";
+}
+/// The first bytes of a string as one number, by one load: see `whole_load` in `emit.rt`
++ (String *)wholeLoad:(String *)symbol
+{
+    BOOL turned = [symbol isEqualToString:@"Wyve$String__eightInOrder"]; BOOL isFour = [symbol isEqualToString:@"Wyve$String__fourInOrder"];
+    if (!turned && !isFour && ![symbol isEqualToString:@"Wyve$String__eight"]) { return @""; }
+    String *t = isFour ? @"i32" : @"i64";
+    String *head = [String stringWithFormat:@"  %%.few = icmp ult i64 %%self.length, %d\n  br i1 %%.few, label %%.trap, label %%.there\n.there:\n  %%.v = load %@, ptr %%self.bytes, align 1\n", isFour ? 4 : 8, t];
+    String *turn = turned || isFour ? [String stringWithFormat:@"  %%.t = call %@ @llvm.bswap.%@(%@ %%.v)\n", t, t, t] : @"  %.t = add i64 %.v, 0\n";
+    String *end = isFour ? @"  %.w = zext i32 %.t to i64\n  ret i64 %.w\n" : @"  ret i64 %.t\n";
+    return [String stringWithFormat:@"%@%@%@.trap:\n  call void @llvm.trap()\n  unreachable\n}\n", head, turn, end];
+}
+@end
+
+@interface Emitted (Lines)
+- (void)line:(String *)s;
+/// Traps if `bad`, or goes on at a new label.
+- (void)guard:(String *)bad tag:(String *)tag;
+/// The next instruction of this block, as a part of the names that it makes
+- (String *)tag;
+/// The next register
+- (String *)result;
+/// How what the array `x` holds is written
+- (String *)element:(String *)x;
+- (UInt64)elementBytes:(String *)x type:(Number)t;
+/// Where an array starts and how long it is. One that is bound along the way is in memory, which this loads.
+- (NamePair)fetch:(String *)x length:(String *)n tag:(String *)tag;
+/// The address of `x[i]`, from where `x` starts
+- (String *)address:(String *)element of:(String *)x from:(String *)start at:(String *)i;
+/// Asks whether `i` is within, and names the address `%.p`
+- (void)index:(Number)t of:(String *)x length:(String *)n at:(String *)i tag:(String *)tag;
+- (void)overflow:(String *)sign op:(String *)op type:(String *)ty to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag;
+/// `a * b`, or the largest number if that does not fit
+- (void)product:(String *)d of:(String *)a and:(String *)b;
+- (BOOL)isAlone:(String *)x;
+/// The fields of a struct lie together: a second name for one is a second name for all.
+- (BOOL)isWholeAlone:(String *)x;
+/// The constant for the bytes that the array `x` is given, which can be several
+- (String *)literal:(String *)x bytes:(Array<Byte> *)d;
+- (void)keep:(String *)x start:(String *)start length:(String *)n;
+- (void)kept:(Array<Typed> *)xs into:(MutableArray<KeptArray> *)out;
+@end
+@implementation Emitted (Lines)
+- (void)line:(String *)s { [self.lines addObject:s]; }
+- (void)guard:(String *)bad tag:(String *)tag
+{
+    [self line:[String stringWithFormat:@"br i1 %@, label %%.trap, label %%.go%@", bad, tag]];
+    [self line:[String stringWithFormat:@".go%@:", tag]];
+}
+- (String *)tag { UInteger n = self.count; self.count += 1; return [String stringWithFormat:@"%zu.%zu", self.label, n]; }
+- (String *)result { UInteger n = self.registers; self.registers += 1; return [String stringWithFormat:@"%%.r%zu.%zu", self.label, n]; }
+- (String *)element:(String *)x { UInteger k = [self.elements of:x]; return k == 0 ? @"; no such array" : [Spelled stored:self.kinds[k - 1]]; }
+- (UInt64)elementBytes:(String *)x type:(Number)t { FieldHome *h = self.homes.all[x]; return h ? [Spelled recordBytes:h.record] : [Spelled bytes:t]; }
+- (NamePair)fetch:(String *)x length:(String *)n tag:(String *)tag
+{
+    NamePair p = [NamePair new]; String *base = [self.homes base:x];
+    if ([self.bound of:x] == 0) { p.first = [@"%" stringByAppendingString:base]; p.second = [Spelled length:n]; return p; }
+    p.first = [@"%.d" stringByAppendingString:tag]; p.second = [@"%.z" stringByAppendingString:tag];
+    [self line:[String stringWithFormat:@"%@ = load ptr, ptr %%.ptr.%@", p.first, base]];
+    [self line:[String stringWithFormat:@"%@ = load i64, ptr %%.len.%@", p.second, base]];
+    return p;
+}
+- (String *)address:(String *)element of:(String *)x from:(String *)start at:(String *)i
+{
+    FieldHome *h = self.homes.all[x];
+    if (!h) { return [String stringWithFormat:@"getelementptr inbounds %@, ptr %@, i64 %@", element, start, i]; }
+    String *r = [Spelled record:h.record];
+    if (!h.record.hasLayout) { return [String stringWithFormat:@"getelementptr inbounds %@, ptr %@, i64 %@, i32 %zu", r, start, i, h.at]; }
+    return [String stringWithFormat:@"getelementptr inbounds %@, ptr %@, i64 %@, i64 %zu", r, start, i, h.at < h.record.starts.count ? h.record.starts[h.at] : 0];
+}
+- (void)index:(Number)t of:(String *)x length:(String *)n at:(String *)i tag:(String *)tag
+{
+    NamePair p = [self fetch:x length:n tag:tag];
+    [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", tag, i, p.second]];
+    [self guard:[@"%.o" stringByAppendingString:tag] tag:tag];
+    String *at = [self address:[Spelled stored:t] of:x from:p.first at:i];
+    [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
+}
+- (void)overflow:(String *)sign op:(String *)op type:(String *)ty to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag
+{
+    String *bad = [@"%.o" stringByAppendingString:tag];
+    // of a subtraction without a sign, LLVM can only drop the test if it is a comparison
+    if ([sign isEqualToString:@"u"] && [op isEqualToString:@"sub"]) {
+        [self line:[String stringWithFormat:@"%@ = icmp ult %@ %@, %@", bad, ty, a, b]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = sub nuw %@ %@, %@", d, ty, a, b]];
+        return;
+    }
+    [self line:[String stringWithFormat:@"%%.w%@ = call {%@, i1} @llvm.%@%@.with.overflow.%@(%@ %@, %@ %@)", tag, ty, sign, op, ty, ty, a, ty, b]];
+    [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 1", bad, ty, tag]]; [self guard:bad tag:tag];
+    [self line:[String stringWithFormat:@"%@ = extractvalue {%@, i1} %%.w%@, 0", d, ty, tag]];
+}
+- (void)product:(String *)d of:(String *)a and:(String *)b
+{
+    [self line:[String stringWithFormat:@"%@.w = call {i64, i1} @llvm.umul.with.overflow.i64(i64 %@, i64 %@)", d, a, b]];
+    [self line:[String stringWithFormat:@"%@.l = extractvalue {i64, i1} %@.w, 0", d, d]];
+    [self line:[String stringWithFormat:@"%@.o = extractvalue {i64, i1} %@.w, 1", d, d]];
+    [self line:[String stringWithFormat:@"%@ = select i1 %@.o, i64 -1, i64 %@.l", d, d, d]];
+}
+- (BOOL)isAlone:(String *)x { return [self.f.alone containsObject:x] || [self.shared of:x] == 0; }
+- (BOOL)isWholeAlone:(String *)x
+{
+    FieldHome *h = self.homes.all[x];
+    if (!h) { return [self isAlone:x]; }
+    for (Typed t in h.record.all) { if (![self isAlone:[String stringWithFormat:@"%@.%@", h.record.name, t.name]]) { return NO; } }
+    return YES;
+}
+- (String *)literal:(String *)x bytes:(Array<Byte> *)d
+{
+    UInteger k = 0;
+    for (LiteralBytes *l in self.literals) {
+        if (![l.name isEqualToString:x]) { continue; }
+        if ([Spelled bytes:l.bytes same:d]) { return k == 0 ? x : [String stringWithFormat:@"%@.%zu", x, k]; }
+        k += 1;
+    }
+    return x;
+}
+- (void)keep:(String *)x start:(String *)start length:(String *)n
+{
+    [self line:[String stringWithFormat:@"store ptr %@, ptr %%.ptr.%@", start, x]];
+    [self line:[String stringWithFormat:@"store i64 %@, ptr %%.len.%@", n, x]];
+}
+- (void)kept:(Array<Typed> *)xs into:(MutableArray<KeptArray> *)out
+{
+    for (Typed t in xs) {
+        if (![self.homes isFirst:t.name]) { continue; }
+        KeptArray k = [KeptArray new]; k.name = [self.homes base:t.name]; k.bytes = [self elementBytes:t.name type:t.type]; k.isAlone = [self isWholeAlone:t.name];
+        [out addObject:k];
+    }
+}
+@end
+
+@interface Emitted (Values)
+/// Writes what works `v` out, and gives back what it is called.
+- (String *)value:(Val *)v;
+- (void)arithmetic:(Number)t op:(Op)op to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag;
+/// `sqrt(x)` and its like. The least whole number has no `abs`.
+- (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag;
+/// The test that a value fits, then LLVM's instruction, which is only defined if it does
+- (void)from:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag;
+- (void)bitsFrom:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag;
+- (void)eight:(Val *)v at:(String *)i hash:(String *)h to:(String *)d tag:(String *)tag;
+@end
+@implementation Emitted (Values)
+- (String *)value:(Val *)v
+{
+    if (v.kind == LitVal) { return [Spelled literal:v.bits type:v.type]; }
+    String *a = @""; String *b = @""; String *c = @"";
+    if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
+    if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
+    if (v.parts.count > 2) { c = [self value:v.parts[2]]; }
+    String *d = [self result]; String *tag = [self tag]; Number t = v.type; String *ty = [Spelled type:t];
+    switch (v.kind) {
+        case VarVal: [self line:[String stringWithFormat:@"%@ = load %@, ptr %@", d, ty, [Spelled slot:t name:v.name]]]; break;
+        case LitVal: break;
+        case BinVal: [self arithmetic:t op:v.op to:d of:a and:b tag:tag]; break;
+        case NegVal: [self line:[String stringWithFormat:@"%@ = fneg %@ %@", d, ty, a]]; break;
+        case FmaVal: [self line:[String stringWithFormat:@"%@ = call %@ @llvm.fma.%@(%@ %@, %@ %@, %@ %@)", d, ty, t == FloatNumber ? @"f32" : @"f64", ty, a, ty, b, ty, c]]; break;
+        case MathVal: [self math:t name:v.name to:d of:a tag:tag]; break;
+        case CmpVal: {
+            BOOL same = v.op == Equal || v.op == NotEqual;
+            String *how = [Spelled isFloat:t] ? (v.op == NotEqual ? @"fcmp u" : @"fcmp o") : same ? @"icmp " : [Spelled isSigned:t] ? @"icmp s" : @"icmp u";
+            [self line:[String stringWithFormat:@"%@ = %@%@ %@ %@, %@", d, how, [Spelled name:v.op], ty, a, b]];
+            break;
+        }
+        case ConvVal: [self from:t to:v.to result:d of:a tag:tag]; break;
+        case BitsVal: [self bitsFrom:t to:v.to result:d of:a tag:tag]; break;
+        case LoadVal:
+            [self index:t of:v.name length:v.limit at:a tag:tag];
+            if (t == BoolNumber) {
+                [self line:[String stringWithFormat:@"%%.y%@ = load i8, ptr %%.p%@, align 1", tag, tag]];
+                [self line:[String stringWithFormat:@"%@ = icmp ne i8 %%.y%@, 0", d, tag]];
+            } else { [self line:[String stringWithFormat:@"%@ = load %@, ptr %%.p%@, align %zu", d, ty, tag, [Spelled bytes:t]]]; }
+            break;
+        case SizeVal: { NamePair p = [self fetch:v.name length:v.limit tag:tag]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", d, p.second]]; break; }
+        case EightVal: [self eight:v at:a hash:b to:d tag:tag]; break;
+    }
+    return d;
+}
+- (void)arithmetic:(Number)t op:(Op)op to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag
+{
+    String *ty = [Spelled type:t]; String *name = [Spelled name:op]; String *sign = [Spelled isSigned:t] ? @"s" : @"u"; String *bad = [@"%.o" stringByAppendingString:tag];
+    if (op == Like) { [self line:[String stringWithFormat:@"%@ = call %@ @llvm.copysign.%@(%@ %@, %@ %@)", d, ty, t == FloatNumber ? @"f32" : @"f64", ty, a, ty, b]]; return; }
+    if (op == Least || op == Most) {
+        if (![Spelled isFloat:t]) { [self line:[String stringWithFormat:@"%@ = call %@ @llvm.%@%@.%@(%@ %@, %@ %@)", d, ty, sign, name, ty, ty, a, ty, b]]; return; }
+        // as in Foundation: `a < b ? a : b`, and `a < b ? b : a`
+        [self line:[String stringWithFormat:@"%@ = fcmp olt %@ %@, %@", bad, ty, a, b]];
+        [self line:[String stringWithFormat:@"%@ = select i1 %@, %@ %@, %@ %@", d, bad, ty, op == Least ? a : b, ty, op == Least ? b : a]];
+        return;
+    }
+    if ([Spelled isFloat:t]) { [self line:[String stringWithFormat:@"%@ = f%@ %@ %@, %@", d, name, ty, a, b]]; return; }
+    if (op == Add || op == Sub || op == Mul) { [self overflow:sign op:name type:ty to:d of:a and:b tag:tag]; return; }
+    if (op == Div || op == Rem) {
+        String *zero = [@"%.z" stringByAppendingString:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, 0", zero, ty, b]]; [self guard:zero tag:tag];
+        if ([Spelled isSigned:t]) {
+            [self line:[String stringWithFormat:@"%%.m%@ = icmp eq %@ %@, %@", tag, ty, a, t == IntNumber ? @"-2147483648" : @"-9223372036854775808"]];
+            [self line:[String stringWithFormat:@"%%.n%@ = icmp eq %@ %@, -1", tag, ty, b]];
+            [self line:[String stringWithFormat:@"%@ = and i1 %%.m%@, %%.n%@", bad, tag, tag]]; [self guard:bad tag:[tag stringByAppendingString:@"b"]];
+        }
+        [self line:[String stringWithFormat:@"%@ = %@%@ %@ %@, %@", d, sign, name, ty, a, b]];
+        return;
+    }
+    if (op == ShiftLeft || op == ShiftRight) {
+        [self line:[String stringWithFormat:@"%@ = icmp uge %@ %@, %zu", bad, ty, b, 8 * [Spelled bytes:t]]]; [self guard:bad tag:tag];
+        name = op == ShiftLeft ? @"shl" : [Spelled isSigned:t] ? @"ashr" : @"lshr";
+    }
+    if (op == Unpack) { name = @"shr"; }
+    [self line:[String stringWithFormat:@"%@ = %@ %@ %@, %@", d, name, ty, a, b]];
+}
+- (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag
+{
+    String *ty = [Spelled type:t];
+    // LLVM puts sums in an order of its own, but not through this. It is no instruction
+    if ([f isEqualToString:@"#ahead"]) { [self line:[String stringWithFormat:@"%@ = call %@ asm \"\", \"=r,0\"(%@ %@)", d, ty, ty, a]]; return; }
+    // what it says stands at the jump
+    if ([f hasPrefix:@"#"] || [f isEqualToString:@"__builtin_unpredictable"]) { [self line:[String stringWithFormat:@"%@ = or i1 %@, false", d, a]]; return; }
+    if ([f isEqualToString:@"abs"]) {
+        String *bad = [@"%.o" stringByAppendingString:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp eq %@ %@, %@", bad, ty, a, [ty isEqualToString:@"i32"] ? @"-2147483648" : @"-9223372036854775808"]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = call %@ @llvm.abs.%@(%@ %@, i1 true)", d, ty, ty, ty, a]];
+        return;
+    }
+    [self line:[String stringWithFormat:@"%@ = call %@ @llvm.%@.%@(%@ %@)", d, ty, f, t == FloatNumber ? @"f32" : @"f64", ty, a]];
+}
+- (void)from:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag
+{
+    String *from = [Spelled type:a]; String *to = [Spelled type:b]; String *bad = [@"%.o" stringByAppendingString:tag];
+    if ([Spelled isFloat:b]) {
+        String *how = a == FloatNumber ? @"fpext" : a == DoubleNumber ? @"fptrunc" : [Spelled isSigned:a] ? @"sitofp" : @"uitofp";
+        [self line:[String stringWithFormat:@"%@ = %@ %@ %@ to %@", d, how, from, v, to]];
+        return;
+    }
+    if ([Spelled isFloat:a]) {
+        // the nearest bounds that the type itself can hold; the high one is always excluded
+        BOOL far = b == Int64Number || (b == IntNumber && a == FloatNumber);
+        String *low = b == Int64Number ? @"-9223372036854775808.0" : b != IntNumber ? @"-1.0" : a == FloatNumber ? @"-2147483648.0" : @"-2147483649.0";
+        String *high = b == IntNumber ? @"2147483648.0" : b == Int64Number ? @"9223372036854775808.0" : b == UInt64Number ? @"18446744073709551616.0" : b == UInt32Number ? @"4294967296.0" : @"256.0";
+        [self line:[String stringWithFormat:@"%%.lo%@ = fcmp %@ %@ %@, %@", tag, far ? @"oge" : @"ogt", from, v, low]];
+        [self line:[String stringWithFormat:@"%%.hi%@ = fcmp olt %@ %@, %@", tag, from, v, high]];
+        [self line:[String stringWithFormat:@"%%.in%@ = and i1 %%.lo%@, %%.hi%@", tag, tag, tag]];
+        [self line:[String stringWithFormat:@"%@ = xor i1 %%.in%@, true", bad, tag]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%@ = %@ %@ %@ to %@", d, [Spelled isSigned:b] ? @"fptosi" : @"fptoui", from, v, to]];
+        return;
+    }
+    if (a == ByteNumber) { [self line:[String stringWithFormat:@"%@ = zext i8 %@ to %@", d, v, to]]; return; }
+    if (a == IntNumber && b == Int64Number) { [self line:[String stringWithFormat:@"%@ = sext i32 %@ to i64", d, v]]; return; }
+    if (a == UInt32Number && (b == Int64Number || b == UInt64Number)) { [self line:[String stringWithFormat:@"%@ = zext i32 %@ to i64", d, v]]; return; }
+    String *last = @"";
+    if (b == ByteNumber) {
+        [self line:[String stringWithFormat:@"%@ = icmp ugt %@ %@, 255", bad, from, v]]; last = [String stringWithFormat:@"trunc %@ %@ to i8", from, v];
+    } else if (a == UInt32Number || (a == IntNumber && b == UInt32Number)) {
+        [self line:[String stringWithFormat:@"%@ = icmp slt i32 %@, 0", bad, v]]; last = [String stringWithFormat:@"add i32 %@, 0", v];
+    } else if (b == UInt32Number) {
+        [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 4294967295", bad, v]]; last = [String stringWithFormat:@"trunc i64 %@ to i32", v];
+    } else if (a == IntNumber) {
+        [self line:[String stringWithFormat:@"%@ = icmp slt i32 %@, 0", bad, v]]; last = [String stringWithFormat:@"zext i32 %@ to i64", v];
+    } else if (b != IntNumber) {
+        [self line:[String stringWithFormat:@"%@ = icmp slt i64 %@, 0", bad, v]]; last = [String stringWithFormat:@"add i64 %@, 0", v];
+    } else if (a == Int64Number) {
+        [self line:[String stringWithFormat:@"%%.t%@ = trunc i64 %@ to i32", tag, v]];
+        [self line:[String stringWithFormat:@"%%.x%@ = sext i32 %%.t%@ to i64", tag, tag]];
+        [self line:[String stringWithFormat:@"%@ = icmp ne i64 %%.x%@, %@", bad, tag, v]]; last = [String stringWithFormat:@"add i32 %%.t%@, 0", tag];
+    } else {
+        [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 2147483647", bad, v]]; last = [String stringWithFormat:@"trunc i64 %@ to i32", v];
+    }
+    [self guard:bad tag:tag]; [self line:[String stringWithFormat:@"%@ = %@", d, last]];
+}
+- (void)bitsFrom:(Number)a to:(Number)b result:(String *)d of:(String *)v tag:(String *)tag
+{
+    if (b == DoubleNumber) { [self line:[String stringWithFormat:@"%@ = bitcast i64 %@ to double", d, v]]; return; }
+    if (b == FloatNumber) {
+        String *bad = [@"%.o" stringByAppendingString:tag];
+        [self line:[String stringWithFormat:@"%@ = icmp ugt i64 %@, 4294967295", bad, v]]; [self guard:bad tag:tag];
+        [self line:[String stringWithFormat:@"%%.s%@ = trunc i64 %@ to i32", tag, v]];
+        [self line:[String stringWithFormat:@"%@ = bitcast i32 %%.s%@ to float", d, tag]];
+        return;
+    }
+    BOOL wide = a == DoubleNumber; String *t = wide ? @"double" : @"float"; String *int_ = wide ? @"i64" : @"i32";
+    [self line:[String stringWithFormat:@"%%.b%@ = bitcast %@ %@ to %@", tag, t, v, int_]];
+    if ([self.f.interface isEqualToString:@"Wyve$Math"]) {
+        // a NaN comes out as one there, whatever its bits are used for on the way, and asking takes time on it
+        [self line:[String stringWithFormat:@"%%.s%@ = add %@ %%.b%@, 0", tag, int_, tag]];
+    } else {
+        [self line:[String stringWithFormat:@"%%.q%@ = fcmp oeq %@ %@, %@", tag, t, v, v]];
+        [self line:[String stringWithFormat:@"%%.s%@ = select i1 %%.q%@, %@ %%.b%@, %@ %@", tag, tag, int_, tag, int_, wide ? @"9221120237041090560" : @"2143289344"]];
+    }
+    [self line:wide ? [String stringWithFormat:@"%@ = add i64 %%.s%@, 0", d, tag] : [String stringWithFormat:@"%@ = zext i32 %%.s%@ to i64", d, tag]];
+}
+- (void)eight:(Val *)v at:(String *)i hash:(String *)h to:(String *)d tag:(String *)tag
+{
+    NamePair p = [self fetch:v.name length:v.limit tag:tag]; String *bad = [@"%.o" stringByAppendingString:tag];
+    // `i` is below the length, which is far from 2^64, or the first question says no
+    [self line:[String stringWithFormat:@"%%.e%@ = add i64 %@, 7", tag, i]];
+    [self line:[String stringWithFormat:@"%%.f%@ = icmp uge i64 %@, %@", tag, i, p.second]];
+    [self line:[String stringWithFormat:@"%%.h%@ = icmp uge i64 %%.e%@, %@", tag, tag, p.second]];
+    [self line:[String stringWithFormat:@"%@ = or i1 %%.f%@, %%.h%@", bad, tag, tag]]; [self guard:bad tag:tag];
+    String *at = [self address:@"i64" of:v.name from:p.first at:i]; [self line:[String stringWithFormat:@"%%.p%@ = %@", tag, at]];
+    if (h.length > 0) { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight(ptr %%.p%@, i64 %@)", d, tag, h]]; }
+    else { [self line:[String stringWithFormat:@"%@ = call i64 @wyve_eight_taken(ptr %%.p%@)", d, tag]]; }
+}
+@end
+
+@interface Emitted (Statements)
+/// The blocks of these, from the label `s` on, and what comes after them at the label `e`
+- (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e;
+- (void)one:(Code *)c from:(UInteger)s to:(UInteger)e;
+- (void)begin:(UInteger)label;
+/// What LLVM is told of the jump that `c` is
+- (String *)said:(Code *)c;
+- (void)jump:(UInteger)label;
+- (void)grow:(Code *)c;
+- (void)open:(Code *)c;
+- (void)close:(Code *)c;
+- (void)part:(Code *)c;
+- (void)hand:(Code *)c;
+/// Frees the buffers that are not on the stack.
+- (void)frees;
+/// How many elements of a fixed, small number a buffer has, which can live on the stack; or 0
+- (UInt64)onStack:(Buffer *)b;
+- (void)buffer:(Buffer *)b label:(UInteger)label;
+@end
+
+@interface Emitted (Calls)
+/// A call: the questions about lengths, the call, and its result into its place
+- (void)call:(Calling *)c next:(UInteger)next;
+- (void)checks:(Calling *)c given:(Array<String *> *)given;
+/// What the parameter `x` is given: a number, or what a pointer is moved on by
+- (String *)given:(String *)x number:(BOOL)number of:(Calling *)c in:(Array<String *> *)given;
+/// Where the callee finds an array and puts it back: where this function got it from, if it did, and nothing has to be moved
+- (String *)place:(UInteger)j of:(Calling *)c backs:(Array<Taken> *)backs;
+/// 1 and three times which of the arrays an argument is of, and which part, if the callee gets it by a place; or 0
+- (UInteger)part:(UInteger)j of:(Calling *)c;
+@end
+@implementation Emitted (Calls)
+- (String *)given:(String *)x number:(BOOL)number of:(Calling *)c in:(Array<String *> *)given
+{
+    // `xs.count` may be how many there are, and the fields `count` of what is in `xs`
+    for (UInteger i = 0; i < MIN(c.names.count, c.args.count); i++) { if (c.args[i].isPointer != number && [c.names[i] isEqualToString:x]) { return given[i]; } }
+    return number ? @"; no such length" : @"; no such pointer";
+}
+- (void)checks:(Calling *)c given:(Array<String *> *)given
+{
+    MutableSet<String *> *asked = [MutableSet set];
+    for (UInteger j = 0; j < c.checks.count; j++) {
+        Fits k = c.checks[j]; String *tag = [String stringWithFormat:@"%zu.q%zu", self.label, j]; String *off = [self given:k.name number:NO of:c in:given];
+        String *passed = [c passed:k.name];
+        // the fields of one array of structs are as many, and are asked about once
+        String *whose = passed.length > 0 && [self.bound of:passed] > 0 ? [self.homes base:passed] : @"";
+        String *key = [String stringWithFormat:@"%@\n%@\n%@\n%@", whose, k.within, k.limit, off];
+        if ([asked containsObject:key]) { continue; }
+        [asked addObject:key];
+        // off + n <= length, without overflow
+        String *length = [Spelled length:k.within];
+        if (passed.length > 0) { NamePair p = [self fetch:passed length:k.within tag:tag]; length = p.second; }
+        String *n = k.limit; UInteger star = [Spelled product:n];
+        if (star > 0) {
+            String *a = [self given:[n substringToIndex:star] number:YES of:c in:given]; String *b = [self given:[n substringFromIndex:star + 1] number:YES of:c in:given];
+            n = [@"%.k" stringByAppendingString:tag]; [self product:n of:a and:b];
+        } else if (![n isEqualToString:@"1"]) { n = [self given:n number:YES of:c in:given]; }
+        // a struct is passed as so many arrays of one element: what the numbers say by themselves is not asked
+        BOOL known = [Spelled isNumber:off];
+        if (known && [Spelled isNumber:n] && [Spelled isNumber:length]) {
+            UInt64 from = [Spelled number:off]; UInt64 most = [Spelled number:length];
+            if (from <= most && [Spelled number:n] <= most - from) { continue; }
+        }
+        String *left = length;
+        if (!known || [Spelled number:off] != 0) {
+            [self line:[String stringWithFormat:@"%%.f%@ = icmp ugt i64 %@, %@", tag, off, length]]; [self guard:[@"%.f" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"a"]];
+            left = [@"%.e" stringByAppendingString:tag]; [self line:[String stringWithFormat:@"%@ = sub i64 %@, %@", left, length, off]];
+        }
+        [self line:[String stringWithFormat:@"%%.g%@ = icmp ugt i64 %@, %@", tag, n, left]]; [self guard:[@"%.g" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"b"]];
+    }
+}
+- (UInteger)part:(UInteger)j of:(Calling *)c
+{
+    PlacedCall *p = self.placed[c.symbol];
+    if (!p || j >= c.names.count) { return 0; }
+    UInteger k = [p find:c.names[j]];
+    return k == 0 ? 0 : 3 * p.parts[k - 1].array + p.parts[k - 1].part + 1;
+}
+- (String *)place:(UInteger)j of:(Calling *)c backs:(Array<Taken> *)backs
+{
+    PlacedCall *p = self.placed[c.symbol]; String *own = [String stringWithFormat:@"%%.back.%zu", j];
+    if (!p || j >= backs.count || ![p.arrays containsObject:j]) { return own; }
+    String *x = [self.homes base:backs[j].name];
+    // only if it is this array that is passed there
+    BOOL isPassed = NO;
+    for (UInteger i = 0; i < c.args.count; i++) { Argument *a = c.args[i]; if (a.isPointer && [self part:i of:c] == 3 * j + 1 && [[self.homes base:a.name] isEqualToString:x]) { isPassed = YES; } }
+    if (!isPassed) { return own; }
+    for (ArrayPlace q in self.places) { if ([q.name isEqualToString:x]) { return [String stringWithFormat:@"%%.hand.%zu", q.at]; } }
+    return own;
+}
+- (void)call:(Calling *)c next:(UInteger)next
+{
+    UInteger l = self.label; MutableArray<String *> *given = [MutableArray array];
+    for (Argument *a in c.args) { String *v = [self value:a.value]; [given addObject:v]; }
+    [self checks:c given:given];
+    MutableArray<Taken> *backs = [MutableArray array]; for (Taken t in c.takes) { if ([self.homes isFirst:t.name]) { [backs addObject:t]; } }
+    MutableArray<String *> *texts = [MutableArray array];
+    for (UInteger j = 0; j < c.args.count; j++) {
+        Argument *a = c.args[j]; UInteger part = [self part:j of:c]; String *at = part > 0 ? [self place:(part - 1) / 3 of:c backs:backs] : @"";
+        if (!a.isPointer) {
+            if (part == 0) { [texts addObject:[String stringWithFormat:@"%@ %@", [Spelled passed:a.type], given[j]]]; continue; }
+            [self line:[String stringWithFormat:@"%%.z%zu.%zu.p = getelementptr {ptr, i64, i64}, ptr %@, i64 0, i32 %zu", l, j, at, (part - 1) % 3]];
+            [self line:[String stringWithFormat:@"store %@ %@, ptr %%.z%zu.%zu.p", [Spelled type:a.type], given[j], l, j]];
+            continue;
+        }
+        // the fields of one array of structs go together, as the pointer to its first
+        if (![self.homes isFirst:a.name]) { continue; }
+        NamePair p = [self fetch:a.name length:@"" tag:[String stringWithFormat:@"%zu.p%zu", l, j]];
+        if (j < c.names.count && [c.names[j] hasPrefix:@".in."] && [self.steady of:[self.homes base:a.name]] == 0) {
+            String *none = [String stringWithFormat:@"%%.pg%zu.%zu", l, j];
+            [self line:[String stringWithFormat:@"%@ = icmp eq ptr %@, null", none, p.first]]; [self guard:none tag:[String stringWithFormat:@"%zu.g%zu", l, j]];
+        }
+        String *element = [self element:a.name];
+        String *address = [self address:element of:a.name from:p.first at:given[j]]; [self line:[String stringWithFormat:@"%%.a%zu.%zu = %@", l, j, address]];
+        if (part > 0) { [self line:[String stringWithFormat:@"store ptr %%.a%zu.%zu, ptr %@", l, j, at]]; } else { [texts addObject:[String stringWithFormat:@"ptr %%.a%zu.%zu", l, j]]; }
+    }
+    // where the callee puts what it hands back
+    for (UInteger j = 0; j < backs.count; j++) { String *at = [self place:j of:c backs:backs]; [texts addObject:[@"ptr " stringByAppendingString:at]]; }
+    MutableArray<Number> *more = [MutableArray array]; for (Typed t in c.also) { [more addObject:t.type]; }
+    String *ty = c.hasArray ? @"{ptr, i64}" : c.gives != NoNumber && more.count > 0 ? [Spelled all:c.gives more:more] : [Spelled returned:c.gives];
+    String *call = [String stringWithFormat:@"call %@%@ @%@(%@)", [Spelled keeping:c.symbol], ty, c.symbol, [texts componentsJoinedByString:@", "]];
+    if (c.hasArray) {
+        String *x = c.array[0].name; [self line:[String stringWithFormat:@"%%.v%zu = %@", l, call]];
+        [self line:[String stringWithFormat:@"%%.vp%zu = extractvalue {ptr, i64} %%.v%zu, 0", l, l]];
+        [self line:[String stringWithFormat:@"%%.vn%zu = extractvalue {ptr, i64} %%.v%zu, 1", l, l]];
+        [self keep:x start:[String stringWithFormat:@"%%.vp%zu", l] length:[String stringWithFormat:@"%%.vn%zu", l]];
+        [self line:[String stringWithFormat:@"store i64 %%.vn%zu, ptr %@", l, [Spelled word:[x stringByAppendingString:@".length"]]]];
+    } else if (c.hasResult) {
+        [self line:[String stringWithFormat:@"%%.v%zu = %@", l, call]]; Typed first = c.result[0];
+        if (c.also.count == 0) { [self line:[String stringWithFormat:@"store %@ %%.v%zu, ptr %@", [Spelled type:first.type], l, [Spelled slot:first.type name:first.name]]]; }
+        // in registers, as far as there are enough
+        for (UInteger j = 0; c.also.count > 0 && j <= c.also.count; j++) {
+            Typed t = j == 0 ? first : c.also[j - 1];
+            [self line:[String stringWithFormat:@"%%.v%zu.%zu = extractvalue %@ %%.v%zu, %zu", l, j, ty, l, j]];
+            [self line:[String stringWithFormat:@"store %@ %%.v%zu.%zu, ptr %@", [Spelled type:t.type], l, j, [Spelled slot:t.type name:t.name]]];
+        }
+    } else { [self line:call]; }
+    for (UInteger j = 0; j < backs.count; j++) {
+        String *at = [self place:j of:c backs:backs]; String *k = [String stringWithFormat:@"%zu.%zu", l, j];
+        [self line:[String stringWithFormat:@"%%.tp%@ = load ptr, ptr %@", k, at]];
+        [self line:[String stringWithFormat:@"%%.tn%@.p = getelementptr {ptr, i64, i64}, ptr %@, i64 0, i32 1", k, at]];
+        [self line:[String stringWithFormat:@"%%.tn%@ = load i64, ptr %%.tn%@.p", k, k]];
+        [self line:[String stringWithFormat:@"%%.tc%@.p = getelementptr {ptr, i64, i64}, ptr %@, i64 0, i32 2", k, at]];
+        [self line:[String stringWithFormat:@"%%.tc%@ = load i64, ptr %%.tc%@.p", k, k]];
+        [self keep:[self.homes base:backs[j].name] start:[@"%.tp" stringByAppendingString:k] length:[@"%.tn" stringByAppendingString:k]];
+        [self line:[String stringWithFormat:@"store i64 %%.tc%@, ptr %@", k, [Spelled word:backs[j].amount]]];
+    }
+    [self jump:next];
+}
+@end
+
+@implementation Emitted (Statements)
+- (void)begin:(UInteger)label { self.label = label; self.count = 0; self.registers = 0; [self line:[String stringWithFormat:@".L%zu:", label]]; }
+- (String *)said:(Code *)c
+{
+    Val *v = c.values[0];
+    if (v.kind == MathVal) {
+        // what the program says of the condition. The weights are those that clang takes.
+        if ([v.name isEqualToString:@"__builtin_unpredictable"]) { return @", !unpredictable !{}"; }
+        if ([v.name isEqualToString:@"#mostly"]) { return @", !prof !{!\"branch_weights\", i32 2000, i32 1}"; }
+        if ([v.name isEqualToString:@"#seldom"]) { return @", !prof !{!\"branch_weights\", i32 1, i32 2000}"; }
+    }
+    // `c ? a : b`, or an `if` that goes on either way. In these it is where two strings differ, or depends on the number: half of the time one and half
+    // of the time the other, and LLVM may make a jump of it, which then is foreseen wrongly as often.
+    BOOL isEven = [self.f.interface isEqualToString:@"Wyve$Math"] || [self.f.symbol isEqualToString:@"Wyve$String__orderShort_"] || [self.f.symbol isEqualToString:@"Wyve$String__orderBefore_"];
+    return isEven && c.kind == IfCode && [Spelled goesOn:c.body] && [Spelled goesOn:c.otherwise] ? @", !unpredictable !{}" : @"";
+}
+- (void)jump:(UInteger)label { [self line:[String stringWithFormat:@"br label %%.L%zu", label]]; }
+- (void)put:(Array<Code *> *)all from:(UInteger)s to:(UInteger)e
+{
+    if (all.count == 0) { [self begin:s]; [self jump:e]; return; }
+    UInteger from = s;
+    for (UInteger i = 0; i < all.count; i++) {
+        UInteger next = e;
+        if (i + 1 < all.count) { next = self.labels; self.labels += 1; }
+        [self one:all[i] from:from to:next]; from = next;
+    }
+}
+- (void)one:(Code *)c from:(UInteger)s to:(UInteger)e
+{
+    [self begin:s];
+    switch (c.kind) {
+        case SetCode: { String *v = [self value:c.values[0]]; [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:c.type], v, [Spelled slot:c.type name:c.name]]]; break; }
+        case StoreCode: {
+            String *i = [self value:c.values[0]]; String *v = [self value:c.values[1]]; String *tag = [self tag]; [self index:c.type of:c.name length:c.limit at:i tag:tag];
+            if (c.type == BoolNumber) {
+                [self line:[String stringWithFormat:@"%%.y%@ = zext i1 %@ to i8", tag, v]];
+                [self line:[String stringWithFormat:@"store i8 %%.y%@, ptr %%.p%@, align 1", tag, tag]];
+            } else { [self line:[String stringWithFormat:@"store %@ %@, ptr %%.p%@, align %zu", [Spelled type:c.type], v, tag, [Spelled bytes:c.type]]]; }
+            break;
+        }
+        case IfCode: {
+            UInteger yes = self.labels; UInteger no = yes + 1; self.labels += 2; String *v = [self value:c.values[0]];
+            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu%@", v, yes, no, [self said:c]]];
+            [self put:c.body from:yes to:e]; [self put:c.otherwise from:no to:e];
+            return;
+        }
+        case WhileCode: {
+            UInteger k = self.labels; self.labels += 1; String *v = [self value:c.values[0]];
+            [self line:[String stringWithFormat:@"br i1 %@, label %%.L%zu, label %%.L%zu%@", v, k, e, [self said:c]]]; [self put:c.body from:k to:s];
+            return;
+        }
+        case RetCode: [self frees]; [self line:@"ret void"]; return;
+        case GiveCode: { String *v = [self value:c.values[0]]; [self frees]; [self line:[String stringWithFormat:@"ret %@ %@", [Spelled type:c.type], v]]; return; }
+        case PartCode: [self part:c]; return;
+        case HandCode: [self hand:c]; return;
+        case CallCode: [self call:c.call next:e]; return;
+        case NameCode:
+            if ([self.homes isFirst:c.name]) { NamePair p = [self fetch:c.of length:c.limit tag:[self tag]]; [self keep:[self.homes base:c.name] start:p.first length:p.second]; }
+            break;
+        case AllocCode: {
+            String *n = [self value:c.values[0]];
+            // the fields of an array of structs come from one allocation, made for the first
+            if (![self.homes isFirst:c.name]) { break; }
+            String *tag = [self tag]; String *bad = [@"%.o" stringByAppendingString:tag];
+            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %@, 4611686018427387904", bad, n]]; [self guard:bad tag:tag];
+            [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:n and:[String stringWithFormat:@"%zu", [self elementBytes:c.name type:c.type]] tag:[tag stringByAppendingString:@"y"]];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc(i64 %%.y%@)", tag, tag]];
+            [self keep:[self.homes base:c.name] start:[@"%.d" stringByAppendingString:tag] length:n];
+            break;
+        }
+        case BytesCode: [self keep:c.name start:[String stringWithFormat:@"@%@%@", self.f.symbol, [self literal:c.name bytes:c.bytes]] length:[String stringWithFormat:@"%zu", c.bytes.count]]; break;
+        case JoinCode: {
+            String *tag = [self tag]; String *n = [Spelled length:c.limit]; String *m = [Spelled length:c.other]; String *bad = [@"%.o" stringByAppendingString:tag];
+            [self line:[String stringWithFormat:@"%%.y%@ = add i64 %@, %@", tag, n, m]];
+            [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.y%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
+            [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_alloc_raw(i64 %%.y%@)", tag, tag]];
+            [self line:[String stringWithFormat:@"%%.e%@ = getelementptr inbounds i8, ptr %%.d%@, i64 %@", tag, tag, n]];
+            [self line:[String stringWithFormat:@"call void @llvm.memcpy.p0.p0.i64(ptr %%.d%@, ptr %%%@, i64 %@, i1 false)", tag, c.of, n]];
+            [self line:[String stringWithFormat:@"call void @llvm.memcpy.p0.p0.i64(ptr %%.e%@, ptr %%%@, i64 %@, i1 false)", tag, c.with, m]];
+            [self keep:c.name start:[@"%.d" stringByAppendingString:tag] length:[@"%.y" stringByAppendingString:tag]];
+            break;
+        }
+        case GrowCode: if ([self.homes isFirst:c.name]) { [self grow:c]; } break;
+        case AssumeCode: {
+            String *tag = [self tag];
+            [self line:[String stringWithFormat:@"%%.a%@ = load i64, ptr %@", tag, [Spelled word:c.name]]];
+            [self line:[String stringWithFormat:@"%%.b%@ = load i64, ptr %@", tag, [Spelled word:c.of]]];
+            [self line:[String stringWithFormat:@"%%.c%@ = icmp ule i64 %%.a%@, %%.b%@", tag, tag, tag]];
+            [self line:[String stringWithFormat:@"call void @llvm.assume(i1 %%.c%@)", tag]];
+            break;
+        }
+        case OpenCode: [self open:c]; break;
+        case CloseCode: [self close:c]; break;
+    }
+    [self jump:e];
+}
+- (void)grow:(Code *)c
+{
+    // the fields of a struct move together, with the first
+    String *tag = [self tag]; String *base = [self.homes base:c.name]; UInt64 bytes = [self elementBytes:c.name type:c.type]; String *bad = [@"%.o" stringByAppendingString:tag];
+    [self line:[String stringWithFormat:@"%%.n%@ = load i64, ptr %@", tag, [Spelled word:c.amount]]];
+    [self line:[String stringWithFormat:@"%@ = icmp uge i64 %%.n%@, 4611686018427387904", bad, tag]]; [self guard:bad tag:tag];
+    [self line:[String stringWithFormat:@"%%.h%@ = load i64, ptr %%.len.%@", tag, base]];
+    [self line:[String stringWithFormat:@"%%.u%@ = icmp ugt i64 %%.h%@, %%.n%@", tag, tag, tag]]; [self guard:[@"%.u" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"u"]];
+    // null after its pool has closed
+    [self line:[String stringWithFormat:@"%%.f%@ = load ptr, ptr %%.ptr.%@", tag, base]];
+    [self line:[String stringWithFormat:@"%%.w%@ = icmp eq ptr %%.f%@, null", tag, tag]]; [self guard:[@"%.w" stringByAppendingString:tag] tag:[tag stringByAppendingString:@"w"]];
+    [self overflow:@"u" op:@"mul" type:@"i64" to:[@"%.y" stringByAppendingString:tag] of:[@"%.n" stringByAppendingString:tag] and:[String stringWithFormat:@"%zu", bytes] tag:[tag stringByAppendingString:@"y"]];
+    [self line:[String stringWithFormat:@"%%.g%@ = mul i64 %%.h%@, %zu", tag, tag, bytes]];
+    [self line:[String stringWithFormat:@"%%.d%@ = call ptr @wyve_pool_stretch(ptr %%.f%@, i64 %%.g%@, i64 %%.y%@, i1 %@)", tag, tag, tag, tag, [self isWholeAlone:c.name] ? @"true" : @"false"]];
+    [self keep:base start:[@"%.d" stringByAppendingString:tag] length:[@"%.n" stringByAppendingString:tag]];
+}
+- (void)open:(Code *)c
+{
+    String *tag = [self tag]; MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept];
+    for (KeptArray x in kept) {
+        for (int i = 0; i < 2; i++) {
+            String *what = i == 0 ? @"ptr" : @"len"; String *ty = i == 0 ? @"ptr" : @"i64";
+            [self line:[String stringWithFormat:@"%%.%@%@.%@ = load %@, ptr %%.%@.%@", what, tag, x.name, ty, what, x.name]];
+            [self line:[String stringWithFormat:@"store %@ %%.%@%@.%@, ptr %%.%@.%zu.%@", ty, what, tag, x.name, what, c.level, x.name]];
+        }
+    }
+    [self line:[String stringWithFormat:@"%%.d%@ = call {ptr, ptr} @wyve_pool_open()", tag]];
+    [self line:[String stringWithFormat:@"store {ptr, ptr} %%.d%@, ptr %%.mark.%zu", tag, c.level]];
+}
+- (void)close:(Code *)c
+{
+    // what has grown since the pool opened may lie in it: a copy goes aside, and then to the pool outside
+    String *tag = [self tag]; MutableArray<KeptArray> *kept = [MutableArray array]; [self kept:c.kept into:kept];
+    for (UInteger i = 0; i < kept.count; i++) {
+        String *v = [String stringWithFormat:@"%@.%zu", tag, i]; String *x = kept[i].name;
+        [self line:[String stringWithFormat:@"%%.p%@ = load ptr, ptr %%.ptr.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.n%@ = load i64, ptr %%.len.%@", v, x]];
+        [self line:[String stringWithFormat:@"%%.q%@ = load ptr, ptr %%.ptr.%zu.%@", v, c.level, x]];
+        [self line:[String stringWithFormat:@"%%.m%@ = load i64, ptr %%.len.%zu.%@", v, c.level, x]];
+        [self line:[String stringWithFormat:@"%%.b%@ = mul i64 %%.n%@, %zu", v, v, kept[i].bytes]];
+        [self line:[String stringWithFormat:@"%%.a%@ = call ptr @wyve_pool_aside(ptr %%.p%@, ptr %%.q%@, i64 %%.b%@)", v, v, v, v]];
+    }
+    [self line:[String stringWithFormat:@"%%.d%@ = load {ptr, ptr}, ptr %%.mark.%zu", tag, c.level]];
+    [self line:[String stringWithFormat:@"call void @wyve_pool_close({ptr, ptr} %%.d%@)", tag]];
+    for (UInteger i = 0; i < kept.count; i++) {
+        String *v = [String stringWithFormat:@"%@.%zu", tag, i];
+        [self line:[String stringWithFormat:@"call void @wyve_pool_hold(ptr %%.p%@, i64 %%.n%@, ptr %%.q%@, i64 %%.m%@, i64 %%.b%@)", v, v, v, v, v]];
+    }
+    for (UInteger i = 0; i < kept.count; i++) {
+        String *v = [String stringWithFormat:@"%@.%zu", tag, i];
+        [self line:[String stringWithFormat:@"%%.h%@ = mul i64 %%.m%@, %zu", v, v, kept[i].bytes]];
+        [self line:[String stringWithFormat:@"%%.o%@ = call ptr @wyve_pool_settle(ptr %%.a%@, ptr %%.p%@, i64 %%.b%@, ptr %%.q%@, i64 %%.h%@, i1 %@)", v, v, v, v, v, v, kept[i].isAlone ? @"true" : @"false"]];
+        [self line:[String stringWithFormat:@"store ptr %%.o%@, ptr %%.ptr.%@", v, kept[i].name]];
+    }
+    MutableArray<String *> *gone = [MutableArray array];
+    for (Typed b in self.binds) { String *x = [self.homes base:b.name]; if (b.level > c.level && ![gone containsObject:x]) { [gone addObject:x]; } }
+    for (String *x in gone) { [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]]; }
+}
+- (void)part:(Code *)c
+{
+    UInteger l = self.label; NamePair p = [self fetch:c.name length:c.limit tag:[String stringWithFormat:@"%zu.r", l]];
+    [self line:[String stringWithFormat:@"%%.off%zu = load i64, ptr %@", l, [Spelled word:c.of]]];
+    [self line:[String stringWithFormat:@"%%.n%zu = load i64, ptr %@", l, [Spelled word:c.amount]]];
+    [self line:[String stringWithFormat:@"%%.f%zu = icmp ugt i64 %%.off%zu, %@", l, l, p.second]]; [self guard:[String stringWithFormat:@"%%.f%zu", l] tag:[String stringWithFormat:@"%zu.ra", l]];
+    [self line:[String stringWithFormat:@"%%.e%zu = sub i64 %@, %%.off%zu", l, p.second, l]];
+    [self line:[String stringWithFormat:@"%%.g%zu = icmp ugt i64 %%.n%zu, %%.e%zu", l, l, l]]; [self guard:[String stringWithFormat:@"%%.g%zu", l] tag:[String stringWithFormat:@"%zu.rb", l]];
+    [self frees]; String *element = [self element:c.name];
+    String *at = [self address:element of:c.name from:p.first at:[String stringWithFormat:@"%%.off%zu", l]]; [self line:[String stringWithFormat:@"%%.at%zu = %@", l, at]];
+    [self line:[String stringWithFormat:@"%%.r1%zu = insertvalue {ptr, i64} undef, ptr %%.at%zu, 0", l, l]];
+    [self line:[String stringWithFormat:@"%%.r2%zu = insertvalue {ptr, i64} %%.r1%zu, i64 %%.n%zu, 1", l, l, l]];
+    [self line:[String stringWithFormat:@"ret {ptr, i64} %%.r2%zu", l]];
+}
+- (void)hand:(Code *)c
+{
+    UInteger l = self.label; UInteger j = 0;
+    for (NamePair x in c.arrays) {
+        if (![self.homes isFirst:x.first]) { continue; }
+        String *t = [String stringWithFormat:@"%zu.%zu", l, j]; String *base = [self.homes base:x.first];
+        [self line:[String stringWithFormat:@"%%.hp%@ = load ptr, ptr %%.ptr.%@", t, base]];
+        if ([self.steady of:base] == 0) {
+            [self line:[String stringWithFormat:@"%%.hg%@ = icmp eq ptr %%.hp%@, null", t, t]]; [self guard:[@"%.hg" stringByAppendingString:t] tag:[String stringWithFormat:@"%zu.h%zu", l, j]];
+        }
+        [self line:[String stringWithFormat:@"%%.hn%@ = load i64, ptr %%.len.%@", t, base]];
+        [self line:[String stringWithFormat:@"%%.hc%@ = load i64, ptr %@", t, [Spelled word:x.second]]];
+        [self line:[String stringWithFormat:@"store ptr %%.hp%@, ptr %%.hand.%zu", t, j]];
+        [self line:[String stringWithFormat:@"%%.hn%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 1", t, j]];
+        [self line:[String stringWithFormat:@"store i64 %%.hn%@, ptr %%.hn%@.p", t, t]];
+        [self line:[String stringWithFormat:@"%%.hc%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 2", t, j]];
+        [self line:[String stringWithFormat:@"store i64 %%.hc%@, ptr %%.hc%@.p", t, t]];
+        j += 1;
+    }
+    [self frees];
+    if (!c.gives) { [self line:@"ret void"]; return; }
+    Typed first = c.kept[0]; String *ty = [Spelled type:first.type];
+    if (c.kept.count == 1) {
+        [self line:[String stringWithFormat:@"%%.hv%zu = load %@, ptr %@", l, ty, [Spelled slot:first.type name:first.name]]];
+        [self line:[String stringWithFormat:@"ret %@ %%.hv%zu", ty, l]];
+        return;
+    }
+    MutableArray<Number> *more = [MutableArray array]; for (UInteger i = 1; i < c.kept.count; i++) { [more addObject:c.kept[i].type]; }
+    String *all = [Spelled all:first.type more:more]; String *before = @"poison";
+    for (UInteger i = 0; i < c.kept.count; i++) {
+        Typed t = c.kept[i]; String *k = [String stringWithFormat:@"%zu.%zu", l, i];
+        [self line:[String stringWithFormat:@"%%.hv%@ = load %@, ptr %@", k, [Spelled type:t.type], [Spelled slot:t.type name:t.name]]];
+        [self line:[String stringWithFormat:@"%%.hw%@ = insertvalue %@ %@, %@ %%.hv%@, %zu", k, all, before, [Spelled type:t.type], k, i]];
+        before = [@"%.hw" stringByAppendingString:k];
+    }
+    [self line:[String stringWithFormat:@"ret %@ %@", all, before]];
+}
+- (UInt64)onStack:(Buffer *)b
+{
+    if (b.bytes.count > 0 || b.count.kind != LitVal || b.count.bits > 4096) { return 0; }
+    return b.count.bits * [self elementBytes:b.name type:b.type] <= 4096 ? MAX(b.count.bits, 1) : 0;
+}
+- (void)frees
+{
+    for (Buffer *b in self.f.buffers) {
+        if (b.bytes.count == 0 && [self.homes isFirst:b.name] && [self onStack:b] == 0) { [self line:[String stringWithFormat:@"call void @free(ptr %%%@)", [self.homes base:b.name]]]; }
+    }
+}
+- (void)buffer:(Buffer *)b label:(UInteger)l
+{
+    String *size = [@"%.n." stringByAppendingString:b.name]; String *name = [@"%" stringByAppendingString:[self.homes base:b.name]];
+    if (b.bytes.count > 0) {
+        [self line:[String stringWithFormat:@"%@ = add i64 %zu, 0", size, b.bytes.count / (UInteger)[Spelled bytes:b.type]]];
+        [self line:[String stringWithFormat:@"%%%@ = getelementptr i8, ptr @%@%@, i64 0", b.name, self.f.symbol, b.name]];
+        return;
+    }
+    FieldHome *h = self.homes.all[b.name];
+    if (h && h.at > 0) { [self line:[String stringWithFormat:@"%@ = add i64 %%.n.%@.%@, 0", size, h.record.name, h.record.all[0].name]]; return; }
+    UInt64 fixed = [self onStack:b];
+    if (fixed > 0) {
+        [self line:[String stringWithFormat:@"%@ = add i64 %zu, 0", size, b.count.bits]];
+        [self line:[String stringWithFormat:@"store [%zu x %@] zeroinitializer, ptr %@", fixed, h ? [Spelled record:h.record] : [Spelled stored:b.type], name]];
+        return;
+    }
+    self.label = l; self.count = 0; self.registers = 0; String *n = [self value:b.count]; [self line:[String stringWithFormat:@"%@ = add i64 %@, 0", size, n]];
+    [self line:[String stringWithFormat:@"%%.b%zu = icmp uge i64 %@, 4611686018427387904", l, size]]; [self guard:[String stringWithFormat:@"%%.b%zu", l] tag:[String stringWithFormat:@"b%zu", l]];
+    // one element more, so that an empty buffer still has an address
+    [self line:[String stringWithFormat:@"%%.m%zu = add i64 %@, 1", l, size]];
+    [self line:[String stringWithFormat:@"%@ = call ptr @calloc(i64 %%.m%zu, i64 %zu)", name, l, [self elementBytes:b.name type:b.type]]];
+    [self line:[String stringWithFormat:@"%%.e%zu = icmp eq ptr %@, null", l, name]]; [self guard:[String stringWithFormat:@"%%.e%zu", l] tag:[String stringWithFormat:@"e%zu", l]];
+}
+@end
+
+@interface Emitted (Whole)
+/// What is known of the function before its text is written
+- (void)look:(Fun *)f;
+/// Is the array `base` never null here? What a function is passed to grow is not, nor what a call hands back: so neither is an array that only comes
+/// from there, where no pool opens.
+- (BOOL)isSteady:(String *)base;
+- (void)bind:(String *)x type:(Number)t level:(UInteger)level;
+/// The first that is said of `x` counts.
+- (void)holds:(String *)x type:(Number)t;
+/// The variables with a place of their own, each once
+- (void)locals:(MutableArray<Typed> *)out;
+- (String *)constant:(String *)x bytes:(Array<Byte> *)d size:(UInt64)size;
+- (String *)parameter:(Param *)p;
+@end
+@implementation Emitted (Whole)
+- (void)bind:(String *)x type:(Number)t level:(UInteger)level
+{
+    Typed b = [Typed new]; b.name = x; b.type = t; b.level = level; [self.binds addObject:b]; [self.bound set:x to:1];
+    [self holds:x type:t];
+}
+- (void)holds:(String *)x type:(Number)t { if ([self.elements of:x] == 0) { [self.kinds addObject:t]; [self.elements set:x to:self.kinds.count]; } }
+- (void)look:(Fun *)f
+{
+    self.f = f; self.homes = [Homes of:f]; self.each = [MutableArray array]; [Spelled each:f.body into:self.each]; self.lines = [MutableArray array];
+    self.places = [MutableArray array]; [Spelled places:f homes:self.homes into:self.places]; self.placed = [MutableDictionary dictionary];
+    self.binds = [MutableArray array]; self.bound = [[NameTable alloc] init]; self.elements = [[NameTable alloc] init]; self.kinds = [MutableArray array]; self.shared = [[NameTable alloc] init]; self.steady = [[NameTable alloc] init];
+    self.literals = [MutableArray array];
+    for (Buffer *b in f.buffers) { [self holds:b.name type:b.type]; }
+    for (Param *p in f.params) { [self.shared set:p.name to:1]; }
+    for (Code *c in self.each) {
+        switch (c.kind) {
+            case AllocCode: case GrowCode: [self bind:c.name type:c.type level:c.level]; break;
+            case NameCode: [self bind:c.name type:c.type level:c.level]; [self.shared set:c.name to:1]; [self.shared set:c.of to:1]; break;
+            case JoinCode: [self bind:c.name type:ByteNumber level:c.level]; break;
+            case BytesCode: {
+                [self bind:c.name type:ByteNumber level:c.level]; BOOL there = NO;
+                for (LiteralBytes *l in self.literals) { if (![l.name isEqualToString:c.name]) { continue; } if ([Spelled bytes:l.bytes same:c.bytes]) { there = YES; break; } }
+                if (!there) { LiteralBytes *l = [[LiteralBytes alloc] init]; l.name = c.name; l.bytes = c.bytes; [self.literals addObject:l]; }
+                break;
+            }
+            case CallCode: {
+                Calling *k = c.call;
+                if (k.hasArray) {
+                    [self bind:k.array[0].name type:k.array[0].type level:k.array[0].level];
+                    for (Argument *a in k.args) { if (a.isPointer) { [self.shared set:a.name to:1]; } }
+                }
+                for (Taken t in k.takes) { [self bind:t.name type:t.type level:t.level]; }
+                Fun *g = self.near[k.symbol];
+                if (!g || [self.placed objectForKey:k.symbol]) { break; }
+                Homes *h = [Homes of:g]; MutableArray<ArrayPlace> *places = [MutableArray array]; [Spelled places:g homes:h into:places];
+                if (places.count == 0) { break; }
+                PlacedCall *p = [[PlacedCall alloc] init]; for (ArrayPlace q in places) { [p.arrays addObject:q.at]; }
+                for (Param *x in g.params) {
+                    UInteger part = [Spelled part:[h base:x.name] of:places];
+                    if (part > 0) { PlacePart q = [PlacePart new]; q.name = x.name; q.array = places[(part - 1) / 3].at; q.part = (part - 1) % 3; [p.parts addObject:q]; }
+                }
+                self.placed[k.symbol] = p;
+                break;
+            }
+            case SetCode: case StoreCode: case IfCode: case WhileCode: case RetCode: case GiveCode: case PartCode: case HandCode: case AssumeCode: case OpenCode: case CloseCode: break;
+        }
+    }
+    for (Param *p in f.params) { if (p.isPointer) { [self holds:p.name type:p.number]; } }
+    if ([Spelled pools:self.each] > 0 || f.isTask) { return; }
+    for (NamePair h in f.hands) { String *x = [self.homes base:h.first]; if ([self isSteady:x]) { [self.steady set:x to:1]; } }
+}
+- (BOOL)isSteady:(String *)base
+{
+    for (Code *c in self.each) {
+        if (c.kind == CallCode && c.call.hasArray && [[self.homes base:c.call.array[0].name] isEqualToString:base]) { return NO; }
+        if (c.kind != NameCode && c.kind != AllocCode && c.kind != BytesCode && c.kind != JoinCode) { continue; }
+        if ([[self.homes base:c.name] isEqualToString:base] && !(c.kind == NameCode && [c.of isEqualToString:[@".in." stringByAppendingString:c.name]])) { return NO; }
+    }
+    return YES;
+}
+- (void)locals:(MutableArray<Typed> *)out
+{
+    MutableArray<Typed> *all = [MutableArray array]; MutableSet<String *> *seen = [MutableSet set];
+    for (Code *c in self.each) {
+        Typed t = [Typed new]; t.type = UInt64Number;
+        switch (c.kind) {
+            case SetCode: t.type = c.type; t.name = c.name; [all addObject:t]; break;
+            case HandCode: for (UInteger i = c.gives ? 1 : 0; i < c.kept.count; i++) { [all addObject:c.kept[i]]; } break;
+            case PartCode: t.name = c.of; [all addObject:t]; t.name = c.amount; [all addObject:t]; break;
+            case CallCode:
+                if (c.call.hasResult) { [all addObject:c.call.result[0]]; }
+                for (Typed v in c.call.also) { [all addObject:v]; }
+                if (c.call.hasArray) { t.name = [c.call.array[0].name stringByAppendingString:@".length"]; [all addObject:t]; }
+                for (Taken k in c.call.takes) { t.name = k.amount; [all addObject:t]; }
+                break;
+            default: break;
+        }
+    }
+    // a parameter that is assigned to has its place already
+    for (Param *p in self.f.params) { if ([Spelled isValue:p]) { [seen addObject:[Spelled slot:p.number name:p.name]]; } }
+    for (Typed t in all) { String *x = [Spelled slot:t.type name:t.name]; if (![seen containsObject:x]) { [seen addObject:x]; [out addObject:t]; } }
+}
+- (String *)constant:(String *)x bytes:(Array<Byte> *)d size:(UInt64)size
+{
+    MutableString *s = [MutableString stringWithString:@"@"]; [s appendString:self.f.symbol]; [s appendString:x];
+    [s appendFormat:@" = private unnamed_addr constant [%zu x i8] c\"", d.count];
+    for (Byte b in d) { [s appendFormat:@"\\%02X", b]; }
+    [s appendString:@"\""]; if (size > 1) { [s appendFormat:@", align %zu", size]; }
+    [s appendString:@"\n"]; return [s copy];
+}
+/// The fields of a struct after its first come with that: `@""`
+- (String *)parameter:(Param *)p
+{
+    if ([Spelled isValue:p]) { return [String stringWithFormat:@"%@ %%%@", [Spelled passed:p.number], p.name]; }
+    FieldHome *h = self.homes.all[p.name];
+    if (h && h.at > 0) { return @""; }
+    BOOL isRead = self.f.hasEffect;
+    if (h) { for (Typed t in h.record.all) { isRead = isRead && ![self.f.writes containsObject:[String stringWithFormat:@"%@.%@", h.record.name, t.name]]; } }
+    else { isRead = isRead && ![self.f.writes containsObject:p.name]; }
+    return [String stringWithFormat:@"ptr%@%@ %%%@", p.noalias ? @" noalias" : @"", isRead ? @" readonly" : @"", [self.homes base:p.name]];
+}
+@end
+
+@implementation Emitted
++ (Emitted *)of:(Array<Fun *> *)all
+{
+    Emitted *e = [[Emitted alloc] init]; e.near = [MutableDictionary dictionary];
+    for (Fun *f in all) { if (![e.near objectForKey:f.symbol]) { e.near[f.symbol] = f; } }
+    return e;
+}
+- (String *)function:(Fun *)f
+{
+    // tasks, loops on several threads, the matrix unit, and what `wyvec why` tells
+    if (f.accel != 0 || f.isTask || f.isHere || f.isApart || f.isMarked) { return @""; }
+    if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) { return @""; }
+    [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
+    for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }
+    for (NamePair h in f.hands) { if ([self.homes isFirst:h.first]) { [params addObject:[String stringWithFormat:@"ptr noalias %%.hand.%zu", hands]]; hands += 1; } }
+    MutableString *s = [MutableString string]; [s appendFormat:@"\n; function %@ [%@]\n", f.interface, f.selector];
+    for (Buffer *b in f.buffers) { if (b.bytes.count > 0) { String *c = [self constant:b.name bytes:b.bytes size:[Spelled bytes:b.type]]; [s appendString:c]; } }
+    for (LiteralBytes *l in self.literals) { String *c = [self constant:[self literal:l.name bytes:l.bytes] bytes:l.bytes size:1]; [s appendString:c]; }
+    String *gives = f.givesArray != NoNumber ? @"{ptr, i64}" : [Spelled returned:f.gives];
+    if (f.gives != NoNumber && f.also.count > 0) { gives = [Spelled all:f.gives more:f.also]; }
+    // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints may be asked for by C as well.
+    String *seen = [f.interface isEqualToString:@"Wyve$Output"] ? @"weak_odr " : [Bare isPrelude:f.interface] ? @"weak_odr hidden " : @""; BOOL isMath = [f.interface isEqualToString:@"Wyve$Math"];
+    [s appendFormat:@"define %@%@%@ @%@(%@) nounwind %@%@%@{\n.entry:\n", seen, [Spelled keeping:f.symbol], gives, f.symbol, [params componentsJoinedByString:@", "], [Spelled inPlace:f.symbol],
+        // a constant made in five steps, where it is needed once, takes longer than one that is read
+        isMath && !self.isX86 ? @"\"target-features\"=\"-fuse-literals\" " : @"",
+        // x86 keeps what it has decoded by blocks of 64 bytes: a loop took up to 15% longer, or not, by what stood before
+        self.isX86 ? @"align 64 " : @""];
+    String *load = [Spelled wholeLoad:f.symbol]; if (load.length > 0) { [s appendString:load]; return [s copy]; }
+    for (ArrayPlace p in self.places) {
+        [self line:[String stringWithFormat:@"%%.in.%@ = load ptr, ptr %%.hand.%zu", p.name, p.at]];
+        [self line:[String stringWithFormat:@"%%.room.%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 1", p.name, p.at]];
+        [self line:[String stringWithFormat:@"%%.room.%@ = load i64, ptr %%.room.%@.p", p.name, p.name]];
+        [self line:[String stringWithFormat:@"%%.had.%@.p = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 2", p.name, p.at]];
+        [self line:[String stringWithFormat:@"%%.had.%@ = load i64, ptr %%.had.%@.p", p.name, p.name]];
+    }
+    for (Buffer *b in f.buffers) {
+        UInt64 n = [self.homes isFirst:b.name] ? [self onStack:b] : 0; FieldHome *h = self.homes.all[b.name];
+        if (n > 0) { [self line:[String stringWithFormat:@"%%%@ = alloca [%zu x %@], align 16", [self.homes base:b.name], n, h ? [Spelled record:h.record] : [Spelled stored:b.type]]]; }
+    }
+    for (Param *p in f.params) { if ([Spelled isValue:p]) { [self line:[String stringWithFormat:@"%@ = alloca %@", [Spelled slot:p.number name:p.name], [Spelled type:p.number]]]; } }
+    MutableArray<Typed> *locals = [MutableArray array]; [self locals:locals]; MutableSet<String *> *stays = [MutableSet set]; MutableSet<String *> *bound = [MutableSet set];
+    MutableSet<String *> *slots = [MutableSet set]; for (Typed t in locals) { [slots addObject:[Spelled slot:t.type name:t.name]]; }
+    // what it got by its place stays there, so nothing has to be moved for a call that gets it as well
+    for (ArrayPlace p in self.places) {
+        UInteger k = 0; String *n = @""; BOOL isBound = NO;
+        for (NamePair h in f.hands) { if (![self.homes isFirst:h.first]) { continue; } if (k == p.at) { n = [Spelled word:h.second]; } k += 1; }
+        for (Typed b in self.binds) { isBound = isBound || [[self.homes base:b.name] isEqualToString:p.name]; }
+        if (!isBound || ![slots containsObject:n]) { continue; }
+        [stays addObject:n]; [bound addObject:p.name];
+        [self line:[String stringWithFormat:@"%%.ptr.%@ = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 0", p.name, p.at]];
+        [self line:[String stringWithFormat:@"%%.len.%@ = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 1", p.name, p.at]];
+        [self line:[String stringWithFormat:@"%@ = getelementptr {ptr, i64, i64}, ptr %%.hand.%zu, i64 0, i32 2", n, p.at]];
+    }
+    for (Typed t in locals) { String *x = [Spelled slot:t.type name:t.name]; if (![stays containsObject:x]) { [self line:[String stringWithFormat:@"%@ = alloca %@", x, [Spelled type:t.type]]]; } }
+    for (Param *p in f.params) { if ([Spelled isValue:p]) { [self line:[String stringWithFormat:@"store %@ %%%@, ptr %@", [Spelled type:p.number], p.name, [Spelled slot:p.number name:p.name]]]; } }
+    for (Typed t in locals) {
+        String *x = [Spelled slot:t.type name:t.name];
+        if (![stays containsObject:x]) { [self line:[String stringWithFormat:@"store %@ %@, ptr %@", [Spelled type:t.type], [Spelled isFloat:t.type] ? @"0.0" : t.type == BoolNumber ? @"false" : @"0", x]]; }
+    }
+    for (Typed b in self.binds) {
+        String *x = [self.homes base:b.name]; if ([bound containsObject:x]) { continue; }
+        [bound addObject:x]; [self line:[String stringWithFormat:@"%%.ptr.%@ = alloca ptr", x]]; [self line:[@"store ptr null, ptr %.ptr." stringByAppendingString:x]];
+        [self line:[String stringWithFormat:@"%%.len.%@ = alloca i64", x]]; [self line:[@"store i64 0, ptr %.len." stringByAppendingString:x]];
+    }
+    UInteger pools = [Spelled pools:self.each];
+    for (UInteger k = 0; k < pools; k++) {
+        [self line:[String stringWithFormat:@"%%.mark.%zu = alloca {ptr, ptr}", k]]; MutableArray<KeptArray> *kept = [MutableArray array]; MutableArray<String *> *held = [MutableArray array];
+        for (Code *c in self.each) { if (c.kind == OpenCode && c.level == k) { [self kept:c.kept into:kept]; } }
+        for (KeptArray x in kept) { if (![held containsObject:x.name]) { [held addObject:x.name]; } }
+        [held sortUsingSelector:@selector(compare:)];
+        for (String *x in held) { [self line:[String stringWithFormat:@"%%.ptr.%zu.%@ = alloca ptr", k, x]]; [self line:[String stringWithFormat:@"%%.len.%zu.%@ = alloca i64", k, x]]; }
+    }
+    UInteger most = 0;
+    for (Code *c in self.each) { if (c.kind == CallCode) { UInteger n = 0; for (Taken t in c.call.takes) { if ([self.homes isFirst:t.name]) { n += 1; } } most = MAX(most, n); } }
+    for (UInteger j = 0; j < most; j++) { [self line:[String stringWithFormat:@"%%.back.%zu = alloca {ptr, i64, i64}", j]]; }
+    MutableSet<String *> *sizes = [MutableSet set];
+    for (NamePair b in f.bounds) {
+        UInteger star = [Spelled product:b.second]; if (star == 0 || [sizes containsObject:b.second]) { continue; }
+        [sizes addObject:b.second]; [self product:[Spelled length:b.second] of:[@"%" stringByAppendingString:[b.second substringToIndex:star]] and:[@"%" stringByAppendingString:[b.second substringFromIndex:star + 1]]];
+    }
+    UInteger top = 2 + [Spelled labels:f.body];
+    for (UInteger i = 0; i < f.buffers.count; i++) { [self buffer:f.buffers[i] label:top + i]; }
+    [self jump:0]; [self begin:1];
+    // where it falls off the end
+    if (f.gives == NoNumber && f.givesArray == NoNumber && f.hands.count == 0) { [self frees]; [self line:@"ret void"]; } else { [self line:@"br label %.trap"]; }
+    self.labels = 2; [self put:f.body from:0 to:1];
+    for (String *l in self.lines) { if (![l hasSuffix:@":"]) { [s appendString:@"  "]; } [s appendString:l]; [s appendString:@"\n"]; }
+    [s appendString:@".trap:\n  call void @llvm.trap()\n  unreachable\n}\n"];
+    return [s copy];
+}
+@end

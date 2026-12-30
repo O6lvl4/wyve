@@ -1,10 +1,12 @@
 //! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
 //! `<n>.typed.before` has the flat program, what `flatten` found for each method, and each function that is checked, with the constants that it
-//! knows. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
+//! knows. `<n>.typed.text` has the text of each function for LLVM, before the optimizer: for x86 if `n` is odd. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
 
 use crate::stages::*;
+use std::collections::HashMap;
 use std::fs;
 use std::sync::Mutex;
+use wyve::emit::plain_text;
 use wyve::load::Files;
 use wyve::program::*;
 use wyve::tree::*;
@@ -259,6 +261,8 @@ struct Pen {
     program: Mutex<Out>,
     /// The symbol, and what goes into both files
     functions: Mutex<Vec<(String, Out, String)>>,
+    /// Those without a mistake, each with the one that has a pool of its own
+    made: Mutex<Vec<(Fun, Option<Fun>)>>,
 }
 
 impl Looking for Pen {
@@ -290,6 +294,7 @@ impl Looking for Pen {
                 let mut out = Vec::new();
                 fun(f, &mut out);
                 maybe(own, &mut out, &fun);
+                self.made.lock().unwrap().push((f.clone(), own.clone()));
                 out.join("\n")
             }
         };
@@ -306,7 +311,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
         Ok(j) => Program::of(j),
         Err(_) => return,
     };
-    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()) };
+    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()), made: Mutex::new(Vec::new()) };
     let whole = p.elab_shown(&pen);
     let mut before = pen.program.lock().unwrap().clone();
     if before.is_empty() {
@@ -332,4 +337,16 @@ pub fn written(folder: &str, at: usize, path: &str) {
     after.push(String::new());
     let _ = fs::write(format!("{folder}/{at}.typed.before"), before.join("\n"));
     let _ = fs::write(format!("{folder}/{at}.typed.after"), after.join("\n"));
+    let mut made = pen.made.lock().unwrap().clone();
+    made.sort_by(|a, b| a.0.symbol.cmp(&b.0.symbol));
+    let by_name: HashMap<&str, &Fun> = made.iter().rev().map(|m| (m.0.symbol.as_str(), &m.0)).collect();
+    let near = |x: &str| by_name.get(x).copied();
+    let mut texts = String::new();
+    for (f, own) in made.iter() {
+        texts.push_str(&format!("== {}\n{}", f.symbol, plain_text(f, at % 2 == 1, &near)));
+        if let Some(g) = own {
+            texts.push_str(&format!("== {} own\n{}", f.symbol, plain_text(g, at % 2 == 1, &near)));
+        }
+    }
+    let _ = fs::write(format!("{folder}/{at}.typed.text"), texts);
 }

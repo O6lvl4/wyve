@@ -1933,6 +1933,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     (s, told.marks)
 }
 
+/// The text of `f` alone, as it is checked and before any optimizer sees it: for `Emitted.wyv` to be held against.
+pub fn plain_text<'a>(f: &'a Fun, x86: bool, near: &'a dyn Fn(&str) -> Option<&'a Fun>) -> String {
+    let on = Machine { sme: false, x86, masked: false, full: false, asking: Asking::Plain, scatter: Scatter::Free, mac: false, bare: false, wasm: false, thumb: false };
+    emit_fn(f, on, None, near).0
+}
+
 /// The text of a kernel's statements, block by block.
 struct Kern {
     out: Vec<String>,
