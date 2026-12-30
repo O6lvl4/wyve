@@ -287,7 +287,7 @@ Memory that lives longer comes from a pool:
 
 As in Objective-C, what is made by a method like `arrayWithLength:` belongs to the innermost pool
 that is open, or, in a function that opens none, to its caller's. A method that gives back a number or nothing, and gets
-only numbers, strings and arrays it does not change, has a pool of its own: what it makes is freed when it returns. There is no `alloc`, as nothing
+only numbers, strings and arrays it does not change, has a pool of its own: what it makes is freed when it returns, also what its structs have in their arrays. There is no `alloc`, as nothing
 is owned by a variable. A function may return a string, or an array or a dictionary of anything (see below),
 but not a buffer of its own. Pointers cannot be stored, and a
 name cannot be used outside its pool, so there is no way to write a use after free. A single
