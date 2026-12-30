@@ -827,7 +827,22 @@ int (^scaled)(int) = ^(int x) { return x * factor; };
 As in Objective-C it goes on with the `factor` there was when it was made. The variable cannot be given another block later.
 What takes a block can call it or pass it on, but not return it, so nothing outlives what it refers to. A function that takes a block is compiled once for each it
 gets, with no pointer to a function: LLVM can put the block into the loop. C cannot call such a
-function, `-` methods cannot take blocks, and arrays of strings cannot be sorted by one yet.
+function, and `-` methods cannot take blocks.
+
+These take a block that can end the walk, as in Objective-C. Each is a statement of its own, and `return` goes on with the next one:
+
+```objc
+[names enumerateObjectsUsingBlock:^(String *name, UInteger i, BOOL *stop) {
+    if ([name isEqualToString:@"end"]) { *stop = YES; return; }
+    Log(@"%zu %@", i, name);
+}];
+```
+
+There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumerateLinesUsingBlock:` of a string.
+
+`[xs sortUsingComparator:^(int a, int b) { return a - b; }]` puts an array in order, and `sortedArrayUsingComparator:` gives a copy in order to a new
+variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
+`@selector(caseInsensitiveCompare:)`.
 
 There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
