@@ -110,6 +110,10 @@
 - (void)method:(Sig *)s of:(String *)type;
 - (void)known:(Sig *)s;
 - (void)gather;
+- (Flat *)kept;
++ (Answered *)of:(Flat *)p;
+/// To ask later with what was kept
++ (Answered *)from:(Flat *)kept;
 - (void)work;
 @end
 
@@ -811,7 +815,7 @@
     MutableArray<Four> *more = [MutableArray array];
     for (Four a in f.anys) { for (Four k in f.keeps) { if ([k.a isEqualToString:a.a]) { [more addObject:(Four){.a = k.b, .line = a.line}]; } } }
     for (Four m in more) { [f.anys addObject:m]; }
-    [self sortAnys]; [self gather];
+    [self sortAnys]; [self gather]; Flat *kept = [self kept];
     for (Named *n in f.interfaces) { [self inPlace:n.sigs]; }
     for (Named *n in f.extensions) { [self inPlace:n.sigs]; }
     for (Named *n in f.implementations) {
@@ -832,11 +836,39 @@
         }
         [n.methods removeAllObjects]; [n.methods addObjectsFromArray:out];
     }
-    f.hasAnswers = YES;
+    f.answers = kept;
+}
+/// What the blocks ask later, as it is now
+- (Flat *)kept
+{
+    Flat *f = self.program; Flat *a = [[Flat alloc] init];
+    for (Named *p in f.protocols) { Named *n = [Named called:p.name line:p.line]; for (Sig *s in p.sigs) { [n.sigs addObject:[s copied]]; } [a.protocols addObject:n]; }
+    for (Four k in f.keeps) { [a.keeps addObject:k]; }
+    for (Belongs *b in self.methods) { Named *n = [Named called:b.type line:0]; [n.sigs addObject:[b.sig copied]]; [a.interfaces addObject:n]; }
+    for (Four x in self.parts) { [a.parts addObject:x]; }
+    for (Named *c in f.heap) { [a.heap addObject:[Named called:c.name line:0]]; }
+    for (NamePair x in self.settable) { [a.readonly addObject:(Four){.a = x.first, .b = x.second}]; }
+    for (Four x in f.anys) { [a.anys addObject:x]; }
+    for (Four x in f.optional) { [a.optional addObject:x]; }
+    for (NamePair x in self.names) { [a.shared addObject:(Four){.a = x.first, .b = x.second}]; }
+    return a;
+}
++ (Answered *)of:(Flat *)p
+{
+    Answered *a = [[Answered alloc] init]; a.program = p; a.methods = [MutableArray array]; a.parts = [MutableArray array]; a.names = [MutableArray array]; a.settable = [MutableArray array];
+    return a;
+}
++ (Answered *)from:(Flat *)kept
+{
+    Answered *a = [Answered of:kept];
+    for (Named *n in kept.interfaces) { [a method:n.sigs[0] of:n.name]; }
+    for (Four x in kept.parts) { [a.parts addObject:x]; }
+    for (Four x in kept.readonly) { [a.settable addObject:(NamePair){.first = x.a, .second = x.b}]; }
+    for (Four x in kept.shared) { [a.names addObject:(NamePair){.first = x.a, .second = x.b}]; }
+    return a;
 }
 + (void)run:(Flat *)p
 {
-    Answered *a = [[Answered alloc] init]; a.program = p; a.methods = [MutableArray array]; a.parts = [MutableArray array]; a.names = [MutableArray array]; a.settable = [MutableArray array];
-    [a work];
+    [[Answered of:p] work];
 }
 @end

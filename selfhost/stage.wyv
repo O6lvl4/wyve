@@ -30,6 +30,7 @@
 #import "passes/Nested.wyv"
 #import "passes/Owned.wyv"
 #import "passes/Settled.wyv"
+#import "passes/Unblock.wyv"
 #import "passes/Waits.wyv"
 
 @interface Stage
@@ -73,6 +74,7 @@
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
     if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
     if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
     if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }

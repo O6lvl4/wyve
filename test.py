@@ -479,8 +479,8 @@ SABOTAGE = [
    r"\4  \5 = call float @llvm.fma.f32(float \2, float \3, float \6)"),
 ]
 FN_SABOTAGE = [
-  ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
-  ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
+  ("no index check", re.compile(r"icmp uge i64 %\.r\d+\.0, %n"), "icmp uge i64 0, 1"),
+  ("index check off by one", re.compile(r"icmp uge i64 (%\.r\d+\.0), %n"), r"icmp ugt i64 \1, %n"),
   ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
   ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
   ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
@@ -6506,6 +6506,7 @@ PROGRAMS = {
     'field_called_count': 'loop\n5\n6\nset\n9\n2\ncopy\n5 9\nremove\n1 6\ninsert\n3 9 6\npass\n5\n6\ngrow\n3 9\ngive\n9\nc\n9 9\ndict\n1 6\nsort\n6 2\nblock\n0 2 5\n1 2 5\ninner\n6\n1 6\nprop\n1 6\n6\ndeep\n2 9 5\n5\n9\narrs\n1 1 9\n2\nrows\n2\n1\n2 2\nlast\n6\n0\n',
     'field_called_count_text': 'loop\ns0\ns1\nset\nzz\n2\ncopy\ns0 zz\nremove\n1 s1\ninsert\n3 zz s1\npass\ns0\ns1\ngrow\n3 zz\ngive\nzz\nc\nzz zz\ndict\n1 s1\nsort\ns1 2\nblock\n0 2 s0\n1 2 s0\ninner\ns1\n1 s1\nprop\n1 s1\ns1\ndeep\n2 zz s0\ns0\nzz\narrs\n1 1 zz\n2\nrows\n2\n1\n2 2\nlast\ns1\n0\n',
     'field_called_count_array': 'loop\n2:0\n2:1\nset\n1:8\n2\ncopy\n2:0 1:8\nremove\n1 2:1\ninsert\n3 1:8 2:1\npass\n2:0\n2:1\ngrow\n3 1:8\ngive\n1:8\nc\n1:8 1:8\ndict\n1 2:1\nsort\n2:1 2\nblock\n0 2 2:0\n1 2 2:0\ninner\n2:1\n1 2:1\nprop\n1 2:1\n2:1\ndeep\n2 1:8 2:0\n2:0\n1:8\narrs\n1 1 1:8\n2\nrows\n2\n1\n2 2\nlast\n2:1\n0\n',
+    'loops_over_renamed': 'view a\nview b\ncount a 1\ncount b 2\nsize 3\nname n\nnumber 7\nkey a\nkey b\n2\nin a block a\nin a block b\n',
     'choices_in_objects': 'ab!\nz!\nAB\nAB\nsay one\nabone ab\nsay AB\nab AB\nabonex 6\n',
     'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',

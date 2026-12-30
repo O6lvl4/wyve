@@ -1,0 +1,34 @@
+// A loop goes through what its name means there, also where that name was something else before.
+@interface Shelf : Struct
+@property MutableDictionary<int> *counts;
+@property MutableDictionary<int, int> *sizes;
+@property MutableArray<String *> *names;
+@end
+@interface Each
++ (void)times:(int)n do:(void (^)(int))body;
++ (void)go:(Shelf)s;
+@end
+@implementation Each
++ (void)times:(int)n do:(void (^)(int))body { for (int i = 0; i < n; i++) { body(i); } }
++ (void)go:(Shelf)s
+{
+    @autoreleasepool {
+        { Dictionary<int> *q = s.counts; for (String *k in q) { Log(@"view %@", k); } }
+        { Shelf q = s; for (String *k in q.counts) { Log(@"count %@ %d", k, q.counts[k]); } for (int k in q.sizes) { Log(@"size %d", k); } for (String *n in q.names) { Log(@"name %@", n); } }
+        { MutableArray<int> *q = [MutableArray array]; [q addObject:7]; for (int x in q) { Log(@"number %d", x); } }
+        { Shelf q = s; for (String *k in q.counts.allKeys) { Log(@"key %@", k); } }
+    }
+}
+@end
+int main(void)
+{
+    @autoreleasepool {
+        Shelf s = {0}; s.counts[@"a"] = 1; s.counts[@"b"] = 2; s.sizes[3] = 4; [s.names addObject:@"n"];
+        [Each go:s];
+        [Each times:1 do:^(int i) {
+            { Dictionary<int> *q = s.counts; Log(@"%zu", q.count); }
+            { Shelf q = s; for (String *k in q.counts) { Log(@"in a block %@", k); } }
+        }];
+    }
+    return 0;
+}

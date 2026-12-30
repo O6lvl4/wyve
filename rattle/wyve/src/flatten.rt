@@ -361,7 +361,9 @@ impl Program {
     }
 
     /// The parts of the language's own methods that are used, and `[xs sort]` for these types.
-    fn with_prelude(&mut self, tables: bool, sorts: &[String]) -> E<()> {
+    pub fn with_prelude(&mut self, tables: bool, sorts: &[String]) -> E<()> {
+        // a dictionary in a struct uses the same functions
+        let tables = tables || self.ifaces.iter().any(|i| is_map(&i.0));
         let mut used = Vec::new();
         for (_, defs, _) in self.impls.iter() {
             for (_, b) in defs.iter() {
@@ -486,11 +488,15 @@ impl Program {
             p = p.with_blocks_of(&early).with_new_of(&early, &before);
         }
         let p = p.without_words()?.elements()?.in_places(&written)?;
-        // `[xs sortedArrayUsingSelector:@selector(compare:)]` in a block is a sort only by now
-        for (_, b) in p.impls.iter().flat_map(|i| i.1.iter()).filter(|d| is_from_block(&d.0)) {
-            sorted_in(b, &mut Vec::new(), &mut sorts);
-        }
+        p.sorts_in_blocks(&mut sorts);
         Ok((p, sorts))
+    }
+
+    /// `[xs sortedArrayUsingSelector:@selector(compare:)]` in a block is a sort only when the passes are through.
+    pub fn sorts_in_blocks(&self, sorts: &mut Vec<String>) {
+        for (_, b) in self.impls.iter().flat_map(|i| i.1.iter()).filter(|d| is_from_block(&d.0)) {
+            sorted_in(b, &mut Vec::new(), sorts);
+        }
     }
 
     /// Is there a function that was the body of a block?
@@ -579,7 +585,7 @@ impl Program {
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.
-    fn copied(mut self) -> Program {
+    pub fn copied(mut self) -> Program {
         let one = |e: Expr| match &e {
             Expr::Call(i, s, _) if i == "Wyve$String" && s == "stringWithBytes:length:" => {
                 Expr::Send(Box::new(e), String::from("stringByAppendingString:"), vec![Expr::Text(Vec::new())])
@@ -597,12 +603,24 @@ impl Program {
     /// From what was read to what is checked, and how many @implementations are the program's own. The others
     /// come after those.
     pub fn flat(self) -> E<(Program, usize)> {
+        self.named_apart()?;
+        let (p, sorts) = self.unfolded()?;
+        let (p, tables) = p.mutated()?.with_mine()?.measured().tabled()?;
+        let mut p = p.listed()?.texted()?.copied();
+        let mine = p.impls.len();
+        p.with_prelude(tables, &sorts)?;
+        Ok((p.flattened()?, mine))
+    }
+
+    /// Nothing is called as what is the language's own.
+    pub fn named_apart(&self) -> E<()> {
         for (n, _, line) in self.ifaces.iter() {
             let is_main = self.impls.iter().any(|i| i.0 == *n && i.1.iter().any(|d| d.0.selector == "main"));
             if is_prelude(n) || (n == "WYVProgram" && !is_main) {
                 return wrong(*line, format!("`{}` is the language's own", n));
             }
         }
+<<<<<<< HEAD
         let (p, sorts) = self.unfolded()?;
         let (p, tables) = p.with_counts().mutated()?.with_mine()?.measured().tabled()?;
         let mut p = p.listed()?.texted()?.copied();
@@ -610,6 +628,14 @@ impl Program {
         // a dictionary in a struct uses the same functions
         let tables = tables || p.ifaces.iter().any(|i| is_map(&i.0));
         p.with_prelude(tables, &sorts)?;
+=======
+        Ok(())
+    }
+
+    /// With `self` as an array of one, and each parameter as the numbers and pointers that it is passed as.
+    pub fn flattened(self) -> E<Program> {
+        let mut p = self;
+>>>>>>> origin/develop
         for (i, (n, _)) in p.structs.iter().enumerate() {
             if p.structs[..i].iter().any(|s| s.0 == *n) {
                 return wrong(1, format!("duplicate struct `{}`", n));
@@ -628,7 +654,7 @@ impl Program {
                 *d = flatten(&p.structs, n, changes(n, d), d)?;
             }
         }
-        Ok((p, mine))
+        Ok(p)
     }
 }
 

@@ -2195,6 +2195,11 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
             let k = lookup(kinds, &x)?.iter().position(|w| *w == kind)?;
             Some((x.clone(), if k == 0 { x.clone() } else { format!("{x}{AS}{k}") }))
         });
+        // what a loop goes through is in its name, and may have another one now
+        let new = match s {
+            Stmt::Loop(i, _, _, _, _, _) => walked_with(&now, i).map(|to| (i.clone(), to)).or(new),
+            _ => new,
+        };
         let mut inside = now.clone();
         if let (Stmt::Loop(..), Some(n)) = (s, &new) {
             inside.insert(0, n.clone());
@@ -2240,6 +2245,14 @@ fn by_kinds(kinds: &Kinds, kind_of: &dyn Fn(&Stmt, usize) -> Option<(String, Str
         }
     }
     out
+}
+
+/// The name of a loop, `.each.q.d.k`, with the name that `q` has now, if that is another one.
+fn walked_with(now: &[(String, String)], i: &str) -> Option<String> {
+    let rest = i.strip_prefix(".each.")?;
+    let (path, _) = rest.rsplit_once('.')?;
+    let (x, to) = now.iter().find(|m| path.strip_prefix(m.0.as_str()).map_or(false, |more| more.is_empty() || more.starts_with('.')))?;
+    if x == to { None } else { Some(format!(".each.{to}{}", &rest[x.len()..])) }
 }
 
 /// The variable that `s` declares, and as what: an array, a string or a struct in another pool is another one. What says that an array
