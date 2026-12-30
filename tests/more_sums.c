@@ -1,0 +1,80 @@
+// The sums of more_sums.wyv as they are. `bad` says that something on the way does not fit, and then Wyve has to stop.
+#include <signal.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+static int bad;
+static int A(int a) { if (a == INT32_MIN) { bad = 1; return 0; } return a < 0 ? -a : a; }
+static int S(int a, int b) { int r; if (__builtin_sub_overflow(a, b, &r)) bad = 1; return r; }
+static int M(int a, int b) { int r; if (__builtin_mul_overflow(a, b, &r)) bad = 1; return r; }
+#define F(s, e) do { if (__builtin_add_overflow(s, e, &s)) bad = 1; } while (0)
+#define G F
+extern int MoreSums_abs_with_count_from_(const int *, const int *, size_t, int);
+static int64_t c_abs(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, A(x[i])); } return s; }
+static int64_t w_abs(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_abs_with_count_from_(x, y, n, (int)from); }
+extern int MoreSums_difference_with_count_from_(const int *, const int *, size_t, int);
+static int64_t c_difference(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, A(S(x[i], y[i]))); } return s; }
+static int64_t w_difference(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_difference_with_count_from_(x, y, n, (int)from); }
+extern int64_t MoreSums_squares_with_count_from_(const int *, const int *, size_t, int64_t);
+static int64_t c_squares(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { G(s, (int64_t)x[i] * x[i]); } return s; }
+static int64_t w_squares(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_squares_with_count_from_(x, y, n, (int64_t)from); }
+extern int64_t MoreSums_products_with_count_from_(const int *, const int *, size_t, int64_t);
+static int64_t c_products(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { G(s, (int64_t)x[i] * y[i]); } return s; }
+static int64_t w_products(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_products_with_count_from_(x, y, n, (int64_t)from); }
+extern int64_t MoreSums_mixed_with_count_from_(const int *, const int *, size_t, int64_t);
+static int64_t c_mixed(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { G(s, (int64_t)M(x[i], y[i]) * y[i]); } return s; }
+static int64_t w_mixed(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_mixed_with_count_from_(x, y, n, (int64_t)from); }
+extern int MoreSums_dot_with_count_from_(const int *, const int *, size_t, int);
+static int64_t c_dot(const int *x, const int *y, size_t n, int64_t from) { int s = (int)from; for (size_t i = 0; i < n && !bad; i++) { F(s, M(x[i], y[i])); } return s; }
+static int64_t w_dot(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_dot_with_count_from_(x, y, n, (int)from); }
+extern int64_t MoreSums_twice_with_count_from_(const int *, const int *, size_t, int64_t);
+static int64_t c_twice(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { if (y[i] > 0) G(s, (int64_t)x[i] * y[i]); else G(s, (int64_t)x[i] * 7); } return s; }
+static int64_t w_twice(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_twice_with_count_from_(x, y, n, (int64_t)from); }
+extern void MoreSums_each_into_count_(const int *, int *, size_t);
+static uint64_t seed = 88172645463325252u;
+static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
+static int number(int kind)
+{
+    switch (kind) {
+    case 0: return any() % 1000;
+    case 1: return (int)(any() % 1000) - 500;
+    case 2: return (int)(any() % (1 << 17)) - (1 << 16);
+    case 3: return any() % 400 ? (int)(any() % 9) - 4 : (int)any();
+    case 4: return any() % 400 ? (int)(any() % 9) : INT32_MIN + (int)(any() % 2);
+    case 5: return (any() % 2 ? 1 : -1) * ((1 << (any() % 31)) - (int)(any() % 2));
+    case 6: return (int)any();
+    default: return (int)(any() % (1u << 27)) - (1 << 26);
+    }
+}
+// so that no system keeps a record of each crash
+static void stopped(int how) { (void)how; _exit(3); }
+#define STOPS(call) ({ fflush(stdout); pid_t p = fork(); if (p == 0) { signal(SIGTRAP, stopped); signal(SIGILL, stopped); call; _exit(0); } int how; waitpid(p, &how, 0); WIFEXITED(how) && WEXITSTATUS(how) == 3; })
+int main(void)
+{
+    int64_t (*c[])(const int *, const int *, size_t, int64_t) = {c_abs, c_difference, c_squares, c_products, c_mixed, c_dot, c_twice};
+    int64_t (*w[])(const int *, const int *, size_t, int64_t) = {w_abs, w_difference, w_squares, w_products, w_mixed, w_dot, w_twice};
+    int narrow[] = {1, 1, 0, 0, 0, 1, 0}, wrong = 0, fit[8] = {0}, not[8] = {0};
+    static int x[5000], y[5000], out[5000];
+    for (int r = 0; r < 60000; r++) {
+        size_t n = any() % (r % 8 ? 200 : 4000);
+        int k = r % 7, kx = any() % 8, ky = any() % 8;
+        for (size_t i = 0; i < n; i++) { x[i] = number(kx); y[i] = number(ky); }
+        int64_t far = narrow[k] ? INT32_MAX : INT64_MAX, from[] = {0, 0, 0, far / 2, -far / 2, far - 100, -far - 1};
+        int64_t start = from[any() % 7];
+        bad = 0;
+        int64_t s = c[k](x, y, n, start);
+        if (!bad) { fit[k]++; wrong += w[k](x, y, n, start) != s; }
+        else if (not[k] < 60) { not[k]++; wrong += !STOPS({ volatile int64_t v = w[k](x, y, n, start); (void)v; }); }
+        bad = 0;
+        for (size_t i = 0; i < n; i++) A(x[i]);
+        if (!bad) { MoreSums_each_into_count_(x, out, n); for (size_t i = 0; i < n; i++) wrong += out[i] != abs(x[i]); }
+        else if (not[7] < 60) { not[7]++; wrong += !STOPS(MoreSums_each_into_count_(x, out, n)); }
+    }
+    int enough = not[7] >= 60;
+    for (int k = 0; k < 7; k++) enough = enough && fit[k] > 500 && not[k] >= 60;
+    printf("%d wrong, %s\n", wrong, enough ? "enough of both" : "too few");
+    return wrong != 0;
+}

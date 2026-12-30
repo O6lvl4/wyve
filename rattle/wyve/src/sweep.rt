@@ -61,8 +61,12 @@ struct Sweep<'a> {
     i: &'a str,
     /// What its body sets
     set: Vec<(Number, String)>,
-    /// The sums of `int`s
+    /// The sums whose rounds may have to be taken again: of `int`s, and those in `longs`
     totals: Vec<String>,
+    /// The sums of products of two `int`s in 64 bits
+    longs: Vec<String>,
+    /// Is a product of two `int`s an `int` somewhere?
+    narrow: bool,
     beside: Vec<Val>,
     /// The arrays that it goes through, each with its length
     ways: Vec<(String, String, Beside)>,
@@ -430,6 +434,7 @@ impl<'a> Sweep<'a> {
                 if goes_back {
                     let size = if *op == Op::Mul { LARGE_FACTOR } else { LARGE };
                     self.factors = self.factors || *op == Op::Mul;
+                    self.narrow = self.narrow || *op == Op::Mul;
                     self.sized(size, &a);
                     self.sized(size, &b);
                     return Some(r);
@@ -449,6 +454,21 @@ impl<'a> Sweep<'a> {
                 let differ = |a: &Val, b: &Val| int(Op::BitXor, a.clone(), b.clone());
                 let odd = if *op == Op::Add { int(Op::BitAnd, differ(&r, &a), differ(&r, &b)) } else { int(Op::BitAnd, differ(&a, &b), differ(&a, &r)) };
                 self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), odd)));
+                r
+            }
+            // the least `int` stays as it is, which is below 0 then
+            Val::Math(T, MathOp::Abs, a) => {
+                let a = self.calm(a)?;
+                let a = self.named(T, a);
+                let r = int(Op::Max, a.clone(), int(Op::WrapSub, lit(T, 0), a));
+                let r = self.named(T, r);
+                if goes_back {
+                    self.sized(LARGE, &r);
+                } else {
+                    self.notes += 1;
+                    self.note = true;
+                    self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), r.clone())));
+                }
                 r
             }
             // by a number that is known, and neither 0 nor -1
@@ -504,6 +524,18 @@ impl<'a> Sweep<'a> {
                 let e = self.named(T, e);
                 self.sized(LARGE, &e);
                 put(T, x, int(Op::Wrap, var(T, x), e))
+            }
+            Code::Set(L, x, e) if self.longs.contains(x) => {
+                let (a, b) = long_factors(added(x, e)?)?;
+                self.factors = true;
+                let a = self.calm(a)?;
+                let a = self.named(T, a);
+                let b = self.calm(b)?;
+                let b = self.named(T, b);
+                self.sized(LARGE_FACTOR, &a);
+                self.sized(LARGE_FACTOR, &b);
+                let long = |e: Val| Val::Conv(T, L, Box::new(e));
+                put(L, x, of(L, Op::Wrap, var(L, x), of(L, Op::WrapMul, long(a), long(b))))
             }
             // it has been asked whether these fit
             // There are less than 2^29 rounds, so to count fits an `int`, of which twice as many go into a vector. LLVM does not know
@@ -566,13 +598,23 @@ fn is_long_sum(w: &Sweep, x: &str, t: Number, e: &Val) -> bool {
     w.is_set(x) && matches!(e, Val::Bin(u, op @ (Op::Add | Op::Wrap), _, _) if *u == t && added(x, e).map_or(false, |e| small(e) && one(*op, e)))
 }
 
-/// The same with the notes of numbers that may be below 0.
-fn signed_sizes(s: &Code) -> Code {
+/// `(Int64)a * b`, of two `int`s: these.
+fn long_factors(e: &Val) -> Option<(&Val, &Val)> {
+    if let Val::Bin(L, Op::Mul | Op::WrapMul, a, b) = e {
+        if let (Val::Conv(T, L, a), Val::Conv(T, L, b)) = (&**a, &**b) {
+            return Some((&**a, &**b));
+        }
+    }
+    None
+}
+
+/// The same with the notes of numbers that may be below 0. `factor` is how many bits what is multiplied may have.
+fn signed_sizes(s: &Code, factor: u32) -> Code {
     match s {
-        Code::Seq(a, b) => seq(signed_sizes(a), signed_sizes(b)),
-        Code::If(c, a, b) => branch(c.clone(), signed_sizes(a), signed_sizes(b)),
+        Code::Seq(a, b) => seq(signed_sizes(a, factor), signed_sizes(b, factor)),
+        Code::If(c, a, b) => branch(c.clone(), signed_sizes(a, factor), signed_sizes(b, factor)),
         Code::Set(T, x, Val::Bin(T, Op::BitOr, a, e)) if x == LARGE || x == LARGE_FACTOR => {
-            let moved = int(Op::Wrap, (**e).clone(), lit(T, if x == LARGE { 1 << 20 } else { 1 << 15 }));
+            let moved = int(Op::Wrap, (**e).clone(), lit(T, if x == LARGE { 1 << 20 } else { 1u64 << factor }));
             put(T, x, int(Op::BitOr, (**a).clone(), moved))
         }
         s => s.clone(),
@@ -632,16 +674,24 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     let all = held_in(&all, &names, &mut still);
     let mut from = Vec::new();
     brought(&all, &mut Vec::new(), &set, &mut from);
-    let totals: Vec<String> = set.iter().filter(|(t, x)| {
+    let longs: Vec<String> = set.iter().filter(|(t, x)| {
+        let mut sums = true;
+        each_set(&all, &mut |_, y, e| if y == x {
+            sums = sums && matches!(e, Val::Bin(L, Op::Add, _, _)) && added(x, e).map_or(false, |e| long_factors(e).is_some());
+        });
+        *t == L && from.contains(x) && sums && !is_used(&all, x)
+    }).map(|v| v.1.clone()).collect();
+    let mut totals: Vec<String> = set.iter().filter(|(t, x)| {
         let mut sums = true;
         each_set(&all, &mut |_, y, e| if y == x {
             sums = sums && matches!(e, Val::Bin(T, Op::Add, _, _)) && added(x, e).is_some();
         });
         *t == T && from.contains(x) && sums && !is_used(&all, x)
     }).map(|v| v.1.clone()).collect();
+    totals.extend(longs.iter().cloned());
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, longs, narrow: false, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -717,16 +767,20 @@ fn set_word(x: &str, e: Val) -> Code {
 fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u64) -> Code {
     let was = |x: &str| format!(".was.{x}");
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
-    let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SWEEP / most)));
-    let mut first = vec![set_word(END, end), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0))];
+    let end = bin(Op::Wrap, uv(i), bin(Op::Min, bin(Op::WrapSub, uv(UNTIL), uv(i)), uv(CAP)));
+    let mut first = vec![set_word(END, end), set_word(CAP, u64_of(SWEEP / most)), set_word(&was(i), uv(i)), put(T, LARGE, lit(T, 0)), put(T, LARGE_FACTOR, lit(T, 0))];
     let mut back = set_word(i, uv(&was(i)));
     for (t, x) in w.set.iter().filter(|v| from.contains(&v.1)) {
         first.push(put(*t, &was(x), var(*t, x)));
         back = seq(back, put(*t, x, var(*t, &was(x))));
     }
     // from 0 to 2^31 if it is from -2^30 to 2^30
-    let size = w.totals.iter().fold(lit(T, 0), |e, x| int(Op::BitOr, e, int(Op::Wrap, var(T, x), lit(T, 1 << 30))));
+    let size = w.totals.iter().filter(|x| !w.longs.contains(x)).fold(lit(T, 0), |e, x| int(Op::BitOr, e, int(Op::Wrap, var(T, x), lit(T, 1 << 30))));
     let is_large = |x: &str, bits: u64| cmp(T, Op::Ne, int(Op::BitAnd, var(T, x), lit(T, bits)), lit(T, 0));
+    // Factors below 2^15, so that a product is below 2^30, or below 2^26 if all products are in 64 bits: then 1024 products come to less
+    // than 2^62
+    let factor: u32 = if w.longs.len() == w.totals.len() && !w.narrow { 26 } else { 15 };
+    let above = |bits: u32| (u32::MAX << bits) as u64;
     // 0: none is below 0, 1: some are, and 2: some are large
     let next = |k: u64| set_word(KIND, u64_of(k));
     let turns = |b: Code, bits: u64, factor: u64, k: u64| {
@@ -734,11 +788,18 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
         let ask = branch(is_large(LARGE, bits), again.clone(), if w.factors { branch(is_large(LARGE_FACTOR, factor), again, Code::Skip) } else { Code::Skip });
         seq(repeat(below(END), b), ask)
     };
-    let few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), turns(body.clone(), 0xfff0_0000, 0xffff_8000, 1), turns(signed_sizes(body), 0xffe0_0000, 0xffff_0000, 2));
+    let few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), turns(body.clone(), above(20), above(factor), 1), turns(signed_sizes(body, factor), above(21), above(factor + 1), 2));
     let slowly = seq(repeat(below(END), b.clone()), next(1));
-    first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone()), slowly));
+    let mut few = branch(cmp(WORD, Op::Lt, uv(KIND), u64_of(2)), few, slowly.clone());
+    // the same in 64 bits, from -2^62 to 2^62
+    for x in w.longs.iter() {
+        few = branch(cmp(L, Op::Ge, of(L, Op::Wrap, var(L, x), lit(L, 1 << 62)), lit(L, 0)), few, slowly.clone());
+    }
+    first.push(branch(cmp(T, Op::Ge, size, lit(T, 0)), few, slowly));
     // what it was at last is where the next row begins, and so 0 in the first one
-    repeat(below(UNTIL), all_then(first, Code::Skip))
+    let is_long = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE));
+    let try_few = branch(is_long, branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), set_word(CAP, u64_of(TRY)), Code::Skip), Code::Skip);
+    seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
 }
 
 /// The `int` that a round loads, and where.
