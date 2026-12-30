@@ -444,6 +444,8 @@ impl Program {
             Expr::Call(t, s, all) if s == "#make" || s == "new" && all.is_empty() => Some(t.clone()),
             // a string that an object has: the library is not among the interfaces yet
             Expr::Call(t, s, _) if t == "Wyve$Objects" && s == "stringAt:offset:" => Some(String::from("Wyve$String")),
+            // `[Wyve$String stringWithFormat:…]`, by now
+            Expr::Call(t, _, _) if t == "Wyve$Format" => Some(String::from("Wyve$String")),
             Expr::Call(t, s, _) => {
                 let held = lookup(env, t);
                 let mut all = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *t || Some(&i.0) == held).flat_map(|i| i.1.iter());
