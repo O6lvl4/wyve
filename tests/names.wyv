@@ -1,72 +1,32 @@
-// Objects with strings of their own.
+// The language's names have no prefix, as packages keep names apart. What a program declares itself goes before the
+// interfaces that only come with the language, and a label may have any name.
+typedef enum : int { Red, Green = 5 } Color;
 
-@interface Word : Object
-@property (copy) String *text;
-@property String *note;
-@property int times;
-@property (strong) Word *before, *after;
-- (instancetype)initWithText:(String *)text;
-- (Word *)add:(String *)text;
-- (void)print;
-- (String *)shown;
+@interface File : Struct
+@property int size;
+- (int)Print:(int)n;
 @end
 
-@implementation Word
-- (instancetype)initWithText:(String *)text
-{
-    _text = text;
-    _times = 1;
-    return self;
-}
-- (Word *)add:(String *)text
-{
-    Word *at = self;
-    while (YES) {
-        int order = [at.text compare:text];
-        if (order == 0) { at.times += 1; return at; }
-        Word *next = order > 0 ? at.before : at.after;
-        if (!next) {
-            Word *made = [[Word alloc] initWithText:text];
-            if (order > 0) { at.before = made; } else { at.after = made; }
-            return made;
-        }
-        at = next;
-    }
-}
-- (void)print
-{
-    if (self.before) { [self.before print]; }
-    Log(@"%@ %d", self.text, self.times);
-    if (self.after) { [self.after print]; }
-}
-- (String *)shown { return [String stringWithFormat:@"<%@%@>", self.text, _note]; }
+@implementation File
+- (int)Print:(int)n { return self.size + n; }
 @end
 
-int main(void)
-{
-    Word *root = [[Word alloc] initWithText:@"the"];
-    String *line = @"quick brown fox jumps over the lazy dog and the fox runs";
-    for (String *w in [line componentsSeparatedByString:@" "]) { [root add:w]; }
-    [root print];
-    Word *fox = [root add:@"fox"];
-    Log(@"%lu %c %d %d", fox.text.length, fox.text[1], [fox.text isEqualToString:@"fox"] ? 1 : 0, [fox.text isEqualToString:@"foxes"] ? 1 : 0);
-    // what was read stays as it was
-    String *was = fox.text;
-    fox.text = [fox.text stringByAppendingString:@"es"];
-    fox.note = @"!";
-    Log(@"%@ %@ %@ %lu", was, fox.text, [fox shown], fox.note.length);
-    fox.text = fox.text;
-    fox.note = @"";
-    Log(@"%@ %d %@", fox.text, fox.times, fox.text.uppercaseString);
-    Log(@"%d %d %d", [root.text compare:@"tha"], [root.text compare:@"the"], [root.text compare:@"them"]);
-    UInteger all = 0;
-    for (int i = 0; i < 300000; i++) {
-        @autoreleasepool {
-            Word *w = [[Word alloc] initWithText:[String stringWithFormat:@"a rather long text, so that it would show: %d", i]];
-            w.note = w.text;
-            all += w.note.length;
-        }
+@interface Bits
++ (UInteger)of:(String *)text;
+@end
+
+@implementation Bits
++ (UInteger)of:(String *)text { return text.length * 8; }
+@end
+
+int main(void) {
+    File f = {3};
+    MutableArray<Integer> *xs = [MutableArray array];
+    [xs addObject:[f Print:4]];
+    MutableDictionary<String *, UInteger> *d = [MutableDictionary dictionary];
+    d[@"b"] = xs.count;
+    for (String *key in d) {
+        Log(@"%ld %@ %zu %zu %d %d", xs[0], key, d[key], [Bits of:key], Green, f.size);
     }
-    Log(@"%lu", all);
     return 0;
 }

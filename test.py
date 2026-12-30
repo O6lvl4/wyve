@@ -3757,7 +3757,7 @@ def objects():
     """Trees, lists, what is weak, and what goes when."""
     rc, out = run(WYVEC, "run", HERE / "tests/nodes.wyv"); expect((rc, out) == (0, NODES), out)
 
-NAMES = """and 1
+WORDS_OF_TREE = """and 1
 brown 1
 dog 1
 fox 2
@@ -3777,8 +3777,8 @@ foxes 3 FOXES
 def strings_of_objects():
     """Each object has its own strings, and they go with it."""
     with tempfile.TemporaryDirectory() as d:
-        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/names.wyv", "-o", exe); expect(rc == 0, out)
-        rc, out = run(exe); expect((rc, out) == (0, NAMES), out)
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/words.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe); expect((rc, out) == (0, WORDS_OF_TREE), out)
         if sys.platform == "darwin":
             most = subprocess.run(["/usr/bin/time", "-l", exe], capture_output=True, text=True).stderr
             expect(int(re.search(r"(\d+)  maximum resident", most)[1]) < 20_000_000, most)
