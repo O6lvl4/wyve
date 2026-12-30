@@ -1050,7 +1050,23 @@ impl Parser {
                 _ => unsupported(t.line, &format!("parameter qualifier `@{}`", n)),
             };
         }
-        let ty = self.ty()?;
+        let ty = if self.is_word("id") && self.symbol_at(1, "<") || self.is_word("const") && self.word_at(1, "id") && self.symbol_at(2, "<") {
+            let is_const = self.is_word("const");
+            if is_const {
+                self.skip();
+            }
+            self.skip();
+            let mut all = self.kept()?;
+            if all.len() > 1 {
+                return unsupported(t.line, "an `id` with more than one protocol");
+            }
+            if self.is("*") {
+                return fail(t.line, format!("an `id<{0}>` has no `*`: `(id<{0}>)x`", all[0]));
+            }
+            Type::Record(format!("{}{}", crate::protocols::ANY, all.remove(0)), false, is_const)
+        } else {
+            self.ty()?
+        };
         let noalias = self.is_word("restrict");
         if noalias {
             self.skip();
@@ -3805,11 +3821,74 @@ impl Parser {
                 Kind::Word(n) if n == "int" => self.main(m, line)?,
                 Kind::Import(_) => return fail(line, String::from("an `#import` goes before everything else in a file")),
                 Kind::At(n) if n == "import" => return fail(line, String::from("an `@import` goes before everything else in a file")),
-                Kind::At(n) if n == "protocol" => return fail(line, String::from("there is no `@protocol`: which method a call runs is known when compiling, so there is nothing for it to say")),
+                Kind::At(n) if n == "protocol" => self.protocol(m, line)?,
                 Kind::Word(n) if n == "extern" => return fail(line, String::from("there is no `extern`: what another file has comes with `#import \"file.wyv\"`, and a function of C is a method of an `@interface` on `CLibrary`")),
                 Kind::Word(n) if n == "struct" => return fail(line, String::from("a struct is written `typedef struct { … } Name;`, and then goes by its name alone")),
                 k => return fail(line, format!("expected @interface, @implementation or a constant, found {}", k.shown())),
             }
+        }
+    }
+
+    /// `<Player, Other>`
+    fn kept(&mut self) -> P<Vec<String>> {
+        self.expect("<")?;
+        let mut all = vec![self.name("the name of a protocol")?];
+        while self.took(",") {
+            all.push(self.name("the name of a protocol")?);
+        }
+        self.expect(">")?;
+        Ok(all)
+    }
+
+    /// `@protocol Player … @end`, after its first word.
+    fn protocol(&mut self, m: &mut Module, line: u64) -> P<()> {
+        let n = self.name("the name of the protocol")?;
+        if self.is(";") || self.is(",") {
+            // that there will be one goes without saying
+            while self.took(",") {
+                self.name("the name of a protocol")?;
+            }
+            return self.expect(";");
+        }
+        if self.is("<") {
+            return unsupported(line, "a protocol that takes in another");
+        }
+        if let Some(other) = declared(m, &n).or(m.protocols.iter().find(|p| p.0 == n).map(|p| p.2)) {
+            return with_other(line, format!("`{n}` is already defined"), other);
+        }
+        let mut sigs: Vec<Sig> = Vec::new();
+        loop {
+            let t = self.peek();
+            match &t.kind {
+                Kind::At(w) if w == "end" => {
+                    self.skip();
+                    m.protocols.push((n, sigs, line));
+                    return Ok(());
+                }
+                Kind::At(w) if w == "required" => {
+                    self.skip();
+                    continue;
+                }
+                Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
+                Kind::At(w) if w == "property" => return unsupported(t.line, "a property in a protocol: write its method, `- (float)gain;`. This"),
+                _ => {}
+            }
+            let c = self.contracts()?;
+            if let Some(w) = c.seen.iter().find(|w| *w != "bounds" && *w != "effect") {
+                return fail(t.line, format!("a protocol says `@bounds` and `@effect` of its methods; `@{w}` is up to each type"));
+            }
+            let s = self.sig(c)?;
+            if !s.method {
+                return unsupported(s.line, "a `+` method in a protocol");
+            }
+            if s.params.iter().any(|p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with(crate::protocols::ANY))) {
+                return unsupported(s.line, "an `id<…>` in a method of a protocol");
+            }
+            if let Some(other) = sigs.iter().find(|o| o.selector == s.selector) {
+                return with_other(s.line, format!("`- {}` is twice in the protocol `{n}`", s.selector), other.line);
+            }
+            sigs.push(s);
+            self.expect(";")?;
         }
     }
 
@@ -3855,6 +3934,9 @@ impl Parser {
                 self.name("the name of the category")?;
             }
             self.expect(")")?;
+            if self.is("<") {
+                return unsupported(line, "a protocol in a category: say it at the first @interface. This");
+            }
             let (mut sigs, fields, locked, _) = self.iface(m)?;
             for f in locked {
                 m.readonly.push((String::new(), f));
@@ -3871,6 +3953,9 @@ impl Parser {
         }
         if let Some(other) = declared(m, &n) {
             return with_other(line, format!("duplicate @interface {}", n), other);
+        }
+        if let Some(other) = m.protocols.iter().find(|p| p.0 == n) {
+            return with_other(line, format!("`{n}` is already a protocol"), other.2);
         }
         let is_struct = self.took(":");
         for (base, shared) in [("Wyve$Device", false), ("Wyve$Shared", true)] {
@@ -3910,6 +3995,17 @@ impl Parser {
             }
             if self.is("{") {
                 return fail(line, format!("the fields of `{}` are properties: `@property float x;` for each, or `typedef struct {{ float x; }} {};` if it has no methods", n, n));
+            }
+        }
+        if self.is("<") {
+            for p in self.kept()? {
+                if !is_struct {
+                    return fail(line, format!("only a struct can be a `{p}`, as nothing else is a value that is passed: `@interface {n} : Wyve$Struct <{p}>`"));
+                }
+                if m.keeps.iter().any(|k| k.0 == n && k.1 == p) {
+                    return fail(line, format!("`{n}` says twice that it is a `{p}`"));
+                }
+                m.keeps.push((n.clone(), p, line));
             }
         }
         let (sigs, fields, locked, strong) = self.iface(m)?;

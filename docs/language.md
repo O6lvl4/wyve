@@ -240,7 +240,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
-all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.
@@ -1004,8 +1005,51 @@ There are also `enumerateKeysAndObjectsUsingBlock:` of a dictionary and `enumera
 variable. Two that are the same stay as they were. `sortUsingSelector:` and `sortedArrayUsingSelector:` know `@selector(compare:)`, and for strings
 `@selector(caseInsensitiveCompare:)`.
 
-There is no `@protocol`, no `nil`, and no variable outside a function: a pointer always leads
+There is no `nil`, and no variable outside a function: a pointer always leads
 somewhere, and what a function does depends on what it is passed.
+
+## Protocols
+
+A protocol says which messages something answers. A method with an `id<Player>` takes every struct that says it is a `Player`:
+
+```objc
+@protocol Player
+- (float)play:(float)sample;
+@end
+
+@interface Speaker : Struct <Player>
+@property (nonatomic) float gain;
+@end
+
+@implementation Speaker
+- (float)play:(float)sample { return _gain * sample; }
+@end
+
+@interface Bus
++ (float)send:(float)x to:(id<Player>)to;
+@end
+
+@implementation Bus
++ (float)send:(float)x to:(id<Player>)to { return [to play:x]; }
+@end
+
+float y = [Bus send:0.5f to:speaker];
+```
+
+A type can be several, `<Player, Named>`. As in Objective-C, its `@interface` need not repeat what a protocol declares. If a method is
+missing, or has other types, that is an error where the type says what it is.
+
+A method that takes an `id<Player>` is compiled once for each type that is a `Player`, and a call goes straight to the one for
+the type that it passes: no table, no search, and LLVM can put it in place. So C cannot call such a method, and `wyvec header` leaves
+it out. Inside, only what `Player` declares is known: `[to play:x]`, or passing `to` on as an `id<Player>`. That is checked
+once, against the protocol. The rest of the body is checked for each type, so not at all while there is none.
+
+What is passed is a copy, as with any struct. Its type has to be plain to see: a variable, an element, a property, or what a method returns.
+
+A protocol can say `@bounds` and `@effect` of its methods. A type that declares such a method itself has to promise the same.
+
+Not there yet: an array, a variable or a property of `id<Player>`, `@optional`, `@property` and `+` methods in a protocol, a protocol
+that takes in another, and a category that adds one to a type.
 
 ## Results
 
@@ -1097,7 +1141,7 @@ and not a character of Unicode.
 
 `[s stringByAppendingFormat:@": %d", n]` appends what `stringWithFormat:` makes, and `stringByPaddingToLength:withString:startingAtIndex:` fills up or cuts.
 
-A `CharacterSet` is a struct: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
+A `CharacterSet` is a struct, which can be written `CharacterSet *`, too: `[s stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]`. There are also `whitespaceCharacterSet`,
 `newlineCharacterSet`, `decimalDigitCharacterSet`, `letterCharacterSet`, `alphanumericCharacterSet`, `characterSetWithCharactersInString:` and `invertedSet`. It is a set
 of bytes: the ones that are not ASCII are all in it, or none is.
 
@@ -1164,6 +1208,19 @@ int main(void)
 | `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
 
 `int main(int argc, const char *argv[])` works, too: `argv` is an `Array<String *> *` with all of them, and `argc` how many there are.
+
+A `Date` is a moment, and a struct:
+
+```objc
+Date *start = [Date date];                             // `Date start` is the same
+…
+Log(@"%.3f s since %@", [[Date date] timeIntervalSinceDate:start], start.description);   // 2026-12-30 02:10:11 +0000
+```
+
+It has what an `NSDate` has: `dateWithTimeIntervalSince1970:`, `timeIntervalSince1970`, `timeIntervalSinceNow`, `dateByAddingTimeInterval:`, `compare:`,
+`isEqualToDate:`, `earlierDate:`, `laterDate:` and so on. `description` is in UTC, and uses today's calendar also for days before it began in 1582, where
+Foundation does not. There are no other formats and no time zones yet. The clock of a date can be set back while a program runs: `ProcessInfo.systemUptime` only goes
+forward, and is better to measure how long something takes.
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
