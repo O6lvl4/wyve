@@ -1,0 +1,34 @@
+// `sources/library/Sets.wyv` for sets of numbers of this type
+@interface Wyve$SetsTYPE
++ (void)add:(Wyve$Array<TYPE> *)all to:(Wyve$MutableDictionary<TYPE, BOOL> *)set;
++ (void)unite:(Wyve$MutableDictionary<TYPE, BOOL> *)other with:(Wyve$MutableDictionary<TYPE, BOOL> *)set;
++ (void)take:(Wyve$MutableDictionary<TYPE, BOOL> *)other from:(Wyve$MutableDictionary<TYPE, BOOL> *)set;
++ (void)keep:(Wyve$MutableDictionary<TYPE, BOOL> *)other in:(Wyve$MutableDictionary<TYPE, BOOL> *)set;
++ (BOOL)is:(Wyve$MutableDictionary<TYPE, BOOL> *)set within:(Wyve$MutableDictionary<TYPE, BOOL> *)other;
++ (BOOL)is:(Wyve$MutableDictionary<TYPE, BOOL> *)set sameAs:(Wyve$MutableDictionary<TYPE, BOOL> *)other;
++ (BOOL)does:(Wyve$MutableDictionary<TYPE, BOOL> *)set meet:(Wyve$MutableDictionary<TYPE, BOOL> *)other;
+@end
+@implementation Wyve$SetsTYPE
++ (void)add:(Wyve$Array<TYPE> *)all to:(Wyve$MutableDictionary<TYPE, BOOL> *)set { for (TYPE one in all) { set[one] = YES; } }
++ (void)unite:(Wyve$MutableDictionary<TYPE, BOOL> *)other with:(Wyve$MutableDictionary<TYPE, BOOL> *)set { for (TYPE one in other) { set[one] = YES; } }
++ (void)take:(Wyve$MutableDictionary<TYPE, BOOL> *)other from:(Wyve$MutableDictionary<TYPE, BOOL> *)set { for (TYPE one in other) { [set removeObjectForKey:one]; } }
++ (void)keep:(Wyve$MutableDictionary<TYPE, BOOL> *)other in:(Wyve$MutableDictionary<TYPE, BOOL> *)set
+{
+    @autoreleasepool {
+        Wyve$MutableArray<TYPE> *gone = [Wyve$MutableArray array];
+        for (TYPE one in set) { if (![other containsKey:one]) { [gone addObject:one]; } }
+        for (TYPE one in gone) { [set removeObjectForKey:one]; }
+    }
+}
++ (BOOL)is:(Wyve$MutableDictionary<TYPE, BOOL> *)set within:(Wyve$MutableDictionary<TYPE, BOOL> *)other
+{
+    for (TYPE one in set) { if (![other containsKey:one]) { return NO; } }
+    return YES;
+}
++ (BOOL)is:(Wyve$MutableDictionary<TYPE, BOOL> *)set sameAs:(Wyve$MutableDictionary<TYPE, BOOL> *)other { return set.count == other.count && [Wyve$SetsTYPE is:set within:other]; }
++ (BOOL)does:(Wyve$MutableDictionary<TYPE, BOOL> *)set meet:(Wyve$MutableDictionary<TYPE, BOOL> *)other
+{
+    for (TYPE one in set) { if ([other containsKey:one]) { return YES; } }
+    return NO;
+}
+@end

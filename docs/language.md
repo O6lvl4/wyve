@@ -446,7 +446,8 @@ A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObj
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.
 
-There are only sets of strings yet, and none in a struct. A set needs a name before it can be passed on.
+`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
+place. There are none of structs, and none in a struct. A set needs a name before it can be passed on.
 
 ## Dictionaries
 
