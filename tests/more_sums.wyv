@@ -1,4 +1,4 @@
-// Sums of absolute values and of products: see more_sums.c.
+// Sums of absolute values and of products, and loops that work out one array from others: see more_sums.c.
 @interface MoreSums
 @bounds(xs: n, ys: n)
 + (int)abs:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
@@ -14,9 +14,20 @@
 + (int)dot:(const int *)xs with:(const int *)ys count:(UInteger)n from:(int)start;
 @bounds(xs: n, ys: n)
 + (Int64)twice:(const int *)xs with:(const int *)ys count:(UInteger)n from:(Int64)start;
-// `out` and `xs` may be the same
 @bounds(xs: n, out: n)
 + (void)each:(const int *)xs into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)scaled:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)turned:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)shifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)added:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)middle:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
+@bounds(xs: n, ys: n, out: n)
++ (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n;
 @end
 
 @implementation MoreSums
@@ -65,5 +76,29 @@
 + (void)each:(const int *)xs into:(int *)out count:(UInteger)n
 {
     for (UInteger i = 0; i < n; i++) { out[i] = abs(xs[i]); }
+}
++ (void)scaled:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] * 3 + 1; }
+}
++ (void)turned:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = 7 - xs[i] * 5; }
+}
++ (void)shifted:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] - 2147483647) * 2 - 9; }
+}
++ (void)added:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = xs[i] + ys[i]; }
+}
++ (void)middle:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = (xs[i] + ys[i]) / 2; }
+}
++ (void)chosen:(const int *)xs with:(const int *)ys into:(int *)out count:(UInteger)n
+{
+    for (UInteger i = 0; i < n; i++) { out[i] = ys[i] > 0 ? 2 * (xs[i] + 5) : ys[i]; }
 }
 @end

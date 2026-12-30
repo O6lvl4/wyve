@@ -77,6 +77,8 @@ struct Sweep<'a> {
     raised: Vec<String>,
     /// Are signs to be asked about, and not the largest? A program for any x86 has no instruction for the larger of two
     signs: bool,
+    /// Is it for Arm? That has an instruction for half of a sum
+    pairs: bool,
     /// Is it in a branch?
     inside: bool,
     /// How many notes it takes, and which
@@ -388,6 +390,39 @@ impl<'a> Sweep<'a> {
         self.ends.push(if self.inside { branch(cmp(T, Op::Le, var(T, &least), var(T, &most)), asks, Code::Skip) } else { asks });
     }
 
+    /// `x * 3 + 1` and the like, with several steps by known numbers: from which to which `x` all of them fit is worked out here, so
+    /// the largest and the least `x` tell, once for all steps.
+    fn chained(&mut self, e: &Val) -> Option<Val> {
+        let mut steps = Vec::new();
+        let x = steps_of(e, &mut steps);
+        if steps.len() < 2 {
+            return None;
+        }
+        let (lo, hi) = span_for(&steps)?;
+        let x = self.calm(x)?;
+        let x = self.named(T, x);
+        self.notes += 1;
+        let n = self.names;
+        self.names += 1;
+        for (name, from, to, end, op) in [(format!(".most.{n}"), i32::MIN, Op::Max, hi, Op::Gt), (format!(".least.{n}"), i32::MAX, Op::Min, lo, Op::Lt)] {
+            // that no `int` is beyond
+            if end == if op == Op::Gt { i32::MAX } else { i32::MIN } {
+                continue;
+            }
+            self.starts.push(put(T, &name, lit(T, from as u32 as u64)));
+            self.before.push(put(T, &name, int(to, var(T, &name), x.clone())));
+            // of none, this says that they fit
+            let stop = put(T, ".swept", int(Op::Add, lit(T, i32::MAX as u64), lit(T, 1)));
+            self.ends.push(branch(cmp(T, op, var(T, &name), lit(T, end as u32 as u64)), stop, Code::Skip));
+        }
+        let mut r = x;
+        for (op, k, first) in steps.iter() {
+            let k = lit(T, *k as u32 as u64);
+            r = if *first { int(*op, k, r) } else { int(*op, r, k) };
+        }
+        Some(r)
+    }
+
     /// `e` without anything that could stop. `None`: something could that is not known here.
     fn calm(&mut self, e: &Val) -> Option<Val> {
         let goes_back = !self.totals.is_empty();
@@ -403,6 +438,11 @@ impl<'a> Sweep<'a> {
                     Op::Sub => Op::WrapSub,
                     _ => Op::WrapMul,
                 };
+                if !goes_back && !self.signs {
+                    if let Some(r) = self.chained(e) {
+                        return Some(r);
+                    }
+                }
                 if !goes_back && (self.stays(a) || self.stays(b)) {
                     let first = self.stays(a);
                     let e = self.calm(if first { b } else { a })?;
@@ -449,6 +489,12 @@ impl<'a> Sweep<'a> {
                     return Some(r);
                 }
                 self.note = true;
+                if self.pairs && *op == Op::Add {
+                    // half of the sum, as it really is, is from -2^30 to 2^30 if the sum fits
+                    let half = int(Op::Wrap, int(Op::BitAnd, a.clone(), b.clone()), int(Op::Shr, int(Op::BitXor, a, b), lit(T, 1)));
+                    self.before.push(put(T, NOTE, int(Op::BitOr, var(T, NOTE), int(Op::Wrap, half, lit(T, 1 << 30)))));
+                    return Some(r);
+                }
                 let r = self.named(T, r);
                 // the highest bit says whether the sign is one that cannot be
                 let differ = |a: &Val, b: &Val| int(Op::BitXor, a.clone(), b.clone());
@@ -598,6 +644,64 @@ fn is_long_sum(w: &Sweep, x: &str, t: Number, e: &Val) -> bool {
     w.is_set(x) && matches!(e, Val::Bin(u, op @ (Op::Add | Op::Wrap), _, _) if *u == t && added(x, e).map_or(false, |e| small(e) && one(*op, e)))
 }
 
+/// What `e` is made of by adding, taking away and multiplying with known numbers: each step without a check, its number, and
+/// whether that stands first.
+fn steps_of<'a>(e: &'a Val, steps: &mut Vec<(Op, i32, bool)>) -> &'a Val {
+    if let Val::Bin(T, op @ (Op::Add | Op::Sub | Op::Mul), a, b) = e {
+        let to = match op {
+            Op::Add => Op::Wrap,
+            Op::Sub => Op::WrapSub,
+            _ => Op::WrapMul,
+        };
+        if let Val::Lit(T, k) = &**b {
+            let x = steps_of(a, steps);
+            steps.push((to, *k as u32 as i32, false));
+            return x;
+        }
+        if let Val::Lit(T, k) = &**a {
+            let x = steps_of(b, steps);
+            steps.push((to, *k as u32 as i32, true));
+            return x;
+        }
+    }
+    e
+}
+
+/// The least and the largest number for which all steps fit. `None`: there is none, or it is not worked out.
+fn span_for(steps: &[(Op, i32, bool)]) -> Option<(i32, i32)> {
+    if steps.len() > 3 {
+        return None;
+    }
+    let (least, most) = (i32::MIN as i128, i32::MAX as i128);
+    let (mut lo, mut hi) = (least, most);
+    // after each step it is `a * x + b`
+    let (mut a, mut b) = (1i128, 0i128);
+    for (op, k, first) in steps.iter() {
+        let k = *k as i128;
+        match op {
+            Op::Wrap => b += k,
+            Op::WrapSub if *first => {
+                a = -a;
+                b = k - b;
+            }
+            Op::WrapSub => b -= k,
+            _ => {
+                a *= k;
+                b *= k;
+            }
+        }
+        if a == 0 {
+            return None;
+        }
+        // `least <= a * x + b <= most`
+        let (from, to) = if a > 0 { (least - b, most - b) } else { (b - most, b - least) };
+        let by = a.abs();
+        lo = lo.max(-((-from).div_euclid(by)));
+        hi = hi.min(to.div_euclid(by));
+    }
+    if lo > hi { None } else { Some((lo as i32, hi as i32)) }
+}
+
 /// `(Int64)a * b`, of two `int`s: these.
 fn long_factors(e: &Val) -> Option<(&Val, &Val)> {
     if let Val::Bin(L, Op::Mul | Op::WrapMul, a, b) = e {
@@ -691,7 +795,7 @@ pub fn swept(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
     totals.extend(longs.iter().cloned());
     let most = totals.iter().map(|x| times(&all, x)).max().unwrap_or(1);
     let mut w = Sweep {
-        i, set, totals, longs, narrow: false, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals, longs, narrow: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: raised(&still), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) || most > 4 {
@@ -963,7 +1067,7 @@ pub fn sought(c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Code> {
         set.push((t, x.clone()));
     });
     let mut w = Sweep {
-        i, set, totals: Vec::new(), beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
+        i, set, totals: Vec::new(), longs: Vec::new(), narrow: false, pairs, beside: Vec::new(), ways: Vec::new(), before: Vec::new(), names: 0, raised: Vec::new(), signs, inside: false, notes: 0, note: false, wide: false,
         factors: false, starts: Vec::new(), ends: Vec::new(),
     };
     if !w.rests(h) {

@@ -33,6 +33,19 @@ static int64_t w_dot(const int *x, const int *y, size_t n, int64_t from) { retur
 extern int64_t MoreSums_twice_with_count_from_(const int *, const int *, size_t, int64_t);
 static int64_t c_twice(const int *x, const int *y, size_t n, int64_t from) { int64_t s = (int64_t)from; for (size_t i = 0; i < n && !bad; i++) { if (y[i] > 0) G(s, (int64_t)x[i] * y[i]); else G(s, (int64_t)x[i] * 7); } return s; }
 static int64_t w_twice(const int *x, const int *y, size_t n, int64_t from) { return MoreSums_twice_with_count_from_(x, y, n, (int64_t)from); }
+static int P(int a, int b) { int r; if (__builtin_add_overflow(a, b, &r)) bad = 1; return r; }
+extern void MoreSums_scaled_with_into_count_(const int *, const int *, int *, size_t);
+static int v_scaled(int x, int y) { return P(M(x, 3), 1); }
+extern void MoreSums_turned_with_into_count_(const int *, const int *, int *, size_t);
+static int v_turned(int x, int y) { return S(7, M(x, 5)); }
+extern void MoreSums_shifted_with_into_count_(const int *, const int *, int *, size_t);
+static int v_shifted(int x, int y) { return S(M(S(x, 2147483647), 2), 9); }
+extern void MoreSums_added_with_into_count_(const int *, const int *, int *, size_t);
+static int v_added(int x, int y) { return P(x, y); }
+extern void MoreSums_middle_with_into_count_(const int *, const int *, int *, size_t);
+static int v_middle(int x, int y) { return P(x, y) / 2; }
+extern void MoreSums_chosen_with_into_count_(const int *, const int *, int *, size_t);
+static int v_chosen(int x, int y) { return y > 0 ? M(2, P(x, 5)) : y; }
 extern void MoreSums_each_into_count_(const int *, int *, size_t);
 static uint64_t seed = 88172645463325252u;
 static uint32_t any(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (uint32_t)(seed >> 16); }
@@ -73,8 +86,27 @@ int main(void)
         if (!bad) { MoreSums_each_into_count_(x, out, n); for (size_t i = 0; i < n; i++) wrong += out[i] != abs(x[i]); }
         else if (not[7] < 60) { not[7]++; wrong += !STOPS(MoreSums_each_into_count_(x, out, n)); }
     }
+    int (*v[])(int, int) = {v_scaled, v_turned, v_shifted, v_added, v_middle, v_chosen};
+    void (*e[])(const int *, const int *, int *, size_t) = {MoreSums_scaled_with_into_count_, MoreSums_turned_with_into_count_, MoreSums_shifted_with_into_count_, MoreSums_added_with_into_count_, MoreSums_middle_with_into_count_, MoreSums_chosen_with_into_count_};
+    int fits[6] = {0}, stops[6] = {0};
+    // the least and the largest that fit, and those next to them
+    int edges[] = {715827882, 715827883, -715827882, -715827883, -429496728, -429496727, -429496729, 429496731, 429496730, 429496732, -1, 0, 1, 1073741818, 1073741819, 1073741820, INT32_MAX, INT32_MIN, 1073741824, -1073741824, -1073741825, 1073741823};
+    for (int r = 0; r < 40000; r++) {
+        size_t n = any() % 200;
+        int k = r % 6, kx = any() % 8, ky = any() % 8, same = any() % 2;
+        for (size_t i = 0; i < n; i++) { x[i] = number(kx); y[i] = number(ky); if (k == 2 && r % 4) x[i] = any() % 1000 + 1073741900; }
+        if (n > 0 && r % 3) { int at = any() % n; x[at] = edges[any() % 22]; if (r % 3 == 1) y[at] = edges[any() % 22]; }
+        static int want[5000];
+        bad = 0;
+        for (size_t i = 0; i < n; i++) want[i] = v[k](x[i], y[i]);
+        if (bad) { if (stops[k] < 60) { stops[k]++; wrong += !STOPS(e[k](x, y, out, n)); } continue; }
+        fits[k]++;
+        e[k](x, y, same ? x : out, n);
+        for (size_t i = 0; i < n; i++) wrong += (same ? x : out)[i] != want[i];
+    }
     int enough = not[7] >= 60;
     for (int k = 0; k < 7; k++) enough = enough && fit[k] > 500 && not[k] >= 60;
+    for (int k = 0; k < 6; k++) enough = enough && fits[k] > 100 && stops[k] >= 60;
     printf("%d wrong, %s\n", wrong, enough ? "enough of both" : "too few");
     return wrong != 0;
 }
