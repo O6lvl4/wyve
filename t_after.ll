@@ -83,13 +83,13 @@ define i64 @Y_i64sum_with_into_count_(ptr %xs, ptr %ys, ptr %out, i64 %n) nounwi
   %.r17.0 = load i64, ptr %.s.i64..until
   %.r17.1 = load i64, ptr %.s.i64.i
   %.r17.2 = sub i64 %.r17.0, %.r17.1
-  %.r17.3 = icmp uge i64 %.r17.2, 256
+  %.r17.3 = icmp uge i64 %.r17.2, 100
   br i1 %.r17.3, label %.L19, label %.L20
 .L19:
   store i64 0, ptr %.s.i64..kind
   br label %.L21
 .L21:
-  store i64 64, ptr %.s.i64..cap
+  store i64 4, ptr %.s.i64..cap
   br label %.L18
 .L20:
   br label %.L18
@@ -948,13 +948,13 @@ define i64 @Y_i64if_with_into_count_(ptr %xs, ptr %ys, ptr %out, i64 %n) nounwin
   %.r17.0 = load i64, ptr %.s.i64..until
   %.r17.1 = load i64, ptr %.s.i64.i
   %.r17.2 = sub i64 %.r17.0, %.r17.1
-  %.r17.3 = icmp uge i64 %.r17.2, 256
+  %.r17.3 = icmp uge i64 %.r17.2, 100
   br i1 %.r17.3, label %.L19, label %.L20
 .L19:
   store i64 0, ptr %.s.i64..kind
   br label %.L21
 .L21:
-  store i64 64, ptr %.s.i64..cap
+  store i64 4, ptr %.s.i64..cap
   br label %.L18
 .L20:
   br label %.L18
