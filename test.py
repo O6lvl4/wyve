@@ -4139,6 +4139,37 @@ COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self
             (("@property (readonly) int id2;", "- (instancetype)init { self = [super init]; _id2 = 5; return self; }", 'S t = [[S alloc] init]; Log(@"%d", t.id2);'), 0, "5\n"),
             (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
 tests["computed properties"] = computed
+def size_fields():
+    """Fields `count` and `length` of what is in an array, beside how many there are."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            f = Path(d) / f"{k}.wyv"; w = ("count", "length")[k % 2]; go, body, _ = SIZED[k // 2]
+            f.write_text((SIZED_TOP.replace("GO", go) + body + " } return 0; }\n").replace("WORD", w)); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for k, (rc, out) in enumerate(pool.map(one, range(2 * len(SIZED)))): expect(rc == 0 and out == SIZED[k // 2][2], f"{SIZED[k // 2]} {k % 2}: {rc} {out[:400]}")
+SIZED_TOP = """@interface Item : Struct
+@property int WORD;
+@property String *name;
+@property Array<int> *ns;
+@end
+@implementation Item
+@end
+@interface T : Struct
+@property MutableArray<Item> *items;
+- (int)go;
+@end
+@implementation T
+- (int)go { GO }
+@end
+int main(void) { @autoreleasepool { T all = [T new]; Item i = [Item new]; i.WORD = 5; i.name = @"n"; [all.items addObject:i]; [all.items addObject:i]; """
+SIZED = [("return self.items[0].WORD;", 'Log(@"%d", [all go]);', "5\n"), ("int s = 0; for (Item i in self.items) { s += i.WORD; } return s + (int)self.items.count;", 'Log(@"%d", [all go]);', "12\n"),
+         ("self.items[0].WORD = 7; return self.items[0].WORD + self.items[1].WORD;", 'Log(@"%d %d %zu", [all go], all.items[0].WORD, all.items.count);', "12 7 2\n"),
+         ("return 1;", 'MutableArray<Item> *l = [MutableArray array]; [l addObject:i]; l[0].WORD = 4; l[0].WORD += 1; Log(@"%d %zu %d", l[0].WORD, l.count, i.WORD);', "5 1 5\n"),
+         ("return 1;", 'Array<Item> *l = @[i, i]; int s = 0; for (UInteger k = 0; k < l.count; k++) { s += l[k].WORD; } for (Item q in l) { s += q.WORD + (int)q.ns.count; } Log(@"%d", s);', "20\n"),
+         ("return 1;", 'MutableArray<T> *ts = [MutableArray array]; [ts addObject:all]; [ts addObject:[T new]]; Log(@"%zu %zu %zu", ts[0].items.count, ts[1].items.count, ts.count);', "2 0 2\n"),
+         ("return 1;", 'MutableDictionary<String *, Item> *d = [MutableDictionary dictionary]; d[@"a"] = i; Log(@"%d %zu", d[@"a"].WORD, d.count);', "5 1\n"),
+         ("return 1;", 'Array<Item> *t = [all.items sortedArrayUsingComparator:^ComparisonResult(Item a, Item b) { return a.WORD < b.WORD ? OrderedAscending : OrderedSame; }]; Log(@"%d %d", t[0].WORD, all.items.firstObject.WORD);', "5 5\n")]
+tests["fields called count"] = size_fields
 
 def passed_literals():
     """`@[…]`, `@{…}` and `[Set setWithArray:…]` as an argument, without a name."""

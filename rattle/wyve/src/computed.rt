@@ -19,7 +19,10 @@ impl Program {
                     return wrong(s.line, format!("`x.{f} = …` and `[x {set}…]` store the property, and would not call this: give the method another name"));
                 }
                 let Some(s) = self.getter(n, f) else { continue };
-                if !self.readonly.iter().any(|r| r.0 == *n && r.1 == *f) {
+                // what a class extension makes `readwrite` for the methods is stored
+                let own = format!("{n} own");
+                let is_in = |of: &String| self.readonly.iter().any(|r| r.0 == *of && r.1 == *f);
+                if !is_in(n) || is_in(&own) {
                     return wrong(s.line, format!("`{f}` is a property that is stored, and a method as well. With `@property (readonly)` there is only the method, and `x.{f}` calls it"));
                 }
                 gone.push((n.clone(), s.clone()));

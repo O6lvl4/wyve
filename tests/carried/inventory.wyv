@@ -2,19 +2,19 @@ typedef enum : int { CategoryTool, CategoryFood, CategoryToy } Category;
 @interface Item : Struct
 @property (nonatomic, copy) String *name;
 @property (nonatomic) Category category;
-@property (nonatomic) int many;
+@property (nonatomic) int count;
 @property (nonatomic) double price;
-- (instancetype)initWithName:(String *)name category:(Category)category many:(int)many price:(double)price;
+- (instancetype)initWithName:(String *)name category:(Category)category count:(int)count price:(double)price;
 - (double)total;
 @end
 @implementation Item
-- (instancetype)initWithName:(String *)name category:(Category)category many:(int)many price:(double)price {
+- (instancetype)initWithName:(String *)name category:(Category)category count:(int)count price:(double)price {
     self = [super init];
-    if (self) { _name = name; _category = category; _many = many; _price = price; }
+    if (self) { _name = name; _category = category; _count = count; _price = price; }
     return self;
 }
-- (double)total { return self.many * self.price; }
-- (String *)description { return [String stringWithFormat:@"%@ x%d", self.name, self.many]; }
+- (double)total { return self.count * self.price; }
+- (String *)description { return [String stringWithFormat:@"%@ x%d", self.name, self.count]; }
 @end
 @interface Inventory : Struct
 @property (nonatomic) MutableArray<Item> *items;
@@ -43,10 +43,10 @@ typedef enum : int { CategoryTool, CategoryFood, CategoryToy } Category;
 @end
 int main(void) { @autoreleasepool {
     Inventory all = [[Inventory alloc] init];
-    [all add:[[Item alloc] initWithName:@"Hammer" category:CategoryTool many:3 price:12.5]];
-    [all add:[[Item alloc] initWithName:@"Apple" category:CategoryFood many:40 price:0.25]];
-    [all add:[[Item alloc] initWithName:@"Robot" category:CategoryToy many:2 price:49.99]];
-    [all add:[[Item alloc] initWithName:@"Saw" category:CategoryTool many:1 price:20]];
+    [all add:[[Item alloc] initWithName:@"Hammer" category:CategoryTool count:3 price:12.5]];
+    [all add:[[Item alloc] initWithName:@"Apple" category:CategoryFood count:40 price:0.25]];
+    [all add:[[Item alloc] initWithName:@"Robot" category:CategoryToy count:2 price:49.99]];
+    [all add:[[Item alloc] initWithName:@"Saw" category:CategoryTool count:1 price:20]];
     for (Category c = CategoryTool; c <= CategoryToy; c++) {
         Array<Item> *some = [all itemsInCategory:c];
         Log(@"%@: %lu", [Names of:c], some.count);
