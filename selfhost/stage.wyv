@@ -7,6 +7,7 @@
 #import "passes/Called.wyv"
 #import "passes/Checked.wyv"
 #import "passes/Computed.wyv"
+#import "passes/Described.wyv"
 #import "passes/Dots.wyv"
 #import "passes/Driven.wyv"
 #import "passes/Fixed.wyv"
@@ -33,6 +34,7 @@
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
     if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
+    if ([pass isEqualToString:@"described"]) { [Described run:p]; return YES; }
     if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
