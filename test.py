@@ -6138,11 +6138,55 @@ PROGRAMS = {
     'program_routes': 'tokyo 0\nnagoya 350\nosaka 530\nkanazawa 450\nhiroshima 860\n860\n',
     'program_orders': '<Cid: 3 lines, 1220> #big #new\n<Ann: 2 lines, 1160>\n<Bob: 1 lines, 1100>\n<Cid: 3 lines, 610> discount=50% #big #new / 1220\ncup 2\npen 14\n',
     'returns_and_grows': '1 2 4 3\n1 2\n0.5\n1.0\n2 2 2\na!3 b!4 b!\n4 7\n9 8 7 1\n9\n',
+    'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
+    'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
+    'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
+    'program_events': '2 first late\n1.0 first\n1.0 start\n3.0 stop\n3 run, 1 left, now 3.0\n[] 0\n',
+    'sent_into_dictionaries': '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n',
+    'sent_in_blocks': '6 6 9\n1\n2\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
     def one(p): rc, out = run(WYVEC, "run", HERE / f"tests/{p[0]}.wyv"); expect(rc == 0 and out == p[1], (p[0], rc, out[:500]))
     with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, PROGRAMS.items()))
+
+def sent_there():
+    """What must not be sent into a dictionary in a struct, `readonly` by every way of setting it, and `firstObject` and `lastObject` that get a message."""
+    text = """@interface A : Struct
+@property (readonly) int n;
+@property int m;
+- (int)get;
+- (int)put:(int)k;
+- (void)own;
+@end
+@implementation A
+- (int)get { return self.m; }
+- (int)put:(int)k { self.m += k; return self.m; }
+- (void)own { A p = [A new]; OWN _n = p.n; }
+@end
+@interface P : Struct
+@property MutableArray<String *> *xs;
+@property MutableArray<A> *as;
+@property MutableDictionary<String *, A> *d;
+@property (copy) Dictionary<String *, A> *f;
+@end
+int main(void) {
+    P p = [P new]; MutableArray<String *> *xs = [MutableArray array]; [xs addObject:@"a"]; [p.xs addObject:@"b"]; A a = [A new]; a.m = 4; [p.as addObject:a]; p.f = @{@"k": a};
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:p];
+    MAIN
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            own, main, want = CASES[k]; f = Path(d) / f"s{k}.wyv"; f.write_text(text.replace("OWN", own).replace("MAIN", main)); rc, out = run(WYVEC, "run", f)
+            expect(out == want + "\n" and rc == 0 if want[0] != "!" else rc in (REFUSED, UNSUPPORTED) and want[1:] in out, (own, main, want, out[:400]))
+        CASES = [("", '[p.f[@"k"] put:3];', "!this dictionary does not change, and `put:`"), ("", 'BOOL y = p.as.count > 5 && [p.d[@"k"] put:1] > 0;', "!a line of its own"), ("", 'while ([p.d[@"k"] put:1] < 9) { }', "!a line of its own"),
+                 ("[self setN:3];", "", "!is `readonly`"), ("self.n = 3;", "", "!is `readonly`"), ("[p setN:3];", "", "!is `readonly`"), ("p.n = 3;", "", "!is `readonly`"), ("_n = 3; [self setM:3];", 'Log(@"ok");', "ok"),
+                 ("", 'Log(@"%d", [p.f[@"k"] get]);', "4"), ("", 'Log(@"%d %zu", [p.d[@"no"] get], p.d.count);', "0 0"), ("", 'Log(@"%@ %lu", [xs.firstObject uppercaseString], [xs.lastObject length]);', "A 1"),
+                 ("", 'Log(@"%@ %lu", [p.xs.firstObject uppercaseString], [p.xs.lastObject length]);', "B 1"), ("", 'Log(@"%d %d %d", [p.as.lastObject get], [p.as.lastObject put:7], p.as[0].m);', "4 11 11"),
+                 ("", 'Log(@"%@ %d %d", [ps.lastObject.xs.firstObject uppercaseString], [ps.firstObject.as.lastObject put:2], p.as[0].m);', "B 6 4"), ("", 'Log(@"%d", [ps[0].as.firstObject put:3]);', "7")]
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(CASES))))
 
 def copies_into_properties():
     """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
@@ -6179,7 +6223,7 @@ int main(void) { CALLS return 0; }
         def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
         with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
 
-tests |= {"whole programs": whole_programs, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}

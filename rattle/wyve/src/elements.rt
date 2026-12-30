@@ -266,6 +266,14 @@ impl<'a> Elements<'a> {
             return Ok(e);
         }
         if self.early {
+            // `[ps.lastObject.items.firstObject get]`
+            if let Expr::Call(x, s, args) = &e {
+                if x.split('.').any(|f| f == "lastObject" || f == "firstObject") {
+                    if let Some(to) = self.spelled(names, &var(x)) {
+                        return Ok(Expr::Send(Box::new(to), s.clone(), args.clone()));
+                    }
+                }
+            }
             return Ok(match e {
                 Expr::Send(to, s, mut all) if s == "#character:" && matches!(&*to, Expr::Var(_)) => match *to {
                     Expr::Var(x) => Expr::Index(x, Box::new(all.remove(0))),
@@ -294,6 +302,17 @@ impl<'a> Elements<'a> {
                 }
             }
             return Ok(e);
+        }
+        // `[xs.lastObject uppercaseString]`
+        if let Expr::Call(x, s, args) = &e {
+            for (f, first) in [(".firstObject", true), (".lastObject", false)] {
+                if let Some(whole) = x.strip_suffix(f).map(|a| var(a)) {
+                    if self.of_array(names, &whole).is_some() {
+                        let i = if first { Expr::Int(0) } else { last(self.many(&whole)) };
+                        return Ok(Expr::Send(Box::new(self.at(&whole, i)), s.clone(), args.clone()));
+                    }
+                }
+            }
         }
         let (to, s, args) = match &e {
             Expr::Call(x, s, args) => (var(x), s.as_str(), args),
