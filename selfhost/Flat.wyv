@@ -98,6 +98,8 @@
 @property (strong) MutableArray<Four> *rows;
 @property (strong) MutableArray<Four> *optional;
 @property (strong) MutableArray<Four> *forwards;
+/// The folder with the texts of the compiler, for `Templates`
+@property (copy) String *sources;
 @property BOOL ownsStrings;
 @property BOOL hasLetters;
 @property BOOL x86;
@@ -127,7 +129,7 @@
     self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
     self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
     self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
-    self.mistakes = [MutableArray array];
+    self.mistakes = [MutableArray array]; self.sources = @"";
     return self;
 }
 - (void)wrong:(String *)why line:(UInteger)line { [self wrong:why line:line note:@""]; }

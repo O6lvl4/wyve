@@ -1,0 +1,175 @@
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    p.xs[2] = 3; p.xs[i] = 4; p.xs[i + 1] += 2; p.xs[3] += 1; Log(@"%d %d %d", p.xs[2], p.xs[i], [T sum:p]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    ps[0].xs[1] = 9; ps[0].xs[i] = 8; ps[i - 1].xs[i + 1] += 3; Log(@"%d %d", ps[0].xs[1], ps[i - 1].xs[i]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    Log(@"%d %d", [T made:2].xs[2], [T made:i].xs[i]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    p.xs[4] = 1;
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    Log(@"%d", p.xs[9]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    ps[0].m[2] = 1;
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    Log(@"%d", [T made:2].xs[4]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    MutableDictionary<String *, P> *d = [MutableDictionary dictionary]; d[@"a"] = p; Log(@"%d", d[@"a"].xs[i]); d[@"a"].xs[1] = 3;
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    MutableDictionary<String *, P> *d = [MutableDictionary dictionary]; d[@"a"] = p; P q = d[@"a"]; q.xs[i] = 2; d[@"a"] = q; Log(@"%d %d", d[@"a"].xs[i], d[@"a"].xs[2]);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    void (^f)(int) = ^(int x) { P q = p; q.xs[x] = x; Log(@"%d %f", q.xs[x], q.m[1]); }; f(2);
+    return 0;
+}
+//////// 
+typedef struct { int xs[4]; float m[2]; int k; } P;
+@interface T
++ (P)made:(int)k;
++ (int)sum:(P)p;
+@end
+@implementation T
++ (P)made:(int)k { P p = {0}; p.k = k; p.xs[k] = 7; return p; }
++ (int)sum:(P)p { int s = 0; for (int i = 0; i < 4; i++) { s += p.xs[i]; } return s + (int)p.m[1]; }
+@end
+int main(void)
+{
+    P p = {{1, 2, 3, 4}, {0.5f, 1.5f}, 5}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; int i = 1;
+    P qs[2]; qs[0] = p; qs[1] = p; qs[1].xs[i] = 6; Log(@"%d %d", qs[1].xs[i], qs[0].xs[3]); for (P q in ps) { Log(@"%d", q.xs[i]); }
+    return 0;
+}

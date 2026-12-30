@@ -1,4 +1,4 @@
-// `stage PASS FOLDER COUNT`: runs one pass on each program that `dump stage` wrote down before it, and prints what comes out, which has to be what
+// `stage SOURCES PASS FOLDER COUNT`: runs one pass on each program that `dump stage` wrote down before it, and prints what comes out, which has to be what
 // that wrote after it. With `-` for the pass it is only read and printed.
 
 #import "Flat.wyv"
@@ -11,10 +11,12 @@
 #import "passes/Asked.wyv"
 #import "passes/Listed.wyv"
 #import "passes/Gridded.wyv"
+#import "passes/Gathered.wyv"
+#import "passes/Fixed.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
-+ (void)file:(String *)path pass:(String *)pass;
++ (void)file:(String *)path pass:(String *)pass sources:(String *)sources;
 @end
 @implementation Stage
 /// The second time that a pass is run it has a 2 after its name.
@@ -31,15 +33,17 @@
     if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
     if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
+    if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
+    if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
     return NO;
 }
-+ (void)file:(String *)path pass:(String *)pass
++ (void)file:(String *)path pass:(String *)pass sources:(String *)sources
 {
     Result<String *> *text = [String stringWithContentsOfFile:path];
     if (!text.ok) { return; }
     Log(@"@@ %@", [path lastPathComponent]);
     Reading *r = [[Reading alloc] init]; [r take:text.value];
-    Flat *p = [r program];
+    Flat *p = [r program]; p.sources = sources;
     if (![Stage run:pass on:p]) { Log(@"there is no pass `%@` here yet", pass); return; }
     [Writer program:p];
 }
@@ -47,7 +51,7 @@
 
 int main(void)
 {
-    Array<String *> *given = ProcessInfo.arguments; int count = [given[3] intValue];
-    for (int k = 0; k < count; k++) { @autoreleasepool { [Stage file:[String stringWithFormat:@"%@/%d.%@.before", given[2], k, given[1]] pass:given[1]]; } }
+    Array<String *> *given = ProcessInfo.arguments; int count = [given[4] intValue];
+    for (int k = 0; k < count; k++) { @autoreleasepool { [Stage file:[String stringWithFormat:@"%@/%d.%@.before", given[3], k, given[2]] pass:given[2] sources:given[1]]; } }
     return 0;
 }

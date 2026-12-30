@@ -40,7 +40,7 @@ def held(n, files, d):
     folder = Path(d) / f"out{n}"; folder.mkdir(); seen = {}
     subprocess.run([DUMP, "stage", ",".join(PASSES), str(folder), *map(str, files)], stdout=subprocess.DEVNULL, check=True, timeout=600)
     for p in PASSES:
-        mine = subprocess.run([STAGE, p, str(folder), str(len(files))], capture_output=True, timeout=600)
+        mine = subprocess.run([STAGE, str(ROOT / "rattle/wyve/src/sources"), p, str(folder), str(len(files))], capture_output=True, timeout=600)
         # a program has lines with `== interfaces` in it, so its own line has a mark
         parts = dict(x.split(b"\n", 1) for x in (b"\n" + mine.stdout).split(b"\n@@ ")[1:] if b"\n" in x)
         went = changed = wrong = 0
