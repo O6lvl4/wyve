@@ -211,7 +211,7 @@ fn list_name(ty: &str, changes: bool) -> String {
 }
 
 /// What a statement can do to an array that is a property.
-const MUTATORS: [&str; 4] = ["addObject:", "addObjectsFromArray:", "removeLastObject", "removeAllObjects"];
+const MUTATORS: [&str; 5] = ["addObject:", "addObjectsFromArray:", "add$text:", "removeLastObject", "removeAllObjects"];
 
 /// `[p.xs addObject:e]` as `p.xs = #change e`, so that all who look for what changes `p` see it.
 const CHANGE: &str = "#change";
@@ -1632,6 +1632,8 @@ impl<'a> Texts<'a> {
                 }
                 rooms(format!("all{}:to:into:", of), vec![self.expr(xs)?, v, text])
             }
+            // the characters of a string, for `sources/map_text.wyv`
+            ("add$text:", [s]) => rooms(String::from("text:to:into:"), vec![self.expr(s)?, v, text]),
             ("removeLastObject", []) => rooms(String::from("less:"), vec![v]),
             ("removeAllObjects", []) => both(Op::Shl, both(Op::Shr, v, Expr::Int(28)), Expr::Int(28)),
             _ => return self.not_there("xs", f),
@@ -3081,6 +3083,30 @@ const MORE_NUMBERS: &str = "
 }
 ";
 
+/// `allT:to:into:` for numbers: what there is room for is copied at once, and then one more makes room.
+const ALL_NUMBERS: &str = "
+{
+    Wyve$UInteger now = v;
+    Wyve$UInteger i = 0;
+    while (i < xs.count) {
+        Wyve$UInteger n = now & 268435455;
+        Wyve$UInteger k = (now >> 28) & 31;
+        Wyve$UInteger room = k > 0 ? (Wyve$UInteger)2 << k : 0;
+        Wyve$UInteger left = xs.count - i;
+        if (n < room) {
+            Wyve$UInteger many = left < room - n ? left : room - n;
+            [Wyve$Copy WORD:xs + i to:text + (((now >> 33) << 2) + n) count:many];
+            now += many;
+            i += many;
+        } else {
+            now = [Wyve$Rooms moreT:xs[i] to:now into:text];
+            i += 1;
+        }
+    }
+    return now;
+}
+";
+
 /// The same for arrays that change. The number of one is where its place begins, by fours, in 31 bits; how much room it has,
 /// `2 << k`, as `k` in 5, where 0 is none; and how much is in it, up to 2^27, in 28. One without room left gets a place with
 /// twice as much at the end of the text.
@@ -3099,7 +3125,17 @@ fn rooms_source(types: &[String], less: bool) -> String {
             s.push_str(&format!("{};\n", of(sig, t)));
         }
     }
+    let has_bytes = types.iter().any(|t| element_of(t) == "Wyve$Byte");
+    // as `allT:to:into:`, for the characters of a string
+    let sig = "+ (Wyve$UInteger)text:(Wyve$String *)s to:(Wyve$UInteger)v into:(Wyve$MutableArray<Wyve$Byte> *)text";
+    if has_bytes {
+        s.push_str(&format!("{sig};\n"));
+    }
     s.push_str("@end\n@implementation Wyve$Rooms\n");
+    if has_bytes {
+        let body = ALL_NUMBERS.replace("T", "Wyve$Byte").replace("WORD:xs", "byte:s.bytes").replace("xs.count", "s.length").replace("xs[i]", "s[i]");
+        s.push_str(&format!("{sig}{body}"));
+    }
     if less {
         s.push_str("+ (Wyve$UInteger)less:(Wyve$UInteger)v\n{\n");
         s.push_str("    // stops a program that takes something out of an empty one\n    Wyve$UInteger left = (v & 268435455) - 1;\n");
@@ -3108,8 +3144,12 @@ fn rooms_source(types: &[String], less: bool) -> String {
     for t in types.iter() {
         for (sig, body) in ROOMS.iter() {
             s.push_str(&of(sig, t));
-            let is_more = sig.contains("moreT:") && Number::named(element_of(t)).is_some_and(|n| n != Number::Bool);
-            s.push_str(&of(if is_more { MORE_NUMBERS } else { body }, t));
+            let number = Number::named(element_of(t)).filter(|n| *n != Number::Bool);
+            s.push_str(&match number {
+                Some(_) if sig.contains("moreT:") => of(MORE_NUMBERS, t),
+                Some(n) if sig.contains("allT:") => of(ALL_NUMBERS, t).replace("WORD", crate::elab::word(n)),
+                _ => of(body, t),
+            });
         }
     }
     s.push_str("@end\n");

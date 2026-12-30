@@ -108,7 +108,7 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-fn word(t: Number) -> &'static str {
+pub fn word(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
         Number::Int64 => "int64",
