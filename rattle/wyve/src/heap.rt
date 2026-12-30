@@ -15,6 +15,7 @@
 use crate::conform::struct_in;
 use crate::format::pieces_of;
 use crate::objects::NOTHING;
+use crate::lists::{held_by as held_in, CHANGING, KEPT, LISTS};
 use crate::parse::{ends_there, Parser};
 use crate::protocols::OBJECT;
 use crate::program::*;
@@ -320,6 +321,10 @@ impl Heap {
     }
 
     fn read(&self, from: Expr, p: &Place) -> Typed {
+        if let Some(t) = p.by.as_ref().and_then(|t| held_in(t)) {
+            let how = if p.name == "lastObject" { "last:" } else { "first:" };
+            return (Expr::Call(String::from(LISTS), String::from(how), vec![from]), Some(String::from(t)));
+        }
         if let Some(any) = &p.by {
             let t = match &p.held {
                 Held::Strong(t) | Held::Weak(t) => Some(t.clone()),
@@ -523,6 +528,9 @@ impl Method<'_> {
         if is_nil(e) {
             return Ok(int(0));
         }
+        if held_in(t).is_some() {
+            return self.list(env, t, e, line);
+        }
         if is_any(t) {
             // `is_old ? diesel : electric` has no type but this
             if let Expr::Cond(c, a, b) = e {
@@ -541,6 +549,115 @@ impl Method<'_> {
             (_, Some(o)) => wrong(line, format!("this is a `{o}`, and not a `{t}`")),
             (_, None) => wrong(line, format!("this is no `{t}`")),
         }
+    }
+
+    /// An array of objects of the type `t`: also `@[a, b]`, `[Wyve$MutableArray array]` and `[xs mutableCopy]`.
+    fn list(&self, env: &Env, t: &str, e: &Expr, line: u64) -> E<Expr> {
+        let of = held_in(t).unwrap_or("");
+        let on = |list: Expr, selector: &str, e: Expr| Expr::Call(String::from(LISTS), String::from(selector), vec![list, e]);
+        match e {
+            Expr::Call(to, s, all) if (to == "Wyve$MutableArray" || to == "Wyve$Array" || held_in(to).is_some()) && (s == "array" || s == "new" || s == "arrayWithCapacity:" && all.len() == 1) => {
+                if held_in(to).is_some_and(|o| o != of) {
+                    return wrong(line, format!("this is a `{to} *`, and not a `{t} *`"));
+                }
+                Ok(self.heap.made(t))
+            }
+            Expr::Send(to, s, _) if s == "init" && matches!(&**to, Expr::Call(l, s, _) if s == "#make" && (l == "Wyve$MutableArray" || l == t)) => Ok(self.heap.made(t)),
+            Expr::Call(to, _, all) if to == "#list" => {
+                let mut made = self.heap.made(t);
+                let mut given = Vec::new();
+                for a in all.iter() {
+                    let a = self.of_type(env, of, a, line)?;
+                    given.push((a.clone(), Some(String::from(of))));
+                    made = on(made, "in:add:", a);
+                }
+                self.apart(&all.iter().collect::<Vec<&Expr>>(), &given, line)?;
+                Ok(made)
+            }
+            Expr::Send(to, s, none) if none.is_empty() && (s == "mutableCopy" || s == "copy") && matches!(&**to, Expr::Call(l, _, _) if l == "#list") => self.list(env, t, to, line),
+            Expr::Cond(c, a, b) => Ok(Expr::Cond(Box::new(self.asked(env, c, line)?), Box::new(self.of_type(env, t, a, line)?), Box::new(self.of_type(env, t, b, line)?))),
+            _ => match self.typed(env, e, line)? {
+                (e, Some(o)) if o == t || t.starts_with(KEPT) && held_in(&o) == Some(of) => Ok(e),
+                (_, Some(o)) if o.starts_with(KEPT) && held_in(&o) == Some(of) => wrong(line, format!("an `{o} *` does not change, and a `{t} *` can: `[… mutableCopy]` makes one")),
+                (_, Some(o)) => wrong(line, format!("this is a `{o} *`, and not a `{t} *`")),
+                (_, None) => wrong(line, format!("this is no `{t} *`")),
+            },
+        }
+    }
+
+    /// A subscript or a number, for the methods of an array
+    fn place_in(&self, env: &Env, i: &Expr, line: u64) -> E<Expr> {
+        Ok(match self.plain(env, i, line)? {
+            Expr::Int(n) => Expr::Int(n),
+            i => Expr::Cast(Number::UInt64, Box::new(i)),
+        })
+    }
+
+    /// `car.wheels[i].tyre`, which is `car.wheels.tyre` and `i`: the array, what it holds, and the rest of the way.
+    fn array_in<'b>(&self, env: &Env, x: &'b str, line: u64) -> E<Option<(Typed, &'b str)>> {
+        let mut end = 0;
+        loop {
+            end = match x[end..].find('.') {
+                Some(n) => end + n,
+                None => x.len(),
+            };
+            match self.receiver(env, &x[..end], line)? {
+                Some((e, Some(t))) if held_in(&t).is_some() => return Ok(Some(((e, Some(t)), x[end..].trim_start_matches('.')))),
+                Some(_) => {}
+                None => return Ok(None),
+            }
+            if end == x.len() {
+                return Ok(None);
+            }
+            end += 1;
+        }
+    }
+
+    fn element(&self, env: &Env, list: Typed, i: &Expr, line: u64) -> E<Typed> {
+        let of = list.1.as_ref().and_then(|t| held_in(t)).map(|t| String::from(t));
+        Ok((Expr::Call(String::from(LISTS), String::from("in:at:"), vec![list.0, self.place_in(env, i, line)?]), of))
+    }
+
+    /// `[xs addObject:e]` and the like, if `ty` is an array of objects.
+    fn of_list(&self, env: &Env, to: &Typed, ty: &str, selector: &str, all: &[Expr], line: u64) -> E<Option<Typed>> {
+        let of = match held_in(ty) {
+            Some(t) => String::from(t),
+            None => return Ok(None),
+        };
+        let changing = ["addObject:", "removeLastObject", "removeAllObjects", "removeObjectAtIndex:", "insertObject:atIndex:", "replaceObjectAtIndex:withObject:", "removeObject:", "addObjectsFromArray:"];
+        if ty.starts_with(KEPT) && changing.contains(&selector) {
+            return wrong(line, format!("an `{ty} *` does not change: `{CHANGING}{of} *` is one that does"));
+        }
+        let list = to.0.clone();
+        let one = |k: usize| self.of_type(env, &of, &all[k], line);
+        let at = |k: usize| self.place_in(env, &all[k], line);
+        let (how, given, gives) = match (selector, all.len()) {
+            ("#character:" | "objectAtIndex:", 1) => return Ok(Some(self.element(env, to.clone(), &all[0], line)?)),
+            ("addObject:", 1) => ("in:add:", vec![had(one(0)?)], None),
+            ("removeLastObject", 0) => ("removeLast:", Vec::new(), None),
+            ("removeAllObjects", 0) => ("removeAll:", Vec::new(), None),
+            ("removeObjectAtIndex:", 1) => ("in:removeAt:", vec![at(0)?], None),
+            ("insertObject:atIndex:", 2) => ("in:at:insert:", vec![at(1)?, had(one(0)?)], None),
+            ("replaceObjectAtIndex:withObject:", 2) => ("in:at:put:", vec![at(0)?, had(one(1)?)], None),
+            ("containsObject:", 1) => ("in:has:", vec![one(0)?], None),
+            ("removeObject:", 1) => ("in:remove:", vec![one(0)?], None),
+            ("addObjectsFromArray:", 1) => ("in:addAll:", vec![self.of_type(env, &format!("{KEPT}{of}"), &all[0], line)?], None),
+            ("mutableCopy" | "copy", 0) => {
+                let new = format!("{}{of}", if selector == "copy" { KEPT } else { CHANGING });
+                return Ok(Some((Expr::Call(String::from(LISTS), String::from("in:addAll:"), vec![self.heap.made(&new), list]), Some(new))));
+            }
+            _ if selector.starts_with('.') || ["count", "lastObject", "firstObject", "isEqual:"].contains(&selector) => return Ok(None),
+            _ => return unsupported(line, format!("`{selector}` of an array of objects")),
+        };
+        let mut before: Vec<&Expr> = all.iter().collect();
+        let mut after: Vec<Typed> = all.iter().map(|_| (int(0), Some(of.clone()))).collect();
+        let nothing = Expr::Int(0);
+        before.push(&nothing);
+        after.push(to.clone());
+        self.apart(&before, &after, line)?;
+        let mut whole = vec![list];
+        whole.extend(given);
+        Ok(Some((Expr::Call(String::from(LISTS), String::from(how), whole), gives)))
     }
 
     /// While a pool ends in a method that one of these calls, nothing sees an object that another of them just gave.
@@ -562,7 +679,7 @@ impl Method<'_> {
                 Type::Record(t, _, _) => self.heap.object(t),
                 _ => None,
             });
-            if let Some(w) = wants.filter(|w| is_any(w)) {
+            if let Some(w) = wants.filter(|w| is_any(w) || held_in(w).is_some()) {
                 out.push((self.of_type(env, w, a, line)?, Some(String::from(w))));
                 continue;
             }
@@ -629,6 +746,9 @@ impl Method<'_> {
             Some(t) => t.clone(),
             None => return wrong(line, String::from("this is no object")),
         };
+        if let Some(done) = self.of_list(env, &to, &ty, selector, all, line)? {
+            return Ok(done);
+        }
         if is_any(&ty) && selector == crate::parse::RESPONDS {
             if let Some(Expr::Text(b)) = all.first() {
                 return Ok((Expr::Call(ty, responding(&String::from_utf8_lossy(b)), vec![to.0]), None));
@@ -815,6 +935,10 @@ impl Method<'_> {
             }
             // `n.name[i]`
             Expr::Index(x, i) => {
+                if let Some((list, rest)) = self.array_in(env, x, line)? {
+                    let one = self.element(env, list, i, line)?;
+                    return if rest.is_empty() { Ok(one) } else { self.sent(env, e, one, &format!(".{rest}"), &[], line) };
+                }
                 let i = self.plain(env, i, line)?;
                 Ok((match self.text(env, x, line)? {
                     Some((from, p)) => self.of_text(from, &p, "#character:", vec![i]),
@@ -891,6 +1015,13 @@ impl Method<'_> {
     fn is_given(&self, env: &Env, x: &str, body: &[Stmt]) -> bool {
         for (k, s) in body.iter().enumerate() {
             match s {
+                Stmt::Do(Expr::Call(to, s, all), l) if s == "addObject:" && matches!(all.first(), Some(Expr::Var(y)) if y == x) => {
+                    if let Ok(Some((_, Some(t)))) = self.receiver(env, to, *l) {
+                        if held_in(&t).is_some() {
+                            return true;
+                        }
+                    }
+                }
                 Stmt::Set(p, false, Expr::Var(y), l) if y == x => {
                     if let Ok(Some((_, _, p))) = self.property(env, p, *l) {
                         if matches!(p.held, Held::Strong(_)) {
@@ -982,6 +1113,41 @@ impl Method<'_> {
                     if let Some(to) = self.property(&env, x, l)? {
                         let own = lookup(&env, &head_of(x)).is_none();
                         let e = self.stored(&env, to, own, *add, e, l)?;
+                        out.append(&mut each("hold:", &around, l));
+                        out.push(Stmt::Do(e, l));
+                        out.append(&mut each("release:", &around, l));
+                        continue;
+                    }
+                }
+                Stmt::Assign(x, i, add, e, _) => {
+                    if let Some((list, rest)) = self.array_in(&env, x, l)? {
+                        let ty = list.1.clone().unwrap_or(String::new());
+                        let of = String::from(held_in(&ty).unwrap_or(""));
+                        let e = if rest.is_empty() {
+                            if ty.starts_with(KEPT) {
+                                return wrong(l, format!("an `{ty} *` does not change: `{CHANGING}{of} *` is one that does"));
+                            }
+                            let new = had(self.of_type(&env, &of, e, l)?);
+                            Expr::Call(String::from(LISTS), String::from("in:at:put:"), vec![list.0, self.place_in(&env, i, l)?, new])
+                        } else {
+                            let mut one = self.element(&env, list, i, l)?;
+                            let last = match rest.rsplit_once('.') {
+                                Some((way, last)) => {
+                                    one = self.sent(&env, e, one, &format!(".{way}"), &[], l)?;
+                                    last
+                                }
+                                None => rest,
+                            };
+                            let ty = one.1.clone().unwrap_or(String::new());
+                            let p = match self.place(&ty, last) {
+                                Some(p) => p.clone(),
+                                None => return wrong(l, format!("`{ty}` has no property `{last}`")),
+                            };
+                            if *add && !matches!(one.0, Expr::Call(..)) {
+                                return unsupported(l, String::from("`+=` here"));
+                            }
+                            self.stored(&env, (one.0, ty, p), false, *add, e, l)?
+                        };
                         out.append(&mut each("hold:", &around, l));
                         out.push(Stmt::Do(e, l));
                         out.append(&mut each("release:", &around, l));
@@ -1187,6 +1353,30 @@ fn beside(counts: bool) -> (Vec<Sig>, Vec<Def>) {
 }
 
 impl Program {
+    /// The types of arrays of objects, each a type of objects of its own.
+    fn arrays(&mut self, kinds: &mut Vec<Kind>) -> E<()> {
+        let many = kinds.len();
+        for (t, line) in self.rows.clone() {
+            let of = String::from(held_in(&t).unwrap_or(""));
+            if !is_any(&of) && !kinds[..many].iter().any(|k| k.name == of) {
+                return wrong(line, format!("`{of}` is no object: there is no `@interface {of} : Wyve$Object`"));
+            }
+            for start in [CHANGING, KEPT] {
+                let name = format!("{start}{of}");
+                if kinds.iter().any(|k| k.name == name) {
+                    continue;
+                }
+                let count = |f: &str| Place { name: String::from(f), held: Held::Number(Number::UInt64), offset: 16, kind: None, by: None };
+                let end = |f: &str| Place { name: String::from(f), held: Held::Weak(of.clone()), offset: 0, kind: None, by: Some(name.clone()) };
+                for f in ["count", "lastObject", "firstObject"] {
+                    self.readonly.push((name.clone(), String::from(f)));
+                }
+                kinds.push(Kind { places: vec![count("count"), count("#"), end("lastObject"), end("firstObject")], size: crate::lists::SIZE, strong: crate::lists::STRONG, name });
+            }
+        }
+        Ok(())
+    }
+
     /// `engine.power`, where `power` is a method: as if it were a property, that can be set if there is a method for that.
     fn by_methods(&mut self, kinds: &mut Vec<Kind>) {
         let declared = self.ifaces.iter().chain(self.extensions.iter()).flat_map(|i| i.1.iter().map(move |s| (&i.0, s)));
@@ -1297,6 +1487,10 @@ impl Program {
             }
         }
         if kinds.is_empty() {
+            if let Some((t, line)) = self.rows.first() {
+                let of = held_in(t).unwrap_or("");
+                return wrong(*line, format!("`{of}` is no object: there is no `@interface {of} : Wyve$Object`"));
+            }
             return match self.anys.first() {
                 Some(a) => wrong(a.1, format!("no object is a `{}`: there is no `@interface … : Wyve$Object <{0}>`", a.0)),
                 None => Ok(self),
@@ -1313,7 +1507,7 @@ impl Program {
                     return unsupported(d.0.line, format!("a method `{}` for the property `{}` of an `Object`", d.0.selector, p.name));
                 }
                 if let Held::Strong(t) | Held::Weak(t) = &p.held {
-                    if !is_any(t) && !kinds.iter().any(|k| k.name == *t) {
+                    if !is_any(t) && held_in(t).is_none() && !kinds.iter().any(|k| k.name == *t) {
                         return wrong(c.line, format!("`{}` of `{}` is no object: there is no `@interface {t} : Object`", p.name, c.name));
                     }
                 }
@@ -1323,6 +1517,7 @@ impl Program {
             return unsupported(self.heap[KINDS].line, format!("more than {KINDS} types of objects"));
         }
         self.by_methods(&mut kinds);
+        self.arrays(&mut kinds)?;
         self.for_any(&mut kinds)?;
         let is_heap = |of: &str| kinds.iter().any(|k| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').any(|w| w == k.name));
         for (t, f, of) in self.parts.iter() {
@@ -1379,6 +1574,12 @@ impl Program {
             self.impls.push((String::from(ANYS), defs, 1));
             // this runs once more when the blocks are read
             self.anys = Vec::new();
+        }
+        if !self.rows.is_empty() {
+            let mut m = crate::blocks::parsed(&crate::lists::methods(counts))?;
+            self.ifaces.append(&mut m.ifaces);
+            self.impls.append(&mut m.impls);
+            self.rows = Vec::new();
         }
         self.readonly.retain(|r| heap.kind(&r.0).is_none());
         self.heap = Vec::new();

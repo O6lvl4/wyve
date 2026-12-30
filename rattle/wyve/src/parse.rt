@@ -2357,6 +2357,20 @@ impl Parser {
             Kind::Word(n) => n.clone(),
             _ => String::new(),
         };
+        // `for (Node *n in self.children)`, of objects: what they are in is looked at once
+        if self.symbol_at(1, "*") && self.word_at(3, "in") && may_be_struct(&ty) && !is_keyword(&ty) && !ty.starts_with("Wyve$") {
+            self.skip();
+            self.skip();
+            let x = self.name("a loop variable")?;
+            self.skip();
+            let all = self.expr()?;
+            self.expect(")")?;
+            let (these, i) = (format!("these${x}${}", self.at), format!(".each.{x}{}", self.at));
+            let mut body = vec![Stmt::Pointer(ty, x, Expr::Index(these.clone(), boxed(var(&i))), line)];
+            body.append(&mut self.body()?);
+            let round = Stmt::Loop(i, 0, 0, Expr::Var(format!("{these}.#")), body, line);
+            return Ok(block(vec![Stmt::Record(String::from("#auto"), these, vec![all], false, line), round], line));
+        }
         // `for (Wyve$Array<int> *row in rows)`, and `for (Wyve$Dictionary<int> *one in all)`
         let keyed = ty == "Wyve$Dictionary" || ty == "Wyve$MutableDictionary";
         if ty == "Wyve$Array" || ty == "Wyve$MutableArray" || keyed {

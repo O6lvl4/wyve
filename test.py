@@ -4570,7 +4570,7 @@ def any_object():
     ways = [("x.e = d; x.e.used = 8; Log(@\"%d %d %d\", [K of:g], [K of:x.e], d.used);", 0, "6 5 8\n"), ("x.e = x;", 1, "`X` does not say that it is a `Engine`"), ("x.e = 3;", 1, "this is no object, and an `id<Engine>` is one"),
         ("x.e = g;", 1, "this is no object, and an `id<Engine>` is one"), ("x.e = d; D *y = x.e;", 1, "this is a `id<Engine>`, and not a `D`"), ("[x.e go];", 1, "has no `- go`"),
         ("Log(@\"%d\", x.e.size);", 1, "`id<Engine>` has no property `size`"), ("Log(@\"%d\", x.e == x);", 1, "is never a"), ("id<Other> a = d;", 1, "there is no `@protocol Other`"),
-        ("Array<id<Engine>> *a = @[d];", 1, "")]
+        ("Array<id<Engine>> *a = @[d]; Log(@\"%d\", [a[0] power]);", 0, "5\n")]
     with tempfile.TemporaryDirectory() as d:
         def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + "int main(void) { D *d = [[D alloc] init]; X *x = [[X alloc] init]; G g = {1}; " + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
@@ -4634,6 +4634,25 @@ def objects_in_blocks():
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
 tests["objects in blocks"] = objects_in_blocks
+def object_arrays():
+    """`MutableArray<Node *> *` is an object that has its elements; as a list of Python has them."""
+    rc, out = run(WYVEC, "run", HERE / "tests/object_arrays.wyv")
+    want = "15 4 2\n4 1 3\n5 12999\n7919 1 1 9\n0 799 1 0\n799799\n1\n38 9\n49 9\n12345 1\n24 1\n4 1\n"; expect(rc not in (0, 1) and out.startswith(want), f"{rc} {out}")
+    top = "@interface N : Object\n@property int key;\n@property (strong) MutableArray<N *> *kids;\n@end\n@implementation N\n@end\n@interface M : Object\n@end\n@implementation M\n@end\nint main(void) { N *n = [[N alloc] init]; n.key = 4; MutableArray<N *> *xs = [MutableArray array]; [xs addObject:n]; "
+    ways = [("Log(@\"%d\", xs[0].key);", 0, "4\n"), ("Log(@\"%d\", xs[1].key);", None, ""), ("int i = -1; Log(@\"%d\", xs[i].key);", None, ""), ("[xs removeLastObject]; [xs removeLastObject];", None, ""), ("[xs addObject:nil];", None, ""),
+        ("MutableArray<N *> *none; Log(@\"%d\", (int)none.count);", None, ""), ("[xs addObject:[[M alloc] init]];", 1, "this is a `M`, and not a `N`"), ("[xs addObject:3];", 1, "this is no `N`"), ("xs.count = 3;", 1, "`readonly`"),
+        ("Array<N *> *ys = xs; [ys addObject:n];", 1, "`Array<N *> *` does not change"), ("Array<N *> *ys = xs; ys[0] = n;", 1, "`Array<N *> *` does not change"), ("Array<N *> *ys = xs; MutableArray<N *> *zs = ys;", 1, "`[… mutableCopy]` makes one"),
+        ("MutableArray<M *> *ys = xs;", 1, "this is a `MutableArray<N *> *`, and not a `MutableArray<M *> *`"), ("MutableArray<Q *> *ys = [MutableArray array];", 1, "`Q` is no object"), ("[xs sort];", 3, "of an array of objects"),
+        ("for (M *m in xs) { }", 1, "this is a `N`, and not a `M`"), ("n.kids = xs; n.kids[0].key += 2; Log(@\"%d\", n.key); n.kids = nil;", 0, "6\n")]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(top + ways[k][0] + " return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect((rc not in (0, 1) if want is None else rc == want) and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
+tests["arrays of objects"] = object_arrays
+def object_arrays_by_chance():
+    sys.path.insert(0, str(HERE / "tests")); from random_object_arrays import check
+    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+tests["arrays of objects by chance"] = object_arrays_by_chance
 def chosen_keys():
     """`d[c ? a : b]`, wherever a dictionary or a set takes a key."""
     with tempfile.TemporaryDirectory() as d:

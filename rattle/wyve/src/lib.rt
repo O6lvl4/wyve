@@ -31,6 +31,7 @@ pub mod grid;
 pub mod header;
 pub mod json;
 pub mod heap;
+pub mod lists;
 pub mod kernel;
 pub mod later;
 pub mod lex;

@@ -362,6 +362,50 @@ define linkonce_odr i64 @Wyve$Heap_mark() nounwind alwaysinline {
   ret i64 %many
 }
 
+; An array of objects: the address of the elements, how many there are, and room for how many. See `lists.rt`. What says that it is one
+; is that it has 65535 strings. The top 8 bits of an element are the number of its type.
+define linkonce_odr void @wyve_heap_list_gone(ptr %list) nounwind noinline {
+  %all = load ptr, ptr %list
+  %p.many = getelementptr i64, ptr %list, i64 1
+  %many = load i64, ptr %p.many
+  br label %look
+look:
+  %i = phi i64 [ 0, %0 ], [ %i.next, %one ]
+  %done = icmp uge i64 %i, %many
+  br i1 %done, label %out, label %one
+one:
+  %p = getelementptr i64, ptr %all, i64 %i
+  %e = load i64, ptr %p
+  %object = and i64 %e, 72057594037927935
+  call void @Wyve$Heap_lose_(i64 %object)
+  %i.next = add i64 %i, 1
+  br label %look
+out:
+  call void @free(ptr %all)
+  ret void
+}
+
+define linkonce_odr void @Wyve$Heap_grow_(i64 %object) nounwind noinline cold {
+  %o = inttoptr i64 %object to ptr
+  %p.all = getelementptr i64, ptr %o, i64 1
+  %p.room = getelementptr i64, ptr %o, i64 3
+  %all = load ptr, ptr %p.all
+  %room = load i64, ptr %p.room
+  %twice = shl i64 %room, 1
+  %more = call i64 @llvm.umax.i64(i64 %twice, i64 4)
+  %bytes = shl i64 %more, 3
+  %new = call ptr @realloc(ptr %all, i64 %bytes)
+  %no = icmp eq ptr %new, null
+  br i1 %no, label %trap, label %fine
+fine:
+  store ptr %new, ptr %p.all
+  store i64 %more, ptr %p.room
+  ret void
+trap:
+  call void @llvm.trap()
+  unreachable
+}
+
 ; What was noted since goes, if nobody has it now, and with it what only that had.
 ; The same where up to four variables see an object, which stays if nobody else has it. The other way is to `hold` them meanwhile. This
 ; is quicker on x86, where many additions to one number wait for each other, and slower on Apple's chips.
@@ -431,10 +475,16 @@ texts:
   %first.text = getelementptr i64, ptr %first, i64 %strong
   br label %text
 text:
-  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.free ]
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
+  %is.list = icmp eq i64 %many.texts, 65535
+  br i1 %is.list, label %list.gone, label %text.free
+list.gone:
+  call void @wyve_heap_list_gone(ptr %first)
+  br label %free
+text.free:
   %t.two = shl i64 %t, 1
   %t.at = getelementptr i64, ptr %first.text, i64 %t.two
   %t.bytes = load ptr, ptr %t.at
@@ -521,10 +571,16 @@ texts:
   %first.text = getelementptr i64, ptr %first, i64 %strong
   br label %text
 text:
-  %t = phi i64 [ 0, %texts ], [ %t.next, %text.one ]
+  %t = phi i64 [ 0, %texts ], [ %t.next, %text.free ]
   %texts.done = icmp uge i64 %t, %many.texts
   br i1 %texts.done, label %free, label %text.one
 text.one:
+  %is.list = icmp eq i64 %many.texts, 65535
+  br i1 %is.list, label %list.gone, label %text.free
+list.gone:
+  call void @wyve_heap_list_gone(ptr %first)
+  br label %free
+text.free:
   %t.two = shl i64 %t, 1
   %t.at = getelementptr i64, ptr %first.text, i64 %t.two
   %t.bytes = load ptr, ptr %t.at
