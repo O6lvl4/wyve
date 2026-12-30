@@ -385,7 +385,12 @@ impl Program {
     /// Without objects of C, and with the strings that C gives as copies. What is left of `&` is refused here.
     pub fn without_objects(self) -> E<Program> {
         // those of the program itself come first
-        let mut program = self.without_heap()?;
+        self.without_heap()?.closed()
+    }
+
+    /// The second half of that: only those of C.
+    pub fn closed(self) -> E<Program> {
+        let mut program = self;
         let sigs = program.ifaces.iter().chain(program.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
         let o = Objects { all: program.objects.clone(), sigs };
         for (t, f, of) in program.parts.iter() {

@@ -26,6 +26,8 @@ pub const FIRST: u64 = 256;
 pub const DOT: &str = "dot";
 /// Before the words for 16 to 32 rounds, which are taken without the mark
 pub const BRIEF: &str = "few_";
+/// The same for more than 32
+pub const SPAN: &str = "span_";
 /// Where the largest number is, or the least, if it is more than that is: not of one element either
 pub const MOST: &str = "most";
 pub const LEAST: &str = "least";
@@ -36,7 +38,7 @@ const NOT_SMALL: u64 = 1 << 32;
 
 /// What becomes of the words for one element. `None`: something does not fit.
 pub fn worked(how: &str, xs: &[i32], with: &[i32]) -> Option<i32> {
-    let how = how.strip_prefix(BRIEF).unwrap_or(how);
+    let how = how.strip_prefix(BRIEF).or(how.strip_prefix(SPAN)).unwrap_or(how);
     let mut all: Vec<i32> = Vec::new();
     for word in how.split('_') {
         let number = |k: usize| word[k..].parse::<u32>().unwrap_or(0) as i32;
@@ -283,6 +285,7 @@ pub fn is_known_division(op: Op, k: &Val) -> bool {
 
 const V: &str = "<4 x i32>";
 const NONE: &str = "zeroinitializer";
+const MARKS: usize = 4;
 
 /// The text of a function, line by line.
 struct Lines {
@@ -291,6 +294,10 @@ struct Lines {
     n: usize,
     /// How many are taken by one instruction
     each: usize,
+    /// The mark that is in use, as each of several waits only for itself
+    mark: usize,
+    /// From where to where all fit, if that is asked of one number: then the largest is kept, counted from the first that fits
+    span: Option<(i32, i32)>,
 }
 
 impl Lines {
@@ -320,9 +327,10 @@ impl Lines {
     /// Those are marked whose highest bit is set. Not for Arm, where the processor does it.
     fn mark(&mut self, odd: &str) {
         let v = self.v();
-        let old = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let m = format!("%mark{}", self.mark);
+        let old = self.set(&format!("load {v}, ptr {m}, align 32"));
         let new = self.set(&format!("or {v} {old}, {odd}"));
-        self.line(&format!("store {v} {new}, ptr %mark, align 32"));
+        self.line(&format!("store {v} {new}, ptr {m}, align 32"));
     }
 
     fn intrinsic(&mut self, name: &str, a: &str, b: &str) -> String {
@@ -390,7 +398,22 @@ impl Lines {
             return self.set(&format!("icmp ne i64 {bit}, 0"));
         }
         let v = self.v();
-        let all = self.set(&format!("load {v}, ptr %mark, align 32"));
+        let mut all = self.set(&format!("load {v}, ptr %mark0, align 32"));
+        for k in 1..MARKS {
+            let one = self.set(&format!("load {v}, ptr %mark{k}, align 32"));
+            all = self.set(&format!("or {v} {all}, {one}"));
+        }
+        if let Some((lo, hi)) = self.span {
+            let mut far = self.set(&format!("load {v}, ptr %far0, align 32"));
+            for k in 1..MARKS {
+                let one = self.set(&format!("load {v}, ptr %far{k}, align 32"));
+                far = self.intrinsic("umax", &far, &one);
+            }
+            let most = self.all_of(hi.wrapping_sub(lo));
+            let odd = self.set(&format!("icmp ugt {v} {far}, {most}"));
+            let odd = self.set(&format!("sext <{} x i1> {odd} to {v}", self.each));
+            all = self.set(&format!("or {v} {all}, {odd}"));
+        }
         let one = self.set(&format!("call i32 @llvm.vector.reduce.or.v{}i32({v} {all})", self.each));
         self.set(&format!("icmp slt i32 {one}, 0"))
     }
@@ -420,9 +443,10 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
         return place_of(how);
     }
     let few = how.strip_prefix(BRIEF);
-    let arm = arm && few.is_none();
-    let mut w = Lines { out: String::new(), arm, n: 0, each: if x86 && how != DOT { 8 } else { 4 } };
-    let words: Vec<&str> = few.unwrap_or(how).split('_').collect();
+    let span = how.strip_prefix(SPAN);
+    let arm = arm && few.is_none() && span.is_none();
+    let mut w = Lines { out: String::new(), arm, n: 0, mark: 0, span: None, each: if x86 && how != DOT { 8 } else { 4 } };
+    let words: Vec<&str> = few.or(span).unwrap_or(how).split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
     let dot = how == DOT;
     let sum = sum_of(how);
@@ -440,14 +464,20 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     }
     if !arm {
         let v = w.v();
-        w.line(&format!("%mark = alloca {v}, align 32"));
-        w.line(&format!("store {v} {NONE}, ptr %mark, align 32"));
+        for k in 0..MARKS {
+            w.line(&format!("%mark{k} = alloca {v}, align 32"));
+            w.line(&format!("store {v} {NONE}, ptr %mark{k}, align 32"));
+            w.line(&format!("%far{k} = alloca {v}, align 32"));
+            w.line(&format!("store {v} {NONE}, ptr %far{k}, align 32"));
+        }
     }
     if dot {
         dot_rounds(&mut w);
     } else {
         if few.is_some() {
             few_rounds(&mut w, &words, arrays, held);
+        } else if span.is_some() {
+            many_rounds(&mut w, &words, arrays, held);
         } else {
             rounds(&mut w, &words, arrays, held);
         }
@@ -577,13 +607,112 @@ fn few_rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
     w.line("ret i64 2");
 }
 
+/// More than 32 rounds, with 32 in each turn, and then as many as one instruction takes. The last of these are worked out first and
+/// written last, so that none is left to be taken by itself: what they read may be written over before, if it is the same array.
+fn many_rounds(w: &mut Lines, words: &[&str], arrays: usize, held: usize) {
+    let (v, each) = (w.v(), w.each);
+    w.line("%bytes = shl i64 %n, 2");
+    w.line("%last = sub i64 %bytes, 1");
+    w.line("%to = ptrtoint ptr %o to i64");
+    let mut apart = String::from("true");
+    let mut same = String::from("false");
+    for k in 0..arrays {
+        let at = w.set(&format!("ptrtoint ptr %x{k} to i64"));
+        let far = w.set(&format!("sub i64 %to, {at}"));
+        // 0 is the largest then
+        let less = w.set(&format!("sub i64 {far}, 1"));
+        let fine = w.set(&format!("icmp uge i64 {less}, %last"));
+        apart = w.set(&format!("and i1 {apart}, {fine}"));
+        // is some of it written over, from its beginning or from before it?
+        let on = w.set(&format!("sub i64 {at}, %to"));
+        let one = w.set(&format!("icmp ult i64 {on}, %bytes"));
+        same = w.set(&format!("or i1 {same}, {one}"));
+    }
+    w.line(&format!("br i1 {apart}, label %fine, label %out"));
+    w.label("fine");
+    let mut with = Vec::new();
+    for k in 0..held {
+        let one = w.set(&format!("insertelement {v} poison, i32 %c{k}, i64 0"));
+        with.push(w.set(&format!("shufflevector {v} {one}, {v} poison, {v} zeroinitializer")));
+    }
+    let turn = 32 / each;
+    let give = |w: &mut Lines, from: usize, many: usize| -> Vec<String> {
+        (from..from + many).map(|k| {
+            w.mark = (k - from) % MARKS;
+            let xs: Vec<String> = (0..arrays).map(|x| w.loaded(&format!("%x{x}"), k)).collect();
+            four(w, words, &xs, &with)
+        }).collect()
+    };
+    let write = |w: &mut Lines, from: usize, all: &[String]| for (k, r) in all.iter().enumerate() {
+        let at = w.set(&format!("getelementptr inbounds i32, ptr %o, i64 %i{}", from + k));
+        w.line(&format!("store {v} {r}, ptr {at}, align 4"));
+    };
+    // where the last ones begin
+    w.line(&format!("%i{turn} = sub nuw i64 %n, {each}"));
+    let last = give(w, turn, 1);
+    w.line("%end = and i64 %n, -32");
+    w.line("br label %loop");
+    w.label("loop");
+    w.line("%i0 = phi i64 [ 0, %fine ], [ %next, %loop ]");
+    for k in 1..turn {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", each * k));
+    }
+    // all are read before one is written, as they may be the same
+    let gives = give(w, 0, turn);
+    write(w, 0, &gives);
+    w.line("%next = add nuw i64 %i0, 32");
+    w.line("%more = icmp ult i64 %next, %end");
+    w.line("br i1 %more, label %loop, label %rest");
+    w.label("rest");
+    let one = turn + 1;
+    w.line(&format!("%i{one} = phi i64 [ %end, %loop ], [ %on, %step ]"));
+    w.line(&format!("%is.left = icmp ult i64 %i{one}, %i{turn}"));
+    w.line("br i1 %is.left, label %step, label %done");
+    w.label("step");
+    let gives = give(w, one, 1);
+    write(w, one, &gives);
+    w.line(&format!("%on = add nuw i64 %i{one}, {each}"));
+    w.line("br label %rest");
+    w.label("done");
+    write(w, turn, &last);
+    let odd = w.end();
+    w.line(&format!("br i1 {odd}, label %odd, label %fits"));
+    w.label("fits");
+    w.line("ret i64 0");
+    w.label("odd");
+    w.line(&format!("br i1 {same}, label %stop, label %out"));
+    w.label("stop");
+    w.line("ret i64 1");
+    w.label("out");
+    w.line("ret i64 2");
+}
+
 /// The words for as many elements as one instruction takes.
 fn four(w: &mut Lines, words: &[&str], xs: &[String], with: &[String]) -> String {
     let v = w.v();
     let mut all: Vec<String> = Vec::new();
-    for word in words.iter() {
+    let mut asked = false;
+    for (at, word) in words.iter().enumerate() {
         let number = || word[1..].parse::<u32>().unwrap_or(0) as i32;
         match word.as_bytes()[0] {
+            b'h' if asked => asked = false,
+            b'l' if !w.arm && words.get(at + 1).map_or(false, |h| h.as_bytes()[0] == b'h') => {
+                let hi = words[at + 1][1..].parse::<u32>().unwrap_or(0) as i32;
+                let lo = number();
+                if w.span.map_or(true, |s| s == (lo, hi)) {
+                    w.span = Some((lo, hi));
+                    let x = all[all.len() - 1].clone();
+                    let (v, least, m) = (w.v(), w.all_of(lo), w.mark);
+                    let far = w.set(&format!("sub {v} {x}, {least}"));
+                    let old = w.set(&format!("load {v}, ptr %far{m}, align 32"));
+                    let new = w.intrinsic("umax", &old, &far);
+                    w.line(&format!("store {v} {new}, ptr %far{m}, align 32"));
+                    asked = true;
+                } else {
+                    let x = all[all.len() - 1].clone();
+                    w.within(true, &x, lo);
+                }
+            }
             b'x' if *word != "xor" => all.push(xs[number() as usize].clone()),
             b'c' => all.push(with[number() as usize].clone()),
             b'k' => all.push(w.all_of(number())),

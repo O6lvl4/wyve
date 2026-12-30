@@ -726,8 +726,8 @@
     Wyve$Byte one[1];
     Wyve$Int64 file = [Wyve$System openToRead:path];
     if (file < 0) { return NO; }
-    // a folder can be opened, and not read
-    Wyve$Int64 got = [Wyve$System read:file into:one count:1];
+    // a folder can be opened, and not read. To read nothing says so too, and takes nothing out of a pipe
+    Wyve$Int64 got = [Wyve$System read:file into:one count:0];
     [Wyve$System close:file];
     return got >= 0;
 }
