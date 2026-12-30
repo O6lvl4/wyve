@@ -100,6 +100,29 @@ jobs:
           cargo install --locked --git https://github.com/wyve-lang/llvm-irlink --rev 9e473234b8007a6bd20cd88c0d479285e8217376
       - run: python3 test.py wasi
 
+  # The same compiler, built by rustc: it has to say what the one built by Rattle says.
+  crate:
+    needs: rattle
+    if: needs.rattle.outputs.passed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rattle-bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p build && tar -xzf bin.tar.gz && cp bin/wyvec build/wyvec
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal -c llvm-tools -c clippy -c rustfmt -t wasm32-wasip1 -t aarch64-unknown-linux-musl
+          rustup default 1.100.0
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+        working-directory: rust
+      - run: WYVEC=$PWD/../build/wyvec cargo test -- --nocapture
+        working-directory: rust
+
   # Would the tests notice code that is broken? It is about them and not about wyvec, so it runs when asked for:
   #   gh workflow run ci.yml --ref BRANCH
   catches:
@@ -132,13 +155,13 @@ jobs:
 
   # One name for all of them. The name is an old one: passed.py looks for it.
   lean-core:
-    needs: [rattle, part, race, bare, wasi]
+    needs: [rattle, part, race, bare, wasi, crate]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }}" in
-            "success false success success success success") ;;
-            "success true skipped skipped skipped skipped") echo "The same files have passed before." ;;
+          case "${{ needs.rattle.result }} ${{ needs.rattle.outputs.passed }} ${{ needs.part.result }} ${{ needs.race.result }} ${{ needs.bare.result }} ${{ needs.wasi.result }} ${{ needs.crate.result }}" in
+            "success false success success success success success") ;;
+            "success true skipped skipped skipped skipped skipped") echo "The same files have passed before." ;;
             *) exit 1 ;;
           esac
