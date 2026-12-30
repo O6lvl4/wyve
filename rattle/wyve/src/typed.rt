@@ -26,6 +26,9 @@ pub enum Val {
     Load(Number, String, String, Box<Val>),
     /// How many elements an array has: none if it is gone
     Size(String, String),
+    /// The sum of so many `int`s of an array from a place on, each with this added and then taken without a sign, in 64 bits.
+    /// Only `sweep` makes one, where it is known that all are there
+    Run(String, String, Box<Val>, Box<Val>, u32),
 }
 
 pub fn var(t: Number, x: &str) -> Val {
@@ -200,7 +203,7 @@ pub struct Fun {
 impl Val {
     pub fn parts(&self) -> Vec<&Val> {
         match self {
-            Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => vec![&**a, &**b],
+            Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) | Val::Run(_, _, a, b, _) => vec![&**a, &**b],
             Val::Neg(_, a) | Val::Math(_, _, a) | Val::Conv(_, _, a) | Val::Bits(_, _, a) | Val::Load(_, _, _, a) => vec![&**a],
             Val::Fma(_, a, b, c) => vec![&**a, &**b, &**c],
             Val::Var(_, _) | Val::Lit(_, _) | Val::Size(_, _) => Vec::new(),
@@ -211,6 +214,9 @@ impl Val {
     pub fn loads(&self, out: &mut Vec<(String, Number, String)>) {
         if let Val::Load(t, a, n, _) = self {
             out.push((a.clone(), *t, n.clone()));
+        }
+        if let Val::Run(a, n, _, _, _) = self {
+            out.push((a.clone(), Number::Int, n.clone()));
         }
         for e in self.parts() {
             e.loads(out);

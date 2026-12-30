@@ -138,6 +138,26 @@ pub const POOL_MOVE: &str = include_str!("sources/pool_move.ll");
 pub const POOL_KEEP: &str = include_str!("sources/pool_keep.ll");
 pub const TEAM: &str = include_str!("sources/team.ll");
 pub const PRINT: &str = include_str!("sources/print.ll");
+/// `x86`: two steps and the addition there, as it has no such instruction. Only tests take it there.
+pub fn few_sum(x86: bool) -> String {
+    let mut out = String::new();
+    for line in include_str!("sources/few_sum.ll").split('\n') {
+        let names = line.trim().strip_prefix("PAIRS(").and_then(|l| l.strip_suffix(")")).and_then(|l| l.split_once(", "));
+        match names {
+            Some((to, x)) if x86 => {
+                out.push_str(&format!("  {to}.w = bitcast <4 x i32> {x} to <2 x i64>\n  {to}.l = and <2 x i64> {to}.w, <i64 4294967295, i64 4294967295>\n"));
+                out.push_str(&format!("  {to}.h = lshr <2 x i64> {to}.w, <i64 32, i64 32>\n  {to} = add <2 x i64> {to}.l, {to}.h\n"));
+            }
+            Some((to, x)) => out.push_str(&format!("  {to} = call <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32> {x})\n")),
+            None => {
+                out.push_str(line);
+                out.push_str("\n");
+            }
+        }
+    }
+    out
+}
+
 pub const EXP: &str = include_str!("sources/exp.ll");
 
 /// The methods that take the block of a parallel loop

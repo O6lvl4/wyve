@@ -1,0 +1,36 @@
+// Sums of `int`s that are added up a run at a time where the machine can: see one_step.c.
+@interface OneStep
+@bounds(xs: n)
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)start;
+@bounds(xs: n)
++ (int)sumAfterFirst:(const int *)xs count:(UInteger)n;
+@bounds(xs: n)
++ (int)rows:(const int *)xs count:(UInteger)n;
+@end
+
+@implementation OneStep
++ (int)sum:(const int *)xs count:(UInteger)n from:(int)start
+{
+    int s = start;
+    for (UInteger i = 0; i < n; i++) { s += xs[i]; }
+    return s;
+}
+
++ (int)sumAfterFirst:(const int *)xs count:(UInteger)n
+{
+    int s = 0;
+    for (UInteger i = 1; i < n; i++) { s += xs[i]; }
+    return s;
+}
+
++ (int)rows:(const int *)xs count:(UInteger)n
+{
+    int most = 0;
+    for (UInteger row = 0; row < n / 20; row++) {
+        int s = 0;
+        for (UInteger i = 0; i < 20; i++) { s += xs[row * 20 + i]; }
+        most = MAX(most, s);
+    }
+    return most;
+}
+@end

@@ -240,3 +240,5 @@ declare i64 @llvm.uadd.sat.i64(i64, i64)
 declare ptr @realloc(ptr, i64)
 ;;;; @nanosleep
 declare i32 @nanosleep(ptr, ptr)
+;;;; @llvm.aarch64.neon.uaddlp.v2i64.v4i32
+declare <2 x i64> @llvm.aarch64.neon.uaddlp.v2i64.v4i32(<4 x i32>)
