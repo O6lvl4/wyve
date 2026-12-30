@@ -1,0 +1,62 @@
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    [p.xs addObject:1]; [p.xs addObjectsFromArray:@[2, 3]]; [p.xs removeLastObject]; [q.one.xs addObject:3]; [ps[i].xs addObject:2]; [q.ps[i].xs addObject:4]; [q.ps[0].xs removeAllObjects]; if (i < 1) { [p.xs removeAllObjects]; } for (int j = 0; j < 2; j++) { [p.xs addObject:j]; } Log(@"%zu", p.xs.count);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    MutableArray<int> *xs = p.xs; [xs addObject:1]; xs[0] += 2; for (int x in xs) { Log(@"%d", x); } if (xs.count > 0) { MutableArray<int> *ys = xs; [ys addObject:4]; Log(@"%zu", ys.count); } [p.xs addObject:3]; p.k = 2; Log(@"%zu %d", xs.count, xs[0]);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    MutableArray<int> *xs = p.xs; [xs addObject:1]; p.xs = [MutableArray array]; Log(@"%zu", xs.count);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    MutableArray<int> *xs = p.xs; [xs addObject:1]; if (i < 1) { p = ps[0]; } Log(@"%zu", xs.count);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    MutableArray<int> *xs = q.one.xs; [xs addObject:1]; q.one = p; Log(@"%zu", xs.count);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    MutableArray<int> *xs = ps[i].xs; [xs addObject:1]; Log(@"%zu", xs.count);
+    return 0;
+}
+//////// 
+typedef struct { MutableArray<int> *xs; int k; } P;
+typedef struct { MutableArray<P> *ps; P one; } Q;
+int main(void)
+{
+    P p = {[MutableArray array], 1}; MutableArray<P> *ps = [MutableArray array]; [ps addObject:p]; Q q = {ps, p}; int i = 0;
+    while (i < 2) { i++; MutableArray<int> *xs = p.xs; [xs addObject:i]; } MutableArray<P> *all = q.ps; [all addObject:p]; [all[0].xs addObject:5]; Log(@"%zu %zu", p.xs.count, all.count);
+    return 0;
+}
