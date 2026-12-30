@@ -4513,6 +4513,35 @@ def exchanged():
                 "[v exchangeObjectAtIndex:0 withObjectAtIndex:2]; [v insertObject:v[1] atIndex:0]; for (E e in v) { Print(@\"%d\", e.k); " + show + " }"))
             rc, out = run(WYVEC, "run", f); want = "".join(f"{k}{said[k]}" for k in (1, 2, 1, 0)); expect(rc == 0 and out == want, f"{field}: {rc} {out[:300]}, not {want}")
 
+def reused(part):
+    """Strings that are gone make room for others, and one that was taken out before stays what it was: against Python."""
+    sys.path.insert(0, str(HERE / "tests")); from random_reuse import program
+    with tempfile.TemporaryDirectory() as d:
+        for seed in range(part, 48, 4):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+
+REUSED = ['names[0] = [String stringWithFormat:@"a name that is number %d", i];', '[names addObject:[String stringWithFormat:@"a name that is number %d", i]]; [names removeObjectAtIndex:0];',
+          '[names insertObject:[String stringWithFormat:@"number %d", i] atIndex:0]; [names removeAllObjects]; [names addObject:@"one"];', 'String *s = names[0]; n += s.length; names[0] = [s isEqualToString:@"some text"] ? @"some more text" : @"some text";',
+          'd[@"a key"] = i; [d removeObjectForKey:@"a key"]; d[@"another"] = 2; [d removeAllObjects];']
+def reused_memory():
+    """Two million strings that come and go need no more memory than a thousand."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            most = []
+            for n in ("1000", "2000000"):
+                f, e = Path(d) / f"a{k}_{n}.wyv", Path(d) / f"a{k}_{n}"
+                f.write_text('int main(void) { MutableArray<String *> *names = [MutableArray array]; [names addObject:@"first"]; MutableDictionary<int> *d = [MutableDictionary dictionary]; UInteger n = 0; '
+                             f"for (int i = 0; i < {n}; i++) {{ @autoreleasepool {{ " + REUSED[k] + ' } } Log(@"%zu %zu", names.count, d.count); return 0; }')
+                rc, out = run(WYVEC, "exe", f, "-o", e); expect(rc == 0, (REUSED[k], out))
+                p = subprocess.Popen([str(e)], stdout=subprocess.PIPE, text=True); out = p.stdout.read(); _, status, used = os.wait4(p.pid, 0); p.returncode = status
+                expect(status == 0 and out == "1 0\n", (REUSED[k], status, out)); most.append(used.ru_maxrss / (1 if sys.platform == "darwin" else 1 / 1024) / 1e6)
+            # on Linux both count what Python had when it started them, so only the difference says something
+            expect(most[1] - most[0] < 20, (REUSED[k], f"{most[0]:.0f} and {most[1]:.0f} MB"))
+        with concurrent.futures.ThreadPoolExecutor(2) as pool: list(pool.map(one, range(len(REUSED))))
+tests["strings that make room"] = reused_memory
+for k in range(4): tests[f"strings that make room, by chance {k}"] = lambda k=k: reused(k)
+
 def nested_memory():
     """Taking elements out and putting others in needs no more memory the longer it goes on."""
     sys.path.insert(0, str(HERE / "tests")); from random_nested import HEAD
