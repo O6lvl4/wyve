@@ -1742,7 +1742,7 @@ def private():
         for text, said in [
             (q("+ (int)f:(const int)x;", "+ (int)f:(const int)x { x += 1; return x; }"), "`x` is `const`"), (q("+ (int)f;", "+ (int)g { return 1; }"), "never implemented"), (q("", "+ (int)g { return 1; }\n+ (int)g { return 2; }"), "implemented twice"),
             (q("+ (int)f:(int)a;", "+ (int)f:(float)b { return 1; }"), "does not match its declaration"), (q("@bounds(a: n)\n+ (int)f:(const int *)a n:(UInteger)n;", "+ (int)f:(const int *)b n:(UInteger)m { return b[m]; }"), None),
-            (q("", "", "@interface Q ()\n@property int x;\n@end\n"), "belong in the first @interface"), (q("", "", "@interface Q (More\n@end\n"), "expected `)`"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
+            (q("", "", "@interface Q (More)\n@property int x;\n@end\n"), "a category adds no properties"), (q("", "", "@interface Q (More\n@end\n"), "expected `)`"), (q("", "", "@interface R ()\n@end\n"), "no @interface R"),
             ("typedef int A;\ntypedef float A;\n", "`A` is already defined"), ("typedef long A;\n", "`long` differs"), ("typedef int *A;\n", "another name for a pointer"), ('const String N = 3;\n', "`N` is a `String`"), ('const String N = @"a"; const int M = N;\n', "`M` is a `int`"),
         ]:
             f.write_text(text); rc, out = run(WYVEC, "check", f); expect((rc in (1, 3) and said in out) if said else rc == 0, f"{text}: {rc} {out}")
@@ -3995,6 +3995,19 @@ def objc_lines():
         f.write_text(in_main(" ".join(f'Log(@"%d", [@"{a}" compare:@"{b}" options:{x}]);' for a, b, *_ in OPTIONS for x in o))); rc, out = run(WYVEC, "run", f)
         expect(rc == 0 and out.split() == [str(w) for _, _, *want in OPTIONS for w in want], out)
         f.write_text(in_main("unichar c = 3;")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "write `Byte`" in out, out)
+CLASS_BAD = [("@property int n;", "@interface C ()\n@property int n;\n@end", "", "already a property"), ("@property (readonly) int n;", "@interface C ()\n@property (readwrite) int n;\n@end", "C c = [C new]; c.n = 5;", "is `readonly`"),
+             ("@property int n;", "@implementation C { int count; }\n@end", "", "begins with `_`"), ("@property int n;", "@interface C ()\n@property (readonly) int m;\n@end", "C c = [C new]; c.m = 5;", "is `readonly`")]
+def class_extras():
+    """Properties in a class extension, variables of a class, and a class without either."""
+    rc, out = run(WYVEC, "run", HERE / "tests/class_extras.wyv")
+    expect(rc == 0 and out == "Not enough money\n 1. +100.00 Salary\n 2. -30.50 Books\nBalance: 69.50\nHello, you 2 1 5 30\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for first, more, main, says in CLASS_BAD:
+            f.write_text(f"@interface C : Struct\n{first}\n@end\n{more}\n" + in_main(main)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, (more, main, out))
+        (Path(d) / "c.wyv").write_text("@interface C : Struct\n@property int n;\n@end\n@implementation C\n@end\n")
+        f.write_text('#import "c.wyv"\n@interface C ()\n@property int m;\n@end\n' + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "in the file with its first @interface" in out, out)
+tests |= {"class extensions with properties": class_extras, "oracle: class_extras.wyv": lambda: oracle(HERE / "tests/class_extras.wyv")}
 tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():

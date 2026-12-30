@@ -564,7 +564,21 @@ that only as `_x`, so by the methods of its type; `Ball b = balls[i];` still rep
 `nonatomic`, `assign`, `readwrite`, `nonnull` and `nullable` may be written and change nothing, and so may `copy`, `strong` and `retain` for a
 struct. For a string or an array `retain` is `strong`, which is told of below. `@property (getter=isOn, setter=turn:) BOOL on;` gives the property
 the methods `[b isOn]` and `[b turn:YES]`, unless the type has its own by these names; `b.on` stays. `weak`, `atomic` and `class` are refused: nothing
-becomes `nil`, nothing is locked but what is [`Shared`](#interrupts), and there are no variables outside of methods. Data without methods can be written as in C:
+becomes `nil`, nothing is locked but what is [`Shared`](#interrupts), and there are no variables outside of methods. A class may
+have none at all. What only its methods should know goes into a class extension, or into the `@implementation`, in the same file:
+
+```objc
+@interface Account ()
+@property (nonatomic) MutableArray<Transaction> *transactions;
+@property (nonatomic, readwrite) double balance;          // `readonly` for all others
+@end
+
+@implementation Account {
+    int _count;                                           // `_count` in the methods, and `self.count`
+}
+```
+
+The compiler does not keep the rest of the program from using `account.transactions`. Data without methods can be written as in C:
 
 ```objc
 typedef struct { float x, y; } Point;
