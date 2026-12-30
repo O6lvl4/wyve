@@ -46,6 +46,7 @@ pub mod objects;
 pub mod unused;
 pub mod waits;
 pub mod freed;
+pub mod small;
 pub mod halved;
 pub mod most;
 pub mod nest;

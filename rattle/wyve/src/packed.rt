@@ -31,6 +31,10 @@ pub const SPAN: &str = "span_";
 /// Where the largest number is, or the least, if it is more than that is: not of one element either
 pub const MOST: &str = "most";
 pub const LEAST: &str = "least";
+/// How large the largest of so many numbers is, whether below 0 or not, but at least 1. With `beside`, only if none of them lies in a
+/// second array, of which it is said how many there are. It gives a number with all bits else
+pub const SIZES: &str = "sizes";
+pub const SIZES_BESIDE: &str = "sizes_beside";
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -228,6 +232,47 @@ fn place_of(how: &str) -> String {
     s.push_str(&format!("  %is = icmp eq {v} %f, %same\n  %any = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> %is)\n  %far = add nuw i64 %j, 16\n  %then = call i64 @llvm.umin.i64(i64 %far, i64 %close)\n  br i1 %any, label %found, label %look\n"));
     s.push_str("found:\n  %bits = bitcast <16 x i1> %is to i16\n  %k = call i16 @llvm.cttz.i16(i16 %bits, i1 true)\n  %k64 = zext i16 %k to i64\n  %at = add i64 %j, %k64\n");
     s.push_str("  %high = shl i64 %at, 32\n  %low = zext i32 %best to i64\n  %said = or i64 %high, %low\n  ret i64 %said\n}\n");
+    s
+}
+
+/// With 32 at a time, for 32 and more: the last ones are looked at once more if they are no 32.
+fn sizes(beside: bool) -> String {
+    let v = "<16 x i32>";
+    let (name, to, many) = if beside { (SIZES_BESIDE, "ptr nocapture readonly %o, ", "i32 %held, ") } else { (SIZES, "", "") };
+    let mut s = format!("\ndefine internal i64 @wyve_packed_{name}({to}ptr nocapture readonly %x0, {many}i64 %n) nounwind alwaysinline {{\nstart:\n  %end = sub i64 %n, 32\n");
+    if beside {
+        for l in [
+            "%to = ptrtoint ptr %o to i64", "%at = ptrtoint ptr %x0 to i64", "%many = zext i32 %held to i64", "%bytes = shl i64 %n, 2", "%its = shl i64 %many, 2",
+            "%after = sub i64 %to, %at", "%before = sub i64 %at, %to", "%one = icmp uge i64 %after, %bytes", "%two = icmp uge i64 %before, %its",
+            "%apart = and i1 %one, %two", "br i1 %apart, label %loop, label %none",
+        ] {
+            s.push_str(&format!("  {l}\n"));
+        }
+    } else {
+        s.push_str("  br label %loop\n");
+    }
+    s.push_str("loop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n");
+    for k in 0..2 {
+        s.push_str(&format!("  %a{k} = phi {v} [ zeroinitializer, %start ], [ %b{k}, %loop ]\n  %c{k} = phi {v} [ zeroinitializer, %start ], [ %d{k}, %loop ]\n"));
+    }
+    for k in 0..2 {
+        s.push_str(&format!("  %i{k} = add nuw i64 %i, {}\n  %p{k} = getelementptr inbounds i32, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align 4\n", 16 * k));
+        s.push_str(&format!("  %b{k} = call {v} @llvm.smax.v16i32({v} %a{k}, {v} %e{k})\n  %d{k} = call {v} @llvm.smin.v16i32({v} %c{k}, {v} %e{k})\n"));
+    }
+    for l in [
+        "%is.last = icmp eq i64 %i, %end", "%on = add nuw i64 %i, 32", "%next = call i64 @llvm.umin.i64(i64 %on, i64 %end)", "br i1 %is.last, label %all, label %loop",
+    ] {
+        s.push_str(&format!("  {l}\n"));
+    }
+    s.push_str(&format!("all:\n  %b = call {v} @llvm.smax.v16i32({v} %b0, {v} %b1)\n  %d = call {v} @llvm.smin.v16i32({v} %d0, {v} %d1)\n"));
+    s.push_str(&format!("  %most = call i32 @llvm.vector.reduce.smax.v16i32({v} %b)\n  %least = call i32 @llvm.vector.reduce.smin.v16i32({v} %d)\n"));
+    for l in [
+        "%up = sext i32 %most to i64", "%low = sext i32 %least to i64", "%down = sub i64 0, %low", "%size = call i64 @llvm.smax.i64(i64 %up, i64 %down)",
+        "%said = call i64 @llvm.smax.i64(i64 %size, i64 1)", "ret i64 %said",
+    ] {
+        s.push_str(&format!("  {l}\n"));
+    }
+    s.push_str(if beside { "none:\n  ret i64 -1\n}\n" } else { "}\n" });
     s
 }
 
@@ -523,6 +568,9 @@ pub fn function(how: &str, arm: bool, x86: bool) -> String {
     }
     if is_place(how) {
         return place_of_others(how);
+    }
+    if how == SIZES || how == SIZES_BESIDE {
+        return sizes(how == SIZES_BESIDE);
     }
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
