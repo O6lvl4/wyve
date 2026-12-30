@@ -1,0 +1,38 @@
+// A choice between two strings or two structs as an argument: what is said before it still happens before it.
+typedef struct { int k; } V;
+@interface T
++ (String *)say:(String *)s;
++ (int)f:(String *)a with:(String *)b;
++ (V)v:(int)k;
++ (int)g:(V)a with:(V)b;
+@end
+@implementation T
++ (String *)say:(String *)s { Print(@"%@ ", s); return s; }
++ (int)f:(String *)a with:(String *)b { return (int)(a.length + b.length); }
++ (V)v:(int)k { Print(@"%d ", k); return (V){k}; }
++ (int)g:(V)a with:(V)b { return a.k * 10 + b.k; }
+@end
+@interface M : Struct
+@property int k;
+@property String *s;
+- (V)up:(int)n;
+- (String *)name;
+- (int)sum:(int)a with:(V)b;
+- (int)count;
+- (int)go;
+@end
+@implementation M
+- (V)up:(int)n { self.k += n; return (V){n}; }
+- (String *)name { self.k += 1; return @"abc"; }
+- (int)sum:(int)a with:(V)b { return a * 100 + b.k; }
+- (int)count { self.k += 1; return self.k; }
+- (int)go { return [self sum:self.k with:self.k > 0 ? [self up:5] : (V){0}]; }
+@end
+int main(void) { int n = 1; V z = {7};
+Log(@"%d", [T f:[T say:@"one"] with:n > 0 ? [T say:@"two"] : @"b"]);
+Log(@"%d", [T g:[T v:1] with:n > 0 ? [T v:2] : z]);
+int r = [T g:[T v:1] with:n > 0 ? [T v:2] : z]; Log(@"%d", r); 
+M m = {3, @"x"}; Log(@"%d %d", [m go], m.k); Log(@"%d", [m sum:[m count] with:m.k == 9 ? [m up:1] : (V){0}]);
+Log(@"%d", [T f:[T say:@"a"] with:[T say:n > 0 ? [T say:@"b"] : @"c"]]);
+Log(@"%d", [T g:[T v:[T f:@"" with:n > 0 ? [T say:@"p"] : @"q"]] with:n > 0 ? [T v:5] : z]);
+String *t = [[T say:@"l"] stringByAppendingString:n > 0 ? [T say:@"r"] : @"-"]; Log(@"%@", t); return 0; }
