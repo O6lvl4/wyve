@@ -1,0 +1,537 @@
+// `[T sum:@[1, 2]]`, and the same with `@{…}` and `[Set setWithArray:…]`: what is passed gets a name in front of the statement, as if the program had
+// given it one. Does what `literals.rt` does. It is done twice, as the bodies of blocks are read later.
+
+#import "../Lexer.wyv"
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Parser.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Statements.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+
+/// When is it worked out: once, as a part of the statement; maybe not at all; or again and again?
+typedef enum { WorkedNow, WorkedMaybe, WorkedAgain } Worked;
+
+/// Has a method been called in this statement by now, and was something read that a method can change?
+@interface Before : Struct
+@property BOOL acted;
+@property BOOL read;
+@end
+
+@interface Literals : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+/// The arrays that got a name here
+@property (strong) Scope *made;
+@property UInteger count;
+@property BOOL acted;
+@property BOOL read;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (BOOL)isConstant:(Expr *)e;
++ (BOOL)isSteady:(Expr *)e;
++ (BOOL)isList:(Expr *)e;
++ (BOOL)isSet:(Expr *)e;
++ (BOOL)isLiteral:(Expr *)e;
++ (BOOL)makesArray:(String *)selector;
++ (BOOL)makesKeys:(String *)selector;
++ (BOOL)isOne:(Expr *)e;
++ (BOOL)hasOne:(Array<Stmt *> *)body;
+/// Which argument is a key, or an element of a set; 9 for none
++ (UInteger)keyOf:(String *)selector;
++ (String *)told:(Array<Expr *> *)all;
+/// Of a set as a dictionary: what an array for it has. Empty for anything else
++ (String *)arrayOfSet:(String *)type;
+- (void)anotherTime:(UInteger)line;
+- (String *)next;
+- (Before)now;
+- (String *)held:(String *)x;
+- (String *)allOf:(Expr *)e;
+- (String *)written:(Expr *)e;
+- (String *)takes:(String *)selector of:(String *)type at:(UInteger)k;
+- (String *)inField:(String *)x;
+- (String *)wants:(String *)selector to:(String *)x at:(UInteger)k;
+- (String *)madeOf:(Expr *)e;
+- (String *)arrayOf:(Expr *)e;
+- (BOOL)isLasting:(Expr *)e;
+- (BOOL)isSteadyList:(Expr *)e;
+- (BOOL)isConstantList:(Expr *)e;
+- (BOOL)isOwn:(String *)selector;
+- (BOOL)calls:(Expr *)e;
+- (Expr *)named:(Expr *)e as:(String *)want when:(Worked)when before:(Before)b line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Expr *)literal:(Expr *)e of:(String *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (BOOL)hasTexts:(String *)x;
+- (Expr *)chosen:(Expr *)e when:(Worked)when before:(Before)b line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (String *)want:(Expr *)a in:(Expr *)e at:(UInteger)k;
+- (Expr *)expression:(Expr *)e when:(Worked)when line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Expr *)settled:(Expr *)e;
+- (BOOL)change:(String *)xs of:(String *)of by:(String *)selector with:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (Expr *)element:(Expr *)i of:(String *)x holding:(String *)of;
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Literals
+- (instancetype)init { Scope *made = [[Scope alloc] init]; self.made = made; return self; }
+/// Is it the same whenever it is worked out, and does working it out never stop the program? Of a list each element
++ (BOOL)isConstant:(Expr *)e
+{
+    switch (e.kind) {
+        case IntExpr: case FloatExpr: case DoubleExpr: case TextExpr: case BoolExpr: return YES;
+        case NegExpr: return [Literals isConstant:e.parts[0]];
+        case CallExpr: if (![e.selector isEqualToString:@"#make"]) { return NO; } break;
+        default: return NO;
+    }
+    for (Expr *a in e.parts) { if (![Literals isConstant:a]) { return NO; } }
+    return YES;
+}
+/// Is it the same before and after a call in the same statement? A variable is, as nothing but a statement changes one.
++ (BOOL)isSteady:(Expr *)e
+{
+    if (e.kind == VarExpr) { return ![e.name containsString:@"."]; }
+    BOOL looks = e.kind == BinaryExpr || e.kind == NegExpr || e.kind == NotExpr || e.kind == CastExpr || (e.kind == CallExpr && [e.selector isEqualToString:@"#make"]);
+    if (!looks) { return [Literals isConstant:e]; }
+    for (Expr *a in e.parts) { if (![Literals isSteady:a]) { return NO; } }
+    return YES;
+}
++ (BOOL)isList:(Expr *)e { return e.kind == CallExpr && [e.name isEqualToString:@"#list"]; }
+/// `[Set setWithArray:…]` or `[Set set]`
++ (BOOL)isSet:(Expr *)e
+{
+    if (e.kind != CallExpr || !([e.name isEqualToString:@"Wyve$Set"] || [e.name isEqualToString:@"Wyve$MutableSet"])) { return NO; }
+    return (e.parts.count == 1 && [e.selector isEqualToString:@"setWithArray:"]) || (e.parts.count == 0 && [e.selector isEqualToString:@"set"]);
+}
++ (BOOL)isLiteral:(Expr *)e { return [Literals isList:e] || (e.kind == CallExpr && [e.name isEqualToString:@"#keys"]) || [Literals isSet:e]; }
++ (BOOL)makesKeys:(String *)s { return [s isEqualToString:@"#keysSortedByValue"] || [s isEqualToString:@"keysSortedByValueUsingComparator:"]; }
++ (BOOL)makesArray:(String *)s
+{
+    Array<String *> *all = @[@"sortedArrayUsingComparator:", @"sortedArray", @"arrayByAddingObject:", @"arrayByAddingObjectsFromArray:", @"reverseObjectEnumerator", @"subarrayWithRange:", @"filteredArrayUsingPredicate:"];
+    return [all containsObject:s] || [Literals makesKeys:s];
+}
++ (UInteger)keyOf:(String *)s
+{
+    Array<String *> *first = @[@"objectForKey:", @"removeObjectForKey:", @"containsKey:", @"containsObject:", @"addObject:", @"removeObject:"];
+    return [first containsObject:s] ? 0 : [s isEqualToString:@"setObject:forKey:"] ? 1 : 9;
+}
+/// Is it something that gets a name here?
++ (BOOL)isOne:(Expr *)e
+{
+    if ([Literals isLiteral:e]) { return YES; }
+    if (e.kind == VarExpr) { return [e.name hasSuffix:@".allKeys"] || [e.name hasSuffix:@".allValues"]; }
+    if (e.kind == IndexExpr) { return e.parts[0].kind == CondExpr; }
+    if (e.kind != CallExpr && e.kind != SendExpr) { return NO; }
+    if ([Literals makesArray:e.selector]) { return YES; }
+    if (e.kind == SendExpr) { return NO; }
+    UInteger k = [Literals keyOf:e.selector];
+    if (k < e.parts.count) { if (e.parts[k].kind == CondExpr) { return YES; } }
+    Array<String *> *all = @[@"allKeys", @"allValues", @"addEntriesFromDictionary:", @"addObjectsFromArray:", @"setArray:", @"removeObjectsInArray:", @"removeObjectsInRange:"];
+    return [all containsObject:e.selector];
+}
+/// What an array of these is of, if each says it, or `@""`
++ (String *)told:(Array<Expr *> *)all
+{
+    if (all.count == 0) { return @""; }
+    ExprKind kind = all[0].kind;
+    for (Expr *e in all) { if (e.kind != kind) { return @""; } }
+    switch (kind) {
+        case TextExpr: return @"Wyve$String"; case IntExpr: return @"int"; case DoubleExpr: return @"double"; case FloatExpr: return @"float"; case BoolExpr: return @"BOOL";
+        default: return @"";
+    }
+}
++ (String *)arrayOfSet:(String *)type
+{
+    if (![type hasPrefix:@"{"]) { return @""; }
+    String *held = [type substringFromIndex:1]; String *member = [Holds valueIn:held]; String *key = [Holds keyIn:held];
+    if (![member isEqualToString:@"$member"] && ![member isEqualToString:@"$fixed"]) { return @""; }
+    return key.length > 0 ? [@"[" stringByAppendingString:key] : @"[Wyve$String";
+}
+- (void)anotherTime:(UInteger)line { [self.program wrong:@"give this a name first, in front of the statement: what is in it would be worked out at another time" line:line]; }
+- (String *)next { self.count += 1; return [String stringWithFormat:@"literal$%llu", (UInt64)self.count]; }
+- (Before)now { return (Before){.acted = self.acted, .read = self.read}; }
+/// What a variable holds, or an array that got a name here
+- (String *)held:(String *)x { Scope *scope = self.scope; Scope *made = self.made; return [scope knows:x] ? [scope held:x] : [made held:x]; }
+/// `d.allKeys` and `d.allValues`: the same as what a variable for them holds
+- (String *)allOf:(Expr *)e
+{
+    String *d = @""; String *all = @"";
+    if (e.kind == VarExpr) {
+        UInteger at = e.name.length;
+        for (UInteger i = 0; i < e.name.length; i++) { if (e.name[i] == '.') { at = i; } }
+        if (at == e.name.length) { return @""; }
+        d = [e.name substringToIndex:at]; all = [e.name substringFromIndex:at + 1];
+    } else if (e.kind == CallExpr && e.parts.count == 0) { d = e.name; all = e.selector; } else { return @""; }
+    String *type = [self.scope held:d];
+    if (![type hasPrefix:@"{"] || [Literals arrayOfSet:type].length > 0) { return @""; }
+    String *held = [type substringFromIndex:1]; String *key = [Holds keyIn:held];
+    if ([all isEqualToString:@"allKeys"]) { return key.length > 0 ? [@"[" stringByAppendingString:key] : @"[Wyve$String"; }
+    return [all isEqualToString:@"allValues"] ? [@"[" stringByAppendingString:[Holds valueIn:held]] : @"";
+}
+/// The same as what a variable holds, if this is `@[…]` or one of those
+- (String *)written:(Expr *)e
+{
+    if (![Literals isList:e]) { return [self allOf:e]; }
+    String *of = [Literals told:e.parts];
+    return of.length > 0 ? [@"[" stringByAppendingString:of] : @"";
+}
+/// What the method takes as its argument `k`, or `@""`. With no `type` all methods of that name have to take the same.
+- (String *)takes:(String *)selector of:(String *)type at:(UInteger)k
+{
+    Flat *p = self.program; MutableArray<Sig *> *all = [MutableArray array]; String *first = @"";
+    for (Named *i in p.interfaces) { if (type.length == 0 || [i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { [all addObject:s]; } } } }
+    for (Named *i in p.extensions) { if (type.length == 0 || [i.name isEqualToString:type]) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { [all addObject:s]; } } } }
+    for (UInteger n = 0; n < all.count; n++) {
+        Sig *s = all[n]; String *held = k < s.params.count ? [Scope holding:[s.params[k] type]] : @"";
+        if (held.length == 0 || (n > 0 && ![held isEqualToString:first])) { return @""; }
+        first = held;
+    }
+    return first;
+}
+/// What the array `p.xs` is of, if it is one that can change
+- (String *)inField:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *type = [self.scope held:parts[0]];
+    for (UInteger k = 1; k < parts.count; k++) { type = [self.program partOf:type field:parts[k]]; if (type.length == 0) { return @""; } }
+    if ([type hasPrefix:@"Wyve$Texts_"]) { return @"Wyve$String"; }
+    if (![type hasPrefix:@"[+"] || parts.count == 1) { return @""; }
+    UInteger to = type.length;
+    while (to > 2 && type[to - 1] == ']') { to -= 1; }
+    return [type substringFrom:2 length:to - 2];
+}
+/// What the method takes there, sent to `x`
+- (String *)wants:(String *)s to:(String *)x at:(UInteger)k
+{
+    Scope *scope = self.scope; Scope *made = self.made;
+    Array<String *> *whole = @[@"setArray:", @"removeObjectsInArray:", @"removeObjectsInRange:"];
+    if (![scope knows:x] && ![made knows:x]) {
+        if ([whole containsObject:s]) { String *of = [self inField:x]; return of.length > 0 ? [@"[" stringByAppendingString:of] : @""; }
+        Named *own = [self.program interfaceNamed:x];
+        return own ? [self takes:s of:x at:k] : @"";
+    }
+    String *type = [self held:x]; String *array = [Literals arrayOfSet:type];
+    if (array.length > 0) {
+        if ([s isEqualToString:@"addObjectsFromArray:"]) { return array; }
+        Array<String *> *sets = @[@"unionSet:", @"minusSet:", @"intersectSet:", @"isSubsetOfSet:", @"isEqualToSet:", @"intersectsSet:"]; String *key = [Holds keyIn:[type substringFromIndex:1]];
+        if (![sets containsObject:s]) { return @""; }
+        return key.length > 0 ? [String stringWithFormat:@"{%@, $fixed", key] : @"{$fixed";
+    }
+    if ([type hasPrefix:@"{"]) { return [s isEqualToString:@"addEntriesFromDictionary:"] ? type : @""; }
+    if (![type hasPrefix:@"["]) { return type.length > 0 ? [self takes:s of:type at:k] : @""; }
+    Array<String *> *lists = @[@"addObjectsFromArray:", @"isEqualToArray:", @"isEqual:", @"setArray:", @"removeObjectsInArray:"]; UInteger from = 1;
+    while (from < type.length && type[from] == '+') { from += 1; }
+    return [lists containsObject:s] ? [@"[" stringByAppendingString:[type substringFromIndex:from]] : @"";
+}
+/// `[xs arrayByAddingObject:e]` and the like: the same as what a variable for it holds
+- (String *)madeOf:(Expr *)e
+{
+    if ((e.kind != CallExpr && e.kind != SendExpr) || ![Literals makesArray:e.selector]) { return @""; }
+    String *type = @"";
+    if (e.kind == CallExpr) { type = [self held:e.name]; if (type.length == 0) { type = [self allOf:[Ways variable:e.name]]; } } else { type = [self allOf:e.parts[0]]; }
+    BOOL keys = [Literals makesKeys:e.selector];
+    if ([type hasPrefix:@"{"]) {
+        if (!keys || [type hasSuffix:@"$member"] || [type hasSuffix:@"$fixed"]) { return @""; }
+        String *key = [Holds keyIn:[type substringFromIndex:1]];
+        return key.length > 0 ? [@"[" stringByAppendingString:key] : @"[Wyve$String";
+    }
+    if (keys || ![type hasPrefix:@"["]) { return @""; }
+    UInteger from = 1;
+    while (from < type.length && type[from] == '+') { from += 1; }
+    String *of = [type substringFromIndex:from];
+    return [of hasPrefix:@"["] || [of hasPrefix:@"$"] ? @"" : [@"[" stringByAppendingString:of];
+}
+- (String *)arrayOf:(Expr *)e { String *w = [self written:e]; return w.length > 0 ? w : [self madeOf:e]; }
+/// Is it made of an array that never changes, and of what is steady?
+- (BOOL)isLasting:(Expr *)e
+{
+    Scope *scope = self.scope;
+    if (e.kind != CallExpr || ![Literals makesArray:e.selector]) { return NO; }
+    if (![e.name hasPrefix:@"literal$"] && ![scope lasts:e.name]) { return NO; }
+    for (Expr *a in e.parts) { if (![self isSteadyList:a]) { return NO; } }
+    return YES;
+}
+/// The same as `isSteady:`, and of a list each element
+- (BOOL)isSteadyList:(Expr *)e
+{
+    if (![Literals isList:e]) { return [Literals isSteady:e]; }
+    for (Expr *a in e.parts) { if (![Literals isSteady:a]) { return NO; } }
+    return YES;
+}
+- (BOOL)isConstantList:(Expr *)e
+{
+    if (![Literals isList:e]) { return [Literals isConstant:e]; }
+    for (Expr *a in e.parts) { if (![Literals isConstant:a]) { return NO; } }
+    return YES;
+}
+- (BOOL)isOwn:(String *)selector
+{
+    Flat *p = self.program;
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { if ([s.selector isEqualToString:selector]) { return YES; } } }
+    return NO;
+}
+/// May working it out do more than read? A block may do anything, and so may a method of the program or one that asks the system.
+- (BOOL)calls:(Expr *)e
+{
+    Scope *scope = self.scope; String *x = e.name;
+    if (e.kind == BlockExpr) { return YES; }
+    if (e.kind == SendExpr) { if ([self isOwn:e.selector]) { return YES; } }
+    if (e.kind == CallExpr && ![Literals isLiteral:e] && ![e.selector isEqualToString:@"#make"]) {
+        BOOL isKnown = [x hasPrefix:@"literal$"] || [scope knows:x] || [x isEqualToString:@"Wyve$String"] || [x isEqualToString:@"Wyve$Format"] || [x isEqualToString:@"Predicate"] || [x hasPrefix:@"#"] || [x containsString:@"."];
+        if ([x hasPrefix:@"^"] || !isKnown) { return YES; }
+        if ([self isOwn:e.selector]) { return YES; }
+    }
+    for (Expr *a in e.parts) { if ([self calls:a]) { return YES; } }
+    return NO;
+}
+/// `e`, which goes where a `want` is needed, by a name. What makes that comes before the statement, though `b` says what is in front of it there.
+- (Expr *)named:(Expr *)e as:(String *)want when:(Worked)when before:(Before)b line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    BOOL isSet = [Literals isSet:e]; BOOL isFixed = [want hasSuffix:@"$fixed"]; UInteger from = 0;
+    while (from < want.length && (want[from] == '[' || want[from] == '{')) { from += 1; }
+    String *of = [want substringFromIndex:from]; BOOL inTime = !b.acted;
+    if (inTime && b.read) { inTime = ![self calls:e]; }
+    if (!inTime) { inTime = [self isLasting:e]; }
+    if (![Literals isLiteral:e]) {
+        // `d.allKeys`, which a call before it may change
+        if ([want hasPrefix:@"[+"]) { return e; }
+        if (!inTime || when != WorkedNow) { [self anotherTime:line]; return e; }
+        BOOL isMade = [self madeOf:e].length > 0; String *x = [self next]; Expr *value = e;
+        if (isMade) {
+            Parser made = [Parser new];
+            if (![made order:of name:x of:e changes:NO line:line into:out]) { return e; }
+            [self.made add:x as:[@"[" stringByAppendingString:of]];
+            return [Ways variable:x];
+        }
+        // `[d allKeys]` as `d.allKeys`
+        if (e.kind == CallExpr) { value = [Ways variable:[String stringWithFormat:@"%@.%@", e.name, e.selector]]; }
+        [out addObject:[Stmt make:PointerStmt type:of name:x of:value line:line]];
+        return [Ways variable:x];
+    }
+    BOOL grows = [want hasPrefix:@"[+"] || [want hasSuffix:@"$member"] || ([want hasPrefix:@"{"] && !isSet && isFixed);
+    if (grows || [Literals isList:e] != [want hasPrefix:@"["] || (isSet && !isFixed)) { return e; }
+    // of `[Set setWithArray:names]` too: the array may be another by then
+    BOOL fits = when == WorkedNow && inTime;
+    if (!fits) {
+        fits = YES;
+        for (Expr *a in e.parts) { if (!(when == WorkedNow ? [self isSteadyList:a] : [self isConstantList:a])) { fits = NO; } }
+    }
+    if (!fits) { [self anotherTime:line]; return e; }
+    return [self literal:e of:of line:line out:out];
+}
+/// The array, dictionary or set by a name
+- (Expr *)literal:(Expr *)e of:(String *)of line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *x = [self next]; Expr *zero = [Expr make:IntExpr number:0]; UInt64 i = 0;
+    if ([Literals isList:e]) {
+        UInt64 count = e.parts.count;
+        if ([of isEqualToString:@"Wyve$String"]) {
+            [out addObject:[Stmt make:GrowingStmt type:of name:x of:[Expr make:IntExpr number:count > 8 ? count : 8] line:line]];
+            for (Expr *a in e.parts) { [out addObject:[Stmt doing:[[Expr call:x selector:@"addObject:"] with:a] line:line]]; }
+            [out addObject:[Stmt make:GrowingStmt type:@"frozen" name:x of:zero line:line]];
+            return [Ways variable:x];
+        }
+        [out addObject:[Stmt make:PointerStmt type:of name:x of:[[Expr call:of selector:@"alloc:"] with:[Expr make:IntExpr number:count]] line:line]];
+        for (Expr *a in e.parts) { [out addObject:[[[Stmt make:AssignStmt name:x line:line] with:[Expr make:IntExpr number:i]] with:a]]; i += 1; }
+        [out addObject:[Stmt make:GrowingStmt type:@"fixed" name:x of:zero line:line]];
+        return [Ways variable:x];
+    }
+    [out addObject:[Stmt make:GrowingStmt type:[@"dictionary " stringByAppendingString:of] name:x of:zero line:line]];
+    if (![Literals isSet:e]) {
+        for (UInteger k = 0; k + 1 < e.parts.count; k += 2) { [out addObject:[[[Stmt make:AssignStmt name:x line:line] with:e.parts[k]] with:e.parts[k + 1]]]; }
+        [out addObject:[Stmt make:GrowingStmt type:@"frozen" name:x of:zero line:line]];
+        return [Ways variable:x];
+    }
+    if (e.parts.count == 0) { return [Ways variable:x]; }
+    Expr *from = e.parts[0];
+    if ([Literals isList:from]) { for (Expr *a in from.parts) { [out addObject:[Stmt doing:[[Expr call:x selector:@"#put:"] with:a] line:line]]; } }
+    else { [out addObject:[Stmt doing:[[Expr call:x selector:@"#all:"] with:from] line:line]]; }
+    return [Ways variable:x];
+}
+/// Is `x` a dictionary whose keys are strings, or a field of what is in one?
+- (BOOL)hasTexts:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; String *type = [self.scope held:parts[0]];
+    for (UInteger k = 1; k <= parts.count; k++) {
+        if ([type hasPrefix:@"{"]) { return [Holds keyIn:[type substringFromIndex:1]].length == 0; }
+        if (k == parts.count || type.length == 0) { return NO; }
+        type = [self.program partOf:type field:parts[k]];
+    }
+    return NO;
+}
+/// `c ? a : b` as the key of a dictionary: a string by a name of its own
+- (Expr *)chosen:(Expr *)e when:(Worked)when before:(Before)b line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    BOOL late = when != WorkedNow || b.acted;
+    if (!late && b.read) { late = [self calls:e]; }
+    if (late) { [self anotherTime:line]; return e; }
+    String *x = [self next]; [out addObject:[Stmt make:RecordStmt type:@"Wyve$String" name:x of:e line:line]];
+    return [Ways variable:x];
+}
+/// What `e` wants to have for its part `a`, if that is to get a name, or `@""`
+- (String *)want:(Expr *)a in:(Expr *)e at:(UInteger)k
+{
+    // `%@` shows it
+    if (e.kind == CallExpr && [e.name isEqualToString:@"Wyve$Format"]) { return [self arrayOf:a]; }
+    BOOL isLiteral = [Literals isLiteral:a];
+    if (e.kind == CallExpr) { return isLiteral || [self arrayOf:a].length > 0 ? [self wants:e.selector to:e.name at:k] : @""; }
+    if (e.kind != SendExpr || !(isLiteral || [self madeOf:a].length > 0)) { return @""; }
+    // what it is sent to is the first
+    return k > 0 ? [self takes:e.selector of:@"" at:k - 1] : [self arrayOf:a];
+}
+- (Expr *)expression:(Expr *)e when:(Worked)when line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    Worked later = when == WorkedAgain ? WorkedAgain : WorkedMaybe; BOOL lazy = e.kind == CondExpr || (e.kind == BinaryExpr && (e.op == And || e.op == Or));
+    MutableArray<Expr *> *parts = [MutableArray array]; UInteger key = e.kind == IndexExpr ? 0 : e.kind == CallExpr ? [Literals keyOf:e.selector] : 9;
+    for (UInteger k = 0; k < e.parts.count; k++) {
+        Worked here = lazy && k > 0 ? later : when; Before b = [self now]; Expr *a = [self expression:e.parts[k] when:here line:line out:out];
+        BOOL chooses = NO;
+        if (a.kind == CondExpr && k == key) { chooses = [self hasTexts:e.name]; }
+        if (chooses) { Expr *c = [self chosen:a when:here before:b line:line out:out]; [parts addObject:c]; continue; }
+        String *want = [self want:a in:e at:k]; Expr *made = want.length > 0 ? [self named:a as:want when:here before:b line:line out:out] : a;
+        [parts addObject:made];
+    }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    if ([self calls:new]) { self.acted = YES; }
+    if ((new.kind == VarExpr || new.kind == IndexExpr || new.kind == CallExpr || new.kind == SendExpr) && ![Literals isLiteral:new] && ![Literals isSteady:new]) { self.read = YES; }
+    return [self settled:new];
+}
+/// What is sent to an array that got a name here
+- (Expr *)settled:(Expr *)e
+{
+    if (e.kind != SendExpr) { return e; }
+    Expr *to = e.parts[0]; String *s = e.selector;
+    if (to.kind != VarExpr || ![to.name hasPrefix:@"literal$"]) { return e; }
+    // that is the array itself
+    if (e.parts.count == 1 && [s isEqualToString:@"allObjects"]) { return to; }
+    if (e.parts.count == 2 && [s isEqualToString:@"#character:"]) { return [[Expr make:IndexExpr name:to.name] with:e.parts[1]]; }
+    if (e.parts.count == 1 && [s hasPrefix:@"."]) { return [Ways variable:[to.name stringByAppendingString:s]]; }
+    Expr *call = [Expr call:to.name selector:s];
+    for (UInteger k = 1; k < e.parts.count; k++) { [call.parts addObject:e.parts[k]]; }
+    return call;
+}
+/// What changes the array `xs` of these in more than one step. NO: it is something else
+- (BOOL)change:(String *)xs of:(String *)of by:(String *)m with:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    self.count += 1;
+    UInt64 n = self.count; Stmt *empty = [Stmt doing:[Expr call:xs selector:@"removeAllObjects"] line:line];
+    if ([m isEqualToString:@"setArray:"] && e.kind == VarExpr) {
+        // to itself it changes nothing
+        if ([e.name isEqualToString:xs]) { return YES; }
+        [out addObject:empty]; [out addObject:[Holds fill:xs with:e kind:@"array" of:of line:line]];
+        return YES;
+    }
+    if ([m isEqualToString:@"removeObjectsInArray:"] && e.kind == VarExpr) {
+        // without all that is in itself nothing is left
+        if ([e.name isEqualToString:xs]) { [out addObject:empty]; return YES; }
+        Expr *i = [Ways variable:[String stringWithFormat:@"gone$%llu", n]];
+        Stmt *loop = [[Stmt make:LoopStmt name:i.name line:line] with:[Ways variable:[e.name stringByAppendingString:@".count"]]];
+        [loop.body addObject:[Stmt doing:[[Expr call:xs selector:@"removeObject:"] with:[self element:i of:e.name holding:of]] line:line]]; [out addObject:loop];
+        return YES;
+    }
+    if (![m isEqualToString:@"removeObjectsInRange:"]) { return NO; }
+    String *r = [String stringWithFormat:@"range$%llu", n]; Expr *from = [Ways variable:[String stringWithFormat:@"from$%llu", n]]; Expr *many = [Ways variable:[String stringWithFormat:@"many$%llu", n]];
+    Expr *left = [Ways variable:[String stringWithFormat:@"left$%llu", n]]; Expr *i = [Ways variable:[String stringWithFormat:@"to$%llu", n]]; String *j = [String stringWithFormat:@"off$%llu", n];
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; Expr *here = [Expr make:Add of:from and:i]; Expr *count = [Ways variable:[xs stringByAppendingString:@".count"]];
+    [all.body addObject:[Stmt make:RecordStmt type:@"Range" name:r of:e line:line]];
+    [all.body addObject:[Stmt declare:UInt64Number name:from.name of:[Ways variable:[r stringByAppendingString:@".location"]] line:line]];
+    [all.body addObject:[Stmt declare:UInt64Number name:many.name of:[Ways variable:[r stringByAppendingString:@".length"]] line:line]];
+    // this stops the program if the range goes past the end
+    [all.body addObject:[Stmt declare:UInt64Number name:left.name of:[Expr make:Sub of:[Expr make:Sub of:count and:many] and:from] line:line]];
+    Stmt *move = [[Stmt make:LoopStmt name:i.name line:line] with:left];
+    [move.body addObject:[[[Stmt make:AssignStmt name:xs line:line] with:here] with:[self element:[Expr make:Add of:here and:many] of:xs holding:of]]];
+    Stmt *cut = [[Stmt make:LoopStmt name:j line:line] with:many]; [cut.body addObject:[Stmt doing:[Expr call:xs selector:@"removeLastObject"] line:line]];
+    [all.body addObject:move]; [all.body addObject:cut]; [out addObject:all];
+    return YES;
+}
+- (Expr *)element:(Expr *)i of:(String *)x holding:(String *)of
+{
+    if ([of isEqualToString:@"Wyve$String"] && ![x containsString:@"."]) { return [[Expr call:x selector:@"#at:"] with:i]; }
+    return [[Expr make:IndexExpr name:x] with:i];
+}
+/// A message to an array or a dictionary that is done here in steps. NO: it is something else
+- (BOOL)message:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    Expr *e = s.exprs[0]; Scope *scope = self.scope; UInteger line = s.line;
+    if (e.kind != CallExpr || e.parts.count != 1) { return NO; }
+    Expr *a = e.parts[0]; String *type = [scope held:e.name]; BOOL isVar = a.kind == VarExpr; BOOL isMade = isVar && [a.name hasPrefix:@"literal$"];
+    if (isVar && [type hasPrefix:@"{"] && [e.selector isEqualToString:@"addEntriesFromDictionary:"]) {
+        if (!isMade) { if (![[scope held:a.name] isEqualToString:type]) { [self.program wrong:[String stringWithFormat:@"`%@` is no dictionary with the same keys and values as `%@`", a.name, e.name] line:line]; return YES; } }
+        [out addObject:[Holds fill:e.name with:a kind:@"dictionary" of:[type substringFromIndex:1] line:line]];
+        return YES;
+    }
+    // of an array of strings; one of numbers or structs can do that itself
+    BOOL isTexts = [type isEqualToString:@"[+Wyve$String"] || [type isEqualToString:@"[Wyve$String"];
+    if (isVar && isTexts && [e.selector isEqualToString:@"addObjectsFromArray:"]) {
+        String *other = [scope held:a.name];
+        if (isMade || [other isEqualToString:@"[Wyve$String"] || [other isEqualToString:@"[+Wyve$String"]) {
+            // to itself: what is added is what is in it now
+            Expr *from = a;
+            if ([a.name isEqualToString:e.name]) {
+                from = [Ways variable:[self next]];
+                [out addObject:[Stmt make:GrowingStmt type:@"Wyve$String" name:from.name of:[Expr make:IntExpr number:8] line:line]];
+                [out addObject:[Holds fill:from.name with:a kind:@"array" of:@"Wyve$String" line:line]];
+            }
+            [out addObject:[Holds fill:e.name with:from kind:@"array" of:@"Wyve$String" line:line]];
+            return YES;
+        }
+    }
+    Array<String *> *whole = @[@"setArray:", @"removeObjectsInArray:", @"removeObjectsInRange:"];
+    String *of = [type hasPrefix:@"[+"] ? [type substringFromIndex:2] : [whole containsObject:e.selector] ? [self inField:e.name] : @"";
+    return of.length > 0 && [self change:e.name of:of by:e.selector with:a line:line out:out];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        UInteger line = s.line; Worked when = s.kind == WhileStmt ? WorkedAgain : WorkedNow; BOOL isNamed = s.kind == LogStmt || s.kind == ReturnStmt;
+        if (self.program.mistakes.count > 0) { return; }
+        // `return c ? d.allKeys : @[…];`: only one of them is made
+        if (s.kind == ReturnStmt && s.exprs.count > 0) {
+            Expr *e = s.exprs[0]; BOOL either = NO;
+            if (e.kind == CondExpr) { either = [self written:e.parts[1]].length > 0 || [self written:e.parts[2]].length > 0; }
+            if (either) {
+                Stmt *all = [Stmt when:e.parts[0] line:line]; MutableArray<Stmt *> *one = [MutableArray array]; [one addObject:all];
+                [all.body addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:e.parts[1]]]; [all.other addObject:[[Stmt make:ReturnStmt name:@"" line:line] with:e.parts[2]]];
+                [self statements:one out:out];
+                continue;
+            }
+        }
+        self.acted = NO; self.read = NO; Stmt *new = [Walk copy:s];
+        for (Expr *was in s.exprs) {
+            Before b = [self now]; Expr *e = [self expression:was when:when line:line out:out]; BOOL chooses = NO;
+            if (s.kind == AssignStmt && new.exprs.count == 0 && e.kind == CondExpr) { chooses = [self hasTexts:s.name]; }
+            // `return d.allKeys;` as well
+            String *want = isNamed ? [self arrayOf:e] : @"";
+            if (chooses) { e = [self chosen:e when:when before:b line:line out:out]; } else if (want.length > 0) { e = [self named:e as:want when:when before:b line:line out:out]; }
+            [new.exprs addObject:e];
+        }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        if (s.kind == DoStmt) { if ([self message:new out:out]) { continue; } }
+        [out addObject:new]; [scope declare:s];
+    }
+    [scope forget:known];
+}
++ (BOOL)hasOne:(Array<Stmt *> *)body
+{
+    if ([Bodies any:body from:0 is:^BOOL(Expr *e) { return [Literals isOne:e]; }]) { return YES; }
+    // `d[c ? a : b] = e;`
+    return [Bodies anyStatement:body from:0 is:^BOOL(Stmt *s) { if (s.kind != AssignStmt) { return NO; } return s.exprs[0].kind == CondExpr; }];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { if (!has) { has = [Literals hasOne:m.body]; } } }
+    if (!has) { return; }
+    Literals *l = [[Literals alloc] init]; l.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [[Scope alloc] init]; Sig *s = m.sig; l.scope = scope;
+            if (s.isMethod) { [scope add:@"self" as:i.name]; }
+            for (UInteger k = s.params.count; k > 0; k--) { Param *q = s.params[k - 1]; String *held = [Scope holding:[q type]]; if (held.length > 0) { [scope add:q.name as:held]; } }
+            MutableArray<Stmt *> *made = [MutableArray array]; [l statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end

@@ -1,0 +1,34 @@
+// The body of a block, which is tokens until its pass comes: reading it before that, and putting statements in its place.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Parser.wyv"
+#import "Statements.wyv"
+
+@interface Blocks
+/// A `PoolStmt` with the statements. If they cannot be read, `name` says why, `type` is the note below that, and `line` where.
++ (Stmt *)read:(Expr *)block;
+/// The same block with `body`, which is read already
++ (Expr *)made:(Array<BlockParam> *)params body:(Array<Stmt *> *)body line:(UInteger)line;
+@end
+@implementation Blocks
++ (Stmt *)read:(Expr *)block
+{
+    Stmt *all = [Stmt make:PoolStmt name:@"" line:0]; Parser p = [Parser new]; BOOL begins = YES;
+    for (Token t in block.body) {
+        // what is said to it stands at its beginning
+        if (begins && t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = block.said[t.number]; [all.body addObjectsFromArray:s.body]; continue; }
+        begins = NO; [p.tokens addObject:t];
+    }
+    [p statements:NO into:all.body];
+    all.name = p.why; all.type = p.note; all.line = p.whyLine;
+    return all;
+}
++ (Expr *)made:(Array<BlockParam> *)params body:(Array<Stmt *> *)body line:(UInteger)line
+{
+    Expr *new = [Expr make:BlockExpr number:0]; new.line = line; Stmt *all = [Stmt make:PoolStmt name:@"" line:0]; [all.body addObjectsFromArray:body]; [new.said addObject:all];
+    for (BlockParam p in params) { [new.params addObject:p]; }
+    [new.body addObject:(Token){.kind = AtToken, .text = @"#said", .number = 0, .line = line}]; [new.body addObject:(Token){.kind = SymbolToken, .text = @"}", .number = 0, .line = line}];
+    return new;
+}
+@end

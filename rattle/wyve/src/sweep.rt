@@ -1135,6 +1135,87 @@ pub fn unsigned(c: &Val, b: &Code) -> Option<Unsigned> {
     })
 }
 
+/// A loop with a second variable that goes along with `i`, such as `j -= 1`: the same without it.
+pub struct Alone {
+    /// Only then does it stay from 0 to 2^62
+    pub fits: Vec<Val>,
+    pub first: Vec<Code>,
+    pub body: Code,
+    pub last: Code,
+}
+
+pub fn alone(c: &Val, b: &Code) -> Option<Alone> {
+    let (i, 0, h) = until(c)? else { return None };
+    let all = without_step(b, i)?;
+    let mut count = 0;
+    if !is_simple(&all, &mut count) || !matches!(h, Val::Var(WORD, _) | Val::Lit(WORD, _) | Val::Size(_, _)) {
+        return None;
+    }
+    let mut round = Vec::new();
+    listed(&all, &mut round);
+    let step = |s: &Code| match s {
+        Code::Set(WORD, j, Val::Bin(WORD, op @ (Op::Add | Op::Sub), a, k)) if is_var(a, j) && j != i => match &**k {
+            Val::Lit(WORD, k @ 1..=65536) => Some((j.clone(), *op == Op::Sub, *k)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let at = round.iter().position(|s| step(s).is_some())?;
+    let (j, down, k) = step(round[at])?;
+    let mut set = 0;
+    let mut stays = true;
+    each_set(&all, &mut |_, x, _| {
+        set += if *x == j { 1 } else { 0 };
+        stays = stays && !is_var(h, x);
+    });
+    // it has to be read by something, or there is nothing to win
+    let mut is_read = false;
+    for (n, s) in round.iter().enumerate() {
+        s.each(&mut |s| is_read = is_read || n != at && match s {
+            Code::Set(_, _, e) => reads(e, &j),
+            Code::Store(_, _, _, a, e) => reads(a, &j) || reads(e, &j),
+            Code::If(c, _, _) => reads(c, &j),
+            _ => false,
+        });
+    }
+    if set != 1 || !stays || !is_read || is_var(h, &j) {
+        return None;
+    }
+    let (before, after) = (format!(".beside.{j}"), format!(".after.{j}"));
+    let far = bin(Op::WrapMul, uv(i), u64_of(k));
+    let on = |down: bool, a: Val, b: Val| bin(if down { Op::WrapSub } else { Op::Wrap }, a, b);
+    // what it would be for an `i` of 0, and one round later
+    let zero = on(!down, uv(&j), far);
+    let now = |x: &str| if down && k > 1 {
+        bin(Op::WrapSub, uv(x), bin(Op::WrapMul, uv(i), u64_of(k)))
+    } else if down {
+        bin(Op::WrapSub, uv(x), uv(i))
+    } else if k == 1 {
+        bin(Op::Wrap, uv(x), uv(i))
+    } else {
+        bin(Op::Wrap, uv(x), bin(Op::WrapMul, uv(i), u64_of(k)))
+    };
+    let names = |x: &str| [(j.clone(), now(x))];
+    let mut body = Code::Skip;
+    for (n, s) in round.iter().enumerate() {
+        if n != at {
+            body = joined(body, counted(s, &names(if n < at { &before } else { &after })));
+        }
+    }
+    let rounds = bin(Op::WrapMul, bin(Op::WrapSub, h.clone(), uv(i)), u64_of(k));
+    let small = |e: Val| cmp(WORD, Op::Lt, e, u64_of(1 << 40));
+    let mut fits = vec![small(uv(&j)), small(h.clone())];
+    if down {
+        fits.push(cmp(WORD, Op::Ge, uv(&j), rounds.clone()));
+    }
+    Some(Alone {
+        fits,
+        first: vec![set_word(&before, zero), set_word(&after, on(down, uv(&before), u64_of(k))), set_word(&format!(".then.{j}"), on(down, uv(&j), rounds))],
+        body: seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1)))),
+        last: set_word(&j, uv(&format!(".then.{j}"))),
+    })
+}
+
 /// `i <= e` as `i < e + 1`: the new end by a name of its own, what that is, and the test. Only if `e` is less than 2^62.
 pub fn up_to(c: &Val, b: &Code) -> Option<(String, Val, Val)> {
     let (i, e) = match c {
@@ -1440,7 +1521,9 @@ fn in_parts(w: &Sweep, i: &str, from: &[String], body: &Code, b: &Code, most: u6
     // what it was at last is where the next row begins, and so 0 in the first one
     let is_long = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(SURE));
     // On Arm a short one does not try whether none is below 0, as in `in_runs`
-    let sure = if w.pairs { next(1) } else { Code::Skip };
+    // Elsewhere `packed` takes short ones, but only of what lies next to each other
+    let is_far = w.ways.iter().any(|x| matches!(x.2, Beside::Far(_, _)));
+    let sure = if w.pairs || is_far { next(1) } else { Code::Skip };
     let try_few = branch(cmp(WORD, Op::Eq, uv(KIND), u64_of(0)), branch(is_long, set_word(CAP, u64_of(TRY)), sure), Code::Skip);
     seq(set_word(CAP, u64_of(SWEEP / most)), seq(try_few, repeat(below(UNTIL), all_then(first, Code::Skip))))
 }
