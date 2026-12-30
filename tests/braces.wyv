@@ -1,0 +1,144 @@
+// Arrays of strings and dictionaries in the braces of a struct.
+@interface N : Struct
+@property MutableArray<String *> *names;
+@end
+@interface K : Struct
+@property N n;
+@property MutableDictionary<String *, int> *d;
+@property int k;
+@end
+@interface F : Struct
+@property Array<String *> *names;
+@property (strong) String *s;
+@end
+@interface G : Struct
+@property MutableDictionary<String *, String *> *d;
+@property MutableDictionary<int, int> *e;
+@property MutableArray<N> *ns;
+@end
+
+@interface T
++ (void)t0;
++ (void)t1;
++ (void)t2;
++ (void)t3;
++ (void)t4;
++ (void)t5;
++ (void)t6;
++ (void)t7;
++ (void)t8;
++ (void)t9;
++ (void)t10;
++ (void)t11;
++ (void)t12;
++ (void)t13;
++ (void)t14;
++ (void)t15;
+@end
+
+@implementation T
++ (void)t0
+{
+    N p = {.names = [@[@"a"] mutableCopy]};
+    K q = {{[MutableArray array]}, [MutableDictionary dictionary], 3}; [q.n.names addObject:@"b"];
+    Log(@"%@ %d %@", p.names[0], q.k, q.n.names[0]);
+}
++ (void)t1
+{
+    N p = {[@[@"a"] mutableCopy]};
+    N q = {p.names}; [q.names addObject:@"z"];
+    Log(@"%@ %@ %d %d", p.names[0], q.names[0], (int)p.names.count, (int)q.names.count);
+}
++ (void)t2
+{
+    K q = {{[MutableArray array]}, [@{@"a": 1, @"b": 2} mutableCopy], 3};
+    Log(@"%d %d", q.d[@"b"], q.d[@"a"]);
+}
++ (void)t3
+{
+    MutableDictionary<String *, int> *d = [MutableDictionary dictionary]; d[@"b"] = 2;
+    K q = {{[MutableArray array]}, d, 3}; d[@"b"] = 7;
+    Log(@"%d %d", q.d[@"b"], (int)q.d.count);
+}
++ (void)t4
+{
+    F f = {@[@"x", @"y"], @"s"};
+    Log(@"%@ %@ %d", f.names[0], f.s, (int)f.names.count);
+}
++ (void)t5
+{
+    G g = {[MutableDictionary dictionary], [MutableDictionary dictionary], [MutableArray array]}; g.d[@"k"] = @"v"; g.e[3] = 4;
+    Log(@"%@ %d %d", g.d[@"k"], g.e[3], (int)g.ns.count);
+}
++ (void)t6
+{
+    MutableArray<N> *v = [MutableArray array]; [v addObject:(N){[MutableArray array]}]; [v[0].names addObject:@"w"];
+    Log(@"%@ %d", v[0].names[0], (int)v.count);
+}
++ (void)t7
+{
+    N p = {[[@"k9,b" componentsSeparatedByString:@","] mutableCopy]}; [p.names removeLastObject];
+    Log(@"%@ %d", p.names[0], (int)p.names.count);
+}
++ (void)t8
+{
+    F f = [F new]; f.names = @[@"x", @"y"];
+    Log(@"%@", f.names[0]);
+}
++ (void)t9
+{
+    N f = {[@[@"x"] mutableCopy]};
+    Log(@"%@", f.names[0]);
+}
++ (void)t10
+{
+    F f = {[@[@"x"] mutableCopy], @"s"};
+    Log(@"%@", f.names[0]);
+}
++ (void)t11
+{
+    Array<String *> *a = @[@"x"];
+    F f = {a, @"s"};
+    Log(@"%@", f.names[0]);
+}
++ (void)t12
+{
+    F f = {.s = @"s", .names = @[@"x"]};
+    Log(@"%@ %@", f.names[0], f.s);
+}
++ (void)t13
+{
+    K q = [K new]; q.d = [@{@"a": 1, @"b": 2} mutableCopy];
+    Log(@"%d", (int)q.d.count);
+}
++ (void)t14
+{
+    K q = [K new]; q.d = @{@"a": 1, @"b": 2};
+    Log(@"%d", (int)q.d.count);
+}
++ (void)t15
+{
+    N p = {[MutableArray array]}; for (int i = 0; i < 3; i++) { N q = {[@[@"z"] mutableCopy]}; [p.names addObject:q.names[0]]; } Log(@"%d %@", (int)p.names.count, p.names[2]);
+}
+@end
+
+int main(void)
+{
+    [T t0];
+    [T t1];
+    [T t2];
+    [T t3];
+    [T t4];
+    [T t5];
+    [T t6];
+    [T t7];
+    [T t8];
+    [T t9];
+    [T t10];
+    [T t11];
+    [T t12];
+    [T t13];
+    [T t14];
+    [T t15];
+    return 0;
+}

@@ -1,0 +1,17 @@
+@interface N : Struct
+@property MutableArray<String *> *names;
+@end
+@interface B : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@end
+@interface K : Struct
+@property MutableArray<N> *ns;
+@property MutableDictionary<String *, int> *d;
+@property int k;
+@end
+int main(void)
+{
+    MutableArray<N> *v = [MutableArray array]; N p = {[@[@"a"] mutableCopy]}; [v addObject:p]; [v addObject:(N){[@[@"b"] mutableCopy]}]; Log(@"%@ %@", v[0].names[0], v[1].names[0]);
+    return 0;
+}

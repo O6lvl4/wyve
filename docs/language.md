@@ -407,6 +407,23 @@ MutableArray<int> *primes = [@[2, 3, 5] mutableCopy];
 for (String *s in @[@"one", @"two"]) { … }
 ```
 
+`[MutableArray arrayWithObject:x]`, `[MutableArray arrayWithObjects:x, y, nil]` and `[MutableArray arrayWithArray:xs]` are other ways to write
+`[@[x] mutableCopy]`, `[@[x, y] mutableCopy]` and `[xs mutableCopy]`. The first two are there for `Array` as well.
+
+A variable can be given another array, dictionary or set:
+
+```objc
+MutableArray<int> *row = [MutableArray array];
+for (int x in xs) {
+    [row addObject:x];
+    if (row.count == 8) { [rows addObject:row]; row = [MutableArray array]; }
+}
+```
+
+What is in the other one is copied into it, but for `[MutableArray array]`, which only empties it. That cannot be told from what Objective-C does as long as
+nobody else holds either of the two, and where that may be so there is an error: after `MutableArray<int> *same = row;`, in a loop over `row`, when a block uses
+`row`, or in `row = other;` if `other` is used afterwards. `row = [other mutableCopy];` always goes. An `Array` stays what it is, and so does what a method was passed.
+
 The elements are values, so there is no `@1`. A literal can be passed as it is, and so can
 `@{…}` and `[Set setWithArray:…]`: `[T sum:@[1, 2, n]]`, `[xs addObjectsFromArray:@[3, 4]]`, `[@[@"a", @"b"] componentsJoinedByString:@"-"]`. It is made
 in front of the statement. Where that would change what is in it, after a method was called in the same statement, behind `&&`, `||` or `?` or in the
@@ -472,6 +489,12 @@ for (String *one in seen) { Log(@"%@", one); }
 
 Set<String *> *words = [Set setWithArray:@[@"if", @"else"]];
 ```
+
+`[Set setWithObject:x]` and `[Set setWithObjects:x, y, nil]` are there too.
+
+A set can be a property of a struct, and then each struct has its own: `@property MutableSet<int> *seen;`, `[self.seen addObject:n]`. It has `addObject:`,
+`addObjectsFromArray:`, `removeObject:`, `removeAllObjects`, `containsObject:`, `count` and `allObjects`, and `for (int n in self.seen)` goes through it. It can be passed where a
+`Set` is taken. For the rest there is `[self.seen mutableCopy]`.
 
 A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObjects`, `addObjectsFromArray:`, `unionSet:`, `minusSet:` and `intersectSet:`. Both
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
