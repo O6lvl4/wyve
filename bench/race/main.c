@@ -1,5 +1,5 @@
-// Prints, for every case, the median time of C, Wyve, C++, Rust and Blood, or `-` where one does not run.
-// They take turns, on the same memory. RUST and BLOOD are defined if those are there.
+// Prints, for every case, the median time of C, Wyve, C++, Rust, Blood and Zig, or `-` where one does not run.
+// They take turns, on the same memory. RUST, BLOOD and ZIGLANG are defined if those are there.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,13 +12,16 @@ I c_sum(const uint8_t*, U), c_fib(int32_t), c_total(const int32_t*, U), c_order(
 void Work_scale_of_onto_count_(float, const float*, float*, U), Work_move_count_by_(Ball*, U, float), Work_sort_count_from_to_(int32_t*, U, U, U);
 void Textbook_multiply_by_into_rows_inner_columns_(const float*, const float*, float*, U, U, U);
 U Work_primesBelow_(U), Work_find_in_(const uint8_t*, U, const uint8_t*, U), Work_collatzBelow_(U), Work_hash_count_(const uint8_t*, U);
-int32_t c_largest(const uint8_t*, U), r_largest(const uint8_t*, U), Race_largestOf_count_(const uint8_t*, U); I Race_sumOf_count_(const uint8_t*, U);
+int32_t c_largest(const uint8_t*, U), r_largest(const uint8_t*, U), z_largest(const uint8_t*, U), Race_largestOf_count_(const uint8_t*, U); I Race_sumOf_count_(const uint8_t*, U);
 I Work_sumOf_(const uint8_t*, U), Work_fibonacci_(int32_t), Work_total_count_(const int32_t*, U);
 U Race_equal_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U); I Race_order_and_starts_lengths_count_(const char*, U, const char*, U, const U*, const U*, U);
 U p_equal(const char*, const char*, const U*, const U*, U), p_find(const uint8_t*, U, const uint8_t*, U); I p_order(const char*, const char*, const U*, const U*, U);
 void r_scale(float, const float*, float*, U), r_move(Ball*, U, float), r_sort(int32_t*, U), r_multiply(const float*, const float*, float*, U);
+void z_scale(float, const float*, float*, U), z_move(Ball*, U, float), z_sort(int32_t*, U), z_multiply(const float*, const float*, float*, U);
 U r_primes(U), r_find(const uint8_t*, U, const uint8_t*, U), r_collatz(U), r_hash(const uint8_t*, U), r_equal(const char*, const char*, const U*, const U*, U);
+U z_primes(U), z_find(const uint8_t*, U, const uint8_t*, U), z_collatz(U), z_hash(const uint8_t*, U), z_equal(const char*, const char*, const U*, const U*, U);
 I r_sum(const uint8_t*, U), r_fib(int32_t), r_total(const int32_t*, U), r_order(const char*, const char*, const U*, const U*, U);
+I z_sum(const uint8_t*, U), z_fib(int32_t), z_total(const int32_t*, U), z_order(const char*, const char*, const U*, const U*, U);
 // a slice of Blood's is a pointer and a length
 void b_scale(float, const float*, U, float*, U), b_move(Ball*, U, float), b_sort(int32_t*, U), b_multiply(const float*, U, const float*, U, float*, U, U);
 U b_primes(U), b_find(const uint8_t*, U, const uint8_t*, U), b_collatz(U), b_hash(const uint8_t*, U), b_equal(const char*, U, const char*, U, const U*, U, const U*, U);
@@ -26,13 +29,18 @@ I b_sum(const uint8_t*, U), b_fib(int32_t), b_total(const int32_t*, U), b_order(
 // what numbers.wyv, rival.c and rival.rs have for each function: of an array, and one after the other
 #define EACH_NUMBER(X) X(sin, double, -100, 100) X(cos, double, -100, 100) X(tan, double, -100, 100) X(exp, double, -50, 50) X(log, double, 0.001, 100) X(atan, double, -10, 10) X(tanh, double, -5, 5) X(pow, double, 0.001, 100) X(atan2, double, -10, 10) X(sinf, float, -100, 100) X(expf, float, -50, 50) X(powf, float, 0.001, 100) \
   X(asin, double, -1, 1) X(acos, double, -1, 1) X(sinh, double, -5, 5) X(cosh, double, -5, 5) X(log2, double, 0.001, 100) X(log10, double, 0.001, 100) X(exp2, double, -50, 50) X(cbrt, double, -100, 100) X(hypot, double, -10, 10) X(fmod, double, -100, 100)
-#define DECLARE(f, t, lo, hi) void c_##f(const t*, const t*, t*, U), r_##f(const t*, const t*, t*, U), Numbers_##f##_and_into_count_(const t*, const t*, t*, U); \
-  t c_##f##_chain(const t*, const t*, U), r_##f##_chain(const t*, const t*, U), Numbers_##f##Chain_and_count_(const t*, const t*, U);
+#define DECLARE(f, t, lo, hi) void c_##f(const t*, const t*, t*, U), r_##f(const t*, const t*, t*, U), z_##f(const t*, const t*, t*, U), Numbers_##f##_and_into_count_(const t*, const t*, t*, U); \
+  t c_##f##_chain(const t*, const t*, U), r_##f##_chain(const t*, const t*, U), z_##f##_chain(const t*, const t*, U), Numbers_##f##Chain_and_count_(const t*, const t*, U);
 EACH_NUMBER(DECLARE)
 #ifdef RUST
 #define R_(e) e; return 1
 #else
 #define R_(e) return 0
+#endif
+#ifdef ZIGLANG
+#define Z_(e) e; return 1
+#else
+#define Z_(e) return 0
 #endif
 #ifdef BLOOD
 #define B_(e) e; return 1
@@ -45,12 +53,12 @@ static int cmp(const void* a, const void* b) { double x = *(double*)a, y = *(dou
 enum { N = 4096, T = 1 << 20, M = 256, L = 1 << 17, R = 25 };
 static float x[N], y[N], y0[N], A[M * M], B[M * M], C[M * M];
 static Ball balls[N], balls0[N]; static int32_t src[20000], xs[20000]; static uint8_t text[T], uneven[T];
-static char left[8192], right[8192]; static U starts[L], lengths[L], n;
+static char left[8192], right[8192], again[8192]; static U starts[L], lengths[L], n;
 static volatile I sink;
-enum { CC, WYVE, CPP, RS, BL, ALL };
+enum { CC, WYVE, CPP, RS, BL, ZIG, ALL };
 // where C++ is C, it does not run again
-#define FOUR(c, w, r, b) switch (who) { case CC: c; return 1; case WYVE: w; return 1; case CPP: return 0; case RS: R_(r); default: B_(b); }
-#define FIVE(c, w, p, r, b) { if (who == CPP) { p; return 1; } FOUR(c, w, r, b) }
+#define FOUR(c, w, r, b, z) switch (who) { case CC: c; return 1; case WYVE: w; return 1; case CPP: return 0; case RS: R_(r); case ZIG: Z_(z); default: B_(b); }
+#define FIVE(c, w, p, r, b, z) { if (who == CPP) { p; return 1; } FOUR(c, w, r, b, z) }
 static I floats(const float* f, U n) { I h = 0; for (U i = 0; i < n; i++) h += (I)(f[i] * 16); return h; }
 static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 20000 ints", "quicksort 20000 ints", "primes below 1000000",
   "sum a 1 MB list", "find text in 1 MB", "hash 1 MB", "fibonacci 30", "collatz below 50000", "multiply 256x256",
@@ -70,10 +78,12 @@ static const char* names[] = {"scale 4096 floats", "move 4096 structs", "sum 200
   "largest of 12 bytes, mixed", "largest of 25 bytes, mixed", "largest of 60 bytes, mixed",
   "sum lists of 12 bytes, in other words, mixed", "sum lists of 25 bytes, in other words, mixed", "sum lists of 60 bytes, in other words, mixed",
 #define NAMES(f, t, lo, hi) #f " of 4096 numbers", #f ", one after another",
-  EACH_NUMBER(NAMES)};
+  EACH_NUMBER(NAMES)
+  // the numbers of 1 to 6 digits again
+  "sum a 1 MB list, mixed"};
 enum { LISTS = 35, SAME = 41, WORDS = 47, NUMBERS = 53 };
 #define PLACES(f, t, lo, hi) AT_##f, CHAIN_##f,
-enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) };
+enum { BEFORE = NUMBERS - 1, EACH_NUMBER(PLACES) MIXED };
 static double na[N], nb[N], nc[N]; static float fa[N], fb[N], fc[N];
 #define ARRAYS_double na, nb
 #define ARRAYS_float fa, fb
@@ -96,33 +106,39 @@ static void prepare(int t) {
 #else
 #define RUST_CHAIN(f, t)
 #endif
+#ifdef ZIGLANG
+#define ZIG_CHAIN(f, t) case ZIG: last = z_##f##_chain(ARRAYS_##t, N); break;
+#else
+#define ZIG_CHAIN(f, t)
+#endif
 static I near(double x) { char s[32]; snprintf(s, sizeof s, "%.4e", x); I h = 0; for (char* p = s; *p; p++) h = h * 31 + *p; return h; }
 static int run(int t, int who, I* out) { I r = 0; const uint8_t* part = (const uint8_t*)"12345678,9"; const char *a = left, *b = right; const U *s = starts, *l = lengths;
 #define V *out = r =
   switch (t) {
-  case 0: FOUR(c_scale(1.5f, x, y, N), Work_scale_of_onto_count_(1.5f, x, y, N), r_scale(1.5f, x, y, N), b_scale(1.5f, x, N, y, N))
-  case 1: FOUR(c_move(balls, N, 0.01f), Work_move_count_by_(balls, N, 0.01f), r_move(balls, N, 0.01f), b_move(balls, N, 0.01f))
-  case 2: FOUR(V c_total(src, 20000), V Work_total_count_(src, 20000), V r_total(src, 20000), V b_total(src, 20000))
-  case 3: memcpy(xs, src, sizeof xs); FOUR(c_sort(xs, 20000), Work_sort_count_from_to_(xs, 20000, 0, 19999), r_sort(xs, 20000), b_sort(xs, 20000))
-  case 4: FOUR(V c_primes(1000000), V Work_primesBelow_(1000000), V r_primes(1000000), V b_primes(1000000))
-  case 5: FOUR(V c_sum(text, T), V Work_sumOf_(text, T), V r_sum(text, T), V b_sum(text, T))
-  case 6: FIVE(V c_find(part, 10, text, T), V Work_find_in_(part, 10, text, T), V p_find(part, 10, text, T), V r_find(part, 10, text, T), V b_find(part, 10, text, T))
-  case 7: FOUR(V c_hash(text, T), V Work_hash_count_(text, T), V r_hash(text, T), V b_hash(text, T))
-  case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30))
-  case 9: FOUR(V c_collatz(50000), V Work_collatzBelow_(50000), V r_collatz(50000), V b_collatz(50000))
-  case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M))
+  case 0: FOUR(c_scale(1.5f, x, y, N), Work_scale_of_onto_count_(1.5f, x, y, N), r_scale(1.5f, x, y, N), b_scale(1.5f, x, N, y, N), z_scale(1.5f, x, y, N))
+  case 1: FOUR(c_move(balls, N, 0.01f), Work_move_count_by_(balls, N, 0.01f), r_move(balls, N, 0.01f), b_move(balls, N, 0.01f), z_move(balls, N, 0.01f))
+  case 2: FOUR(V c_total(src, 20000), V Work_total_count_(src, 20000), V r_total(src, 20000), V b_total(src, 20000), V z_total(src, 20000))
+  case 3: memcpy(xs, src, sizeof xs); FOUR(c_sort(xs, 20000), Work_sort_count_from_to_(xs, 20000, 0, 19999), r_sort(xs, 20000), b_sort(xs, 20000), z_sort(xs, 20000))
+  case 4: FOUR(V c_primes(1000000), V Work_primesBelow_(1000000), V r_primes(1000000), V b_primes(1000000), V z_primes(1000000))
+  case 5: FOUR(V c_sum(text, T), V Work_sumOf_(text, T), V r_sum(text, T), V b_sum(text, T), V z_sum(text, T))
+  case MIXED: FOUR(V c_sum(uneven, T), V Work_sumOf_(uneven, T), V r_sum(uneven, T), V b_sum(uneven, T), V z_sum(uneven, T))
+  case 6: FIVE(V c_find(part, 10, text, T), V Work_find_in_(part, 10, text, T), V p_find(part, 10, text, T), V r_find(part, 10, text, T), V b_find(part, 10, text, T), V z_find(part, 10, text, T))
+  case 7: FOUR(V c_hash(text, T), V Work_hash_count_(text, T), V r_hash(text, T), V b_hash(text, T), V z_hash(text, T))
+  case 8: FOUR(V c_fib(30), V Work_fibonacci_(30), V r_fib(30), V b_fib(30), V z_fib(30))
+  case 9: FOUR(V c_collatz(50000), V Work_collatzBelow_(50000), V r_collatz(50000), V b_collatz(50000), V z_collatz(50000))
+  case 10: FOUR(c_multiply(A, B, C, M), Textbook_multiply_by_into_rows_inner_columns_(A, B, C, M, M, M), r_multiply(A, B, C, M), b_multiply(A, M * M, B, M * M, C, M * M, M), z_multiply(A, B, C, M))
   case LISTS: case LISTS + 1: case LISTS + 2: case LISTS + 3: case LISTS + 4: case LISTS + 5: {
-    U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
-  case WORDS: case WORDS + 1: case WORDS + 2: { U size = sizes[t - WORDS]; const uint8_t* list = uneven; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0) }
-  case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }) }
+    U size = sizes[(t - LISTS) % 3]; const uint8_t* list = t < LISTS + 3 ? text : uneven; FOUR({ EACH(c_sum); }, { EACH(Work_sumOf_); }, { EACH(r_sum); }, { EACH(b_sum); }, { EACH(z_sum); }) }
+  case WORDS: case WORDS + 1: case WORDS + 2: { U size = sizes[t - WORDS]; const uint8_t* list = uneven; FOUR({ EACH(c_largest); }, { EACH(Race_largestOf_count_); }, { EACH(r_largest); }, return 0, { EACH(z_largest); }) }
+  case WORDS + 3: case WORDS + 4: case WORDS + 5: { U size = sizes[t - WORDS - 3]; const uint8_t* list = uneven; FOUR({ EACH(c_sum); }, { EACH(Race_sumOf_count_); }, { EACH(r_sum); }, { EACH(b_sum); }, { EACH(z_sum); }) }
   // the last places may differ from the system's, which are not the same everywhere: so it is seen to four digits
-#define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0) \
-  case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
+#define RUN(f, t, lo, hi) case AT_##f: FOUR(c_##f(ARRAYS_##t, OUT_##t, N), Numbers_##f##_and_into_count_(ARRAYS_##t, OUT_##t, N), r_##f(ARRAYS_##t, OUT_##t, N), return 0, z_##f(ARRAYS_##t, OUT_##t, N)) \
+  case CHAIN_##f: { double last; switch (who) { case CC: last = c_##f##_chain(ARRAYS_##t, N); break; case WYVE: last = Numbers_##f##Chain_and_count_(ARRAYS_##t, N); break; RUST_CHAIN(f, t) ZIG_CHAIN(f, t) default: return 0; } *out = r = near(last); return 1; }
   EACH_NUMBER(RUN)
-  case SAME: case SAME + 1: case SAME + 2: case SAME + 3: case SAME + 4: case SAME + 5: b = left; // on to the next
+  case SAME: case SAME + 1: case SAME + 2: case SAME + 3: case SAME + 4: case SAME + 5: b = again; // the same, but not in the same place, or Zig's library does not look. On to the next
   default:
-    if ((t >= SAME && (t - SAME) % 2 == 0) || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n))
-    else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n)) } }
+    if ((t >= SAME && (t - SAME) % 2 == 0) || (t < LISTS && (t - 11) / 6 % 2 == 0)) FIVE(V c_equal(a, b, s, l, n), V Race_equal_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_equal(a, b, s, l, n), V r_equal(a, b, s, l, n), V b_equal(a, 8192, b, 8192, s, n, l, n), V z_equal(a, b, s, l, n))
+    else FIVE(V c_order(a, b, s, l, n), V Race_order_and_starts_lengths_count_(a, 8192, b, 8192, s, l, n), V p_order(a, b, s, l, n), V r_order(a, b, s, l, n), V b_order(a, 8192, b, 8192, s, n, l, n), V z_order(a, b, s, l, n)) } }
 static I result(int t, I r) { switch (t) {
 #define SEEN(f, t, lo, hi) case AT_##f: { I h = 0; for (int i = 0; i < N; i += 7) h = h * 31 + near(OUT_##t[i]); return h; }
   EACH_NUMBER(SEEN)
@@ -136,6 +152,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < T; i++) text[i] = i % 7 == 6 ? ',' : '0' + rand() % 10;
   for (int i = 0, k = 3; i < T; i++) if (k == 0) { uneven[i] = ','; k = 1 + rand() % 6; } else { uneven[i] = '0' + rand() % 10; k--; }
   for (int i = 0; i < 8192; i++) left[i] = right[i] = 'a' + rand() % 26;
+  memcpy(again, left, sizeof again);
   for (int i = 40; i < 8192; i += 97) right[i] ^= 1;
   int count = sizeof names / sizeof *names;
   for (int t = 0; t < count; t++) {

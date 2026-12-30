@@ -4,7 +4,7 @@
 @property MutableArray<HELD> *kValues;
 @property MutableArray<UInteger> *kSlots;
 EXTRA- (UInteger)many;
-- (UInteger)find:(TYPE)key;
+- (UInteger)kFind:(TYPE)key;
 - (UInteger)place:(TYPE)key;
 - (VALUE)at:(TYPE)key;
 - (void)put:(VALUE)v forKey:(TYPE)key;
@@ -18,13 +18,13 @@ ADDS- (BOOL)containsKey:(TYPE)key;
 @end
 @implementation MAP
 KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n - 1; }
-- (UInteger)find:(TYPE)key {
+- (UInteger)kFind:(TYPE)key {
     if (self.kEnds.count == 0) { return 0; }
     return [Wyve$Table find:key keys:self.kBytes used:self.kBytes.count ends:self.kEnds count:self.kEnds.count slots:self.kSlots room:self.kSlots.count];
 }
 // The number of the key, which is there from now on. As in every dictionary, number 0 is none.
 - (UInteger)place:(TYPE)key {
-    UInteger k = [self find:key];
+    UInteger k = [self kFind:key];
     if (k != 0) { return k; }
     NONE
     if (self.kEnds.count == 0) {
@@ -57,12 +57,12 @@ KEEPING- (UInteger)many { UInteger n = self.kEnds.count; return n == 0 ? 0 : n -
         self.kSlots[at] = j;
     }
 }
-- (VALUE)at:(TYPE)key { UInteger k = [self find:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
+- (VALUE)at:(TYPE)key { UInteger k = [self kFind:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
 - (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
-ADDING- (BOOL)containsKey:(TYPE)key { return [self find:key] != 0; }
+ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
 // The keys after it move down, and so do their characters: what is left takes no more room than before.
 - (void)drop:(TYPE)key {
-    UInteger k = [self find:key];
+    UInteger k = [self kFind:key];
     if (k == 0) { return; }
     UInteger start = self.kEnds[k] >> 28;
     UInteger n = self.kEnds[k] & 268435455;

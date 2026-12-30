@@ -57,7 +57,8 @@ pub fn spelled(ts: &[Token], i: usize, found: &mut Vec<(String, String)>) -> P<O
 
 /// The struct with this name.
 pub fn source(name: &str, of: &str, found: &mut Vec<(String, String)>) -> String {
-    let changes = name.starts_with(ROW);
+    // whether those of a dictionary change is seen to in `groups.rt`
+    let changes = name.starts_with(ROW) || crate::groups::is_group(name);
     let ty = if of == "String" { spelled_texts(changes, found) } else { format!("{}Array<{of}> *", if changes { "Mutable" } else { "" }) };
     format!("@interface {name} : Struct\n@property {ty}{}{ITEMS};\n@end\n@implementation {name}\n@end\n", if of == "String" { " " } else { "" })
 }

@@ -23,12 +23,23 @@ fn is_new(s: &Stmt, x: &str) -> bool {
 /// Can `x`, which is declared as an `Array`, be `y` in these, when that one can change?
 fn only_reads(body: &[Stmt], x: &str) -> bool {
     let changes = |e: &Expr| match e {
-        Expr::Call(to, s, all) => to == x && s.contains("Object") && !["firstObject", "lastObject", "containsObject:", "indexOfObject:", "objectAtIndex:"].contains(&s.as_str())
+        Expr::Call(to, s, all) => to == x && (s.contains("Object") || s == "addEntriesFromDictionary:") && !["firstObject", "lastObject", "containsObject:", "indexOfObject:", "objectAtIndex:"].contains(&s.as_str())
             || all.iter().any(|a| matches!(a, Expr::Var(y) if y == x)),
         Expr::Send(_, _, all) => all.iter().any(|a| matches!(a, Expr::Var(y) if y == x)),
         _ => false,
     };
     !any_expr(body, &changes) && !any_stmt(body, &|s| matches!(s, Stmt::Assign(y, _, _, _, _) if y == x))
+}
+
+/// `body` with `y` for `x`.
+fn as_other(x: &str, y: &str, body: &[Stmt]) -> Vec<Stmt> {
+    let each = format!(".each.{x}.");
+    let name = |z: &str| match (z.strip_prefix(x), z.strip_prefix(each.as_str())) {
+        (Some(rest), _) if rest.is_empty() || rest.starts_with('.') => format!("{y}{rest}"),
+        (_, Some(rest)) => format!(".each.{y}.{rest}"),
+        _ => String::from(z),
+    };
+    looped(&name, &renamed_all(&name, body))
 }
 
 fn stmts(names: &Names, body: &[Stmt]) -> Vec<Stmt> {
@@ -41,7 +52,15 @@ fn stmts(names: &Names, body: &[Stmt]) -> Vec<Stmt> {
             declare(&mut both, s);
             let blocks = any_expr(rest, &|e| matches!(e, Expr::Block(_, ts, _) if ts.iter().any(|t| t.is_word(x) || t.is_word(y))));
             let is_free = x != y && !blocks && !any_stmt(rest, &|s| is_new(s, x) || is_new(s, y));
-            if let (Some(a), Some(b), true) = (lookup(&names, y).and_then(|t| t.strip_prefix("[")), lookup(&both, x).and_then(|t| t.strip_prefix("[")), is_free) {
+            let own = |t: &'static str| (lookup(&names, y).and_then(|n| n.strip_prefix(t)), lookup(&both, x).and_then(|n| n.strip_prefix(t)));
+            // a dictionary does not say in its type whether it changes
+            if let ((Some(a), Some(b)), Stmt::Pointer(ty, _, _, _), true) = (own("{"), s, is_free) {
+                if a == b && (ty.starts_with("dictionary ") || only_reads(rest, x)) {
+                    out.append(&mut stmts(&names, &as_other(x, y, rest)));
+                    return out;
+                }
+            }
+            if let ((Some(a), Some(b)), true) = (own("["), is_free) {
                 let fits = match (a.strip_prefix("+"), b.strip_prefix("+")) {
                     (Some(a), Some(b)) => a == b,
                     (Some(a), None) => a == b && only_reads(rest, x),
@@ -49,13 +68,7 @@ fn stmts(names: &Names, body: &[Stmt]) -> Vec<Stmt> {
                     _ => false,
                 };
                 if fits {
-                    let each = format!(".each.{x}.");
-                    let name = |z: &str| match (z.strip_prefix(x.as_str()), z.strip_prefix(each.as_str())) {
-                        (Some(rest), _) if rest.is_empty() || rest.starts_with('.') => format!("{y}{rest}"),
-                        (_, Some(rest)) => format!(".each.{y}.{rest}"),
-                        _ => String::from(z),
-                    };
-                    out.append(&mut stmts(&names, &looped(&name, &renamed_all(&name, rest))));
+                    out.append(&mut stmts(&names, &as_other(x, y, rest)));
                     return out;
                 }
             }

@@ -75,6 +75,10 @@ impl<'a> Elements<'a> {
         if let (true, Some(t)) = (open, one(&ty)) {
             ty = t;
             open = false;
+        } else if let (true, Some(t)) = (open && x.contains('.'), ty.strip_prefix('{').map(|t| String::from(keys_of(t).1))) {
+            // `d[key].xs`
+            ty = t;
+            open = false;
         }
         for f in parts {
             if let (true, Some(t)) = (open, one(&ty)) {

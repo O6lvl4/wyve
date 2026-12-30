@@ -2373,7 +2373,7 @@ def tables():
         for code, want in WITH_TABLE:
             f.write_text("@interface P : Struct\n@property int n;\n@property String s;\n- (int)next;\n- (int)twice;\n@end\n@implementation P\n- (int)next { self.n++; return self.n; }\n- (int)twice { return self.n * 2; }\n@end\nint main(void)\n{\n    MutableDictionary<P> *d = [MutableDictionary<P> dictionary]; d[@\"a\"].n = 4;\n    " + code + "\n    return 0;\n}\n")
             rc, out = run(WYVEC, "run", f); expect((rc != 0 and want[1:] in out) if want.startswith("!") else (rc == 0 and out == want), f"{code}: {out[:400]}")
-WITH_TABLE = [('Log(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);', "8 0 1\n"), ('int k = [d[@"a"] next];', "!in a statement of its own"), ('[d[@"b"] next]; Log(@"%d %zu", d[@"b"].n, d.count);', "1 2\n"),
+WITH_TABLE = [('Log(@"%d %d %zu", [d[@"a"] twice], [d[@"b"] twice], d.count);', "8 0 1\n"), ('BOOL b = d.count > 9 && [d[@"a"] next] == 1;', "!in a statement of its own"), ('[d[@"b"] next]; Log(@"%d %zu", d[@"b"].n, d.count);', "1 2\n"),
     ('d[@"a"] += 1;', "!has no `+`"), ('d[@"a"].s += @"x";', "!a string has no `+`"), ('d[@"a"].m = 1;', "!no field `m`"), ('d[@"a"] = 3;', "!error"), ('d[@"a"].n = @"x";', "!error"), ('d[@"b"].n = (int)d.count; Log(@"%d", d[@"b"].n);', "1\n"),
     ('d[@"b"].n = 3; for (String key in d) { Print(@"%@=%d ", key, d[key].n); } Log(@"");', "a=4 b=3 \n"),
     ('Array<UInteger> *o = [d indexesSortedByValue];', "!no order of their own"), ('d[d[@"a"].s].n = d[@"a"].n + d[@"zz"].n; Log(@"%d %d", d[@""].n, [d containsKey:@"zz"]);', "4 0\n"),
@@ -2597,7 +2597,7 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("for (Array<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"),
     ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; }; n = f(2);", None), ("int (^f)(int) = ^(int i) { [rows addObject:@[1]]; return i; };", "in a block"), ("int (^f)(int) = ^(int i) { rows[0] = @[1]; return i; };", "in a block"),
     ("Array<Array<Array<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
-    ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row"), ("MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary];", "a dictionary of arrays")]
+    ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row")]
 GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
@@ -2617,11 +2617,17 @@ def grown_rows():
 def adding():
     """Loops that add to an array that is a property keep its parts in variables: the same comes out, whatever else they do."""
     rc, out = run(WYVEC, "run", HERE / "tests/adding.wyv"); expect(rc == 0 and out == 'all 100 594350\ntwo 100 35 100 203050 476733 5.5\nmore 140 140 977000 778372\nsome 19 464359\nin 66 3 0 233007\nasks 35 942960\ncopies 40 44 640989\nself 100 147 147 278582\nagain 100 594350\npools 130 200534\n', out)
-    rc, ll = run(WYVEC, "build", HERE / "tests/adding.wyv"); expect(rc == 0 and len(re.findall(r"%\S*\.room\d+ = alloca", ll)) >= 8, "no loop keeps them apart")
+    rc, ll = run(WYVEC, "build", HERE / "tests/adding.wyv"); expect(rc == 0 and len(re.findall(r"%\S*\.room\d+\S* = alloca", ll)) >= 8, "no loop keeps them apart")
 
 def keeping():
     """Strings that a property's array or dictionary keeps, added whole: of all lengths, of the text that has to grow for them, and replaced by longer ones."""
     rc, out = run(WYVEC, "run", HERE / "tests/keeping.wyv"); expect(rc == 0 and out == "7 980341\n596278 901618\n243565 220890\n0 233781\n", out)
+
+def adding_structs():
+    """Loops that add structs to an array that is a property, and to arrays of several types at once, which was refused for a while."""
+    rc, out = run(WYVEC, "run", HERE / "tests/adding_structs.wyv"); expect(rc == 0 and out == '7 7 225 0 292513 7\n220 219 216853 962 863081 418926\n163073 245852 85574 438665 587630 998475\n909943 232878 598266 449871 130413 467218\n', out)
+    rc, ll = run(WYVEC, "build", HERE / "tests/adding_structs.wyv"); expect(rc == 0)
+    more = re.search(r"\ndefine [^\n]*@Wyve\$Rooms_moreBall_to_into_\(.*?\n}\n", ll, re.S)[0]; expect("i1 true)" in more and "i1 false)" not in more, "it moves them")
 
 def stretching():
     """What a function grows is made longer where it is if nothing else leads to it, wherever that function is called from. `s` is another name."""
@@ -3033,7 +3039,7 @@ WITH_HELD = [
     ('int (^g)(int) = ^(int i) { return a.xs[(UInteger)i]; }; Log(@"%d", g(1));', '6'),
     ('Array<int> *l = a.xs; int (^g)(int) = ^(int i) { return l[(UInteger)i]; }; Log(@"%d", g(1));', '6'),
     ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"] = a; P b = d[@"a"]; P c = d[@"b"]; Log(@"%d %zu", b.xs[1], c.xs.count);', '6 0'),
-    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"].xs = @[4]; P b = d[@"a"]; Log(@"%d", b.xs[0]);', '!take it out'),
+    ('MutableDictionary<P> *d = [MutableDictionary dictionary]; d[@"a"].xs = @[4]; P b = d[@"a"]; Log(@"%d", b.xs[0]);', '4'),
     ('Array<int> *l = [a all]; Log(@"%d", l[1]);', '6'),
     ('Log(@"%@", [a words]);', '3'),
     ('P b = a.n == 0 ? a : ps[0]; Log(@"%d", b.xs[0]);', '5'),
@@ -3711,7 +3717,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -5057,6 +5063,211 @@ def numbers_in(k):
             expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
+GROUPS = '@interface R : Struct\n@property MutableArray<int> *a;\n@property MutableDictionary<int> *m;\n@end\n@implementation R\n@end\n@interface U\n+ (int)sum:(Dictionary<R> *)d;\n+ (void)add:(MutableDictionary<R> *)d;\n+ (MutableDictionary<R> *)made;\n+ (int)rows:(Array<R> *)v;\n@end\n@implementation U\n+ (int)sum:(Dictionary<R> *)d { int t = 0; for (String *k in d) { R r = d[k]; for (int x in r.a) { t += x; } } return t; }\n+ (void)add:(MutableDictionary<R> *)d { R r = d[@"a"]; [r.a addObject:50]; d[@"a"] = r; }\n+ (MutableDictionary<R> *)made { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:1]; d[@"z"] = r; return d; }\n+ (int)rows:(Array<R> *)v { return v[0].m[@"k"]; }\n@end\n'
+GROUPS += '@interface B : Struct\n@property MutableDictionary<R> *d;\n@end\n@implementation B\n@end\n'
+GROUPS_MAIN = 'int main(void) { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:3]; r.m[@"k"] = 8; '
+WITH_GROUPS = [
+    ('B b; b.d[@"a"] = r; [b.d[@"a"].a addObject:4]; b.d[@"a"].a[0] = 9; b.d[@"b"].a = @[1, 2]; Log(@"%lu %d %d", b.d[@"a"].a.count, b.d[@"a"].a[0], b.d[@"b"].a[1]);', '2 9 2'),
+    ('B b; b.d[@"a"] = r; for (int x in b.d[@"a"].a) { [b.d[@"a"].a addObject:x + 1]; } Array<int> *xs = b.d[@"a"].a; [b.d[@"a"].a removeAllObjects]; Log(@"%lu %d %lu %lu", xs.count, xs[1], b.d[@"a"].a.count, b.d[@"q"].a.count);', '2 4 0 0'),
+    ('d[@"a"] = r; Log(@"%d %lu", d[@"a"].a[0], d[@"a"].a.count);', '3 1'),
+    ('d[@"a"] = r; [d[@"a"].a addObject:4]; Log(@"%lu", d[@"a"].a.count);', '2'),
+    ('[d[@"n"].a addObject:4]; Log(@"%lu", d[@"n"].a.count);', '1'),
+    ('d[@"a"] = r; d[@"a"].a[0] = 9; Log(@"%d %d", d[@"a"].a[0], r.a[0]);', '9 3'),
+    ('d[@"a"].a = @[1, 2]; Log(@"%lu", d[@"a"].a.count);', '2'),
+    ('d[@"a"] = r; for (int x in d[@"a"].a) { Log(@"%d", x); }', '3'),
+    ('d[@"a"] = r; [U add:d]; Log(@"%d", [U sum:d]);', '53'),
+    ('MutableDictionary<R> *e = [U made]; Log(@"%d", [U sum:e]);', '1'),
+    ('d[@"a"] = r; d[@"a"].m[@"k"] += 1; Log(@"%d %lu", d[@"a"].m[@"k"], d[@"a"].m.count);', '9 1'),
+    ('MutableArray<R> *v = [MutableArray array]; [v addObject:r]; v[0].m[@"k"] += 1; v[0].m[@"q"] = 5; Log(@"%d %lu %d %d", v[0].m[@"k"], v[0].m.count, r.m[@"k"], [U rows:v]);', '9 2 8 9'),
+    ('d[@"a"] = r; MutableDictionary<R> *e = [d mutableCopy]; R q = e[@"a"]; q.a[0] = 7; e[@"a"] = q; Log(@"%d %d", d[@"a"].a[0], e[@"a"].a[0]);', '3 7'),
+    ('d[@"a"] = r; for (R q in d.allValues) { Log(@"%d", q.a[0]); }', '3'),
+    ('d[@"a"] = r; Array<int> *t = d[@"a"].a; [d[@"a"].a addObject:4]; Log(@"%lu %lu", t.count, d[@"a"].a.count);', '1 2'),
+    ('d[@"a"] = r; [d[@"b"].a addObjectsFromArray:d[@"a"].a]; Log(@"%d %d", d[@"b"].a[0], [d[@"a"].a containsObject:3]);', '3 1'),
+    ('d[@"a"] = r; [d[@"b"].a addObject:d[@"a"].a[0] + (int)d.count]; Log(@"%d", d[@"b"].a[0]);', '4'),
+    ('d[@"a"] = r; [d[@"a"].a removeLastObject]; Log(@"%lu", d[@"a"].a.count); [d removeObjectForKey:@"a"]; [d[@"a"].a addObject:1]; Log(@"%lu %d", d[@"a"].a.count, d[@"a"].a[0]);', '0\n1 1'),
+    ('Log(@"%lu %lu", d[@"q"].a.count, d.count); for (int x in d[@"q"].a) { Log(@"%d", x); }', '0 0'),
+    ('MutableDictionary<int, R> *n = [MutableDictionary dictionary]; for (int i = 0; i < 9; i++) { [n[i % 2].a addObject:i]; } Log(@"%lu %d %d", n[0].a.count, n[1].a[3], n[1].m[@"z"]);', '5 7 0'),
+    ('for (int i = 0; i < 3000; i++) { @autoreleasepool { [d[[String stringWithFormat:@"%d", i % 7]].a addObject:i]; } } int t = 0; for (String *k in d) { for (int x in d[k].a) { t += x; } } Log(@"%d %lu", t, d[@"3"].a.count);', '4498500 429'),
+    ('for (int i = 0; i < 10; i++) { String *k = [String stringWithFormat:@"%d", i % 3]; R q = d[k]; [q.a addObject:i]; d[k] = q; } Log(@"%lu %d", d[@"0"].a.count, d[@"1"].a[2]);', '4 7'),
+    ('d[@"a"] = r; Log(@"%d", d[@"a"].a[5]);', '!run-time checks'),
+    ('d[[String stringWithFormat:@"%d", 1]] = r; Log(@"%d", d[[String stringWithFormat:@"%d", 1]].a[0]);', '!put the struct in a variable first'),
+]
+def groups(k):
+    """An array or a dictionary in a struct in a dictionary, read and changed where it is: its uses, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_groups import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_GROUPS[j], Path(d) / f"g{j}.wyv"; f.write_text(GROUPS + GROUPS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out and "Wyve$" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_GROUPS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
+ARRAYS_BY_KEY = '@interface Q : Struct\n@property int k;\n@end\n@implementation Q\n@end\n@interface U\n+ (int)sum:(Dictionary<Array<int> *> *)d;\n+ (int)total:(MutableDictionary<MutableArray<int> *> *)d;\n+ (void)add:(MutableDictionary<MutableArray<int> *> *)d;\n+ (MutableDictionary<MutableArray<int> *> *)made;\n@end\n@implementation U\n+ (int)sum:(Dictionary<Array<int> *> *)d { int t = 0; for (String *k in d) { for (int x in d[k]) { t += x; } } return t; }\n+ (int)total:(MutableDictionary<MutableArray<int> *> *)d { int t = 0; for (String *k in d) { Array<int> *xs = d[k]; t += xs[0] + (int)xs.count; } return t; }\n+ (void)add:(MutableDictionary<MutableArray<int> *> *)d { [d[@"a"] addObject:50]; }\n+ (MutableDictionary<MutableArray<int> *> *)made { MutableDictionary<MutableArray<int> *> *d = [MutableDictionary dictionary]; [d[@"z"] addObject:1]; return d; }\n@end\n'
+ARRAYS_BY_KEY_IN = {"B b;": '@interface B : Struct\n@property int n;\n@property MutableDictionary<MutableArray<int> *> *d;\n- (void)put:(int)x under:(String *)k;\n@end\n@implementation B\n- (void)put:(int)x under:(String *)k { [self.d[k] addObject:x]; }\n@end\n', "S s;": '@interface S : Struct\n@property MutableDictionary<String *, MutableArray<String *> *> *d;\n@end\n@implementation S\n@end\n'}
+ARRAYS_BY_KEY_MAIN = 'int main(void) { MutableDictionary<String *, MutableArray<int> *> *d = [MutableDictionary dictionary]; '
+WITH_ARRAYS_BY_KEY = [
+    ('[d[@"a"] addObject:3]; Log(@"%zu %d %@", [[@"Hello, World" rangeOfString:@"World"] valueOr:MakeRange(0, 0)].location, [@"ab" hasPrefix:@"a"], [NSString_ stringWithFormat:@"%d", d[@"a"][0]]);'.replace("NSString_", "String"), '7 1 3'),
+    ('Log(@"%@", d);', '!`%@` of a dictionary of arrays'),
+    ('[d[@"a"] addObject:3]; [d[@"a"] addObject:4]; Log(@"%lu %d %lu", d[@"a"].count, d[@"a"][1], d.count);', '2 4 1'),
+    ('MutableArray<int> *xs = [MutableArray array]; [xs addObject:5]; d[@"a"] = xs; [xs addObject:6]; Log(@"%lu", d[@"a"].count);', '1'),
+    ('d[@"a"] = @[1, 2]; Log(@"%d", d[@"a"][1]);', '2'),
+    ('d[@"a"] = [MutableArray array]; [d[@"a"] addObject:2]; Log(@"%d", d[@"a"][0]);', '2'),
+    ('d[@"a"] = [@[1, 2] mutableCopy]; Log(@"%d", d[@"a"][1]);', '2'),
+    ('[d[@"a"] addObject:3]; d[@"a"][0] = 7; d[@"a"][0] += 1; Log(@"%d", d[@"a"][0]);', '8'),
+    ('[d[@"a"] addObject:3]; [d[@"b"] addObject:4]; for (String *k in d) { for (int x in d[k]) { Print(@"%@%d ", k, x); } } Log(@"");', 'a3 b4 '),
+    ('[d[@"a"] addObject:3]; Array<int> *xs = d[@"a"]; Log(@"%d %lu", xs[0], xs.count);', '3 1'),
+    ('[d[@"a"] addObject:3]; [d[@"a"] addObject:4]; Log(@"%d %d", d[@"a"].firstObject, d[@"a"].lastObject);', '3 4'),
+    ('[d[@"a"] addObject:3]; Log(@"%d %d", [d[@"a"] containsObject:3], [d[@"q"] containsObject:3]);', '1 0'),
+    ('[d setObject:@[9] forKey:@"a"]; Log(@"%d", [d objectForKey:@"a"][0]);', '9'),
+    ('[d[@"a"] addObject:3]; for (Array<int> *xs in d.allValues) { Log(@"%d", xs[0]); }', '3'),
+    ('[d[@"a"] addObject:3]; Log(@"%d", d.allValues[0][0]);', '!without a name'),
+    ('[d[@"a"] addObject:3]; [d[@"b"] addObject:4]; Array<int> *xs = d.allValues[1]; Log(@"%d %lu", xs[0], d.allValues.count);', '4 2'),
+    ('S s; s.d[@"a"] = @[@"x"]; [s.d[@"a"] addObject:@"y"]; [s.d[@"b"] addObject:s.d[@"a"][1]]; Log(@"%@ %lu %@", s.d[@"a"][1], s.d[@"a"].count, s.d[@"b"][0]);', 'y 2 y'),
+    ('S s; if (!s.d[@"a"]) { s.d[@"a"] = [MutableArray array]; } [s.d[@"a"] addObject:@"y"]; for (String *t in s.d[@"a"]) { Log(@"%@", t); } Log(@"%lu", s.d.count);', 'y\n1'),
+    ('B b; b.d[@"a"] = @[1, 2]; for (Array<int> *xs in b.d.allValues) { Log(@"%d", xs[1]); }', '2'),
+    ('B b; b.d[@"a"] = @[1, 2]; b.d[@"a"][1] = 5; b.d[@"a"][1] += (int)b.d.count; [b.d[@"a"] sort]; Log(@"%d %d %lu", b.d[@"a"][1], [b.d[@"a"] containsObject:6], b.d[@"q"].count);', '6 1 0'),
+    ('B b; [b.d[@"a"] addObject:(int)b.d.count]; [b.d[@"b"] addObject:b.d[@"a"][0] + (int)b.d.count]; Log(@"%d %d", b.d[@"a"][0], b.d[@"b"][0]);', '0 1'),
+    ('B b; b.d[@"a"] = @[1, 2]; Log(@"%d", [U sum:b.d]);', '3'),
+    ('B b; [U add:b.d];', '!give the method a copy'),
+    ('B b; [d[@"a"] addObject:3]; b.d = d; Log(@"%d", b.d[@"a"][0]); MutableDictionary<MutableArray<int> *> *e = [b.d mutableCopy]; [e[@"a"] addObject:4]; Log(@"%lu %lu", b.d[@"a"].count, e[@"a"].count);', '3\n1 2'),
+    ('B b; b.d[@"a"] = @[1, 2]; int t = 0; for (int i = 0; i < b.d[@"a"].count; i++) { t += b.d[@"a"][i]; } Log(@"%d", t);', '3'),
+    ('d[@"a"] = @[1, 2, 3]; [d[@"a"] removeObjectAtIndex:0]; [d[@"a"] insertObject:9 atIndex:1]; Log(@"%d %d %lu", d[@"a"][0], d[@"a"][1], d[@"a"].count);', '2 9 3'),
+    ('[d[@"b"] addObject:3]; for (String *k in d.allKeys) { Log(@"%@", k); }', 'b'),
+    ('[d[@"a"] addObject:3]; [U add:d]; Log(@"%d %d", [U sum:d], [U total:d]);', '53 5'),
+    ('MutableDictionary<MutableArray<int> *> *e = [U made]; Log(@"%d", [U total:e]);', '2'),
+    ('Dictionary<Array<int> *> *e = @{@"x": @[1, 2], @"y": @[3]}; Log(@"%d %lu", [U sum:e], e.count);', '6 2'),
+    ('MutableDictionary<MutableArray<int> *> *e = [@{@"x": @[1, 2]} mutableCopy]; [e[@"x"] addObject:4]; Log(@"%lu", e[@"x"].count);', '3'),
+    ('[d[@"a"] addObject:3]; MutableDictionary<MutableArray<int> *> *e = [d mutableCopy]; [e[@"a"] addObject:4]; Log(@"%lu %lu", d[@"a"].count, e[@"a"].count);', '1 2'),
+    ('[d[@"a"] addObject:3]; [d removeObjectForKey:@"a"]; Log(@"%lu %lu", d.count, d[@"a"].count);', '0 0'),
+    ('MutableDictionary<MutableArray<String *> *> *e = [MutableDictionary dictionary]; [e[@"a"] addObject:@"x"]; [e[@"a"] addObject:@"y"]; Log(@"%@ %lu", e[@"a"][1], e[@"a"].count);', 'y 2'),
+    ('MutableDictionary<MutableArray<String *> *> *e = [MutableDictionary dictionary]; [e[@"a"] addObject:@"x"]; for (String *s in e[@"a"]) { Log(@"%@", s); }', 'x'),
+    ('MutableDictionary<MutableArray<String *> *> *e = [MutableDictionary dictionary]; e[@"a"] = @[@"x", @"y"]; Log(@"%@", [e[@"a"] componentsJoinedByString:@"-"]);', 'x-y'),
+    ('MutableDictionary<MutableArray<Q> *> *e = [MutableDictionary dictionary]; Q q; q.k = 4; [e[@"a"] addObject:q]; e[@"a"][0].k += 1; Log(@"%d", e[@"a"][0].k);', '5'),
+    ('MutableDictionary<int, MutableArray<int> *> *e = [MutableDictionary dictionary]; for (int i = 0; i < 9; i++) { [e[i % 2] addObject:i]; } for (int k in e) { Print(@"%d:%lu ", k, e[k].count); } Log(@"");', '0:5 1:4 '),
+    ('B b; [b.d[@"a"] addObject:3]; [b put:4 under:@"a"]; B c = b; [c.d[@"a"] addObject:5]; Log(@"%lu %lu %d", b.d[@"a"].count, c.d[@"a"].count, c.d[@"a"][2]);', '2 3 5'),
+    ('B b; b.d[@"a"] = @[1, 2]; for (String *k in b.d) { for (int x in b.d[k]) { Log(@"%d", x); } }', '1\n2'),
+    ('B b; if (!b.d[@"a"]) { b.d[@"a"] = [MutableArray array]; } Log(@"%lu", b.d.count);', '1'),
+    ('d[@"a"] = @[3, 1, 2]; [d[@"a"] sort]; Log(@"%d", d[@"a"][0]);', '1'),
+    ('if (d[@"a"].count == 0) { Log(@"none %lu", d.count); }', 'none 0'),
+    ('if (!d[@"a"]) { d[@"a"] = [MutableArray array]; } if (d[@"a"]) { Log(@"%lu", d.count); }', '1'),
+    ('if (d[@"a"] == nil) { d[@"a"] = [MutableArray array]; } if (d[@"a"] != nil) { Log(@"%lu", d.count); }', '1'),
+    ('MutableDictionary<Array<int> *> *e = [MutableDictionary dictionary]; e[@"a"] = @[1, 2]; e[@"b"] = e[@"a"]; Log(@"%d", e[@"b"][1]);', '2'),
+    ('MutableDictionary<Array<int> *> *e = [MutableDictionary dictionary]; [e[@"a"] addObject:1];', '!do not change'),
+    ('d[@"a"] = 3;', '!is needed here'),
+    ('[d[@"a"] addObject:@"x"];', '!a string cannot be used here'),
+    ('Log(@"%d", d[@"a"]);', '!needs an'),
+]
+def arrays_by_key(k):
+    """A dictionary of arrays, in a variable, a parameter and a struct: its uses, what is refused, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_dictionaries_of_arrays import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_ARRAYS_BY_KEY[j], Path(d) / f"g{j}.wyv"
+            f.write_text("".join(text for name, text in ARRAYS_BY_KEY_IN.items() if name in body) + ARRAYS_BY_KEY + ARRAYS_BY_KEY_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "row$", "kValues", "Group"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_ARRAYS_BY_KEY), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
+BY_KEY_IN_ARRAYS = '@interface Q : Struct\n@property int k;\n@property String *s;\n@end\n@implementation Q\n@end\n@interface B : Struct\n@property int n;\n@property MutableArray<MutableDictionary<int> *> *v;\n@property Array<Dictionary<int> *> *w;\n@end\n@implementation B\n@end\n@interface U\n+ (int)sum:(Array<Dictionary<int> *> *)v;\n+ (int)one:(Dictionary<int> *)d;\n+ (void)add:(MutableArray<MutableDictionary<int> *> *)v;\n+ (Array<Dictionary<int> *> *)made;\n@end\n@implementation U\n+ (int)sum:(Array<Dictionary<int> *> *)v { int t = 0; for (Dictionary<int> *r in v) { for (String *k in r) { t += r[k]; } } return t; }\n+ (int)one:(Dictionary<int> *)d { int t = 0; for (String *k in d) { t += d[k]; } return t; }\n+ (void)add:(MutableArray<MutableDictionary<int> *> *)v { [v addObject:@{@"a": 50}]; v[0][@"n"] = 7; }\n+ (Array<Dictionary<int> *> *)made { MutableArray<Dictionary<int> *> *v = [MutableArray array]; [v addObject:@{@"z": 3}]; return v; }\n@end\n'
+BY_KEY_IN_ARRAYS_MAIN = 'int main(void) { MutableArray<MutableDictionary<String *, int> *> *v = [MutableArray array]; MutableDictionary<int> *d = [MutableDictionary dictionary]; d[@"a"] = 1; '
+WITH_BY_KEY_IN_ARRAYS = [
+    ('[v addObject:d]; Dictionary<int> *r = v[0]; v[0][@"a"] = 8; Log(@"%d %lu", r[@"a"], r.count);', '1 1'),
+    ('[v addObject:d]; d[@"a"] = 9; Log(@"%d %lu", v[0][@"a"], v.count);', '1 1'),
+    ('[v addObject:@{@"x": 2, @"y": 3}]; Log(@"%d %lu", v[0][@"y"], v[0].count);', '3 2'),
+    ('[v addObject:[MutableDictionary dictionary]]; v[0][@"q"] = 3; v[0][@"q"] += 1; Log(@"%d", v[0][@"q"]);', '4'),
+    ('Array<Dictionary<int> *> *w = @[@{@"a": 1}, @{@"a": 2, @"b": 5}]; Log(@"%lu %d %d", w.count, w[1][@"b"], [U sum:w]);', '2 5 8'),
+    ('[v addObject:d]; [v addObject:@{@"b": 2}]; for (Dictionary<int> *r in v) { for (String *k in r) { Print(@"%@%d ", k, r[k]); } Print(@"%lu ", r.count); } Log(@"");', 'a1 1 b2 1 '),
+    ('[v addObject:d]; [v addObject:@{@"b": 2}]; for (MutableDictionary<int> *r in v) { r[@"n"] = (int)r.count; r[@"n"] += 1; [r removeObjectForKey:@"a"]; } Log(@"%d %d %lu", v[0][@"n"], v[1][@"n"], v[0].count);', '2 2 1'),
+    ('[v addObject:d]; for (String *k in v[0]) { Log(@"%@", k); } for (String *k in v[0].allKeys) { Log(@"%@", k); }', 'a\na'),
+    ('[v addObject:d]; MutableDictionary<int> *r = v[0]; v[0][@"a"] = 8; Log(@"%d %lu", r[@"a"], r.count);', '1 1'),
+    ('[v addObject:d]; MutableDictionary<int> *r = v[0]; Log(@"%d %d", r[@"a"], [r containsKey:@"b"]);', '1 0'),
+    ('[v addObject:d]; Log(@"%d %d", v.lastObject[@"a"], v.firstObject[@"a"]);', '1 1'),
+    ('[v addObject:d]; [v[0] setObject:4 forKey:@"m"]; Log(@"%d", [v[0] objectForKey:@"m"]);', '4'),
+    ('[v addObject:d]; [U add:v]; Log(@"%d %d", [U sum:v], [U one:v[1]]);', '58 50'),
+    ('Array<Dictionary<int> *> *w = [U made]; Log(@"%d", w[0][@"z"]);', '3'),
+    ('[v addObject:d]; v[0] = @{@"r": 6}; Log(@"%d %lu", v[0][@"r"], v[0].count); [v replaceObjectAtIndex:0 withObject:d]; Log(@"%d", v[0][@"a"]);', '6 1\n1'),
+    ('[v addObject:d]; [v addObject:v[0]]; v[1][@"a"] = 5; v[0] = v[1]; v[1][@"a"] = 6; Log(@"%d %d", v[0][@"a"], v[1][@"a"]);', '5 6'),
+    ('[v addObject:d]; [v addObject:@{@"b": 2}]; [v removeObjectAtIndex:0]; Log(@"%lu %d", v.count, v[0][@"b"]); [v removeLastObject]; Log(@"%lu", v.count);', '1 2\n0'),
+    ('[v addObject:d]; MutableDictionary<int> *x = [v[0] mutableCopy]; x[@"a"] = 5; Log(@"%d %d", v[0][@"a"], x[@"a"]);', '1 5'),
+    ('Array<Dictionary<String *> *> *w = @[@{@"name": @"Ann", @"at": @"Oslo"}, @{@"name": @"Bo"}]; for (Dictionary<String *> *r in w) { Log(@"%@ %lu", r[@"name"], r[@"at"].length); }', 'Ann 4\nBo 0'),
+    ('MutableArray<MutableDictionary<Q> *> *w = [MutableArray array]; MutableDictionary<Q> *e = [MutableDictionary dictionary]; Q q; q.k = 4; q.s = @"x"; e[@"a"] = q; [w addObject:e]; w[0][@"a"].k += 1; Log(@"%d %@", w[0][@"a"].k, w[0][@"a"].s);', '5 x'),
+    ('MutableArray<MutableDictionary<int, int> *> *w = [MutableArray array]; [w addObject:@{5: 6}]; w[0][7] = 8; for (int k in w[0]) { Print(@"%d:%d ", k, w[0][k]); } Log(@"");', '5:6 7:8 '),
+    ('MutableArray<MutableDictionary<MutableArray<int> *> *> *w = [MutableArray array]; MutableDictionary<MutableArray<int> *> *e = [MutableDictionary dictionary]; [e[@"a"] addObject:3]; [w addObject:e]; MutableDictionary<MutableArray<int> *> *r = w[0]; Log(@"%d %lu", r[@"a"][0], r[@"a"].count);', '3 1'),
+    ('B b; [b.v addObject:d]; b.v[0][@"c"] = 3; b.w = @[@{@"x": 1}]; B c = b; c.v[0][@"c"] = 4; Log(@"%d %d %d %lu", b.v[0][@"c"], c.v[0][@"c"], b.w[0][@"x"], b.v.count);', '3 4 1 1'),
+    ('B b; [b.v addObject:d]; for (Dictionary<int> *r in b.v) { for (String *k in r) { Log(@"%@ %d", k, r[k]); } }', 'a 1'),
+    ('[v addObject:d]; if ([v[0] containsKey:@"a"] && ![v[0] containsKey:@"b"]) { Log(@"yes"); }', 'yes'),
+    ('for (int i = 0; i < 300; i++) { @autoreleasepool { MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"i"] = i; e[[String stringWithFormat:@"k%d", i % 7]] = 1; [v addObject:e]; } } int t = 0; for (Dictionary<int> *r in v) { t += r[@"i"] + r[@"k3"]; } Log(@"%d %lu", t, v.count);', '44893 300'),
+    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; w[0][@"a"] = 3;', '!do not change'),
+    ('MutableArray<Dictionary<int> *> *w = [MutableArray array]; [w addObject:d]; [w[0] removeAllObjects];', '!do not change'),
+    ('Log(@"%d", v[0][@"a"]);', '!run-time checks'),
+    ('[v addObject:d]; MutableDictionary<int> *r = v[0]; r[@"a"] = 2;', '!mutableCopy'),
+    ('Log(@"%@", v);', '!`%@` of an array of dictionaries'),
+    ('[v addObject:d]; B b; [b.v addObject:v[0]]; v[0][@"a"] = 5; [v addObject:b.v[0]]; Log(@"%d %d", b.v[0][@"a"], v[1][@"a"]);', '1 1'),
+]
+def by_key_in_arrays(k):
+    """An array of dictionaries, in a variable, a parameter and a struct: its uses, what is refused, and random programs."""
+    sys.path.insert(0, str(HERE / "tests")); from random_arrays_of_dictionaries import program
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_BY_KEY_IN_ARRAYS[j], Path(d) / f"g{j}.wyv"; f.write_text(BY_KEY_IN_ARRAYS + BY_KEY_IN_ARRAYS_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "row$", "kValues", "Entry"))
+            expect((rc != 0 and want[1:] in out and clean) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        def by_chance(seed):
+            text, want = program(seed); f = Path(d) / f"r{seed}.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == want, f"seed {seed}: {rc} {out[:600]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_BY_KEY_IN_ARRAYS), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
+
+BY_KEY_RETURNED = '@interface A : Struct\n@property double balance;\n- (BOOL)withdraw:(double)x;\n- (double)add:(double)x;\n@end\n@implementation A\n- (BOOL)withdraw:(double)x { if (x > self.balance) { return NO; } self.balance -= x; return YES; }\n- (double)add:(double)x { self.balance += x; return self.balance; }\n@end\n@interface S : Struct\n@property MutableDictionary<String *, String *> *all;\n@property MutableDictionary<int> *n;\n@property (readonly) Dictionary<int> *numbers;\n- (Dictionary<String *, String *> *)values;\n- (Dictionary<int> *)numbersFrom:(int)k;\n- (Dictionary<int, String *> *)byNumber;\n- (Dictionary<int> *)made;\n- (int)total;\n@end\n@implementation S\n- (Dictionary<String *, String *> *)values { return _all; }\n- (Dictionary<int> *)numbers { return _n; }\n- (Dictionary<int, String *> *)byNumber { return @{1: @"a", 3: @"c"}; }\n- (Dictionary<int> *)made { return @{@"z": 7}; }\n- (int)total { int t = 0; for (String *k in self.numbers) { t += self.numbers[k]; } return t; }\n- (Dictionary<int> *)numbersFrom:(int)k { MutableDictionary<int> *d = [MutableDictionary dictionary]; for (String *s in self.n) { if (self.n[s] >= k) { d[s] = self.n[s]; } } return d; }\n@end\n'
+BY_KEY_RETURNED_MAIN = 'int main(void) { S s; s.all[@"a"] = @"x"; s.all[@"b"] = @"yy"; s.n[@"p"] = 1; s.n[@"q"] = 5; MutableDictionary<A> *accounts = [MutableDictionary dictionary]; accounts[@"Ann"].balance = 40.0; '
+WITH_BY_KEY_RETURNED = [
+    ('Log(@"%@", s.values[@"a"]);', 'x'),
+    ('Log(@"%@ %d", [s values][@"a"], [s numbersFrom:2][@"q"]);', 'x 5'),
+    ('int t = s.numbers[@"q"] + 1; Log(@"%d", t);', '6'),
+    ('for (String *k in s.values) { Print(@"%@ ", k); } Log(@"");', 'a b '),
+    ('for (String *k in s.values) { Print(@"%@%@ ", k, s.values[k]); } Log(@"");', 'ax byy '),
+    ('for (String *k in [s numbersFrom:2]) { Log(@"%@", k); }', 'q'),
+    ('Dictionary<String *, String *> *d = s.values; Log(@"%lu %@", d.count, d[@"b"]);', '2 yy'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 1; Dictionary<int> *d = e; Log(@"%d %lu", d[@"a"], d.count);', '1 1'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; MutableDictionary<int> *d = e; d[@"a"] = 3; Log(@"%d", e[@"a"]);', '3'),
+    ('for (String *k in [s.values.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@", k); }', 'a\nb'),
+    ('for (String *k in [s.values.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@ %@", k, s.values[k]); }', 'a x\nb yy'),
+    ('Log(@"%lu", s.values.count); for (String *k in s.values.allKeys) { Print(@"%@", k); } Log(@"");', '2\nab'),
+    ('Log(@"%d", [s.numbers containsKey:@"p"]);', '1'),
+    ('Log(@"%d", [s.numbers objectForKey:@"q"]);', '5'),
+    ('if (s.numbers[@"q"] == 5 && s.numbers[@"p"] == 1) { Log(@"yes"); }', 'yes'),
+    ('BOOL ok = [accounts[@"Ann"] withdraw:30.25]; BOOL no = [accounts[@"Ann"] withdraw:30.25]; Log(@"%d %d %.2f", ok, no, accounts[@"Ann"].balance);', '1 0 9.75'),
+    ('if ([accounts[@"Ann"] withdraw:30.0]) { Log(@"%.1f", accounts[@"Ann"].balance); }', '10.0'),
+    ('double b = [accounts[@"Bo"] add:3.0]; Log(@"%.1f %lu", b, accounts.count);', '3.0 2'),
+    ('for (int k in [s byNumber]) { Print(@"%d ", k); } Log(@"%@", s.byNumber[3]);', '1 3 c'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; e[@"a"] = 1; Dictionary<int> *d = e; e[@"b"] = 2; for (String *k in d) { Print(@"%@%d ", k, d[k]); } Log(@"%lu", d.count);', 'a1 b2 2'),
+    ('Dictionary<int> *d = s.n; Log(@"%d", d[@"q"]);', '5'),
+    ('Log(@"%d", [s total]);', '6'),
+    ('int i = 0; while (i < s.numbers[@"q"]) { i++; } Log(@"%d", i);', '5'),
+    ('int i = 0; while (i < [s numbersFrom:2][@"q"]) { i++; } Log(@"%d", i);', '!'),
+    ('if (s.n.count > 9 && s.made[@"q"] == 1) { Log(@"no"); } else { Log(@"else"); }', '!'),
+    ('Log(@"%d", s.made[@"z"]); for (String *k in s.made) { Log(@"%@", k); }', '7\nz'),
+    ('Dictionary<int> *d = s.n; d[@"q"] = 3;', '!'),
+    ('MutableDictionary<int> *e = [MutableDictionary dictionary]; Dictionary<int> *d = e; d[@"q"] = 3;', '!'),
+    ('s.values[@"q"] = @"r";', '!'),
+    ('[s.values removeObjectForKey:@"a"];', '!'),
+    ('if (s.n.count > 9 && [accounts[@"Ann"] withdraw:1.0]) { Log(@"no"); }', '!'),
+    ('Dictionary<String *> *d = s.numbers;', '!'),
+    ('Log(@"%d", [accounts[@"Ann"] withdraw:1.0]); Log(@"%.1f", accounts[@"Ann"].balance);', '1\n39.0'),
+]
+def returned_dictionaries():
+    """What is asked right behind a method that returns a dictionary, second names for dictionaries, and methods that change a struct in one and return something."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_BY_KEY_RETURNED[j], Path(d) / f"g{j}.wyv"; f.write_text(BY_KEY_RETURNED + BY_KEY_RETURNED_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            clean = not any(w in out for w in ("Wyve$", "asked$", "sent$", "kValues", "given$"))
+            expect((rc != 0 and ("error: " in out or "unsupported: " in out) and clean) if want == "!" else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_BY_KEY_RETURNED))))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5186,6 +5397,7 @@ for s in METHOD_SABOTAGE[:2]:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/methods.wyv")
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
+tests["returned dictionaries"] = returned_dictionaries
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)
@@ -5194,6 +5406,9 @@ for k in range(CHANCE_PARTS):
     tests[f"dictionaries as properties, by chance {k}"] = lambda k=k: maps_by_chance(k)
     tests[f"structs with arrays in arrays as properties, uses {k}"] = lambda k=k: nested(k)
     tests[f"dictionaries of structs as arguments {k}"] = lambda k=k: handed_maps(k)
+    tests[f"arrays in structs in dictionaries {k}"] = lambda k=k: groups(k)
+    tests[f"dictionaries of arrays {k}"] = lambda k=k: arrays_by_key(k)
+    tests[f"arrays of dictionaries {k}"] = lambda k=k: by_key_in_arrays(k)
     tests[f"number keys as properties {k}"] = lambda k=k: numbers_in(k)
     tests[f"arrays of arrays as properties, uses {k}"] = lambda k=k: rows_in(k)
     tests[f"arrays of arrays as properties, by chance {k}"] = lambda k=k: rows_by_chance(k)
@@ -5281,6 +5496,17 @@ def quick_builds():
         rc, out = run(WYVEC, "run", f, "--quick"); expect(rc in (132, 133) and "run-time checks" in out, (rc, out))
         rc, out = run(WYVEC, "check", f, "--release"); expect(rc == 2 and "usage" in out, (rc, out))
 tests["quick builds"] = quick_builds
+
+def property_wholes():
+    """A range, or all of some, taken out of an array that is a property, and another put in its place."""
+    rc, out = run(WYVEC, "run", HERE / "tests/property_wholes.wyv")
+    expect(rc == 0 and out == "1 4 5 n2 n3 n4 n5 1 2 3 \n1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 \n1 5 n2 n4 1 2 3 \n4 9 7 x y 1 2 3 \nx y 1 2 3 \n1 2 3 4 5 n1 n2 n3 n4 n5 1 2 3 4 5 \n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for body, says in (("[b.xs removeObjectsInRange:MakeRange(1, 1)];", "run-time checks"), ("[b.ys removeObjectsInRange:MakeRange(0, 1)];", "does not change")):
+            f.write_text("@interface B : Struct\n@property MutableArray<int> *xs;\n@property Array<int> *ys;\n@end\n" + in_main("B b = [B new]; [b.xs addObject:1]; " + body)); rc, out = run(WYVEC, "run", f)
+            expect(rc != 0 and says in out, (rc, out))
+tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}
 def timed(name, t):
