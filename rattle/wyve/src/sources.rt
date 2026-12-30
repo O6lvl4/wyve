@@ -14,7 +14,7 @@ pub const PRELUDE_COPY: &str = include_str!("sources/prelude_copy.wyv");
 
 /// Files that a program has as if it imported them, where it uses one of these words and does not declare it itself. Each
 /// is read only then.
-pub const LIBRARY: [(&str, &str, &[&str]); 14] = [
+pub const LIBRARY: [(&str, &str, &[&str]); 15] = [
     ("Errors.wyv", include_str!("sources/library/Errors.wyv"), &["Error", "NotFound", "NotReadable", "NotANumber"]),
     ("Orders.wyv", include_str!("sources/library/Orders.wyv"), &["ComparisonResult", "OrderedAscending", "OrderedSame", "OrderedDescending"]),
     ("Ranges.wyv", include_str!("sources/library/Ranges.wyv"),
@@ -26,6 +26,7 @@ pub const LIBRARY: [(&str, &str, &[&str]); 14] = [
     ("Files.wyv", include_str!("sources/library/Files.wyv"), &["stringWithContentsOfFile"]),
     ("Letters.wyv", include_str!("sources/library/Letters.wyv"), &["capitalizedString", "caseInsensitiveCompare", "stringByPaddingToLength"]),
     ("Characters.wyv", include_str!("sources/library/Characters.wyv"), &["CharacterSet", "stringByTrimmingCharactersInSet"]),
+    ("Lines.wyv", include_str!("sources/library/Lines.wyv"), &["linesOfText"]),
     ("Mutable.wyv", include_str!("sources/library/Mutable.wyv"), &["insertString", "deleteCharactersInRange", "replaceCharactersInRange", "setString"]),
     ("Numbers.wyv", include_str!("sources/library/Numbers.wyv"), &["longLongValue", "integerValue", "floatValue", "boolValue"]),
     ("Parse.wyv", include_str!("sources/library/Parse.wyv"), &["parseInteger", "parseDouble"]),
@@ -60,6 +61,9 @@ pub fn order_for(ty: &str, size: u64) -> String {
         ty,
     )
 }
+
+/// The same for strings.
+pub const ORDER_STRINGS: &str = include_str!("sources/order_strings.wyv");
 
 /// The same by a whole number that each element has.
 pub fn keyed(ty: &str, size: u64) -> String {

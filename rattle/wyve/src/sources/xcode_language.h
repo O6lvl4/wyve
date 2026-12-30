@@ -194,6 +194,7 @@ __attribute__((objc_root_class)) @interface Struct
 @interface String (Search)
 - (Result<Range> *)rangeOfString:(String *)part;
 - (String *)capitalizedString;
+- (void)enumerateLinesUsingBlock:(void (^)(String *line, BOOL *stop))block;
 - (ComparisonResult)caseInsensitiveCompare:(String *)other;
 - (String *)stringByPaddingToLength:(UInteger)length withString:(String *)pad startingAtIndex:(UInteger)start;
 - (String *)stringByAppendingFormat:(String *)format, ...;
@@ -225,6 +226,9 @@ __attribute__((objc_root_class)) @interface Struct
 @property(readonly) UInteger count;
 - (MutableArray<T> *)mutableCopy;
 - (String *)componentsJoinedByString:(String *)separator;
+- (Array<T> *)sortedArrayUsingComparator:(id)comparator;
+- (Array<T> *)sortedArrayUsingSelector:(SEL)comparator;
+- (void)enumerateObjectsUsingBlock:(void (^)(T object, UInteger index, BOOL *stop))block;
 - (T)objectAtIndexedSubscript:(UInteger)index;
 @end
 @interface MutableArray<T> : Array<T>
@@ -242,6 +246,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (void)addObjectsFromArray:(Array<T> *)others;
 - (void)sort;
 - (void)sortUsingComparator:(id)comparator;
+- (void)sortUsingSelector:(SEL)comparator;
 - (void)removeLastObject;
 - (void)removeAllObjects;
 @end
@@ -251,6 +256,7 @@ __attribute__((objc_root_class)) @interface Struct
 - (V)objectForKeyedSubscript:(K)key;
 - (V)objectForKey:(K)key;
 @property(readonly) Array<K> *allKeys;
+- (void)enumerateKeysAndObjectsUsingBlock:(void (^)(K key, V value, BOOL *stop))block;
 @property(readonly) Array<V> *allValues;
 - (K)keyAtIndex:(UInteger)index;
 - (V)valueAtIndex:(UInteger)index;
