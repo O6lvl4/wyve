@@ -366,6 +366,8 @@ pub struct Module {
     pub defs: Vec<Constant>,
     /// The arrays outside of methods, `const int days[] = {31, 28};`: the name, its line, and what declares it in a method that uses it
     pub arrays: Vec<(String, u64, Vec<Stmt>)>,
+    /// Which of `defs` belong together, for each enumeration that is a type
+    pub enums: Vec<Vec<usize>>,
     pub structs: Vec<(String, Vec<Field>)>,
     /// The properties that are `readonly`: of which struct, and which
     pub readonly: Vec<(String, String)>,
@@ -383,7 +385,7 @@ pub struct Module {
 impl Module {
     pub fn empty() -> Module {
         Module {
-            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(),
+            ifaces: Vec::new(), impls: Vec::new(), extensions: Vec::new(), defs: Vec::new(), arrays: Vec::new(), enums: Vec::new(),
             structs: Vec::new(), readonly: Vec::new(), shared: Vec::new(), columnar: Vec::new(), devices: Vec::new(), interrupts: Vec::new(), objects: Vec::new(),
         }
     }

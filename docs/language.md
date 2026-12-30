@@ -235,8 +235,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
-As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`, so a
-`switch` does not say which of its names are missing.
+As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
+all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
 by the width or more, and a cast whose value does not fit.

@@ -3477,7 +3477,9 @@ impl Parser {
             }
             "enum" => {
                 self.enum_head()?;
+                let first = m.defs.len();
                 self.enumeration(m, line)?;
+                m.enums.push((first..m.defs.len()).collect());
                 if self.is(";") {
                     return fail(line, String::from("this enumeration has no name after its `}`"));
                 }
