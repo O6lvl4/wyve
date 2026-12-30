@@ -6,11 +6,11 @@ permissions:
   contents: read
 jobs:
   lab:
-    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]}}
+    strategy: {fail-fast: false, matrix: {turn: [1, 2, 3, 4, 5, 6, 7, 8]}}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - run: |
           grep -m1 'model name' /proc/cpuinfo; clang --version | head -1
           f="-O3 -march=native -mllvm -unroll-threshold=150 -mllvm -inlinehint-threshold=700 -w"
-          for o in gather no-gather gather no-gather; do x=; [ $o = no-gather ] && x=-mno-gather; clang $f $x -c num.ll -o w.o; clang -O2 -w m.c w.o -lm -o m && ./m $o; done
+          for o in old new; do clang $f -c $o.ll -o w.o; clang -O3 -march=native -ffp-contract=off -w m.c w.o -lm -o m && echo "row $o" && ./m; done
