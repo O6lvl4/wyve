@@ -269,11 +269,11 @@ fn objects(dir: &Folder, file: &str, todo: &[emit::Part], main: bool, quick: boo
     let how = format!("{} #[{}] #[{}]", tool(&clang_path(), &["--version"])?, level_of(quick).join(", "), flags.join(", "));
     let mut running: Vec<Job> = Vec::new();
     let mut made = false;
-    for (k, q) in todo.iter().enumerate() {
+    for (k, text) in emit::emit_parts(file, todo, on).iter().enumerate() {
         if running.len() == WORKERS {
             running.remove(0).finish()?;
         }
-        if let Some(j) = Job::start(cache.as_deref(), &how, quick, &flags, &emit::emit_part(file, q, on), &dir.file(&format!("{k}")))? {
+        if let Some(j) = Job::start(cache.as_deref(), &how, quick, &flags, text, &dir.file(&format!("{k}")))? {
             running.push(j);
             made = true;
         }
@@ -311,8 +311,7 @@ fn compiled(dir: &Folder, file: &str, prog: &Prog, main: bool, quick: bool, wait
     // if there are enough clangs that wait, they get the pieces, and the others are told that there is nothing
     if many > 0 && many >= todo.len() {
         let on = machine_for(wants_unit(prog));
-        let texts: Vec<String> = todo.iter().map(|q| emit::emit_part(file, q, on)).collect();
-        waiting.finish(&texts)?;
+        waiting.finish(&emit::emit_parts(file, &todo, on))?;
         return Ok(if many == 1 { None } else { Some((0..todo.len()).map(|k| dir.file(&format!("{k}.o"))).collect()) });
     }
     waiting.cancel();
