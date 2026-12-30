@@ -5792,6 +5792,20 @@ def one_name():
 
 
 tests["one name for variables of different kinds"] = one_name
+def kinds_by_chance(k):
+    sys.path.insert(0, str(HERE / "tests")); from random_kinds import program
+    with tempfile.TemporaryDirectory() as d:
+        text, want = program(k); f = Path(d) / "a.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, f"{rc} {out[:600]}")
+for k in range(4): tests[f"one name for several kinds, by chance {k}"] = lambda k=k: kinds_by_chance(k)
+def pairs_of_kinds():
+    """Each kind of variable after each other one, by the same name, in blocks and in pools."""
+    sys.path.insert(0, str(HERE / "tests")); from random_kinds import KINDS, pair
+    with tempfile.TemporaryDirectory() as d:
+        def one(job):
+            n, (a, b, how) = job; f = Path(d) / f"{n}.wyv"
+            for seed in range(3): f.write_text(pair(a, b, how, seed)); rc, out = run(WYVEC, "check", f); expect(rc == 0, f"{a}, then {b}, {how} {seed}: {out[:300]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, enumerate((a, b, how) for how in ("{", "@autoreleasepool {") for a in KINDS for b in KINDS)))
+tests["one name for two kinds, all pairs"] = pairs_of_kinds
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
 took = {}
