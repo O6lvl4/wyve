@@ -4361,6 +4361,40 @@ COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self
             (("@property (readonly) int id2;", "- (instancetype)init { self = [super init]; _id2 = 5; return self; }", 'S t = [[S alloc] init]; Log(@"%d", t.id2);'), 0, "5\n"),
             (("@property int n; @property (readonly) int m;", "- (int)n { return self.n; } - (int)m { return _m; }", 's.n = 4; Log(@"%d %d %d", s.n, [s n], s.m);'), 0, "4 4 0\n"), (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
 tests["computed properties"] = computed
+def no_object():
+    """`nil` is for objects. Several of them in one declaration, and one that a `for` goes on with."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(NIL_TOP + NIL[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(NIL, pool.map(one, range(len(NIL)))): expect(bool(rc) == bool(want) and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+NIL_TOP = """@interface N : Object
+@property int k;
+@property (strong) N *a, *b;
+@end
+@implementation N
+@end
+@interface T
++ (int)f:(N *)n;
++ (N *)g:(int)k;
+@end
+@implementation T
++ (int)f:(N *)n { return n == nil ? -1 : n.k; }
++ (N *)g:(int)k { if (k < 0) return nil; N *n = [[N alloc] init]; n.k = k; return n; }
+@end
+int main(void) { @autoreleasepool { N *n = [T g:4], *m = nil, *z; """
+NIL = [('Log(@"%d %d %d %d", [T f:nil], [T f:n], m == nil, nil != n); m = n.k > 3 ? n : nil; Log(@"%d %d", m == n, z == m);', 0, "-1 4 1 1\n1 0\n"),
+       ('n.a = [T g:5]; n.a.b = n; Log(@"%d", n.a.b.k); n.a.b = nil; n.a = nil; Log(@"%d %d", n.a == nil, [T g:-1] == nil);', 0, "4\n1 1\n"),
+       ('[n setA:n]; [n setA:nil]; m = n; m = nil; if (n.a != nil || !(nil == m)) Log(@"no");', 0, ""),
+       ('n.b = [T g:6]; for (N *e = n, *f = nil; e != nil; e = e.b) { if (f) { Log(@"%d %d", f.k, e.k); continue; } f = e; }', 0, "4 6\n"),
+       ('auto x = nil; Log(@"%d", n.k);', 1, "the type of `x` is not clear here"), ('N *q = n, r; Log(@"%d", q.k);', 1, "expected `;`, found `,`"),
+       ('Log(@"%d", m.k);', 1, "run-time checks"), ('for (N *e in n) { }', 1, "after `N`"),
+       *[(x, 1, "there is no `nil`") for x in ('int x = nil; Log(@"%d", x);', 'Log(@"%d", nil == nil);', 'if (n.k == nil) Log(@"x");', 'if (nil) Log(@"x");')]]
+tests["objects: nil"] = no_object
+def objects_by_chance():
+    """The same steps in Python, which counts owners as Objective-C does."""
+    sys.path.insert(0, str(HERE / "tests")); from random_objects import check
+    for seed in (1, 2): same, says = check(WYVEC, seed, 25); expect(same, says)
+tests["objects by chance"] = objects_by_chance
 def foundation_lines():
     """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
     sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING

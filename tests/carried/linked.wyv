@@ -1,0 +1,55 @@
+@interface Link : Object
+@property int value;
+@property (strong) Link *next;
+@end
+@implementation Link
+@end
+@interface Stack : Object
+@property (strong) Link *top;
+@property UInteger count;
+- (void)push:(int)value;
+- (int)pop;
+- (void)reverse;
+- (void)sort;
+@end
+@implementation Stack
+- (void)push:(int)value { Link *l = [[Link alloc] init]; l.value = value; l.next = _top; _top = l; _count++; }
+- (int)pop { if (!_top) return 0; int v = _top.value; _top = _top.next; _count--; return v; }
+- (void)reverse {
+    Link *done = nil, *at = _top;
+    while (at) { Link *next = at.next; at.next = done; done = at; at = next; }
+    _top = done;
+}
++ (Link *)merge:(Link *)a with:(Link *)b {
+    if (!a) return b;
+    if (!b) return a;
+    if (a.value <= b.value) { a.next = [self merge:a.next with:b]; return a; }
+    b.next = [self merge:a with:b.next];
+    return b;
+}
++ (Link *)sorted:(Link *)a {
+    if (!a || !a.next) return a;
+    Link *slow = a, *fast = a.next;
+    while (fast && fast.next) { slow = slow.next; fast = fast.next.next; }
+    Link *b = slow.next;
+    slow.next = nil;
+    return [Stack merge:[Stack sorted:a] with:[Stack sorted:b]];
+}
+- (void)sort { self.top = [Stack sorted:self.top]; }
+- (String *)description {
+    MutableArray<String *> *parts = [MutableArray array];
+    for (Link *l = _top; l != nil; l = l.next) [parts addObject:[String stringWithFormat:@"%d", l.value]];
+    return [String stringWithFormat:@"<%lu: %@>", _count, [parts componentsJoinedByString:@" -> "]];
+}
+@end
+int main(void) { @autoreleasepool {
+    Stack *s = [Stack new];
+    Log(@"%@", [s description]);
+    for (int i = 0; i < 12; i++) [s push:(i * 7) % 12];
+    Log(@"%@", [s description]);
+    Log(@"%d %d", [s pop], [s pop]);
+    [s reverse]; Log(@"%@", [s description]);
+    [s sort]; Log(@"%@", [s description]);
+    while (s.count) [s pop];
+    Log(@"%@ %d", [s description], [s pop]);
+} return 0; }

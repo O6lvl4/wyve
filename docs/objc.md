@@ -27,7 +27,7 @@ subscripts, `mutableCopy`, `[[… alloc] init]` and `new`, `instancetype`, `self
 |---|---|
 | Structs have methods, and an object is a struct: `Ball b`, not `Ball *b`, also from `[[Ball alloc] init]` | It is a value. Nothing is retained, released or shared |
 | Arrays and dictionaries say what is in them, `Array<int> *`, and hold numbers and structs themselves | No boxes: `@1` in a literal is `1` |
-| No `nil`, `isKindOfClass:`, or `id` without a protocol | A name always leads to something, and its type is known |
+| No `nil` but for an `Object`, no `isKindOfClass:`, or `id` without a protocol | Any other name always leads to something, and its type is known |
 | No inheritance or `respondsToSelector:` | Which method a call runs is known when compiling |
 | `id<Player>` is only the type of a parameter, and one of a struct, without a `*` | The method is there once for each type that is a `Player`, so that it costs nothing |
 | A type has all methods of its protocol: no `@optional` | Nobody asks while the program runs |
