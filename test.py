@@ -5271,6 +5271,36 @@ def returned_dictionaries():
             expect((rc != 0 and ("error: " in out or "unsupported: " in out) and clean) if want == "!" else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_BY_KEY_RETURNED))))
 
+PART_AS_ARGUMENT = '@interface Q : Struct\n@property int k;\n@property String *s;\n@property MutableArray<int> *xs;\n@property MutableDictionary<int> *d;\n@end\n@implementation Q\n@end\n@interface P : Struct\n@property int k;\n@property double w;\n@end\n@implementation P\n@end\n@interface B : Struct\n@property int id;\n@property MutableArray<Q> *v;\n@property MutableArray<P> *p;\n@property Array<P> *fixed;\n@property MutableArray<Dictionary<int> *> *w;\n- (int)own;\n- (int)both:(Array<Q> *)other;\n@end\n@interface U\n+ (int)f:(Array<Q> *)v;\n+ (int)two:(Array<P> *)a and:(Array<P> *)b;\n+ (String *)names:(Array<Q> *)v;\n+ (Q)last:(Array<Q> *)v;\n+ (int)deep:(Array<Q> *)v at:(int)i;\n+ (int)sum:(Array<Dictionary<int> *> *)v;\n+ (void)grow:(MutableArray<P> *)v;\n@end\n@implementation B\n- (int)own { return [U f:self.v] + [U two:self.p and:self.p]; }\n- (int)both:(Array<Q> *)other { return [U f:self.v] * 100 + [U f:other]; }\n@end\n@implementation U\n+ (int)f:(Array<Q> *)v { int t = 0; for (Q q in v) { t += q.k; for (int x in q.xs) { t += x; } t += q.d[@"a"]; } return t * 10 + (int)v.count; }\n+ (int)two:(Array<P> *)a and:(Array<P> *)b { int t = 0; for (P p in a) { t += p.k; } for (P p in b) { t += p.k * 10; } return t; }\n+ (String *)names:(Array<Q> *)v { MutableString *s = [MutableString string]; for (Q q in v) { [s appendString:q.s]; } return s; }\n+ (Q)last:(Array<Q> *)v { return v.lastObject; }\n+ (int)deep:(Array<Q> *)v at:(int)i { return i == 0 ? v[0].k : [U deep:v at:i - 1] + v[i].k; }\n+ (int)sum:(Array<Dictionary<int> *> *)v { int t = 0; for (Dictionary<int> *d in v) { t += d[@"a"]; } return t; }\n+ (void)grow:(MutableArray<P> *)v { P p; p.k = 9; [v addObject:p]; }\n@end\n'
+PART_AS_ARGUMENT_MAIN = 'int main(void) { B b; Q q; q.k = 3; q.s = @"x"; [q.xs addObject:7]; q.d[@"a"] = 5; [b.v addObject:q]; q.k = 4; q.s = @"yy"; [b.v addObject:q]; P p; p.k = 2; [b.p addObject:p]; p.k = 3; [b.p addObject:p]; [b.w addObject:@{@"a": 6}]; '
+WITH_PART_AS_ARGUMENT = [
+    ('Log(@"%d", [U f:b.v]);', '312'),
+    ('Log(@"%@", [U names:b.v]);', 'xyy'),
+    ('Log(@"%d", [U two:b.p and:b.p]);', '55'),
+    ('MutableArray<P> *o = [MutableArray array]; [o addObject:p]; Log(@"%d %d", [U two:o and:b.p], [U two:b.p and:o]);', '53 35'),
+    ('Array<Q> *xs = b.v; Log(@"%d %lu", [U f:xs], xs.count);', '312 2'),
+    ('Log(@"%d %d", [b own], [b both:b.v]);', '367 31512'),
+    ('MutableArray<B> *bs = [MutableArray array]; [bs addObject:b]; [bs addObject:b]; Log(@"%d", [U f:bs[1].v]);', '312'),
+    ('MutableDictionary<B> *d = [MutableDictionary dictionary]; d[@"a"] = b; Log(@"%d %d", [U f:d[@"a"].v], [U f:d[@"zz"].v]);', '312 0'),
+    ('Q l = [U last:b.v]; [l.xs addObject:1]; Log(@"%@ %lu %lu", l.s, l.xs.count, b.v[1].xs.count);', 'yy 2 1'),
+    ('B e; Log(@"%d", [U f:e.v]);', '0'),
+    ('Log(@"%d", [U deep:b.v at:1]);', '7'),
+    ('int t = 0; for (int i = 0; i < 3; i++) { [b.p addObject:p]; t += [U two:b.p and:b.p]; } Log(@"%d", t);', '363'),
+    ('[b.w addObject:@{@"a": 1}]; Log(@"%d", [U sum:b.w]);', '7'),
+    ('b.fixed = b.p; Log(@"%d", [U two:b.fixed and:b.p]);', '55'),
+    ('@autoreleasepool { Log(@"%d", [U f:b.v]); }', '312'),
+    ('B c = b; [c.v removeLastObject]; Log(@"%d %d", [U f:b.v], [U f:c.v]);', '312 151'),
+    ('[U grow:b.p];', '!needs an array that can grow'),
+    ('Log(@"%d", [U f:b.p]);', '!this array holds `P`'),
+]
+def parts_as_arguments():
+    """An array of structs that is a property is passed as it is, whatever is in the structs."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(j):
+            (body, want), f = WITH_PART_AS_ARGUMENT[j], Path(d) / f"g{j}.wyv"; f.write_text(PART_AS_ARGUMENT + PART_AS_ARGUMENT_MAIN + body + " return 0; }\n"); rc, out = run(WYVEC, "run", f)
+            expect((rc != 0 and want[1:] in out and "rooms" not in out) if want.startswith("!") else (rc == 0 and out == want + "\n"), f"{body}: {rc} {out[:400]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(WITH_PART_AS_ARGUMENT))))
+
 def exchanged():
     """Two elements of an array of structs change places, and one of the array itself is inserted; and a name in a pool and outside."""
     with tempfile.TemporaryDirectory() as d:
@@ -5401,6 +5431,7 @@ for s in METHOD_SABOTAGE[:2]:
 for s in COLUMN_SABOTAGE:
     tests[f"oracle catches: {s[0]}"] = sabotage(*s, HERE / "tests/columns.wyv")
 tests["returned dictionaries"] = returned_dictionaries
+tests["arrays of structs in structs as arguments"] = parts_as_arguments
 for k in range(CHANCE_PARTS):
     tests[f"methods of arrays, by chance {k}"] = lambda k=k: lists_by_chance(k)
     tests[f"returned arrays, uses {k}"] = lambda k=k: giving(k)

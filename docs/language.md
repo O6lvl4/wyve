@@ -792,6 +792,9 @@ It has what every dictionary has but the sorted indexes. A method that takes a `
 is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
 what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
+An array that is a property is an argument for an `Array` as it is, `[Bank total:self.accounts]`, also one of structs, whatever these have in them. Nothing is
+copied. Where a method takes a `MutableArray`, take a copy and put it back.
+
 An array of strings can be a property in the same way:
 
 ```objc
