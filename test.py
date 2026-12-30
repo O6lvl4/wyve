@@ -4148,6 +4148,10 @@ def computed():
             f.write_text(f"@interface S : Struct\n@property int k;\n{more}\n@end\n@implementation S\n{methods}\n@end\nint main(void) {{ @autoreleasepool {{ S s = [S new]; s.k = 3; {body} }} return 0; }}\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (what, want, says), (rc, out) in zip(COMPUTED, pool.map(one, range(len(COMPUTED)))): expect(rc == want and (says in out if rc else out == says), f"{what}: {rc} {out[:400]}")
+        # what an extension makes `readwrite` is stored
+        f = Path(d) / "own.wyv"; top = "@interface S : Struct\n@property (readonly) int m;\n- (void)up;\n@end\n@interface S ()\n@property (readwrite) int m;\n@end\n@implementation S\n- (void)up { self.m += 2; }\n"
+        f.write_text(top + '@end\nint main(void) { S s = [S new]; [s up]; Log(@"%d", s.m); return 0; }\n'); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "2\n", out)
+        f.write_text(top + '- (int)m { return 7; }\n@end\nint main(void) { return 0; }\n'); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "a property that is stored" in out, out)
 COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self.k / 2.0; }", 'Log(@"%g %g", s.half, [s half]);'), 0, "1.5 1.5\n"),
             (("@property (readonly) String *name; @property (readonly) Array<int> *all;", '- (String *)name { return [String stringWithFormat:@"n%d", _k]; } - (Array<int> *)all { return @[@1, @(self.k)]; }', 'Log(@"%@ %zu %d", s.name, s.all.count, s.all[1]);'), 0, "n3 2 3\n"),
             (("@property (readonly) BOOL empty; - (void)up;", "- (BOOL)empty { return _k == 0; } - (void)up { if (!self.empty) { _k++; } }", '[s up]; Array<S> *l = @[s]; int (^f)(int) = ^(int x) { return s.empty ? x : 2; }; Log(@"%d %d %d %d", s.k, s.empty, l[0].empty, f(1));'), 0, "4 0 0 2\n"),
