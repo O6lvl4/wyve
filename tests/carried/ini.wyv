@@ -1,0 +1,51 @@
+@interface String (Trim)
+- (String *)trimmed;
+- (BOOL)isBlank;
+@end
+@implementation String (Trim)
+- (String *)trimmed { return [self stringByTrimmingCharactersInSet:[CharacterSet whitespaceAndNewlineCharacterSet]]; }
+- (BOOL)isBlank { return [[self trimmed] length] == 0; }
+@end
+@interface Settings : Struct
+@property (nonatomic, readonly) Dictionary<String *, String *> *values;
+@property (nonatomic, readonly) UInteger mistakes;
+- (instancetype)initWithText:(String *)text;
+- (String *)stringForKey:(String *)key orDefault:(String *)other;
+- (Integer)integerForKey:(String *)key;
+- (BOOL)boolForKey:(String *)key;
+@end
+@implementation Settings { MutableDictionary<String *, String *> *_all; }
+- (instancetype)initWithText:(String *)text {
+    self = [super init];
+    if (self) {
+        _all = [MutableDictionary dictionary];
+        String *section = @"";
+        for (String *raw in [text componentsSeparatedByString:@"\n"]) {
+            String *line = [raw trimmed];
+            if ([line isBlank] || [line hasPrefix:@";"]) { continue; }
+            if ([line hasPrefix:@"["] && [line hasSuffix:@"]"]) {
+                section = [line substringWithRange:MakeRange(1, line.length - 2)];
+                continue;
+            }
+            Result<Range> *found = [line rangeOfString:@"="];
+            if (found.error) { _mistakes++; continue; }
+            Range at = found.value;
+            String *key = [[line substringToIndex:at.location] trimmed];
+            String *value = [[line substringFromIndex:at.location + 1] trimmed];
+            _all[[String stringWithFormat:@"%@.%@", section, key]] = value;
+        }
+    }
+    return self;
+}
+- (Dictionary<String *, String *> *)values { return _all; }
+- (String *)stringForKey:(String *)key orDefault:(String *)other { return [_all containsKey:key] ? _all[key] : other; }
+- (Integer)integerForKey:(String *)key { return [_all[key] integerValue]; }
+- (BOOL)boolForKey:(String *)key { return [_all[key] boolValue]; }
+@end
+int main(void) { @autoreleasepool {
+    Settings s = [[Settings alloc] initWithText:@"; a comment\n[window]\nwidth = 640\n height=480 \ntitle = Hello = World\nbroken\n\n[user]\nname=Ann\nadmin = yes\n"];
+    Log(@"%lu %lu", s.values.count, s.mistakes);
+    Dictionary<String *, String *> *values = [s values];
+    for (String *key in [values.allKeys sortedArrayUsingSelector:@selector(compare:)]) { Log(@"%@ -> \"%@\"", key, values[key]); }
+    Log(@"%ld %d %@", ([s integerForKey:@"window.width"] * [s integerForKey:@"window.height"]), [s boolForKey:@"user.admin"], [s stringForKey:@"user.mail" orDefault:@"none"]);
+} return 0; }

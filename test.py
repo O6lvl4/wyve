@@ -1991,10 +1991,10 @@ def evidence_validated():
     """validation.json counts only for the very files it is about, and a refusal is a failure."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); v = d / "validation.json"
-        def go(kernel=None, **change):
+        def go(kernel=None, exact={}, **change):
             if kernel is not None:
                 sha = lambda f: {"sha256": hashlib.sha256((d / f).read_bytes()).hexdigest()}
-                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel}}, **change}))
+                v.write_text(json.dumps({"ir": sha("kernels.ll"), "object": sha("kernels.o"), "kernels": {"Saxpy_saxpy_x_y_count_": {"obj": kernel, "exact-obj": exact}}, **change}))
             rc, out = run(WYVEC, "evidence", EX / "saxpy.wyv", "-o", d)
             f = d / "evidence.json"
             return rc, out, json.loads(f.read_text()) if f.exists() else None
@@ -2005,6 +2005,9 @@ def evidence_validated():
         expect(any(c["status"] == "open" and "lengths 67," in c["claim"] for c in claims), str(claims))
         expect(any("LLVM preserves" in c["claim"] and c["status"] == "open" for c in e["module"]))
         rc, out, e = go({"correct": [0], "refused": [33]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
+        rc, out, e = go({"correct": [0]}, {"correct": [1], "undecided": [3]}); expect(rc == 0 and e["totals"]["validated"] == 2, out)
+        expect(any("lengths 1," in c["claim"] and "rounding and all" in c["claim"] for c in e["kernels"][0]["claims"]), str(e["kernels"][0]["claims"]))
+        rc, out, e = go({"correct": [0]}, {"refused": [1]}); expect(rc == 1 and e["totals"]["failed"] == 1, out)
         for part in ("ir", "object"):
             rc, out, e = go({"correct": [0]}, **{part: {"sha256": "0" * 64}})
             expect(rc == 0 and e["totals"]["validated"] == 0 and "other files" in out, out)
@@ -2596,7 +2599,7 @@ GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
     ("MutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("MutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (Array<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
-    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = xs;", "needs an array of its own"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
+    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
     ("[m[0] shuffle];", "there is no `shuffle`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
 def grown_rows():
     rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
@@ -2612,6 +2615,21 @@ def adding():
     """Loops that add to an array that is a property keep its parts in variables: the same comes out, whatever else they do."""
     rc, out = run(WYVEC, "run", HERE / "tests/adding.wyv"); expect(rc == 0 and out == 'all 100 594350\ntwo 100 35 100 203050 476733 5.5\nmore 140 140 977000 778372\nsome 19 464359\nin 66 3 0 233007\nasks 35 942960\ncopies 40 44 640989\nself 100 147 147 278582\nagain 100 594350\npools 130 200534\n', out)
     rc, ll = run(WYVEC, "build", HERE / "tests/adding.wyv"); expect(rc == 0 and len(re.findall(r"%\S*\.room\d+ = alloca", ll)) >= 8, "no loop keeps them apart")
+
+def keeping():
+    """Strings that a property's array or dictionary keeps, added whole: of all lengths, of the text that has to grow for them, and replaced by longer ones."""
+    rc, out = run(WYVEC, "run", HERE / "tests/keeping.wyv"); expect(rc == 0 and out == "7 980341\n596278 901618\n243565 220890\n0 233781\n", out)
+
+def stretching():
+    """What a function grows is made longer where it is if nothing else leads to it, wherever that function is called from. `s` is another name."""
+    ways = lambda ll: set(re.findall(r"@wyve_pool_stretch\(ptr %\S+, i64 %\S+, i64 %\S+, i1 (\w+)\)", ll.split("@G_more_(", 1)[1].split("\n}\n")[0]))
+    f = HERE / "tests/stretching.wyv"
+    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "abc 203 90 120\n", out)
+    rc, ll = run(WYVEC, "build", f); expect(rc == 0 and ways(ll) == {"false"}, f"with another name: {ways(ll)}")
+    with tempfile.TemporaryDirectory() as d:
+        g = Path(d) / "one.wyv"; g.write_text(f.read_text().replace("    String *s = t;\n", "").replace("%@ %d %d %d\", s, ", "%d %d %d\", "))
+        rc, out = run(WYVEC, "run", g); expect(rc == 0 and out == "203 90 120\n", out)
+        rc, ll = run(WYVEC, "build", g); expect(rc == 0 and ways(ll) == {"true"}, f"with one name: {ways(ll)}")
 
 def chosen_at_start():
     """A program for any x86 looks at its start whether there are masked loads, and compares 8 to 32 bytes with them if so. The oracle has both ways, by the machine it is on."""
@@ -3690,7 +3708,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -4280,7 +4298,8 @@ PICKS = [
 tests["arrays picked from others"] = picks
 def carried_over():
     """Programs as they are in Objective-C, but for names, against what they print with Foundation. And lines like theirs."""
-    for f in sorted((HERE / "tests/carried").glob("*.wyv")): rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f.with_suffix(".txt").read_text(), f"{f.name}: {rc} {out[:600]}")
+    def whole(f): rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f.with_suffix(".txt").read_text(), f"{f.name}: {rc} {out[:600]}")
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(whole, sorted((HERE / "tests/carried").glob("*.wyv"))))
     with tempfile.TemporaryDirectory() as d:
         def one(k):
             f = Path(d) / f"{k}.wyv"; f.write_text(CARRIED_TOP + CARRIED[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
@@ -4333,6 +4352,49 @@ COMPUTED = [(("@property (readonly) double half;", "- (double)half { return self
             (("@property (readonly) int id2;", "- (instancetype)init { self = [super init]; _id2 = 5; return self; }", 'S t = [[S alloc] init]; Log(@"%d", t.id2);'), 0, "5\n"),
             (("@property int n; @property (readonly) int m;", "- (int)n { return self.n; } - (int)m { return _m; }", 's.n = 4; Log(@"%d %d %d", s.n, [s n], s.m);'), 0, "4 4 0\n"), (("@property int n;", "- (int)n { return 7; }", ""), 1, "a property that is stored, and a method as well"), (("@property int n;", "- (void)setN:(int)n { _n = n * 2; }", ""), 1, "would not call this")]
 tests["computed properties"] = computed
+def foundation_lines():
+    """Each of the lines in `tests/foundation.py`. What is missing there must not work by now, or it belongs with the others."""
+    sys.path.insert(0, str(HERE / "tests")); from foundation import DONE, MISSING
+    # many go into one program; what brings types of its own does not
+    plain = [w for w in DONE if not w[4]]; jobs = [plain[i::4] for i in range(4)] + [[w] for w in DONE + MISSING if w[4] or w in MISSING]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k):
+            job = jobs[k]; at = Path(d) / str(k); at.mkdir(); (at / "in.txt").write_text("file\n"); f = at / "a.wyv"; names = [f"+ (int)p{i}" for i in range(len(job))]
+            f.write_text(job[0][4] + "@interface Lines\n" + "".join(f"{n};\n" for n in names) + "@end\n@implementation Lines\n" + "".join(f"{n}\n{{\n    @autoreleasepool {{\n        {w[2]}\n    }}\n    return 0;\n}}\n" for n, w in zip(names, job))
+                         + "@end\nint main(void) {\n" + "".join(f'    if ([Lines p{i}] != 0) {{ return 1; }} Log(@"\\n=end");\n' for i in range(len(job))) + "    return 0;\n}\n")
+            p = subprocess.run([WYVEC, "run", f], cwd=at, capture_output=True, text=True); said = p.stdout.split("\n=end\n")
+            if job[0] in MISSING: return expect(p.returncode != 0 or said[0].strip() != job[0][3].strip(), f"{job[0][1]} works by now")
+            expect(p.returncode == 0, f"{[w[1] for w in job][:3]}: {(p.stdout + p.stderr)[-600:]}")
+            for w, out in zip(job, said): expect(out.strip() == w[3].strip(), f"{w[0]}: {w[1]}: {out[:300]}")
+        with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(len(jobs))))
+tests["what Foundation has"] = foundation_lines
+def second_names():
+    """`Array<int> *b = a;` is another name for `a`, and `[FileManager defaultManager]` one for `File`."""
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"{k}.wyv"; f.write_text(in_main("@autoreleasepool { " + SECOND[k][0] + " }")); return run(WYVEC, "run", f)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for (body, want, says), (rc, out) in zip(SECOND, pool.map(one, range(len(SECOND)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+GROWS = "MutableArray<int> *a = [MutableArray array]; [a addObject:1]; "
+SECOND = [('Array<String *> *a = @[@"x", @"y"]; Array<String *> *b = a; for (String *s in b) { Print(@"%@", s); } Log(@"%zu %@", b.count, b[0]);', 0, "xy2 x\n"),
+          (GROWS + 'Array<int> *b = a; [a addObject:2]; Log(@"%zu %d", b.count, b[1]);', 0, "2 2\n"),
+          (GROWS + 'MutableArray<int> *b = a; [b addObject:2]; b[0] = 7; int s = 0; for (int x in b) { s += x; } for (UInteger i = 0; i < b.count; i++) { s += b[i]; } Log(@"%d %zu", s, a.count);', 0, "18 2\n"),
+          (GROWS + "Array<int> *b = a; [b addObject:2];", 1, "`b` does not change"), ("Array<double> *a = @[@1.5]; Array<int> *b = a;", 1, "an array gets its name from"),
+          ('Array<int> *a = @[@1]; Array<int> *b = a; int (^f)(int) = ^(int x) { return b[0] + x; }; Log(@"%d", f(1));', 0, "2\n"),
+          ('FileManager *files = [FileManager defaultManager]; Log(@"%d %d", [files fileExistsAtPath:@"/"], [[FileManager defaultManager] fileExistsAtPath:@"/no such"]);', 0, "1 0\n"),
+          ('ProcessInfo *info = [ProcessInfo processInfo]; Log(@"%zu %d", info.arguments.count, [info systemUptime] > 0);', 0, "1 1\n")]
+tests["second names"] = second_names
+def closed_switches():
+    """A `return` for each name of an enumeration is one for every path. What has no name stops the program. And dictionaries among a class's variables."""
+    top = "typedef enum : int { Red, Green = 5, Blue } Color;\n@interface T\n+ (int)of:(Color)c;\n+ (String *)name:(Color)c;\n@end\n@implementation T\n+ (int)of:(Color)c { switch (c) { BODY } }\n+ (String *)name:(Color)c { switch (c) { case Red: return @\"red\"; case Green: { return @\"green\"; } case Blue: return @\"blue\"; } }\n@end\n"
+    all3 = "case Red: return 1; case Green: if (c > 9) { return 9; } return 2; case Blue: return 3;"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "s.wyv"
+        for body, main, want, says in [(all3, 'Log(@"%d %d %@ %@", [T of:Red], [T of:Blue], [T name:Green], [T name:Blue]);', 0, "1 3 green blue\n"), (all3, 'int n = 1; for (int i = 0; i < 2; i++) { n += 1; } Log(@"%d", [T of:(Color)n]);', None, ""),
+                                       ("case Red: return 1; case Blue: return 3;", "", 1, "has nothing for `Green`"), ("case Red: return 1; case Green: break; case Blue: return 3;", "", 1, "not every path returns"), ("case 0: return 1; case 5: return 2; case 6: return 3;", "", 1, "not every path returns")]:
+            f.write_text(top.replace("BODY", body) + in_main(main)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if want is None else rc == want and (says in out if rc else says == out), f"{body} {main}: {rc} {out[:300]}")
+        f.write_text("@interface S : Struct\n- (int)go;\n@end\n@implementation S { MutableDictionary<String *, String *> *_all; int _n; MutableDictionary<int, double> *_more; }\n- (instancetype)init { self = [super init]; _all = [MutableDictionary dictionary]; return self; }\n"
+                     '- (int)go { _all[@"a"] = @"b"; _more[4] = 2.5; _n = 3; return (int)_all.count + (int)_more[4] + _n; }\n@end\n' + in_main('S s = [S new]; Log(@"%d", [s go]);')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "6\n", out)
+tests["switches without a default"] = closed_switches
 def size_fields():
     """Fields `count` and `length` of what is in an array, beside how many there are."""
     with tempfile.TemporaryDirectory() as d:

@@ -108,7 +108,7 @@ pub fn shown(t: Number) -> &'static str {
 }
 
 /// The type in the names of the prelude's functions that there are one of for each type.
-fn word(t: Number) -> &'static str {
+pub fn word(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
         Number::Int64 => "int64",
@@ -3622,7 +3622,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
         }
     }
     let gives = gives_array(s);
-    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !body.last().map_or(false, |s| goes_on(s)) {
+    if (s.flat.ret.is_some() || gives.is_some()) && !b.ends() && !crate::given::ends(body) {
         return Err(vec![mistake(line, String::from("not every path returns a value"))]);
     }
     for r in records.iter_mut() {
@@ -3632,7 +3632,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
     // these are freed where it returns, and it may be stopped before that
     let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.names().contains(&b.name)).map_or(1, |r| r.fields.len() as u64);

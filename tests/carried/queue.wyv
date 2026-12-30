@@ -1,0 +1,69 @@
+typedef enum : int { JobStateWaiting = 1, JobStateRunning, JobStateDone } JobState;
+@interface Job : Struct
+@property (nonatomic, copy) String *title;
+@property (nonatomic) Integer priority;
+@property (nonatomic) Integer left;
+@property (nonatomic) JobState state;
+@end
+@implementation Job
+@end
+@interface Queue : Struct
+- (void)push:(Job )job;
+- (Job )pop;
+- (UInteger)count;
+- (BOOL)isEmpty;
+@end
+@implementation Queue { MutableArray<Job> *_heap; }
+- (instancetype)init { if ((self = [super init])) { _heap = [MutableArray new]; } return self; }
+- (BOOL)is:(UInteger)a before:(UInteger)b { return _heap[a].priority > _heap[b].priority; }
+- (void)push:(Job )job {
+    [_heap addObject:job];
+    UInteger i = _heap.count - 1;
+    while (i > 0) {
+        UInteger up = (i - 1) / 2;
+        if (![self is:i before:up]) { break; }
+        [_heap exchangeObjectAtIndex:i withObjectAtIndex:up];
+        i = up;
+    }
+}
+- (Job )pop {
+    Job top = _heap.firstObject;
+    Job last = _heap.lastObject;
+    [_heap removeLastObject];
+    if (_heap.count == 0) { return top; }
+    _heap[0] = last;
+    UInteger i = 0;
+    for (;;) {
+        UInteger best = i;
+        for (UInteger k = 2 * i + 1; k <= 2 * i + 2 && k < _heap.count; k++) { if ([self is:k before:best]) { best = k; } }
+        if (best == i) { break; }
+        [_heap exchangeObjectAtIndex:i withObjectAtIndex:best];
+        i = best;
+    }
+    return top;
+}
+- (UInteger)count { return _heap.count; }
+- (BOOL)isEmpty { return self.count == 0; }
+@end
+
+@interface F
++ (String *)stateName:(JobState)s;
+@end
+@implementation F
++ (String *)stateName:(JobState)s { switch (s) { case JobStateWaiting: return @"waiting"; case JobStateRunning: return @"running"; case JobStateDone: return @"done"; } }
+@end
+int main(void) { @autoreleasepool {
+    Queue q = [Queue new];
+    Array<String *> *titles = @[@"mail", @"backup", @"print", @"scan", @"index"];
+    Array<int> *priorities = @[@3, @1, @5, @2, @4];
+    for (UInteger i = 0; i < titles.count; i++) {
+        Job j = [Job new]; j.title = titles[i]; j.priority = [priorities[i] integerValue]; j.left = (Integer)titles[i].length; j.state = JobStateWaiting;
+        [q push:j];
+    }
+    int turn = 0;
+    while (![q isEmpty]) {
+        Job j = [q pop]; j.state = JobStateRunning; j.left -= 3; turn++;
+        if (j.left > 0) { j.priority -= 2; Log(@"%2d %@ %@ %ld", turn, j.title, [F stateName:j.state], j.left); [q push:j]; }
+        else { j.state = JobStateDone; Log(@"%2d %@ %@", turn, j.title, [F stateName:j.state]); }
+    }
+} return 0; }

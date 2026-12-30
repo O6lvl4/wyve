@@ -481,7 +481,7 @@ impl<'a> Text<'a> {
     /// Does nothing but the name `x` lead to its memory? An array gets a second name from a call that is passed it and
     /// returns one, and from a string variable that is pointed at it.
     fn is_alone(&self, x: &str) -> bool {
-        !self.f.params.iter().any(|p| p.name == x) && self.named.iter().all(|q| q.0 != x && q.1 != x)
+        self.f.alone.iter().any(|a| a == x) || !self.f.params.iter().any(|p| p.name == x) && self.named.iter().all(|q| q.0 != x && q.1 != x)
             && self.calls.iter().all(|c| c.bind.is_none() || c.args.iter().all(|a| !matches!(a, Arg::Ptr(y, _) if y == x)))
     }
 

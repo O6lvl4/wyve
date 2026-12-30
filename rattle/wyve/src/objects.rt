@@ -382,15 +382,17 @@ impl Objects {
 
 impl Program {
     /// Without objects of C, and with the strings that C gives as copies. What is left of `&` is refused here.
-    pub fn without_objects(mut self) -> E<Program> {
-        let sigs = self.ifaces.iter().chain(self.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
-        let o = Objects { all: self.objects.clone(), sigs };
-        for (t, f, of) in self.parts.iter() {
+    pub fn without_objects(self) -> E<Program> {
+        // those of the program itself come first
+        let mut program = self.without_heap()?;
+        let sigs = program.ifaces.iter().chain(program.extensions.iter()).map(|i| (i.0.clone(), i.1.clone())).collect();
+        let o = Objects { all: program.objects.clone(), sigs };
+        for (t, f, of) in program.parts.iter() {
             if let Some(n) = o.all.iter().find(|n| of.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$').any(|w| w == n.as_str())) {
-                return unsupported(self.iface(t).map_or(1, |i| i.2), format!("`{f}`, an object of C in a struct: `{n}`"));
+                return unsupported(program.iface(t).map_or(1, |i| i.2), format!("`{f}`, an object of C in a struct: `{n}`"));
             }
         }
-        for (_, defs, _) in self.impls.iter_mut() {
+        for (_, defs, _) in program.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let env: Env = d.params.iter().map(|p| (p.name.clone(), match &p.ty {
                     ty if o.taken(ty).is_some() => Known::Given(String::from(o.taken(ty).unwrap_or(""))),
@@ -401,11 +403,11 @@ impl Program {
                 *d = o.plain("", d)?;
             }
         }
-        for (n, sigs, _) in self.ifaces.iter_mut().chain(self.extensions.iter_mut()) {
+        for (n, sigs, _) in program.ifaces.iter_mut().chain(program.extensions.iter_mut()) {
             for s in sigs.iter_mut() {
                 *s = o.plain(n, s)?;
             }
         }
-        Ok(self)
+        Ok(program)
     }
 }

@@ -240,7 +240,8 @@ constant: `ColorBoth = ColorRed | ColorGreen`.
 `typedef int Meters;` gives a type another name, as does `typedef BOOL (^Before)(Ball a, Ball b);`.
 
 As in C, a case without a `break` runs on into the next. An enumeration is another word for `int`. A `switch` whose cases are names of one has to have
-all of them, or a `default`: one that is forgotten is an error. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
+all of them, or a `default`: one that is forgotten is an error. If each `return`s and nothing comes after the `switch`, that is a `return` on every path, and a
+number that has no name stops the program. For a number, `case 3:`, nothing is asked. `Color c = KindA;`, a name of another
 enumeration, is an error, too, where the type of a variable, a parameter or a property is known; `(int)KindA` is its number.
 
 These stop the program: a subscript past the end, integer overflow, division by zero, a shift
@@ -382,6 +383,8 @@ either kind, and any array whose length is known. How much is in it comes along,
     return sum;
 }
 ```
+
+`Array<int> *b = a;` is another name for the same array, as in Objective-C: nothing is copied, and what is added to `a` later is in `b` as well.
 
 For C this is `int T_sum_(const int *xs, size_t count)`.
 
@@ -1275,7 +1278,7 @@ int main(void)
 |---|---|
 | `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
 | `[File isReadableFileAtPath:path]` | Whether it can be read |
-| `[File fileExistsAtPath:path]` | Whether there is a file or a folder |
+| `[File fileExistsAtPath:path]` | Whether there is a file or a folder. `[[FileManager defaultManager] fileExistsAtPath:path]` is the same, and so for the others |
 | `[File contentsOfDirectoryAtPath:path]` | A `Result<Array<String *> *> *` with the names in a folder, in the order of their bytes and without `.` and `..`, or `NotReadable` |
 | `[File removeItemAtPath:path]` | `NO` if it is not gone. A folder has to be empty |
 | `[File createDirectoryAtPath:path]` | `NO` if it was there already, or if the folder that it is to be in is not |

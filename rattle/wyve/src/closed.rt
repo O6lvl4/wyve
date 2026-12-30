@@ -1,0 +1,100 @@
+//! A `switch` at the end of a method, with a `return` for each name of an enumeration and no `default`: every path returns, as clang
+//! sees it, too. A number that has no name stops the program there. This is done to the tokens.
+
+use crate::lex::{Kind, Token};
+
+fn is(ts: &[Token], i: usize, s: &str) -> bool {
+    ts.get(i).map_or(false, |t| t.is_symbol(s))
+}
+
+fn word(ts: &[Token], i: usize) -> Option<&String> {
+    match ts.get(i) {
+        Some(Token { kind: Kind::Word(w), .. }) => Some(w),
+        _ => None,
+    }
+}
+
+/// The names in each enumeration.
+pub fn names_of(ts: &[Token], out: &mut Vec<Vec<String>>) {
+    for i in 0..ts.len() {
+        if !ts[i].is_word("enum") {
+            continue;
+        }
+        let Some(open) = (i..ts.len().min(i + 5)).find(|k| is(ts, *k, "{")) else { continue };
+        let mut names = Vec::new();
+        let mut k = open;
+        while k < ts.len() && !is(ts, k, "}") {
+            if is(ts, k, "{") || is(ts, k, ",") {
+                names.extend(word(ts, k + 1).cloned());
+            }
+            k += 1;
+        }
+        out.push(names);
+    }
+}
+
+/// Where the `switch` at `i` opens and closes, if it is one of these.
+fn closed(ts: &[Token], i: usize, enums: &[Vec<String>]) -> Option<(usize, usize)> {
+    let mut deep = 0;
+    let mut open = None;
+    let mut cases: Vec<&String> = Vec::new();
+    let mut last_return = 0;
+    for j in i + 1..ts.len() {
+        if ["(", "[", "{", "@[", "@{", "@("].iter().any(|s| ts[j].is_symbol(s)) {
+            if deep == 0 && ts[j].is_symbol("{") {
+                open = Some(j);
+            }
+            deep += 1;
+        }
+        if [")", "]", "}"].iter().any(|s| ts[j].is_symbol(s)) {
+            deep -= 1;
+        }
+        let Some(open) = open else { continue };
+        if deep == 0 {
+            // the last thing in it is a `return` with a value, and nothing comes after the `switch`
+            let semicolon = (last_return..j).find(|k| is(ts, *k, ";"));
+            let ends = last_return > 0 && !is(ts, last_return + 1, ";") && (semicolon == Some(j - 1) || semicolon == Some(j - 2) && is(ts, j - 1, "}"));
+            let has_all = enums.iter().any(|e| !e.is_empty() && e.iter().all(|n| cases.iter().any(|c| *c == n)) && cases.iter().all(|c| e.contains(*c)));
+            return if ends && has_all && is(ts, j + 1, "}") { Some((open, j)) } else { None };
+        }
+        if ts[j].is_word("break") || ts[j].is_word("default") {
+            return None;
+        }
+        if ts[j].is_word("return") {
+            last_return = j;
+        }
+        if deep == 1 && ts[j].is_word("case") {
+            match word(ts, j + 1) {
+                Some(w) if is(ts, j + 2, ":") => cases.push(w),
+                _ => return None,
+            }
+        }
+    }
+    None
+}
+
+/// With a `default` in each of them.
+pub fn with_ends(ts: Vec<Token>, enums: &[Vec<String>]) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::with_capacity(ts.len());
+    let mut opens: Vec<usize> = Vec::new();
+    for i in 0..ts.len() {
+        if ts[i].is_word("switch") {
+            opens.extend(closed(&ts, i, enums).map(|c| c.0));
+        }
+        out.push(ts[i].clone());
+        if opens.contains(&i) {
+            let line = ts[i].line;
+            // an element that is not there: this stops the program the first time
+            for w in "default : { int none$ [ 1 ] ; UInteger one$ = 1 ; while ( YES ) { none$ [ one$ ] = 0 ; } }".split(' ') {
+                let kind = match w {
+                    "1" => Kind::Int(1),
+                    "0" => Kind::Int(0),
+                    w if w.chars().next().map_or(false, |c| c.is_alphabetic()) => Kind::Word(String::from(w)),
+                    w => Kind::Symbol(w),
+                };
+                out.push(Token { kind, line });
+            }
+        }
+    }
+    out
+}

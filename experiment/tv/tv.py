@@ -10,6 +10,8 @@ Two checks for each length n, both on the whole function, loops and remainder in
 Given a DIR, the object is the very kernels.o in it, and DIR/validation.json gets the results.
 Float operations are replaced on every side by bit operations on 32-bit words. Exact floats
 are too much for the solver. README.md says what that leaves unchecked.
+--exact 1,3 checks these lengths once more with floats as they are, rounding and all. The solver often gives up, which
+says nothing. Lengths for which nothing is computed are left out: a stencil takes 3.
 --broken damages clang's output on purpose; every damaged version must be refused."""
 import argparse, concurrent.futures as cf, hashlib, json, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -199,13 +201,22 @@ def damaged(text, asm):
         t = re.sub(old, new, text, count=1, flags=re.M)
         if t != text: yield what, t
 
+WRONG = "every sum and product another"
+
+def all_wrong(text, asm):
+    """With other arithmetic everywhere. A length for which that passes too computes nothing, so it says nothing of rounding."""
+    if asm: other = {"fadd": "fsub", "fsub": "fadd", "fmul": "fnmul", "fmadd": "fmsub"}; return re.sub(r"^\t(fadd|fsub|fmul|fmadd)(?=\ts)", lambda m: "\t" + other[m[1]], text, flags=re.M)
+    text = re.sub(r"(@llvm\.fma\.f32\(float [^,]+, float [^,]+, float )[^)]+\)", r"\g<1>0.000000e+00)", text)
+    other = {"fadd": "fsub", "fsub": "fadd", "fmul": "fadd"}; return re.sub(r"= (fadd|fsub|fmul) ", lambda m: f"= {other[m[1]]} ", text)
+
 # --- checking ----------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file"); ap.add_argument("--n", default="0,1,2,3,7,8,9,10,11,15,16,17,18,19,31,32,33,34,35,67"); ap.add_argument("--broken", action="store_true")
+    ap.add_argument("--exact", default="", help="lengths to check with exact floats", metavar="N,.."); ap.add_argument("--exact-timeout", type=int, default=120)
     ap.add_argument("--jobs", type=int, default=4); ap.add_argument("--timeout", type=int, default=50, help="seconds for each check"); ap.add_argument("--keep", help="keep the files here")
-    a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]
+    a = ap.parse_args(); lengths = [int(x) for x in a.n.split(",")]; exact = [int(x) for x in a.exact.split(",") if x]
     tmp = tempfile.TemporaryDirectory(); d = Path(a.keep or tmp.name).resolve(); d.mkdir(parents=True, exist_ok=True)
     flags, given = ["-O2", "-Wno-override-module"], Path(a.file)
     if given.is_dir():
@@ -234,12 +245,12 @@ def main():
             same = not r.returncode and words == [w for _, w, _ in code]
             yield name, src if same else Unsupported("reading it back does not give the same bytes " + r.stderr[:200])
 
-    def lift(tag, asm, kernel):
+    def lift(tag, asm, kernel, words=True):
         """assembly -> IR, by arm-tv; for all lengths at once"""
         w = Fn(text[kernel]); (d / tag).mkdir(exist_ok=True)
         sig = ", ".join(f"{t} %p{i}" for i, (t, _) in enumerate(w.params))
         (d / tag / "in.ll").write_text(TARGET + f"define void @{w.name}({sig}) {{\n  ret void\n}}\n")
-        (d / tag / "k.s").write_text(standins_asm(asm))
+        (d / tag / "k.s").write_text(standins_asm(asm) if words else asm)
         r = inside("bash", "-c", f"cd {tag} && timeout {a.timeout} backend-tv --skip-verification --save-lifted-ir --optimize-tgt=sroa,dce --asm-input=k.s in.ll")
         f = d / tag / "in.lifted.ll"
         if not f.exists(): raise Unsupported("arm-tv could not lift it: " + (r.stdout + r.stderr)[-300:])
@@ -247,11 +258,11 @@ def main():
         s = f.read_text().replace("@llvm.assert(", "@llvm.assume(")
         return Fn(s), "\n".join(re.findall(r"^declare .*?(?= #\d+$|$)", s, re.M))
 
-    def check(name, n, src, tgt, asm_side):
+    def check(name, n, src, tgt, asm_side, limit=a.timeout):
         base = re.sub(r"\W+", "_", f"{name}_{n}")
         (d / f"{base}.src.ll").write_text(src); (d / f"{base}.tgt.ll").write_text(tgt)
         t = time.time()
-        r = inside("timeout", str(a.timeout), "alive-tv", "--disable-undef-input", f"--smt-to={a.timeout * 1000}",
+        r = inside("timeout", str(limit), "alive-tv", "--disable-undef-input", f"--smt-to={limit * 1000}",
                    f"--src-unroll={n + 2}", f"--tgt-unroll={n + 2}", *(["--tgt-is-asm"] if asm_side else []), f"{base}.src.ll", f"{base}.tgt.ll")
         o = r.stdout + r.stderr; (d / f"{base}.txt").write_text(o)
         why = (re.search(r"ERROR: .*", o) or re.search(r"error: .*", o) or [""])[0]
@@ -275,13 +286,27 @@ def main():
                 else: f, extra = lift(f"lift{i}", t, k)
                 for n in lengths: jobs.append((f"{k} {side}: {what}", n, src[n], closed(f, n, side == "ir") + extra, side == "obj"))
             except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
+        for i, k in enumerate(text if exact else ()):
+            for side, whole in (("exact-ir", opt.get(k)), ("exact-obj", objects.get(k))):
+                if whole is None or isinstance(whole, Unsupported): skipped.append((f"{k} {side}", str(whole or "not there"))); continue
+                wrong = all_wrong(whole, side == "exact-obj")
+                if wrong == whole: continue   # nothing in it rounds
+                for j, (what, t) in enumerate([("clang's own", whole), (WRONG, wrong)]):
+                    try:
+                        f, extra = (Fn(t), "") if side == "exact-ir" else lift(f"exact{i}-{j}", t, k, words=False)
+                        for n in exact: jobs.append((f"{k} {side}: {what}", n, closed(Fn(text[k]), n, False), closed(f, n, False) + extra, side == "exact-obj", a.exact_timeout))
+                    except Unsupported as e: skipped.append((f"{k} {side}: {what}", str(e)))
         with cf.ThreadPoolExecutor(a.jobs) as pool: done = list(pool.map(lambda j: check(*j), jobs))
     finally: subprocess.run(["docker", "rm", "-f", box], capture_output=True)
 
-    ok = not skipped
+    idle = {(r[0].split(":")[0], r[1]) for r in done if r[0].endswith(WRONG) and r[2] == "correct"}
+    for k, n in sorted(idle): print(f"     {k}: nothing is computed for n = {n}, so that is left out")
+    done = [r for r in done if (r[0].split(":")[0], r[1]) not in idle]
+    ok = all(" exact-" in k for k, _ in skipped)
     for name in dict.fromkeys(r[0] for r in done):
         rs = [r for r in done if r[0] == name]; by = lambda v: [str(r[1]) for r in rs if r[2] == v]
-        good = len(by("correct")) == len(rs) if name.endswith("clang's own") else bool(by("refused"))
+        # with exact floats the solver may give up, which says nothing
+        good = (not by("refused") or not name.endswith("clang's own")) if " exact-" in name else len(by("correct")) == len(rs) if name.endswith("clang's own") else bool(by("refused"))
         ok &= good
         print(f"{'ok  ' if good else 'FAIL'} {name:52}" + "".join(f"  {v}: n = {', '.join(by(v))}" for v in ("correct", "refused", "undecided") if by(v)) + f"  ({max(r[4] for r in rs):.1f} s at most)")
         if not good:
@@ -296,7 +321,7 @@ def main():
         (given / "validation.json").write_text(json.dumps({
             "object": {"file": "kernels.o", "sha256": sha(d / "kernels.o")}, "ir": {"file": "kernels.ll", "sha256": sha(d / "kernels.ll")},
             "claim": "for these lengths and any contents of the arrays, the code loads, combines and stores the values the IR says",
-            "not shown": ["other lengths", "floating-point rounding: operations are replaced by bit operations"],
+            "not shown": ["other lengths", "floating-point rounding, but where it says `exact`: elsewhere operations are replaced by bit operations"],
             "assumed": ["@noalias", "arrays of exactly n elements"],
             "trusted": ["Alive2", "Z3", "arm-tv's reading of instructions", "LLVM's sroa and dce", "tv.py"],
             "kernels": verdicts, "not covered": dict(skipped)}, indent=1, ensure_ascii=False) + "\n")
