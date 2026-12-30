@@ -1,0 +1,358 @@
+// `row = [Wyve$MutableArray array];`, `cur = next;`: a variable that is given another array, dictionary or set.
+//
+// To the rest of the compiler such a variable is one array for good. So it is given what is in the other one:
+// `{ T *again$row = …; [row setArray:again$row]; }`. That is the same as long as nobody else holds the array that the variable had, nor
+// the one that it gets, and both are looked for here. Where one of them may be held, there is a mistake that says what to write.
+// Does what `regiven.rt` does.
+
+#import "Lexer.wyv"
+
+typedef enum { NoneHeld, ArrayHeld, DictionaryHeld, SetHeld } Holding;
+typedef enum { UnknownOrigin, MadeOrigin, AnotherOrigin, PassedOrigin, LoopOrigin } Origin;
+
+@interface Held : Struct
+@property String *name;
+@property Holding holds;
+@property BOOL changes;
+@property Origin origin;
+/// Where its type is, up to the `*`
+@property UInteger type;
+@property UInteger star;
+/// Where its name is in the declaration, and where the braces around that close
+@property UInteger at;
+@property UInteger end;
+@end
+
+@interface Frame : Struct
+@property UInteger end;
+/// Where its variables begin among all of them
+@property UInteger first;
+/// What the loop with this body goes through
+@property String *through;
+@end
+
+/// Symbols with a part of their own in what follows
+@interface Marks
++ (BOOL)endsType:(String *)s;
++ (BOOL)isInType:(String *)s;
++ (BOOL)isBeforeStatement:(String *)s;
++ (BOOL)makesEmpty:(String *)s;
+@end
+@implementation Marks
++ (BOOL)endsType:(String *)s { return [@[@";", @"{", @"}", @"[", @"]"] containsObject:s]; }
++ (BOOL)isInType:(String *)s { return [@[@"<", @">", @">>", @"*", @","] containsObject:s]; }
++ (BOOL)isBeforeStatement:(String *)s { return [@[@";", @"{", @"}", @")", @":"] containsObject:s]; }
++ (BOOL)makesEmpty:(String *)s { return [@[@"array", @"dictionary", @"set", @"new"] containsObject:s]; }
+@end
+
+@interface Regiver : Struct
+@property MutableArray<Token> *ts;
+/// For each bracket that opens, where it closes
+@property MutableArray<UInteger> *close;
+@property MutableArray<Frame> *frames;
+@property MutableArray<Held> *held;
+@property MutableArray<Token> *out;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)read:(Array<Token> *)ts;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (BOOL)is:(String *)symbol at:(UInteger)i;
+- (String *)wordAt:(UInteger)i;
+- (Held)typeAt:(UInteger)i;
+- (void)findClosings;
+- (BOOL)opensAt:(UInteger)i;
+- (UInteger)endOf:(UInteger)i;
+- (BOOL)isCopyFrom:(UInteger)from to:(UInteger)to;
+- (BOOL)isNameFrom:(UInteger)from to:(UInteger)to;
+- (UInteger)useOf:(String *)x from:(UInteger)from to:(UInteger)to;
+- (BOOL)isLoopedOver:(String *)x;
+- (String *)heldBy:(Held)v;
+- (String *)refused:(Held)v from:(UInteger)from to:(UInteger)end;
+- (BOOL)isEmptyFrom:(UInteger)from to:(UInteger)end;
+- (void)put:(String *)words line:(UInteger)line;
+- (void)putTypeOf:(Held)v;
+- (UInteger)give:(UInteger)i;
++ (String *)said:(Holding)h;
+@end
+@implementation Regiver
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
+- (BOOL)is:(String *)symbol at:(UInteger)i { return i < self.ts.count && [self.ts[i] isSymbol:symbol]; }
+/// The word at `i`, or nothing
+- (String *)wordAt:(UInteger)i
+{
+    if (i >= self.ts.count || self.ts[i].kind != WordToken) { return @""; }
+    return self.ts[i].text;
+}
+- (BOOL)opensAt:(UInteger)i
+{
+    if (self.ts[i].kind != SymbolToken) { return NO; }
+    Byte c = self.ts[i].text[self.ts[i].text.length - 1];
+    return c == '[' || c == '{' || c == '(';
+}
+/// The type of a collection at `i`: what it is, whether it changes, and where the `*` is. It holds nothing if there is none.
+- (Held)typeAt:(UInteger)i
+{
+    Held none = [Held new]; Held h = [Held new]; String *w = [self wordAt:i];
+    if (![w hasPrefix:@"Wyve$"]) { return none; }
+    w = [w substringFromIndex:5]; h.changes = [w hasPrefix:@"Mutable"];
+    if (h.changes) { w = [w substringFromIndex:7]; }
+    h.holds = [w isEqualToString:@"Array"] ? ArrayHeld : [w isEqualToString:@"Dictionary"] ? DictionaryHeld : [w isEqualToString:@"Set"] ? SetHeld : NoneHeld;
+    if (h.holds == NoneHeld) { return none; }
+    UInteger j = i + 1;
+    if ([self is:@"<" at:j]) {
+        int depth = 0;
+        while (YES) {
+            if (j >= self.ts.count || self.ts[j].kind == EndToken) { return none; }
+            if (self.ts[j].kind == SymbolToken) {
+                String *s = self.ts[j].text;
+                if ([s isEqualToString:@"<"]) { depth += 1; }
+                else if ([s isEqualToString:@">"]) { depth -= 1; }
+                else if ([s isEqualToString:@">>"]) { depth -= 2; }
+                else if ([Marks endsType:s]) { return none; }
+            }
+            j += 1;
+            if (depth <= 0) { break; }
+        }
+    }
+    if (![self is:@"*" at:j]) { return none; }
+    h.type = i; h.star = j;
+    return h;
+}
+- (void)findClosings
+{
+    MutableArray<UInteger> *open = [MutableArray array];
+    for (UInteger i = 0; i < self.ts.count; i++) {
+        [self.close addObject:self.ts.count];
+        if (self.ts[i].kind != SymbolToken) { continue; }
+        if ([self opensAt:i]) { [open addObject:i]; continue; }
+        Byte c = self.ts[i].text[0];
+        if ((c == ']' || c == '}' || c == ')') && open.count > 0) { self.close[open[open.count - 1]] = i; [open removeLastObject]; }
+    }
+}
+/// Where the statement that `i` is in ends, if that is a `;`, and else the number of all tokens
+- (UInteger)endOf:(UInteger)i
+{
+    UInteger j = i;
+    while (j < self.ts.count && self.ts[j].kind != EndToken) {
+        if ([self opensAt:j]) { j = self.close[j] + 1; continue; }
+        if (self.ts[j].kind == SymbolToken) {
+            Byte c = self.ts[j].text[0];
+            if (c == ';') { return j; }
+            if (c == ']' || c == '}' || c == ')') { break; }
+        }
+        j += 1;
+    }
+    return self.ts.count;
+}
+/// Does what is there end by taking a copy?
+- (BOOL)isCopyFrom:(UInteger)from to:(UInteger)to
+{
+    return [self is:@"[" at:from] && [self is:@"]" at:to - 1] && to >= 2 && ([[self wordAt:to - 2] isEqualToString:@"mutableCopy"] || [[self wordAt:to - 2] isEqualToString:@"copy"]);
+}
+/// `y`, `y.ys`: something that is there already
+- (BOOL)isNameFrom:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = from; i < to; i++) { if (self.ts[i].kind != WordToken && ![self.ts[i] isSymbol:@"."]) { return NO; } }
+    return to > from;
+}
+/// Where the name `x` is used first between two places, but for fields and labels of that name. `to` if nowhere.
+- (UInteger)useOf:(String *)x from:(UInteger)from to:(UInteger)to
+{
+    for (UInteger i = from; i < to && i < self.ts.count; i++) {
+        if (![self.ts[i] isWord:x] || (i > 0 && [self is:@"." at:i - 1])) { continue; }
+        if (![self is:@":" at:i + 1] || (i > 0 && [self is:@"?" at:i - 1])) { return i; }
+    }
+    return to;
+}
+- (BOOL)isLoopedOver:(String *)x
+{
+    for (UInteger i = 0; i < self.frames.count; i++) { if ([self.frames[i].through isEqualToString:x]) { return YES; } }
+    return NO;
+}
+/// May somebody else hold what is in `v`, by a line of its scope? Then this is what it is.
+- (String *)heldBy:(Held)v
+{
+    UInteger stop = MIN(v.end, self.ts.count);
+    // a block sees the array that there was when it was made
+    for (UInteger i = v.at; i < stop; i++) {
+        if (![self is:@"^" at:i]) { continue; }
+        UInteger j = i + 1;
+        while (j < v.end && ![self is:@"{" at:j] && ![self is:@";" at:j]) { j += 1; }
+        if ([self is:@"{" at:j] && [self useOf:v.name from:j to:self.close[j]] < self.close[j]) { return @"a block uses it"; }
+    }
+    for (UInteger i = [self useOf:v.name from:v.at + 1 to:v.end]; i < stop; i = [self useOf:v.name from:i + 1 to:v.end]) {
+        if ([self is:@"&" at:i - 1]) { return @"there is a pointer to it"; }
+        if (([self is:@";" at:i + 1] || [self is:@":" at:i + 1]) && ([self is:@"?" at:i - 1] || [self is:@":" at:i - 1])) { return @"it has another name"; }
+    }
+    // what is made of it for another variable may be a part of it
+    for (UInteger i = v.at; i < stop; i++) {
+        Held t = [self typeAt:i];
+        if (t.holds == NoneHeld || [self wordAt:t.star + 1].length == 0 || ![self is:@"=" at:t.star + 2]) { continue; }
+        UInteger from = t.star + 3; UInteger end = [self endOf:from];
+        if (end == self.ts.count || [self isCopyFrom:from to:end]) { continue; }
+        String *whose = [self wordAt:from + 1];
+        for (UInteger j = [self useOf:v.name from:from to:end]; j < end; j = [self useOf:v.name from:j + 1 to:end]) {
+            BOOL count = [self is:@"." at:j + 1] && [[self wordAt:j + 2] isEqualToString:@"count"];
+            // what a method returns that can change is an array of its own, also if the method returns what it was passed
+            BOOL returned = t.changes && [self is:@"[" at:from] && [self is:@":" at:j - 1] && whose.length > 0 && ![whose hasPrefix:@"Wyve$"];
+            if (!count && !returned) { return @"it has another name, or a part of it has one"; }
+        }
+    }
+    return @"";
+}
++ (String *)said:(Holding)h { return h == ArrayHeld ? @"array" : h == DictionaryHeld ? @"dictionary" : @"set"; }
+/// Why `v` cannot be given what is between `from` and `end`, or nothing
+- (String *)refused:(Held)v from:(UInteger)from to:(UInteger)end
+{
+    String *x = v.name; String *kind = [Regiver said:v.holds];
+    switch (v.origin) {
+        case PassedOrigin: return [String stringWithFormat:@"`%@` was passed, and stays the %@ that it is: use a variable of your own", x, kind];
+        case LoopOrigin: return [String stringWithFormat:@"`%@` is what the loop is at, and stays that: use a variable of your own", x];
+        case AnotherOrigin: return [String stringWithFormat:@"`%@` is another name for a %@, and stays that: begin with a copy, `[… mutableCopy]`", x, kind];
+        case MadeOrigin: case UnknownOrigin: break;
+    }
+    if (!v.changes) {
+        String *fixed = [[self wordAt:v.type] stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""];
+        return [String stringWithFormat:@"an `%@` stays what it is: make `%@` a `Mutable%@`, which can be given another one", fixed, x, fixed];
+    }
+    if ([self isLoopedOver:x]) { return [String stringWithFormat:@"a loop goes through `%@` here: give it another %@ after the loop", x, kind]; }
+    String *who = [self heldBy:v];
+    if (who.length > 0) { return [String stringWithFormat:@"`%@` stays the %@ that it is, as %@: use another variable", x, kind, who]; }
+    if ([self isNameFrom:from to:end]) {
+        // its own from this block, and not used any more: nobody sees that they are two
+        String *y = [self wordAt:from]; BOOL fine = NO;
+        if (end == from + 1) {
+            for (UInteger k = self.held.count; k > self.frames[self.frames.count - 1].first; k--) {
+                Held own = self.held[k - 1];
+                if (![own.name isEqualToString:y]) { continue; }
+                fine = own.origin == MadeOrigin && own.holds == v.holds && [self useOf:y from:end to:own.end] >= MIN(own.end, self.ts.count) && [self heldBy:own].length == 0 && ![self isLoopedOver:y];
+                break;
+            }
+        }
+        if (fine) { return @""; }
+        String *whole = @"";
+        for (UInteger i = from; i < end; i++) { whole = [whole stringByAppendingString:[self.ts[i].text stringByReplacingOccurrencesOfString:@"Wyve$" withString:@""]]; }
+        return [String stringWithFormat:@"both would be one %@ from here on: take a copy, `%@ = [%@ mutableCopy];`", kind, x, whole];
+    }
+    UInteger j = from;
+    while (j < end) {
+        if ([self is:@"?" at:j]) { return [String stringWithFormat:@"give `%@` another %@ by an `if`, with one line for each", x, kind]; }
+        j = [self opensAt:j] ? self.close[j] + 1 : j + 1;
+    }
+    // an element of an array of arrays
+    if ([self wordAt:from].length > 0) { return [String stringWithFormat:@"both would be one %@ from here on: take a copy, `%@ = [… mutableCopy];`", kind, x]; }
+    return @"";
+}
+/// `[Wyve$MutableArray array]`, and the others that have nothing in them
+- (BOOL)isEmptyFrom:(UInteger)from to:(UInteger)end
+{
+    if (![self is:@"[" at:from] || self.close[from] + 1 != end || end < 2) { return NO; }
+    String *last = [self wordAt:end - 2];
+    if ([[self wordAt:from + 1] hasPrefix:@"Wyve$Mutable"]) {
+        // nothing but the type between the two
+        for (UInteger i = from + 1; i < end - 2; i++) {
+            if (self.ts[i].kind != WordToken && !(self.ts[i].kind == SymbolToken && [Marks isInType:self.ts[i].text])) { return NO; }
+        }
+        return [Marks makesEmpty:last];
+    }
+    return [self is:@"[" at:from + 1] && [[self wordAt:from + 2] hasPrefix:@"Wyve$Mutable"] && self.close[from + 1] + 3 == end && [last isEqualToString:@"init"];
+}
+/// These words and symbols, with a space between each two
+- (void)put:(String *)words line:(UInteger)line
+{
+    for (String *w in [words componentsSeparatedByString:@" "]) {
+        Token t = [Token new]; t.kind = [Letters startsWord:w[0]] ? WordToken : SymbolToken; t.text = w; t.line = line;
+        [self.out addObject:t];
+    }
+}
+- (void)putTypeOf:(Held)v { for (UInteger i = v.type; i <= v.star; i++) { [self.out addObject:self.ts[i]]; } }
+/// If the word at `i` is such a variable: gives it what follows, and returns where to go on. 0 if it is none, or if something is wrong.
+- (UInteger)give:(UInteger)i
+{
+    String *x = [self wordAt:i]; UInteger k = self.held.count;
+    while (k > 0 && ![self.held[k - 1].name isEqualToString:x]) { k -= 1; }
+    if (k == 0 || x.length == 0) { return 0; }
+    Held v = self.held[k - 1]; UInteger from = i + 2; UInteger line = self.ts[i].line; UInteger end = [self endOf:from];
+    if (end == self.ts.count) { [self wrong:[String stringWithFormat:@"give `%@` another %@ by a line of its own", x, [Regiver said:v.holds]] line:line]; return 0; }
+    String *why = [self refused:v from:from to:end];
+    if (why.length > 0) { [self wrong:why line:line]; return 0; }
+    if ([self isEmptyFrom:from to:end]) { [self put:[String stringWithFormat:@"[ %@ removeAllObjects ] ;", x] line:line]; return end + 1; }
+    String *new = [@"again$" stringByAppendingString:x];
+    [self put:@"{" line:line];
+    if ([self isNameFrom:from to:end]) { new = [self wordAt:from]; }
+    else {
+        // what is made of `x` itself may be a part of it
+        BOOL own = ![self isCopyFrom:from to:end] && [self useOf:x from:from to:end] < end;
+        String *first = own ? [@"again$0" stringByAppendingString:x] : new;
+        [self putTypeOf:v]; [self put:[first stringByAppendingString:@" ="] line:line];
+        for (UInteger j = from; j < end; j++) { [self.out addObject:self.ts[j]]; }
+        [self put:@";" line:line];
+        if (own) { [self putTypeOf:v]; [self put:[String stringWithFormat:@"%@ = [ %@ mutableCopy ] ;", new, first] line:line]; }
+    }
+    switch (v.holds) {
+        case ArrayHeld: case NoneHeld: [self put:[String stringWithFormat:@"[ %@ setArray : %@ ] ; }", x, new] line:line]; break;
+        case DictionaryHeld: [self put:[String stringWithFormat:@"[ %@ removeAllObjects ] ; [ %@ addEntriesFromDictionary : %@ ] ; }", x, x, new] line:line]; break;
+        case SetHeld: [self put:[String stringWithFormat:@"[ %@ removeAllObjects ] ; [ %@ unionSet : %@ ] ; }", x, x, new] line:line]; break;
+    }
+    return end + 1;
+}
+/// The tokens in which each such variable is one array for good come into `out`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts
+{
+    for (Token t in ts) { [self.ts addObject:t]; }
+    [self findClosings];
+    MutableArray<Held> *passed = [MutableArray array];
+    // the body of a loop without braces ends with its statement
+    UInteger throughAt = 0; String *through = @""; UInteger i = 0; UInteger all = self.ts.count;
+    while (i < all) {
+        while (self.frames.count > 0 && self.frames[self.frames.count - 1].end <= i) {
+            while (self.held.count > self.frames[self.frames.count - 1].first) { [self.held removeLastObject]; }
+            [self.frames removeLastObject];
+        }
+        if (self.frames.count == 0 && [self is:@";" at:i]) { [passed removeAllObjects]; }
+        if ([self is:@"{" at:i] || [self is:@"@{" at:i]) {
+            Frame f = [Frame new]; f.end = self.close[i]; f.first = self.held.count;
+            if (self.frames.count == 0) { for (Held h in passed) { Held p = h; p.end = f.end; [self.held addObject:p]; } [passed removeAllObjects]; }
+            // the variable of the loop, and what it goes through
+            if (through.length > 0 && throughAt == i) { f.through = through; through = @""; }
+            [self.frames addObject:f];
+        }
+        if (self.frames.count > 0 && [[self wordAt:i] isEqualToString:@"in"] && [self wordAt:i + 1].length > 0 && [self is:@")" at:i + 2]) {
+            if ([self is:@"{" at:i + 3]) { throughAt = i + 3; through = [self wordAt:i + 1]; }
+            else {
+                UInteger end = [self endOf:i + 3];
+                if (end < all) { Frame f = [Frame new]; f.end = end + 1; f.first = self.held.count; f.through = [self wordAt:i + 1]; [self.frames addObject:f]; }
+            }
+        }
+        Held h = [self typeAt:i];
+        if (h.holds != NoneHeld) {
+            BOOL isLabel = i > 1 && [self is:@"(" at:i - 1] && [self is:@":" at:i - 2];
+            h.at = h.star + 1;
+            if (self.frames.count == 0 && isLabel && [self is:@")" at:h.star + 1]) { h.at = h.star + 2; h.origin = PassedOrigin; }
+            else if ([[self wordAt:h.star + 2] isEqualToString:@"in"]) { h.origin = LoopOrigin; }
+            else if ([self is:@"=" at:h.star + 2]) {
+                UInteger end = [self endOf:h.star + 3];
+                h.origin = end < all && [self isNameFrom:h.star + 3 to:end] ? AnotherOrigin : MadeOrigin;
+            }
+            h.name = [self wordAt:h.at];
+            if (h.name.length > 0 && h.origin != UnknownOrigin) {
+                h.end = all;
+                if (self.frames.count > 0) { h.end = self.frames[self.frames.count - 1].end; [self.held addObject:h]; } else { [passed addObject:h]; }
+            }
+        }
+        BOOL begins = NO;
+        if (i > 0) {
+            Token before = self.ts[i - 1];
+            begins = before.kind == SymbolToken ? [Marks isBeforeStatement:before.text] : [before isWord:@"else"] || [before isWord:@"do"];
+        }
+        if (begins && self.frames.count > 0 && [self is:@"=" at:i + 1]) {
+            UInteger next = [self give:i];
+            if (self.why.length > 0) { return NO; }
+            if (next > 0) { i = next; continue; }
+        }
+        [self.out addObject:self.ts[i]];
+        i += 1;
+    }
+    return YES;
+}
+@end

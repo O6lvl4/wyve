@@ -1,0 +1,202 @@
+// The tokens of a program with the names that the compiler has for what comes with the language: `String` is `Wyve$String`. Other
+// words for one type are made one, and what says nothing is left out. Does what `program_tokens` in `lex.rt` does.
+
+#import "Lexer.wyv"
+#import "Regiven.wyv"
+
+@interface Names
++ (BOOL)isCore:(String *)name;
++ (BOOL)isHelper:(String *)name;
++ (BOOL)isMade:(String *)name;
++ (BOOL)isNilWord:(String *)name;
+@end
+@implementation Names
+/// The words that every program has. None can have a type of its own by one of these.
++ (BOOL)isCore:(String *)name
+{
+    return [@[@"String", @"Array", @"MutableArray", @"Dictionary", @"MutableDictionary", @"Integer", @"UInteger", @"Int32", @"Int64", @"UInt64", @"UInt32",
+              @"Byte", @"Struct", @"Log", @"Print"] containsObject:name];
+}
+/// Interfaces that come with the language. A type of the program by the same name goes before them.
++ (BOOL)isHelper:(String *)name
+{
+    return [@[@"Object", @"Async", @"File", @"Input", @"ProcessInfo", @"Bits", @"Math", @"Device", @"Shared", @"Processor", @"Parallel", @"MutableString",
+              @"CLibrary", @"CObject", @"Set", @"MutableSet"] containsObject:name];
+}
+/// What `arrayWithObject:` or `setWithObject:` can be sent to
++ (BOOL)isMade:(String *)name { return [@[@"Array", @"MutableArray", @"Set", @"MutableSet"] containsObject:name]; }
+/// Words that say whether a name may be `nil`
++ (BOOL)isNilWord:(String *)name { return [@[@"_Nonnull", @"_Nullable", @"__nonnull", @"__nullable"] containsObject:name]; }
+@end
+
+@interface Namer : Struct
+/// The types that the program has itself
+@property MutableArray<String *> *own;
+/// Has an address 32 bits?
+@property BOOL narrow;
+@property MutableArray<Token> *tokens;
+@property String *why;
+@property UInteger whyLine;
+- (BOOL)read:(Array<Token> *)ts;
+- (BOOL)wrong:(String *)why line:(UInteger)line;
+- (BOOL)name:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (BOOL)writeOut:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to into:(MutableArray<Token> *)out;
+- (String *)other:(String *)word;
+- (void)plain:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+- (void)unstar:(Array<Token> *)ts into:(MutableArray<Token> *)out;
+@end
+@implementation Namer
+- (BOOL)wrong:(String *)why line:(UInteger)line { self.why = why; self.whyLine = line; return NO; }
+/// The tokens come into `tokens`. If it gives NO, `why` says what is wrong.
+- (BOOL)read:(Array<Token> *)ts
+{
+    MutableArray<Token> *named = [MutableArray array]; MutableArray<Token> *written = [MutableArray array];
+    if (![self name:ts into:named] || ![self writeOut:named from:0 to:named.count into:written]) { return NO; }
+    for (UInteger i = 0; i < written.count; i++) { if (written[i].kind == WordToken) { written[i].text = [self other:written[i].text]; } }
+    MutableArray<Token> *plain = [MutableArray array]; MutableArray<Token> *bare = [MutableArray array];
+    [self plain:written into:plain]; [self unstar:plain into:bare];
+    Regiver r = [Regiver new];
+    if (![r read:bare]) { return [self wrong:r.why line:r.whyLine]; }
+    for (Token t in r.out) { [self.tokens addObject:t]; }
+    return YES;
+}
+- (BOOL)name:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    for (UInteger i = 0; i < ts.count; i++) {
+        Token t = ts[i];
+        // a field and a label are no type, whatever they are called
+        if (t.kind != WordToken || (i > 0 && [ts[i - 1] isSymbol:@"."]) || (i + 1 < ts.count && [ts[i + 1] isSymbol:@":"])) { [out addObject:t]; continue; }
+        String *n = t.text;
+        if ([n hasPrefix:@"WYV"]) {
+            String *new = [n substringFromIndex:3];
+            if ([Names isCore:new] || [Names isHelper:new]) {
+                return [self wrong:[String stringWithFormat:@"the language's names have no `WYV` before them now: write `%@`", new] line:t.line];
+            }
+            // the program's own `main`, and what it adds to strings, which C sees by these names
+            if ([n isEqualToString:@"WYVProgram"] || [n isEqualToString:@"WYVString_added"]) { return [self wrong:[String stringWithFormat:@"`%@` is the language's own", n] line:t.line]; }
+            if ([n isEqualToString:@"WYV_ASSUME_NONNULL_BEGIN"] || [n isEqualToString:@"WYV_ASSUME_NONNULL_END"]) {
+                return [self wrong:@"no name can be `nil` here, so nothing has to say so: take this line out" line:t.line];
+            }
+            if ([n isEqualToString:@"WYV_ENUM"]) { return [self wrong:@"an enumeration is written `typedef enum : int { NameFirst, NameSecond = 5 } Name;`" line:t.line]; }
+        }
+        BOOL named = [Names isCore:n];
+        if (!named && [Names isHelper:n]) { named = ![self.own containsObject:n]; }
+        if (named) { t.text = [@"Wyve$" stringByAppendingString:n]; }
+        [out addObject:t];
+    }
+    return YES;
+}
+/// `[Wyve$MutableArray arrayWithObject:x]` is `[@[x] mutableCopy]`, and `[Wyve$Set setWithObjects:x, y, nil]` is
+/// `[Wyve$Set setWithArray:@[x, y]]`: one way to write it is enough for the rest.
+- (BOOL)writeOut:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to into:(MutableArray<Token> *)out
+{
+    UInteger i = from;
+    while (i < to) {
+        String *kind = @"";
+        if ([ts[i] isSymbol:@"["] && i + 1 < to && ts[i + 1].kind == WordToken && [ts[i + 1].text hasPrefix:@"Wyve$"]) {
+            String *k = [ts[i + 1].text substringFromIndex:5];
+            if ([Names isMade:k]) { kind = k; }
+        }
+        // the type of the elements may be there again: `[Wyve$Array<int> arrayWithObject:3]`
+        UInteger at = i + 2;
+        if (kind.length > 0 && at < to && [ts[at] isSymbol:@"<"]) {
+            while (at < to && ![ts[at] isSymbol:@">"] && ![ts[at] isSymbol:@";"]) { at += 1; }
+            at += 1;
+        }
+        String *how = @"";
+        if (at + 1 < to && ts[at].kind == WordToken && [ts[at + 1] isSymbol:@":"]) { how = ts[at].text; }
+        BOOL isSet = [kind hasSuffix:@"Set"]; BOOL fits = NO;
+        if (isSet) { fits = [how hasPrefix:@"setWithObject"]; }
+        else if (kind.length > 0) { fits = [how hasPrefix:@"arrayWithObject"] || ([how isEqualToString:@"arrayWithArray"] && [kind isEqualToString:@"MutableArray"]); }
+        // where the `]` is, and the last comma that is not inside of anything else
+        UInteger end = to; UInteger comma = 0; UInteger depth = 0;
+        for (UInteger j = i; fits && j < to; j++) {
+            if (ts[j].kind != SymbolToken) { continue; }
+            Byte c = ts[j].text[ts[j].text.length - 1];
+            if ((c == '[' || c == '{' || c == '(')) { depth += 1; }
+            else if (c == ']' || c == '}' || c == ')') { depth -= 1; if (depth == 0) { end = j; break; } }
+            else if (depth == 1 && c == ',') { comma = j; }
+            else if (depth == 1 && c == ';') { break; }
+        }
+        if (end == to) { [out addObject:ts[i]]; i += 1; continue; }
+        UInteger line = ts[i].line; UInteger last = end; BOOL counted = NO; BOOL several = [how hasSuffix:@"Objects"];
+        // `arrayWithObjects:p count:n` is another method
+        for (UInteger j = at + 2; j < end && several; j++) { if ([ts[j] isWord:@"count"] && [ts[j + 1] isSymbol:@":"]) { counted = YES; } }
+        if (counted) { [out addObject:ts[i]]; i += 1; continue; }
+        if (several) {
+            if (![ts[end - 1] isWord:@"nil"] || (comma != end - 2 && end != at + 3)) {
+                return [self wrong:[String stringWithFormat:@"`%@:` takes what is in it and then `nil`: `[%@ %@:a, b, nil]`", how, kind, how] line:line];
+            }
+            last = end == at + 3 ? at + 2 : end - 2;
+        }
+        BOOL grows = [kind isEqualToString:@"MutableArray"]; BOOL isArray = [how isEqualToString:@"arrayWithArray"]; Token t = [Token new]; t.line = line;
+        if (isSet) {
+            for (UInteger j = i; j < at; j++) { [out addObject:ts[j]]; }
+            t.kind = WordToken; t.text = @"setWithArray"; [out addObject:t];
+            t.kind = SymbolToken; t.text = @":"; [out addObject:t];
+        } else if (grows) { t.kind = SymbolToken; t.text = @"["; [out addObject:t]; }
+        if (!isArray) { t.kind = SymbolToken; t.text = @"@["; [out addObject:t]; }
+        if (![self writeOut:ts from:at + 2 to:last into:out]) { return NO; }
+        if (!isArray) { t.kind = SymbolToken; t.text = @"]"; [out addObject:t]; }
+        t.line = ts[end].line;
+        if (!isSet && grows) { t.kind = WordToken; t.text = @"mutableCopy"; [out addObject:t]; }
+        if (isSet || grows) { t.kind = SymbolToken; t.text = @"]"; [out addObject:t]; }
+        i = end + 1;
+    }
+    return YES;
+}
+/// Names for whole numbers that stand for another, as `NSUInteger` does in Objective-C. A `UInteger` keeps its 64 bits in memory where
+/// an address has 32, so there it is `UInt64` that needs a type of its own.
+- (String *)other:(String *)word
+{
+    String *w = word;
+    if (self.narrow) {
+        if ([w isEqualToString:@"Wyve$UInt64"]) { w = @"Wyve$Wide"; }
+        else if ([w isEqualToString:@"Wyve$Integer"]) { w = @"int"; }
+        else if ([w isEqualToString:@"UIntegerMax"]) { w = @"UINT32_MAX"; }
+        else if ([w isEqualToString:@"IntegerMax"]) { w = @"INT_MAX"; }
+        else if ([w isEqualToString:@"IntegerMin"]) { w = @"INT_MIN"; }
+    }
+    if ([w isEqualToString:@"Wyve$UInteger"]) { return @"Wyve$UInt64"; }
+    if ([w isEqualToString:@"Wyve$Integer"]) { return @"Wyve$Int64"; }
+    if ([w isEqualToString:@"Wyve$Int32"]) { return @"int"; }
+    return w;
+}
+/// `instancetype` is the type whose methods these are, and so is the `id` that an `init` returned in older code. Whether a name may
+/// be `nil` goes without saying.
+- (void)plain:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    String *here = @"";
+    for (UInteger i = 0; i < ts.count; i++) {
+        Token t = ts[i];
+        if (t.kind != WordToken) { [out addObject:t]; continue; }
+        String *n = t.text; UInteger k = out.count;
+        if (k > 0 && out[k - 1].kind == AtToken && ([out[k - 1].text isEqualToString:@"interface"] || [out[k - 1].text isEqualToString:@"implementation"])) { here = n; }
+        if ([Names isNilWord:n]) { continue; }
+        BOOL opened = k > 0 && [out[k - 1] isSymbol:@"("];
+        if (opened && ([n isEqualToString:@"nonnull"] || [n isEqualToString:@"nullable"]) && i + 1 < ts.count && ts[i + 1].kind == WordToken) { continue; }
+        BOOL instance = [n isEqualToString:@"instancetype"];
+        if ((instance || [n isEqualToString:@"id"]) && here.length > 0 && opened && k > 1 && i + 1 < ts.count && [ts[i + 1] isSymbol:@")"]) {
+            BOOL makes = instance || (i + 2 < ts.count && ts[i + 2].kind == WordToken && [ts[i + 2].text hasPrefix:@"init"]);
+            if (makes && ([out[k - 2] isSymbol:@"-"] || (instance && [out[k - 2] isSymbol:@"+"]))) { t.text = here; }
+        }
+        [out addObject:t];
+    }
+}
+/// `Wyve$String *s` means the same as `Wyve$String s`, so the `*` after that name goes, and `Wyve$String *const s` becomes
+/// `const Wyve$String s`.
+- (void)unstar:(Array<Token> *)ts into:(MutableArray<Token> *)out
+{
+    BOOL starred = NO;
+    for (Token t in ts) {
+        BOOL after = out.count > 0 && [out[out.count - 1] isWord:@"Wyve$String"];
+        if (after && !starred && [t isSymbol:@"*"]) { starred = YES; continue; }
+        if (after && starred && [t isWord:@"const"]) {
+            Token name = out[out.count - 1];
+            out[out.count - 1] = t; [out addObject:name];
+            continue;
+        }
+        starred = NO; [out addObject:t];
+    }
+}
+@end
