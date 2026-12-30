@@ -1,0 +1,16 @@
+// The rounds of a loop, by several threads if that is worth it: see `parallel.rt`.
+@interface Wyve$Parallel
++ (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body;
++ (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body;
+@end
+
+@implementation Wyve$Parallel
+
++ (void)forCount:(Wyve$UInteger)count body:(void (^)(Wyve$UInteger i))body { [Wyve$Parallel rounds:0 to:count body:body]; }
+
++ (void)rounds:(Wyve$UInteger)from to:(Wyve$UInteger)to body:(void (^)(Wyve$UInteger i))body
+{
+    for (Wyve$UInteger i = from; i < to; i++) { body(i); }
+}
+
+@end

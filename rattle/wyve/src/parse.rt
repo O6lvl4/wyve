@@ -778,11 +778,23 @@ impl Parser {
     // Types and signatures
 
     /// In `Wyve$Dictionary<Wyve$String *, int> *` the first, which is always the same and may be left out.
-    fn key_type(&mut self) {
+    /// Of a number it is what comes before the type of the values: `int, `.
+    fn key_type(&mut self) -> P<String> {
         if self.word_at(0, "Wyve$String") && self.symbol_at(1, ",") {
             self.skip();
             self.skip();
         }
+        let n = match self.peek().kind {
+            Kind::Word(n) if self.symbol_at(1, ",") => n,
+            _ => return Ok(String::new()),
+        };
+        match Number::named(&n) {
+            Some(t) if KEY_TYPES.contains(&t) => {}
+            _ => return unsupported(self.line(), &format!("a dictionary with `{n}` for keys: they are strings or whole numbers")),
+        }
+        self.skip();
+        self.skip();
+        Ok(format!("{n}, "))
     }
 
     /// `Wyve$Array<int> *` between the `<` and `>` of an array is `[int]`: `rows.rt`.
@@ -826,9 +838,7 @@ impl Parser {
     /// What stands between `<` and `>` after the name of a container.
     fn held(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
-        if keys {
-            self.key_type();
-        }
+        let by = if keys { self.key_type()? } else { String::new() };
         if let Some(ty) = self.row_type(keys)? {
             return Ok(ty);
         }
@@ -836,7 +846,7 @@ impl Parser {
         match t.kind {
             Kind::Word(n) => {
                 self.expect(">")?;
-                Ok(n)
+                Ok(by + &n)
             }
             _ => fail(t.line, String::from("expected what it holds")),
         }
@@ -849,9 +859,7 @@ impl Parser {
 
     fn holds_by(&mut self, keys: bool) -> P<String> {
         self.expect("<")?;
-        if keys {
-            self.key_type();
-        }
+        let by = if keys { self.key_type()? } else { String::new() };
         if let Some(ty) = self.row_type(keys)? {
             return Ok(ty);
         }
@@ -862,7 +870,7 @@ impl Parser {
                     type_named(t.line, &n, "type")?;
                 }
                 self.expect(">")?;
-                Ok(n)
+                Ok(by + &n)
             }
             _ => fail(t.line, String::from("expected what the array holds")),
         }
@@ -1802,7 +1810,7 @@ impl Parser {
         }
         self.copied(changes, line, "@{…}")?;
         for i in 0..es.len() {
-            if matches!(es[i].0, Expr::Text(_)) && es[..i].iter().any(|e| e.0 == es[i].0) {
+            if matches!(es[i].0, Expr::Text(_) | Expr::Int(_)) && es[..i].iter().any(|e| e.0 == es[i].0) {
                 return fail(line, String::from("a key is in here twice"));
             }
         }
@@ -3142,15 +3150,18 @@ impl Parser {
     }
 
     /// `<Wyve$String *>` behind the name of a set, and what the dictionary for it holds.
-    fn member(&mut self, n: &str) -> P<&'static str> {
+    fn member(&mut self, n: &str) -> P<String> {
         let line = self.line();
         if !self.is("<") {
             return fail(line, format!("a set of what? `{n}<Wyve$String *> *` says it"));
         }
-        if self.holds()? != "Wyve$String" {
-            return unsupported(line, "a set of anything but strings");
-        }
-        Ok(if n == "Wyve$Set" { FIXED } else { MEMBER })
+        let of = self.holds()?;
+        let by = match Number::named(&of) {
+            _ if of == "Wyve$String" => String::new(),
+            Some(t) if KEY_TYPES.contains(&t) => format!("{of}, "),
+            _ => return unsupported(line, &format!("a set of `{of}`: it can hold strings and whole numbers")),
+        };
+        Ok(by + if n == "Wyve$Set" { FIXED } else { MEMBER })
     }
 
     /// `MutableSet<String *> *s = [MutableSet set];`, or with something in it from the start

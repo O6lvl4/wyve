@@ -113,6 +113,10 @@ __attribute__((objc_root_class)) @interface Struct
 + (instancetype)new;
 - (instancetype)init;
 @end
+/// The rounds of a loop, by several threads if it is long enough
+@interface Parallel : Struct
++ (void)forCount:(UInteger)count body:(void (^)(UInteger i))body;
+@end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct
 @end

@@ -100,6 +100,11 @@ pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token
         if ts.get(i).map_or(false, |t| t.is_word("String")) && is(&ts, i + 1, "*") && is(&ts, i + 2, ",") {
             i += 3;
         }
+        if is(&ts, i + 1, ",") {
+            let mut m = mistake(line, String::from("a dictionary in a struct whose keys are no strings"));
+            m.unsupported = true;
+            return Err(m);
+        }
         let of = match ts.get(i) {
             Some(Token { kind: Kind::Word(n), .. }) => n.clone(),
             _ => return Err(mistake(line, String::from("expected the type of what the dictionary holds"))),

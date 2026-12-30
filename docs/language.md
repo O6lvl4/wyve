@@ -448,7 +448,8 @@ A `Set` does not change, and a `MutableSet` does: `removeObject:`, `removeAllObj
 have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` and `mutableCopy`. What is in one stays in the order in which it came, where Foundation
 promises no order.
 
-There are only sets of strings yet, and none in a struct. A set needs a name before it can be passed on.
+`MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
+place. There are none of structs, and none in a struct. A set needs a name before it can be passed on.
 
 ## Dictionaries
 
@@ -486,10 +487,21 @@ groups[name].rows++;                                 // starts from a struct wit
 if (groups[@"Tokyo"].rows > 10) { … }                // asking adds nothing
 ```
 
-The keys are strings. They are copied. Without sorting, `0` to `count - 1` is the
+The keys can be whole numbers, too: `int`, `Int64`, `UInteger`, `UInt64` or `Byte`.
+
+```objc
+MutableDictionary<int, int> *seen = [MutableDictionary dictionary];
+seen[year] += 1;
+for (int year in seen) { Log(@"%d: %d", year, seen[year]); }
+```
+
+Taking a key out of one of these is as fast with a million keys as with ten: the last key goes to its place, so the order changes. One
+cannot be in a struct yet.
+
+Keys that are strings are copied. Without sorting, `0` to `count - 1` is the
 order in which they came. There also are `indexesSortedByKey`, by bytes, and `removeAllObjects`.
-`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. The others keep their order, so it takes longer
-the more keys there are.
+`[sums removeObjectForKey:key];` takes one out, and does nothing if it is not there. Where the keys are strings,
+the others keep their order, so it takes longer the more keys there are.
 
 `d.allKeys` and `d.allValues`, or `[d allKeys]`, are arrays of what is there at that time. So a loop can change the dictionary that
 the keys are from, which `for (String *key in d)` cannot:
@@ -808,7 +820,7 @@ waits for: `while (ticks.count < 3) { [Processor waitForInterrupt]; }`.
 
 In a program with a system the same `Shared` is for threads: a step is one step for all of them, in one order that all see alike, and
 `@synchronized` has the other threads wait. There is one lock for everything that is `Shared`, so two threads can never wait for each
-other for ever. Wyve starts no threads by itself yet: they are those of a program in C that calls a library made of this.
+other for ever. The threads are those of a [parallel loop](#parallel-loops), or of a program in C that calls a library made of this.
 
 `@interrupt` and `Processor` are only for programs that are built with `--bare`. An interrupt that no method waits for stops
 the program.
@@ -1107,6 +1119,31 @@ int main(void)
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
+
+## Parallel loops
+
+```objc
+[Parallel forCount:n body:^(UInteger i) { zs[i] = xs[i] + ys[i]; }];
+
+[Parallel forCount:height body:^(UInteger y) {
+    for (UInteger x = 0; x < width; x++) { pixels[y * width + x] = [Image shadeAtX:x y:y]; }
+}];
+```
+
+The rounds may be done by several threads at once, and what comes out is what the plain loop gives.
+
+- **It only compiles if no round touches what another one writes.** A round has places of its own in `x[i]`, in `x[4 * i]` to
+  `x[4 * i + 3]`, and in `x[i * width + j]` where `j < width`. With anything else, such as `x[i + 1] = x[i]` or `x[order[i]] = 1`, it is an
+  error.
+- Two arrays that are passed may overlap. That is asked as the program runs, and then one thread does all of it in order.
+- A round can read arrays, call methods that only calculate, have variables and small arrays of its own, and change what is
+  `Shared`: `[Seen shared].count += 1`. It cannot print, call C, make strings or arrays, or start another parallel loop.
+- **A small loop stays on its thread**, and costs one comparison more than a plain one. A longer one is started here, and shared
+  out when it has taken some microseconds. So `n` can be anything.
+- If a check stops one round, the program stops.
+
+There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
+first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
 ## Contracts
 
