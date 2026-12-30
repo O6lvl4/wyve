@@ -2284,7 +2284,9 @@ impl Program {
         let defs = || self.impls.iter().flat_map(|i| i.1.iter());
         // the struct for a dictionary or for strings in a struct tidies up in a pool, in which there is no object
         let mut drains: Vec<String> = self.impls.iter().filter(|i| !crate::maps::is_map(&i.0)).flat_map(|i| i.1.iter()).filter(|d| has_pool(&d.1)).map(|d| d.0.selector.clone()).collect();
-        let counts = !drains.is_empty();
+        // the text of a block is only read later, and may have the only one
+        let in_block = |e: &Expr| matches!(e, Expr::Block(_, b, _) if b.iter().any(|t| matches!(&t.kind, crate::lex::Kind::At(n) if n == "autoreleasepool")));
+        let counts = !drains.is_empty() || self.impls.iter().any(|i| !crate::load::is_prelude(&i.0) && i.1.iter().any(|d| any_expr(&d.1, &in_block)));
         loop {
             let more: Vec<String> = defs().filter(|d| !drains.contains(&d.0.selector) && any_calling(&d.1, &drains))
                 .map(|d| d.0.selector.clone()).collect();

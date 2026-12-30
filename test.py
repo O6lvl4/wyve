@@ -1528,6 +1528,15 @@ def kept_pieces():
         for p in cache.glob("*.o"): p.unlink()
         expect(result(9) == 31, "objects gone")
         expect(not list(cache.glob("*.tmp")), "left something behind")
+        # more than 2 GB of them, though they take no room on the disk: the oldest go until 1.5 GB are left, and nothing else does
+        now = time.time(); own = set(cache.iterdir()); (cache / "packages").mkdir(); (cache / "packages" / "P").write_text("x")
+        for i in range(600):
+            p = cache / f"old{i:03}.o"
+            with open(p, "wb") as o: o.truncate(4 << 20)
+            os.utime(p, (now - 100 - i, now - 100 - i))
+        expect(result(7) == 29); left = sorted(cache.glob("old*.o"))
+        expect(370 < len(left) <= 384 and left[-1].name == f"old{len(left) - 1:03}.o", f"{len(left)} {left[-1:]}")
+        expect(all(p.exists() for p in own) and (cache / "packages" / "P").exists(), "took too much")
 def optimized():
     """The optimizer finds what it is there for, and nothing where there is nothing."""
     rc, ir = run(WYVEC, "build", HERE / "tests/fast.wyv"); expect(rc == 0, ir)
@@ -2754,6 +2763,15 @@ def stretching():
         rc, out = run(WYVEC, "run", g); expect(rc == 0 and out == "203 90 120\n", out)
         rc, ll = run(WYVEC, "build", g); expect(rc == 0 and ways(ll) == {"true"}, f"with one name: {ways(ll)}")
 
+def beside():
+    """A call that passes a pool by two names goes to a second copy of what makes its arrays longer. The first one still makes them longer where they are."""
+    f = HERE / "tests/beside.wyv"
+    said = "8016240 50 77 161\n42951702 100 305 714\n153890783 150 835 2112\n430353136 200 1969 5261\n1061944966 250 4311 11973\n"
+    rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == said, out)
+    rc, ll = run(WYVEC, "build", f); expect(rc == 0, ll[:300])
+    ways = lambda name: set(re.findall(r"@wyve_pool_stretch\([^)]*, i1 (\w+)\)", re.search(r"\ndefine [^\n]*@" + re.escape(f"Wyve$Rooms_moreWyve$Int64_to_into_{name}(") + r".*?\n}\n", ll, re.S)[0]))
+    expect(ways("") == {"true"} and ways("$beside") == {"false"}, f"{ways('')} {ways('$beside')}")
+
 def chosen_at_start():
     """A program for any x86 looks at its start whether there are masked loads, and compares 8 to 32 bytes with them if so. The oracle has both ways, by the machine it is on."""
     if platform.machine() not in ("x86_64", "AMD64"): return
@@ -3857,7 +3875,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "two names for a pool": beside, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "signs": signs, "what stays the same": still, "oracle: still.wyv": lambda: oracle(HERE / "tests/still.wyv"), "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -4713,6 +4731,13 @@ def objects_in_blocks():
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for (code, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))): expect(rc == want and (says in out if rc else out == says) and "$" not in out, f"{code}: {rc} {out}")
 tests["objects in blocks"] = objects_in_blocks
+
+def only_pool_in_a_block():
+    """Where the only pool of a program is in a block, objects are counted all the same: this printed 0, and no object went."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text('@interface N : Object\n@property (strong) N *next;\n@property (weak) N *back;\n@end\n@implementation N\n@end\n\nint main(void) {\n    void (^f)(int) = ^(int n) {\n        N *a = [[N alloc] init];\n        a.next = [[N alloc] init];\n        N *b = [[N alloc] init];\n        b.back = a.next;\n        @autoreleasepool { a.next = nil; }\n        Log(@"%d", b.back == nil);\n    };\n    f(1);\n    return 0;\n}\n'); rc, out = run(WYVEC, "run", f); expect(rc == 3 and "in a block with objects" in out and "a.wyv:9" in out, (rc, out))
+        f.write_text('@interface N : Object\n@property int k;\n@end\n@implementation N\n@end\nint main(void) {\n    N *a = [[N alloc] init]; a.k = 3; int s = 0;\n    int (^f)(int) = ^int(int n) { int t = 0; @autoreleasepool { String *x = [String stringWithFormat:@"%d", n]; t = (int)x.length; } return t; };\n    for (int i = 0; i < 100; i++) { s += f(i); }\n    Log(@"%d %d", s, a.k);\n    return 0;\n}\n'); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "190 3\n"), (rc, out))
+tests["the only pool in a block"] = only_pool_in_a_block
 def object_arrays():
     """`MutableArray<Node *> *` is an object that has its elements; as a list of Python has them."""
     rc, out = run(WYVEC, "run", HERE / "tests/object_arrays.wyv")

@@ -131,7 +131,7 @@ int main(void)
     // the least and the largest that fit, and those next to them
     int edges[] = {715827882, 715827883, -715827882, -715827883, -429496728, -429496727, -429496729, 429496731, 429496730, 429496732, -1, 0, 1, 1073741818, 1073741819, 1073741820, INT32_MAX, INT32_MIN, 1073741824, -1073741824, -1073741825, 1073741823};
     for (int r = 0; r < 40000; r++) {
-        size_t n = any() % (any() % 4 ? 200 : 900);
+        size_t n = r % 5 == 4 ? 15 + any() % 19 : any() % (any() % 4 ? 200 : 900);
         int k = r % 8, kx = any() % 8, ky = any() % 8, same = any() % 2;
         for (size_t i = 0; i < n; i++) { x[i] = number(kx); y[i] = number(ky); if (k == 2 && r % 4) x[i] = any() % 1000 + 1073741900; }
         if (n > 0 && r % 3) { int at = any() % n; x[at] = edges[any() % 22]; if (r % 3 == 1) y[at] = edges[any() % 22]; }
@@ -142,13 +142,15 @@ int main(void)
         for (size_t i = 0; i < n; i++) want[i] = v[k](x[i], y[i]);
         if (bad) { if (stops[k] < 60) { stops[k]++; wrong += !STOPS(e[k](x, y, out, n)); } continue; }
         fits[k]++;
-        e[k](x, y, same ? x : out, n);
+        int *into = same ? x : out, after = into[n];
+        e[k](x, y, into, n);
+        wrong += into[n] != after;
         for (size_t i = 0; i < n; i++) wrong += (same ? x : out)[i] != want[i];
     }
     // into the array that is read, some places on or back: a round may need what one before it wrote
     for (int r = 0; r < 8000; r++) {
         static int a[2000], b[2000];
-        size_t n = any() % 900, on = any() % (r % 3 ? 40 : 600), back = any() % 2;
+        size_t n = r % 2 ? 15 + any() % 19 : any() % 900, on = any() % (r % 3 ? 40 : 600), back = any() % 2;
         for (size_t i = 0; i < 1500; i++) { a[i] = b[i] = number(1); y[i] = number(1); }
         const int *from = b + (back ? on : 0);
         int *to = b + (back ? 0 : on), *plain = a + (back ? 0 : on);
