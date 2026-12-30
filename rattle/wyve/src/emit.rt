@@ -211,6 +211,17 @@ fn in_places(f: &Fun) -> Vec<(usize, String)> {
     if out.len() < ONE_PLACE { Vec::new() } else { out }
 }
 
+/// From how many such places on they go as one table of them. On x86 each is laid on the stack for a call and read from there again, and
+/// methods that call each other all need the same ones: then the table goes on as it is.
+const ONE_TABLE: usize = 6;
+
+/// How many places `f` gets by one table, or 0: all that it hands back has to come so.
+fn in_table(f: &Fun) -> usize {
+    let n = in_places(f).len();
+    let all = f.hands.iter().filter(|x| home_in(f, &x.0).map_or(true, |h| h.1 == 0)).count();
+    if n >= ONE_TABLE && n == all && !f.marked && keeping(&f.symbol).is_empty() && in_place(&f.symbol).is_empty() { n } else { 0 }
+}
+
 /// Is the parameter `x` a part of what a place holds: of which array, and which part?
 fn part_of_place(places: &[(usize, String)], x: &str) -> Option<(usize, usize)> {
     for (j, b) in places.iter() {
@@ -249,6 +260,8 @@ struct Text<'a> {
     places: Vec<(usize, String)>,
     /// Which functions that it calls get arrays so: which of the arrays they hand back, and what each parameter that is a part of one is.
     placed: HashMap<String, (Vec<usize>, Vec<(String, usize, usize)>)>,
+    /// Which of them get these places by one table, and how many are in it.
+    tables: HashMap<String, usize>,
     binds: Vec<Bind>,
     bound: HashSet<String>,
     elems: HashMap<String, Number>,
@@ -270,6 +283,7 @@ impl<'a> Text<'a> {
         });
         let binds = f.body.binds();
         let mut placed = HashMap::new();
+        let mut tables = HashMap::new();
         for c in f.body.calls().iter() {
             if placed.contains_key(&c.fun) {
                 continue;
@@ -282,10 +296,13 @@ impl<'a> Text<'a> {
             if !places.is_empty() {
                 let parts = g.params.iter().filter_map(|p| part_of_place(&places, &base_in(g, &p.name)).map(|q| (p.name.clone(), q.0, q.1))).collect();
                 placed.insert(c.fun.clone(), (places.iter().map(|q| q.0).collect(), parts));
+                if in_table(g) > 0 {
+                    tables.insert(c.fun.clone(), places.len());
+                }
             }
         }
         let bound = binds.iter().map(|b| b.0.clone()).collect();
-        let mut t = Text { f, places: in_places(f), placed, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, out: Vec::new() };
+        let mut t = Text { f, places: in_places(f), placed, tables, binds, bound, elems: f.elems(), calls: f.body.calls(), named: f.body.named(), steady: HashSet::new(), literals, out: Vec::new() };
         let handed: HashSet<String> = f.hands.iter().map(|h| t.base(&h.0)).collect();
         t.steady = handed.into_iter().filter(|x| t.is_steady(x)).collect();
         t
@@ -921,8 +938,20 @@ impl<'a> Text<'a> {
             _ => returned(c.ret),
         };
         // where the callee puts what it hands back
-        for j in 0..backs.len() {
-            texts.push(format!("ptr {}", place(self, j)));
+        let all: Vec<String> = (0..backs.len()).map(|j| place(self, j)).collect();
+        match self.tables.get(&c.fun) {
+            Some(_) => {
+                // Where this function got all that the callee needs, in the same order, the table that it came by goes on. It is written once
+                // more, with what is there: else LLVM would not know that the callee gets at these arrays, and takes the stores out itself.
+                let same = in_table(self.f) == all.len() && all.iter().enumerate().all(|(j, x)| *x == format!("%.hand.{j}"));
+                let to = if same { "%.hands" } else { "%.table" };
+                for (j, x) in all.iter().enumerate() {
+                    self.line(format!("%.ht{l}.{j} = getelementptr ptr, ptr {to}, i64 {j}"));
+                    self.line(format!("store ptr {x}, ptr %.ht{l}.{j}"));
+                }
+                texts.push(format!("ptr {to}"));
+            }
+            None => texts.extend(all.iter().map(|x| format!("ptr {x}"))),
         }
         let call = format!("call {}{ty} @{}({})", keeping(&c.fun), c.fun, texts.join(", "));
         match (&c.bind, &c.dst) {
@@ -1745,6 +1774,12 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     let mut params: Vec<String> = f.params.iter().filter(|p| part_of_place(&places, &t.base(&p.name)).is_none()).filter_map(|p| t.param(p)).collect();
     let hands = f.hands.iter().filter(|x| t.is_first(&x.0)).count();
     params.extend((0..hands).map(|j| format!("ptr noalias %.hand.{j}")));
+    // the body is a function of its own, always put in place, as only a parameter can say that nothing else leads to an array
+    let table = in_table(f);
+    let outside = params[..params.len() - if table > 0 { hands } else { 0 }].join(", ");
+    if table > 0 {
+        params.push(String::from("ptr %.hands"));
+    }
     let params = params.join(", ");
     let all: Vec<String> = f.params.iter().map(|p| format!("{} %{}", p.ty.scalar().map_or(String::from("ptr"), |t| passed(t)), p.name)).collect();
     let all = all.join(", ");
@@ -1764,7 +1799,20 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     // one for all objects of a program or library, and not to be seen outside: then a call goes there directly. What prints
     // may be asked for by C as well.
     let shared = if f.iface == "Wyve$Output" { "weak_odr " } else if is_prelude(&f.iface) || f.here { "weak_odr hidden " } else { "" };
-    s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
+    let own = if table > 0 { format!("{}.in", f.symbol) } else { f.symbol.clone() };
+    // the first definition is the one that the others see
+    if table > 0 {
+        let sep = if outside.is_empty() { "" } else { ", " };
+        s.push_str(&format!("define {shared}{gives} @{}({outside}{sep}ptr %.hands) nounwind {}{{\n", f.symbol, if on.x86 { "align 64 " } else { "" }));
+        for j in 0..table {
+            s.push_str(&format!("  %.h{j} = getelementptr ptr, ptr %.hands, i64 {j}\n  %.hand.{j} = load ptr, ptr %.h{j}\n"));
+        }
+        let (take, back) = if gives == "void" { ("", String::from("ret void")) } else { ("%.r = ", format!("ret {} %.r", gives.trim_start_matches("zeroext "))) };
+        s.push_str(&format!("  {take}call {gives} @{own}({params})\n  {back}\n}}\n"));
+    }
+    let seen = if table > 0 { "\n; its body\ndefine private " } else { "define " };
+    let shared = if table > 0 { "" } else { shared };
+    s.push_str(&format!("{seen}{shared}{}{gives} @{own}({params}) nounwind {}{}{}{}{}{{\n.entry:\n", keeping(&f.symbol), if table > 0 { "alwaysinline " } else { "" },
         if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
             Some(_) => "\"target-features\"=\"+sme\" ",
             // a constant made in five steps, where it is needed once, takes longer than one that is read
@@ -1860,6 +1908,9 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     let backs = t.calls.iter().map(|c| c.takes.iter().filter(|x| t.is_first(&x.0.0)).count()).max().unwrap_or(0);
     for j in 0..backs {
         s.push_str(&format!("  %.back.{j} = alloca {HANDED}\n"));
+    }
+    if let Some(n) = t.tables.values().max() {
+        s.push_str(&format!("  %.table = alloca [{n} x ptr]\n"));
     }
     let whole = if f.accel == Some(Accel::Product) { matrix::product(f) } else { None };
     if let Some(u) = &whole {
@@ -2483,7 +2534,7 @@ pub fn emit_part(file: &str, q: &Part, on: Machine) -> String {
     }
     for (_, d) in q.copied.iter() {
         let (t, m) = def_text(d, plain, mds.len(), false, near);
-        texts.push(t.replace("\ndefine ", "\ndefine available_externally "));
+        texts.push(t.replace("\ndefine ", "\ndefine available_externally ").replace("\ndefine available_externally private ", "\ndefine private "));
         mds.extend(m);
     }
     for (_, d) in q.declared.iter() {
