@@ -2377,6 +2377,11 @@ none
                            ("int x = 1; int y = &x;", "has an address"), ("while ([Things open:@\"a\" into:&t] == 0) { }", "condition of a loop"), ("Thing a;", "write `Thing *a`"), ("[t fly];", "declares no `- fly`"), ("int x = t.size;", "only C knows"),
                            ("[Things both:t and:3];", "takes a `Thing`"), ("[Thing makeOrFail:NO];", "give it a name"), ("int *p;", "needs an array to name")]:
             f.write_text(head % ("NO", line)); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{line}: {out}")
+        # and with a library that is not ours, where there is one
+        (d / "s.c").write_text("int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }")
+        if subprocess.run(["clang", d / "s.c", "-lsqlite3", "-o", d / "s"], capture_output=True).returncode == 0:
+            rc, out = run(WYVEC, "exe", EX / "notes.wyv", "-o", d / "notes"); expect(rc == 0, out)
+            expect(run(d / "notes", d / "n.db", "buy milk", "日本") == (0, "1. buy milk\n2. 日本\n"), "two notes"); expect(run(d / "notes", d / "n.db", "it's 3") == (0, "1. buy milk\n2. 日本\n3. it's 3\n"), "three")
         for source, note in [('@interface D : CObject\n@symbol("x")\n- (int)use;\n@end\n', "which function of C closes"), ('@interface D : CObject\n@property int x;\n@end\n', "has no properties"), ('@interface L : CLibrary\n@link("-x")\n@symbol("f")\n+ (int)f;\n@end\n', "no name of a library"),
                              ('@interface D : CObject\n@symbol("x")\n- (void)dealloc;\n@end\n@interface S : Struct\n@property D *d;\n@end\n', "")]:
             f.write_text(source + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{source}: {out}")
@@ -2925,7 +2930,7 @@ KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
 WAITING = []        # for what the language does not have yet
 def examples():
     """Every example does what it says: a new one has to be put into one of the lists."""
-    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum"}
+    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum", "notes"}
     expect(there == known, f"not in both: {there ^ known}")
     for name, want in EXAMPLES.items(): rc, out = run(WYVEC, "run", EX / f"{name}.wyv"); expect(rc == 0 and out == want, f"{name}: {out[:400]}")
     rc, out = run(WYVEC, "run", EX / "checked.wyv"); expect(rc != 0 and out.startswith("7\n") and "run-time checks" in out, out)
