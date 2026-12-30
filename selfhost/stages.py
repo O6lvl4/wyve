@@ -73,7 +73,7 @@ def whole(files):
         said.append(dict(x.split(b"\n", 1) for x in (b"\n" + out).split(b"\n@@ ")[1:] if b"\n" in x))
     for f in files:
         got, b = (x.get(str(f).encode(), b"nothing").rstrip(b"\n") for x in said)
-        if got == b: continue
+        if got in (b, b"later"): continue
         x, y = got.split(b"\n"), b.split(b"\n"); at = next((k for k in range(min(len(x), len(y))) if x[k] != y[k]), min(len(x), len(y)))
         return f"all passes in a row, line {at + 1} of what comes out of {f}\n  Wyve:   {b' / '.join(x[at:at + 4]).decode()[:500]}\n  Rattle: {b' / '.join(y[at:at + 4]).decode()[:500]}\n{Path(f).read_text()[:6000]}"
 

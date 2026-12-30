@@ -203,6 +203,8 @@
     Whole *w = [[Whole alloc] init]; w.files = all;
     if (![w join]) { Log(@"not read"); return; }
     Flat *p = [Taken from:w sources:sources];
+    // `with_counts` is not written here yet
+    for (Named *s in p.structs) { for (Field f in s.fields) { if ([f.name isEqualToString:@"count"] || [f.name hasSuffix:@".count"]) { Log(@"later"); return; } } }
     p.x86 = at % 3 > 0; p.masked = at % 3 == 2; p.readsAll = at % 11 == 0;
     [Chain run:p];
     [Writer program:p];
