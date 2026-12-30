@@ -1,0 +1,55 @@
+// Accounts in a dictionary, changed by messages that can fail.
+typedef enum : int { BankErrorNoAccount = 1, BankErrorTooLittle, BankErrorBadAmount } BankError;
+@interface Entry : Struct
+@property String *what;
+@property Integer amount;
+@end
+@interface Account : Struct
+@property (readonly) String *owner;
+@property (readonly) Integer balance;
+@property MutableArray<Entry> *history;
+- (instancetype)initWithOwner:(String *)owner;
+- (void)add:(Integer)amount because:(String *)what;
+@end
+@implementation Account
+- (instancetype)initWithOwner:(String *)owner { self = [super init]; if (self) { _owner = owner; } return self; }
+- (void)add:(Integer)amount because:(String *)what { _balance += amount; Entry e = {what, amount}; [self.history addObject:e]; }
+@end
+@interface Bank : Struct
+@property MutableDictionary<String *, Account> *accounts;
+- (void)open:(String *)owner;
+- (Result<Integer> *)take:(Integer)amount from:(String *)owner;
+- (BOOL)move:(Integer)amount from:(String *)a to:(String *)b;
+- (Integer)total;
+@end
+@implementation Bank
+- (void)open:(String *)owner { if (![self.accounts containsKey:owner]) { self.accounts[owner] = [[Account alloc] initWithOwner:owner]; } }
+- (Result<Integer> *)take:(Integer)amount from:(String *)owner {
+    if (amount <= 0) { return [Result error:BankErrorBadAmount]; }
+    if (![self.accounts containsKey:owner]) { return [Result error:BankErrorNoAccount]; }
+    if (self.accounts[owner].balance < amount) { return [Result error:BankErrorTooLittle]; }
+    [self.accounts[owner] add:-amount because:@"taken"];
+    return [Result value:self.accounts[owner].balance];
+}
+- (BOOL)move:(Integer)amount from:(String *)a to:(String *)b {
+    if (![self.accounts containsKey:b]) { return NO; }
+    Result<Integer> *left = [self take:amount from:a];
+    if (!left.ok) { return NO; }
+    [self.accounts[b] add:amount because:[String stringWithFormat:@"from %@", a]];
+    return YES;
+}
+- (Integer)total { Integer sum = 0; for (String *k in self.accounts) { sum += self.accounts[k].balance; } return sum; }
+@end
+int main(void) {
+    Bank bank = [Bank new];
+    [bank open:@"ann"]; [bank open:@"bob"]; [bank open:@"ann"];
+    [bank.accounts[@"ann"] add:100 because:@"salary"];
+    Log(@"%d %d %d", [bank move:30 from:@"ann" to:@"bob"], [bank move:100 from:@"ann" to:@"bob"], [bank move:1 from:@"ann" to:@"cid"]);
+    for (String *who in @[@"ann", @"cid", @"bob"]) {
+        Result<Integer> *r = [bank take:25 from:who];
+        if (r.ok) { Log(@"%@ has %ld left", who, r.value); } else { Log(@"%@: error %d", who, (int)r.error); }
+    }
+    for (Entry e in bank.accounts[@"bob"].history) { Log(@"%@ %+ld", e.what, e.amount); }
+    Log(@"%ld in %lu accounts", [bank total], bank.accounts.count);
+    return 0;
+}

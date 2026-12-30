@@ -5623,6 +5623,17 @@ def parts():
         rc, out = run(WYVEC, "run", f); expect(rc != 0 and "run-time checks" in out, out)
 tests |= {"structs in self": parts, "oracle: parts.wyv": lambda: oracle(HERE / "tests/parts.wyv")}
 tests |= {"returned arrays": giving_whole, "oracle: giving.wyv": lambda: oracle(HERE / "tests/giving.wyv")}
+SENT = {"sent_in_blocks": '6 6 9\n1\n2\n', "sent_into_dictionaries": '15 15\n12 12\n12 12\nx! x\n1 7 7\n2 2\n0 1\n3 2\n13 1 2\n13 10\n3 2 1\n1\n1\n3\n1\n11 22\n0\n11\n11\n679 k3 8\n1\n1\n11\nlong 1\n10 15\n', "program_bank": '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n'}
+def sent_there():
+    """A message that changes a struct in a dictionary that is a property changes the one that is there, and is refused where it may not be sent or the dictionary does not change."""
+    for name, want in SENT.items(): rc, out = run(WYVEC, "run", HERE / f"tests/{name}.wyv"); expect(rc == 0 and out == want, (name, rc, out[:500]))
+    text = "@interface A : Struct\n@property int m;\n- (int)put:(int)k;\n@end\n@implementation A\n- (int)put:(int)k { self.m += k; return self.m; }\n@end\n@interface P : Struct\n@property MutableDictionary<String *, A> *d;\n@property (copy) Dictionary<String *, A> *f;\n@end\n"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "s.wyv"
+        for body, want in [('[p.f[@"k"] put:3];', "this dictionary does not change, and `put:`"), ('BOOL y = p.d.count > 5 && [p.d[@"k"] put:1] > 0;', "a line of its own"), ('while ([p.d[@"k"] put:1] < 9) { }', "a line of its own")]:
+            f.write_text(text + in_main("P p = [P new]; A a = [A new]; p.f = @{@\"k\": a}; " + body)); rc, out = run(WYVEC, "check", f); expect(rc in (REFUSED, UNSUPPORTED) and want in out, (body, rc, out[:400]))
+
+tests |= {"messages into dictionaries": sent_there, "oracle: sent_into_dictionaries.wyv": lambda: oracle(HERE / "tests/sent_into_dictionaries.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}
 tests |= {"arrays that do not change": fixed, "oracle: fixed.wyv": lambda: oracle(HERE / "tests/fixed.wyv")}
