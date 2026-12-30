@@ -9,6 +9,7 @@
 //! its place is only given to another of the same size, so what is weak can ask the place whether it is still the same.
 
 use crate::conform::struct_in;
+use crate::format::pieces_of;
 use crate::objects::NOTHING;
 use crate::parse::ends_there;
 use crate::program::*;
@@ -25,6 +26,7 @@ pub struct Class {
 }
 
 const HEAP: &str = "Wyve$Heap";
+const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
 /// How many types there can be: `heap.ll` has room for 256, and there may be other libraries
@@ -70,6 +72,7 @@ struct Heap {
     counts: bool,
     /// The methods in which one ends
     drains: Vec<String>,
+    x86: bool,
 }
 
 /// What holds in one method.
@@ -136,6 +139,33 @@ fn laid_out(c: &Class) -> Kind {
     Kind { name: c.name.clone(), places, size: ((at + 7) / 8 * 8).max(16), strong }
 }
 
+/// An object that is made here, without the note that nobody has it: for one that somebody has before anything can ask. Were that
+/// not so, it would only stay for longer.
+fn had(e: Expr) -> Expr {
+    match e {
+        Expr::Call(i, s, mut all) if i == HEAP && s == "note:" && all.len() == 1 => all.remove(0),
+        // `[[Node alloc] initWithKey:3]`
+        Expr::Call(i, s, mut all) if s.starts_with("init") && !all.is_empty() => {
+            let made = had(all.remove(0));
+            all.insert(0, made);
+            Expr::Call(i, s, all)
+        }
+        e => e,
+    }
+}
+
+/// Does `x` get another value, or is there another `x`? To set a property of it is neither.
+fn is_changed(x: &str, body: &[Stmt]) -> bool {
+    let mut others = Vec::new();
+    declares(body, &mut others);
+    others.iter().any(|y| y == x) || body.iter().any(|s| matches!(s, Stmt::Set(y, _, _, _) if y == x) || s.bodies().iter().any(|b| is_changed(x, b)))
+}
+
+/// Can it leave what is around it, by `return`, `break` or `continue`?
+fn goes_out(body: &[Stmt]) -> bool {
+    body.iter().any(|s| matches!(s, Stmt::Return(_, _) | Stmt::Leave(_, _)) || s.bodies().iter().any(|b| goes_out(b)))
+}
+
 fn has_pool(body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Pool(_, _)) || s.bodies().iter().any(|b| has_pool(b)))
 }
@@ -163,10 +193,17 @@ fn each(selector: &str, all: &[String], line: u64) -> Vec<Stmt> {
     all.iter().map(|x| Stmt::Do(ask(selector, vec![Expr::Var(x.clone())]), line)).collect()
 }
 
-/// What was noted since the mark goes, but not what is in one of `kept`.
-fn drained(mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
+/// What was noted since the mark goes, but not what is in one of `kept`: on x86 that is compared, and else counted meanwhile.
+fn drained(x86: bool, mark: &str, kept: &[String], line: u64) -> Vec<Stmt> {
+    let mark = Expr::Var(String::from(mark));
+    if x86 && !kept.is_empty() && kept.len() <= 4 {
+        let mut all = vec![mark];
+        all.extend(kept.iter().map(|x| Expr::Var(x.clone())));
+        all.resize(5, int(0));
+        return vec![Stmt::Do(ask("drain:but:and:and:and:", all), line)];
+    }
     let mut out = each("hold:", kept, line);
-    out.push(Stmt::Do(ask("drain:", vec![Expr::Var(String::from(mark))]), line));
+    out.push(Stmt::Do(ask("drain:", vec![mark]), line));
     out.append(&mut each("release:", kept, line));
     out
 }
@@ -408,6 +445,51 @@ impl Method<'_> {
         Ok(out)
     }
 
+    /// `e` for `%@`: of an object it is what its `description` returns.
+    fn shown(&self, env: &Env, e: &Expr, line: u64) -> E<Expr> {
+        let e = self.showing(env, e, line)?;
+        // (whatever else is wrong with it is said later)
+        let Ok((_, Some(t))) = self.value(env, &e, line) else { return Ok(e) };
+        if self.heap.declared(&t, DESCRIPTION, true).is_none() {
+            return wrong(line, format!("`%@` shows a `{t}` by its `- (Wyve$String *)description`, and it has none"));
+        }
+        if self.heap.drains.iter().any(|d| d == DESCRIPTION) {
+            return unsupported(line, format!("showing a `{t}` with `%@` where a `description`, or what it calls, has an `@autoreleasepool`"));
+        }
+        Ok(Expr::Send(Box::new(e), String::from(DESCRIPTION), Vec::new()))
+    }
+
+    /// `e` with that done for each format in it.
+    fn showing(&self, env: &Env, e: &Expr, line: u64) -> E<Expr> {
+        let is_string: Vec<bool> = match e {
+            Expr::Call(f, s, _) if f == "Wyve$Format" => pieces_of(s).iter().map(|p| p.takes_string()).collect(),
+            _ => Vec::new(),
+        };
+        let mut es = Vec::new();
+        for (k, a) in e.parts().into_iter().enumerate() {
+            es.push(if is_string.get(k) == Some(&true) { self.shown(env, a, line)? } else { self.showing(env, a, line)? });
+        }
+        Ok(e.rebuilt(es))
+    }
+
+    /// `s` with what its formats show of objects.
+    fn told(&self, env: &Env, s: &Stmt) -> E<Stmt> {
+        let l = s.line();
+        if let Stmt::Log(parts, _) = s {
+            let mut new = Vec::new();
+            for (p, e) in parts.iter() {
+                new.push((p.clone(), if p.takes_string() { self.shown(env, e, l)? } else { self.showing(env, e, l)? }));
+            }
+            return Ok(Stmt::Log(new, l));
+        }
+        let formats = |e: &&Expr| e.any(&|e| matches!(e, Expr::Call(f, _, _) if f == "Wyve$Format"));
+        if !s.exprs().iter().any(formats) {
+            return Ok(s.clone());
+        }
+        let es: E<Vec<Expr>> = s.exprs().into_iter().map(|e| self.showing(env, e, l)).collect();
+        Ok(s.rebuilt(es?, s.bodies().into_iter().map(|b| b.to_vec()).collect()))
+    }
+
     /// `[to selector…]` of an object.
     fn sent(&self, env: &Env, whole: &Expr, to: Typed, selector: &str, all: &[Expr], line: u64) -> E<Typed> {
         let ty = match &to.1 {
@@ -596,7 +678,8 @@ impl Method<'_> {
                 let e = self.plain(env, e, line)?;
                 if add { Expr::Binary(Op::Add, Box::new(self.heap.read(from.clone(), &p).0), Box::new(e)) } else { e }
             }
-            Held::Strong(t) | Held::Weak(t) => self.of_type(env, t, e, line)?,
+            Held::Strong(t) => had(self.of_type(env, t, e, line)?),
+            Held::Weak(t) => self.of_type(env, t, e, line)?,
             Held::Text if add => return wrong(line, String::from("a string has no `+=`: `[s stringByAppendingString:t]` makes one of two")),
             Held::Text => self.plain(env, e, line)?,
         };
@@ -627,6 +710,30 @@ impl Method<'_> {
         }
     }
 
+    /// Does a `strong` property get the object in `x`, whatever way `body` goes?
+    fn is_given(&self, env: &Env, x: &str, body: &[Stmt]) -> bool {
+        for (k, s) in body.iter().enumerate() {
+            match s {
+                Stmt::Set(p, false, Expr::Var(y), l) if y == x => {
+                    if let Ok(Some((_, _, p))) = self.property(env, p, *l) {
+                        if matches!(p.held, Held::Strong(_)) {
+                            return true;
+                        }
+                    }
+                }
+                Stmt::If(_, a, b, _) => if self.is_given(env, x, a) && self.is_given(env, x, b) {
+                    return true;
+                },
+                _ => {}
+            }
+            let one = &body[k..k + 1];
+            if goes_out(one) || is_changed(x, one) {
+                return false;
+            }
+        }
+        false
+    }
+
     /// `from`: which of `pools` are in the innermost loop
     /// `after`: the names that are used after this, or in another round of a loop around it
     fn body(&self, env: &Env, pools: &Pools, from: usize, depth: usize, after: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
@@ -634,6 +741,7 @@ impl Method<'_> {
         let mut out: Vec<Stmt> = Vec::new();
         for (k, s) in body.iter().enumerate() {
             let l = s.line();
+            let s = &self.told(&env, s)?;
             let ends = s.exprs().iter().any(|e| self.heap.ends_one(e));
             let mut later = after.to_vec();
             uses(&body[k + 1..], &mut later);
@@ -648,7 +756,12 @@ impl Method<'_> {
                 Stmt::Pointer(t, x, e, _) if self.heap.object(t).is_some() => {
                     let e = match e {
                         Expr::Call(n, _, _) if n == NOTHING => int(0),
-                        e => self.of_type(&env, t, e, l)?,
+                        e => {
+                            let e = self.of_type(&env, t, e, l)?;
+                            let mut known = env.clone();
+                            known.insert(0, (x.clone(), Some(t.clone())));
+                            if self.is_given(&known, x, &body[k + 1..]) { had(e) } else { e }
+                        }
                     };
                     if self.is_task {
                         return unsupported(l, String::from("an object in an `@async` method"));
@@ -746,16 +859,16 @@ impl Method<'_> {
                     let mut all = vec![Stmt::Declare(Number::UInt64, mark.clone(), ask("mark", Vec::new()), l)];
                     all.append(&mut self.body(&env, &open, from, depth + 1, &later, b)?);
                     if !b.last().map_or(false, |s| ends_there(s)) {
-                        all.append(&mut drained(&mark, &kept, b.last().map_or(l, |s| s.line())));
+                        all.append(&mut drained(self.heap.x86, &mark, &kept, b.last().map_or(l, |s| s.line())));
                     }
                     out.push(Stmt::Pool(all, l));
                     continue;
                 }
                 Stmt::Leave(_, _) => if let Some((mark, kept)) = pools.get(from) {
-                    out.append(&mut drained(mark, kept, l));
+                    out.append(&mut drained(self.heap.x86, mark, kept, l));
                 },
                 Stmt::Return(None, _) => if let Some((mark, _)) = pools.first() {
-                    out.append(&mut drained(mark, &[], l));
+                    out.append(&mut drained(self.heap.x86, mark, &[], l));
                 },
                 Stmt::Return(Some(e), _) => {
                     let object = self.heap.given(self.gives);
@@ -778,7 +891,7 @@ impl Method<'_> {
                     };
                     out.push(Stmt::Declare(t, given.clone(), e, l));
                     let kept = if object.is_some() { vec![given.clone()] } else { Vec::new() };
-                    out.append(&mut drained(mark, &kept, l));
+                    out.append(&mut drained(self.heap.x86, mark, &kept, l));
                     out.push(Stmt::Return(Some(Expr::Var(given)), l));
                     continue;
                 }
@@ -879,7 +992,7 @@ impl Program {
             }
             drains.extend(more);
         }
-        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains };
+        let heap = Heap { kinds, sigs, readonly: self.readonly.clone(), counts, drains, x86: self.x86 };
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };

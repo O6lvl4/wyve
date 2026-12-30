@@ -478,9 +478,12 @@ SABOTAGE = [
 FN_SABOTAGE = [
   ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
   ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
-  ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
-  ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
-  ("endless loop", "add i64 %.r5.0, 1", "add i64 %.r5.0, 0"),
+  ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
+  ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
+  ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
+  # the part that looks at sixteen together
+  ("a find among sixteen forgotten", "store i32 1, ptr %.s.i32..found", "store i32 0, ptr %.s.i32..found"),
+  ("back to the wrong one of sixteen", re.compile(r"(sub i64 %\.r\d+\.0), 16\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 8\n\2"),
 ]
 ARITH_SABOTAGE = [
   ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
@@ -2629,6 +2632,12 @@ def seeking():
     rc, out = run(WYVEC, "run", HERE / "tests/seeking.wyv"); expect(rc != 0 and out.startswith('489328 876313 123647 70\n231365 90 1\n199580 -1 1 0\n0 29 46 0\n39 -1 20\n0 0 1558\n') and "stopped by one of its run-time checks" in out, out)
     rc, ll = run(WYVEC, "build", HERE / "tests/seeking.wyv"); expect(rc == 0 and ll.count(".found = alloca") == 8, "not every search is seen as one")
 
+def seeking_sums():
+    """Loops that do something with each element until they find what ends them: they look ahead, and do the rest for what they passed. One that writes to where it looks does not."""
+    rc, out = run(WYVEC, "run", HERE / "tests/seeking_sums.wyv"); expect(rc != 0 and out.startswith('542967 541603 27162 -200031 643534 76864 966296 3.690063\n43 17 -72\n1234567 42 0\n5049 4950 570\n') and "stopped by one of its run-time checks" in out, out)
+    rc, ll = run(WYVEC, "build", HERE / "tests/seeking_sums.wyv"); expect(rc == 0 and ll.count(".found = alloca") == 9, "not every search is seen as one")
+    expect(".found" not in ll.split("@Until_copy_count_what_(", 1)[1].split("\n}\n")[0], "it looks past what it writes")
+
 def adding_until():
     """Loops that add to an array that is a property and may return: the array is whole by then."""
     rc, out = run(WYVEC, "run", HERE / "tests/adding_until.wyv"); expect(rc == 0 and out == '-1 785055 785055\n-1 868009 100\n111651 111651\n0\n303 722182\n1304\n2322 968398 275 23\n0 974881\n51 of 50\nnone 151\n', out)
@@ -3728,7 +3737,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "chosen at the start": chosen_at_start, "adding in loops": adding, "longer where it is": stretching, "keeping strings": keeping, "adding structs in loops": adding_structs, "adding until it returns": adding_until, "seeking": seeking, "seeking, and adding up": seeking_sums, "oracle: seeking_sums.wyv": lambda: oracle(HERE / "tests/seeking_sums.wyv"), "oracle: seeking.wyv": lambda: oracle(HERE / "tests/seeking.wyv"), "oracle: adding_until.wyv": lambda: oracle(HERE / "tests/adding_until.wyv"), "oracle: adding_structs.wyv": lambda: oracle(HERE / "tests/adding_structs.wyv"), "oracle: keeping.wyv": lambda: oracle(HERE / "tests/keeping.wyv"), "oracle: stretching.wyv": lambda: oracle(HERE / "tests/stretching.wyv"), "oracle: adding.wyv": lambda: oracle(HERE / "tests/adding.wyv"), "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "oracle: protocols_more.wyv": lambda: oracle(HERE / "tests/protocols_more.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
@@ -3790,6 +3799,25 @@ foxes 3 FOXES
 1 0 -1
 14588890
 """
+
+def had_at_once():
+    """An object that a `strong` property gets on every way is not noted when it is made, and any other is."""
+    head = "@interface N : Object\n@property int key;\n@property (strong) N *next;\n@end\n@implementation N\n@end\nint main(void)\n{\n    N *a = [[N alloc] init];\n    for (int i = 0; i < 9; i++) {\n        @autoreleasepool {\n"
+    ways = {
+        "N *m = [[N alloc] init]; m.key = i; a.next = m;": 1,
+        "a.next = [[N alloc] init];": 1,
+        "N *m = [[N alloc] init]; if (i > 3) { a.next = m; } else { a.next.next = m; }": 1,
+        "N *m = [[N alloc] init]; if (i > 3) { a.next = m; }": 2,
+        "N *m = [[N alloc] init]; if (i > 3) { break; } a.next = m;": 2,
+        "N *m = [[N alloc] init]; m = a; a.next = m;": 2,
+        "N *m = [[N alloc] init]; m.next = a;": 2,
+    }
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"
+        for way, notes in ways.items():
+            src.write_text(head + f"            {way}\n        }}\n    }}\n    return 0;\n}}\n")
+            rc, out = run(WYVEC, "build", src); main = out[out.index("@WYVProgram_main"):]; main = main[:main.index("\n}\n")]
+            expect(rc == 0 and main.count("@Wyve$Heap_note_(") == notes, f"{way}: {main.count('@Wyve$Heap_note_(')}")
 
 def strings_of_objects():
     """Each object has its own strings, and they go with it."""
@@ -3917,7 +3945,7 @@ def objects_refused():
         src.write_text(head + "int main(void) { Node *n = [[Node alloc] init]; Log(@\"before\"); n.left.key = 3; Log(@\"after\"); return 0; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc != 0 and "before" in out and "after" not in out, f"{rc} {out}")
 
-tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects}
+tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects, "had at once": had_at_once}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
@@ -4383,6 +4411,7 @@ CARRIED = [("__block int s = 0; " + EACH_X + 'if (x == 1) { return; } s += x * (
            ('int (^f)(int) = ^(int x) { return [xs[0] intValue] + x.intValue; }; Log(@"%d %d", f(1), [@"12" intValue]);', 0, "4 12\n"),
            ('int c[] = {3, 4, 5}, m[3][4]; int s = 0; for (int i = 0; i < sizeof(c) / sizeof(c[0]); i++) { s += c[i]; } Log(@"%d %zu %zu %zd", s, sizeof(c) / sizeof(*c), sizeof(m) / sizeof(m[0]), (Integer)-5);', 0, "12 3 3 -5\n"),
            ('int c[] = {3, 4, 5}, m[3][4] = {{0}}; int (^f)(int) = ^(int i) { return (int)(sizeof(c) / sizeof(c[0])) * 10 + (int)(sizeof(m) / sizeof(m[0])) + m[i][1]; }; Log(@"%d", f(1));', 0, "33\n"),
+           ('String *s = [String stringWithFormat:@"%5@|%-5@|", [@"xy" uppercaseString], [@"abc" substringToIndex:1]]; Log(@"%@", s);', 0, "   XY|a    |\n"),
            ('int c[4]; Log(@"%zu", sizeof(c) / 4);', 1, "How many there are in `int xs[4]`"),
            ('Array<K> *ks = @[(K){3, @"7"}]; Log(@"%d %d %d", [ks[0].k intValue], [ks[0].n intValue], ks[0].n.intValue);', 0, "3 7 7\n"),
            ('int s = 0; for (Number *n in xs) s += [n intValue]; Number *b = @2.5; Log(@"%d %g", s, b.doubleValue);', 0, "6 2.5\n"), ("Array<Number *> *q = @[@1];", 1, "there is no `Number`"),
@@ -4424,6 +4453,11 @@ NIL_TOP = """@interface N : Object
 + (int)f:(N *)n;
 + (N *)g:(int)k;
 @end
+@interface D : Object
+@end
+@implementation D
+- (String *)description { return @"d"; }
+@end
 @implementation T
 + (int)f:(N *)n { return n == nil ? -1 : n.k; }
 + (N *)g:(int)k { if (k < 0) return nil; N *n = [[N alloc] init]; n.k = k; return n; }
@@ -4433,6 +4467,7 @@ NIL = [('Log(@"%d %d %d %d", [T f:nil], [T f:n], m == nil, nil != n); m = n.k > 
        ('n.a = [T g:5]; n.a.b = n; Log(@"%d", n.a.b.k); n.a.b = nil; n.a = nil; Log(@"%d %d", n.a == nil, [T g:-1] == nil);', 0, "4\n1 1\n"),
        ('[n setA:n]; [n setA:nil]; m = n; m = nil; if (n.a != nil || !(nil == m)) Log(@"no");', 0, ""),
        ('n.b = [T g:6]; for (N *e = n, *f = nil; e != nil; e = e.b) { if (f) { Log(@"%d %d", f.k, e.k); continue; } f = e; }', 0, "4 6\n"),
+       ('Log(@"%@", n);', 1, "and it has none"), ('D *d = nil; Log(@"%@", d);', 1, "run-time checks"), ('D *d = [D new]; Log(@"%@ %d", d, [String stringWithFormat:@"%5@|", d].length == 6);', 0, "d 1\n"),
        ('auto x = nil; Log(@"%d", n.k);', 1, "the type of `x` is not clear here"), ('N *q = n, r; Log(@"%d", q.k);', 1, "expected `;`, found `,`"),
        ('Log(@"%d", m.k);', 1, "run-time checks"), ('for (N *e in n) { }', 1, "after `N`"),
        *[(x, 1, "there is no `nil`") for x in ('int x = nil; Log(@"%d", x);', 'Log(@"%d", nil == nil);', 'if (n.k == nil) Log(@"x");', 'if (nil) Log(@"x");')]]
