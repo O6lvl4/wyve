@@ -1214,6 +1214,7 @@ impl<'a> Ctx<'a> {
         let mut left = args.iter();
         let shape = &sig.flat.shape;
         let mut at = 0;
+        let mut limits: Vec<(String, Expr)> = Vec::new();
         while at < shape.len() {
             let p = &shape[at].0;
             let a = match left.next() {
@@ -1250,8 +1251,17 @@ impl<'a> Ctx<'a> {
                         at += 1;
                         continue;
                     }
-                    if row_of(a).is_some() {
-                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays: make it a `Wyve$Array<…> *`, which knows its `count`", head_of(p), selector));
+                    if let Some((y, start, many)) = row_of(a) {
+                        // `const int *` and its length: that may not be more than the row has
+                        let of = sig.params.iter().find(|q| q.name == *p);
+                        let length = lookup(&sig.contracts.bounds, p).filter(|n| shape.iter().any(|s| s.0 == **n));
+                        if let (Some(Param { ty: Type::Pointer(_, true), .. }), Some(n)) = (of, length) {
+                            limits.push((n.clone(), many.clone()));
+                            whole.push(eb(Op::Add, ev(y), start.clone()));
+                            at += 1;
+                            continue;
+                        }
+                        return self.err(format!("`{}` of `{}` takes no row of an array of arrays, as it could change it: make it a `Wyve$Array<…> *`, or a `const` pointer with its length in `@bounds`", head_of(p), selector));
                     }
                     whole.push(a.clone());
                     at += 1;
@@ -1319,7 +1329,17 @@ impl<'a> Ctx<'a> {
                     }
                     None => return self.err(format!("the argument for `{}` must be a string: a name, or `@\"…\"`", p)),
                 },
-                None => args.push(a.clone()),
+                None => args.push(match lookup(&limits, p) {
+                    // `many - (many - n)` is `n`, and traps if that is more than there are
+                    Some(many) => {
+                        let n = eb(Op::Sub, many.clone(), eb(Op::Sub, many.clone(), self.place(a)));
+                        match sig.params.iter().find(|q| q.name == *p).and_then(|q| q.ty.scalar()) {
+                            Some(t) if t != Number::UInt64 => Expr::Cast(t, Box::new(n)),
+                            _ => n,
+                        }
+                    }
+                    None => a.clone(),
+                }),
             }
         }
         // a pointer argument names one of our own pointers

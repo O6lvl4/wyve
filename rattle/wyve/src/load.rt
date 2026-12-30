@@ -310,6 +310,49 @@ fn declared(ts: &[Token]) -> Vec<String> {
     out
 }
 
+/// `int main(int argc, const char *argv[])` is `int main(void)` that asks for them: strings with a length, as an array.
+fn with_arguments(ts: Vec<Token>) -> Vec<Token> {
+    let start = match (0..ts.len()).find(|i| ts[*i].is_word("int") && ts.get(i + 1).map_or(false, |t| t.is_word("main")) && is_symbol(&ts, i + 2, "(")) {
+        Some(i) => i + 3,
+        None => return ts,
+    };
+    let is = |k: usize, w: &str| ts.get(k).map_or(false, |t| t.is_word(w));
+    let count = match (word(&ts, start + 1), is(start, "int") && is_symbol(&ts, start + 2, ",")) {
+        (Some(n), true) => n.clone(),
+        _ => return ts,
+    };
+    // `const char *argv[]`, `const char **argv`, `char *argv[]`, with or without another `const`
+    let mut k = start + 3;
+    let mut stars = 0;
+    let mut has_char = false;
+    while is(k, "const") || is(k, "char") || is_symbol(&ts, k, "*") {
+        has_char = has_char || is(k, "char");
+        stars += is_symbol(&ts, k, "*") as usize;
+        k += 1;
+    }
+    let all = match word(&ts, k) {
+        Some(n) => n.clone(),
+        None => return ts,
+    };
+    k += 1;
+    if is_symbol(&ts, k, "[") && is_symbol(&ts, k + 1, "]") {
+        stars += 1;
+        k += 2;
+    }
+    if !has_char || stars != 2 || !is_symbol(&ts, k, ")") || !is_symbol(&ts, k + 1, "{") {
+        return ts;
+    }
+    let line = ts[start].line;
+    let made = format!("void) {{ Wyve$Array<Wyve$String *> *{all} = [Arguments arguments]; int {count} = (int){all}.count;");
+    let mut out = ts[..start].to_vec();
+    match own_tokens(&made, line) {
+        Ok(made) => out.extend(made.into_iter().filter(|t| t.kind != Kind::End)),
+        Err(_) => return ts,
+    }
+    out.extend_from_slice(&ts[k + 2..]);
+    out
+}
+
 /// `MakeRange(a, b)` is `(Range){a, b}`.
 fn with_ranges(ts: Vec<Token>) -> Vec<Token> {
     if !ts.iter().any(|t| t.is_word("MakeRange")) {
@@ -752,6 +795,12 @@ impl Files {
     /// Lets each file see what it uses of the library, as if it imported that. A word that the program declares is its own.
     fn with_library(&mut self) -> L<()> {
         let own: Vec<String> = self.files.iter().flat_map(|f| declared(&f.tokens)).collect();
+        if !own.iter().any(|w| w == "Arguments") {
+            for f in self.files.iter_mut() {
+                let ts = std::mem::take(&mut f.tokens);
+                f.tokens = with_arguments(ts);
+            }
+        }
         for f in self.files.iter_mut() {
             if f.tokens.iter().any(|t| matches!(&t.kind, Kind::Word(w) if enumerate::ALL.contains(&w.as_str()))) {
                 let ts = std::mem::take(&mut f.tokens);

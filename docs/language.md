@@ -258,7 +258,7 @@ It is zeroed, but for what is given, each time the declaration is reached, and f
 long it is has to be known when the function starts: a number, a constant, or parameters that do not change.
 
 `int cells[rows][columns];` has two lengths, or more, and `cells[i][j]` checks each. In memory it is one array, row after row,
-and that is what a method that takes an `int *` sees. A row is no value by itself. `int cells[][2] = {{1, 2}, {3, 4}};` counts
+and that is what a method that takes an `int *` sees. A row, `cells[i]`, can be passed as an `Array<int> *`, or as a `const int *` with its length. `int cells[][2] = {{1, 2}, {3, 4}};` counts
 its rows.
 
 Memory that lives longer comes from a pool:
@@ -428,7 +428,8 @@ MutableArray<int> *row = next[a];                 // the same row, and no copy
 ```
 
 A row whose room is used up moves to the end of the memory, with room for twice as many; its old place is free again when the pool closes. While
-`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet.
+`row` is there, no rows can be taken out of `next` or replaced; that is an error when compiling. The rows can hold numbers or structs, not strings yet. `[next[a] sort]` puts
+one in order, and so does `sortUsingComparator:`.
 `[xs mutableCopy]` makes an array of its own from any other.
 
 ## Sets
@@ -1100,6 +1101,8 @@ int main(void)
 | `[ProcessInfo argumentCount]`, `[ProcessInfo argumentAtIndex:i]` | The first is the program itself |
 | `[ProcessInfo arguments]` | All of them, as an `Array<String *> *` |
 | `[Environment valueForName:@"HOME"]` | A `Result<String *> *` with the variable, or `NotFound` |
+
+`int main(int argc, const char *argv[])` works, too: `argv` is an `Array<String *> *` with all of them, and `argc` how many there are.
 
 What was printed is written before a file is touched or input is read. In a function that is
 called from another language there are no arguments.
