@@ -487,6 +487,8 @@
 @interface Emitted (Values)
 /// Writes what works `v` out, and gives back what it is called.
 - (String *)value:(Val *)v;
+/// Is it `n - 1 - i`, without a sign?
++ (BOOL)isFromEnd:(Val *)v;
 - (void)arithmetic:(Number)t op:(Op)op to:(String *)d of:(String *)a and:(String *)b tag:(String *)tag;
 /// `sqrt(x)` and its like. The least whole number has no `abs`.
 - (void)math:(Number)t name:(String *)f to:(String *)d of:(String *)a tag:(String *)tag;
@@ -496,10 +498,24 @@
 - (void)eight:(Val *)v at:(String *)i hash:(String *)h to:(String *)d tag:(String *)tag;
 @end
 @implementation Emitted (Values)
++ (BOOL)isFromEnd:(Val *)v
+{
+    if (v.kind != BinVal || v.type != UInt64Number || v.op != Sub) { return NO; }
+    Val *last = v.parts[0]; if (last.kind != BinVal || last.type != UInt64Number || last.op != Sub) { return NO; }
+    Val *one = last.parts[1]; return one.kind == LitVal && one.bits == 1;
+}
 - (String *)value:(Val *)v
 {
     if (v.kind == LitVal) { return [Spelled literal:v.bits type:v.type]; }
     String *a = @""; String *b = @""; String *c = @"";
+    if ([Emitted isFromEnd:v]) {
+        // `n - 1 - i`: that neither is below 0 is one question, whether `i` is below `n`
+        Val *last = v.parts[0]; a = [self value:last.parts[0]]; String *k = [self result]; c = [self tag];
+        [self line:[String stringWithFormat:@"%@ = sub i64 %@, 1", k, a]]; b = [self value:v.parts[1]];
+        String *left = [self result]; String *where = [self tag];
+        [self line:[String stringWithFormat:@"%%.o%@ = icmp uge i64 %@, %@", where, b, a]]; [self guard:[@"%.o" stringByAppendingString:where] tag:where];
+        [self line:[String stringWithFormat:@"%@ = sub nuw i64 %@, %@", left, k, b]]; return left;
+    }
     if (v.parts.count > 0) { a = [self value:v.parts[0]]; }
     if (v.parts.count > 1) { b = [self value:v.parts[1]]; }
     if (v.parts.count > 2) { c = [self value:v.parts[2]]; }

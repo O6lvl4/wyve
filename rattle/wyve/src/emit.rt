@@ -165,6 +165,28 @@ fn len_text(n: &str) -> String {
     }
 }
 
+/// `first` is `n - 1`, and `then` takes `i` from that: the `n`. That neither is below 0 is one question, whether `i` is below `n`.
+fn from_the_end<'a>(first: &'a Instr, then: &Instr) -> Option<&'a Opnd> {
+    match (first, then) {
+        (Instr::Bin(Number::UInt64, Op::Sub, d, n, Opnd::Lit(_, 1)), Instr::Bin(Number::UInt64, Op::Sub, _, Opnd::Reg(_, r), _)) if d == r => Some(n),
+        _ => None,
+    }
+}
+
+/// Where there are two such, and the `n`. Of `n - 1 - 1 - i` the last two go together, and the first has a question of its own.
+fn pairs_from_the_end(code: &[Instr]) -> Vec<(usize, usize, Opnd)> {
+    let mut out: Vec<(usize, usize, Opnd)> = Vec::new();
+    for (j, then) in code.iter().enumerate().rev() {
+        if out.iter().any(|p| p.0 == j) {
+            continue;
+        }
+        if let Some((k, n)) = code[..j].iter().enumerate().find_map(|(k, first)| from_the_end(first, then).map(|n| (k, n.clone()))) {
+            out.push((k, j, n));
+        }
+    }
+    out
+}
+
 /// Is `a` below `b`, by the numbers themselves?
 fn is_below(a: &str, b: &str) -> bool {
     matches!((a.parse::<u64>(), b.parse::<u64>()), (Ok(a), Ok(b)) if a < b)
@@ -1035,12 +1057,24 @@ impl<'a> Text<'a> {
         let l = b.label;
         self.line(format!(".L{l}:"));
         let told = if self.f.marked { tell_all(&b.code) } else { Vec::new() };
+        let pairs = pairs_from_the_end(&b.code);
         for (j, i) in b.code.iter().enumerate() {
             if let Some(t) = told.get(j) {
                 self.line(t.clone());
                 if matches!(i, Instr::Assume(a, _) if a.starts_with("@")) {
                     continue;
                 }
+            }
+            let pair = pairs.iter().find(|p| p.0 == j || p.1 == j);
+            if let (Some((first, _, n)), Instr::Bin(_, _, d, last, k)) = (pair, i) {
+                if *first == j {
+                    self.line(format!("%.r{l}.{d} = sub i64 {}, 1", opnd(l, n)));
+                    continue;
+                }
+                self.line(format!("%.o{l}.{j} = icmp uge i64 {}, {}", opnd(l, k), opnd(l, n)));
+                self.guard(&format!("%.o{l}.{j}"), &format!("{l}.{j}"));
+                self.line(format!("%.r{l}.{d} = sub nuw i64 {}, {}", opnd(l, last), opnd(l, k)));
+                continue;
             }
             self.instr(l, j, i);
         }
