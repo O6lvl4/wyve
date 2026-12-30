@@ -81,6 +81,8 @@ struct Found {
     changes: bool,
     /// Is a subscript behind the path for an array before the rows? As in `ps.rows` for `ps[i].rows`.
     many: bool,
+    /// How many arrays come before the rows
+    before: usize,
 }
 
 struct Nested<'a> {
@@ -94,9 +96,16 @@ impl<'a> Nested<'a> {
         let head = parts.next()?;
         let mut ty = lookup(env, head)?.clone();
         let mut many = false;
+        let mut before = 0;
         if let Some(t) = ty.clone().strip_prefix(MANY) {
             ty = String::from(t);
             many = true;
+            before = 1;
+        }
+        if let Some(t) = ty.clone().strip_prefix("dictionary ") {
+            ty = String::from(crate::tree::keys_of(t).1);
+            many = true;
+            before = 1;
         }
         let mut path = String::from(head);
         while let Some(f) = parts.next() {
@@ -106,10 +115,11 @@ impl<'a> Nested<'a> {
                 let of = of.trim_start_matches('+').trim_end_matches(']');
                 if is_row(of) {
                     let rest: Vec<&str> = parts.collect();
-                    return Some(Found { path, rest: rest.join("."), row: String::from(of), changes: ty.starts_with("[+"), many });
+                    return Some(Found { path, rest: rest.join("."), row: String::from(of), changes: ty.starts_with("[+"), many, before });
                 }
                 ty = String::from(of);
                 many = true;
+                before += 1;
             }
         }
         None
@@ -119,9 +129,38 @@ impl<'a> Nested<'a> {
     fn whole(&self, env: &Holds, e: &Expr) -> Option<Found> {
         match e {
             Expr::Var(x) => self.split(env, x).filter(|f| f.rest.is_empty() && !f.many),
-            Expr::Index(x, _) => self.split(env, x).filter(|f| f.rest.is_empty() && f.many),
-            _ => None,
+            e => {
+                let (x, ways) = crate::texts::way_of(e)?;
+                self.split(env, &x).filter(|f| f.rest.is_empty() && f.many && f.before == ways.len())
+            }
         }
+    }
+
+    /// `ps[i].leaves[j].rows` for `ps.leaves.rows` with these subscripts.
+    fn way_to(&self, env: &Holds, x: &str, ways: &[Expr]) -> Option<Expr> {
+        let mut ways = ways.iter();
+        let mut parts = x.split('.');
+        let head = parts.next()?;
+        let mut ty = lookup(env, head)?.clone();
+        let mut e = var(head);
+        let of_many = ty.strip_prefix(MANY).map(String::from).or(ty.strip_prefix("dictionary ").map(|t| String::from(crate::tree::keys_of(t).1)));
+        if let Some(t) = of_many {
+            ty = t;
+            e = index(head, ways.next()?.clone());
+        }
+        for f in parts {
+            if let Some(of) = ty.clone().strip_prefix('[') {
+                ty = String::from(of.trim_start_matches('+').trim_end_matches(']'));
+                let i = ways.next()?.clone();
+                e = match e {
+                    Expr::Var(x) => index(&x, i),
+                    e => Expr::Send(Box::new(e), String::from("#character:"), vec![i]),
+                };
+            }
+            ty = self.program.part(&ty, f)?.clone();
+            e = crate::elements::with_field(e, f);
+        }
+        Some(e)
     }
 
     /// `p.rows.items` for `p.rows`, where a subscript follows, and `p.rows.items.count` for `p.rows.count`.
@@ -148,6 +187,11 @@ impl<'a> Nested<'a> {
             },
             // `ps[i].rows[j]`
             Expr::Send(to, s, _) if s == "#character:" && self.whole(env, to).is_some() => Expr::Send(Box::new(e), format!(".{ITEMS}"), Vec::new()),
+            // `ps[i].rows[j].count`
+            Expr::Send(to, more, none) if more.starts_with('.') && none.is_empty() => match &**to {
+                Expr::Send(one, f, none) if f.ends_with(ITEMS) && none.is_empty() => Expr::Send(one.clone(), format!("{f}{more}"), Vec::new()),
+                _ => e,
+            },
             _ => e,
         })
     }
@@ -156,6 +200,13 @@ impl<'a> Nested<'a> {
     fn places(&self, env: &Holds, line: u64, e: &Expr) -> E<Expr> {
         Ok(match e {
             Expr::Index(x, i) => index(x, self.expr(env, line, i)?),
+            Expr::Send(to, s, all) => {
+                let mut new = Vec::new();
+                for a in all.iter() {
+                    new.push(self.expr(env, line, a)?);
+                }
+                Expr::Send(Box::new(self.places(env, line, to)?), s.clone(), new)
+            }
             e => e.clone(),
         })
     }
@@ -194,7 +245,10 @@ impl<'a> Nested<'a> {
             out.push(match to {
                 Expr::Index(x, i) => Stmt::Assign(x.clone(), (**i).clone(), false, var(&xs), line),
                 Expr::Var(x) => Stmt::Set(x.clone(), false, var(&xs), line),
-                _ => return unsupported(line, String::from("all rows of an array of arrays in a struct at once")),
+                to => match crate::texts::way_of(to) {
+                    Some((x, ways)) => Stmt::Assign(x, Expr::Call(String::from(INSIDE), String::new(), ways), false, var(&xs), line),
+                    None => return unsupported(line, String::from("all rows of an array of arrays in a struct at once")),
+                },
             });
             return Ok(out);
         }
@@ -258,8 +312,39 @@ impl<'a> Nested<'a> {
                 Stmt::Assign(x, i, add, e, _) => {
                     let is_inside = matches!(i, Expr::Call(inside, _, _) if inside == INSIDE);
                     if let Some(f) = self.split(&env, x) {
-                        if f.many && is_inside {
-                            return unsupported(line, String::from("a new row for an array of arrays in an element: put the element in a variable first, and then back"));
+                        // `ps[i].rows[j] = row`, `ps[i].rows[j][k] = x`
+                        if let (true, Expr::Call(inside, no, ways)) = (f.many && is_inside, i) {
+                            if ways.len() > f.before {
+                                let mut all = Vec::new();
+                                for a in ways.iter() {
+                                    all.push(self.expr(&env, line, a)?);
+                                }
+                                let y = if f.rest == ITEMS || f.rest.starts_with("row$items.") {
+                                    x.clone()
+                                } else if f.rest.is_empty() {
+                                    format!("{}.{ITEMS}", f.path)
+                                } else {
+                                    format!("{}.{ITEMS}.{}", f.path, f.rest)
+                                };
+                                out.push(Stmt::Assign(y, Expr::Call(inside.clone(), no.clone(), all), *add, self.expr(&env, line, e)?, line));
+                                continue;
+                            }
+                            // `ps[i].leaves[j].rows = …`
+                            if let Some(to) = self.way_to(&env, x, ways).filter(|_| f.rest.is_empty() && ways.len() == f.before) {
+                                let to = self.places(&env, line, &to)?;
+                                match (self.whole(&env, e), &to) {
+                                    (Some(g), Expr::Send(_, _, _)) if g.row == f.row => {
+                                        let ways = crate::texts::way_of(&to).map_or(ways.clone(), |w| w.1);
+                                        out.push(Stmt::Assign(x.clone(), Expr::Call(inside.clone(), no.clone(), ways), false, self.places(&env, line, e)?, line));
+                                    }
+                                    _ => {
+                                        let all = self.give(&env, &to, &f, e, line)?;
+                                        out.push(Stmt::If(Expr::Bool(true), all, Vec::new(), line));
+                                    }
+                                }
+                                continue;
+                            }
+                            return unsupported(line, String::from("this, so many arrays down: put the element in a variable first, and then back"));
                         }
                         if f.many && f.rest.is_empty() {
                             let there = index(x, self.expr(&env, line, i)?);
