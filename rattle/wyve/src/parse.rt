@@ -161,6 +161,9 @@ fn is_other_bool(n: &str) -> bool {
     n == "bool" || n == "_Bool"
 }
 
+pub const RESPONDS: &str = "respondsToSelector:";
+const FORWARDING: &str = "forwardingTargetForSelector";
+
 /// Not a type of the language: a struct, if there is one of that name.
 fn may_be_struct(n: &str) -> bool {
     Number::named(n).is_none() && not_here(n).is_none()
@@ -1209,6 +1212,9 @@ impl Parser {
         if self.is("*") {
             return unsupported(line, "a pointer in a struct");
         }
+        if matches!(&self.peek().kind, Kind::Word(n) if n.starts_with(crate::protocols::OBJECT)) {
+            return unsupported(line, "an `id<…>` in a struct: an `Object` can have one. This");
+        }
         let (ty, of) = match self.next().kind {
             Kind::Word(n) => {
                 if n == "Wyve$MutableDictionary" || n == "Wyve$Dictionary" || n == "Wyve$MutableString" || n == "Wyve$Set" || n == "Wyve$MutableSet" {
@@ -1879,7 +1885,7 @@ impl Parser {
             loop {
                 self.expect(":")?;
                 selector.push(':');
-                args.push(self.expr()?);
+                args.push(if selector == RESPONDS { self.selector()? } else { self.expr()? });
                 if self.is(":") {
                     continue;
                 }
@@ -1898,6 +1904,25 @@ impl Parser {
             None => Expr::Call(head, selector, args),
         };
         self.field_of(made)
+    }
+
+    /// `@selector(play:to:)`, as a string
+    fn selector(&mut self) -> P<Expr> {
+        let line = self.line();
+        if self.peek().kind != Kind::At(String::from("selector")) {
+            return fail(line, String::from("which method is asked for is said here: `@selector(play:)`"));
+        }
+        self.skip();
+        self.expect("(")?;
+        let mut all = String::new();
+        while !self.took(")") {
+            if self.took(":") {
+                all.push(':');
+            } else {
+                all.push_str(&self.label()?);
+            }
+        }
+        Ok(Expr::Text(all.into_bytes()))
     }
 
     /// A field of what is returned, if one is asked for.
@@ -4017,11 +4042,52 @@ impl Parser {
                 }
                 return fail(t.line, format!("`@{}` belongs on the @interface declaration", n));
             }
+            if self.is("-") && self.symbol_at(1, "(") && self.word_at(2, "id") && self.symbol_at(3, ")") && self.word_at(4, FORWARDING) {
+                self.forwarding(m, iface)?;
+                continue;
+            }
             let s = self.sig(Contracts::none())?;
             self.gives = s.gives.clone();
             let body = self.body_of(iface, s.method)?;
             all.push((s, body));
         }
+    }
+
+    /// `- (id)forwardingTargetForSelector:(SEL)s { return self.engine; }`: no method, but what the type says of its protocols
+    fn forwarding(&mut self, m: &mut Module, iface: &str) -> P<()> {
+        let line = self.line();
+        for _ in 0..5 {
+            self.skip();
+        }
+        self.expect(":")?;
+        self.expect("(")?;
+        if self.name("`SEL`")? != "SEL" {
+            return fail(line, format!("it is `- (id){FORWARDING}:(SEL)selector`"));
+        }
+        self.expect(")")?;
+        self.name("a parameter name")?;
+        self.expect("{")?;
+        let only = "it can only return one property, `{ return self.engine; }`, as where a message goes is known when compiling. Anything else";
+        if !self.is_word("return") {
+            return unsupported(line, only);
+        }
+        self.skip();
+        let to = match self.expr()? {
+            Expr::Var(x) => match x.strip_prefix("self.").or(x.strip_prefix('_')) {
+                Some(f) if !f.contains('.') => String::from(f),
+                _ => return unsupported(line, only),
+            },
+            _ => return unsupported(line, only),
+        };
+        self.expect(";")?;
+        if !self.took("}") {
+            return unsupported(line, only);
+        }
+        if let Some(other) = m.forwards.iter().find(|f| f.0 == iface) {
+            return with_other(line, format!("`{iface}` says twice where its messages go"), other.2);
+        }
+        m.forwards.push((String::from(iface), to, line));
+        Ok(())
     }
 
     /// `{ int _count; MutableArray<int> *_values; }` of an @implementation, or of an @interface: properties that only methods see, by
@@ -4192,6 +4258,7 @@ impl Parser {
             return with_other(line, format!("`{n}` is already defined"), other);
         }
         let mut sigs: Vec<Sig> = Vec::new();
+        let mut is_optional = false;
         loop {
             let t = self.peek();
             match &t.kind {
@@ -4201,11 +4268,12 @@ impl Parser {
                     m.protocols.push((n, sigs, line));
                     return Ok(());
                 }
-                Kind::At(w) if w == "required" => {
+                Kind::At(w) if w == "required" || w == "optional" => {
+                    is_optional = w == "optional";
                     self.skip();
                     continue;
                 }
-                Kind::At(w) if w == "optional" => return unsupported(t.line, "`@optional`: a type has all methods of its protocol. This"),
+                Kind::At(w) if w == "property" && is_optional => return unsupported(t.line, "a property that is `@optional`"),
                 Kind::At(w) if w == "property" => {
                     let start = self.at;
                     let (fields, locked) = match self.property() {
@@ -4257,6 +4325,9 @@ impl Parser {
             }
             if let Some(other) = sigs.iter().find(|o| o.selector == s.selector) {
                 return with_other(s.line, format!("`- {}` is twice in the protocol `{n}`", s.selector), other.line);
+            }
+            if is_optional {
+                m.optional.push((s.selector.clone(), s.line));
             }
             sigs.push(s);
             self.expect(";")?;
