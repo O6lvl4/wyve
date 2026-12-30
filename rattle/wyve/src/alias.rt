@@ -50,7 +50,7 @@ fn stmts(names: &Names, body: &[Stmt]) -> Vec<Stmt> {
             let rest = &body[i + 1..];
             let mut both = names.clone();
             declare(&mut both, s);
-            let blocks = any_expr(rest, &|e| matches!(e, Expr::Block(_, ts, _) if ts.iter().any(|t| t.is_word(x) || t.is_word(y))));
+            let blocks = any_expr(rest, &|e| matches!(e, Expr::Block(_, ts, _) if says(ts, x) || says(ts, y)));
             let is_free = x != y && !blocks && !any_stmt(rest, &|s| is_new(s, x) || is_new(s, y));
             let own = |t: &'static str| (lookup(&names, y).and_then(|n| n.strip_prefix(t)), lookup(&both, x).and_then(|n| n.strip_prefix(t)));
             // a dictionary does not say in its type whether it changes

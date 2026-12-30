@@ -1100,7 +1100,11 @@ for (Node *n = root; n != nil; n = n.left) { Log(@"%d", n.key); }
 Only the `strong` properties are counted, no variable is, and in a program without an `@autoreleasepool` nothing is. An object takes 8
 bytes more than its properties, and a `weak` property takes 16.
 
-Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, in a block, and in an `@async` method.
+Not yet: arrays, dictionaries and structs in an object, objects in an array or a struct, and in an `@async` method.
+
+A block has the objects that it names, as they are where it is written, and they stay as long as the block can be called. In it no pool can end, neither by an
+`@autoreleasepool` nor in a method that it calls. And a program with `Parallel` cannot have objects in its blocks, since what is counted on several cores at once
+would be counted wrong.
 
 ## Blocks
 
