@@ -5,7 +5,8 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | | Does what this does |
 |---|---|
 | [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](../rattle/wyve/src/lex.rt), up to `lexed` |
-| [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). Not yet the files and packages |
+| [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](../rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library. How they become one module comes next |
+| [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). |
 | [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
 | [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
 | [`Held.wyv`](Held.wyv) | `spelled` and `source` of [`fixed.rt`](../rattle/wyve/src/fixed.rt), [`groups.rt`](../rattle/wyve/src/groups.rt), [`records.rt`](../rattle/wyve/src/records.rt), [`nested.rt`](../rattle/wyve/src/nested.rt) and [`maps.rt`](../rattle/wyve/src/maps.rt): structs for the dictionaries, sets and arrays that a property, an array or a dictionary holds |
@@ -23,9 +24,10 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 [`compare.py`](compare.py) holds it against the compiler in Rattle: `tokens.wyv` here and `rattle/dump` print the tokens of all programs, of the library's own files, of
 texts that are broken at random, and of programs that are made to give variables other arrays in right and wrong ways, and what they print has to be the same, down to the words and lines of the mistakes.
 
-CI does so for each pull request, so what changes `lex.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
+CI does so for each pull request, so what changes `lex.rt`, `load.rt`, the tables of the library in `sources.rt`, `closed.rt`, `enumerate.rt`, `packages.rt`, the first parts of `fixed.rt`, `groups.rt`, `records.rt`, `nested.rt` and `maps.rt`, `regiven.rt`, `parse.rt`, `tree.rt` or `format.rt` in what they make or say changes the file here, too.
 
 `exprs.wyv` reads an expression, a type and a statement from every single token of a file on, whether one begins there or not, and prints the tree or the mistake, as `dump exprs` does.
 `modules.wyv` reads a file as a whole, as `dump modules` does. A program that uses what is made simpler before the parser sees it, `Result` for instance, ends with the same mistake in both.
 `passes.wyv` prints what `Scan`, `Loops`, `Results` and `Held` make of a file, as `dump passes` does. It is given the folder with the library's texts first.
 `packages.wyv` reads a file as a `Package.wyv` and as a `Package.lock`, and each of its lines as a path, an address and a version, as `dump packages` does.
+`loads.wyv` reads a program with all that it imports, as `dump loads` does. It is given the folder with the library's texts first, too.
