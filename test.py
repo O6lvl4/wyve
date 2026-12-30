@@ -812,6 +812,8 @@ def parallel_loops():
             for threads in ("", "1", "3", "16"):
                 rc, out = run(d / "p", env={"WYVE_THREADS": threads} if threads else {}); expect((rc, out) == (0, "same\n"), f"{piece} {threads}: {rc} {out}")
             rc, out = run(d / "p", "overflow"); expect(rc != 0 and "went on" not in out, f"a round that does not fit has to stop all: {rc} {out}")
+            for how in ("large", "outside"):
+                for n in ("9", "17", "1025", "5000", "1000000"): rc, out = run(d / "p", how, n); expect(rc != 0 and "went on" not in out, f"a sum that is {how} has to stop, of {n}: {rc} {out}")
         f = d / "t.wyv"
         head = ("@interface T\n@bounds(xs: n, ys: n)\n+ (void)f:(int *)xs and:(const int *)ys count:(UInteger)n by:(UInteger)w;\n@bounds(xs: n)\n+ (void)set:(int *)xs count:(UInteger)n;\n@bounds(xs: n)\n+ (int)sum:(const int *)xs count:(UInteger)n;\n+ (int)say:(int)x;\n@end\n"
                 "@interface P : CLibrary\n@symbol(\"getpid\")\n+ (int)processID;\n@end\n@implementation T\n+ (void)set:(int *)xs count:(UInteger)n { xs[0] = 1; }\n+ (int)sum:(const int *)xs count:(UInteger)n { return xs[0]; }\n+ (int)say:(int)x { Log(@\"%d\", x); return x; }\n"
@@ -821,6 +823,9 @@ def parallel_loops():
         meets = ["xs[0] = 1;", "xs[i + 1] = xs[i];", "xs[(UInteger)ys[i]] = 1;", "xs[i / 2] = 1;", "xs[2 * i] = 1; xs[i] = 2;", "for (UInteger j = 0; j <= w; j++) { xs[i * w + j] = 1; }", "for (UInteger j = 0; j < 5; j++) { xs[i * 4 + j] = 1; }", "xs[i * w] = 1;",
                  "xs[i] = [T sum:xs count:n];", "UInteger k = i; if (ys[i] > 0) { k = 3; } xs[k] = 1;", "UInteger j = 0; while (j < w) { j += 1; xs[i * w + j] = 1; }", "xs[n - i] = 1; xs[i] = 2;", "xs[4 * i] = xs[4 * i + 4];"]
         cannot = [("[T set:xs count:n];", "writes to an array"), ("xs[i] = [T say:1];", "at the same time"), ("Log(@\"x\");", "at the same time"), ("xs[i] = [P processID];", "function of C"), ("n = 2;", "copy of `n`"), ("[Parallel forCount:3 body:^(UInteger j) { }];", "")]
+        adds = head.replace("[Parallel forCount:n body:^(UInteger i)", "Int64 s = [Parallel sumInt64Count:n body:^Int64(UInteger i)")
+        for body, note in [("return (Int64)ys[i];", ""), ("return (Int64)[T sum:ys count:n];", ""), ("xs[i] = 1; return 1;", "gives a value to add"), ("return (Int64)[T say:1];", "at the same time")]:
+            f.write_text(adds.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect((rc != 0) == bool(note) and note in out, f"{body}: {out}")
         for body in fine: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 0, f"{body}: {out}")
         for body in meets: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "may meet in `xs`" in out, f"{body}: {out}")
         for body, note in cannot: f.write_text(head.replace("BODY", body)); rc, out = run(WYVEC, "check", f); expect(rc != 0 and note in out, f"{body}: {out}")

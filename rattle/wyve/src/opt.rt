@@ -1019,6 +1019,7 @@ pub fn best(p: &Prog, how: Asking) -> Prog {
             }
         }
     }
+    crate::parallel::opened(&mut out);
     out
 }
 
