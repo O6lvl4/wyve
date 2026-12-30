@@ -92,7 +92,8 @@ impl Program {
         let mut env = env;
         for s in body.iter() {
             if let Stmt::Assign(x, _, _, _, l) | Stmt::Set(x, _, _, l) = s {
-                if let Some((ty, f)) = self.locked_on(&env, x) {
+                let is_own = |ty: &str, f: &str| *x == format!("self.{f}") && self.readonly.iter().any(|r| r.1 == f && r.0.strip_suffix(crate::parse::OWN) == Some(ty));
+                if let Some((ty, f)) = self.locked_on(&env, x).filter(|(ty, f)| !is_own(ty, f)) {
                     let mut m = crate::lex::mistake(*l, format!("`{}` of `{}` is `readonly`", f, ty));
                     m.notes.push(format!("a method of `{}` changes it as `_{}`", ty, f));
                     return Err(vec![m]);

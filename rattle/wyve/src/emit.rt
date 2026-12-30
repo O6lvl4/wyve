@@ -700,14 +700,15 @@ impl<'a> Text<'a> {
 
     /// A call: the length checks, the call, and its result into its slot.
     fn call(&mut self, l: usize, c: &Call, args: &[Given], next: usize) {
-        let given = |x: &str| c.names.iter().zip(args.iter()).find(|a| a.0 == x).map(|a| a.1);
-        let size = |x: &str| match given(x) {
+        // `xs.count` may be how many there are, and the fields `count` of what is in `xs`
+        let given = |x: &str, many: bool| c.names.iter().zip(args.iter()).find(|a| a.0 == x && many == matches!(a.1, Given::Val(_, _))).map(|a| a.1);
+        let size = |x: &str| match given(x, true) {
             Some(Given::Val(Number::UInt64, v)) => opnd(l, v),
             _ => String::from("; no such length"),
         };
         for (j, (x, n, len)) in c.checks.iter().enumerate() {
             let tag = format!("{l}.q{j}");
-            let off = match given(x) {
+            let off = match given(x, false) {
                 Some(Given::Ptr(_, v)) => opnd(l, v),
                 _ => String::from("; no such pointer"),
             };

@@ -431,6 +431,14 @@ impl<'a> Texts<'a> {
         Some((String::from(path[0]), d.clone(), self.shapes.walk(&d.ty, &path[1..])))
     }
 
+    /// The same where one element is asked for: `p.items.count` is the field `count` of `p.items[i]` then, not how many there are.
+    fn at_one(&self, x: &str) -> Option<(String, Holder, Got)> {
+        let (h, d, got) = self.at(x)?;
+        let f = x.rsplit('.').next().unwrap_or(x);
+        let is_field = d.single && self.of_lists() && f != "#" && matches!(got, Got::Length);
+        Some((h, d, if is_field { Got::Item(String::from(f)) } else { got }))
+    }
+
     fn sig_of(&self, n: &str, method: bool, s: &str) -> Option<&Sig> {
         self.sigs.iter().find(|m| m.0 .0 == n && m.0 .1 == method && m.0 .2 == s).map(|m| &m.1)
     }
@@ -1066,7 +1074,7 @@ impl<'a> Texts<'a> {
             }),
             Expr::Index(a, i) => {
                 let i = self.expr(i)?;
-                Ok(match self.at(a) {
+                Ok(match self.at_one(a) {
                     Some((h, d, Got::Text)) => {
                         if d.single {
                             self.byte_in(&h, i, var(a))?
@@ -1639,7 +1647,7 @@ impl<'a> Texts<'a> {
                 i => (i, None),
             };
             let changes = matches!(e, Expr::Call(how, _, _) if how == CHANGE);
-            if let (true, Some((h, d, Got::Item(f)))) = (inner.is_some() || changes, self.at(a)) {
+            if let (true, Some((h, d, Got::Item(f)))) = (inner.is_some() || changes, self.at_one(a)) {
                 if d.single {
                     if !self.change() {
                         return self.fixed(a);
@@ -1830,7 +1838,7 @@ impl<'a> Texts<'a> {
                         return self.refuse(no_plus);
                     }
                 }
-                if let (true, Some((h, d, Got::Item(f)))) = (self.change(), self.at(a)) {
+                if let (true, Some((h, d, Got::Item(f)))) = (self.change(), self.at_one(a)) {
                     if d.single {
                         self.expect_own(&h)?;
                         return self.write_into(&h, &f, var(&path_to(a, &f)), i, *add, e, l);
