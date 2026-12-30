@@ -1,12 +1,24 @@
+#include <stdint.h>
 #include <stddef.h>
-typedef size_t UInteger;
-int c_ge(const int*xs,size_t n){int s=0;for (int i = (int)n - 1; i >= 0; i--) { s += xs[i]; } return s;}
-int c_post(const int*xs,size_t n){int s=0;for (UInteger i = n; i-- > 0;) { s += xs[i]; } return s;}
-int c_while(const int*xs,size_t n){int s=0;UInteger i = n; while (i > 0) { i--; s += xs[i]; } return s;}
-int c_intup(const int*xs,size_t n){int s=0;for (int i = 0; i < (int)n; i += 2) { s += xs[i]; } return s;}
-int c_whileup(const int*xs,size_t n){int s=0;UInteger i = 0; while (i < n) { s += xs[i]; i++; } return s;}
-int c_le(const int*xs,size_t n){int s=0;for (UInteger i = 1; i <= n; i++) { s += xs[i - 1]; } return s;}
-int c_two(const int*xs,size_t n){int s=0;UInteger j = n; for (UInteger i = 0; i < n; i++) { j -= 1; s += xs[i] ^ xs[j]; } return s;}
-int c_mirror(const int*xs,size_t n){int s=0;for (UInteger i = 0; i < n; i++) { s += xs[i] ^ xs[n - 1 - i]; } return s;}
-int c_intmid(const int*xs,size_t n){int s=0;for (int i = 0; i < (int)n - 1; i++) { s += xs[i] ^ xs[i + 1]; } return s;}
-int c_half(const int*xs,size_t n){int s=0;for (UInteger i = 0; i < n / 2; i++) { s += xs[2 * i] - xs[2 * i + 1]; } return s;}
+typedef struct{int x,y;}Spot;typedef uint8_t Byte;typedef size_t UInteger;
+int c_fieldsum(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; for (UInteger i = 0; i < n; i++) { s += ps[i].x; } return s;}
+int c_fieldxor(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for(size_t i=0;i<n;i++)ps[i].x=ps[i].x^ps[i].y; return 0;}
+int c_fieldmove(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < n; i++) { ps[i].x = ps[i].x / 2 + ps[i].y; } return 0;}
+int c_fieldmax(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int m = 0; for (UInteger i = 0; i < n; i++) { if (ps[i].y > m) { m = ps[i].y; } } return m;}
+int c_histogram(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < 256; i++) { ys[i] = 0; } for (UInteger i = 0; i < n; i++) { ys[bs[i]] += 1; } return ys[7];}
+int c_search(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; for (int q = 0; q < 64; q++) { UInteger lo = 0; UInteger hi = n; while (lo < hi) { UInteger mid = lo + (hi - lo) / 2; if (xs[mid] < q * 97) { lo = mid + 1; } else { hi = mid; } } s += (int)lo; } return s;}
+int c_reverse(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger i = 0; UInteger j = n; while (i + 1 < j) { j -= 1; int t = ys[i]; ys[i] = ys[j]; ys[j] = t; i += 1; } return ys[0];}
+int c_reverse2(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < n / 2; i++) { int t = ys[i]; ys[i] = ys[n - 1 - i]; ys[n - 1 - i] = t; } return ys[0];}
+int c_keep(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger j = 0; for (UInteger i = 0; i < n; i++) { if (xs[i] > 5000) { ys[j] = xs[i]; j += 1; } } return (int)j;}
+int c_dedup(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger j = 1; for (UInteger i = 1; i < n; i++) { if (xs[i] != xs[i - 1]) { ys[j] = xs[i]; j += 1; } } return (int)j;}
+int c_sieve(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < n; i++) { ys[i] = 1; } for (UInteger i = 2; i * i < n; i++) { if (ys[i] == 1) { for (UInteger j = i * i; j < n; j += i) { ys[j] = 0; } } } int s = 0; for (UInteger i = 0; i < n; i++) { s += ys[i]; } return s;}
+int c_gcd(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; for (UInteger i = 0; i < n; i++) { int a = xs[i] + 1; int b = 360; while (b != 0) { int t = a % b; a = b; b = t; } s += a; } return s;}
+int c_digits(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; for (UInteger i = 0; i < n; i++) { int v = xs[i]; while (v > 0) { s += v % 10; v = v / 10; } } return s;}
+int c_hash(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger h = 5381; for (UInteger i = 0; i < n; i++) { h = (h * 33) % 1000003 + (UInteger)bs[i]; } return (int)h;}
+int c_insert(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < n; i++) { ys[i] = xs[i]; } for (UInteger i = 1; i < n && i < 64; i++) { int v = ys[i]; UInteger j = i; while (j > 0 && ys[j - 1] > v) { ys[j] = ys[j - 1]; j -= 1; } ys[j] = v; } return ys[0];}
+int c_window(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; int best = 0; for (UInteger i = 0; i < n; i++) { s += xs[i]; if (i >= 8) { s -= xs[i - 8]; } if (s > best) { best = s; } } return best;}
+int c_matrix(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger w = n / 16; for (UInteger r = 0; r < 16; r++) { int s = 0; for (UInteger c = 0; c < w; c++) { s += xs[r * w + c]; } ys[r] = s; } return ys[3];}
+int c_columns(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){UInteger w = n / 16; for (UInteger c = 0; c < w; c++) { int s = 0; for (UInteger r = 0; r < 16; r++) { s += xs[r * w + c]; } ys[c] = s; } return ys[3];}
+int c_upper(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int s = 0; for (UInteger i = 0; i < n; i++) { if (bs[i] >= 97 && bs[i] <= 122) { s += 1; } } return s;}
+int c_equal(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){for (UInteger i = 0; i < n; i++) { if (xs[i] != xs[n - 1 - i]) { return (int)i; } } return -1;}
+int c_runs(const int*restrict xs,int*restrict ys,Spot*restrict ps,const Byte*restrict bs,size_t n){int best = 0; int run = 0; for (UInteger i = 0; i < n; i++) { if (bs[i] > 60) { run += 1; if (run > best) { best = run; } } else { run = 0; } } return best;}
