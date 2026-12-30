@@ -394,6 +394,25 @@ fn allocated(body: &[Stmt], out: &mut Vec<(String, String)>) {
     }
 }
 
+/// Does it return, with nothing to work out?
+fn is_short_return(s: &Stmt) -> bool {
+    match s {
+        Stmt::Return(None, _) | Stmt::Return(Some(Expr::Int(_) | Expr::Bool(_) | Expr::Var(_)), _) => true,
+        Stmt::Return(Some(Expr::Neg(k)), _) => matches!(&**k, Expr::Int(_)),
+        _ => false,
+    }
+}
+
+/// Is there arithmetic in it, or an element, which can stop the program?
+fn can_stop(e: &Expr) -> bool {
+    let here = match e {
+        Expr::Index(_, _) => true,
+        Expr::Binary(op, _, _) => matches!(op, Op::Add | Op::Sub | Op::Mul),
+        _ => false,
+    };
+    here || e.parts().iter().any(|p| can_stop(p))
+}
+
 /// Can it jump out of the block it is in?
 fn leaves(s: &Stmt) -> bool {
     match s {
@@ -3121,6 +3140,13 @@ impl<'a> Ctx<'a> {
                         Expr::Binary(Op::And, p, q) => {
                             let inner = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
                             return self.stmt(&Stmt::If((**p).clone(), vec![inner], Vec::new(), *line));
+                        }
+                        // `if (n < 8 || i > n - 8) { return 0; }` is two tests that return: in a variable, LLVM
+                        // does not see what holds after them, and asks again at each element
+                        Expr::Binary(Op::Or, p, q) if can_stop(q) && matches!(&a[..], [one] if is_short_return(one)) => {
+                            let first = Stmt::If((**p).clone(), a.clone(), Vec::new(), *line);
+                            let second = Stmt::If((**q).clone(), a.clone(), Vec::new(), *line);
+                            return Ok((c.stmts(&[first, second])?, c));
                         }
                         _ => {}
                     }
