@@ -213,7 +213,14 @@ impl Waits {
             }
             e => {
                 let parts: E<Vec<Expr>> = e.parts().into_iter().map(|a| self.expr(env, here, a, out, line)).collect();
-                Ok(e.rebuilt(parts?))
+                Ok(match e.rebuilt(parts?) {
+                    // `(await user).id`
+                    Expr::Send(to, f, all) if f.starts_with('.') && all.is_empty() => match *to {
+                        Expr::Var(x) if x.starts_with(".got") => Expr::Var(x + &f),
+                        to => Expr::Send(Box::new(to), f, all),
+                    },
+                    e => e,
+                })
             }
         }
     }
@@ -317,7 +324,7 @@ impl Waits {
             }
             if let (Stmt::Pool(b, _), true) = (s, here.may) {
                 if any_expr(b, &|e| is_await(e) || self.task_of(e).is_some()) {
-                    return unsupported(l, String::from("`await` within `@autoreleasepool`"));
+                    return unsupported(l, String::from("`await` within `@autoreleasepool`, and starting something there"));
                 }
             }
             let bodies: E<Vec<Vec<Stmt>>> = s.bodies().into_iter().map(|b| self.body(&inner, here, &open, if is_loop { open.len() } else { inside }, b)).collect();

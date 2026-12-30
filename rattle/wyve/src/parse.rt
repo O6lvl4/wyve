@@ -1480,6 +1480,11 @@ impl Parser {
         }
         let e = self.expr()?;
         self.expect(")")?;
+        // `(await user).id`
+        if self.symbol_at(0, ".") && matches!(&e, Expr::Call(a, _, _) if a == AWAIT) {
+            let f = self.field(String::new())?;
+            return Ok(Expr::Send(boxed(e), f, Vec::new()));
+        }
         Ok(e)
     }
 

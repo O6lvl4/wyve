@@ -107,6 +107,7 @@ int main(void)
     Log(@"started");
     Log(@"%d %d %d %d", await a, await b, await c, await a);
     Page p = await [Net pageFor:2];
+    Log(@"%d %.1f", (await [Net pageFor:1]).user.at.x, (await [Net userFor:1]).at.y);
     Log(@"%d %d %.1f %d %d", p.user.id, p.user.at.x, p.user.at.y, p.user.active ? 1 : 0, (int)p.tag);
     User none = await [Net userFor:-3];
     Log(@"%d", none.id);

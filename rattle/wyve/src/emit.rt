@@ -1340,7 +1340,8 @@ fn task_text(lines: &[String], places: &[String]) -> String {
         s.push_str(&format!("  %.left{i} = load i64, ptr %{x}\n  call void @{}(i64 %.left{i})\n", Sys::TaskDrop.symbol()));
     }
     s.push_str("  %.frame = call ptr @llvm.coro.free(token %.id, ptr %.self)
-  call void @wyve_async_free(ptr %.frame)
+  %.bytes = call i64 @llvm.coro.size.i64()
+  call void @wyve_async_free(ptr %.frame, i64 %.bytes)
   br label %.out
 .out:
   %.end = call i1 @llvm.coro.end(ptr %.self, i1 false, token none)

@@ -8,7 +8,30 @@
 @wyve_async_room = weak_odr hidden global i64 0
 @wyve_async_order = weak_odr hidden global i64 0
 
-define weak_odr hidden ptr @wyve_async_memory(i64 %size) nounwind {
+; frames that are done with, by their size in pieces of 64 bytes: the next one takes the last, which is still in the cache
+@wyve_async_spare = weak_odr hidden global [17 x ptr] zeroinitializer
+
+define weak_odr hidden ptr @wyve_async_memory(i64 %size) nounwind alwaysinline {
+  %up = add i64 %size, 63
+  %n = lshr i64 %up, 6
+  %small = icmp ule i64 %n, 16
+  br i1 %small, label %look, label %new
+look:
+  %list = getelementptr [17 x ptr], ptr @wyve_async_spare, i64 0, i64 %n
+  %spare = load ptr, ptr %list
+  %empty = icmp eq ptr %spare, null
+  br i1 %empty, label %new, label %take
+take:
+  %next = load ptr, ptr %spare
+  store ptr %next, ptr %list
+  ret ptr %spare
+new:
+  %bytes = shl i64 %n, 6
+  %p = call ptr @wyve_async_more(i64 %bytes)
+  ret ptr %p
+}
+
+define weak_odr hidden ptr @wyve_async_more(i64 %size) nounwind noinline {
   %p = call ptr @malloc(i64 %size)
   %none = icmp eq ptr %p, null
   br i1 %none, label %stop, label %ok
@@ -230,7 +253,8 @@ leave:
   br label %free
 free:
   %frame = call ptr @llvm.coro.free(token %id, ptr %h)
-  call void @wyve_async_free(ptr %frame)
+  %bytes = call i64 @llvm.coro.size.i64()
+  call void @wyve_async_free(ptr %frame, i64 %bytes)
   br label %out
 out:
   %e = call i1 @llvm.coro.end(ptr %h, i1 false, token none)
@@ -283,7 +307,18 @@ run:
   br label %ask
 }
 
-define weak_odr hidden void @wyve_async_free(ptr %frame) nounwind {
+define weak_odr hidden void @wyve_async_free(ptr %frame, i64 %size) nounwind alwaysinline {
+  %up = add i64 %size, 63
+  %n = lshr i64 %up, 6
+  %small = icmp ule i64 %n, 16
+  br i1 %small, label %keep, label %free
+keep:
+  %list = getelementptr [17 x ptr], ptr @wyve_async_spare, i64 0, i64 %n
+  %next = load ptr, ptr %list
+  store ptr %next, ptr %frame
+  store ptr %frame, ptr %list
+  ret void
+free:
   call void @free(ptr %frame)
   ret void
 }

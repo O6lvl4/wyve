@@ -1,0 +1,38 @@
+// Many tasks at once, and one after another: see waits_many.c, which looks at the memory that they take.
+@interface T
+@async
++ (int)once:(int)n;
+@async
++ (int)deep:(int)n;
+@async
++ (Int64)onces:(int)n;
+@async
++ (Int64)deeps:(int)n;
+@async
++ (int)tree:(int)n;
+@async
++ (int)early:(int)n;
+@async
++ (Int64)earlies:(int)n;
+@end
+@implementation T
++ (int)once:(int)n { await [Async sleepForTimeInterval:0.000001 * (double)(n * 7919 % 1000)]; return n ^ 3; }
++ (int)deep:(int)n { if (n == 0) { return 1; } return 1 + await [T deep:n - 1]; }
++ (Int64)onces:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T once:i * 1000]; } return s; }
++ (Int64)deeps:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T deep:8]; } return s; }
++ (int)tree:(int)n
+{
+    if (n == 0) { return await [T once:n]; }
+    auto a = [T tree:n - 1];
+    auto b = [T tree:n - 1];
+    return (await a + await b) & 1023;
+}
+// a tree of tasks that is stopped while all of it waits
++ (int)early:(int)n
+{
+    auto all = [T tree:6];
+    if (n % 2 == 0) { return n; }
+    return await all;
+}
++ (Int64)earlies:(int)n { Int64 s = 0; for (int i = 0; i < n; i++) { s += (Int64)await [T early:2 * i]; } return s; }
+@end
