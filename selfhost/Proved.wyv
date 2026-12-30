@@ -6,27 +6,7 @@
 #import "Flat.wyv"
 #import "Typed.wyv"
 #import "Looping.wyv"
-#import "Kernels.wyv"
-
-/// Something with a symbol that can be called: a function, a kernel, a function of C, or what the system does
-@interface Callable : Object
-@property (copy) String *symbol;
-@property (strong) MutableArray<Param *> *params;
-@property (strong) MutableArray<NamePair> *bounds;
-@property Number gives;
-@property BOOL hasEffect;
-@property (strong) MutableArray<String *> *reads;
-@property (strong) MutableArray<String *> *writes;
-/// A kernel can only be called when all that it touches has a length.
-@property BOOL isCallable;
-/// `nil` if it is something else
-@property (strong) Fun *made;
-- (instancetype)init;
-+ (Callable *)function:(Fun *)f symbol:(String *)symbol;
-+ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol;
-/// A function of C, or one of the system, as it is declared
-+ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol;
-@end
+#import "Linked.wyv"
 
 /// The arrays that are read and written, each with the length it is checked against, and with what it holds
 @interface Used : Object
@@ -45,8 +25,7 @@
 @end
 
 @interface Proved : Object
-@property (strong) MutableArray<Callable *> *all;
-@property (strong) MutableDictionary<String *, Callable *> *places;
+@property (strong) Linked *program;
 - (instancetype)init;
 - (void)add:(Callable *)d;
 /// Says what is wrong, if something is. Nothing but a call to a kernel should be: the check comes before this.
@@ -67,32 +46,6 @@
 /// Is each of these among those that are passed for the names in `own`, or a buffer?
 + (BOOL)are:(Array<String *> *)names of:(Calling *)c in:(Array<String *> *)own of:(Fun *)f;
 + (BOOL)are:(Array<NamePair> *)all in:(Dictionary<String *, String *> *)lengths;
-@end
-
-@implementation Callable
-- (instancetype)init
-{
-    self.symbol = @""; self.params = [MutableArray array]; self.bounds = [MutableArray array]; self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.isCallable = YES;
-    return self;
-}
-+ (Callable *)function:(Fun *)f symbol:(String *)symbol
-{
-    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.made = f; d.gives = f.gives; d.hasEffect = f.hasEffect; [d.params addObjectsFromArray:f.params]; [d.bounds addObjectsFromArray:f.bounds];
-    [d.reads addObjectsFromArray:f.reads]; [d.writes addObjectsFromArray:f.writes];
-    return d;
-}
-+ (Callable *)kernel:(Kernel *)k symbol:(String *)symbol
-{
-    Callable *d = [Callable declared:k.sig gives:NoNumber symbol:symbol]; Contracts *w = k.sig.contracts; d.hasEffect = w.hasEffect; d.isCallable = [k isCallable];
-    [d.reads addObjectsFromArray:w.reads]; [d.writes addObjectsFromArray:w.writes];
-    return d;
-}
-+ (Callable *)declared:(Sig *)s gives:(Number)t symbol:(String *)symbol
-{
-    // it has no effect, so that nothing with an `@effect` can ask for anything
-    Callable *d = [[Callable alloc] init]; d.symbol = symbol; d.gives = t; [d.params addObjectsFromArray:s.params]; [d.bounds addObjectsFromArray:s.contracts.bounds];
-    return d;
-}
 @end
 
 @implementation Used
@@ -134,13 +87,12 @@
 @end
 
 @implementation Proved
-- (instancetype)init { self.all = [MutableArray array]; self.places = [MutableDictionary dictionary]; return self; }
-/// The first by a symbol is the one that is called.
-- (void)add:(Callable *)d { [self.all addObject:d]; if (!self.places[d.symbol]) { self.places[d.symbol] = d; } }
+- (instancetype)init { self.program = [[Linked alloc] init]; return self; }
+- (void)add:(Callable *)d { [self.program add:d]; }
 - (void)run:(Flat *)p
 {
     MutableArray<Fun *> *odd = [MutableArray array];
-    for (Callable *d in self.all) {
+    for (Callable *d in self.program.all) {
         Fun *f = d.made;
         if (!f) { continue; }
         if (![self isProved:f]) {
@@ -202,7 +154,7 @@
         if (!isThere) { return NO; }
     }
     for (Code *k in u.calls) {
-        Calling *c = k.call; Callable *d = self.places[c.symbol];
+        Calling *c = k.call; Callable *d = [self.program find:c.symbol];
         if (!d) { return NO; }
         for (Param *q in d.params) {
             if (!q.isPointer || q.number == NoNumber) { continue; }
@@ -226,7 +178,7 @@
     MutableArray<Code *> *each = [MutableArray array]; [Coded each:f.body into:each];
     for (Code *k in each) {
         if (k.kind != CallCode) { continue; }
-        Calling *c = k.call; Callable *d = self.places[c.symbol]; Fun *g = nil;
+        Calling *c = k.call; Callable *d = [self.program find:c.symbol]; Fun *g = nil;
         if (d) { g = d.made; }
         if (!g) { for (String *a in c.names) { String *x = [c passed:a]; if ([Proved isField:x of:f]) { return NO; } } continue; }
         for (Fields *q in g.records) {
@@ -262,7 +214,7 @@
 }
 - (BOOL)may:(Fun *)f call:(Calling *)c lengths:(Dictionary<String *, String *> *)lengths
 {
-    Callable *d = self.places[c.symbol];
+    Callable *d = [self.program find:c.symbol];
     if (!d) { return NO; }
     Fun *g = d.made;
     if (c.names.count != d.params.count || c.args.count != c.names.count || c.gives != d.gives || !d.isCallable) { return NO; }

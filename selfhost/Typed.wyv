@@ -215,6 +215,8 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
 @property UInteger peakLine;
 @property BOOL isMarked;
 - (instancetype)init;
+/// Another one that says the same, with the same statements in it
+- (Fun *)copied;
 @end
 
 @interface Reading (Typed)
@@ -384,6 +386,16 @@ typedef enum { SetCode, StoreCode, IfCode, WhileCode, RetCode, GiveCode, PartCod
     self.reads = [MutableArray array]; self.writes = [MutableArray array]; self.bounds = [MutableArray array]; self.buffers = [MutableArray array]; self.body = [MutableArray array];
     self.written = [MutableArray array]; self.within = [MutableArray array]; self.alone = [MutableArray array]; self.records = [MutableArray array]; self.threads = 1;
     return self;
+}
+- (Fun *)copied
+{
+    Fun *g = [[Fun alloc] init]; g.interface = self.interface; g.selector = self.selector; g.symbol = self.symbol; g.gives = self.gives; g.givesArray = self.givesArray; g.hasEffect = self.hasEffect;
+    g.accel = self.accel; g.threads = self.threads; g.isTask = self.isTask; g.task = self.task; g.isHere = self.isHere; g.isApart = self.isApart; g.weight = self.weight; g.line = self.line;
+    g.peak = self.peak; g.peakSize = self.peakSize; g.peakLine = self.peakLine; g.isMarked = self.isMarked;
+    [g.params addObjectsFromArray:self.params]; [g.hands addObjectsFromArray:self.hands]; [g.also addObjectsFromArray:self.also]; [g.reads addObjectsFromArray:self.reads];
+    [g.writes addObjectsFromArray:self.writes]; [g.bounds addObjectsFromArray:self.bounds]; [g.buffers addObjectsFromArray:self.buffers]; [g.body addObjectsFromArray:self.body];
+    [g.written addObjectsFromArray:self.written]; [g.within addObjectsFromArray:self.within]; [g.alone addObjectsFromArray:self.alone]; [g.records addObjectsFromArray:self.records];
+    return g;
 }
 @end
 
