@@ -1,0 +1,17 @@
+@interface G
++ (void)more:(MutableString *)t;
++ (void)deeper:(MutableString *)t;
+@end
+@implementation G
++ (void)more:(MutableString *)t { for (int i = 0; i < 200; i++) [t appendString:@"x"]; [t replaceCharactersInRange:MakeRange(0, 1) withString:@"Z"]; }
++ (void)deeper:(MutableString *)t { [G more:t]; }
+@end
+int main(void) {
+    MutableString *t = [MutableString stringWithString:@"abc"];
+    String *s = t;
+    [G deeper:t];
+    MutableString *u = [MutableString stringWithString:@"abc"];
+    [G deeper:u];
+    Log(@"%@ %d %@", s, (int)t.length, [u substringToIndex:4]);
+    return 0;
+}

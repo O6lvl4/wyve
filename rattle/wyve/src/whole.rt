@@ -576,7 +576,7 @@ impl Program {
     pub fn checked_here(self) -> E<Prog> {
         let p = crate::parallel::shared_out(self.elab(Marks::None)?)?;
         if verify(&p) {
-            return Ok(p);
+            return Ok(crate::alone::told(p));
         }
         let mut refused: Vec<Mistake> = Vec::new();
         for (_, d) in p.iter() {
