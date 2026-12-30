@@ -433,6 +433,6 @@ typedef enum { TypeNames, OtherNames, ConstantNames, EnumNames, ArrayNames } Nam
             for (Token t in w.tokens) { [self spell:t deep:16 words:words types:types into:w]; }
         }
     }
-    for (UInteger k = 0; k < count; k++) { [self parseFile:k]; if (self.why.length > 0) { return; } }
+    for (UInteger k = 0; k < count; k++) { @autoreleasepool { [self parseFile:k]; } if (self.why.length > 0) { return; } }
 }
 @end
