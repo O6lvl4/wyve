@@ -9,7 +9,7 @@ use wyve::lex::{own_tokens, program_tokens, raw_tokens, Kind, Mistake, Token};
 use wyve::load;
 use wyve::packages;
 use wyve::parse::{Parser, P};
-use wyve::{closed, enumerate, results};
+use wyve::{closed, enumerate, fixed, maps, records, results};
 use wyve::tree::{Accel, Expr, Field, Gives, Module, Number, Sig, Stmt, Type};
 
 fn hexadecimal(text: &[u8]) -> String {
@@ -359,6 +359,21 @@ fn show_passes(ts: Vec<Token>, out: &mut String) -> P<()> {
     let ts = load::with_ranges(results::spelled(ts, &mut found)?);
     show_tokens(&ts, out);
     out.push_str(&results::source(&found, &own));
+    // the structs for what properties hold
+    let lines = records::has_lines(&ts);
+    let (mut fixed, mut held) = (Vec::new(), Vec::new());
+    let said = |mut m: Mistake| {
+        m.message.push_str(if m.unsupported { " 1" } else { " 0" });
+        m
+    };
+    let ts = fixed::spelled(&ts, &mut fixed).map_err(said)?;
+    let ts = maps::spelled(ts, lines, &mut held).map_err(said)?;
+    show_tokens(&ts, out);
+    for (name, of) in held.iter() {
+        out.push_str(&format!("held {name} | {of}\n"));
+    }
+    out.push_str(&maps::source(&held));
+    out.push_str(&fixed::source(&fixed));
     Ok(())
 }
 
