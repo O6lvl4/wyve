@@ -349,7 +349,7 @@ impl Objects {
                 s.contracts.objects.push(p.name.clone());
             } else if self.is_object(&t) {
                 return wrong(s.line, format!("only C knows how large a `{t}` is: write `({t} *){}`", p.name));
-            } else if of_c && !(t == "Wyve$String" && matches!(p.ty, Type::Record(_, true, _))) {
+            } else if of_c && t != "Wyve$String" {
                 return unsupported(s.line, format!("passing `{}` to C, other than a number, a string, an array of numbers or a `CObject`,", p.name));
             }
         }
@@ -363,7 +363,7 @@ impl Objects {
                     return unsupported(s.line, format!("return type `{t} *`"));
                 }
                 if !of_c {
-                    return unsupported(s.line, format!("returning a `{t}`: it is closed where its scope ends, and"));
+                    return unsupported(s.line, format!("returning a `{t}`, which is closed where its scope ends,"));
                 }
                 s.gives = Gives::Value(Number::UInt64);
                 s.contracts.gives_place = true;
@@ -372,8 +372,9 @@ impl Objects {
         }
         if of_c && s.method && self.is_object(iface) {
             s.method = false;
-            s.contracts.objects.push(String::from("self"));
-            s.params.insert(0, Param { name: String::from("self"), ty: Type::Value(Number::UInt64), noalias: false });
+            // a name that no program can write
+            s.contracts.objects.push(String::from("self$"));
+            s.params.insert(0, Param { name: String::from("self$"), ty: Type::Value(Number::UInt64), noalias: false });
         }
         Ok(s)
     }
