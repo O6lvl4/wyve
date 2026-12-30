@@ -1,6 +1,6 @@
 //! `dump typed <folder> <file>…`: what the type check gets and what comes of it, for `Typed.wyv` and the check in Wyve to be held against.
-//! `<n>.typed.before` has the flat program without its bodies, what `flatten` found for each method, the constants, and each function that
-//! is checked. `<n>.typed.after` has what each of them became, or its mistakes. Each value is a line, as in `stages.rt`.
+//! `<n>.typed.before` has the flat program, what `flatten` found for each method, and each function that is checked, with the constants that it
+//! knows. `<n>.typed.after` has what each of them became, or its mistakes, and what is wrong with the program as a whole. Each value is a line, as in `stages.rt`.
 
 use crate::stages::*;
 use std::fs;
@@ -255,17 +255,86 @@ fn fun(f: &Fun, out: &mut Out) {
     yes(f.marked, out);
 }
 
+fn place(i: &Idx, out: &mut Out) {
+    yes(i.iv, out);
+    text(&format!("{}", i.off), out);
+}
+
+fn term(t: &Term, out: &mut Out) {
+    let mut line = |all: &[&str]| all.iter().for_each(|s| text(s, out));
+    let parts: Vec<&Term> = match t {
+        Term::Lit(b) => {
+            line(&["lit", &format!("{}", b)]);
+            Vec::new()
+        }
+        Term::Var(x) => {
+            line(&["var", x]);
+            Vec::new()
+        }
+        Term::Load(a, i) => {
+            line(&["load", a]);
+            place(i, out);
+            Vec::new()
+        }
+        Term::Bin(op, a, b) => {
+            line(&["bin", op.sign()]);
+            vec![&**a, &**b]
+        }
+        Term::Neg(a) => {
+            line(&["neg"]);
+            vec![&**a]
+        }
+        Term::Exp(a) => {
+            line(&["exp"]);
+            vec![&**a]
+        }
+        Term::Fma(a, b, c) => {
+            line(&["fma"]);
+            vec![&**a, &**b, &**c]
+        }
+    };
+    parts.into_iter().for_each(|p| term(p, out));
+}
+
+/// Its loops. What is said of it above them is in the program.
+fn kernel(k: &Kernel, out: &mut Out) {
+    number(k.line, out);
+    all(&k.body, out, &|s, o| {
+        yes(matches!(s, Step::Loop(..)), o);
+        if let Step::Loop(i, lo, hi, _, line) = s {
+            text(i, o);
+            number(*lo, o);
+            let (x, n) = match hi {
+                Bound::Param(x, n) => (x.as_str(), *n),
+                Bound::Lit(n) => ("", *n),
+            };
+            text(x, o);
+            number(n, o);
+            number(*line, o);
+        }
+        all(s.puts(), o, &|p, o| {
+            text(&p.arr, o);
+            place(&p.idx, o);
+            term(&p.rhs, o);
+            number(p.line, o);
+        });
+    });
+}
+
 struct Pen {
     program: Mutex<Out>,
     /// The symbol, and what goes into both files
     functions: Mutex<Vec<(String, Out, String)>>,
+    kernels: Mutex<Vec<(String, String)>>,
 }
 
 impl Looking for Pen {
-    fn program(&self, p: &Program) {
-        let mut bare = p.clone();
-        bare.impls = Vec::new();
-        let mut out = vec![program(&bare).trim_end_matches('\n').to_string()];
+    fn program(&self, p: &Program, mine: usize) {
+        let mut out = vec![program(p).trim_end_matches('\n').to_string()];
+        text("== later", &mut out);
+        out.push(later(p).trim_end_matches('\n').to_string());
+        text("== mine", &mut out);
+        number(mine as u64, &mut out);
         // in the order of the interfaces, and of the methods in each
         text("== flat", &mut out);
         p.ifaces.iter().for_each(|i| i.1.iter().for_each(|s| flat(&s.flat, &mut out)));
@@ -293,6 +362,18 @@ impl Looking for Pen {
         };
         self.functions.lock().unwrap().push((String::from(c.symbol), before, after));
     }
+
+    fn kernel(&self, symbol: &str, made: &E<Kernel>) {
+        let out = match made {
+            Err(ms) => mistakes(ms).trim_end_matches('\n').to_string(),
+            Ok(k) => {
+                let mut out = Vec::new();
+                kernel(k, &mut out);
+                out.join("\n")
+            }
+        };
+        self.kernels.lock().unwrap().push((String::from(symbol), out));
+    }
 }
 
 pub fn written(folder: &str, at: usize, path: &str) {
@@ -304,8 +385,8 @@ pub fn written(folder: &str, at: usize, path: &str) {
         Ok(j) => Program::of(j),
         Err(_) => return,
     };
-    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()) };
-    let _ = p.elab_shown(&pen);
+    let pen = Pen { program: Mutex::new(Vec::new()), functions: Mutex::new(Vec::new()), kernels: Mutex::new(Vec::new()) };
+    let whole = p.elab_shown(&pen);
     let mut before = pen.program.lock().unwrap().clone();
     if before.is_empty() {
         return;
@@ -320,6 +401,17 @@ pub fn written(folder: &str, at: usize, path: &str) {
         before.extend(b);
         text(&format!("== {name}"), &mut after);
         after.push(a);
+    }
+    let mut kernels = pen.kernels.lock().unwrap().clone();
+    kernels.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, k) in kernels {
+        text(&format!("== kernel {name}"), &mut after);
+        after.push(k);
+    }
+    // what is told of the program: the first of all these mistakes, or one that is in no function
+    text("== whole", &mut after);
+    if let Err(ms) = &whole {
+        after.push(mistakes(ms).trim_end_matches('\n').to_string());
     }
     before.push(String::new());
     after.push(String::new());

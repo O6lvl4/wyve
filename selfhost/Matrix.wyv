@@ -1,0 +1,267 @@
+// The loops that the matrix unit of a processor, or its vectors, can run in another way: `@outer`, `@transpose`, `@product` and `@scan`. A function has to
+// have exactly these loops: the names are read from it, and with them the loops are made again and compared. Does what `matrix.rt` does.
+//
+// In Rattle an empty block leaves something in the code, so that such loops are not these any more. Here it leaves nothing: `keeps:with:body:` looks for them.
+
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Typed.wyv"
+#import "Ready.wyv"
+
+/// `for (UInteger counter = 0; counter < end; counter++) inside`
+@interface Counted : Object
+@property (copy) String *counter;
+@property (copy) String *end;
+@property (strong) MutableArray<Code *> *inside;
+/// `nil` if the two statements from `at` on are something else
++ (Counted *)in:(Array<Code *> *)all at:(UInteger)at;
++ (void)make:(String *)counter to:(String *)end of:(Array<Code *> *)inside into:(MutableArray<Code *> *)out;
+@end
+
+@interface Matrix
++ (BOOL)is:(Array<Code *> *)a same:(Array<Code *> *)b;
+/// `x * y + z`
++ (Val *)at:(String *)x times:(String *)y and:(Val *)z;
++ (Val *)size:(String *)x;
+/// An element of a matrix with `rows * columns`
++ (Val *)load:(String *)a rows:(String *)rows columns:(String *)columns at:(Val *)i;
+/// The array that is read, the variable, or `@""`
++ (String *)loaded:(Val *)v;
++ (String *)named:(Val *)v;
++ (BOOL)has:(Fun *)f array:(String *)a rows:(String *)rows columns:(String *)columns;
+/// Is it `restrict`?
++ (BOOL)isAlone:(String *)a in:(Fun *)f;
+/// Are all of these names, and none of the first ones among the others or there twice?
++ (BOOL)are:(Array<String *> *)counters apartFrom:(Array<String *> *)others;
+/// No arrays of its own, and nothing given back
++ (BOOL)isPlain:(Fun *)f;
++ (BOOL)isOuter:(Fun *)f;
++ (BOOL)isTranspose:(Fun *)f;
+/// Is it a product; and then, may its rows be shared out? A share has other rows, `a` and `c`, so nothing else may go by those names.
++ (BOOL)isProduct:(Fun *)f;
++ (BOOL)isProduct:(Fun *)f divided:(BOOL)divided;
++ (BOOL)isScan:(Fun *)f;
+/// One `if` after the other that returns, with one inside the other where all have to hold. NO if it is something else.
++ (BOOL)tests:(Array<Code *> *)all of:(Fun *)f counter:(String *)i to:(String *)n;
+/// Is it what the program asks for? `body` is what it was made of.
++ (BOOL)keeps:(Fun *)f with:(Accel)a body:(Array<Stmt *> *)body;
++ (BOOL)isEmpty:(Stmt *)s;
+/// Is there an empty block in these? With `rounds`, those do not count that stand directly in a loop.
++ (BOOL)hasEmpty:(Array<Stmt *> *)body rounds:(BOOL)rounds;
+/// What to say if it is not
++ (String *)why:(Accel)a;
++ (String *)help:(Accel)a;
+@end
+
+@implementation Counted
++ (Counted *)in:(Array<Code *> *)all at:(UInteger)at
+{
+    if (at + 2 > all.count) { return nil; }
+    Code *first = all[at]; Code *loop = all[at + 1];
+    if (first.kind != SetCode || loop.kind != WhileCode || loop.body.count < 2) { return nil; }
+    Val *test = loop.values[0];
+    if (test.kind != CmpVal || test.parts[1].kind != VarVal) { return nil; }
+    Counted *c = [[Counted alloc] init]; c.counter = first.name; c.end = test.parts[1].name; c.inside = [MutableArray array];
+    for (UInteger i = 0; i + 1 < loop.body.count; i++) { [c.inside addObject:loop.body[i]]; }
+    return c;
+}
++ (void)make:(String *)counter to:(String *)end of:(Array<Code *> *)inside into:(MutableArray<Code *> *)out
+{
+    Code *loop = [Code make:WhileCode]; [loop.values addObject:[Val compare:UInt64Number with:Less of:[Matrix size:counter] and:[Matrix size:end]]]; [loop.body addObjectsFromArray:inside];
+    [loop.body addObject:[Code set:UInt64Number name:counter to:[Val make:Add of:[Matrix size:counter] and:[Val count:1]]]];
+    [out addObject:[Code set:UInt64Number name:counter to:[Val count:0]]]; [out addObject:loop];
+}
+@end
+
+@implementation Matrix
++ (BOOL)is:(Array<Code *> *)a same:(Array<Code *> *)b
+{
+    if (a.count != b.count) { return NO; }
+    for (UInteger i = 0; i < a.count; i++) {
+        Code *x = a[i]; Code *y = b[i];
+        if (x.kind != y.kind || x.type != y.type || ![x.name isEqualToString:y.name] || ![x.limit isEqualToString:y.limit] || x.values.count != y.values.count) { return NO; }
+        for (UInteger k = 0; k < x.values.count; k++) { if (![x.values[k] isSame:y.values[k]]) { return NO; } }
+        if (![Matrix is:x.body same:y.body] || ![Matrix is:x.otherwise same:y.otherwise]) { return NO; }
+    }
+    return YES;
+}
++ (Val *)size:(String *)x { return [Val var:UInt64Number name:x]; }
++ (Val *)at:(String *)x times:(String *)y and:(Val *)z { return [Val make:Add of:[Val make:Mul of:[Matrix size:x] and:[Matrix size:y]] and:z]; }
++ (Val *)load:(String *)a rows:(String *)rows columns:(String *)columns at:(Val *)i { return [Val load:FloatNumber from:a length:[String stringWithFormat:@"%@*%@", rows, columns] at:i]; }
++ (String *)loaded:(Val *)v { return v.kind == LoadVal ? v.name : @""; }
++ (String *)named:(Val *)v { return v.kind == VarVal ? v.name : @""; }
++ (BOOL)has:(Fun *)f array:(String *)a rows:(String *)rows columns:(String *)columns
+{
+    String *n = [String stringWithFormat:@"%@*%@", rows, columns]; NamePair two = [Ready factors:n];
+    if (![two.first isEqualToString:rows] || ![two.second isEqualToString:columns]) { return NO; }
+    for (NamePair b in f.bounds) { if ([b.first isEqualToString:a] && [b.second isEqualToString:n]) { return YES; } }
+    return NO;
+}
++ (BOOL)isAlone:(String *)a in:(Fun *)f { for (Param *p in f.params) { if (p.noalias && [p.name isEqualToString:a]) { return YES; } } return NO; }
++ (BOOL)are:(Array<String *> *)counters apartFrom:(Array<String *> *)others
+{
+    for (UInteger i = 0; i < counters.count; i++) {
+        for (UInteger k = 0; k < i; k++) { if ([counters[i] isEqualToString:counters[k]]) { return NO; } }
+        if ([others containsObject:counters[i]]) { return NO; }
+    }
+    return YES;
+}
++ (BOOL)isPlain:(Fun *)f { return f.hands.count == 0 && f.givesArray == NoNumber && f.buffers.count == 0 && f.gives == NoNumber; }
+/// `c[i * stride + col + j] = fma(a[p * rows + i], b[p * cols + j], c[…])`
++ (BOOL)isOuter:(Fun *)f
+{
+    Counted *p = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    if (!p) { return NO; }
+    Counted *i = p.inside.count == 2 ? [Counted in:p.inside at:0] : nil;
+    if (!i) { return NO; }
+    Counted *j = i.inside.count == 2 ? [Counted in:i.inside at:0] : nil;
+    if (!j) { return NO; }
+    if (j.inside.count != 1) { return NO; }
+    Code *put = j.inside[0];
+    if (put.kind != StoreCode || put.type != FloatNumber) { return NO; }
+    Val *cell = put.values[0]; Val *sum = put.values[1]; String *c = put.name;
+    if (cell.kind != BinVal || sum.kind != FmaVal) { return NO; }
+    Val *left = cell.parts[0];
+    if (left.kind != BinVal) { return NO; }
+    Val *row = left.parts[0];
+    if (row.kind != BinVal) { return NO; }
+    String *stride = [Matrix named:row.parts[1]]; String *column = [Matrix named:left.parts[1]]; String *a = [Matrix loaded:sum.parts[0]]; String *b = [Matrix loaded:sum.parts[1]];
+    String *rows = i.end; String *columns = j.end; String *depth = p.end;
+    if (stride.length == 0 || column.length == 0 || a.length == 0 || b.length == 0) { return NO; }
+    Val *place = [Val make:Add of:[Matrix at:i.counter times:stride and:[Matrix size:column]] and:[Matrix size:j.counter]];
+    Val *new = [Val make:FmaVal type:FloatNumber]; [new.parts addObject:[Matrix load:a rows:depth columns:rows at:[Matrix at:p.counter times:rows and:[Matrix size:i.counter]]]];
+    [new.parts addObject:[Matrix load:b rows:depth columns:columns at:[Matrix at:p.counter times:columns and:[Matrix size:j.counter]]]]; [new.parts addObject:[Matrix load:c rows:rows columns:stride at:place]];
+    MutableArray<Code *> *one = [MutableArray array]; [one addObject:[Code store:FloatNumber into:c length:[String stringWithFormat:@"%@*%@", rows, stride] at:place value:new]];
+    MutableArray<Code *> *two = [MutableArray array]; [Counted make:j.counter to:columns of:one into:two]; MutableArray<Code *> *three = [MutableArray array]; [Counted make:i.counter to:rows of:two into:three];
+    MutableArray<Code *> *all = [MutableArray array]; [Counted make:p.counter to:depth of:three into:all];
+    Array<String *> *own1 = @[p.counter, i.counter, j.counter]; Array<String *> *rest1 = @[rows, columns, depth, stride, column];
+    return [Matrix is:f.body same:all] && [Matrix isPlain:f] && [Matrix has:f array:a rows:depth columns:rows] && [Matrix has:f array:b rows:depth columns:columns]
+        && [Matrix has:f array:c rows:rows columns:stride] && [Matrix isAlone:c in:f] && [Matrix are:own1 apartFrom:rest1];
+}
+/// `out[p * rows + i] = a[i * cols + p]` for `p < cols`, `i < rows`
++ (BOOL)isTranspose:(Fun *)f
+{
+    Counted *p = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    if (!p) { return NO; }
+    Counted *i = p.inside.count == 2 ? [Counted in:p.inside at:0] : nil;
+    if (!i) { return NO; }
+    if (i.inside.count != 1) { return NO; }
+    Code *put = i.inside[0];
+    if (put.kind != StoreCode || put.type != FloatNumber) { return NO; }
+    String *a = [Matrix loaded:put.values[1]]; String *rows = i.end; String *columns = p.end;
+    if (a.length == 0) { return NO; }
+    MutableArray<Code *> *one = [MutableArray array];
+    [one addObject:[Code store:FloatNumber into:put.name length:[String stringWithFormat:@"%@*%@", columns, rows] at:[Matrix at:p.counter times:rows and:[Matrix size:i.counter]]
+        value:[Matrix load:a rows:rows columns:columns at:[Matrix at:i.counter times:columns and:[Matrix size:p.counter]]]]];
+    MutableArray<Code *> *two = [MutableArray array]; [Counted make:i.counter to:rows of:one into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counted make:p.counter to:columns of:two into:all];
+    Array<String *> *own2 = @[p.counter, i.counter]; Array<String *> *rest2 = @[rows, columns];
+    return [Matrix is:f.body same:all] && [Matrix isPlain:f] && [Matrix has:f array:a rows:rows columns:columns] && [Matrix has:f array:put.name rows:columns columns:rows] && [Matrix isAlone:put.name in:f]
+        && [Matrix are:own2 apartFrom:rest2];
+}
++ (BOOL)isProduct:(Fun *)f { return [Matrix isProduct:f divided:NO]; }
+/// `c[i][j] = sum of a[i][p] * b[p][j]`
++ (BOOL)isProduct:(Fun *)f divided:(BOOL)divided
+{
+    Counted *i = f.body.count == 2 ? [Counted in:f.body at:0] : nil;
+    if (!i) { return NO; }
+    Counted *j = i.inside.count == 2 ? [Counted in:i.inside at:0] : nil;
+    if (!j) { return NO; }
+    Counted *p = j.inside.count == 4 ? [Counted in:j.inside at:1] : nil;
+    if (!p) { return NO; }
+    if (p.inside.count != 1) { return NO; }
+    Code *put = j.inside[3]; Code *add = p.inside[0];
+    if (put.kind != StoreCode || put.type != FloatNumber || add.kind != SetCode || add.type != FloatNumber || add.values[0].kind != FmaVal) { return NO; }
+    String *a = [Matrix loaded:add.values[0].parts[0]]; String *b = [Matrix loaded:add.values[0].parts[1]]; String *c = put.name; String *sum = add.name;
+    String *rows = i.end; String *columns = j.end; String *inner = p.end;
+    if (a.length == 0 || b.length == 0) { return NO; }
+    Val *so = [Val var:FloatNumber name:sum]; Val *new = [Val make:FmaVal type:FloatNumber];
+    [new.parts addObject:[Matrix load:a rows:rows columns:inner at:[Matrix at:i.counter times:inner and:[Matrix size:p.counter]]]];
+    [new.parts addObject:[Matrix load:b rows:inner columns:columns at:[Matrix at:p.counter times:columns and:[Matrix size:j.counter]]]]; [new.parts addObject:so];
+    MutableArray<Code *> *one = [MutableArray array]; [one addObject:[Code set:FloatNumber name:sum to:new]];
+    MutableArray<Code *> *cell = [MutableArray array]; [cell addObject:[Code set:FloatNumber name:sum to:[Val lit:FloatNumber bits:0]]]; [Counted make:p.counter to:inner of:one into:cell];
+    [cell addObject:[Code store:FloatNumber into:c length:[String stringWithFormat:@"%@*%@", rows, columns] at:[Matrix at:i.counter times:columns and:[Matrix size:j.counter]] value:so]];
+    MutableArray<Code *> *two = [MutableArray array]; [Counted make:j.counter to:columns of:cell into:two]; MutableArray<Code *> *all = [MutableArray array]; [Counted make:i.counter to:rows of:two into:all];
+    if (![Matrix is:f.body same:all] || ![Matrix isPlain:f] || ![Matrix isAlone:c in:f]) { return NO; }
+    if (![Matrix has:f array:a rows:rows columns:inner] || ![Matrix has:f array:b rows:inner columns:columns] || ![Matrix has:f array:c rows:rows columns:columns]) { return NO; }
+    Array<String *> *own3 = @[i.counter, j.counter, p.counter]; Array<String *> *rest3 = @[rows, inner, columns, sum]; Array<String *> *own4 = @[sum]; Array<String *> *rest4 = @[rows, inner, columns];
+    if (![Matrix are:own3 apartFrom:rest3] || ![Matrix are:own4 apartFrom:rest4]) { return NO; }
+    // what the copies of `a` and `b` are called
+    for (String *x in @[a, b, c]) { if ([x isEqualToString:@".left"] || [x isEqualToString:@".right"]) { return NO; } }
+    return !divided || (![rows isEqualToString:inner] && ![rows isEqualToString:columns] && ![a isEqualToString:b] && ![a isEqualToString:c] && ![b isEqualToString:c]);
+}
++ (BOOL)tests:(Array<Code *> *)all of:(Fun *)f counter:(String *)i to:(String *)n
+{
+    for (Code *first in all) {
+        Code *at = first; UInteger deep = 0;
+        while (at.kind == IfCode) {
+            Val *q = at.values[0];
+            if (q.kind != CmpVal || q.type != ByteNumber || at.otherwise.count > 0 || at.body.count != 1) { return NO; }
+            for (UInteger k = 0; k < 2; k++) {
+                Val *v = q.parts[k];
+                if (k == 1 && (v.kind == VarVal || v.kind == LitVal)) { continue; }
+                if (![v isSame:[Val load:ByteNumber from:v.name length:n at:[Matrix size:i]]]) { return NO; }
+                BOOL isThere = NO;
+                for (NamePair b in f.bounds) { if ([b.first isEqualToString:v.name] && [b.second isEqualToString:n]) { isThere = YES; } }
+                if (!isThere) { return NO; }
+            }
+            deep += 1; at = at.body[0];
+        }
+        // however the questions are grouped, they are asked in this order: with more than one after the other, each has one of its own
+        if (at.kind != GiveCode || at.type != UInt64Number || deep == 0 || (all.count > 1 && deep > 1)) { return NO; }
+        if (![at.values[0] isSame:[Matrix size:i]]) { return NO; }
+    }
+    return all.count > 0;
+}
+/// `for i < n: if (tests) return i;` and then `return n;`
++ (BOOL)isScan:(Fun *)f
+{
+    if (f.body.count != 3 || f.hands.count > 0 || f.givesArray != NoNumber || f.gives != UInt64Number || f.buffers.count > 0) { return NO; }
+    Counted *i = [Counted in:f.body at:0]; Code *last = f.body[2];
+    if (!i) { return NO; }
+    if (last.kind != GiveCode || [i.counter isEqualToString:i.end] || [i.end isEqualToString:@"1"] || [Ready factors:i.end].second.length > 0) { return NO; }
+    MutableArray<Code *> *all = [MutableArray array]; [Counted make:i.counter to:i.end of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = UInt64Number; [none.values addObject:[Matrix size:i.end]]; [all addObject:none];
+    return [Matrix is:f.body same:all] && [Matrix tests:i.inside of:f counter:i.counter to:i.end];
+}
++ (BOOL)isEmpty:(Stmt *)s { return s.kind == IfStmt && s.body.count == 0 && s.other.count == 0 && s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0; }
++ (BOOL)hasEmpty:(Array<Stmt *> *)body rounds:(BOOL)rounds
+{
+    for (Stmt *s in body) {
+        if ([Matrix isEmpty:s]) { return YES; }
+        if (rounds && (s.kind == LoopStmt || s.kind == WhileStmt)) {
+            for (Stmt *t in s.body) { if (![Matrix isEmpty:t] && ([Matrix hasEmpty:t.body rounds:NO] || [Matrix hasEmpty:t.other rounds:NO])) { return YES; } }
+            continue;
+        }
+        if ([Matrix hasEmpty:s.body rounds:rounds] || [Matrix hasEmpty:s.other rounds:rounds]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)keeps:(Fun *)f with:(Accel)a body:(Array<Stmt *> *)body
+{
+    if (a != NoAccel && [Matrix hasEmpty:body rounds:NO]) {
+        // several questions one after the other may have some between them
+        if (a == OuterAccel || a == TransposeAccel || a == ProductAccel || [Matrix hasEmpty:body rounds:YES] || ![Matrix isScan:f]) { return NO; }
+        return f.body[1].body.count > 2;
+    }
+    switch (a) {
+        case NoAccel: return YES;
+        case OuterAccel: return [Matrix isOuter:f];
+        case TransposeAccel: return [Matrix isTranspose:f];
+        case ProductAccel: return [Matrix isProduct:f];
+        case ScanAccel: case NearAccel: case OrderAccel: return [Matrix isScan:f];
+    }
+}
++ (String *)why:(Accel)a
+{
+    String *what = a == OuterAccel ? @"outer product" : a == ProductAccel ? @"matrix product" : a == TransposeAccel ? @"transposition" : @"scan";
+    return [what stringByAppendingString:@" required, but these are not the loops of one"];
+}
++ (String *)help:(Accel)a
+{
+    switch (a) {
+        case OuterAccel: return @"@bounds(a: depth * rows, b: depth * columns, c: rows * stride), with `c` `restrict`, and for p < depth, for i < rows, for j < columns:   c[i * stride + column + j] = fma(a[p * rows + i], b[p * columns + j], c[i * stride + column + j]);";
+        case ProductAccel: return @"@bounds(a: rows * inner, b: inner * columns, c: rows * columns), with `c` `restrict`, and for i < rows, for j < columns:   float sum = 0.0f;   for p < inner: sum = fma(a[i * inner + p], b[p * columns + j], sum);   c[i * columns + j] = sum;";
+        case ScanAccel: case NearAccel: case OrderAccel: return @"@bounds(a: n, b: n) on arrays of Wyve$Byte, and no more than this, with one or more tests:   for (Wyve$UInteger i = 0; i < n; i++) { if (a[i] == c && a[i] != b[i]) { return i; } }   or with `||` in place of each `&&`, and   return n;";
+        case NoAccel: case TransposeAccel: return @"@bounds(a: rows * columns, out: columns * rows), with `out` `restrict`, and for p < columns, for i < rows:   out[p * rows + i] = a[i * columns + p];";
+    }
+}
+@end
