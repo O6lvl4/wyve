@@ -3922,6 +3922,20 @@ def other_enumerations():
             rc, out = says(i, main, method); expect(rc == 1 and "is needed here; `(int)" in out, (main, method, out))
         for i, main in enumerate(ENUM_GOOD): rc, out = says(100 + i, main); expect(rc == 0, (main, out))
 tests["names of another enumeration"] = other_enumerations
+def first_program():
+    """The programs of docs/start.md print what the page says."""
+    parts = re.findall(r"```objc\n(.*?)```\s+```console\n(.*?)```", (HERE / "docs/start.md").read_text(), re.S); expect(len(parts) == 5, len(parts))
+    with tempfile.TemporaryDirectory() as d:
+        for i, (code, said) in enumerate(parts):
+            f = Path(d) / f"p{i}.wyv"; f.write_text(code); rc, out = run(WYVEC, "run", f)
+            expect(rc == 0 and out == "".join(x for x in said.splitlines(True) if not x.startswith("$ ")), (i, rc, out))
+def chosen_strings():
+    """`c ? @"a" : @"b"` as an argument of any method."""
+    rc, out = run(WYVEC, "run", HERE / "tests/chosen_strings.wyv"); expect(rc == 0 and out == "2 1\nsame word!\n4 4\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; f.write_text(in_main('BOOL d = YES; MutableArray<String *> *q = [MutableArray array]; [q addObject:d ? @"a" : @"b"]; Log(@"%@", [String stringWithFormat:@"%@%@%d", d ? q[0] : @"x", d ? @"c" : @"d", 4]);'))
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "ac4\n", out)
+tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
     top = ('typedef struct { int k; String *name; } P;\nint main(void) { @autoreleasepool { Array<int> *a = @[3, 1, 2]; Array<String *> *s = @[@"b", @"a", @"c"]; Array<P> *p = @[(P){1, @"x"}, (P){2, @"y"}]; '
