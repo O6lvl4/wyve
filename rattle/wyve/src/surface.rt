@@ -480,6 +480,8 @@ impl Program {
     /// The string or the struct that it is, as far as that is plain to see.
     fn seen_as(&self, env: &Holds, e: &Expr) -> Option<String> {
         match e {
+            // a name of the compiler's own starts with a dot
+            Expr::Var(x) if lookup(env, x).is_some() => lookup(env, x).cloned(),
             Expr::Var(x) => {
                 let mut parts = x.split('.');
                 let mut ty = lookup(env, parts.next()?)?;
