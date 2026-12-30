@@ -30,7 +30,7 @@
 @end
 /// Definitions that go into one piece
 @interface Cut : Object
-@property (strong) MutableArray<Definition *> *all;
+@property (strong) MutableArray<Emittable *> *all;
 - (instancetype)init;
 @end
 @implementation Cut
@@ -38,13 +38,13 @@
 @end
 
 @interface Cutting : Object
-@property (strong) MutableArray<Definition *> *all;
+@property (strong) MutableArray<Emittable *> *all;
 /// Where each is in `all`, and 1
 @property (strong) NameTable *places;
 @property BOOL prints;
 @property BOOL hasArguments;
-+ (Cutting *)of:(Array<Definition *> *)all;
-- (Definition *)find:(String *)symbol;
++ (Cutting *)of:(Array<Emittable *> *)all;
+- (Emittable *)find:(String *)symbol;
 /// The pieces, of about the weight `full`; for a program, with its `main`, or for a library. One that is a single piece is shared by `many`.
 - (void)pieces:(UInteger)full main:(BOOL)isMain many:(UInteger)many into:(MutableArray<Section *> *)out;
 /// What a piece needs besides its own: the parts of the prelude it reaches, which every piece has for itself; small functions; and the names of others
@@ -57,7 +57,7 @@
 /// What each needs of the prelude, which every part has for itself
 - (void)weigh:(Bunch *)b;
 /// What LLVM has to do for a definition, going by its text: a scan has a short source, and many stages
-+ (UInteger)workOf:(Definition *)d;
++ (UInteger)workOf:(Emittable *)d;
 /// The largest first: among those that are alike, the order is the one that Rattle gives them
 + (void)sort:(MutableArray<Bunch *> *)v from:(UInteger)lo to:(UInteger)hi;
 + (void)swap:(MutableArray<Bunch *> *)v at:(UInteger)a with:(UInteger)b;
@@ -67,10 +67,10 @@
 + (UInt64)times:(UInt64)a by:(UInt64)b;
 @end
 @implementation Cutting
-+ (Cutting *)of:(Array<Definition *> *)all
++ (Cutting *)of:(Array<Emittable *> *)all
 {
     Cutting *c = [[Cutting alloc] init]; c.all = [MutableArray array]; c.places = [[NameTable alloc] init];
-    for (Definition *d in all) {
+    for (Emittable *d in all) {
         [c.all addObject:d]; if ([c.places of:d.symbol] == 0) { [c.places set:d.symbol to:c.all.count]; }
         if (d.kind != SystemDefinition) { continue; }
         if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { c.prints = YES; }
@@ -78,7 +78,7 @@
     }
     return c;
 }
-- (Definition *)find:(String *)symbol { UInteger k = [self.places of:symbol]; return k == 0 ? nil : self.all[k - 1]; }
+- (Emittable *)find:(String *)symbol { UInteger k = [self.places of:symbol]; return k == 0 ? nil : self.all[k - 1]; }
 + (UInt64)times:(UInt64)a by:(UInt64)b
 {
     UInt64 low = 0xffffffff; UInt64 a0 = a & low; UInt64 b0 = b & low; UInt64 p = a0 * b0;
@@ -99,7 +99,7 @@
 - (void)cut:(UInteger)full into:(MutableArray<Cut *> *)out
 {
     Cut *now = [[Cut alloc] init]; UInteger n = 0;
-    for (Definition *d in self.all) {
+    for (Emittable *d in self.all) {
         if (![d isOwn]) { continue; }
         [now.all addObject:d]; n += d.weight;
         if (n >= 2 * full || (n >= full && [Cutting hash:d.symbol] % 4 == 0)) { [out addObject:now]; now = [[Cut alloc] init]; n = 0; }
@@ -109,12 +109,12 @@
 - (Section *)around:(Cut *)own
 {
     Section *q = [[Section alloc] init]; q.isLinked = YES; q.prints = self.prints; NameTable *seen = [[NameTable alloc] init]; MutableArray<String *> *todo = [MutableArray array];
-    for (Definition *d in own.all) { [q.own addObject:d]; [seen set:d.symbol to:1]; }
+    for (Emittable *d in own.all) { [q.own addObject:d]; [seen set:d.symbol to:1]; }
     // the last of these is looked at next
-    for (UInteger i = own.all.count; i > 0; i--) { Definition *d = own.all[i - 1]; for (UInteger k = d.calls.count; k > 0; k--) { [todo addObject:d.calls[k - 1]]; } }
+    for (UInteger i = own.all.count; i > 0; i--) { Emittable *d = own.all[i - 1]; for (UInteger k = d.calls.count; k > 0; k--) { [todo addObject:d.calls[k - 1]]; } }
     while (todo.count > 0) {
         String *x = todo[todo.count - 1]; [todo removeLastObject]; if ([seen of:x] > 0) { continue; }
-        [seen set:x to:1]; Definition *d = [self find:x]; if (!d) { continue; }
+        [seen set:x to:1]; Emittable *d = [self find:x]; if (!d) { continue; }
         BOOL isFun = d.kind == FunDefinition; UInt64 accel = isFun ? d.made.accel : 0; BOOL onUnit = accel == 1 || accel == 2 || accel == 3;
         if (![d isOwn] || (isFun && d.made.isHere)) { [q.own addObject:d]; }
         else if (d.weight <= 150 && !onUnit && !(isFun && d.made.isTask)) { [q.copied addObject:d]; }
@@ -123,17 +123,17 @@
     }
     return q;
 }
-+ (UInteger)workOf:(Definition *)d
++ (UInteger)workOf:(Emittable *)d
 {
     UInt64 accel = d.kind == FunDefinition ? d.made.accel : 0;
     return d.weight + (accel == 4 ? 400 : accel == 5 || accel == 6 ? 250 : 0);
 }
 - (void)group:(Cut *)p into:(MutableArray<Bunch *> *)out
 {
-    NameTable *here = [[NameTable alloc] init]; for (Definition *d in p.all) { [here set:d.symbol to:1]; }
-    for (Definition *d in p.all) {
+    NameTable *here = [[NameTable alloc] init]; for (Emittable *d in p.all) { [here set:d.symbol to:1]; }
+    for (Emittable *d in p.all) {
         MutableArray<String *> *near = [MutableArray array]; [near addObject:d.symbol];
-        for (String *x in d.calls) { Definition *g = [self find:x]; if ([here of:x] > 0 && g && g.weight > 150) { [near addObject:x]; } }
+        for (String *x in d.calls) { Emittable *g = [self find:x]; if ([here of:x] > 0 && g && g.weight > 150) { [near addObject:x]; } }
         Bunch *one = [[Bunch alloc] init]; MutableArray<Bunch *> *others = [MutableArray array]; MutableArray<String *> *all = [near mutableCopy];
         for (Bunch *b in out) {
             BOOL meets = NO; for (String *x in b.names) { meets = meets || [near containsObject:x]; }
@@ -148,7 +148,7 @@
     NameTable *seen = [[NameTable alloc] init]; MutableArray<String *> *todo = [MutableArray array]; for (String *x in b.names) { [todo addObject:x]; }
     while (todo.count > 0) {
         String *x = todo[todo.count - 1]; [todo removeLastObject]; if ([seen of:x] > 0) { continue; }
-        [seen set:x to:1]; Definition *d = [self find:x]; if (!d) { continue; }
+        [seen set:x to:1]; Emittable *d = [self find:x]; if (!d) { continue; }
         if (![d isOwn]) { Count n = [Count new]; n.name = x; n.count = [Cutting workOf:d]; [b.needs addObject:n]; }
         else if ([b.names containsObject:x]) { b.own += [Cutting workOf:d]; }
         else { continue; }
@@ -180,7 +180,7 @@
         for (Count n in g.needs) { [b.needs addObject:n]; }
     }
     for (Bunch *b in bins) {
-        Cut *c = [[Cut alloc] init]; for (Definition *d in p.all) { if ([b.names containsObject:d.symbol]) { [c.all addObject:d]; } }
+        Cut *c = [[Cut alloc] init]; for (Emittable *d in p.all) { if ([b.names containsObject:d.symbol]) { [c.all addObject:d]; } }
         if (c.all.count > 0) { [out addObject:c]; }
     }
 }
@@ -191,9 +191,9 @@
     NameTable *reached = [[NameTable alloc] init];
     for (Cut *c in cuts) {
         Section *q = [self around:c]; q.hasArguments = self.hasArguments; q.isInside = isMain; q.reached = reached; [out addObject:q];
-        for (Definition *d in c.all) { if (isMain && [d.symbol isEqualToString:@"WYVProgram_main"]) { q.hasMain = YES; } }
-        for (Definition *d in q.copied) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
-        for (Definition *d in q.declared) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
+        for (Emittable *d in c.all) { if (isMain && [d.symbol isEqualToString:@"WYVProgram_main"]) { q.hasMain = YES; } }
+        for (Emittable *d in q.copied) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
+        for (Emittable *d in q.declared) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
     }
 }
 @end

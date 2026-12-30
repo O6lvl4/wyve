@@ -33,30 +33,30 @@
 - (instancetype)init { self.params = [MutableArray array]; self.objects = [MutableArray array]; self.sizes = [MutableArray array]; return self; }
 @end
 
-typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinition } DefinitionKind;
-@interface Definition : Object
+typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinition } EmittableKind;
+@interface Emittable : Object
 @property (copy) String *symbol;
-@property DefinitionKind kind;
+@property EmittableKind kind;
 @property (strong) Fun *made;
 @property (strong) Kernel *kernel;
 @property (strong) Foreign *foreign;
 /// About how much there is to compile, and what it calls
 @property UInteger weight;
 @property (strong) MutableArray<String *> *calls;
-+ (Definition *)function:(Fun *)f symbol:(String *)symbol;
-+ (Definition *)kernel:(Kernel *)k symbol:(String *)symbol;
-+ (Definition *)foreign:(Foreign *)f symbol:(String *)symbol;
-+ (Definition *)system:(String *)symbol;
++ (Emittable *)function:(Fun *)f symbol:(String *)symbol;
++ (Emittable *)kernel:(Kernel *)k symbol:(String *)symbol;
++ (Emittable *)foreign:(Foreign *)f symbol:(String *)symbol;
++ (Emittable *)system:(String *)symbol;
 /// Is it of the program, and not of the language?
 - (BOOL)isOwn;
 /// Was it made from a function of the program, for one block or one way to pass something? No name that is written has a `$`.
 - (BOOL)isMade;
 @end
-@implementation Definition
+@implementation Emittable
 - (instancetype)init { self.calls = [MutableArray array]; return self; }
-+ (Definition *)function:(Fun *)f symbol:(String *)symbol
++ (Emittable *)function:(Fun *)f symbol:(String *)symbol
 {
-    Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.made = f; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.made = f; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
     d.weight = [Spelled weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
     for (Code *c in each) { if (c.kind == CallCode) { [d.calls addObject:c.call.symbol]; } }
     if (f.within.count > 0) { [d.calls addObject:[f.symbol stringByAppendingString:@".inside"]]; return d; }
@@ -66,9 +66,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     for (String *x in tasks) { [d.calls addObject:x]; }
     return d;
 }
-+ (Definition *)kernel:(Kernel *)k symbol:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = KernelDefinition; d.kernel = k; d.weight = 40; return d; }
-+ (Definition *)foreign:(Foreign *)f symbol:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = ForeignDefinition; d.foreign = f; return d; }
-+ (Definition *)system:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = SystemDefinition; return d; }
++ (Emittable *)kernel:(Kernel *)k symbol:(String *)symbol { Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.kind = KernelDefinition; d.kernel = k; d.weight = 40; return d; }
++ (Emittable *)foreign:(Foreign *)f symbol:(String *)symbol { Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.kind = ForeignDefinition; d.foreign = f; return d; }
++ (Emittable *)system:(String *)symbol { Emittable *d = [[Emittable alloc] init]; d.symbol = symbol; d.kind = SystemDefinition; return d; }
 - (BOOL)isOwn
 {
     if (self.kind == FunDefinition) { return ![Bare isPrelude:self.made.interface]; }
@@ -82,9 +82,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 /// On its way to the linker, and not to somebody who may call what is in the prelude
 @property BOOL isLinked;
 /// Defined here, and seen from outside; defined elsewhere, and repeated here only so that calls to them can be put in place; and defined elsewhere
-@property (strong) MutableArray<Definition *> *own;
-@property (strong) MutableArray<Definition *> *copied;
-@property (strong) MutableArray<Definition *> *declared;
+@property (strong) MutableArray<Emittable *> *own;
+@property (strong) MutableArray<Emittable *> *copied;
+@property (strong) MutableArray<Emittable *> *declared;
 /// Those that another piece asks for: they have to be seen there. Without `isInside`, only what was made for a block.
 @property (strong) NameTable *reached;
 /// Is it of a program? Nobody outside calls its functions, but for `main`.
@@ -317,9 +317,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 @property (strong) MutableArray<String *> *marks;
 /// Something that is not written in Wyve yet, or that cannot be read
 @property (copy) String *why;
-+ (Assembled *)of:(Array<Definition *> *)all sources:(String *)sources;
++ (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources;
 /// The text of a definition. `whole` is for the one place where it is defined, and not for a copy that is only there to be put in place.
-- (String *)definition:(Definition *)d whole:(BOOL)whole;
+- (String *)definition:(Emittable *)d whole:(BOOL)whole;
 - (String *)section:(Section *)q file:(String *)file;
 - (void)definitions:(Section *)q;
 - (void)language:(Section *)q;
@@ -334,9 +334,9 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)list:(String *)name into:(MutableArray<NamePair> *)out;
 @end
 @implementation Assembled
-+ (Assembled *)of:(Array<Definition *> *)all sources:(String *)sources
++ (Assembled *)of:(Array<Emittable *> *)all sources:(String *)sources
 {
-    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Definition *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Emittable *d in all) { if (d.made) { [funs addObject:d.made]; } }
     a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
 }
 - (String *)source:(String *)name
@@ -367,7 +367,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 - (void)add:(String *)text { [self note:text]; [self.more addObject:text]; }
 - (BOOL)has:(String *)name { return [self.names of:name] > 0; }
 - (BOOL)hasAny:(String *)start { for (String *x in self.names.names) { if ([x hasPrefix:start] && [self has:x]) { return YES; } } return NO; }
-- (String *)definition:(Definition *)d whole:(BOOL)whole
+- (String *)definition:(Emittable *)d whole:(BOOL)whole
 {
     UInteger first = self.marks.count;
     switch (d.kind) {
@@ -390,16 +390,16 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
 }
 - (void)definitions:(Section *)q
 {
-    for (Definition *d in q.own) {
+    for (Emittable *d in q.own) {
         String *t = [self definition:d whole:YES]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
         // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
         if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
         // once it is in place wherever it is called, nobody needs the function itself
         [self.texts addObject:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t];
     }
-    for (Definition *d in q.copied) { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; }
+    for (Emittable *d in q.copied) { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; }
     UInteger known = self.marks.count;
-    for (Definition *d in q.declared) { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; }
+    for (Emittable *d in q.declared) { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; }
     while (self.marks.count > known) { [self.marks removeLastObject]; }
     for (String *t in self.texts) { [self note:t]; }
 }
@@ -481,7 +481,7 @@ typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinit
     // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
     for (NamePair k in known) { [declared addObject:[k.first substringFromIndex:1]]; }
     for (int i = 0; i < 2; i++) {
-        for (Definition *d in i == 0 ? q.own : q.copied) {
+        for (Emittable *d in i == 0 ? q.own : q.copied) {
             if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name]) { continue; }
             Foreign *f = d.foreign; [declared addObject:f.name]; MutableArray<NamePair> *given = [MutableArray array]; MutableString *none = [MutableString string]; MutableString *nor = [MutableString string];
             [Around forC:f before:none after:nor into:given]; MutableArray<String *> *types = [MutableArray array]; for (NamePair a in given) { [types addObject:a.first]; }

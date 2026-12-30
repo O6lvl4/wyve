@@ -66,15 +66,15 @@ int main(void)
     @autoreleasepool {
         Array<String *> *paths = ProcessInfo.arguments; if (paths.count < 3) { return 1; }
         Result<String *> *text = [String stringWithContentsOfFile:paths[2]]; if (!text.ok) { return 1; }
-        Reading *r = [[Reading alloc] init]; [r take:text.value]; MutableArray<Definition *> *all = [MutableArray array];
+        Reading *r = [[Reading alloc] init]; [r take:text.value]; MutableArray<Emittable *> *all = [MutableArray array];
         BOOL isX86 = [r yes]; BOOL isMasked = [r yes]; BOOL isFull = [r yes]; UInteger scatter = [r number]; BOOL isMac = [r yes]; UInteger full = [r number]; UInteger many = [r number]; BOOL isMain = [r yes]; String *file = [r word];
         UInt64 count = [r number];
         for (UInt64 i = 0; i < count; i++) {
             String *symbol = [r word]; String *kind = [r word];
-            if ([kind isEqualToString:@"fun"]) { Fun *f = [r function]; [all addObject:[Definition function:f symbol:symbol]]; }
-            else if ([kind isEqualToString:@"kernel"]) { Kernel *k = [r kernel]; [all addObject:[Definition kernel:k symbol:symbol]]; }
-            else if ([kind isEqualToString:@"c"]) { Foreign *f = [r foreign]; [all addObject:[Definition foreign:f symbol:symbol]]; }
-            else { [all addObject:[Definition system:symbol]]; }
+            if ([kind isEqualToString:@"fun"]) { Fun *f = [r function]; [all addObject:[Emittable function:f symbol:symbol]]; }
+            else if ([kind isEqualToString:@"kernel"]) { Kernel *k = [r kernel]; [all addObject:[Emittable kernel:k symbol:symbol]]; }
+            else if ([kind isEqualToString:@"c"]) { Foreign *f = [r foreign]; [all addObject:[Emittable foreign:f symbol:symbol]]; }
+            else { [all addObject:[Emittable system:symbol]]; }
         }
         Cutting *c = [Cutting of:all]; MutableArray<Section *> *pieces = [MutableArray array]; [c pieces:full main:isMain many:many into:pieces]; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter];
         Assembled *a = [Assembled of:all sources:paths[1]]; a.isMac = isMac; a.emitted.isX86 = isX86; a.emitted.isMasked = isMasked; a.emitted.isFull = isFull; a.emitted.scatter = how[scatter];

@@ -500,6 +500,12 @@ fn main() {
         let _ = io::stdout().write_all(out.as_bytes());
         return;
     }
+    if env::args().nth(1).is_some_and(|a| a == "checked") {
+        let mut out = String::new();
+        env::args().skip(2).for_each(|f| typed::checked(&f, &mut out));
+        let _ = io::stdout().write_all(out.as_bytes());
+        return;
+    }
     if env::args().nth(1).is_some_and(|a| a == "typed" || a == "proved" || a == "module" || a == "after") {
         let what = env::args().nth(1).unwrap_or_default();
         let all: Vec<String> = env::args().skip(2).collect();

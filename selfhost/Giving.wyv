@@ -18,14 +18,14 @@
 #import "Looping.wyv"
 
 /// How a format shows a value, from its key: `d`, `f2`, `w8p1s`
-@interface Shown : Struct
+@interface Spelling : Struct
 /// `x` for a string that is printed as it is
 @property Byte letter;
 @property UInt64 digits;
 @property BOOL isWide;
 @property UInt64 width;
 @property UInt64 flags;
-+ (Shown)of:(String *)key;
++ (Spelling)of:(String *)key;
 /// As `Wyve$Output pad:` has them: 16 is for what has no sign, whatever it begins with
 - (UInt64)given;
 /// As it is written: `%-5d`
@@ -81,9 +81,9 @@
 /// A call of `Wyve$Format`, whose name says how each value is shown
 - (void)format:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
 /// Refuses `e` where a format has the piece, if it is not one.
-- (BOOL)wants:(Shown)p of:(Expr *)e;
+- (BOOL)wants:(Spelling)p of:(Expr *)e;
 /// `e`, for the piece of a format, in the variable `x`. A `BOOL` is 1 or 0, as in C.
-- (void)spell:(Shown)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out;
+- (void)spell:(Spelling)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out;
 
 /// A call that stands alone
 - (void)called:(Stmt *)s into:(MutableArray<Code *> *)out;
@@ -114,10 +114,10 @@
 - (BOOL)isStruct:(Expr *)e;
 @end
 
-@implementation Shown
-+ (Shown)of:(String *)key
+@implementation Spelling
++ (Spelling)of:(String *)key
 {
-    Shown p = [Shown new]; UInteger i = 0;
+    Spelling p = [Spelling new]; UInteger i = 0;
     if (key[0] == 'w') {
         p.isWide = YES; i = 1;
         while (key[i] != 'p') { p.width = p.width * 10 + (UInt64)(key[i] - '0'); i += 1; }
@@ -210,7 +210,9 @@
 - (void)settle:(Expr *)e as:(Number)t in:(String *)x into:(MutableArray<Code *> *)out { Extent m = [self mark]; [self put:e as:t in:x into:out]; [self back:m]; }
 - (Expr *)before:(Expr *)e into:(MutableArray<Code *> *)out
 {
-    Expr *all = [self fitted:e]; Pulled *p = [Pulled named:self.temp]; MutableArray<Expr *> *parts = [MutableArray array];
+    Expr *all = [self fitted:e];
+    if (![Fit isCall:all]) { return all; }
+    Pulled *p = [Pulled named:self.temp]; MutableArray<Expr *> *parts = [MutableArray array];
     if (all.kind == SendExpr) { Expr *to = [p pull:all.parts[0]]; [parts addObject:to]; [p pull:all.parts from:1 into:parts]; } else { [p pull:all.parts from:0 into:parts]; }
     [self run:p into:out];
     return [Ways rebuilt:all parts:parts];
@@ -545,7 +547,7 @@
 
 // Printing
 
-- (BOOL)wants:(Shown)p of:(Expr *)e
+- (BOOL)wants:(Spelling)p of:(Expr *)e
 {
     Number has = [self typeOf:e]; BOOL isWhole = has == IntNumber || has == Int64Number || has == UInt32Number; String *needs = @""; BOOL known = NO;
     BOOL isPlain = has == NoNumber && e.kind != TextExpr && e.kind != VarExpr;
@@ -568,7 +570,7 @@
     else { [self wrong:[String stringWithFormat:@"%@, and `%@` is not one", said, e.name]]; }
     return NO;
 }
-- (void)spell:(Shown)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out
+- (void)spell:(Spelling)p of:(Expr *)e in:(String *)x into:(MutableArray<Code *> *)out
 {
     if (![self wants:p of:e]) { return; }
     String *part = [x stringByAppendingString:@".b"]; Number own = [self typeOf:e]; Number most = self.narrow ? WideNumber : UInt64Number;
@@ -598,7 +600,7 @@
     Extent m = [self mark]; MutableArray<Expr *> *given = [MutableArray array]; UInteger i = 0;
     for (String *key in [[e.selector componentsSeparatedByString:@":"][0] componentsSeparatedByString:@"_"]) {
         if ([key hasPrefix:@"x"] || i >= e.parts.count) { continue; }
-        Shown p = [Shown of:key]; Expr *value = e.parts[i]; String *v = [String stringWithFormat:@".v%zu", i]; i += 1;
+        Spelling p = [Spelling of:key]; Expr *value = e.parts[i]; String *v = [String stringWithFormat:@".v%zu", i]; i += 1;
         if (p.letter == 's') { if (![self wants:p of:value]) { return; } [given addObject:value]; continue; }
         [self spell:p of:value in:v into:out];
         if ([self stops]) { return; }
@@ -616,7 +618,7 @@
     // every value is worked out before anything is printed
     MutableArray<Code *> *prints = [MutableArray array];
     for (UInteger i = 0; i < es.count; i++) {
-        Shown q = [Shown of:s.pieces[i]]; Expr *e = es[i]; MutableArray<Expr *> *args = [MutableArray array];
+        Spelling q = [Spelling of:s.pieces[i]]; Expr *e = es[i]; MutableArray<Expr *> *args = [MutableArray array];
         if (q.letter == 'x' || q.letter == 's') {
             if (q.letter == 's' && ![self wants:q of:e]) { return; }
             [args addObject:e];

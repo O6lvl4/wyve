@@ -1,0 +1,174 @@
+// The passes by their names, and all of them one after the other, as `flatten.rt` has them.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
+#import "Flat.wyv"
+#import "Copies.wyv"
+#import "Format.wyv"
+#import "passes/Aliased.wyv"
+#import "passes/Answered.wyv"
+#import "passes/Apart.wyv"
+#import "passes/Asked.wyv"
+#import "passes/Called.wyv"
+#import "passes/Checked.wyv"
+#import "passes/Closed.wyv"
+#import "passes/Computed.wyv"
+#import "passes/Conform.wyv"
+#import "passes/Counted.wyv"
+#import "passes/Described.wyv"
+#import "passes/Dots.wyv"
+#import "passes/Driven.wyv"
+#import "passes/Elements.wyv"
+#import "passes/Fixed.wyv"
+#import "passes/Flattened.wyv"
+#import "passes/Gathered.wyv"
+#import "passes/Gridded.wyv"
+#import "passes/Grouped.wyv"
+#import "passes/Handed.wyv"
+#import "passes/Heap.wyv"
+#import "passes/Lanes.wyv"
+#import "passes/Lending.wyv"
+#import "passes/Lettered.wyv"
+#import "passes/Listed.wyv"
+#import "passes/Literals.wyv"
+#import "passes/Mapped.wyv"
+#import "passes/Mine.wyv"
+#import "passes/Mutated.wyv"
+#import "passes/Nested.wyv"
+#import "passes/Owned.wyv"
+#import "passes/Prelude.wyv"
+#import "passes/Recorded.wyv"
+#import "passes/Rowed.wyv"
+#import "passes/Settled.wyv"
+#import "passes/Surface.wyv"
+#import "passes/Tabled.wyv"
+#import "passes/Texts.wyv"
+#import "passes/Unblock.wyv"
+#import "passes/Waits.wyv"
+
+/// A pass that `stages.py` finds here is held against that of Rattle.
+@interface Passes
++ (BOOL)run:(String *)pass on:(Flat *)p;
+@end
+@implementation Passes
+/// The second time that a pass is run it has a 2 after its name, and for the bodies of blocks alone `_in_blocks`.
++ (BOOL)run:(String *)pass on:(Flat *)p
+{
+    if ([pass isEqualToString:@"-"]) { return YES; }
+    if ([pass hasSuffix:@"_in_blocks"]) { return [Passes run:[pass substringToIndex:pass.length - 10] on:p]; }
+    // the only pass that does something else the second time
+    if ([pass isEqualToString:@"owned2"]) { return [Owned again:p]; }
+    if ([pass hasSuffix:@"2"]) { return [Passes run:[pass substringToIndex:pass.length - 1] on:p]; }
+    if ([pass isEqualToString:@"aliased"]) { [Aliased run:p]; return YES; }
+    if ([pass isEqualToString:@"answered"]) { [Answered run:p]; return YES; }
+    if ([pass isEqualToString:@"apart"]) { [Apart run:p]; return YES; }
+    if ([pass isEqualToString:@"asked_of"]) { [Asked run:p]; return YES; }
+    if ([pass isEqualToString:@"boxed"]) { [Boxed run:p]; return YES; }
+    if ([pass isEqualToString:@"braced"]) { [Braced run:p]; return YES; }
+    if ([pass isEqualToString:@"called"]) { [Called run:p]; return YES; }
+    if ([pass isEqualToString:@"closed"]) { [Closed run:p]; return YES; }
+    if ([pass isEqualToString:@"computed"]) { [Computed run:p]; return YES; }
+    if ([pass isEqualToString:@"conform"]) { [Conform run:p]; return YES; }
+    if ([pass isEqualToString:@"copied"]) { [Flattened copy:p]; return YES; }
+    if ([pass isEqualToString:@"described"]) { [Described run:p]; return YES; }
+    if ([pass isEqualToString:@"driven"]) { [Driven run:p]; return YES; }
+    if ([pass isEqualToString:@"elements"]) { [Elements run:p]; return YES; }
+    if ([pass isEqualToString:@"ends_on_the_way"]) { [Elements early:p]; return YES; }
+    if ([pass isEqualToString:@"finite"]) { [Finite run:p]; return YES; }
+    if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
+    if ([pass isEqualToString:@"flattened"]) { [Flattened run:p]; return YES; }
+    if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
+    if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
+    if ([pass isEqualToString:@"grouped"]) { [Grouped run:p]; return YES; }
+    if ([pass isEqualToString:@"handed"]) { [Handed run:p]; return YES; }
+    if ([pass isEqualToString:@"lending"]) { [Lending run:p]; return YES; }
+    if ([pass isEqualToString:@"lettered"]) { [Lettered run:p]; return YES; }
+    if ([pass isEqualToString:@"listed"]) { [Texts listed:p]; return YES; }
+    if ([pass isEqualToString:@"listed_results"]) { [Listed run:p]; return YES; }
+    if ([pass isEqualToString:@"mapped"]) { [Mapped run:p]; return YES; }
+    if ([pass isEqualToString:@"measured"]) { [Measured run:p]; return YES; }
+    if ([pass isEqualToString:@"mutated"]) { [Mutated run:p]; return YES; }
+    if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
+    if ([pass isEqualToString:@"no_waits"]) { [Waits none:p]; return YES; }
+    if ([pass isEqualToString:@"owned"]) { [Owned run:p]; return YES; }
+    if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
+    if ([pass isEqualToString:@"recorded"]) { [Recorded run:p]; return YES; }
+    if ([pass isEqualToString:@"with_counts"]) { [Counted run:p]; return YES; }
+    if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
+    if ([pass isEqualToString:@"rowed"]) { [Rowed run:p]; return YES; }
+    if ([pass isEqualToString:@"settle"]) { [Settled run:p]; return YES; }
+    if ([pass isEqualToString:@"settled_boxes"]) { [Settled boxes:p]; return YES; }
+    if ([pass isEqualToString:@"surfaced"]) { [Surfaced run:p]; return YES; }
+    if ([pass isEqualToString:@"tabled"]) { [Tabled run:p]; return YES; }
+    if ([pass isEqualToString:@"texted"]) { [Texts texted:p]; return YES; }
+    if ([pass isEqualToString:@"unblock"]) { [Unblock run:p]; return YES; }
+    if ([pass isEqualToString:@"with_mine"]) { [Mine run:p]; return YES; }
+    if ([pass isEqualToString:@"with_prelude"]) { [Prelude run:p]; return YES; }
+    if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
+    if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
+    if ([pass isEqualToString:@"without_literals"]) { [Literals run:p]; return YES; }
+    if ([pass isEqualToString:@"without_waits"]) { [Waits run:p]; return YES; }
+    return NO;
+}
+@end
+
+/// All passes one after the other, as `flat` in `flatten.rt` has them
+@interface Chain
++ (BOOL)row:(Array<String *> *)passes on:(Flat *)p;
++ (void)apart:(Flat *)p;
++ (void)allPassesOn:(Flat *)p;
+@end
+@implementation Chain
+/// NO as soon as something is wrong
++ (BOOL)row:(Array<String *> *)passes on:(Flat *)p
+{
+    for (String *pass in passes) {
+        if (p.mistakes.count > 0) { return NO; }
+        // what a pass made on the way goes with it
+        @autoreleasepool { if (![Passes run:pass on:p]) { [p wrong:[String stringWithFormat:@"there is no pass `%@` here yet", pass] line:0]; } }
+    }
+    return p.mistakes.count == 0;
+}
+/// Nothing is called as what is the language's own.
++ (void)apart:(Flat *)p
+{
+    for (Named *n in p.interfaces) {
+        BOOL isMain = NO;
+        for (Named *i in p.implementations) { if ([i.name isEqualToString:n.name]) { for (Method *m in i.methods) { if ([m.sig.selector isEqualToString:@"main"]) { isMain = YES; } } } }
+        if ([Joiner isPrelude:n.name] || ([n.name isEqualToString:@"WYVProgram"] && !isMain)) { [p wrong:[String stringWithFormat:@"`%@` is the language's own", n.name] line:n.line]; return; }
+    }
+}
++ (void)allPassesOn:(Flat *)p
+{
+    [Chain apart:p];
+    if (![Chain row:@[@"apart", @"computed", @"answered", @"finite", @"without_waits", @"without_heap", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+                      @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+    // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
+    Flat *declared = [Copies program:p bodies:NO];
+    if (![Chain row:@[@"without_dots", @"results", @"listed_results", @"aliased", @"handed", @"rowed", @"boxed"] on:p]) { return; }
+    Flat *written = [Copies program:p bodies:YES];
+    if (![Chain row:@[@"gridded"] on:p]) { return; }
+    p.written = written;
+    if (![Chain row:@[@"surfaced", @"owned2", @"conform", @"reassociated", @"settle", @"unblock"] on:p]) { return; }
+    Array<String *> *words = @[@"apart", @"no_waits", @"without_heap", @"closed", @"asked_of", @"recorded", @"grouped", @"without_literals", @"described", @"fixed", @"mapped",
+                               @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
+    if ([Copies hadBlocks:p]) {
+        Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];
+        BOOL ok = [Chain row:@[@"ends_on_the_way", @"called", @"nested", @"lending"] on:early];
+        if (ok) { ok = [Chain row:words on:early]; }
+        if (!ok) { p.mistakes = early.mistakes; return; }
+        [Copies blocksOf:early into:p]; [Copies newOf:early before:before into:p];
+    }
+    if (![Chain row:words on:p]) { return; }
+    if (![Chain row:@[@"elements", @"rowed", @"boxed", @"settled_boxes", @"gridded"] on:p]) { return; }
+    p.written = written;
+    if (![Chain row:@[@"surfaced"] on:p]) { return; }
+    [Copies sortsInBlocks:p];
+    if (![Chain row:@[@"with_counts", @"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p]) { return; }
+    p.mine = p.implementations.count; [Chain row:@[@"with_prelude", @"flattened"] on:p];
+}
+@end
