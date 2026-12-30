@@ -6294,6 +6294,32 @@ def set_properties():
 
 
 tests["sets as properties"] = set_properties
+
+
+def one_lookup():
+    """a key is looked for once in a statement, unless the dictionary may be another one by then"""
+    want = '3 30\n0 3 30\n33\n10 1 0\n20 1 20\n7 70 12\n1 2 2 1\n0 1\n3 1 6 1\n5 1\n4 0\n<1><2><2>11 <2>\na1 b2 \n'
+    for how in ("--quick", "--release"):
+        rc, out = run(*([WYVEC, "run", HERE / "tests/one_lookup.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/one_lookup.wyv"]))
+        expect((rc, out) == (0, want), (how, rc, out))
+    head = ("@interface In : Struct\n@property int k;\n@property MutableArray<int> *xs;\n@end\n@interface Out : Struct\n@property MutableArray<In> *ins;\n@end\n"
+            "@interface U\n+ (int)change:(MutableDictionary<Out> *)d;\n@end\n@implementation U\n+ (int)change:(MutableDictionary<Out> *)d { [d removeAllObjects]; return 1; }\n@end\n"
+            "int main(void)\n{\n    MutableDictionary<Out> *d = [MutableDictionary dictionary];\n    LINE\n    return 0;\n}\n")
+    with tempfile.TemporaryDirectory() as d:
+        f, ll = Path(d) / "a.wyv", Path(d) / "a.ll"
+        # what finds the element says where the struct is up to 81 times
+        for line, most in (('int x = d[@"a"].ins[0].k; Log(@"%d", x);', 1), ('Log(@"%d %d %d", d[@"a"].ins[1].xs.firstObject, d[@"a"].ins[1].xs.lastObject, [d[@"a"].ins[1].xs containsObject:4]);', 1),
+                           ('Log(@"%d %d", d[@"a"].ins[1].k, d[@"b"].ins[1].k);', 2), ('d[@"a"].ins[1].xs[0] = d[@"b"].ins[1].xs[2];', 3)):
+            f.write_text(head.replace("LINE", line)); rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+            main = ll.read_text().split("@WYVProgram_main(")[1].split("\n}\n")[0]
+            found = len(re.findall(r"call [^\n]*Table_find_keys", main)); expect(1 <= found <= most, (line, found))
+        f.write_text(head.replace("LINE", 'Log(@"%d %d", [U change:d], d[@"a"].ins[0].k);')); rc, out = run(WYVEC, "build", f, "-o", ll); expect(rc == 0, out)
+        main = ll.read_text().split("@WYVProgram_main(")[1].split("\n}\n")[0]
+        expect(main.index("@U_change_(") < main.index("Table_find_keys"), "asked before the dictionary changed")
+
+
+tests["a key is looked for once"] = one_lookup
+
 def kinds_by_chance(k):
     sys.path.insert(0, str(HERE / "tests")); from random_kinds import program
     with tempfile.TemporaryDirectory() as d:

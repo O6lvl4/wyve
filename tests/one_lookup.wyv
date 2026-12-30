@@ -1,0 +1,128 @@
+// What a dictionary is asked in the middle of an expression, also where something else in it changes the dictionary.
+@interface In : Struct
+@property int k;
+@property MutableArray<int> *xs;
+@end
+@interface Out : Struct
+@property MutableArray<In> *ins;
+@property In own;
+@property int n;
+- (int)bump;
+@end
+@implementation Out
+- (int)bump { self.n += 1; return self.n; }
+@end
+@interface U
++ (Out)make:(int)n;
++ (int)add:(MutableDictionary<String *, Out> *)d key:(String *)k n:(int)n;
++ (int)drop:(MutableDictionary<String *, Out> *)d key:(String *)k;
++ (int)num:(MutableDictionary<int, Out> *)d;
++ (int)say:(int)n;
+@end
+@implementation U
++ (Out)make:(int)n { Out o; o.n = n; o.own.k = n * 10; [o.own.xs addObject:n]; [o.own.xs addObject:n + 1]; In i; i.k = n + 100; [i.xs addObject:n + 5]; [o.ins addObject:i]; return o; }
++ (int)add:(MutableDictionary<String *, Out> *)d key:(String *)k n:(int)n { d[k] = [U make:n]; return n; }
++ (int)drop:(MutableDictionary<String *, Out> *)d key:(String *)k { [d removeObjectForKey:k]; return (int)d.count; }
++ (int)num:(MutableDictionary<int, Out> *)d { d[7] = [U make:7]; return 7; }
++ (int)say:(int)n { Print(@"<%d>", n); return n; }
+@end
+
+@interface T
++ (void)t0;
++ (void)t1;
++ (void)t2;
++ (void)t3;
++ (void)t4;
++ (void)t5;
++ (void)t6;
++ (void)t7;
++ (void)t8;
++ (void)t9;
++ (void)t10;
++ (void)t11;
++ (void)t12;
+@end
+
+@implementation T
++ (void)t0
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"b"] = [U make:1];
+    Log(@"%d %d", [U add:d key:@"a" n:3], d[@"a"].own.k);
+}
++ (void)t1
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary];
+    Log(@"%d %d %d", d[@"a"].own.k, [U add:d key:@"a" n:3], d[@"a"].own.k);
+}
++ (void)t2
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; int x = [U add:d key:@"a" n:3] + d[@"a"].own.k;
+    Log(@"%d", x);
+}
++ (void)t3
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; d[@"b"] = [U make:2];
+    Log(@"%d %d %d", d[@"a"].own.k, [U drop:d key:@"a"], d[@"a"].own.k);
+}
++ (void)t4
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; d[@"b"] = [U make:2];
+    Log(@"%d %d %d", d[@"b"].own.k, [U drop:d key:@"a"], d[@"b"].own.k);
+}
++ (void)t5
+{
+    MutableDictionary<int, Out> *d = [MutableDictionary dictionary];
+    Log(@"%d %d %d", [U num:d], d[7].own.k, d[7].ins[0].xs[0]);
+}
++ (void)t6
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1];
+    Log(@"%d %d %d %d", d[@"a"].own.xs.firstObject, d[@"a"].own.xs.lastObject, (int)d[@"a"].own.xs.count, [d[@"a"].own.xs containsObject:2]);
+}
++ (void)t7
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1];
+    Log(@"%d %d", d[@"zz"].own.k, (int)d.count);
+}
++ (void)t8
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1];
+    Out c = d[@"a"]; [d[@"a"].own.xs addObject:9]; [d[@"a"].ins[0].xs addObject:d[@"a"].own.xs[0]];
+    Log(@"%d %d %d %d", (int)d[@"a"].own.xs.count, d[@"a"].ins[0].xs[1], c.ins[0].xs[0], (int)c.ins[0].xs.count);
+}
++ (void)t9
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; int n = 0; while (n < 5 && d[@"a"].own.xs[0] == 1) { n += 1; if (n == 5) { d[@"a"].own.k = 3; } } Log(@"%d %d", n, d[@"a"].n);
+}
++ (void)t10
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; int n = 0; while (d[@"a"].n < 5) { n += 1; d[@"a"].n += 1; } Log(@"%d %d", n, (int)d.count > 0 && d[@"q"].n > 0 ? 1 : 0);
+}
++ (void)t11
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; int x = [U say:1] + d[@"a"].own.k * ([U say:2] - 1);
+    Log(@"%d <%d>", x, d[@"a"].own.xs[[U say:2] - 1]);
+}
++ (void)t12
+{
+    MutableDictionary<String *, Out> *d = [MutableDictionary dictionary]; d[@"a"] = [U make:1]; d[@"b"] = [U make:2]; for (String *k in d) { Print(@"%@%d ", k, d[k].own.xs[0]); } Log(@"");
+}
+@end
+
+int main(void)
+{
+    [T t0];
+    [T t1];
+    [T t2];
+    [T t3];
+    [T t4];
+    [T t5];
+    [T t6];
+    [T t7];
+    [T t8];
+    [T t9];
+    [T t10];
+    [T t11];
+    [T t12];
+    return 0;
+}
