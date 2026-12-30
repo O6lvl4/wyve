@@ -430,6 +430,15 @@ impl<'a> Elements<'a> {
     }
 }
 
+/// Does it declare a variable for a key of this type?
+fn takes_key(s: &Stmt, key: Number) -> bool {
+    match s {
+        Stmt::Declare(t, _, _, _) => *t == key,
+        Stmt::Record(t, _, _, _, _) => t == "#auto" || t == "#same",
+        _ => false,
+    }
+}
+
 /// `for (int k in d)`, where the keys of `d` are numbers: the parser takes `k` for `d[i]`, as in an array.
 fn keyed_walk(names: &Names, s: &Stmt) -> E<Option<Stmt>> {
     let Stmt::Loop(i, a, b, n, body, line) = s else { return Ok(None) };
@@ -437,7 +446,7 @@ fn keyed_walk(names: &Names, s: &Stmt) -> E<Option<Stmt>> {
     let Some(key) = lookup(names, d).and_then(|t| t.strip_prefix("{")).and_then(|t| keys_of(t).0) else { return Ok(None) };
     let mut body = body.clone();
     match body.first_mut() {
-        Some(first) if matches!(first, Stmt::Declare(t, _, _, _) if *t == key) || matches!(first, Stmt::Record(t, _, _, _, _) if t == "#auto" || t == "#same") => {
+        Some(first) if takes_key(first, key) => {
             *first = first.rebuilt(vec![Expr::Call(String::from(d), String::from("keyAtIndex:"), vec![var(i)])], Vec::new());
         }
         _ => return wrong(*line, format!("the keys of `{d}` are `{}`: `for ({} {one} in {d})`", key.name(), key.name())),
