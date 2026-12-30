@@ -94,6 +94,7 @@ def program(seed):
             return mid["leaves"][-1], way + ".leaves.lastObject", None
         return mid["leaves"][i], f"{way}.leaves[{s}]", mid
 
+    first = len(body)
     for step in range(r.randint(25, 45)):
         got = a_leaf()
         if not got:
@@ -148,4 +149,14 @@ def program(seed):
             body.append("[Tell all:v];"); out.append(told(v))
     body.append("[Tell all:v];"); out.append(told(v))
     body.append('MutableArray<Top> *all = [MutableArray array]; [all addObject:d[@"a"]]; [all addObject:d[@"b"]]; [Tell all:all];'); out.append(told([d["a"], d["b"]]))
-    return HEAD + "int main(void) {\n    MutableArray<Top> *v = [MutableArray array];\n    MutableDictionary<Top> *d = [MutableDictionary dictionary];\n    int i0 = 0, i1 = 1, i2 = 2, zero = 0;\n    " + "\n    ".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"
+    # The first ones are in `main`, on variables, and the others in methods, on what these are passed: a compiler takes longer for one
+    # function with all of them than for several with a few each.
+    few, own = 8, first + 12
+    last = len(body) - 2
+    parts = [body[k:min(k + few, last)] for k in range(own, last, few)]
+    names = "int i0 = 0, i1 = 1, i2 = 2, zero = 0;"
+    takes = lambda k: f"+ (void)part{k}:(MutableArray<Top> *)v d:(MutableDictionary<Top> *)d"
+    steps = "@interface Steps\n" + "".join(takes(k) + ";\n" for k in range(len(parts))) + "@end\n@implementation Steps\n"
+    steps += "".join(takes(k) + " {\n    " + "\n    ".join([names] + b) + "\n}\n" for k, b in enumerate(parts)) + "@end\n"
+    body = body[:min(own, last)] + [f"[Steps part{k}:v d:d];" for k in range(len(parts))] + body[last:]
+    return HEAD + steps + "int main(void) {\n    MutableArray<Top> *v = [MutableArray array];\n    MutableDictionary<Top> *d = [MutableDictionary dictionary];\n    " + names + "\n    " + "\n    ".join(body) + "\n    return 0;\n}\n", "\n".join(out) + "\n"
