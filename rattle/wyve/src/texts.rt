@@ -1692,31 +1692,34 @@ impl<'a> Texts<'a> {
     fn change_of(&mut self, s: &Stmt, l: u64) -> E<Option<Vec<Stmt>>> {
         // the same to an array in an element of `p.balls`: another pass sees to it, once it is known where the element is
         if let Stmt::Assign(a, i, add, e, _) = s {
-            let (i, inner) = match i {
-                Expr::Call(inside, _, two) if inside == INSIDE && two.len() == 2 => (&two[0], Some(&two[1])),
-                i => (i, None),
+            let ways: Vec<Expr> = match i {
+                Expr::Call(inside, _, all) if inside == INSIDE => all.clone(),
+                i => vec![i.clone()],
             };
             let changes = matches!(e, Expr::Call(how, _, _) if how == CHANGE);
-            if let (true, Some((h, d, Got::Item(f)))) = (inner.is_some() || changes, self.at_one(a)) {
-                if d.single {
+            if let Some((h, d, Got::Item(f))) = self.at_one(a) {
+                // in `ps[i].rows[j].items` the first two are for one of all the rows, and in `p.rows[j].items` the first
+                let own = if d.single { 1 } else { 2 };
+                if ways.len() > own || ways.len() == own && changes {
                     if !self.change() {
                         return self.fixed(a);
                     }
                     let home = self.home(&h);
                     self.writes(&home);
-                    let i = self.expr(i)?;
-                    if !is_pure(&i) {
+                    let mut all = self.exprs(&ways)?;
+                    if !all[..own].iter().all(|i| is_plain(i)) {
                         return self.cannot(String::from("a call in the first subscript: put its result in a variable first"), None);
                     }
                     let e = match e {
                         Expr::Call(how, m, all) if changes => Expr::Call(how.clone(), m.clone(), self.exprs(all)?),
                         e => self.expr(e)?,
                     };
-                    if let Expr::Index(a, at) = self.item(&home, &f, var(&path_to(a, &f)), i)? {
-                        let at = match inner {
-                            Some(j) => Expr::Call(String::from(INSIDE), String::new(), vec![*at, self.expr(j)?]),
-                            None => *at,
-                        };
+                    let path = path_to(a, &f);
+                    let list = if d.single { var(&path) } else { index(&path, all.remove(0)) };
+                    if let Expr::Index(a, at) = self.item(&home, &f, list, all.remove(0))? {
+                        let mut rest = vec![*at];
+                        rest.append(&mut all);
+                        let at = if rest.len() == 1 { rest.remove(0) } else { Expr::Call(String::from(INSIDE), String::new(), rest) };
                         return Ok(Some(vec![Stmt::Assign(a, at, *add, e, l)]));
                     }
                 }
@@ -2107,6 +2110,23 @@ fn is_given(p: &str, path: &str, b: &[Stmt]) -> bool {
     })
 }
 
+/// `ps[i].rows[j].items` as the names on the way, `ps.rows.items`, and the subscripts.
+fn way_of(e: &Expr) -> Option<(String, Vec<Expr>)> {
+    match e {
+        Expr::Index(a, i) => Some((a.clone(), vec![(**i).clone()])),
+        Expr::Send(to, s, args) => {
+            let (mut a, mut all) = way_of(to)?;
+            match (s.as_str(), args.as_slice()) {
+                ("#character:", [i]) => all.push(i.clone()),
+                (f, []) if f.starts_with('.') => a.push_str(f),
+                _ => return None,
+            }
+            Some((a, all))
+        }
+        _ => None,
+    }
+}
+
 /// With `[p.xs addObject:e]` and the like as something that gives `p.xs` a value, and `Wyve$MutableArray<int> *xs = p.xs;` as `p.xs`
 /// by another name, before anyone asks which methods change `self`.
 fn mutated(fields: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
@@ -2136,9 +2156,10 @@ fn mutated(fields: &[String], body: &[Stmt]) -> E<Vec<Stmt>> {
                 out.push(Stmt::Set(x.clone(), false, change(f, all), *l));
                 continue;
             }
-            Stmt::Do(Expr::Send(to, f, all), l) => if let Expr::Index(a, i) = &**to {
-                if changes(a, f) {
-                    out.push(Stmt::Assign(a.clone(), (**i).clone(), false, change(f, all), *l));
+            Stmt::Do(Expr::Send(to, f, all), l) => if let Some((a, i)) = way_of(to) {
+                if changes(&a, f) {
+                    let i = if i.len() == 1 { i[0].clone() } else { Expr::Call(String::from(INSIDE), String::new(), i) };
+                    out.push(Stmt::Assign(a, i, false, change(f, all), *l));
                     continue;
                 }
             },
