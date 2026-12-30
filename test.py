@@ -3705,7 +3705,7 @@ def gatherings():
 CHANGELESS = "`f` does not change"
 GATHERINGS = [('[f addObject:@"q"];', 1, CHANGELESS), ("[T grow:f];", 1, CHANGELESS), ('void (^g)(int) = ^void(int x) { [f addObject:@"q"]; }; g(1);', 1, CHANGELESS), ("[f removeAllObjects];", 1, CHANGELESS),
               ("MutableSet<String *> *n;", 1, "needs a set"), ('m[@"a"] = YES;', 1, "`[m addObject:…]`"), ("[m addObject:3];", 1, ""), ("MutableSet<double> *n = [MutableSet set];", UNSUPPORTED, "a set of `double`"),
-              ("[m unionSet:[Set setWithArray:@[@\"a\"]]];", UNSUPPORTED, "give it to a variable first"), ('[m addObject:@"z"]; for (String *x in m) { [m addObject:@"y"]; }', 1, "cannot change while"),
+              ('[m unionSet:[Set setWithArray:@[@"a"]]]; Log(@"%d", [m containsObject:@"a"]);', 0, "1\n"), ('BOOL b = [Set setWithArray:@[@"a"]].count > 0;', UNSUPPORTED, "give it to a variable first"), ('[m addObject:@"z"]; for (String *x in m) { [m addObject:@"y"]; }', 1, "cannot change while"),
               # what is in it stays in the order in which it came
               ('[m addObject:@"z"]; [m addObject:@"c"]; [m addObject:@"z"]; [m addObject:@"a"]; for (String *x in m) { Print(@"%@", x); } for (String *x in m.allObjects) { Print(@"%@", x); } Log(@" %zu %@", m.allObjects.count, m.allObjects[1]);', 0, "zcazca 3 c\n"),
               ('Set<String *> *s = [T make]; Log(@"%zu %d %zu", s.count, [s containsObject:@"m"], T.make.count);', 0, "1 1 1\n"),

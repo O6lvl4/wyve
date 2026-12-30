@@ -450,7 +450,7 @@ have `count`, `allObjects`, `isSubsetOfSet:`, `isEqualToSet:`, `intersectsSet:` 
 promises no order.
 
 `MutableSet<int> *` is one of numbers, which can be `int`, `Int64`, `UInteger`, `UInt64` or `Byte`. When something is taken out of one of these, the last one goes to its
-place. There are none of structs, and none in a struct. A set needs a name before it can be passed on.
+place. There are none of structs, and none in a struct.
 
 ## Dictionaries
 
