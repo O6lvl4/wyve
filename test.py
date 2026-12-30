@@ -6726,6 +6726,10 @@ tests["arrays of strings in braces"] = in_braces
 
 def set_properties():
     """sets as properties, and what they do not have"""
+    # also where the file has no array and no dictionary
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "only.wyv"; f.write_text('@interface T : Struct\n@property MutableSet<String *> *seen;\n@end\n@implementation T\n@end\nint main(void)\n{\n    T t = [T new]; [t.seen addObject:@"a"];\n    Log(@"%d %zu", [t.seen containsObject:@"a"], t.seen.count);\n    return 0;\n}\n')
+        rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "1 1\n", (rc, out))
     want = '2 1 0 1\n1 0 1\n2 3\na b\nb 2\n7\n2 1 5\n2 1\n1 2 3\n22 12\n1 0\n1 2 0\n0 3\n50 1 0\n1 0 1 7\n0 1\n2 1\n'
     for how in ("--quick", "--release"):
         rc, out = run(*([WYVEC, "run", HERE / "tests/set_properties.wyv"] if how == "--release" else ["env", WYVEC, "run", HERE / "tests/set_properties.wyv"]))
