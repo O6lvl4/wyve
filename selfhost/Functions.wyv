@@ -212,7 +212,7 @@
     }
     if (![Coded bindsWell:f each:each]) { [self wrong:@"two arrays here have one name, but another type or another pool; give one of them a name of its own"]; return nil; }
     if (![Coded returnsWell:f each:each]) { [self wrong:@"a returned array may lead into a buffer of this function, which is freed on return; use `arrayWithLength:` for it"]; return nil; }
-    if (![Matrix keeps:f with:k.accel]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel]]; return nil; }
+    if (![Matrix keeps:f with:k.accel body:body]) { [self wrong:[Matrix why:k.accel] note:[Matrix help:k.accel]]; return nil; }
     if (k.peak > 0 || k.peakLine > 0) {
         self.line = k.peakLine;
         if (![Matrix isProduct:f]) { [self cannot:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product"]; return nil; }

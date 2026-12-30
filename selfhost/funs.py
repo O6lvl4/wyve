@@ -177,6 +177,7 @@ def turned(seed):
     for _ in range(r.randint(0, 2)):
         words = [m for m in re.finditer(r"\b[a-z]\w*\b|[-+*<]|==|!=|&&|\|\||\b[0-9.]+f?\b", text) if m[0] not in ("return", "for", "if", "int", "float", "const")]; a, b = r.choice(words), r.choice(words)
         text = text[:a.start()] + b[0] + text[a.end():]
+    if r.random() < .3: at = r.choice([m.end() for m in re.finditer(r"[;{]\n", text)]); text = text[:at] + "{ }\n" + text[at:]
     return text
 
 def functions_of(text):

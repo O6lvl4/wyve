@@ -1,7 +1,7 @@
 // The loops that the matrix unit of a processor, or its vectors, can run in another way: `@outer`, `@transpose`, `@product` and `@scan`. A function has to
 // have exactly these loops: the names are read from it, and with them the loops are made again and compared. Does what `matrix.rt` does.
 //
-// In Rattle one statement after another is a pair, and how these are nested counts, too. Here they stand in one array.
+// In Rattle an empty block leaves something in the code, so that such loops are not these any more. Here it leaves nothing: `keeps:with:body:` looks for them.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -43,8 +43,11 @@
 + (BOOL)isScan:(Fun *)f;
 /// One `if` after the other that returns, with one inside the other where all have to hold. NO if it is something else.
 + (BOOL)tests:(Array<Code *> *)all of:(Fun *)f counter:(String *)i to:(String *)n;
-/// Is it what the program asks for?
-+ (BOOL)keeps:(Fun *)f with:(Accel)a;
+/// Is it what the program asks for? `body` is what it was made of.
++ (BOOL)keeps:(Fun *)f with:(Accel)a body:(Array<Stmt *> *)body;
++ (BOOL)isEmpty:(Stmt *)s;
+/// Is there an empty block in these? With `rounds`, those do not count that stand directly in a loop.
++ (BOOL)hasEmpty:(Array<Stmt *> *)body rounds:(BOOL)rounds;
 /// What to say if it is not
 + (String *)why:(Accel)a;
 + (String *)help:(Accel)a;
@@ -219,8 +222,26 @@
     MutableArray<Code *> *all = [MutableArray array]; [Counted make:i.counter to:i.end of:i.inside into:all]; Code *none = [Code make:GiveCode]; none.type = UInt64Number; [none.values addObject:[Matrix size:i.end]]; [all addObject:none];
     return [Matrix is:f.body same:all] && [Matrix tests:i.inside of:f counter:i.counter to:i.end];
 }
-+ (BOOL)keeps:(Fun *)f with:(Accel)a
++ (BOOL)isEmpty:(Stmt *)s { return s.kind == IfStmt && s.body.count == 0 && s.other.count == 0 && s.exprs[0].kind == BoolExpr && s.exprs[0].number != 0; }
++ (BOOL)hasEmpty:(Array<Stmt *> *)body rounds:(BOOL)rounds
 {
+    for (Stmt *s in body) {
+        if ([Matrix isEmpty:s]) { return YES; }
+        if (rounds && (s.kind == LoopStmt || s.kind == WhileStmt)) {
+            for (Stmt *t in s.body) { if (![Matrix isEmpty:t] && ([Matrix hasEmpty:t.body rounds:NO] || [Matrix hasEmpty:t.other rounds:NO])) { return YES; } }
+            continue;
+        }
+        if ([Matrix hasEmpty:s.body rounds:rounds] || [Matrix hasEmpty:s.other rounds:rounds]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)keeps:(Fun *)f with:(Accel)a body:(Array<Stmt *> *)body
+{
+    if (a != NoAccel && [Matrix hasEmpty:body rounds:NO]) {
+        // several questions one after the other may have some between them
+        if (a == OuterAccel || a == TransposeAccel || a == ProductAccel || [Matrix hasEmpty:body rounds:YES] || ![Matrix isScan:f]) { return NO; }
+        return f.body[1].body.count > 2;
+    }
     switch (a) {
         case NoAccel: return YES;
         case OuterAccel: return [Matrix isOuter:f];
