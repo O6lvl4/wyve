@@ -996,6 +996,21 @@ the program.
 `wyvec build f.wyv --bare -o f.ll` makes the IR of a program that runs without an operating system, and refuses what would
 need one. [`examples/bare`](../examples/bare/README.md) starts one in QEMU.
 
+### WebAssembly
+
+`wyvec build f.wyv --target wasm32-wasip1 -o f.ll` makes the IR of a program for WebAssembly with WASI, the same on every machine.
+[`llvm-irlink`](https://github.com/wyve-lang/llvm-irlink) makes the program of it, with tools that come with Rust:
+
+```console
+$ wyvec build hello.wyv --target wasm32-wasip1 -o hello.ll
+$ llvm-irlink hello.ll --target wasm32-wasip1 -o hello.wasm
+$ wasmtime hello.wasm
+```
+
+An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
+there can be is stopped. Files, folders, threads and tasks that wait are not there yet, and `wyvec` refuses a program that needs them.
+A function of C that takes a `size_t` takes a `UInt32` there.
+
 ## Functions of C
 
 An interface on `CLibrary` is a set of functions that C has, and the only way to call one:

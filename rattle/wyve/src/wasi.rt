@@ -1,0 +1,52 @@
+//! WebAssembly with WASI: a system whose addresses have 32 bits.
+//!
+//! `UInteger` keeps its 64 bits there, and so does every slot in memory that has a number or an address, so a program does the
+//! same as elsewhere. What differs is how C is called: its `size_t` has 32 bits. Between the two are the functions of
+//! `sources/wasi.ll`. One that gets memory says that there is none, if it is asked for more than an address can tell.
+
+use crate::sources;
+
+/// What WASI's library has as it is elsewhere
+const ALIKE: [&str; 6] = ["free", "exit", "isatty", "getenv", "pthread_mutex_lock", "pthread_mutex_unlock"];
+
+/// The name of the function that the line `l` declares.
+fn declared(l: &str) -> Option<&str> {
+    l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
+}
+
+/// `ir`, a module for a system with addresses of 64 bits, for WASI; or the functions of C it calls that are not there.
+pub fn for_wasi(ir: &str) -> Result<String, Vec<String>> {
+    let bridges = sources::wasi();
+    let own = sources::declarations();
+    let mut missing = Vec::new();
+    let mut over = Vec::new();
+    let mut s = String::from("target triple = \"wasm32-unknown-wasip1\"\n");
+    for l in ir.split('\n') {
+        if let Some(name) = declared(l) {
+            if let Some(b) = bridges.iter().find(|b| b.0 == name) {
+                over.push(*b);
+                continue;
+            }
+            // what the program declares itself is its own affair
+            if !name.starts_with("llvm.") && !ALIKE.contains(&name) && own.iter().any(|d| d.0[1..] == *name) {
+                missing.push(String::from(name));
+            }
+        }
+        s.push_str(l);
+        s.push('\n');
+    }
+    if !missing.is_empty() {
+        return Err(missing);
+    }
+    for (name, _) in over.iter() {
+        s = s.replace(&format!("@{name}("), &format!("@wyve_wasi_{name}("));
+    }
+    for (_, text) in over.iter() {
+        s.push_str(text);
+        s.push('\n');
+    }
+    if !s.contains("declare void @llvm.trap()") {
+        s.push_str("declare void @llvm.trap()\n");
+    }
+    Ok(s)
+}
