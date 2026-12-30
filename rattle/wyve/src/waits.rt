@@ -191,7 +191,10 @@ impl Waits {
             return wrong(line, String::from("only an `@async` method and `main` can wait: write `@async` over the declaration of this one too"));
         }
         if let (Some(s), Expr::Call(i, f, args)) = (self.task_of(of), of) {
-            if i != WAITS {
+            // a struct with strings is handed back in memory of the caller's, which a task does not know if one has to be started
+            let mut all = Vec::new();
+            let simple = !matches!(&s.gives, Gives::Struct(t) if self.leaves(t, "", &mut all) && all.iter().any(|l| l.1.is_none()));
+            if i != WAITS && simple {
                 let gives = s.gives.clone();
                 let args: E<Vec<Expr>> = args.iter().map(|a| self.expr(env, here, a, out, line)).collect();
                 let call = Expr::Call(i.clone(), format!("{f}{HERE}"), args?);

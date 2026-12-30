@@ -1454,7 +1454,9 @@ impl<'a> Inlined<'a> {
         let text = emit_fn(f, self.on, None, self.near).0;
         let body = text.split_once(" {\n.entry:\n").map_or("", |t| t.1);
         let body = body.split("\n}\n").next().unwrap_or("");
-        let given: Vec<(String, String)> = f.params.iter().zip(args.iter()).map(|(p, a)| (p.name.clone(), String::from(a.rsplit(' ').next().unwrap_or("")))).collect();
+        // what it hands back goes to places that come after what it is given
+        let names = f.params.iter().map(|p| p.name.clone()).chain((0..args.len().saturating_sub(f.params.len())).map(|j| format!(".hand.{j}")));
+        let given: Vec<(String, String)> = names.zip(args.iter()).map(|(p, a)| (p, String::from(a.rsplit(' ').next().unwrap_or("")))).collect();
         let name = |x: &str| lookup(&given, x).cloned().unwrap_or(format!("%{own}{x}"));
         let mut lines = Vec::new();
         for l in body.lines() {
