@@ -1769,7 +1769,17 @@ impl Parser {
             }
             Expr::Index(a, i) => {
                 if !is_simple(i) {
-                    return fail(line, String::from("this subscript would be worked out twice: put it in a variable first"));
+                    if matches!(&**i, Expr::Call(at, _, _) if at.starts_with('#')) {
+                        return fail(line, String::from("this subscript would be worked out twice: put it in a variable first"));
+                    }
+                    // `a = xs[[T find:x]] = 3;`: the place has a name, and is worked out before the value, as it stands before it
+                    let place = format!("place${}", self.at);
+                    let there = Expr::Index(a.clone(), boxed(var(&place)));
+                    let mut first = vec![Stmt::Record(String::from("#auto"), place.clone(), vec![(**i).clone()], false, line)];
+                    let (mut then, e) = self.chained(line)?;
+                    first.append(&mut then);
+                    first.push(Stmt::Assign(a.clone(), var(&place), add, work(&there, e), line));
+                    return Ok((first, there));
                 }
                 let (mut first, e) = self.chained(line)?;
                 first.push(Stmt::Assign(a.clone(), (**i).clone(), add, work(&to, e), line));
@@ -2315,7 +2325,7 @@ impl Parser {
         if made && Number::named(ty).is_none() {
             return fail(line, format!("`{x}` is the `{ty}` itself, and not where one is: write `{ty} {x} = …`"));
         }
-        self.expect(";")?;
+        self.declared()?;
         Ok(Stmt::Pointer(String::from(ty), x, e, line))
     }
 
@@ -2771,28 +2781,10 @@ impl Parser {
             "Wyve$Array" => {
                 self.skip();
                 let ty = self.holds()?;
-                if self.is("*") && self.symbol_at(2, "=") && self.symbol_at(3, "@[") {
-                    let x = self.ahead(1).unwrap().clone();
-                    if let Kind::Word(x) = x.kind {
-                        self.at += 3;
-                        let made = self.made(&ty, &x, false, line)?;
-                        self.expect(";")?;
-                        return Ok(made);
-                    }
+                let mut all = self.fixed(&ty, line)?;
+                while self.took(",") {
+                    all.append(&mut self.fixed(&ty, line)?);
                 }
-                let s = self.pointer(&ty, line)?;
-                if let Stmt::Pointer(_, x, e, l) = &s {
-                    if let Some(all) = self.ordered(&ty, x, e, false, *l) {
-                        return Ok(all);
-                    }
-                }
-                // a row, and an array of strings, are looked after by the passes for those
-                let fixed = match &s {
-                    Stmt::Pointer(_, x, _, l) if ty != "Wyve$String" && !ty.starts_with("[") => Some(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), *l)),
-                    _ => None,
-                };
-                let mut all = vec![s];
-                all.extend(fixed);
                 return Ok(all);
             }
             "Wyve$Dictionary" => {
@@ -2857,9 +2849,51 @@ impl Parser {
     }
 
     /// `Wyve$MutableArray<int> *x = …;`
+    /// The end of the declaration of an array. After a `,` comes another one, with a `*` of its own.
+    fn declared(&mut self) -> P<()> {
+        if self.is(",") && self.symbol_at(1, "*") { Ok(()) } else { self.expect(";") }
+    }
+
+    /// `*a = @[1, 2]`, after `Array<int>`
+    fn fixed(&mut self, ty: &str, line: u64) -> P<Vec<Stmt>> {
+        if self.is("*") && self.symbol_at(2, "=") && self.symbol_at(3, "@[") {
+            let x = self.ahead(1).unwrap().clone();
+            if let Kind::Word(x) = x.kind {
+                self.at += 3;
+                let made = self.made(ty, &x, false, line)?;
+                self.declared()?;
+                return Ok(made);
+            }
+        }
+        let s = self.pointer(ty, line)?;
+        if let Stmt::Pointer(_, x, e, l) = &s {
+            if let Some(all) = self.ordered(ty, x, e, false, *l) {
+                return Ok(all);
+            }
+        }
+        // a row, and an array of strings, are looked after by the passes for those
+        let fixed = match &s {
+            Stmt::Pointer(_, x, _, l) if ty != "Wyve$String" && !ty.starts_with("[") => Some(Stmt::Growing(String::from("fixed"), x.clone(), Expr::Int(0), *l)),
+            _ => None,
+        };
+        let mut all = vec![s];
+        all.extend(fixed);
+        return Ok(all);
+    }
+
     fn growing(&mut self, line: u64) -> P<Vec<Stmt>> {
         self.skip();
         let ty = self.holds()?;
+        let mut all = self.growing_one(&ty, line)?;
+        while self.took(",") {
+            all.append(&mut self.growing_one(&ty, line)?);
+        }
+        Ok(all)
+    }
+
+    /// `*a = [MutableArray array]`, after what it holds
+    fn growing_one(&mut self, ty: &str, line: u64) -> P<Vec<Stmt>> {
+        let ty = String::from(ty);
         self.expect("*")?;
         let x = self.name("a name for the array")?;
         if self.is(";") {
@@ -2871,14 +2905,14 @@ impl Parser {
         }
         if self.symbol_at(1, "@[") {
             let made = self.made(&ty, &x, true, line)?;
-            self.expect(";")?;
+            self.declared()?;
             return Ok(made);
         }
         // `= rows[i]`, or `= [xs mutableCopy]`
         let made = self.is("[") && (self.word_at(1, "Wyve$MutableArray") || self.symbol_at(1, "[") && self.word_at(2, "Wyve$MutableArray"));
         if !made && (!ty.starts_with("[") || self.is("[")) {
             let e = self.expr()?;
-            self.expect(";")?;
+            self.declared()?;
             // `[[xs sortedArrayUsingComparator:…] mutableCopy]`
             if let Expr::Send(to, s, _) = &e {
                 if let Some(all) = self.ordered(&ty, &x, to, true, line).filter(|_| s == "mutableCopy") {
@@ -2921,7 +2955,7 @@ impl Parser {
             return fail(m.line, format!("expected {}", how));
         };
         self.expect("]")?;
-        self.expect(";")?;
+        self.declared()?;
         Ok(vec![Stmt::Growing(ty, x, room, line)])
     }
 

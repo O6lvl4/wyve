@@ -1,0 +1,28 @@
+// Elements in places where they once needed a name first. Tested by `elements` in test.py.
+@interface T
++ (int)say:(int)x;
++ (Byte)first:(Array<String *> *)names;
+@end
+@interface P : Struct
+@property int k;
+@property String *s;
+@end
+@implementation T
++ (int)say:(int)x { Print(@"<%d>", x); return x; }
++ (Byte)first:(Array<String *> *)names { return names[1][0]; }
+@end
+int main(void) {
+    int a; int b; MutableArray<int> *xs = [MutableArray arrayWithLength:4]; int raw[3];
+    a = xs[[T say:1]] = b = xs[[T say:2]] += [T say:5]; Log(@" %d %d %d %d", a, b, xs[1], xs[2]);
+    a = raw[(int)[T say:2]] = 7; Log(@" %d %d", a, raw[2]);
+    MutableArray<String *> *n = [MutableArray array], *m = [@[@"xy", @"zw"] mutableCopy]; [n addObject:a > 6 ? @"seven" : @"less"]; [n insertObject:a < 6 ? @"six" : m[1] atIndex:0]; [n replaceObjectAtIndex:1 withObject:a == 7 ? @"SEVEN" : @"no"];
+    Array<int> *p = @[1, 2], *q = @[9, 8], *r = @[3];
+    Log(@"%@ %@ %d %zu %d", n[0], n[1], p[1], xs.count, r[0]);
+    Array<String *> *w = @[@"abc", a > 6 ? @"def" : @"ghi"]; Log(@"%c%c%c %c", w[0][1], w[1][2], m[1][0], [T first:w]);
+    for (int i = 0; i < 3; i++) { if (w[0][i] == 'c') { Print(@"%d ", i); } }
+    MutableArray<P> *ps = [MutableArray array]; [ps addObject:a > 6 ? (P){1, @"one"} : (P){2, @"two"}]; Log(@"%@", ps[0].s);
+    int cells[2][3] = {{1, 5, 0}, {0, 0, 0}}; Array<Array<int> *> *rows = @[@[1, 5]]; Log(@"%d %d", cells[0][1], rows[0][1]);
+    { int i = 2; xs[i] += [T say:4]; Log(@" %d", xs[2]); }
+    Array<Array<String *> *> *deep = @[@[@"in", @"out"]]; Log(@"%@", deep[0][1]);
+    return 0;
+}
