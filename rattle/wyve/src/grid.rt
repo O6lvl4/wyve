@@ -4,6 +4,7 @@
 use crate::lex::mistake;
 use crate::parse::{AT, GRID};
 use crate::program::*;
+use crate::rows::{is_pure, part_of};
 use crate::tree::*;
 use crate::walk::*;
 
@@ -108,8 +109,30 @@ fn expr(g: &Grids, line: u64, e: &Expr) -> E<Expr> {
         }
         Expr::Call(x, s, _) if lookup(g, x).is_some() && (s == "count" || s == "length") => several(x, s),
         Expr::Var(x) if lookup(g, &head_of(x)).is_some() && *x == format!("{}.count", head_of(x)) => several(&head_of(x), "count"),
+        Expr::Call(..) | Expr::Send(..) => try_parts(e, &mut |a| match row(g, line, a)? {
+            Some(row) => Ok(row),
+            None => expr(g, line, a),
+        }),
         e => try_parts(e, &mut |a| expr(g, line, a)),
     }
+}
+
+/// `cells[i]` of `int cells[2][3]`, as an argument: a part of it, like a row of an array of arrays.
+fn row(g: &Grids, line: u64, e: &Expr) -> E<Option<Expr>> {
+    let (a, i) = match e {
+        Expr::Index(a, i) if !a.contains('.') => (a, &**i),
+        _ => return Ok(None),
+    };
+    let sizes = match lookup(g, a) {
+        Some(sizes) if sizes.len() == 2 && !matches!(i, Expr::Call(at, _, _) if at == AT) => sizes,
+        _ => return Ok(None),
+    };
+    let i = expr(g, line, i)?;
+    if !is_pure(&i) {
+        return unsupported(line, format!("a call in the subscript of a row of `{a}`: put its result in a variable first"));
+    }
+    let start = both(Op::Mul, within(line, &sizes[0], &i)?, wide(&sizes[1]));
+    Ok(Some(part_of(a, start, wide(&sizes[1]))))
 }
 
 /// `sizes`, multiplied.

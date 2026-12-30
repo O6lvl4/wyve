@@ -1839,6 +1839,18 @@ def constant_arrays():
                                  ('static String *const a[1] = {@"a", @"b"};', "", "has room for 1"), ("const int a[] = {1};", "a[0] = 3;", "cannot write through `const`"), ('static String *const a[] = {@"a"};', 'a[0] = @"b";', "does not change"), ("const Byte a[] = {300};", "int b = a[0];", "does not fit `Byte`")]:
             f.write_text(head + "\n" + in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{head} {body}: {rc} {out}")
 
+def rows_everywhere():
+    """A row of `int xs[2][3]` or of an array of arrays is passed on, sorted, and found by a call; `main` takes its arguments; and a block reads what is `auto`."""
+    source = HERE / "tests/rows_everywhere.wyv"; rc, out = run(WYVEC, "run", source); expect(rc == 0 and out == '1 1 1\n15 9 6 0\n4 9 321 2\n1 0 6\n2 7 2\n16 11\n3 2 64\n13.5\n', out)
+    head = source.read_text().split("int main(")[0]; start = "int i = 1; int cells[2][3] = {{1, 2, 3}, {4, 5, 6}}; Array<Array<int> *> *still = @[@[1], @[5, 6]]; "
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "r.wyv"
+        for body, says in [("[T sum:cells[i] count:4];", None), ("[T sum:cells[2] count:1];", "past the end"), ("i = 2; [T sum:cells[i] count:1];", None), ("[T sum:still[0] count:2];", None), ("int x = still[[T find:0]][0] + [T find:3];", "put its result in a variable first"),
+                           ("auto q = [T find:1] > 1 ? cells[0][0] : 3; int (^f)(int) = ^(int x) { return x + q; };", "where `auto` stands for the type")]:
+            f.write_text(head + in_main(start + body)); rc, out = run(WYVEC, "run", f); expect(rc not in (0, 1, 3) if says is None else rc in (1, 3) and says in out, f"{body}: {rc} {out}")
+        f.write_text('int main(int count, char **all) { for (String *a in all) { Print(@"%d%@ ", count, a); } return 0; }\n'); exe = Path(d) / "m"
+        rc, out = run(WYVEC, "exe", f, "-o", exe); expect(rc == 0, out); rc, out = run(exe, "one", "", "two words"); expect(rc == 0 and out.endswith(" 4one 4 4two words "), out)
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -2356,13 +2368,13 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("for (Array<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"),
     ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; };", "inside of a block"),
     ("Array<Array<Array<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
-    ("n = [T raw:rows[0] n:2];", "takes no row"), ("MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary];", "a dictionary of arrays")]
+    ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row"), ("MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary];", "a dictionary of arrays")]
 GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
     ("MutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("MutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (Array<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
     ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = xs;", "needs an array of its own"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
-    ("[m[0] sort];", "there is no `sort`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
+    ("[m[0] shuffle];", "there is no `shuffle`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
 def grown_rows():
     rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
     with tempfile.TemporaryDirectory() as d:
@@ -2377,7 +2389,7 @@ def rows():
     rc, out = run(WYVEC, "run", HERE / "tests/rows.wyv"); expect(rc == 0 and out == ROWS, out)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.wyv"
-        head = "@interface T\n@bounds(p: n) + (int)raw:(const int *)p n:(UInteger)n;\n@end\n@implementation T\n+ (int)raw:(const int *)p n:(UInteger)n { return p[0]; }\n@end\n"
+        head = "@interface T\n@bounds(p: n) + (int)raw:(const int *)p n:(UInteger)n;\n@bounds(p: n) + (void)put:(int *)p n:(UInteger)n;\n@end\n@implementation T\n+ (int)raw:(const int *)p n:(UInteger)n { return p[0]; }\n+ (void)put:(int *)p n:(UInteger)n { p[0] = 1; }\n@end\n"
         for body, says in IN_ROWS:
             f.write_text(in_main("int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
@@ -3864,7 +3876,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["elements"] = elements; tests["oracle: elements.wyv"] = lambda: oracle(HERE / "tests/elements.wyv"); tests["parts of arrays"] = array_parts; tests["oracle: subarrays.wyv"] = lambda: oracle(HERE / "tests/subarrays.wyv"); tests["blocks and self"] = blocks_and_self; tests["oracle: owned_blocks.wyv"] = lambda: oracle(HERE / "tests/owned_blocks.wyv"); tests["reading dictionaries"] = reading_dictionaries; tests["oracle: reading_dictionaries.wyv"] = lambda: oracle(HERE / "tests/reading_dictionaries.wyv"); tests["constant arrays"] = constant_arrays; tests["oracle: constant_arrays.wyv"] = lambda: oracle(HERE / "tests/constant_arrays.wyv"); tests["rows everywhere"] = rows_everywhere; tests["oracle: rows_everywhere.wyv"] = lambda: oracle(HERE / "tests/rows_everywhere.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'
