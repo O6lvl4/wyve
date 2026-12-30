@@ -535,7 +535,7 @@ TYPES_SABOTAGE = [
   ("types: buffer too small", "i64 8)", "i64 1)"),
 ]
 STRUCT_SABOTAGE = [
-  ("struct: other field", "ptr %balls, i64 %.r10.0, i32 1", "ptr %balls, i64 %.r10.0, i32 0"),
+  ("struct: other field", re.compile(r"(ptr %balls, i64 %\.r\d+\.0, i32) 1"), r"\1 0"),
   ("struct: packed", "{ i8, double, i8, i8, i32, i64, float }", "<{ i8, double, i8, i8, i32, i64, float }>"),
   ("struct: buffer too small", re.compile(r"(@calloc\(i64 \S+ i64) 12\)"), r"\1 1)"),
   ("struct: slice by floats", re.compile(r"(%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0"), r"\1 float\2"),
@@ -1382,8 +1382,18 @@ def devices():
             rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, wanted), (got, wanted))
         memory = (EX / "bare/memory.wyv").read_text(); end = "    return 0;\n}\n"; expect(memory.endswith(end), memory[-80:])
         # and one that keeps all it makes stops when there is no more
-        for text, wanted in [(memory, (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (memory.replace("        @autoreleasepool {", "        {"), (133, "4 words, `be` 2 times\n"))]:
+        for text, wanted in [(memory, (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (many_kinds(memory), (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (memory.replace("        @autoreleasepool {", "        {"), (133, "4 words, `be` 2 times\n"))]:
             (d / "t.wyv").write_text(text); rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", "--heap", "-o", d / "t.ll"); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == wanted, (got, wanted))
+
+def many_kinds(memory):
+    """`memory.wyv`, which makes one kind of object, with four more of other sizes, of which one owns two others."""
+    kinds = "".join(f"@interface Kind{n} : Object\n" + "".join(f"@property UInt64 p{i};\n" for i in range(n)) + "@end\n@implementation Kind" + f"{n}\n@end\n" for n in (3, 5, 9))
+    kinds += "@interface Pair : Object\n@property (strong) Kind3 *a;\n@property (strong) Kind9 *b;\n@end\n@implementation Pair\n@end\n"
+    turn = "            all += [Tree sumOf:root] % 10 + xs[turn];\n"; expect(turn in memory, memory)
+    more = ("            for (int i = 0; i < 40; i++) {\n                Pair *pair = [[Pair alloc] init]; pair.a = [[Kind3 alloc] init]; pair.b = [[Kind9 alloc] init]; Kind5 *five = [[Kind5 alloc] init];\n"
+            "                pair.a.p2 = 1; pair.b.p8 = 2; five.p4 = 3; if (five.p0 != 0 || pair.b.p0 != 0 || pair.a.p0 != 0) { all += 1000; }\n"
+            "                all += (int)(pair.a.p2 + pair.b.p8 + five.p4) - 6;\n            }\n")
+    return memory.replace("@interface Tree\n", kinds + "@interface Tree\n", 1).replace(turn, turn + more)
 
 def bare_heap():
     """Memory without a system: what hands it out, by itself, and what is refused."""
@@ -1398,8 +1408,10 @@ def bare_heap():
         def built(text, *how): (d / "t.wyv").write_text(text); return run(WYVEC, "build", d / "t.wyv", "--bare", *how, "-o", d / "t.ll")
         memory = (EX / "bare/memory.wyv").read_text(); rc, out = built(memory); expect(rc == REFUSED and "memory from a pool" in out and "makes objects" in out, out)
         rc, out = built(memory, "--heap"); expect(rc == 0, out); ir = (d / "t.ll").read_text()
-        left = [w for w in ("thread_local", "threadlocal", "atomicrmw", "align 65536", "i64 65536, i64 1048576", ", -65536", "i64 65472", "chunk = weak global i64 65536") if w in ir]; expect(not left, left)
+        left = [w for w in ("thread_local", "threadlocal", "atomicrmw", "align 65536", "i64 65536, i64 1048576", ", -65536", "i64 65472", "chunk = weak global i64 65536", "[256 x", "icmp eq i64 %i, 256", "and i64 %sum, 255") if w in ir]; expect(not left, left)
         expect(not [l for l in ir.splitlines() if l.startswith("declare") and "@llvm." not in l], "C is asked for something")
+        expect("[1 x %wyve.kind]" in ir and "strong_(i64 0, i64 32, i64 2)" in ir, "room for more kinds than there are")
+        rc, out = built(many_kinds(memory), "--heap"); expect(rc == 0 and "[5 x %wyve.kind]" in (d / "t.ll").read_text(), out)
         rc, out = built(memory.replace("return 0;\n}\n", 'Log(@"x"); return 0;\n}\n'), "--heap"); expect(rc == REFUSED and "this program prints" in out, out)
         clock = (EX / "bare/clock.wyv").read_text(); up = "ticks.count += 1;"; expect(up in clock, clock)
         deep = "@interface Deep\n+ (UInteger)of:(UInteger)n;\n+ (UInteger)below:(UInteger)n;\n@end\n@implementation Deep\n+ (UInteger)of:(UInteger)n { return n > 100 ? n : [Deep below:n] + [Deep below:n + 1]; }\n" \
@@ -1436,7 +1448,7 @@ def cortex_m():
         rc, out = run("clang", f"--target={thumb}", "-mcpu=cortex-m4", "-c", at / "start.S", "-o", d / "start.o"); expect(rc == 0, out)
         kept = memory.replace("        @autoreleasepool {", "        {"); ticks = "tick\ntick\ntick\ndone\n"
         for text, how, wanted in [(clock, [], (0, ticks)), (steps, [], (0, ticks)), (clock.replace("@interrupt(8", "@interrupt(9"), [], (133, "")),
-                                  (memory, ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], (133, "4 words, `be` 2 times\n"))]:
+                                  (memory, ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (many_kinds(memory), ["--heap"], (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (kept, ["--heap"], (133, "4 words, `be` 2 times\n"))]:
             rc, out = built(text, *how); expect(rc == 0, out)
             rc, out = run("llvm-irlink", d / "t.ll", d / "start.o", "--target", thumb, "--cpu", "cortex-m4", "--link-arg", f"-T{at / 'mps2.ld'}", "-o", d / "t.elf"); expect(rc == 0, out)
             got = run("timeout", "20", "qemu-system-arm", "-M", "mps2-an386", "-nographic", "-semihosting", "-kernel", d / "t.elf"); expect(got == wanted, (got, wanted))

@@ -75,6 +75,9 @@ and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top
 of the comparison:
 [`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
+[`Emitted.wyv`](Emitted.wyv) writes the text of a checked function for LLVM, before the optimizer: what `flow.rt` and the first half of `emit.rt` do. `funs.py` holds that against
+`<n>.typed.text`. It leaves out tasks, loops on several threads, the matrix unit and searches, and what `wyvec why` tells. What changes the text in `emit.rt` changes it here, too.
+
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
 

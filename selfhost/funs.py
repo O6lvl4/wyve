@@ -193,9 +193,22 @@ def written():
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
     return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)] + [kernels(i) for i in range(100)] + [turned(i) for i in range(100)]
 
+def apart(got, there, what, f, mine):
+    """The first difference between two versions of the functions of a file, if there is one, and how many are not left for later"""
+    done = 0
+    for x, right in there.items():
+        own = got.get(x, b"nothing")
+        if own == b"later": continue
+        if own != right:
+            a, b = own.split(b"\n"), right.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+            shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
+            return f"line {at + 1} of {what} of {x.decode()} in {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}\n{mine.stderr.decode()[-300:]}", 0
+        done += 1
+    return None, done
+
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
-    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = checked = kernels = 0
+    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = checked = kernels = emitted = 0
     subprocess.run([DUMP, "typed", str(folder), *map(str, files)], check=True, timeout=600)
     for i, f in enumerate(files):
         before, after = folder / f"{i}.typed.before", folder / f"{i}.typed.after"
@@ -205,19 +218,17 @@ def held(n, files, d):
         if got != there:
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0, 0)
+            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0,) * 6
         text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== ") - text.count(b"\n== kernel "); kernels += text.count(b"\n== kernel "); wrong += text.count(b"\nwrong ")
         mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text.partition(b"\n== kernel ")[0])
-        for x, right in there.items():
-            own = got.get(x, b"nothing")
-            if own == b"later": continue
-            if own != right:
-                a, b = own.split(b"\n"), right.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
-                shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-                return f"line {at + 1} of what the check makes of {x.decode()} in {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0, 0)
-            checked += 1
-        before.unlink(); after.unlink()
-    return None, (programs, functions, wrong, checked, kernels)
+        other, n = apart(got, there, "what the check makes", f, mine); checked += n
+        if other: return other, (0,) * 6
+        # the text for LLVM, for x86 of every second program
+        texts = folder / f"{i}.typed.text"; mine = subprocess.run([FUNS, "--x86" if i % 2 else "--emit", str(after)], capture_output=True, timeout=600)
+        other, n = apart(functions_of(mine.stdout), functions_of(texts.read_bytes()), "the text for LLVM", f, mine); emitted += n
+        if other: return other, (0,) * 6
+        before.unlink(); after.unlink(); texts.unlink()
+    return None, (programs, functions, wrong, checked, kernels, emitted)
 
 def files_of(text):
     """What is said of each file, by its path"""
@@ -237,7 +248,7 @@ def whole(files):
     return None
 
 with tempfile.TemporaryDirectory() as d:
-    files, small = written(); total = [0] * 5
+    files, small = written(); total = [0] * 6
     for i, t in enumerate(small):
         f = Path(d) / f"small{i}.wyv"; f.write_text(t, newline=""); files.append(f)
     with ThreadPoolExecutor(4) as pool:
@@ -250,4 +261,4 @@ with tempfile.TemporaryDirectory() as d:
         for other in seen:
             if other: sys.exit(other)
         print(f"{len(files)} programs go the whole way, from the file on, and come out the same")
-    print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve")
+    print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve, and the text of {total[5]} is written there")
