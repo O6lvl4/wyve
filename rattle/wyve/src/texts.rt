@@ -29,6 +29,7 @@ use crate::conform::{renamed_all, ADDED_TO_STRINGS};
 use crate::grid;
 use crate::parse::{AT, INSIDE};
 use crate::lex::mistake;
+use crate::maps::is_map;
 use crate::program::*;
 use crate::rows::{is_pure, part_of, replaces};
 use crate::selves::{changes_self, changing_in, selves_in};
@@ -1480,8 +1481,9 @@ impl<'a> Texts<'a> {
             None => String::from(if self.change() { "m$names" } else { ".m" }),
             Some(e) => format!("m${}_{}", if self.change() { "rooms" } else { "items" }, e),
         };
-        // what a name is with is worked out once for a function, so two types have two names
-        let m = format!("{m}_{}", ty.replace('$', "_"));
+        // what a name is with is worked out once for a function, so two types have two names, and two pools
+        let deep = if self.level == 0 { String::new() } else { format!("{}", self.level) };
+        let m = format!("{m}{deep}_{}", ty.replace('$', "_"));
         let mut all = vec![Stmt::Record(String::from(ty), m.clone(), vec![e], false, line)];
         all.append(&mut self.moved(&m, ty, &h, want, own, dest, line)?);
         all.push(last(var(&m)));
@@ -1926,6 +1928,28 @@ impl Alias {
     fn body(&self, b: &[Stmt]) -> Vec<Stmt> {
         renamed_all(&|y| self.name(y), b)
     }
+}
+
+/// With the element that is inserted, `.one`, by another name in each pool: what a name is with is worked out once for a
+/// function.
+fn by_level(level: usize, body: &[Stmt]) -> Vec<Stmt> {
+    let mut out = Vec::new();
+    for s in body.iter() {
+        let deeper = if let Stmt::Pool(_, _) = s { level + 1 } else { level };
+        let bodies = s.bodies().iter().map(|b| by_level(deeper, b)).collect();
+        out.push(match s {
+            Stmt::Record(ty, x, es, list, l) if x == ".one" && level > 0 => Stmt::Record(ty.clone(), format!(".one{level}"), es.clone(), *list, *l),
+            s => s.rebuilt(s.exprs().into_iter().cloned().collect(), bodies),
+        });
+    }
+    if level == 0 || !body.iter().any(|s| matches!(s, Stmt::Record(_, x, _, _, _) if x == ".one")) {
+        return out;
+    }
+    let name = |x: &str| match x.strip_prefix(".one") {
+        Some(rest) if rest.is_empty() || rest.starts_with('.') => format!(".one{level}{rest}"),
+        _ => String::from(x),
+    };
+    renamed_all(&name, &out)
 }
 
 /// What is called in them, without what gets a value.
@@ -2471,7 +2495,9 @@ impl<'a> Texts<'a> {
     fn with_own(&self, s: &Sig, body: &[Stmt]) -> Vec<Stmt> {
         let changes = self.own.1 && self.shapes.is_changing(&self.own.0, &self.own.2)
             || self.holders.iter().any(|h| !h.1.single && h.1.param == Some(true) && self.shapes.has_text(&h.1.ty));
-        if !self.change() || !changes || one_text(&self.own.0) {
+        // the library writes only where no other struct has anything, and to what it was passed not at all
+        let is_library = self.own.0 == "Wyve$Rooms" || is_map(&self.own.0);
+        if !self.change() || !changes || is_library || one_text(&self.own.0) {
             return body.to_vec();
         }
         let mine: Vec<&(String, Holder)> = self.holders.iter().filter(|h| h.1.single && h.0 != "self" && self.shapes.has_text(&h.1.ty)).collect();
@@ -2491,7 +2517,7 @@ impl<'a> Texts<'a> {
     /// One function, and whether it needs a `.chars`.
     fn function(&mut self, s: &Sig, body: &[Stmt]) -> E<(Vec<Stmt>, bool)> {
         self.holders = self.params(&self.own, s);
-        let owned = self.with_own(s, body);
+        let owned = by_level(0, &self.with_own(s, body));
         let body = owned.as_slice();
         let mut named = None;
         if self.of_lists() || self.change() {
