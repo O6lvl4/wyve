@@ -2941,6 +2941,7 @@ impl<'a> Ctx<'a> {
             Some(t) => t,
             None => return c.err(String::from("a `void` function returns no value")),
         };
+        let e = &fit(e, t);
         if c.pools == 0 {
             let code = c.with_calls(e, &|c, e| Ok(Code::RetVal(t, c.expr(t, e)?)))?;
             return Ok((code, c));
