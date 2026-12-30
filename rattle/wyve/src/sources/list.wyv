@@ -1,0 +1,117 @@
+@interface Wyve$List
++ (Wyve$UInt64)count:(Wyve$UInt64)list;
++ (Wyve$UInt64)in:(Wyve$UInt64)list at:(Wyve$UInt64)i;
++ (Wyve$UInt64)last:(Wyve$UInt64)list;
++ (Wyve$UInt64)first:(Wyve$UInt64)list;
++ (Wyve$UInt64)in:(Wyve$UInt64)list add:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i;
++ (void)removeLast:(Wyve$UInt64)list;
++ (void)removeAll:(Wyve$UInt64)list;
++ (BOOL)in:(Wyve$UInt64)list has:(Wyve$UInt64)e;
++ (void)in:(Wyve$UInt64)list remove:(Wyve$UInt64)e;
++ (Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other;
+@end
+
+@implementation Wyve$List
+
++ (Wyve$UInt64)count:(Wyve$UInt64)list { return [Wyve$Heap readUInt64:list offset:16]; }
+
++ (Wyve$UInt64)in:(Wyve$UInt64)list at:(Wyve$UInt64)i
+{
+    if (i >= [Wyve$Heap readUInt64:list offset:16]) { [Wyve$Heap stop:0]; }
+    return [Wyve$Heap readUInt64:[Wyve$Heap readUInt64:list offset:8] offset:i << 3];
+}
+
++ (Wyve$UInt64)last:(Wyve$UInt64)list
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    return count == 0 ? 0 : [Wyve$List in:list at:count - 1];
+}
+
++ (Wyve$UInt64)first:(Wyve$UInt64)list { return [Wyve$Heap readUInt64:list offset:16] == 0 ? 0 : [Wyve$List in:list at:0]; }
+
++ (Wyve$UInt64)in:(Wyve$UInt64)list add:(Wyve$UInt64)e
+{
+    [Wyve$Heap there:e & MASK];
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    if (count == [Wyve$Heap readUInt64:list offset:24]) { [Wyve$Heap grow:list size:8]; }
+    HOLD
+    [Wyve$Heap writeUInt64:e at:[Wyve$Heap readUInt64:list offset:8] offset:count << 3];
+    [Wyve$Heap writeUInt64:count + 1 at:list offset:16];
+    return list;
+}
+
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put:(Wyve$UInt64)e
+{
+    [Wyve$Heap there:e & MASK];
+    Wyve$UInt64 old = [Wyve$List in:list at:i];
+    HOLD
+    [Wyve$Heap writeUInt64:e at:[Wyve$Heap readUInt64:list offset:8] offset:i << 3];
+    LOSE
+}
+
++ (void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i insert:(Wyve$UInt64)e
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    if (i > count) { [Wyve$Heap stop:0]; }
+    [Wyve$List in:list add:e];
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];
+    Wyve$UInt64 k = count;
+    while (k > i) {
+        [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:(k - 1) << 3] at:all offset:k << 3];
+        k -= 1;
+    }
+    [Wyve$Heap writeUInt64:e at:all offset:i << 3];
+}
+
++ (void)in:(Wyve$UInt64)list removeAt:(Wyve$UInt64)i
+{
+    Wyve$UInt64 old = [Wyve$List in:list at:i];
+    Wyve$UInt64 last = [Wyve$Heap readUInt64:list offset:16] - 1;
+    Wyve$UInt64 all = [Wyve$Heap readUInt64:list offset:8];
+    Wyve$UInt64 k = i;
+    while (k < last) {
+        [Wyve$Heap writeUInt64:[Wyve$Heap readUInt64:all offset:(k + 1) << 3] at:all offset:k << 3];
+        k += 1;
+    }
+    [Wyve$Heap writeUInt64:last at:list offset:16];
+    LOSE
+}
+
++ (void)removeLast:(Wyve$UInt64)list
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    if (count == 0) { [Wyve$Heap stop:0]; }
+    Wyve$UInt64 old = [Wyve$List in:list at:count - 1];
+    [Wyve$Heap writeUInt64:count - 1 at:list offset:16];
+    LOSE
+}
+
++ (void)removeAll:(Wyve$UInt64)list { while ([Wyve$Heap readUInt64:list offset:16] > 0) { [Wyve$List removeLast:list]; } }
+
++ (BOOL)in:(Wyve$UInt64)list has:(Wyve$UInt64)e
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:list offset:16];
+    for (Wyve$UInt64 i = 0; i < count; i++) { if ([Wyve$List in:list at:i] == e) { return YES; } }
+    return NO;
+}
+
++ (void)in:(Wyve$UInt64)list remove:(Wyve$UInt64)e
+{
+    Wyve$UInt64 k = [Wyve$Heap readUInt64:list offset:16];
+    while (k > 0) {
+        k -= 1;
+        if ([Wyve$List in:list at:k] == e) { [Wyve$List in:list removeAt:k]; }
+    }
+}
+
++ (Wyve$UInt64)in:(Wyve$UInt64)list addAll:(Wyve$UInt64)other
+{
+    Wyve$UInt64 count = [Wyve$Heap readUInt64:other offset:16];
+    for (Wyve$UInt64 i = 0; i < count; i++) { [Wyve$List in:list add:[Wyve$List in:other at:i]]; }
+    return list;
+}
+
+@end

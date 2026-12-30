@@ -16,6 +16,7 @@
 #import "passes/Gridded.wyv"
 #import "passes/Grouped.wyv"
 #import "passes/Handed.wyv"
+#import "passes/Heap.wyv"
 #import "passes/Lanes.wyv"
 #import "passes/Lending.wyv"
 #import "passes/Lettered.wyv"
@@ -52,6 +53,7 @@
     if ([pass isEqualToString:@"reassociated"]) { [Lanes run:p]; return YES; }
     if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
     if ([pass isEqualToString:@"without_dots"]) { [Dots run:p]; return YES; }
+    if ([pass isEqualToString:@"without_heap"]) { [Heap run:p]; return YES; }
     return NO;
 }
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources
