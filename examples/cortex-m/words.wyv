@@ -1,0 +1,35 @@
+// Strings, a dictionary and objects in the memory of a small board: built with `--heap`.
+#import "mps2.wyv"
+
+@interface Node : Object
+@property (nonatomic) int key;
+@property (nonatomic, strong) Node *next;
+@end
+
+@implementation Node
+@end
+
+int main(void)
+{
+    [Port open];
+    MutableDictionary<String *, int> *counts = [MutableDictionary dictionary];
+    for (String *word in [@"to be or not to be" componentsSeparatedByString:@" "]) { counts[word] += 1; }
+    [Port print:[String stringWithFormat:@"%d words, `be` %d times\n", (int)counts.count, counts[@"be"]]];
+
+    // far more than there is, but never at once: what a turn has made is given back at its end
+    int all = 0;
+    for (int turn = 0; turn < 1000; turn++) {
+        @autoreleasepool {
+            Node *list;
+            for (int i = 0; i < 50; i++) {
+                Node *first = [[Node alloc] init];
+                first.key = i;
+                first.next = list;
+                list = first;
+            }
+            for (Node *n = list; n; n = n.next) { all += n.key; }
+        }
+    }
+    [Port print:[String stringWithFormat:@"%d after 1000 turns\n", all]];
+    return 0;
+}

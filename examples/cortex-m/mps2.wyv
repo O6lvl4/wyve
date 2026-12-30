@@ -1,0 +1,86 @@
+// QEMU's `mps2-an385` (Cortex-M3) and `mps2-an386` (Cortex-M4): what a program needs of such a board.
+
+/// The serial port, a CMSDK UART.
+@interface UART : Device
+@property UInt32 data;
+@property (readonly) UInt32 state;
+@property UInt32 control;
+@offset(0x10)
+@property UInt32 divider;
+@end
+
+@interface Port
++ (void)open;
++ (void)print:(String *)text;
+@end
+
+@implementation Port
+
++ (void)open
+{
+    UART *uart = [UART at:0x40004000];
+    uart.divider = 16;
+    uart.control = 1;
+}
+
++ (void)print:(String *)text
+{
+    UART *uart = [UART at:0x40004000];
+    for (UInteger i = 0; i < text.length; i++) {
+        while ((uart.state & 1) != 0) { }
+        uart.data = text[i];
+    }
+}
+
+@end
+
+/// What the interrupt tells the program.
+@interface Ticks : Shared
+@property (atomic) UInteger count;
+@end
+
+/// Which interrupts the processor takes.
+@interface Interrupts : Device
+@property UInt32 enabled;
+@end
+
+/// A CMSDK timer, which counts down 25 million times in a second, and sends interrupt 8 at 0.
+@interface Timer : Device
+@property UInt32 control;
+@property UInt32 left;
+@property UInt32 from;
+@property UInt32 clear;
+
+@interrupt(8, at: 0x40000000)
+- (void)timerDidFire;
+@end
+
+@implementation Timer
+
+- (void)timerDidFire
+{
+    self.clear = 1;
+    Ticks *ticks = [Ticks shared];
+    ticks.count += 1;
+}
+
+@end
+
+@interface Clock
++ (void)start;
+@end
+
+@implementation Clock
+
+/// Ten times in a second.
++ (void)start
+{
+    Interrupts *interrupts = [Interrupts at:0xE000E100];
+    interrupts.enabled = 1 << 8;
+    Timer *timer = [Timer at:0x40000000];
+    timer.from = 2500000;
+    timer.left = 2500000;
+    timer.control = 9;
+}
+
+@end
