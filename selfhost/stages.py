@@ -13,7 +13,7 @@ STAGE, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:3])
 R = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 MANY = int(sys.argv[4]) if len(sys.argv) > 4 else 3000
 # the passes there are, from the tool itself, and each a second time where the compiler has it twice
-PASSES = sys.argv[5:] or re.findall(r'isEqualToString:@"(\w+)"\]\) \{ \[', (ROOT / "selfhost/stage.wyv").read_text())
+PASSES = sys.argv[5:] or re.findall(r'isEqualToString:@"(\w+)"\]\) \{ \[', (ROOT / "selfhost/Chain.wyv").read_text())
 ORDER = (ROOT / "rattle/dump/stages.rt").read_text()
 AGAIN = ("2", "_in_blocks")
 PASSES = [p + how for how in ("", *AGAIN) for p in PASSES if f'"{p}{how}"' in ORDER]

@@ -5,11 +5,11 @@
 #import "Program.wyv"
 #import "Flat.wyv"
 
-@interface Taken
+@interface Parsed
 + (Flat *)from:(Whole *)w sources:(String *)sources;
 + (void)pairs:(Array<NamePair> *)all into:(MutableArray<Four> *)out;
 @end
-@implementation Taken
+@implementation Parsed
 + (void)pairs:(Array<NamePair> *)all into:(MutableArray<Four> *)out { for (NamePair p in all) { [out addObject:(Four){.a = p.first, .b = p.second, .yes = p.isLocked, .line = p.line}]; } }
 + (Flat *)from:(Whole *)w sources:(String *)sources
 {
@@ -31,8 +31,8 @@
         [p.devices addObject:new];
     }
     for (Seen *s in w.seen) { FileValues *f = [[FileValues alloc] init]; f.names = s.names; f.values = s.values; [p.constants addObject:f]; }
-    [Taken pairs:m.readonly into:p.readonly]; [Taken pairs:m.shared into:p.shared]; [Taken pairs:m.keeps into:p.keeps]; [Taken pairs:m.asked into:p.asked];
-    [Taken pairs:m.optional into:p.optional]; [Taken pairs:m.forwards into:p.forwards]; [Taken pairs:m.anys into:p.anys]; [Taken pairs:m.rows into:p.rows];
+    [Parsed pairs:m.readonly into:p.readonly]; [Parsed pairs:m.shared into:p.shared]; [Parsed pairs:m.keeps into:p.keeps]; [Parsed pairs:m.asked into:p.asked];
+    [Parsed pairs:m.optional into:p.optional]; [Parsed pairs:m.forwards into:p.forwards]; [Parsed pairs:m.anys into:p.anys]; [Parsed pairs:m.rows into:p.rows];
     return p;
 }
 @end

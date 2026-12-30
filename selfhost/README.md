@@ -86,3 +86,15 @@ wrong in it, so `dump proved` changes one thing in some of its functions, and [`
 
 After that a program is one [`Linked`](Linked.wyv), all that has a symbol. [`Unused.wyv`](Unused.wyv) leaves out what is passed and never read, [`Alone.wyv`](Alone.wyv) finds the arrays that
 have one name only, [`Threads.wyv`](Threads.wyv) shows that the rounds of a parallel loop do not meet, and [`Wide.wyv`](Wide.wyv) is for machines with 32 bits. `last.py` compares these, too.
+
+## The whole way
+
+[`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `rattle/wyve/src/sources`. [`Parsed.wyv`](Parsed.wyv) makes the
+program for the passes of what the parser gave, [`Chain.wyv`](Chain.wyv) runs them in their order, and [`Overall.wyv`](Overall.wyv) checks all methods of the program, and of the library's those that
+are called. As in Rattle it first reads only what the program names of the library, and all of it if there is a mistake.
+
+A method with an `@autoreleasepool` needs a name that no other method has: whoever calls one by that name counts as calling a pool, and may not do so in the condition of a loop.
+
+    rattle/dump checked <file>…                   what comes of each function, or the mistakes
+    wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    python3 selfhost/funs.py funs dump wyvec      holds them against each other as well

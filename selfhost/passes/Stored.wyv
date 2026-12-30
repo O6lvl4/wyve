@@ -152,6 +152,9 @@
 - (BOOL)changes:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from quiet:(BOOL)quiet;
 - (BOOL)stays:(String *)p in:(Array<Stmt *> *)b;
 - (BOOL)touches:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from;
+- (BOOL)isRead:(Expr *)a;
+- (BOOL)lengthens:(String *)p by:(Expr *)e;
+- (BOOL)lengthens:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from;
 - (BOOL)isQuiet:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from;
 - (MutableArray<String *> *)others:(String *)p;
 - (BOOL)isUnchanged:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from;
@@ -1506,10 +1509,46 @@
     }
     return NO;
 }
+/// A string or a number in a struct that is passed is only read.
+- (BOOL)isRead:(Expr *)a
+{
+    if (a.kind != VarExpr) { return NO; }
+    Whose d = [self spot:a.name];
+    return d.known && (d.end == TextEnd || d.end == LengthEnd || d.end == OtherEnd);
+}
+- (BOOL)lengthens:(String *)p by:(Expr *)e
+{
+    if (e.kind == BlockExpr) { return [Parts is:p grownIn:e]; }
+    BOOL isCall = e.kind == CallExpr;
+    if (!isCall && e.kind != SendExpr) { for (Expr *a in e.parts) { if ([self lengthens:p by:a]) { return YES; } } return NO; }
+    // what is added to an array is a copy
+    BOOL adds = isCall && [e.selector isEqualToString:@"addObject:"] && ![e.name isEqualToString:p];
+    if (isCall && [e.name isEqualToString:p]) { Expr *alone = [Expr call:p selector:e.selector]; if ([Parts is:p grownIn:alone]) { return YES; } }
+    for (UInteger i = 0; i < e.parts.count; i++) {
+        Expr *a = e.parts[i]; BOOL isTo = i == 0 && !isCall;
+        if (!isTo) {
+            if ((adds && a.kind == VarExpr) || [self isRead:a]) { continue; }
+            if (a.kind == VarExpr) { if ([[Walk head:a.name] isEqualToString:p]) { return YES; } }
+        }
+        if ([self lengthens:p by:a]) { return YES; }
+    }
+    return NO;
+}
+/// Is `p` made longer in `b`, or passed to what may do that?
+- (BOOL)lengthens:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from
+{
+    if ([self ofLists]) { return [Parts is:p grownInAll:b from:from]; }
+    for (UInteger i = from; i < b.count; i++) {
+        Stmt *s = b[i];
+        for (Expr *e in s.exprs) { if ([self lengthens:p by:e]) { return YES; } }
+        if ([self lengthens:p in:s.body from:0] || [self lengthens:p in:s.other from:0]) { return YES; }
+    }
+    return NO;
+}
 /// Are the arrays in `p`, a struct or an array of them, neither changed nor passed to what may change them in `b`?
 - (BOOL)isQuiet:(String *)p in:(Array<Stmt *> *)b from:(UInteger)from
 {
-    if ([self touches:p in:b from:from] || [Parts hasBlock:b from:from] || [Parts is:p declaredIn:b from:from] || [Parts is:p grownInAll:b from:from]) { return NO; }
+    if ([self touches:p in:b from:from] || [Parts hasBlock:b from:from] || [Parts is:p declaredIn:b from:from] || [self lengthens:p in:b from:from]) { return NO; }
     return ![self changes:p in:b from:from quiet:YES];
 }
 /// The other things that were passed, any of which may be `p` by another name, or in it

@@ -39,8 +39,8 @@ const IN: &str = "$in$";
 const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
-/// How many types there can be: `heap.ll` has room for 256, and there may be other libraries
-const KINDS: usize = 128;
+/// How many types there can be: the number of one is a byte. `heap.ll` has room for 256 sizes of objects, and those of one size share a place.
+const KINDS: usize = 255;
 /// Where the number of the type is in an `id<Engine>`
 const ABOVE: u64 = 56;
 
