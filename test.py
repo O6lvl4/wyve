@@ -4831,6 +4831,37 @@ NUMBER_KEYS = [
     ("MutableDictionary<double, int> *d = [MutableDictionary dictionary];", UNSUPPORTED, "`double` for keys"),
     ("MutableDictionary<int> *d = [MutableDictionary dictionary]; [T add:d];", 1, "")]
 tests["number keys"] = number_keys
+
+def shared_hashes(k):
+    """Keys that are of one hash, of one group of eight slots, or of the last group, put in, taken out and looked for by chance."""
+    rng = random.Random(k); low = 0xFFFFFFFF; ty = ["Int64", "int", "UInt64"][k % 3]
+    def hashed(x):
+        if ty == "int": h = (x & low) * 0x9E3779B1 & low; return h ^ h >> 16
+        h = (x & low) * 0x9E3779B1 ^ (x >> 32 & low) * 0x85EBCA77; return (h ^ h >> 32) & low
+    seen, pairs, near = {}, [], []
+    for _ in range(400000):
+        x = rng.getrandbits(32 if ty == "int" else 64); h = hashed(x)
+        if seen.setdefault(h, x) != x and ty != "int": pairs += [seen[h], x]
+        if h >> 3 & 127 in (0, 5, 126, 127): near.append(x)
+    expect(len(pairs) > 10 or ty == "int", "no two of one hash")
+    for size, ops in ((30, 400), (700, 1500)):
+        keys = list(dict.fromkeys(pairs[:20] + near[:size] + [0, 1])); bits = 32 if ty == "int" else 64
+        shown = [x - (1 << bits) if ty != "UInt64" and x >> bits - 1 else x for x in keys]
+        d, ops, out = {}, [(rng.choices((0, 1, 2), (5, 2, 4) if i < ops / 2 else (2, 5, 4))[0], rng.randrange(len(keys))) for i in range(ops)], []
+        for i, (o, x) in enumerate(ops):
+            if o == 0: d[x] = i + 1
+            elif o == 1: d.pop(x, None)
+            else: out.append(d.get(x, 0))
+        out += [len(d)] + [d.get(x, 0) for x in range(len(keys))]
+        text = (f"int main(void)\n{{\n    @autoreleasepool {{\n        MutableDictionary<{ty}, int> *d = [MutableDictionary dictionary];\n"
+                f"        Array<{ty}> *keys = @[{', '.join('(-9223372036854775807 - 1)' if x == -1 << 63 else '(-2147483647 - 1)' if x == -1 << 31 and ty == 'int' else str(x) for x in shown)}];\n        Array<int> *ops = @[{', '.join(str(o * 100000 + x) for o, x in ops)}];\n"
+                "        for (UInteger i = 0; i < ops.count; i++) {\n            int o = ops[i] / 100000;\n            " + ty + " k = keys[(UInteger)(ops[i] % 100000)];\n"
+                "            if (o == 0) { d[k] = (int)i + 1; } else if (o == 1) { [d removeObjectForKey:k]; } else { Print(@\"%d \", d[k]); }\n        }\n"
+                "        Print(@\"%zu \", d.count);\n        for (UInteger i = 0; i < keys.count; i++) { Print(@\"%d \", d[keys[i]]); }\n    }\n    return 0;\n}\n")
+        with tempfile.TemporaryDirectory() as at:
+            f = Path(at) / "s.wyv"; f.write_text(text); rc, got = run(WYVEC, "run", f)
+            want = "".join(f"{x} " for x in out); expect(rc == 0 and got == want, f"{ty} {size}: {rc} {got[:300]} instead of {want[:300]}")
+for k in range(3): tests[f"number keys of one hash {k}"] = lambda k=k: shared_hashes(k)
 tests["oracle: number_keys.wyv"] = lambda: oracle(HERE / "tests/number_keys.wyv")
 def folders():
     with tempfile.TemporaryDirectory() as d:
