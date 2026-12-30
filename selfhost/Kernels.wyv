@@ -24,7 +24,12 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 @property (copy) String *name;
 /// The bits of a literal
 @property UInt64 bits;
-@property Where at;
+/// Its subscript, which an `Object` keeps in parts
+@property BOOL moves;
+@property BOOL minus;
+@property UInt64 size;
+- (Where)at;
+- (void)stand:(Where)at;
 @property (strong) MutableArray<Term *> *parts;
 + (Term *)make:(TermKind)kind;
 + (Term *)load:(String *)a at:(Where)at;
@@ -37,7 +42,12 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 /// `name[at] = value`
 @interface Put : Object
 @property (copy) String *name;
-@property Where at;
+/// Its subscript, which an `Object` keeps in parts
+@property BOOL moves;
+@property BOOL minus;
+@property UInt64 size;
+- (Where)at;
+- (void)stand:(Where)at;
 @property (strong) Term *value;
 @property UInteger line;
 /// Everything that it touches: what it reads, and then what it writes
@@ -109,7 +119,9 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 @implementation Term
 - (instancetype)init { self.name = @""; self.op = NoOp; self.parts = [MutableArray array]; return self; }
 + (Term *)make:(TermKind)kind { Term *t = [[Term alloc] init]; t.kind = kind; return t; }
-+ (Term *)load:(String *)a at:(Where)at { Term *t = [Term make:LoadTerm]; t.name = a; t.at = at; return t; }
++ (Term *)load:(String *)a at:(Where)at { Term *t = [Term make:LoadTerm]; t.name = a; [t stand:at]; return t; }
+- (Where)at { return (Where){.moves = self.moves, .minus = self.minus, .size = self.size}; }
+- (void)stand:(Where)at { self.moves = at.moves; self.minus = at.minus; self.size = at.size; }
 - (BOOL)divides
 {
     if (self.kind == BinTerm && self.op == Div && self.parts[1].kind == LitTerm) { return [self.parts[0] divides] && (self.parts[1].bits & 0x7fffffff) != 0; }
@@ -124,7 +136,9 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 @end
 
 @implementation Put
-- (MutableArray<Term *> *)touches { MutableArray<Term *> *all = [MutableArray array]; [self.value loads:all]; [all addObject:[Term load:self.name at:self.at]]; return all; }
+- (Where)at { return (Where){.moves = self.moves, .minus = self.minus, .size = self.size}; }
+- (void)stand:(Where)at { self.moves = at.moves; self.minus = at.minus; self.size = at.size; }
+- (MutableArray<Term *> *)touches { MutableArray<Term *> *all = [MutableArray array]; [self.value loads:all]; [all addObject:[Term load:self.name at:[self at]]]; return all; }
 @end
 
 @implementation Turn
@@ -161,7 +175,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
     switch (t.kind) {
         case LitTerm: [Writer text:@"lit"]; [Writer number:t.bits]; break;
         case VarTerm: [Writer text:@"var"]; [Writer text:t.name]; break;
-        case LoadTerm: [Writer text:@"load"]; [Writer text:t.name]; [Kernel writeAt:t.at]; break;
+        case LoadTerm: [Writer text:@"load"]; [Writer text:t.name]; [Kernel writeAt:[t at]]; break;
         case BinTerm: [Writer text:@"bin"]; [Writer text:[Numbers signOf:t.op]]; break;
         case NegTerm: [Writer text:@"neg"]; break;
         case ExpTerm: [Writer text:@"exp"]; break;
@@ -176,7 +190,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
         [Writer number:s.isLoop ? 1 : 0];
         if (s.isLoop) { [Writer text:s.counter]; [Writer number:s.low]; [Writer text:s.limit]; [Writer number:s.limit.length > 0 ? s.sub : s.end]; [Writer number:s.line]; }
         [Writer number:s.puts.count];
-        for (Put *p in s.puts) { [Writer text:p.name]; [Kernel writeAt:p.at]; [Kernel write:p.value]; [Writer number:p.line]; }
+        for (Put *p in s.puts) { [Writer text:p.name]; [Kernel writeAt:[p at]]; [Kernel write:p.value]; [Writer number:p.line]; }
     }
 }
 
@@ -247,10 +261,10 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
     if (s.kind != AssignStmt) { [self.program unsupported:@"this statement is not implemented in kernels yet" line:s.line]; return p; }
     if ([self pointer:s.name]) { [self wrong:[String stringWithFormat:@"cannot write through `const` pointer `%@`", s.name]]; }
     if ([self failed]) { return p; }
-    p.at = [self place:s.exprs[0]];
+    [p stand:[self place:s.exprs[0]]];
     if ([self failed]) { return p; }
     Term *value = [self term:s.exprs[1]];
-    if (s.flag) { Term *sum = [Term make:BinTerm]; sum.op = Add; [sum.parts addObject:[Term load:s.name at:p.at]]; [sum.parts addObject:value]; p.value = sum; } else { p.value = value; }
+    if (s.flag) { Term *sum = [Term make:BinTerm]; sum.op = Add; [sum.parts addObject:[Term load:s.name at:[p at]]]; [sum.parts addObject:value]; p.value = sum; } else { p.value = value; }
     return p;
 }
 - (Turn *)turn:(Stmt *)s
@@ -275,7 +289,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
     Contracts *k = self.sig.contracts;
     if (k.peak == 0 && k.peakLine == 0) { return; }
     BOOL isOne = self.turns.count == 1;
-    if (isOne) { isOne = self.turns[0].limit.length > 0; }
+    if (isOne) { Turn *only = self.turns[0]; isOne = only.limit.length > 0; }
     if (!isOne) { [self.program unsupported:@"@peak is for a kernel that is one loop over a parameter, and for a function with @product" line:k.peakLine]; return; }
     for (Count c in k.limits) {
         if (![c.name isEqualToString:self.turns[0].limit]) { continue; }
@@ -288,7 +302,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 /// `x[i + size]` for `low <= i < n - sub` stays inside of `n` elements.
 - (BOOL)isInside:(Term *)t of:(Turn *)s
 {
-    String *n = [self lengthOf:t.name]; Where at = t.at;
+    String *n = [self lengthOf:t.name]; Where at = [t at];
     if (n.length == 0) { return !self.sig.contracts.airborne; }
     // no length can be kept to outside of a loop, or in one to a fixed end
     if (!s.isLoop || s.limit.length == 0 || !at.moves || ![s.limit isEqualToString:n]) { return NO; }
@@ -298,7 +312,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 - (BOOL)isSmall:(Turn *)s
 {
     UInt64 most = (UInt64)1 << 61;
-    for (Put *p in s.puts) { for (Term *t in [p touches]) { if (t.at.size >= most) { return NO; } } }
+    for (Put *p in s.puts) { for (Term *t in [p touches]) { if (t.size >= most) { return NO; } } }
     return !s.isLoop || (s.low < most && (s.limit.length > 0 ? s.sub : s.end) < most);
 }
 - (BOOL)isLimited:(Turn *)s
@@ -311,11 +325,11 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 {
     if (!s.isLoop) { return YES; }
     for (Put *a in s.puts) {
-        if (!a.at.moves) { return NO; }
+        if (!a.moves) { return NO; }
         for (Put *b in s.puts) {
             // who else touches that array touches the same element, and with any other array one of the two is `restrict`
             for (Term *t in [b touches]) {
-                BOOL fine = [t.name isEqualToString:a.name] ? [Kernel is:t.at same:a.at] : [self isAlone:a.name] || [self isAlone:t.name];
+                BOOL fine = [t.name isEqualToString:a.name] ? [Kernel is:[t at] same:[a at]] : [self isAlone:a.name] || [self isAlone:t.name];
                 if (!fine) { return NO; }
             }
         }
@@ -366,7 +380,7 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
             for (Term *t in [p touches]) {
                 if ([self isInside:t of:s]) { continue; }
                 String *n = [self lengthOf:t.name]; String *i = s.isLoop ? s.counter : @"i";
-                String *why = n.length > 0 ? [String stringWithFormat:@"cannot prove `%@[%@]` is within @bounds(%@: %@)", t.name, [Kernel shown:t.at by:i], t.name, n]
+                String *why = n.length > 0 ? [String stringWithFormat:@"cannot prove `%@[%@]` is within @bounds(%@: %@)", t.name, [Kernel shown:[t at] by:i], t.name, n]
                     : [String stringWithFormat:@"@profile(airborne) requires a length for `%@`", t.name];
                 if ([told containsObject:why]) { continue; }
                 [told addObject:[Written message:why]];
@@ -397,21 +411,21 @@ typedef enum { LitTerm, VarTerm, LoadTerm, BinTerm, NegTerm, ExpTerm, FmaTerm } 
 {
     String *note = @"remove @vectorize(require) or restructure the recurrence";
     for (Put *a in s.puts) {
-        if (!a.at.moves) {
+        if (!a.moves) {
             [self add:[String stringWithFormat:@"vectorization required, but `%@` is written at a loop-invariant subscript (every iteration writes the same location)", a.name] line:a.line note:note];
             continue;
         }
         // the element that the round before this one writes
-        Where last = (Where){.moves = YES, .minus = a.at.minus || a.at.size == 0, .size = a.at.minus || a.at.size == 0 ? a.at.size + 1 : a.at.size - 1};
+        Where last = (Where){.moves = YES, .minus = a.minus || a.size == 0, .size = a.minus || a.size == 0 ? a.size + 1 : a.size - 1};
         for (Put *b in s.puts) {
             MutableArray<Term *> *all = [b touches];
             for (UInteger i = 0; i < all.count; i++) {
                 Term *t = all[i]; BOOL isWrite = i + 1 == all.count;
-                if (![t.name isEqualToString:a.name] || [Kernel is:t.at same:a.at] || (isWrite && b.line < a.line)) { continue; }
-                String *here = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:a.at by:s.counter]]; String *there = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:t.at by:s.counter]];
+                if (![t.name isEqualToString:a.name] || [Kernel is:[t at] same:[a at]] || (isWrite && b.line < a.line)) { continue; }
+                String *here = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[a at] by:s.counter]]; String *there = [String stringWithFormat:@"%@[%@]", t.name, [Kernel shown:[t at] by:s.counter]];
                 UInteger line = a.line > b.line ? a.line : b.line;
                 if (isWrite) { [self add:[String stringWithFormat:@"vectorization required, but the loop carries an output dependence: `%@` is written at %@ and %@", t.name, here, there] line:line note:note]; }
-                else if ([Kernel is:t.at same:last]) {
+                else if ([Kernel is:[t at] same:last]) {
                     [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: %@ reads %@ written in the previous iteration", here, there] line:line note:note];
                 } else { [self add:[String stringWithFormat:@"vectorization required, but the loop carries a dependence: `%@` is written at %@ and read at %@", t.name, here, there] line:line note:note]; }
             }
