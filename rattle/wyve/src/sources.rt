@@ -231,6 +231,8 @@ pub fn heap_that_says(heap: &str) -> String {
 
 /// What was printed before the machine stops the program has to come out. `BUS` is what a Mac may call it.
 pub const HEAP_STOP: &str = include_str!("sources/heap_stop.ll");
+/// What says so. Each part of a program that is compiled by itself has it, as the check may be in any.
+pub const HEAP_NOTHING: &str = include_str!("sources/heap_nothing.ll");
 
 pub const C: &str = include_str!("sources/c.ll");
 
