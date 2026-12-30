@@ -143,26 +143,102 @@ impl Heap {
         !self.sigs.named(s).is_empty()
     }
 
-    /// May it change an array of an object by itself? `objects`: the variables that are objects. The methods of the program that it calls go to `calls`.
-    fn acts(&self, e: &Expr, objects: &[String], calls: &mut Vec<String>) -> bool {
+    /// The type of `f` of something of the type `ty`. If that is a method, it goes to `calls`. `?` is a type that is not known, for which each method of
+    /// this name counts, `[Token` is an array, and nothing is a number, a string, or an array of the caller.
+    fn step(&self, ty: &str, f: &str, calls: &mut Vec<String>) -> String {
+        let mut call = |is: bool| {
+            if is {
+                calls.push(String::from(f));
+            }
+            String::from("?")
+        };
+        if ty.is_empty() && ["count", "length", "#"].contains(&f) {
+            return String::new();
+        }
+        if ty.is_empty() || ty == "?" || is_any(ty) {
+            return call(self.is_own(f));
+        }
+        if let Some(of) = ty.strip_prefix('[').or(held_in(ty)) {
+            return match f {
+                "count" | "length" | "#" | "allKeys" => String::new(),
+                "lastObject" | "firstObject" => String::from(of),
+                _ if is_keyed(ty) => call(self.is_own(f)),
+                _ => self.step(of, f, calls),
+            };
+        }
+        if let Some(k) = self.kind(ty) {
+            return match k.places.iter().find(|p| p.name == f) {
+                Some(Place { by: None, held: Held::Strong(t) | Held::Weak(t), .. }) => t.clone(),
+                Some(Place { by: None, .. }) => String::new(),
+                _ => call(self.is_own(f)),
+            };
+        }
+        if self.declared(ty, f, true).is_some() {
+            return call(true);
+        }
+        self.parts.iter().find(|p| p.0 == ty && p.1 == f).map_or(String::from("?"), |p| p.2.clone())
+    }
+
+    /// The methods that are called on the way `x`: `engine.power` may be one.
+    fn on_way(&self, env: &Env, x: &str, calls: &mut Vec<String>) {
+        if x.starts_with('.') || !x.contains('.') && !x.starts_with('_') {
+            return;
+        }
+        let type_of = |x: &str| match (lookup(env, x), lookup(env, &kind_of(x))) {
+            (Some(Some(t)), _) | (_, Some(Some(t))) => t.clone(),
+            (Some(None), _) => String::new(),
+            _ => String::from("?"),
+        };
+        let mut names = x.split('.');
+        let head = names.next().unwrap_or("");
+        let mut ty = match head.strip_prefix('_') {
+            Some(f) if lookup(env, head).is_none() => self.step(&type_of("self"), f, calls),
+            _ => type_of(head),
+        };
+        for f in names {
+            ty = self.step(&ty, f, calls);
+        }
+    }
+
+    /// `x` of the type `t`, in `env`. A name for two things is one that nothing is known of.
+    fn note(&self, env: &mut Env, x: &str, t: &str) {
+        let (name, ty) = match self.object(t) {
+            Some(o) => (String::from(x), Some(String::from(o))),
+            None if is_any(t) => (String::from(x), Some(String::from(t))),
+            None if t.is_empty() || t == "Wyve$String" || t.starts_with('^') => (String::from(x), None),
+            None => (kind_of(x), Some(String::from(t))),
+        };
+        let before = env.iter().position(|v| v.0 == x || v.0 == kind_of(x));
+        match before {
+            Some(k) if env[k] != (name.clone(), ty.clone()) => env[k] = (kind_of(x), Some(String::from("?"))),
+            Some(_) => {}
+            None => env.push((name, ty)),
+        }
+    }
+
+    /// What an array or a pointer of the type `t` is for `note`
+    fn row_of(&self, t: &str) -> String {
+        if self.object(t).is_some() || is_any(t) || t.starts_with('^') { String::from(t) } else if t.starts_with("dictionary ") || t.starts_with("keys ") { String::from("?") } else { format!("[{}", struct_in(t)) }
+    }
+
+    /// May it change an array of an object by itself? `env`: the variables. The methods of the program that it calls go to `calls`.
+    fn acts(&self, e: &Expr, env: &Env, calls: &mut Vec<String>) -> bool {
+        if let Expr::Var(x) | Expr::Index(x, _) | Expr::Call(x, _, _) = e {
+            self.on_way(env, x, calls);
+        }
         let mut call = |s: &str| if self.is_own(s) {
             calls.push(String::from(s));
         };
         let here = match e {
             Expr::Block(..) => true,
-            Expr::Var(x) | Expr::Index(x, _) => {
-                x.split('.').skip(1).for_each(|f| call(f));
-                false
-            }
             Expr::Call(x, s, all) => {
-                x.split('.').skip(1).for_each(|f| call(f));
                 call(s);
                 if s == "new" {
                     call("init");
                 }
                 let is_set = s.strip_prefix("set").and_then(|s| s.strip_suffix(':')).map_or(false, |f| !f.is_empty() && self.is_strong(&format!(".{}{}", f[..1].to_lowercase(), &f[1..])));
                 x.starts_with('^') || x.starts_with("Wyve$Task") || x.starts_with("Wyve$Parallel") || is_set || self.gives_to_change(s, all)
-                    || is_changing(s) && (self.is_strong(x) || objects.contains(x) && !s.starts_with("add") && !s.starts_with("insert"))
+                    || is_changing(s) && (self.is_strong(x) || lookup(env, x).is_some_and(|t| t.is_some()) && !s.starts_with("add") && !s.starts_with("insert"))
             }
             Expr::Send(_, s, all) => {
                 call(s);
@@ -171,7 +247,7 @@ impl Heap {
             _ => false,
         };
         // (all of them, for what they call)
-        e.parts().into_iter().fold(here, |is, a| self.acts(a, objects, calls) || is)
+        e.parts().into_iter().fold(here, |is, a| self.acts(a, env, calls) || is)
     }
 
     /// Does a method get the array of an object here to change it?
@@ -180,7 +256,7 @@ impl Heap {
             && self.sigs.named(s).iter().any(|m| m.1.params.get(k).map_or(false, |p| matches!(&p.ty, Type::Record(t, _, _) if t.starts_with("growing ")))))
     }
 
-    fn all_acts(&self, body: &[Stmt], objects: &[String], calls: &mut Vec<String>) -> bool {
+    fn all_acts(&self, body: &[Stmt], env: &Env, calls: &mut Vec<String>) -> bool {
         let mut is = false;
         for s in body.iter() {
             is = match s {
@@ -196,10 +272,10 @@ impl Heap {
                 _ => false,
             } || is;
             for e in s.exprs() {
-                is = self.acts(e, objects, calls) || is;
+                is = self.acts(e, env, calls) || is;
             }
             for b in s.bodies() {
-                is = self.all_acts(b, objects, calls) || is;
+                is = self.all_acts(b, env, calls) || is;
             }
         }
         is
@@ -207,9 +283,8 @@ impl Heap {
 
     /// Is nothing changed where `e` is worked out? `env`: the variables
     fn is_quiet(&self, env: &Env, e: &Expr) -> bool {
-        let objects: Vec<String> = env.iter().filter(|v| v.1.is_some()).map(|v| v.0.clone()).collect();
         let mut calls = Vec::new();
-        !self.acts(e, &objects, &mut calls) && !calls.iter().any(|s| self.noisy.contains(s))
+        !self.acts(e, env, &mut calls) && !calls.iter().any(|s| self.noisy.contains(s))
     }
 
     /// Is the array `x` of `of` only asked in `e` for what an array of an object can be asked? `depth`: in how many loops it is. An element as a whole is a
@@ -264,12 +339,21 @@ impl Heap {
             return;
         }
         let mut all: Vec<(String, Vec<String>)> = Vec::new();
-        for d in impls.iter().flat_map(|i| i.1.iter()) {
-            let mut objects: Vec<String> = d.0.params.iter().filter(|p| matches!(&p.ty, Type::Record(t, _, _) if self.object(t).is_some())).map(|p| p.name.clone()).collect();
-            self.objects_in(&d.1, &mut objects);
+        for (n, d) in impls.iter().flat_map(|i| i.1.iter().map(move |d| (&i.0, d))) {
+            let mut env: Env = Vec::new();
+            if d.0.method {
+                self.note(&mut env, "self", n);
+            }
+            for p in d.0.params.iter() {
+                match &p.ty {
+                    Type::Record(t, many, _) => self.note(&mut env, &p.name, &if *many { self.row_of(t) } else { t.clone() }),
+                    _ => self.note(&mut env, &p.name, ""),
+                }
+            }
+            self.names_in(&d.1, &mut env);
             let mut calls = Vec::new();
             let is_task = d.0.contracts.task.is_some() || d.0.contracts.here;
-            if self.all_acts(&d.1, &objects, &mut calls) || is_task {
+            if self.all_acts(&d.1, &env, &mut calls) || is_task {
                 self.noisy.push(d.0.selector.clone());
             } else {
                 all.push((d.0.selector.clone(), calls));
@@ -329,16 +413,18 @@ impl Heap {
         if self.spots.iter().any(|s| s.0 == of && s.1.held == Held::Text) { Some(of) } else { None }
     }
 
-    /// The variables that are objects
-    fn objects_in(&self, body: &[Stmt], out: &mut Vec<String>) {
+    /// The variables that are declared there
+    fn names_in(&self, body: &[Stmt], env: &mut Env) {
         for s in body.iter() {
             match s {
-                Stmt::Pointer(t, x, _, _) if self.object(t).is_some() => out.push(x.clone()),
-                Stmt::Record(t, x, _, _, _) if t == "#auto" => out.push(x.clone()),
+                Stmt::Pointer(t, x, _, _) | Stmt::Records(t, x, _, _) => self.note(env, x, &self.row_of(t)),
+                Stmt::Growing(t, x, _, _) if t != "frozen" && t != "fixed" => self.note(env, x, &self.row_of(t)),
+                Stmt::Record(t, x, _, _, _) => self.note(env, x, if t.starts_with('#') { "?" } else { t }),
+                Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => self.note(env, x, ""),
                 _ => {}
             }
             for b in s.bodies() {
-                self.objects_in(b, out);
+                self.names_in(b, env);
             }
         }
     }
