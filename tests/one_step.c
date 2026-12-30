@@ -33,14 +33,17 @@ static int is_whole(const int *x, size_t n, int start, int *sum)
     return 1;
 }
 
+// so that no system keeps a record of each crash, which takes it longer than all the rest
+static void stopped(int how) { (void)how; _exit(3); }
+
 static int stops(const int *x, size_t n, int start)
 {
     fflush(stdout);
     pid_t p = fork();
-    if (p == 0) { signal(SIGTRAP, SIG_DFL); volatile int s = OneStep_sum_count_from_(x, n, start); (void)s; _exit(0); }
+    if (p == 0) { signal(SIGTRAP, stopped); signal(SIGILL, stopped); volatile int s = OneStep_sum_count_from_(x, n, start); (void)s; _exit(0); }
     int how;
     waitpid(p, &how, 0);
-    return WIFSIGNALED(how);
+    return WIFEXITED(how) && WEXITSTATUS(how) == 3;
 }
 
 int main(void)
