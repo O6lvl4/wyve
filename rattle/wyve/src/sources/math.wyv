@@ -46,6 +46,8 @@
 + (double)log10Of:(double)x less:(double)few;
 + (float)log10f:(float)x;
 + (double)exp2:(double)x;
++ (double)exp2One:(double)x;
++ (double)oddExp2:(double)x;
 + (float)exp2f:(float)x;
 + (double)cbrt:(double)x;
 + (float)cbrtf:(float)x;
@@ -666,6 +668,23 @@
     v = fma(v, p, v) * [Wyve$Bits toDouble:(k >> 1) << 52];
     double past = x > 0.0 ? 1.0 / 0.0 : 0.0;
     return x >= 1024.0 || x < -1076.0 ? past : v;
+}
++ (double)exp2One:(double)x
+{
+    // as `expdOne`
+    if (!(fabs(x) < 1000.0)) { return [Wyve$Math oddExp2:x]; }
+    // the nearest number of steps of 1 / 128 is in the last bits. The rest is exact, and ln(2) is in the coefficients, so that nothing waits for it
+    double q = x + 52776558134271.0;
+    double r = x - (q - 52776558134271.0);
+    Wyve$UInt64 b = [Wyve$Bits ofDouble:q];
+    double w = r * r;
+    double p = fma(w, fma(fma(0x1.5d88047b1cf77p-10, r, 0x1.3b2abc0a5f26cp-7), w, fma(0x1.c6b08d7049fbep-5, r, 0x1.ebfbdff82c4ecp-3)), fma(r, 0x1.62e42fefa39efp-1, [Wyve$Math tablePowerRest:b & 127]));
+    double v = [Wyve$Bits toDouble:((b >> 7) << 52) | [Wyve$Math tablePower:b & 127]];
+    return fma(v, p, v);
+}
++ (double)oddExp2:(double)x
+{
+    return [Wyve$Math exp2:x];
 }
 + (double)cbrt:(double)x
 {
