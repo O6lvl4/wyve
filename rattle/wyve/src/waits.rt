@@ -84,7 +84,7 @@ pub fn word_of(t: Number) -> &'static str {
     match t {
         Number::Int => "Int32",
         Number::UInt32 => "UInt32",
-        Number::UInt64 => "UInt64",
+        Number::UInt64 | Number::Wide => "UInt64",
         Number::Float => "Float",
         Number::Double => "Double",
         Number::Byte => "Byte",

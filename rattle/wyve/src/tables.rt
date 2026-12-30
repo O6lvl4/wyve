@@ -75,13 +75,18 @@ fn lacks(ty: &str, path: &str) -> String {
     format!("`{}` has no field `{}`", ty, path)
 }
 
+/// What the library hands back, as what the program calls it.
+fn value_of(t: Number, e: Expr) -> Expr {
+    if t == Number::Wide { Expr::Cast(t, Box::new(e)) } else { e }
+}
+
 /// The type in the names of the prelude's functions that there are one of for each type.
 pub fn word_of(t: Number) -> &'static str {
     match t {
         Number::Int => "int",
         Number::Int64 => "int64",
         Number::UInt32 => "uint32",
-        Number::UInt64 => "uint64",
+        Number::UInt64 | Number::Wide => "uint64",
         Number::Float => "float",
         Number::Double => "double",
         Number::Byte => "byte",
@@ -489,7 +494,7 @@ impl<'a> Tables<'a> {
                     Some(Table::Values(t, _)) => {
                         let mut args = vec![self.find(a, i)];
                         args.append(&mut counted(&[&part(a, "values")]));
-                        return Ok(table(&format!("{}At:in:count:", word_of(*t)), args));
+                        return Ok(value_of(*t, table(&format!("{}At:in:count:", word_of(*t)), args)));
                     }
                     None => {}
                 }
@@ -584,7 +589,7 @@ impl<'a> Tables<'a> {
                         Table::Values(t, _) => {
                             let mut all = vec![i];
                             all.append(&mut counted(&[&values]));
-                            table(&format!("{}At:in:count:", word_of(*t)), all)
+                            value_of(*t, table(&format!("{}At:in:count:", word_of(*t)), all))
                         }
                         _ => index(&structs_of(d), i),
                     });

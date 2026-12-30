@@ -208,7 +208,7 @@ fn whole(t: Number, v: u64) -> R<i128> {
     match t {
         Number::Int => Ok(v as u32 as i32 as i128),
         Number::Int64 => Ok(v as i64 as i128),
-        Number::UInt64 | Number::UInt32 | Number::Byte => Ok(v as i128),
+        Number::UInt64 | Number::Wide | Number::UInt32 | Number::Byte => Ok(v as i128),
         Number::Float => cut(float(v) as f64),
         Number::Double => cut(double(v)),
         Number::Bool => Err(Trap),
@@ -932,7 +932,7 @@ fn sample_cell(t: Number, seed: u64) -> u64 {
     match t {
         Number::Float => of_float(sample(seed)),
         Number::Int | Number::UInt32 => sample_int(seed) as u64 & 0xffff_ffff,
-        Number::Int64 | Number::UInt64 => {
+        Number::Int64 | Number::UInt64 | Number::Wide => {
             let edges: [i64; 5] = [i64::MIN, i64::MAX, -(1 << 31) - 1, 1 << 32, 3037000500];
             if h % 13 == 0 { edges[(h / 13 % 5) as usize] as u64 } else { sample_int(seed) as u64 }
         }
