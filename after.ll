@@ -4239,7 +4239,7 @@ define i32 @B_add_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs, p
   %.r21.0 = load i64, ptr %.s.i64..until
   %.r21.1 = load i64, ptr %.s.i64.i
   %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = icmp ule i64 %.r21.2, 256
+  %.r21.3 = icmp ult i64 %.r21.2, 32
   br i1 %.r21.3, label %.L23, label %.L24
 .L23:
   %.r23.0 = load i64, ptr %.s.i64..until
@@ -4486,7 +4486,7 @@ define i32 @B_scale_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r19.0 = load i64, ptr %.s.i64..until
   %.r19.1 = load i64, ptr %.s.i64.i
   %.r19.2 = sub i64 %.r19.0, %.r19.1
-  %.r19.3 = icmp ule i64 %.r19.2, 256
+  %.r19.3 = icmp ult i64 %.r19.2, 32
   br i1 %.r19.3, label %.L21, label %.L22
 .L21:
   %.r21.0 = load i64, ptr %.s.i64..until
@@ -4729,7 +4729,7 @@ define i32 @B_mean2_and_bytes_floats_with_into_count_(ptr %xs, ptr %ys, ptr %bs,
   %.r21.0 = load i64, ptr %.s.i64..until
   %.r21.1 = load i64, ptr %.s.i64.i
   %.r21.2 = sub i64 %.r21.0, %.r21.1
-  %.r21.3 = icmp ule i64 %.r21.2, 256
+  %.r21.3 = icmp ult i64 %.r21.2, 32
   br i1 %.r21.3, label %.L23, label %.L24
 .L23:
   %.r23.0 = load i64, ptr %.s.i64..until
