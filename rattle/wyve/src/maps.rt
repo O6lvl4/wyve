@@ -57,8 +57,20 @@ fn without_copy(told: Vec<Token>, line: u64) -> Vec<Token> {
 pub fn spelled(ts: Vec<Token>, found: &mut Vec<(String, String)>) -> P<Vec<Token>> {
     let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
+    let mut own: Option<usize> = None;
     while i < ts.len() {
-        let is_property = matches!(&ts[i].kind, Kind::At(n) if n == "property");
+        // in `@implementation Settings { MutableDictionary<…> *_all; }` each variable is like a property
+        if matches!(&ts[i].kind, Kind::At(n) if n == "implementation" || n == "interface") {
+            let more = |t: &Token| matches!(t.kind, Kind::Word(_)) || [":", "<", ">", ",", "(", ")"].iter().any(|s| t.is_symbol(s));
+            own = (i + 1..ts.len()).find(|k| !more(&ts[*k])).filter(|k| is(&ts, *k, "{"));
+        }
+        if let Some(open) = own {
+            if i > open && ts[i].is_symbol("}") {
+                own = None;
+            }
+        }
+        let is_own = own.map_or(false, |open| i == open || i > open && (ts[i].is_symbol(";") || matches!(ts[i].kind, Kind::At(_))));
+        let is_property = is_own || matches!(&ts[i].kind, Kind::At(n) if n == "property");
         let line = ts[i].line;
         out.push(ts[i].clone());
         i += 1;
