@@ -3,6 +3,7 @@
 //! while the numbers are small.
 
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
+use crate::most::placed;
 use crate::nest::nested;
 use crate::sweep::{sought, swept};
 use crate::tell::{last_mark, mark, unmarked};
@@ -967,6 +968,9 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
+            if let Some(first) = placed(f, c, b) {
+                return seq(first, looked(f, how, c, b, &Vec::new()));
+            }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
             }

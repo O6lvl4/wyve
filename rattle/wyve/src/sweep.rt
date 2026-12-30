@@ -1322,7 +1322,7 @@ fn is_end(s: &Code, jump: Option<&String>) -> bool {
 }
 
 /// `x` with another name for each variable in `names`.
-fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
+pub fn renamed(e: &Val, names: &[(String, Val)]) -> Val {
     let of = |a: &Val| Box::new(renamed(a, names));
     match e {
         Val::Var(_, x) => names.iter().find(|n| n.0 == *x).map_or(e.clone(), |n| n.1.clone()),

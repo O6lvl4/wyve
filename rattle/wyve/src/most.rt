@@ -1,0 +1,170 @@
+//! `if (xs[i] > xs[m]) { m = i; }`, and the same with the largest in a variable: where the largest number is.
+//!
+//! Each round waits for the one before it, so that a processor takes them one after the other, in C as well. Here a row of them is
+//! looked at as a whole: what is the largest, and only if it is larger than the largest so far, where is it? The first look takes no
+//! turn, and the second one is needed less and less often. From 32 numbers on it takes a third to a twentieth of the time of C.
+
+use crate::emit::home_in;
+use crate::packed::{LEAST, MOST};
+use crate::parallel::WITHIN;
+use crate::sweep::{listed, reads, renamed, until, without_step};
+use crate::tree::{Number, Op};
+use crate::typed::*;
+
+const WORD: Number = Number::UInt64;
+const T: Number = Number::Int;
+
+/// For fewer it is not worth it
+const SOME: u64 = 32;
+/// As many are looked at together: they are still in the nearest cache if they are looked at once more.
+const ROW: u64 = 1024;
+
+const BEST: &str = ".best";
+const LEFT: &str = ".left";
+const SAID: &str = ".most";
+const PLACE: &str = ".place";
+const STOP: &str = ".stop";
+
+fn bin(op: Op, a: Val, b: Val) -> Val {
+    Val::Bin(WORD, op, Box::new(a), Box::new(b))
+}
+
+fn cmp(t: Number, op: Op, a: Val, b: Val) -> Val {
+    Val::Cmp(t, op, Box::new(a), Box::new(b))
+}
+
+fn word(x: &str) -> Val {
+    Val::Var(WORD, String::from(x))
+}
+
+fn put(x: &str, e: Val) -> Code {
+    Code::Set(WORD, String::from(x), e)
+}
+
+fn when(c: Val, then: Code) -> Code {
+    Code::If(c, Box::new(then), Box::new(Code::Skip))
+}
+
+/// Is it the same in all rounds?
+fn rests(e: &Val, set: &[String]) -> bool {
+    match e {
+        Val::Var(_, x) => !set.contains(x),
+        Val::Lit(_, _) | Val::Size(_, _) => true,
+        Val::Bin(_, _, a, b) => rests(a, set) && rests(b, set),
+        Val::Conv(_, _, a) => rests(a, set),
+        _ => false,
+    }
+}
+
+/// What may go before `while (c) b`: it moves `i` on, a row at a time, as long as there are 32 to go.
+pub fn placed(f: &Fun, c: &Val, b: &Code) -> Option<Code> {
+    let (i, 0, h) = until(c)? else { return None };
+    let all = without_step(b, i)?;
+    let mut round = Vec::new();
+    listed(&all, &mut round);
+    let is_here = |e: &Val| matches!(e, Val::Load(T, _, _, at) if matches!(&**at, Val::Var(WORD, x) if x == i));
+    // what a round names first: the element, and nothing that would go from one round to the next
+    let mut names: Vec<(String, Val)> = Vec::new();
+    let (Code::If(ask, then, or), first) = round.split_last()? else { return None };
+    for s in first.iter() {
+        let Code::Set(_, x, e) = s else { return None };
+        if x == i || names.iter().any(|n| n.0 == *x) || names.len() > 3 || !is_here(e) {
+            return None;
+        }
+        names.push((x.clone(), e.clone()));
+    }
+    let mut rest = Vec::new();
+    listed(or, &mut rest);
+    let mut sets = Vec::new();
+    listed(then, &mut sets);
+    if !rest.is_empty() || sets.is_empty() || sets.len() > 2 {
+        return None;
+    }
+    let Val::Cmp(T, op @ (Op::Gt | Op::Lt), a, to) = renamed(ask, &names) else { return None };
+    // the element comes first, or the largest so far
+    let (more, here, best) = if is_here(&a) { (op == Op::Gt, *a, *to) } else { (op == Op::Lt, *to, *a) };
+    let Val::Load(T, xs, size, _) = &here else { return None };
+    if !is_here(&here) || home_in(f, xs).is_some() {
+        return None;
+    }
+    let (mut place, mut largest) = (None, None);
+    for s in sets.iter() {
+        let Code::Set(t, x, e) = s else { return None };
+        let e = renamed(e, &names);
+        match &e {
+            Val::Var(WORD, y) if y == i && place.is_none() => place = Some((*t, x.clone(), e.clone())),
+            Val::Conv(WORD, _, y) if matches!(&**y, Val::Var(WORD, y) if y == i) && place.is_none() => place = Some((*t, x.clone(), e.clone())),
+            e if *e == here && largest.is_none() => largest = Some(x.clone()),
+            _ => return None,
+        }
+    }
+    let (t, m, at) = place?;
+    let mut set: Vec<String> = names.iter().map(|n| n.0.clone()).collect();
+    set.extend([m.clone(), i.clone()]);
+    set.extend(largest.iter().cloned());
+    if !rests(h, &set) || !matches!(t, T | WORD) {
+        return None;
+    }
+    // the largest so far is in its variable, or where the place says
+    let (start, there) = match (&largest, &best) {
+        (Some(x), Val::Var(T, y)) if x == y && *x != m => (best.clone(), None),
+        (None, Val::Load(T, ys, _, k)) if ys == xs => {
+            let is_place = match &**k {
+                Val::Var(WORD, y) => t == WORD && *y == m,
+                Val::Conv(T, WORD, y) => t == T && matches!(&**y, Val::Var(T, y) if *y == m),
+                _ => false,
+            };
+            if !is_place {
+                return None;
+            }
+            (best.clone(), Some((**k).clone()))
+        }
+        _ => return None,
+    };
+    if reads(h, i) {
+        return None;
+    }
+    let small = |k: u64| Val::Lit(WORD, k);
+    let left = |to: &str| bin(Op::WrapSub, word(to), word(i));
+    let row = Code::Packed(Packed {
+        said: String::from(SAID), to: None, from: vec![(xs.clone(), String::from(WITHIN), word(i))], with: vec![Val::Var(T, String::from(BEST))],
+        count: word(LEFT), how: String::from(if more { MOST } else { LEAST }),
+    });
+    let value = Val::Conv(WORD, T, Box::new(bin(Op::BitAnd, word(SAID), small(i32::MAX as u64))));
+    // its lowest 32 bits are the number: as `Conv` asks whether it fits, the sign comes apart from the rest
+    let sign = Val::Conv(WORD, T, Box::new(bin(Op::BitAnd, bin(Op::Shr, word(SAID), small(31)), small(1))));
+    let value = Val::Bin(T, Op::BitOr, Box::new(value), Box::new(Val::Bin(T, Op::WrapMul, Box::new(sign), Box::new(Val::Lit(T, 1 << 31)))));
+    let mut found = vec![
+        put(PLACE, bin(Op::Wrap, word(i), bin(Op::Shr, word(SAID), small(32)))),
+        Code::Set(T, String::from(BEST), value),
+        Code::Set(t, m, renamed(&at, &[(i.clone(), word(PLACE))])),
+    ];
+    if let Some(x) = largest {
+        found.push(Code::Set(T, x, Val::Var(T, String::from(BEST))));
+    }
+    let all_of = |v: Vec<Code>| v.into_iter().rev().fold(Code::Skip, |then, s| if then == Code::Skip { s } else { seq(s, then) });
+    let turn = all_of(vec![
+        put(LEFT, bin(Op::Min, left(STOP), small(ROW))),
+        row,
+        when(cmp(WORD, Op::Ne, word(SAID), small(u64::MAX)), all_of(found)),
+        put(i, bin(Op::Wrap, word(i), word(LEFT))),
+    ]);
+    let many = cmp(WORD, Op::Ge, left(STOP), small(SOME));
+    let turns = Code::While(cmp(WORD, Op::Le, bin(Op::Wrap, word(i), small(SOME)), word(STOP)), Box::new(turn));
+    let go = seq(Code::Set(T, String::from(BEST), start), turns);
+    let go = match there {
+        // a place that is not there stops the program in the first round
+        Some(k) => {
+            let within = when(cmp(WORD, Op::Lt, k, Val::Size(xs.clone(), size.clone())), go);
+            if t == T { when(cmp(T, Op::Ge, Val::Var(T, set[names.len()].clone()), Val::Lit(T, 0)), within) } else { within }
+        }
+        None => go,
+    };
+    // all of them are there, and their places fit an `int`
+    let most = if t == T { Val::Bin(WORD, Op::Min, Box::new(Val::Size(xs.clone(), size.clone())), Box::new(small(1 << 31))) } else { Val::Size(xs.clone(), size.clone()) };
+    let go = when(cmp(WORD, Op::Le, word(STOP), most), when(many, go));
+    // what a round names may be read after the loop: the last round is its own then
+    let stop = if names.is_empty() { h.clone() } else { bin(Op::WrapSub, h.clone(), small(1)) };
+    // only if there is a round, as `h` is one more than the last then
+    Some(when(c.clone(), seq(put(STOP, stop), when(cmp(WORD, Op::Lt, word(i), word(STOP)), go))))
+}
