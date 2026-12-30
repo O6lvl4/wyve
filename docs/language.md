@@ -705,8 +705,9 @@ player.colours = @{@"Ann": @"red"};
 Player other = player;                         // has a dictionary of its own
 ```
 
-It has what every dictionary has but the sorted indexes. To pass one to a method, or to give it a name, take a copy: `[player.wins mutableCopy]`; and
-`player.wins = d;` copies what is in `d`. Strings that were replaced do not pile up: their room is used again.
+It has what every dictionary has but the sorted indexes. A method that takes a `Dictionary` gets it as it is, `[Words total:player.wins]`, and nothing
+is copied. For one that takes a `MutableDictionary`, or for another name, take a copy: `[player.wins mutableCopy]`. `player.wins = d;` copies
+what is in `d`. Strings that were replaced do not pile up: their room is used again.
 
 An array of strings can be a property in the same way:
 
@@ -730,10 +731,26 @@ The elements can have strings, arrays and dictionaries themselves, as deep as yo
 [team.players addObject:player];               // copies `player`, with what is in it
 team.players[0].name = @"Ann";
 [team.players[0].items addObject:3];
+for (int item in team.players[0].items) { … }   // as they are when the loop begins
 Team other = team;                             // has players of its own
 ```
 
-A struct cannot have an array of its own kind, and an array of arrays cannot be a property yet.
+A struct cannot have an array of its own kind.
+
+An array of arrays can be a property as well, two deep:
+
+```objc
+@property MutableArray<MutableArray<int> *> *rows;
+
+[grid.rows addObject:@[1, 2, 3]];              // copies the row
+grid.rows[0][1] = 5;
+[grid.rows[0] addObject:4];
+for (Array<int> *row in grid.rows) { … }
+grid.rows = @[@[1], @[2, 3]];
+```
+
+All rows at once have no other name and are no argument: pass a row, `[Words sum:grid.rows[0]]`, or the struct. In `grids[i].rows[j][k] = 1` put the
+struct in a variable first, and then back.
 
 ## Devices
 

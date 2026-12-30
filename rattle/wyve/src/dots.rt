@@ -135,6 +135,20 @@ impl Program {
         None
     }
 
+    /// `x.balls.a.b[i]` for `x.balls[i].a.b`, where `balls` is a property with structs in it. `None`: there is none.
+    fn in_property(&self, x: &str, ty: &str, names: &[&str], i: &Expr) -> Option<(Read, Option<String>, bool)> {
+        let (mut r, mut ty) = (Read::Path(String::from(x), Some(i.clone())), String::from(ty));
+        for (k, f) in names.iter().enumerate() {
+            r = r.field(f);
+            ty = self.part(&ty, f)?.clone();
+            if let Some(of) = ty.strip_prefix('[') {
+                let of = String::from(of.trim_start_matches('+').trim_end_matches(']'));
+                return if self.fields(&of).is_some() { Some(self.along(r, Some(of), &names[k + 1..])) } else { None };
+            }
+        }
+        None
+    }
+
     /// `x.a.b`, or `x[i].a.b`, which is written `x.a.b[i]` here.
     fn path(&self, env: &Holds, x: &str, i: Option<&Expr>) -> (Read, Option<String>, bool) {
         let names: Vec<&str> = x.split('.').collect();
@@ -165,6 +179,7 @@ impl Program {
                     self.along(start, Some(String::from(t)), rest)
                 }
                 (None, None) => self.along(start, Some(t.clone()), rest),
+                (None, Some(i)) => self.in_property(names[0], t, rest, i).unwrap_or_else(|| self.along(start, None, rest)),
                 _ => self.along(start, None, rest),
             },
             None => match (rest.first(), i) {
