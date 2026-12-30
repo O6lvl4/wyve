@@ -2825,6 +2825,12 @@ def chosen_at_start():
         rc, out = run(WYVEC, "build", f, "--bare", "-o", Path(d) / "b.ll"); expect(rc == 0 and "__cpu_model" not in (Path(d) / "b.ll").read_text(), out)
         rc, out = run(WYVEC, "oracle", f, env={"WYVE_CPU": ""}); expect(rc == 0, out)
 
+def any_width():
+    """On x86 every function says that it needs no vectors of 64 bytes: one that does not say so takes it from each it is put into."""
+    rc, ll = run(WYVEC, "build", HERE / "tests/bounded.wyv"); expect(rc == 0, ll[:300])
+    heads = re.findall(r"^define .* nounwind.*", ll, re.M)
+    expect(heads and all(('"min-legal-vector-width"="0"' in h) == X86 for h in heads), "\n".join(heads[:5]))
+
 def around():
     """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
     rc, out = run(WYVEC, "run", HERE / "tests/around.wyv"); expect(rc == 0 and out == "12 24\n7 9 10\n3.5\n45 55 6\n46 3437\n180\n129\n3 4\n64\n", out)
@@ -4016,7 +4022,7 @@ def room_to_spare():
                 expect(rc != 0 if w is None else (rc == 0 and out == w), f"{how} {c}: {rc} {out!r}, not {w!r}")
             expect(80 < stops < 250, f"{stops} stops")
 
-tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
+tests |= {"loops over arrays": sweeps, "room to spare": room_to_spare, "sums in one step": lambda: one_step("one_step", True), "more sums": lambda: one_step("more_sums", True), "sums of some": lambda: one_step("some_sums", False), "other whole numbers": lambda: one_step("other_numbers", False), "loops by other steps": lambda: one_step("other_steps", False), "side by side": lambda: one_step("side_by_side", False), "halving": lambda: one_step("halving", False), "vectors of any width": any_width, "places that are bounded": lambda: one_step("bounded", False), "other places": lambda: one_step("other_places", True), "loops over rows": lambda: one_step("nests", True), "where the largest is": lambda: one_step("where_largest", False), "where the largest of others is": lambda: one_step("where_largest_others", False), "oracle: sweeps.wyv": lambda: oracle(HERE / "tests/sweeps.wyv")}
 NODES = """8 nodes, 4 deep, 60 is there
 no 65
 80 over 50, 50 below 80
