@@ -6439,6 +6439,29 @@ def pairs_of_kinds():
 tests["one name for two kinds, all pairs"] = pairs_of_kinds
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
+RESULT_OBJECTS = '@interface Node : Object\n@property int key;\n@property (strong) Node *left;\n@property (weak) Node *up;\n@end\n@implementation Node\n@end\n@interface Other : Object\n@property int k;\n@end\n@implementation Other\n@end\n@interface U\n+ (Result<Node *> *)make:(int)k;\n+ (Result<Node *> *)churn:(int)k;\n+ (Result<Node *> *)pool:(int)k;\n+ (int)drain:(int)k;\n+ (int)two:(Result<Node *> *)r and:(int)k;\n@end\n@implementation U\n+ (Result<Node *> *)make:(int)k { if (k < 0) { return [Result error:NotFound]; } Node *n = [[Node alloc] init]; n.key = k; return [Result value:n]; }\n+ (Result<Node *> *)churn:(int)k { int s = [U drain:k]; return [U make:s]; }\n+ (Result<Node *> *)pool:(int)k { return [U make:k]; }\n+ (int)drain:(int)k { int s = 0; @autoreleasepool { for (int i = 0; i < 50; i++) { Node *n = [[Node alloc] init]; n.key = 1000 + i; s += n.key > 0 ? 0 : 1; } } return s + k; }\n+ (int)two:(Result<Node *> *)r and:(int)k { int d = [U drain:k]; return r.ok ? r.value.key + d : d; }\n@end\n'
+def result_objects():
+    """A result with an object in it, which stays as long as somebody can look at it."""
+    want = "7 3 4\ntop 3\n0 1 3\n50 8\n1\n6 -1\n50 9\n1\n7 1 99\n7 6\n8\n0 1\n0\n1\n7\n9 6\n499500 999\n5\n4\n"
+    rc, out = run(WYVEC, "run", HERE / "tests/result_objects.wyv"); expect((rc, out) == (0, want), (rc, out))
+    wrong = [
+        ('Result<Node *> *r = [U make:4]; Log(@"%d", r.value.key);', '`r` may have no value here'),
+        ('Result<Node *> *r = [U make:4]; if (r.ok) { r = [U make:5]; Log(@"%d", r.value.key); }', '`r` may have no value here'),
+        ('Result<Node *> *r = [U make:4]; if (r.ok) { Other *o = r.value; Log(@"%d", o.k); }', 'this is a `Node`, and not a `Other`'),
+        ('Node *n = [[U make:4] valueOr:[[Other alloc] init]]; Log(@"%d", n.key);', 'this is a `Other`, and not a `Node`'),
+        ('[U make:4];', 'a result that nobody looks at'),
+        ('Result<Node *> *r = [U make:4]; if (r.ok) { r.value = nil; }', 'a result does not change'),
+        ('Result<Node *> *r = [U make:4]; if (r.ok) { Log(@"%d", r.value.nothing); }', '`Node` has no property `nothing`'),
+        ('Log(@"%d", [U two:[U make:5] and:[U drain:2]]);', 'beside a result without a name'),
+        ('Result<Node *> *r = [Result value:3]; if (r.ok) { Log(@"x"); }', 'this is no `Node`'),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for line, says in wrong:
+            f.write_text(RESULT_OBJECTS + "int main(void)\n{\n    " + line + "\n    return 0;\n}\n"); rc, out = run(WYVEC, "check", f)
+            expect(rc != 0 and says in out and "$" not in out, (line, rc, out))
+tests["results with objects"] = result_objects
+
 # What WASI lacks, or Wyve cannot use there yet: files, folders, and tasks that wait
 NOT_IN_WASI = {"open", "creat", "close", "lseek", "dup", "access", "remove", "mkdir", "opendir", "readdir", "closedir", "fopen", "fclose", "fileno", "nanosleep"}
 RUN_WASI = """const { WASI } = require("wasi"), w = new WASI({ version: "preview1", args: ["p"], env: {} });

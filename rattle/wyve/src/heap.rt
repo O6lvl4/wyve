@@ -18,6 +18,7 @@ use crate::objects::NOTHING;
 use crate::parse::ends_there;
 use crate::protocols::OBJECT;
 use crate::program::*;
+use crate::results::RESULT;
 use crate::surface::starting_self;
 use crate::tree::*;
 use crate::walk::*;
@@ -30,7 +31,7 @@ pub struct Class {
     pub line: u64,
 }
 
-const HEAP: &str = "Wyve$Heap";
+pub const HEAP: &str = "Wyve$Heap";
 const DESCRIPTION: &str = "description";
 /// `self`, by a name that no program can write
 const SELF: &str = "self$";
@@ -244,6 +245,24 @@ fn has_pool(body: &[Stmt]) -> bool {
     body.iter().any(|s| matches!(s, Stmt::Pool(_, _)) || s.bodies().iter().any(|b| has_pool(b)))
 }
 
+/// The object in the result `r`: a variable with a name of its own, as `r` may have been declared again since.
+fn value_of(r: &str) -> String {
+    format!("{r}.value")
+}
+
+/// Of which type the object in the result `r` is, if `r` is one with an object.
+fn object_in<'a>(env: &'a Env, r: &str) -> Option<&'a String> {
+    let inside = value_of(r);
+    env.iter().find(|v| v.0 == r || v.0 == inside).filter(|v| v.0 == inside).and_then(|v| v.1.as_ref())
+}
+
+/// The object that `path` starts at, by the name it has in `env`: `n`, or `r.value`.
+fn start_of(env: &Env, path: &str) -> String {
+    let head = head_of(path);
+    let inside = value_of(&head);
+    if (path == inside || path.strip_prefix(inside.as_str()).is_some_and(|rest| rest.starts_with('.'))) && object_in(env, &head).is_some() { inside } else { head }
+}
+
 /// The variables that see an object, each once, and only those that are used in what comes: one that is not needs nobody to stay.
 fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     let mut names: Vec<String> = Vec::new();
@@ -251,7 +270,11 @@ fn seen(env: &Env, later: &[String]) -> Vec<Expr> {
     for (x, t) in env.iter() {
         if !names.contains(x) {
             names.push(x.clone());
-            if let Some(t) = t.as_ref().filter(|_| later.contains(x) || x == "self") {
+            let is_result = x.contains('.');
+            if is_result && object_in(env, &head_of(x)).is_none() {
+                continue;
+            }
+            if let Some(t) = t.as_ref().filter(|_| later.contains(&head_of(x)) || x == "self") {
                 out.push(address(Expr::Var(named(x)), t));
             }
         }
@@ -298,6 +321,11 @@ impl Heap {
             Gives::Struct(t) => self.object(t).map(|t| String::from(t)),
             _ => None,
         }
+    }
+
+    /// The type of the object in a `Result<Node *> *`, by the name of its struct.
+    fn in_result<'a>(&self, t: &'a str) -> Option<&'a str> {
+        self.object(t.strip_prefix(RESULT)?)
     }
 
     fn declared(&self, t: &str, selector: &str, method: bool) -> Option<&Sig> {
@@ -440,10 +468,10 @@ impl Method<'_> {
 
     /// The object whose property `path` is, and which one, if it starts at an object. `_key` is `self.key`.
     fn property(&self, env: &Env, path: &str, line: u64) -> E<Option<(Expr, String, Place)>> {
-        let head = head_of(path);
+        let head = start_of(env, path);
         let (mut from, mut ty, rest) = match lookup(env, &head) {
-            Some(Some(t)) => match path.split_once('.') {
-                Some((_, rest)) => (Expr::Var(named(&head)), t.clone(), rest),
+            Some(Some(t)) => match path[head.len()..].strip_prefix('.') {
+                Some(rest) => (Expr::Var(named(&head)), t.clone(), rest),
                 None => return Ok(None),
             },
             Some(None) => return Ok(None),
@@ -550,6 +578,10 @@ impl Method<'_> {
     /// What is given to the method `s`.
     fn arguments(&self, env: &Env, s: Option<&Sig>, all: &[Expr], line: u64) -> E<Vec<Typed>> {
         let mut out = Vec::new();
+        // a result without a name sees nothing while another argument lets objects go
+        if all.iter().any(|a| !is_named(a) && self.result(env, a).is_some()) && all.len() > 1 && all.iter().any(|a| self.heap.ends_one(a)) {
+            return unsupported(line, String::from("a call of a method with an `@autoreleasepool` beside a result without a name: give both a name first, as this"));
+        }
         for (i, a) in all.iter().enumerate() {
             let nil = is_nil(a);
             let wants = s.and_then(|s| s.params.get(i)).and_then(|p| match &p.ty {
@@ -689,7 +721,7 @@ impl Method<'_> {
 
     /// The object that a message goes to by a name: a variable, or a property.
     fn receiver(&self, env: &Env, to: &str, line: u64) -> E<Option<Typed>> {
-        if let Some(Some(t)) = lookup(env, to) {
+        if let Some(Some(t)) = lookup(env, to).filter(|_| !to.contains('.') || start_of(env, to) == to) {
             return Ok(Some((Expr::Var(named(to)), Some(t.clone()))));
         }
         Ok(match self.property(env, to, line)? {
@@ -701,11 +733,76 @@ impl Method<'_> {
         })
     }
 
+    /// Of which type the object is in the result that `e` gives, if it gives one with an object.
+    fn result<'a>(&'a self, env: &'a Env, e: &'a Expr) -> Option<&'a str> {
+        let gives = |s: Option<&'a Sig>| match &s?.gives {
+            Gives::Struct(t) => self.heap.in_result(t),
+            _ => None,
+        };
+        match e {
+            Expr::Var(x) => object_in(env, x).map(|t| t.as_str()),
+            Expr::Call(t, s, _) if s == "#make" => self.heap.in_result(t),
+            Expr::Call(to, s, _) => {
+                if lookup(env, to).is_none() {
+                    if let Some(s) = self.heap.declared(to, s, false) {
+                        return gives(Some(s));
+                    }
+                }
+                gives(self.giving(s))
+            }
+            Expr::Send(_, s, _) => gives(self.giving(s)),
+            Expr::Cond(_, a, _) => self.result(env, a),
+            _ => None,
+        }
+    }
+
+    /// A method by its name that gives a result with an object
+    fn giving(&self, selector: &str) -> Option<&Sig> {
+        let about = |s: &Sig| matches!(&s.gives, Gives::Struct(t) if self.heap.in_result(t).is_some());
+        self.heap.sigs.iter().find_map(|i| i.1.iter().find(|s| s.selector == selector && about(s)))
+    }
+
+    /// What is asked of a result with an object, and what makes one.
+    fn of_result(&self, env: &Env, e: &Expr, line: u64) -> E<Option<Typed>> {
+        match e {
+            Expr::Call(t, s, all) if s == "#make" && self.heap.in_result(t).is_some() => {
+                let ty = self.heap.in_result(t).unwrap_or("");
+                let mut new = Vec::new();
+                for (i, a) in all.iter().enumerate() {
+                    new.push(if i == 1 { self.of_type(env, ty, a, line)? } else { self.plain(env, a, line)? });
+                }
+                Ok(Some((Expr::Call(t.clone(), s.clone(), new), None)))
+            }
+            // `[r value]`
+            Expr::Call(r, s, all) if s == "value" && all.is_empty() => {
+                Ok(object_in(env, r).map(|t| (Expr::Var(value_of(r)), Some(t.clone()))))
+            }
+            Expr::Call(r, s, all) if s == "valueOr:" && all.len() == 1 => match object_in(env, r) {
+                Some(t) => Ok(Some((Expr::Call(r.clone(), s.clone(), vec![self.of_type(env, t, &all[0], line)?]), Some(t.clone())))),
+                None => Ok(None),
+            },
+            Expr::Send(to, s, all) if s == "valueOr:" && all.len() == 1 => match self.result(env, to) {
+                Some(t) => {
+                    let other = self.of_type(env, t, &all[0], line)?;
+                    if self.heap.ends_one(&all[0]) || self.heap.ends_one(to) && !is_named(&other) && other != int(0) {
+                        return unsupported(line, String::from("a call of a method with an `@autoreleasepool` beside an object without a name: give both a name first, as this"));
+                    }
+                    Ok(Some((Expr::Send(Box::new(self.plain(env, to, line)?), s.clone(), vec![other]), Some(String::from(t)))))
+                }
+                None => Ok(None),
+            },
+            _ => Ok(None),
+        }
+    }
+
     fn value(&self, env: &Env, e: &Expr, line: u64) -> E<Typed> {
         let boxed = |e: Expr| Box::new(e);
+        if let Some(t) = self.of_result(env, e, line)? {
+            return Ok(t);
+        }
         match e {
             Expr::Var(x) => {
-                if let Some(Some(t)) = lookup(env, x) {
+                if let Some(Some(t)) = lookup(env, x).filter(|_| !x.contains('.') || start_of(env, x) == *x) {
                     return Ok((Expr::Var(named(x)), Some(t.clone())));
                 }
                 // `n.name.length`
@@ -955,6 +1052,15 @@ impl Method<'_> {
                         }
                         continue;
                     }
+                    if let Some(t) = object_in(&env, x).filter(|_| !around.is_empty()) {
+                        // what is held is what was seen before, and not what `x` gets
+                        let new = tmp("new");
+                        out.append(&mut each("hold:", &around, l));
+                        out.push(Stmt::Record(format!("{RESULT}{t}"), new.clone(), vec![self.plain(&env, e, l)?], false, l));
+                        out.append(&mut each("release:", &around, l));
+                        out.push(Stmt::Set(x.clone(), false, Expr::Var(new), l));
+                        continue;
+                    }
                     if let Some(to) = self.property(&env, x, l)? {
                         let own = lookup(&env, &head_of(x)).is_none();
                         let e = self.stored(&env, to, own, *add, e, l)?;
@@ -1054,6 +1160,17 @@ impl Method<'_> {
                 _ => {}
             }
             let es: E<Vec<Expr>> = s.exprs().into_iter().map(|e| self.plain(&env, e, l)).collect();
+            let inside = match s {
+                Stmt::Record(t, x, es, _, _) => match self.heap.in_result(t) {
+                    Some(t) => Some((x, String::from(t))),
+                    None if t.starts_with('#') && es.len() == 1 => self.result(&env, &es[0]).map(|t| (x, String::from(t))),
+                    None => None,
+                },
+                _ => None,
+            };
+            if self.is_task && inside.is_some() {
+                return unsupported(l, String::from("an object in an `@async` method"));
+            }
             match s {
                 Stmt::Record(t, x, _, _, _) | Stmt::Records(t, x, _, _) | Stmt::Pointer(t, x, _, _) | Stmt::Growing(t, x, _, _) => {
                     if t != "frozen" && t != "fixed" {
@@ -1062,6 +1179,9 @@ impl Method<'_> {
                 }
                 Stmt::Declare(_, x, _, _) | Stmt::Buffer(_, x, _, _) => env.insert(0, (x.clone(), None)),
                 _ => {}
+            }
+            if let Some((x, t)) = inside {
+                env.insert(0, (value_of(x), Some(t)));
             }
             out.append(&mut each("hold:", &around, l));
             out.push(s.rebuilt(es?, Vec::new()));
@@ -1299,10 +1419,20 @@ impl Program {
         for (n, defs, _) in self.impls.iter_mut() {
             for (d, b) in defs.iter_mut() {
                 let of = if d.method && heap.kind(n).is_some() { Some(n.clone()) } else { None };
+                if d.contracts.task.is_some() && matches!(&d.gives, Gives::Struct(t) if heap.in_result(t).is_some()) {
+                    return unsupported(d.line, String::from("an object in an `@async` method"));
+                }
                 let mut env: Env = d.params.iter().map(|p| (p.name.clone(), match &p.ty {
                     Type::Record(t, _, _) => heap.object(t).map(|t| String::from(t)),
                     _ => None,
                 })).collect();
+                for p in d.params.iter() {
+                    if let Type::Record(t, _, _) = &p.ty {
+                        if let Some(t) = heap.in_result(t) {
+                            env.insert(0, (value_of(&p.name), Some(String::from(t))));
+                        }
+                    }
+                }
                 if let Some(t) = &of {
                     env.push((String::from("self"), Some(t.clone())));
                     if d.selector.starts_with("init") {

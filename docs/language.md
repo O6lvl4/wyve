@@ -1308,8 +1308,9 @@ String *name = [[Table cityIn:line] valueOr:@"Tokyo"];
 - `error` is an `Error`: `NotFound`, `NotReadable` or `NotANumber`. A `switch` over it that forgets one, and has no `default`, does not
   compile.
 
-It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct. A result is
-kept in a variable: not in a struct, an array or a dictionary yet.
+It is as fast as a struct with the two in it, which is what it becomes. `T` is a type for a number, a string or a struct, or an
+object: `Result<Node *> *`. That object stays as long as the variable with the result is used. A result is kept in a variable: not in a struct,
+an array or a dictionary yet.
 
 There can be an array in it, `Result<Array<String *> *> *`, and `names.value` is that array. Such a result needs a variable of its own, and cannot be
 passed on: pass the array.
