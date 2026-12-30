@@ -478,9 +478,12 @@ SABOTAGE = [
 FN_SABOTAGE = [
   ("no index check", "icmp uge i64 %.r4.0, %n", "icmp uge i64 0, 1"),
   ("index check off by one", "icmp uge i64 %.r4.0, %n", "icmp ugt i64 %.r4.0, %n"),
-  ("wrong result", "ret i64 %.r6.0", "ret i64 0"),
-  ("wrong comparison", "icmp eq i32 %.r4.1, %.r4.2", "icmp sle i32 %.r4.1, %.r4.2"),
-  ("endless loop", "add i64 %.r5.0, 1", "add i64 %.r5.0, 0"),
+  ("wrong result", re.compile(r"ret i64 %\.r\d+\.0"), "ret i64 0"),
+  ("wrong comparison", re.compile(r"icmp eq i32 (%\.r\d+\.1, %\.r\d+\.2)"), r"icmp sle i32 \1"),
+  ("endless loop", re.compile(r"(add i64 %\.r\d+\.0), 1\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 0\n\2"),
+  # the part that looks at sixteen together
+  ("a find among sixteen forgotten", "store i32 1, ptr %.s.i32..found", "store i32 0, ptr %.s.i32..found"),
+  ("back to the wrong one of sixteen", re.compile(r"(sub i64 %\.r\d+\.0), 16\n(  store i64 \S+ ptr %\.s\.i64\.i\n)"), r"\1, 8\n\2"),
 ]
 ARITH_SABOTAGE = [
   ("wrapping sum", "@llvm.sadd.with.overflow.i32(i32", "@llvm.uadd.with.overflow.i32(i32"),
