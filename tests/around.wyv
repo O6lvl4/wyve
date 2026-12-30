@@ -1,0 +1,56 @@
+// Blocks that see arrays with several lengths, and arrays of arrays and their rows.
+@interface T
++ (int)sum:(int)n by:(int (^)(int))f;
++ (int)in:(Array<Array<int> *> *)rows at:(int)i;
++ (int)largest:(Array<int> *)xs;
++ (int)all:(Array<Array<int> *> *)rows;
++ (float)wide:(UInteger)n;
+@end
+@implementation T
++ (int)sum:(int)n by:(int (^)(int))f { int s = 0; for (int i = 0; i < n; i++) { s += f(i); } return s; }
++ (int)in:(Array<Array<int> *> *)rows at:(int)i { return [T sum:(int)rows[i].count by:^(int j) { return rows[i][j]; }]; }
++ (int)largest:(Array<int> *)xs { int most = 0; for (int x in xs) { if (x > most) { most = x; } } return most; }
++ (int)all:(Array<Array<int> *> *)rows { int s = 0; for (Array<int> *row in rows) { for (int x in row) { s += x; } } return s; }
++ (float)wide:(UInteger)n
+{
+    float wide[2][n];
+    for (UInteger i = 0; i < n; i++) { wide[0][i] = 0.5f; wide[1][i] = (float)i; }
+    float (^w)(int) = ^(int i) { return wide[1][i] + wide[0][i]; };
+    return w(3);
+}
+@end
+
+int main(void) {
+    int cells[2][3];
+    for (int i = 0; i < 2; i++) { for (int j = 0; j < 3; j++) { cells[i][j] = 10 * i + j; } }
+    int (^at)(int) = ^(int i) { return cells[1][i]; };
+    Log(@"%d %d", at(2), [T sum:2 by:^(int i) { return cells[i][0] + [T largest:cells[i]]; }]);
+    [T sum:3 by:^(int i) { cells[0][i] = i + 7; return 0; }];
+    Log(@"%d %d %d", cells[0][0], cells[0][2], cells[1][0]);
+
+    Log(@"%.1f", [T wide:4]);
+
+    MutableArray<Array<int> *> *rows = [MutableArray array];
+    [rows addObject:@[1, 2, 3]];
+    [rows addObject:@[40, 50]];
+    int (^of)(int) = ^(int i) { return rows[1][i] + (int)rows.count + (int)rows[0].count; };
+    Log(@"%d %d %d", of(0), of(1), [T in:rows at:0]);
+    [rows addObject:@[600]];
+    Log(@"%d %d", of(0), [T sum:3 by:^(int i) { int s = 0; for (int x in rows[i]) { s += x; } return s + [T largest:rows[i]] + [T all:rows]; }]);
+    Array<int> *row = rows[1];
+    Log(@"%d", [T sum:2 by:^(int i) { return row[i] * (int)row.count; }]);
+    Log(@"%d", [T sum:2 by:^(int i) { return [T sum:2 by:^(int j) { return rows[i][j] + cells[i][j]; }]; }]);
+
+    MutableArray<MutableArray<int> *> *more = [MutableArray array];
+    [more addObject:@[5, 6]];
+    [T sum:2 by:^(int i) { more[0][i] = i; return 0; }];
+    MutableArray<int> *mine = more[0];
+    [T sum:2 by:^(int i) { mine[i] += 3; return 0; }];
+    Log(@"%d %d", more[0][0], more[0][1]);
+
+    MutableArray<Array<String *> *> *words = [MutableArray array];
+    [words addObject:@[@"a", @"bc"]];
+    [words addObject:@[@"def"]];
+    Log(@"%d", [T sum:2 by:^(int i) { int s = 0; for (String *one in words[i]) { s += (int)one.length; } return s * 10 + (int)words[i][0].length; }]);
+    return 0;
+}

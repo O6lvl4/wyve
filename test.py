@@ -2500,7 +2500,7 @@ GRIDS = "15 7 4 5 6 0\n<1><2>7 25\n3.0 4 18 2\n1 1 z z 5 7 16\n98 97 195\n4 5 11
 IN_GRID = [("g[0][n + 1] = 1;", None), ("g[n][0] = 1;", None), ("g[1][n - 3] = 1;", None), ("n = g[0][n + 2];", None), ("g[0][3] = 1;", "past the end: there are 3"), ("n = g[2][0];", "past the end: there are 2"),
     ("n = g[1];", "takes 2 subscripts"), ("g[1] = 3;", "takes 2 subscripts"), ("g[0][1][0] = 3;", "takes 2 subscripts, not 3"), ("n = (int)g.count;", "no `count`"), ("n = v[1][1];", "takes one subscript"),
     ("int k[2][2] = {{1, 2, 3}};", "past the end: there are 2"), ("int k[2][2] = {1, 2, 3, 4};", "braces of its own"), ("int k[][2];", "all of its lengths"), ("int k[2][0];", "is 0"),
-    ("int (^f)(int) = ^(int i) { return g[i][0]; };", "takes one subscript"), ("int (^f)(int);", "needs its block here"), ("int (^f)(int) = 3;", "needs a block"), ("int (^f)(int) = n;", "needs a block"),
+    ("int (^f)(int) = ^(int i) { return g[i][n + 1]; }; n = f(0);", None), ("int (^f)(int) = ^(int i) { return g[i]; };", "takes 2 subscripts"), ("int (^f)(int);", "needs its block here"), ("int (^f)(int) = 3;", "needs a block"), ("int (^f)(int) = n;", "needs a block"),
     ("int (^f)(int) = ^(int i) { return i; }; f = ^(int i) { return 2; };", "keeps the block"), ("int (^f)(int) = ^(int i, int j) { return i; };", "where a `^(int)` is expected"),
     ("int (^f)(int) = ^(int i) { n = i; return i; };", "gets a copy of `n`"), ("int (^n)(int) = ^(int i) { return i; };", "already defined"), ("int (^f)(int) = ^(int i) { return f(i); };", "`f` is not a block"),
     ("__auto_type q = gone;", "type of `q` is not clear")]
@@ -2517,7 +2517,7 @@ IN_ROWS = [("n = rows[1][0];", None), ("n = rows[0][n + 1];", None), ("n = rows[
     ("[rows removeAllObjects]; n = rows[0][0];", None), ("rows[0][0] = 3;", "does not change"), ("n = rows[0];", "cannot be used like this"), ("n = rows;", "cannot be used like this"), ("[rows addObject:3];", "a row is an array"),
     ("[rows addObject:rows[0][0]];", "a row is an array"), ("[rows addObject:@[1.5]];", "is not int"), ("[rows sort];", "there is no `sort`"), ("n = rows[0][0][0];", "two subscripts at most"),
     ("for (Array<int> *row in rows) { [rows addObject:row]; }", "`rows` cannot change"),
-    ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; };", "inside of a block"),
+    ("Array<Array<int> *> *r = @[@[1]]; [r addObject:xs];", "`r` does not change"), ("Array<double> *row = rows[0];", "is to hold `double`"), ("int (^f)(int) = ^(int i) { return rows[0][i]; }; n = f(2);", None), ("int (^f)(int) = ^(int i) { [rows addObject:@[1]]; return i; };", "in a block"), ("int (^f)(int) = ^(int i) { rows[0] = @[1]; return i; };", "in a block"),
     ("Array<Array<Array<int> *> *> *m = @[];", "an array of arrays of arrays"), ("n = [T f:@[1, 2]];", "give this array a name first"),
     ("n = [T raw:rows[0] n:3];", None), ("[T put:rows[0] n:2];", "takes no row"), ("MutableDictionary<String *, Array<int> *> *d = [MutableDictionary dictionary];", "a dictionary of arrays")]
 GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6 3 1 2 138\n7 7 1\n3 4 5 7\n5 5 50 new s7 10\n"
@@ -2535,6 +2535,10 @@ def grown_rows():
             f.write_text(in_main("int n = 1; MutableArray<int> *xs = [@[7, 8] mutableCopy]; MutableArray<Array<int> *> *rows = [MutableArray array]; [rows addObject:xs]; "
                                  "MutableArray<MutableArray<int> *> *m = [MutableArray array]; [m addObject:xs]; " + body, head)); rc, out = run(WYVEC, "run", f)
             expect((rc in (1, 3) and says in out) if says else rc not in (0, 1, 3), f"{body}: {rc} {out}")
+
+def around():
+    """What a block sees of arrays with several lengths, of arrays of arrays, and of their rows."""
+    rc, out = run(WYVEC, "run", HERE / "tests/around.wyv"); expect(rc == 0 and out == "12 24\n7 9 10\n3.5\n45 55 6\n46 3437\n180\n129\n3 4\n64\n", out)
 
 def rows():
     rc, out = run(WYVEC, "run", HERE / "tests/rows.wyv"); expect(rc == 0 and out == ROWS, out)
@@ -3594,7 +3598,7 @@ INLINE["syntax: a loop in a case"] = (in_main("int x = 0; switch (x) { case 0: w
 tests = {"saxpy runs": saxpy_run, "evidence: airborne": lambda: evidence(True),
          "evidence: plain": lambda: evidence(False), "evidence: failure": evidence_failure, "evidence: validated": evidence_validated, "loop metadata": loop_metadata, "literals: tiny and huge": tiny_literals, "selectors": selectors, "reading": reading, "grammar": grammar, "declaring": declaring, "private": private, "outside": outside, "widening": widening, "formats": formats, "version, and no clang": says_version_and_what_it_needs,
          "oracle catches: false noalias": false_noalias,
-         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
+         "buffers are freed": frees_everywhere, "files, input, arguments": files, "data": data, "passing": passing, "around a block": around, "oracle: around.wyv": lambda: oracle(HERE / "tests/around.wyv"), "protocols": protocols, "oracle: protocols.wyv": lambda: oracle(HERE / "tests/protocols.wyv"), "made for blocks": made_for_blocks, "returning": returning, "nested": nested, "examples": examples, "names of integers": integers, "strings with a star": starred, "other ways to write it": written, "categories": categories, "sums in lanes": in_lanes, "exp": exponential, "align": aligned, "properties of its own": owned, "string variables": variables, "dictionaries of structs": tables, "strings in structs": named, "syntax": syntax, "literals": literals, "blocks": blocks, "why": why, "why knows every pass": why_knows, "why: the machine agrees": why_agrees, "diff": differences, "peak: saxpy": peak, "peak: goals": goals, "program": program, "output: collected": collected, "output: on a terminal": on_a_terminal, "output: among others": among_others, "optimized": optimized}
 for n in INLINE: tests[f"check: {n}"] = lambda n=n: inline(n)
 for f, c in [("dependence", "WVN014"), ("bounds-unprovable", "WVN070"), ("effect-violation", "WVN003"), ("div-by-zero", "WVN071"),
              ("loop-var-mutation", "WVN072"), ("literal-overflow", None)]:
