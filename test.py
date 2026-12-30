@@ -4828,6 +4828,17 @@ def objects_by_protocol():
             for (more, code, call, want, says), (rc, out) in zip(ways, pool.map(one, range(len(ways)))):
                 expect(rc not in (0, 1) and out.startswith(says) if want is None else rc == want and (out == says if rc == 0 else says in out), f"{code} {call}: {rc} {out}")
 tests["objects by protocol"] = objects_by_protocol
+def many_objects():
+    """255 types of objects: a number in a byte tells them apart, and one more is refused."""
+    def text(n):
+        types = "".join(f"@interface A{k} : Object <Named>\n@property int x;\n@property (strong) id<Named> next;\n@end\n@implementation A{k}\n- (int)number {{ return {k} + self.x; }}\n@end\n" for k in range(n))
+        links = "".join(f"A{k} *a{k} = [[A{k} alloc] init]; a{k}.x = {k * 1000}; a{k}.next = all; all = a{k};\n" for k in range(n))
+        return ("@protocol Named\n- (int)number;\n@property (strong) id<Named> next;\n@end\n" + types +
+                "int main(void) {\nid<Named> all = nil;\n" + links + "Int64 sum = 0; int many = 0;\nfor (id<Named> a = all; a; a = a.next) { sum += [a number]; many += 1; }\nLog(@\"%d %lld\", many, sum); return 0; }\n")
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "a.wyv"; src.write_text(text(255)); rc, out = run(WYVEC, "run", src); expect(rc == 0 and out == f"255 {sum(k * 1001 for k in range(255))}\n", f"{rc} {out[:600]}")
+        src.write_text(text(256)); rc, out = run(WYVEC, "check", src); expect(rc == 1 and "more than 255 types of objects" in out, f"{rc} {out[:600]}")
+tests["objects of 255 types"] = many_objects
 def any_object():
     """`id<Engine>` as a property, a variable and a result: which type it is, is known as it runs, and no table is asked."""
     rc, out = run(WYVEC, "run", HERE / "tests/protocols_any.wyv")

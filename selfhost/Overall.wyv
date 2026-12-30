@@ -11,6 +11,7 @@
 #import "Functions.wyv"
 #import "Looping.wyv"
 #import "Ready.wyv"
+#import "Kernels.wyv"
 
 /// `LaterMade`: it is not checked here yet
 typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKind;
@@ -22,6 +23,10 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
 @property (strong) Fun *made;
 /// The same with a pool of its own, where that may be of use
 @property (strong) Fun *own;
+/// In place of these if it is a kernel
+@property (strong) Kernel *kernel;
+/// How it is declared, if the system does it or it is written in C
+@property (strong) Sig *sig;
 + (Definition *)named:(String *)symbol kind:(MadeKind)kind;
 /// The functions that it calls
 - (void)calls:(MutableArray<String *> *)out;
@@ -108,7 +113,7 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
         for (Sig *s in n.sigs) {
             BOOL isSystem = [system containsObject:[String stringWithFormat:@"%@ %@", n.name, s.selector]];
             if (!isSystem && s.contracts.symbol.length == 0) { continue; }
-            [self add:[Definition named:[Ready symbol:n.name method:isSystem && s.isMethod selector:s.selector] kind:isSystem ? SystemMade : ForeignMade]];
+            Definition *d = [Definition named:[Ready symbol:n.name method:isSystem && s.isMethod selector:s.selector] kind:isSystem ? SystemMade : ForeignMade]; d.sig = s; [self add:d];
         }
     }
 }
@@ -118,7 +123,10 @@ typedef enum { FunMade, KernelMade, SystemMade, ForeignMade, LaterMade } MadeKin
     Flat *p = self.program; [self.ready method:m of:n];
     if ([self failed]) { return nil; }
     Sig *s = self.ready.sig; String *symbol = [Ready symbol:n.name method:s.isMethod selector:s.selector];
-    if (self.ready.isKernel) { return [Definition named:symbol kind:KernelMade]; }
+    if (self.ready.isKernel) {
+        Definition *k = [Definition named:symbol kind:KernelMade]; k.kernel = [Kernel of:self.ready.body sig:s interface:n.name line:m.sig.line program:p];
+        return [self failed] ? nil : k;
+    }
     Subject *a = [[Subject alloc] init]; a.interface = n.name; a.symbol = symbol; a.line = m.sig.line; [a.body addObjectsFromArray:self.ready.body];
     FileValues *known = [self.ready constants:m of:n]; UInteger k = [self.callees find:s.selector of:n.name method:s.isMethod];
     Verdict *c = [Verdict function:a of:k - 1 in:self.callees constants:known.names program:p];

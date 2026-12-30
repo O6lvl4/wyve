@@ -488,6 +488,8 @@ pub trait Looking: Sync {
     fn function(&self, c: &Checking);
     /// What all of them have become, before what comes after the check
     fn whole(&self, _p: &Prog) {}
+    /// One that is a kernel, by its symbol
+    fn kernel(&self, symbol: &str, made: &E<Kernel>);
 }
 
 impl Program {
@@ -617,7 +619,11 @@ impl Program {
                     Def::Fun(fit(f))
                 }
             } else {
-                Def::Kernel(elab_kernel(iface, &symbol, s, &body, d.line)?)
+                let made = elab_kernel(iface, &symbol, s, &body, d.line);
+                if let Some(l) = looking {
+                    l.kernel(&symbol, &made);
+                }
+                Def::Kernel(made?)
             };
             Ok((symbol, def, with_pool))
         };

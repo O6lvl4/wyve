@@ -41,7 +41,7 @@
         Log(@"== %@", d.symbol);
         switch (d.kind) {
             case FunMade: Log(@"function"); [Writer function:d.made]; break;
-            case KernelMade: Log(@"kernel"); break;
+            case KernelMade: Log(@"kernel"); [d.kernel write]; break;
             case SystemMade: Log(@"system"); break;
             case ForeignMade: Log(@"foreign"); break;
             case LaterMade: Log(@"later"); break;

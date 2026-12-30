@@ -73,6 +73,19 @@ Its programs are in `aimed-ready.txt`.
 typed values of expressions, [`Functions.wyv`](Functions.wyv) goes through the statements,
 and [`Looping.wyv`](Looping.wyv) has loops, blocks, pools, the arrays at the top, and what is asked of the function as a whole. What is not written yet sets `later`, and that function is left out
 of the comparison:
+[`Kernels.wyv`](Kernels.wyv) is the check of kernels, which have no types to find: `mayRun` decides, and `explain` says why not. [`Matrix.wyv`](Matrix.wyv) knows the loops for a matrix unit.
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+
+## The whole way
+
+[`wyvec.wyv`](wyvec.wyv) goes from the files to the checked functions, and needs nothing from Rattle but the texts of the library in `rattle/wyve/src/sources`. [`Parsed.wyv`](Parsed.wyv) makes the
+program for the passes of what the parser gave, [`Chain.wyv`](Chain.wyv) runs them in their order, and [`Overall.wyv`](Overall.wyv) checks all methods of the program, and of the library's those that
+are called. As in Rattle it first reads only what the program names of the library, and all of it if there is a mistake. `later` stands for what is not written yet.
+
+A method with an `@autoreleasepool` needs a name that no other method has: whoever calls one by that name counts as calling a pool, and may not do so in the condition of a loop.
+
+    rattle/dump checked <file>…                   what comes of each function, or the mistakes
+    wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    python3 selfhost/funs.py funs dump wyvec      holds them against each other as well

@@ -5,6 +5,8 @@ there is something in them that is not written in Wyve yet. Besides the programs
 
     wyvec exe selfhost/funs.wyv -o funs        and rattle/dump, built as rattle/wyvec is
     python3 selfhost/funs.py funs dump
+
+With a third one, `wyvec exe selfhost/wyvec.wyv -o front`, it is held against `dump checked` too: that goes the whole way, from the files to the checked functions.
 """
 import random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FUNS, DUMP = (str(Path(p).resolve()) for p in sys.argv[1:3])
+FRONT = str(Path(sys.argv[3]).resolve()) if len(sys.argv) > 3 else None
 EACH = 100
 
 TYPES = ["int", "Int64", "UInteger", "UInt32", "UInt64", "Byte", "BOOL", "float", "double"]
@@ -147,6 +150,39 @@ def made(seed):
         bodies.append(f'{head} {{ {" ".join(statement(r, names) for _ in range(r.randint(0, 3)))} return {expression(r, t, 3)}; }}')
     return "\n".join([TARGETS, *declared, "@end", DONE, *bodies, "@end"])
 
+def kernels(seed):
+    """Kernels, of which about half may not be compiled: each with its contracts, one loop or more, and assignments in and out of them"""
+    r, declared, bodies = random.Random(seed), [], []
+    often = lambda x, *more: x if r.random() < .8 else r.choice(more)
+    def at(i): return often(i, f"{i} + 1", f"{i} - 1", f"2 + {i}", "0", "3", f"{i} + 2305843009213693952", f"{i} - 2305843009213693953", "n")
+    def term(i, deep, own):
+        if deep == 0 or r.random() < .3: return often(r.choice([f"x[{at(i)}]", f"y[{at(i)}]", "k", "1.5f", *own]), "0.0f", "2.0f", f"z[{at(i)}]", "n", "1", "q", i)
+        q = r.random(); one = lambda: term(i, deep - 1, own)
+        return f"({one()} {r.choice('+-*/')} {one()})" if q < .7 else f"-{one()}" if q < .8 else f"exp({one()})" if q < .9 else f"fmaf({one()}, {one()}, {one()})"
+    def puts(i):
+        own, out = [], []
+        for _ in range(r.randint(1, 3)):
+            if r.random() < .15: own.append(f"e{len(own)}"); out.append(f"float {own[-1]} = {term(i, 1, own[:-1])};")
+            else: out.append(f"{r.choice('zzzyzx' if r.random() < .3 else 'zzzy')}[{at(i)}] {often('=', '+=')} {term(i, 2, own)};")
+        return "\n".join(out)
+    for i in range(20):
+        head = f"+ (void)f{i}:({often('const float *', 'float *')}{often('restrict ', '')})x y:(float *{r.choice(['restrict ', ''])})y z:(float *{often('restrict ', '')})z k:(float)k n:(UInteger)n m:(UInteger)m"
+        said = [often("@bounds(x: n, y: n, z: n)", "@bounds(x: n, z: n)", "@bounds(x: n, y: m, z: n)", "@bounds(x: n*m, y: n, z: n)", ""), r.choice(["", "@vectorize(require)", "@vectorize(require)"]),
+                often("", "@profile(airborne)", "@profile(airborne)"), r.choice(["", "", "@limit(n: 64)", "@limit(n: 64, m: 8)"]), r.choice(["", "@effect(reads(x, y), writes(z, y))", "@effect(reads(x), writes(z))"]),
+                often("", "@peak(50%)", "@peak(50%, at: 32)", "@peak(50%, at: 100)")]
+        loops = [f"for (UInteger i = {often('0', '1', '2')}; {often('i', 'i + 1', 'i + 2')} < {often('n', 'm', '16', 'k')}; i++) {{\n{puts('i')}\n}}" if r.random() < .85 else puts("0") for _ in range(often(1, 2, 3))]
+        declared.append("\n".join(x for x in said if x) + f"\n{head};"); bodies.append(f"{head}\n{{\n" + "\n".join(loops) + "\n}")
+    return "\n".join(["@interface K", *declared, "@end\n@implementation K", *bodies, "@end"])
+
+def turned(seed):
+    """The programs with loops for a matrix unit, or a search, with a word or two in them exchanged for others"""
+    r = random.Random(seed); text = (ROOT / r.choice(["tests/matrix.wyv", "tests/product.wyv", "tests/scan.wyv", "examples/matmul.wyv"])).read_text()
+    for _ in range(r.randint(0, 2)):
+        words = [m for m in re.finditer(r"\b[a-z]\w*\b|[-+*<]|==|!=|&&|\|\||\b[0-9.]+f?\b", text) if m[0] not in ("return", "for", "if", "int", "float", "const")]; a, b = r.choice(words), r.choice(words)
+        text = text[:a.start()] + b[0] + text[a.end():]
+    if r.random() < .3: at = r.choice([m.end() for m in re.finditer(r"[;{]\n", text)]); text = text[:at] + "{ }\n" + text[at:]
+    return text
+
 def functions_of(text):
     """What comes of each function, by its name"""
     parts = (p.split(b"\n", 1) for p in re.split(rb"(?:\A|\n)== ", text.rstrip(b"\n"))[1:])
@@ -155,11 +191,11 @@ def functions_of(text):
 def written():
     files = sorted(p for d in ("tests", "examples", "bench") for p in (ROOT / d).rglob("*.wyv") if not {"invalid", "planned"} & set(p.parts))
     small = [t for f in [*sorted((ROOT / "selfhost").glob("aimed*.txt")), ROOT / "selfhost/small.txt"] for t in f.read_text().rstrip("\n").split("\n//////// \n")]
-    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)]
+    return files, small + [made(i) for i in range(200)] + [looping(i) for i in range(100)] + [kernels(i) for i in range(100)] + [turned(i) for i in range(100)]
 
 def held(n, files, d):
     """What is different in these files, and how many programs, functions, and functions with a mistake there are"""
-    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = checked = 0
+    folder = Path(d) / f"out{n}"; folder.mkdir(); programs = functions = wrong = checked = kernels = 0
     subprocess.run([DUMP, "typed", str(folder), *map(str, files)], check=True, timeout=600)
     for i, f in enumerate(files):
         before, after = folder / f"{i}.typed.before", folder / f"{i}.typed.after"
@@ -169,26 +205,54 @@ def held(n, files, d):
         if got != there:
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
-        text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== "); wrong += text.count(b"\nwrong ")
-        mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text)
+            return f"line {at + 1} of what comes out of {f}\n  Wyve:   {shown(got)}\n  Rattle: {shown(there)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0, 0)
+        text = b"\n" + after.read_bytes().partition(b"== whole\n")[0]; programs += 1; functions += text.count(b"\n== ") - text.count(b"\n== kernel "); kernels += text.count(b"\n== kernel "); wrong += text.count(b"\nwrong ")
+        mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text.partition(b"\n== kernel ")[0])
         for x, right in there.items():
             own = got.get(x, b"nothing")
             if own == b"later": continue
             if own != right:
                 a, b = own.split(b"\n"), right.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
                 shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
-                return f"line {at + 1} of what the check makes of {x.decode()} in {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0)
+                return f"line {at + 1} of what the check makes of {x.decode()} in {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}\n{mine.stderr.decode()[-300:]}", (0, 0, 0, 0, 0)
             checked += 1
         before.unlink(); after.unlink()
-    return None, (programs, functions, wrong, checked)
+    return None, (programs, functions, wrong, checked, kernels)
+
+def files_of(text):
+    """What is said of each file, by its path"""
+    parts = (p.split(b"\n", 1) for p in re.split(rb"(?:\A|\n)@@ ", text)[1:])
+    return {p[0].decode(): p[1].rstrip(b"\n") if len(p) > 1 else b"" for p in parts}
+
+def whole(files):
+    """The same for the whole way, from the files on: what is different, and how many programs there are, and how many are not done in Wyve yet"""
+    mine, theirs = (files_of(subprocess.run([*c, *map(str, files)], capture_output=True, timeout=600).stdout) for c in ([FRONT, str(ROOT / "rattle/wyve/src/sources")], [DUMP, "checked"]))
+    later = 0
+    for f in map(str, files):
+        got, there = mine.get(f, b"nothing"), theirs.get(f)
+        if there is None: return f"the one in Rattle says nothing of {f}", (0, 0)
+        if got == b"later": later += 1; continue
+        if b"\nlater" in got and not there.startswith((b"wrong", b"not read")):
+            a, b = functions_of(got), functions_of(there); late = {x for x, y in a.items() if y == b"later"}; later += bool(late)
+            got, there = (b"\n".join(b"== " + x + b"\n" + y for x, y in t.items() if x not in late) for t in (a, b))
+        if got != there:
+            a, b = got.split(b"\n"), there.split(b"\n"); at = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+            shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
+            return f"line {at + 1} of what comes of {f}\n  Wyve:   {shown(a)}\n  Rattle: {shown(b)}", (0, 0)
+    return None, (len(files), later)
 
 with tempfile.TemporaryDirectory() as d:
-    files, small = written(); total = [0, 0, 0, 0]
+    files, small = written(); total = [0] * 5
     for i, t in enumerate(small):
         f = Path(d) / f"small{i}.wyv"; f.write_text(t, newline=""); files.append(f)
     with ThreadPoolExecutor(4) as pool:
         for other, seen in pool.map(lambda n: held(n, files[n::len(files) // EACH + 1], d), range(len(files) // EACH + 1)):
             if other: sys.exit(other)
             total = [a + b for a, b in zip(total, seen)]
-    print(f"{total[0]} programs with {total[1]} functions, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve")
+    if FRONT:
+        with ThreadPoolExecutor(4) as pool:
+            seen = list(pool.map(lambda n: whole(files[n * 20:n * 20 + 20]), range((len(files) + 19) // 20)))
+        for other, _ in seen:
+            if other: sys.exit(other)
+        print(f"{sum(n for _, (n, _) in seen)} programs go the whole way, from the file on, and come out the same; in {sum(k for _, (_, k) in seen)} something is not done in Wyve yet")
+    print(f"{total[0]} programs with {total[1]} functions and {total[4]} kernels, the same; {total[2]} have a mistake. {total[3]} are checked in Wyve")
