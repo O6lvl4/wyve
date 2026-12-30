@@ -5,7 +5,7 @@
 use crate::range::{all_in, bare, bare_code, is_clear, is_clear_on, is_flat, know, Ranges, Span};
 use crate::most::placed;
 use crate::nest::nested;
-use crate::sweep::{sought, swept, turned, unsigned, up_to};
+use crate::sweep::{alone, sought, swept, turned, unsigned, up_to};
 use crate::tell::{last_mark, mark, unmarked};
 use crate::tree::{MathOp, Number, Op};
 use crate::typed::*;
@@ -974,6 +974,14 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
                     let quick = seq(u.first, seq(all, u.last));
                     let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                     // it is over then, if it was that
+                    return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
+                }
+            }
+            if let Some(u) = alone(c, b) {
+                let all = rounds(f, how, &repeat(c.clone(), u.body.clone()), &Vec::new());
+                if all != looked(f, how, c, &u.body, &Vec::new()) {
+                    let quick = u.first.into_iter().rev().fold(seq(all, u.last), |then, s| seq(s, then));
+                    let quick = u.fits.into_iter().rev().fold(quick, |then, c| branch(c, then, Code::Skip));
                     return seq(branch(c.clone(), quick, Code::Skip), looked(f, how, c, b, &Vec::new()));
                 }
             }
