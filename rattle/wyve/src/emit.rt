@@ -165,6 +165,14 @@ fn len_text(n: &str) -> String {
     }
 }
 
+/// `first` is `n - 1`, and `then` takes `i` from that: the `n`. That neither is below 0 is one question, whether `i` is below `n`.
+fn from_the_end<'a>(first: &'a Instr, then: &Instr) -> Option<&'a Opnd> {
+    match (first, then) {
+        (Instr::Bin(Number::UInt64, Op::Sub, d, n, Opnd::Lit(_, 1)), Instr::Bin(Number::UInt64, Op::Sub, _, Opnd::Reg(_, r), _)) if d == r => Some(n),
+        _ => None,
+    }
+}
+
 /// Is `a` below `b`, by the numbers themselves?
 fn is_below(a: &str, b: &str) -> bool {
     matches!((a.parse::<u64>(), b.parse::<u64>()), (Ok(a), Ok(b)) if a < b)
@@ -1028,6 +1036,17 @@ impl<'a> Text<'a> {
                 if matches!(i, Instr::Assume(a, _) if a.starts_with("@")) {
                     continue;
                 }
+            }
+            let from_end = b.code.get(j + 1..).and_then(|rest| rest.iter().find_map(|k| from_the_end(i, k)));
+            if let (Some(n), Instr::Bin(_, _, d, _, _)) = (from_end, i) {
+                self.line(format!("%.r{l}.{d} = sub i64 {}, 1", opnd(l, n)));
+                continue;
+            }
+            if let (Some(n), Instr::Bin(_, _, d, last, k)) = (b.code[..j].iter().find_map(|k| from_the_end(k, i)), i) {
+                self.line(format!("%.o{l}.{j} = icmp uge i64 {}, {}", opnd(l, k), opnd(l, n)));
+                self.guard(&format!("%.o{l}.{j}"), &format!("{l}.{j}"));
+                self.line(format!("%.r{l}.{d} = sub nuw i64 {}, {}", opnd(l, last), opnd(l, k)));
+                continue;
             }
             self.instr(l, j, i);
         }
