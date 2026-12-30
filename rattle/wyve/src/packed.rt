@@ -33,8 +33,33 @@ pub const MOST: &str = "most";
 pub const LEAST: &str = "least";
 /// How large the largest of so many numbers is, whether below 0 or not, but at least 1. With `beside`, only if none of them lies in a
 /// second array, of which it is said how many there are. It gives a number with all bits else
-pub const SIZES: &str = "sizes";
-pub const SIZES_BESIDE: &str = "sizes_beside";
+const SIZES: &str = "sizes";
+const SIZES_BESIDE: &str = "sizes_beside";
+const SIZES_LONG: &str = "sizes_long";
+const SIZES_BESIDE_LONG: &str = "sizes_beside_long";
+
+pub fn sizes_name(t: Number, beside: bool) -> String {
+    String::from(match (t, beside) {
+        (Number::Int64, true) => SIZES_BESIDE_LONG,
+        (Number::Int64, false) => SIZES_LONG,
+        (_, true) => SIZES_BESIDE,
+        _ => SIZES,
+    })
+}
+
+pub fn is_sizes(how: &str) -> bool {
+    matches!(how, SIZES | SIZES_BESIDE | SIZES_LONG | SIZES_BESIDE_LONG)
+}
+
+/// At least how large the largest of these is. For 64 bits, where there may be no instruction for the larger of two, it is up to twice
+/// that.
+pub fn size_of_all(t: Number, all: &[u64]) -> u64 {
+    if t == Number::Int64 {
+        all.iter().fold(0, |any, x| any | (*x as i64 ^ (*x as i64 >> 63)) as u64) + 1
+    } else {
+        all.iter().fold(1, |most, x| most.max((*x as u32 as i32).unsigned_abs() as u64))
+    }
+}
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -112,7 +137,7 @@ pub fn dotted(s: i32, x: &[i32], y: &[i32]) -> u64 {
 /// What a function that looks for the largest goes through: the words after `most` or `least` say it.
 pub fn kind_of(how: &str) -> Number {
     match how.split_once('_') {
-        Some((MOST | LEAST, "long")) => Number::Int64,
+        Some((MOST | LEAST | SIZES, "long")) | Some((SIZES, "beside_long")) => Number::Int64,
         Some((MOST | LEAST, "double")) => Number::Double,
         Some((MOST | LEAST, "float")) => Number::Float,
         _ => T,
@@ -235,16 +260,21 @@ fn place_of(how: &str) -> String {
     s
 }
 
-/// With 32 at a time, for 32 and more: the last ones are looked at once more if they are no 32.
-fn sizes(beside: bool) -> String {
-    let v = "<16 x i32>";
-    let (name, to, many) = if beside { (SIZES_BESIDE, "ptr nocapture readonly %o, ", "i32 %held, ") } else { (SIZES, "", "") };
-    let mut s = format!("\ndefine internal i64 @wyve_packed_{name}({to}ptr nocapture readonly %x0, {many}i64 %n) nounwind alwaysinline {{\nstart:\n  %end = sub i64 %n, 32\n");
+/// With 256 bytes at a time, for 32 numbers and more: the last ones are looked at once more if they are no 32.
+fn sizes(how: &str) -> String {
+    let long = kind_of(how) == Number::Int64;
+    let beside = matches!(how, SIZES_BESIDE | SIZES_BESIDE_LONG);
+    // so many in one, and so many of these at a time
+    let (v, e, n, times, shift) = if long { ("<8 x i64>", "i64", 8, 4, 3) } else { ("<16 x i32>", "i32", 16, 2, 2) };
+    let (to, many) = if beside { ("ptr nocapture readonly %o, ", format!("{e} %held, ")) } else { ("", String::new()) };
+    let mut s = format!("\ndefine internal i64 @wyve_packed_{how}({to}ptr nocapture readonly %x0, {many}i64 %n) nounwind alwaysinline {{\nstart:\n  %end = sub i64 %n, 32\n");
     if beside {
+        s.push_str(if long { "  %many = add i64 %held, 0\n" } else { "  %many = zext i32 %held to i64\n" });
         for l in [
-            "%to = ptrtoint ptr %o to i64", "%at = ptrtoint ptr %x0 to i64", "%many = zext i32 %held to i64", "%bytes = shl i64 %n, 2", "%its = shl i64 %many, 2",
-            "%after = sub i64 %to, %at", "%before = sub i64 %at, %to", "%one = icmp uge i64 %after, %bytes", "%two = icmp uge i64 %before, %its",
-            "%apart = and i1 %one, %two", "br i1 %apart, label %loop, label %none",
+            String::from("%to = ptrtoint ptr %o to i64"), String::from("%at = ptrtoint ptr %x0 to i64"), format!("%bytes = shl i64 %n, {shift}"),
+            format!("%its = shl i64 %many, {shift}"), String::from("%after = sub i64 %to, %at"), String::from("%before = sub i64 %at, %to"),
+            String::from("%one = icmp uge i64 %after, %bytes"), String::from("%two = icmp uge i64 %before, %its"),
+            String::from("%apart = and i1 %one, %two"), String::from("br i1 %apart, label %loop, label %none"),
         ] {
             s.push_str(&format!("  {l}\n"));
         }
@@ -252,26 +282,26 @@ fn sizes(beside: bool) -> String {
         s.push_str("  br label %loop\n");
     }
     s.push_str("loop:\n  %i = phi i64 [ 0, %start ], [ %next, %loop ]\n");
-    for k in 0..2 {
-        s.push_str(&format!("  %a{k} = phi {v} [ zeroinitializer, %start ], [ %b{k}, %loop ]\n  %c{k} = phi {v} [ zeroinitializer, %start ], [ %d{k}, %loop ]\n"));
+    for k in 0..times {
+        s.push_str(&format!("  %a{k} = phi {v} [ zeroinitializer, %start ], [ %b{k}, %loop ]\n"));
+        if !long {
+            s.push_str(&format!("  %c{k} = phi {v} [ zeroinitializer, %start ], [ %d{k}, %loop ]\n"));
+        }
     }
-    for k in 0..2 {
-        s.push_str(&format!("  %i{k} = add nuw i64 %i, {}\n  %p{k} = getelementptr inbounds i32, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align 4\n", 16 * k));
-        s.push_str(&format!("  %b{k} = call {v} @llvm.smax.v16i32({v} %a{k}, {v} %e{k})\n  %d{k} = call {v} @llvm.smin.v16i32({v} %c{k}, {v} %e{k})\n"));
+    for k in 0..times {
+        s.push_str(&format!("  %i{k} = add nuw i64 %i, {}\n  %p{k} = getelementptr inbounds {e}, ptr %x0, i64 %i{k}\n  %e{k} = load {v}, ptr %p{k}, align {}\n", n * k, 1 << shift));
+        s.push_str(&if long {
+            format!("  %s{k} = ashr {v} %e{k}, splat (i64 63)\n  %u{k} = xor {v} %e{k}, %s{k}\n  %b{k} = or {v} %a{k}, %u{k}\n")
+        } else {
+            format!("  %b{k} = call {v} @llvm.smax.v16i32({v} %a{k}, {v} %e{k})\n  %d{k} = call {v} @llvm.smin.v16i32({v} %c{k}, {v} %e{k})\n")
+        });
     }
-    for l in [
-        "%is.last = icmp eq i64 %i, %end", "%on = add nuw i64 %i, 32", "%next = call i64 @llvm.umin.i64(i64 %on, i64 %end)", "br i1 %is.last, label %all, label %loop",
-    ] {
-        s.push_str(&format!("  {l}\n"));
-    }
-    s.push_str(&format!("all:\n  %b = call {v} @llvm.smax.v16i32({v} %b0, {v} %b1)\n  %d = call {v} @llvm.smin.v16i32({v} %d0, {v} %d1)\n"));
-    s.push_str(&format!("  %most = call i32 @llvm.vector.reduce.smax.v16i32({v} %b)\n  %least = call i32 @llvm.vector.reduce.smin.v16i32({v} %d)\n"));
-    for l in [
-        "%up = sext i32 %most to i64", "%low = sext i32 %least to i64", "%down = sub i64 0, %low", "%size = call i64 @llvm.smax.i64(i64 %up, i64 %down)",
-        "%said = call i64 @llvm.smax.i64(i64 %size, i64 1)", "ret i64 %said",
-    ] {
-        s.push_str(&format!("  {l}\n"));
-    }
+    s.push_str("  %is.last = icmp eq i64 %i, %end\n  %on = add nuw i64 %i, 32\n  %next = call i64 @llvm.umin.i64(i64 %on, i64 %end)\n  br i1 %is.last, label %all, label %loop\nall:\n");
+    s.push_str(&if long {
+        format!("  %x = or {v} %b0, %b1\n  %y = or {v} %b2, %b3\n  %z = or {v} %x, %y\n  %any = call i64 @llvm.vector.reduce.or.v8i64({v} %z)\n  %said = add i64 %any, 1\n  ret i64 %said\n")
+    } else {
+        format!("  %b = call {v} @llvm.smax.v16i32({v} %b0, {v} %b1)\n  %d = call {v} @llvm.smin.v16i32({v} %d0, {v} %d1)\n  %most = call i32 @llvm.vector.reduce.smax.v16i32({v} %b)\n  %least = call i32 @llvm.vector.reduce.smin.v16i32({v} %d)\n  %up = sext i32 %most to i64\n  %low = sext i32 %least to i64\n  %down = sub i64 0, %low\n  %size = call i64 @llvm.smax.i64(i64 %up, i64 %down)\n  %said = call i64 @llvm.smax.i64(i64 %size, i64 1)\n  ret i64 %said\n")
+    });
     s.push_str(if beside { "none:\n  ret i64 -1\n}\n" } else { "}\n" });
     s
 }
@@ -563,14 +593,14 @@ fn fours(k: i32) -> String {
 /// taken in another way, and all that they read is as it was: something may not fit, or the array that is written lies in one that is
 /// read, and not at its beginning, so that one round may need what one before it wrote.
 pub fn function(how: &str, arm: bool, x86: bool) -> String {
+    if is_sizes(how) {
+        return sizes(how);
+    }
     if how == MOST || how == LEAST {
         return place_of(how);
     }
     if is_place(how) {
         return place_of_others(how);
-    }
-    if how == SIZES || how == SIZES_BESIDE {
-        return sizes(how == SIZES_BESIDE);
     }
     let few = how.strip_prefix(BRIEF);
     let span = how.strip_prefix(SPAN);
