@@ -4681,8 +4681,11 @@ def numbers_in(k):
         with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(one, range(k, len(WITH_NUMBERS_IN), CHANCE_PARTS))); list(pool.map(by_chance, range(k, 40, CHANCE_PARTS)))
 
 GROUPS = '@interface R : Struct\n@property MutableArray<int> *a;\n@property MutableDictionary<int> *m;\n@end\n@implementation R\n@end\n@interface U\n+ (int)sum:(Dictionary<R> *)d;\n+ (void)add:(MutableDictionary<R> *)d;\n+ (MutableDictionary<R> *)made;\n+ (int)rows:(Array<R> *)v;\n@end\n@implementation U\n+ (int)sum:(Dictionary<R> *)d { int t = 0; for (String *k in d) { R r = d[k]; for (int x in r.a) { t += x; } } return t; }\n+ (void)add:(MutableDictionary<R> *)d { R r = d[@"a"]; [r.a addObject:50]; d[@"a"] = r; }\n+ (MutableDictionary<R> *)made { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:1]; d[@"z"] = r; return d; }\n+ (int)rows:(Array<R> *)v { return v[0].m[@"k"]; }\n@end\n'
+GROUPS += '@interface B : Struct\n@property MutableDictionary<R> *d;\n@end\n@implementation B\n@end\n'
 GROUPS_MAIN = 'int main(void) { MutableDictionary<R> *d = [MutableDictionary dictionary]; R r; [r.a addObject:3]; r.m[@"k"] = 8; '
 WITH_GROUPS = [
+    ('B b; b.d[@"a"] = r; [b.d[@"a"].a addObject:4]; b.d[@"a"].a[0] = 9; b.d[@"b"].a = @[1, 2]; Log(@"%lu %d %d", b.d[@"a"].a.count, b.d[@"a"].a[0], b.d[@"b"].a[1]);', '2 9 2'),
+    ('B b; b.d[@"a"] = r; for (int x in b.d[@"a"].a) { [b.d[@"a"].a addObject:x + 1]; } Array<int> *xs = b.d[@"a"].a; [b.d[@"a"].a removeAllObjects]; Log(@"%lu %d %lu %lu", xs.count, xs[1], b.d[@"a"].a.count, b.d[@"q"].a.count);', '2 4 0 0'),
     ('d[@"a"] = r; Log(@"%d %lu", d[@"a"].a[0], d[@"a"].a.count);', '3 1'),
     ('d[@"a"] = r; [d[@"a"].a addObject:4]; Log(@"%lu", d[@"a"].a.count);', '2'),
     ('[d[@"n"].a addObject:4]; Log(@"%lu", d[@"n"].a.count);', '1'),

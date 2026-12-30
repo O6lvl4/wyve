@@ -3,7 +3,7 @@
 @property MutableArray<HELD> *kValues;
 @property MutableArray<UInteger> *kSlots;
 EXTRA- (UInteger)many;
-- (UInteger)find:(TYPE)key;
+- (UInteger)kFind:(TYPE)key;
 - (UInteger)place:(TYPE)key;
 - (VALUE)at:(TYPE)key;
 - (void)put:(VALUE)v forKey:(TYPE)key;
@@ -29,7 +29,7 @@ KEEPING- (UInteger)many { UInteger n = self.kKeys.count; return n == 0 ? 0 : n -
     while (self.kSlots[at] != 0 && self.kKeys[self.kSlots[at]] != key) { at = (at + 1) & last; }
     return at;
 }
-- (UInteger)find:(TYPE)key {
+- (UInteger)kFind:(TYPE)key {
     if (self.kSlots.count == 0) { return 0; }
     return self.kSlots[[self slotOf:key]];
 }
@@ -62,9 +62,9 @@ KEEPING- (UInteger)many { UInteger n = self.kKeys.count; return n == 0 ? 0 : n -
     }
     return k;
 }
-- (VALUE)at:(TYPE)key { UInteger k = [self find:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
+- (VALUE)at:(TYPE)key { UInteger k = [self kFind:key]; if (k == 0) { NONE_GIVEN } return AT(k); }
 - (void)put:(VALUE)v forKey:(TYPE)key { UInteger k = [self place:key]; PUT }
-ADDING- (BOOL)containsKey:(TYPE)key { return [self find:key] != 0; }
+ADDING- (BOOL)containsKey:(TYPE)key { return [self kFind:key] != 0; }
 // The last key gets the number of this one.
 - (void)drop:(TYPE)key {
     if (self.kSlots.count == 0) { return; }

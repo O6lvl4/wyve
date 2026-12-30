@@ -238,7 +238,7 @@ fn renamed(s: &str) -> Option<&'static str> {
         "objectForKey:" => "at:",
         "setObject:forKey:" => "put:forKey:",
         "removeObjectForKey:" => "drop:",
-        "#find:" => "find:",
+        "#find:" => "kFind:",
         "#place:" => "place:",
         "removeAllObjects" => "clear",
         "count" => "many",
@@ -452,10 +452,14 @@ impl<'a> Maps<'a> {
                     return Ok(Expr::Cond(Box::new(is_none), Box::new(Expr::Int(0)), Box::new(index(&format!("{d}.{VALUES}.{way}.count"), find()))));
                 }
                 if !sure {
-                    return unsupported(line, String::from("an array in a dictionary in a struct, where it may not be asked for: give it a name first, as in `Wyve$Array<int> *xs = p.d[key];`"));
+                    return unsupported(line, String::from("all of an array in a dictionary in a struct, where it may not be asked for: give it a name first, as in `Wyve$Array<int> *xs = p.d[key];`"));
                 }
                 self.count += 1;
                 let one = format!("one${}", self.count);
+                if !self.is_text_at(&held, &way) {
+                    first.append(&mut self.lent(&self.item(&held, &way), &one, &d, &way, k, line));
+                    return Ok(Expr::Var(if more.is_empty() { one } else { format!("{one}.{more}") }));
+                }
                 first.push(Stmt::Record(held, one.clone(), vec![index(&d, k)], false, line));
                 let path = if more.is_empty() { format!("{one}.{way}") } else { format!("{one}.{way}.{more}") };
                 return Ok(Expr::Var(path));
@@ -464,6 +468,16 @@ impl<'a> Maps<'a> {
         // `p.d[key][j]` is an element of a variable's array, then
         if let Expr::Send(to, f, all) = e {
             if f == "#character:" {
+                if let Expr::Index(x, k) = &**to {
+                    // `p.d[key][j]`: right there, and nothing is copied. For a key that is not there it stops the program, as `j` is not
+                    // less than 0.
+                    if let Some((d, _, way, _)) = self.array_in(env, x).filter(|f| f.3.is_empty()) {
+                        let k = self.named_first(env, k, line, sure, first)?;
+                        let j = self.named_first(env, &all[0], line, sure, first)?;
+                        let there = index(&format!("{d}.{VALUES}.{way}"), Expr::Call(d.clone(), String::from("#find:"), vec![k]));
+                        return Ok(Expr::Send(Box::new(there), f.clone(), vec![j]));
+                    }
+                }
                 if let Expr::Var(y) = self.named_first(env, to, line, sure, first)? {
                     return Ok(index(&y, self.named_first(env, &all[0], line, sure, first)?));
                 }
@@ -475,6 +489,27 @@ impl<'a> Maps<'a> {
             es.push(self.named_first(env, a, line, sure, first)?);
         }
         Ok(e.rebuilt(es))
+    }
+
+    fn is_text_at(&self, held: &str, way: &str) -> bool {
+        let mut of = String::from(held);
+        for f in way.split('.') {
+            of = self.program.part(&of, f).cloned().unwrap_or(String::new());
+        }
+        is_map(&of)
+    }
+
+    /// `x` as a name for `p.d[key].xs`, with nothing copied: `texts.rt` sees to it that it stays what it is. For a key that is not
+    /// there it is empty.
+    fn lent(&self, of: &str, x: &str, d: &str, way: &str, key: Expr, line: u64) -> Vec<Stmt> {
+        let at = format!("{x}$at");
+        let find = Expr::Call(String::from(d), String::from("#find:"), vec![key]);
+        let is_none = Expr::Binary(Op::Eq, Box::new(var(&at)), Box::new(Expr::Int(0)));
+        let there = index(&format!("{d}.{VALUES}.{way}"), var(&at));
+        vec![
+            Stmt::Declare(Number::UInt64, at, find, line),
+            Stmt::Pointer(String::from(of), String::from(x), Expr::Cond(Box::new(is_none), Box::new(Expr::Int(0)), Box::new(there)), line),
+        ]
     }
 
     /// `[p.d[key].xs addObject:e]`, `p.d[key].xs[j] = e` and `p.d[key].xs = ys`: there is a struct for the key from now on, and what
@@ -738,7 +773,7 @@ impl<'a> Maps<'a> {
         if s == format!("allValues{INTO}") {
             return Ok("allValues__into:");
         }
-        match renamed(s).or(["at:", "put:forKey:", "add:forKey:", "drop:", "clear", "many", "find:", "place:"].iter().find(|m| **m == s).copied()) {
+        match renamed(s).or(["at:", "put:forKey:", "add:forKey:", "drop:", "clear", "many", "kFind:", "place:"].iter().find(|m| **m == s).copied()) {
             Some(m) => Ok(m),
             None => wrong(line, format!("a dictionary in a struct has `d[key]`, `d.count`, `containsKey:`, `keyAtIndex:`, `valueAtIndex:`, `allKeys`, `allValues`, `removeObjectForKey:` and `removeAllObjects`; there is no `{s}`")),
         }
@@ -876,6 +911,18 @@ impl<'a> Maps<'a> {
             if let Some(all) = self.changed_in(&env, s) {
                 out.push(Stmt::If(Expr::Bool(true), self.stmts(&env, &all)?, Vec::new(), line));
                 continue;
+            }
+            // `Array<int> *xs = p.d[key].xs;`
+            if let Stmt::Pointer(ty, x, Expr::Index(a, k), _) = s {
+                if let Some((d, held, way, _)) = self.array_in(&env, a).filter(|f| f.3.is_empty()) {
+                    if !ty.starts_with("mutable ") && !self.is_text_at(&held, &way) {
+                        out.append(&mut self.stmts(&env, &self.lent(ty, x, &d, &way, (**k).clone(), line))?);
+                        if let Some(h) = after(&env, s) {
+                            env.insert(0, h);
+                        }
+                        continue;
+                    }
+                }
             }
             let mut first = Vec::new();
             let mut es = Vec::new();

@@ -278,7 +278,7 @@ fn has_choice(e: &Expr) -> bool {
 
 /// Is it the same whenever it is asked? As `is_pure`, but looking for a key in a dictionary may be in it.
 fn is_plain(e: &Expr) -> bool {
-    let finds = |x: &str, s: &str| x == "Wyve$Table" && s.starts_with("find:") || x.starts_with("Wyve$Numbers") && s.starts_with("find:");
+    let finds = |x: &str, s: &str| s == "kFind:" || x == "Wyve$Table" && s.starts_with("find:") || x.starts_with("Wyve$Numbers") && s.starts_with("find:");
     !e.any(&|e| match e {
         Expr::Call(x, s, _) => !finds(x, s),
         Expr::Send(..) | Expr::Block(..) => true,
@@ -975,6 +975,9 @@ impl<'a> Texts<'a> {
     /// What puts all of the array `e` in a struct into the array `x`.
     fn filling(&self, x: &str, e: &Expr, line: u64) -> Stmt {
         let put = |s: &str, e: Expr| Stmt::Do(Expr::Call(String::from(x), String::from(s), vec![e]), line);
+        if let Expr::Cond(q, _, there) = e {
+            return Stmt::If((**q).clone(), Vec::new(), vec![self.filling(x, there, line)], line);
+        }
         let of = self.holding();
         if Number::named(&of).is_some() && of != "BOOL" {
             return put("addObjectsFromArray:", e.clone());
@@ -990,6 +993,7 @@ impl<'a> Texts<'a> {
     /// Is it an array in a struct?
     fn is_list(&self, e: &Expr) -> bool {
         self.of_lists() && match e {
+            Expr::Cond(_, none, there) => **none == Expr::Int(0) && matches!(&**there, Expr::Index(_, _)) && self.is_list(there),
             Expr::Var(y) => matches!(self.at(y), Some((_, d, Got::Text)) if d.single),
             Expr::Index(_, i) if matches!(&**i, Expr::Call(at, _, _) if at == AT) => false,
             Expr::Index(a, _) => matches!(self.at(a), Some((_, d, Got::Text)) if !d.single),
@@ -1269,6 +1273,10 @@ impl<'a> Texts<'a> {
     /// The number for a string, in the text `want`.
     fn put(&mut self, e: &Expr, want: &str) -> E<Expr> {
         let (e, shared) = match unmarked(e) {
+            (Expr::Cond(q, none, there), LENT) => {
+                let there = self.put(&marked(LENT, (**there).clone()), want)?;
+                return Ok(Expr::Cond(Box::new(self.expr(q)?), none.clone(), Box::new(there)));
+            }
             (e, LENT) => (e.clone(), true),
             _ => (self.uncopied(e), !self.change()),
         };
@@ -2213,6 +2221,8 @@ impl<'a> Texts<'a> {
         match e {
             Expr::Var(y) => self.is_unchanged(&self.head(y), b),
             Expr::Index(a, i) => is_plain(i) && self.is_unchanged(&self.head(a), b),
+            // of a dictionary in a struct: see `lent` in `maps.rt`
+            Expr::Cond(_, none, there) => **none == Expr::Int(0) && self.comes_unchanged(there, b),
             _ => false,
         }
     }
