@@ -33,7 +33,7 @@ const USAGE: &str = "usage: wyvec check|build|talk|run|oracle|peak <file.wyv> [-
 /// How hard clang works on programs and libraries. `-O3` copies the ways through a loop's branches and puts more calls in
 /// place, but it also writes out all rounds of a loop of up to twenty, which is slower: the limit for that is the one of
 /// `-O2`. Only scans carry LLVM's hint to be put in place, and they are to be.
-const LEVEL: [&str; 5] = ["-O3", "-mllvm", "-unroll-threshold=150", "-mllvm", "-inlinehint-threshold=700"];
+const LEVEL: [&str; 6] = ["-O3", "-fno-slp-vectorize", "-mllvm", "-unroll-threshold=150", "-mllvm", "-inlinehint-threshold=700"];
 /// For a program that is built again and again: about as fast as with `LEVEL`, but for the loops that have several forms there.
 const QUICK_LEVEL: [&str; 1] = ["-O1"];
 
