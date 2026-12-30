@@ -7158,6 +7158,26 @@ def own_arrays_structs():
         rc, out = run(WYVEC, "run", HERE / "tests/own_arrays_structs.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out.splitlines()) == (0, lines), (out, lines))
 tests["own arrays given to structs"] = own_arrays_structs
 
+STRUCTS_IN_STRUCTS = """l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l2 1 20000000000 | 7 changed, and longer than it was before 0 0.50 202 | -2 other 1 0.50 0
+l50 1 500000000000 | 50 type 50 0 12.50 200 | -50 other 0 0.50 0
+l3 0 30000000000 | 77 type 50 0 7.50 200 | -3 other 1 3.00 0
+l101 0 1010000000000 | 101 type 101 0 25.25 201 | -101 other 0 0.50 0
+l102 1 1020000000000 | 102 type 102 1 25.50 202 | -102 other 0 0.50 0
+l0 1 0 | 0 type 0 1 3.00 200 | 0 other 0 0.50 0
+10 3.00 6
+"""
+
+def structs_in_structs_of_objects():
+    """An object has an array of structs with structs in them, three deep, and each part of them can be read and set."""
+    for how in ([], ["--quick"]):
+        rc, out = run(WYVEC, "run", HERE / "tests/structs_in_structs_of_objects.wyv", *how, env={"MallocScribble": "1", "MallocPreScribble": "1"}); expect((rc, out) == (0, STRUCTS_IN_STRUCTS), out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"; rest = "@interface O : Object\n@property (strong) MutableArray<A> *as;\n@end\n@implementation O\n@end\nint main(void) { O *o = [[O alloc] init]; Log(@\"%d\", o.as == nil); return 0; }\n"
+        for top in ("typedef struct { B b; } A;\ntypedef struct { int k; A a; } B;\n", "typedef struct { int k; A a; } A;\n", "@interface W : Struct\n@property MutableArray<int> *xs;\n@end\n@interface A : Struct\n@property W w;\n@end\n"):
+            f.write_text(top + rest); rc, out = run(WYVEC, "check", f); expect(rc in (1, 3) and "no number, no string and no struct" in out, (top, rc, out))
+tests["structs in structs of objects"] = structs_in_structs_of_objects
+
 # New tests go above this line: what is added below it is run by each of the machines that share the tests in CI.
 # `test.py 1/2` and `test.py 2/2` do half of them each. `test.py quick` leaves out those that break the emitted code on
 # purpose, to see that the oracle and the tests in C notice: they are about these, not about wyvec. `test.py catches` does

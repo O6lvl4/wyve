@@ -244,7 +244,16 @@ pub fn methods(counts: bool) -> String {
 pub struct Element {
     pub name: String,
     pub parts: Vec<(String, String, String, u64)>,
+    /// The structs in it, each with its type; what is in those is in `parts`
+    pub inner: Vec<(String, String)>,
+    /// How the parts are put together, with `#2` for the third
+    pub shape: String,
     pub size: u64,
+}
+
+/// What sets the field `x`, `type.kind`, of an element
+pub fn setter(x: &str) -> String {
+    format!("put{}", x.replace('.', "$"))
 }
 
 impl Element {
@@ -256,6 +265,20 @@ impl Element {
     pub fn kind(&self) -> (u64, u64) {
         if self.has_texts() { (SIZE + 16, 65534 * 65536) } else { (SIZE, 65536) }
     }
+}
+
+/// `shape` with `all` in it.
+fn shaped(shape: &str, all: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = shape;
+    while let Some((before, after)) = rest.split_once('#') {
+        let end = after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len());
+        out.push_str(before);
+        out.push_str(after[..end].parse().ok().and_then(|k: usize| all.get(k)).map_or("", |s| s.as_str()));
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The same methods for an array of numbers, strings or structs. The strings are copies that the array has.
@@ -270,7 +293,7 @@ pub fn methods_of_values(t: &Element) -> String {
         } else {
             format!("[Wyve$Heap read{}:all offset:{} + {}]", p.2, at(i), p.3)
         }).collect();
-        if is_one { format!("return {};", all[0]) } else { format!("{of} e = {{{}}}; return e;", all.join(", ")) }
+        if is_one { format!("return {};", all[0]) } else { format!("{of} e = {}; return e;", shaped(&t.shape, &all)) }
     };
     let put = |p: &(String, String, String, u64), i: &str, e: &str| if p.2 == "Text" {
         format!("[Wyve$Heap giveAt:all offset:{} + {} string:{e}];", at(i), p.3)
@@ -338,7 +361,11 @@ pub fn methods_of_values(t: &Element) -> String {
         one(&format!("(void)in:(Wyve$UInt64)list remove:({of})e"), &format!("Wyve$UInt64 k = {count}; while (k > 0) {{ k -= 1; if ({}) {{ [{whose} in:list removeAt:k]; }} }}", same.replace("PLACE", "k")));
     } else {
         for p in t.parts.iter() {
-            one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i put{}:({})e", p.0, p.1), &format!("{there} {}", put(p, "i", "e")));
+            one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i {}:({})e", setter(&p.0), p.1), &format!("{there} {}", put(p, "i", "e")));
+        }
+        for (x, ty) in t.inner.iter() {
+            let all: Vec<String> = t.parts.iter().filter_map(|p| Some(put(p, "i", &format!("e.{}", p.0.strip_prefix(x.as_str())?.strip_prefix('.')?)))).collect();
+            one(&format!("(void)in:(Wyve$UInt64)list at:(Wyve$UInt64)i {}:({ty})e", setter(x)), &format!("{there} {}", all.join(" ")));
         }
     }
     format!("@interface {whose}\n{heads}@end\n@implementation {whose}\n{bodies}@end\n")

@@ -1677,7 +1677,7 @@ impl Method<'_> {
                             if !does_change(&ty) {
                                 return wrong(l, format!("an `{ty} *` does not change: `{} *` is one that does", as_kind(&ty, true)));
                             }
-                            if rest.contains('.') || !self.heap.fields.iter().any(|f| f.0 == of && f.1 == rest) {
+                            if !self.heap.fields.iter().any(|f| f.0 == of && f.1 == rest) {
                                 return wrong(l, format!("`{of}` has no property `{rest}`"));
                             }
                             let mut new = self.plain(&env, e, l)?;
@@ -1689,7 +1689,7 @@ impl Method<'_> {
                                 let old = Expr::Send(Box::new(self.element(&env, list.clone(), i, l)?.0), format!(".{rest}"), Vec::new());
                                 new = Expr::Binary(Op::Add, Box::new(old), Box::new(new));
                             }
-                            Expr::Call(methods_for(&ty), format!("in:at:put{rest}:"), vec![list.0, at, new])
+                            Expr::Call(methods_for(&ty), format!("in:at:{}:", crate::lists::setter(rest)), vec![list.0, at, new])
                         } else {
                             let mut one = self.element(&env, list, i, l)?;
                             let last = match rest.rsplit_once('.') {
@@ -1986,6 +1986,33 @@ fn steady(e: &Expr) -> bool {
 }
 
 impl Program {
+    /// The numbers and strings of a struct, one beside the other, with those of the structs in it: `type.kind` is one of them. What it
+    /// gives is how they are put together again, with `#2` for the third. Or it says which field of which struct is something else.
+    fn side_by_side(&self, name: &str, way: &str, parts: &mut Vec<(String, String, String, u64)>, inner: &mut Vec<(String, String)>, at: (&mut u64, &mut u64)) -> Result<String, (String, String)> {
+        let (size, most) = at;
+        let mut shape = Vec::new();
+        for (x, n) in self.fields(name).into_iter().flatten() {
+            let path = format!("{way}{x}");
+            let (of, how, w, len) = match self.part(name, x) {
+                Some(t) if t == "Wyve$String" => (String::from("Wyve$String *"), "Text", 8, 16),
+                // two that hold each other have no end
+                Some(t) if way.split('.').count() < 16 && self.fields(t).is_some_and(|f| !f.is_empty()) => {
+                    shape.push(self.side_by_side(t, &format!("{path}."), parts, inner, (&mut *size, &mut *most))?);
+                    inner.push((path, t.clone()));
+                    continue;
+                }
+                Some(_) => return Err((String::from(name), x.clone())),
+                None => (String::from(n.name()), width(*n).0, width(*n).1, width(*n).1),
+            };
+            *size = (*size + w - 1) / w * w;
+            shape.push(format!("#{}", parts.len()));
+            parts.push((path, of, String::from(how), *size));
+            *size += len;
+            *most = (*most).max(w);
+        }
+        Ok(format!("{{{}}}", shape.join(", ")))
+    }
+
     /// The types of arrays of numbers and structs that are properties of objects, and what those hold.
     fn arrays_of_values(&mut self, kinds: &mut Vec<Kind>) -> E<Vec<crate::lists::Element>> {
         let mut all: Vec<crate::lists::Element> = Vec::new();
@@ -2007,6 +2034,8 @@ impl Program {
                     continue;
                 }
                 let mut parts = Vec::new();
+                let mut inner = Vec::new();
+                let mut shape = String::from("#0");
                 let mut size = 0;
                 let mut most = 1;
                 match (Number::named(&name), self.fields(&name)) {
@@ -2018,29 +2047,16 @@ impl Program {
                         parts.push((String::new(), String::from("Wyve$String *"), String::from("Text"), 0));
                         size = 16;
                     }
-                    (None, Some(fs)) => for (x, n) in fs.iter() {
-                        if self.part(&name, x).is_some_and(|t| t == "Wyve$String") {
-                            size = (size + 7) / 8 * 8;
-                            parts.push((x.clone(), String::from("Wyve$String *"), String::from("Text"), size));
-                            size += 16;
-                            most = 8;
-                            continue;
-                        }
-                        if self.part(&name, x).is_some() {
-                            return unsupported(c.line, format!("`{f}`, an array of the struct `{name}`, whose `{x}` is no number and no string, in an `Object`"));
-                        }
-                        let (how, w) = width(*n);
-                        size = (size + w - 1) / w * w;
-                        parts.push((x.clone(), String::from(n.name()), String::from(how), size));
-                        size += w;
-                        most = most.max(w);
+                    (None, Some(_)) => match self.side_by_side(&name, "", &mut parts, &mut inner, (&mut size, &mut most)) {
+                        Ok(text) => shape = text,
+                        Err((of, x)) => return unsupported(c.line, format!("`{f}`, an array of the struct `{name}`, where `{x}` of `{of}` is no number, no string and no struct of these, in an `Object`")),
                     },
                     (None, None) => return wrong(c.line, format!("`{name}`, which `{f}` holds, is no number and no struct; objects are held as `MutableArray<{name} *> *`")),
                 }
                 if parts.is_empty() {
                     return wrong(c.line, format!("`{name}`, which `{f}` holds, has no properties"));
                 }
-                let element = crate::lists::Element { name, parts, size: (size + most - 1) / most * most };
+                let element = crate::lists::Element { name, parts, inner, shape, size: (size + most - 1) / most * most };
                 if element.has_texts() && element.size > 512 {
                     return unsupported(c.line, format!("`{f}`, whose elements have more than 512 bytes, with strings,"));
                 }
@@ -2246,7 +2262,7 @@ impl Program {
         self.arrays(&mut kinds)?;
         let held = self.arrays_of_values(&mut kinds)?;
         let numbers: Vec<String> = held.iter().filter(|e| e.parts[0].0.is_empty()).map(|e| e.name.clone()).collect();
-        let fields: Vec<(String, String)> = held.iter().flat_map(|e| e.parts.iter().filter(|p| !p.0.is_empty()).map(move |p| (e.name.clone(), p.0.clone()))).collect();
+        let fields: Vec<(String, String)> = held.iter().flat_map(|e| e.parts.iter().map(|p| &p.0).chain(e.inner.iter().map(|p| &p.0)).filter(|p| !p.is_empty()).map(move |p| (e.name.clone(), p.clone()))).collect();
         let spots: Vec<(String, Place)> = held.iter().flat_map(|e| e.parts.iter().filter_map(move |p| {
             let held = if p.2 == "Text" { Held::Text } else { Held::Number(Number::named(&p.1)?) };
             Some((e.name.clone(), Place { name: p.0.clone(), held, offset: p.3, kind: None, by: None }))
