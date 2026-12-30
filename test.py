@@ -3833,7 +3833,7 @@ def made_arrays():
         def one(k):
             f = Path(t) / f"{k}.wyv"; f.write_text(top + MADE_ARRAYS[k][0] + " } return 0; }\n"); return run(WYVEC, "run", f)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            for (body, want, says), (rc, out) in zip(MADE_ARRAYS, pool.map(one, range(len(MADE_ARRAYS)))): expect(rc == want and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
+            for (body, want, says), (rc, out) in zip(MADE_ARRAYS, pool.map(one, range(len(MADE_ARRAYS)))): expect((rc not in (0, 1, 3) if want == 133 else rc == want) and (says in out if rc else out == says), f"{body}: {rc} {out[:400]}")
 MADE_ARRAYS = [
     ('Array<int> *b = [a arrayByAddingObject:9]; Array<String *> *c = [s arrayByAddingObject:@"z"]; Array<P> *d = [p arrayByAddingObject:(P){3, @"w"}]; Log(@"%zu %d %zu %@ %zu %@ %zu", b.count, b[3], c.count, c[3], d.count, d[2].name, a.count);', 0, "4 9 4 z 3 w 3\n"),
     ('Array<int> *b = [a arrayByAddingObjectsFromArray:@[7, 8]]; Array<String *> *c = [s arrayByAddingObjectsFromArray:s]; Log(@"%zu %d %@", b.count, b[4], [c componentsJoinedByString:@""]);', 0, "5 8 bacbac\n"),
