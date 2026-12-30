@@ -54,6 +54,7 @@ pub mod program;
 pub mod protocols;
 pub mod range;
 pub mod reassoc;
+pub mod regiven;
 pub mod results;
 pub mod reuse;
 pub mod rows;

@@ -1,0 +1,46 @@
+// `arrayWithObject:` and its like, and copies of arrays that go to properties.
+@interface Box : Struct
+@property MutableArray<int> *xs;
+@property MutableArray<String *> *names;
+@end
+
+@interface Tell
++ (int)sum:(Array<int> *)xs;
++ (int)many:(Set<int> *)xs;
+@end
+
+@implementation Tell
++ (int)sum:(Array<int> *)xs { int s = 0; for (int x in xs) { s += x; } return s; }
++ (int)many:(Set<int> *)xs { return (int)xs.count; }
+@end
+
+int main(void)
+{
+    MutableArray<int> *one = [MutableArray arrayWithObject:3];
+    [one addObject:4];
+    MutableArray<String *> *names = [MutableArray arrayWithObjects:@"a", @"b", nil];
+    [names addObject:@"c"];
+    Array<int> *fixed = [Array arrayWithObjects:MIN(one[0], 9), [Tell sum:one], nil];
+    Log(@"%d %d %@ %d %d", (int)one.count, one[1], names[2], fixed[0], fixed[1]);
+
+    // a copy does not see what happens to the other one
+    MutableArray<int> *copy = [MutableArray arrayWithArray:one];
+    copy[0] = 30;
+    Box box = [Box new];
+    box.xs = [copy mutableCopy];
+    copy[1] = 40;
+    box.names = [MutableArray arrayWithObject:@"n"];
+    Box other = box;
+    [other.xs addObject:50];
+    box.xs[0] = 1;
+    Log(@"%d %d %d %d %d %@", one[0], copy[1], box.xs[0], box.xs[1], (int)box.xs.count, box.names[0]);
+    Log(@"%d %d %d", other.xs[0], other.xs[2], (int)other.xs.count);
+
+    MutableSet<String *> *seen = [MutableSet setWithObject:@"x"];
+    [seen addObject:@"x"];
+    Set<int> *few = [Set setWithObjects:4, 5, 4, nil];
+    MutableArray<int> *none = [MutableArray arrayWithObjects:nil];
+    Log(@"%d %d %d %d", (int)seen.count, (int)few.count, [few containsObject:5], (int)none.count);
+    Log(@"%d %d", [Tell sum:[Array arrayWithObject:7]], [Tell many:[Set setWithObject:7]]);
+    return 0;
+}
