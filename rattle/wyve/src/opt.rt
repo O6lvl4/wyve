@@ -970,7 +970,7 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;
             }
-            if let Some(first) = nested(c, b) {
+            if let Some(first) = nested(c, b, how == Asking::Pairs) {
                 return seq(first, looked(f, how, c, b, &Vec::new()));
             }
             if let Some(first) = sought(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
