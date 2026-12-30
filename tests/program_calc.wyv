@@ -1,0 +1,101 @@
+// Tokens, and a parser that goes down through sums, products and what is in parentheses.
+typedef enum : int { TokenNumber, TokenOperator, TokenOpen, TokenClose, TokenName } TokenKind;
+@interface Token : Struct
+@property TokenKind kind;
+@property double number;
+@property String *text;
+@end
+typedef enum : int { CalcErrorUnexpected = 1, CalcErrorUnknown } CalcError;
+@interface Lexer : Struct
+@property String *source;
+- (Array<Token> *)tokens;
+@end
+@implementation Lexer
+- (Array<Token> *)tokens {
+    MutableArray<Token> *out = [MutableArray array];
+    UInteger i = 0, n = self.source.length;
+    while (i < n) {
+        Byte c = [self.source characterAtIndex:i];
+        if (c == ' ') { i++; continue; }
+        Token t = [Token new];
+        if (c >= '0' && c <= '9') {
+            UInteger from = i;
+            while (i < n && (([self.source characterAtIndex:i] >= '0' && [self.source characterAtIndex:i] <= '9') || [self.source characterAtIndex:i] == '.')) { i++; }
+            t.kind = TokenNumber;
+            t.text = [self.source substringWithRange:MakeRange(from, i - from)];
+            t.number = t.text.doubleValue;
+        } else if (c >= 'a' && c <= 'z') {
+            UInteger from = i;
+            while (i < n && [self.source characterAtIndex:i] >= 'a' && [self.source characterAtIndex:i] <= 'z') { i++; }
+            t.kind = TokenName;
+            t.text = [self.source substringWithRange:MakeRange(from, i - from)];
+        } else {
+            t.kind = c == '(' ? TokenOpen : c == ')' ? TokenClose : TokenOperator;
+            t.text = [self.source substringWithRange:MakeRange(i, 1)];
+            i++;
+        }
+        [out addObject:t];
+    }
+    return out;
+}
+@end
+@interface Calc : Struct
+@property MutableDictionary<String *, double> *names;
+@property MutableArray<Token> *tokens;
+@property UInteger at;
+@property BOOL failed;
+- (double)value:(String *)source;
+- (double)sum;
+- (double)product;
+- (double)atom;
+- (BOOL)take:(String *)op;
+@end
+@implementation Calc
+- (BOOL)take:(String *)op {
+    if (self.at < self.tokens.count && [self.tokens[self.at].text isEqualToString:op]) { self.at++; return YES; }
+    return NO;
+}
+- (double)atom {
+    if ([self take:@"-"]) { return -[self atom]; }
+    if ([self take:@"("]) { double v = [self sum]; if (![self take:@")"]) { self.failed = YES; } return v; }
+    if (self.at >= self.tokens.count) { self.failed = YES; return 0; }
+    Token t = self.tokens[self.at]; self.at++;
+    switch (t.kind) {
+        case TokenNumber: return t.number;
+        case TokenName: { double v = self.names[t.text]; return v; }
+        default: self.failed = YES; return 0;
+    }
+}
+- (double)product {
+    double v = [self atom];
+    while (YES) {
+        if ([self take:@"*"]) { v *= [self atom]; }
+        else if ([self take:@"/"]) { v /= [self atom]; }
+        else { return v; }
+    }
+}
+- (double)sum {
+    double v = [self product];
+    for (;;) {
+        if ([self take:@"+"]) { v += [self product]; } else if ([self take:@"-"]) { v -= [self product]; } else { break; }
+    }
+    return v;
+}
+- (double)value:(String *)source {
+    Lexer lexer = {source};
+    self.tokens = [[lexer tokens] mutableCopy];
+    self.at = 0; self.failed = NO;
+    double v = [self sum];
+    if (self.at != self.tokens.count) { self.failed = YES; }
+    return v;
+}
+@end
+int main(void) {
+    Calc c = [Calc new];
+    c.names[@"pi"] = 3.14; c.names[@"x"] = 2;
+    for (String *s in @[@"1 + 2 * 3", @"(1 + 2) * 3", @"-x * (4 - 1.5)", @"10 / 4 - 1", @"2 * pi", @"(1 + ", @"1 2"]) {
+        double v = [c value:s];
+        if (c.failed) { Log(@"%@ => error", s); } else { Log(@"%@ => %.2f", s, v); }
+    }
+    return 0;
+}

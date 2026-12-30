@@ -2,7 +2,7 @@
 
 use wyve::elab::factors;
 use wyve::emit;
-use wyve::header::{c_name, c_type, home};
+use wyve::header::{c_name, c_type, home, array_home};
 use wyve::lex::Mistake;
 use wyve::load::is_prelude;
 use wyve::opt::best;
@@ -368,12 +368,13 @@ struct Args<'a> {
 }
 
 impl<'a> Args<'a> {
-    fn find(&self, x: &str) -> Option<&Passed> {
-        self.names.iter().position(|n| *n == x).and_then(|i| self.all.get(i))
+    /// The array, or the number, `x`: how many structs there are may have the name of a field called `count`.
+    fn find(&self, x: &str, is_array: bool) -> Option<&Passed> {
+        self.names.iter().zip(self.all.iter()).find(|(n, a)| **n == x && matches!(a, Passed::Ptr(_, _)) == is_array).map(|p| p.1)
     }
 
     fn number(&self, x: &str) -> u64 {
-        match self.find(x) {
+        match self.find(x, false) {
             Some(Passed::Val(Number::UInt64, v)) => *v,
             _ => 0,
         }
@@ -389,14 +390,14 @@ impl<'a> Args<'a> {
     }
 
     fn ptr(&self, x: &str) -> Loc {
-        match self.find(x) {
+        match self.find(x, true) {
             Some(Passed::Ptr(l, _)) => *l,
             _ => (0, 0),
         }
     }
 
     fn value(&self, t: Number, x: &str) -> u64 {
-        match self.find(x) {
+        match self.find(x, false) {
             Some(Passed::Val(u, v)) if *u == t => *v,
             _ => 0,
         }
@@ -694,7 +695,7 @@ impl<'a> Runner<'a> {
                 }
                 let args = Args { names: k.names.iter().map(|n| n.as_str()).collect(), all };
                 for (x, n, len) in k.checks.iter() {
-                    match args.find(x) {
+                    match args.find(x, true) {
                         Some(Passed::Ptr(_, off)) if *off as u128 + args.size(n) as u128 <= f.size_of(len) as u128 => {}
                         _ => return Err(Trap),
                     }
@@ -956,7 +957,7 @@ pub fn prototype(d: &Def) -> String {
             format!("extern void {}({});\n", k.symbol, types.join(", "))
         }
         Def::Fun(f) if f.hands.is_empty() && f.also.is_empty() => {
-            let types: Vec<String> = f.params.iter().filter_map(|p| match home(f, &p.name) {
+            let types: Vec<String> = f.params.iter().filter_map(|p| match array_home(f, p) {
                 None => Some(c_type(&p.ty)),
                 Some((_, 0)) => Some(String::from("void*")),
                 Some(_) => None,

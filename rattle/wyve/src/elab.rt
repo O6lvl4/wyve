@@ -2238,7 +2238,8 @@ impl<'a> Ctx<'a> {
                     inner.add_var(x.clone(), Number::Bool, false);
                 }
                 Expr::Index(a, i) => {
-                    if let Some(r) = inner.array_of_structs(a).cloned() {
+                    // or of structs that it is in, as `self.libs`
+                    if let Some(r) = inner.record(a) {
                         for (f, t) in r.fields.iter() {
                             pre.push(Code::Set(*t, format!("{}.{}", x, f), inner.expr(*t, &Expr::Index(r.field(f), i.clone()))?));
                         }
