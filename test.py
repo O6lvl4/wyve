@@ -6275,17 +6275,18 @@ def pairs_of_kinds():
 tests["one name for two kinds, all pairs"] = pairs_of_kinds
 tests |= {"arrays in properties as a whole": property_wholes, "oracle: property_wholes.wyv": lambda: oracle(HERE / "tests/property_wholes.wyv")}
 
-# What WASI lacks, or Wyve cannot use there yet: files, folders, and tasks that wait
-NOT_IN_WASI = {"open", "creat", "close", "lseek", "dup", "access", "remove", "mkdir", "opendir", "readdir", "closedir", "fopen", "fclose", "fileno", "nanosleep"}
-RUN_WASI = """const { WASI } = require("wasi"), w = new WASI({ version: "preview1", args: ["p"], env: {} });
-WebAssembly.instantiate(require("fs").readFileSync(process.argv[1]), w.getImportObject())
+# What Wyve cannot use in WASI yet: tasks that wait
+NOT_IN_WASI = {"nanosleep"}
+RUN_WASI = """const { WASI } = require("wasi"), [file, ...args] = process.argv.slice(1);
+const w = new WASI({ version: "preview1", args: ["p", ...args], env: process.env, preopens: { ".": "." } });
+WebAssembly.instantiate(require("fs").readFileSync(file), w.getImportObject())
     .then(m => { process.exitCode = w.start(m.instance); }, e => { console.error(e); process.exitCode = 99; });"""
 def for_wasi(path, ll): return run(WYVEC, "build", path, "--target", "wasm32-wasip1", "-o", ll)
-def in_wasi(ll):
-    """What a program does in WebAssembly: how it ends, what it prints, and whether it was stopped."""
-    wasm = ll.with_suffix(".wasm")
-    rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "-o", wasm); expect(rc == 0, out)
-    p = subprocess.run(["node", "--no-warnings", "-e", RUN_WASI, wasm], capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+def linked_for_wasi(ll):
+    rc, out = run("llvm-irlink", ll, "--target", "wasm32-wasip1", "-o", ll.with_suffix(".wasm")); expect(rc == 0, out); return ll.with_suffix(".wasm")
+def in_wasi(wasm, *args, cwd, stdin=b"", env=None):
+    """What a program does in WebAssembly: how it ends, what it prints, and whether it was stopped. It sees the folder `cwd`."""
+    p = subprocess.run(["node", "--no-warnings", "-e", RUN_WASI, wasm, *args], input=stdin, capture_output=True, timeout=120, cwd=cwd, env=env)
     return p.returncode, p.stdout, b"RuntimeError: unreachable" in p.stderr
 
 def wasi_as_here(path):
@@ -6297,8 +6298,9 @@ def wasi_as_here(path):
             lacks = set(re.findall(r"needs `(\w+)` of C's library", out))
             expect(rc == REFUSED and (lacks and lacks <= NOT_IN_WASI or "uses a device" in out), out); return
         rc, out = run(WYVEC, "exe", path, "--quick", "-o", exe); expect(rc == 0, out)
-        here = subprocess.run([exe], capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
-        rc, out, stopped = in_wasi(ll)
+        a, b = Path(d) / "a", Path(d) / "b"; a.mkdir(); b.mkdir()
+        here = subprocess.run([exe], capture_output=True, timeout=120, stdin=subprocess.DEVNULL, cwd=a)
+        rc, out, stopped = in_wasi(linked_for_wasi(ll), cwd=b)
         expect(out == here.stdout and (stopped if here.returncode < 0 else rc == here.returncode), (here.returncode, here.stdout[-300:], rc, out[-300:], stopped))
 
 def wasi():
@@ -6308,7 +6310,7 @@ def wasi():
         rc, out = for_wasi(HERE / "tests/nodes.wyv", ll); expect(rc == 0, out); ir = ll.read_text()
         expect(ir.startswith('target triple = "wasm32-unknown-wasip1"\n') and "declare ptr @malloc(i32)" in ir and "@malloc(i64" not in ir, ir[:300])
         expect("null_pointer_is_valid" not in ir and "@signal" not in ir, "nobody asks whether an object is there")
-        for p, what in [("files", "`open`"), ("waits", "`nanosleep`"), ("devices", "uses a device")]:
+        for p, what in [("waits", "`nanosleep`"), ("devices", "uses a device")]:
             rc, out = for_wasi(HERE / f"tests/{p}.wyv", ll); expect(rc == REFUSED and what in out, (p, out))
         rc, out = run(WYVEC, "build", f, "--target", "wasm64-wasip1", "-o", ll); expect(rc == 2, out)
         if not all(shutil.which(t) for t in ("llvm-irlink", "node")):
@@ -6317,19 +6319,48 @@ def wasi():
         for line in ('Log(@"%d", n.next.key);', "n.next.key = 1;"):
             f.write_text("@interface N : Object\n@property int key;\n@property (strong) N *next;\n@end\n@implementation N\n@end\nint main(void)\n{\n    N *n = [[N alloc] init];\n    Log(@\"%d\", n.key);\n    " + line + "\n    return 0;\n}\n")
             rc, out = for_wasi(f, ll); expect(rc == 0, out)
-            got = in_wasi(ll); expect(got[1:] == (b"0\n", True), (line, got))
+            got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"0\n", True), (line, got))
         f.write_text("@interface T\n+ (UInteger)f:(UInteger)n;\n@end\n@implementation T\n+ (UInteger)f:(UInteger)n { MutableArray<int> *xs = [MutableArray arrayWithCapacity:n]; [xs addObject:1]; return xs.count; }\n@end\n"
             "int main(void)\n{\n    Log(@\"%zu\", [T f:4]);\n    Log(@\"%zu\", [T f:4294967300]);\n    return 0;\n}\n")
         rc, out = for_wasi(f, ll)
         if rc == 0:
             # more memory than an address can tell is not cut down to a few bytes
-            got = in_wasi(ll); expect(got[1:] == (b"1\n", True), got)
+            got = in_wasi(linked_for_wasi(ll), cwd=d); expect(got[1:] == (b"1\n", True), got)
         else: expect(False, out)
+
+def wasi_files():
+    """Files, folders, input, arguments and the environment in WebAssembly: each program beside the one for here, each in a folder of its own."""
+    many = [f"name-{i}" for i in range(3000)]; data = bytes((i * i + 7 * i) % 251 for i in range(3000001))
+    csv = "id,region,note,amount\r\n" + "".join(f'{i},"Tokyo, {i % 7}","a, b",{i % 1000}.25\r\n' for i in range(20000))
+    def fill(at):
+        for n in ("some/sub", "none", "many"): (at / n).mkdir(parents=True)
+        for n in ["b", ".h", "..x", "...", "a b", "é", "x" * 255]: (at / "some" / n).write_text("")
+        for n in many: (at / "many" / n).write_text("")
+        for n, b in [("in", data), ("empty", b""), ("65536", data[:65536]), ("t.csv", csv.encode()), ("log", b"was ")]: (at / n).write_bytes(b)
+    programs = {
+        HERE / "tests/files.wyv": [(a, b"") for a in (["copy", "in", "out"], ["copy", "empty", "out"], ["copy", "65536", "some/new"], ["copy", "nowhere", "out"], ["copy", "none", "out"], ["copy", "", "out"], ["copy", "x" * 5000, "out"],
+            ["copy", "in", "none"], ["open", "log"], ["open", "nowhere"], ["append", "log", "added"], ["append", "new", "x"], ["append", "none", "x"], [], ["a", "", "b c", "波"])]
+            + [(["numbers"], b"4\n38\n"), (["input"], b"a\nb\n\nc"), (["input"], b""), (["input"], b"l" * 1000 + b"\n" + b"r" * 100000)],
+        HERE / "tests/folders.wyv": [(["some", "none", "many", "some/b", "nowhere", ""], b"")],
+        HERE / "tests/system.wyv": [([], b"")],
+        EX / "csvsum.wyv": [(["t.csv", "region", "amount"], b""), (["t.csv", "region", "none"], b""), (["nowhere", "a", "b"], b"")]}
+    env = {k: v for k, v in os.environ.items() if k != "NONE"} | {"SHORT": "abz", "EMPTY": "", "LONG": "a" * 9999 + "z"}
+    left = lambda at: {str(p.relative_to(at)): p.read_bytes() if p.is_file() else None for p in at.rglob("*")}
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); a, b = d / "a", d / "b"; fill(a); fill(b)
+        for f, calls in programs.items():
+            rc, out = for_wasi(f, d / "p.ll"); expect(rc == 0, out); wasm = linked_for_wasi(d / "p.ll")
+            rc, out = run(WYVEC, "exe", f, "--quick", "-o", d / "p"); expect(rc == 0, out)
+            for args, stdin in calls:
+                here = subprocess.run([d / "p", *args], input=stdin, capture_output=True, timeout=60, cwd=a, env=env)
+                rc, out, stopped = in_wasi(wasm, *args, cwd=b, stdin=stdin, env=env)
+                expect((rc, out, stopped) == (here.returncode, here.stdout, False), (f.name, [x[:20] for x in args], here.returncode, here.stdout[-200:], rc, out[-200:]))
+            one, other = left(a), left(b); expect(one == other, (f.name, [n for n in one.keys() | other.keys() if one.get(n, 0) != other.get(n, 0)][:9]))
 
 tests["wasi"] = wasi
 # `wasi`: every program, too. The two that are left out call libraries of C that are not there
 if "wasi" in words_given:
-    tests = {"wasi": wasi} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
+    tests = {"wasi": wasi, "wasi: with files": wasi_files} | {f"wasi: {p.name}": lambda p=p: wasi_as_here(p) for p in [*sorted((HERE / "tests").glob("*.wyv")), *sorted(EX.glob("*.wyv"))]
                               if "int main(" in p.read_text() and p.name not in ("notes.wyv", "things.wyv")}
 
 took = {}

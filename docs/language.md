@@ -1008,7 +1008,8 @@ $ wasmtime hello.wasm
 ```
 
 An address has 32 bits there, and `UInteger` still has 64, so a program does the same as elsewhere. One that asks for more memory than
-there can be is stopped. Files, folders, threads and tasks that wait are not there yet, and `wyvec` refuses a program that needs them.
+there can be is stopped. Files and folders are those that the program is given: `wasmtime --dir=. hello.wasm`. Threads and tasks that
+wait are not there yet, and `wyvec` refuses a program that needs them.
 A function of C that takes a `size_t` takes a `UInt32` there.
 
 ## Functions of C
