@@ -1,5 +1,6 @@
 // The front half of the compiler in Wyve, from the files to the checked functions: `wyvec SOURCES FILE…`, with the folder of the texts that the one in
-// Rattle has inside. Prints for each file what comes out, as `dump checked` does.
+// Rattle has inside. Prints for each file what comes out, as `dump checked` does, or with
+// `--said` in front only what is wrong with it, as `wyvec check` does.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -16,41 +17,37 @@
 #import "Said.wyv"
 #import "Written.wyv"
 
-@interface Compiler
-+ (void)complain:(String *)why line:(UInteger)line note:(String *)note;
-+ (void)file:(String *)path sources:(String *)sources;
-/// What is wrong with it, as `wyvec check` prints it, and nothing if nothing is
-+ (void)mistakes:(String *)path sources:(String *)sources;
+@interface Compiler : Object
+/// Is it only said what is wrong, as `wyvec check` prints it, and nothing if nothing is?
+@property BOOL says;
+@property (copy) String *path;
+@property (strong) Loader *files;
+/// A mistake from before the check
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note missing:(BOOL)isMissing;
+- (void)compile:(String *)path sources:(String *)sources;
 /// With what the program names of the prelude, or with all of it
-+ (Overall *)check:(Flat *)p all:(BOOL)all;
+- (Overall *)check:(Flat *)p all:(BOOL)all;
 @end
 @implementation Compiler
-+ (void)complain:(String *)why line:(UInteger)line note:(String *)note { Log(@"not read %zu %@ | %@", line, why, [Written inLine:note]); }
-+ (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
-+ (void)mistakes:(String *)path sources:(String *)sources
+- (instancetype)init { self.path = @""; self.files = [[Loader alloc] init]; return self; }
+- (void)wrong:(String *)why line:(UInteger)line note:(String *)note missing:(BOOL)isMissing
 {
-    Loader *files = [[Loader alloc] init]; files.sources = sources; [files load:path];
+    if (!self.says) { Log(@"not read %zu %@ | %@", line, why, [Written inLine:note]); return; }
+    Print(@"%@", [Said of:(Four){.a = why, .b = note, .c = @"", .d = @"", .yes = isMissing, .line = line} in:self.files file:self.path]);
+}
+- (Overall *)check:(Flat *)p all:(BOOL)all { p.readsAll = all; [Available settle:p]; [Chain allPassesOn:p]; return [Overall ofProgram:p]; }
+- (void)compile:(String *)path sources:(String *)sources
+{
+    Loader *files = self.files; self.path = path; files.sources = sources; [files load:path];
     Log(@"@@ %@", path);
     if (files.bySystem) { Log(@"system"); return; }
-    if ([files failed]) { Print(@"%@", [Said of:(Four){.a = files.why, .b = files.note, .c = @"", .d = @"", .yes = files.isMissing, .line = files.whyLine} in:files file:path]); return; }
+    if ([files failed]) { [self wrong:files.why line:files.whyLine note:files.note missing:files.isMissing]; return; }
     Whole *w = [[Whole alloc] init]; w.files = files;
-    if (![w join]) { Joiner *j = w.joiner; Print(@"%@", [Said of:(Four){.a = j.why, .b = j.note, .c = @"", .d = @"", .yes = j.isMissing, .line = j.whyLine} in:files file:path]); return; }
+    if (![w join]) { Joiner *j = w.joiner; [self wrong:j.why line:j.whyLine note:j.note missing:j.isMissing]; return; }
     Flat *p = [Parsed from:w sources:sources];
-    Flat *again = [Copies program:p bodies:YES]; Overall *o = [Compiler check:p all:NO];
-    if ([o failed]) { o = [Compiler check:again all:YES]; }
-    for (Four m in o.program.mistakes) { Print(@"%@", [Said of:m in:files file:path]); }
-}
-+ (void)file:(String *)path sources:(String *)sources
-{
-    Loader *files = [[Loader alloc] init]; files.sources = sources; [files load:path];
-    Log(@"@@ %@", path);
-    if (files.bySystem) { Log(@"system %@", files.why); return; }
-    if ([files failed]) { [Compiler complain:files.why line:files.whyLine note:files.note]; return; }
-    Whole *w = [[Whole alloc] init]; w.files = files;
-    if (![w join]) { Joiner *j = w.joiner; [Compiler complain:j.why line:j.whyLine note:j.note]; return; }
-    Flat *p = [Parsed from:w sources:sources];
-    Flat *again = [Copies program:p bodies:YES]; Overall *o = [Compiler check:p all:NO];
-    if ([o failed]) { o = [Compiler check:again all:YES]; }
+    Flat *again = [Copies program:p bodies:YES]; Overall *o = [self check:p all:NO];
+    if ([o failed]) { o = [self check:again all:YES]; }
+    if (self.says) { for (Four m in o.program.mistakes) { Print(@"%@", [Said of:m in:files file:path]); } return; }
     if ([o failed]) { [Writer program:o.program]; return; }
     for (Definition *d in o.all) {
         Log(@"== %@", d.symbol);
@@ -69,8 +66,6 @@ int main(void)
 {
     Array<String *> *given = ProcessInfo.arguments;
     BOOL says = given.count > 1 && [given[1] isEqualToString:@"--said"]; UInteger at = says ? 2 : 1;
-    for (UInteger k = at + 1; k < given.count; k++) {
-        @autoreleasepool { if (says) { [Compiler mistakes:given[k] sources:given[at]]; } else { [Compiler file:given[k] sources:given[at]]; } }
-    }
+    for (UInteger k = at + 1; k < given.count; k++) { @autoreleasepool { Compiler *c = [[Compiler alloc] init]; c.says = says; [c compile:given[k] sources:given[at]]; } }
     return 0;
 }

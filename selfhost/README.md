@@ -97,4 +97,8 @@ A method with an `@autoreleasepool` needs a name that no other method has: whoev
 
     rattle/dump checked <file>…                   what comes of each function, or the mistakes
     wyvec rattle/wyve/src/sources <file>…         the same, from `wyvec.wyv`
+    rattle/dump said <file>…                      only what is wrong, as `wyvec check` prints it
+    wyvec --said rattle/wyve/src/sources <file>…  the same, by `Said.wyv`
     python3 selfhost/funs.py funs dump wyvec      holds them against each other as well
+
+The notes of a mistake are in one string, one below the other. Its code, `WVN050` and the like, is next to it. [`Said.wyv`](Said.wyv) makes the text of both, with the names as the program has them.
