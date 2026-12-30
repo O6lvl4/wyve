@@ -1702,6 +1702,19 @@ def limits():
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "9223372036854775807 18446744073709551615 3\n110111111", out)
         f.write_text("int main(void) { if (UIntegerMax > -1) { return 1; } return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "does not fit" in out, out)
 
+def accessors():
+    """`getter=` and `setter=` name methods; the words for objects that count are read where a value does the same, and else it says why not."""
+    rc, out = run(WYVEC, "run", HERE / "tests/accessors.wyv"); expect(rc == 0 and out == "1 1 hi hi 0\n1 1 1\n0 3\n102 2\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for held, says in [("(nonatomic, retain) String *s", None), ("(strong) B b", None), ("(copy) B b", None), ("(retain) B b", None), ("(retain, strong) String *s", None), ("(retain, copy) String *s", "either `copy` or `strong`"),
+                           ("(strong) int n", "no meaning here"), ("(strong) BOOL n", "no meaning here"), ("(class) int n", "a class has no properties"), ("(weak) B b", "nothing here becomes `nil`"), ("(atomic) int n", "is for what is `Shared`"),
+                           ("(readonly, setter=x:) int n", "`readonly`, so it has no setter"), ("(getter=x) Array<int> *n", "of an array or a dictionary"), ("(getter=x) int n, m", "of one property"), ("(getter=) int n", "the name of a method")]:
+            f.write_text("@interface B : Struct\n@property int k;\n@end\n@interface A : Struct\n@property " + held + ";\n@end\nint main(void) { A a = [A new]; return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc in (1, 3) and says in out, f"{held}: {rc} {out}")
+        for body, says in [("__block int n = 1;", "a block gets a copy"), ("__weak B b;", "leave it out"), ("__strong String *s = @\"a\";", "leave it out"), ("B b; [b retain];", "memory is given back by itself"), ("B b; [b dealloc];", "memory is given back by itself")]:
+            f.write_text("@interface B : Struct\n@property int k;\n@end\n" + in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{body}: {rc} {out}")
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -3531,7 +3544,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

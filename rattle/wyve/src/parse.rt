@@ -5,7 +5,7 @@ use crate::available::{is_known, AVAILABLE, CPUS};
 use crate::format;
 use crate::devices::{SYNCHRONIZED, Interrupt, Place, Register, PLACE};
 use crate::maps::KEYS;
-use crate::lex::{mistake, Kind, Mistake, Token, FILE_LINES};
+use crate::lex::{mistake, own_tokens, Kind, Mistake, Token, FILE_LINES};
 use crate::results::ERRORS;
 use crate::tree::*;
 
@@ -18,6 +18,29 @@ pub struct Parser {
     pub changed: Vec<(usize, Token)>,
     /// What the method whose body is read returns
     pub gives: Gives,
+    /// The properties of this file with `getter=` or `setter=`
+    pub accessors: Vec<Accessor>,
+}
+
+/// `@property (getter=isOn) BOOL on;`
+pub struct Accessor {
+    /// Empty until the struct is known
+    of: String,
+    field: String,
+    ty: String,
+    getter: Option<String>,
+    setter: Option<String>,
+    line: u64,
+}
+
+/// What Objective-C says of a variable that a block or a counter needs to know, and why it is not here.
+fn not_needed(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "__block" => "there is no `__block`: a block gets a copy of a number, a string or a struct, and cannot change what is outside. What it finds can go into an array or a dictionary",
+        "__weak" | "__unsafe_unretained" => "nothing here becomes `nil`, and nothing is counted: leave it out",
+        "__strong" | "__autoreleasing" => "leave it out: whatever has a name stays as long as the name does",
+        _ => return None,
+    })
 }
 
 const KEYWORDS: [&str; 23] = [
@@ -334,7 +357,7 @@ fn test_of(x: &str, labels: &[Expr]) -> Expr {
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Parser {
-        Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing }
+        Parser { tokens, at: 0, changed: Vec::new(), gives: Gives::Nothing, accessors: Vec::new() }
     }
 
     fn overwrite(&mut self, at: usize, token: Token) {
@@ -1073,10 +1096,27 @@ impl Parser {
     fn property(&mut self) -> P<(Vec<Field>, bool, bool)> {
         self.skip();
         let (mut locked, mut strong) = (false, false);
+        let line = self.line();
+        let (mut getter, mut setter) = (None, None);
         if self.took("(") {
-            let mut attributes = vec![self.next()];
-            while self.took(",") {
-                attributes.push(self.next());
+            let mut attributes = Vec::new();
+            loop {
+                let a = self.next();
+                if self.is("=") && (a.is_word("getter") || a.is_word("setter")) {
+                    self.skip();
+                    let n = self.name("the name of a method")?;
+                    if a.is_word("getter") {
+                        getter = Some(n);
+                    } else {
+                        self.expect(":")?;
+                        setter = Some(n);
+                    }
+                } else {
+                    attributes.push(a);
+                }
+                if !self.took(",") {
+                    break;
+                }
             }
             let mut held: Option<(Mistake, String)> = None;
             for a in attributes {
@@ -1084,11 +1124,14 @@ impl Parser {
                     Kind::Word(n) => {
                         let wrong = mistake(a.line, format!("`{}` has no meaning here: a struct is a value, so nothing is retained, copied or locked", n));
                         match n.as_str() {
+                            "class" => return fail(a.line, String::from("there are no variables outside of methods, so a class has no properties")),
+                            "weak" | "unsafe_unretained" => return fail(a.line, format!("nothing here becomes `nil`, so there is nothing for `{}` to do", n)),
+                            "atomic" => return fail(a.line, String::from("a struct is a value, and nothing locks it: `atomic` is for what is `Wyve$Shared`")),
                             // whether each struct has a string, or an array, of its own; the one without either
-                            "copy" | "strong" => match &held {
-                                Some(h) if h.1 != n => return fail(a.line, String::from("a property is either `copy` or `strong`")),
+                            "copy" | "strong" | "retain" => match &held {
+                                Some(h) if (h.1 == "copy") != (n == "copy") => return fail(a.line, String::from("a property is either `copy` or `strong`")),
                                 _ => {
-                                    strong = n == "strong";
+                                    strong = n != "copy";
                                     held = Some((wrong, n));
                                 }
                             },
@@ -1105,12 +1148,35 @@ impl Parser {
                 if strong && self.is_word("Wyve$MutableArray") {
                     return fail(wrong.line, String::from("`strong` would be one array in two structs, and a struct is a value: leave it out, and each has its own"));
                 }
-                if !["Wyve$String", "Wyve$Array", "Wyve$MutableArray"].iter().any(|t| self.is_word(t)) {
+                let held = ["Wyve$String", "Wyve$Array", "Wyve$MutableArray"].iter().any(|t| self.is_word(t));
+                // an object, in Objective-C. Here it is a value, so either word says what is so anyway
+                let is_struct = match &self.peek().kind {
+                    Kind::Word(n) => may_be_struct(n) && !is_keyword(n) && !is_other_bool(n) && Number::named(n).is_none() && !n.starts_with("Wyve$") && n != "UInt32",
+                    _ => false,
+                };
+                if !held && !is_struct {
                     return Err(wrong);
                 }
+                strong = strong && held;
             }
         }
-        Ok((self.field_line()?, locked, strong))
+        let fields = self.field_line()?;
+        if getter.is_some() || setter.is_some() {
+            let (field, ty, of) = match fields.as_slice() {
+                [f] => f.clone(),
+                _ => return fail(line, String::from("`getter=` and `setter=` name the methods of one property")),
+            };
+            if locked && setter.is_some() {
+                return fail(line, format!("`{}` is `readonly`, so it has no setter", field));
+            }
+            let ty = match of {
+                None => String::from(ty.name()),
+                Some(s) if s.starts_with('[') || s.starts_with('{') => return unsupported(line, "`getter=` or `setter=` of an array or a dictionary"),
+                Some(s) => s,
+            };
+            self.accessors.push(Accessor { of: String::new(), field, ty, getter, setter, line });
+        }
+        Ok((fields, locked, strong))
     }
 
     // Expressions
@@ -2558,6 +2624,7 @@ impl Parser {
                 self.expect(";")?;
                 return Ok(vec![Stmt::Leave(n == "continue", line)]);
             }
+            w if not_needed(w).is_some() => return fail(line, String::from(not_needed(w).unwrap_or(""))),
             // `const int x = 1;`: declared like any other, and then nothing changes it
             "const" => {
                 self.skip();
@@ -3258,6 +3325,33 @@ impl Parser {
         Ok(m)
     }
 
+    /// The methods that `getter=` and `setter=` name, but those that the program has written itself.
+    fn accessible(&mut self, m: &mut Module) -> P<()> {
+        for a in std::mem::take(&mut self.accessors) {
+            let mut all = Vec::new();
+            if let Some(g) = &a.getter {
+                all.push((g.clone(), format!("- ({}){}", a.ty, g), format!("{{ return self.{}; }}", a.field)));
+            }
+            if let Some(s) = &a.setter {
+                all.push((format!("{}:", s), format!("- (void){}:({})value", s, a.ty), format!("{{ self.{} = value; }}", a.field)));
+            }
+            let n = &a.of;
+            for (selector, sig, body) in all {
+                let known = |i: &(String, Vec<Sig>, u64)| i.0 == *n && i.1.iter().any(|s| s.method && s.selector == selector);
+                let mut text = String::new();
+                if !m.ifaces.iter().any(known) && !m.extensions.iter().any(known) {
+                    text.push_str(&format!("@interface {n} (Accessors) {sig}; @end "));
+                }
+                if !m.impls.iter().any(|i| i.0 == *n && i.1.iter().any(|d| d.0.method && d.0.selector == selector)) {
+                    text.push_str(&format!("@implementation {n} (Accessors) {sig} {body} @end"));
+                }
+                let tokens = own_tokens(&text, a.line)?;
+                Parser::new(tokens).module_onto(m)?;
+            }
+        }
+        Ok(())
+    }
+
     /// What is in a file, after what is in those before it.
     pub fn module_onto(&mut self, m: &mut Module) -> P<()> {
         loop {
@@ -3267,7 +3361,7 @@ impl Parser {
             let t = self.next();
             let line = t.line;
             match t.kind {
-                Kind::End => return Ok(()),
+                Kind::End => return self.accessible(m),
                 Kind::At(n) if n == "layout" => self.layout(m, line)?,
                 Kind::At(n) if n == "interface" => self.interface(m, line)?,
                 Kind::At(n) if n == "implementation" => {
@@ -3386,6 +3480,9 @@ impl Parser {
             m.readonly.push((n.clone(), f));
         }
         m.shared.extend(strong.into_iter().map(|f| (n.clone(), f)));
+        for a in self.accessors.iter_mut().filter(|a| a.of.is_empty()) {
+            a.of = n.clone();
+        }
         if is_struct {
             with_struct(m, &n, fields, line, "properties")?;
         }
@@ -3440,6 +3537,9 @@ impl Parser {
             }
             let is_guarded = shared && self.atomic()?;
             let (fields, locked, _) = self.property()?;
+            if !self.accessors.is_empty() && self.accessors.iter().any(|a| a.of.is_empty()) {
+                return fail(t.line, String::from("`getter=` and `setter=` are for the properties of a struct"));
+            }
             if shared && locked {
                 return fail(t.line, String::from("a `readonly` property of a `Shared` would be zero for ever"));
             }
