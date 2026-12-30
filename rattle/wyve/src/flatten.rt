@@ -3,7 +3,7 @@
 
 use crate::blocks::parsed;
 use crate::format;
-use crate::later::{outlined, owned};
+use crate::later::{outlined, owned, words_in};
 use crate::load::{is_prelude, Joined};
 use crate::parse::line_text;
 use crate::maps::is_map;
@@ -261,6 +261,21 @@ fn has_math(body: &[Stmt]) -> bool {
     })
 }
 
+/// The words of what `Log` calls for this.
+fn printed(p: &Piece) -> &'static [&'static str] {
+    match (p, p.plain()) {
+        (Piece::Wide(_, _, _), Piece::Real(_)) => &["number", "places", "width", "flags"],
+        (Piece::Wide(_, _, _), Piece::Hex(_)) => &["hex", "upper", "width", "flags"],
+        (Piece::Wide(_, _, _), _) => &["integer", "size", "byte", "width", "flags"],
+        (_, Piece::Real(_)) => &["number", "places"],
+        (_, Piece::Hex(_)) => &["hex", "upper"],
+        (_, Piece::Integer) => &["integer"],
+        (_, Piece::Size) => &["size"],
+        (_, Piece::Byte) => &["byte"],
+        _ => &["print"],
+    }
+}
+
 impl Program {
     pub fn join(&mut self, m: Module) {
         for i in m.ifaces {
@@ -273,6 +288,49 @@ impl Program {
         for i in m.impls {
             self.impls.push(i);
         }
+    }
+
+    /// The words in the names of the methods that are called or declared, and those that the compiler calls by itself.
+    fn words(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        fn go(body: &[Stmt], all: &mut Vec<String>) {
+            for s in body.iter() {
+                if let Stmt::Log(parts, _) = s {
+                    all.extend(parts.iter().flat_map(|p| printed(&p.0).iter()).map(|w| String::from(*w)));
+                }
+                for e in s.exprs() {
+                    called(e, all);
+                }
+                for b in s.bodies() {
+                    go(b, all);
+                }
+            }
+        }
+        fn called(e: &Expr, all: &mut Vec<String>) {
+            if let Expr::Call(x, s, _) = e {
+                all.push(x.clone());
+                all.extend(s.split(':').map(|l| String::from(l)));
+            }
+            // `exp` is a method of its own for each of the two types
+            if matches!(e, Expr::Call(x, s, _) if x == "^exp" || s.starts_with("exp") || s == "^exp") || matches!(e, Expr::Send(_, s, _) if s == "^exp") {
+                all.extend([String::from("expOne"), String::from("expdOne")]);
+            }
+            if let Expr::Send(_, s, _) = e {
+                all.extend(s.split(':').map(|l| String::from(l)));
+            }
+            for a in e.parts() {
+                called(a, all);
+            }
+        }
+        for (_, defs, _) in self.impls.iter() {
+            for (_, b) in defs.iter() {
+                go(b, &mut all);
+            }
+        }
+        for i in self.ifaces.iter().chain(self.extensions.iter()) {
+            all.extend(i.1.iter().flat_map(|m| m.selector.split(':')).map(|l| String::from(l)));
+        }
+        all
     }
 
     /// The parts of the language's own methods that are used, and `[xs sort]` for these types.
@@ -314,8 +372,8 @@ impl Program {
         let long = "    if (n > 16) {\n        Wyve$UInteger i = [Wyve$Bytes orderDifferenceOf:self.bytes and:other.bytes count:n];";
         let rest = if self.masked || self.x86 { sources::LONG_ORDER } else { long };
         text = text.replace(long, &format!("{first}{rest}"));
-        let (outline, cut) = outlined(&text);
-        let whole = std::mem::replace(&mut text, String::new());
+        let base = text.len();
+        let whole = std::mem::replace(&mut text, String::with_capacity(base / 4));
         text.push_str(&format::source(&used));
         if self.has(&has_short) || used.iter().any(|s| format::pieces_of(s).iter().any(|p| matches!(p.plain(), Piece::Short(_)))) {
             text.push_str(sources::SHORT);
@@ -336,6 +394,17 @@ impl Program {
         if self.owns_strings {
             text.push_str(sources::NAMES);
         }
+        let words = if self.reads_all {
+            None
+        } else {
+            let mut words = self.words();
+            words_in(&text, &mut words);
+            for t in sorts.iter() {
+                words_in(&sources::sort_for(t), &mut words);
+            }
+            Some(words)
+        };
+        let (outline, cut) = outlined(&whole, words);
         let mut q = parsed(&format!("{outline}{text}"))?;
         match owned(&q.impls, cut) {
             Some(later) => self.later = later,
@@ -371,7 +440,7 @@ impl Program {
     /// With what may be left out, or written another way, as the rest of the compiler wants it. The second is the
     /// program with the names and fields that were written.
     pub fn settled(self) -> E<(Program, Program)> {
-        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.recorded()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.rowed()?.boxed();
+        let p = self.computed()?.answered()?.without_waits()?.without_objects()?.recorded()?.grouped()?.without_literals()?.described()?.driven()?.fixed()?.nested()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.rowed()?.boxed();
         let written = p.clone();
         Ok((p.gridded()?.surfaced(&written).owned()?.conform()?.reassociated()?.settle()?, written))
     }
@@ -380,7 +449,7 @@ impl Program {
     pub fn unfolded(self) -> E<(Program, Vec<String>)> {
         let (p, written) = self.settled()?;
         let (p, sorts) = p.unblock()?;
-        Ok((p.no_waits()?.without_objects()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
+        Ok((p.no_waits()?.without_objects()?.recorded()?.grouped()?.without_literals()?.described()?.fixed()?.mapped()?.gathered()?.lettered()?.without_dots().results()?.listed_results()?.aliased().handed()?.elements()?.rowed()?.boxed().gridded()?.surfaced(&written), sorts))
     }
 
     /// As in Objective-C, a string made of bytes is not changed when they are.

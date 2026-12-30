@@ -31,6 +31,48 @@ pub fn is_prelude(n: &str) -> bool {
     PRELUDE_NAMES.iter().any(|p| *p == n)
 }
 
+/// `[FileManager defaultManager]`, by what is written for it here
+const ONLY_ONE: [(&str, &str, &str); 2] = [("FileManager", "defaultManager", "File"), ("ProcessInfo", "processInfo", "ProcessInfo")];
+
+/// The tokens with the interface in place of the only one of it, and of a variable that has that.
+fn without_one(ts: Vec<Token>, of: &str, one: &str, to: &str) -> Vec<Token> {
+    let is_of = |t: &Token| t.is_word(of) || t.is_word(to);
+    let name = |line: u64| Token { kind: Kind::Word(String::from(to)), line };
+    let mut out: Vec<Token> = Vec::new();
+    // the variables, and how deep in the brackets each is
+    let mut known: Vec<(String, u64)> = Vec::new();
+    let mut deep = 0;
+    let mut i = 0;
+    while i < ts.len() {
+        if is_symbol(&ts, i, "{") {
+            deep += 1;
+        }
+        if is_symbol(&ts, i, "}") {
+            known.retain(|k| k.1 < deep);
+            deep = deep.max(1) - 1;
+        }
+        let is_one = |i: usize| is_symbol(&ts, i, "[") && ts.get(i + 1).map_or(false, |t| is_of(t)) && ts.get(i + 2).map_or(false, |t| t.is_word(one)) && is_symbol(&ts, i + 3, "]");
+        // `FileManager *files = [FileManager defaultManager];`
+        if is_of(&ts[i]) && is_symbol(&ts, i + 1, "*") && is_symbol(&ts, i + 3, "=") && is_one(i + 4) && is_symbol(&ts, i + 8, ";") {
+            if let Kind::Word(x) = &ts[i + 2].kind {
+                known.push((x.clone(), deep));
+                i += 9;
+                continue;
+            }
+        }
+        if is_one(i) {
+            out.push(name(ts[i].line));
+            i += 4;
+            continue;
+        }
+        let field = i > 0 && is_symbol(&ts, i - 1, ".");
+        let is_known = matches!(&ts[i].kind, Kind::Word(x) if !field && known.iter().any(|k| k.0 == *x));
+        out.push(if is_known { name(ts[i].line) } else { ts[i].clone() });
+        i += 1;
+    }
+    out
+}
+
 /// Why nothing came of it: a mistake in the program, or something that the system said.
 pub enum Stop {
     Wrong(Mistake),
@@ -913,6 +955,12 @@ impl Files {
                     }
                 }
                 f.tokens = out;
+            }
+        }
+        // there is one of each of these in Objective-C, and here their methods belong to the interface
+        for (of, one, to) in ONLY_ONE.iter().filter(|o| !own.iter().any(|w| w == o.0)) {
+            for f in self.files.iter_mut().filter(|f| f.tokens.iter().any(|t| t.is_word(one))) {
+                f.tokens = without_one(std::mem::take(&mut f.tokens), of, one, to);
             }
         }
         // a number in an object is the number: `Number *n = xs[0];` and `for (Number *n in xs)`

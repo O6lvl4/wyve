@@ -8,6 +8,7 @@ against the IR that `wyvec` gave it.
 $ docker build -t wyve-tv experiment/tv               # once, some minutes
 $ python3 experiment/tv/tv.py examples/saxpy.wyv
 $ python3 experiment/tv/tv.py tests/airborne.wyv --n 1,17,67 --broken
+$ python3 experiment/tv/tv.py experiment/tv/arith.wyv --exact 1,3
 $ wyvec evidence tests/airborne.wyv -o out && python3 experiment/tv/tv.py out
 ```
 
@@ -45,8 +46,9 @@ started late. Each has to be refused at one length at least.
   Like the originals, sums and products commute and are not associative, and `fma(a, b, c)` is not
   `a * b + c`. So a sum done in another order is noticed, and so is an `fma` split in two. What is
   checked is which values are loaded, combined and stored, not how the machine rounds. It is an
-  argument, not a theorem: no theorem backs the exchange yet. Where `clang` rewrites
+  argument, not a theorem: no theorem backs the exchange. Where `clang` rewrites
   arithmetic in a way these stand-ins do not follow, a correct program is refused.
+  `--exact` leaves the floats as they are, for the lengths it names: see below.
 - **`@noalias` is assumed**, by giving each pointer an array of its own. Alive2 does not take
   `noalias` on parameters.
 - Trusted are Alive2, Z3, arm-tv's reading of the instructions, two small LLVM passes that tidy up
@@ -54,6 +56,24 @@ started late. Each has to be refused at one length at least.
   The disassembler is not: what it reads is assembled again, and must give the same bytes.
 
 So this is neither `proven` nor `tested` in the sense of `wyvec evidence`, but a status of its own.
+
+## Exact floats
+
+`--exact 1,3` checks these lengths once more without stand-ins, rounding and all. `evidence` has a claim of its own for the object file then.
+Where the solver gives up, `undecided` says nothing, and is no failure. On the Arm machine of CI, with two minutes for each:
+
+| | IR | object file | every sum and product another |
+|---|---|---|---|
+| stencils: `airborne`, `stencil` | right for 3 | right for 3 | undecided |
+| `fuse`, `scale`: with products | right for 1, undecided for 3 | undecided | undecided |
+| `saxpy`: a product of two variables, and a sum | undecided | undecided | refused for 1, undecided for 3 |
+| `differ`: `a - b` | undecided for 3 | undecided for 3 | undecided |
+
+So rounding is checked for the stencils, down to the object file, with 3 elements and no other number of them. For the rest what is
+known is what the stand-ins say. The last column is output that is wrong on purpose: none of it was taken for right, but only that of
+`saxpy` was found to be wrong in time.
+
+With 1 element the stencils and `differ` compute nothing, and wrong arithmetic would pass. Such lengths are left out, and said to be.
 
 ## In CI
 

@@ -53,12 +53,17 @@ jobs:
       - run: clang --version
       - name: clang's output is right, and damaged output is refused
         run: |
+          set -o pipefail
           for f in tests/airborne.wyv examples/saxpy.wyv examples/stencil.wyv experiment/tv/arith.wyv; do
-            echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 || exit 1
+            echo "== $f"; python3 experiment/tv/tv.py "$f" --broken --n 0,3,7,9,11,15,17,19,33,35 --exact 1,3 | tee said || exit 1
+            ! grep -q ^FAIL said || exit 1; cat said >> all
           done
+          # with exact floats, too, some of what is right is decided, and some of what is wrong is found
+          grep -q "exact-obj: clang's own .*correct" all
+          grep -q "exact-obj: every sum and product another .*refused" all
       - name: evidence takes the result in
         run: |
           wyvec=build/wyvec
           $wyvec evidence tests/airborne.wyv -o out
-          python3 experiment/tv/tv.py out
-          $wyvec evidence tests/airborne.wyv -o out | tee /dev/stderr | grep -q " 2 validated"
+          python3 experiment/tv/tv.py out --exact 1,3
+          $wyvec evidence tests/airborne.wyv -o out | tee /dev/stderr | grep -q " [23] validated"

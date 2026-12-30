@@ -3632,7 +3632,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
     let fun = Fun {
         iface: String::from(iface), selector: s.selector.clone(), symbol: String::from(symbol), params: s.params.clone(), ret: s.flat.ret,
         gives, hands, also: s.flat.also.clone(), effect: k.effect.clone(), bounds: k.bounds.clone(), bufs, body: b, accel: k.accel,
-        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
+        threads: k.threads, task: k.task, here: k.here, apart: None, within: Vec::new(), alone: Vec::new(), records, line, peak: k.peak.clone(), marked: false,
     };
     // these are freed where it returns, and it may be stopped before that
     let bytes = |b: &Buf| 8 * fun.records.iter().find(|r| r.names().contains(&b.name)).map_or(1, |r| r.fields.len() as u64);

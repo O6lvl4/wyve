@@ -383,6 +383,8 @@ either kind, and any array whose length is known. How much is in it comes along,
 }
 ```
 
+`Array<int> *b = a;` is another name for the same array, as in Objective-C: nothing is copied, and what is added to `a` later is in `b` as well.
+
 For C this is `int T_sum_(const int *xs, size_t count)`.
 
 An `Array` does not change once it has a name, whether it was written out, came from a call, or was passed. What is to change is a
@@ -1272,7 +1274,7 @@ int main(void)
 |---|---|
 | `[String stringWithContentsOfFile:path]` | A `Result<String *> *` with the whole file, in the open pool, or `NotReadable` |
 | `[File isReadableFileAtPath:path]` | Whether it can be read |
-| `[File fileExistsAtPath:path]` | Whether there is a file or a folder |
+| `[File fileExistsAtPath:path]` | Whether there is a file or a folder. `[[FileManager defaultManager] fileExistsAtPath:path]` is the same, and so for the others |
 | `[File contentsOfDirectoryAtPath:path]` | A `Result<Array<String *> *> *` with the names in a folder, in the order of their bytes and without `.` and `..`, or `NotReadable` |
 | `[File removeItemAtPath:path]` | `NO` if it is not gone. A folder has to be empty |
 | `[File createDirectoryAtPath:path]` | `NO` if it was there already, or if the folder that it is to be in is not |
