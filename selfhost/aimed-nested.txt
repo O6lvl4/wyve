@@ -1,0 +1,307 @@
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    p.rows[0][0] = 3; [p.rows[1] addObject:4]; Log(@"%d %d %d", p.rows[0][0], (int)p.rows[1].count, (int)p.rows.count); for (MutableArray<int> *r in p.rows) { [r addObject:5]; for (int x in r) { Log(@"%d", x); } }
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    ps[i].rows[j][0] = 3; ps[i].rows[j][0] += 1; [ps[i].rows[j] addObject:4]; Log(@"%d %d %d", ps[i].rows[j][0], (int)ps[i].rows[j].count, (int)ps[i].rows.count);
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    p.rows = @[@[1, 2], @[3]]; p.rows = [@[@[1], @[]] mutableCopy]; Log(@"%d", (int)p.rows.count); p.rows = [MutableArray array];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    ps[i].rows = p.rows; p.rows = ps[0].rows; Log(@"%d", (int)ps[0].rows.count);
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    MutableArray<MutableArray<int> *> *all = [MutableArray array]; [all addObject:row]; p.rows = all; ps[0].rows = all; p.rows = [all mutableCopy]; Log(@"%d", p.rows[0][0]);
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    [p.rows insertObject:row atIndex:0]; [p.rows replaceObjectAtIndex:0 withObject:row]; [p.rows removeObjectAtIndex:1]; [p.rows removeLastObject]; [p.rows addObject:[MutableArray array]]; [p.rows addObject:@[1, 2]]; [p.rows removeAllObjects];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    [p.rows containsObject:row];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    Log(@"%d", (int)[p.rows count]); p.rows = 3;
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    Tree t = {.leaves = ps, .still = @[@[1], @[2, 3]], .words = [MutableArray array]}; t.leaves[0].rows[0][0] = 9; Log(@"%d %d", t.leaves[0].rows[0][0], t.still[1][0]); t.leaves[0].rows = p.rows; t.still = @[@[7]];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    Tree t = {.leaves = ps, .still = @[], .words = [MutableArray array]}; [t.words addObject:@[@"a", @"b"]]; Log(@"%@", t.words[0][1]); for (Leaf l in t.leaves) { Log(@"%d", l.rows[0][0]); } [t.leaves[0].rows addObject:row];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    MutableArray<int> *r = p.rows[0]; [r addObject:8]; Log(@"%d", p.rows[0][1]); p.rows[0] = row; ps[0].rows[0] = row; p.rows[1] = p.rows[0];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    [p.kept addObject:@[1, 2]]; Log(@"%d %d", p.kept[0][1], (int)p.kept[0].count); p.kept = @[@[4]];
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    MutableDictionary<String *, Leaf> *d = [MutableDictionary dictionary]; d[@"a"] = p; Log(@"%d", d[@"a"].rows[0][0]);
+    return 0;
+}
+//////// 
+@interface Leaf : Struct
+@property MutableArray<MutableArray<int> *> *rows;
+@property MutableArray<Array<int> *> *kept;
+@property int k;
+@end
+@implementation Leaf
+@end
+@interface Tree : Struct
+@property MutableArray<Leaf> *leaves;
+@property Array<MutableArray<int> *> *still;
+@property MutableArray<MutableArray<String *> *> *words;
+@end
+@implementation Tree
+@end
+int main(void)
+{
+    Leaf p = {.rows = [MutableArray array], .kept = [MutableArray array]}; MutableArray<Leaf> *ps = [MutableArray array]; [ps addObject:p]; int i = 0; int j = 0;
+    MutableArray<int> *row = [MutableArray array]; [row addObject:1]; [p.rows addObject:row]; [p.rows addObject:row]; [ps[0].rows addObject:row];
+    void (^f)(int) = ^(int x) { Leaf q = p; q.rows[0][0] = x; [q.rows addObject:@[x]]; Log(@"%d", q.rows[0][0]); }; f(2);
+    return 0;
+}

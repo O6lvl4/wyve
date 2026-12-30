@@ -13,6 +13,8 @@
 #import "passes/Gridded.wyv"
 #import "passes/Gathered.wyv"
 #import "passes/Fixed.wyv"
+#import "passes/Checked.wyv"
+#import "passes/Nested.wyv"
 
 @interface Stage
 + (BOOL)run:(String *)pass on:(Flat *)p;
@@ -35,6 +37,8 @@
     if ([pass isEqualToString:@"gridded"]) { [Gridded run:p]; return YES; }
     if ([pass isEqualToString:@"gathered"]) { [Gathered run:p]; return YES; }
     if ([pass isEqualToString:@"fixed"]) { [Fixed run:p]; return YES; }
+    if ([pass isEqualToString:@"results"]) { [Checked run:p]; return YES; }
+    if ([pass isEqualToString:@"nested"]) { [Nested run:p]; return YES; }
     return NO;
 }
 + (void)file:(String *)path pass:(String *)pass sources:(String *)sources
