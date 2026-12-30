@@ -1,0 +1,41 @@
+// Arrays that are properties lie in one pool for each type. `copy`, `twice` and `held` have two names for theirs, `fill` has one.
+@interface Two : Struct
+@property MutableArray<Int64> *xs;
+@property MutableArray<Int64> *ys;
+@property MutableArray<Byte> *bytes;
+- (void)fill:(int)n;
+- (void)copy;
+- (void)twice;
+- (Int64)held:(int)n;
+- (void)says:(String *)s;
+- (Int64)sum;
+@end
+@implementation Two
+- (void)fill:(int)n { for (int i = 0; i < n; i++) { [self.xs addObject:(Int64)i * 3 + 1]; } }
+- (void)copy { [self.ys addObjectsFromArray:self.xs]; }
+- (void)twice { [self.xs addObjectsFromArray:self.xs]; }
+- (Int64)held:(int)n {
+    MutableArray<Int64> *all = self.xs;
+    Int64 s = 0;
+    for (int i = 0; i < n; i++) { [self.ys addObject:all[i % (int)all.count] + i]; s += all[0]; }
+    return s;
+}
+- (void)says:(String *)s { for (UInteger i = 0; i < s.length; i++) { [self.bytes addObject:s.bytes[i]]; } }
+- (Int64)sum {
+    Int64 s = 0; Int64 k = 1;
+    for (Int64 x in self.xs) { s += x * k; k = (k * 7 + 1) & 1023; }
+    for (Int64 y in self.ys) { s += y * k; k = (k * 5 + 3) & 1023; }
+    for (Byte b in self.bytes) { s += (Int64)b * k; k = (k * 3 + 5) & 1023; }
+    return s;
+}
+@end
+int main(void) {
+    Two t = {};
+    for (int round = 1; round < 6; round++) {
+        [t fill:round * 37]; [t copy]; [t says:@"some words"]; [t twice];
+        Int64 h = [t held:round * 50];
+        [t copy]; [t fill:3];
+        Log(@"%lld %lld %d %d", [t sum], h, (int)t.xs.count, (int)t.ys.count);
+    }
+    return 0;
+}

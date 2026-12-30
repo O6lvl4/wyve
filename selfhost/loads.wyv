@@ -27,7 +27,7 @@
 + (void)file:(String *)path sources:(String *)sources narrow:(BOOL)narrow
 {
     Log(@"== %@", path);
-    Files *all = [[Files alloc] init]; all.sources = sources; all.narrow = narrow;
+    Loader *all = [[Loader alloc] init]; all.sources = sources; all.narrow = narrow;
     [all load:path];
     if (all.bySystem) { Log(@"system"); return; }
     if ([all failed]) {

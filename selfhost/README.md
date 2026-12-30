@@ -5,7 +5,9 @@ The front half of `wyvec`, from the text to the checked types, is being written 
 | | Does what this does |
 |---|---|
 | [`Lexer.wyv`](Lexer.wyv) | [`lex.rt`](../rattle/wyve/src/lex.rt), up to `lexed` |
-| [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](../rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library. How they become one module comes next |
+| [`Files.wyv`](Files.wyv), [`Library.wyv`](Library.wyv) | [`load.rt`](../rattle/wyve/src/load.rt) up to `read`: the files that a program imports, its packages, and what it uses of the library |
+| [`Join.wyv`](Join.wyv) | `parsed` in the same file, and `at_places` in [`lists.rt`](../rattle/wyve/src/lists.rt) and [`protocols.rt`](../rattle/wyve/src/protocols.rt): one module of all files. What its constants come to is next |
+| [`Written.wyv`](Written.wyv) | `mistake` in [`lex.rt`](../rattle/wyve/src/lex.rt): the names in a message as the program has them |
 | [`Scan.wyv`](Scan.wyv) | the first part of [`load.rt`](../rattle/wyve/src/load.rt), what is declared in a file going by its tokens, and [`closed.rt`](../rattle/wyve/src/closed.rt). |
 | [`Loops.wyv`](Loops.wyv) | [`enumerate.rt`](../rattle/wyve/src/enumerate.rt): `enumerateObjectsUsingBlock:` and the like as loops |
 | [`Results.wyv`](Results.wyv) | the first part of [`results.rt`](../rattle/wyve/src/results.rt): `Result<T> *` as a struct |
@@ -31,3 +33,4 @@ CI does so for each pull request, so what changes `lex.rt`, `load.rt`, the table
 `passes.wyv` prints what `Scan`, `Loops`, `Results` and `Held` make of a file, as `dump passes` does. It is given the folder with the library's texts first.
 `packages.wyv` reads a file as a `Package.wyv` and as a `Package.lock`, and each of its lines as a path, an address and a version, as `dump packages` does.
 `loads.wyv` reads a program with all that it imports, as `dump loads` does. It is given the folder with the library's texts first, too.
+`joined.wyv` prints the one module that a program with all its files makes, as `dump joined` does.
