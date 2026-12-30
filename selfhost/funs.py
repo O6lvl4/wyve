@@ -210,8 +210,9 @@ def held(n, files, d):
     for i, f in enumerate(files):
         before, after = folder / f"{i}.typed.before", folder / f"{i}.typed.after"
         if not before.exists(): continue
-        mine = subprocess.run([FUNS, str(before), str(after)], capture_output=True, timeout=600)
-        got, there = mine.stdout.rstrip(b"\n").split(b"\n"), (before.read_bytes().rstrip(b"\n") + b"\n" + after.read_bytes()).rstrip(b"\n").split(b"\n")
+        mine = subprocess.run([FUNS, f"--kernels={i}", str(before), str(after)], capture_output=True, timeout=600)
+        made, _, texts = mine.stdout.partition(b"== for LLVM\n")
+        got, there = made.rstrip(b"\n").split(b"\n"), (before.read_bytes().rstrip(b"\n") + b"\n" + after.read_bytes()).rstrip(b"\n").split(b"\n")
         if got != there:
             at = next((k for k in range(min(len(got), len(there))) if got[k] != there[k]), min(len(got), len(there)))
             shown = lambda x: b" / ".join(x[max(0, at - 5):at + 4]).decode()[:500]
@@ -220,11 +221,11 @@ def held(n, files, d):
         mine = subprocess.run([FUNS, "--check", str(before)], capture_output=True, timeout=600); got, there = functions_of(mine.stdout), functions_of(text.partition(b"\n== kernel ")[0])
         other, n = apart(got, there, "what the check makes", f, mine); checked += n
         if other: return other, (0,) * 6
-        # the text for LLVM, for x86 of every second program
-        texts = folder / f"{i}.typed.text"; mine = subprocess.run([FUNS, "--x86" if i % 2 else "--emit", str(after)], capture_output=True, timeout=600)
-        other, n = apart(functions_of(mine.stdout), functions_of(texts.read_bytes()), "the text for LLVM", f, mine); emitted += n
+        # the text for LLVM. The number says for what machine
+        text = folder / f"{i}.typed.text"; mine = subprocess.run([FUNS, f"--emit={i}", str(after)], capture_output=True, timeout=600)
+        other, n = apart(functions_of(mine.stdout + texts), functions_of(text.read_bytes()), "the text for LLVM", f, mine); emitted += n
         if other: return other, (0,) * 6
-        before.unlink(); after.unlink(); texts.unlink()
+        before.unlink(); after.unlink(); text.unlink()
     return None, (programs, functions, wrong, checked, kernels, emitted)
 
 with tempfile.TemporaryDirectory() as d:

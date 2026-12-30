@@ -1,7 +1,7 @@
 // Reads what `dump typed` writes, what the type check gets and what comes of it, and writes both again: `funs.py` holds that against what was
 // there. What `Ready.wyv` works out is written in place of what was read: the body and the constants of each function, and what is wrong before a function
 // is checked. So `Typed.wyv` can say all that the check does. With `--check` in front it checks the functions itself,
-// and with `--emit` or `--x86` it writes the text of each for LLVM.
+// and with `--emit=N` it writes the text of each for LLVM.
 
 #import "Tree.wyv"
 #import "Module.wyv"
@@ -14,6 +14,7 @@
 #import "Looping.wyv"
 #import "Emitted.wyv"
 #import "Kernels.wyv"
+#import "EmittedKernel.wyv"
 
 /// Whose a method is, and which body
 @interface Spot : Object
@@ -43,6 +44,9 @@
 /// Where each method is, by its symbol, and the kernels that were made
 @property (strong) MutableDictionary<String *, Spot *> *spots;
 @property (strong) MutableDictionary<String *, Kernel *> *kernels;
+/// The text of each kernel for LLVM, and the number of the file, from which their metadata counts
+@property (strong) MutableArray<String *> *texts;
+@property UInteger number;
 /// How many of the implementations are the program's own
 @property UInteger mine;
 /// The type of the method that was made ready last
@@ -59,12 +63,15 @@
 - (void)after:(Reading *)r;
 - (void)whole:(Reading *)r;
 + (BOOL)isWrong:(Reading *)r;
-+ (void)emit:(Reading *)r isX86:(BOOL)isX86;
+/// `n` is the number of the file, and so says for what machine it is.
++ (void)emit:(Reading *)r number:(UInteger)n;
+/// A text, and what goes with it
++ (void)text:(String *)text of:(String *)symbol marks:(Array<String *> *)marks number:(UInteger)n;
 /// Checks the functions, and writes what comes of them, or `later` for one with something that is not written in Wyve yet
 + (void)check:(Reading *)r;
 @end
 @implementation Funs
-- (instancetype)init { self.first = @""; self.wrong = [MutableDictionary dictionary]; self.spots = [MutableDictionary dictionary]; self.kernels = [MutableDictionary dictionary]; return self; }
+- (instancetype)init { self.first = @""; self.wrong = [MutableDictionary dictionary]; self.spots = [MutableDictionary dictionary]; self.kernels = [MutableDictionary dictionary]; self.texts = [MutableArray array]; return self; }
 - (String *)told
 {
     Flat *p = self.ready.program;
@@ -128,7 +135,11 @@
     if (!m) { [Writer text:@"not there"]; return; }
     if ([self.ready failed] || !self.ready.isKernel) { [Writer text:[@"no kernel: " stringByAppendingString:[self told]]]; return; }
     Kernel *k = [Kernel of:self.ready.body sig:self.ready.sig interface:self.type.name line:m.sig.line program:p]; self.kernels[symbol] = k;
-    if (p.mistakes.count == 0) { [k write]; return; }
+    if (p.mistakes.count == 0) {
+        [k write]; KernelText *t = [KernelText new]; String *text = [t kernel:k marks:self.number]; [self.texts addObject:[String stringWithFormat:@"== kernel %@\n%@", symbol, text]];
+        for (UInteger i = 0; i < t.marks.count; i++) { [self.texts addObject:[String stringWithFormat:@"!%zu = %@\n", self.number + i, t.marks[i]]]; }
+        return;
+    }
     MutableArray<String *> *all = [MutableArray array];
     for (Four f in p.mistakes) { [all addObject:[String stringWithFormat:@"wrong %zu %d %@ | %@", f.line, f.yes ? 1 : 0, f.a, f.b]]; }
     [p.mistakes removeAllObjects]; String *lines = [all componentsJoinedByString:@"\n"]; [Writer text:lines];
@@ -172,7 +183,12 @@
     }
 }
 /// The text of each function in what came of the check, or `later`
-+ (void)emit:(Reading *)r isX86:(BOOL)isX86
++ (void)text:(String *)text of:(String *)symbol marks:(Array<String *> *)marks number:(UInteger)n
+{
+    Print(@"== %@\n%@", symbol, text.length > 0 ? text : @"later\n");
+    for (UInteger i = 0; i < marks.count; i++) { Print(@"!%zu = %@\n", n + i, marks[i]); }
+}
++ (void)emit:(Reading *)r number:(UInteger)n
 {
     MutableArray<Fun *> *all = [MutableArray array]; MutableArray<Fun *> *owns = [MutableArray array]; MutableArray<UInteger> *has = [MutableArray array];
     while (r.at < r.lines.count) {
@@ -180,11 +196,11 @@
         if ([Funs isWrong:r]) { while ([Funs isWrong:r]) { [r word]; } continue; }
         Fun *f = [r function]; [all addObject:f]; BOOL own = [r yes]; if (own) { Fun *g = [r function]; [owns addObject:g]; } [has addObject:owns.count];
     }
-    Emitted *e = [Emitted of:all]; e.isX86 = isX86; UInteger done = 0;
+    Emitted *e = [Emitted of:all]; e.isX86 = n % 2 == 1; e.isMasked = n % 4 == 3; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter]; e.scatter = how[n % 3]; UInteger done = 0;
     for (UInteger i = 0; i < all.count; i++) {
         @autoreleasepool {
-            String *text = [e function:all[i]]; Print(@"== %@\n%@", all[i].symbol, text.length > 0 ? text : @"later\n");
-            if (has[i] > done) { text = [e function:owns[done]]; done += 1; Print(@"== %@ own\n%@", all[i].symbol, text.length > 0 ? text : @"later\n"); }
+            String *text = [e definition:all[i] marks:n]; [Funs text:text of:all[i].symbol marks:e.marks number:n];
+            if (has[i] > done) { text = [e definition:owns[done] marks:n]; done += 1; String *x = [all[i].symbol stringByAppendingString:@" own"]; [Funs text:text of:x marks:e.marks number:n]; }
         }
     }
 }
@@ -246,17 +262,18 @@
 int main(void)
 {
     @autoreleasepool {
-        Array<String *> *paths = ProcessInfo.arguments; Funs *all = [[Funs alloc] init]; BOOL checks = NO; BOOL emits = NO; BOOL isX86 = NO;
+        Array<String *> *paths = ProcessInfo.arguments; Funs *all = [[Funs alloc] init]; BOOL checks = NO; BOOL emits = NO; UInteger number = 0;
         for (String *path in paths) {
             if ([path isEqualToString:@"--check"]) { checks = YES; }
-            if ([path isEqualToString:@"--emit"]) { emits = YES; }
-            if ([path isEqualToString:@"--x86"]) { emits = YES; isX86 = YES; }
+            if ([path hasPrefix:@"--kernels="]) { all.number = [Spelled number:[path substringFromIndex:10]]; }
+            if ([path hasPrefix:@"--emit="]) { emits = YES; number = [Spelled number:[path substringFromIndex:7]]; }
             if (![path hasSuffix:@".before"] && ![path hasSuffix:@".after"]) { continue; }
             Result<String *> *text = [String stringWithContentsOfFile:path];
             if (!text.ok) { return 1; }
             Reading *r = [[Reading alloc] init]; [r take:text.value];
-            if (emits) { [Funs emit:r isX86:isX86]; } else if (checks) { [Funs check:r]; } else if ([path hasSuffix:@".before"]) { [all before:r]; } else { [all after:r]; }
+            if (emits) { [Funs emit:r number:number]; } else if (checks) { [Funs check:r]; } else if ([path hasSuffix:@".before"]) { [all before:r]; } else { [all after:r]; }
         }
+        if (!emits && !checks) { Print(@"== for LLVM\n"); for (String *t in all.texts) { Print(@"%@", t); } }
     }
     return 0;
 }
