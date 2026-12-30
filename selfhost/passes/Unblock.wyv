@@ -937,6 +937,6 @@ typedef enum { ValueKept, ArrayKept, GrowingKept, BlockKept } KeptKind;
 {
     Unblock *u = [[Unblock alloc] init]; u.program = p; u.made = [MutableArray array]; u.versions = [MutableArray array]; u.orders = [MutableArray array]; u.sorts = [MutableArray array];
     u.unknown = [MutableArray array];
-    [u work];
+    [u work]; p.sorts = u.sorts;
 }
 @end

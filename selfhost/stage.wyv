@@ -1,7 +1,17 @@
 // `stage SOURCES PASS FOLDER COUNT`: runs one pass on each program that `dump stage` wrote down before it, and prints what comes out, which has to be what
 // that wrote after it. With `-` for the pass it is only read and printed.
+//
+// `stage SOURCES + FILE…`: reads each program with all that it imports and runs all passes, up to where the prelude comes in.
 
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Files.wyv"
+#import "Join.wyv"
+#import "Program.wyv"
 #import "Flat.wyv"
+#import "Copies.wyv"
+#import "Taken.wyv"
 #import "passes/Aliased.wyv"
 #import "passes/Answered.wyv"
 #import "passes/Apart.wyv"
@@ -116,9 +126,82 @@
 }
 @end
 
+/// All passes one after the other, as `flat` in `flatten.rt` has them
+@interface Chain
++ (BOOL)run:(Array<String *> *)passes on:(Flat *)p;
++ (void)apart:(Flat *)p;
++ (void)run:(Flat *)p;
++ (void)file:(String *)path sources:(String *)sources;
+@end
+@implementation Chain
+/// NO as soon as something is wrong
++ (BOOL)run:(Array<String *> *)passes on:(Flat *)p
+{
+    for (String *pass in passes) {
+        if (p.mistakes.count > 0) { return NO; }
+        if (![Stage run:pass on:p]) { [p wrong:[String stringWithFormat:@"there is no pass `%@` here yet", pass] line:0]; }
+    }
+    return p.mistakes.count == 0;
+}
+/// Nothing is called as what is the language's own.
++ (void)apart:(Flat *)p
+{
+    for (Named *n in p.interfaces) {
+        BOOL isMain = NO;
+        for (Named *i in p.implementations) { if ([i.name isEqualToString:n.name]) { for (Method *m in i.methods) { if ([m.sig.selector isEqualToString:@"main"]) { isMain = YES; } } } }
+        if ([Joiner isPrelude:n.name] || ([n.name isEqualToString:@"WYVProgram"] && !isMain)) { [p wrong:[String stringWithFormat:@"`%@` is the language's own", n.name] line:n.line]; return; }
+    }
+}
++ (void)run:(Flat *)p
+{
+    [Chain apart:p];
+    if (![Chain run:@[@"apart", @"computed", @"answered", @"finite", @"without_waits", @"without_heap", @"closed", @"asked_of", @"recorded", @"grouped", @"braced", @"owned",
+                      @"without_literals", @"described", @"driven", @"fixed", @"ends_on_the_way", @"called", @"nested", @"lending", @"mapped", @"gathered", @"lettered"] on:p]) { return; }
+    // what is declared before arrays that methods return go where the caller has a place for them, and the names and fields that were written
+    Flat *declared = [Copies program:p bodies:NO];
+    if (![Chain run:@[@"without_dots", @"results", @"listed_results", @"aliased", @"handed", @"rowed", @"boxed"] on:p]) { return; }
+    Flat *written = [Copies program:p bodies:YES];
+    if (![Chain run:@[@"gridded"] on:p]) { return; }
+    p.written = written;
+    if (![Chain run:@[@"surfaced", @"owned2", @"conform", @"reassociated", @"settle", @"unblock"] on:p]) { return; }
+    Array<String *> *words = @[@"apart", @"no_waits", @"without_heap", @"closed", @"asked_of", @"recorded", @"grouped", @"without_literals", @"described", @"fixed", @"mapped",
+                               @"gathered", @"lettered", @"without_dots", @"results", @"listed_results", @"aliased", @"handed"];
+    if ([Copies hadBlocks:p]) {
+        Flat *before = [Copies asWritten:p written:written declared:declared]; Flat *early = [Copies program:before bodies:YES];
+        BOOL ok = [Chain run:@[@"ends_on_the_way", @"called", @"nested", @"lending"] on:early];
+        if (ok) { ok = [Chain run:words on:early]; }
+        if (!ok) { p.mistakes = early.mistakes; return; }
+        [Copies blocksOf:early into:p]; [Copies newOf:early before:before into:p];
+    }
+    if (![Chain run:words on:p]) { return; }
+    if (![Chain run:@[@"elements", @"rowed", @"boxed", @"settled_boxes", @"gridded"] on:p]) { return; }
+    p.written = written;
+    if (![Chain run:@[@"surfaced"] on:p]) { return; }
+    [Copies sortsInBlocks:p];
+    [Chain run:@[@"mutated", @"with_mine", @"measured", @"tabled", @"listed", @"texted", @"copied"] on:p];
+}
++ (void)file:(String *)path sources:(String *)sources
+{
+    Loader *all = [[Loader alloc] init]; all.sources = sources;
+    [all load:path];
+    Log(@"@@ %@", path);
+    if (all.bySystem || [all failed]) { Log(@"not read"); return; }
+    Whole *w = [[Whole alloc] init]; w.files = all;
+    if (![w join]) { Log(@"not read"); return; }
+    Flat *p = [Taken from:w sources:sources];
+    [Chain run:p];
+    [Writer program:p];
+}
+@end
+
 int main(void)
 {
-    Array<String *> *given = ProcessInfo.arguments; int count = [given[4] intValue];
+    Array<String *> *given = ProcessInfo.arguments; 
+    if ([given[2] isEqualToString:@"+"]) {
+        for (UInteger k = 3; k < given.count; k++) { @autoreleasepool { [Chain file:given[k] sources:given[1]]; } }
+        return 0;
+    }
+    int count = [given[4] intValue];
     for (int k = 0; k < count; k++) { @autoreleasepool { [Stage file:[String stringWithFormat:@"%@/%d.%@.before", given[3], k, given[2]] pass:given[2] sources:given[1]]; } }
     return 0;
 }

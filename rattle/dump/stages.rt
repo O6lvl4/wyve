@@ -636,18 +636,37 @@ impl<'a> Chain<'a> {
     }
 }
 
-/// With `-` for the pass: is the chain here that of the compiler?
+/// With `-` for the pass: is the chain here that of the compiler? With `+`: what all of them make of a program, up to where the prelude comes in.
 pub fn stage(wanted: &str, folder: &str, at: usize, path: &str, out: &mut String) {
     let mut files = Files::none();
     let read = files.load(path);
+    if wanted == "+" {
+        out.push_str(&format!("@@ {path}\n"));
+    }
     let joined = match read {
         Ok(()) => files.join(),
-        Err(_) => return,
+        Err(_) => {
+            out.push_str(if wanted == "+" { "not read\n" } else { "" });
+            return;
+        }
     };
     let p = match joined {
         Ok(j) => Program::of(j),
-        Err(_) => return,
+        Err(_) => {
+            out.push_str(if wanted == "+" { "not read\n" } else { "" });
+            return;
+        }
     };
+    if wanted == "+" {
+        let mut chain = Chain { wanted: "copied", kept: Vec::new(), names: Vec::new() };
+        let ran = chain.run(p);
+        match (chain.kept.pop(), ran) {
+            (Some((_, _, after)), _) => out.push_str(&after),
+            (None, Err(ms)) => out.push_str(&mistakes(&ms)),
+            (None, Ok(_)) => {}
+        }
+        return;
+    }
     let mut chain = Chain { wanted, kept: Vec::new(), names: Vec::new() };
     if wanted == "-" {
         let said = |r: E<Program>| match r {
