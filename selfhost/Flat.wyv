@@ -106,6 +106,8 @@
 @property BOOL masked;
 @property BOOL narrow;
 @property BOOL readsAll;
+/// For `surfaced`: the program with the names and fields that the bodies know, from before the check
+@property (strong) Flat *written;
 /// What `answered` keeps for the blocks, which are read later: the protocols as they were then, all methods, each in an interface of its own,
 /// `parts`, the names of the objects in `heap`, what can be set in `readonly`, and all properties in `shared`. `nil` where there are no protocols.
 @property (strong) Flat *answers;
@@ -246,6 +248,16 @@
     [Writer text:c.symbol]; [Writer text:c.link]; [Writer names:c.objects]; [Writer number:c.givesPlace ? 1 : 0];
     [Writer number:c.isTask ? 1 : 0]; if (c.isTask) { [Writer number:c.task]; }
     [Writer number:c.isHere ? 1 : 0];
+    Passing *f = s.passed; BOOL isPassed = NO;
+    if (f) { isPassed = ![f isNone]; }
+    [Writer number:isPassed ? 1 : 0];
+    if (!isPassed) { return; }
+    [Writer text:[Numbers nameOf:f.gift]]; [Writer number:f.also.count];
+    for (Number n in f.also) { [Writer text:[Numbers nameOf:n]]; }
+    [Writer number:f.shape.count]; for (NamePair b in f.shape) { [Writer text:b.first]; [Writer text:b.second]; }
+    [Writer names:f.values]; [Writer names:f.strings];
+    [Writer number:f.grows.count]; for (NamePair b in f.grows) { [Writer text:b.first]; [Writer text:b.second]; }
+    [Writer names:f.reads];
 }
 + (void)interfaces:(Array<Named *> *)all name:(String *)name
 {
@@ -477,6 +489,13 @@
     c.symbol = [self word]; c.link = [self word]; [self names:c.objects]; c.givesPlace = [self yes];
     c.isTask = [self yes]; if (c.isTask) { c.task = [self number]; }
     c.isHere = [self yes];
+    if (![self yes]) { return s; }
+    Passing *f = [[Passing alloc] init]; s.passed = f; n = [self word]; f.gift = [Numbers named:n];
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { n = [self word]; [f.also addObject:[Numbers named:n]]; }
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair b = [NamePair new]; b.first = [self word]; b.second = [self word]; [f.shape addObject:b]; }
+    [self names:f.values]; [self names:f.strings];
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair b = [NamePair new]; b.first = [self word]; b.second = [self word]; [f.grows addObject:b]; }
+    [self names:f.reads];
     return s;
 }
 /// Each part has its name in front, which is a line to skip.
@@ -575,6 +594,7 @@
     [self word];
     p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; BOOL answers = [self yes];
     if (answers) { p.answers = [self answers]; }
+    [self word];
     return p;
 }
 @end
