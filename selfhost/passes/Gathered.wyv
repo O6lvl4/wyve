@@ -1,0 +1,237 @@
+// `MutableSet<String *> *` and `Set<String *> *`: a dictionary in which only the keys count. So a set can go wherever a dictionary can, and what is
+// in it stays in the order in which it came. Does what `sets.rt` does. In a block sets are only seen once it is a function, and by then those from
+// outside are dictionaries: the second time these are known by their names.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "../Templates.wyv"
+
+/// The variables in `scope` hold `+` for a set that can change and `-` for one that cannot, with the type of what is in it if that is numbers:
+/// `+int`. For anything else they hold nothing.
+@interface Gathered : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+/// The methods that take a set to change it, and as which argument
+@property (strong) MutableArray<String *> *changing;
+/// The second time, `s[x] = YES;` is what the first has made of `addObject:`.
+@property BOOL again;
+- (instancetype)init;
++ (void)run:(Flat *)p;
++ (String *)setIn:(String *)type;
++ (String *)plain:(String *)set;
++ (String *)about:(String *)set;
++ (String *)named:(String *)set;
++ (void)plainSig:(Sig *)s;
++ (void)declared:(Array<Stmt *> *)body into:(MutableArray<Four> *)out;
+- (String *)set:(String *)x;
+- (void)alike:(String *)x with:(Expr *)e line:(UInteger)line;
+- (String *)path:(String *)p;
+- (void)check:(Expr *)e line:(UInteger)line;
+- (Expr *)value:(Expr *)e line:(UInteger)line;
+- (BOOL)change:(Expr *)e line:(UInteger)line out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Gathered
+- (instancetype)init { self.changing = [MutableArray array]; return self; }
++ (String *)setIn:(String *)type
+{
+    if (![type hasPrefix:@"dictionary "]) { return @""; }
+    String *held = [type substringFromIndex:11]; String *value = [Holds valueIn:held];
+    if ([value isEqualToString:@"$member"]) { return [@"+" stringByAppendingString:[Holds keyIn:held]]; }
+    return [value isEqualToString:@"$fixed"] ? [@"-" stringByAppendingString:[Holds keyIn:held]] : @"";
+}
+/// What a dictionary for such a set holds
++ (String *)plain:(String *)set { return set.length > 1 ? [String stringWithFormat:@"%@, BOOL", [set substringFromIndex:1]] : @"BOOL"; }
+/// What has the functions about two such sets
++ (String *)about:(String *)set { return set.length > 1 ? [@"Wyve$Sets" stringByAppendingString:[set substringFromIndex:1]] : @"Sets"; }
++ (String *)named:(String *)set { return set.length > 1 ? [set substringFromIndex:1] : @"Wyve$String *"; }
++ (void)plainSig:(Sig *)s
+{
+    for (Param *p in s.params) {
+        String *set = [Gathered setIn:p.typeName];
+        if (set.length > 0) { p.typeName = [@"dictionary " stringByAppendingString:[Gathered plain:set]]; p.isPointer = YES; p.isConst = NO; }
+    }
+    if (s.gift != HeldGift) { return; }
+    String *set = [Gathered setIn:[@"dictionary " stringByAppendingString:s.of]];
+    if (set.length > 0) { s.of = [Gathered plain:set]; }
+}
+/// The sets that are declared in here, and whether they can change
++ (void)declared:(Array<Stmt *> *)body into:(MutableArray<Four> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == GrowingStmt || s.kind == PointerStmt) { String *set = [Gathered setIn:s.type]; if (set.length > 0) { [out addObject:(Four){.a = s.name, .yes = set[0] == '+'}]; } }
+        [Gathered declared:s.body into:out]; [Gathered declared:s.other into:out];
+    }
+}
+- (String *)set:(String *)x { return [self.scope held:x]; }
+/// Two sets that go together are of the same.
+- (void)alike:(String *)x with:(Expr *)e line:(UInteger)line
+{
+    if (e.kind != VarExpr) { return; }
+    String *a = [self set:x]; String *b = [self set:e.name];
+    if (a.length == 0 || b.length == 0) { return; }
+    if ([[a substringFromIndex:1] isEqualToString:[b substringFromIndex:1]]) { return; }
+    [self.program wrong:[String stringWithFormat:@"`%@` is a set of `%@`, and `%@` one of `%@`", x, [Gathered named:a], e.name, [Gathered named:b]] line:line];
+}
+/// `s.allObjects` as what a dictionary calls that, also with something behind it
+- (String *)path:(String *)p
+{
+    // the counter of a loop has what it goes through in its name
+    if ([p hasPrefix:@".each."]) { return [@".each." stringByAppendingString:[self path:[p substringFromIndex:6]]]; }
+    UInteger dot = 0;
+    while (dot < p.length && p[dot] != '.') { dot += 1; }
+    if (dot == p.length) { return p; }
+    String *x = [p substringToIndex:dot]; String *rest = [p substringFromIndex:dot + 1];
+    if (![Ways is:rest in:@"allObjects"] || [self set:x].length == 0) { return p; }
+    return [String stringWithFormat:@"%@.allKeys%@", x, [rest substringFromIndex:10]];
+}
+/// A set that does not change is not passed to what changes it.
+- (void)check:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == CallExpr && ([e.name isEqualToString:@"Wyve$Set"] || [e.name isEqualToString:@"Wyve$MutableSet"])) {
+        [self.program unsupported:@"a set that has no name: give it to a variable first" line:line]; return;
+    }
+    if (e.kind != CallExpr && e.kind != SendExpr) { return; }
+    UInteger first = e.kind == SendExpr ? 1 : 0;
+    for (UInteger k = first; k < e.parts.count; k++) {
+        Expr *a = e.parts[k];
+        if (a.kind != VarExpr) { continue; }
+        String *as = [String stringWithFormat:@"%@ %llu", e.selector, (UInt64)(k - first)];
+        if ([self.changing containsObject:as] && [[self set:a.name] hasPrefix:@"-"]) {
+            [self.program wrong:[String stringWithFormat:@"`%@` does not change, and `%@` may change what it is passed: `[%@ mutableCopy]` makes a set that can", a.name, e.selector, a.name] line:line]; return;
+        }
+    }
+}
+- (Expr *)value:(Expr *)e line:(UInteger)line
+{
+    if (e.kind == VarExpr) { return [Ways variable:[self path:e.name]]; }
+    MutableArray<Expr *> *all = [MutableArray array];
+    for (Expr *a in e.parts) { Expr *made = [self value:a line:line]; [all addObject:made]; }
+    [self check:e line:line];
+    if (e.kind == CallExpr) {
+        String *set = [self set:e.name]; String *f = e.selector;
+        if (set.length > 0) {
+            if (all.count > 0) { [self alike:e.name with:all[0] line:line]; }
+            if (all.count == 1 && [f isEqualToString:@"containsObject:"]) { return [[Expr call:e.name selector:@"containsKey:"] with:all[0]]; }
+            if (all.count == 0 && [f isEqualToString:@"allObjects"]) { return [Expr call:e.name selector:@"allKeys"]; }
+            String *ask = @"";
+            if ([f isEqualToString:@"isSubsetOfSet:"]) { ask = @"is:within:"; }
+            if ([f isEqualToString:@"isEqualToSet:"]) { ask = @"is:sameAs:"; }
+            if ([f isEqualToString:@"intersectsSet:"]) { ask = @"does:meet:"; }
+            if (ask.length > 0 && all.count == 1) { return [[[Expr call:[Gathered about:set] selector:ask] with:[Ways variable:e.name]] with:all[0]]; }
+            return [Ways rebuilt:e parts:all];
+        }
+    }
+    if (e.kind != CallExpr && e.kind != IndexExpr) { return [Ways rebuilt:e parts:all]; }
+    Expr *new = [Expr call:[self path:e.name] selector:e.selector]; new.kind = e.kind;
+    for (Expr *a in all) { [new.parts addObject:a]; }
+    return new;
+}
+/// What changes the set. NO: `e` is something else.
+- (BOOL)change:(Expr *)was line:(UInteger)line out:(MutableArray<Stmt *> *)out
+{
+    String *x = was.name; String *f = was.selector; String *set = [self set:x]; Expr *e = nil;
+    if (was.parts.count == 1) { [self alike:x with:was.parts[0] line:line]; e = [self value:was.parts[0] line:line]; }
+    else if (was.parts.count > 0 || ![f isEqualToString:@"removeAllObjects"]) { return NO; }
+    else { e = [Expr make:IntExpr number:0]; }
+    Stmt *new = nil; String *two = @"";
+    if ([f isEqualToString:@"addObject:"] || [f isEqualToString:@"#put:"]) { new = [Stmt make:AssignStmt name:x line:line]; [new.exprs addObject:e]; [new.exprs addObject:[Expr make:BoolExpr number:1]]; }
+    if ([f isEqualToString:@"removeObject:"]) { new = [Stmt doing:[[Expr call:x selector:@"removeObjectForKey:"] with:e] line:line]; }
+    if ([f isEqualToString:@"removeAllObjects"]) { new = [Stmt doing:[Expr call:x selector:f] line:line]; }
+    if ([f isEqualToString:@"addObjectsFromArray:"] || [f isEqualToString:@"#all:"]) { two = @"add:to:"; }
+    if ([f isEqualToString:@"unionSet:"]) { two = @"unite:with:"; }
+    if ([f isEqualToString:@"minusSet:"]) { two = @"take:from:"; }
+    if ([f isEqualToString:@"intersectSet:"]) { two = @"keep:in:"; }
+    if (two.length > 0) { new = [Stmt doing:[[[Expr call:[Gathered about:set] selector:two] with:e] with:[Ways variable:x]] line:line]; }
+    if (!new) { return NO; }
+    if (![f hasPrefix:@"#"] && [set hasPrefix:@"-"]) { [self.program wrong:[String stringWithFormat:@"`%@` does not change; make it a `Wyve$MutableSet<%@>`", x, [Gathered named:set]] line:line]; }
+    [out addObject:new];
+    return YES;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (s.kind == DoStmt) {
+            Expr *e = s.exprs[0]; BOOL isSet = NO;
+            if (e.kind == CallExpr) { isSet = [self set:e.name].length > 0; }
+            if (isSet) { if ([self change:e line:s.line out:out]) { continue; } }
+        }
+        if (s.kind == AssignStmt && !self.again) { if ([self set:s.name].length > 0) {
+            // a copy of one that is a property is filled so
+            BOOL isFilled = NO;
+            for (Expr *p in s.exprs[0].parts) { if ([p isName:@".nth"]) { isFilled = YES; } }
+            if (!isFilled) { [self.program wrong:[String stringWithFormat:@"`%@` is a set: `[%@ addObject:…]` puts something into it", s.name, s.name] line:s.line]; return; }
+        } }
+        Stmt *new = [Walk copy:s]; String *set = s.kind == GrowingStmt || s.kind == PointerStmt ? [Gathered setIn:s.type] : @"";
+        for (Expr *e in s.exprs) { Expr *made = [self value:e line:s.line]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        if (set.length > 0) { new.type = [@"dictionary " stringByAppendingString:[Gathered plain:set]]; }
+        if (s.kind == LoopStmt) { new.name = [self path:s.name]; }
+        [out addObject:new];
+        String *own = [Scope declaredBy:s];
+        if (own.length > 0) { [scope add:own as:set]; }
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    Gathered *g = [[Gathered alloc] init]; g.program = p; g.again = p.sets.count > 0;
+    BOOL any = p.sets.count > 0; MutableArray<Four> *found = [MutableArray array]; MutableArray<Sig *> *sigs = [MutableArray array];
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.extensions) { for (Sig *s in i.sigs) { [sigs addObject:s]; } }
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { Sig *s = m.sig; [sigs addObject:s]; } }
+    for (Sig *s in sigs) {
+        for (UInteger k = 0; k < s.params.count; k++) {
+            String *set = [Gathered setIn:s.params[k].typeName];
+            if (set.length == 0) { continue; }
+            any = YES; BOOL changes = set[0] == '+';
+            [found addObject:(Four){.a = s.params[k].name, .yes = changes}];
+            if (changes) { [g.changing addObject:[String stringWithFormat:@"%@ %llu", s.selector, (UInt64)k]]; }
+        }
+        if (s.gift == HeldGift) { if ([Gathered setIn:[@"dictionary " stringByAppendingString:s.of]].length > 0) { any = YES; } }
+    }
+    for (Named *i in p.implementations) { for (Method *m in i.methods) { [Gathered declared:m.body into:found]; } }
+    if (!any && found.count == 0) { return; }
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [[Scope alloc] init]; Sig *s = m.sig;
+            for (UInteger k = s.params.count; k > 0; k--) {
+                Param *q = s.params[k - 1]; String *set = [Gathered setIn:q.typeName];
+                if ([q.typeName hasPrefix:@"dictionary "] && set.length == 0) {
+                    String *held = [q.typeName substringFromIndex:11];
+                    if ([[Holds valueIn:held] isEqualToString:@"BOOL"]) {
+                        for (Four b in p.sets) { if (set.length == 0 && [b.a isEqualToString:q.name]) { set = [(b.yes ? @"+" : @"-") stringByAppendingString:[Holds keyIn:held]]; } }
+                    }
+                }
+                [scope add:q.name as:set];
+            }
+            g.scope = scope;
+            MutableArray<Stmt *> *made = [MutableArray array]; [g statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+    for (Sig *s in sigs) { [Gathered plainSig:s]; }
+    Array<String *> *keys = @[@"int", @"Wyve$Int64", @"Wyve$UInt64", @"Wyve$Byte", @"Wyve$UInt32", @"Wyve$Wide"];
+    for (String *t in keys) {
+        String *name = [@"Wyve$Sets" stringByAppendingString:t]; BOOL asks = NO;
+        for (Named *i in p.implementations) {
+            for (Method *m in i.methods) { if (!asks) { asks = [Bodies any:m.body from:0 is:^BOOL(Expr *e) { return e.kind == CallExpr && [e.name isEqualToString:name]; }]; } }
+        }
+        Named *there = [p interfaceNamed:name];
+        if (asks && !there) { [Templates add:[Templates file:@"number_sets.wyv" type:t in:p] to:p]; }
+    }
+    // one that cannot change somewhere is taken for that wherever a block has it
+    MutableArray<Four> *all = [MutableArray array];
+    for (Four f in found) { if (!f.yes) { [all addObject:f]; } }
+    for (Four f in found) { if (f.yes) { [all addObject:f]; } }
+    for (Four f in p.sets) { [all addObject:f]; }
+    if (all.count == 0) { [all addObject:(Four){.a = @"", .yes = YES}]; }
+    p.sets = all;
+}
+@end

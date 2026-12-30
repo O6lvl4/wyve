@@ -1,0 +1,164 @@
+// `@fp(reassoc)`: a loop that adds up numbers may do so in another order. Which one is not left to LLVM, or the result would depend on the
+// machine: the numbers are added in lanes, as many as the width times the interleaving. Does what `reassoc.rt` does; how the loop looks then is
+// written there.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+
+@interface Lanes : Object
+@property (strong) Flat *program;
+@property UInt64 lanes;
+/// Numbers the loops, so that no name is there twice
+@property UInt64 count;
+/// The variables that are numbers: `float`, `double` or another one
+@property (strong) Scope *numbers;
++ (void)run:(Flat *)p;
++ (UInt64)of:(Contracts *)c;
+/// Is the body only `sum += e;` for some sums, none of which is used in what is added?
++ (BOOL)adds:(Stmt *)loop;
++ (BOOL)calls:(Expr *)e;
++ (Expr *)number:(UInt64)n;
++ (Stmt *)add:(Expr *)e to:(String *)lane at:(Expr *)i line:(UInteger)line;
+- (void)loop:(Stmt *)s out:(MutableArray<Stmt *> *)out;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+- (void)body:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Lanes
+/// As many as `@vectorize` asks for, or 64: four vectors of 16
++ (UInt64)of:(Contracts *)c
+{
+    UInt64 width = c.vectorizes && c.width > 0 ? c.width : 16; UInt64 times = c.vectorizes && c.interleave > 0 ? c.interleave : 4;
+    UInt64 most = 18446744073709551615;
+    return width > most / times ? most : width * times;
+}
++ (BOOL)calls:(Expr *)e
+{
+    if (e.kind == SendExpr) { return YES; }
+    if (e.kind == CallExpr && ![Ways isWorked:e.name]) { return YES; }
+    for (Expr *p in e.parts) { if ([Lanes calls:p]) { return YES; } }
+    return NO;
+}
++ (BOOL)adds:(Stmt *)loop
+{
+    MutableArray<String *> *sums = [MutableArray array];
+    for (Stmt *s in loop.body) {
+        if (s.kind != SetStmt || !s.flag || [sums containsObject:s.name] || [s.name isEqualToString:loop.name]) { return NO; }
+        [sums addObject:s.name];
+    }
+    if (sums.count == 0) { return NO; }
+    for (Stmt *s in loop.body) {
+        Expr *e = s.exprs[0]; MutableArray<String *> *used = [MutableArray array]; [Bodies uses:e into:used];
+        if ([Lanes calls:e]) { return NO; }
+        if ([Bodies any:e is:^BOOL(Expr *x) { return x.kind == BlockExpr; }]) { return NO; }
+        for (String *x in used) { if ([sums containsObject:x]) { return NO; } }
+    }
+    return YES;
+}
++ (Expr *)number:(UInt64)n { return [Expr make:IntExpr number:n]; }
++ (Stmt *)add:(Expr *)e to:(String *)lane at:(Expr *)i line:(UInteger)line
+{
+    Stmt *s = [Stmt make:AssignStmt name:lane line:line]; s.flag = YES; [s.exprs addObject:i]; [s.exprs addObject:e];
+    return s;
+}
+- (void)loop:(Stmt *)s out:(MutableArray<Stmt *> *)out
+{
+    UInt64 lanes = self.lanes; UInt64 k = self.count; UInteger line = s.line; Expr *end = s.exprs[0]; String *iv = s.name; Scope *numbers = self.numbers;
+    Expr *at = [Ways variable:[String stringWithFormat:@".at%llu", k]]; Expr *j = [Ways variable:[String stringWithFormat:@".j%llu", k]];
+    MutableArray<String *> *lane = [MutableArray array];
+    for (Stmt *t in s.body) {
+        String *name = [String stringWithFormat:@".lane%llu.%@", k, t.name]; [lane addObject:name];
+        Stmt *b = [Stmt make:BufferStmt name:name line:t.line]; b.number = [numbers held:t.name].length == 5 ? FloatNumber : DoubleNumber; [b.exprs addObject:[Lanes number:lanes]];
+        [out addObject:b];
+    }
+    [out addObject:[Stmt declare:UInt64Number name:at.name of:[Lanes number:0] line:line]];
+    // as long as there are enough for all lanes
+    Stmt *many = [Stmt make:WhileStmt name:@"" line:line]; [many.exprs addObject:[Expr make:GreaterEqual of:[Expr make:Sub of:end and:at] and:[Lanes number:lanes]]];
+    Stmt *round = [Stmt make:LoopStmt name:j.name line:line]; [round.exprs addObject:[Lanes number:lanes]];
+    for (UInteger n = 0; n < s.body.count; n++) {
+        Stmt *t = s.body[n]; Expr *there = [t.exprs[0] with:[Expr make:Add of:at and:j] for:iv];
+        [round.body addObject:[Lanes add:there to:lane[n] at:j line:t.line]];
+    }
+    Stmt *on = [Stmt set:at.name to:[Lanes number:lanes] line:line]; on.flag = YES;
+    [many.body addObject:round]; [many.body addObject:on]; [out addObject:many];
+    // the lanes are added up, half of them to the other half
+    UInt64 h = lanes;
+    while (h > 1) {
+        h = h / 2;
+        for (UInteger n = 0; n < s.body.count; n++) {
+            UInteger there = s.body[n].line; String *x = lane[n];
+            if (h <= 2) {
+                for (UInt64 i = 0; i < h; i++) { [out addObject:[Lanes add:[[Expr make:IndexExpr name:x] with:[Lanes number:i + h]] to:x at:[Lanes number:i] line:there]]; }
+                continue;
+            }
+            Stmt *half = [Stmt make:LoopStmt name:j.name line:there]; [half.exprs addObject:[Lanes number:h]];
+            [half.body addObject:[Lanes add:[[Expr make:IndexExpr name:x] with:[Expr make:Add of:j and:[Lanes number:h]]] to:x at:j line:there]];
+            [out addObject:half];
+        }
+    }
+    for (UInteger n = 0; n < s.body.count; n++) {
+        Stmt *t = s.body[n]; Stmt *sum = [Stmt set:t.name to:[[Expr make:IndexExpr name:lane[n]] with:[Lanes number:0]] line:t.line]; sum.flag = YES;
+        [out addObject:sum];
+    }
+    // and what is left, one by one
+    Stmt *rest = [Stmt make:WhileStmt name:@"" line:line]; [rest.exprs addObject:[Expr make:Less of:at and:end]];
+    for (Stmt *t in s.body) { Stmt *sum = [Stmt set:t.name to:[t.exprs[0] with:at for:iv] line:t.line]; sum.flag = YES; [rest.body addObject:sum]; }
+    Stmt *next = [Stmt set:at.name to:[Lanes number:1] line:line]; next.flag = YES; [rest.other addObject:next];
+    [out addObject:rest];
+}
+- (void)body:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *numbers = self.numbers; UInteger known = [numbers count];
+    [self statements:body out:out];
+    [numbers forget:known];
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *numbers = self.numbers;
+    for (Stmt *s in body) {
+        if (s.kind == LoopStmt) { if ([Lanes adds:s]) {
+            BOOL isPointed = YES;
+            for (Stmt *t in s.body) { String *n = [numbers held:t.name]; if (![n isEqualToString:@"float"] && ![n isEqualToString:@"double"]) { isPointed = NO; } }
+            if (!isPointed) { [out addObject:s]; continue; }
+            if (s.low != 0 || s.sub != 0) { [self.program unsupported:@"with @fp(reassoc), a loop that does not go from 0 to `i < n`" line:s.line]; return; }
+            [self loop:s out:out]; self.count += 1;
+            continue;
+        } }
+        if (s.kind == DeclareStmt) { [numbers add:s.name as:[Numbers nameOf:s.number]]; }
+        if (s.kind != LoopStmt && s.kind != IfStmt && s.kind != WhileStmt && s.kind != PoolStmt) { [out addObject:s]; continue; }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { [new.exprs addObject:e]; }
+        [self body:s.body out:new.body];
+        // what a `for` does after each round stays
+        if (s.kind == IfStmt) { [self body:s.other out:new.other]; } else { for (Stmt *t in s.other) { [new.other addObject:t]; } }
+        [out addObject:new];
+    }
+}
++ (void)run:(Flat *)p
+{
+    for (Named *i in p.implementations) {
+        Named *told = [p interfaceNamed:i.name];
+        if (!told) { continue; }
+        for (Method *m in i.methods) {
+            Sig *d = m.sig; Sig *s = nil;
+            for (Sig *t in told.sigs) { Contracts *c = t.contracts; if (!s && t.isMethod == d.isMethod && [t.selector isEqualToString:d.selector] && c.reassoc) { s = t; } }
+            if (!s) { continue; }
+            UInt64 lanes = [Lanes of:s.contracts];
+            if (lanes > 1024) { [p wrong:[String stringWithFormat:@"@fp(reassoc) with %llu lanes, which is the width times the interleaving: at most 1024", lanes] line:s.line]; return; }
+            Lanes *l = [[Lanes alloc] init]; l.program = p; l.lanes = lanes; Scope *numbers = [[Scope alloc] init]; l.numbers = numbers;
+            for (UInteger k = d.params.count; k > 0; k--) {
+                Param *q = d.params[k - 1];
+                if (q.typeName.length == 0 && !q.isPointer) { [numbers add:q.name as:[Numbers nameOf:q.number]]; }
+            }
+            MutableArray<Stmt *> *made = [MutableArray array]; [l body:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+            if (l.count == 0) { [p wrong:[String stringWithFormat:@"@fp(reassoc) is for a loop that only adds up, `for (…) { sum += …; }`, and `%@` has none", d.selector] line:d.line]; return; }
+        }
+    }
+    // `@vectorize` has said how many lanes, and that is all there is to it here
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Contracts *c = s.contracts; if (c.reassoc) { c.vectorizes = NO; } } }
+}
+@end

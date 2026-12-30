@@ -70,6 +70,7 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 /// The names of all that is said
 @property (strong) MutableArray<String *> *seen;
 + (Contracts *)none;
+- (BOOL)isNone;
 @end
 @implementation Contracts
 - (instancetype)init
@@ -80,6 +81,12 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
     return self;
 }
 + (Contracts *)none { return [[Contracts alloc] init]; }
+- (BOOL)isNone
+{
+    if (self.seen.count + self.bounds.count + self.limits.count + self.aligns.count + self.objects.count > 0 || self.symbol.length > 0 || self.link.length > 0) { return NO; }
+    if (self.hasEffect || self.vectorizes || self.airborne || self.accel != NoAccel || self.threads != 1 || self.peak > 0 || self.peakSize > 0) { return NO; }
+    return !self.reassoc && !self.interrupts && !self.isTask && !self.isHere && !self.givesPlace;
+}
 @end
 
 /// A method as it is declared
@@ -103,6 +110,8 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 - (Gives)gives;
 - (void)give:(Gives)g;
 + (Sig *)named:(String *)selector line:(UInteger)line;
+/// Another one that says the same, with parameters of its own
+- (Sig *)copied;
 @end
 @implementation Sig
 - (instancetype)init
@@ -112,6 +121,14 @@ typedef enum { NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, Nea
 }
 - (Gives)gives { return (Gives){.kind = self.gift, .number = self.number, .how = self.how, .name = self.of}; }
 - (void)give:(Gives)g { self.gift = g.kind; self.number = g.number; self.how = g.how; self.of = g.name; }
+- (Sig *)copied
+{
+    Sig *s = [Sig named:self.selector line:self.line]; s.first = self.first; s.gift = self.gift; s.number = self.number; s.how = self.how; s.of = self.of;
+    s.contracts = self.contracts; s.isMethod = self.isMethod; s.isPrivate = self.isPrivate;
+    for (Param *p in self.params) { Param *q = [Param of:[p type]]; q.name = p.name; q.noalias = p.noalias; [s.params addObject:q]; }
+    for (String *x in self.fixed) { [s.fixed addObject:x]; }
+    return s;
+}
 /// One without parameters
 + (Sig *)named:(String *)selector line:(UInteger)line { Sig *s = [[Sig alloc] init]; s.selector = selector; s.first = selector; s.line = line; return s; }
 @end

@@ -1,0 +1,184 @@
+// `int xs[4];` in a struct: the field is a small struct with a field for each element (`Held.wyv` writes it). `p.xs[2]` is that field, and `p.xs[i]`
+// a message to the small struct, which looks for the one that is meant. Does what `Program::fixed` in `fixed.rt` does.
+
+#import "../Tree.wyv"
+#import "../Module.wyv"
+#import "../Flat.wyv"
+#import "../Program.wyv"
+#import "../Scope.wyv"
+#import "../Ways.wyv"
+#import "../Holds.wyv"
+#import "Gridded.wyv"
+
+/// How many elements there are at the end of a path, 0 if that is no such array, and whether a subscript behind it is for an array on the way
+@interface End : Struct
+@property UInt64 count;
+@property BOOL many;
+@end
+
+@interface Fixed : Object
+@property (strong) Flat *program;
+@property (strong) Scope *scope;
+@property UInteger count;
++ (void)run:(Flat *)p;
+/// How many elements, if this is such a struct
++ (UInt64)lengthOf:(String *)type;
+- (End)end:(String *)x;
+- (String *)given:(String *)of selector:(String *)s;
+- (UInt64)ofGiven:(Expr *)e;
+- (void)check:(Expr *)i of:(UInt64)n line:(UInteger)line;
+- (Expr *)expression:(Expr *)e line:(UInteger)line;
+- (Expr *)send:(String *)s to:(String *)x at:(String *)of;
+- (Stmt *)assign:(Stmt *)s of:(UInt64)n in:(Expr *)j at:(Expr *)i to:(Expr *)e;
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out;
+@end
+@implementation Fixed
++ (UInt64)lengthOf:(String *)type
+{
+    if (![type hasPrefix:@"Wyve$Fixed"]) { return 0; }
+    UInt64 n = 0; UInteger i = 10;
+    while (i < type.length && type[i] >= '0' && type[i] <= '9' && i < 20) { n = n * 10 + (UInt64)(type[i] - '0'); i += 1; }
+    return i < type.length && i > 10 && type[i] == '_' ? n : 0;
+}
+- (End)end:(String *)x
+{
+    Array<String *> *parts = [x componentsSeparatedByString:@"."]; Scope *scope = self.scope; End none = (End){.count = 0};
+    if (![scope knows:parts[0]]) { return none; }
+    String *type = [scope held:parts[0]]; BOOL many = NO;
+    if ([type hasPrefix:@"[]"]) { type = [type substringFromIndex:2]; many = YES; }
+    // the type of the keys may be in front
+    else if ([type hasPrefix:@"dictionary "]) { type = [Holds structIn:type]; many = YES; }
+    for (UInteger k = 1; k < parts.count; k++) {
+        type = [self.program partOf:type field:parts[k]];
+        if (type.length == 0) { return none; }
+        if ([type hasPrefix:@"["]) {
+            UInteger from = 1; UInteger to = type.length;
+            while (from < to && type[from] == '+') { from += 1; }
+            while (to > from && type[to - 1] == ']') { to -= 1; }
+            type = [type substringFrom:from length:to - from]; many = YES;
+        }
+    }
+    return (End){.count = [Fixed lengthOf:type], .many = many};
+}
+/// The struct that a method gives back, if all with this name give the same one. `of` may be empty, for any interface.
+- (String *)given:(String *)of selector:(String *)s
+{
+    String *first = @""; Flat *p = self.program;
+    for (Named *i in p.interfaces) {
+        if (of.length > 0 && ![i.name isEqualToString:of]) { continue; }
+        for (Sig *m in i.sigs) {
+            if (![m.selector isEqualToString:s]) { continue; }
+            if (m.gift != StructGiven) { if (i.name.length == 0) { continue; } return @""; }
+            if (first.length > 0 && ![first isEqualToString:m.of]) { return @""; }
+            first = m.of;
+        }
+    }
+    return first;
+}
+/// How many elements `e` has, where it is a field of what a method gives back: `[T f].xs`
+- (UInt64)ofGiven:(Expr *)e
+{
+    if (e.kind != SendExpr || e.parts.count != 1 || ![e.selector hasPrefix:@"."]) { return 0; }
+    Expr *to = e.parts[0]; String *type = @"";
+    if (to.kind == CallExpr) { type = [self given:to.name selector:to.selector]; }
+    if (type.length == 0 && (to.kind == CallExpr || to.kind == SendExpr)) { type = [self given:@"" selector:to.selector]; }
+    Array<String *> *path = [e.selector componentsSeparatedByString:@"."];
+    for (UInteger k = 1; k < path.count; k++) { if (type.length > 0) { type = [self.program partOf:type field:path[k]]; } }
+    return [Fixed lengthOf:type];
+}
+/// The number of the element, if it is written, has to be one that there is.
+- (void)check:(Expr *)i of:(UInt64)n line:(UInteger)line
+{
+    if (i.kind != IntExpr || i.number < n) { return; }
+    [self.program wrong:[String stringWithFormat:@"there is no element %llu: this array in a struct has %llu, from 0 to %llu", i.number, n, n - 1] line:line];
+}
+- (Expr *)expression:(Expr *)e line:(UInteger)line
+{
+    if (e.parts.count == 0) { return e; }
+    MutableArray<Expr *> *parts = [MutableArray array];
+    for (Expr *a in e.parts) { Expr *made = [self expression:a line:line]; [parts addObject:made]; }
+    Expr *new = [Ways rebuilt:e parts:parts];
+    // `p.xs[i]`
+    if (e.kind == IndexExpr) {
+        End at = [self end:e.name]; Expr *i = new.parts[0];
+        if (at.count == 0 || at.many) { return new; }
+        [self check:i of:at.count line:line];
+        if (i.kind == IntExpr) { return [Ways variable:[String stringWithFormat:@"%@.e%llu", e.name, i.number]]; }
+        return [[Expr call:e.name selector:@"at:"] with:[Subscripts wide:i]];
+    }
+    if (e.kind != SendExpr || ![e.selector isEqualToString:@"#character:"] || new.parts.count != 2) { return new; }
+    // `ps[j].xs[i]`
+    Expr *to = new.parts[0]; Expr *i = new.parts[1]; UInt64 n = 0;
+    if (to.kind == IndexExpr) {
+        End at = [self end:to.name];
+        if (!at.many) { return new; }
+        n = at.count;
+    } else { n = [self ofGiven:to]; }
+    if (n == 0) { return new; }
+    [self check:i of:n line:line];
+    if (to.kind == IndexExpr && i.kind == IntExpr) { return [[Expr make:IndexExpr name:[String stringWithFormat:@"%@.e%llu", to.name, i.number]] with:to.parts[0]]; }
+    return [[Expr send:@"at:" to:to] with:[Subscripts wide:i]];
+}
+/// To the small struct `x`, or to `x[of]`
+- (Expr *)send:(String *)s to:(String *)x at:(String *)of
+{
+    if (of.length == 0) { return [Expr call:x selector:s]; }
+    return [Expr send:s to:[[Expr make:IndexExpr name:x] with:[Ways variable:of]]];
+}
+/// `p.xs[i] = e;` and `ps[j].xs[i] = e;`, the latter with `j`
+- (Stmt *)assign:(Stmt *)s of:(UInt64)n in:(Expr *)j at:(Expr *)i to:(Expr *)e
+{
+    UInteger line = s.line; String *x = s.name;
+    [self check:i of:n line:line];
+    if (i.kind == IntExpr) {
+        Stmt *new = [Stmt make:j ? AssignStmt : SetStmt name:[String stringWithFormat:@"%@.e%llu", x, i.number] line:line]; new.flag = s.flag;
+        if (j) { [new.exprs addObject:j]; }
+        [new.exprs addObject:e];
+        return new;
+    }
+    self.count += 1;
+    String *at = [String stringWithFormat:@"at$%llu", (UInt64)self.count]; String *of = j ? [String stringWithFormat:@"of$%llu", (UInt64)self.count] : @"";
+    Stmt *all = [Stmt when:[Expr make:BoolExpr number:1] line:line]; [all.body addObject:[Stmt declare:UInt64Number name:at of:[Subscripts wide:i] line:line]];
+    Expr *value = s.flag ? [Expr make:Add of:[[self send:@"at:" to:x at:of] with:[Ways variable:at]] and:e] : e;
+    if (j) { [all.body addObject:[Stmt declare:UInt64Number name:of of:[Subscripts wide:j] line:line]]; }
+    [all.body addObject:[Stmt doing:[[[self send:@"set:at:" to:x at:of] with:value] with:[Ways variable:at]] line:line]];
+    return all;
+}
+- (void)statements:(Array<Stmt *> *)body out:(MutableArray<Stmt *> *)out
+{
+    Scope *scope = self.scope; UInteger known = [scope count];
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt) {
+            End to = [self end:s.name]; Expr *i = s.exprs[0]; Expr *j = nil; BOOL isOne = to.count > 0 && !to.many;
+            if (to.count > 0 && to.many && i.kind == CallExpr && [i.name isEqualToString:@"#inside"] && i.parts.count == 2) { j = [self expression:i.parts[0] line:s.line]; i = i.parts[1]; isOne = YES; }
+            if (isOne) {
+                if ([[scope held:[Walk head:s.name]] hasPrefix:@"dictionary "]) {
+                    [self.program unsupported:@"a new element for an array in a struct in a dictionary: put the struct in a variable first, and then back" line:s.line]; return;
+                }
+                Expr *at = [self expression:i line:s.line]; Expr *e = [self expression:s.exprs[1] line:s.line];
+                [out addObject:[self assign:s of:to.count in:j at:at to:e]];
+                continue;
+            }
+        }
+        Stmt *new = [Walk copy:s];
+        for (Expr *e in s.exprs) { Expr *made = [self expression:e line:s.line]; [new.exprs addObject:made]; }
+        [self statements:s.body out:new.body]; [self statements:s.other out:new.other];
+        [out addObject:new]; [Holds after:s in:scope];
+    }
+    [scope forget:known];
+}
++ (void)run:(Flat *)p
+{
+    BOOL has = NO;
+    for (Named *s in p.structs) { if ([Fixed lengthOf:s.name] > 0) { has = YES; } }
+    if (!has) { return; }
+    Fixed *f = [[Fixed alloc] init]; f.program = p;
+    for (Named *i in p.implementations) {
+        for (Method *m in i.methods) {
+            Scope *scope = [Holds passed:m.sig to:i.name]; f.scope = scope;
+            MutableArray<Stmt *> *made = [MutableArray array]; [f statements:m.body out:made]; m.body = made;
+            if (p.mistakes.count > 0) { return; }
+        }
+    }
+}
+@end
