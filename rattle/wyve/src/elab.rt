@@ -1408,6 +1408,8 @@ impl<'a> Ctx<'a> {
         for (p, x) in passed.iter() {
             let n = match lookup(&sig.contracts.bounds, &p.name) {
                 Some(n) => n,
+                // the place for an object of C, which `without_objects` made
+                None if sig.contracts.symbol.is_some() => continue,
                 None => return self.cannot(format!("calling `{}` needs @bounds on its parameter `{}`", selector, p.name)),
             };
             match lookup(&self.lens, x) {

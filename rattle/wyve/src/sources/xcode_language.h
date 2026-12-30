@@ -103,6 +103,7 @@ typedef enum : int { OrderedAscending = -1, OrderedSame = 0, OrderedDescending =
 #define offset(...) WYV_CONTRACT
 #define interrupt(...) WYV_CONTRACT
 #define symbol(...) WYV_CONTRACT
+#define link(...) WYV_CONTRACT
 #define layout(...) class Struct;
 // the names in it are of CPUs, which clang does not know
 #define available(...) available(macOS 10.0, *)
@@ -114,6 +115,9 @@ __attribute__((objc_root_class)) @interface Struct
 @end
 /// Lives at an address: its properties are the registers there, and each use of one is one access.
 @interface CLibrary : Struct
+@end
+/// Something that only C knows: it is closed by its `dealloc` where its scope ends
+@interface CObject : Struct
 @end
 @interface Device : Struct
 /// The device of this type at an address
