@@ -262,6 +262,12 @@ fn has_choice(e: &Expr) -> bool {
     matches!(e, Expr::Binary(Op::And | Op::Or, _, _)) || matches!(e, Expr::Call(x, _, _) if x.starts_with('#') && x != "#make") || e.parts().iter().any(|a| has_choice(a))
 }
 
+/// What is made for arrays, and dictionaries, in structs. It writes only where no other struct has anything, and to what it was
+/// passed not at all. So that can be with another text, and needs no copy.
+fn in_library(iface: &str) -> bool {
+    iface == "Wyve$Rooms" || iface == "Wyve$Lists" || is_map(iface)
+}
+
 /// A sort moves elements between arrays that are all with one text.
 fn one_text(iface: &str) -> bool {
     iface == "Wyve$Order"
@@ -553,7 +559,7 @@ impl<'a> Texts<'a> {
         if one_text(&m.0) {
             self.param_text("all")
         // a struct that is only read may be one of those that are changed, if any are, and then its arrays get to where theirs do
-        } else if self.does_grow(m) && (h.param == Some(true) || (self.of_lists() || self.change()) && (!h.single || x == "self") && (!self.change() || self.changes_any(m))) {
+        } else if self.does_grow(m) && (h.param == Some(true) || (self.of_lists() || self.change()) && (!h.single && !in_library(&m.0) || x == "self") && (!self.change() || self.changes_any(m))) {
             self.caller()
         } else {
             self.param_text(x)
@@ -1407,6 +1413,13 @@ impl<'a> Texts<'a> {
         let mut result = String::from(want);
         for x in self.extra(&t.method, &t.sig) {
             let ours = without_twice(homes.iter().filter(|h| h.0 == x).map(|h| h.1.clone()).collect());
+            // what this one was passed is all with one text once it takes a `.chars` itself, and then it is looked at again
+            let param = format!("{}.", self.caller());
+            if ours.len() > 1 && x == self.caller() && !self.does_grow(&self.own) && ours.iter().all(|h| h.starts_with(&param)) {
+                self.uses(&x);
+                out.push(var(&x));
+                continue;
+            }
             if ours.len() > 1 {
                 return self.cannot(format!("what `{}` puts strings into comes from different places here", t.method.2), Some("make them in the same @autoreleasepool"));
             }
@@ -2516,9 +2529,7 @@ impl<'a> Texts<'a> {
     fn with_own(&self, s: &Sig, body: &[Stmt]) -> Vec<Stmt> {
         let changes = self.own.1 && self.shapes.is_changing(&self.own.0, &self.own.2)
             || self.holders.iter().any(|h| !h.1.single && h.1.param == Some(true) && self.shapes.has_text(&h.1.ty));
-        // the library writes only where no other struct has anything, and to what it was passed not at all
-        let is_library = self.own.0 == "Wyve$Rooms" || is_map(&self.own.0);
-        if !self.change() || !changes || is_library || one_text(&self.own.0) {
+        if !self.change() || !changes || in_library(&self.own.0) || one_text(&self.own.0) {
             return body.to_vec();
         }
         let mine: Vec<&(String, Holder)> = self.holders.iter().filter(|h| h.1.single && h.0 != "self" && self.shapes.has_text(&h.1.ty)).collect();
