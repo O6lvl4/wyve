@@ -84,8 +84,8 @@ bare processor yet, and a piece with something that `Emitted.wyv` leaves out is 
 
     rattle/dump typed <folder> <file>…            what the check gets and what comes of it, for each program
     python3 selfhost/funs.py funs dump            holds the check in Wyve against that, for all programs and some made at random
+    rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
+    python3 selfhost/whole.py whole dump          holds that text in Wyve against the one in Rattle
 
 [`Proved.wyv`](Proved.wyv) is the last check, of a whole program: every access is checked against the length that the caller vouches for, and every call is allowed. A program that has come so far has nothing
 wrong in it, so `dump proved` changes one thing in some of its functions, and [`last.py`](last.py) asks both about these, too.
-    rattle/dump module <folder> <file>…           whole programs before the optimizer, and the text of their pieces
-    python3 selfhost/whole.py whole dump          holds that text in Wyve against the one in Rattle
