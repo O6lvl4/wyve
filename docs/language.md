@@ -1138,6 +1138,22 @@ The rounds may be done by several threads at once, and what comes out is what th
   out when it has taken some microseconds. So `n` can be anything.
 - If a check stops one round, the program stops.
 
+### Sums
+
+```objc
+double dot = [Parallel sumFloat64Count:n body:^double(UInteger i) { return xs[i] * ys[i]; }];
+Int64 total = [Parallel sumInt64Count:n body:^Int64(UInteger i) { return (Int64)xs[i]; }];
+```
+
+**The result has the same bits with any number of threads, on any machine.** How `n` is cut up is part of the meaning, and nothing else
+decides it: pieces of at most 1,024 numbers, each added in eight lanes that are joined by halves, and then the pieces in pairs. So a sum of
+`double` is not what a plain loop gives to the last bit, and is usually closer to the true one, as less is lost in rounding.
+
+An `Int64` sum that does not fit stops the program, also where only a part of it does not fit. The block gives the value to add, and
+cannot write to arrays.
+
+### Threads
+
 There is one thread for each fast core on a Mac, and for each core on Linux; `WYVE_THREADS=4` sets another number. They start with the
 first loop that needs them and wait for the next one. With `--bare` it is a plain loop.
 
