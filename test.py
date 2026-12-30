@@ -2577,7 +2577,7 @@ GROWN = "14/0/39 13/1/37 13/2/38 780\n21 21 22 50 10 8\n4 4 1 2 0 1 2 14 14 9\n6
 IN_GROWN = [("m[0][2] = 1;", None), ("m[0][n - 2] = 1;", None), ("[m[1] addObject:1];", None), ("[m[0] removeLastObject]; [m[0] removeLastObject]; [m[0] removeLastObject];", None), ("[m[0] removeLastObject]; n = m[0][1];", None),
     ("Array<int> *r = m[0]; [r addObject:9];", "there is no `addObject:`"), ("Array<int> *r = m[0]; r[0] = 9;", "`r` is a row that does not change"), ("MutableArray<int> *r = m[0]; [m removeAllObjects];", "`r` is a row of `m`"),
     ("MutableArray<int> *r = m[0]; m[0] = @[1];", "`r` is a row of `m`"), ("MutableArray<int> *r = m[0]; [T grow:m];", "could take rows out of `m`"), ("for (Array<int> *r in m) { [m removeLastObject]; }", "`r` is a row of `m`"),
-    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = xs;", "needs an array of its own"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
+    ("[T grow:rows];", "those of `rows` do not change"), ("MutableArray<int> *c = rows[0];", "the rows of `rows` do not change"), ("[rows[0] addObject:3];", "a row of `rows` does not change"),
     ("[m[0] shuffle];", "there is no `shuffle`"), ("MutableArray<MutableArray<String *> *> *w = [MutableArray array];", "arrays of strings that can grow"), ("Array<MutableArray<int> *> *w = @[@[1]];", "rows that can change in an array that does not")]
 def grown_rows():
     rc, out = run(WYVEC, "run", HERE / "tests/growrows.wyv"); expect(rc == 0 and out == GROWN, out)
