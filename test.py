@@ -535,7 +535,7 @@ TYPES_SABOTAGE = [
   ("types: buffer too small", "i64 8)", "i64 1)"),
 ]
 STRUCT_SABOTAGE = [
-  ("struct: other field", "ptr %balls, i64 %.r10.0, i32 1", "ptr %balls, i64 %.r10.0, i32 0"),
+  ("struct: other field", re.compile(r"(ptr %balls, i64 %\.r\d+\.0, i32) 1"), r"\1 0"),
   ("struct: packed", "{ i8, double, i8, i8, i32, i64, float }", "<{ i8, double, i8, i8, i32, i64, float }>"),
   ("struct: buffer too small", re.compile(r"(@calloc\(i64 \S+ i64) 12\)"), r"\1 1)"),
   ("struct: slice by floats", re.compile(r"(%\.a2\.0 = getelementptr inbounds) \{ float, float, i32 \}(.*), i32 0"), r"\1 float\2"),
