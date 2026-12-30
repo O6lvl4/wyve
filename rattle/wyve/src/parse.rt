@@ -2632,8 +2632,8 @@ impl Parser {
 
     /// Does the program declare a block by this name anywhere: `void (^exit)(int)`?
     fn names_block(&self, x: &str) -> bool {
-        // a call has a `(` behind it
-        (1..self.tokens.len()).any(|i| self.tokens[i - 1].is_word(x) && !self.tokens[i].is_symbol("("))
+        // a call has a `(` behind it. Where a declaration has been read, its name is written over
+        self.changed.iter().any(|c| c.1.is_word(x)) || (1..self.tokens.len()).any(|i| self.tokens[i - 1].is_word(x) && !self.tokens[i].is_symbol("("))
     }
 
     /// One statement. It may become several, or none.
