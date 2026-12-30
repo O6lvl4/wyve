@@ -58,8 +58,33 @@ const Byte GAP = ' ';
 + (String *)stringWithYes:(BOOL)yes { if (yes) { return @"yes"; } return @"no"; }
 @end
 
+// a block in a method of a category, beside one in the type itself
+@interface Counter : Object
+@property int n;
+- (int)own:(Array<int> *)xs;
+@end
+@interface Counter (Tests)
+- (int)first:(Array<int> *)xs;
+@end
+@interface Tests
++ (BOOL)does:(int)x pass:(BOOL (^)(int))test;
+@end
+@implementation Tests
++ (BOOL)does:(int)x pass:(BOOL (^)(int))test { return test(x); }
+@end
+@implementation Counter
+- (int)own:(Array<int> *)xs { int k = 1; for (int x in xs) { if ([Tests does:x pass:^BOOL(int e) { return e > k; }]) { self.n += x; } } return self.n; }
+@end
+@implementation Counter (Tests)
+- (int)first:(Array<int> *)xs { int k = self.n - 3; for (int x in xs) { if ([Tests does:x pass:^BOOL(int e) { return e == k; }]) { self.n += 1; return x; } } return 0; }
+@end
+
 int main(void)
 {
+    Counter *c = [[Counter alloc] init];
+    int all = [c own:@[1, 2, 3]];
+    int one = [c first:@[1, 2, 3]];
+    Log(@"%d %d %d", all, one, c.n);
     Ball b = [Ball ballAt:5];
     [b stepBy:3];
     Spot s = {3, 4};
