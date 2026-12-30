@@ -147,6 +147,10 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
 - (String *)text:(Fun *)f tells:(BOOL)tells;
 /// The same, where it is defined and not only repeated to be put in place, with `marks` that are numbered from `first` on
 - (String *)definition:(Fun *)f marks:(UInteger)first;
+/// The same, only to be put in place
+- (String *)copy:(Fun *)f;
+/// Is its text another one before this program runs on an x86 that has masked loads?
+- (BOOL)startsTwice:(Fun *)f;
 @end
 
 /// How types are written, and what is known of a function by its name
@@ -1395,22 +1399,24 @@ typedef enum { FreeScatter, OneScatter, FourScatter } Scatter;
     return e;
 }
 - (String *)function:(Fun *)f { return [self text:f tells:NO]; }
+- (BOOL)startsTwice:(Fun *)f { return self.isX86 && !self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderShort_"]; }
+- (String *)copy:(Fun *)f { String *text = [self text:f tells:NO]; return [self startsTwice:f] ? [Copied atStart:text] : text; }
 - (String *)definition:(Fun *)f marks:(UInteger)first
 {
     self.first = first;
-    if (self.isX86 && !self.isMasked && [f.symbol isEqualToString:@"Wyve$String__orderShort_"]) { String *plain = [self text:f tells:NO]; return [Copied atStart:plain]; }
+    if ([self startsTwice:f]) { String *plain = [self text:f tells:NO]; return [Copied atStart:plain]; }
     MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
     if (![Spelled isTwice:f each:each]) { return [self text:f tells:YES]; }
     UInteger calls = 0; for (Code *c in each) { if (c.kind == CallCode && [c.call.symbol isEqualToString:f.symbol]) { calls += 1; } }
     // on x86, where a call costs more, the copy calls a copy, and that another, if there are not too many calls for that
-    String *text = [self text:f tells:NO];
+    String *text = [self text:f tells:NO]; if (text.length == 0) { return text; }
     return [Copied twice:text symbol:f.symbol copies:self.isX86 && calls <= 2 ? 3 : 1];
 }
 - (String *)text:(Fun *)f tells:(BOOL)tells
 {
     self.marks = [MutableArray array];
-    // tasks, loops on several threads, the matrix unit, and what `wyvec why` tells
-    if (f.accel != 0 || f.isTask || f.isHere || f.isApart || f.isMarked) { return @""; }
+    // tasks, the matrix unit, searches, and what `wyvec why` tells
+    if (f.accel != 0 || f.isTask || f.isHere || f.isMarked) { return @""; }
     if (self.isX86 && [f.symbol isEqualToString:@"Wyve$Bytes_manySame_and_count_"]) { return @""; }
     [self look:f]; MutableArray<String *> *params = [MutableArray array]; UInteger hands = 0;
     for (Param *p in f.params) { if ([Spelled part:[self.homes base:p.name] of:self.places] == 0) { String *x = [self parameter:p]; if (x.length > 0) { [params addObject:x]; } } }

@@ -300,7 +300,7 @@ fn term(t: &Term, out: &mut Out) {
 }
 
 /// Its loops. What is said of it above them is in the program.
-fn kernel(k: &Kernel, out: &mut Out) {
+pub fn kernel(k: &Kernel, out: &mut Out) {
     number(k.line, out);
     yes(k.is_callable(), out);
     all(&k.body, out, &|s, o| {

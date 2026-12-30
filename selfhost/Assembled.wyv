@@ -1,0 +1,506 @@
+// The text of a module for LLVM: its definitions, and what they need of the parts of the language that are written in LLVM's own words. Does what the
+// second half of `emit.rt` does, for a program that no optimizer has seen. There is always a system here: no WebAssembly, and no bare processor.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Context.wyv"
+#import "Functions.wyv"
+#import "Kernels.wyv"
+#import "Emitted.wyv"
+#import "EmittedKernel.wyv"
+
+/// A function of C
+@interface Foreign : Object
+@property (copy) String *interface;
+@property (copy) String *selector;
+/// The name that C knows it by
+@property (copy) String *name;
+@property (strong) MutableArray<Param *> *params;
+@property Number gives;
+/// Which of the numbers stand for something of C's, that has to be there
+@property (strong) MutableArray<String *> *objects;
+/// Where an address has 32 bits: which of the numbers are a `size_t` of C, and is what it returns one?
+@property (strong) MutableArray<String *> *sizes;
+@property BOOL givesSize;
+/// Does it return where something is?
+@property BOOL givesPlace;
+- (instancetype)init;
+@end
+@implementation Foreign
+- (instancetype)init { self.params = [MutableArray array]; self.objects = [MutableArray array]; self.sizes = [MutableArray array]; return self; }
+@end
+
+typedef enum { FunDefinition, KernelDefinition, ForeignDefinition, SystemDefinition } DefinitionKind;
+@interface Definition : Object
+@property (copy) String *symbol;
+@property DefinitionKind kind;
+@property (strong) Fun *made;
+@property (strong) Kernel *kernel;
+@property (strong) Foreign *foreign;
+/// About how much there is to compile, and what it calls
+@property UInteger weight;
+@property (strong) MutableArray<String *> *calls;
++ (Definition *)function:(Fun *)f symbol:(String *)symbol;
++ (Definition *)kernel:(Kernel *)k symbol:(String *)symbol;
++ (Definition *)foreign:(Foreign *)f symbol:(String *)symbol;
++ (Definition *)system:(String *)symbol;
+/// Is it of the program, and not of the language?
+- (BOOL)isOwn;
+/// Was it made from a function of the program, for one block or one way to pass something? No name that is written has a `$`.
+- (BOOL)isMade;
+@end
+@implementation Definition
+- (instancetype)init { self.calls = [MutableArray array]; return self; }
++ (Definition *)function:(Fun *)f symbol:(String *)symbol
+{
+    Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.made = f; MutableArray<Code *> *each = [MutableArray array]; [Spelled each:f.body into:each];
+    d.weight = [Spelled weightOf:each] + 10 * f.buffers.count + 10; MutableArray<String *> *tasks = [MutableArray array];
+    for (Code *c in each) { if (c.kind == CallCode) { [d.calls addObject:c.call.symbol]; } }
+    if (f.within.count > 0) { [d.calls addObject:[f.symbol stringByAppendingString:@".inside"]]; return d; }
+    // what waits at once may have to start a task after all
+    for (String *x in d.calls) { if ([x hasSuffix:@"$here"]) { [tasks addObject:[x substringToIndex:x.length - 5]]; } }
+    if (tasks.count > 0) { [d.calls addObject:@"Wyve$Tasks_stringAt_of_"]; }
+    for (String *x in tasks) { [d.calls addObject:x]; }
+    return d;
+}
++ (Definition *)kernel:(Kernel *)k symbol:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = KernelDefinition; d.kernel = k; d.weight = 40; return d; }
++ (Definition *)foreign:(Foreign *)f symbol:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = ForeignDefinition; d.foreign = f; return d; }
++ (Definition *)system:(String *)symbol { Definition *d = [[Definition alloc] init]; d.symbol = symbol; d.kind = SystemDefinition; return d; }
+- (BOOL)isOwn
+{
+    if (self.kind == FunDefinition) { return ![Bare isPrelude:self.made.interface]; }
+    return self.kind == KernelDefinition && ![Bare isPrelude:self.kernel.interface];
+}
+- (BOOL)isMade { return self.kind == FunDefinition && [self isOwn] && [self.made.selector containsString:@"$"]; }
+@end
+
+/// What goes into one piece of a module. A piece is compiled by itself.
+@interface Section : Object
+/// On its way to the linker, and not to somebody who may call what is in the prelude
+@property BOOL isLinked;
+/// Defined here, and seen from outside; defined elsewhere, and repeated here only so that calls to them can be put in place; and defined elsewhere
+@property (strong) MutableArray<Definition *> *own;
+@property (strong) MutableArray<Definition *> *copied;
+@property (strong) MutableArray<Definition *> *declared;
+/// Those that another piece asks for: they have to be seen there. Without `isInside`, only what was made for a block.
+@property (strong) NameTable *reached;
+/// Is it of a program? Nobody outside calls its functions, but for `main`.
+@property BOOL isInside;
+/// Does the whole module print? Then what was printed has to come out before a trap. And does it look at the program's arguments?
+@property BOOL prints;
+@property BOOL hasArguments;
+/// Does it have the program's `main`?
+@property BOOL hasMain;
+- (instancetype)init;
+@end
+@implementation Section
+- (instancetype)init
+{
+    self.own = [MutableArray array]; self.copied = [MutableArray array]; self.declared = [MutableArray array]; self.reached = [[NameTable alloc] init];
+    return self;
+}
+@end
+
+/// The text of a function, taken apart: what stands before it, the line up to its name, its parameters, and all after the `(` that follows the name
+@interface Heading : Struct
+@property String *before;
+@property String *head;
+@property String *params;
+@property String *rest;
+@end
+
+/// Texts of a function that go around the text of another
+@interface Around
++ (Heading)of:(String *)text symbol:(String *)symbol;
+/// The last word of a parameter, and the first
++ (String *)name:(String *)param;
++ (String *)kind:(String *)param;
+/// `text` of a function that goes from one number to another, and in front of it, as `name`, the question whether all that its block touches is within
+/// the arrays: then the copy is called that does not ask any more. A sum over an array is made of vectors only so.
++ (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params;
+/// A loop whose rounds do not meet, `text`, and in front of it what decides who does them. A small one is done right here, after one question about how
+/// many rounds there are. So is one where something that is written overlaps something else: the order of the rounds would show then.
++ (String *)sharedOut:(Fun *)f text:(String *)text by:(Emitted *)e;
+/// What C gets for each parameter, and how: a type in `first` and a value in `second`. Two are one for a string, of which C gets a copy that ends in 0.
++ (void)forC:(Foreign *)f before:(MutableString *)before after:(MutableString *)after into:(MutableArray<NamePair> *)out;
+/// A function of C, called by the name that the rest of a program knows it by
++ (String *)foreign:(Foreign *)f symbol:(String *)symbol;
+/// The declaration that goes with a definition's text
++ (String *)declaration:(String *)text;
+/// The text of a definition that nothing outside of this text calls. LLVM leaves it out once it is in place wherever it is called.
++ (String *)inside:(String *)text symbol:(String *)symbol;
+/// LLVM takes vectors of 64 bytes unless a function says that it needs none: see `any_width` in `emit.rt`
++ (String *)anyWidth:(String *)text;
++ (BOOL)picks:(String *)f;
++ (BOOL)is:(String *)mark at:(UInteger)i in:(String *)text;
+/// Where `mark` is in `text` from `from` on, or how long that is
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from;
+@end
+@implementation Around
++ (BOOL)is:(String *)mark at:(UInteger)i in:(String *)text
+{
+    if (i + mark.length > text.length) { return NO; }
+    for (UInteger k = 0; k < mark.length; k++) { if (text[i + k] != mark[k]) { return NO; } }
+    return YES;
+}
++ (UInteger)find:(String *)mark in:(String *)text from:(UInteger)from
+{
+    Byte first = mark[0];
+    for (UInteger i = from; i + mark.length <= text.length; i++) { if (text[i] == first && [Around is:mark at:i in:text]) { return i; } }
+    return text.length;
+}
++ (Heading)of:(String *)text symbol:(String *)symbol
+{
+    Heading h = [Heading new]; String *own = [String stringWithFormat:@"@%@(", symbol]; UInteger at = [Around find:@"\ndefine " in:text from:0]; h.before = [text substringToIndex:at];
+    UInteger name = [Around find:own in:text from:at]; h.head = [text substringFrom:at + 8 length:name - at - 8]; UInteger open = name + own.length;
+    UInteger end = [Around find:@") nounwind " in:text from:open]; h.params = [text substringFrom:open length:end - open]; h.rest = [text substringFromIndex:open];
+    return h;
+}
++ (String *)name:(String *)param { UInteger i = param.length; while (i > 0 && param[i - 1] != ' ') { i -= 1; } return [param substringFromIndex:i]; }
++ (String *)kind:(String *)param { UInteger i = 0; while (i < param.length && param[i] != ' ') { i += 1; } return [param substringToIndex:i]; }
++ (String *)askedOnce:(Fun *)f name:(String *)name part:(String *)part params:(String *)params
+{
+    Array<String *> *list = [params componentsSeparatedByString:@", "]; String *to = [Around name:list[1]]; String *gives = [Spelled returned:f.gives];
+    MutableString *ask = [MutableString string]; String *ok = @"true";
+    for (UInteger k = 0; k < f.within.count; k++) {
+        String *n = @""; for (NamePair b in f.bounds) { if ([b.first isEqualToString:f.within[k].name]) { n = b.second; break; } }
+        if (n.length == 0) { return @""; }
+        UInteger star = [Spelled product:n]; String *long_ = [@"%" stringByAppendingString:n];
+        if (star > 0) { [ask appendFormat:@"  %%.long%zu = mul i64 %%%@, %%%@\n", k, [n substringToIndex:star], [n substringFromIndex:star + 1]]; long_ = [String stringWithFormat:@"%%.long%zu", k]; }
+        [ask appendFormat:@"  %%.has%zu = icmp uge i64 %@, %zu\n  %%.most%zu = sub i64 %@, %zu\n", k, long_, f.within[k].count, k, long_, f.within[k].count];
+        [ask appendFormat:@"  %%.in%zu = icmp ule i64 %@, %%.most%zu\n  %%.a%zu = and i1 %%.has%zu, %%.in%zu\n  %%.ok%zu = and i1 %@, %%.a%zu\n", k, to, k, k, k, k, k, ok, k];
+        ok = [String stringWithFormat:@"%%.ok%zu", k];
+    }
+    MutableString *s = [MutableString string];
+    [s appendFormat:@"\ndefine weak_odr hidden %@ %@(%@) nounwind alwaysinline {\n.entry:\n%@  br i1 %@, label %%within, label %%not\nwithin:\n", gives, name, params, ask, ok];
+    for (int i = 0; i < 2; i++) {
+        String *fun = i == 0 ? [String stringWithFormat:@"@%@.inside", f.symbol] : part; String *r = i == 0 ? @"b" : @"a"; if (i == 1) { [s appendString:@"not:\n"]; }
+        if (f.gives == NoNumber) { [s appendFormat:@"  call void %@(%@)\n  ret void\n", fun, params]; }
+        else { [s appendFormat:@"  %%.r.%@ = call %@ %@(%@)\n  ret %@ %%.r.%@\n", r, gives, fun, params, [Spelled type:f.gives], r]; }
+    }
+    [s appendString:@"}\n"]; return [s copy];
+}
++ (String *)sharedOut:(Fun *)f text:(String *)text by:(Emitted *)e
+{
+    Heading h = [Around of:text symbol:f.symbol]; String *own = [@"@" stringByAppendingString:f.symbol]; String *params = h.params;
+    String *part = [own stringByAppendingString:@".part"]; String *thunk = [own stringByAppendingString:@".some"]; String *many = [own stringByAppendingString:@".many"];
+    Array<String *> *list = [params componentsSeparatedByString:@", "]; MutableArray<String *> *types = [MutableArray array];
+    // the first two are from where to where
+    for (UInteger i = 2; i < list.count; i++) { String *k = [Around kind:list[i]]; [types addObject:k]; }
+    String *job = [String stringWithFormat:@"{%@}", types.count == 0 ? @"i64" : [types componentsJoinedByString:@", "]];
+    // where each array starts and ends; the fields of a struct are in one
+    MutableArray<String *> *spans = [MutableArray array]; MutableArray<BOOL> *writes = [MutableArray array]; MutableString *ask = [MutableString string];
+    for (NamePair b in f.bounds) {
+        String *base = [e.homes base:b.first]; BOOL writesHere = [f.written containsObject:b.first]; BOOL there = NO;
+        for (UInteger i = 0; i < spans.count; i++) { if ([spans[i] isEqualToString:base]) { writes[i] = writes[i] || writesHere; there = YES; break; } }
+        if (there) { continue; }
+        UInteger k = spans.count; UInteger star = [Spelled product:b.second]; String *long_ = [@"%" stringByAppendingString:b.second];
+        if (star > 0) { [ask appendFormat:@"  %%.long%zu = mul i64 %%%@, %%%@\n", k, [b.second substringToIndex:star], [b.second substringFromIndex:star + 1]]; long_ = [String stringWithFormat:@"%%.long%zu", k]; }
+        FieldHome *home = e.homes.all[b.first]; String *element = home ? [Spelled record:home.record] : [e element:b.first];
+        [ask appendFormat:@"  %%.end%zu = getelementptr %@, ptr %%%@, i64 %@\n", k, element, base, long_]; [spans addObject:base]; [writes addObject:writesHere];
+    }
+    String *ok = @"true"; UInteger m = 0;
+    for (UInteger i = 0; i < spans.count; i++) {
+        for (UInteger j = 0; j < i; j++) {
+            if (!writes[i] && !writes[j]) { continue; }
+            [ask appendFormat:@"  %%.a%zu = icmp ule ptr %%.end%zu, %%%@\n  %%.b%zu = icmp ule ptr %%.end%zu, %%%@\n  %%.c%zu = or i1 %%.a%zu, %%.b%zu\n  %%.ok%zu = and i1 %@, %%.c%zu\n", m, i, spans[j], m, j, spans[i], m, m, m, m, ok, m];
+            ok = [String stringWithFormat:@"%%.ok%zu", m]; m += 1;
+        }
+    }
+    MutableString *put = [MutableString string]; MutableString *take = [MutableString string];
+    for (UInteger i = 2; i < list.count; i++) {
+        String *kind = [Around kind:list[i]]; String *name = [Around name:list[i]];
+        [put appendFormat:@"  %%.p%zu = getelementptr %@, ptr %%.job, i64 0, i32 %zu\n  store %@ %@, ptr %%.p%zu\n", i - 2, job, i - 2, kind, name, i - 2];
+        [take appendFormat:@"  %%.p%zu = getelementptr %@, ptr %%.job, i64 0, i32 %zu\n  %@ = load %@, ptr %%.p%zu\n", i - 2, job, i - 2, name, kind, i - 2];
+    }
+    String *from = [Around name:list[0]]; String *to = [Around name:list[1]]; UInt64 weight = MAX(f.weight, 1);
+    // a loop over numbers does about ten of these in a nanosecond, on vectors
+    UInt64 first = MAX(40000 / weight, 1); String *go = f.within.count == 0 ? part : [own stringByAppendingString:@".go"];
+    String *asked = f.within.count == 0 ? @"" : [Around askedOnce:f name:go part:part params:params]; MutableString *s = [MutableString string];
+    [s appendFormat:@"\n; %@: by several threads if there is enough to do\ndefine weak_odr hidden void %@(%@) nounwind alwaysinline {\n.entry:\n", f.selector, own, params];
+    [s appendFormat:@"  %%.few = icmp ult i64 %@, %zu\n  br i1 %%.few, label %%one, label %%more\none:\n  call void %@(%@)\n  ret void\n", to, MAX(640000 / weight, 2), go, params];
+    [s appendFormat:@"more:\n  call void %@(%@)\n  ret void\n}\n\ndefine weak_odr hidden void %@(%@) nounwind noinline {\n.entry:\n  %%.job = alloca %@\n", many, params, many, params, job];
+    [s appendFormat:@"%@  br i1 %@, label %%share, label %%one\nshare:\n%@  call void @wyve_loop_run(ptr %@, ptr %%.job, i64 %@, i64 %zu)\n  ret void\n", ask, ok, put, thunk, to, first];
+    [s appendFormat:@"one:\n  call void %@(%@)\n  ret void\n}\n\ndefine weak_odr hidden void %@(ptr %%.job, i64 %@, i64 %@) nounwind {\n.entry:\n", go, params, thunk, from, to];
+    [s appendFormat:@"%@  call void %@(%@)\n  ret void\n}\n", take, go, params];
+    [s appendFormat:@"%@\ndefine %@%@(%@%@", h.before, h.head, part, h.rest, asked]; return [s copy];
+}
++ (void)forC:(Foreign *)f before:(MutableString *)before after:(MutableString *)after into:(MutableArray<NamePair> *)out
+{
+    for (Param *p in f.params) {
+        NamePair a = [NamePair new]; BOOL isValue = [Spelled isValue:p];
+        if (!isValue && [p.name hasSuffix:@".bytes"]) {
+            String *x = [p.name substringToIndex:p.name.length - 6]; a.first = @"ptr"; a.second = [@"%.c." stringByAppendingString:x];
+            [before appendFormat:@"  %%.c.%@ = call ptr @wyve_c_text(ptr %%%@.bytes, i64 %%%@.length)\n", x, x, x]; [after appendFormat:@"  call void @free(ptr %%.c.%@)\n", x];
+        } else if ([f.objects containsObject:p.name]) {
+            [before appendFormat:@"  %%.c.%@ = call ptr @wyve_c_there(i64 %%%@)\n", p.name, p.name]; a.first = @"ptr"; a.second = [@"%.c." stringByAppendingString:p.name];
+        } else if ([f.sizes containsObject:p.name]) {
+            // a `UInteger` is below 2^32 there
+            [before appendFormat:@"  %%.c.%@ = trunc i64 %%%@ to i32\n", p.name, p.name]; a.first = @"i32"; a.second = [@"%.c." stringByAppendingString:p.name];
+        } else if (![p.name hasSuffix:@".length"]) { a.first = isValue ? [Spelled passed:p.number] : @"ptr"; a.second = [@"%" stringByAppendingString:p.name]; } else { continue; }
+        [out addObject:a];
+    }
+}
++ (String *)foreign:(Foreign *)f symbol:(String *)symbol
+{
+    MutableString *before = [MutableString string]; MutableString *after = [MutableString string]; MutableArray<NamePair> *given = [MutableArray array];
+    [Around forC:f before:before after:after into:given]; MutableArray<String *> *args = [MutableArray array]; MutableArray<String *> *list = [MutableArray array];
+    for (NamePair a in given) { [args addObject:[String stringWithFormat:@"%@ %@", a.first, a.second]]; }
+    for (Param *p in f.params) { [list addObject:[String stringWithFormat:@"%@ %%%@", [Spelled isValue:p] ? [Spelled passed:p.number] : @"ptr", p.name]]; }
+    String *gives = [Spelled returned:f.gives]; String *all = [args componentsJoinedByString:@", "]; MutableString *s = [MutableString string];
+    [s appendFormat:@"\n; C's `%@`\ndefine weak_odr hidden %@ @%@(%@) nounwind alwaysinline {\n.entry:\n%@", f.name, gives, symbol, [list componentsJoinedByString:@", "], before];
+    if (f.gives == NoNumber) { [s appendFormat:@"  call void @%@(%@)\n%@  ret void", f.name, all, after]; }
+    else if (f.givesPlace) { [s appendFormat:@"  %%.p = call ptr @%@(%@)\n%@  %%.r = ptrtoint ptr %%.p to i64\n  ret i64 %%.r", f.name, all, after]; }
+    else if (f.givesSize) { [s appendFormat:@"  %%.p = call i32 @%@(%@)\n%@  %%.r = zext i32 %%.p to i64\n  ret i64 %%.r", f.name, all, after]; }
+    else { [s appendFormat:@"  %%.r = call %@ @%@(%@)\n%@  ret %@ %%.r", gives, f.name, all, after, [Spelled type:f.gives]]; }
+    [s appendString:@"\n}\n"]; return [s copy];
+}
++ (String *)declaration:(String *)text
+{
+    UInteger at = [Around find:@"\ndefine " in:text from:0]; if (at == text.length) { return @""; }
+    UInteger end = [Around find:@" {\n" in:text from:at]; return [String stringWithFormat:@"\ndeclare %@\n", [text substringFrom:at + 8 length:end - at - 8]];
+}
++ (String *)inside:(String *)text symbol:(String *)symbol
+{
+    String *own = [String stringWithFormat:@"@%@(", symbol]; MutableString *s = [MutableString string]; UInteger done = 0; UInteger at = [Around find:@"\ndefine " in:text from:0];
+    while (at < text.length) {
+        UInteger line = [Around find:@"\n" in:text from:at + 1]; String *head = [text substringFrom:at + 8 length:line - at - 8];
+        if ([head containsString:own] && ![head hasPrefix:@"weak_odr "]) { [s appendString:[text substringFrom:done length:at - done]]; [s appendString:@"\ndefine internal "]; done = at + 8; }
+        at = [Around find:@"\ndefine " in:text from:line];
+    }
+    [s appendString:[text substringFromIndex:done]]; return [s copy];
+}
++ (BOOL)picks:(String *)f
+{
+    if (![f containsString:@"!llvm.loop "]) { return NO; }
+    MutableSet<String *> *fields = [MutableSet set]; BOOL reads = NO;
+    for (String *whole in [f componentsSeparatedByString:@"\n"]) {
+        UInteger i = 0; while (i < whole.length && whole[i] == ' ') { i += 1; }
+        String *l = [whole substringFromIndex:i]; UInteger place = [Around find:@" = getelementptr inbounds { " in:l from:0];
+        if (place < l.length) { [fields addObject:[l substringToIndex:place]]; continue; }
+        BOOL isStore = [l hasPrefix:@"store "]; UInteger from = isStore ? 0 : [Around find:@" = load " in:l from:0]; if (from == l.length) { continue; }
+        UInteger at = [Around find:@", ptr " in:l from:from]; if (at == l.length) { continue; }
+        UInteger end = [Around find:@"," in:l from:at + 6]; BOOL isField = [fields containsObject:[l substringFrom:at + 6 length:end - at - 6]];
+        if (isStore && isField) { return NO; }
+        reads = reads || isField;
+    }
+    return reads;
+}
++ (String *)anyWidth:(String *)text
+{
+    MutableString *s = [MutableString string]; UInteger at = [Around find:@"\ndefine " in:text from:0]; [s appendString:[text substringToIndex:at]];
+    while (at < text.length) {
+        UInteger next = [Around find:@"\ndefine " in:text from:at + 8]; String *f = [text substringFrom:at + 8 length:next - at - 8]; UInteger line = [Around find:@"\n" in:f from:0]; BOOL isWide = NO;
+        for (String *w in @[@"<64 x i8>", @"<32 x i16>", @"<16 x i32>", @"<8 x i64>", @"<16 x float>", @"<8 x double>"]) { isWide = isWide || [f containsString:w]; }
+        String *head = [f substringToIndex:line]; UInteger word = [Around find:@" nounwind" in:f from:0]; [s appendString:@"\ndefine "];
+        if (!isWide && word < f.length && ([head containsString:@" alwaysinline"] || [Around picks:f])) {
+            [s appendString:[f substringToIndex:word]]; [s appendString:@" nounwind \"min-legal-vector-width\"=\"0\""]; [s appendString:[f substringFromIndex:word + 9]];
+        } else { [s appendString:f]; }
+        at = next;
+    }
+    return [s copy];
+}
+@end
+
+@interface Assembled : Object
+@property (strong) Emitted *emitted;
+/// The folder with the parts of the language in LLVM's words, `rattle/wyve/src/sources`
+@property (copy) String *sources;
+@property BOOL isMac;
+/// Every `@name` in the texts, 0 for one that is taken out again
+@property (strong) NameTable *names;
+@property (strong) MutableArray<String *> *texts;
+@property (strong) MutableArray<String *> *more;
+@property (strong) MutableArray<String *> *marks;
+/// Something that is not written in Wyve yet, or that cannot be read
+@property (copy) String *why;
++ (Assembled *)of:(Array<Definition *> *)all sources:(String *)sources;
+/// The text of a definition. `whole` is for the one place where it is defined, and not for a copy that is only there to be put in place.
+- (String *)definition:(Definition *)d whole:(BOOL)whole;
+- (String *)section:(Section *)q file:(String *)file;
+- (void)definitions:(Section *)q;
+- (void)language:(Section *)q;
+- (void)system:(Section *)q;
+- (void)ends:(Section *)q;
+- (void)note:(String *)text;
+- (void)add:(String *)text;
+- (BOOL)has:(String *)name;
+- (BOOL)hasAny:(String *)start;
+- (String *)source:(String *)name;
+/// Texts by name, each after a line `;;;; name`
+- (void)list:(String *)name into:(MutableArray<NamePair> *)out;
+@end
+@implementation Assembled
++ (Assembled *)of:(Array<Definition *> *)all sources:(String *)sources
+{
+    Assembled *a = [[Assembled alloc] init]; MutableArray<Fun *> *funs = [MutableArray array]; for (Definition *d in all) { if (d.made) { [funs addObject:d.made]; } }
+    a.emitted = [Emitted of:funs]; a.sources = sources; a.why = @""; return a;
+}
+- (String *)source:(String *)name
+{
+    Result<String *> *r = [String stringWithContentsOfFile:[String stringWithFormat:@"%@/%@", self.sources, name]];
+    if (!r.ok) { self.why = [String stringWithFormat:@"%@ cannot be read", name]; return @""; }
+    return r.value;
+}
+- (void)list:(String *)name into:(MutableArray<NamePair> *)out
+{
+    String *text = [self source:name]; UInteger at = [Around find:@";;;; " in:text from:0];
+    while (at < text.length) {
+        UInteger next = [Around find:@";;;; " in:text from:at + 5]; UInteger line = [Around find:@"\n" in:text from:at]; NamePair p = [NamePair new];
+        p.first = [text substringFrom:at + 5 length:line - at - 5]; String *body = [text substringFrom:line + 1 length:next - line - 1];
+        p.second = [body hasSuffix:@"\n"] ? [body substringToIndex:body.length - 1] : body; [out addObject:p]; at = next;
+    }
+}
+- (void)note:(String *)text
+{
+    UInteger i = 0;
+    while (i < text.length) {
+        if (text[i] != '@') { i += 1; continue; }
+        UInteger k = i + 1;
+        while (k < text.length && ([Letters isInWord:text[k]] || text[k] == '.' || text[k] == '$')) { k += 1; }
+        [self.names set:[text substringFrom:i + 1 length:k - i - 1] to:1]; i = k;
+    }
+}
+- (void)add:(String *)text { [self note:text]; [self.more addObject:text]; }
+- (BOOL)has:(String *)name { return [self.names of:name] > 0; }
+- (BOOL)hasAny:(String *)start { for (String *x in self.names.names) { if ([x hasPrefix:start] && [self has:x]) { return YES; } } return NO; }
+- (String *)definition:(Definition *)d whole:(BOOL)whole
+{
+    UInteger first = self.marks.count;
+    switch (d.kind) {
+        case SystemDefinition: return @"";
+        case ForeignDefinition: return [Around foreign:d.foreign symbol:d.symbol];
+        case KernelDefinition: { KernelText *k = [KernelText new]; String *text = [k kernel:d.kernel marks:first]; for (String *m in k.marks) { [self.marks addObject:m]; } return text; }
+        case FunDefinition: break;
+    }
+    Fun *f = d.made; Emitted *e = self.emitted; String *text = @"";
+    if (f.isApart || f.within.count > 0) {
+        text = [e text:f tells:NO]; if (text.length == 0) { self.why = f.symbol; return @""; }
+        if (f.isApart) { return [Around sharedOut:f text:text by:e]; }
+        Heading h = [Around of:text symbol:f.symbol]; String *part = [String stringWithFormat:@"@%@.part", f.symbol]; String *own = [@"@" stringByAppendingString:f.symbol];
+        String *asked = [Around askedOnce:f name:own part:part params:h.params]; return [String stringWithFormat:@"%@%@\ndefine %@%@(%@", asked, h.before, h.head, part, h.rest];
+    }
+    text = whole ? [e definition:f marks:first] : [e copy:f];
+    if (text.length == 0) { self.why = f.symbol; return @""; }
+    for (String *m in e.marks) { [self.marks addObject:m]; }
+    return text;
+}
+- (void)definitions:(Section *)q
+{
+    for (Definition *d in q.own) {
+        String *t = [self definition:d whole:YES]; BOOL isHidden = [d isMade] || (q.isInside && [d isOwn] && ![d.symbol isEqualToString:@"WYVProgram_main"]);
+        // else LLVM would compile it once more for somebody outside, after it is in place wherever it is called
+        if (isHidden && [q.reached of:d.symbol] == 0) { t = [Around inside:t symbol:d.symbol]; }
+        // once it is in place wherever it is called, nobody needs the function itself
+        [self.texts addObject:q.isLinked ? [t stringByReplacingOccurrencesOfString:@"\ndefine weak_odr hidden " withString:@"\ndefine linkonce_odr hidden "] : t];
+    }
+    for (Definition *d in q.copied) { String *t = [self definition:d whole:NO]; [self.texts addObject:[t stringByReplacingOccurrencesOfString:@"\ndefine " withString:@"\ndefine available_externally "]]; }
+    UInteger known = self.marks.count;
+    for (Definition *d in q.declared) { String *t = [self definition:d whole:NO]; [self.texts addObject:[Around declaration:t]]; }
+    while (self.marks.count > known) { [self.marks removeLastObject]; }
+    for (String *t in self.texts) { [self note:t]; }
+}
+- (void)language:(Section *)q
+{
+    if ([self hasAny:@"wyve_async_"] || [self hasAny:@"Wyve$Async_"]) {
+        String *t = [[self source:@"async.ll"] stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"FLUSH" withString:q.prints ? @"call void @wyve_out_flush()" : @""]];
+    }
+    if ([self has:@"wyve_async_pool_swap"]) { [self add:[self source:@"async_pool.ll"]]; }
+    if ([self hasAny:@"wyve_pool_"]) {
+        BOOL keeps = [self has:@"wyve_pool_aside"]; BOOL raw = [self has:@"wyve_pool_alloc_raw"]; BOOL moves = keeps || [self has:@"wyve_pool_stretch"]; String *t = [self source:@"pool.ll"];
+        t = [t stringByReplacingOccurrencesOfString:@"LARGE" withString:self.isMac ? @"" : [self source:@"pool_large.ll"]];
+        t = [t stringByReplacingOccurrencesOfString:@"LONG" withString:self.isMac ? @"" : [self source:@"pool_long.ll"]];
+        t = [t stringByReplacingOccurrencesOfString:@"WHOLE" withString:self.isMac ? @"" : [self source:@"pool_whole.ll"]];
+        t = [t stringByReplacingOccurrencesOfString:@"ROOM" withString:self.isMac ? @"room" : @"asks"]; t = [t stringByReplacingOccurrencesOfString:@"FIRST" withString:self.isMac ? @"at" : @"first"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"KEPT" withString:self.isMac ? @"67108864" : @"134217728"]];
+        if (raw) { [self add:[self source:@"pool_raw.ll"]]; }
+        if (moves) { [self add:[self source:@"pool_move.ll"]]; }
+        if (keeps) { [self add:[self source:@"pool_keep.ll"]]; }
+    }
+    if ([self hasAny:@"wyve_team_"]) { [self add:[self source:@"team.ll"]]; }
+    if ([self has:@"wyve_loop_run"]) {
+        // on a Mac the slower ones would be waited for
+        if (self.isMac) { [self add:[self source:@"cores.ll"]]; }
+        String *t = [[self source:@"loop.ll"] stringByReplacingOccurrencesOfString:@"CORES" withString:self.isMac ? @"call i64 @wyve_loop_cores()" : @"call i64 @sysconf(i32 84)"];
+        t = [t stringByReplacingOccurrencesOfString:@"PAUSE" withString:self.emitted.isX86 ? @"call void asm sideeffect \"pause\", \"\"()" : @"call void @llvm.aarch64.isb(i32 15)"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"CLOCK" withString:self.isMac ? @"6" : @"1"]];
+    }
+    if ([self hasAny:@"Wyve$Heap_"]) {
+        // nobody has to ask whether an object is there: nothing is ever at the first addresses, so the machine stops the program
+        String *t = [[self source:@"heap.ll"] stringByReplacingOccurrencesOfString:@" nounwind alwaysinline {\n  %none = icmp eq i64 %place, 0\n  br i1 %none, label %trap, label %fine\nfine:\n"
+            withString:@" nounwind alwaysinline null_pointer_is_valid {\n  br label %fine\nfine:\n"];
+        UInteger asks = [Around find:@"@Wyve$Heap_there_(" in:t from:0]; UInteger trap = [Around find:@"call void @llvm.trap()" in:t from:asks];
+        if (q.prints && trap < t.length) { t = [String stringWithFormat:@"%@call void @wyve_heap_nothing(i32 0)%@", [t substringToIndex:trap], [t substringFromIndex:trap + 22]]; }
+        [self add:t];
+        if (q.prints) { [self add:[self source:@"heap_nothing.ll"]]; }
+        if (q.prints && q.hasMain) { [self add:[[self source:@"heap_stop.ll"] stringByReplacingOccurrencesOfString:@"BUS" withString:self.isMac ? @"10" : @"7"]]; }
+    }
+    // these are what the optimizer makes
+    for (String *x in @[@"wyve_few_", @"wyve_packed_"]) { if ([self hasAny:x]) { self.why = x; } }
+    if ([self has:@"wyve_eight"] || [self has:@"wyve_eight_taken"]) { [self add:[self source:@"eight.ll"]]; }
+    if ([self has:@"wyve_expf"]) { [self add:[self source:@"exp.ll"]]; }
+    if ([self hasAny:@"wyve_c_"]) { [self add:[self source:@"c.ll"]]; }
+}
+- (void)system:(Section *)q
+{
+    MutableArray<NamePair> *all = [MutableArray array]; MutableArray<NamePair> *shared = [MutableArray array]; MutableArray<NamePair> *threads = [MutableArray array]; MutableArray<String *> *asked = [MutableArray array];
+    [self list:q.prints ? @"system_prints.ll" : @"system.ll" into:all]; [self list:@"device.ll" into:all]; [self list:@"shared.ll" into:shared]; [self list:@"shared_threads.ll" into:threads];
+    for (NamePair s in shared) {
+        BOOL there = [s.first isEqualToString:@"Wyve$Memory_release_"]; for (NamePair o in threads) { there = there || [o.first isEqualToString:s.first]; }
+        if (!there) { [all addObject:s]; }
+    }
+    for (NamePair s in threads) { [all addObject:s]; }
+    for (NamePair s in all) { if ([self has:s.first]) { [asked addObject:s.second]; } }
+    for (String *a in asked) {
+        String *t = [[a stringByReplacingOccurrencesOfString:@"NAME_AT" withString:self.isMac ? @"21" : @"19"] stringByReplacingOccurrencesOfString:@"UPTIME" withString:self.isMac ? @"8" : @"1"];
+        t = [t stringByReplacingOccurrencesOfString:@"UNLOCK" withString:self.isMac ? @"call void @os_unfair_lock_unlock(ptr @wyve_shared_lock)" : @"%given = call i32 @pthread_mutex_unlock(ptr @wyve_shared_lock)"];
+        [self add:[t stringByReplacingOccurrencesOfString:@"LOCK" withString:self.isMac ? @"call void @os_unfair_lock_lock(ptr @wyve_shared_lock)" : @"%taken = call i32 @pthread_mutex_lock(ptr @wyve_shared_lock)"]];
+    }
+    if ([self has:@"wyve_argc"] || (q.hasMain && q.hasArguments)) { [self.more addObject:[self source:@"arguments.ll"]]; }
+}
+- (void)ends:(Section *)q
+{
+    if (q.prints) {
+        // what was printed before a trap has to come out
+        BOOL traps = [self has:@"llvm.trap"];
+        for (UInteger i = 0; i < self.texts.count; i++) { self.texts[i] = [self.texts[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
+        for (UInteger i = 0; i < self.more.count; i++) { self.more[i] = [self.more[i] stringByReplacingOccurrencesOfString:@"call void @llvm.trap()" withString:@"call void @wyve_stop()"]; }
+        if (q.hasMain || [self has:@"Wyve$Output_print_"] || [self has:@"wyve_out_flush"]) { [self add:[self source:@"print.ll"]]; }
+        else { [self.names set:@"llvm.trap" to:0]; if (traps) { [self.more addObject:@"\ndeclare void @wyve_stop() nounwind cold noreturn\n"]; } }
+    }
+    if (q.hasMain) {
+        String *t = [self source:q.prints ? (q.hasArguments ? @"main_prints_args.ll" : @"main_prints.ll") : q.hasArguments ? @"main_args.ll" : @"main.ll"];
+        if ([self has:@"signal"]) { t = [t stringByReplacingOccurrencesOfString:@"  %r = call i32 @WYVProgram_main()\n" withString:@"  call void @wyve_heap_watch()\n  %r = call i32 @WYVProgram_main()\n"]; }
+        [self.more addObject:t];
+    }
+    MutableArray<NamePair> *known = [MutableArray array]; [self list:@"declarations.ll" into:known]; MutableArray<String *> *used = [MutableArray array]; MutableSet<String *> *declared = [MutableSet set];
+    // the functions of C, unless wyvec calls the same one: then it is declared already, and a call says its own types
+    for (NamePair k in known) { [declared addObject:[k.first substringFromIndex:1]]; }
+    for (int i = 0; i < 2; i++) {
+        for (Definition *d in i == 0 ? q.own : q.copied) {
+            if (d.kind != ForeignDefinition || [declared containsObject:d.foreign.name]) { continue; }
+            Foreign *f = d.foreign; [declared addObject:f.name]; MutableArray<NamePair> *given = [MutableArray array]; MutableString *none = [MutableString string]; MutableString *nor = [MutableString string];
+            [Around forC:f before:none after:nor into:given]; MutableArray<String *> *types = [MutableArray array]; for (NamePair a in given) { [types addObject:a.first]; }
+            String *gives = f.givesPlace ? @"ptr" : f.givesSize ? @"i32" : [Spelled returned:f.gives];
+            [self.more addObject:[String stringWithFormat:@"\ndeclare %@ @%@(%@)\n", gives, f.name, [types componentsJoinedByString:@", "]]];
+        }
+    }
+    for (NamePair k in known) { if ([self has:[k.first substringFromIndex:1]]) { [used addObject:k.second]; } }
+    if (used.count > 0) { [self.more addObject:[String stringWithFormat:@"\n%@\n", [used componentsJoinedByString:@"\n"]]]; }
+}
+- (String *)section:(Section *)q file:(String *)file
+{
+    self.why = @""; self.names = [[NameTable alloc] init]; self.texts = [MutableArray array]; self.more = [MutableArray array]; self.marks = [MutableArray array];
+    [self definitions:q]; [self language:q]; [self system:q]; [self ends:q]; MutableString *s = [MutableString string];
+    [s appendFormat:@"; generated by wyvec\n; source: %@\n", [[file stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
+    for (String *t in self.texts) { [s appendString:t]; }
+    for (String *t in self.more) { [s appendString:t]; }
+    if (self.marks.count > 0) { [s appendString:@"\n"]; }
+    for (UInteger i = 0; i < self.marks.count; i++) { [s appendFormat:@"!%zu = %@\n", i, self.marks[i]]; }
+    return self.emitted.isX86 ? [Around anyWidth:s] : [s copy];
+}
+@end

@@ -1,0 +1,89 @@
+// Reads what `dump module` writes, all definitions of a program and how it is to be cut, and writes the text of each piece for LLVM. `whole.py` holds that
+// against what `emit.rt` makes of the same. Where something is not written in Wyve yet, it says `later` for the piece.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Flat.wyv"
+#import "Typed.wyv"
+#import "Emitted.wyv"
+#import "Kernels.wyv"
+#import "Assembled.wyv"
+#import "Cutting.wyv"
+
+@interface Reading (Definitions)
+- (Where)where;
+- (Term *)term;
+- (Kernel *)kernel;
+- (Foreign *)foreign;
+@end
+@implementation Reading (Definitions)
+- (Where)where
+{
+    Where x = [Where new]; x.moves = [self yes]; String *n = [self word]; x.minus = [n hasPrefix:@"-"]; x.size = [Spelled number:x.minus ? [n substringFromIndex:1] : n];
+    return x;
+}
+- (Term *)term
+{
+    String *w = [self word]; UInteger parts = 0; Term *t = [Term make:LitTerm];
+    if ([w isEqualToString:@"lit"]) { t.bits = [self number]; }
+    else if ([w isEqualToString:@"var"]) { t.kind = VarTerm; t.name = [self word]; }
+    else if ([w isEqualToString:@"load"]) { t.kind = LoadTerm; t.name = [self word]; [t stand:[self where]]; }
+    else if ([w isEqualToString:@"bin"]) { t.kind = BinTerm; t.op = [Numbers opOf:[self word]]; parts = 2; }
+    else if ([w isEqualToString:@"neg"]) { t.kind = NegTerm; parts = 1; }
+    else if ([w isEqualToString:@"exp"]) { t.kind = ExpTerm; parts = 1; }
+    else { t.kind = FmaTerm; parts = 3; }
+    for (UInteger i = 0; i < parts; i++) { Term *p = [self term]; [t.parts addObject:p]; }
+    return t;
+}
+- (Kernel *)kernel
+{
+    Kernel *k = [[Kernel alloc] init]; k.interface = [self word]; Sig *s = [Sig named:[self word] line:0]; Contracts *c = s.contracts; k.sig = s;
+    UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { Param *p = [self param]; [s.params addObject:p]; }
+    c.hasEffect = [self yes]; if (c.hasEffect) { [self names:c.reads]; [self names:c.writes]; }
+    c.vectorizes = [self yes]; c.width = [self number]; c.interleave = [self number]; c.airborne = [self yes]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Count a = [Count new]; a.name = [self word]; a.count = [self number]; [c.aligns addObject:a]; }
+    k.line = [self number]; [self yes]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        Turn *t = [[Turn alloc] init]; t.puts = [MutableArray array]; t.limit = @""; t.isLoop = [self yes];
+        if (t.isLoop) { t.counter = [self word]; t.low = [self number]; t.limit = [self word]; UInt64 n = [self number]; if (t.limit.length == 0) { t.end = n; } else { t.sub = n; } t.line = [self number]; }
+        UInt64 puts = [self number];
+        for (UInt64 j = 0; j < puts; j++) { Put *p = [[Put alloc] init]; p.name = [self word]; [p stand:[self where]]; p.value = [self term]; p.line = [self number]; [t.puts addObject:p]; }
+        [k.turns addObject:t];
+    }
+    return k;
+}
+- (Foreign *)foreign
+{
+    Foreign *f = [[Foreign alloc] init]; f.interface = [self word]; f.selector = [self word]; f.name = [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Param *p = [self param]; [f.params addObject:p]; }
+    f.gives = [self type]; [self names:f.objects]; [self names:f.sizes]; f.givesSize = [self yes]; f.givesPlace = [self yes]; return f;
+}
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        Array<String *> *paths = ProcessInfo.arguments; if (paths.count < 3) { return 1; }
+        Result<String *> *text = [String stringWithContentsOfFile:paths[2]]; if (!text.ok) { return 1; }
+        Reading *r = [[Reading alloc] init]; [r take:text.value]; MutableArray<Definition *> *all = [MutableArray array];
+        BOOL isX86 = [r yes]; BOOL isMasked = [r yes]; UInteger scatter = [r number]; BOOL isMac = [r yes]; UInteger full = [r number]; UInteger many = [r number]; BOOL isMain = [r yes]; String *file = [r word];
+        UInt64 count = [r number];
+        for (UInt64 i = 0; i < count; i++) {
+            String *symbol = [r word]; String *kind = [r word];
+            if ([kind isEqualToString:@"fun"]) { Fun *f = [r function]; [all addObject:[Definition function:f symbol:symbol]]; }
+            else if ([kind isEqualToString:@"kernel"]) { Kernel *k = [r kernel]; [all addObject:[Definition kernel:k symbol:symbol]]; }
+            else if ([kind isEqualToString:@"c"]) { Foreign *f = [r foreign]; [all addObject:[Definition foreign:f symbol:symbol]]; }
+            else { [all addObject:[Definition system:symbol]]; }
+        }
+        Cutting *c = [Cutting of:all]; MutableArray<Section *> *pieces = [MutableArray array]; [c pieces:full main:isMain many:many into:pieces]; Array<Scatter> *how = @[FreeScatter, OneScatter, FourScatter];
+        Assembled *a = [Assembled of:all sources:paths[1]]; a.isMac = isMac; a.emitted.isX86 = isX86; a.emitted.isMasked = isMasked; a.emitted.scatter = how[scatter];
+        for (UInteger i = 0; i < pieces.count; i++) {
+            @autoreleasepool {
+                String *t = [a section:pieces[i] file:file]; Print(@"== piece %zu\n", i);
+                if (a.why.length > 0) { Print(@"later: %@\n", a.why); } else { Print(@"%@", t); }
+            }
+        }
+    }
+    return 0;
+}

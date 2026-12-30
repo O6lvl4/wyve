@@ -2193,6 +2193,8 @@ pub fn code_weight(c: &Code) -> usize {
         Code::Set(_, _, e) | Code::RetVal(_, e) => weight(e) + 1,
         Code::Store(_, _, _, i, e) => weight(i) + weight(e) + 5,
         Code::Packed(_) => 60,
+        // how statements are put together says nothing about them
+        Code::Skip => 0,
         Code::Call(c) => {
             let args = c.args.iter().map(|a| match a {
                 Arg::Val(_, e) | Arg::Ptr(_, e) => weight(e) + 2,

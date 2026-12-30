@@ -1,0 +1,199 @@
+// A module in pieces, for as many clangs at the same time. Does what `pieces` in `emit.rt` does.
+
+#import "Module.wyv"
+#import "Join.wyv"
+#import "Typed.wyv"
+#import "Assembled.wyv"
+
+/// Functions that stay together, what there is to do for them, and what they need of the prelude, with what there is to do for that
+@interface Bunch : Object
+@property (strong) MutableArray<String *> *names;
+@property UInteger own;
+@property (strong) MutableArray<Count> *needs;
+- (instancetype)init;
+- (UInteger)all;
+/// What there would be to do here with `other` as well
+- (UInteger)with:(Bunch *)other;
+@end
+@implementation Bunch
+- (instancetype)init { self.names = [MutableArray array]; self.needs = [MutableArray array]; return self; }
+- (UInteger)all { UInteger n = self.own; for (Count c in self.needs) { n += (UInteger)c.count; } return n; }
+- (UInteger)with:(Bunch *)other
+{
+    UInteger n = self.own + other.own;
+    for (Count c in other.needs) {
+        BOOL there = NO; for (Count m in self.needs) { if ([m.name isEqualToString:c.name]) { there = YES; break; } }
+        if (!there) { n += (UInteger)c.count; }
+    }
+    return n;
+}
+@end
+/// Definitions that go into one piece
+@interface Cut : Object
+@property (strong) MutableArray<Definition *> *all;
+- (instancetype)init;
+@end
+@implementation Cut
+- (instancetype)init { self.all = [MutableArray array]; return self; }
+@end
+
+@interface Cutting : Object
+@property (strong) MutableArray<Definition *> *all;
+/// Where each is in `all`, and 1
+@property (strong) NameTable *places;
+@property BOOL prints;
+@property BOOL hasArguments;
++ (Cutting *)of:(Array<Definition *> *)all;
+- (Definition *)find:(String *)symbol;
+/// The pieces, of about the weight `full`; for a program, with its `main`, or for a library. One that is a single piece is shared by `many`.
+- (void)pieces:(UInteger)full main:(BOOL)isMain many:(UInteger)many into:(MutableArray<Section *> *)out;
+/// What a piece needs besides its own: the parts of the prelude it reaches, which every piece has for itself; small functions; and the names of others
+- (Section *)around:(Cut *)own;
+/// Cuts where a piece is full. Where that is depends on a name now and then, so that after a change the later cuts soon are where they were.
+- (void)cut:(UInteger)full into:(MutableArray<Cut *> *)out;
+/// Functions stay together if one calls the other and does not get a copy of it, so that LLVM knows as much about each as before.
+- (void)share:(Cut *)p many:(UInteger)many into:(MutableArray<Cut *> *)out;
+- (void)group:(Cut *)p into:(MutableArray<Bunch *> *)out;
+/// What each needs of the prelude, which every part has for itself
+- (void)weigh:(Bunch *)b;
+/// What LLVM has to do for a definition, going by its text: a scan has a short source, and many stages
++ (UInteger)workOf:(Definition *)d;
+/// The largest first: among those that are alike, the order is the one that Rattle gives them
++ (void)sort:(MutableArray<Bunch *> *)v from:(UInteger)lo to:(UInteger)hi;
++ (void)swap:(MutableArray<Bunch *> *)v at:(UInteger)a with:(UInteger)b;
+/// A number for a name: MurmurHash64A
++ (UInt64)hash:(String *)s;
+/// A product that goes round at the end
++ (UInt64)times:(UInt64)a by:(UInt64)b;
+@end
+@implementation Cutting
++ (Cutting *)of:(Array<Definition *> *)all
+{
+    Cutting *c = [[Cutting alloc] init]; c.all = [MutableArray array]; c.places = [[NameTable alloc] init];
+    for (Definition *d in all) {
+        [c.all addObject:d]; if ([c.places of:d.symbol] == 0) { [c.places set:d.symbol to:c.all.count]; }
+        if (d.kind != SystemDefinition) { continue; }
+        if ([d.symbol isEqualToString:@"Wyve$Output_print_"]) { c.prints = YES; }
+        if ([d.symbol hasPrefix:@"Wyve$System_argument"]) { c.hasArguments = YES; }
+    }
+    return c;
+}
+- (Definition *)find:(String *)symbol { UInteger k = [self.places of:symbol]; return k == 0 ? nil : self.all[k - 1]; }
++ (UInt64)times:(UInt64)a by:(UInt64)b
+{
+    UInt64 low = 0xffffffff; UInt64 a0 = a & low; UInt64 b0 = b & low; UInt64 p = a0 * b0;
+    UInt64 high = (p >> 32) + ((a0 * (b >> 32)) & low) + (((a >> 32) * b0) & low);
+    return ((high & low) << 32) | (p & low);
+}
++ (UInt64)hash:(String *)s
+{
+    UInt64 m = 0xc6a4a7935bd1e995; UInt64 h = 11 ^ [Cutting times:(UInt64)s.length by:m];
+    for (UInteger at = 0; at < s.length; at += 8) {
+        UInt64 k = 0; UInteger n = MIN(s.length - at, 8);
+        for (UInteger i = 0; i < n; i++) { k = k | ((UInt64)s[at + i] << (8 * i)); }
+        if (n == 8) { k = [Cutting times:k by:m]; k = k ^ (k >> 47); k = [Cutting times:k by:m]; }
+        h = [Cutting times:h ^ k by:m];
+    }
+    h = h ^ (h >> 47); h = [Cutting times:h by:m]; return h ^ (h >> 47);
+}
+- (void)cut:(UInteger)full into:(MutableArray<Cut *> *)out
+{
+    Cut *now = [[Cut alloc] init]; UInteger n = 0;
+    for (Definition *d in self.all) {
+        if (![d isOwn]) { continue; }
+        [now.all addObject:d]; n += d.weight;
+        if (n >= 2 * full || (n >= full && [Cutting hash:d.symbol] % 4 == 0)) { [out addObject:now]; now = [[Cut alloc] init]; n = 0; }
+    }
+    if (now.all.count > 0) { [out addObject:now]; }
+}
+- (Section *)around:(Cut *)own
+{
+    Section *q = [[Section alloc] init]; q.isLinked = YES; q.prints = self.prints; NameTable *seen = [[NameTable alloc] init]; MutableArray<String *> *todo = [MutableArray array];
+    for (Definition *d in own.all) { [q.own addObject:d]; [seen set:d.symbol to:1]; }
+    // the last of these is looked at next
+    for (UInteger i = own.all.count; i > 0; i--) { Definition *d = own.all[i - 1]; for (UInteger k = d.calls.count; k > 0; k--) { [todo addObject:d.calls[k - 1]]; } }
+    while (todo.count > 0) {
+        String *x = todo[todo.count - 1]; [todo removeLastObject]; if ([seen of:x] > 0) { continue; }
+        [seen set:x to:1]; Definition *d = [self find:x]; if (!d) { continue; }
+        BOOL isFun = d.kind == FunDefinition; UInt64 accel = isFun ? d.made.accel : 0; BOOL onUnit = accel == 1 || accel == 2 || accel == 3;
+        if (![d isOwn] || (isFun && d.made.isHere)) { [q.own addObject:d]; }
+        else if (d.weight <= 150 && !onUnit && !(isFun && d.made.isTask)) { [q.copied addObject:d]; }
+        else { [q.declared addObject:d]; continue; }
+        for (UInteger k = d.calls.count; k > 0; k--) { [todo addObject:d.calls[k - 1]]; }
+    }
+    return q;
+}
++ (UInteger)workOf:(Definition *)d
+{
+    UInt64 accel = d.kind == FunDefinition ? d.made.accel : 0;
+    return d.weight + (accel == 4 ? 400 : accel == 5 || accel == 6 ? 250 : 0);
+}
+- (void)group:(Cut *)p into:(MutableArray<Bunch *> *)out
+{
+    NameTable *here = [[NameTable alloc] init]; for (Definition *d in p.all) { [here set:d.symbol to:1]; }
+    for (Definition *d in p.all) {
+        MutableArray<String *> *near = [MutableArray array]; [near addObject:d.symbol];
+        for (String *x in d.calls) { Definition *g = [self find:x]; if ([here of:x] > 0 && g && g.weight > 150) { [near addObject:x]; } }
+        Bunch *one = [[Bunch alloc] init]; MutableArray<Bunch *> *others = [MutableArray array]; MutableArray<String *> *all = [near mutableCopy];
+        for (Bunch *b in out) {
+            BOOL meets = NO; for (String *x in b.names) { meets = meets || [near containsObject:x]; }
+            if (meets) { for (String *x in b.names) { [all addObject:x]; } } else { [others addObject:b]; }
+        }
+        for (String *x in all) { if (![one.names containsObject:x]) { [one.names addObject:x]; } }
+        [out removeAllObjects]; [out addObject:one]; for (Bunch *b in others) { [out addObject:b]; }
+    }
+}
+- (void)weigh:(Bunch *)b
+{
+    NameTable *seen = [[NameTable alloc] init]; MutableArray<String *> *todo = [MutableArray array]; for (String *x in b.names) { [todo addObject:x]; }
+    while (todo.count > 0) {
+        String *x = todo[todo.count - 1]; [todo removeLastObject]; if ([seen of:x] > 0) { continue; }
+        [seen set:x to:1]; Definition *d = [self find:x]; if (!d) { continue; }
+        if (![d isOwn]) { Count n = [Count new]; n.name = x; n.count = [Cutting workOf:d]; [b.needs addObject:n]; }
+        else if ([b.names containsObject:x]) { b.own += [Cutting workOf:d]; }
+        else { continue; }
+        for (String *y in d.calls) { [todo addObject:y]; }
+    }
+}
++ (void)swap:(MutableArray<Bunch *> *)v at:(UInteger)a with:(UInteger)b { Bunch *x = v[a]; Bunch *y = v[b]; v[a] = y; v[b] = x; }
++ (void)sort:(MutableArray<Bunch *> *)v from:(UInteger)lo to:(UInteger)hi
+{
+    if (lo >= hi || hi >= v.count) { return; }
+    UInteger mid = (lo + hi) / 2;
+    if ([v[mid] all] > [v[lo] all]) { [Cutting swap:v at:lo with:mid]; }
+    if ([v[hi] all] > [v[lo] all]) { [Cutting swap:v at:lo with:hi]; }
+    if ([v[mid] all] > [v[hi] all]) { [Cutting swap:v at:mid with:hi]; }
+    UInteger i = lo;
+    for (UInteger k = lo; k < hi; k++) { if ([v[k] all] > [v[hi] all]) { [Cutting swap:v at:i with:k]; i += 1; } }
+    [Cutting swap:v at:i with:hi];
+    if (i < hi) { [Cutting sort:v from:lo to:i]; [Cutting sort:v from:i + 1 to:hi]; }
+}
+- (void)share:(Cut *)p many:(UInteger)many into:(MutableArray<Cut *> *)out
+{
+    MutableArray<Bunch *> *groups = [MutableArray array]; [self group:p into:groups]; for (Bunch *b in groups) { [self weigh:b]; }
+    if (groups.count > 0) { [Cutting sort:groups from:0 to:groups.count - 1]; }
+    // the largest first, each to where the least is then to be done
+    MutableArray<Bunch *> *bins = [MutableArray array]; for (UInteger i = 0; i < many; i++) { [bins addObject:[[Bunch alloc] init]]; }
+    for (Bunch *g in groups) {
+        UInteger best = 0; for (UInteger k = 1; k < bins.count; k++) { if ([bins[k] with:g] < [bins[best] with:g]) { best = k; } }
+        Bunch *b = bins[best]; b.own = [b with:g]; for (String *x in g.names) { [b.names addObject:x]; }
+        for (Count n in g.needs) { [b.needs addObject:n]; }
+    }
+    for (Bunch *b in bins) {
+        Cut *c = [[Cut alloc] init]; for (Definition *d in p.all) { if ([b.names containsObject:d.symbol]) { [c.all addObject:d]; } }
+        if (c.all.count > 0) { [out addObject:c]; }
+    }
+}
+- (void)pieces:(UInteger)full main:(BOOL)isMain many:(UInteger)many into:(MutableArray<Section *> *)out
+{
+    MutableArray<Cut *> *cuts = [MutableArray array]; [self cut:full into:cuts];
+    if (cuts.count == 1 && many > 1) { Cut *whole = cuts[0]; [cuts removeAllObjects]; [self share:whole many:many into:cuts]; }
+    NameTable *reached = [[NameTable alloc] init];
+    for (Cut *c in cuts) {
+        Section *q = [self around:c]; q.hasArguments = self.hasArguments; q.isInside = isMain; q.reached = reached; [out addObject:q];
+        for (Definition *d in c.all) { if (isMain && [d.symbol isEqualToString:@"WYVProgram_main"]) { q.hasMain = YES; } }
+        for (Definition *d in q.copied) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
+        for (Definition *d in q.declared) { if (isMain || [d isMade]) { [reached set:d.symbol to:1]; } }
+    }
+}
+@end
