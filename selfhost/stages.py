@@ -65,6 +65,18 @@ def in_order(files):
     other = [l for l in out.splitlines() if l.endswith(" OTHER")]
     if other or not out: return f"the passes in rattle/dump/stages.rt are not those of flatten.rt, or in another order: {other[:3]}"
 
+def whole(files):
+    """All passes in a row, from the files on: a pass by itself reads its program from a text, so what two programs share by mistake shows only here."""
+    said = []
+    for how in ([STAGE, str(ROOT / "rattle/wyve/src/sources"), "+"], [DUMP, "stage", "+", "-"]):
+        out = subprocess.run([*how, *map(str, files)], capture_output=True, timeout=600).stdout
+        said.append(dict(x.split(b"\n", 1) for x in (b"\n" + out).split(b"\n@@ ")[1:] if b"\n" in x))
+    for f in files:
+        got, b = (x.get(str(f).encode(), b"nothing").rstrip(b"\n") for x in said)
+        if got in (b, b"later"): continue
+        x, y = got.split(b"\n"), b.split(b"\n"); at = next((k for k in range(min(len(x), len(y))) if x[k] != y[k]), min(len(x), len(y)))
+        return f"all passes in a row, line {at + 1} of what comes out of {f}\n  Wyve:   {b' / '.join(x[at:at + 4]).decode()[:500]}\n  Rattle: {b' / '.join(y[at:at + 4]).decode()[:500]}\n{Path(f).read_text()[:6000]}"
+
 with tempfile.TemporaryDirectory() as d:
     files, small = written(); all = list(files)
     for i, t in enumerate([*small, *(altered(small) for _ in range(MANY))]):
@@ -73,10 +85,14 @@ with tempfile.TemporaryDirectory() as d:
     R.shuffle(all); total = {p: [0, 0, 0] for p in PASSES}
     with ThreadPoolExecutor(4) as pool:
         bad = pool.submit(in_order, [f for f in all if f.stat().st_size < 8000][::16])
+        # every program of the repository, and some of the others
+        some = [*files, *[f for f in all if str(f).startswith(d)][::8]]; chains = [pool.submit(whole, some[k::4]) for k in range(4)]
         for other, seen in pool.map(lambda n: held(n, all[n:n + EACH], d), range(0, len(all), EACH)):
             if other: sys.exit(other)
             for p, x in seen.items(): total[p] = [a + b for a, b in zip(total[p], x)]
-    if bad.result(): sys.exit(bad.result())
+    for r in (bad, *chains):
+        if r.result(): sys.exit(r.result())
+    print(f"all passes in a row: {len(some)} programs, the same")
     for p, (went, changed, wrong) in total.items(): print(f"{p}: {went} programs, the same; {changed} are changed by it, {wrong} have a mistake")
     # what is left to do the second time, and in blocks, is little, and for some passes nothing. So one of these times is enough
     base = lambda p: next((p[:-len(how)] for how in AGAIN if p.endswith(how)), p)

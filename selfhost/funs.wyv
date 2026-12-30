@@ -1,56 +1,142 @@
 // Reads what `dump typed` writes, what the type check gets and what comes of it, and writes both again: `funs.py` holds that against what was
-// there. So `Typed.wyv` can say all that the check does. With `--check` in front it checks the functions itself, and writes what comes of them,
-// or `later` for one with something that is not written in Wyve yet.
+// there. What `Ready.wyv` works out is written in place of what was read: the body and the constants of each function, and what is wrong before a function
+// is checked. So `Typed.wyv` can say all that the check does. With `--check` in front it checks the functions itself.
 
 #import "Tree.wyv"
 #import "Module.wyv"
 #import "Flat.wyv"
+#import "Format.wyv"
 #import "Typed.wyv"
+#import "Ready.wyv"
 #import "Context.wyv"
 #import "Functions.wyv"
+#import "Looping.wyv"
 
-@interface Funs
+/// Whose a method is, and which body
+@interface Spot : Object
+@property (strong) Named *type;
+@property (strong) Method *method;
+@property BOOL isLate;
+@property UInteger late;
+/// Another one by the same symbol, which is a mistake
+@property (strong) Spot *next;
+@end
+@implementation Spot
+@end
+/// The mistakes of a function, as lines
+@interface Told : Object
+@property (copy) String *lines;
++ (Told *)of:(String *)lines;
+@end
+@implementation Told
++ (Told *)of:(String *)lines { Told *t = [[Told alloc] init]; t.lines = lines; return t; }
+@end
+
+@interface Funs : Object
+@property (strong) Ready *ready;
+/// What is wrong with the program before any function is looked at; and all of a function's mistakes, by its symbol
+@property (copy) String *first;
+@property (strong) MutableDictionary<String *, Told *> *wrong;
+/// How many of the implementations are the program's own
+@property UInteger mine;
+- (instancetype)init;
+/// The first mistake as a line, which the program forgets
+- (String *)told;
 /// What is checked: the program, how each method is passed what it gets, and the functions
-+ (void)before:(Reading *)r;
-+ (void)after:(Reading *)r;
+- (void)before:(Reading *)r;
+- (void)function:(Reading *)r at:(MutableDictionary<String *, Spot *> *)spots seen:(MutableSet<String *> *)seen;
+- (void)after:(Reading *)r;
+- (void)whole:(Reading *)r;
 + (BOOL)isWrong:(Reading *)r;
+/// Checks the functions, and writes what comes of them, or `later` for one with something that is not written in Wyve yet
 + (void)check:(Reading *)r;
 @end
 @implementation Funs
-+ (void)check:(Reading *)r
+- (instancetype)init { self.first = @""; self.wrong = [MutableDictionary dictionary]; return self; }
+- (String *)told
 {
-    Flat *p = [r program]; Callees *all = [[Callees alloc] init];
-    // `== end` and `== flat`, and later `== functions`
-    [r word]; [r word];
-    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
-    [r word]; UInt64 count = [r number];
-    for (UInt64 i = 0; i < count; i++) {
-        Context *c = [[Context alloc] init]; Asked *a = [[Asked alloc] init]; c.program = p; c.callees = all;
-        a.interface = [r word]; a.symbol = [r word]; String *selector = [r word]; BOOL isMethod = [r yes]; a.line = [r number];
-        UInt64 constants = [r number]; for (UInt64 k = 0; k < constants; k++) { String *x = [r word]; [c.constants addObject:x]; [r expression]; }
-        [r statements:a.body];
-        UInteger k = [all find:selector of:a.interface method:isMethod]; c.sig = all.sigs[k - 1]; c.shape = all.shapes[k - 1];
-        [Writer text:[@"== " stringByAppendingString:a.symbol]];
-        Fun *f = [c check:a];
-        if (c.later) { [Writer text:@"later"]; continue; }
-        for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
-        if (f) { [Writer function:f]; [Writer yes:NO]; }
-    }
+    Flat *p = self.ready.program;
+    if (p.mistakes.count == 0) { return @""; }
+    Four m = p.mistakes[0]; [p.mistakes removeAllObjects];
+    return [String stringWithFormat:@"wrong %zu %d %@ | %@", m.line, m.yes ? 1 : 0, m.a, m.b];
 }
-+ (void)before:(Reading *)r
+- (void)before:(Reading *)r
 {
     Flat *p = [r program]; [Writer program:p];
     // `program:` has read and written `== end`
-    String *head = [r word]; [Writer text:head];
+    String *head = [r word]; [Writer text:head]; UInt64 later = [r number]; [Writer number:later];
+    for (UInt64 i = 0; i < later; i++) {
+        Later l = [Later new]; l.type = [r word]; l.selector = [r word]; l.isMethod = [r yes]; l.line = [r number]; l.text = [r bytes]; [p.later addObject:l];
+        [Writer text:l.type]; [Writer text:l.selector]; [Writer yes:l.isMethod]; [Writer number:l.line]; [Writer text:[Format hexadecimal:l.text]];
+    }
+    head = [r word]; [Writer text:head]; self.mine = [r number]; [Writer number:self.mine];
+    head = [r word]; [Writer text:head];
     for (Named *i in p.interfaces) { for (UInteger k = 0; k < i.sigs.count; k++) { Shape *s = [r shape]; [Writer shape:s]; } }
-    head = [r word]; [Writer text:head]; UInt64 count = [r number]; [Writer number:count];
+    self.ready = [Ready of:p]; [self.ready declared]; self.first = [self told];
+    MutableDictionary<String *, Spot *> *spots = [MutableDictionary dictionary]; MutableDictionary<String *, UInteger> *lates = [MutableDictionary dictionary];
+    for (UInteger i = 0; i < p.later.count; i++) { Later l = p.later[i]; lates[[Ready symbol:l.type method:l.isMethod selector:l.selector]] = i + 1; }
+    for (Named *n in p.implementations) {
+        for (Method *m in n.methods) {
+            String *symbol = [Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector];
+            Spot *s = [[Spot alloc] init]; s.type = n; s.method = m; Spot *last = spots[symbol];
+            if (last) { while (last.next) { last = last.next; } last.next = s; continue; }
+            spots[symbol] = s;
+            if ([lates objectForKey:symbol]) { s.isLate = YES; s.late = lates[symbol] - 1; }
+        }
+    }
+    head = [r word]; [Writer text:head]; UInt64 count = [r number]; [Writer number:count]; MutableSet<String *> *seen = [MutableSet set];
+    for (UInt64 i = 0; i < count; i++) { @autoreleasepool { [self function:r at:spots seen:seen]; } }
+    if (self.first.length > 0) { if (count > 0) { [Writer text:@"no function should be checked"]; } return; }
+    // the others of the program are for a kernel, or have a mistake before the check
+    for (UInteger i = 0; i < MIN(self.mine, p.implementations.count); i++) {
+        Named *n = p.implementations[i];
+        for (Method *m in n.methods) {
+            String *symbol = [Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector];
+            if ([seen containsObject:symbol]) { continue; }
+            [self.ready method:m of:n]; String *told = [self told];
+            if (told.length > 0) { self.wrong[symbol] = [Told of:told]; } else if (!self.ready.isKernel) { [Writer text:[@"not checked: " stringByAppendingString:symbol]]; }
+        }
+    }
+}
+- (void)function:(Reading *)r at:(MutableDictionary<String *, Spot *> *)spots seen:(MutableSet<String *> *)seen
+{
+    // whose it is, its symbol and its selector, and then what is worked out here
+    [r word]; String *symbol = [r word]; [r word]; [r yes]; [r number]; UInt64 constants = [r number]; Spot *s = spots[symbol];
+    for (UInt64 k = 0; k < constants; k++) { [r word]; [r expression]; }
+    MutableArray<Stmt *> *body = [MutableArray array]; [r statements:body];
+    if (!s) { [Writer text:[@"not there: " stringByAppendingString:symbol]]; return; }
+    // only the first is looked at when something calls it, and of those with a mistake there is no function
+    while (s.next && !s.isLate) { [self.ready method:s.method of:s.type]; if (![self.ready failed]) { break; } [self told]; s = s.next; }
+    if (s.next) { spots[symbol] = s.next; }
+    [seen addObject:symbol]; Method *m = s.method;
+    if (s.isLate) { m = [Method with:s.method.sig]; [self.ready late:self.ready.program.later[s.late] into:m.body]; }
+    if (![self.ready failed]) { [self.ready method:m of:s.type]; }
+    String *told = [self told];
+    if (told.length > 0 || self.ready.isKernel) { [Writer text:[String stringWithFormat:@"not to be checked: %@ %@", symbol, told]]; return; }
+    Sig *sig = self.ready.sig; FileValues *known = [self.ready constants:m of:s.type];
+    [Writer text:s.type.name]; [Writer text:symbol]; [Writer text:sig.selector]; [Writer yes:sig.isMethod]; [Writer number:m.sig.line]; [Writer number:known.names.count];
+    for (UInteger k = 0; k < known.names.count; k++) { [Writer text:known.names[k]]; [Writer expression:known.values[k]]; }
+    [Writer statements:self.ready.body];
+}
++ (void)check:(Reading *)r
+{
+    Flat *p = [r program]; Callees *all = [[Callees alloc] init];
+    // the bodies that are read late, how many are the program's own, and the names of these parts
+    [r word]; UInt64 late = [r number]; for (UInt64 i = 0; i < late; i++) { for (int k = 0; k < 5; k++) { [r word]; } }
+    [r word]; [r number]; [r word];
+    for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
+    [r word]; UInt64 count = [r number];
     for (UInt64 i = 0; i < count; i++) {
-        // whose it is, its symbol and its selector
-        for (int k = 0; k < 3; k++) { String *w = [r word]; [Writer text:w]; }
-        BOOL isMethod = [r yes]; [Writer yes:isMethod]; UInt64 line = [r number]; [Writer number:line];
-        UInt64 constants = [r number]; [Writer number:constants];
-        for (UInt64 k = 0; k < constants; k++) { String *x = [r word]; [Writer text:x]; Expr *e = [r expression]; [Writer expression:e]; }
-        MutableArray<Stmt *> *body = [MutableArray array]; [r statements:body]; [Writer statements:body];
+        Asked *a = [[Asked alloc] init]; MutableArray<String *> *known = [MutableArray array];
+        a.interface = [r word]; a.symbol = [r word]; String *selector = [r word]; BOOL isMethod = [r yes]; a.line = [r number];
+        UInt64 constants = [r number]; for (UInt64 k = 0; k < constants; k++) { String *x = [r word]; [known addObject:x]; [r expression]; }
+        [r statements:a.body];
+        UInteger k = [all find:selector of:a.interface method:isMethod]; Checked *c = [Checked function:a of:k - 1 in:all constants:known program:p];
+        [Writer text:[@"== " stringByAppendingString:a.symbol]];
+        if (c.later) { [Writer text:@"later"]; continue; }
+        for (Four m in c.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+        if (c.made) { [Writer function:c.made]; [Writer yes:c.own != nil]; }
+        if (c.own) { [Writer function:c.own]; }
     }
 }
 /// Does a mistake come next?
@@ -60,30 +146,61 @@
     String *next = r.lines[r.at];
     return [next hasPrefix:@"wrong "];
 }
-+ (void)after:(Reading *)r
+- (void)after:(Reading *)r
 {
     while (r.at < r.lines.count) {
         String *head = [r word]; [Writer text:head];
-        if ([Funs isWrong:r]) { while ([Funs isWrong:r]) { String *w = [r word]; [Writer text:w]; } continue; }
+        if ([head isEqualToString:@"== whole"]) { [self whole:r]; return; }
+        if ([Funs isWrong:r]) {
+            MutableArray<String *> *all = [MutableArray array];
+            while ([Funs isWrong:r]) { String *w = [r word]; [Writer text:w]; [all addObject:w]; }
+            self.wrong[[head substringFromIndex:3]] = [Told of:[all componentsJoinedByString:@"\n"]];
+            continue;
+        }
         Fun *f = [r function]; [Writer function:f]; BOOL own = [r yes]; [Writer yes:own];
         // the same with a pool of its own
         if (own) { Fun *g = [r function]; [Writer function:g]; }
     }
+}
+/// The first mistake in the order of the program. One in a kernel or in the language's own methods is only read here.
+- (void)whole:(Reading *)r
+{
+    MutableArray<String *> *there = [MutableArray array];
+    while ([Funs isWrong:r]) { [there addObject:[r word]]; }
+    Flat *p = self.ready.program; String *told = self.first; BOOL hasKernel = NO; BOOL isMine = NO; MutableSet<String *> *seen = [MutableSet set];
+    for (Named *n in p.interfaces) { for (Sig *s in n.sigs) { if (s.contracts.symbol.length > 0) { [seen addObject:[Ready symbol:n.name method:NO selector:s.selector]]; isMine = YES; } } }
+    for (UInteger i = 0; told.length == 0 && !hasKernel && i < MIN(self.mine, p.implementations.count); i++) {
+        Named *n = p.implementations[i];
+        if (n.methods.count == 0 && !self.ready.interfaces[n.name]) { told = [String stringWithFormat:@"wrong %zu 0 @implementation %@ has no @interface | ", n.line, n.name]; }
+        for (Method *m in n.methods) {
+            String *symbol = [Ready symbol:n.name method:m.sig.isMethod selector:m.sig.selector];
+            [self.ready method:m of:n]; told = [self told]; Told *was = self.wrong[symbol];
+            if (told.length > 0) { break; }
+            if (was) { told = was.lines; break; }
+            if ([seen containsObject:symbol]) { told = [String stringWithFormat:@"wrong %zu 0 `%@ %@` of %@ is implemented twice | ", m.sig.line, m.sig.isMethod ? @"-" : @"+", m.sig.selector, n.name]; break; }
+            [seen addObject:symbol];
+            if (self.ready.isKernel && there.count > 0) { hasKernel = YES; break; }
+            if (![symbol containsString:@"$"]) { isMine = YES; }
+        }
+    }
+    if (told.length > 0) { [Writer text:told]; return; }
+    if (!isMine && !hasKernel && there.count == 1) { [Writer text:@"wrong 1 0 no kernels | "]; return; }
+    if (there.count > 0 && !hasKernel) { [Writer text:@"not known: "]; }
+    for (String *w in there) { [Writer text:w]; }
 }
 @end
 
 int main(void)
 {
     @autoreleasepool {
-        Array<String *> *paths = ProcessInfo.arguments;
-        BOOL checks = NO;
+        Array<String *> *paths = ProcessInfo.arguments; Funs *all = [[Funs alloc] init]; BOOL checks = NO;
         for (String *path in paths) {
             if ([path isEqualToString:@"--check"]) { checks = YES; }
             if (![path hasSuffix:@".before"] && ![path hasSuffix:@".after"]) { continue; }
             Result<String *> *text = [String stringWithContentsOfFile:path];
             if (!text.ok) { return 1; }
             Reading *r = [[Reading alloc] init]; [r take:text.value];
-            if (checks) { [Funs check:r]; } else if ([path hasSuffix:@".before"]) { [Funs before:r]; } else { [Funs after:r]; }
+            if (checks) { [Funs check:r]; } else if ([path hasSuffix:@".before"]) { [all before:r]; } else { [all after:r]; }
         }
     }
     return 0;
