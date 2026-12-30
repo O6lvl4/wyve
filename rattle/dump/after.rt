@@ -1,0 +1,113 @@
+//! `dump after <folder> <file>…`: what is done with a program once its functions are checked, for `Unused.wyv`, `Alone.wyv`, `Threads.wyv` and
+//! `Wide.wyv` to be held against. `<n>.after.before` has the program, and the same some more times with a few of its functions changed at
+//! random, as `dump proved` does. `<n>.after.after` has for each of these what every one of the steps makes of it, only that which the step can change.
+
+use crate::proved::{changed, definitions, widened, Dice};
+use crate::stages::*;
+use crate::typed::fun;
+use std::fs;
+use wyve::load::Files;
+use wyve::parallel::shared_out;
+use wyve::program::Program;
+use wyve::typed::*;
+
+/// How a function is called, and how it calls others
+fn passing(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        let Def::Fun(f) = d else { return };
+        all(&f.params, o, &|q, o| text(&q.name, o));
+        pairs(&f.bounds, o);
+        all(&f.records, o, &|r, o| text(&r.base, o));
+        all(&f.body.calls(), o, &|c, o| {
+            text(&c.fun, o);
+            names(&c.names, o);
+            all(&c.args, o, &|a, o| text(match a { Arg::Ptr(x, _) => x, Arg::Val(_, _) => "" }, o));
+            all(&c.checks, o, &|k, o| text(&k.0, o));
+        });
+    });
+}
+
+fn alone(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        let Def::Fun(f) = d else { return };
+        text(&f.symbol, o);
+        names(&f.alone, o);
+        all(&f.body.calls(), o, &|c, o| text(&c.fun, o));
+    });
+}
+
+fn shared(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        let Def::Fun(f) = d else { return };
+        maybe(&f.apart, o, &|a, o| {
+            names(&a.written, o);
+            number(a.weight, o);
+        });
+        all(&f.within, o, &|w, o| {
+            text(&w.0, o);
+            number(w.1, o);
+        });
+    });
+}
+
+pub fn written(folder: &str, at: usize, path: &str) {
+    let mut files = Files::none();
+    if files.load(path).is_err() {
+        return;
+    }
+    let p = match files.join() {
+        Ok(j) => Program::of(j),
+        Err(_) => return,
+    };
+    let Ok(p) = p.elab_plain() else { return };
+    let mut dice = Dice(at as u64 + 7);
+    let symbols: Vec<&String> = p.iter().map(|d| &d.0).collect();
+    // those that the steps are about are changed more often than others
+    let blocks: Vec<usize> = p.iter().enumerate().filter(|(_, d)| matches!(&d.1, Def::Fun(f) if f.selector.contains("$block") || f.iface == "Wyve$Parallel")).map(|d| d.0).collect();
+    let rooms: Vec<usize> = p.iter().enumerate().filter(|(_, d)| matches!(&d.1, Def::Fun(f) if !f.hands.is_empty() || f.params.iter().any(|q| q.name.starts_with(".rooms_")))).map(|d| d.0).collect();
+    let all_of: Vec<usize> = p.iter().enumerate().filter(|(_, d)| matches!(&d.1, Def::Fun(_))).map(|d| d.0).collect();
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    let times = if all_of.is_empty() { 1 } else { 4 };
+    number(times, &mut before);
+    for k in 0..times {
+        let mut q = p.clone();
+        for _ in 0..if k == 0 { 0 } else { 1 + dice.next(3) } {
+            let from = match dice.next(3) {
+                0 if !blocks.is_empty() => &blocks,
+                1 if !rooms.is_empty() => &rooms,
+                _ => &all_of,
+            };
+            let i = from[dice.next(from.len())];
+            let new = if let Def::Fun(f) = &q[i].1 { changed(f, &mut dice, &symbols) } else { continue };
+            q[i].1 = Def::Fun(new);
+        }
+        definitions(&q, &mut before);
+        text("== unused", &mut after);
+        passing(&wyve::unused::left_out(q.clone()), &mut after);
+        text("== alone", &mut after);
+        alone(&wyve::alone::told(q.clone()), &mut after);
+        text("== threads", &mut after);
+        match shared_out(q.clone()) {
+            Ok(q) => shared(&q, &mut after),
+            Err(ms) => after.push(mistakes(&ms).trim_end_matches('\n').to_string()),
+        }
+    }
+    // a few functions with the type that only a machine with 32 bits has
+    let wide = all_of.len().min(5);
+    number(wide as u64, &mut before);
+    for _ in 0..wide {
+        if let Def::Fun(f) = &p[all_of[dice.next(all_of.len())]].1 {
+            let g = widened(f, &mut dice);
+            fun(&g, &mut before);
+            fun(&wyve::wide::plain(g), &mut after);
+        }
+    }
+    before.push(String::new());
+    after.push(String::new());
+    let _ = fs::write(format!("{folder}/{at}.after.before"), before.join("\n"));
+    let _ = fs::write(format!("{folder}/{at}.after.after"), after.join("\n"));
+}

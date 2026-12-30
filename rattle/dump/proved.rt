@@ -17,6 +17,7 @@ enum Slot<'a> {
     Name(&'a mut String),
     Kind(&'a mut Number),
     Level(&'a mut usize),
+    Count(&'a mut u64),
 }
 
 type Visit<'v> = &'v mut dyn FnMut(Slot<'_>);
@@ -27,7 +28,10 @@ fn in_val(v: &mut Val, f: Visit) {
             f(Slot::Kind(t));
             f(Slot::Name(x));
         }
-        Val::Lit(t, _) => f(Slot::Kind(t)),
+        Val::Lit(t, n) => {
+            f(Slot::Kind(t));
+            f(Slot::Count(n));
+        }
         Val::Bin(_, _, a, b) | Val::Cmp(_, _, a, b) => {
             in_val(a, f);
             in_val(b, f);
@@ -247,10 +251,10 @@ fn calls_in(c: &mut Code, f: &mut dyn FnMut(&mut Call)) {
 }
 
 /// Numbers that look random, the same in each run
-struct Dice(u64);
+pub struct Dice(pub u64);
 
 impl Dice {
-    fn next(&mut self, most: usize) -> usize {
+    pub fn next(&mut self, most: usize) -> usize {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         if most == 0 { 0 } else { (self.0 >> 33) as usize % most }
     }
@@ -352,7 +356,7 @@ fn cut(g: &mut Fun, d: &mut Dice, symbols: &[&String]) {
     }
 }
 
-fn changed(f: &Fun, d: &mut Dice, symbols: &[&String]) -> Fun {
+pub fn changed(f: &Fun, d: &mut Dice, symbols: &[&String]) -> Fun {
     let mut g = f.clone();
     if d.next(2) == 0 {
         cut(&mut g, d, symbols);
@@ -370,7 +374,8 @@ fn changed(f: &Fun, d: &mut Dice, symbols: &[&String]) -> Fun {
     });
     let at = d.next(slots);
     let name = known.get(d.next(known.len())).cloned().unwrap_or_default();
-    let kind = TYPES[d.next(4)];
+    let kind = TYPES[d.next(TYPES.len())];
+    let more = d.next(5);
     let mut i = 0;
     in_fun(&mut g, &mut |s| {
         if i == at {
@@ -378,11 +383,44 @@ fn changed(f: &Fun, d: &mut Dice, symbols: &[&String]) -> Fun {
                 Slot::Name(x) => *x = name.clone(),
                 Slot::Kind(t) => *t = kind,
                 Slot::Level(k) => *k += 1,
+                Slot::Count(n) => *n = more as u64,
             }
         }
         i += 1;
     });
     g
+}
+
+/// Another type at so many places, as a program for 32 bits has
+pub fn widened(f: &Fun, d: &mut Dice) -> Fun {
+    let mut g = f.clone();
+    in_fun(&mut g, &mut |s| if let Slot::Kind(t) = s {
+        if d.next(4) == 0 {
+            *t = Number::Wide;
+        }
+    });
+    g
+}
+
+/// All that has a symbol. Of what is no function, how it is called
+pub fn definitions(p: &Prog, out: &mut Out) {
+    all(p, out, &|(name, d), o| {
+        text(name, o);
+        text(match d { Def::Fun(_) => "fun", Def::Kernel(_) => "kernel", Def::C(_) => "c", Def::Sys(_) => "sys" }, o);
+        if let Def::Fun(f) = d {
+            fun(f, o);
+            return;
+        }
+        text(match d { Def::Kernel(k) => &k.selector, Def::C(f) => &f.selector, _ => "" }, o);
+        all(&d.params(), o, &param);
+        pairs(&d.bounds(), o);
+        text(d.ret().map_or("none", |t| t.name()), o);
+        maybe(&d.effect(), o, &|e, o| {
+            names(&e.0, o);
+            names(&e.1, o);
+        });
+        yes(!matches!(d, Def::Kernel(k) if !k.is_callable()), o);
+    });
 }
 
 pub fn written(folder: &str, at: usize, path: &str) {
@@ -396,22 +434,7 @@ pub fn written(folder: &str, at: usize, path: &str) {
     };
     let Ok(p) = p.elab(wyve::elab::Marks::None).and_then(|p| shared_out(p)) else { return };
     let mut before = Vec::new();
-    all(&p, &mut before, &|(name, d), o| {
-        text(name, o);
-        text(match d { Def::Fun(_) => "fun", Def::Kernel(_) => "kernel", Def::C(_) => "c", Def::Sys(_) => "sys" }, o);
-        if let Def::Fun(f) = d {
-            fun(f, o);
-            return;
-        }
-        all(&d.params(), o, &param);
-        pairs(&d.bounds(), o);
-        text(d.ret().map_or("none", |t| t.name()), o);
-        maybe(&d.effect(), o, &|e, o| {
-            names(&e.0, o);
-            names(&e.1, o);
-        });
-        yes(!matches!(d, Def::Kernel(k) if !k.is_callable()), o);
-    });
+    definitions(&p, &mut before);
     let mut tried: Vec<(&String, Fun)> = Vec::new();
     let mut dice = Dice(at as u64 + 1);
     let symbols: Vec<&String> = p.iter().map(|d| &d.0).collect();
