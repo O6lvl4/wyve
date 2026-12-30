@@ -1,0 +1,127 @@
+//! Memory for a program without a system: `wyvec build f.wyv --bare --heap`.
+//!
+//! What a program takes from C's library elsewhere, it takes from between `wyve_heap_start` and `wyve_heap_end` here, two names that
+//! the linker is given. There is one processor and no thread, so what each thread has elsewhere is there once. And as the memory of
+//! a small machine is small, less is taken at a time.
+//!
+//! An interrupt may come while the program is in the middle of taking memory. So nothing that one calls may take any: `taking`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use crate::load::is_prelude;
+use crate::sources;
+use crate::typed::{Def, Prog};
+
+/// The functions of C that are here by another name
+const OWN: [(&str, &str); 5] = [("malloc", "wyve_bare_malloc"), ("calloc", "wyve_bare_calloc"), ("realloc", "wyve_bare_realloc"),
+    ("free", "wyve_bare_free_"), ("posix_memalign", "wyve_bare_posix_memalign")];
+/// And by their own
+const MEMORY: [&str; 2] = ["memcmp", "memchr"];
+
+/// Objects are in pieces of 4 KB here, and four of them are taken at once. The least that a pool takes fits between two such fours.
+const SMALLER: [(&str, &str); 9] = [
+    ("@wyve_pool_chunk = weak global i64 65536", "@wyve_pool_chunk = weak global i64 4000"),
+    ("@posix_memalign(ptr %out, i64 65536, i64 1048576)", "@posix_memalign(ptr %out, i64 4096, i64 16384)"),
+    ("%has = phi i64 [ %left, %new ], [ 16, %got ]", "%has = phi i64 [ %left, %new ], [ 4, %got ]"),
+    ("%p.after = getelementptr i8, ptr %p, i64 65536", "%p.after = getelementptr i8, ptr %p, i64 4096"),
+    ("(ptr align 65536 %p, i8 0, i64 65536, i1 false)", "(ptr align 4096 %p, i8 0, i64 4096, i1 false)"),
+    ("%many = udiv i64 65472, %size", "%many = udiv i64 4032, %size"),
+    ("%a.piece = and i64 %object, -65536", "%a.piece = and i64 %object, -4096"),
+    ("%old = atomicrmw xchg ptr @wyve_pool_spare, ptr %c acq_rel", "%old = load ptr, ptr @wyve_pool_spare\n  store ptr %c, ptr @wyve_pool_spare"),
+    ("%other = atomicrmw xchg ptr @wyve_pool_spare, ptr %old acq_rel", "%other = load ptr, ptr @wyve_pool_spare\n  store ptr %old, ptr @wyve_pool_spare"),
+];
+
+fn declared(l: &str) -> Option<&str> {
+    l.strip_prefix("declare ")?.split('@').nth(1)?.split('(').next()
+}
+
+/// `ir`, a module for a machine without a system, with memory to take.
+pub fn with_heap(ir: &str) -> String {
+    let mut s = String::new();
+    for l in ir.split('\n') {
+        if let Some(name) = declared(l) {
+            if OWN.iter().any(|o| o.0 == name) || MEMORY.contains(&name) || name.starts_with("llvm.threadlocal.address") {
+                continue;
+            }
+        }
+        if l.starts_with('@') {
+            s.push_str(&l.replacen(" thread_local ", " ", 1));
+        } else if let Some((before, rest)) = l.split_once("call ptr @llvm.threadlocal.address.p0(ptr ") {
+            s.push_str(&format!("{before}getelementptr i8, ptr {}, i64 0", rest.trim_end_matches(')')));
+        } else {
+            s.push_str(l);
+        }
+        s.push('\n');
+    }
+    for (more, less) in SMALLER.iter() {
+        s = s.replace(more, less);
+    }
+    s = s.replace("%spare = atomicrmw xchg ptr @wyve_pool_spare, ptr null acq_rel", "%spare = load ptr, ptr @wyve_pool_spare\n  store ptr null, ptr @wyve_pool_spare");
+    for (c, own) in OWN.iter() {
+        s = s.replace(&format!("@{c}("), &format!("@{own}("));
+    }
+    s.push_str(sources::BARE_HEAP);
+    s.push_str(sources::BARE_MEMORY);
+    for (name, text) in [("@llvm.umax.i64(", "declare i64 @llvm.umax.i64(i64, i64)"), ("@llvm.umul.with.overflow.i64(", "declare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)"),
+        ("@llvm.memset.p0.i64(", "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)"),
+        ("@llvm.memcpy.p0.p0.i64(", "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)"),
+        ("@llvm.trap(", "declare void @llvm.trap()")] {
+        if !s.split('\n').any(|l| l.starts_with("declare ") && l.contains(name)) {
+            s.push_str(&format!("\n{text}\n"));
+        }
+    }
+    s
+}
+
+/// All that `text` names after an `@`.
+fn named(text: &str) -> BTreeSet<&str> {
+    let is_in = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '.';
+    text.split('@').skip(1).map(|r| r.split(|c: char| !is_in(c)).next().unwrap_or("")).filter(|n| !n.is_empty()).collect()
+}
+
+fn is_own(iface: &str) -> bool {
+    !is_prelude(iface) && !iface.starts_with("Wyve$")
+}
+
+/// What the program calls one of its own methods.
+fn shown(prog: &Prog, symbol: &str) -> Option<String> {
+    prog.iter().find(|d| d.0 == symbol).and_then(|d| match &d.1 {
+        Def::Fun(f) if is_own(&f.iface) => Some(f.selector.clone()),
+        Def::Kernel(k) if is_own(&k.iface) => Some(k.selector.clone()),
+        _ => None,
+    })
+}
+
+/// Which of the methods `called`, given by their symbols, take or give back memory in the module `ir`, and by way of which other one.
+pub fn taking(ir: &str, prog: &Prog, called: &[String]) -> Vec<String> {
+    let mut uses: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for one in ir.split("\ndefine ").skip(1) {
+        // the head has the name, and the text ends where the function does
+        let body = one.split("\n}").next().unwrap_or("");
+        let name = body.split('@').nth(1).and_then(|r| r.split('(').next()).unwrap_or("");
+        uses.insert(name, named(body));
+    }
+    let is_memory = |n: &str| OWN.iter().any(|o| o.0 == n) || n.starts_with("wyve_pool") || n.starts_with("wyve_heap") || n.starts_with("wyve_bare_");
+    let mut out = Vec::new();
+    for first in called.iter() {
+        // each with the method of the program that it was found by
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut left: Vec<(&str, Option<String>)> = vec![(first.as_str(), None)];
+        while let Some((n, by)) = left.pop() {
+            if is_memory(n) {
+                let way = by.map_or(String::new(), |b| format!(" by way of `{b}`"));
+                out.push(format!("`{}` is called by an interrupt and takes memory{way}: the program may be in the middle of taking some itself", shown(prog, first).unwrap_or(first.clone())));
+                break;
+            }
+            if !seen.insert(n) {
+                continue;
+            }
+            if let Some(all) = uses.get(n) {
+                for m in all.iter() {
+                    // the last one before it is where to look
+                    left.push((*m, shown(prog, m).filter(|_| *m != first.as_str()).or(by.clone())));
+                }
+            }
+        }
+    }
+    out
+}

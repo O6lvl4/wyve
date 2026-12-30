@@ -46,7 +46,7 @@ impl Read {
 }
 
 /// Of the strings' own methods, those that return a string.
-fn gives_text(selector: &str) -> bool {
+pub fn gives_text(selector: &str) -> bool {
     ["stringBy", "stringWith", "substring", "uppercaseString", "lowercaseString"].iter().any(|s| selector.starts_with(s))
 }
 

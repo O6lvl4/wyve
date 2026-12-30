@@ -20,6 +20,7 @@
 @property UInteger whyLine;
 - (BOOL)wrong:(String *)why line:(UInteger)line;
 - (BOOL)split:(String *)text line:(UInteger)line;
+- (void)count:(UInteger)given line:(UInteger)line;
 - (Expr *)fill:(Array<Expr *> *)args line:(UInteger)line;
 + (String *)digitsOf:(String *)text from:(UInteger)from;
 + (UInteger)valueOf:(String *)digits most:(UInteger)most;
@@ -139,15 +140,18 @@
     for (UInteger i = 0; i < text.length; i++) { [s appendFormat:@"%02x", (int)text[i]]; }
     return [s copy];
 }
-/// The format with its values. Strings that are written out become part of it.
-- (Expr *)fill:(Array<Expr *> *)args line:(UInteger)line
+/// Are as many values given as it takes?
+- (void)count:(UInteger)given line:(UInteger)line
 {
     UInteger wanted = 0;
     for (Piece p in self.pieces) { if (!p.isText) { wanted += 1; } }
-    if (wanted != args.count) {
-        [self wrong:[String stringWithFormat:@"this format takes %zu value%@, and %zu %@ given", wanted, wanted == 1 ? @"" : @"s", args.count, args.count == 1 ? @"is" : @"are"] line:line];
-        return [Expr make:IntExpr number:0];
-    }
+    if (wanted != given) { [self wrong:[String stringWithFormat:@"this format takes %zu value%@, and %zu %@ given", wanted, wanted == 1 ? @"" : @"s", given, given == 1 ? @"is" : @"are"] line:line]; }
+}
+/// The format with its values. Strings that are written out become part of it.
+- (Expr *)fill:(Array<Expr *> *)args line:(UInteger)line
+{
+    [self count:args.count line:line];
+    if (self.why.length > 0) { return [Expr make:IntExpr number:0]; }
     MutableArray<Piece> *out = [MutableArray array]; Expr *made = [Expr call:@"Wyve$Format" selector:@""]; UInteger next = 0;
     for (Piece piece in self.pieces) {
         Piece p = piece;

@@ -1364,7 +1364,34 @@ def devices():
         waits = bounce.replace("@offset(0x822)", "@offset(0x204)\n@property UInt32 pending;\n@offset(0x822)").replace("    [clock start];\n", "").replace("    UInteger seen = 0;\n", force)
         for text, wanted in [(bounce, "1 2\n2 4\n3 6\n"), (waits, "001"), (waits.replace("@synchronized (ball) {", "if (YES) {", 1), "011")]:
             rc, out = built(text); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == (0, wanted), (got, wanted))
+        memory = (EX / "bare/memory.wyv").read_text(); end = "    return 0;\n}\n"; expect(memory.endswith(end), memory[-80:])
+        # and one that keeps all it makes stops when there is no more
+        for text, wanted in [(memory, (0, "4 words, `be` 2 times\n20700 after 200 turns\n")), (memory.replace("        @autoreleasepool {", "        {"), (133, "4 words, `be` 2 times\n"))]:
+            (d / "t.wyv").write_text(text); rc, out = run(WYVEC, "build", d / "t.wyv", "--bare", "--heap", "-o", d / "t.ll"); expect(rc == 0, out); got = boots(d / "t.ll"); expect(got == wanted, (got, wanted))
 
+def bare_heap():
+    """Memory without a system: what hands it out, by itself, and what is refused."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); names = {"malloc": "own_malloc", "calloc": "own_calloc", "realloc": "own_realloc", "free_": "own_free", "posix_memalign": "own_posix_memalign"}
+        ir = (HERE / "rattle/wyve/src/sources/bare_heap.ll").read_text().replace("define internal", "define").replace("@wyve_bare_free = internal", "@wyve_bare_free =")
+        for a, b in names.items(): ir = ir.replace(f"@wyve_bare_{a}(", f"@{b}(")
+        (d / "h.ll").write_text(ir + "declare i64 @llvm.umax.i64(i64, i64)\ndeclare {i64, i1} @llvm.umul.with.overflow.i64(i64, i64)\ndeclare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n"
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\ndeclare void @llvm.trap()\n")
+        rc, out = run(os.environ.get("WYVE_CLANG", "clang"), "-O2", "-Wno-override-module", d / "h.ll", HERE / "tests/bare_heap.c", "-o", d / "h"); expect(rc == 0, out)
+        p = subprocess.run([d / "h"], capture_output=True, text=True, timeout=60); expect(p.returncode < 0 and p.stdout == "whole again\n", (p.returncode, p.stdout))
+        def built(text, *how): (d / "t.wyv").write_text(text); return run(WYVEC, "build", d / "t.wyv", "--bare", *how, "-o", d / "t.ll")
+        memory = (EX / "bare/memory.wyv").read_text(); rc, out = built(memory); expect(rc == REFUSED and "memory from a pool" in out and "makes objects" in out, out)
+        rc, out = built(memory, "--heap"); expect(rc == 0, out); ir = (d / "t.ll").read_text()
+        left = [w for w in ("thread_local", "threadlocal", "atomicrmw", "align 65536", "i64 65536, i64 1048576", ", -65536", "i64 65472", "chunk = weak global i64 65536") if w in ir]; expect(not left, left)
+        expect(not [l for l in ir.splitlines() if l.startswith("declare") and "@llvm." not in l], "C is asked for something")
+        rc, out = built(memory.replace("return 0;\n}\n", 'Log(@"x"); return 0;\n}\n'), "--heap"); expect(rc == REFUSED and "this program prints" in out, out)
+        clock = (EX / "bare/clock.wyv").read_text(); up = "ticks.count += 1;"; expect(up in clock, clock)
+        deep = "@interface Deep\n+ (UInteger)of:(UInteger)n;\n+ (UInteger)below:(UInteger)n;\n@end\n@implementation Deep\n+ (UInteger)of:(UInteger)n { return n > 100 ? n : [Deep below:n] + [Deep below:n + 1]; }\n" \
+            '+ (UInteger)below:(UInteger)n { String *s = [String stringWithFormat:@"%zu", n]; return s.length; }\n@end\n'
+        rc, out = built(clock, "--heap"); expect(rc == 0, out)
+        for text, says in [(clock.replace(up, up + " MutableArray<int> *xs = [MutableArray array]; [xs addObject:3]; ticks.count += xs.count;"), "`clockDidFire` is called by an interrupt and takes memory:"),
+                           (deep + clock.replace(up, up + " ticks.count += [Deep of:3];"), "`clockDidFire` is called by an interrupt and takes memory by way of `below:`")]:
+            rc, out = built(text, "--heap"); expect(rc == REFUSED and says in out, out)
 def clangd_reads():
     """The files that `wyvec clangd` makes; read by clangd where there is one."""
     with tempfile.TemporaryDirectory() as d:
@@ -6225,6 +6252,7 @@ PROGRAMS = {
     'zero_first': '1 0 1\n2 0 0\n0\n',
     'program_copies': '1: 6 7 1\n2: b 2 a 1\n3: 2 1 given a\n4: 2 9 2\n5: 3 2 2\n6: 2 0\n7: 2 3 9 18\n8: 12 2\n9: 5 11 -31\n10: 0 9\n11: 1 45 45 4\n12: 1\n13: 1 77 b copy\n14: 9 3\n15: 1 y 2\n16: b zzzzzz\n',
     'chosen_properties': 'k1.1 k1.1 1\nk2.2 none 2\nk2.2 k2.2!\nk3.3 13, k5.14 24\nk6.25 k3.3 k3.3\nk7.26 26\n',
+    'chosen_late': '001 7 1\n010 7 2\n011 6 4\n110 5 6\n0 1 11\nzx\n1\n2 2\nyes\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',
     'program_maze': '7 -1\n  1  2 -1  8\n  2 -1  6  7\n  3  4  5  6\n',
@@ -6451,6 +6479,7 @@ for name in ["syntax", "bits", "blocks", "sorting", "returning", "nested", "ever
 tests |= {"init": init, "oracle: init.wyv": lambda: oracle(HERE / "tests/init.wyv"), "dictionaries of strings": worded, "oracle: worded.wyv": lambda: oracle(HERE / "tests/worded.wyv"), "counting": counting, "oracle: counting.wyv": lambda: oracle(HERE / "tests/counting.wyv"), "asked": asked, "oracle: asked.wyv": lambda: oracle(HERE / "tests/asked.wyv")}
 tests |= {"strings from what grows": handing, "oracle: handing.wyv": lambda: oracle(HERE / "tests/handing.wyv")}
 tests |= {"strings stay": staying, "oracle: staying.wyv": lambda: oracle(HERE / "tests/staying.wyv")}
+tests |= {"memory without a system": bare_heap}
 tests |= {"in pieces: matrix.wyv": products_in_pieces, "in pieces: a program": program_in_pieces, "headers": headers, "headers agree": headers_agree, "clang diagnostics": clang_diagnostics, "xcode project": xcode_project, "clangd": clangd_reads, "devices": devices, "debugger": debugger, "pieces kept": kept_pieces, "several files": several_files, "wrong imports": wrong_imports, "packages": packages, "wrong packages": wrong_packages, "fetching": fetching, "fetching: what it can do": fetching_tells, "fetching watches": fetching_watches}
 for how, broken_ones in ("steps", SCAN_SABOTAGE), ("masked", MASKED_SABOTAGE):
     for s in broken_ones: tests[f"C catches: {s[0]}"] = lambda s=s, how=how: scan_catches(*s, env={"WYVE_SCAN": how})
@@ -7028,6 +7057,33 @@ int main(void) { Log(@"%d %d %zu", [T has:@"b"], [T has:@"c"], [T made].count); 
         f = Path(d) / "a.wyv"; f.write_text(text); rc, out = run(WYVEC, "run", f); expect((rc, out) == (0, "1 0 2\n"), (rc, out))
         f.write_text(text.replace("containsObject:n]", "mutableCopy]")); rc, out = run(WYVEC, "check", f); expect(rc != 0 and "does not return an array" in out, (rc, out))
 tests["return what a literal is asked"] = asks_a_literal
+
+READ_IN_PLACE = """1 0 0 -1 0
+1 1 0 0 0
+0 0 0 -1 1
+1 0 0 1 0
+5 0 0 1 0
+1 1 0 0 0
+0 t0 1 0.0 5 1 0 250
+7 t1 0 0.5 0 0 1 251
+14 t2 0 1.0 5 1 2 252
+21 t3 0 1.5 0 0 3 253
+1 1 3
+1 another and longer name than it was 7
+a z 0
+"""
+
+def read_in_place():
+    """A string or a field in an array of an object is read where it is, and what is asked of it stays right."""
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "a"; rc, out = run(WYVEC, "exe", HERE / "tests/read_in_place.wyv", "-o", exe); expect(rc == 0, out)
+        rc, out = run(exe, env={"MallocScribble": "1"}); expect((rc, out) == (0, READ_IN_PLACE), out)
+        rc, out = run(exe, "x"); expect(rc not in (0, 1) and "not here" not in out, out)
+        f = Path(d) / "b.wyv"; top = "@interface L : Object\n@property (strong) MutableArray<String *> *names;\n@end\n@implementation L\n@end\n@interface T\n+ (int)n:(L *)l;\n@end\n@implementation T\n"
+        f.write_text(top + '+ (int)n:(L *)l { return [l.names[0] isEqualToString:@"a"] ? (int)l.names[1].length : 0; }\n@end\nint main(void) { L *l = [[L alloc] init]; Log(@"%d", [T n:l]); return 0; }\n')
+        rc, ir = run(WYVEC, "build", f); expect(rc == 0, ir)
+        body = re.search(r"^define [^\n]*@T_n_.*?^}", ir, re.S | re.M)[0]; expect("stringAt" not in body and "_in_at_" not in body, body)
+tests["read in place"] = read_in_place
 
 def large_pages():
     """On Linux the pool asks for pages of 2 MB for what is large, and nowhere else."""

@@ -2,6 +2,7 @@
 //! As with kernels, `verify` has the last word.
 
 use std::rc::Rc;
+use crate::dots::gives_text;
 use crate::elements::PLACE;
 use crate::blocks::{grows_in, has_block};
 use crate::constants::{common, exact, of_both, widens, worked, written, Settled};
@@ -829,8 +830,19 @@ impl<'a> Ctx<'a> {
         gives_number(match to {
             Expr::Index(a, _) => self.sig_of(&self.type_of(a), true, s)?,
             Expr::Text(_) => self.sig_of("Wyve$String", true, s)?,
+            to if self.makes_text(to) => self.sig_of("Wyve$String", true, s)?,
             to => self.sig_of(&self.struct_of(to)?, true, s)?,
         })
+    }
+
+    /// Does this call give a string? `[s uppercaseString]`, `[T name:1]`
+    fn makes_text(&self, e: &Expr) -> bool {
+        let gives = |s: Option<&Sig>| s.map_or(false, |s| matches!(s.gives, Gives::String));
+        match e {
+            Expr::Call(x, f, _) => gives_text(f) && (x == "Wyve$String" || self.string(x).is_some()) || gives(self.named_sig(x, f)),
+            Expr::Send(to, f, _) => gives_text(f) && (matches!(**to, Expr::Text(_)) || self.makes_text(to)) || gives(self.struct_of(to).and_then(|n| self.sig_of(&n, true, f))),
+            _ => false,
+        }
     }
 
     fn bits_op(&self, s: &str) -> Option<(Number, Number)> {
@@ -874,6 +886,7 @@ impl<'a> Ctx<'a> {
                 _ => Number::Double,
             }),
             Expr::Call(i, s, _) => gives_number(self.named_sig(i, s)?).map(|t| if self.narrow && i == "Wyve$Memory" && s.starts_with("read64") { Number::Wide } else { t }),
+            Expr::Send(to, s, _) if s.trim_start_matches('.') == "length" && self.makes_text(to) => Some(Number::UInt64),
             Expr::Send(to, s, args) => match s.strip_prefix(".") {
                 Some(f) if args.is_empty() => lookup(self.fields(&self.struct_of(to)?)?, f).copied(),
                 _ => self.sent_to(to, s),

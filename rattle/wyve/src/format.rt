@@ -188,7 +188,7 @@ impl Piece {
         }
     }
 
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         match self {
             Piece::Text => String::from("x"),
             Piece::String => String::from("s"),

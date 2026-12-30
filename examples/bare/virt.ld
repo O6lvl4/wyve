@@ -10,4 +10,8 @@ SECTIONS
     . = ALIGN(16);
     . += 0x10000;
     stack_top = .;
+    /* what `--heap` may take: 1 MB */
+    wyve_heap_start = .;
+    . += 0x100000;
+    wyve_heap_end = .;
 }
