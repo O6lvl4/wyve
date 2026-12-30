@@ -238,6 +238,10 @@ pub const HEAP_NOTHING: &str = include_str!("sources/heap_nothing.ll");
 
 pub const C: &str = include_str!("sources/c.ll");
 
+/// Memory where there is no system: see `bare.rt`.
+pub const BARE_HEAP: &str = include_str!("sources/bare_heap.ll");
+pub const BARE_MEMORY: &str = include_str!("sources/bare_memory.ll");
+
 pub const ARGUMENTS: &str = include_str!("sources/arguments.ll");
 
 pub fn main_for(prints: bool, args: bool) -> &'static str {
