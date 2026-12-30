@@ -1,0 +1,25 @@
+// Properties whose methods have names of their own. Tested by `accessors` in test.py.
+@interface A : Struct
+@property (nonatomic, getter=isOn, setter=turn:) BOOL on;
+@property (getter=label) String *text;
+@property (readonly, getter=inner) int k;
+- (int)go;
+@end
+@interface B : Struct
+@property (strong) A a;
+@property (getter=first) A f;
+@end
+@interface C : Struct
+@property (getter=own, setter=putOwn:) int n;
+@end
+@implementation A
+- (int)go { return self.isOn ? 1 : [self isOn] ? 2 : 3; }
+@end
+@implementation C
+- (int)own { return self.n + 100; }
+@end
+int main(void) {
+    B b; [b.a turn:YES]; b.f.text = @"hi"; Log(@"%d %d %@ %@ %d", b.a.isOn, [b.a isOn], b.first.label, b.f.label, b.a.inner);
+    MutableArray<A> *all = [MutableArray array]; [all addObject:b.a]; Log(@"%d %d %d", all[0].isOn, [all[0] isOn], [all[0] go]); [all[0] turn:NO]; Log(@"%d %d", all[0].on, all[0].go);
+    C c; [c putOwn:2]; Log(@"%d %d", c.own, c.n); return 0;
+}

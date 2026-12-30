@@ -1725,6 +1725,19 @@ def limits():
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "9223372036854775807 18446744073709551615 3\n110111111", out)
         f.write_text("int main(void) { if (UIntegerMax > -1) { return 1; } return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "does not fit" in out, out)
 
+def accessors():
+    """`getter=` and `setter=` name methods; the words for objects that count are read where a value does the same, and else it says why not."""
+    rc, out = run(WYVEC, "run", HERE / "tests/accessors.wyv"); expect(rc == 0 and out == "1 1 hi hi 0\n1 1 1\n0 3\n102 2\n", out)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "a.wyv"
+        for held, says in [("(nonatomic, retain) String *s", None), ("(strong) B b", None), ("(copy) B b", None), ("(retain) B b", None), ("(retain, strong) String *s", None), ("(retain, copy) String *s", "either `copy` or `strong`"),
+                           ("(strong) int n", "no meaning here"), ("(strong) BOOL n", "no meaning here"), ("(class) int n", "a class has no properties"), ("(weak) B b", "nothing here becomes `nil`"), ("(atomic) int n", "is for what is `Shared`"),
+                           ("(readonly, setter=x:) int n", "`readonly`, so it has no setter"), ("(getter=x) Array<int> *n", "of an array or a dictionary"), ("(getter=x) int n, m", "of one property"), ("(getter=) int n", "the name of a method")]:
+            f.write_text("@interface B : Struct\n@property int k;\n@end\n@interface A : Struct\n@property " + held + ";\n@end\nint main(void) { A a = [A new]; return 0; }\n")
+            rc, out = run(WYVEC, "check", f); expect(rc == 0 if says is None else rc in (1, 3) and says in out, f"{held}: {rc} {out}")
+        for body, says in [("__block int n = 1;", "a block gets a copy"), ("__weak B b;", "leave it out"), ("__strong String *s = @\"a\";", "leave it out"), ("B b; [b retain];", "memory is given back by itself"), ("B b; [b dealloc];", "memory is given back by itself")]:
+            f.write_text("@interface B : Struct\n@property int k;\n@end\n" + in_main(body)); rc, out = run(WYVEC, "check", f); expect(rc == 1 and says in out, f"{body}: {rc} {out}")
+
 def nearest_floats():
     """`floatValue` rounds once: right between two floats, the digits that a `double` has no room for decide. Against C's `strtof`."""
     with tempfile.TemporaryDirectory() as d:
@@ -2336,6 +2349,15 @@ def said_otherwise():
         # eight rounds at once are many blocks; one after the other they are about ten
         expect(size["first"] > 100, size); slow = [w for w in ways if size[w] < size["first"] / 2]; expect(not slow, f"one round at a time: {slow}, {size}")
         oracle(f)
+        # on the x86 that were measured, a few 64-bit numbers are read as if they were small, and again if they were not
+        of = lambda how: re.search(r"^define[^\n]*@S_first_count_\(.*?^}", run(WYVEC, "build", f, env={"WYVE_CACHE": "0", "WYVE_ASK": how})[1], re.M | re.S)[0]
+        expect([".late" in of(how) for how in ("small", "under", "many")] == [False, True, True], "for which CPUs")
+        rc, out = run(WYVEC, "oracle", f, env={"WYVE_ASK": "many", "WYVE_OWN": "1"}); expect(rc == 0 and out.count("bit-exact") == 3, out)
+        for text, sum_ in [("12,922337203685477580,5", "922337203685477597"), ("9223372036854775807", None), ("12,92233720368547758070,5", None)]:
+            f.write_text("@interface S\n+ (Int64)sum:(String *)text;\n@end\n@implementation S\n+ (Int64)sum:(String *)text\n{\n    Int64 sum = 0; Int64 value = 0;\n    for (UInteger i = 0; i < text.length; i++) { " + ways["first"] + " }\n    return sum + value;\n}\n@end\n"
+                f'int main(void) {{ Log(@"%d", [S sum:@"{text}"]); return 0; }}\n')
+            for how in "small", "many":
+                p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60, env={**os.environ, "WYVE_ASK": how}); expect((p.returncode == 0) == (sum_ is not None) and p.stdout == (f"{sum_}\n" if sum_ else ""), f"{how} {text}: {p.returncode} {p.stdout}{p.stderr}")
         # with `int` there is one question after the loop. It sends the program back to where all is checked
         f.write_text("""@interface S
 @bounds(text: n)
@@ -2400,12 +2422,53 @@ def foreign():
         f.write_text(lib(write) + 'int main(void) { Byte xs[] = {72, 105, 10}; [POSIX file:1 write:xs count:3]; Log(@"and"); return 0; }\n')
         p = subprocess.run([str(WYVEC), "run", str(f)], capture_output=True, text=True, timeout=60); expect((p.returncode, p.stdout) == (0, "Hi\nand\n"), p.stdout + p.stderr)
         for body, note in [("+ (int)f;", "which function of C is"), ('@symbol("f")\n+ (void)f:(const int *)xs count:(UInteger)n;', "how long has `xs` to be?"), ('@symbol("f")\n- (int)f;', "has no `self`"),
-                           ('@symbol("f")\n+ (int)f:(String *)s;', "other than a number"), ('@symbol("f")\n+ (String *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
+                           ('@symbol("f")\n+ (int)f:(Ball)s;', "other than a number"), ('@symbol("f")\n+ (int *)f;', "but a number"), ('@symbol("a b")\n+ (int)f;', "no name of a function"),
                            ('@symbol("main")\n+ (int)f;', "belongs to the program"), ('@symbol("f")\n@effect(reads(xs))\n@bounds(xs: n)\n+ (int)f:(const int *)xs count:(UInteger)n;', "nobody here can check"),
                            ('@symbol(f)\n+ (int)f;', "takes the name of a function"), ("@property int x;", "has no properties")]:
             f.write_text(lib(body) + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{body}: {out}")
         f.write_text(lib('@symbol("getpid")\n+ (int)f;') + "@implementation POSIX\n+ (int)f { return 1; }\n@end\nint main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "up to C" in out, out)
         f.write_text('@interface A\n@symbol("getpid")\n+ (int)f;\n@end\n@implementation A\n+ (int)f { return 1; }\n@end\n'); rc, out = run(WYVEC, "check", f); expect(rc == REFUSED and "on `CLibrary`" in out, out)
+
+def objects_of_c():
+    """What C made is closed once, on every way out, and nothing can reach it after that. The C side counts, and stops at a mistake."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); subprocess.run(["clang", "-O1", "-c", HERE / "tests/things.c", "-o", d / "things.o"], check=True); subprocess.run(["ar", "rcs", d / "libthings.a", d / "things.o"], check=True)
+        env = {**os.environ, "LIBRARY_PATH": str(d)}; exe = d / "p"
+        def made(source):
+            p = subprocess.run([str(WYVEC), "exe", str(source), "-o", str(exe)], capture_output=True, text=True, env=env); expect(p.returncode == 0, p.stdout + p.stderr)
+            return subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+        p = made(HERE / "tests/things.wyv")
+        want = """-1 early 0: 1, 0 open
+-3 -2 early 1: 203, 0 open
+-6 -7 -8 -5 -4 early 2: 0, 0 open
+-11 -12 -10 -9 early 3: 12, 0 open
+-13 text: 日本
+-14 stayed -15 
+0
+none
+-16 two, and none is ``
+-17 18 0, 1 open
+0 4
+-18 """
+        # each side keeps what it prints for itself, so only the order of its own counts
+        mine = lambda t: re.sub(r"-\d+ ", "", t); theirs = lambda t: re.findall(r"-\d+ ", t)
+        expect(p.returncode == 0 and mine(p.stdout) == mine(want) and theirs(p.stdout) == theirs(want), p.stdout + p.stderr)
+        f = d / "e.wyv"; head = "\n".join((HERE / "tests/things.wyv").read_text().split("@interface Ways")[0].splitlines()) + "\nint main(void)\n{\n    Thing *t = [Thing makeOrFail:%s];\n    %s\n    return 0;\n}\n"
+        for fails, line, stops in [("YES", 'Log(@"%d", [t name]);', True), ("NO", 'Log(@"%d", [t name]);', False), ("NO", 'Byte xs[] = {65, 0, 66}; Log(@"%d", [Things lengthOf:[String stringWithBytes:xs length:3]]);', True)]:
+            f.write_text(head % (fails, line)); p = made(f); expect((p.returncode != 0) == stops, f"{line}: {p.returncode} {p.stdout}")
+        for line, note in [("Thing *b = t;", "both would close it"), ("[Ways nameOf:[Thing makeOrFail:NO]];", ""), ("[Things both:t and:[Thing makeOrFail:NO]];", "give a variable"), ("int x = (int)t;", "but not copied"), ("[t dealloc];", "by itself"),
+                           ("int x = 1; int y = &x;", "has an address"), ("while ([Things open:@\"a\" into:&t] == 0) { }", "condition of a loop"), ("Thing a;", "write `Thing *a`"), ("[t fly];", "declares no `- fly`"), ("int x = t.size;", "only C knows"),
+                           ("[Things both:t and:3];", "takes a `Thing`"), ("[Thing makeOrFail:NO];", "give it a name"), ("int *p;", "needs an array to name")]:
+            f.write_text(head % ("NO", line)); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{line}: {out}")
+        # and with a library that is not ours, where there is one
+        (d / "s.c").write_text("int sqlite3_libversion_number(void); int main(void) { return sqlite3_libversion_number() == 0; }")
+        if subprocess.run(["clang", d / "s.c", "-lsqlite3", "-o", d / "s"], capture_output=True).returncode == 0:
+            rc, out = run(WYVEC, "exe", EX / "notes.wyv", "-o", d / "notes"); expect(rc == 0, out)
+            expect(run(d / "notes", d / "n.db", "buy milk", "日本") == (0, "1. buy milk\n2. 日本\n"), "two notes"); expect(run(d / "notes", d / "n.db", "it's 3") == (0, "1. buy milk\n2. 日本\n3. it's 3\n"), "three")
+        for source, note in [('@interface D : CObject\n@symbol("x")\n- (int)use;\n@end\n', "which function of C closes"), ('@interface D : CObject\n@property int x;\n@end\n', "has no properties"), ('@interface L : CLibrary\n@link("-x")\n@symbol("f")\n+ (int)f;\n@end\n', "no name of a library"),
+                             ('@interface D : CObject\n@symbol("x")\n- (void)dealloc;\n@end\n@interface S : Struct\n@property D *d;\n@end\n', "")]:
+            f.write_text(source + "int main(void) { return 0; }\n"); rc, out = run(WYVEC, "check", f); expect(rc != OK and note in out, f"{source}: {out}")
+
 
 def hints():
     """`__builtin_unpredictable` and `__builtin_expect` reach the jump, and change no result."""
@@ -2950,7 +3013,7 @@ KERNELS = ["align", "bounds", "reduce", "saxpy", "sigmoid", "stencil", "tuned"]
 WAITING = []        # for what the language does not have yet
 def examples():
     """Every example does what it says: a new one has to be put into one of the lists."""
-    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum"}
+    there = {f.stem for f in EX.glob("*.wyv")}; known = {*EXAMPLES, *KERNELS, *WAITING, "checked", "csvsum", "notes"}
     expect(there == known, f"not in both: {there ^ known}")
     for name, want in EXAMPLES.items(): rc, out = run(WYVEC, "run", EX / f"{name}.wyv"); expect(rc == 0 and out == want, f"{name}: {out[:400]}")
     rc, out = run(WYVEC, "run", EX / "checked.wyv"); expect(rc != 0 and out.startswith("7\n") and "run-time checks" in out, out)
@@ -3290,7 +3353,7 @@ tests["hints about jumps"] = hints
 tests["said otherwise"] = said_otherwise
 tests["without gather"] = without_gather
 tests["shared by threads"] = shared_by_threads
-tests |= {"functions of C": foreign, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
+tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
@@ -3580,7 +3643,7 @@ tests["files, folders, environment"] = system_calls
 tests["foundation"] = foundation
 tests["results"] = results
 tests["oracle: results.wyv"] = lambda: oracle(HERE / "tests/results.wyv")
-tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
+tests["accessors"] = accessors; tests["oracle: accessors.wyv"] = lambda: oracle(HERE / "tests/accessors.wyv"); tests["limits"] = limits; tests["nearest floats"] = nearest_floats; tests["strong strings, together"] = together; tests["oracle: together.wyv"] = lambda: oracle(HERE / "tests/together.wyv")
 tests["oracle: foundation.wyv"] = lambda: oracle(HERE / "tests/foundation.wyv")
 tests |= {"methods of strings": texts, "oracle: texts.wyv": lambda: oracle(HERE / "tests/texts.wyv"), "strings that structs own": owned_strings, "oracle: owned_strings.wyv": lambda: oracle(HERE / "tests/owned_strings.wyv"), "replaced again and again": replaced, "growing in an inner pool": outer_pools, "oracle: outer_pools.wyv": lambda: oracle(HERE / "tests/outer_pools.wyv"), "arrays that change as properties": movable, "oracle: movable.wyv": lambda: oracle(HERE / "tests/movable.wyv")}
 LISTS = '9\n4\n4\n1\n5\n7\nfirst 9 last 7 has 1 none 0\n3 three 1\n2 two 2\n2 three\n8 2 2\na bc 1\ns4,s2,two,s3,s4,end s1 1 6\ns2,s3,s4,s4,two\n2 1 7 yes\nnone 0\n'

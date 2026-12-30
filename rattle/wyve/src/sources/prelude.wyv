@@ -56,10 +56,17 @@
 + (Wyve$Int64)folder:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 @bounds(into: count)
 + (Wyve$Int64)environment:(Wyve$String *)text into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
+@bounds(into: count)
++ (Wyve$Int64)textAt:(Wyve$UInt64)address into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
 + (Wyve$Int64)argumentCount;
 + (Wyve$Int64)argumentLength:(Wyve$UInteger)index;
 @bounds(into: count)
 + (Wyve$Int64)argument:(Wyve$UInteger)index into:(Wyve$Byte *)into count:(Wyve$UInteger)count;
+@end
+
+// What a function of C returned as a string.
+@interface Wyve$FromC
++ (Wyve$String *)stringAt:(Wyve$UInt64)address;
 @end
 
 // The registers of devices, one access for each call: see `devices.rt`.
@@ -730,6 +737,21 @@
     if (length < 0) { [Wyve$File cannot:@"find" path:@"that argument of the program"]; }
     Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:(Wyve$UInteger)length];
     Wyve$Int64 got = [Wyve$System argument:index into:text count:text.length];
+    return [Wyve$String stringWithBytes:text length:(Wyve$UInteger)got];
+}
+
+@end
+
+@implementation Wyve$FromC
+
+// C may change what it has there with the next call, so this is a copy. Where nothing is, it is empty.
++ (Wyve$String *)stringAt:(Wyve$UInt64)address
+{
+    Wyve$Byte *none = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:0];
+    Wyve$Int64 length = [Wyve$System textAt:address into:none count:0];
+    if (length < 0) { return @""; }
+    Wyve$Byte *text = [Wyve$MutableArray<Wyve$Byte> arrayWithLength:(Wyve$UInteger)length];
+    Wyve$Int64 got = [Wyve$System textAt:address into:text count:text.length];
     return [Wyve$String stringWithBytes:text length:(Wyve$UInteger)got];
 }
 

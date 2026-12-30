@@ -191,6 +191,22 @@ none:
   ret i64 -1
 }
 
+;;;; Wyve$System_textAt_into_count_
+
+define weak_odr i64 @Wyve$System_textAt_into_count_(i64 %address, ptr %into, i64 %count) nounwind noinline {
+  %there = icmp ne i64 %address, 0
+  br i1 %there, label %take, label %none
+take:
+  %from = inttoptr i64 %address to ptr
+  %length = call i64 @strlen(ptr %from)
+  %some = icmp ult i64 %count, %length
+  %n = select i1 %some, i64 %count, i64 %length
+  call void @llvm.memcpy.p0.p0.i64(ptr %into, ptr %from, i64 %n, i1 false)
+  ret i64 %length
+none:
+  ret i64 -1
+}
+
 ;;;; Wyve$System_environment_into_count_
 
 define weak_odr i64 @Wyve$System_environment_into_count_(ptr %text.bytes, i64 %text.length, ptr %into, i64 %count) nounwind noinline {

@@ -511,6 +511,8 @@ pub struct Kernel {
 pub enum Sys {
     Print, Complain, OpenToRead, Create, OpenToAppend, Left, Read, Write, Close, Input, ArgumentCount, ArgumentLength, Argument,
     Exists, Remove, MakeFolder, Environment, Folder,
+    /// A copy of a string that C has at an address
+    TextAt,
     /// A register of so many bits
     DeviceRead(u64), DeviceWrite(u64),
     /// Where all is that is shared, and one step with some of it
@@ -538,6 +540,7 @@ pub const SYSTEM: &[(Sys, &str, &str)] = &[
     (Sys::Remove, "Wyve$System", "remove:"),
     (Sys::MakeFolder, "Wyve$System", "makeFolder:"),
     (Sys::Environment, "Wyve$System", "environment:into:count:"),
+    (Sys::TextAt, "Wyve$System", "textAt:into:count:"),
     (Sys::Folder, "Wyve$System", "folder:into:count:"),
     (Sys::DeviceRead(8), "Wyve$Registers", "read8:"),
     (Sys::DeviceRead(32), "Wyve$Registers", "read32:"),
@@ -583,14 +586,14 @@ impl Sys {
 
     /// Does it fill `into`?
     pub fn fills(self) -> bool {
-        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder)
+        matches!(self, Sys::Read | Sys::Input | Sys::Argument | Sys::Environment | Sys::Folder | Sys::TextAt)
     }
 
     pub fn nums(self) -> &'static [(&'static str, Number)] {
         match self {
             Sys::Left | Sys::Read | Sys::Write | Sys::Close => &[("file", Number::Int64)],
             Sys::ArgumentLength | Sys::Argument => &[("index", Number::UInt64)],
-            Sys::DeviceRead(_) | Sys::SharedRead(_) => &[("address", Number::UInt64)],
+            Sys::DeviceRead(_) | Sys::SharedRead(_) | Sys::TextAt => &[("address", Number::UInt64)],
             Sys::SharedRelease => &[("value", Number::UInt64)],
             Sys::DeviceWrite(_) | Sys::SharedWrite(_) | Sys::SharedAdd(_) | Sys::SharedSubtract(_) => &[("value", Number::UInt64), ("address", Number::UInt64)],
             _ => &[],
@@ -655,6 +658,10 @@ pub struct Foreign {
     pub params: Vec<Param>,
     pub ret: Option<Number>,
     pub bounds: Vec<(String, String)>,
+    /// Which of the numbers stand for something of C's, that has to be there
+    pub objects: Vec<String>,
+    /// Does it return where something is?
+    pub gives_place: bool,
     pub line: u64,
 }
 
