@@ -968,8 +968,8 @@ fn rounds(f: &Fun, how: Asking, s: &Code, known: &Ranges) -> Code {
         }
         Code::If(c, a, b) => branch(c.clone(), rounds(f, how, a, known), rounds(f, how, b, known)),
         Code::While(c, b) => {
-            if let Some(first) = placed(f, c, b) {
-                return seq(first, looked(f, how, c, b, &Vec::new()));
+            if let Some(all) = placed(f, c, b, &|| looked(f, how, c, b, known)) {
+                return all;
             }
             if let Some(all) = swept(f, c, b, how == Asking::Plain, how == Asking::Pairs) {
                 return all;

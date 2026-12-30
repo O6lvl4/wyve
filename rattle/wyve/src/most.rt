@@ -56,8 +56,9 @@ fn rests(e: &Val, set: &[String]) -> bool {
     }
 }
 
-/// What may go before `while (c) b`: it moves `i` on, a row at a time, as long as there are 32 to go.
-pub fn placed(f: &Fun, c: &Val, b: &Code) -> Option<Code> {
+/// `while (c) b` with what goes before it: that moves `i` on, a row at a time, as long as there are 32 to go. `short` is the loop for
+/// when there are fewer from the start.
+pub fn placed(f: &Fun, c: &Val, b: &Code, short: &dyn Fn() -> Code) -> Option<Code> {
     let (i, 0, h) = until(c)? else { return None };
     let all = without_step(b, i)?;
     let mut round = Vec::new();
@@ -166,5 +167,7 @@ pub fn placed(f: &Fun, c: &Val, b: &Code) -> Option<Code> {
     // what a round names may be read after the loop: the last round is its own then
     let stop = if names.is_empty() { h.clone() } else { bin(Op::WrapSub, h.clone(), small(1)) };
     // only if there is a round, as `h` is one more than the last then
-    Some(when(c.clone(), seq(put(STOP, stop), when(cmp(WORD, Op::Lt, word(i), word(STOP)), go))))
+    let is_long = cmp(WORD, Op::Gt, bin(Op::WrapSub, h.clone(), word(i)), small(SOME));
+    let long = seq(put(STOP, stop), seq(go, Code::While(c.clone(), Box::new(b.clone()))));
+    Some(when(c.clone(), Code::If(is_long, Box::new(long), Box::new(short()))))
 }
