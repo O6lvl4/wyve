@@ -15,7 +15,7 @@
 //! tells that. Then nothing may be stored, as that could not go back.
 
 use crate::emit::home_in;
-use crate::packed::{enough, is_known_division, Words, DOT, FIRST};
+use crate::packed::{enough, is_known_division, Words, DOT, FIRST, SHORT_DOT};
 use crate::parallel::WITHIN;
 use crate::range::range;
 use crate::typed::*;
@@ -34,6 +34,8 @@ const SURE: u64 = 256;
 const TRY: u64 = 64;
 /// With how many to go it is worth it.
 const SOME: u64 = 16;
+/// The same for a product of two arrays, which has a way of its own for a short one
+const FEW: u64 = 8;
 
 const NOTE: &str = ".note";
 /// The same for products, which are worked out in 64 bits for it
@@ -871,7 +873,8 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     if w.ways.is_empty() || !(asks || forks || !w.beside.is_empty() || !matches!(h, Val::Var(_, _)) || less > 0) {
         return None;
     }
-    let many = if pairs && long.is_empty() { packed(f, &mut w, &all) } else { None };
+    let many = if long.is_empty() { packed(f, &mut w, &all) } else { None };
+    let is_dot = many.is_some() && !w.totals.is_empty();
     let body = seq(body, set_word(i, bin(Op::Wrap, uv(i), u64_of(1))));
     let below = |x: &str| cmp(WORD, Op::Lt, uv(i), uv(x));
     let quick = if w.totals.is_empty() {
@@ -911,7 +914,7 @@ pub fn swept(f: &Fun, c: &Val, b: &Code, signs: bool, pairs: bool) -> Option<Cod
     first.extend(holds(&still));
     first.push(asked);
     let many = all_then(first, Code::Skip);
-    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else { SOME }));
+    let enough = cmp(WORD, Op::Ge, bin(Op::WrapSub, uv(UNTIL), uv(i)), u64_of(if in_steps { 1 } else if is_dot { FEW } else { SOME }));
     let look = branch(below(UNTIL), branch(enough, many, Code::Skip), Code::Skip);
     // what `i + k < e` works out once in any case
     let to = set_word(UNTIL, h.clone());
@@ -1127,7 +1130,8 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
     let from = |how: &str, then: Code| branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(how))), then, Code::Skip);
     let on = set_word(&i, bin(Op::Wrap, uv(&i), uv(ROW)));
     match only_one(body)? {
-        Code::Store(T, a, n, at, e) if w.totals.is_empty() => {
+        // only on Arm is there a mark
+        Code::Store(T, a, n, at, e) if w.totals.is_empty() && w.pairs => {
             let to = element_of(f, w, a, n, at)?;
             let mut words = Words::new();
             words_of(f, w, e, &mut words)?;
@@ -1147,15 +1151,21 @@ fn packed(f: &Fun, w: &mut Sweep, body: &Code) -> Option<Code> {
             let (Val::Load(T, a, n, at), Val::Load(T, b, m, to)) = (&**a, &**b) else { return None };
             let both = vec![element_of(f, w, a, n, at)?, element_of(f, w, b, m, to)?];
             let said = Packed { said: String::from(RUN), to: None, from: both, with: vec![var(T, s)], count: uv(ROW), how: String::from(DOT) };
+            let short = Packed { count: left.clone(), how: String::from(SHORT_DOT), ..said.clone() };
             // 2^31 more than the sum, or 2^32 if the numbers are not small
             let sum = of(L, Op::WrapSub, Val::Conv(WORD, L, Box::new(uv(RUN))), lit(L, 1 << 31));
-            let done = seq(put(T, s, Val::Conv(L, T, Box::new(sum))), on);
+            let sum = put(T, s, Val::Conv(L, T, Box::new(sum)));
+            let done = seq(sum.clone(), on);
             let fits = cmp(WORD, Op::Lt, uv(RUN), u64_of(1 << 32));
+            let fits_all = fits.clone();
             // if the first ones are not small, it is likely that others are not either: then these are all that was for nothing
             let row = set_word(ROW, bin(Op::Min, bin(Op::WrapSub, uv(PACKED), uv(&i)), uv(CAP)));
             let turn = seq(row, seq(Code::Packed(said), seq(branch(fits, done, set_word(PACKED, uv(&i))), set_word(CAP, u64_of(4096)))));
             let start = seq(set_word(PACKED, bin(Op::Wrap, uv(&i), sixteens(left.clone()))), set_word(CAP, u64_of(FIRST)));
-            Some(from(DOT, seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn))))
+            let many = seq(start, repeat(cmp(WORD, Op::Lt, uv(&i), uv(PACKED)), turn));
+            let short = seq(Code::Packed(short), branch(fits_all, seq(sum, set_word(&i, uv(UNTIL))), Code::Skip));
+            let many = if w.pairs { many } else { Code::Skip };
+            Some(branch(cmp(WORD, Op::Ge, left.clone(), u64_of(enough(DOT))), many, short))
         }
         _ => None,
     }

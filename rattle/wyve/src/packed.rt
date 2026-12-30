@@ -24,6 +24,8 @@ pub fn enough(how: &str) -> u64 {
 pub const FIRST: u64 = 256;
 /// The words that add up products, which are not of one element
 pub const DOT: &str = "dot";
+/// The same for a short loop: any number of rounds, but less than `ROW`, and no mark is asked for
+pub const SHORT_DOT: &str = "dots";
 /// After so many products it is asked whether what they were added to is still from -2^30 to 2^30.
 const ROW: usize = 256;
 /// What says that it could not be done
@@ -341,12 +343,17 @@ pub fn function(how: &str, arm: bool) -> String {
     let mut w = Lines { out: String::new(), arm, n: 0 };
     let words: Vec<&str> = how.split('_').collect();
     let count = |c: u8| words.iter().filter(|w| w.as_bytes()[0] == c && w.as_bytes().get(1).map_or(false, |d| d.is_ascii_digit())).map(|w| w[1..].parse::<usize>().unwrap_or(0) + 1).max().unwrap_or(0);
-    let dot = how == DOT;
+    let dot = how == DOT || how == SHORT_DOT;
     let (arrays, held) = if dot { (2, 1) } else { (count(b'x'), count(b'c')) };
     let to = if dot { "" } else { "ptr %o, " };
     let xs: String = (0..arrays).map(|k| format!("ptr nocapture readonly %x{k}, ")).collect();
     let cs: String = (0..held).map(|k| format!("i32 %c{k}, ")).collect();
     w.out.push_str(&format!("\ndefine internal i64 @wyve_packed_{how}({to}{xs}{cs}i64 %n) nounwind alwaysinline {{\nstart:\n"));
+    if how == SHORT_DOT {
+        short_dot(&mut w);
+        w.out.push_str("}\n");
+        return w.out;
+    }
     if !arm {
         w.line(&format!("%mark = alloca {V}, align 16"));
         w.line(&format!("store {V} {NONE}, ptr %mark, align 16"));
@@ -532,4 +539,104 @@ fn dot_rounds(w: &mut Lines) {
     w.label("again");
     w.clear();
     w.line(&format!("ret i64 {NOT_SMALL}"));
+}
+
+/// Sixteen, four and then one at a time. Whether all were small is joined in one number, and asked at the end.
+fn short_dot(w: &mut Lines) {
+    let zeros = |k: usize| format!("[ {NONE}, %start ], [ %b{k}, %loop ]");
+    w.line("%large = icmp uge i64 %n, 16");
+    w.line("br i1 %large, label %loop, label %middle");
+    w.label("loop");
+    w.line("%i0 = phi i64 [ 0, %start ], [ %next, %loop ]");
+    w.line(&format!("%o = phi {V} {}", zeros(4)));
+    for k in 0..4 {
+        w.line(&format!("%a{k} = phi {V} {}", zeros(k)));
+    }
+    for k in 1..4 {
+        w.line(&format!("%i{k} = add nuw i64 %i0, {}", 4 * k));
+    }
+    let mut odd = Vec::new();
+    for k in 0..4 {
+        let (o, p) = small_product(w, k);
+        odd.push(o);
+        w.line(&format!("%b{k} = add {V} %a{k}, {p}"));
+    }
+    let one = w.set(&format!("or {V} {}, {}", odd[0], odd[1]));
+    let two = w.set(&format!("or {V} {}, {}", odd[2], odd[3]));
+    let both = w.set(&format!("or {V} {one}, {two}"));
+    w.line(&format!("%b4 = or {V} %o, {both}"));
+    w.line("%next = add nuw i64 %i0, 16");
+    w.line("%rest = sub i64 %n, %next");
+    w.line("%more = icmp uge i64 %rest, 16");
+    w.line("br i1 %more, label %loop, label %join");
+    w.label("join");
+    let one = w.set(&format!("add {V} %b0, %b1"));
+    let two = w.set(&format!("add {V} %b2, %b3"));
+    let all = w.set(&format!("add {V} {one}, {two}"));
+    w.line("br label %middle");
+    w.label("middle");
+    w.line("%j = phi i64 [ 0, %start ], [ %next, %join ]");
+    w.line(&format!("%mo = phi {V} [ {NONE}, %start ], [ %b4, %join ]"));
+    w.line(&format!("%ma = phi {V} [ {NONE}, %start ], [ {all}, %join ]"));
+    w.line("br label %fours");
+    w.label("fours");
+    w.line("%i5 = phi i64 [ %j, %middle ], [ %i6, %four ]");
+    w.line(&format!("%fo = phi {V} [ %mo, %middle ], [ %fo2, %four ]"));
+    w.line(&format!("%fa = phi {V} [ %ma, %middle ], [ %fa2, %four ]"));
+    w.line("%left = sub i64 %n, %i5");
+    w.line("%is.four = icmp uge i64 %left, 4");
+    w.line("br i1 %is.four, label %four, label %single");
+    w.label("four");
+    let (o, p) = small_product(w, 5);
+    w.line(&format!("%fo2 = or {V} %fo, {o}"));
+    w.line(&format!("%fa2 = add {V} %fa, {p}"));
+    w.line("%i6 = add nuw i64 %i5, 4");
+    w.line("br label %fours");
+    w.label("single");
+    let o = w.set(&format!("call i32 @llvm.vector.reduce.or.v4i32({V} %fo)"));
+    let s = w.set(&format!("call i32 @llvm.vector.reduce.add.v4i32({V} %fa)"));
+    let s = w.set(&format!("add i32 {s}, %c0"));
+    w.line("br label %ones");
+    w.label("ones");
+    w.line("%i7 = phi i64 [ %i5, %single ], [ %i8, %one ]");
+    w.line(&format!("%so = phi i32 [ {o}, %single ], [ %so2, %one ]"));
+    w.line(&format!("%ss = phi i32 [ {s}, %single ], [ %ss2, %one ]"));
+    w.line("%is.one = icmp ult i64 %i7, %n");
+    w.line("br i1 %is.one, label %one, label %done");
+    w.label("one");
+    let mut both = Vec::new();
+    let mut o = String::from("%so");
+    for x in ["%x0", "%x1"] {
+        let at = w.set(&format!("getelementptr inbounds i32, ptr {x}, i64 %i7"));
+        let v = w.set(&format!("load i32, ptr {at}, align 4"));
+        let more = w.set(&format!("add i32 {v}, 2048"));
+        o = w.set(&format!("or i32 {o}, {more}"));
+        both.push(v);
+    }
+    let p = w.set(&format!("mul i32 {}, {}", both[0], both[1]));
+    w.line(&format!("%so2 = add i32 {o}, 0"));
+    w.line(&format!("%ss2 = add i32 %ss, {p}"));
+    w.line("%i8 = add nuw i64 %i7, 1");
+    w.line("br label %ones");
+    w.label("done");
+    // from 0 to 2^12, and from 0 to 2^31 where it began from -2^30 to 2^30
+    w.line("%moved = add i32 %c0, 1073741824");
+    w.line("%high = and i32 %so, -4096");
+    w.line("%sign = and i32 %moved, -2147483648");
+    w.line("%not = or i32 %high, %sign");
+    w.line("%is.not = icmp ne i32 %not, 0");
+    w.line("%up = xor i32 %ss, -2147483648");
+    w.line("%wide = zext i32 %up to i64");
+    w.line(&format!("%said = select i1 %is.not, i64 {NOT_SMALL}, i64 %wide"));
+    w.line("ret i64 %said");
+}
+
+/// The four factors at `%i + k` with 2^11 more, joined, and their products.
+fn small_product(w: &mut Lines, k: usize) -> (String, String) {
+    let x = w.loaded("%x0", k);
+    let y = w.loaded("%x1", k);
+    let one = w.set(&format!("add {V} {x}, {}", fours(2048)));
+    let two = w.set(&format!("add {V} {y}, {}", fours(2048)));
+    let odd = w.set(&format!("or {V} {one}, {two}"));
+    (odd, w.set(&format!("mul {V} {x}, {y}")))
 }
