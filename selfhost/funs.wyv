@@ -20,8 +20,8 @@
 + (void)check:(Reading *)r
 {
     Flat *p = [r program]; Callees *all = [[Callees alloc] init];
-    // `== end` and `== flat`, and later `== functions`
-    [r word]; [r word];
+    // `== flat`, and later `== functions`
+    [r word];
     for (Named *i in p.interfaces) { for (Sig *s in i.sigs) { Shape *shape = [r shape]; [all add:s of:i.name shape:shape]; } }
     [r word]; UInt64 count = [r number];
     for (UInt64 i = 0; i < count; i++) {

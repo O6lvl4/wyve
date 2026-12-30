@@ -13,6 +13,7 @@
 #import "Typed.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
+#import "Calls.wyv"
 #import "Functions.wyv"
 
 /// How a format shows a value, from its key: `d`, `f2`, `w8p1s`
@@ -49,10 +50,6 @@
 @interface Context (Giving)
 /// Is something wrong, or not written yet?
 - (BOOL)stops;
-/// What was passed to a call that returned an array may be reached through that now.
-- (void)share:(Array<Code *> *)all;
-/// The function that a call or a message goes to: which of `callees`, and 1; or 0, and it says why
-- (UInteger)target:(Expr *)e;
 /// `x` as a name for another string, for a part of one, or for what is in an array. No characters are copied. NO if `e` is none of these.
 - (BOOL)part:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out;
 /// As `back:`, but what something else may lead to by now stays so.
@@ -81,6 +78,8 @@
 - (void)assign:(Stmt *)s struct:(Fields *)r into:(MutableArray<Code *> *)out;
 
 - (void)log:(Stmt *)s into:(MutableArray<Code *> *)out;
+/// A call of `Wyve$Format`, whose name says how each value is shown
+- (void)format:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out;
 /// Refuses `e` where a format has the piece, if it is not one.
 - (BOOL)wants:(Shown)p of:(Expr *)e;
 /// `e`, for the piece of a format, in the variable `x`. A `BOOL` is 1 or 0, as in C.
@@ -221,25 +220,6 @@
     [self run:p into:out];
     return [Ways rebuilt:all parts:parts];
 }
-- (void)share:(Array<Code *> *)all
-{
-    for (Code *c in all) {
-        if (c.kind == CallCode && c.call.hasArray) { for (Argument *a in c.call.args) { if (a.isPointer) { [self lose:a.name]; } } }
-        [self share:c.body]; [self share:c.otherwise];
-    }
-}
-- (UInteger)target:(Expr *)e
-{
-    if (e.kind == CallExpr) { return [self callee:e.selector of:[self typeNamed:e.name] method:[self isValue:e.name]]; }
-    if (e.kind == SendExpr) {
-        Expr *to = e.parts[0];
-        if (to.kind == IndexExpr || to.kind == VarExpr) { return [self callee:e.selector of:[self typeNamed:to.name] method:YES]; }
-        if (to.kind == TextExpr) { return [self callee:e.selector of:@"Wyve$String" method:YES]; }
-    }
-    [self wrong:@"expected a call"];
-    return 0;
-}
-
 // Names for strings
 
 - (String *)ownBytes:(String *)x { return [String stringWithFormat:@"%@.%zu.own", x, self.pools]; }
@@ -617,6 +597,19 @@
         [c.body addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:1]]]; [c.otherwise addObject:[Code set:Int64Number name:x to:[Val lit:Int64Number bits:0]]]; [out addObject:c];
     } else { [out addObject:[Code set:t name:x to:[self value:[Fit cast:e to:t] as:t]]]; }
     [self declare:x type:t free:NO];
+}
+- (void)format:(Expr *)e to:(String *)x as:(Number)t into:(MutableArray<Code *> *)out
+{
+    Extent m = [self mark]; MutableArray<Expr *> *given = [MutableArray array]; UInteger i = 0;
+    for (String *key in [[e.selector componentsSeparatedByString:@":"][0] componentsSeparatedByString:@"_"]) {
+        if ([key hasPrefix:@"x"] || i >= e.parts.count) { continue; }
+        Shown p = [Shown of:key]; Expr *value = e.parts[i]; String *v = [String stringWithFormat:@".v%zu", i]; i += 1;
+        if (p.letter == 's') { if (![self wants:p of:value]) { return; } [given addObject:value]; continue; }
+        [self spell:p of:value in:v into:out];
+        if ([self stops]) { return; }
+        [given addObject:[Ways variable:v]];
+    }
+    [self call:e.selector of:@"Wyve$Format" args:given method:NO to:x as:t into:out]; [self back:m];
 }
 - (void)log:(Stmt *)s into:(MutableArray<Code *> *)out
 {

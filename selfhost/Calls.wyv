@@ -10,6 +10,7 @@
 #import "Typed.wyv"
 #import "Context.wyv"
 #import "Valued.wyv"
+#import "Giving.wyv"
 
 @interface Context (Calls)
 /// Runs the calls and the conditions in `e`, and gives back the rest, in which their results are variables: `with_calls`. They are known until the
@@ -51,11 +52,9 @@
 - (void)make:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
 - (void)field:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
 - (void)choose:(String *)x of:(Expr *)e into:(MutableArray<Code *> *)out;
-/// `e` as the string `x`, if it is a name for one or a part of one. It is not written yet.
-- (BOOL)part:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out;
 @end
 
-@interface Passing
+@interface Bringing
 /// `ys + (start ? many)`, a row of an array of arrays. Then `ys` is its first part, and the others are the parts of its second.
 + (BOOL)isRow:(Expr *)e;
 /// The name in `x + a + b`, or `@""`, and what is added to it, or `nil`
@@ -70,17 +69,17 @@
 + (Expr *)number:(UInt64)n;
 @end
 
-@implementation Passing
+@implementation Bringing
 + (BOOL)isRow:(Expr *)e { return e.kind == BinaryExpr && e.op == Add && e.parts[0].kind == VarExpr && e.parts[1].kind == BinaryExpr && e.parts[1].op == WrapAdd; }
 + (String *)pointer:(Expr *)e
 {
     if (e.kind == VarExpr) { return e.name; }
-    return e.kind == BinaryExpr && e.op == Add ? [Passing pointer:e.parts[0]] : @"";
+    return e.kind == BinaryExpr && e.op == Add ? [Bringing pointer:e.parts[0]] : @"";
 }
 + (Expr *)moved:(Expr *)e
 {
     if (e.kind == VarExpr) { return nil; }
-    Expr *before = [Passing moved:e.parts[0]];
+    Expr *before = [Bringing moved:e.parts[0]];
     return before == nil ? e.parts[1] : [Expr make:Add of:before and:e.parts[1]];
 }
 + (String *)bound:(String *)x in:(Array<NamePair> *)all { for (NamePair p in all) { if ([p.first isEqualToString:x]) { return p.second; } } return @""; }
@@ -120,13 +119,6 @@
         for (Argument *a in c.call.args) { if (a.isPointer) { [self lose:a.name]; } }
     }
 }
-- (BOOL)part:(Expr *)e as:(String *)x into:(MutableArray<Code *> *)out
-{
-    String *s = e.selector; BOOL isText = e.kind == CallExpr && [e.name isEqualToString:@"Wyve$String"] && [s isEqualToString:@"stringWithBytes:length:"];
-    if (isText || [s isEqualToString:@"substringFrom:length:"]) { self.later = YES; }
-    return NO;
-}
-
 - (void)pass:(Expr *)a as:(String *)p struct:(Fields *)r value:(BOOL)isValue into:(MutableArray<Expr *> *)out
 {
     if (isValue) {
@@ -136,7 +128,7 @@
         if (a.kind == VarExpr && own == nil && [x isEqualToString:@"self"]) {
             // an array of one, by now
             Fields *one = [self record:x];
-            if (one != nil && [one.type isEqualToString:r.type]) { for (Typed f in r.all) { [out addObject:[Passing index:[one field:f.name] at:[Passing number:0]]]; } return; }
+            if (one != nil && [one.type isEqualToString:r.type]) { for (Typed f in r.all) { [out addObject:[Bringing index:[one field:f.name] at:[Bringing number:0]]]; } return; }
         }
         if (own == nil) {
             if (a.kind == VarExpr) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a `%@`, and `%@` is none", p, r.type, x]]; }
@@ -148,10 +140,10 @@
             else { [self wrong:[String stringWithFormat:@"`%@` holds `%@`, but `%@` expects a `%@`", x, own.type, p, r.type]]; }
             return;
         }
-        for (Typed f in r.all) { Expr *e = a.kind == VarExpr ? [Ways variable:[own field:f.name]] : [Passing index:[own field:f.name] at:a.parts[0]]; [out addObject:e]; }
+        for (Typed f in r.all) { Expr *e = a.kind == VarExpr ? [Ways variable:[own field:f.name]] : [Bringing index:[own field:f.name] at:a.parts[0]]; [out addObject:e]; }
         return;
     }
-    String *x = [Passing pointer:a];
+    String *x = [Bringing pointer:a];
     if (x.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p]]; return; }
     Fields *own = [self arrayOfStructs:x];
     if (own == nil) {
@@ -167,7 +159,7 @@
         [self wrong:[String stringWithFormat:@"%@ holds `%@`, but `%@` expects `%@`", what, own.type, p, r.type]];
         return;
     }
-    Expr *moved = [Passing moved:a];
+    Expr *moved = [Bringing moved:a];
     for (Typed f in r.all) { Expr *base = [Ways variable:[own field:f.name]]; if (moved) { base = [Expr make:Add of:base and:moved]; } [out addObject:base]; }
 }
 
@@ -188,7 +180,7 @@
         Expr *a = args[left]; left += 1; NamePair grows = [NamePair new]; grows.first = @""; BOOL isRead = NO;
         for (NamePair g in shape.grows) { if (grows.first.length == 0 && [[@".in." stringByAppendingString:g.first] isEqualToString:p]) { grows = g; } }
         for (String *r in shape.reads) { if ([r isEqualToString:p]) { isRead = YES; } }
-        BOOL isRow = [Passing isRow:a];
+        BOOL isRow = [Bringing isRow:a];
         if (grows.first.length == 0 && isRead) {
             // one that is only read: with how much is in it
             if (isRow) { [whole addObject:[Expr make:Add of:a.parts[0] and:a.parts[1].parts[0]]]; [whole addObject:a.parts[1].parts[1]]; at += 2; continue; }
@@ -201,7 +193,7 @@
             at += 1;
             if (!isRow) { [whole addObject:a]; continue; }
             // of a dictionary in a struct, which tells how many there are by itself; or `const int *` and its length, which may not be more than the row has
-            BOOL isTable = [type isEqualToString:@"Wyve$Table"]; String *length = [Passing bound:p in:said.bounds]; BOOL isConst = NO; BOOL isThere = NO;
+            BOOL isTable = [type isEqualToString:@"Wyve$Table"]; String *length = [Bringing bound:p in:said.bounds]; BOOL isConst = NO; BOOL isThere = NO;
             for (Param *q in s.params) { if ([q.name isEqualToString:p]) { isConst = q.isPointer && q.isConst && q.number != NoNumber; break; } }
             for (NamePair q in shape.params) { if ([q.first isEqualToString:length]) { isThere = YES; } }
             if (!isTable && (!isConst || length.length == 0 || !isThere)) {
@@ -227,7 +219,7 @@
         }
         String *count = [y stringByAppendingString:@".count"];
         for (Taken q in c.takes) { if ([q.amount isEqualToString:count]) { [self wrong:[String stringWithFormat:@"`%@` is passed twice, and `%@` could grow either", [Walk head:y], selector]]; return; } }
-        [whole addObject:a]; [whole addObject:[Expr make:WrapAdd of:a and:[Passing number:0]]]; [whole addObject:[Ways variable:count]];
+        [whole addObject:a]; [whole addObject:[Expr make:WrapAdd of:a and:[Bringing number:0]]]; [whole addObject:[Ways variable:count]];
         Fields *r = [self arrayOfStructs:y];
         if (r) { for (Typed f in r.all) { [c.takes addObject:(Taken){.type = f.type, .name = [r field:f.name], .level = own.level, .amount = count}]; } }
         else if ([Numbers named:own.type] != NoNumber) { [c.takes addObject:(Taken){.type = [Numbers named:own.type], .name = y, .level = own.level, .amount = count}]; }
@@ -276,7 +268,7 @@
         if (!p.isPointer) {
             if (p.number == NoNumber) { self.later = YES; return; }
             // the system takes all 64 bits of a number, whatever the program calls it, and so does what the library has for arrays and dictionaries of them
-            if (self.narrow && p.number == UInt64Number && ([selector containsString:@"Wyve$Wide"] || [type containsString:@"Wyve$Wide"] || [Passing isSystem:type])) {
+            if (self.narrow && p.number == UInt64Number && ([selector containsString:@"Wyve$Wide"] || [type containsString:@"Wyve$Wide"] || [Bringing isSystem:type])) {
                 if (a.kind == CastExpr && a.type == UInt64Number) { a = a.parts[0]; }
                 Number own = [self typeOf:a]; BOOL is64 = ([type isEqualToString:@"Wyve$Memory"] || [type isEqualToString:@"Wyve$Registers"]) && [selector containsString:@"64:"];
                 if (own == WideNumber || (is64 && own == NoNumber)) { Val *v = [self value:a as:WideNumber]; [c.args addObject:[Argument of:v type:p.number]]; continue; }
@@ -286,7 +278,7 @@
             if ([self failed]) { return; }
             continue;
         }
-        String *y = [Passing pointer:a];
+        String *y = [Bringing pointer:a];
         if (y.length == 0) { [self wrong:[String stringWithFormat:@"the argument for `%@` must be a pointer, or a pointer plus an offset", p.name]]; return; }
         UInteger there = [self array:y];
         if (there == 0) { [self wrong:[String stringWithFormat:@"`%@` is not defined", y]]; return; }
@@ -320,19 +312,19 @@
             [self wrong:[String stringWithFormat:@"`%@` is passed both as `%@` and as `%@`, and one is `restrict`", y, o.name, p.name] code:@"WVN050"];
             return;
         }
-        Expr *moved = [Passing moved:a]; Val *by = [Val count:0];
+        Expr *moved = [Bringing moved:a]; Val *by = [Val count:0];
         if (moved) { by = [self value:[self place:moved] as:UInt64Number]; }
         if ([self failed]) { return; }
         [c.args addObject:[Argument pointer:y by:by]]; [places addObject:i]; [passed addObject:y];
     }
     // of an array that grows, only what is in it
     for (UInteger j = 0; j < passed.count; j++) {
-        String *p = s.params[places[j]].name; BOOL comesBack = NO; String *g = [self grown:passed[j]]; String *n = [Passing bound:p in:said.bounds];
+        String *p = s.params[places[j]].name; BOOL comesBack = NO; String *g = [self grown:passed[j]]; String *n = [Bringing bound:p in:said.bounds];
         for (NamePair q in shape.grows) { if ([Ways is:p in:[@".in." stringByAppendingString:q.first]]) { comesBack = YES; } }
         if (g.length == 0 || n.length == 0 || comesBack) { continue; }
         UInteger star = [Plainly star:n]; Expr *many = [self given:star > 0 ? [n substringToIndex:star] : n of:s in:given];
         if (star > 0) { many = [Expr make:Mul of:many and:[self given:[n substringFromIndex:star + 1] of:s in:given]]; }
-        Expr *moved = [Passing moved:given[places[j]]]; if (moved == nil) { moved = [Passing number:0]; }
+        Expr *moved = [Bringing moved:given[places[j]]]; if (moved == nil) { moved = [Bringing number:0]; }
         // only what is wrong with it matters
         [self value:[Expr make:Sub of:[Expr make:Sub of:[Ways variable:[g stringByAppendingString:@".count"]] and:moved] and:many] as:UInt64Number];
         if ([self failed]) { return; }
@@ -353,7 +345,7 @@
         }
     }
     for (UInteger j = 0; j < passed.count; j++) {
-        String *p = s.params[places[j]].name; String *n = [Passing bound:p in:said.bounds];
+        String *p = s.params[places[j]].name; String *n = [Bringing bound:p in:said.bounds];
         if (n.length == 0) {
             // the place for an object of C
             if (said.symbol.length > 0) { continue; }
@@ -398,9 +390,9 @@
 /// What was given for the parameter `n`; `1` is a number
 - (Expr *)given:(String *)n of:(Sig *)s in:(Array<Expr *> *)all
 {
-    if ([n isEqualToString:@"1"]) { return [Passing number:1]; }
+    if ([n isEqualToString:@"1"]) { return [Bringing number:1]; }
     for (UInteger i = 0; i < MIN(s.params.count, all.count); i++) { if ([s.params[i].name isEqualToString:n]) { return all[i]; } }
-    return [Passing number:0];
+    return [Bringing number:0];
 }
 
 - (void)message:(String *)selector to:(Fields *)r named:(String *)x args:(Array<Expr *> *)args to:(String *)result as:(Number)t into:(MutableArray<Code *> *)out
@@ -412,7 +404,7 @@
     if (self.later || [self failed]) { return; }
     for (Typed f in r.all) { String *y = [String stringWithFormat:@"%@.%@", there, f.name]; [out addObject:[Code store:f.type into:y length:[Code size:y] at:[Val count:0] value:[Val var:f.type name:[r field:f.name]]]]; }
     [out addObjectsFromArray:calls];
-    if ([Passing keepsSelf:self.callees.sigs[k - 1]]) { return; }
+    if ([Bringing keepsSelf:self.callees.sigs[k - 1]]) { return; }
     for (Typed f in r.all) {
         UInteger v = [self local:[r field:f.name]];
         if (v == 0) { continue; }
@@ -432,12 +424,12 @@
     Expr *at = [Ways variable:@".of"]; Extent e = [self mark]; [self declare:@".of" type:UInt64Number free:NO];
     for (Typed f in r.all) {
         String *y = [String stringWithFormat:@"%@.%@", there, f.name];
-        [out addObject:[Code store:f.type into:y length:[Code size:y] at:[Val count:0] value:[self value:[Passing index:[r field:f.name] at:at] as:f.type]]];
+        [out addObject:[Code store:f.type into:y length:[Code size:y] at:[Val count:0] value:[self value:[Bringing index:[r field:f.name] at:at] as:f.type]]];
     }
     [self back:e];
     MutableArray<Expr *> *given = [MutableArray array]; [given addObject:[Ways variable:there]]; [given addObjectsFromArray:args];
     [self call:selector of:r.type args:given method:YES to:result as:t into:out];
-    if (self.later || [self failed] || [Passing keepsSelf:self.callees.sigs[k - 1]]) { return; }
+    if (self.later || [self failed] || [Bringing keepsSelf:self.callees.sigs[k - 1]]) { return; }
     for (Typed f in r.all) {
         String *x = [r field:f.name]; String *n = [self use:x as:f.type write:YES]; String *y = [String stringWithFormat:@"%@.%@", there, f.name];
         [self declare:@".of" type:UInt64Number free:NO]; Val *v = [self value:[self inside:x at:at] as:UInt64Number]; [self back:e];
@@ -449,7 +441,7 @@
     if (e.kind != CallExpr && e.kind != SendExpr) { [self wrong:@"expected a call"]; return; }
     if (e.kind == CallExpr) {
         // the pieces of a format have to get their types first
-        if ([e.name isEqualToString:@"Wyve$Format"]) { self.later = YES; return; }
+        if ([e.name isEqualToString:@"Wyve$Format"]) { [self format:e to:x as:t into:out]; return; }
         if ([self string:e.name]) {
             MutableArray<Expr *> *given = [MutableArray array]; [given addObject:[Ways variable:e.name]]; [given addObjectsFromArray:e.parts];
             [self call:e.selector of:@"Wyve$String" args:given method:YES to:x as:t into:out];
@@ -523,7 +515,7 @@
             }
             // an index is worked out once, ahead of the copy, which may change what it depends on; it is checked by each field's own read
             [out addObject:[Code set:UInt64Number name:@".from" to:[self value:[self place:i] as:UInt64Number]]]; [self declare:@".from" type:UInt64Number free:NO];
-            for (Typed f in r.all) { [all addObject:[Passing index:[r field:f.name] at:[Ways variable:@".from"]]]; }
+            for (Typed f in r.all) { [all addObject:[Bringing index:[r field:f.name] at:[Ways variable:@".from"]]]; }
             return all;
         }
     }
@@ -600,7 +592,7 @@
             // or of structs that it is in, as `self.libs`
             Fields *r = [self record:e.name];
             if (r) {
-                for (Typed f in r.all) { [out addObject:[Code set:f.type name:[String stringWithFormat:@"%@.%@", x, f.name] to:[self value:[Passing index:[r field:f.name] at:e.parts[0]] as:f.type]]]; }
+                for (Typed f in r.all) { [out addObject:[Code set:f.type name:[String stringWithFormat:@"%@.%@", x, f.name] to:[self value:[Bringing index:[r field:f.name] at:e.parts[0]] as:f.type]]]; }
                 [self hold:x type:r.type fields:r.all];
                 return;
             }

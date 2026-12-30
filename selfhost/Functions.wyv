@@ -87,7 +87,7 @@
 + (BOOL)hasArray:(Array<Code *> *)all
 {
     for (Code *c in all) {
-        if (c.kind == CallCode && (c.call.hasArray || c.call.takes.count > 0)) { return YES; }
+        if (c.kind == AllocCode || c.kind == JoinCode || (c.kind == CallCode && (c.call.hasArray || c.call.takes.count > 0))) { return YES; }
         if ([Bare hasArray:c.body] || [Bare hasArray:c.otherwise]) { return YES; }
     }
     return NO;
