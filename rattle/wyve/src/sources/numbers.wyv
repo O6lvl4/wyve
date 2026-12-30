@@ -53,7 +53,7 @@
     for (Wyve$UInteger k = 1; k < count; k++) {
         Wyve$UInt64 h = [Wyve$NumbersTYPE hash:keys[k]];
         Wyve$UInteger at = h & (room - 1) & 0xFFFFFFFFFFFFFFF8;
-        if (room <= 256) {
+        if (room <= 1024) {
             while (slots[at] != 0) { at = (at + 1) & (room - 1); }
         } else {
             Wyve$UInteger n = [Wyve$Eight takenIn:slots from:at];
@@ -81,7 +81,7 @@
     Wyve$UInteger last = slots.count - 1;
     Wyve$UInt64 h = [Wyve$NumbersTYPE hash:key];
     Wyve$UInteger at = h & last & 0xFFFFFFFFFFFFFFF8;
-    if (last > 255) {
+    if (last > 1023) {
         Wyve$UInteger there = [Wyve$NumbersTYPE find:key in:keys count:keys.count slots:slots room:slots.count];
         if (there != 0) { return there; }
         Wyve$UInteger n = [Wyve$Eight takenIn:slots from:at];
