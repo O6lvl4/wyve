@@ -200,6 +200,8 @@ declare ptr @getenv(ptr)
 declare i64 @strlen(ptr)
 ;;;; @wyve_append
 @wyve_append = private unnamed_addr constant [3 x i8] c"ab\00"
+;;;; @__cpu_model
+@__cpu_model = external hidden global { i32, i32, i32, [1 x i32] }
 ;;;; @strtol
 declare i64 @strtol(ptr, ptr, i32)
 ;;;; @sysconf

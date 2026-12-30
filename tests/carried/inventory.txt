@@ -1,0 +1,12 @@
+Tool: 2
+  Hammer x3 37.50
+  Saw x1 20.00
+Food: 1
+  Apple x40 10.00
+Toy: 1
+  Robot x2 99.98
+Robot 99.98
+Hammer 37.50
+Saw 20.00
+Apple 10.00
+Total 167.48

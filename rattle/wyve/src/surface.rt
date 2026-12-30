@@ -515,9 +515,13 @@ impl Program {
                 let mut arrays = Vec::new();
                 pointers(&body, &mut arrays);
                 if !arrays.is_empty() {
-                    body = renamed_all(&|x| match x.strip_suffix(".count") {
-                        Some(a) if arrays.iter().any(|b| b == a) => length_name(a),
-                        _ => String::from(x),
+                    // `xs[i].count` is a field of what is in it, and is left alone
+                    body = mapped_all(&|e| match &e {
+                        Expr::Var(x) => match x.strip_suffix(".count") {
+                            Some(a) if arrays.iter().any(|b| b == a) => Expr::Var(length_name(a)),
+                            _ => e,
+                        },
+                        _ => e,
                     }, &body);
                 }
                 let mut env: Holds = Vec::new();

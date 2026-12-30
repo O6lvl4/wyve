@@ -1,0 +1,127 @@
+// Classes as Objective-C has them: private properties in a class extension, and variables of an @implementation.
+typedef enum : int { TransactionDeposit, TransactionWithdrawal } TransactionType;
+
+@interface Transaction : Struct
+@property (nonatomic, readonly) TransactionType type;
+@property (nonatomic, readonly) double amount;
+@property (nonatomic, copy, readonly) String *memo;
+- (instancetype)initWithType:(TransactionType)type amount:(double)amount memo:(String *)memo;
+@end
+
+@implementation Transaction
+- (instancetype)initWithType:(TransactionType)type amount:(double)amount memo:(String *)memo {
+    self = [super init];
+    if (self) {
+        _type = type;
+        _amount = amount;
+        _memo = [memo copy];
+    }
+    return self;
+}
+- (String *)description {
+    String *sign = self.type == TransactionDeposit ? @"+" : @"-";
+    return [String stringWithFormat:@"%@%.2f %@", sign, self.amount, self.memo];
+}
+@end
+
+@interface Account : Struct
+@property (nonatomic, readonly) double balance;
+- (void)deposit:(double)amount memo:(String *)memo;
+- (BOOL)withdraw:(double)amount memo:(String *)memo;
+- (void)printStatement;
+@end
+
+@interface Account ()
+@property (nonatomic) MutableArray<Transaction> *transactions;
+@property (nonatomic, readwrite) double balance;
+@end
+
+@implementation Account
+- (instancetype)init {
+    if ((self = [super init])) {
+        _transactions = [MutableArray array];
+    }
+    return self;
+}
+- (void)deposit:(double)amount memo:(String *)memo {
+    self.balance += amount;
+    [self.transactions addObject:[[Transaction alloc] initWithType:TransactionDeposit amount:amount memo:memo]];
+}
+- (BOOL)withdraw:(double)amount memo:(String *)memo {
+    if (amount > self.balance) {
+        return NO;
+    }
+    self.balance -= amount;
+    [self.transactions addObject:[[Transaction alloc] initWithType:TransactionWithdrawal amount:amount memo:memo]];
+    return YES;
+}
+- (void)printStatement {
+    [self.transactions enumerateObjectsUsingBlock:^(Transaction t, UInteger idx, BOOL *stop) {
+        Log(@"%2lu. %@", idx + 1, t);
+    }];
+    Log(@"Balance: %.2f", self.balance);
+}
+@end
+
+// a class without properties, and variables in both places
+@interface Greeter : Struct
+- (String *)hello:(String *)name;
++ (int)two;
+@end
+@implementation Greeter
+- (String *)hello:(String *)name { return [@"Hello, " stringByAppendingString:name]; }
++ (int)two { return 2; }
+@end
+
+@interface Counter : Struct {
+@private
+    int _n;
+}
+- (int)next;
+@end
+@implementation Counter
+{
+    String *_last;
+    int _twice;
+}
+- (int)next
+{
+    _n += 1;
+    _twice = _n * 2;
+    _last = [String stringWithFormat:@"%d", _twice];
+    return _twice + (int)_last.length;
+}
+@end
+
+@interface Squares : Struct
++ (int)sumTo:(int)n;
+@end
+@implementation Squares
++ (int)sumTo:(int)n
+{
+    int xs[n + 1];
+    int sum = 0;
+    for (int i = 0; i <= n; i++) { xs[i] = i * i; }
+    for (int i = 0; i <= n; i++) { sum += xs[i]; }
+    return sum;
+}
+@end
+
+int main(int argc, const char * argv[]) {
+    @autoreleasepool {
+        Account account = [[Account alloc] init];
+        [account deposit:100.0 memo:@"Salary"];
+        [account withdraw:30.5 memo:@"Books"];
+        if (![account withdraw:500 memo:@"Car"]) {
+            Log(@"Not enough money");
+        }
+        [account printStatement];
+        Greeter greeter = [[Greeter alloc] init];
+        MutableArray<Greeter> *all = [MutableArray array];
+        [all addObject:greeter];
+        Counter counter = [Counter new];
+        [counter next];
+        Log(@"%@ %d %zu %d %d", [all[0] hello:@"you"], [Greeter two], all.count, [counter next], [Squares sumTo:4]);
+    }
+    return 0;
+}

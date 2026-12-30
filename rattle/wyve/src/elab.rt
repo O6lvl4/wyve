@@ -1106,6 +1106,10 @@ impl<'a> Ctx<'a> {
                         _ => {}
                     }
                 }
+                if let (Op::Wrap, Expr::Var(x), false) = (op, a, has_bits(t)) {
+                    let x = x.strip_suffix(".room").or(x.strip_suffix(".#")).unwrap_or(x);
+                    return self.err(format!("how many `{x}` has is {}, but {} is needed here: `({})` in front of it makes it one", shown(Number::UInt64), shown(t), t.name()));
+                }
                 if !has_bits(t) {
                     return self.err(format!("{} has no bit operations{}", shown(t), byte));
                 }
@@ -3530,7 +3534,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 }
                 let r = Record { base: x.clone(), ty: ty.clone(), fields, columns: false, layout: None };
                 for (f, t) in r.fields.iter() {
-                    let len = c.expr(Number::UInt64, len)?;
+                    let len = c.expr(Number::UInt64, &c.place(len))?;
                     add_buf(&mut c, &mut bufs, r.field(f), *t, len, Vec::new(), false);
                 }
                 c.records.push(r);
@@ -3539,7 +3543,7 @@ pub fn elab_fn(all: &Shared, consts: &[(String, Expr)], iface: &str, symbol: &st
                 if too_much {
                     return c.err(String::from(bad));
                 }
-                let len = c.expr(Number::UInt64, len)?;
+                let len = c.expr(Number::UInt64, &c.place(len))?;
                 add_buf(&mut c, &mut bufs, x.clone(), *t, len, Vec::new(), false);
             }
             _ => {}
