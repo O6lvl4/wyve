@@ -1413,6 +1413,16 @@ fn in_place(symbol: &str) -> &'static str {
     }
 }
 
+/// A program's own `@scan(require, near)` is always put in place, for the same reason as `compare:`. Where it is called for each short
+/// text of a file, as in jq, all came to 5 to 6% less on two kinds of x86, and to the same on Apple's.
+fn near_in_place(accel: Option<Accel>, iface: &str) -> &'static str {
+    match accel {
+        Some(Accel::Near) if !is_prelude(iface) => "alwaysinline ",
+        Some(Accel::Near | Accel::Order) => "inlinehint ",
+        _ => "",
+    }
+}
+
 /// The same for `sin(x)` and its like. In place they go on vectors with the loop that they are in, or at least find what
 /// they need in its registers. What is seldom needed, or long, stays outside.
 fn math_in_place(name: &str) -> &'static str {
@@ -1767,7 +1777,7 @@ fn emit_fn(f: &Fun, on: Machine, md: Option<usize>, near: Near) -> (String, Vec<
     // may be asked for by C as well.
     let shared = if f.iface == "Wyve$Output" { "weak_odr " } else if is_prelude(&f.iface) || f.here { "weak_odr hidden " } else { "" };
     s.push_str(&format!("define {shared}{}{gives} @{}({params}) nounwind {}{}{}{}{{\n.entry:\n", keeping(&f.symbol), f.symbol,
-        if matches!(f.accel, Some(Accel::Near | Accel::Order)) { "inlinehint " } else { "" }, in_place(&f.symbol), match &unit {
+        near_in_place(f.accel, &f.iface), in_place(&f.symbol), match &unit {
             Some(_) => "\"target-features\"=\"+sme\" ",
             // a constant made in five steps, where it is needed once, takes longer than one that is read
             None if f.iface == "Wyve$Math" && !on.x86 => "\"target-features\"=\"-fuse-literals\" ",

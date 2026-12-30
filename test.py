@@ -970,6 +970,13 @@ def scan_catches(what, a, b, name="scan", env={}):
         (d / "w.ll").write_text(broken(ir, a, b))
         rc, out = run("clang", "-O1", "-Wno-override-module", "-o", d / "d", HERE / f"tests/{name}.c", d / "w.ll", "-lm"); expect(rc == 0, out)
         rc, out = run(d / "d"); expect(rc != 0, "not caught")
+def scan_in_place():
+    """Of a program's own scans, those with `near` are put where they are called, and the others are not."""
+    rc, ir = run(WYVEC, "build", HERE / "tests/scan.wyv"); expect(rc == 0, ir)
+    heads = [l for l in ir.splitlines() if l.startswith("define ") and re.search(r"@\w+_near\w*\(", l) and "Wyve$" not in l]
+    others = [l for l in ir.splitlines() if l.startswith("define ") and re.search(r"@\w+_(stopIn|differenceOf)\w*\(", l) and "Wyve$" not in l]
+    expect(heads and all(" alwaysinline " in l for l in heads), heads)
+    expect(others and not any("alwaysinline" in l for l in others), others)
 def packages():
     """Three packages that use the same names for different things."""
     f = HERE / "tests/packages/game/main.wyv"
@@ -2343,6 +2350,8 @@ NO_PLAYERS = {
     'other type': ('@protocol Named\n@property (readonly) int id2;\n@end\n@interface S : Struct <Named>\n@property float id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- id2`'),
     'readonly': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property (readonly) int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'is `readonly`'),
     'no setter': ('@protocol Named\n@property int id2;\n@end\n@interface S : Struct <Named>\n@property int k;\n@end\n@implementation S\n- (int)id2 { return 1; }\n@end\nint main(void) { return 0; }\n', 1, 'has no `- setId2:`'),
+    'struct in itself': ('@interface A : Struct\n@property int k;\n@property A a;\n@end\nint main(void) { A a = {1}; Log(@"%d", a.k); return 0; }\n', 1, 'a `A` cannot be inside itself: `A` has one as `a`'),
+    'structs in each other': ('@interface A : Struct\n@property int k;\n@property B b;\n@end\n@interface B : Struct\n@property A a;\n@end\nint main(void) { A a = [A new]; Log(@"%d", a.k); return 0; }\n', 1, 'a `A` cannot be inside itself: `B` has one as `a`'),
     'circle': ('@protocol A <B>\n@end\n@protocol B <A>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'takes in itself'),
     'no parent': ('@protocol A <Nope>\n@end\n@interface S : Struct <A>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'there is no `@protocol Nope`'),
     "parent's method": ('@protocol Named\n@property (readonly) int id2;\n@end\n@protocol B <Named>\n- (int)b;\n@end\n@interface S : Struct <B>\n@property int id2;\n@end\n@implementation S\n\n@end\nint main(void) { return 0; }\n', 1, 'has no `- b`'),
@@ -4177,6 +4186,7 @@ def objects_refused():
 tests |= {"objects": objects, "links of objects": links, "memory of objects": queue_memory, "objects refused": objects_refused, "strings of objects": strings_of_objects, "had at once": had_at_once}
 tests |= {"functions of C": foreign, "objects of C": objects_of_c, "as in C: foreign.wyv": lambda: as_in_c("foreign")}
 tests["as in C: compare.wyv"] = lambda: as_in_c("compare")
+tests["scans put in place"] = scan_in_place
 tests |= {"as in C: library.wyv": lambda: as_in_c("library"), "oracle: library.wyv": lambda: oracle(HERE / "tests/library.wyv")}
 tests |= {"as in C: math.wyv": lambda: as_in_c("math"), "oracle: math.wyv": lambda: oracle(HERE / "tests/math.wyv"), "names of math": math_names}
 tests["starts at once"] = starts_at_once
@@ -4513,6 +4523,11 @@ def class_extras():
         f.write_text('#import "c.wyv"\n@interface C ()\n@property int m;\n@end\n' + in_main("")); rc, out = run(WYVEC, "check", f); expect(rc == 1 and "in the file with its first @interface" in out, out)
 tests |= {"class extensions with properties": class_extras, "oracle: class_extras.wyv": lambda: oracle(HERE / "tests/class_extras.wyv")}
 tests |= {"lines of Objective-C": objc_lines, "oracle: objc_lines.wyv": lambda: oracle(HERE / "tests/objc_lines.wyv")}
+def fields_before_a_choice():
+    """What is chosen gets a name in front of the statement, and so do the fields before it: a string is no number."""
+    rc, out = run(WYVEC, "run", HERE / "tests/fields_before_a_choice.wyv"); expect(rc == 0 and out == "ab-\nab 0 7 AB\ncd-CD\ncd 1 8 none\ncd-AB\n1 AB\n", out)
+
+tests["fields before a choice"] = fields_before_a_choice
 tests |= {"a first program": first_program, "a choice between strings as an argument": chosen_strings, "oracle: chosen_strings.wyv": lambda: oracle(HERE / "tests/chosen_strings.wyv")}
 def made_arrays():
     """Arrays that are made of others, and what changes more than one element."""
@@ -6444,6 +6459,7 @@ PROGRAMS = {
     'same_name_blocks': '@0\n2\n1\n@1\n1\n@2\n7 1\n2\n@3\nq\n4\n8\n@4\nq\n7\n@5\nq\n12\n@6\nq\n3 4\n@7\nq\n3 4\n@8\nq\n3 5 1\n@9\n3\n36\n@10\n3\n5\n@11\n3\n3\n@12\n3\nab1\nab2\n@13\n8\n10\nout 1\n@14\n10\n11\n2\n@15\n5\n2\ns1\n',
     'same_name_words': '@0\nq\n1003\n@1\nq\n10\n@2\nq\n11\n@3\nq\n28\n@4\nq\n1 2\n@5\nq\n1003 1002\n@6\nq\n17\n@7\nq\n5\n@8\nq\n23\n@9\nq\nm 2\nm\n@10\nq\n4 -2\n@11\n1\n4 6\n@12\n1\n7\n@13\n1\n3\n',
     'inside_blocks': '@0\n1\n@1\n3\n@2\n1 2\n@3\n1\n@4\n1 4\n@5\na\n@6\n7\n@7\n2 3\n@8\n1 2\n@9\n1\n@10\n1\n@11\nq\n3\n@12\n2\n@13\nq\n@14\na\n0 a\n@15\na\nb\na-b\n@16\nxy\n@17\n(\n    7,\n    8\n) (\n    5\n) n4\n',
+    'choices_in_objects': 'ab!\nz!\nAB\nAB\nsay one\nabone ab\nsay AB\nab AB\nabonex 6\n',
     'choices_in_strings': '@0\ncdef\n@1\nab\n@2\nbcd\n@3\n99\n@4\n99\n@5\nef\na\n@6\ncdef\n@7\nc\n@8\nc\n@9\nc\n@10\nC\n@11\n7 2\n@12\nbc\n0\n@13\nbc\nbc\n@14\ny\n@15\nbcd\n@16\ny\n@17\n1\n@18\nab\n',
     'program_bank': '1 0 0\nann has 45 left\ncid: error 1\nbob has 5 left\nfrom ann +30\ntaken -25\n50 in 2 accounts\n',
     'program_words': ' 1|the quick brown.|\n 2|fox jumps over..|\n 3|the lazy dog and|\n 4|runs away.......|\nthe: 2\nand: 1\naway: 1\n1 0 THE slow BROWN\n',

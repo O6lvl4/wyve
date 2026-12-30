@@ -323,9 +323,27 @@ impl Program {
         out
     }
 
+    /// `spread` says the same of the structs that nobody makes one of.
+    fn not_in_itself(&self, seen: &[String], n: &str) -> E<()> {
+        for (f, _) in self.fields(n).into_iter().flatten() {
+            let Some(s) = self.part(n, f).filter(|s| self.fields(s).is_some()) else { continue };
+            if s == n || seen.contains(s) {
+                return wrong(self.iface(n).map_or(1, |i| i.2), format!("a `{s}` cannot be inside itself: `{n}` has one as `{f}`"));
+            }
+            let mut deeper = seen.to_vec();
+            deeper.push(String::from(n));
+            self.not_in_itself(&deeper, s)?;
+        }
+        Ok(())
+    }
+
     /// `P p = {[Wyve$MutableArray array], names};` is `P p = {{}, {}}; p.names = names;` for an array of strings or a dictionary: a struct
     /// has one of these by itself, and it can be told what is in it.
     pub fn braced(mut self) -> E<Program> {
+        // all of one that is in itself would have no end
+        for (n, _) in self.structs.iter() {
+            self.not_in_itself(&[], n)?;
+        }
         let mut all = Vec::new();
         for (n, defs, line) in self.impls.iter() {
             all.push((n.clone(), defs.iter().map(|(d, b)| (d.clone(), self.put_later(b))).collect(), *line));
@@ -420,6 +438,8 @@ impl Program {
                 _ => None,
             },
             Expr::Call(t, s, all) if s == "#make" || s == "new" && all.is_empty() => Some(t.clone()),
+            // a string that an object has: the library is not among the interfaces yet
+            Expr::Call(t, s, _) if t == "Wyve$Objects" && s == "stringAt:offset:" => Some(String::from("Wyve$String")),
             Expr::Call(t, s, _) => {
                 let held = lookup(env, t);
                 let mut all = self.ifaces.iter().chain(self.extensions.iter()).filter(|i| i.0 == *t || Some(&i.0) == held).flat_map(|i| i.1.iter());
@@ -586,10 +606,10 @@ impl Program {
         Some(ty).filter(|_| open == subscripts)
     }
 
-    /// Is one of two strings, or structs, put into an array here?
+    /// Is one of two strings, or structs, put into an array or an object here?
     fn adds_choice(&self, env: &Holds, call: &Expr) -> bool {
         let (is_one, sel, all) = match call {
-            Expr::Call(x, sel, all) => (lookup(env, x).map_or(false, |t| self.is_held(t)), sel, all),
+            Expr::Call(x, sel, all) => (sel == TO_OBJECT || lookup(env, x).map_or(false, |t| self.is_held(t)), sel, all),
             Expr::Send(_, sel, all) => (false, sel, all),
             _ => return false,
         };
@@ -675,6 +695,10 @@ impl Program {
             }
             Expr::Var(x) => x.rsplit_once('.').and_then(|(of, f)| {
                 let ty = self.seen_as(env, &Expr::Var(String::from(of)))?;
+                // a string or a struct in it has a number there, too, which says nothing
+                if self.part(&ty, f).is_some() {
+                    return None;
+                }
                 self.structs.iter().find(|s| s.0 == ty).and_then(|s| lookup(&s.1, f)).copied()
             }),
             _ => None,
@@ -831,11 +855,15 @@ impl Program {
     }
 }
 
-/// What goes into an array, if it is one of two: which argument, the question, and the two.
+/// `o.name = s;` of an object, by now
+const TO_OBJECT: &str = "giveAt:offset:string:";
+
+/// What goes into an array, or into an object, if it is one of two: which argument, the question, and the two.
 fn chosen<'a>(sel: &str, all: &'a [Expr]) -> Option<(usize, &'a Expr, &'a Expr, &'a Expr)> {
     let k = match sel {
         "addObject:" | "insertObject:atIndex:" => 0,
         "replaceObjectAtIndex:withObject:" => 1,
+        TO_OBJECT => 2,
         _ => return None,
     };
     match all.get(k) {
