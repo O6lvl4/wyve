@@ -1,0 +1,544 @@
+// A whole program between the parser and the check, as the passes of `flatten.rt` hand it on: what `program.rt` has. It can be written down and
+// read back, one value to a line, as `rattle/dump/stages.rt` does: so each pass can be held against that of Rattle by itself.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Format.wyv"
+
+/// Up to four names that belong together
+@interface Four : Struct
+@property String *a;
+@property String *b;
+@property String *c;
+@property String *d;
+@property BOOL yes;
+@property UInteger line;
+@end
+
+/// A register of a device
+@interface Slot : Struct
+@property String *name;
+@property UInt64 bits;
+@property UInt64 at;
+/// Is it a `UInt64` where that is no `UInteger`?
+@property BOOL isWide;
+@end
+@interface FlatDevice : Object
+@property (copy) String *name;
+@property BOOL isShared;
+/// Where it starts among all that is shared
+@property UInt64 start;
+@property (strong) MutableArray<String *> *guarded;
+@property (strong) MutableArray<Slot> *slots;
+- (instancetype)init;
+@end
+@implementation FlatDevice
+- (instancetype)init { self.name = @""; self.guarded = [MutableArray array]; self.slots = [MutableArray array]; return self; }
+@end
+
+/// A struct that has others inside: where each field starts, and the size
+@interface Layout : Object
+@property (copy) String *name;
+@property (strong) MutableArray<UInt64> *starts;
+@property UInt64 size;
+- (instancetype)init;
+@end
+@implementation Layout
+- (instancetype)init { self.name = @""; self.starts = [MutableArray array]; return self; }
+@end
+
+/// The constants that one file sees
+@interface FileValues : Object
+@property (strong) MutableArray<String *> *names;
+@property (strong) MutableArray<Expr *> *values;
+- (instancetype)init;
+@end
+@implementation FileValues
+- (instancetype)init { self.names = [MutableArray array]; self.values = [MutableArray array]; return self; }
+@end
+
+@interface Flat : Object
+@property (strong) MutableArray<Named *> *interfaces;
+@property (strong) MutableArray<Named *> *implementations;
+@property (strong) MutableArray<Named *> *extensions;
+/// With their fields, whose `of` is empty here: see `parts`
+@property (strong) MutableArray<Named *> *structs;
+/// The fields that are structs: in which, which, and of what type
+@property (strong) MutableArray<Four> *parts;
+/// The fields that are strings
+@property (strong) MutableArray<Four> *texts;
+/// The fields that are arrays, and of what, with a `+` in front for those that change
+@property (strong) MutableArray<Four> *lists;
+@property (strong) MutableArray<Layout *> *layouts;
+@property (strong) MutableArray<Four> *readonly;
+@property (strong) MutableArray<Four> *shared;
+/// The names of variables that are sets, and whether those can change
+@property (strong) MutableArray<Four> *sets;
+/// The results with an array in them, and the methods that return one
+@property (strong) MutableArray<Four> *listings;
+@property (strong) MutableArray<String *> *columnar;
+@property (strong) MutableArray<FlatDevice *> *devices;
+/// The devices, and what is `Shared`, when `driven` is through
+@property (strong) MutableArray<FlatDevice *> *driven;
+@property (strong) MutableArray<Interrupt> *interrupts;
+@property (strong) MutableArray<Named *> *heap;
+@property (strong) MutableArray<String *> *objects;
+/// What the CPU has that is compiled for, by the names of `@available`
+@property (strong) MutableArray<String *> *here;
+@property (strong) MutableArray<FileValues *> *constants;
+/// The methods that return an array which they are given
+@property (strong) MutableArray<Four> *giving;
+@property (strong) MutableArray<String *> *early;
+@property (strong) MutableArray<Named *> *protocols;
+@property (strong) MutableArray<Four> *keeps;
+@property (strong) MutableArray<Four> *asked;
+@property (strong) MutableArray<Four> *anys;
+@property (strong) MutableArray<Four> *rows;
+@property (strong) MutableArray<Four> *optional;
+@property (strong) MutableArray<Four> *forwards;
+@property BOOL ownsStrings;
+@property BOOL hasLetters;
+@property BOOL x86;
+@property BOOL masked;
+@property BOOL narrow;
+@property BOOL readsAll;
+@property BOOL hasAnswers;
+/// What is wrong with it: all mistakes that a pass found
+@property (strong) MutableArray<Four> *mistakes;
+- (instancetype)init;
+/// The first mistake is the one that is told: a pass in Rattle ends there.
+- (void)wrong:(String *)why line:(UInteger)line;
+- (void)unsupported:(String *)why line:(UInteger)line;
+- (Named *)interfaceNamed:(String *)name;
+- (Named *)structNamed:(String *)name;
+- (String *)partOf:(String *)type field:(String *)field;
+@end
+@implementation Flat
+- (instancetype)init
+{
+    self.interfaces = [MutableArray array]; self.implementations = [MutableArray array]; self.extensions = [MutableArray array]; self.structs = [MutableArray array];
+    self.parts = [MutableArray array]; self.texts = [MutableArray array]; self.lists = [MutableArray array]; self.layouts = [MutableArray array];
+    self.readonly = [MutableArray array]; self.shared = [MutableArray array]; self.sets = [MutableArray array]; self.listings = [MutableArray array];
+    self.columnar = [MutableArray array]; self.devices = [MutableArray array]; self.driven = [MutableArray array]; self.interrupts = [MutableArray array];
+    self.heap = [MutableArray array]; self.objects = [MutableArray array]; self.here = [MutableArray array]; self.constants = [MutableArray array];
+    self.giving = [MutableArray array]; self.early = [MutableArray array]; self.protocols = [MutableArray array]; self.keeps = [MutableArray array];
+    self.asked = [MutableArray array]; self.anys = [MutableArray array]; self.rows = [MutableArray array]; self.optional = [MutableArray array]; self.forwards = [MutableArray array];
+    self.mistakes = [MutableArray array];
+    return self;
+}
+- (void)wrong:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = why, .b = @"", .line = line}]; } }
+- (void)unsupported:(String *)why line:(UInteger)line { if (self.mistakes.count == 0) { [self.mistakes addObject:(Four){.a = why, .b = @"", .line = line, .yes = YES}]; } }
+/// `nil` if there is none
+- (Named *)interfaceNamed:(String *)name { for (Named *n in self.interfaces) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+- (Named *)structNamed:(String *)name { for (Named *n in self.structs) { if ([n.name isEqualToString:name]) { return n; } } return nil; }
+/// What struct or string the field is, or `@""`
+- (String *)partOf:(String *)type field:(String *)field
+{
+    for (UInteger i = 0; i < self.parts.count; i++) { if ([self.parts[i].a isEqualToString:type] && [self.parts[i].b isEqualToString:field]) { return self.parts[i].c; } }
+    return @"";
+}
+@end
+
+/// Prints a program
+@interface Writer
++ (void)text:(String *)s;
++ (void)number:(UInt64)n;
++ (void)names:(Array<String *> *)all;
++ (void)token:(Token)t of:(Expr *)block;
++ (void)expression:(Expr *)e;
++ (void)statement:(Stmt *)s;
++ (void)statements:(Array<Stmt *> *)all;
++ (void)sig:(Sig *)s;
++ (void)interfaces:(Array<Named *> *)all name:(String *)name;
++ (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line;
++ (void)devices:(Array<FlatDevice *> *)all name:(String *)name;
++ (void)program:(Flat *)p;
+@end
+@implementation Writer
++ (void)text:(String *)s { Print(@"%@\n", s); }
++ (void)number:(UInt64)n { Print(@"%llu\n", n); }
++ (void)names:(Array<String *> *)all { [Writer number:all.count]; for (String *n in all) { [Writer text:n]; } }
++ (void)token:(Token)t of:(Expr *)block
+{
+    [Writer number:t.line];
+    switch (t.kind) {
+        case EndToken: [Writer text:@"end"]; break;
+        case TextToken: [Writer text:@"text"]; [Writer text:[Format hexadecimal:t.text]]; break;
+        case WordToken: [Writer text:@"word"]; [Writer text:t.text]; break;
+        case ImportToken: [Writer text:@"import"]; [Writer text:t.text]; break;
+        case SymbolToken: [Writer text:@"symbol"]; [Writer text:t.text]; break;
+        case IntToken: [Writer text:@"int"]; [Writer number:t.number]; break;
+        case FloatToken: [Writer text:@"float"]; [Writer number:t.number]; break;
+        case DoubleToken: [Writer text:@"double"]; [Writer number:t.number]; break;
+        case AtToken:
+            if ([t.text isEqualToString:@"#said"]) { Stmt *s = block.said[t.number]; [Writer text:@"said"]; [Writer statements:s.body]; }
+            else { [Writer text:@"at"]; [Writer text:t.text]; }
+            break;
+    }
+}
++ (void)expression:(Expr *)e
+{
+    switch (e.kind) {
+        case IntExpr: [Writer text:@"int"]; [Writer number:e.number]; return;
+        case FloatExpr: [Writer text:@"float"]; [Writer number:e.number]; return;
+        case DoubleExpr: [Writer text:@"double"]; [Writer number:e.number]; return;
+        case BoolExpr: [Writer text:@"bool"]; [Writer number:e.number]; return;
+        case TextExpr: [Writer text:@"text"]; [Writer text:[Format hexadecimal:e.name]]; return;
+        case VarExpr: [Writer text:@"var"]; [Writer text:e.name]; return;
+        case BlockExpr:
+            [Writer text:@"block"]; [Writer number:e.line]; [Writer number:e.params.count];
+            for (BlockParam p in e.params) { [Writer text:p.type]; [Writer text:p.name]; }
+            [Writer number:e.body.count];
+            for (Token t in e.body) { [Writer token:t of:e]; }
+            return;
+        case IndexExpr: [Writer text:@"at"]; [Writer text:e.name]; break;
+        case BinaryExpr: [Writer text:@"binary"]; [Writer text:[Numbers signOf:e.op]]; break;
+        case NegExpr: [Writer text:@"neg"]; break;
+        case NotExpr: [Writer text:@"not"]; break;
+        case FmaExpr: [Writer text:@"fma"]; break;
+        case CondExpr: [Writer text:@"if"]; break;
+        case CastExpr: [Writer text:@"as"]; [Writer text:[Numbers nameOf:e.type]]; break;
+        case CallExpr: [Writer text:@"call"]; [Writer text:e.name]; [Writer text:e.selector]; break;
+        case SendExpr: [Writer text:@"send"]; [Writer text:e.selector]; break;
+    }
+    [Writer number:e.parts.count];
+    for (Expr *p in e.parts) { [Writer expression:p]; }
+}
++ (void)statement:(Stmt *)s
+{
+    [Writer text:[FlatNames statement:s.kind]]; [Writer number:s.line]; [Writer text:s.name]; [Writer text:s.type]; [Writer text:[Numbers nameOf:s.number]];
+    [Writer number:s.flag ? 1 : 0]; [Writer number:s.low]; [Writer number:s.sub]; [Writer names:s.pieces];
+    [Writer number:s.exprs.count];
+    for (Expr *e in s.exprs) { [Writer expression:e]; }
+    [Writer statements:s.body]; [Writer statements:s.other];
+}
++ (void)statements:(Array<Stmt *> *)all { [Writer number:all.count]; for (Stmt *s in all) { [Writer statement:s]; } }
++ (void)sig:(Sig *)s
+{
+    [Writer number:s.line]; [Writer number:s.isMethod ? 1 : 0]; [Writer text:s.selector]; [Writer text:s.first];
+    [Writer number:(UInt64)(int)s.gift]; [Writer text:[Numbers nameOf:s.number]]; [Writer text:s.how]; [Writer text:s.of];
+    [Writer number:s.params.count];
+    for (Param *p in s.params) {
+        [Writer text:p.name]; [Writer text:[Numbers nameOf:p.number]]; [Writer text:p.typeName];
+        [Writer number:p.isPointer ? 1 : 0]; [Writer number:p.isConst ? 1 : 0]; [Writer number:p.noalias ? 1 : 0];
+    }
+    [Writer names:s.fixed]; [Writer number:s.isPrivate ? 1 : 0];
+    Contracts *c = s.contracts;
+    [Writer names:c.seen];
+    [Writer number:c.hasEffect ? 1 : 0]; if (c.hasEffect) { [Writer names:c.reads]; [Writer names:c.writes]; }
+    [Writer number:c.vectorizes ? 1 : 0]; if (c.vectorizes) { [Writer number:c.width]; [Writer number:c.interleave]; }
+    [Writer number:c.bounds.count]; for (NamePair b in c.bounds) { [Writer text:b.first]; [Writer text:b.second]; }
+    [Writer number:c.limits.count]; for (Count b in c.limits) { [Writer text:b.name]; [Writer number:b.count]; }
+    [Writer number:c.aligns.count]; for (Count b in c.aligns) { [Writer text:b.name]; [Writer number:b.count]; }
+    [Writer number:c.airborne ? 1 : 0]; [Writer number:(UInt64)(int)c.accel]; [Writer number:c.threads];
+    [Writer number:c.peak]; [Writer number:c.peakSize]; [Writer number:c.peakLine]; [Writer number:c.reassoc ? 1 : 0];
+    [Writer number:c.interrupts ? 1 : 0]; if (c.interrupts) { [Writer number:c.interrupt]; [Writer number:c.interruptAt]; }
+    [Writer text:c.symbol]; [Writer text:c.link]; [Writer names:c.objects]; [Writer number:c.givesPlace ? 1 : 0];
+    [Writer number:c.isTask ? 1 : 0]; if (c.isTask) { [Writer number:c.task]; }
+    [Writer number:c.isHere ? 1 : 0];
+}
++ (void)interfaces:(Array<Named *> *)all name:(String *)name
+{
+    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
+    for (Named *n in all) { [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.sigs.count]; for (Sig *s in n.sigs) { [Writer sig:s]; } }
+}
+/// `names`: how many of the four names there are. Then whether, and the line, if they have these
++ (void)fours:(Array<Four> *)all name:(String *)name names:(int)names yes:(BOOL)yes line:(BOOL)line
+{
+    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
+    for (Four f in all) {
+        [Writer text:f.a];
+        if (names > 1) { [Writer text:f.b]; }
+        if (names > 2) { [Writer text:f.c]; }
+        if (names > 3) { [Writer text:f.d]; }
+        if (yes) { [Writer number:f.yes ? 1 : 0]; }
+        if (line) { [Writer number:f.line]; }
+    }
+}
++ (void)devices:(Array<FlatDevice *> *)all name:(String *)name
+{
+    [Writer text:[@"== " stringByAppendingString:name]]; [Writer number:all.count];
+    for (FlatDevice *d in all) {
+        [Writer text:d.name]; [Writer number:d.isShared ? 1 : 0]; [Writer number:d.start]; [Writer names:d.guarded]; [Writer number:d.slots.count];
+        for (Slot r in d.slots) { [Writer text:r.name]; [Writer number:r.bits]; [Writer number:r.at]; [Writer number:r.isWide ? 1 : 0]; }
+    }
+}
++ (void)program:(Flat *)p
+{
+    if (p.mistakes.count > 0) {
+        for (Four m in p.mistakes) { Print(@"wrong %zu %d %@ | %@\n", m.line, m.yes, m.a, m.b); }
+        return;
+    }
+    [Writer interfaces:p.interfaces name:@"interfaces"];
+    [Writer text:@"== implementations"]; [Writer number:p.implementations.count];
+    for (Named *n in p.implementations) {
+        [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.methods.count];
+        for (Method *m in n.methods) { [Writer sig:m.sig]; [Writer statements:m.body]; }
+    }
+    [Writer interfaces:p.extensions name:@"extensions"];
+    [Writer text:@"== structs"]; [Writer number:p.structs.count];
+    for (Named *n in p.structs) { [Writer text:n.name]; [Writer number:n.fields.count]; for (Field f in n.fields) { [Writer text:f.name]; [Writer text:[Numbers nameOf:f.number]]; } }
+    [Writer fours:p.parts name:@"parts" names:3 yes:NO line:NO]; [Writer fours:p.texts name:@"texts" names:2 yes:NO line:NO]; [Writer fours:p.lists name:@"lists" names:3 yes:NO line:NO];
+    [Writer text:@"== layouts"]; [Writer number:p.layouts.count];
+    for (Layout *l in p.layouts) { [Writer text:l.name]; [Writer number:l.starts.count]; for (UInt64 n in l.starts) { [Writer number:n]; } [Writer number:l.size]; }
+    [Writer fours:p.readonly name:@"readonly" names:2 yes:NO line:NO]; [Writer fours:p.shared name:@"shared" names:2 yes:NO line:NO];
+    [Writer fours:p.sets name:@"sets" names:1 yes:YES line:NO]; [Writer fours:p.listings name:@"listings" names:3 yes:YES line:NO];
+    [Writer text:@"== columnar"]; [Writer names:p.columnar];
+    [Writer devices:p.devices name:@"devices"]; [Writer devices:p.driven name:@"driven"];
+    [Writer text:@"== interrupts"]; [Writer number:p.interrupts.count];
+    for (Interrupt i in p.interrupts) { [Writer number:i.number]; [Writer number:i.at]; [Writer text:i.type]; [Writer text:i.selector]; [Writer number:i.line]; }
+    [Writer text:@"== heap"]; [Writer number:p.heap.count];
+    for (Named *n in p.heap) {
+        [Writer text:n.name]; [Writer number:n.line]; [Writer number:n.fields.count];
+        for (Field f in n.fields) { [Writer text:f.name]; [Writer text:[Numbers nameOf:f.number]]; [Writer text:f.of]; }
+    }
+    [Writer text:@"== objects"]; [Writer names:p.objects]; [Writer text:@"== here"]; [Writer names:p.here];
+    [Writer text:@"== constants"]; [Writer number:p.constants.count];
+    for (FileValues *f in p.constants) { [Writer number:f.names.count]; for (UInteger i = 0; i < f.names.count; i++) { [Writer text:f.names[i]]; Expr *e = f.values[i]; [Writer expression:e]; } }
+    [Writer fours:p.giving name:@"giving" names:4 yes:NO line:NO]; [Writer text:@"== early"]; [Writer names:p.early];
+    [Writer interfaces:p.protocols name:@"protocols"];
+    [Writer fours:p.keeps name:@"keeps" names:2 yes:NO line:YES]; [Writer fours:p.asked name:@"asked" names:2 yes:YES line:NO];
+    [Writer fours:p.anys name:@"anys" names:1 yes:NO line:YES]; [Writer fours:p.rows name:@"rows" names:1 yes:NO line:YES];
+    [Writer fours:p.optional name:@"optional" names:1 yes:NO line:YES]; [Writer fours:p.forwards name:@"forwards" names:2 yes:NO line:YES];
+    [Writer text:@"== flags"];
+    for (BOOL b in @[p.ownsStrings, p.hasLetters, p.x86, p.masked, p.narrow, p.readsAll, p.hasAnswers]) { [Writer number:b ? 1 : 0]; }
+    [Writer text:@"== end"];
+}
+@end
+
+@interface FlatNames
++ (Array<String *> *)statements;
++ (String *)statement:(StmtKind)k;
++ (StmtKind)kindOf:(String *)name;
+@end
+@implementation FlatNames
+/// In the order of `StmtKind`
++ (Array<String *> *)statements { return @[@"log", @"assign", @"set", @"declare", @"when", @"while", @"return", @"do", @"leave", @"record", @"records", @"pointer", @"growing", @"pool", @"buffer", @"loop"]; }
++ (String *)statement:(StmtKind)k { Array<String *> *all = [FlatNames statements]; return all[(int)k]; }
++ (StmtKind)kindOf:(String *)name
+{
+    Array<StmtKind> *kinds = @[LogStmt, AssignStmt, SetStmt, DeclareStmt, IfStmt, WhileStmt, ReturnStmt, DoStmt, LeaveStmt, RecordStmt, RecordsStmt, PointerStmt, GrowingStmt, PoolStmt, BufferStmt, LoopStmt];
+    Array<String *> *all = [FlatNames statements];
+    for (UInteger i = 0; i < all.count; i++) { if ([all[i] isEqualToString:name]) { return kinds[i]; } }
+    return DoStmt;
+}
+@end
+
+/// Reads one back
+@interface Reading : Object
+@property MutableArray<String *> *lines;
+@property UInteger at;
+- (instancetype)init;
+- (void)take:(String *)text;
+- (String *)word;
+- (UInt64)number;
+- (BOOL)yes;
+- (String *)bytes;
+- (void)names:(MutableArray<String *> *)out;
+- (Token)token:(Expr *)block;
+- (Expr *)expression;
+- (Stmt *)statement;
+- (void)statements:(MutableArray<Stmt *> *)out;
+- (Sig *)sig;
+- (void)interfaces:(MutableArray<Named *> *)out;
+- (void)fours:(MutableArray<Four> *)out names:(int)names yes:(BOOL)yes line:(BOOL)line;
+- (void)devices:(MutableArray<FlatDevice *> *)out;
+- (Flat *)program;
+@end
+@implementation Reading
+- (instancetype)init { self.lines = [MutableArray array]; return self; }
+/// The lines are taken apart once: a string that is asked of an object is a copy of it, and all of the text is too much to copy for each line.
+- (void)take:(String *)text
+{
+    UInteger from = 0;
+    for (UInteger i = 0; i < text.length; i++) { if (text[i] == '\n') { [self.lines addObject:[text substringFrom:from length:i - from]]; from = i + 1; } }
+}
+/// The next line
+- (String *)word { String *w = self.lines[self.at]; self.at += 1; return w; }
+- (UInt64)number
+{
+    String *w = [self word]; UInt64 n = 0;
+    for (UInteger i = 0; i < w.length; i++) { n = n * 10 + (UInt64)(w[i] - '0'); }
+    return n;
+}
+- (BOOL)yes { return [self number] == 1; }
+/// What is written as `Format hexadecimal:` does
+- (String *)bytes
+{
+    String *w = [self word]; MutableArray<Byte> *all = [MutableArray array];
+    for (UInteger i = 0; i + 1 < w.length; i += 2) { [all addObject:(Byte)([Letters valueOfHexadecimal:w[i]] * 16 + [Letters valueOfHexadecimal:w[i + 1]])]; }
+    return [String stringWithBytes:all length:all.count];
+}
+- (void)names:(MutableArray<String *> *)out { UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { String *w = [self word]; [out addObject:w]; } }
+- (Token)token:(Expr *)block
+{
+    Token t = [Token new]; t.line = [self number]; String *kind = [self word];
+    if ([kind isEqualToString:@"end"]) { t.kind = EndToken; return t; }
+    if ([kind isEqualToString:@"text"]) { t.kind = TextToken; t.text = [self bytes]; return t; }
+    if ([kind isEqualToString:@"int"]) { t.kind = IntToken; t.number = [self number]; return t; }
+    if ([kind isEqualToString:@"float"]) { t.kind = FloatToken; t.number = [self number]; return t; }
+    if ([kind isEqualToString:@"double"]) { t.kind = DoubleToken; t.number = [self number]; return t; }
+    if ([kind isEqualToString:@"said"]) {
+        Stmt *s = [Stmt make:PoolStmt name:@"" line:t.line]; [self statements:s.body];
+        t.kind = AtToken; t.text = @"#said"; t.number = block.said.count; [block.said addObject:s];
+        return t;
+    }
+    t.kind = [kind isEqualToString:@"at"] ? AtToken : [kind isEqualToString:@"word"] ? WordToken : [kind isEqualToString:@"import"] ? ImportToken : SymbolToken;
+    t.text = [self word];
+    return t;
+}
+- (Expr *)expression
+{
+    String *kind = [self word];
+    if ([kind isEqualToString:@"int"]) { return [Expr make:IntExpr number:[self number]]; }
+    if ([kind isEqualToString:@"float"]) { return [Expr make:FloatExpr number:[self number]]; }
+    if ([kind isEqualToString:@"double"]) { return [Expr make:DoubleExpr number:[self number]]; }
+    if ([kind isEqualToString:@"bool"]) { return [Expr make:BoolExpr number:[self number]]; }
+    if ([kind isEqualToString:@"text"]) { return [Expr make:TextExpr name:[self bytes]]; }
+    if ([kind isEqualToString:@"var"]) { return [Expr make:VarExpr name:[self word]]; }
+    Expr *e = [Expr make:CallExpr number:0];
+    if ([kind isEqualToString:@"block"]) {
+        e.kind = BlockExpr; e.line = [self number];
+        UInt64 params = [self number];
+        for (UInt64 i = 0; i < params; i++) { BlockParam p = [BlockParam new]; p.type = [self word]; p.name = [self word]; [e.params addObject:p]; }
+        UInt64 count = [self number];
+        for (UInt64 i = 0; i < count; i++) { Token t = [self token:e]; [e.body addObject:t]; }
+        return e;
+    }
+    if ([kind isEqualToString:@"at"]) { e.kind = IndexExpr; e.name = [self word]; }
+    else if ([kind isEqualToString:@"binary"]) { e.kind = BinaryExpr; String *sign = [self word]; e.op = [Numbers opOf:sign]; }
+    else if ([kind isEqualToString:@"neg"]) { e.kind = NegExpr; }
+    else if ([kind isEqualToString:@"not"]) { e.kind = NotExpr; }
+    else if ([kind isEqualToString:@"fma"]) { e.kind = FmaExpr; }
+    else if ([kind isEqualToString:@"if"]) { e.kind = CondExpr; }
+    else if ([kind isEqualToString:@"as"]) { e.kind = CastExpr; String *n = [self word]; e.type = [Numbers named:n]; }
+    else if ([kind isEqualToString:@"call"]) { e.name = [self word]; e.selector = [self word]; }
+    else { e.kind = SendExpr; e.selector = [self word]; }
+    UInt64 parts = [self number];
+    for (UInt64 i = 0; i < parts; i++) { Expr *p = [self expression]; [e.parts addObject:p]; }
+    return e;
+}
+- (Stmt *)statement
+{
+    String *kind = [self word]; UInteger line = [self number]; Stmt *s = [Stmt make:[FlatNames kindOf:kind] name:@"" line:line];
+    s.name = [self word]; s.type = [self word]; String *n = [self word]; s.number = [Numbers named:n];
+    s.flag = [self yes]; s.low = [self number]; s.sub = [self number]; [self names:s.pieces];
+    UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) { Expr *e = [self expression]; [s.exprs addObject:e]; }
+    [self statements:s.body]; [self statements:s.other];
+    return s;
+}
+- (void)statements:(MutableArray<Stmt *> *)out { UInt64 n = [self number]; for (UInt64 i = 0; i < n; i++) { Stmt *s = [self statement]; [out addObject:s]; } }
+- (Sig *)sig
+{
+    Sig *s = [Sig named:@"" line:0]; Array<GiftKind> *gifts = @[NothingGiven, NumberGiven, NumberArray, StringGiven, StructGiven, HeldGift];
+    Array<Accel> *accels = @[NoAccel, OuterAccel, TransposeAccel, ProductAccel, ScanAccel, NearAccel, OrderAccel];
+    s.line = [self number]; s.isMethod = [self yes]; s.selector = [self word]; s.first = [self word];
+    s.gift = gifts[[self number]]; String *n = [self word]; s.number = [Numbers named:n]; s.how = [self word]; s.of = [self word];
+    UInt64 params = [self number];
+    for (UInt64 i = 0; i < params; i++) {
+        Param *p = [Param of:[Type new]]; p.name = [self word]; String *number = [self word]; p.number = [Numbers named:number]; p.typeName = [self word];
+        p.isPointer = [self yes]; p.isConst = [self yes]; p.noalias = [self yes];
+        [s.params addObject:p];
+    }
+    [self names:s.fixed]; s.isPrivate = [self yes];
+    Contracts *c = s.contracts;
+    [self names:c.seen];
+    c.hasEffect = [self yes]; if (c.hasEffect) { [self names:c.reads]; [self names:c.writes]; }
+    c.vectorizes = [self yes]; if (c.vectorizes) { c.width = [self number]; c.interleave = [self number]; }
+    UInt64 count = [self number]; for (UInt64 i = 0; i < count; i++) { NamePair b = [NamePair new]; b.first = [self word]; b.second = [self word]; [c.bounds addObject:b]; }
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { Count b = [Count new]; b.name = [self word]; b.count = [self number]; [c.limits addObject:b]; }
+    count = [self number]; for (UInt64 i = 0; i < count; i++) { Count b = [Count new]; b.name = [self word]; b.count = [self number]; [c.aligns addObject:b]; }
+    c.airborne = [self yes]; c.accel = accels[[self number]]; c.threads = [self number]; c.peak = [self number]; c.peakSize = [self number]; c.peakLine = [self number]; c.reassoc = [self yes];
+    c.interrupts = [self yes]; if (c.interrupts) { c.interrupt = [self number]; c.interruptAt = [self number]; }
+    c.symbol = [self word]; c.link = [self word]; [self names:c.objects]; c.givesPlace = [self yes];
+    c.isTask = [self yes]; if (c.isTask) { c.task = [self number]; }
+    c.isHere = [self yes];
+    return s;
+}
+/// Each part has its name in front, which is a line to skip.
+- (void)interfaces:(MutableArray<Named *> *)out
+{
+    [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *name = [self word]; UInteger line = [self number]; Named *n = [Named called:name line:line]; UInt64 sigs = [self number];
+        for (UInt64 k = 0; k < sigs; k++) { Sig *s = [self sig]; [n.sigs addObject:s]; }
+        [out addObject:n];
+    }
+}
+- (void)fours:(MutableArray<Four> *)out names:(int)names yes:(BOOL)yes line:(BOOL)line
+{
+    [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        Four f = [Four new]; f.a = [self word];
+        if (names > 1) { f.b = [self word]; }
+        if (names > 2) { f.c = [self word]; }
+        if (names > 3) { f.d = [self word]; }
+        if (yes) { f.yes = [self yes]; }
+        if (line) { f.line = [self number]; }
+        [out addObject:f];
+    }
+}
+- (void)devices:(MutableArray<FlatDevice *> *)out
+{
+    [self word]; UInt64 count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        FlatDevice *d = [[FlatDevice alloc] init]; d.name = [self word]; d.isShared = [self yes]; d.start = [self number]; [self names:d.guarded];
+        UInt64 slots = [self number];
+        for (UInt64 k = 0; k < slots; k++) { Slot r = [Slot new]; r.name = [self word]; r.bits = [self number]; r.at = [self number]; r.isWide = [self yes]; [d.slots addObject:r]; }
+        [out addObject:d];
+    }
+}
+- (Flat *)program
+{
+    Flat *p = [[Flat alloc] init]; UInt64 count = 0;
+    [self interfaces:p.interfaces];
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *name = [self word]; UInteger line = [self number]; Named *n = [Named called:name line:line]; UInt64 methods = [self number];
+        for (UInt64 k = 0; k < methods; k++) { Sig *s = [self sig]; Method *m = [Method with:s]; [self statements:m.body]; [n.methods addObject:m]; }
+        [p.implementations addObject:n];
+    }
+    [self interfaces:p.extensions];
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *name = [self word]; Named *n = [Named called:name line:0]; UInt64 fields = [self number];
+        for (UInt64 k = 0; k < fields; k++) { Field f = [Field new]; f.name = [self word]; String *t = [self word]; f.number = [Numbers named:t]; [n.fields addObject:f]; }
+        [p.structs addObject:n];
+    }
+    [self fours:p.parts names:3 yes:NO line:NO]; [self fours:p.texts names:2 yes:NO line:NO]; [self fours:p.lists names:3 yes:NO line:NO];
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        Layout *l = [[Layout alloc] init]; l.name = [self word]; UInt64 starts = [self number];
+        for (UInt64 k = 0; k < starts; k++) { UInt64 n = [self number]; [l.starts addObject:n]; }
+        l.size = [self number]; [p.layouts addObject:l];
+    }
+    [self fours:p.readonly names:2 yes:NO line:NO]; [self fours:p.shared names:2 yes:NO line:NO]; [self fours:p.sets names:1 yes:YES line:NO]; [self fours:p.listings names:3 yes:YES line:NO];
+    [self word]; [self names:p.columnar]; [self devices:p.devices]; [self devices:p.driven];
+    [self word]; count = [self number];
+    for (UInt64 k = 0; k < count; k++) {
+        Interrupt i = [Interrupt new]; i.number = [self number]; i.at = [self number]; i.type = [self word]; i.selector = [self word]; i.line = [self number];
+        [p.interrupts addObject:i];
+    }
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        String *name = [self word]; UInteger line = [self number]; Named *n = [Named called:name line:line]; UInt64 fields = [self number];
+        for (UInt64 k = 0; k < fields; k++) { Field f = [Field new]; f.name = [self word]; String *t = [self word]; f.number = [Numbers named:t]; f.of = [self word]; [n.fields addObject:f]; }
+        [p.heap addObject:n];
+    }
+    [self word]; [self names:p.objects]; [self word]; [self names:p.here];
+    [self word]; count = [self number];
+    for (UInt64 i = 0; i < count; i++) {
+        FileValues *f = [[FileValues alloc] init]; UInt64 values = [self number];
+        for (UInt64 k = 0; k < values; k++) { String *n = [self word]; [f.names addObject:n]; Expr *e = [self expression]; [f.values addObject:e]; }
+        [p.constants addObject:f];
+    }
+    [self fours:p.giving names:4 yes:NO line:NO]; [self word]; [self names:p.early]; [self interfaces:p.protocols];
+    [self fours:p.keeps names:2 yes:NO line:YES]; [self fours:p.asked names:2 yes:YES line:NO]; [self fours:p.anys names:1 yes:NO line:YES]; [self fours:p.rows names:1 yes:NO line:YES];
+    [self fours:p.optional names:1 yes:NO line:YES]; [self fours:p.forwards names:2 yes:NO line:YES];
+    [self word];
+    p.ownsStrings = [self yes]; p.hasLetters = [self yes]; p.x86 = [self yes]; p.masked = [self yes]; p.narrow = [self yes]; p.readsAll = [self yes]; p.hasAnswers = [self yes];
+    return p;
+}
+@end

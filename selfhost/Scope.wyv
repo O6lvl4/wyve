@@ -1,0 +1,205 @@
+// What is known of the variables in a body, and bodies with other names in them. Many passes use this. Does what `declare` in `literals.rt`,
+// `held` in `elements.rt`, `renamed_all` in `conform.rt`, `looped` in `listed.rt`, and `any_expr`, `says` and `uses` in `walk.rt` do.
+
+#import "Lexer.wyv"
+#import "Tree.wyv"
+#import "Module.wyv"
+#import "Program.wyv"
+
+/// The variables, and what each holds: `[int` an array, `[+int` one that may grow, `{int` a dictionary, `Ball` a struct, `?` a number.
+/// The last one of a name counts, so what a body adds is taken away after it with `count`.
+@interface Scope : Object
+@property (strong) MutableArray<NamePair> *all;
+- (instancetype)init;
++ (Scope *)of:(Sig *)s;
+/// What a parameter of this type holds; empty for a number
++ (String *)holding:(Type)t;
+- (void)add:(String *)name as:(String *)held;
+/// Empty if it is not known
+- (String *)held:(String *)name;
+- (BOOL)knows:(String *)name;
+- (UInteger)count;
+- (void)forget:(UInteger)count;
+- (void)declare:(Stmt *)s;
+/// The name that this declares, or an empty one
++ (String *)declaredBy:(Stmt *)s;
+/// Has it been said that the array does not change any more?
+- (BOOL)lasts:(String *)name;
+@end
+
+@interface Bodies
++ (BOOL)any:(Expr *)e is:(BOOL (^)(Expr *))test;
++ (BOOL)any:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Expr *))test;
++ (BOOL)anyStatement:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Stmt *))test;
+/// Is the name in the tokens of the block?
++ (BOOL)block:(Expr *)e says:(String *)x;
+/// Every name that may be a variable
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out;
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out;
++ (Expr *)rename:(Expr *)e by:(String *(^)(String *))name;
++ (void)rename:(Array<Stmt *> *)body from:(UInteger)from by:(String *(^)(String *))name loops:(BOOL)loops out:(MutableArray<Stmt *> *)out;
+@end
+
+@implementation Scope
+- (instancetype)init { self.all = [MutableArray array]; return self; }
++ (String *)holding:(Type)t
+{
+    if (t.name.length == 0) { return t.isPointer ? [@"[" stringByAppendingString:[Numbers nameOf:t.number]] : @""; }
+    UInteger space = 0;
+    while (space < t.name.length && t.name[space] != ' ') { space += 1; }
+    if (space == t.name.length) { return t.isPointer ? [@"[" stringByAppendingString:t.name] : t.name; }
+    String *of = [t.name substringFromIndex:space + 1]; String *how = [t.name substringToIndex:space];
+    if ([how isEqualToString:@"growing"]) { return [@"[+" stringByAppendingString:of]; }
+    if ([how isEqualToString:@"reading"]) { return [@"[" stringByAppendingString:of]; }
+    if ([how isEqualToString:@"dictionary"]) { return [@"{" stringByAppendingString:of]; }
+    return @"";
+}
++ (Scope *)of:(Sig *)s
+{
+    Scope *new = [[Scope alloc] init];
+    // the first parameter of a name counts
+    for (UInteger i = s.params.count; i > 0; i--) { Param *p = s.params[i - 1]; String *h = [Scope holding:[p type]]; if (h.length > 0) { [new add:p.name as:h]; } }
+    return new;
+}
+- (void)add:(String *)name as:(String *)held { [self.all addObject:(NamePair){.first = name, .second = held}]; }
+- (BOOL)knows:(String *)name { for (NamePair p in self.all) { if ([p.first isEqualToString:name]) { return YES; } } return NO; }
+- (String *)held:(String *)name
+{
+    for (UInteger i = self.all.count; i > 0; i--) { NamePair p = self.all[i - 1]; if ([p.first isEqualToString:name]) { return p.second; } }
+    return @"";
+}
+- (UInteger)count { return self.all.count; }
+- (void)forget:(UInteger)count { while (self.all.count > count) { [self.all removeLastObject]; } }
+- (BOOL)lasts:(String *)name { return [self knows:[name stringByAppendingString:@"$lasting"]]; }
++ (String *)declaredBy:(Stmt *)s
+{
+    switch (s.kind) {
+        case RecordStmt: case PointerStmt: case RecordsStmt: case BufferStmt: case DeclareStmt: return s.name;
+        case GrowingStmt: return [s.type isEqualToString:@"fixed"] || [s.type isEqualToString:@"frozen"] ? @"" : s.name;
+        default: return @"";
+    }
+}
+- (void)declare:(Stmt *)s
+{
+    if (s.kind == GrowingStmt && [Scope declaredBy:s].length == 0) {
+        String *was = [self held:s.name];
+        if ([was hasPrefix:@"[+"]) { [self add:s.name as:[@"[" stringByAppendingString:[was substringFromIndex:2]]]; }
+        [self add:[s.name stringByAppendingString:@"$lasting"] as:@""];
+        return;
+    }
+    switch (s.kind) {
+        case RecordStmt: [self add:s.name as:[s.type hasPrefix:@"#"] ? @"?" : s.type]; break;
+        case RecordsStmt: [self add:s.name as:[@"[" stringByAppendingString:s.type]]; break;
+        case BufferStmt: [self add:s.name as:[@"[" stringByAppendingString:[Numbers nameOf:s.number]]]; break;
+        case DeclareStmt: [self add:s.name as:@"?"]; break;
+        case GrowingStmt: case PointerStmt: {
+            UInteger space = 0; String *t = s.type;
+            while (space < t.length && t[space] != ' ') { space += 1; }
+            if (space == t.length) { [self add:s.name as:[(s.kind == GrowingStmt ? @"[+" : @"[") stringByAppendingString:t]]; break; }
+            String *how = [t substringToIndex:space]; BOOL isKeyed = [how isEqualToString:@"dictionary"] || [how isEqualToString:@"keys"];
+            [self add:s.name as:[(isKeyed ? @"{" : @"[+") stringByAppendingString:[t substringFromIndex:space + 1]]];
+            break;
+        }
+        default: break;
+    }
+}
+@end
+
+@implementation Bodies
++ (BOOL)any:(Expr *)e is:(BOOL (^)(Expr *))test
+{
+    if (test(e)) { return YES; }
+    for (Expr *p in e.parts) { if ([Bodies any:p is:test]) { return YES; } }
+    return NO;
+}
++ (BOOL)any:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Expr *))test
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        for (Expr *e in s.exprs) { if ([Bodies any:e is:test]) { return YES; } }
+        if ([Bodies any:s.body from:0 is:test]) { return YES; }
+        if ([Bodies any:s.other from:0 is:test]) { return YES; }
+    }
+    return NO;
+}
++ (BOOL)anyStatement:(Array<Stmt *> *)body from:(UInteger)from is:(BOOL (^)(Stmt *))test
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k];
+        if (test(s)) { return YES; }
+        if ([Bodies anyStatement:s.body from:0 is:test]) { return YES; }
+        if ([Bodies anyStatement:s.other from:0 is:test]) { return YES; }
+    }
+    return NO;
+}
++ (void)uses:(Expr *)e into:(MutableArray<String *> *)out
+{
+    if (e.kind == VarExpr || e.kind == IndexExpr) { [out addObject:[Walk head:e.name]]; }
+    if (e.kind == CallExpr) { if ([e.name hasPrefix:@"^"]) { [out addObject:[e.name substringFromIndex:1]]; } else { [out addObject:[Walk head:e.name]]; } }
+    if (e.kind == BlockExpr) {
+        for (Token t in e.body) {
+            if (t.kind == WordToken) { [out addObject:t.text]; }
+            if (t.kind == AtToken && [t.text isEqualToString:@"#said"]) { Stmt *s = e.said[t.number]; [Bodies usesAll:s.body into:out]; }
+        }
+    }
+    for (Expr *p in e.parts) { [Bodies uses:p into:out]; }
+}
++ (void)usesAll:(Array<Stmt *> *)body into:(MutableArray<String *> *)out
+{
+    for (Stmt *s in body) {
+        if (s.kind == AssignStmt || s.kind == SetStmt) { [out addObject:[Walk head:s.name]]; }
+        for (Expr *e in s.exprs) { [Bodies uses:e into:out]; }
+        [Bodies usesAll:s.body into:out]; [Bodies usesAll:s.other into:out];
+    }
+}
++ (BOOL)block:(Expr *)e says:(String *)x
+{
+    for (Token t in e.body) {
+        if (t.kind == WordToken && [t.text isEqualToString:x]) { return YES; }
+        if (t.kind == AtToken && [t.text isEqualToString:@"#said"]) {
+            MutableArray<String *> *names = [MutableArray array]; Stmt *s = e.said[t.number]; [Bodies usesAll:s.body into:names];
+            if ([names containsObject:x]) { return YES; }
+        }
+    }
+    return NO;
+}
++ (Expr *)rename:(Expr *)e by:(String *(^)(String *))name
+{
+    if (e.kind == VarExpr) { String *n = name(e.name); return [Expr make:VarExpr name:n]; }
+    if (e.kind == BlockExpr) {
+        Expr *new = [Expr make:BlockExpr number:0]; new.line = e.line;
+        for (BlockParam p in e.params) { [new.params addObject:p]; }
+        for (Token t in e.body) {
+            if (t.kind == AtToken && [t.text isEqualToString:@"#said"]) {
+                Stmt *was = e.said[t.number]; Stmt *s = [Stmt make:PoolStmt name:@"" line:was.line]; [Bodies rename:was.body from:0 by:name loops:NO out:s.body];
+                Token said = t; said.number = new.said.count; [new.said addObject:s]; [new.body addObject:said]; continue;
+            }
+            if (t.kind != WordToken) { [new.body addObject:t]; continue; }
+            // one point in the new name makes three tokens; with more of them it stays
+            String *n = name(t.text); UInteger dots = 0; UInteger at = 0;
+            for (UInteger i = 0; i < n.length; i++) { if (n[i] == '.') { dots += 1; at = i; } }
+            if (dots != 1) { [new.body addObject:t]; continue; }
+            Token a = t; a.text = [n substringToIndex:at]; Token b = t; b.text = [n substringFromIndex:at + 1]; Token dot = t; dot.kind = SymbolToken; dot.text = @".";
+            [new.body addObject:a]; [new.body addObject:dot]; [new.body addObject:b];
+        }
+        return new;
+    }
+    if (e.parts.count == 0 && e.kind != CallExpr) { return e; }
+    Expr *new = [Expr make:e.kind number:e.number];
+    if (e.kind == IndexExpr || e.kind == CallExpr) { new.name = name(e.name); } else { new.name = e.name; }
+    new.selector = e.selector; new.op = e.op; new.type = e.type; new.line = e.line;
+    for (Expr *p in e.parts) { Expr *made = [Bodies rename:p by:name]; [new.parts addObject:made]; }
+    return new;
+}
+/// With `loops` the counters of loops and the numbers that are declared get the new name as well.
++ (void)rename:(Array<Stmt *> *)body from:(UInteger)from by:(String *(^)(String *))name loops:(BOOL)loops out:(MutableArray<Stmt *> *)out
+{
+    for (UInteger k = from; k < body.count; k++) {
+        Stmt *s = body[k]; Stmt *new = [Walk copy:s];
+        if (s.kind == AssignStmt || s.kind == SetStmt || (loops && (s.kind == LoopStmt || s.kind == DeclareStmt))) { new.name = name(s.name); }
+        for (Expr *e in s.exprs) { Expr *made = [Bodies rename:e by:name]; [new.exprs addObject:made]; }
+        [Bodies rename:s.body from:0 by:name loops:loops out:new.body]; [Bodies rename:s.other from:0 by:name loops:loops out:new.other];
+        [out addObject:new];
+    }
+}
+@end
