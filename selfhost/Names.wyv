@@ -38,6 +38,7 @@
 @property String *why;
 @property UInteger whyLine;
 - (BOOL)read:(Array<Token> *)ts;
+- (void)readOwn:(Array<Token> *)ts;
 - (BOOL)wrong:(String *)why line:(UInteger)line;
 - (BOOL)name:(Array<Token> *)ts into:(MutableArray<Token> *)out;
 - (BOOL)writeOut:(Array<Token> *)ts from:(UInteger)from to:(UInteger)to into:(MutableArray<Token> *)out;
@@ -59,6 +60,18 @@
     if (![r read:bare]) { return [self wrong:r.why line:r.whyLine]; }
     for (Token t in r.out) { [self.tokens addObject:t]; }
     return YES;
+}
+/// The same for the compiler's own text, where the names are the compiler's already
+- (void)readOwn:(Array<Token> *)ts
+{
+    MutableArray<Token> *named = [MutableArray array];
+    for (Token t in ts) {
+        Token n = t;
+        if (n.kind == WordToken) { n.text = [n.text isEqualToString:@"Wyve$Wide"] ? @"Wyve$UInt64" : [self other:n.text]; }
+        [named addObject:n];
+    }
+    MutableArray<Token> *bare = [MutableArray array]; [self unstar:named into:bare];
+    for (Token t in bare) { [self.tokens addObject:t]; }
 }
 - (BOOL)name:(Array<Token> *)ts into:(MutableArray<Token> *)out
 {

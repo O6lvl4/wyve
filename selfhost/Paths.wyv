@@ -1,0 +1,50 @@
+// Paths, spelled as they were given. Does what the paths in `load.rt` do.
+
+@interface Path
++ (String *)join:(String *)a with:(String *)b;
++ (String *)parent:(String *)p or:(String *)other;
++ (String *)name:(String *)p;
++ (String *)tidy:(String *)p;
+@end
+@implementation Path
++ (String *)join:(String *)a with:(String *)b
+{
+    if ([b hasPrefix:@"/"]) { return b; }
+    return [String stringWithFormat:@"%@/%@", a, b];
+}
+/// The folder it is in, or `other` if the path names none
++ (String *)parent:(String *)p or:(String *)other
+{
+    if ([p isEqualToString:@"/"]) { return other; }
+    UInteger i = p.length;
+    while (i > 0 && p[i - 1] != '/') { i -= 1; }
+    if (i == 0) { return other; }
+    if (i == 1) { return @"/"; }
+    return [p substringToIndex:i - 1];
+}
+/// The last part, or `@""` if that is no name
++ (String *)name:(String *)p
+{
+    UInteger i = p.length;
+    while (i > 0 && p[i - 1] != '/') { i -= 1; }
+    String *n = [p substringFromIndex:i];
+    if ([n isEqualToString:@"."] || [n isEqualToString:@".."]) { return @""; }
+    return n;
+}
+/// Without `./` and `a/..`, where that is only spelling
++ (String *)tidy:(String *)p
+{
+    MutableArray<String *> *parts = [MutableArray array];
+    for (String *c in [p componentsSeparatedByString:@"/"]) {
+        if ([c isEqualToString:@"."]) { continue; }
+        BOOL drops = NO;
+        if (parts.count > 0 && [c isEqualToString:@".."]) {
+            String *last = parts[parts.count - 1];
+            drops = last.length > 0 && ![last isEqualToString:@".."];
+        }
+        if (drops) { [parts removeLastObject]; } else { [parts addObject:c]; }
+    }
+    if (parts.count == 0) { return @"."; }
+    return [parts componentsJoinedByString:@"/"];
+}
+@end
