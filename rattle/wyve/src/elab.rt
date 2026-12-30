@@ -1262,6 +1262,12 @@ impl<'a> Ctx<'a> {
                         _ => {}
                     }
                 }
+                // `~a`
+                if let (Op::BitXor, Number::UInt32, Expr::Neg(one)) = (op, t, b) {
+                    if matches!(&**one, Expr::Int(1)) {
+                        return Ok(Val::Bin(t, op, self.boxed(t, a)?, Box::new(Val::Lit(t, u32::MAX as u64))));
+                    }
+                }
                 if let (Op::Wrap, Expr::Var(x), false) = (op, a, has_bits(t)) {
                     let x = x.strip_suffix(".room").or(x.strip_suffix(".#")).unwrap_or(x);
                     return self.err(format!("how many `{x}` has is {}, but {} is needed here: `({})` in front of it makes it one", shown(Number::UInt64), shown(t), t.name()));
