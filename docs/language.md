@@ -214,7 +214,7 @@ in hexadecimal or as `'a'`.
   made or filled when the function runs.
 - `static const int days[12] = {31, 28, 31};` and `static String *const names[] = {@"a", @"b"};` outside of methods are such arrays for all of
   them, and for the files that `#import` this one. What is left out is 0, or empty.
-- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`. Comments are `// …` and `/* … */`.
+- `int a = 1, b = 2;` declares both, and so does `Array<int> *a = @[1], *b = @[2];`, for any type. Comments are `// …` and `/* … */`.
 
 `for (UInteger i = 0; i < n; i++)` is the form that kernels are made of, and its `i` cannot be
 changed inside. In a function `for (int i = 0; i < n; i++)` is as fast, if neither `i` nor `n` changes inside; else each

@@ -6133,6 +6133,10 @@ PROGRAMS = {
     'program_trie': '1 0 0\ncar cart cat; do dog; 0\n5 9\n',
     'program_stats': '9.375 9.375\n 0 ##\n 5 #\n10 ##\n15 #\n3 4.92 18.0\n',
     'program_shapes': 'circle 12.0, box 6.0, square 16.0 = 34.0\n4 12 26\n',
+    'program_json': '{"a":[1,2.5,-3],"b":{"c":null,"d":true},"e":"hi"} 0 9\n[] 0 1\n[1,2] 1 3\n[[],{}] 0 3\n',
+    'program_order': 'trousers belt shoes shirt tie jacket\n1 0 4\n2 1 3 8\n',
+    'program_settings': 'example.org 80 7 none\n2 line 5: bad line\n8080 0 host,port\n',
+    'program_matrix': '1 1; 1 0 | 89 55; 55 34\n0 1 2; 3 4 5 | 0 3; 1 4; 2 5 | 5 14; 14 50\n',
 }
 def whole_programs():
     """Programs as one would write them in Objective-C, and what they print."""
@@ -6224,6 +6228,16 @@ def named_anyhow():
             'ms[0].ins[0].w -= 2; ms[0].ins[0].w *= 3; ms[0].ins[0].w--; ms[0].ins[0].w |= 8; ms[0].ins[0].w <<= 1; ms[0].ns[0] -= 2; ms[0].ns[0] *= 3; ms[0].ns[0]--; Log(@"%d %d %d", ms[0].ins[0].w, ms[0].ns[0], m.ins[0].w);'))
         rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == "56 20 9\n", out)
 
+def several_names():
+    """`T *a = …, *b = …;` for dictionaries, sets and strings that change, as for arrays."""
+    lines = [("MutableSet<int> *a = [MutableSet set], *b = [MutableSet set]; [b addObject:1]; [a addObject:1];", "count", 2), ("Set<int> *a = [Set setWithArray:@[@1, @4]], *b = [Set setWithArray:@[@2]];", "count", 3),
+             ('MutableDictionary<String *, int> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary], *c = [a mutableCopy]; b[@"k"] = 1; c[@"k"] = 2; a[@"j"] = (int)c.count;', "count", 2),
+             ('Dictionary<String *, int> *a = @{@"k": @1, @"l": @2}, *b = @{@"k": @2};', "count", 3), ('MutableDictionary<String *, MutableArray<int> *> *a = [MutableDictionary dictionary], *b = [MutableDictionary dictionary]; [a[@"k"] addObject:4];', "count", 1),
+             ('MutableString *a = [MutableString stringWithFormat:@"%d, %d", 1, 2], *b = [MutableString string]; [b appendString:@"q"];', "length", 5)]
+    with tempfile.TemporaryDirectory() as d:
+        def one(k): f = Path(d) / f"n{k}.wyv"; l, n, want = lines[k]; f.write_text(in_main(f'{l} Log(@"%lu", a.{n} + b.{n});')); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == f"{want}\n", (l, rc, out[:400]))
+        with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(len(lines))))
+
 def copies_into_properties():
     """`c.ts = [m mutableCopy];` for arrays of numbers and of structs, with and without arrays and strings in them, and a block that reads an array that a call returned."""
     types = ["typedef struct { int a; int b; } T;", "@interface T : Struct\n@property String *s;\n@end", "@interface T : Struct\n@property MutableArray<int> *ys;\n@property String *s;\n@end"]
@@ -6259,7 +6273,7 @@ int main(void) { CALLS return 0; }
         def one(k): f = Path(d) / f"c{k}.wyv"; f.write_text(text.replace("TYPE", types[k])); rc, out = run(WYVEC, "run", f); expect(rc == 0 and out == want, (types[k], out[:500]))
         with concurrent.futures.ThreadPoolExecutor(3) as pool: list(pool.map(one, range(3)))
 
-tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "properties of any name": named_anyhow, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
+tests |= {"whole programs": whole_programs, "messages into dictionaries": sent_there, "properties of any name": named_anyhow, "several names at once": several_names, "copies into properties": copies_into_properties} | {f"oracle: {p}.wyv": (lambda p=p: oracle(HERE / f"tests/{p}.wyv")) for p in PROGRAMS}
 tests |= {"structs that are passed": passed_structs, "oracle: passed_structs.wyv": lambda: oracle(HERE / "tests/passed_structs.wyv")}
 tests |= {"methods of arrays": lists, "oracle: lists.wyv": lambda: oracle(HERE / "tests/lists.wyv")}
 tests |= {"arrays as properties": held, "oracle: held.wyv": lambda: oracle(HERE / "tests/held.wyv")}

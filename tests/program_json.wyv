@@ -1,0 +1,83 @@
+// JSON read into values in one array, and written again.
+typedef enum : int { JNull, JBool, JNumber, JString, JArray, JObject } JKind;
+@interface Value : Struct
+@property JKind kind;
+@property double number;
+@property String *text;
+@property MutableArray<int> *items;
+@property MutableArray<String *> *names;
+@end
+@interface Reader : Struct
+@property String *source;
+@property UInteger at;
+@property BOOL failed;
+@property MutableArray<Value> *values;
+- (int)read;
+- (void)skip;
+- (BOOL)take:(Byte)c;
+- (String *)string;
+- (void)write:(int)i into:(MutableString *)out;
+@end
+@implementation Reader
+- (void)skip { while (self.at < self.source.length && ([self.source characterAtIndex:self.at] == ' ' || [self.source characterAtIndex:self.at] == '\n')) { self.at++; } }
+- (BOOL)take:(Byte)c { [self skip]; if (self.at < self.source.length && [self.source characterAtIndex:self.at] == c) { self.at++; return YES; } return NO; }
+- (String *)string {
+    MutableString *s = [MutableString string];
+    while (self.at < self.source.length && [self.source characterAtIndex:self.at] != '"') { [s appendFormat:@"%c", [self.source characterAtIndex:self.at]]; self.at++; }
+    if (![self take:'"']) { self.failed = YES; }
+    return s;
+}
+- (int)read {
+    Value v = [Value new];
+    if ([self take:'"']) { v.kind = JString; v.text = [self string]; }
+    else if ([self take:'[']) {
+        v.kind = JArray;
+        if (![self take:']']) { do { [v.items addObject:[self read]]; } while ([self take:',']); if (![self take:']']) { self.failed = YES; } }
+    } else if ([self take:'{']) {
+        v.kind = JObject;
+        if (![self take:'}']) {
+            do { if (![self take:'"']) { self.failed = YES; break; } [v.names addObject:[self string]]; if (![self take:':']) { self.failed = YES; break; } [v.items addObject:[self read]]; } while ([self take:',']);
+            if (![self take:'}']) { self.failed = YES; }
+        }
+    } else {
+        [self skip];
+        UInteger from = self.at;
+        while (self.at < self.source.length) { Byte c = [self.source characterAtIndex:self.at]; if (c == ',' || c == ']' || c == '}' || c == ' ') { break; } self.at++; }
+        String *word = [self.source substringWithRange:MakeRange(from, self.at - from)];
+        if ([word isEqualToString:@"null"]) { v.kind = JNull; }
+        else if ([word isEqualToString:@"true"] || [word isEqualToString:@"false"]) { v.kind = JBool; v.number = [word isEqualToString:@"true"] ? 1 : 0; }
+        else { v.kind = JNumber; v.number = [word doubleValue]; if (word.length == 0) { self.failed = YES; } }
+    }
+    [self.values addObject:v];
+    return (int)self.values.count - 1;
+}
+- (void)write:(int)i into:(MutableString *)out {
+    Value v = self.values[i];
+    switch (v.kind) {
+        case JNull: [out appendString:@"null"]; break;
+        case JBool: [out appendString:v.number != 0 ? @"true" : @"false"]; break;
+        case JNumber: [out appendFormat:@"%g", v.number]; break;
+        case JString: [out appendFormat:@"\"%@\"", v.text]; break;
+        case JArray:
+            [out appendString:@"["];
+            for (UInteger k = 0; k < v.items.count; k++) { if (k > 0) { [out appendString:@","]; } [self write:v.items[k] into:out]; }
+            [out appendString:@"]"];
+            break;
+        case JObject:
+            [out appendString:@"{"];
+            for (UInteger k = 0; k < v.items.count; k++) { if (k > 0) { [out appendString:@","]; } [out appendFormat:@"\"%@\":", v.names[k]]; [self write:v.items[k] into:out]; }
+            [out appendString:@"}"];
+            break;
+    }
+}
+@end
+int main(void) {
+    for (String *text in @[@"{\"a\": [1, 2.5, -3], \"b\": {\"c\": null, \"d\": true}, \"e\": \"hi\"}", @"[]", @"[1, 2", @" [ [ ] , { } ] "]) {
+        Reader r = {.source = text};
+        int top = [r read];
+        MutableString *out = [MutableString string];
+        [r write:top into:out];
+        Log(@"%@ %d %lu", out, r.failed, r.values.count);
+    }
+    return 0;
+}
