@@ -363,13 +363,14 @@ pub fn text(u: &Product, symbol: &str, params: &str) -> String {
 }
 
 /// The product for so few rows and columns that nothing is worth a copy: four columns of a row at once, each sum in the order of the
-/// loops, and then the columns that are left one by one. That all is within is known from the lengths.
+/// loops. The last four may take some a second time, which gives the same. Fewer than four go one by one. That all is within is known
+/// from the lengths.
 pub fn small_text(u: &Product, symbol: &str, params: &str) -> String {
     format!("
 ; the same for a few rows and columns
 define internal void @{symbol}.small({params}) nounwind {{
 .entry:
-  %.by.four = and i64 %{n}, -4
+  %.last.four = sub i64 %{n}, 4
   %.no.rows = icmp eq i64 %{m}, 0
   br i1 %.no.rows, label %.end, label %.row
 .row:
@@ -378,7 +379,7 @@ define internal void @{symbol}.small({params}) nounwind {{
   %.a.row = getelementptr inbounds float, ptr %{a}, i64 %.a.off
   %.c.off = mul i64 %.i, %{n}
   %.c.row = getelementptr inbounds float, ptr %{c}, i64 %.c.off
-  %.no.four = icmp eq i64 %.by.four, 0
+  %.no.four = icmp ult i64 %{n}, 4
   br i1 %.no.four, label %.rest, label %.four
 .four:
   %.j = phi i64 [ 0, %.row ], [ %.j.next, %.four.end ]
@@ -403,11 +404,12 @@ define internal void @{symbol}.small({params}) nounwind {{
 .four.end:
   %.c.four = getelementptr inbounds float, ptr %.c.row, i64 %.j
   store <4 x float> %.v, ptr %.c.four, align 4
-  %.j.next = add nuw i64 %.j, 4
-  %.j.more = icmp ult i64 %.j.next, %.by.four
-  br i1 %.j.more, label %.four, label %.rest
+  %.j.end = add nuw i64 %.j, 4
+  %.j.more = icmp ult i64 %.j.end, %{n}
+  %.j.next = call i64 @llvm.umin.i64(i64 %.j.end, i64 %.last.four)
+  br i1 %.j.more, label %.four, label %.row.end
 .rest:
-  %.h = phi i64 [ %.by.four, %.row ], [ %.by.four, %.four.end ], [ %.h.next, %.one.end ]
+  %.h = phi i64 [ 0, %.row ], [ %.h.next, %.one.end ]
   %.h.more = icmp ult i64 %.h, %{n}
   br i1 %.h.more, label %.one, label %.row.end
 .one:
