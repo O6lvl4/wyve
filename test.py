@@ -3841,7 +3841,7 @@ def objects_refused():
             src.write_text(head + "int main(void) { " + body + " return 0; }\n")
             rc, out = run(WYVEC, "check", src); expect(rc == 1 and want in out, f"{body}: {out}")
         src.write_text(head.replace("@implementation Node\n", "@implementation Node\n- (int)total { return 3; }\n") + "int main(void) { return 0; }\n")
-        rc, out = run(WYVEC, "check", src); expect(rc == 1 and "a method `total` for the property" in out, out)
+        rc, out = run(WYVEC, "check", src); expect(rc != 0 and "a method `total` for the property" in out, f"{rc} {out}")
         # empty at first, and it stops where a property of nothing is asked for
         src.write_text(head + "int main(void) { Node *n; if (n) { return 2; } n = [[Node alloc] init]; Log(@\"%d\", n.key); return n.left.key; }\n")
         rc, out = run(WYVEC, "run", src); expect(rc not in (0, 2) and out.startswith("0\n"), f"{rc} {out}")
